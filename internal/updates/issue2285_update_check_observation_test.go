@@ -185,6 +185,8 @@ func TestIssue2285SourceBuildReportsSkipped(t *testing.T) {
 }
 
 func TestIssue2285UpdateCheckErrorOutcomeClassification(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		err  error
 		want string

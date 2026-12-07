@@ -11,6 +11,8 @@ import (
 // branch (PEM private-key blocks) uses the whole-match "[REDACTED PRIVATE KEY]"
 // replacement. Non-secret text must pass through verbatim.
 func TestSanitizeArtifactTextRedaction(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		input string
@@ -88,6 +90,8 @@ func TestSanitizeArtifactTextRedaction(t *testing.T) {
 // "\n[TRUNCATED]" marker appended. Truncation runs before redaction, so a
 // secret that falls inside the retained prefix must still be redacted.
 func TestSanitizeArtifactTextTruncatesAbove512KB(t *testing.T) {
+	t.Parallel()
+
 	const maxText = 512 * 1024 // 524288, mirrors the source constant
 	marker := "\n[TRUNCATED]"
 
@@ -142,6 +146,8 @@ func TestSanitizeArtifactTextTruncatesAbove512KB(t *testing.T) {
 // from observationsPassedOrEmpty (covered elsewhere), which treats an empty
 // slice as passing.
 func TestAllObservationsPassedBranches(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name         string
 		observations []PredicateObservation

@@ -205,6 +205,8 @@ func TestCreateUpdateTempDirPrefersLargestFreeSpaceRoot(t *testing.T) {
 }
 
 func TestCleanupStaleUpdateTempDirsRemovesOnlyStaleDirs(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	now := time.Date(2026, time.November, 20, 12, 0, 0, 0, time.UTC)
 
@@ -286,6 +288,8 @@ func TestPrepareUpdateExtractionDirFallsBackWhenDownloadTempRootLacksSpace(t *te
 }
 
 func TestEstimateTarballExtractBytesSumsRegularFiles(t *testing.T) {
+	t.Parallel()
+
 	tarballPath := filepath.Join(t.TempDir(), "update.tar.gz")
 	file, err := os.Create(tarballPath)
 	if err != nil {

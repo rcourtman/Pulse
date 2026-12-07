@@ -38,6 +38,8 @@ func serveHealthyServiceHealthFixture(w http.ResponseWriter, r *http.Request) {
 // Adapted from PR2351's real HTTP/HTTPS wildcard regression. Keep main's
 // bounded alternate-family retry, but only on sockets that own both families.
 func TestServiceHealthProbeHandlesWildcardListeners(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name, network, address, wantHost string
 		wantTargets                      int
@@ -71,6 +73,8 @@ func TestServiceHealthProbeHandlesWildcardListeners(t *testing.T) {
 }
 
 func TestServiceHealthWildcardNeverObservesOtherSocketOnSamePort(t *testing.T) {
+	t.Parallel()
+
 	for _, network := range []string{"tcp4", "tcp6"} {
 		for _, tlsEnabled := range []bool{false, true} {
 			for _, ownHealthy := range []bool{false, true} {
@@ -140,6 +144,8 @@ func (serviceHealthControlError) Write(func(uintptr) bool) error {
 }
 
 func TestServiceHealthUnknownSocketModeStaysOnIPv6(t *testing.T) {
+	t.Parallel()
+
 	addressOnly := serviceHealthAddrListener{addr: &net.TCPAddr{IP: net.IPv6unspecified, Port: 7655}}
 	for _, listener := range []net.Listener{
 		addressOnly,

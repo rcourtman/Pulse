@@ -109,6 +109,8 @@ func TestGetReleaseNotes_NotFoundIsCached(t *testing.T) {
 }
 
 func TestGetReleaseNotes_RequiresVersion(t *testing.T) {
+	t.Parallel()
+
 	manager := NewManager(&config.Config{UpdateChannel: "stable"})
 	if _, err := manager.GetReleaseNotes(context.Background(), "  "); err == nil {
 		t.Fatal("expected error for empty version")

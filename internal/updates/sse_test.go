@@ -11,6 +11,8 @@ import (
 )
 
 func TestSSEBroadcaster_AddRemoveClient(t *testing.T) {
+	t.Parallel()
+
 	broadcaster := NewSSEBroadcaster()
 	defer broadcaster.Close()
 
@@ -43,6 +45,8 @@ func TestSSEBroadcaster_AddRemoveClient(t *testing.T) {
 }
 
 func TestSSEBroadcaster_Broadcast(t *testing.T) {
+	t.Parallel()
+
 	broadcaster := NewSSEBroadcaster()
 	defer broadcaster.Close()
 
@@ -70,6 +74,8 @@ func TestSSEBroadcaster_Broadcast(t *testing.T) {
 }
 
 func TestSSEBroadcaster_GetCachedStatus(t *testing.T) {
+	t.Parallel()
+
 	broadcaster := NewSSEBroadcaster()
 	defer broadcaster.Close()
 
@@ -109,6 +115,8 @@ func (m *mockFlushWriter) Flush() {
 }
 
 func TestSSEBroadcaster_SendToClient(t *testing.T) {
+	t.Parallel()
+
 	broadcaster := NewSSEBroadcaster()
 	defer broadcaster.Close()
 
@@ -153,6 +161,8 @@ func TestSSEBroadcaster_SendToClient(t *testing.T) {
 }
 
 func TestSSEBroadcaster_SendHeartbeat(t *testing.T) {
+	t.Parallel()
+
 	broadcaster := NewSSEBroadcaster()
 	defer broadcaster.Close()
 
@@ -183,6 +193,8 @@ func TestSSEBroadcaster_SendHeartbeat(t *testing.T) {
 }
 
 func TestSSEBroadcaster_Close(t *testing.T) {
+	t.Parallel()
+
 	broadcaster := NewSSEBroadcaster()
 
 	mockWriter := &mockFlushWriter{
@@ -221,6 +233,8 @@ func TestSSEBroadcaster_Close(t *testing.T) {
 }
 
 func TestSSEBroadcaster_CloseIsIdempotentAndPostCloseSafe(t *testing.T) {
+	t.Parallel()
+
 	broadcaster := NewSSEBroadcaster()
 
 	broadcaster.Close()
@@ -246,6 +260,8 @@ func TestSSEBroadcaster_CloseIsIdempotentAndPostCloseSafe(t *testing.T) {
 // A (re)connecting update modal must see the current stage immediately, not
 // after the next stage change, which during a long download can be minutes.
 func TestSSEBroadcaster_AddClientWritesCurrentStatusBeforeReturning(t *testing.T) {
+	t.Parallel()
+
 	broadcaster := NewSSEBroadcaster()
 	defer broadcaster.Close()
 
@@ -287,6 +303,8 @@ func TestSSEBroadcaster_AddClientWritesCurrentStatusBeforeReturning(t *testing.T
 // Broadcasts used to be sent from one goroutine per message, so stages
 // emitted in quick succession could reach a client out of order.
 func TestSSEBroadcaster_DeliversStagesInOrder(t *testing.T) {
+	t.Parallel()
+
 	broadcaster := NewSSEBroadcaster()
 	defer broadcaster.Close()
 

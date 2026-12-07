@@ -8,6 +8,8 @@ import (
 )
 
 func TestDockerContainerObservationContractBindsRequestAndFreshResult(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	req := DockerContainerObservationPayload{
 		RequestID: "observe-1", ActionID: "action-1", Runtime: "docker", ContainerID: strings.Repeat("a", 64),
@@ -45,6 +47,8 @@ func TestDockerContainerObservationContractBindsRequestAndFreshResult(t *testing
 }
 
 func TestDockerContainerObservationRequiresExplicitHealthTruth(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	req := DockerContainerObservationPayload{RequestID: "observe-1", ActionID: "action-1", Runtime: "docker", ContainerID: strings.Repeat("a", 64)}
 	if err := BindDockerContainerObservationPayload(&req); err != nil {
@@ -71,6 +75,8 @@ func TestDockerContainerObservationRequiresExplicitHealthTruth(t *testing.T) {
 }
 
 func TestDockerContainerObservationWireCarriesFactsNotActionTruth(t *testing.T) {
+	t.Parallel()
+
 	payload, err := json.Marshal(DockerContainerObservationResultPayload{Snapshot: DockerContainerObservationSnapshot{Health: DockerContainerHealthHealthy}})
 	if err != nil {
 		t.Fatal(err)

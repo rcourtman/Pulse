@@ -9,6 +9,8 @@ import (
 )
 
 func TestStartMetricsServer(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -54,6 +56,8 @@ func TestStartMetricsServer(t *testing.T) {
 }
 
 func TestStartMetricsServerRejectsBearerTokenOnRemotePlaintextByDefault(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -64,6 +68,8 @@ func TestStartMetricsServerRejectsBearerTokenOnRemotePlaintextByDefault(t *testi
 }
 
 func TestStartMetricsServerAllowsBearerTokenOnLoopback(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

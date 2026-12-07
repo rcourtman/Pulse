@@ -183,6 +183,8 @@ func TestManagerDownloadFileRemovesPartialFileWhenStreamRetriesExhausted(t *test
 }
 
 func TestIsRetryableDownloadErrorRespectsCallerContext(t *testing.T) {
+	t.Parallel()
+
 	activeCtx := context.Background()
 	if !isRetryableDownloadError(activeCtx, fmt.Errorf("client timeout: %w", context.DeadlineExceeded)) {
 		t.Fatal("expected per-attempt client timeout to be retryable when caller context is active")

@@ -50,6 +50,8 @@ func qualw0716AssertErrContains(t *testing.T, err error, want string) {
 }
 
 func Test_w0716_qual_Validate_ErrorArms(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		mutate  func(*Manifest)
@@ -142,6 +144,8 @@ func Test_w0716_qual_Validate_ErrorArms(t *testing.T) {
 }
 
 func Test_w0716_qual_Validate_InvestigationArms(t *testing.T) {
+	t.Parallel()
+
 	// Base is an investigation-track manifest with a valid Investigation spec.
 	base := func() Manifest {
 		m := validTestManifest()
@@ -190,6 +194,8 @@ func Test_w0716_qual_Validate_InvestigationArms(t *testing.T) {
 }
 
 func Test_w0716_qual_Validate_RemediationArms(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		mutate  func(*Manifest)
@@ -224,6 +230,8 @@ func Test_w0716_qual_Validate_RemediationArms(t *testing.T) {
 }
 
 func Test_w0716_qual_Validate_ValidManifestsPass(t *testing.T) {
+	t.Parallel()
+
 	t.Run("watch base manifest passes", func(t *testing.T) {
 		if err := validTestManifest().Validate(); err != nil {
 			t.Fatalf("watch base manifest rejected: %v", err)
@@ -289,6 +297,8 @@ func Test_w0716_qual_Validate_ValidManifestsPass(t *testing.T) {
 }
 
 func Test_w0716_qual_PatrolModeMatchesAutonomousProductAlias(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		expected  string
 		effective string
@@ -306,6 +316,8 @@ func Test_w0716_qual_PatrolModeMatchesAutonomousProductAlias(t *testing.T) {
 }
 
 func Test_w0716_qual_ValidateExistingFindingPrerequisite(t *testing.T) {
+	t.Parallel()
+
 	twoFaults := []FaultSpec{
 		{ID: "f1", Target: "alpha", Required: true, Expected: ExpectedFinding{Resource: "alpha"}},
 		{ID: "f2", Target: "alpha", Required: true, Expected: ExpectedFinding{Resource: "alpha"}},
@@ -413,6 +425,8 @@ func Test_w0716_qual_ValidateExistingFindingPrerequisite(t *testing.T) {
 }
 
 func Test_w0716_qual_ValidateCollectedDockerPredicate(t *testing.T) {
+	t.Parallel()
+
 	resources := map[string]Resource{
 		"up":   {ID: "r-up", Docker: &DockerResource{ContainerState: "running", Health: "healthy", RestartCount: 3}},
 		"down": {ID: "r-down", Docker: &DockerResource{ContainerState: "exited", Health: "unhealthy", RestartCount: 0}},
@@ -460,6 +474,8 @@ func Test_w0716_qual_ValidateCollectedDockerPredicate(t *testing.T) {
 }
 
 func Test_w0716_qual_PatrolScopeResourceIDs(t *testing.T) {
+	t.Parallel()
+
 	collected := map[string]Resource{
 		"alpha": {ID: "id-alpha"},
 		"beta":  {ID: "id-beta"},

@@ -102,6 +102,8 @@ func mutateLifecycleResult(r DockerContainerLifecycleResultPayload, fn func(*Doc
 // --- DecodeDockerContainerLifecyclePayload: strict acceptance & rejection ---
 
 func TestDecodeDockerContainerLifecyclePayloadStrictAcceptance(t *testing.T) {
+	t.Parallel()
+
 	valid := newBoundLifecyclePayload(t)
 	validJSON, err := json.Marshal(valid)
 	if err != nil {
@@ -183,6 +185,8 @@ func TestDecodeDockerContainerLifecyclePayloadStrictAcceptance(t *testing.T) {
 // --- DecodeDockerContainerLifecycleResultPayload: strict acceptance & rejection ---
 
 func TestDecodeDockerContainerLifecycleResultPayloadStrictAcceptance(t *testing.T) {
+	t.Parallel()
+
 	validResult := newValidCompleteLifecycleResult(newBoundLifecyclePayload(t))
 	validJSON, err := json.Marshal(validResult)
 	if err != nil {
@@ -254,6 +258,8 @@ func TestDecodeDockerContainerLifecycleResultPayloadStrictAcceptance(t *testing.
 // --- BindDockerContainerLifecyclePayload ---
 
 func TestBindDockerContainerLifecyclePayload(t *testing.T) {
+	t.Parallel()
+
 	t.Run("nil payload rejected", func(t *testing.T) {
 		if err := BindDockerContainerLifecyclePayload(nil); err == nil ||
 			!strings.Contains(err.Error(), "docker container lifecycle payload is required") {
@@ -295,6 +301,8 @@ func TestBindDockerContainerLifecyclePayload(t *testing.T) {
 // --- dockerContainerLifecycleRequestDigest (white-box) ---
 
 func TestDockerContainerLifecycleRequestDigest(t *testing.T) {
+	t.Parallel()
+
 	base := DockerContainerLifecyclePayload{
 		ActionID:         "action-1",
 		Operation:        DockerContainerOperationStart,
@@ -352,6 +360,8 @@ func TestDockerContainerLifecycleRequestDigest(t *testing.T) {
 // --- ValidateDockerContainerLifecyclePayload: every branch ---
 
 func TestValidateDockerContainerLifecyclePayloadBranches(t *testing.T) {
+	t.Parallel()
+
 	base := newBoundLifecyclePayload(t)
 
 	for _, tc := range []struct {
@@ -504,6 +514,8 @@ func TestValidateDockerContainerLifecyclePayloadBranches(t *testing.T) {
 // --- ValidateDockerContainerLifecycleResultPayload: every branch ---
 
 func TestValidateDockerContainerLifecycleResultPayloadBranches(t *testing.T) {
+	t.Parallel()
+
 	base := newValidCompleteLifecycleResult(newBoundLifecyclePayload(t))
 
 	for _, tc := range []struct {
@@ -664,6 +676,8 @@ func TestValidateDockerContainerLifecycleResultPayloadBranches(t *testing.T) {
 // --- DockerContainerLifecycleOperationIdentity ---
 
 func TestDockerContainerLifecycleOperationIdentity(t *testing.T) {
+	t.Parallel()
+
 	req := newBoundLifecyclePayload(t)
 	identity := DockerContainerLifecycleOperationIdentity("  agent-42  ", req)
 	if identity.AttemptID != req.RequestID {
@@ -696,6 +710,8 @@ func TestDockerContainerLifecycleOperationIdentity(t *testing.T) {
 // --- ValidateDockerContainerLifecycleResultForRequest: every cross-validation branch ---
 
 func TestValidateDockerContainerLifecycleResultForRequestBranches(t *testing.T) {
+	t.Parallel()
+
 	req := newBoundLifecyclePayload(t)
 
 	t.Run("happy path", func(t *testing.T) {

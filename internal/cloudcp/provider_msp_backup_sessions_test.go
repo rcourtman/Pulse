@@ -17,6 +17,8 @@ import (
 // part of the ordinary private data tree. The real backup and runtime-copy
 // consumers must keep its exact bytes without failing on original mode000.
 func TestProviderMSPBackupRetainsUnreadSessionsWithoutBlockingCopy(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	original := []byte("{unverified synthetic session bytes")
 	if err := os.WriteFile(filepath.Join(dir, "sessions.json"), original, 0000); err != nil {

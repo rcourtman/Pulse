@@ -15,6 +15,8 @@ func containsString(values []string, needle string) bool {
 }
 
 func TestInstallShAdapter_PrepareUpdate(t *testing.T) {
+	t.Parallel()
+
 	adapter := NewInstallShAdapter()
 
 	plan, err := adapter.PrepareUpdate(context.Background(), UpdateRequest{Version: "v1.2.3"})

@@ -33,6 +33,8 @@ func qualreplay0723write(t *testing.T, name string, payload []byte) string {
 // exchange), and the success path asserting every ReplayBundle field
 // round-trips through disk + JSON.
 func TestBranchcov0723AmLoadReplayBundle(t *testing.T) {
+	t.Parallel()
+
 	validBundle := ReplayBundle{
 		SchemaVersion:  ReplaySchemaVersion,
 		CapturedAt:     time.Unix(1_700_000_000, 0).UTC(),
@@ -230,6 +232,8 @@ func TestBranchcov0723AmLoadReplayBundle(t *testing.T) {
 // file rather than a directory. All filesystem activity is contained inside
 // per-subtest t.TempDir() roots.
 func TestBranchcov0723AmEnsureArtifactRoot(t *testing.T) {
+	t.Parallel()
+
 	t.Run("empty root returns the dedicated error", func(t *testing.T) {
 		err := EnsureArtifactRoot("")
 		if err == nil {

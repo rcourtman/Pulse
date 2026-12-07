@@ -27,6 +27,8 @@ func cleanGatedManifest() Manifest {
 }
 
 func TestApplyGatesBranches(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		setup     func(*Score, *Manifest)
@@ -214,6 +216,8 @@ func TestApplyGatesBranches(t *testing.T) {
 }
 
 func TestEvaluateMatchBranches(t *testing.T) {
+	t.Parallel()
+
 	// detectedFromFound reports the Detected value the implementation assigns
 	// for a given `found` argument, keeping each case focused on the branches
 	// it actually exercises rather than restating the obvious.
@@ -423,6 +427,8 @@ func TestEvaluateMatchBranches(t *testing.T) {
 }
 
 func TestBestFindingMatchBranches(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		truth     FaultTruth
@@ -516,6 +522,8 @@ func TestBestFindingMatchBranches(t *testing.T) {
 }
 
 func TestFindFaultBranches(t *testing.T) {
+	t.Parallel()
+
 	faults := []FaultSpec{
 		{ID: "alpha", CausalGroup: "group-1"},
 		{ID: "beta", CausalGroup: "group-2"},

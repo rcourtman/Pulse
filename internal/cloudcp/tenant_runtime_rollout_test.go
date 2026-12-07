@@ -16,6 +16,8 @@ import (
 )
 
 func TestTenantRuntimeRollout_ReconcilesLiveContainerAlreadyOnTargetImage(t *testing.T) {
+	t.Parallel()
+
 	tenant := &registry.Tenant{State: registry.TenantStateActive, ID: "t-ROLLSYNC", ContainerID: "stale-registry-id"}
 	reg := &fakeTenantRuntimeRolloutRegistry{tenant: tenant}
 	docker := newFakeTenantRuntimeRolloutDocker()
@@ -63,6 +65,8 @@ func TestTenantRuntimeRollout_ReconcilesLiveContainerAlreadyOnTargetImage(t *tes
 }
 
 func TestTenantRuntimeRollout_RollsForwardCanonically(t *testing.T) {
+	t.Parallel()
+
 	tenant := &registry.Tenant{State: registry.TenantStateActive, ID: "t-ROLLFWD", ContainerID: "old-container"}
 	reg := &fakeTenantRuntimeRolloutRegistry{tenant: tenant}
 	docker := newFakeTenantRuntimeRolloutDocker()
@@ -135,6 +139,8 @@ func TestTenantRuntimeRollout_RollsForwardCanonically(t *testing.T) {
 }
 
 func TestTenantRuntimeRollout_RollsBackOnHealthFailure(t *testing.T) {
+	t.Parallel()
+
 	tenant := &registry.Tenant{State: registry.TenantStateActive, ID: "t-ROLLBACK", ContainerID: "old-container"}
 	reg := &fakeTenantRuntimeRolloutRegistry{tenant: tenant}
 	docker := newFakeTenantRuntimeRolloutDocker()
@@ -261,6 +267,8 @@ func TestFilesystemTenantRuntimeSynchronizer_SnapshotAndRestore(t *testing.T) {
 }
 
 func TestTenantRuntimeRollout_RecreatesSameImageWhenRoutingContractDrifts(t *testing.T) {
+	t.Parallel()
+
 	tenant := &registry.Tenant{State: registry.TenantStateActive, ID: "t-MixedCase", ContainerID: "live-container"}
 	reg := &fakeTenantRuntimeRolloutRegistry{tenant: tenant}
 	docker := newFakeTenantRuntimeRolloutDocker()
@@ -315,6 +323,8 @@ func TestTenantRuntimeRollout_RecreatesSameImageWhenRoutingContractDrifts(t *tes
 }
 
 func TestTenantRuntimeRollout_RecreatesMissingRuntimeFromTenantData(t *testing.T) {
+	t.Parallel()
+
 	tenant := &registry.Tenant{State: registry.TenantStateActive, ID: "t-MISSING01", ContainerID: "removed-container"}
 	reg := &fakeTenantRuntimeRolloutRegistry{tenant: tenant}
 	docker := newFakeTenantRuntimeRolloutDocker()
@@ -368,6 +378,8 @@ func TestTenantRuntimeRollout_RecreatesMissingRuntimeFromTenantData(t *testing.T
 }
 
 func TestTenantRuntimeRollout_MobileProofTenantUsesCanonicalRuntimeContract(t *testing.T) {
+	t.Parallel()
+
 	tenantID := "t-MobileProof01"
 	docker := newFakeTenantRuntimeRolloutDocker()
 	routing := docker.DesiredRuntimeRouting(tenantID)
@@ -384,6 +396,8 @@ func TestTenantRuntimeRollout_MobileProofTenantUsesCanonicalRuntimeContract(t *t
 }
 
 func TestTenantRuntimeRollout_AdmissionFailureStopsBeforeSnapshotOrContainerSwap(t *testing.T) {
+	t.Parallel()
+
 	tenant := &registry.Tenant{State: registry.TenantStateActive, ID: "t-ADMIT01", ContainerID: "old-container"}
 	reg := &fakeTenantRuntimeRolloutRegistry{tenant: tenant}
 	docker := newFakeTenantRuntimeRolloutDocker()
@@ -419,6 +433,8 @@ func TestTenantRuntimeRollout_AdmissionFailureStopsBeforeSnapshotOrContainerSwap
 }
 
 func TestTenantRuntimeRollout_AdmissionFailureStopsMissingRuntimeRestore(t *testing.T) {
+	t.Parallel()
+
 	tenant := &registry.Tenant{State: registry.TenantStateActive, ID: "t-ADMIT02", ContainerID: "removed-container"}
 	reg := &fakeTenantRuntimeRolloutRegistry{tenant: tenant}
 	docker := newFakeTenantRuntimeRolloutDocker()
@@ -444,6 +460,8 @@ func TestTenantRuntimeRollout_AdmissionFailureStopsMissingRuntimeRestore(t *test
 }
 
 func TestTenantRuntimeContractReconcilePlan_AllTenantsClassifiesNoopRolloutAndSkip(t *testing.T) {
+	t.Parallel()
+
 	tenantNoop := &registry.Tenant{State: registry.TenantStateActive, ID: "t-NOOP12345", ContainerID: "noop-live"}
 	tenantDrift := &registry.Tenant{State: registry.TenantStateActive, ID: "t-Drift1234", ContainerID: "drift-live"}
 	tenantMissing := &registry.Tenant{State: registry.TenantStateActive, ID: "t-MISSING01", ContainerID: ""}
@@ -507,6 +525,8 @@ func TestTenantRuntimeContractReconcilePlan_AllTenantsClassifiesNoopRolloutAndSk
 }
 
 func TestTenantRuntimeContractReconcilePlan_ExplicitTenantIDsDedupesAndPreservesOrder(t *testing.T) {
+	t.Parallel()
+
 	tenantA := &registry.Tenant{State: registry.TenantStateActive, ID: "t-EXPLICIT1", ContainerID: "explicit-a"}
 	tenantB := &registry.Tenant{State: registry.TenantStateActive, ID: "t-EXPLICIT2", ContainerID: "explicit-b"}
 	reg := &fakeTenantRuntimeRolloutRegistry{
@@ -542,6 +562,8 @@ func TestTenantRuntimeContractReconcilePlan_ExplicitTenantIDsDedupesAndPreserves
 }
 
 func TestTenantRuntimeImageRolloutPlan_AllActiveTenantsTargetsConfiguredImage(t *testing.T) {
+	t.Parallel()
+
 	tenantOldImage := &registry.Tenant{ID: "t-OLDIMAGE1", State: registry.TenantStateActive, ContainerID: "old-live"}
 	tenantTargetImage := &registry.Tenant{ID: "t-TARGET01", State: registry.TenantStateActive, ContainerID: "target-live"}
 	tenantMissing := &registry.Tenant{ID: "t-MISSING02", State: registry.TenantStateActive, ContainerID: ""}
@@ -865,6 +887,8 @@ func (c *fakeTenantRuntimeRolloutClock) Sleep(duration time.Duration) {
 }
 
 func TestTenantRuntimeMatchesContractRequiresTheProviderClientMarker(t *testing.T) {
+	t.Parallel()
+
 	routing := cpDocker.TenantRuntimeRoutingContract{Host: "t-acme.msp.example.com", PublicURL: "https://t-acme.msp.example.com", ProviderHosted: true}
 	live := &cpDocker.RuntimeContainerInfo{Name: "pulse-t-acme", ImageRef: "pulse:new", RouteHost: routing.Host, PublicURL: routing.PublicURL}
 	if tenantRuntimeMatchesContract(live, "pulse-t-acme", "pulse:new", routing) {

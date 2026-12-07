@@ -7,6 +7,8 @@ import (
 )
 
 func TestCommandApprovalGrantVerifiesExactCommandAndTarget(t *testing.T) {
+	t.Parallel()
+
 	key := DeriveApprovalGrantKey("runtime-token")
 	cmd := ExecuteCommandPayload{
 		RequestID:  "req-1",
@@ -35,6 +37,8 @@ func TestCommandApprovalGrantVerifiesExactCommandAndTarget(t *testing.T) {
 }
 
 func TestCommandApprovalGrantExpires(t *testing.T) {
+	t.Parallel()
+
 	key := DeriveApprovalGrantKey("runtime-token")
 	cmd := ExecuteCommandPayload{
 		RequestID:  "req-1",
@@ -57,6 +61,8 @@ func TestCommandApprovalGrantExpires(t *testing.T) {
 }
 
 func TestCommandApprovalGrantClassifiesMissingAndSignatureRejections(t *testing.T) {
+	t.Parallel()
+
 	cmd := ExecuteCommandPayload{
 		RequestID:  "req-1",
 		Command:    "systemctl restart nginx",

@@ -83,6 +83,8 @@ func TestShouldAutoImport(t *testing.T) {
 }
 
 func TestNormalizeImportPayload(t *testing.T) {
+	t.Parallel()
+
 	if _, err := NormalizeImportPayload([]byte("")); err == nil {
 		t.Fatal("expected error for empty payload")
 	}
@@ -116,6 +118,8 @@ func TestNormalizeImportPayload(t *testing.T) {
 }
 
 func TestLooksLikeBase64(t *testing.T) {
+	t.Parallel()
+
 	if LooksLikeBase64("") {
 		t.Fatal("expected false for empty")
 	}
@@ -185,6 +189,8 @@ func TestPerformAutoImport_AuditFailureMissingPassphrase(t *testing.T) {
 }
 
 func TestEnsureDefaultOrgOwnerMembership_SeedsMissingDefaultOrg(t *testing.T) {
+	t.Parallel()
+
 	mtp := config.NewMultiTenantPersistence(t.TempDir())
 
 	if err := ensureDefaultOrgOwnerMembership(mtp, "admin"); err != nil {
@@ -216,6 +222,8 @@ func TestEnsureDefaultOrgOwnerMembership_SeedsMissingDefaultOrg(t *testing.T) {
 }
 
 func TestEnsureDefaultOrgOwnerMembership_PreservesOwnerAndAddsAdminOwnerMembership(t *testing.T) {
+	t.Parallel()
+
 	mtp := config.NewMultiTenantPersistence(t.TempDir())
 	seed := &models.Organization{
 		ID:          "default",
@@ -254,6 +262,8 @@ func TestEnsureDefaultOrgOwnerMembership_PreservesOwnerAndAddsAdminOwnerMembersh
 }
 
 func TestEnsureDefaultOrgOwnerMembership_NoOpWithoutAdminUser(t *testing.T) {
+	t.Parallel()
+
 	mtp := config.NewMultiTenantPersistence(t.TempDir())
 
 	if err := ensureDefaultOrgOwnerMembership(mtp, ""); err != nil {

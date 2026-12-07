@@ -36,6 +36,8 @@ func qualmpJoinErrs(errs []error) string {
 }
 
 func TestValidatePredicates(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name       string
 		label      string
@@ -269,6 +271,8 @@ func TestValidatePredicates(t *testing.T) {
 }
 
 func TestPositiveDuration(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		value   string

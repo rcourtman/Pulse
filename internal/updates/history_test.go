@@ -13,6 +13,8 @@ import (
 )
 
 func TestNewUpdateHistory(t *testing.T) {
+	t.Parallel()
+
 	t.Run("creates directory if it doesn't exist", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		dataDir := filepath.Join(tmpDir, "subdir", "nested")
@@ -113,6 +115,8 @@ func TestNewUpdateHistory(t *testing.T) {
 }
 
 func TestUpdateHistory_CreateEntry(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
 	t.Run("creates entry with generated event ID", func(t *testing.T) {
@@ -242,6 +246,8 @@ func TestUpdateHistory_CreateEntry(t *testing.T) {
 }
 
 func TestUpdateHistory_UpdateEntry(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
 	t.Run("updates existing entry", func(t *testing.T) {
@@ -321,6 +327,8 @@ func TestUpdateHistory_UpdateEntry(t *testing.T) {
 }
 
 func TestUpdateHistory_GetEntry(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
 	t.Run("returns entry by ID", func(t *testing.T) {
@@ -389,6 +397,8 @@ func TestUpdateHistory_GetEntry(t *testing.T) {
 }
 
 func TestUpdateHistory_ListEntries(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
 	t.Run("returns all entries in reverse order", func(t *testing.T) {
@@ -501,6 +511,8 @@ func TestUpdateHistory_ListEntries(t *testing.T) {
 }
 
 func TestUpdateHistory_GetLatestSuccessful(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
 	t.Run("returns latest successful entry", func(t *testing.T) {
@@ -567,6 +579,8 @@ func TestUpdateHistory_GetLatestSuccessful(t *testing.T) {
 }
 
 func TestUpdateHistory_CacheManagement(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 
 	t.Run("trims cache when exceeding max size", func(t *testing.T) {
@@ -586,6 +600,8 @@ func TestUpdateHistory_CacheManagement(t *testing.T) {
 }
 
 func TestUpdateHistory_LoadCache(t *testing.T) {
+	t.Parallel()
+
 	t.Run("handles malformed JSON lines", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		logPath := filepath.Join(tmpDir, "update-history.jsonl")
@@ -646,6 +662,8 @@ func TestUpdateHistory_LoadCache(t *testing.T) {
 }
 
 func TestUpdateHistoryEntry_Fields(t *testing.T) {
+	t.Parallel()
+
 	t.Run("all fields serialize correctly", func(t *testing.T) {
 		entry := UpdateHistoryEntry{
 			EventID:        "test-123",
@@ -743,6 +761,8 @@ func TestUpdateHistoryEntry_Fields(t *testing.T) {
 }
 
 func TestConstants(t *testing.T) {
+	t.Parallel()
+
 	t.Run("UpdateAction constants", func(t *testing.T) {
 		if "update" != "update" {
 			t.Errorf("\"update\" = %q, want 'update'", "update")
@@ -802,6 +822,8 @@ func TestConstants(t *testing.T) {
 }
 
 func TestHistoryFilter(t *testing.T) {
+	t.Parallel()
+
 	t.Run("zero value filter matches all", func(t *testing.T) {
 		filter := HistoryFilter{}
 		if filter.Status != "" {
@@ -820,6 +842,8 @@ func TestHistoryFilter(t *testing.T) {
 }
 
 func TestUpdateError(t *testing.T) {
+	t.Parallel()
+
 	t.Run("all fields serialize", func(t *testing.T) {
 		err := UpdateError{
 			Message: "Something went wrong",
@@ -872,6 +896,8 @@ func contains(s, substr string) bool {
 // TestUpdateHistoryIDDependencyContract protects persisted ID encoding and
 // uniqueness rather than only checking that the generated string is nonempty.
 func TestUpdateHistoryIDDependencyContract(t *testing.T) {
+	t.Parallel()
+
 	h, err := NewUpdateHistory(t.TempDir())
 	require.NoError(t, err)
 	seen := make(map[string]bool)

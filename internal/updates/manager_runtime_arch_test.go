@@ -3,6 +3,8 @@ package updates
 import "testing"
 
 func TestUpdateReleaseArchitectureRequiresMatchingARMVariant(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		goarch, goarm, want string
 		ok                  bool

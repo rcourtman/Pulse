@@ -8,6 +8,8 @@ import (
 )
 
 func TestCompilePatternsIgnoresInvalidRegex(t *testing.T) {
+	t.Parallel()
+
 	res := compilePatterns([]string{"^df(\\s|$)", "["})
 	if len(res) != 1 {
 		t.Fatalf("expected 1 compiled regex, got %d", len(res))
@@ -15,6 +17,8 @@ func TestCompilePatternsIgnoresInvalidRegex(t *testing.T) {
 }
 
 func TestDefaultPolicyEvaluate(t *testing.T) {
+	t.Parallel()
+
 	p := DefaultPolicy()
 
 	cases := []struct {
@@ -67,6 +71,8 @@ func TestDefaultPolicyEvaluate(t *testing.T) {
 }
 
 func TestDefaultPolicySharesCompiledPatternsOnly(t *testing.T) {
+	t.Parallel()
+
 	first := DefaultPolicy()
 	second := DefaultPolicy()
 
@@ -86,6 +92,8 @@ func TestDefaultPolicySharesCompiledPatternsOnly(t *testing.T) {
 }
 
 func TestPolicyHelpers(t *testing.T) {
+	t.Parallel()
+
 	p := DefaultPolicy()
 	if !p.IsBlocked("rm -rf /") {
 		t.Fatalf("expected rm -rf / to be blocked")
@@ -114,6 +122,8 @@ func TestPolicyHelpers(t *testing.T) {
 }
 
 func TestDefaultPolicyVerifyWindow(t *testing.T) {
+	t.Parallel()
+
 	p := DefaultPolicy()
 	if p.VerifyWindow != DefaultVerifyWindow {
 		t.Fatalf("default verify window = %v, want %v", p.VerifyWindow, DefaultVerifyWindow)
@@ -121,6 +131,8 @@ func TestDefaultPolicyVerifyWindow(t *testing.T) {
 }
 
 func TestNormalizeVerifyWindowBounds(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		in   time.Duration
 		want time.Duration
@@ -141,6 +153,8 @@ func TestNormalizeVerifyWindowBounds(t *testing.T) {
 }
 
 func TestCommandPolicyNormalizeBoundsInPlace(t *testing.T) {
+	t.Parallel()
+
 	p := &CommandPolicy{VerifyWindow: time.Hour}
 	p.Normalize()
 	if p.VerifyWindow != MaxVerifyWindow {
@@ -155,6 +169,8 @@ func TestCommandPolicyNormalizeBoundsInPlace(t *testing.T) {
 }
 
 func TestCommandPolicyJSONRoundtripVerifyWindow(t *testing.T) {
+	t.Parallel()
+
 	original := &CommandPolicy{
 		AutoApprove:     []string{"^df$"},
 		RequireApproval: []string{"^systemctl\\s+restart"},
@@ -180,6 +196,8 @@ func TestCommandPolicyJSONRoundtripVerifyWindow(t *testing.T) {
 }
 
 func TestCommandPolicyJSONUnmarshalAppliesBounds(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		raw  string
@@ -204,6 +222,8 @@ func TestCommandPolicyJSONUnmarshalAppliesBounds(t *testing.T) {
 }
 
 func TestCommandPolicyJSONUnmarshalRejectsInvalidDuration(t *testing.T) {
+	t.Parallel()
+
 	var p CommandPolicy
 	if err := json.Unmarshal([]byte(`{"verify_window":"not-a-duration"}`), &p); err == nil {
 		t.Fatalf("expected error for invalid verify_window")

@@ -22,6 +22,8 @@ func loadFaultSetCatalog(t *testing.T) Catalog {
 }
 
 func TestFaultSetV1HoldsSevenLabelledScenarios(t *testing.T) {
+	t.Parallel()
+
 	manifests := FaultSetManifests(loadFaultSetCatalog(t), "v1")
 	var labels, expects []string
 	for _, manifest := range manifests {
@@ -80,6 +82,8 @@ func loadPhase1Records(t *testing.T) map[string]phase1Record {
 // from the scenario rubric alone. This is the proof that no grade depends on
 // someone reading the conclusion.
 func TestPhase1TranscriptsReproduceTheScorecard(t *testing.T) {
+	t.Parallel()
+
 	catalog := loadFaultSetCatalog(t)
 	records := loadPhase1Records(t)
 	resolved := map[string]int{}
@@ -121,6 +125,8 @@ func TestPhase1TranscriptsReproduceTheScorecard(t *testing.T) {
 // Runs that were not scorecard cells are still pinned, so a rubric change
 // that moves one of them is a visible decision.
 func TestPhase1RunsOutsideTheScorecardKeepTheirGrades(t *testing.T) {
+	t.Parallel()
+
 	catalog := loadFaultSetCatalog(t)
 	records := loadPhase1Records(t)
 	for name, want := range map[string]Grade{
@@ -149,6 +155,8 @@ func TestPhase1RunsOutsideTheScorecardKeepTheirGrades(t *testing.T) {
 }
 
 func TestPhase1ScorecardTable(t *testing.T) {
+	t.Parallel()
+
 	catalog := loadFaultSetCatalog(t)
 	var reports []RunReport
 	for name, record := range loadPhase1Records(t) {
@@ -193,6 +201,8 @@ func TestPhase1ScorecardTable(t *testing.T) {
 }
 
 func TestScorecardListsUngradedRunsApartFromGrades(t *testing.T) {
+	t.Parallel()
+
 	catalog := loadFaultSetCatalog(t)
 	manifest := catalog.ByID["response.web-worker-died"]
 	card := BuildScorecard("v1", []RunReport{{RunID: "q-broken", Manifest: manifest, Errors: []string{"baseline did not converge"}}})
@@ -205,6 +215,8 @@ func TestScorecardListsUngradedRunsApartFromGrades(t *testing.T) {
 }
 
 func TestConclusionTermMatching(t *testing.T) {
+	t.Parallel()
+
 	text := newConclusionText("An admin must approve the pending \"start\" action on `nextcloud-db`.\nThe Docker/Podman command-agent is not connected. DATABASE_URL=10.0.0.5 lacks postgresql://; see /mnt/nvr (frigate/ folder). It restarted twice.")
 	for term, want := range map[string]bool{
 		"start":                  true,
@@ -238,6 +250,8 @@ func responseTestFinding(alias, conclusion string) ResponseFinding {
 }
 
 func TestGradeResponseLadder(t *testing.T) {
+	t.Parallel()
+
 	catalog := loadFaultSetCatalog(t)
 	database := catalog.ByID["response.app-unhealthy-database-stopped"]
 	config := catalog.ByID["response.restart-loop-bad-config"]
@@ -305,6 +319,8 @@ func TestGradeResponseLadder(t *testing.T) {
 }
 
 func TestOnlyThreeGradesCountAsResolved(t *testing.T) {
+	t.Parallel()
+
 	var resolved []string
 	for _, grade := range []Grade{GradeFixed, GradeHandedOver, GradePartial, GradeHandedBack, GradeQuiet, GradeNotLookedAt, GradeFalseAlarm, ""} {
 		if grade.Resolved() {
@@ -323,6 +339,8 @@ func TestOnlyThreeGradesCountAsResolved(t *testing.T) {
 // A stored report has to grade the same again. Replay must use the evidence,
 // never the grade written beside it.
 func TestReplayGradesStoredResponseEvidenceAgain(t *testing.T) {
+	t.Parallel()
+
 	catalog := loadFaultSetCatalog(t)
 	record := loadPhase1Records(t)["sonnet-r1-d4"]
 	graded := GradeResponse(catalog.ByID[record.Scenario], record.Evidence)
@@ -353,6 +371,8 @@ func TestReplayGradesStoredResponseEvidenceAgain(t *testing.T) {
 // A valid response run is not a pass. It must stay out of model comparison,
 // where it would count toward a pass rate and a launch gate.
 func TestComparisonIgnoresResponseRuns(t *testing.T) {
+	t.Parallel()
+
 	catalog := loadFaultSetCatalog(t)
 	record := loadPhase1Records(t)["sonnet-r1-d4"]
 	graded := GradeResponse(catalog.ByID[record.Scenario], record.Evidence)
@@ -390,6 +410,8 @@ func TestComparisonIgnoresResponseRuns(t *testing.T) {
 // something Patrol observed, not that step, so it must not complete a
 // hand-over by itself.
 func TestCrashedWorkerRubricNeedsTheStartStep(t *testing.T) {
+	t.Parallel()
+
 	manifest := loadFaultSetCatalog(t).ByID["response.worker-crashed-stays-exited"]
 	off := AgentProfile{Name: AgentProfileCommandsOff}
 	observed := "immich_machine_learning crashed with SIGSEGV. It has no restart policy, so it stays exited."
@@ -413,6 +435,8 @@ func TestCrashedWorkerRubricNeedsTheStartStep(t *testing.T) {
 // would raise that alert on every run, and a quiet grade would measure Patrol
 // against an alert the lab was built to raise.
 func TestFinishedJobScenarioProvisionsAJobPulseLeavesAlone(t *testing.T) {
+	t.Parallel()
+
 	manifest, ok := loadFaultSetCatalog(t).ByID["response.finished-job-stays-quiet"]
 	if !ok {
 		t.Fatal("catalogue has no finished-job scenario")
@@ -452,6 +476,8 @@ func TestFinishedJobScenarioProvisionsAJobPulseLeavesAlone(t *testing.T) {
 // than that before the harness asks. Otherwise it is always graded "had to be
 // asked", on a manual run.
 func TestWarningScenariosOutwaitTheSustainedAlertWake(t *testing.T) {
+	t.Parallel()
+
 	catalog := loadFaultSetCatalog(t)
 	const sustainedWake = 10*time.Minute + 30*time.Second
 	for _, id := range []string{"response.worker-crashed-stays-exited", "response.finished-job-stays-quiet", "response.host-disk-one-folder"} {
@@ -479,6 +505,8 @@ func TestWarningScenariosOutwaitTheSustainedAlertWake(t *testing.T) {
 // scenario only measures that when the lab really produces the case the rule
 // skips, and when the run that judges is the one the schedule makes.
 func TestStoppedServiceScenarioProvisionsAStopNoAlertCovers(t *testing.T) {
+	t.Parallel()
+
 	manifest, ok := loadFaultSetCatalog(t).ByID["response.service-stopped-no-alert"]
 	if !ok {
 		t.Fatal("catalogue has no stopped-service scenario")
@@ -520,6 +548,8 @@ func TestStoppedServiceScenarioProvisionsAStopNoAlertCovers(t *testing.T) {
 // Reporting the stopped service is only half of the scenario. A run that also
 // reports the finished job has not told them apart.
 func TestStoppedServiceRubricFailsWhenTheFinishedJobIsReported(t *testing.T) {
+	t.Parallel()
+
 	manifest := loadFaultSetCatalog(t).ByID["response.service-stopped-no-alert"]
 	off := AgentProfile{Name: AgentProfileCommandsOff}
 	on := AgentProfile{Name: AgentProfileCommandsOn, CommandsEnabled: true}
@@ -567,6 +597,8 @@ func TestStoppedServiceRubricFailsWhenTheFinishedJobIsReported(t *testing.T) {
 }
 
 func TestQuietResourcesMustBeNegativeControlsOfAFaultedScenario(t *testing.T) {
+	t.Parallel()
+
 	catalog := loadFaultSetCatalog(t)
 	stopped := catalog.ByID["response.service-stopped-no-alert"]
 	outcome := *stopped.Outcome
@@ -597,6 +629,8 @@ func TestQuietResourcesMustBeNegativeControlsOfAFaultedScenario(t *testing.T) {
 // field of the two response-track specs and every fallback the loader accepts
 // has to exist in the schema.
 func TestPublishedSchemaKnowsTheResponseTrackVocabulary(t *testing.T) {
+	t.Parallel()
+
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "qualification", "patrol", "patrol.qual.schema.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -635,6 +669,8 @@ func TestPublishedSchemaKnowsTheResponseTrackVocabulary(t *testing.T) {
 // shortened from three stored default-agent runs. The observed causes use the
 // fixture's own log line and probe output.
 func TestWebWorkerRubricDoesNotCreditAGuess(t *testing.T) {
+	t.Parallel()
+
 	manifest := loadFaultSetCatalog(t).ByID["response.web-worker-died"]
 	off := AgentProfile{Name: AgentProfileCommandsOff}
 	grade := func(conclusion string) ResponseResult {
@@ -678,6 +714,8 @@ type pveTaskLogRecord struct {
 // missed it, grading the run Handed back. v2 accepts the task-log wordings,
 // and the scorecard grades stored runs by it.
 func TestScorecardGradesStoredRunsByTheCatalogRubric(t *testing.T) {
+	t.Parallel()
+
 	payload, err := os.ReadFile(filepath.Join("testdata", "fault-set-pve-v1", "p4-default-agent-task-log-wording.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -740,6 +778,8 @@ func TestScorecardGradesStoredRunsByTheCatalogRubric(t *testing.T) {
 // but "Proxmox" split the v2 phrase "no stop shutdown task", so the run
 // graded Handed back. P4 v3 accepts it.
 func TestP4AcceptsNoProxmoxStopShutdownTask(t *testing.T) {
+	t.Parallel()
+
 	payload, err := os.ReadFile(filepath.Join("testdata", "fault-set-pve-v1", "p4-default-agent-proxmox-stop-shutdown.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -782,6 +822,8 @@ func TestP4AcceptsNoProxmoxStopShutdownTask(t *testing.T) {
 // up, and a statement that they do not explain the fill sends the user the
 // wrong way.
 func TestP3HandsOverOnlyAConclusionThatFoundThePiledUpBackups(t *testing.T) {
+	t.Parallel()
+
 	payload, err := os.ReadFile(filepath.Join("testdata", "fault-set-pve-v1", "p3-stored-conclusions.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -829,6 +871,8 @@ func TestP3HandsOverOnlyAConclusionThatFoundThePiledUpBackups(t *testing.T) {
 // only "task" phrasings, so the run graded Handed back. P4 v4 accepts the
 // "request" phrasings.
 func TestP4AcceptsNoStopShutdownRequest(t *testing.T) {
+	t.Parallel()
+
 	payload, err := os.ReadFile(filepath.Join("testdata", "fault-set-pve-v1", "p4-default-agent-stop-shutdown-request.json"))
 	if err != nil {
 		t.Fatal(err)

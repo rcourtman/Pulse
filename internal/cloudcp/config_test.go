@@ -613,6 +613,8 @@ func TestLoadConfig_PulseHostedMSPUsesSignedLicenseFilePlan(t *testing.T) {
 }
 
 func TestNormalizeControlPlaneMode_PulseHostedMSPAliases(t *testing.T) {
+	t.Parallel()
+
 	for _, raw := range []string{"pulse_hosted_msp", "pulse-hosted-msp", "pulse_msp", "pulse-msp", "hosted_msp", "hosted-msp"} {
 		t.Run(raw, func(t *testing.T) {
 			if got := normalizeControlPlaneMode(raw); got != ControlPlaneModePulseHostedMSP {
@@ -983,6 +985,8 @@ func TestLoadConfig_RejectsDockerlessProvisioningInProduction(t *testing.T) {
 }
 
 func TestTenantsDir(t *testing.T) {
+	t.Parallel()
+
 	cfg := &CPConfig{DataDir: "/data"}
 	if got := cfg.TenantsDir(); got != "/data/tenants" {
 		t.Errorf("TenantsDir = %q, want /data/tenants", got)
@@ -990,6 +994,8 @@ func TestTenantsDir(t *testing.T) {
 }
 
 func TestControlPlaneDir(t *testing.T) {
+	t.Parallel()
+
 	cfg := &CPConfig{DataDir: "/data"}
 	if got := cfg.ControlPlaneDir(); got != "/data/control-plane" {
 		t.Errorf("ControlPlaneDir = %q, want /data/control-plane", got)
@@ -1015,6 +1021,8 @@ func TestEnvOrDefaultInt64(t *testing.T) {
 }
 
 func TestStripeSecretKeyMode(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		key  string

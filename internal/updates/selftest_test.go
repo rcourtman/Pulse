@@ -25,6 +25,8 @@ func writeFakeVersionScript(t *testing.T, body string) string {
 }
 
 func TestSelfTestNewBinaryAcceptsMatchingVersion(t *testing.T) {
+	t.Parallel()
+
 	path := writeFakeVersionScript(t, `echo "Pulse v9.9.9"`)
 	for _, expected := range []string{"v9.9.9", "9.9.9"} {
 		if err := selfTestNewBinary(context.Background(), path, filepath.Dir(path), expected); err != nil {
@@ -34,6 +36,8 @@ func TestSelfTestNewBinaryAcceptsMatchingVersion(t *testing.T) {
 }
 
 func TestSelfTestNewBinaryAcceptsPrereleaseVersion(t *testing.T) {
+	t.Parallel()
+
 	path := writeFakeVersionScript(t, `echo "Pulse v9.9.9-rc.2"`)
 	if err := selfTestNewBinary(context.Background(), path, filepath.Dir(path), "v9.9.9-rc.2"); err != nil {
 		t.Fatalf("expected prerelease version to pass, got: %v", err)
@@ -44,6 +48,8 @@ func TestSelfTestNewBinaryAcceptsPrereleaseVersion(t *testing.T) {
 }
 
 func TestSelfTestNewBinaryRejectsVersionMismatch(t *testing.T) {
+	t.Parallel()
+
 	path := writeFakeVersionScript(t, `echo "Pulse v9.9.9"`)
 	err := selfTestNewBinary(context.Background(), path, filepath.Dir(path), "v1.2.3")
 	if err == nil || !strings.Contains(err.Error(), "expected version v1.2.3") {
@@ -52,6 +58,8 @@ func TestSelfTestNewBinaryRejectsVersionMismatch(t *testing.T) {
 }
 
 func TestSelfTestNewBinaryRejectsUnstampedBuild(t *testing.T) {
+	t.Parallel()
+
 	path := writeFakeVersionScript(t, `echo "Pulse dev"`)
 	err := selfTestNewBinary(context.Background(), path, filepath.Dir(path), "v1.2.3")
 	if err == nil {
@@ -60,6 +68,8 @@ func TestSelfTestNewBinaryRejectsUnstampedBuild(t *testing.T) {
 }
 
 func TestSelfTestNewBinarySkipsVersionCheckWithoutExpectation(t *testing.T) {
+	t.Parallel()
+
 	path := writeFakeVersionScript(t, `echo "Pulse dev"`)
 	if err := selfTestNewBinary(context.Background(), path, filepath.Dir(path), ""); err != nil {
 		t.Fatalf("expected exec-only self-test to pass, got: %v", err)
@@ -67,6 +77,8 @@ func TestSelfTestNewBinarySkipsVersionCheckWithoutExpectation(t *testing.T) {
 }
 
 func TestSelfTestNewBinaryRejectsFailingBinary(t *testing.T) {
+	t.Parallel()
+
 	path := writeFakeVersionScript(t, `exit 3`)
 	err := selfTestNewBinary(context.Background(), path, filepath.Dir(path), "v1.2.3")
 	if err == nil || !strings.Contains(err.Error(), "self-test") {
@@ -75,6 +87,8 @@ func TestSelfTestNewBinaryRejectsFailingBinary(t *testing.T) {
 }
 
 func TestSelfTestNewBinaryRejectsUnexecutableArtifact(t *testing.T) {
+	t.Parallel()
+
 	path := filepath.Join(t.TempDir(), "fake-pulse")
 	if err := os.WriteFile(path, []byte{0x00, 0x01, 0x02, 0x03}, 0o644); err != nil {
 		t.Fatalf("write junk binary: %v", err)
@@ -86,6 +100,8 @@ func TestSelfTestNewBinaryRejectsUnexecutableArtifact(t *testing.T) {
 }
 
 func TestLocateExtractedPulseBinary(t *testing.T) {
+	t.Parallel()
+
 	t.Run("root layout", func(t *testing.T) {
 		dir := t.TempDir()
 		want := filepath.Join(dir, "pulse")
@@ -154,6 +170,8 @@ func buildTarballWithPulseBinary(t *testing.T, binary []byte) []byte {
 }
 
 func TestSelfTestNewBinaryRequiresProEditionWhenRequested(t *testing.T) {
+	t.Parallel()
+
 	commBin := writeFakeVersionScript(t, "echo 'Pulse v6.10.0-beta.4'")
 	if err := selfTestNewBinaryWithOptions(context.Background(), commBin, t.TempDir(), "6.10.0-beta.4", true); err == nil {
 		t.Fatal("expected community binary output to fail Pro edition self-test")

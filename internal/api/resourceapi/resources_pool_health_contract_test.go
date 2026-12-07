@@ -14,6 +14,8 @@ import (
 )
 
 func TestResourceListPreservesCanonicalPoolHealthEvidence(t *testing.T) {
+	t.Parallel()
+
 	observedAt := time.Date(2026, 7, 24, 10, 0, 0, 0, time.UTC)
 	cfg := &config.Config{DataPath: t.TempDir()}
 	h := NewQueryService(cfg)

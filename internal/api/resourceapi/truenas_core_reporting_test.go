@@ -24,6 +24,8 @@ import (
 // this boundary independent of the client's request struct so changing both
 // sides to the same wrong spelling cannot make the regression pass.
 func TestCORE13RESTReportingQueryResourceJourney(t *testing.T) {
+	t.Parallel()
+
 	previous := truenas.IsFeatureEnabled()
 	truenas.SetFeatureEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })

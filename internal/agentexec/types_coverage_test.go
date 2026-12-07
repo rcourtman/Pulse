@@ -3,6 +3,8 @@ package agentexec
 import "testing"
 
 func TestCoverageNormalizeDeployMaxParallel(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name         string
 		value        int

@@ -12,6 +12,8 @@ import (
 )
 
 func TestStrictAPTCodecsRejectUnknownTrailingAndOpenAuthorityFields(t *testing.T) {
+	t.Parallel()
+
 	hash := "sha256:" + strings.Repeat("a", 64)
 	base := fmt.Sprintf(`{"request_id":"r1","action_id":"a1","operation":"install_os_updates","expected_inventory_hash":"%s","timeout":30}`, hash)
 	for _, tc := range []struct {
@@ -34,6 +36,8 @@ func TestStrictAPTCodecsRejectUnknownTrailingAndOpenAuthorityFields(t *testing.T
 }
 
 func TestMalformedOrCrossTypeAPTResultCannotPoisonPendingUpdate(t *testing.T) {
+	t.Parallel()
+
 	hash := "sha256:" + strings.Repeat("a", 64)
 	empty := "sha256:" + strings.Repeat("b", 64)
 	s := NewServer(allowAllTestTokens)
@@ -84,6 +88,8 @@ func TestMalformedOrCrossTypeAPTResultCannotPoisonPendingUpdate(t *testing.T) {
 }
 
 func TestCrossTypeSameRequestCollisionRefusesSecondMutation(t *testing.T) {
+	t.Parallel()
+
 	hash := "sha256:" + strings.Repeat("a", 64)
 	s := NewServer(allowAllTestTokens)
 	ts := newWSServer(t, s)
@@ -120,6 +126,8 @@ func TestCrossTypeSameRequestCollisionRefusesSecondMutation(t *testing.T) {
 }
 
 func TestHostUpdateContradictionRejectsWrongRequestBoundBeforeHash(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 7, 12, 9, 0, 0, 0, time.UTC)
 	want := "sha256:" + strings.Repeat("a", 64)
 	wrong := "sha256:" + strings.Repeat("b", 64)
@@ -133,6 +141,8 @@ func TestHostUpdateContradictionRejectsWrongRequestBoundBeforeHash(t *testing.T)
 }
 
 func TestHostStorageCleanupContradictionRejectsWrongRequestBoundBeforeFingerprint(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 7, 12, 9, 0, 0, 0, time.UTC)
 	want := "sha256:" + strings.Repeat("a", 64)
 	wrong := "sha256:" + strings.Repeat("b", 64)
@@ -146,6 +156,8 @@ func TestHostStorageCleanupContradictionRejectsWrongRequestBoundBeforeFingerprin
 }
 
 func TestAPTResultReceiptTimeValidationUsesControlledClock(t *testing.T) {
+	t.Parallel()
+
 	receivedAt := time.Date(2026, 7, 12, 9, 0, 0, 0, time.UTC)
 	hash := "sha256:" + strings.Repeat("a", 64)
 	req := HostUpdatePayload{RequestID: "attempt-1", ActionID: "action-1", Operation: HostUpdateOperationInstall, ExpectedInventoryHash: hash}
@@ -158,6 +170,8 @@ func TestAPTResultReceiptTimeValidationUsesControlledClock(t *testing.T) {
 }
 
 func TestLegacyHostUpdateResultWithoutHealthFieldsRemainsStrictlyDecodableAsUnknown(t *testing.T) {
+	t.Parallel()
+
 	now := time.Now().UTC()
 	payload := HostUpdateResultPayload{
 		RequestID: "legacy.dispatch.1", ActionID: "legacy", Success: true, MutationStarted: true, ExecutionPhase: HostUpdatePhaseComplete,

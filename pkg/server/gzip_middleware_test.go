@@ -34,6 +34,8 @@ func gunzipBody(t *testing.T, body io.Reader) string {
 }
 
 func TestWithGzipCompressesJSONForAcceptingClients(t *testing.T) {
+	t.Parallel()
+
 	payload := `{"resources":[` + strings.Repeat(`{"id":"vm-1","cpu":0.5},`, 200) + `{"id":"vm-last"}]}`
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -60,6 +62,8 @@ func TestWithGzipCompressesJSONForAcceptingClients(t *testing.T) {
 }
 
 func TestBoundedGzipWriterPoolLimitsIdleCompressionState(t *testing.T) {
+	t.Parallel()
+
 	const capacity = 2
 	pool := newBoundedGzipWriterPool(capacity)
 	writers := make([]*gzip.Writer, 0, capacity+3)
@@ -86,6 +90,8 @@ func TestBoundedGzipWriterPoolLimitsIdleCompressionState(t *testing.T) {
 }
 
 func TestBoundedGzipWriterPoolSupportsNoIdleRetention(t *testing.T) {
+	t.Parallel()
+
 	pool := newBoundedGzipWriterPool(0)
 	writer := pool.get()
 	if err := writer.Close(); err != nil {
@@ -137,6 +143,8 @@ func TestWithGzipBoundsIdleWritersAfterConcurrentBurst(t *testing.T) {
 }
 
 func TestWithGzipPassesThroughWithoutAcceptEncoding(t *testing.T) {
+	t.Parallel()
+
 	payload := strings.Repeat("plain body ", 500)
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -159,6 +167,8 @@ func TestWithGzipPassesThroughWithoutAcceptEncoding(t *testing.T) {
 }
 
 func TestWithGzipRespectsZeroQualityOptOut(t *testing.T) {
+	t.Parallel()
+
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(strings.Repeat("x", 4096)))
@@ -175,6 +185,8 @@ func TestWithGzipRespectsZeroQualityOptOut(t *testing.T) {
 }
 
 func TestAcceptsGzipNegotiatesAllHeaderValuesAndStrictQvalues(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name   string
 		values []string
@@ -205,6 +217,8 @@ func TestAcceptsGzipNegotiatesAllHeaderValuesAndStrictQvalues(t *testing.T) {
 }
 
 func TestWithGzipSkipsEventStreams(t *testing.T) {
+	t.Parallel()
+
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = w.Write([]byte("data: {\"tick\":1}\n\n"))
@@ -227,6 +241,8 @@ func TestWithGzipSkipsEventStreams(t *testing.T) {
 }
 
 func TestWithGzipSkipsWebSocketUpgrades(t *testing.T) {
+	t.Parallel()
+
 	var sawWrappedWriter bool
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, sawWrappedWriter = w.(*gzipResponseWriter)
@@ -246,6 +262,8 @@ func TestWithGzipSkipsWebSocketUpgrades(t *testing.T) {
 }
 
 func TestWithGzipSkipsTokenListWebSocketUpgrades(t *testing.T) {
+	t.Parallel()
+
 	var sawWrappedWriter bool
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, sawWrappedWriter = w.(*gzipResponseWriter)
@@ -265,6 +283,8 @@ func TestWithGzipSkipsTokenListWebSocketUpgrades(t *testing.T) {
 }
 
 func TestWithGzipTokenListWebSocketHandshakeThroughAPIErrorHandler(t *testing.T) {
+	t.Parallel()
+
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	handler := withGzip(api.ErrorHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
@@ -306,6 +326,8 @@ func TestWithGzipTokenListWebSocketHandshakeThroughAPIErrorHandler(t *testing.T)
 }
 
 func TestWithGzipExplicitEmpty200HasValidGzipBody(t *testing.T) {
+	t.Parallel()
+
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -325,6 +347,8 @@ func TestWithGzipExplicitEmpty200HasValidGzipBody(t *testing.T) {
 }
 
 func TestWithGzipSkipsSmallDeclaredBodies(t *testing.T) {
+	t.Parallel()
+
 	payload := `{"status":"ok"}`
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -346,6 +370,8 @@ func TestWithGzipSkipsSmallDeclaredBodies(t *testing.T) {
 }
 
 func TestWithGzipSkipsNonCompressibleContentTypes(t *testing.T) {
+	t.Parallel()
+
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write([]byte(strings.Repeat("binary", 1024)))
@@ -362,6 +388,8 @@ func TestWithGzipSkipsNonCompressibleContentTypes(t *testing.T) {
 }
 
 func TestWithGzipFlushBeforeFirstWriteKeepsEncodingCoherent(t *testing.T) {
+	t.Parallel()
+
 	payload := strings.Repeat(`{"tick":1}`, 512)
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -386,6 +414,8 @@ func TestWithGzipFlushBeforeFirstWriteKeepsEncodingCoherent(t *testing.T) {
 }
 
 func TestWithGzipFlushOnEventStreamStaysIdentity(t *testing.T) {
+	t.Parallel()
+
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.(http.Flusher).Flush()
@@ -407,6 +437,8 @@ func TestWithGzipFlushOnEventStreamStaysIdentity(t *testing.T) {
 }
 
 func TestWithGzipPreservesStatusAndEmptyBodies(t *testing.T) {
+	t.Parallel()
+
 	for _, status := range []int{
 		http.StatusNoContent,
 		http.StatusResetContent,
@@ -437,6 +469,8 @@ func TestWithGzipPreservesStatusAndEmptyBodies(t *testing.T) {
 }
 
 func TestWithGzipPreservesPartialContentRepresentation(t *testing.T) {
+	t.Parallel()
+
 	payload := strings.Repeat("x", 1024)
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -465,6 +499,8 @@ func TestWithGzipPreservesPartialContentRepresentation(t *testing.T) {
 }
 
 func TestWithGzipDefersDecisionPastInformationalResponse(t *testing.T) {
+	t.Parallel()
+
 	payload := strings.Repeat(`{"status":"ready"}`, 256)
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusEarlyHints)
@@ -509,6 +545,8 @@ func TestWithGzipDefersDecisionPastInformationalResponse(t *testing.T) {
 }
 
 func TestWithGzipDropsStaleContentLengthWhenCompressing(t *testing.T) {
+	t.Parallel()
+
 	payload := strings.Repeat(`{"k":"v"}`, 1024)
 	handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

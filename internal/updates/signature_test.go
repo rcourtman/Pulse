@@ -24,6 +24,8 @@ func downloadAndVerifyReleaseSignatureForTest(t *testing.T, rawURL, assetPath st
 }
 
 func TestSignatureURLForAppendsSshsig(t *testing.T) {
+	t.Parallel()
+
 	parsed, err := url.Parse("https://github.com/rcourtman/Pulse/releases/download/v6.0.0/pulse-v6.0.0-linux-amd64.tar.gz")
 	if err != nil {
 		t.Fatalf("parse: %v", err)
@@ -70,6 +72,8 @@ func TestManagerDownloadAndVerifyReleaseSignatureSuccess(t *testing.T) {
 }
 
 func TestManagerDownloadAndVerifyReleaseSignatureFailsOnMissingSidecar(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	assetPath := filepath.Join(dir, "asset.bin")
 	if err := os.WriteFile(assetPath, []byte("payload"), 0600); err != nil {
@@ -88,6 +92,8 @@ func TestManagerDownloadAndVerifyReleaseSignatureFailsOnMissingSidecar(t *testin
 }
 
 func TestManagerDownloadAndVerifyReleaseSignatureFailsOnEmptySignature(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	assetPath := filepath.Join(dir, "asset.bin")
 	if err := os.WriteFile(assetPath, []byte("payload"), 0600); err != nil {
@@ -131,6 +137,8 @@ func TestManagerDownloadAndVerifyReleaseSignatureFailsWhenVerifierRejects(t *tes
 }
 
 func TestManagerDownloadAndVerifyReleaseSignatureFailsOnOversizedSignature(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	assetPath := filepath.Join(dir, "asset.bin")
 	if err := os.WriteFile(assetPath, []byte("payload"), 0600); err != nil {

@@ -33,6 +33,8 @@ func (b *serviceHealthAssetBody) Close() error {
 }
 
 func TestServiceHealthAssetReadsToEOFWithinBound(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name     string
 		size     int
@@ -213,6 +215,8 @@ func TestStartupImportRejectsLinkedDestinationSpellings(t *testing.T) {
 }
 
 func TestServiceHealthProbeCoversAPIUIAndFrontendAssets(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name         string
 		handler      http.Handler
@@ -316,6 +320,8 @@ func TestServiceHealthProbeReportsConnectivityWithoutListener(t *testing.T) {
 }
 
 func TestFrontendAssetPathsStayLocalAndBounded(t *testing.T) {
+	t.Parallel()
+
 	index := []byte(`<html><head><link href="https://cdn.example/app.css"><link href="/assets/app.css?v=1"></head><body><script src="/assets/app.js"></script><script src="/not-assets/private.js"></script></body></html>`)
 	got := frontendAssetPaths(index)
 	if len(got) != 2 || got[0] != "/assets/app.css?v=1" || got[1] != "/assets/app.js" {
@@ -347,6 +353,8 @@ func (b *syncBuffer) String() string {
 // stalls. The watchdog must name the last completed phase and dump the local
 // goroutine stacks so a recurrence can be read from the field log.
 func TestStartupWatchdogLogsPhaseAndStack(t *testing.T) {
+	t.Parallel()
+
 	var buf syncBuffer
 	phase := &startupPhase{}
 	phase.mark("config watcher started")

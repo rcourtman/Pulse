@@ -9,6 +9,8 @@ import (
 )
 
 func TestGetCachedUpdateInfo_WithChannel(t *testing.T) {
+	t.Parallel()
+
 	info := &UpdateInfo{LatestVersion: "9.9.9"}
 	manager := &Manager{
 		config:     &config.Config{UpdateChannel: "stable"},
@@ -22,6 +24,8 @@ func TestGetCachedUpdateInfo_WithChannel(t *testing.T) {
 }
 
 func TestSanitizeErrorTruncation(t *testing.T) {
+	t.Parallel()
+
 	if got := sanitizeError(nil); got != "" {
 		t.Fatalf("expected empty string for nil error, got %q", got)
 	}

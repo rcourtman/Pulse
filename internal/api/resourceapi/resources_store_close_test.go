@@ -26,6 +26,8 @@ func sqliteSidecarsPresent(t *testing.T, dataDir, orgID string) bool {
 // lifetime. Offboarding a tenant must release it, or the handle, its file
 // descriptors, and its -wal/-shm files outlive the tenant.
 func TestResourceHandlers_CloseTenantStoreReleasesTheHandle(t *testing.T) {
+	t.Parallel()
+
 	dataDir := t.TempDir()
 	handlers := NewQueryService(&config.Config{DataPath: dataDir})
 	t.Cleanup(func() { _ = handlers.CloseStores() })
@@ -53,6 +55,8 @@ func TestResourceHandlers_CloseTenantStoreReleasesTheHandle(t *testing.T) {
 }
 
 func TestResourceHandlers_CloseStoresReleasesEveryTenant(t *testing.T) {
+	t.Parallel()
+
 	dataDir := t.TempDir()
 	handlers := NewQueryService(&config.Config{DataPath: dataDir})
 

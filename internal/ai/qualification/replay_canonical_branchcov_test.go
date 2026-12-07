@@ -11,6 +11,8 @@ import (
 // multiple-JSON-values rejection, and the trailing-data rejection. A canonical
 // happy path is included to pin the success contract.
 func TestCanonicalToolInputBranches(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name       string
 		input      string

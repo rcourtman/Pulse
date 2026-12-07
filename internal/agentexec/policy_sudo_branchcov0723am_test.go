@@ -18,6 +18,8 @@ func (e *branchcovSentinelErr) Error() string { return e.msg }
 // treats as an exact-match miss), unknown long option, short option, empty
 // string and whitespace-only string.
 func TestBranchcov0723AmSudoLongOptionNeedsValue(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		token string
@@ -72,6 +74,8 @@ func TestBranchcov0723AmSudoLongOptionNeedsValue(t *testing.T) {
 // standard errors.Is/errors.As machinery reaches the wrapped cause THROUGH the
 // wrapper rather than merely checking that Unwrap returns non-nil.
 func TestBranchcov0723AmApprovalGrantVerificationErrorUnwrap(t *testing.T) {
+	t.Parallel()
+
 	t.Run("wrapped cause is reachable via errors.Is and errors.As", func(t *testing.T) {
 		cause := &branchcovSentinelErr{msg: "boom"}
 		// Wrap once more with %w so we exercise two Unwrap hops before reaching
@@ -117,6 +121,8 @@ func TestBranchcov0723AmApprovalGrantVerificationErrorUnwrap(t *testing.T) {
 // all three branches: wrapped cause (returns e.Err.Error()), nil cause, and
 // nil receiver (both fall back to the default message).
 func TestBranchcov0723AmApprovalGrantVerificationErrorMessage(t *testing.T) {
+	t.Parallel()
+
 	t.Run("wrapped cause surfaces underlying message", func(t *testing.T) {
 		cause := errors.New("the underlying message")
 		verr := &ApprovalGrantVerificationError{Reason: "test", Err: cause}

@@ -8,6 +8,8 @@ import (
 )
 
 func TestInspectStuckProvisioningUsesCleanupThreshold(t *testing.T) {
+	t.Parallel()
+
 	reg, err := registry.NewTenantRegistry(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewTenantRegistry: %v", err)

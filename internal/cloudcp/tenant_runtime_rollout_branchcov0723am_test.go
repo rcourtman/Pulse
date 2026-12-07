@@ -56,6 +56,8 @@ func branchcov0723AmBlockingFile(t *testing.T, dir, name string) {
 }
 
 func TestBranchcov0723AmPlanTenantRuntimeContractReconcile(t *testing.T) {
+	t.Parallel()
+
 	t.Run("EmptyRegistryReturnsNonNilEmptyPlan", func(t *testing.T) {
 		// All=true against an empty registry: selectContractReconcileTenants
 		// returns an empty list, the planning loop is skipped entirely (no
@@ -135,6 +137,8 @@ func TestBranchcov0723AmPlanTenantRuntimeContractReconcile(t *testing.T) {
 }
 
 func TestBranchcov0723AmPlanTenantRuntimeImageRollout(t *testing.T) {
+	t.Parallel()
+
 	t.Run("EmptyRegistryUsesOptsImageAndReturnsNonNilEmptyPlan", func(t *testing.T) {
 		// opts.Image is set and must win: the wrapper assigns it back to
 		// opts.Image (line opts.Image = image) and builds the service with

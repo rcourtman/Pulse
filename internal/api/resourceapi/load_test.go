@@ -19,6 +19,8 @@ import (
 // TestLoad_500Node_ConcurrentResources validates the resource query service
 // with 500 nodes and 2,500 VMs under 50-way concurrent request load.
 func TestLoad_500Node_ConcurrentResources(t *testing.T) {
+	t.Parallel()
+
 	if raceEnabled {
 		t.Skip("skipping latency test under -race")
 	}

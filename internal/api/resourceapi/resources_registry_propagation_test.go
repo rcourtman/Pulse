@@ -14,6 +14,8 @@ import (
 
 // This is the final leg of collector -> ApplyDockerReport -> /api/resources.
 func TestResourcesRegistryResponseQualification(t *testing.T) {
+	t.Parallel()
+
 	path := os.Getenv("PULSE_REGISTRY_SNAPSHOT_PROOF")
 	if path == "" {
 		t.Skip("set PULSE_REGISTRY_SNAPSHOT_PROOF to ingestion qualification output")

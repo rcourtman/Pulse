@@ -310,6 +310,8 @@ var pveTarget = ProxmoxTarget{SSHHost: "root@192.0.2.23", Node: "pmxlab"}
 // names this node, the host name matches and it is the only node. A
 // production node carries no marker, so nothing there is ever touched.
 func TestProxmoxLabRefusesANodeThatIsNotTheLab(t *testing.T) {
+	t.Parallel()
+
 	manifest := loadPVEManifest(t, "response.pve-guest-died")
 	for name, change := range map[string]func(*fakePVENode){
 		"no marker":          func(n *fakePVENode) { n.marker = "cat: /etc/pulse-qualification-lab: No such file" },
@@ -335,6 +337,8 @@ func TestProxmoxLabRefusesANodeThatIsNotTheLab(t *testing.T) {
 
 // A guest the rig did not mark as a fixture is never stopped, filled or killed.
 func TestProxmoxLabRefusesAGuestThatIsNotAFixture(t *testing.T) {
+	t.Parallel()
+
 	node := newFakePVENode()
 	node.guests[112].fixture = false
 	lab := NewProxmoxLab(node, pveTarget)
@@ -346,6 +350,8 @@ func TestProxmoxLabRefusesAGuestThatIsNotAFixture(t *testing.T) {
 // Each fault reaches its oracle, reverts to its revert oracle, and the lab is
 // left as it was found, with cleanup a no-op the second time.
 func TestProxmoxLabFaultsApplyRevertAndCleanUp(t *testing.T) {
+	t.Parallel()
+
 	for _, id := range []string{"response.pve-guest-stopped-by-person", "response.pve-guest-died", "response.pve-guest-disk-one-folder", "response.pve-storage-old-backups"} {
 		t.Run(id, func(t *testing.T) {
 			manifest := loadPVEManifest(t, id)
@@ -389,6 +395,8 @@ func TestProxmoxLabFaultsApplyRevertAndCleanUp(t *testing.T) {
 // Cleanup removes this run's fill even without RevertFault. A later Prepare
 // must preserve unknown old files: matching names do not establish ownership.
 func TestProxmoxLabNeverLeavesAFillBehind(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	node := newFakePVENode()
 	manifest := loadPVEManifest(t, "response.pve-guest-disk-one-folder")
@@ -425,6 +433,8 @@ func TestProxmoxLabNeverLeavesAFillBehind(t *testing.T) {
 // The storage fill writes a month of nightly archives of the named guest,
 // dated in the past, each with a log, and nothing else.
 func TestProxmoxLabStorageFillWritesOldBackupsOfOneGuest(t *testing.T) {
+	t.Parallel()
+
 	ctx := context.Background()
 	node := newFakePVENode()
 	manifest := loadPVEManifest(t, "response.pve-storage-old-backups")
@@ -458,6 +468,8 @@ func (c cannedPVERunner) Run(context.Context, string, ...string) (CommandResult,
 // The figures the lab node gave on 14 Nov 2026, when df showed the storage at
 // 91% and Pulse saw 86%. The probe must agree with Proxmox and Pulse.
 func TestProxmoxUsageIsProxmoxsOwnFigure(t *testing.T) {
+	t.Parallel()
+
 	lab := NewProxmoxLab(cannedPVERunner(`{"active":1,"avail":3212107776,"total":33603391488,"type":"dir","used":28974702592}`), pveTarget)
 	percent, err := lab.storageUsedPercent(context.Background(), "local")
 	if err != nil {
@@ -472,6 +484,8 @@ func TestProxmoxUsageIsProxmoxsOwnFigure(t *testing.T) {
 }
 
 func TestProxmoxManifestRules(t *testing.T) {
+	t.Parallel()
+
 	catalog, err := LoadCatalog(filepath.Join("..", "..", "..", "tests", "qualification", "patrol", "scenarios"))
 	if err != nil {
 		t.Fatal(err)
@@ -507,6 +521,8 @@ func TestProxmoxManifestRules(t *testing.T) {
 
 // Pulse resources bind by node, VMID and storage name, exactly once each.
 func TestResolvePVELabViewBindsByNodeAndVMID(t *testing.T) {
+	t.Parallel()
+
 	manifest := loadPVEManifest(t, "response.pve-guest-died")
 	lab := &PreparedLab{PVENode: "pmxlab", ResourceIDs: map[string]string{"gitea": "112"}}
 	identity := func(id string) *ResourceCanonicalIdentity { return &ResourceCanonicalIdentity{PrimaryID: id} }

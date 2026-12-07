@@ -153,6 +153,8 @@ func TestPrereleaseUpdateNotifications(t *testing.T) {
 }
 
 func TestPrereleaseUpdateLogCopy(t *testing.T) {
+	t.Parallel()
+
 	content, err := os.ReadFile("manager.go")
 	if err != nil {
 		t.Fatalf("read manager.go: %v", err)
@@ -492,6 +494,8 @@ func TestManagerHistoryEntryLifecycle(t *testing.T) {
 }
 
 func TestInferVersionFromDownloadURL(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		url      string
 		expected string
@@ -600,6 +604,8 @@ func TestStatusDelayForStage(t *testing.T) {
 }
 
 func TestGetLatestReleaseFromFeed(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name            string
 		feedContent     string

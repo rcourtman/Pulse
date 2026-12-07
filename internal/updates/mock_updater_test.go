@@ -6,6 +6,8 @@ import (
 )
 
 func TestMockUpdaterBasics(t *testing.T) {
+	t.Parallel()
+
 	updater := NewMockUpdater()
 	if updater == nil {
 		t.Fatal("expected updater")

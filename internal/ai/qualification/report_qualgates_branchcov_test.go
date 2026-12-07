@@ -68,6 +68,8 @@ func qualgatesDigestOf(t *testing.T, manifest Manifest) string {
 // the case-sensitivity boundary that a capitalised "Watch" must NOT match
 // TrackWatch, and verifies no qualification verdicts are appended.
 func TestApplyQualificationGatesRejectsUnsupportedTrack(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		track Track
@@ -103,6 +105,8 @@ func TestApplyQualificationGatesRejectsUnsupportedTrack(t *testing.T) {
 // assertion verifies both the scenario-level failure message and that it is
 // propagated up into the model verdict as "<manifestID>: <failure>".
 func TestApplyQualificationGatesScenarioGateFailures(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Repeat.Qualification = 30
 	catalog := Catalog{Manifests: []Manifest{manifest}, ByID: map[string]Manifest{manifest.ID: manifest}}
@@ -265,6 +269,8 @@ func TestApplyQualificationGatesScenarioGateFailures(t *testing.T) {
 // verdict unqualified with a "missing scenario <id>" failure and skip the
 // remaining per-scenario gates (no panic, no digest lookup).
 func TestApplyQualificationGatesMissingScenarioFailsVerdict(t *testing.T) {
+	t.Parallel()
+
 	t.Run("catalog manifest absent from comparison scenarios", func(t *testing.T) {
 		manifest := validTestManifest()
 		manifest.Repeat.Qualification = 30
@@ -360,6 +366,8 @@ func TestApplyQualificationGatesMissingScenarioFailsVerdict(t *testing.T) {
 // must abort the whole evaluation (return the wrapped error) and leave no
 // qualification verdicts behind.
 func TestApplyQualificationGatesCatalogDigestErrorAborts(t *testing.T) {
+	t.Parallel()
+
 	t.Run("invalid raw message in catalog manifest predicate aborts", func(t *testing.T) {
 		manifest := validTestManifest()
 		manifest.Repeat.Qualification = 1
@@ -409,6 +417,8 @@ func TestApplyQualificationGatesCatalogDigestErrorAborts(t *testing.T) {
 // and the cross-scenario manifest-digest aggregation that flags a scenario
 // whose reports span more than one manifest revision.
 func TestApplyQualificationGatesGlobalComparabilityFailures(t *testing.T) {
+	t.Parallel()
+
 	manifest := validTestManifest()
 	manifest.Repeat.Qualification = 1
 	catalog := Catalog{Manifests: []Manifest{manifest}, ByID: map[string]Manifest{manifest.ID: manifest}}
@@ -519,6 +529,8 @@ func TestApplyQualificationGatesGlobalComparabilityFailures(t *testing.T) {
 // neither produce a missing-scenario failure nor otherwise disqualify the
 // model when the on-track scenario qualifies.
 func TestApplyQualificationGatesSkipsOffTrackCatalogManifests(t *testing.T) {
+	t.Parallel()
+
 	watchManifest := validTestManifest()
 	watchManifest.Track = TrackWatch
 	watchManifest.Repeat.Qualification = 30
@@ -578,6 +590,8 @@ func TestApplyQualificationGatesSkipsOffTrackCatalogManifests(t *testing.T) {
 // ApplyQualificationGates does not consult those fields, so the gate should
 // still pass when the scenario summary is otherwise qualifying.
 func TestApplyQualificationGatesQualifiesAlternateTracks(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		track Track
