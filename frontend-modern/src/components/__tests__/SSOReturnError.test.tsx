@@ -16,9 +16,12 @@ describe('SSOReturnError', () => {
     );
 
     render(() => <SSOReturnError message={message} />);
-    expect(screen.getByRole('alert')).toHaveTextContent(
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(
       'Your identity provider has not verified your email address. Verify it there, then sign in again.',
     );
+    expect(alert).toHaveClass('text-red-700', 'dark:text-red-300');
+    expect(alert).not.toHaveClass('text-red-600');
   });
 
   it('returns an empty string when no SSO error is present', () => {

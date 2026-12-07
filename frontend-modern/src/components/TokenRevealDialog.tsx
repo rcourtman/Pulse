@@ -106,7 +106,13 @@ export const TokenRevealDialog: Component = () => {
               <Card padding="lg" class="shadow-xs relative">
                 <div class="flex items-start gap-3">
                   <div class="hidden sm:block shrink-0 rounded-full bg-green-100 text-green-700 dark:bg-green-900/25 dark:text-green-300 p-2">
-                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <svg
+                      class="w-6 h-6"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      aria-hidden="true"
+                    >
                       <path
                         stroke-linecap="round"
                         stroke-linejoin="round"
@@ -137,7 +143,7 @@ export const TokenRevealDialog: Component = () => {
                   </div>
                   <button
                     type="button"
-                    class="shrink-0 rounded-md px-2 py-1 text-xs font-medium hover:text-base-content transition-colors"
+                    class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:min-w-0"
                     onClick={handleDismiss}
                     aria-label="Close token dialog"
                   >
@@ -163,7 +169,8 @@ export const TokenRevealDialog: Component = () => {
                       type="button"
                       onClick={() => handleCopy(info.token)}
                       disabled={copyState() === 'pending'}
-                      class="disabled:cursor-wait disabled:opacity-60 inline-flex items-center justify-center rounded-md bg-green-600 hover:bg-green-700 text-white text-sm font-semibold px-4 py-2 transition-colors shadow-xs"
+                      aria-busy={copyState() === 'pending'}
+                      class="disabled:cursor-wait disabled:opacity-60 inline-flex min-h-11 items-center justify-center rounded-md bg-green-700 hover:bg-green-800 text-white text-sm font-semibold px-4 py-2 transition-colors shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:min-h-0 dark:focus-visible:ring-offset-surface"
                     >
                       {copyState() === 'pending'
                         ? 'Copying…'
@@ -172,6 +179,9 @@ export const TokenRevealDialog: Component = () => {
                           : 'Copy token'}
                     </button>
                   </div>
+                  <span role="status" aria-live="polite" class="sr-only">
+                    {copyState() === 'copied' ? 'Token copied to clipboard.' : ''}
+                  </span>
                   <Show when={copyState() === 'failed'}>
                     <div class="space-y-2">
                       <p role="alert" class="text-sm text-red-700 dark:text-red-300">
@@ -206,7 +216,7 @@ export const TokenRevealDialog: Component = () => {
                   <button
                     type="button"
                     onClick={handleDismiss}
-                    class="rounded-md border border-border px-4 py-2 text-sm font-medium text-base-content hover:bg-surface-hover transition-colors"
+                    class="inline-flex min-h-11 items-center justify-center rounded-md border border-border px-4 py-2 text-sm font-medium text-base-content transition-colors hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:min-h-0 dark:focus-visible:ring-offset-surface"
                   >
                     Dismiss
                   </button>
