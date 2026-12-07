@@ -1,7 +1,9 @@
 package db
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -377,5 +379,53 @@ func TestTransactionBoundPreparedStatementInstrumentation(t *testing.T) {
 	}
 	if err := stmt.QueryRow().Scan(&count); err != nil || count != 0 {
 		t.Fatalf("database statement must survive bound close and rollback: %d, %v", count, err)
+	}
+}
+
+func TestTransactionContextMethods(t *testing.T) {
+	t.Parallel()
+	raw := openTestDB(t)
+	idb := Wrap(raw, "tx_ctx_db")
+	if _, err := idb.Exec("CREATE TABLE t (id INTEGER PRIMARY KEY, val TEXT)"); err != nil {
+		t.Fatalf("CREATE: %v", err)
+	}
+
+	ctx := context.Background()
+	tx, err := idb.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("BeginTx: %v", err)
+	}
+	defer tx.Rollback()
+
+	stmt, err := tx.PrepareContext(ctx, "INSERT INTO t (val) VALUES (?)")
+	if err != nil {
+		t.Fatalf("PrepareContext: %v", err)
+	}
+	if _, err := stmt.ExecContext(ctx, "ok"); err != nil {
+		t.Fatalf("ExecContext: %v", err)
+	}
+	if err := stmt.Close(); err != nil {
+		t.Fatalf("stmt.Close: %v", err)
+	}
+
+	before := histogramSampleCount(t, "tx_ctx_db", "tx_query_row")
+	var val string
+	if err := tx.QueryRowContext(ctx, "SELECT val FROM t WHERE id = ?", 1).Scan(&val); err != nil {
+		t.Fatalf("QueryRowContext: %v", err)
+	}
+	if val != "ok" {
+		t.Fatalf("val = %q, want %q", val, "ok")
+	}
+	if histogramSampleCount(t, "tx_ctx_db", "tx_query_row")-before != 1 {
+		t.Fatal("expected tx_query_row histogram sample")
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("Commit: %v", err)
+	}
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := idb.BeginTx(canceled, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled BeginTx err = %v, want context.Canceled", err)
 	}
 }

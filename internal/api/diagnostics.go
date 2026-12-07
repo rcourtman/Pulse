@@ -191,17 +191,23 @@ func (b MemorySourceBreakdown) NormalizeCollections() MemorySourceBreakdown {
 
 // MetricsStoreDiagnostic summarizes metrics store health and data availability.
 type MetricsStoreDiagnostic struct {
-	Enabled     bool     `json:"enabled"`
-	Status      string   `json:"status"`
-	DBSize      int64    `json:"dbSize,omitempty"`
-	RawCount    int64    `json:"rawCount,omitempty"`
-	MinuteCount int64    `json:"minuteCount,omitempty"`
-	HourlyCount int64    `json:"hourlyCount,omitempty"`
-	DailyCount  int64    `json:"dailyCount,omitempty"`
-	TotalPoints int64    `json:"totalPoints,omitempty"`
-	BufferSize  int      `json:"bufferSize,omitempty"`
-	Notes       []string `json:"notes"`
-	Error       string   `json:"error,omitempty"`
+	Enabled                   bool     `json:"enabled"`
+	Status                    string   `json:"status"`
+	DBSize                    int64    `json:"dbSize,omitempty"`
+	RawCount                  int64    `json:"rawCount,omitempty"`
+	MinuteCount               int64    `json:"minuteCount,omitempty"`
+	HourlyCount               int64    `json:"hourlyCount,omitempty"`
+	DailyCount                int64    `json:"dailyCount,omitempty"`
+	TotalPoints               int64    `json:"totalPoints,omitempty"`
+	BufferSize                int      `json:"bufferSize,omitempty"`
+	WriteQueueDepth           int      `json:"writeQueueDepth,omitempty"`
+	WriteQueueCapacity        int      `json:"writeQueueCapacity,omitempty"`
+	DroppedBatches            int64    `json:"droppedBatches,omitempty"`
+	WriteStalled              bool     `json:"writeStalled,omitempty"`
+	WriteStallDurationSeconds float64  `json:"writeStallDurationSeconds,omitempty"`
+	ConsecutiveWriteErrors    int64    `json:"consecutiveWriteErrors,omitempty"`
+	Notes                     []string `json:"notes"`
+	Error                     string   `json:"error,omitempty"`
 }
 
 func (d MetricsStoreDiagnostic) NormalizeCollections() MetricsStoreDiagnostic {
@@ -364,8 +370,24 @@ func buildMetricsStoreDiagnostic(monitor *monitoring.Monitor) *MetricsStoreDiagn
 	total := stats.RawCount + stats.MinuteCount + stats.HourlyCount + stats.DailyCount
 	status := "healthy"
 	notes := []string{}
+	errMsg := ""
 
 	switch {
+	case stats.WriteStalled:
+		status = "stalled"
+		notes = append(notes, fmt.Sprintf("Metrics write worker has been stalled for %ds (queue %d/%d)", int(stats.WriteStallDurationSeconds), stats.WriteQueueDepth, stats.WriteQueueCapacity))
+		if stats.LastWriteError != "" {
+			errMsg = stats.LastWriteError
+		} else {
+			errMsg = "metrics write worker stalled"
+		}
+	case stats.ConsecutiveWriteErrors > 0:
+		status = "degraded"
+		notes = append(notes, fmt.Sprintf("Metrics store has %d consecutive write errors", stats.ConsecutiveWriteErrors))
+		errMsg = stats.LastWriteError
+	case stats.DroppedBatches > 0:
+		status = "degraded"
+		notes = append(notes, fmt.Sprintf("Metrics store dropped %d write batches under queue saturation", stats.DroppedBatches))
 	case total == 0 && stats.BufferSize > 0:
 		status = "buffering"
 		notes = append(notes, "Metrics are buffered but not yet flushed")
@@ -374,17 +396,28 @@ func buildMetricsStoreDiagnostic(monitor *monitoring.Monitor) *MetricsStoreDiagn
 		notes = append(notes, "No historical metrics written yet")
 	}
 
+	if stats.WriteStalled && stats.DroppedBatches > 0 {
+		notes = append(notes, fmt.Sprintf("Metrics store dropped %d write batches while stalled", stats.DroppedBatches))
+	}
+
 	return &MetricsStoreDiagnostic{
-		Enabled:     true,
-		Status:      status,
-		DBSize:      stats.DBSize,
-		RawCount:    stats.RawCount,
-		MinuteCount: stats.MinuteCount,
-		HourlyCount: stats.HourlyCount,
-		DailyCount:  stats.DailyCount,
-		TotalPoints: total,
-		BufferSize:  stats.BufferSize,
-		Notes:       notes,
+		Enabled:                   true,
+		Status:                    status,
+		DBSize:                    stats.DBSize,
+		RawCount:                  stats.RawCount,
+		MinuteCount:               stats.MinuteCount,
+		HourlyCount:               stats.HourlyCount,
+		DailyCount:                stats.DailyCount,
+		TotalPoints:               total,
+		BufferSize:                stats.BufferSize,
+		WriteQueueDepth:           stats.WriteQueueDepth,
+		WriteQueueCapacity:        stats.WriteQueueCapacity,
+		DroppedBatches:            stats.DroppedBatches,
+		WriteStalled:              stats.WriteStalled,
+		WriteStallDurationSeconds: stats.WriteStallDurationSeconds,
+		ConsecutiveWriteErrors:    stats.ConsecutiveWriteErrors,
+		Notes:                     notes,
+		Error:                     errMsg,
 	}
 }
 

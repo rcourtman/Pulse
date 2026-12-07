@@ -6377,17 +6377,24 @@ func (r *Router) handleMetricsStoreStats(w http.ResponseWriter, req *http.Reques
 	stats := store.GetStats()
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(map[string]interface{}{
-		"enabled":       true,
-		"dbSize":        stats.DBSize,
-		"rawCount":      stats.RawCount,
-		"minuteCount":   stats.MinuteCount,
-		"hourlyCount":   stats.HourlyCount,
-		"dailyCount":    stats.DailyCount,
-		"totalWrites":   stats.TotalWrites,
-		"bufferSize":    stats.BufferSize,
-		"lastFlush":     stats.LastFlush,
-		"lastRollup":    stats.LastRollup,
-		"lastRetention": stats.LastRetention,
+		"enabled":                   true,
+		"dbSize":                    stats.DBSize,
+		"rawCount":                  stats.RawCount,
+		"minuteCount":               stats.MinuteCount,
+		"hourlyCount":               stats.HourlyCount,
+		"dailyCount":                stats.DailyCount,
+		"totalWrites":               stats.TotalWrites,
+		"bufferSize":                stats.BufferSize,
+		"writeQueueDepth":           stats.WriteQueueDepth,
+		"writeQueueCapacity":        stats.WriteQueueCapacity,
+		"droppedBatches":            stats.DroppedBatches,
+		"writeStalled":              stats.WriteStalled,
+		"writeStallDurationSeconds": stats.WriteStallDurationSeconds,
+		"consecutiveWriteErrors":    stats.ConsecutiveWriteErrors,
+		"lastWriteError":            stats.LastWriteError,
+		"lastFlush":                 stats.LastFlush,
+		"lastRollup":                stats.LastRollup,
+		"lastRetention":             stats.LastRetention,
 	}); err != nil {
 		log.Error().Err(err).Msg("Failed to encode metrics store stats")
 		http.Error(w, "Internal server error", http.StatusInternalServerError)

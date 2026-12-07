@@ -1,7 +1,9 @@
 package metrics
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -249,8 +251,12 @@ func (s *Store) writeAvailabilityBatch(observations []AvailabilityObservation) {
 	if len(observations) == 0 {
 		return
 	}
-	tx, err := s.db.Begin()
+	ctx, cancel := s.newWriteTxContext()
+	defer cancel()
+
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		s.recordWriteFailure(fmt.Errorf("begin availability history transaction: %w", err), true)
 		log.Error().Err(err).Msg("Failed to begin availability history transaction")
 		return
 	}
@@ -267,21 +273,29 @@ func (s *Store) writeAvailabilityBatch(observations []AvailabilityObservation) {
 			continue
 		}
 		seen[normalized.ObservationID] = struct{}{}
-		if err := insertAvailabilityObservation(tx, normalized); err != nil {
+		if err := insertAvailabilityObservation(ctx, tx, normalized); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || ctx.Err() != nil {
+				s.recordWriteFailure(fmt.Errorf("write availability observation timed out: %w", err), true)
+				log.Error().Err(err).Str("target_id", normalized.TargetID).Msg("Availability history write timed out")
+				return
+			}
 			log.Warn().Err(err).Str("target_id", normalized.TargetID).Msg("Failed to write availability observation")
 		}
 	}
 	if err := tx.Commit(); err != nil {
+		s.recordWriteFailure(fmt.Errorf("commit availability history batch: %w", err), true)
 		log.Error().Err(err).Int("batch_size", len(observations)).Msg("Failed to commit availability history batch")
+		return
 	}
+	s.recordWriteSuccess(int64(len(seen)))
 }
 
-func insertAvailabilityObservation(tx *pdb.InstrumentedTx, observation AvailabilityObservation) error {
+func insertAvailabilityObservation(ctx context.Context, tx *pdb.InstrumentedTx, observation AvailabilityObservation) error {
 	var latency any
 	if observation.LatencyMillis != nil {
 		latency = *observation.LatencyMillis
 	}
-	result, err := tx.Exec(`
+	result, err := tx.ExecContext(ctx, `
 		INSERT OR IGNORE INTO availability_observations (
 			observation_id, target_id, config_revision, outcome, observed_at_ns,
 			timeline_at_ns, ingested_at_ns, valid_until_ns, execution_source, latency_millis
@@ -301,19 +315,19 @@ func insertAvailabilityObservation(tx *pdb.InstrumentedTx, observation Availabil
 		return err
 	}
 
-	if _, err := tx.Exec(`
+	if _, err := tx.ExecContext(ctx, `
 		INSERT OR IGNORE INTO availability_revision_boundaries (target_id, revision, started_at_ns)
 		VALUES (?, ?, ?)
 	`, observation.TargetID, observation.ConfigRevision, observation.TimelineAt.UnixNano()); err != nil {
 		return err
 	}
-	if err := addAvailabilityObservationAggregates(tx, observation); err != nil {
+	if err := addAvailabilityObservationAggregates(ctx, tx, observation); err != nil {
 		return err
 	}
 
 	var previousOutcome string
 	var previousStart, previousValidUntil int64
-	err = tx.QueryRow(`
+	err = tx.QueryRowContext(ctx, `
 		SELECT outcome, timeline_at_ns, valid_until_ns
 		FROM availability_observations
 		WHERE target_id = ? AND id < ?
@@ -332,7 +346,7 @@ func insertAvailabilityObservation(tx *pdb.InstrumentedTx, observation Availabil
 	if end <= previousStart {
 		return nil
 	}
-	return addAvailabilityDurationAggregates(tx, observation.TargetID, AvailabilityOutcome(previousOutcome), previousStart, end)
+	return addAvailabilityDurationAggregates(ctx, tx, observation.TargetID, AvailabilityOutcome(previousOutcome), previousStart, end)
 }
 
 var availabilityStorageTiers = []struct {
@@ -344,7 +358,7 @@ var availabilityStorageTiers = []struct {
 	{string(TierDaily), 24 * time.Hour},
 }
 
-func addAvailabilityObservationAggregates(tx *pdb.InstrumentedTx, observation AvailabilityObservation) error {
+func addAvailabilityObservationAggregates(ctx context.Context, tx *pdb.InstrumentedTx, observation AvailabilityObservation) error {
 	for _, tier := range availabilityStorageTiers {
 		bucketStart := observation.TimelineAt.Truncate(tier.size).Unix()
 		reachableCount, unreachableCount, indeterminateCount := int64(0), int64(0), int64(0)
@@ -364,7 +378,7 @@ func addAvailabilityObservationAggregates(tx *pdb.InstrumentedTx, observation Av
 			latencyMin = *observation.LatencyMillis
 			latencyMax = *observation.LatencyMillis
 		}
-		_, err := tx.Exec(`
+		_, err := tx.ExecContext(ctx, `
 			INSERT INTO availability_history_buckets (
 				target_id, tier, bucket_start, reachable_count, unreachable_count,
 				indeterminate_count, latency_count, latency_sum, latency_min, latency_max
@@ -388,7 +402,7 @@ func addAvailabilityObservationAggregates(tx *pdb.InstrumentedTx, observation Av
 	return nil
 }
 
-func addAvailabilityDurationAggregates(tx *pdb.InstrumentedTx, targetID string, outcome AvailabilityOutcome, startNS, endNS int64) error {
+func addAvailabilityDurationAggregates(ctx context.Context, tx *pdb.InstrumentedTx, targetID string, outcome AvailabilityOutcome, startNS, endNS int64) error {
 	for _, tier := range availabilityStorageTiers {
 		cursor := time.Unix(0, startNS).UTC()
 		end := time.Unix(0, endNS).UTC()
@@ -409,7 +423,7 @@ func addAvailabilityDurationAggregates(tx *pdb.InstrumentedTx, targetID string, 
 				case AvailabilityIndeterminate:
 					indeterminate = millis
 				}
-				if _, err := tx.Exec(`
+				if _, err := tx.ExecContext(ctx, `
 					INSERT INTO availability_history_buckets (
 						target_id, tier, bucket_start, reachable_millis, unreachable_millis, indeterminate_millis
 					) VALUES (?, ?, ?, ?, ?, ?)
@@ -428,8 +442,12 @@ func addAvailabilityDurationAggregates(tx *pdb.InstrumentedTx, targetID string, 
 }
 
 func (s *Store) deleteAvailabilityTargets(targetIDs []string) {
-	tx, err := s.db.Begin()
+	ctx, cancel := s.newWriteTxContext()
+	defer cancel()
+
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		s.recordWriteFailure(fmt.Errorf("begin availability history deletion: %w", err), false)
 		log.Warn().Err(err).Msg("Failed to begin availability history deletion")
 		return
 	}
@@ -444,13 +462,15 @@ func (s *Store) deleteAvailabilityTargets(targetIDs []string) {
 			`DELETE FROM availability_history_buckets WHERE target_id = ?`,
 			`DELETE FROM availability_revision_boundaries WHERE target_id = ?`,
 		} {
-			if _, err := tx.Exec(statement, targetID); err != nil {
+			if _, err := tx.ExecContext(ctx, statement, targetID); err != nil {
+				s.recordWriteFailure(fmt.Errorf("delete availability history: %w", err), false)
 				log.Warn().Err(err).Str("target_id", targetID).Msg("Failed to delete availability history")
 				return
 			}
 		}
 	}
 	if err := tx.Commit(); err != nil {
+		s.recordWriteFailure(fmt.Errorf("commit availability history deletion: %w", err), false)
 		log.Warn().Err(err).Msg("Failed to commit availability history deletion")
 	}
 }
