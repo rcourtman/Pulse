@@ -873,7 +873,14 @@ describe.concurrent('credential-free Unix lifecycle execution', { timeout: 25_00
         token: 'present',
       });
       const input = 'deliberate-slow-input';
-      const result = await runPrivateUnix(command, input, fixture.env(), undefined, undefined, true);
+      const result = await runPrivateUnix(
+        command,
+        input,
+        fixture.env(),
+        undefined,
+        undefined,
+        true,
+      );
       expect(result.status, result.stdout + result.stderr).toBe(0);
       expect(readFileSync(join(fixture.dir, 'capture'), 'utf8')).toBe(input);
       expect(result.stdout).not.toContain(input);
@@ -894,7 +901,10 @@ describe.concurrent('credential-free Unix lifecycle execution', { timeout: 25_00
       });
       expect(command).not.toContain('read -r');
       expect(command).not.toContain('private-file-token');
-      const result = await runProcess('sh', ['-c', command], { env: fixture.env(), timeout: 10_000 });
+      const result = await runProcess('sh', ['-c', command], {
+        env: fixture.env(),
+        timeout: 10_000,
+      });
       expect(result.status, result.stdout + result.stderr).toBe(0);
       expect(readFileSync(join(fixture.dir, 'capture'), 'utf8')).toBe('private-file-token');
       expect(readFileSync(file, 'utf8')).toBe('private-file-token');
@@ -1031,24 +1041,27 @@ describe.concurrent('terminal-control portability', { timeout: 25_000 }, () => {
     },
   );
 
-  it.each(['stty', 'busybox', 'none'] as const)('no TTY fails before selecting %s', async (tool) => {
-    const fixture = makeUnixFixture(tool, true);
-    try {
-      const result = await runProcess('sh', ['-c', command()], {
-        env: fixture.env(),
-        detached: true,
-        timeout: 10_000,
-      });
-      expect(result.status, result.stdout + result.stderr).not.toBe(0);
-      expect(result.stderr).toContain('A terminal is required');
-      expect(result.stderr).toContain('private token-file command');
-      expect(existsSync(join(fixture.dir, 'tty-trace'))).toBe(false);
-      expect(existsSync(join(fixture.dir, 'capture'))).toBe(false);
-      assertUnixCleanup(fixture.dir);
-    } finally {
-      fixture.close();
-    }
-  });
+  it.each(['stty', 'busybox', 'none'] as const)(
+    'no TTY fails before selecting %s',
+    async (tool) => {
+      const fixture = makeUnixFixture(tool, true);
+      try {
+        const result = await runProcess('sh', ['-c', command()], {
+          env: fixture.env(),
+          detached: true,
+          timeout: 10_000,
+        });
+        expect(result.status, result.stdout + result.stderr).not.toBe(0);
+        expect(result.stderr).toContain('A terminal is required');
+        expect(result.stderr).toContain('private token-file command');
+        expect(existsSync(join(fixture.dir, 'tty-trace'))).toBe(false);
+        expect(existsSync(join(fixture.dir, 'capture'))).toBe(false);
+        assertUnixCleanup(fixture.dir);
+      } finally {
+        fixture.close();
+      }
+    },
+  );
 
   it('uses the existing private-file handoff with neither TTY nor terminal utilities', async () => {
     const fixture = makeUnixFixture('none', true);
