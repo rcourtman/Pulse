@@ -103,7 +103,7 @@ func Build(t testing.TB, o Options) string {
 	if strings.HasPrefix(o.Target, "windows-") {
 		binary += ".exe"
 	}
-	if err := os.WriteFile(binary, entry.content, 0700); err != nil {
+	if err := writeExecutable(binary, entry.content); err != nil {
 		t.Fatal(err)
 	}
 	return binary
