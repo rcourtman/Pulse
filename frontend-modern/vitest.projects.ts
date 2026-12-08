@@ -136,17 +136,92 @@ const HOISTED_FACTORY_MOCK_RE =
 const DYNAMIC_MOCK_ESCAPE_RE = /\b(?:importOriginal|importActual|doUnmock|unmock|resetModules)\b/;
 const STATIC_ASSET_QUERY_RE = /\?(?:raw|url)$/;
 const SHARED_NODE_UNSAFE_RE =
-  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|process\.env|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|loadLocaleCatalog|temperatureStore|createSignal|createRoot|createStore|mkdtempSync)\b|['"]node:child_process['"]|@vitest-environment/;
+  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|process\.env|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore|setKioskMode|initKioskMode|syncKioskMode|createSignal|createRoot|createStore|mkdtempSync)\b|['"]node:child_process['"]|@vitest-environment/;
 const SHARED_JSDOM_UNSAFE_RE =
-  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|loadLocaleCatalog|temperatureStore|createSignal|createRoot|createStore|mkdtempSync|fetch|WebSocket|EventSource|XMLHttpRequest|ResizeObserver|IntersectionObserver|MutationObserver|matchMedia|requestAnimationFrame|cancelAnimationFrame|history\.|location\.|navigator\.|window\.|document\.(?:cookie|title|documentElement|head|body)|addEventListener|removeEventListener|dispatchEvent|customElements|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b|process\.env\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=|\bdelete\s+process\.env\b|['"](?:node:child_process|@solidjs\/testing-library|@solidjs\/router|solid-js\/web)['"]|@vitest-environment/;
+  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore|setKioskMode|initKioskMode|syncKioskMode|createSignal|createRoot|createStore|mkdtempSync|fetch|WebSocket|EventSource|XMLHttpRequest|ResizeObserver|IntersectionObserver|MutationObserver|matchMedia|requestAnimationFrame|cancelAnimationFrame|history\.|location\.|navigator\.|window\.|document\.(?:cookie|title|documentElement|head|body)|addEventListener|removeEventListener|dispatchEvent|customElements|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b|process\.env\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=|\bdelete\s+process\.env\b|['"](?:node:child_process|@solidjs\/testing-library|@solidjs\/router|solid-js\/web)['"]|@vitest-environment/;
 const SHARED_SOLID_UNSAFE_RE =
-  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|loadLocaleCatalog|temperatureStore|mkdtempSync|fetch|WebSocket|EventSource|XMLHttpRequest|ResizeObserver|IntersectionObserver|MutationObserver|matchMedia|requestAnimationFrame|cancelAnimationFrame|history\.|location\.|navigator\.|window\.|document\.(?:cookie|title|documentElement|head|body)|addEventListener|removeEventListener|dispatchEvent|customElements|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b|process\.env\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=|\bdelete\s+process\.env\b|['"](?:node:child_process|@solidjs\/router)['"]|@vitest-environment/;
-const SHARED_NODE_DEP_STATE_RE =
-  /\b(?:createSignal|createStore|localStorage|sessionStorage|setActiveLocale|loadLocaleCatalog|temperatureStore\.setUnit|process\.env|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b/;
-const SHARED_SOLID_DEP_STATE_RE =
-  /\b(?:localStorage|sessionStorage|setActiveLocale|loadLocaleCatalog|temperatureStore\.setUnit|process\.env|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b/;
+  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore|setKioskMode|initKioskMode|syncKioskMode|mkdtempSync|fetch|WebSocket|EventSource|XMLHttpRequest|ResizeObserver|IntersectionObserver|MutationObserver|matchMedia|requestAnimationFrame|cancelAnimationFrame|history\.|location\.|navigator\.|window\.|document\.(?:cookie|title|documentElement|head|body)|addEventListener|removeEventListener|dispatchEvent|customElements|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b|process\.env\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=|\bdelete\s+process\.env\b|['"](?:node:child_process|@solidjs\/router)['"]|@vitest-environment/;
+const BROWSER_STORAGE_ACCESS_PATTERN =
+  '(?:localStorage|sessionStorage)\\.(?:getItem|setItem|removeItem|clear|key|length)|(?:window|globalThis)\\.(?:localStorage|sessionStorage)';
+const SHARED_NODE_DEP_STATE_RE = new RegExp(
+  `\\b(?:createSignal|createStore|${BROWSER_STORAGE_ACCESS_PATTERN}|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore\\.setUnit|setKioskMode|initKioskMode|syncKioskMode|process\\.env|DOMPurify\\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\\.(?:setOptions|use))\\b`,
+);
+const SHARED_SOLID_DEP_STATE_RE = new RegExp(
+  `\\b(?:${BROWSER_STORAGE_ACCESS_PATTERN}|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore\\.setUnit|setKioskMode|initKioskMode|syncKioskMode|process\\.env|DOMPurify\\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\\.(?:setOptions|use))\\b`,
+);
 const TOP_LEVEL_REACTIVE_RE =
   /^(?:export\s+)?(?:const|let|var)\s+[^\n]*\b(?:createSignal|createStore|createRoot)\s*[<(]/m;
+
+// Modules whose top-level initialization guards browser globals with
+// `typeof window` so importing pure helpers (such as `t()`) does not require
+// JSDOM. Individual exported functions that reference DOM globals are still
+// checked by `symbolNeedsDom` when called directly.
+const NODE_SAFE_GUARDED_INIT_MODULES = new Set([
+  'src/i18n/index.ts',
+  'src/hooks/useBreakpoint.ts',
+  'src/hooks/useKioskMode.ts',
+]);
+
+// Pure i18n runtime exports whose internal signal initialization guards
+// `window`/`navigator` with `typeof ... === 'undefined'`. Browser-reading
+// helpers (`detectBrowserLocale`, `getStoredLocalePreference`,
+// `getInitialLocalePreference`, `setLocalePreference`) stay outside this set
+// so tests calling them directly remain in JSDOM.
+const NODE_SAFE_I18N_EXPORTS = new Set([
+  't',
+  'translateMessage',
+  'activeLocale',
+  'getActiveLocale',
+  'setActiveLocale',
+  'isLocaleCatalogLoaded',
+  'loadLocaleCatalog',
+]);
+
+// Strip JS/TS comments while preserving quoted strings and template literals so
+// comments mentioning `localStorage` do not falsely disqualify shared worker pools.
+function stripCommentsForStateScan(source: string): string {
+  let out = '';
+  let i = 0;
+  const len = source.length;
+  while (i < len) {
+    const ch = source[i];
+    const next = i + 1 < len ? source[i + 1] : '';
+    if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < len && source[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i + 1 < len && !(source[i] === '*' && source[i + 1] === '/')) {
+        if (source[i] === '\n') out += '\n';
+        i += 1;
+      }
+      i += 2;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      out += ch;
+      i += 1;
+      while (i < len) {
+        const cur = source[i];
+        out += cur;
+        i += 1;
+        if (cur === '\\' && i < len) {
+          out += source[i];
+          i += 1;
+          continue;
+        }
+        if (cur === quote) break;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', '.git']);
 const NON_RUNTIME_LOCAL_EXTS = new Set(['.json', '.md', '.txt']);
@@ -1062,6 +1137,14 @@ export function partitionVitestFiles(frontendRoot: string): {
       if (visiting.has(initKey)) return false;
       visiting.add(initKey);
 
+      const rel = path.relative(frontendRoot, filePath).split(path.sep).join('/');
+      if (
+        NODE_SAFE_GUARDED_INIT_MODULES.has(rel) &&
+        /\btypeof\s+window\b/.test(readSource(filePath))
+      ) {
+        return false;
+      }
+
       const mod = analyzeModuleAst(ts, filePath);
       if (mod.wholeDom || mod.moduleInitDom) return true;
       for (const target of mod.runtimeImportTargets) {
@@ -1076,6 +1159,17 @@ export function partitionVitestFiles(frontendRoot: string): {
     const symbolNeedsDom = (filePath: string, symbol: string): boolean => {
       if (mockedLocalDeps.has(filePath)) return false;
       if (checkModuleInit(filePath)) return true;
+
+      if (symbol !== '*') {
+        const rel = path.relative(frontendRoot, filePath).split(path.sep).join('/');
+        if (
+          rel === 'src/i18n/index.ts' &&
+          NODE_SAFE_I18N_EXPORTS.has(symbol) &&
+          /\btypeof\s+window\b/.test(readSource(filePath))
+        ) {
+          return false;
+        }
+      }
 
       const key = `${filePath}#${symbol}`;
       if (visiting.has(key)) return false;
@@ -1148,18 +1242,20 @@ export function partitionVitestFiles(frontendRoot: string): {
       visited.add(current);
 
       const rel = path.relative(frontendRoot, current).split(path.sep).join('/');
-      // temperature.ts is read-only unless a test/dep calls temperatureStore.setUnit
-      // (guarded above); relativeTimeClock.ts disposes its shared tick via onCleanup.
-      if (rel === 'src/utils/temperature.ts' || rel === 'src/utils/relativeTimeClock.ts') {
+      // src/i18n/ and temperature.ts are read-only unless a test/dep calls their
+      // guarded mutators; relativeTimeClock.ts disposes its shared tick via onCleanup.
+      if (
+        rel.startsWith('src/i18n/') ||
+        rel === 'src/utils/temperature.ts' ||
+        rel === 'src/utils/relativeTimeClock.ts'
+      ) {
         continue;
       }
 
       let cached = statefulDepCache.get(current);
       if (cached === undefined) {
-        cached =
-          rel.startsWith('src/stores/') ||
-          rel.startsWith('src/i18n/') ||
-          SHARED_NODE_DEP_STATE_RE.test(readSource(current));
+        const depSource = stripCommentsForStateScan(readSource(current));
+        cached = rel.startsWith('src/stores/') || SHARED_NODE_DEP_STATE_RE.test(depSource);
         statefulDepCache.set(current, cached);
       }
       if (cached) return true;
@@ -1186,17 +1282,25 @@ export function partitionVitestFiles(frontendRoot: string): {
       visited.add(current);
 
       const rel = path.relative(frontendRoot, current).split(path.sep).join('/');
+      // Read-only, self-cleaning (onCleanup), or storage-resettable (cleared in
+      // vitest.setup.solid-shared.ts afterAll) shared modules whose mutators are
+      // guarded above.
       if (
         rel.startsWith('src/i18n/') ||
         rel === 'src/utils/temperature.ts' ||
-        rel === 'src/utils/relativeTimeClock.ts'
+        rel === 'src/utils/relativeTimeClock.ts' ||
+        rel === 'src/hooks/useBreakpoint.ts' ||
+        rel === 'src/hooks/useKioskMode.ts' ||
+        rel === 'src/utils/url.ts' ||
+        rel === 'src/hooks/usePersistentSignal.ts' ||
+        rel === 'src/utils/searchHistory.ts'
       ) {
         continue;
       }
 
       let cached = statefulSolidDepCache.get(current);
       if (cached === undefined) {
-        const depSource = readSource(current);
+        const depSource = stripCommentsForStateScan(readSource(current));
         cached =
           rel.startsWith('src/stores/') ||
           rel === 'src/utils/apiClient.ts' ||
