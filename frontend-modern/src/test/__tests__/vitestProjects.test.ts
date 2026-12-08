@@ -491,4 +491,102 @@ describe('vitest project partitioning and conditional setup helpers', () => {
     ]);
     expect(jsdomSolidSharedFiles).toEqual(['src/components/__tests__/TempBadge.test.tsx']);
   });
+
+  it('ignores comments and non-browser localStorage field names while still isolating browser storage API calls', () => {
+    const root = createFixtureRoot({
+      'src/utils/alerts.ts': [
+        '// Mentioning localStorage in a comment does not mutate browser storage.',
+        'export interface AlertKeys { localStorage?: { node: string; instances: string[] } }',
+        'export function getAlertKeys(node: string): AlertKeys {',
+        '  const localStorage = { node, instances: [] };',
+        '  return { localStorage };',
+        '}',
+      ].join('\n'),
+      'src/utils/realStorage.ts':
+        'export const readFlag = () => localStorage.getItem("flag");\n',
+      'src/utils/__tests__/alertsKeys.test.ts':
+        "import { getAlertKeys } from '@/utils/alerts';\nexport const out = getAlertKeys('pve1');\n",
+      'src/utils/__tests__/realStorage.test.ts':
+        "import { readFlag } from '@/utils/realStorage';\nexport const out = readFlag();\n",
+    });
+
+    const { nodeSharedFiles, nodeIsolatedFiles } = partitionVitestFiles(root);
+    expect(nodeSharedFiles).toEqual(['src/utils/__tests__/alertsKeys.test.ts']);
+    expect(nodeIsolatedFiles).toEqual(['src/utils/__tests__/realStorage.test.ts']);
+  });
+
+  it('routes read-only guarded i18n consumers to node-shared while keeping DOM locale helpers in jsdom and mutators isolated', () => {
+    const root = createFixtureRoot({
+      'src/i18n/index.ts': [
+        'function getDefaultStorage() { return typeof window === "undefined" ? null : window.localStorage; }',
+        'function getNavigatorLocales() { return typeof navigator === "undefined" ? [] : [navigator.language]; }',
+        'export function detectBrowserLocale() { return getNavigatorLocales()[0] ?? "en"; }',
+        'const initial = getDefaultStorage() ? "en" : "en";',
+        'export function t(key: string) { return `${initial}:${key}`; }',
+        'export function setActiveLocale(next: string) { return next; }',
+      ].join('\n'),
+      'src/utils/label.ts':
+        "import { t } from '@/i18n';\nexport const label = () => t('hello');\n",
+      'src/utils/__tests__/label.test.ts':
+        "import { label } from '@/utils/label';\nexport const out = label();\n",
+      'src/utils/__tests__/browserLocale.test.ts':
+        "import { detectBrowserLocale } from '@/i18n';\nexport const out = detectBrowserLocale();\n",
+      'src/utils/__tests__/mutatesLocale.test.ts':
+        "import { setActiveLocale } from '@/i18n';\nexport const out = setActiveLocale('de');\n",
+    });
+
+    const { nodeSharedFiles, nodeIsolatedFiles, jsdomSharedFiles, jsdomSolidSharedFiles } =
+      partitionVitestFiles(root);
+    expect(nodeSharedFiles).toEqual(['src/utils/__tests__/label.test.ts']);
+    expect(nodeIsolatedFiles).toEqual(['src/utils/__tests__/mutatesLocale.test.ts']);
+    expect(jsdomSharedFiles).toEqual([]);
+    expect(jsdomSolidSharedFiles).toEqual([]);
+  });
+
+  it('shares self-cleaning breakpoint/kiosk/storage hooks while isolating kiosk mutators', () => {
+    const root = createFixtureRoot({
+      'src/hooks/useBreakpoint.ts': [
+        'import { createSignal } from "solid-js";',
+        'const width = typeof window !== "undefined" ? window.innerWidth : 0;',
+        'const [viewport] = createSignal(width);',
+        'export const useBreakpoint = () => viewport;',
+      ].join('\n'),
+      'src/hooks/useKioskMode.ts': [
+        'import { createSignal } from "solid-js";',
+        'const initial = typeof window !== "undefined" && window.sessionStorage.getItem("k") === "1";',
+        'const [kiosk] = createSignal(initial);',
+        'export const useKioskMode = () => kiosk;',
+        'export const syncKioskMode = () => {};',
+      ].join('\n'),
+      'src/hooks/usePersistentSignal.ts': [
+        'import { createSignal } from "solid-js";',
+        'export const usePersistentSignal = (k: string, d: string) => { const s = typeof window !== "undefined" ? window.localStorage.getItem(k) : null; return createSignal(s ?? d); };',
+      ].join('\n'),
+      'src/utils/url.ts': [
+        'export const setKioskMode = (v: boolean) => { window.sessionStorage.setItem("k", String(v)); };',
+        'export const buildUrl = (p: string) => p;',
+      ].join('\n'),
+      'src/components/ShellCard.tsx': [
+        'import { useBreakpoint } from "@/hooks/useBreakpoint";',
+        'import { useKioskMode } from "@/hooks/useKioskMode";',
+        'import { usePersistentSignal } from "@/hooks/usePersistentSignal";',
+        'import { buildUrl } from "@/utils/url";',
+        'export function ShellCard() { const bp = useBreakpoint(); const k = useKioskMode(); const [v] = usePersistentSignal("a", "b"); return <div>{bp()}{String(k())}{v()}{buildUrl("/")}</div>; }',
+      ].join('\n'),
+      'src/components/__tests__/ShellCard.test.tsx': [
+        'import { render } from "@solidjs/testing-library";',
+        'import { ShellCard } from "../ShellCard";',
+        'export const check = () => render(() => <ShellCard />);',
+      ].join('\n'),
+      'src/components/__tests__/ShellCardKioskMutate.test.tsx': [
+        'import { render } from "@solidjs/testing-library";',
+        'import { setKioskMode } from "@/utils/url";',
+        'import { ShellCard } from "../ShellCard";',
+        'export const check = () => { setKioskMode(true); render(() => <ShellCard />); };',
+      ].join('\n'),
+    });
+
+    const { jsdomSolidSharedFiles } = partitionVitestFiles(root);
+    expect(jsdomSolidSharedFiles).toEqual(['src/components/__tests__/ShellCard.test.tsx']);
+  });
 });

@@ -2,8 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
-import { createGuideFixture } from './guideFixture';
+import { createGuideFixture, renderSharedGuideArticle } from './guideFixture';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const guide = readFileSync(path.join(repoRoot, 'docs/DOCKER.md'), 'utf8');
@@ -120,10 +119,9 @@ describe('shipped monitored-container update guide', () => {
 
   it('links deliberate command-profile choices to shipped security guidance rather than a forced conversion', () => {
     const article = renderGuide();
-    const security = document.createElement('article');
-    security.innerHTML = renderDocMarkdown(
-      readFileSync(path.join(repoRoot, 'docs/AGENT_SECURITY.md'), 'utf8'),
+    const security = renderSharedGuideArticle(
       'AGENT_SECURITY',
+      readFileSync(path.join(repoRoot, 'docs/AGENT_SECURITY.md'), 'utf8'),
     );
     for (const id of ['agent-privilege-model', 'least-privilege-agent-profile']) {
       expect(article.querySelector(`a[href="/docs/AGENT_SECURITY#${id}"]`)).not.toBeNull();
@@ -173,10 +171,9 @@ describe('shipped monitored-container update guide', () => {
     );
     expect(link?.hasAttribute('data-doc-link')).toBe(true);
     expect(link?.hasAttribute('target')).toBe(false);
-    const agentGuide = document.createElement('article');
-    agentGuide.innerHTML = renderDocMarkdown(
-      readFileSync(path.join(repoRoot, 'frontend-modern/public/docs/UNIFIED_AGENT.md'), 'utf8'),
+    const agentGuide = renderSharedGuideArticle(
       'UNIFIED_AGENT',
+      readFileSync(path.join(repoRoot, 'frontend-modern/public/docs/UNIFIED_AGENT.md'), 'utf8'),
     );
     expect(agentGuide.querySelector(link!.hash)?.textContent).toBe(
       'Commands enabled but remote control blocked',

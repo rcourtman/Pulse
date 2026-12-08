@@ -2,8 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
-import { createGuideFixture } from './guideFixture';
+import { createGuideFixture, renderSharedGuideArticle } from './guideFixture';
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const source = readFileSync(path.join(frontendRoot, '../docs/UNIFIED_AGENT.md'), 'utf8');
@@ -87,8 +86,7 @@ describe('Stopped agent-command help', () => {
       ['FAQ', faq],
       ['TROUBLESHOOTING', troubleshooting],
     ]) {
-      const article = document.createElement('article');
-      article.innerHTML = renderDocMarkdown(markdown, name);
+      const article = renderSharedGuideArticle(name, markdown);
       expect(
         article.querySelector(`a[data-doc-link][href="/docs/UNIFIED_AGENT#${failureId}"]`),
       ).not.toBeNull();
