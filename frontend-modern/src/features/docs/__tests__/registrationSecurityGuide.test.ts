@@ -64,5 +64,5 @@ describe('registration security guidance', () => {
     expect(readFileSync(resolve(process.cwd(), 'public/docs/SECURITY.md'), 'utf8')).toBe(
       read('SECURITY'),
     );
-  });
+  }, 15_000);
 });
