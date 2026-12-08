@@ -201,7 +201,7 @@ func TestMockCoverageMatchesCurrentSupportedPlatformSet(t *testing.T) {
 		t.Fatalf("supported platform coverage guardrail drifted from the canonical support model:\n%s", diff)
 	}
 
-	graph := buildFixtureGraph(DefaultConfig, time.Date(2026, time.April, 10, 12, 0, 0, 0, time.UTC))
+	graph := buildFixtureGraph(compactMockTestConfig(), time.Date(2026, time.April, 10, 12, 0, 0, 0, time.UTC))
 	for _, platform := range supported {
 		checker := checkers[platform]
 		checker(t, graph)
@@ -255,7 +255,7 @@ func TestVMwareFixturesRemainAdmittedAtPhase1Floor(t *testing.T) {
 		t.Fatalf("vmware assistant control support floor = %q, want read-only", got)
 	}
 
-	graph := buildFixtureGraph(DefaultConfig, time.Date(2026, time.April, 10, 12, 0, 0, 0, time.UTC))
+	graph := buildFixtureGraph(compactMockTestConfig(), time.Date(2026, time.April, 10, 12, 0, 0, 0, time.UTC))
 	assertVMwareMockCoverage(t, graph)
 
 	fixture := DefaultVMwareConnectionFixture()
