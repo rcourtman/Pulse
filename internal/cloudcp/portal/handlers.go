@@ -140,7 +140,7 @@ func HandlePortalDashboardWithSetupFacts(reg *registry.TenantRegistry, setupFact
 
 			resp.Workspaces = append(resp.Workspaces, workspaceSummaryItem{
 				ID:                          t.ID,
-				DisplayName:                 t.DisplayName,
+				DisplayName:                 portalWorkspaceDisplayName(t),
 				State:                       t.State,
 				HealthCheckOK:               t.HealthCheckOK,
 				SetupStatus:                 workspaceSetupStatus(t.State, t.HealthCheckOK, t.LastHealthCheck, facts),
@@ -253,6 +253,16 @@ func isPortalVisibleTenant(t *registry.Tenant) bool {
 	// workspace visible for review until deletion actually completes; absence
 	// must not turn a failed cleanup into an apparently empty account.
 	return t.State != registry.TenantStateDeleted
+}
+
+func portalWorkspaceDisplayName(t *registry.Tenant) string {
+	if t == nil {
+		return ""
+	}
+	if name := strings.TrimSpace(t.DisplayName); name != "" {
+		return name
+	}
+	return t.ID
 }
 
 func sortWorkspaceSummaries(workspaces []workspaceSummaryItem) {

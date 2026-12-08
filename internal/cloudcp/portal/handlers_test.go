@@ -1909,3 +1909,12 @@ func TestCommercialProxy_RejectsLegacyCheckoutIntentBootstrap(t *testing.T) {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
 	}
 }
+
+func TestPortalWorkspaceDisplayNameFallsBackToTenantID(t *testing.T) {
+	if got := portalWorkspaceDisplayName(&registry.Tenant{ID: "t-ABC123", DisplayName: "   "}); got != "t-ABC123" {
+		t.Fatalf("portalWorkspaceDisplayName blank = %q, want %q", got, "t-ABC123")
+	}
+	if got := portalWorkspaceDisplayName(&registry.Tenant{ID: "t-ABC123", DisplayName: "Acme Client"}); got != "Acme Client" {
+		t.Fatalf("portalWorkspaceDisplayName named = %q, want %q", got, "Acme Client")
+	}
+}

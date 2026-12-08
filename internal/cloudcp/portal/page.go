@@ -227,7 +227,7 @@ func portalPageWorkspaceFromTenant(t *registry.Tenant, facts WorkspaceSetupFacts
 	}
 	return portalPageWorkspace{
 		ID:                          t.ID,
-		DisplayName:                 t.DisplayName,
+		DisplayName:                 portalWorkspaceDisplayName(t),
 		State:                       string(t.State),
 		Healthy:                     t.HealthCheckOK,
 		HealthStatus:                workspaceHealthStatus(t.HealthCheckOK, t.LastHealthCheck),
