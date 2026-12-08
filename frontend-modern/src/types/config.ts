@@ -141,6 +141,8 @@ export interface SecurityStatusSettingsCapabilities {
    * Investigate is only offered to sessions the run route accepts.
    */
   patrolRun: boolean;
+  discoveryRead?: boolean;
+  actionApprove?: boolean;
   apiAccessRead: boolean;
   apiAccessWrite: boolean;
   authenticationRead: boolean;

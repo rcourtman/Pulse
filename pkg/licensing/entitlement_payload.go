@@ -154,6 +154,10 @@ type RuntimeCapabilitiesPayload struct {
 	// HostedMode indicates that this server is running in Pulse hosted mode.
 	HostedMode bool `json:"hosted_mode"`
 
+	// CloudPortalURL points back to the hosted Pulse Account portal when running
+	// inside a Pulse-hosted client workspace.
+	CloudPortalURL string `json:"cloud_portal_url,omitempty"`
+
 	// Runtime identifies the binary/channel serving the runtime capability contract.
 	Runtime *RuntimeIdentity `json:"runtime,omitempty"`
 

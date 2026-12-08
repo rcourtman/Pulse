@@ -88,4 +88,38 @@ export function sessionCanRunPatrol(): boolean {
   return sessionSettingsCapabilities()?.patrolRun === true;
 }
 
+/**
+ * Mirrors the RequireAdmin + settings:read gate on /api/system/settings and
+ * /api/updates/check. Auth-free installs and unresolved sessions keep access,
+ * matching sessionCanReadRelaySettings so isolated unit tests keep working
+ * while resolved org-scoped sessions skip guaranteed 403 requests.
+ */
+export function sessionCanReadSystemSettings(): boolean {
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return true;
+  }
+  return sessionSettingsCapabilities()?.systemSettingsRead === true;
+}
+
+/**
+ * Mirrors the RequireAdmin + settings:write gate on /api/discover.
+ */
+export function sessionCanDiscoverNodes(): boolean {
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return true;
+  }
+  return sessionSettingsCapabilities()?.discoveryRead === true;
+}
+
+/**
+ * Mirrors requireActionCapability(..., ActionApprove) on /api/ai/approvals and
+ * /api/actions/pending.
+ */
+export function sessionCanApproveActions(): boolean {
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return true;
+  }
+  return sessionSettingsCapabilities()?.actionApprove === true;
+}
+
 export { sessionSettingsCapabilities, sessionSettingsCapabilitiesResolved };

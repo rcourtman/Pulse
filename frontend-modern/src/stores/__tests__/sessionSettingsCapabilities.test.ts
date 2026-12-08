@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  sessionCanApproveActions,
+  sessionCanDiscoverNodes,
   sessionCanReadAvailabilitySettings,
   sessionCanReadInfrastructureSettings,
+  sessionCanReadSystemSettings,
   sessionCanRunPatrol,
   sessionSettingsCapabilities,
   sessionCanReadRelaySettings,
@@ -162,5 +165,38 @@ describe('sessionSettingsCapabilities', () => {
 
     syncSessionSettingsCapabilities({ requiresAuth: false });
     expect(sessionCanReadRelaySettings()).toBe(true);
+  });
+
+  it('gates system settings, discovery, and action approval to sessions those routes admit', () => {
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({
+        infrastructureRead: true,
+        systemSettingsRead: false,
+        discoveryRead: false,
+        actionApprove: false,
+      }),
+    });
+    expect(sessionCanReadInfrastructureSettings()).toBe(true);
+    expect(sessionCanReadSystemSettings()).toBe(false);
+    expect(sessionCanDiscoverNodes()).toBe(false);
+    expect(sessionCanApproveActions()).toBe(false);
+
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({
+        systemSettingsRead: true,
+        discoveryRead: true,
+        actionApprove: true,
+      }),
+    });
+    expect(sessionCanReadSystemSettings()).toBe(true);
+    expect(sessionCanDiscoverNodes()).toBe(true);
+    expect(sessionCanApproveActions()).toBe(true);
+
+    syncSessionSettingsCapabilities({ requiresAuth: false });
+    expect(sessionCanReadSystemSettings()).toBe(true);
+    expect(sessionCanDiscoverNodes()).toBe(true);
+    expect(sessionCanApproveActions()).toBe(true);
   });
 });

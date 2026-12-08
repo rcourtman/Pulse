@@ -86,6 +86,8 @@ func TestSettingsCapabilitiesMatchRouteEnforcementWithoutRBAC(t *testing.T) {
 		// gate cannot silently hide the other's tabs.
 		"systemSettingsRead",
 		"patrolRun",
+		"discoveryRead",
+		"actionApprove",
 	} {
 		if caps[key] != false {
 			t.Fatalf("%s = %v for a non-admin session, want false", key, caps[key])
@@ -143,6 +145,8 @@ func TestSettingsCapabilitiesGrantConfiguredAdminWithoutRBAC(t *testing.T) {
 		"reportingRead",
 		"systemSettingsRead",
 		"patrolRun",
+		"discoveryRead",
+		"actionApprove",
 	} {
 		if caps[key] != true {
 			t.Fatalf("%s = %v for the configured admin, want true", key, caps[key])

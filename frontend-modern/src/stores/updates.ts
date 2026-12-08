@@ -2,6 +2,8 @@ import { createSignal } from 'solid-js';
 import { UpdatesAPI } from '@/api/updates';
 import type { DockerUpdateCommands, UpdateInfo, VersionInfo } from '@/api/updates';
 import { notificationStore } from '@/stores/notifications';
+import { isHostedModeEnabled } from '@/stores/license';
+import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
 import { getPulseHostname } from '@/utils/url';
 import { logger } from '@/utils/logger';
 import { STORAGE_KEYS } from '@/utils/localStorage';
@@ -457,6 +459,15 @@ const performUpdateCheck = async (force: boolean): Promise<void> => {
     const isDirtyBuild =
       version.version.includes('-dirty') || /v\d+\.\d+\.\d+.*-g[0-9a-f]+/.test(version.version);
     if (isDirtyBuild && !force) {
+      setUpdateAvailable(false);
+      setUpdateInfo(null);
+      setIsDismissed(false);
+      return;
+    }
+
+    // Hosted workspaces are upgraded centrally by Pulse Cloud, and non-admin
+    // sessions (including org owners) are refused by /api/updates/check.
+    if (!force && (isHostedModeEnabled() || !sessionCanReadSystemSettings())) {
       setUpdateAvailable(false);
       setUpdateInfo(null);
       setIsDismissed(false);

@@ -6,6 +6,8 @@ import { notificationStore } from '@/stores/notifications';
 import { getUpdateCheckNotice } from '@/utils/updatesPresentation';
 import { logger } from '@/utils/logger';
 import { updateStore } from '@/stores/updates';
+import { isHostedModeEnabled } from '@/stores/license';
+import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
 import { copyToClipboard } from '@/utils/clipboard';
 import { loadRuntimeBranding, updateDockerUpdateActionsSetting } from '@/stores/systemSettings';
 import type { AutoUpdateCapability, ReportBrandSettings } from '@/types/config';
@@ -151,7 +153,34 @@ export function useSystemSettingsState({
     }
   };
 
+  const loadReadOnlyRuntimeDisplay = async () => {
+    // Viewers and org owners cannot read the admin settings payload, but they
+    // still need the effective server-wide state of read-only controls.
+    try {
+      const runtimeDisplay = await SettingsAPI.getRuntimeDisplay();
+      const dockerActionsDisabled = runtimeDisplay.disableDockerUpdateActions ?? false;
+      setDisableDockerUpdateActions(dockerActionsDisabled);
+      updateDockerUpdateActionsSetting(dockerActionsDisabled);
+      setTelemetryEnabled(runtimeDisplay.telemetryEnabled ?? true);
+      // Without this, the Monitoring Cadence card shows the Realtime (10s)
+      // default instead of the interval the server actually polls at.
+      if (
+        typeof runtimeDisplay.pvePollingInterval === 'number' &&
+        runtimeDisplay.pvePollingInterval > 0
+      ) {
+        applyPVEPollingSeconds(runtimeDisplay.pvePollingInterval);
+      }
+    } catch (runtimeDisplayError) {
+      logger.warn('Failed to load read-only runtime settings', runtimeDisplayError);
+    }
+  };
+
   const initializeSystemSettingsState = async () => {
+    if (!sessionCanReadSystemSettings()) {
+      await loadReadOnlyRuntimeDisplay();
+      return;
+    }
+
     try {
       const systemSettings = await SettingsAPI.getSystemSettings();
       applyPVEPollingSeconds(
@@ -239,27 +268,11 @@ export function useSystemSettingsState({
       }
     } catch (error) {
       logger.error('Failed to load settings', error);
+      await loadReadOnlyRuntimeDisplay();
+    }
 
-      // Viewers cannot read the admin settings payload, but they still need to
-      // see the effective server-wide state of read-only controls. Use the
-      // deliberately narrow authenticated-session projection for those values.
-      try {
-        const runtimeDisplay = await SettingsAPI.getRuntimeDisplay();
-        const dockerActionsDisabled = runtimeDisplay.disableDockerUpdateActions ?? false;
-        setDisableDockerUpdateActions(dockerActionsDisabled);
-        updateDockerUpdateActionsSetting(dockerActionsDisabled);
-        setTelemetryEnabled(runtimeDisplay.telemetryEnabled ?? true);
-        // Without this, the Monitoring Cadence card shows the Realtime (10s)
-        // default instead of the interval the server actually polls at.
-        if (
-          typeof runtimeDisplay.pvePollingInterval === 'number' &&
-          runtimeDisplay.pvePollingInterval > 0
-        ) {
-          applyPVEPollingSeconds(runtimeDisplay.pvePollingInterval);
-        }
-      } catch (runtimeDisplayError) {
-        logger.warn('Failed to load read-only runtime settings', runtimeDisplayError);
-      }
+    if (isHostedModeEnabled() || !sessionCanReadSystemSettings()) {
+      return;
     }
 
     try {

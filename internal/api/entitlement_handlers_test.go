@@ -986,3 +986,66 @@ func TestEntitlementHandler_CommercialMigrationDoesNotExposeTrialStartReason(t *
 		t.Fatalf("trial_eligibility_reason=%q, want empty", payload.TrialEligibilityReason)
 	}
 }
+
+func TestHostedCloudPortalURL(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"https://cloud.pulserelay.pro", "https://cloud.pulserelay.pro/portal"},
+		{"https://cloud.pulserelay.pro/", "https://cloud.pulserelay.pro/portal"},
+		{"https://cloud.pulserelay.pro/portal", "https://cloud.pulserelay.pro/portal"},
+		{"http://localhost:8080", "http://localhost:8080/portal"},
+		{"", ""},
+		{"   ", ""},
+		{"javascript:alert(1)", ""},
+		{"/relative/path", ""},
+	}
+	for _, tc := range cases {
+		if got := hostedCloudPortalURL(tc.in); got != tc.want {
+			t.Errorf("hostedCloudPortalURL(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestHandleRuntimeCapabilities_IncludesCloudPortalURLInHostedMode(t *testing.T) {
+	baseDir := t.TempDir()
+	mtp := config.NewMultiTenantPersistence(baseDir)
+	orgID := "tenant-hosted-portal-url"
+	if _, err := mtp.GetPersistence(orgID); err != nil {
+		t.Fatalf("GetPersistence(%s) failed: %v", orgID, err)
+	}
+
+	hostedHandler := NewLicenseHandlers(mtp, true, &config.Config{
+		ProTrialSignupURL: "https://cloud.pulserelay.pro",
+	})
+	ctx := context.WithValue(context.Background(), OrgIDContextKey, orgID)
+	req := httptest.NewRequest(http.MethodGet, "/api/license/runtime-capabilities", nil).WithContext(ctx)
+	rec := httptest.NewRecorder()
+	hostedHandler.HandleRuntimeCapabilities(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("hosted status=%d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var hostedPayload RuntimeCapabilitiesPayload
+	if err := json.Unmarshal(rec.Body.Bytes(), &hostedPayload); err != nil {
+		t.Fatalf("unmarshal hosted payload: %v", err)
+	}
+	if hostedPayload.CloudPortalURL != "https://cloud.pulserelay.pro/portal" {
+		t.Fatalf("cloud_portal_url=%q, want %q", hostedPayload.CloudPortalURL, "https://cloud.pulserelay.pro/portal")
+	}
+
+	selfHostedHandler := NewLicenseHandlers(mtp, false, &config.Config{
+		ProTrialSignupURL: "https://cloud.pulserelay.pro",
+	})
+	selfCtx := context.WithValue(context.Background(), OrgIDContextKey, "default")
+	selfReq := httptest.NewRequest(http.MethodGet, "/api/license/runtime-capabilities", nil).WithContext(selfCtx)
+	selfRec := httptest.NewRecorder()
+	selfHostedHandler.HandleRuntimeCapabilities(selfRec, selfReq)
+	var selfPayload RuntimeCapabilitiesPayload
+	if err := json.Unmarshal(selfRec.Body.Bytes(), &selfPayload); err != nil {
+		t.Fatalf("unmarshal self-hosted payload: %v", err)
+	}
+	if selfPayload.CloudPortalURL != "" {
+		t.Fatalf("self-hosted cloud_portal_url=%q, want empty", selfPayload.CloudPortalURL)
+	}
+}

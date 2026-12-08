@@ -47,7 +47,15 @@ type securityStatusSettingsCapabilities struct {
 	// POST /api/ai/patrol/run from this snapshot (securityStatusCanRunPatrol),
 	// so a surface that starts a Patrol run (alert Investigate) is offered to
 	// the sessions the route accepts.
-	PatrolRun           bool `json:"patrolRun"`
+	PatrolRun bool `json:"patrolRun"`
+	// DiscoveryRead mirrors the RequireAdmin + settings:write gate on
+	// GET/POST /api/discover so org-scoped managers do not poll host LAN
+	// discovery inside isolated workspaces.
+	DiscoveryRead bool `json:"discoveryRead"`
+	// ActionApprove mirrors requireActionCapability(..., ActionApprove) on
+	// /api/ai/approvals and /api/actions/pending so sessions without approval
+	// authority do not poll those queues.
+	ActionApprove       bool `json:"actionApprove"`
 	APIAccessRead       bool `json:"apiAccessRead"`
 	APIAccessWrite      bool `json:"apiAccessWrite"`
 	AuthenticationRead  bool `json:"authenticationRead"`
@@ -319,6 +327,8 @@ func (r *Router) securityStatusSettingsCapabilitiesFromSnapshot(snapshot securit
 		ReportingRead:         canReadReporting,
 		SystemSettingsRead:    canReadSettings,
 		PatrolRun:             r.securityStatusCanRunPatrol(snapshot),
+		DiscoveryRead:         canAdminSettings,
+		ActionApprove:         r.securityStatusCanApproveActions(snapshot),
 		APIAccessRead:         r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceUsers, config.ScopeSettingsRead),
 		APIAccessWrite:        r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceUsers, config.ScopeSettingsWrite),
 		AuthenticationRead:    canReadSettings,
@@ -366,6 +376,13 @@ func (r *Router) securityStatusCanRunPatrol(snapshot securityStatusAuthSnapshot)
 		return true
 	}
 	return snapshot.canAccessAdminSurface(config.ScopeAIExecute)
+}
+
+func (r *Router) securityStatusCanApproveActions(snapshot securityStatusAuthSnapshot) bool {
+	if r == nil || r.config == nil || !snapshot.authenticated || snapshot.request == nil {
+		return false
+	}
+	return requestHasActionCapability(r.config, r.authorizer, snapshot.request, internalauth.ActionApprove)
 }
 
 func (r *Router) securityStatusSessionCapabilities(ctx context.Context) securityStatusSessionCapabilities {
