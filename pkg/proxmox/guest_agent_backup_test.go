@@ -16,7 +16,7 @@ import (
 
 func backupTestClient(t *testing.T, host string) *Client {
 	t.Helper()
-	c, err := NewClient(ClientConfig{Host: host, TokenName: "fixture@pve!pulse", TokenValue: "fixture", Timeout: time.Second})
+	c, err := NewClient(ClientConfig{Host: host, TokenName: "fixture@pve!pulse", TokenValue: "fixture", Timeout: fixtureRequestWatchdog})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +215,6 @@ func TestGuestAgentCanceledCommandDefersOtherCommands(t *testing.T) {
 	}))
 	defer server.Close()
 	c := backupTestClient(t, guestAgentFixtureEndpoint(t, server.URL))
-	c.httpClient.Timeout = 10 * time.Second // Watchdog, not the cancellation trigger.
 	if _, err := c.GetVMFSInfo(ctx, "node", 105); !errors.Is(err, context.Canceled) || GuestAgentDeferredReason(err) != "agent-timeout" {
 		t.Fatalf("in-flight cancellation was not classified as uncertain: %v", err)
 	}
