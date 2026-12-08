@@ -3999,9 +3999,67 @@
       secondaryAction
     };
   }
+  function formatHostedPlanDate(iso) {
+    if (!iso) return "";
+    var date = new Date(iso);
+    if (isNaN(date.getTime())) return "";
+    return date.toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC"
+    });
+  }
+  function countActiveAccountWorkspaces(account) {
+    var workspaces = Array.isArray(account.workspaces) ? account.workspaces : [];
+    var count = 0;
+    for (var i = 0; i < workspaces.length; i += 1) {
+      var state = String(workspaces[i].state || "").toLowerCase();
+      if (state !== "deleted" && state !== "deleting") {
+        count += 1;
+      }
+    }
+    return count;
+  }
+  function hostedPlanStatusBadge(plan) {
+    if (!plan || !plan.subscription_state) return null;
+    var state = String(plan.subscription_state).trim().toLowerCase();
+    if (state === "trial") return { label: "Trial", className: "badge badge-checking" };
+    if (state === "active") return { label: "Active", className: "badge badge-active" };
+    if (state === "past_due") return { label: "Past due", className: "badge badge-suspended" };
+    if (state === "canceled") return { label: "Canceled", className: "badge badge-failed" };
+    return null;
+  }
+  function hostedPlanSummaryLine(account, clientLanguage) {
+    var plan = account.hosted_plan;
+    if (!plan) return "";
+    var parts = [];
+    var planName = String(plan.plan_name || "").trim();
+    if (planName) {
+      parts.push(planName + " plan");
+    }
+    var limit = typeof plan.workspace_limit === "number" && plan.workspace_limit > 0 ? plan.workspace_limit : 0;
+    if (limit > 0) {
+      var inUse = countActiveAccountWorkspaces(account);
+      parts.push(String(inUse) + " of " + String(limit) + " " + (clientLanguage ? limit === 1 ? "client" : "clients" : limit === 1 ? "workspace" : "workspaces"));
+    }
+    var state = String(plan.subscription_state || "").trim().toLowerCase();
+    if (state === "trial") {
+      var trialEnds = formatHostedPlanDate(plan.trial_ends_at);
+      if (trialEnds) parts.push("Trial ends " + trialEnds);
+    } else if (state === "active") {
+      var renews = formatHostedPlanDate(plan.current_period_end);
+      if (renews) parts.push("Renews " + renews);
+    } else if (state === "past_due") {
+      parts.push("Payment past due");
+    } else if (state === "canceled") {
+      parts.push("Subscription canceled");
+    }
+    return parts.join(" \xB7 ");
+  }
   function renderWorkspaceSummaryFacts(accounts, entries) {
     var clientLanguage = accountsUseClientLanguage(accounts);
-    return [
+    var facts = [
       accountCountLabel(accounts.length),
       workspaceCountLabel(entries.length, clientLanguage),
       readyWorkspaceChipLabel(readyWorkspaceEntries(entries).length, clientLanguage),
@@ -4010,6 +4068,18 @@
       reviewWorkspaceChipLabel(attentionWorkspaceEntries(entries).length, clientLanguage),
       suspendedWorkspaceChipLabel(suspendedWorkspaceEntries(entries).length, clientLanguage)
     ];
+    if (accounts.length === 1 && accounts[0].hosted_plan) {
+      var plan = accounts[0].hosted_plan;
+      var planName = String(plan.plan_name || "").trim();
+      var limit = typeof plan.workspace_limit === "number" && plan.workspace_limit > 0 ? plan.workspace_limit : 0;
+      if (planName && limit > 0) {
+        var inUse = countActiveAccountWorkspaces(accounts[0]);
+        facts[1] = String(inUse) + " of " + String(limit) + " " + (clientLanguage ? limit === 1 ? "client" : "clients" : limit === 1 ? "workspace" : "workspaces");
+        var trialSuffix = String(plan.subscription_state || "").toLowerCase() === "trial" ? " trial" : "";
+        facts.unshift(planName + trialSuffix);
+      }
+    }
+    return facts;
   }
   function renderWorkspaceSummaryInline(accounts, entries, accountAPIBasePath, showSelfHostedCommercial) {
     var decision = renderWorkspaceSummaryDecision(accounts, entries, accountAPIBasePath, showSelfHostedCommercial);
@@ -4091,16 +4161,31 @@
     var workspaceManagement = "";
     var addWorkspaceForm = "";
     var workspaceHeaderActions = "";
+    var hostedPlan = account.hosted_plan;
+    var hostedLimit = hostedPlan && typeof hostedPlan.workspace_limit === "number" && hostedPlan.workspace_limit > 0 ? hostedPlan.workspace_limit : 0;
+    var activeWorkspaceCount = countActiveAccountWorkspaces(account);
+    var atHostedLimit = hostedLimit > 0 && activeWorkspaceCount >= hostedLimit;
+    var hostedToolbarSummary = hostedPlanSummaryLine(account, clientLanguage);
+    var hostedBadge = hostedPlanStatusBadge(hostedPlan);
+    var workspaceToolbarMeta = hostedToolbarSummary ? '<div class="workspace-list-toolbar-meta">' + (hostedBadge ? '<span class="' + escapeAttr(hostedBadge.className) + '">' + escapeHTML(hostedBadge.label) + "</span>" : "") + "<span>" + escapeHTML(hostedToolbarSummary) + "</span></div>" : "";
     if (account.can_manage) {
       if (account.kind === "msp") {
-        workspaceHeaderActions += '<button type="button" class="btn-secondary btn-compact" data-action="toggle-add-workspace" data-account-id="' + escapeAttr(account.id) + '">' + escapeHTML(addEntityLabel) + "</button>";
+        if (atHostedLimit) {
+          if (account.has_billing) {
+            workspaceHeaderActions += '<button type="button" class="btn-primary btn-compact" data-shell-action="activate-section" data-shell-section="billing">Upgrade plan</button>';
+          }
+          workspaceHeaderActions += '<button type="button" class="btn-secondary btn-compact" disabled title="' + escapeAttr("Client limit reached for your current plan. Upgrade in Billing to add more clients.") + '">' + escapeHTML(addEntityLabel) + "</button>";
+        } else {
+          workspaceHeaderActions += '<button type="button" class="btn-secondary btn-compact" data-action="toggle-add-workspace" data-account-id="' + escapeAttr(account.id) + '">' + escapeHTML(addEntityLabel) + "</button>";
+        }
       }
-      if (account.kind === "msp") {
+      if (account.kind === "msp" && !atHostedLimit) {
         addWorkspaceForm = '<form class="add-workspace-form" data-account-form="create-workspace" data-account-id="' + escapeAttr(account.id) + '" id="add-ws-form-' + escapeAttr(account.id) + '"><label for="ws-name-' + escapeAttr(account.id) + '">' + escapeHTML(clientLanguage ? "Client name" : "Workspace name (for example, a client name)") + '</label><input type="text" id="ws-name-' + escapeAttr(account.id) + '" placeholder="Acme Corp" maxlength="80" autocomplete="off" required><p id="workspace-create-error-' + escapeAttr(account.id) + '" role="alert" hidden></p><div class="form-actions"><button type="submit" class="btn-primary">' + escapeHTML(addEntityLabel) + '</button><button type="button" class="btn-secondary" data-action="toggle-add-workspace" data-account-id="' + escapeAttr(account.id) + '">Cancel</button><div class="spinner" id="ws-spinner-' + escapeAttr(account.id) + '" hidden></div></div></form>';
       }
       workspaceManagement = '<section class="workspace-management-panel workspace-management-panel-idle" id="workspace-management-' + escapeAttr(account.id) + '" hidden><div class="workspace-management-header"><div><h3>' + escapeHTML(onboardingLabel) + "</h3><p>" + escapeHTML(clientLanguage ? "Finish setup while each client keeps a separate workspace boundary." : "Finish the client setup steps without mixing client data across workspaces.") + '</p></div><button type="button" class="btn-secondary btn-compact" id="workspace-management-close-' + escapeAttr(account.id) + '" data-action="clear-workspace-selection" data-account-id="' + escapeAttr(account.id) + '">Close panel</button></div><div class="workspace-management-empty" id="workspace-management-empty-' + escapeAttr(account.id) + '"><div class="workspace-management-empty-shell"><div class="workspace-management-empty-actions-card"><div class="workspace-management-empty-actions-copy"><h4>' + escapeHTML(clientLanguage ? "Add a client" : "Create a workspace") + "</h4><p>" + escapeHTML(clientLanguage ? "Create an isolated client workspace for a customer." : "Add a new hosted workspace for a customer or operating boundary.") + "</p></div>" + addWorkspaceForm + '</div><div class="workspace-management-empty-note">' + escapeHTML(workspaceManagementEmptyNote) + '</div></div></div><div class="workspace-management-content" id="workspace-management-content-' + escapeAttr(account.id) + '" hidden><div class="workspace-management-meta" id="workspace-management-meta-' + escapeAttr(account.id) + '"></div><h4 id="workspace-management-title-' + escapeAttr(account.id) + '"></h4><p class="workspace-management-summary" id="workspace-management-summary-' + escapeAttr(account.id) + '"></p><div class="workspace-management-facts"><div class="workspace-management-fact"><span>Health</span><strong id="workspace-management-health-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Setup</span><strong id="workspace-management-setup-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Agents</span><strong id="workspace-management-agents-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Alert routes</span><strong id="workspace-management-alerts-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Report schedules</span><strong id="workspace-management-reports-' + escapeAttr(account.id) + '"></strong></div><div class="workspace-management-fact"><span>Created</span><strong id="workspace-management-created-' + escapeAttr(account.id) + '"></strong></div></div><div class="workspace-management-guidance" id="workspace-management-guidance-' + escapeAttr(account.id) + '"></div><div class="workspace-management-identity" id="workspace-management-identity-' + escapeAttr(account.id) + '"></div><div class="workspace-setup-guide" aria-label="' + escapeAttr(clientLanguage ? "Guided client onboarding" : "Guided workspace setup") + '"><div class="workspace-setup-guide-copy"><span>Current step</span><h4 id="workspace-management-guide-title-' + escapeAttr(account.id) + '"></h4><p id="workspace-management-guide-description-' + escapeAttr(account.id) + '"></p><ul id="workspace-management-guide-diagnostics-' + escapeAttr(account.id) + '"></ul></div><form method="POST" id="workspace-management-primary-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-primary btn-compact" id="workspace-management-primary-' + escapeAttr(account.id) + '">Continue setup</button></form></div><div class="workspace-setup-checklist" aria-label="' + escapeAttr(clientLanguage ? "Client onboarding checklist" : "Workspace setup checklist") + '"><div class="workspace-setup-step workspace-setup-step-created"><span class="workspace-setup-status" id="workspace-management-check-created-' + escapeAttr(account.id) + '"></span><div><strong>' + escapeHTML(clientLanguage ? "Client added" : "Workspace created") + "</strong><span>" + escapeHTML(clientLanguage ? "A separate workspace boundary keeps this client isolated." : "This client has a separate workspace boundary.") + '</span></div></div><div class="workspace-setup-step"><span class="workspace-setup-status" id="workspace-management-check-install-' + escapeAttr(account.id) + '"></span><div><strong>Install the first agent</strong><span>Use the workspace-bound install path so data lands in this client.</span></div></div><div class="workspace-setup-step"><span class="workspace-setup-status" id="workspace-management-check-alerts-' + escapeAttr(account.id) + '"></span><div><strong>Configure alert routes</strong><span>Keep notifications scoped to this client.</span></div></div><div class="workspace-setup-step"><span class="workspace-setup-status" id="workspace-management-check-reports-' + escapeAttr(account.id) + '"></span><div><strong>Schedule reports</strong><span>Send client performance reports from this workspace.</span></div></div><div class="workspace-setup-step"><span class="workspace-setup-status" id="workspace-management-check-access-' + escapeAttr(account.id) + '"></span><div><strong>Review access</strong><span>Invite your own staff from Access. Everyone there can see every client.</span></div></div></div><div class="workspace-management-next-steps" id="workspace-management-next-steps-' + escapeAttr(account.id) + '"><div class="workspace-next-step"><div><strong>' + escapeHTML(openEntityLabel) + "</strong><span>" + escapeHTML(clientLanguage ? "Work inside this client workspace boundary." : "Work inside this client boundary.") + '</span></div><form method="POST" id="workspace-management-open-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-primary btn-compact" id="workspace-management-open-' + escapeAttr(account.id) + '">' + escapeHTML(openEntityLabel) + '</button></form></div><div class="workspace-next-step"><div><strong>Install agents</strong><span>Open the workspace-bound install commands.</span></div><form method="POST" id="workspace-management-install-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-secondary btn-compact" id="workspace-management-install-' + escapeAttr(account.id) + '">Install agents</button></form></div><div class="workspace-next-step workspace-next-step-readonly"><div><strong>Alerts and reports</strong><span>Alerts and performance reports stay inside the client workspace.</span></div><form method="POST" id="workspace-management-reporting-form-' + escapeAttr(account.id) + '"><button type="submit" class="btn-secondary btn-compact" id="workspace-management-reporting-' + escapeAttr(account.id) + '">Open reports</button></form></div><div class="workspace-next-step workspace-next-step-readonly"><div><strong>Access</strong><span>Invite people or adjust roles from the account access boundary.</span></div><button type="button" class="btn-secondary btn-compact" data-shell-action="activate-section" data-shell-section="access">Open Access</button></div></div><div class="workspace-management-actions"><button type="button" class="btn-danger" id="workspace-management-action-' + escapeAttr(account.id) + '" data-action="workspace-action" data-account-id="' + escapeAttr(account.id) + '">' + escapeHTML(clientLanguage ? "Manage client" : "Manage workspace") + "</button></div></div></section>";
     }
-    var workspaceHTML = workspaces.length ? '<div class="workspace-list-wrap" id="' + escapeAttr(workspaceListAnchorID(account.id)) + '">' + (workspaceHeaderActions ? '<div class="workspace-list-toolbar">' + workspaceHeaderActions + "</div>" : "") + '<div class="workspace-list-head"><span>' + escapeHTML(clientLanguage ? "Client" : "Workspace") + '</span><span>Setup</span><span>Alerts</span><span>Health</span><span>Actions</span></div><div class="workspace-list">' + workspaces.map(function(workspace) {
+    var workspaceToolbarHTML = workspaceToolbarMeta || workspaceHeaderActions ? '<div class="workspace-list-toolbar">' + workspaceToolbarMeta + (workspaceHeaderActions ? '<div class="workspace-list-toolbar-actions">' + workspaceHeaderActions + "</div>" : "") + "</div>" : "";
+    var workspaceHTML = workspaces.length ? '<div class="workspace-list-wrap" id="' + escapeAttr(workspaceListAnchorID(account.id)) + '">' + workspaceToolbarHTML + '<div class="workspace-list-head"><span>' + escapeHTML(clientLanguage ? "Client" : "Workspace") + '</span><span>Setup</span><span>Alerts</span><span>Health</span><span>Actions</span></div><div class="workspace-list">' + workspaces.map(function(workspace) {
       return renderWorkspaceCard(account, workspace, accountAPIBasePath);
     }).join("") + "</div></div>" : '<div class="empty-state"><p>' + escapeHTML(
       account.can_manage ? clientLanguage ? "No clients yet. Add one to get started." : "No hosted workspaces yet. Create one to get started." : clientLanguage ? "No clients are attached yet. An owner or admin must add the first one." : "No hosted workspaces are attached yet. An owner or admin must create the first one."
@@ -4135,7 +4220,13 @@
     }
     return '<section class="billing-surface-block"><div class="billing-surface-header"><h3>Hosted billing</h3></div><div class="billing-action-list billing-action-list-surface">' + hostedBillingAccounts.map(function(account) {
       var actionHTML = account.can_manage ? '<button type="button" class="btn-primary btn-compact" data-action="open-billing" data-account-id="' + escapeAttr(account.id) + '">Open hosted billing</button>' : '<div class="billing-task-note">An owner or admin on this account needs to open hosted billing.</div>';
-      return '<article class="billing-action-row billing-action-row-surface"><div class="billing-action-main"><div class="billing-action-copy"><h3>' + escapeHTML(account.name) + '</h3><p>Invoices, payment methods, and hosted subscription changes for this account.</p></div><div class="billing-action-meta">' + escapeHTML(clientLanguage ? "Keep client onboarding in Clients and roster changes in Access." : "Keep workspace changes in Workspaces and roster changes in Access.") + '</div></div><div class="billing-action-cta">' + actionHTML + "</div></article>";
+      var plan = account.hosted_plan;
+      var statusBadge = hostedPlanStatusBadge(plan);
+      var planName = plan && plan.plan_name ? String(plan.plan_name).trim() : "";
+      var planSummary = hostedPlanSummaryLine(account, accountUsesClientLanguage(account));
+      var headingBadges = (planName ? '<span class="badge">' + escapeHTML(planName) + "</span>" : "") + (statusBadge ? '<span class="' + escapeAttr(statusBadge.className) + '">' + escapeHTML(statusBadge.label) + "</span>" : "");
+      var planDetailHTML = planSummary ? '<p class="billing-plan-details">' + escapeHTML(planSummary) + "</p>" : "";
+      return '<article class="billing-action-row billing-action-row-surface"><div class="billing-action-main"><div class="billing-action-copy"><div class="billing-action-heading"><h3>' + escapeHTML(account.name) + "</h3>" + headingBadges + "</div>" + planDetailHTML + '<p>Invoices, payment methods, and hosted subscription changes for this account.</p></div><div class="billing-action-meta">' + escapeHTML(clientLanguage ? "Keep client onboarding in Clients and roster changes in Access." : "Keep workspace changes in Workspaces and roster changes in Access.") + '</div></div><div class="billing-action-cta">' + actionHTML + "</div></article>";
     }).join("") + "</div></section>";
   }
   function renderBillingTaskPanel(title, copy, panelID, bodyHTML) {

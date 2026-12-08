@@ -1918,3 +1918,45 @@ func TestPortalWorkspaceDisplayNameFallsBackToTenantID(t *testing.T) {
 		t.Fatalf("portalWorkspaceDisplayName named = %q, want %q", got, "Acme Client")
 	}
 }
+
+func TestPortalBootstrapIncludesHostedPlanDetails(t *testing.T) {
+	reg, _, _, accountID, userID := newPortalSessionFixture(t)
+	trialEndsUnix := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC).Unix()
+	if err := reg.CreateStripeAccount(&registry.StripeAccount{
+		AccountID:         accountID,
+		StripeCustomerID:  "cus_hosted_plan_test",
+		PlanVersion:       "msp_solo",
+		SubscriptionState: "trial",
+		TrialEndsAt:       &trialEndsUnix,
+	}); err != nil {
+		t.Fatalf("CreateStripeAccount: %v", err)
+	}
+
+	accounts, err := loadPortalAccountsForUser(reg, userID)
+	if err != nil {
+		t.Fatalf("loadPortalAccountsForUser: %v", err)
+	}
+	bootstrap := BuildBootstrapData(true, "owner@example.com", accounts, false)
+	if len(bootstrap.Accounts) != 1 {
+		t.Fatalf("accounts len = %d, want 1", len(bootstrap.Accounts))
+	}
+	plan := bootstrap.Accounts[0].HostedPlan
+	if plan == nil {
+		t.Fatal("expected HostedPlan to be populated")
+	}
+	if plan.PlanVersion != "msp_solo" {
+		t.Fatalf("PlanVersion = %q, want msp_solo", plan.PlanVersion)
+	}
+	if plan.PlanName != "Solo" {
+		t.Fatalf("PlanName = %q, want Solo", plan.PlanName)
+	}
+	if plan.WorkspaceLimit != 3 {
+		t.Fatalf("WorkspaceLimit = %d, want 3", plan.WorkspaceLimit)
+	}
+	if plan.SubscriptionState != "trial" {
+		t.Fatalf("SubscriptionState = %q, want trial", plan.SubscriptionState)
+	}
+	if plan.TrialEndsAt != "2026-12-22T00:00:00Z" {
+		t.Fatalf("TrialEndsAt = %q, want 2026-12-22T00:00:00Z", plan.TrialEndsAt)
+	}
+}

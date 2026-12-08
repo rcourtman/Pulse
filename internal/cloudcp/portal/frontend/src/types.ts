@@ -38,6 +38,15 @@ export interface PortalSetupTemplate {
   access: string;
 }
 
+export interface PortalHostedPlan {
+  plan_version?: string;
+  plan_name?: string;
+  workspace_limit?: number;
+  subscription_state?: string;
+  trial_ends_at?: string;
+  current_period_end?: string;
+}
+
 export interface PortalAccountSummary {
   id: string;
   name: string;
@@ -46,6 +55,7 @@ export interface PortalAccountSummary {
   role: string;
   can_manage: boolean;
   has_billing: boolean;
+  hosted_plan?: PortalHostedPlan;
   workspaces: PortalWorkspaceSummary[];
   members: PortalAccessMember[];
   setup_templates?: PortalSetupTemplate[];

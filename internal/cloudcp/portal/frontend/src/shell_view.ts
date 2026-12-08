@@ -2,6 +2,7 @@ import type {
   PortalAccountSummary,
   PortalBillingState,
   PortalBootstrapData,
+  PortalHostedPlan,
   PortalLoginState,
   PortalShellSection,
   PortalWorkspaceSummary,
@@ -888,9 +889,71 @@ function renderWorkspaceSummaryDecision(
   };
 }
 
+function formatHostedPlanDate(iso?: string): string {
+  if (!iso) return '';
+  var date = new Date(iso);
+  if (isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+function countActiveAccountWorkspaces(account: PortalAccountSummary): number {
+  var workspaces = Array.isArray(account.workspaces) ? account.workspaces : [];
+  var count = 0;
+  for (var i = 0; i < workspaces.length; i += 1) {
+    var state = String(workspaces[i].state || '').toLowerCase();
+    if (state !== 'deleted' && state !== 'deleting') {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function hostedPlanStatusBadge(plan?: PortalHostedPlan): { label: string; className: string } | null {
+  if (!plan || !plan.subscription_state) return null;
+  var state = String(plan.subscription_state).trim().toLowerCase();
+  if (state === 'trial') return { label: 'Trial', className: 'badge badge-checking' };
+  if (state === 'active') return { label: 'Active', className: 'badge badge-active' };
+  if (state === 'past_due') return { label: 'Past due', className: 'badge badge-suspended' };
+  if (state === 'canceled') return { label: 'Canceled', className: 'badge badge-failed' };
+  return null;
+}
+
+function hostedPlanSummaryLine(account: PortalAccountSummary, clientLanguage: boolean): string {
+  var plan = account.hosted_plan;
+  if (!plan) return '';
+  var parts: string[] = [];
+  var planName = String(plan.plan_name || '').trim();
+  if (planName) {
+    parts.push(planName + ' plan');
+  }
+  var limit = typeof plan.workspace_limit === 'number' && plan.workspace_limit > 0 ? plan.workspace_limit : 0;
+  if (limit > 0) {
+    var inUse = countActiveAccountWorkspaces(account);
+    parts.push(String(inUse) + ' of ' + String(limit) + ' ' + (clientLanguage ? (limit === 1 ? 'client' : 'clients') : (limit === 1 ? 'workspace' : 'workspaces')));
+  }
+  var state = String(plan.subscription_state || '').trim().toLowerCase();
+  if (state === 'trial') {
+    var trialEnds = formatHostedPlanDate(plan.trial_ends_at);
+    if (trialEnds) parts.push('Trial ends ' + trialEnds);
+  } else if (state === 'active') {
+    var renews = formatHostedPlanDate(plan.current_period_end);
+    if (renews) parts.push('Renews ' + renews);
+  } else if (state === 'past_due') {
+    parts.push('Payment past due');
+  } else if (state === 'canceled') {
+    parts.push('Subscription canceled');
+  }
+  return parts.join(' · ');
+}
+
 function renderWorkspaceSummaryFacts(accounts: PortalAccountSummary[], entries: WorkspaceSummaryEntry[]): string[] {
   var clientLanguage = accountsUseClientLanguage(accounts);
-  return [
+  var facts = [
     accountCountLabel(accounts.length),
     workspaceCountLabel(entries.length, clientLanguage),
     readyWorkspaceChipLabel(readyWorkspaceEntries(entries).length, clientLanguage),
@@ -899,6 +962,18 @@ function renderWorkspaceSummaryFacts(accounts: PortalAccountSummary[], entries: 
     reviewWorkspaceChipLabel(attentionWorkspaceEntries(entries).length, clientLanguage),
     suspendedWorkspaceChipLabel(suspendedWorkspaceEntries(entries).length, clientLanguage),
   ];
+  if (accounts.length === 1 && accounts[0].hosted_plan) {
+    var plan = accounts[0].hosted_plan;
+    var planName = String(plan.plan_name || '').trim();
+    var limit = typeof plan.workspace_limit === 'number' && plan.workspace_limit > 0 ? plan.workspace_limit : 0;
+    if (planName && limit > 0) {
+      var inUse = countActiveAccountWorkspaces(accounts[0]);
+      facts[1] = String(inUse) + ' of ' + String(limit) + ' ' + (clientLanguage ? (limit === 1 ? 'client' : 'clients') : (limit === 1 ? 'workspace' : 'workspaces'));
+      var trialSuffix = String(plan.subscription_state || '').toLowerCase() === 'trial' ? ' trial' : '';
+      facts.unshift(planName + trialSuffix);
+    }
+  }
+  return facts;
 }
 
 function renderWorkspaceSummaryInline(
@@ -1110,15 +1185,40 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
   var workspaceManagement = '';
   var addWorkspaceForm = '';
   var workspaceHeaderActions = '';
+  var hostedPlan = account.hosted_plan;
+  var hostedLimit = hostedPlan && typeof hostedPlan.workspace_limit === 'number' && hostedPlan.workspace_limit > 0
+    ? hostedPlan.workspace_limit
+    : 0;
+  var activeWorkspaceCount = countActiveAccountWorkspaces(account);
+  var atHostedLimit = hostedLimit > 0 && activeWorkspaceCount >= hostedLimit;
+  var hostedToolbarSummary = hostedPlanSummaryLine(account, clientLanguage);
+  var hostedBadge = hostedPlanStatusBadge(hostedPlan);
+  var workspaceToolbarMeta = hostedToolbarSummary
+    ? '<div class="workspace-list-toolbar-meta">' +
+        (hostedBadge ? '<span class="' + escapeAttr(hostedBadge.className) + '">' + escapeHTML(hostedBadge.label) + '</span>' : '') +
+        '<span>' + escapeHTML(hostedToolbarSummary) + '</span>' +
+      '</div>'
+    : '';
   if (account.can_manage) {
     if (account.kind === 'msp') {
-      workspaceHeaderActions +=
-        '<button type="button" class="btn-secondary btn-compact" data-action="toggle-add-workspace" data-account-id="' +
-        escapeAttr(account.id) +
-        '">' + escapeHTML(addEntityLabel) + '</button>';
+      if (atHostedLimit) {
+        if (account.has_billing) {
+          workspaceHeaderActions +=
+            '<button type="button" class="btn-primary btn-compact" data-shell-action="activate-section" data-shell-section="billing">Upgrade plan</button>';
+        }
+        workspaceHeaderActions +=
+          '<button type="button" class="btn-secondary btn-compact" disabled title="' +
+          escapeAttr('Client limit reached for your current plan. Upgrade in Billing to add more clients.') +
+          '">' + escapeHTML(addEntityLabel) + '</button>';
+      } else {
+        workspaceHeaderActions +=
+          '<button type="button" class="btn-secondary btn-compact" data-action="toggle-add-workspace" data-account-id="' +
+          escapeAttr(account.id) +
+          '">' + escapeHTML(addEntityLabel) + '</button>';
+      }
     }
 
-    if (account.kind === 'msp') {
+    if (account.kind === 'msp' && !atHostedLimit) {
       addWorkspaceForm =
         '<form class="add-workspace-form" data-account-form="create-workspace" data-account-id="' +
         escapeAttr(account.id) +
@@ -1309,9 +1409,16 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
 
   }
 
+  var workspaceToolbarHTML = workspaceToolbarMeta || workspaceHeaderActions
+    ? '<div class="workspace-list-toolbar">' +
+        workspaceToolbarMeta +
+        (workspaceHeaderActions ? '<div class="workspace-list-toolbar-actions">' + workspaceHeaderActions + '</div>' : '') +
+      '</div>'
+    : '';
+
   var workspaceHTML = workspaces.length
     ? '<div class="workspace-list-wrap" id="' + escapeAttr(workspaceListAnchorID(account.id)) + '">' +
-          (workspaceHeaderActions ? '<div class="workspace-list-toolbar">' + workspaceHeaderActions + '</div>' : '') +
+          workspaceToolbarHTML +
           '<div class="workspace-list-head">' +
             '<span>' + escapeHTML(clientLanguage ? 'Client' : 'Workspace') + '</span>' +
             '<span>Setup</span>' +
@@ -1531,11 +1638,25 @@ function renderHostedBillingCards(accounts: PortalAccountSummary[], showSelfHost
           var actionHTML = account.can_manage
             ? '<button type="button" class="btn-primary btn-compact" data-action="open-billing" data-account-id="' + escapeAttr(account.id) + '">Open hosted billing</button>'
             : '<div class="billing-task-note">An owner or admin on this account needs to open hosted billing.</div>';
+          var plan = account.hosted_plan;
+          var statusBadge = hostedPlanStatusBadge(plan);
+          var planName = plan && plan.plan_name ? String(plan.plan_name).trim() : '';
+          var planSummary = hostedPlanSummaryLine(account, accountUsesClientLanguage(account));
+          var headingBadges =
+            (planName ? '<span class="badge">' + escapeHTML(planName) + '</span>' : '') +
+            (statusBadge ? '<span class="' + escapeAttr(statusBadge.className) + '">' + escapeHTML(statusBadge.label) + '</span>' : '');
+          var planDetailHTML = planSummary
+            ? '<p class="billing-plan-details">' + escapeHTML(planSummary) + '</p>'
+            : '';
           return (
             '<article class="billing-action-row billing-action-row-surface">' +
               '<div class="billing-action-main">' +
                 '<div class="billing-action-copy">' +
-                  '<h3>' + escapeHTML(account.name) + '</h3>' +
+                  '<div class="billing-action-heading">' +
+                    '<h3>' + escapeHTML(account.name) + '</h3>' +
+                    headingBadges +
+                  '</div>' +
+                  planDetailHTML +
                   '<p>Invoices, payment methods, and hosted subscription changes for this account.</p>' +
                 '</div>' +
                 '<div class="billing-action-meta">' + escapeHTML(clientLanguage ? 'Keep client onboarding in Clients and roster changes in Access.' : 'Keep workspace changes in Workspaces and roster changes in Access.') + '</div>' +

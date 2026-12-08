@@ -5,11 +5,13 @@ import (
 	"html/template"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	cpauth "github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/auth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/cpsec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry"
+	pkglicensing "github.com/rcourtman/pulse-go-rewrite/pkg/licensing"
 	"github.com/rs/zerolog/log"
 )
 
@@ -45,6 +47,16 @@ type portalPageMember struct {
 	CreatedAt time.Time
 }
 
+// portalPageHostedPlan carries Stripe subscription facts for a Pulse-hosted account.
+type portalPageHostedPlan struct {
+	PlanVersion       string
+	PlanName          string
+	WorkspaceLimit    int
+	SubscriptionState string
+	TrialEndsAt       *time.Time
+	CurrentPeriodEnd  *time.Time
+}
+
 // portalPageAccount holds per-account display data including the user's role.
 type portalPageAccount struct {
 	ID         string
@@ -54,6 +66,7 @@ type portalPageAccount struct {
 	Role       string
 	CanManage  bool // owner or admin
 	HasBilling bool // true when a Stripe customer exists for the account
+	HostedPlan *portalPageHostedPlan
 	Workspaces []portalPageWorkspace
 	Members    []portalPageMember
 }
@@ -192,10 +205,12 @@ func loadPortalAccountsForUserWithSetupFacts(reg *registry.TenantRegistry, userI
 		}
 
 		hasBilling := false
+		var hostedPlan *portalPageHostedPlan
 		if sa, saErr := reg.GetStripeAccount(accountID); saErr != nil {
 			log.Warn().Err(saErr).Str("account_id", accountID).Msg("cloudcp.portal.page: lookup stripe account for billing button")
-		} else if sa != nil && sa.StripeCustomerID != "" {
-			hasBilling = true
+		} else if sa != nil {
+			hasBilling = sa.StripeCustomerID != ""
+			hostedPlan = portalHostedPlanFromStripeAccount(sa)
 		}
 
 		accounts = append(accounts, portalPageAccount{
@@ -206,12 +221,74 @@ func loadPortalAccountsForUserWithSetupFacts(reg *registry.TenantRegistry, userI
 			Role:       string(m.Role),
 			CanManage:  m.Role == registry.MemberRoleOwner || m.Role == registry.MemberRoleAdmin,
 			HasBilling: hasBilling,
+			HostedPlan: hostedPlan,
 			Workspaces: workspaces,
 			Members:    members,
 		})
 	}
 
 	return accounts, nil
+}
+
+func portalHostedPlanFromStripeAccount(sa *registry.StripeAccount) *portalPageHostedPlan {
+	if sa == nil {
+		return nil
+	}
+	planVersion := pkglicensing.CanonicalizePlanVersion(sa.PlanVersion)
+	planName := hostedPlanDisplayName(planVersion)
+	workspaceLimit := 0
+	if planVersion != "" {
+		if limit, known := pkglicensing.WorkspaceLimitForPlan(planVersion); known {
+			workspaceLimit = limit
+		}
+	}
+	state := strings.TrimSpace(sa.SubscriptionState)
+	if planVersion == "" && workspaceLimit == 0 && state == "" && sa.TrialEndsAt == nil && sa.CurrentPeriodEnd == nil {
+		return nil
+	}
+	var trialEndsAt *time.Time
+	if sa.TrialEndsAt != nil && *sa.TrialEndsAt > 0 {
+		t := time.Unix(*sa.TrialEndsAt, 0).UTC()
+		trialEndsAt = &t
+	}
+	var currentPeriodEnd *time.Time
+	if sa.CurrentPeriodEnd != nil && *sa.CurrentPeriodEnd > 0 {
+		t := time.Unix(*sa.CurrentPeriodEnd, 0).UTC()
+		currentPeriodEnd = &t
+	}
+	return &portalPageHostedPlan{
+		PlanVersion:       planVersion,
+		PlanName:          planName,
+		WorkspaceLimit:    workspaceLimit,
+		SubscriptionState: state,
+		TrialEndsAt:       trialEndsAt,
+		CurrentPeriodEnd:  currentPeriodEnd,
+	}
+}
+
+func hostedPlanDisplayName(planVersion string) string {
+	switch pkglicensing.CanonicalizePlanVersion(planVersion) {
+	case "msp_eval":
+		return "Evaluation"
+	case "msp_solo":
+		return "Solo"
+	case "msp_starter":
+		return "Starter"
+	case "msp_growth":
+		return "Growth"
+	case "msp_scale":
+		return "Scale"
+	case "cloud_starter":
+		return "Cloud Starter"
+	case "cloud_power":
+		return "Cloud Power"
+	case "cloud_max":
+		return "Cloud Max"
+	case "cloud_founding":
+		return "Cloud Founding"
+	default:
+		return strings.TrimSpace(planVersion)
+	}
 }
 
 func workspaceSetupFactsForTenant(setupFacts WorkspaceSetupFactReader, tenantID string) WorkspaceSetupFacts {
