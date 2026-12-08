@@ -233,11 +233,41 @@ benchmark_weight_table() {
 WEIGHTS
 }
 
+compiled_binary_path() {
+  local label="$1" package="$2"
+  local pkg_rel="${package#./}"
+  pkg_rel="${pkg_rel%/}"
+  local pkg_base="${pkg_rel##*/}"
+  printf '%s/bins/%s/%s/%s.test' "${work_dir}" "${label}" "${pkg_rel}" "${pkg_base}"
+}
+
+compile_package_binary() {
+  local tree="$1" label="$2" package="$3"
+  local bin_path
+  bin_path="$(compiled_binary_path "${label}" "${package}")"
+  mkdir -p "$(dirname "${bin_path}")"
+  (cd "${tree}" && go test -c -o "${bin_path}" "${package}")
+}
+
+# Precompile each selected package's test binary once per tree for paired runs.
+# Reusing the compiled binary for split-package discovery, warm-ups and all ten
+# alternating rounds removes repeated `go test` driver overhead while preserving
+# per-round SHA-256 verification of the exact executed bytes.
+if [[ -n "${BASELINE_DIR}" && ${#SELECTED_INDICES[@]} -gt 0 ]]; then
+  for index in "${SELECTED_INDICES[@]}"; do
+    package="${PACKAGES[index]}"
+    compile_package_binary "${BASELINE_DIR}" baseline "${package}"
+    compile_package_binary "${CURRENT_DIR}" candidate "${package}"
+  done
+fi
+
 list_package_benchmarks() {
   local package="$1"
   local combined="${work_dir}/bench-list.raw"
   local list_dir="${work_dir}/list-data"
-  local label tree out
+  local label tree out pkg_rel run_dir bin_path
+  pkg_rel="${package#./}"
+  pkg_rel="${pkg_rel%/}"
   mkdir -p "${list_dir}"
   : > "${combined}"
   for label in baseline candidate; do
@@ -245,9 +275,19 @@ list_package_benchmarks() {
     [[ "${label}" != baseline ]] || tree="${BASELINE_DIR}"
     [[ -n "${tree}" ]] || continue
     out="${work_dir}/bench-list-${label}.out"
-    if ! (cd "${tree}" && PULSE_DATA_DIR="${list_dir}" go test -list '^Benchmark' "${package}") > "${out}"; then
-      echo "Failed to list benchmarks for ${package} (${label})." >&2
-      return 1
+    if [[ -n "${BASELINE_DIR}" ]]; then
+      bin_path="$(compiled_binary_path "${label}" "${package}")"
+      run_dir="${tree}/${pkg_rel}"
+      [[ -d "${run_dir}" ]] || run_dir="${tree}"
+      if ! (cd "${run_dir}" && PULSE_DATA_DIR="${list_dir}" "${bin_path}" -test.list '^Benchmark') > "${out}"; then
+        echo "Failed to list benchmarks for ${package} (${label})." >&2
+        return 1
+      fi
+    else
+      if ! (cd "${tree}" && PULSE_DATA_DIR="${list_dir}" go test -list '^Benchmark' "${package}") > "${out}"; then
+        echo "Failed to list benchmarks for ${package} (${label})." >&2
+        return 1
+      fi
     fi
     grep -E '^Benchmark[A-Za-z0-9_]+$' "${out}" >> "${combined}" || true
   done
@@ -387,6 +427,62 @@ run_tree_benchmarks() {
   )
 }
 
+run_compiled_package() {
+  local tree="$1"
+  local label="$2"
+  local round="$3"
+  local count="$4"
+  local benchtime="$5"
+  local use_exec="$6"
+  local data_dir="$7"
+  local package="$8"
+  local filter="$9"
+  local pkg_rel run_dir bin_path start_ns end_ns elapsed
+  local exec_prefix=()
+  pkg_rel="${package#./}"
+  pkg_rel="${pkg_rel%/}"
+  run_dir="${tree}/${pkg_rel}"
+  [[ -d "${run_dir}" ]] || run_dir="${tree}"
+  bin_path="$(compiled_binary_path "${label}" "${package}")"
+  if [[ "${use_exec}" == yes ]]; then
+    exec_prefix=("${binary_wrapper}")
+  fi
+  start_ns="$(date +%s%N 2>/dev/null || true)"
+  (
+    cd "${run_dir}"
+    PULSE_BENCH_LABEL="${label}" PULSE_BENCH_ROUND="${round}" \
+    PULSE_DATA_DIR="${data_dir}" "${exec_prefix[@]}" "${bin_path}" \
+      "-test.bench=${filter}" -test.benchmem "-test.count=${count}" \
+      -test.run='^$' "-test.benchtime=${benchtime}" -test.timeout=5m
+  )
+  end_ns="$(date +%s%N 2>/dev/null || true)"
+  if [[ "${start_ns}" =~ ^[0-9]+$ && "${end_ns}" =~ ^[0-9]+$ ]]; then
+    elapsed="$(awk -v s="${start_ns}" -v e="${end_ns}" 'BEGIN { d = (e - s) / 1e9; if (d < 0) d = 0; printf "%.3f", d }')"
+  else
+    elapsed="0.000"
+  fi
+  printf 'ok  \t%s\t%ss\n' "${package}" "${elapsed}"
+}
+
+run_paired_tree_benchmarks() {
+  local tree="$1"
+  local label="$2"
+  local round="$3"
+  local count="$4"
+  local benchtime="$5"
+  local use_exec="$6"
+  local data_dir="$7"
+  local i package
+  if ((${#UNSPLIT_PACKAGES[@]} > 0)); then
+    for package in "${UNSPLIT_PACKAGES[@]}"; do
+      run_compiled_package "${tree}" "${label}" "${round}" "${count}" "${benchtime}" "${use_exec}" "${data_dir}" "${package}" "."
+    done
+  fi
+  for ((i = 0; i < ${#SPLIT_PACKAGES[@]}; i++)); do
+    run_compiled_package "${tree}" "${label}" "${round}" "${count}" "${benchtime}" "${use_exec}" "${data_dir}" "${SPLIT_PACKAGES[i]}" "${SPLIT_FILTERS[i]}"
+  done
+}
+
 run_sample() {
   local tree="$1"
   local output="$2"
@@ -397,7 +493,7 @@ run_sample() {
   mkdir -p "${data_dir}"
   printf 'sample=%s,%s,%s\n' "${label}" "${round}" "$(date -u +%FT%TZ)" >> "${metadata}"
   echo "=== ${label} benchmark sample ${round}/${SAMPLE_COUNT} ==="
-  run_tree_benchmarks "${tree}" "${label}" "${round}" 1 "${BENCHTIME}" yes "${data_dir}" | tee -a "${output}"
+  run_paired_tree_benchmarks "${tree}" "${label}" "${round}" 1 "${BENCHTIME}" yes "${data_dir}" | tee -a "${output}"
 }
 
 run_unpaired() {
@@ -445,9 +541,8 @@ check_budget() {
 # Populate build and filesystem caches without adding a timed sample. This
 # avoids consistently charging the first measured tree for cold setup.
 mkdir -p "${work_dir}/warmup"
-for tree in "${BASELINE_DIR}" "${CURRENT_DIR}"; do
-  run_tree_benchmarks "${tree}" warmup warmup 1 1x no "${work_dir}/warmup" >/dev/null
-done
+run_paired_tree_benchmarks "${BASELINE_DIR}" baseline warmup 1 1x no "${work_dir}/warmup" >/dev/null
+run_paired_tree_benchmarks "${CURRENT_DIR}" candidate warmup 1 1x no "${work_dir}/warmup" >/dev/null
 
 sampling_started="${SECONDS}"
 for ((round = 1; round <= SAMPLE_COUNT; round++)); do
