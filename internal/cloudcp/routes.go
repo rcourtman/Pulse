@@ -356,8 +356,9 @@ func RegisterRoutes(mux *http.ServeMux, deps *Deps) {
 	if deps.Config.UsesStripeBilling() {
 		// Stripe Customer Portal redirect (session + account-membership authenticated)
 		billingCfg := portal.BillingPortalConfig{
-			StripeAPIKey: deps.Config.StripeAPIKey,
-			ReturnURL:    buildCPURL(deps.Config.BaseURL, portal.PortalPagePath, nil),
+			StripeAPIKey:       deps.Config.StripeAPIKey,
+			ReturnURL:          buildCPURL(deps.Config.BaseURL, portal.PortalPagePath, nil),
+			MSPConfigurationID: deps.Config.StripeMSPPortalConfigurationID,
 		}
 		mux.Handle(portal.PortalBillingPath, portalAPILimiter.Middleware(accountSessionAuth(accountIDFromPortalRequest, portal.HandleBillingPortalRedirect(deps.Registry, billingCfg))))
 	}
