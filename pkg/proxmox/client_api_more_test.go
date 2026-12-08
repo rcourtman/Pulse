@@ -11,6 +11,10 @@ import (
 	"time"
 )
 
+// Loopback fixture deadlines bound hangs rather than assert latency. Tests
+// exercising cancellation should control it explicitly through their context.
+const fixtureRequestWatchdog = 10 * time.Second
+
 func newTestClient(t *testing.T, handler http.HandlerFunc) *Client {
 	t.Helper()
 	server := httptest.NewServer(handler)
@@ -21,7 +25,7 @@ func newTestClient(t *testing.T, handler http.HandlerFunc) *Client {
 		TokenName:  "user@pve!token",
 		TokenValue: "secret",
 		VerifySSL:  false,
-		Timeout:    2 * time.Second,
+		Timeout:    fixtureRequestWatchdog,
 	}
 
 	client, err := NewClient(cfg)
