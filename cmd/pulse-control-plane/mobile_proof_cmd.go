@@ -313,19 +313,7 @@ func newMobileProofRuntime(ctx context.Context) (*mobileProofRuntime, error) {
 		return nil, fmt.Errorf("open tenant registry: %w", err)
 	}
 
-	dockerMgr, err := cpDocker.NewManager(cpDocker.ManagerConfig{
-		Image:                    cfg.PulseImage,
-		Network:                  cfg.DockerNetwork,
-		BaseDomain:               mobileProofBaseDomainFromURL(cfg.BaseURL),
-		TrialActivationPublicKey: cfg.TrialActivationPublicKey,
-		ControlPlaneBaseURL:      cfg.BaseURL,
-		ProviderHosted:           cfg.IsProviderHostedMSP(),
-		TrustedProxyCIDRs:        cfg.TrustedProxyCIDRs,
-		MemoryLimit:              cfg.TenantMemoryLimit,
-		CPUShares:                cfg.TenantCPUShares,
-		TenantLogMaxSize:         cfg.TenantLogMaxSize,
-		TenantLogMaxFile:         cfg.TenantLogMaxFile,
-	})
+	dockerMgr, err := cpDocker.NewManager(mobileProofDockerManagerConfig(cfg))
 	if err != nil {
 		reg.Close()
 		return nil, fmt.Errorf("create docker manager: %w", err)
@@ -354,6 +342,23 @@ func newMobileProofRuntime(ctx context.Context) (*mobileProofRuntime, error) {
 		docker:      dockerMgr,
 		provisioner: provisioner,
 	}, nil
+}
+
+func mobileProofDockerManagerConfig(cfg *cloudcp.CPConfig) cpDocker.ManagerConfig {
+	return cpDocker.ManagerConfig{
+		Image:                    cfg.PulseImage,
+		Network:                  cfg.DockerNetwork,
+		IsolateTenantNetworks:    cfg.IsolateTenantNetworks,
+		BaseDomain:               mobileProofBaseDomainFromURL(cfg.BaseURL),
+		TrialActivationPublicKey: cfg.TrialActivationPublicKey,
+		ControlPlaneBaseURL:      cfg.BaseURL,
+		ProviderHosted:           cfg.IsProviderHostedMSP(),
+		TrustedProxyCIDRs:        cfg.TrustedProxyCIDRs,
+		MemoryLimit:              cfg.TenantMemoryLimit,
+		CPUShares:                cfg.TenantCPUShares,
+		TenantLogMaxSize:         cfg.TenantLogMaxSize,
+		TenantLogMaxFile:         cfg.TenantLogMaxFile,
+	}
 }
 
 func safeMobileProofTenantDataDir(tenantsDir, tenantID string) (string, error) {
