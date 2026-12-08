@@ -3,6 +3,7 @@ package proxmox
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -192,8 +193,10 @@ func TestGuestAgentConcurrentDiagnosticsDoNotOverlap(t *testing.T) {
 	}
 }
 
-func TestGuestAgentTimeoutDefersOtherCommands(t *testing.T) {
+func TestGuestAgentCanceledCommandDefersOtherCommands(t *testing.T) {
 	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/config") {
@@ -201,7 +204,10 @@ func TestGuestAgentTimeoutDefersOtherCommands(t *testing.T) {
 			return
 		}
 		calls.Add(1)
-		if strings.HasSuffix(r.URL.Path, "get-fsinfo") {
+		if strings.HasSuffix(r.URL.Path, "/get-fsinfo") {
+			// Cancel only after receipt of the command, not while the client
+			// verifies the config lock. Never send a reply before disconnection.
+			cancel()
 			<-r.Context().Done()
 			return
 		}
@@ -209,13 +215,12 @@ func TestGuestAgentTimeoutDefersOtherCommands(t *testing.T) {
 	}))
 	defer server.Close()
 	c := backupTestClient(t, guestAgentFixtureEndpoint(t, server.URL))
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
-	defer cancel()
-	if _, err := c.GetVMFSInfo(ctx, "node", 105); err == nil {
-		t.Fatal("missing timeout")
+	c.httpClient.Timeout = 10 * time.Second // Watchdog, not the cancellation trigger.
+	if _, err := c.GetVMFSInfo(ctx, "node", 105); !errors.Is(err, context.Canceled) || GuestAgentDeferredReason(err) != "agent-timeout" {
+		t.Fatalf("in-flight cancellation was not classified as uncertain: %v", err)
 	}
-	if _, err := c.GetVMAgentInfo(context.Background(), "node", 105); err == nil {
-		t.Error("another command was sent immediately after timeout")
+	if _, err := c.GetVMAgentInfo(context.Background(), "node", 105); GuestAgentDeferredReason(err) != "agent-cooldown" {
+		t.Errorf("next command did not see the uncertainty cooldown: %v", err)
 	}
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("guest-agent requests = %d, want one", got)
