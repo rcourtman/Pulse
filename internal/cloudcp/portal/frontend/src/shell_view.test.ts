@@ -1022,4 +1022,85 @@ describe('shell view', function() {
     expect(html).toContain('portal-tab-bar');
     expect(html).not.toContain('portal-shell-layout');
   });
+
+  it('renders hosted MSP plan, trial end date, and client quota in Clients and Billing', function() {
+    var html = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_solo',
+              name: 'Northwind MSP',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              hosted_plan: {
+                plan_version: 'msp_solo',
+                plan_name: 'Solo',
+                workspace_limit: 3,
+                subscription_state: 'trial',
+                trial_ends_at: '2026-12-22T00:00:00Z',
+              },
+              members: [],
+              workspaces: [
+                {
+                  id: 'ws_1',
+                  display_name: 'Acme Client',
+                  state: 'active',
+                  healthy: true,
+                  health_status: 'healthy',
+                  created_at: '2026-12-08T10:00:00Z',
+                },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+
+    expect(html).toContain('Solo trial');
+    expect(html).toContain('1 of 3 clients');
+    expect(html).toContain('Solo plan · 1 of 3 clients · Trial ends Dec 22, 2026');
+    expect(html).toContain('data-action="toggle-add-workspace"');
+    expect(html).not.toContain('Upgrade plan');
+  });
+
+  it('shows Upgrade plan and disables Add client when an MSP hits its hosted client limit', function() {
+    var html = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_full',
+              name: 'Full Solo MSP',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              hosted_plan: {
+                plan_version: 'msp_solo',
+                plan_name: 'Solo',
+                workspace_limit: 2,
+                subscription_state: 'active',
+                current_period_end: '2027-01-08T00:00:00Z',
+              },
+              members: [],
+              workspaces: [
+                { id: 'ws_1', display_name: 'Client One', state: 'active', healthy: true, health_status: 'healthy' },
+                { id: 'ws_2', display_name: 'Client Two', state: 'active', healthy: true, health_status: 'healthy' },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+
+    expect(html).toContain('2 of 2 clients');
+    expect(html).toContain('Upgrade plan');
+    expect(html).toContain('Renews Jan 8, 2027');
+    expect(html).not.toContain('data-action="toggle-add-workspace"');
+  });
 });

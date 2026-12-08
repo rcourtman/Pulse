@@ -48,6 +48,15 @@ type BootstrapSetupTemplate struct {
 	Access       string `json:"access"`
 }
 
+type BootstrapHostedPlan struct {
+	PlanVersion       string `json:"plan_version,omitempty"`
+	PlanName          string `json:"plan_name,omitempty"`
+	WorkspaceLimit    int    `json:"workspace_limit,omitempty"`
+	SubscriptionState string `json:"subscription_state,omitempty"`
+	TrialEndsAt       string `json:"trial_ends_at,omitempty"`
+	CurrentPeriodEnd  string `json:"current_period_end,omitempty"`
+}
+
 type BootstrapAccount struct {
 	ID             string                   `json:"id"`
 	Kind           string                   `json:"kind"`
@@ -56,6 +65,7 @@ type BootstrapAccount struct {
 	Role           string                   `json:"role"`
 	CanManage      bool                     `json:"can_manage"`
 	HasBilling     bool                     `json:"has_billing"`
+	HostedPlan     *BootstrapHostedPlan     `json:"hosted_plan,omitempty"`
 	Workspaces     []BootstrapWorkspace     `json:"workspaces"`
 	Members        []BootstrapMember        `json:"members"`
 	SetupTemplates []BootstrapSetupTemplate `json:"setup_templates,omitempty"`
@@ -163,6 +173,25 @@ func BuildBootstrapDataWithEnvironment(authenticated bool, email string, account
 				CreatedAt: createdAt,
 			})
 		}
+		var hostedPlan *BootstrapHostedPlan
+		if account.HostedPlan != nil {
+			trialEndsAt := ""
+			if account.HostedPlan.TrialEndsAt != nil {
+				trialEndsAt = account.HostedPlan.TrialEndsAt.UTC().Format(time.RFC3339)
+			}
+			currentPeriodEnd := ""
+			if account.HostedPlan.CurrentPeriodEnd != nil {
+				currentPeriodEnd = account.HostedPlan.CurrentPeriodEnd.UTC().Format(time.RFC3339)
+			}
+			hostedPlan = &BootstrapHostedPlan{
+				PlanVersion:       account.HostedPlan.PlanVersion,
+				PlanName:          account.HostedPlan.PlanName,
+				WorkspaceLimit:    account.HostedPlan.WorkspaceLimit,
+				SubscriptionState: account.HostedPlan.SubscriptionState,
+				TrialEndsAt:       trialEndsAt,
+				CurrentPeriodEnd:  currentPeriodEnd,
+			}
+		}
 		bootstrapAccounts = append(bootstrapAccounts, BootstrapAccount{
 			ID:             account.ID,
 			Kind:           account.Kind,
@@ -171,6 +200,7 @@ func BuildBootstrapDataWithEnvironment(authenticated bool, email string, account
 			Role:           account.Role,
 			CanManage:      account.CanManage,
 			HasBilling:     account.HasBilling,
+			HostedPlan:     hostedPlan,
 			Workspaces:     workspaces,
 			Members:        members,
 			SetupTemplates: defaultSetupTemplatesForAccount(account),

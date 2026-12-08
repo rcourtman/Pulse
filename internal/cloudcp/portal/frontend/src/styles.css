@@ -433,11 +433,29 @@ header .logout-btn:hover,
 
 .workspace-list-toolbar {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--border-muted);
   background: var(--bg-subtle);
+}
+
+.workspace-list-toolbar-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.workspace-list-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .workspace-list-head {
@@ -1199,8 +1217,10 @@ header .logout-btn:hover,
 .billing-action-row-surface:first-child { border-top: none; }
 
 .billing-action-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.billing-action-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .billing-action-copy h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .billing-action-copy p { margin: 2px 0 0; font-size: 13px; color: var(--ink-secondary); }
+.billing-plan-details { font-weight: 500; color: var(--ink) !important; }
 .billing-action-meta { font-size: 12px; color: var(--ink-muted); }
 .billing-action-cta { display: flex; align-items: center; }
 
