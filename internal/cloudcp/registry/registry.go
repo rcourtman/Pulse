@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
+	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	pkglicensing "github.com/rcourtman/pulse-go-rewrite/pkg/licensing"
-	_ "modernc.org/sqlite"
 )
 
 // TenantRegistry provides CRUD operations for tenant records backed by SQLite.
@@ -74,7 +74,7 @@ func NewTenantRegistry(dir string) (*TenantRegistry, error) {
 		},
 	}.Encode()
 
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open tenant registry db: %w", err)
 	}

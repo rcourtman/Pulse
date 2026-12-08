@@ -5,10 +5,15 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -310,5 +315,147 @@ func TestOpenSQLiteSupportsTransactionsRollbackAndDeserialize(t *testing.T) {
 	}
 	if val != "1" {
 		t.Fatalf("deserialized value = %q, want %q", val, "1")
+	}
+}
+
+func TestProductionCodeUsesOpenSQLiteInsteadOfRawSQLiteOpen(t *testing.T) {
+	t.Parallel()
+
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	repoRoot := wd
+	for {
+		if _, statErr := os.Stat(filepath.Join(repoRoot, "go.mod")); statErr == nil {
+			break
+		}
+		parent := filepath.Dir(repoRoot)
+		if parent == repoRoot {
+			t.Fatalf("could not locate go.mod above %s", wd)
+		}
+		repoRoot = parent
+	}
+
+	skipDirs := map[string]bool{
+		".git":            true,
+		".caches":         true,
+		"dist":            true,
+		"frontend-modern": true,
+		"node_modules":    true,
+		"testdata":        true,
+		"tmp":             true,
+		"vendor":          true,
+	}
+
+	fset := token.NewFileSet()
+	var violations []string
+	scannedFiles := 0
+
+	err = filepath.WalkDir(repoRoot, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			if path != repoRoot && (skipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
+			return nil
+		}
+		rel, relErr := filepath.Rel(repoRoot, path)
+		if relErr != nil {
+			return relErr
+		}
+		rel = filepath.ToSlash(rel)
+		scannedFiles++
+		if rel == "pkg/db/sqlite_fatal.go" {
+			return nil
+		}
+
+		file, parseErr := parser.ParseFile(fset, path, nil, 0)
+		if parseErr != nil {
+			return parseErr
+		}
+
+		sqlAliases := make(map[string]bool)
+		sqliteAliases := make(map[string]bool)
+		for _, imp := range file.Imports {
+			importPath, unqErr := strconv.Unquote(imp.Path.Value)
+			if unqErr != nil {
+				continue
+			}
+			localName := ""
+			if imp.Name != nil {
+				localName = imp.Name.Name
+			}
+			if localName == "_" || localName == "." {
+				continue
+			}
+			switch importPath {
+			case "database/sql":
+				if localName == "" {
+					localName = "sql"
+				}
+				sqlAliases[localName] = true
+			case "modernc.org/sqlite":
+				if localName == "" {
+					localName = "sqlite"
+				}
+				sqliteAliases[localName] = true
+			}
+		}
+		if len(sqlAliases) == 0 && len(sqliteAliases) == 0 {
+			return nil
+		}
+
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch node := n.(type) {
+			case *ast.CallExpr:
+				sel, ok := node.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				ident, ok := sel.X.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				if sqlAliases[ident.Name] && sel.Sel.Name == "Open" && len(node.Args) >= 1 {
+					if lit, ok := node.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						driverName, unqErr := strconv.Unquote(lit.Value)
+						if unqErr == nil && (driverName == "sqlite" || driverName == "sqlite3") {
+							pos := fset.Position(node.Pos())
+							violations = append(violations, rel+":"+strconv.Itoa(pos.Line)+": direct sql.Open("+lit.Value+") bypasses pkg/db.OpenSQLite")
+						}
+					}
+				}
+				if sqliteAliases[ident.Name] && sel.Sel.Name == "NewConnector" {
+					pos := fset.Position(node.Pos())
+					violations = append(violations, rel+":"+strconv.Itoa(pos.Line)+": direct modernc.org/sqlite.NewConnector bypasses pkg/db.OpenSQLite")
+				}
+			case *ast.SelectorExpr:
+				ident, ok := node.X.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				if sqliteAliases[ident.Name] && node.Sel.Name == "Driver" {
+					pos := fset.Position(node.Pos())
+					violations = append(violations, rel+":"+strconv.Itoa(pos.Line)+": direct modernc.org/sqlite.Driver bypasses pkg/db.OpenSQLite")
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk repo: %v", err)
+	}
+	if scannedFiles < 100 {
+		t.Fatalf("expected to scan at least 100 production Go files, scanned %d", scannedFiles)
+	}
+	if len(violations) > 0 {
+		t.Fatalf("production SQLite opens must use pkg/db.OpenSQLite:\n%s", strings.Join(violations, "\n"))
 	}
 }
