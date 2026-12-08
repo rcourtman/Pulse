@@ -144,6 +144,7 @@ func mapStripeSubscription(src *stripelib.Subscription, fallbackCustomerID strin
 	out := Subscription{
 		ID:       strings.TrimSpace(src.ID),
 		Status:   string(src.Status),
+		TrialEnd: src.TrialEnd,
 		Metadata: src.Metadata,
 	}
 
@@ -159,14 +160,13 @@ func mapStripeSubscription(src *stripelib.Subscription, fallbackCustomerID strin
 			if item == nil || item.Price == nil {
 				continue
 			}
-			dstItem := struct {
-				Price struct {
-					ID       string            `json:"id"`
-					Metadata map[string]string `json:"metadata"`
-				} `json:"price"`
-			}{}
-			dstItem.Price.ID = strings.TrimSpace(item.Price.ID)
-			dstItem.Price.Metadata = item.Price.Metadata
+			dstItem := SubscriptionItem{
+				CurrentPeriodEnd: item.CurrentPeriodEnd,
+				Price: SubscriptionPrice{
+					ID:       strings.TrimSpace(item.Price.ID),
+					Metadata: item.Price.Metadata,
+				},
+			}
 			out.Items.Data = append(out.Items.Data, dstItem)
 		}
 	}

@@ -291,21 +291,48 @@ type CheckoutSession struct {
 	Metadata map[string]string `json:"metadata"`
 }
 
+// SubscriptionPrice is a minimal representation of a Stripe subscription item's price.
+type SubscriptionPrice struct {
+	ID       string            `json:"id"`
+	Metadata map[string]string `json:"metadata"`
+}
+
+// SubscriptionItem is a minimal representation of a Stripe subscription item.
+type SubscriptionItem struct {
+	CurrentPeriodEnd int64             `json:"current_period_end,omitempty"`
+	Price            SubscriptionPrice `json:"price"`
+}
+
 // Subscription is a minimal representation of a Stripe subscription event.
 type Subscription struct {
 	ID                string `json:"id"`
 	Customer          string `json:"customer"`
 	Status            string `json:"status"`
 	CancelAtPeriodEnd bool   `json:"cancel_at_period_end"`
+	TrialEnd          int64  `json:"trial_end,omitempty"`
+	CurrentPeriodEnd  int64  `json:"current_period_end,omitempty"`
 	Items             struct {
-		Data []struct {
-			Price struct {
-				ID       string            `json:"id"`
-				Metadata map[string]string `json:"metadata"`
-			} `json:"price"`
-		} `json:"data"`
+		Data []SubscriptionItem `json:"data"`
 	} `json:"items"`
 	Metadata map[string]string `json:"metadata"`
+}
+
+// EffectiveCurrentPeriodEnd returns the subscription's current period end Unix
+// timestamp, preferring the top-level field and falling back to the first
+// subscription item (Stripe API 2025-03-31.basil+).
+func (s *Subscription) EffectiveCurrentPeriodEnd() int64 {
+	if s == nil {
+		return 0
+	}
+	if s.CurrentPeriodEnd > 0 {
+		return s.CurrentPeriodEnd
+	}
+	for _, item := range s.Items.Data {
+		if item.CurrentPeriodEnd > 0 {
+			return item.CurrentPeriodEnd
+		}
+	}
+	return 0
 }
 
 // Invoice is a minimal representation of an invoice.payment_failed event.
