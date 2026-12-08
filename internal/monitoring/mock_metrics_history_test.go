@@ -67,6 +67,38 @@ func compactMockChartFixtureConfig() mock.MockConfig {
 	return cfg
 }
 
+func compactMockAlertFixtureConfig() mock.MockConfig {
+	cfg := compactMockChartFixtureConfig()
+	cfg.NodeCount = 2
+	cfg.VMsPerNode = 1
+	cfg.LXCsPerNode = 1
+	cfg.DockerContainersPerHost = 2
+	cfg.GenericHostCount = 2
+	cfg.UpdateInterval = 5 * time.Minute
+	return cfg
+}
+
+func withCompactMockConfigForTest(t *testing.T, cfg mock.MockConfig) {
+	t.Helper()
+	previousConfig := mock.GetConfig()
+	previousEnabled := mock.IsMockEnabled()
+	t.Cleanup(func() {
+		mustSetMockEnabled(t, false)
+		mock.SetMockConfig(previousConfig)
+		if previousEnabled {
+			mustSetMockEnabled(t, true)
+		}
+	})
+	mustSetMockEnabled(t, false)
+	mock.SetMockConfig(cfg)
+}
+
+func withCompactMockEnabledForTest(t *testing.T, cfg mock.MockConfig) {
+	t.Helper()
+	withCompactMockConfigForTest(t, cfg)
+	mustSetMockEnabled(t, true)
+}
+
 func TestBuildTieredTimestamps_IncludesCanonicalTerminalNow(t *testing.T) {
 	now := time.Date(2026, time.March, 31, 12, 0, 0, 0, time.UTC)
 
@@ -2114,9 +2146,7 @@ func TestSeedMockMetricsHistory_DiskTelemetryParityAcrossNativeAndTrueNAS(t *tes
 // resource carries. Docker hosts previously seeded cpu, memory, and disk only,
 // so their I/O series existed on ranges past the seed window and nowhere else.
 func TestMockDockerHostSeedCoversTheSameSeriesAsTheSyntheticGenerator(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	mustSetMockEnabled(t, true)
-	defer mustSetMockEnabled(t, previous)
+	withCompactMockEnabledForTest(t, compactMockChartFixtureConfig())
 
 	history := NewMetricsHistory(4096, 24*time.Hour)
 	graph := mock.CurrentFixtureGraph()
@@ -2137,9 +2167,7 @@ func TestMockDockerHostSeedCoversTheSameSeriesAsTheSyntheticGenerator(t *testing
 }
 
 func TestMockDockerContainerSeedCoversDrawerHistorySeries(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	mustSetMockEnabled(t, true)
-	defer mustSetMockEnabled(t, previous)
+	withCompactMockEnabledForTest(t, compactMockChartFixtureConfig())
 
 	history := NewMetricsHistory(4096, 24*time.Hour)
 	graph := mock.CurrentFixtureGraph()
@@ -2160,9 +2188,7 @@ func TestMockDockerContainerSeedCoversDrawerHistorySeries(t *testing.T) {
 }
 
 func TestMockNodeSeedCoversDrawerHistorySeries(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	mustSetMockEnabled(t, true)
-	defer mustSetMockEnabled(t, previous)
+	withCompactMockEnabledForTest(t, compactMockChartFixtureConfig())
 
 	history := NewMetricsHistory(4096, 24*time.Hour)
 	graph := mock.CurrentFixtureGraph()
