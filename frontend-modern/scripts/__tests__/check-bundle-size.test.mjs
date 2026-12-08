@@ -7,13 +7,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createCliRunner, warmJsdomCompileCache } from './cli-test-runner.mjs';
+import { createCliRunner, warmBuildIntegrityCompileCache } from './cli-test-runner.mjs';
 
 const checker = fileURLToPath(new URL('../check-bundle-size.mjs', import.meta.url));
 const frontendRoot = path.resolve(path.dirname(checker), '..');
 const runNodeCli = createCliRunner();
 // Keep every invocation a fresh process running the real CLI, but do not
-// recompile jsdom's identical dependency graph for every fixture. Node's cache
+// recompile the HTML parser dependency graph for every fixture. Node's cache
 // contains bytecode, never module state or validation results. Start it empty
 // for this suite and remove it after all children have settled.
 const compileCache = mkdtempSync(path.join(os.tmpdir(), 'pulse-bundle-check-bytecode-'));
@@ -116,7 +116,7 @@ async function withFixture(algorithmOrFn, maybeFn) {
 }
 
 beforeAll(async () => {
-  await warmJsdomCompileCache(frontendRoot, childEnv);
+  await warmBuildIntegrityCompileCache(frontendRoot, childEnv);
 }, cliCaseTimeout);
 
 afterAll(() => {
@@ -486,7 +486,7 @@ describe.concurrent('built JavaScript integrity checks', { timeout: cliCaseTimeo
     await withFixture(async (f) => {
       const script = path.join(f.root, 'scripts/build-integrity.mjs');
       const source = readFileSync(script, 'utf8');
-      const changed = source.replace('includeNodeLocations: true', 'includeNodeLocations: false');
+      const changed = source.replace('scriptingEnabled: true', 'scriptingEnabled: false');
       expect(changed).not.toBe(source);
       writeFileSync(script, changed);
       const result = await f.run();
