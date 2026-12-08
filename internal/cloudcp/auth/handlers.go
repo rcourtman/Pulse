@@ -67,9 +67,17 @@ func HandleMagicLinkVerify(svc *Service, reg *registry.TenantRegistry, tenantsDi
 				Err(err).
 				Str("reason", "invalid_or_expired_token").
 				Msg("Magic link verification failed")
-			// Browser redirect on failure.
+			// Browser redirect on failure with explicit expired-link signal.
 			if !strings.Contains(r.Header.Get("Accept"), "application/json") {
-				http.Redirect(w, r, strings.TrimSpace(portalPath), http.StatusTemporaryRedirect)
+				redirectPath := strings.TrimSpace(portalPath)
+				if redirectPath == "" {
+					redirectPath = "/portal"
+				}
+				sep := "?"
+				if strings.Contains(redirectPath, "?") {
+					sep = "&"
+				}
+				http.Redirect(w, r, redirectPath+sep+"auth=expired", http.StatusTemporaryRedirect)
 				return
 			}
 			writeError(w, http.StatusBadRequest, "invalid_token", "Invalid or expired magic link")
