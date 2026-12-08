@@ -39,8 +39,17 @@ if [[ "$selection" == ./... ]]; then
         trap 'rm -rf "$fixture_out"' EXIT
         go build -n=false -tags=pulse_lifecycle_fixture -o "$fixture_out/pulse-agent" ./cmd/pulse-agent
         go build -n=false -o "$fixture_out/pulse-agent-runner" ./cmd/pulse-agent-runner
+        # Warm the CGO_ENABLED=0 -trimpath build objects that
+        # cmd/pulse-agent/release_identity_test.go compiles inside backend rest-1.
+        CGO_ENABLED=0 go build -n=false -trimpath -buildvcs=false -o "$fixture_out/pulse-agent-trimpath" ./cmd/pulse-agent
         rm -rf "$fixture_out"
         trap - EXIT
+    fi
+    # Warm the non-race test build objects that
+    # internal/monitoring/pmg_polling_reads_test.go compiles inside backend rest-2.
+    if [[ -f ./internal/monitoring/pmg_polling_reads_test.go ]]; then
+        echo 'Precompiling non-race internal/monitoring test binary into the Go build cache (no execution).'
+        go test -race=false -vet=off -count=1 -exec /bin/true -n=false ./internal/monitoring
     fi
 else
     printf 'Compiling %s changed-test package(s) and their imports; no test binary will execute.\n' "${#packages[@]}"

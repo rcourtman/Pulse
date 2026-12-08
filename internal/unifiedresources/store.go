@@ -2248,13 +2248,17 @@ func (s *SQLiteResourceStore) reclaimFreePages() {
 // without bound and the database file never shrinks (GitHub issue #1496).
 // Returns a stop channel; closing it signals the goroutine to exit.
 func (s *SQLiteResourceStore) startRetentionLoop() (chan struct{}, chan struct{}) {
+	return s.startRetentionLoopWithDelays(initialRetentionDelay, retentionInterval)
+}
+
+func (s *SQLiteResourceStore) startRetentionLoopWithDelays(initialDelay, interval time.Duration) (chan struct{}, chan struct{}) {
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		initial := time.NewTimer(initialRetentionDelay)
+		initial := time.NewTimer(initialDelay)
 		defer initial.Stop()
-		ticker := time.NewTicker(retentionInterval)
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
 			select {
