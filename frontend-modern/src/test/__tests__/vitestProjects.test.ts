@@ -502,8 +502,7 @@ describe('vitest project partitioning and conditional setup helpers', () => {
         '  return { localStorage };',
         '}',
       ].join('\n'),
-      'src/utils/realStorage.ts':
-        'export const readFlag = () => localStorage.getItem("flag");\n',
+      'src/utils/realStorage.ts': 'export const readFlag = () => localStorage.getItem("flag");\n',
       'src/utils/__tests__/alertsKeys.test.ts':
         "import { getAlertKeys } from '@/utils/alerts';\nexport const out = getAlertKeys('pve1');\n",
       'src/utils/__tests__/realStorage.test.ts':
@@ -525,8 +524,7 @@ describe('vitest project partitioning and conditional setup helpers', () => {
         'export function t(key: string) { return `${initial}:${key}`; }',
         'export function setActiveLocale(next: string) { return next; }',
       ].join('\n'),
-      'src/utils/label.ts':
-        "import { t } from '@/i18n';\nexport const label = () => t('hello');\n",
+      'src/utils/label.ts': "import { t } from '@/i18n';\nexport const label = () => t('hello');\n",
       'src/utils/__tests__/label.test.ts':
         "import { label } from '@/utils/label';\nexport const out = label();\n",
       'src/utils/__tests__/browserLocale.test.ts':
