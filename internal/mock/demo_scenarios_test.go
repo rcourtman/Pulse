@@ -1108,7 +1108,11 @@ func demoProxmoxNodeIsOffline(graph FixtureGraph, nodeName string) bool {
 
 func TestDemoDockerContainerNamesAreUniquePerHost(t *testing.T) {
 	t.Parallel()
-	cfg := DefaultConfig
+	cfg := compactMockTestConfig()
+	cfg.NodeCount = 1
+	cfg.VMsPerNode = 0
+	cfg.LXCsPerNode = 0
+	cfg.K8sClusterCount = 0
 	cfg.DockerHostCount = 3
 	cfg.DockerContainersPerHost = 8
 
@@ -1148,7 +1152,12 @@ func TestDemoKubernetesWorkloadNamesAreUniquePerNamespace(t *testing.T) {
 		{name: "many replicas", deployments: 15, pods: 631},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			cfg := DefaultConfig
+			cfg.NodeCount = 1
+			cfg.VMsPerNode = 0
+			cfg.LXCsPerNode = 0
+			cfg.DockerHostCount = 0
 			cfg.RandomMetrics = false
 			cfg.K8sDeploymentsPerCluster = tc.deployments
 			cfg.K8sPodsPerCluster = tc.pods
