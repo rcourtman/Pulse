@@ -1065,3 +1065,121 @@ func TestMSPBillingEventsPreserveDeletedAndManuallyHeldClients(t *testing.T) {
 		})
 	}
 }
+
+func TestHandleMSPSubscriptionUpdatedUpgradesPlanFromPriceIDAndUpdatesPeriodBounds(t *testing.T) {
+	reg := newTestRegistry(t)
+	dir := t.TempDir()
+	p := newTestProvisioner(t, reg, dir, nil, true)
+
+	accountID, err := registry.GenerateAccountID()
+	if err != nil {
+		t.Fatalf("GenerateAccountID: %v", err)
+	}
+	if err := reg.CreateAccount(&registry.Account{
+		ID:          accountID,
+		Kind:        registry.AccountKindMSP,
+		DisplayName: "Solo Upgrade MSP",
+	}); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+
+	trialEnd := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC).Unix()
+	if err := reg.CreateStripeAccount(&registry.StripeAccount{
+		AccountID:            accountID,
+		StripeCustomerID:     "cus_msp_upgrade_1",
+		StripeSubscriptionID: "sub_msp_upgrade_1",
+		PlanVersion:          "msp_solo",
+		SubscriptionState:    "trial",
+		TrialEndsAt:          &trialEnd,
+	}); err != nil {
+		t.Fatalf("CreateStripeAccount: %v", err)
+	}
+
+	// Seed two workspaces: one checkout-created (with StripeCustomerID),
+	// one portal-created (with empty StripeCustomerID/StripeSubscriptionID).
+	for _, tc := range []struct {
+		id, cus, sub, price string
+	}{
+		{"t-upgrade-1", "cus_msp_upgrade_1", "sub_msp_upgrade_1", "price_1UJ75UBrHBocJIGHqBDmsXep"},
+		{"t-upgrade-2", "", "", ""},
+	} {
+		if err := os.MkdirAll(filepath.Join(dir, tc.id), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", tc.id, err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, tc.id, ".encryption.key"), []byte("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n"), 0o600); err != nil {
+			t.Fatalf("seed encryption key %s: %v", tc.id, err)
+		}
+		if err := reg.Create(&registry.Tenant{
+			ID:                   tc.id,
+			AccountID:            accountID,
+			DisplayName:          tc.id,
+			State:                registry.TenantStateActive,
+			StripeCustomerID:     tc.cus,
+			StripeSubscriptionID: tc.sub,
+			StripePriceID:        tc.price,
+			PlanVersion:          "msp_solo",
+		}); err != nil {
+			t.Fatalf("create tenant %s: %v", tc.id, err)
+		}
+	}
+
+	// Customer switches from Solo ($69/mo) to Starter ($149/mo) in Stripe
+	// Customer Portal: price.id updates while checkout-era metadata stays stale.
+	newPeriodEnd := time.Date(2027, 1, 8, 0, 0, 0, 0, time.UTC).Unix()
+	sub := Subscription{
+		ID:       "sub_msp_upgrade_1",
+		Customer: "cus_msp_upgrade_1",
+		Status:   "active",
+		Metadata: map[string]string{"plan_version": "msp_solo"},
+	}
+	sub.Items.Data = []SubscriptionItem{
+		{
+			CurrentPeriodEnd: newPeriodEnd,
+			Price:            SubscriptionPrice{ID: "price_1T5kgTBrHBocJIGHjOs15LI2"},
+		},
+	}
+	if err := p.HandleMSPSubscriptionUpdated(context.Background(), sub); err != nil {
+		t.Fatalf("HandleMSPSubscriptionUpdated: %v", err)
+	}
+
+	sa, err := reg.GetStripeAccount(accountID)
+	if err != nil || sa == nil {
+		t.Fatalf("GetStripeAccount: %v (%v)", sa, err)
+	}
+	if sa.PlanVersion != "msp_starter" {
+		t.Fatalf("sa.PlanVersion = %q, want msp_starter", sa.PlanVersion)
+	}
+	if sa.SubscriptionState != "active" {
+		t.Fatalf("sa.SubscriptionState = %q, want active", sa.SubscriptionState)
+	}
+	if sa.TrialEndsAt != nil {
+		t.Fatalf("sa.TrialEndsAt = %v, want nil after conversion to active", *sa.TrialEndsAt)
+	}
+	if sa.CurrentPeriodEnd == nil || *sa.CurrentPeriodEnd != newPeriodEnd {
+		t.Fatalf("sa.CurrentPeriodEnd = %v, want %d", sa.CurrentPeriodEnd, newPeriodEnd)
+	}
+
+	for _, id := range []string{"t-upgrade-1", "t-upgrade-2"} {
+		tenant, err := reg.Get(id)
+		if err != nil || tenant == nil {
+			t.Fatalf("get %s: %v", id, err)
+		}
+		if tenant.PlanVersion != "msp_starter" {
+			t.Fatalf("%s PlanVersion = %q, want msp_starter", id, tenant.PlanVersion)
+		}
+		if tenant.StripePriceID != "price_1T5kgTBrHBocJIGHjOs15LI2" {
+			t.Fatalf("%s StripePriceID = %q, want starter price ID", id, tenant.StripePriceID)
+		}
+		if tenant.StripeSubscriptionID != "sub_msp_upgrade_1" {
+			t.Fatalf("%s StripeSubscriptionID = %q, want sub_msp_upgrade_1", id, tenant.StripeSubscriptionID)
+		}
+	}
+
+	admission, err := reg.ResolveWorkspaceAdmission(context.Background(), accountID, registry.WorkspaceLimitPolicy{})
+	if err != nil {
+		t.Fatalf("ResolveWorkspaceAdmission: %v", err)
+	}
+	if admission.Limit != 5 {
+		t.Fatalf("admission.Limit = %d, want 5 for msp_starter", admission.Limit)
+	}
+}

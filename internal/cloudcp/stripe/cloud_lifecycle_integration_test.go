@@ -560,16 +560,8 @@ func TestCloudLifecycle_PriceIDResolution(t *testing.T) {
 				Customer: "cus_price_" + tc.name,
 				Status:   "active",
 			}
-			sub.Items.Data = []struct {
-				Price struct {
-					ID       string            `json:"id"`
-					Metadata map[string]string `json:"metadata"`
-				} `json:"price"`
-			}{
-				{Price: struct {
-					ID       string            `json:"id"`
-					Metadata map[string]string `json:"metadata"`
-				}{ID: tc.priceID}},
+			sub.Items.Data = []SubscriptionItem{
+				{Price: SubscriptionPrice{ID: tc.priceID}},
 			}
 			if err := provisioner.HandleSubscriptionUpdated(context.Background(), sub); err != nil {
 				t.Fatalf("HandleSubscriptionUpdated: %v", err)
@@ -638,16 +630,8 @@ func TestCloudLifecycle_SubscriptionUpdateCanonicalizesStoredFallbackPlan(t *tes
 		Customer: session.Customer,
 		Status:   "active",
 	}
-	sub.Items.Data = []struct {
-		Price struct {
-			ID       string            `json:"id"`
-			Metadata map[string]string `json:"metadata"`
-		} `json:"price"`
-	}{
-		{Price: struct {
-			ID       string            `json:"id"`
-			Metadata map[string]string `json:"metadata"`
-		}{ID: "price_1T5kflBrHBocJIGHUqPv1dzV"}},
+	sub.Items.Data = []SubscriptionItem{
+		{Price: SubscriptionPrice{ID: "price_1T5kflBrHBocJIGHUqPv1dzV"}},
 	}
 	if err := provisioner.HandleSubscriptionUpdated(context.Background(), sub); err != nil {
 		t.Fatalf("HandleSubscriptionUpdated: %v", err)

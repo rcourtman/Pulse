@@ -937,6 +937,35 @@ func planVersionFromMetadata(metadata map[string]string, fallback string) string
 	return canonicalizeProvisionedPlanVersion(fallback)
 }
 
+// resolveUpdatedPlanVersion prefers a known Stripe price ID over checkout-era
+// subscription metadata so plan upgrades and downgrades in Stripe Customer
+// Portal update plan_version and workspace limits immediately.
+func resolveUpdatedPlanVersion(metadata map[string]string, priceID string, existingPlan string) string {
+	if mapped, ok := pkglicensing.PlanVersionForPriceID(priceID); ok && mapped != "" {
+		return canonicalizeProvisionedPlanVersion(mapped)
+	}
+	if derived := DerivePlanVersion(metadata, priceID); derived != "" && derived != "stripe" {
+		return canonicalizeProvisionedPlanVersion(derived)
+	}
+	return canonicalizeProvisionedPlanVersion(existingPlan)
+}
+
+func applyStripeAccountPeriodBounds(sa *registry.StripeAccount, sub Subscription) {
+	if sa == nil {
+		return
+	}
+	if sub.TrialEnd > 0 {
+		ts := sub.TrialEnd
+		sa.TrialEndsAt = &ts
+	} else if normalizeStripeAccountSubscriptionState(sub.Status) != "trial" {
+		sa.TrialEndsAt = nil
+	}
+	if periodEnd := sub.EffectiveCurrentPeriodEnd(); periodEnd > 0 {
+		ts := periodEnd
+		sa.CurrentPeriodEnd = &ts
+	}
+}
+
 func canonicalizeProvisionedPlanVersion(planVersion string) string {
 	return pkglicensing.CanonicalizePlanVersion(strings.TrimSpace(planVersion))
 }
@@ -1113,7 +1142,10 @@ func (p *Provisioner) HandleSubscriptionUpdated(ctx context.Context, sub Subscri
 
 	subState := MapSubscriptionStatus(sub.Status)
 	priceID := sub.FirstPriceID()
-	planVersion := DerivePlanVersion(sub.Metadata, priceID)
+	planVersion, knownPrice := pkglicensing.PlanVersionForPriceID(priceID)
+	if !knownPrice || planVersion == "" {
+		planVersion = DerivePlanVersion(sub.Metadata, priceID)
+	}
 	// Preserve existing plan version only when the price hasn't changed
 	// (same subscription metadata refresh). If the price changed to an
 	// unknown ID, keep the opaque fallback so workspace-policy reconciliation
@@ -1135,6 +1167,7 @@ func (p *Provisioner) HandleSubscriptionUpdated(ctx context.Context, sub Subscri
 		sa.PlanVersion = planVersion
 		sa.SubscriptionState = normalizeStripeAccountSubscriptionState(sub.Status)
 		applyStripeAccountGraceWindow(sa, subState, time.Now().UTC())
+		applyStripeAccountPeriodBounds(sa, sub)
 		if updateErr := p.registry.UpdateStripeAccount(sa); updateErr != nil {
 			log.Warn().
 				Err(updateErr).
@@ -1242,6 +1275,11 @@ func (p *Provisioner) HandleInvoicePaymentFailed(ctx context.Context, invoice In
 		Customer: customerID,
 		Status:   "past_due",
 	}
+	if sa, err := p.registry.GetStripeAccountByCustomerID(customerID); err == nil && sa != nil {
+		if acct, acctErr := p.registry.GetAccount(sa.AccountID); acctErr == nil && acct != nil && acct.Kind == registry.AccountKindMSP {
+			return p.HandleMSPSubscriptionUpdated(ctx, sub)
+		}
+	}
 	return p.HandleSubscriptionUpdated(ctx, sub)
 }
 
@@ -1287,7 +1325,7 @@ func (p *Provisioner) HandleMSPSubscriptionUpdated(ctx context.Context, sub Subs
 	subState := MapSubscriptionStatus(sub.Status)
 	priceID := sub.FirstPriceID()
 
-	planVersion := planVersionFromMetadata(sub.Metadata, sa.PlanVersion)
+	planVersion := resolveUpdatedPlanVersion(sub.Metadata, priceID, sa.PlanVersion)
 	if planVersion == "" {
 		planVersion = "msp_starter"
 	}
@@ -1300,10 +1338,14 @@ func (p *Provisioner) HandleMSPSubscriptionUpdated(ctx context.Context, sub Subs
 	defer release()
 
 	// Persist account-level Stripe state.
-	sa.StripeSubscriptionID = strings.TrimSpace(sub.ID)
+	subID := strings.TrimSpace(sub.ID)
+	if subID != "" {
+		sa.StripeSubscriptionID = subID
+	}
 	sa.PlanVersion = planVersion
 	sa.SubscriptionState = normalizeStripeAccountSubscriptionState(sub.Status)
 	applyStripeAccountGraceWindow(sa, subState, time.Now().UTC())
+	applyStripeAccountPeriodBounds(sa, sub)
 	if err := p.registry.UpdateStripeAccount(sa); err != nil {
 		return fmt.Errorf("update stripe account: %w", err)
 	}
@@ -1312,7 +1354,15 @@ func (p *Provisioner) HandleMSPSubscriptionUpdated(ctx context.Context, sub Subs
 		if tenant == nil {
 			continue
 		}
-		current, canGrant, err := p.registry.ApplyTenantBillingGrant(ctx, tenant.AccountID, tenant.ID, tenant.StripeSubscriptionID, tenant.StripePriceID, planVersion)
+		effectiveSubID := subID
+		if effectiveSubID == "" {
+			effectiveSubID = tenant.StripeSubscriptionID
+		}
+		effectivePriceID := priceID
+		if effectivePriceID == "" {
+			effectivePriceID = tenant.StripePriceID
+		}
+		current, canGrant, err := p.registry.ApplyTenantBillingGrant(ctx, tenant.AccountID, tenant.ID, effectiveSubID, effectivePriceID, planVersion)
 		if err != nil {
 			return fmt.Errorf("update tenant billing: %w", err)
 		}
@@ -1325,7 +1375,7 @@ func (p *Provisioner) HandleMSPSubscriptionUpdated(ctx context.Context, sub Subs
 			effective = pkglicensing.SubStateSuspended
 		}
 
-		if err := p.writeHostedEntitlementLeaseState(tenant, effective, planVersion, customerID, strings.TrimSpace(sub.ID), priceID); err != nil {
+		if err := p.writeHostedEntitlementLeaseState(tenant, effective, planVersion, customerID, effectiveSubID, effectivePriceID); err != nil {
 			return fmt.Errorf("write hosted entitlement state for tenant %s: %w", tenant.ID, err)
 		}
 	}
