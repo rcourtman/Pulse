@@ -162,6 +162,21 @@ const NODE_SAFE_GUARDED_INIT_MODULES = new Set([
   'src/hooks/useKioskMode.ts',
 ]);
 
+// Pure i18n runtime exports whose internal signal initialization guards
+// `window`/`navigator` with `typeof ... === 'undefined'`. Browser-reading
+// helpers (`detectBrowserLocale`, `getStoredLocalePreference`,
+// `getInitialLocalePreference`, `setLocalePreference`) stay outside this set
+// so tests calling them directly remain in JSDOM.
+const NODE_SAFE_I18N_EXPORTS = new Set([
+  't',
+  'translateMessage',
+  'activeLocale',
+  'getActiveLocale',
+  'setActiveLocale',
+  'isLocaleCatalogLoaded',
+  'loadLocaleCatalog',
+]);
+
 // Strip JS/TS comments while preserving quoted strings and template literals so
 // comments mentioning `localStorage` do not falsely disqualify shared worker pools.
 function stripCommentsForStateScan(source: string): string {
@@ -1144,6 +1159,17 @@ export function partitionVitestFiles(frontendRoot: string): {
     const symbolNeedsDom = (filePath: string, symbol: string): boolean => {
       if (mockedLocalDeps.has(filePath)) return false;
       if (checkModuleInit(filePath)) return true;
+
+      if (symbol !== '*') {
+        const rel = path.relative(frontendRoot, filePath).split(path.sep).join('/');
+        if (
+          rel === 'src/i18n/index.ts' &&
+          NODE_SAFE_I18N_EXPORTS.has(symbol) &&
+          /\btypeof\s+window\b/.test(readSource(filePath))
+        ) {
+          return false;
+        }
+      }
 
       const key = `${filePath}#${symbol}`;
       if (visiting.has(key)) return false;
