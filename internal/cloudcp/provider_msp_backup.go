@@ -4,7 +4,6 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,8 +16,8 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry"
+	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	pkglicensing "github.com/rcourtman/pulse-go-rewrite/pkg/licensing"
-	_ "modernc.org/sqlite"
 )
 
 const (
@@ -968,7 +967,7 @@ func snapshotSQLiteDatabase(sourcePath, destPath string) error {
 			"foreign_keys(ON)",
 		},
 	}.Encode()
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return fmt.Errorf("open sqlite database for backup: %w", err)
 	}
