@@ -812,7 +812,14 @@ func (p *Provisioner) HandleCheckout(ctx context.Context, session CheckoutSessio
 	if err := p.ensureHostedDefaultPersistence(tenantDataDir); err != nil {
 		return fmt.Errorf("initialize hosted default persistence for tenant %s: %w", tenantID, err)
 	}
-	if err := p.seedTenantOrganizationMetadata(tenantDataDir, accountID, tenantID, tenantID, email); err != nil {
+	tenantDisplayName := ""
+	if session.Metadata != nil {
+		tenantDisplayName = strings.TrimSpace(session.Metadata["display_name"])
+		if tenantDisplayName == "" {
+			tenantDisplayName = strings.TrimSpace(session.Metadata["account_display_name"])
+		}
+	}
+	if err := p.seedTenantOrganizationMetadata(tenantDataDir, accountID, tenantID, tenantDisplayName, email); err != nil {
 		return fmt.Errorf("seed tenant organization metadata for tenant %s: %w", tenantID, err)
 	}
 
@@ -820,6 +827,7 @@ func (p *Provisioner) HandleCheckout(ctx context.Context, session CheckoutSessio
 	tenant := &registry.Tenant{
 		ID:                   tenantID,
 		AccountID:            strings.TrimSpace(accountID),
+		DisplayName:          tenantDisplayName,
 		Email:                email,
 		State:                registry.TenantStateProvisioning,
 		StripeCustomerID:     customerID,
