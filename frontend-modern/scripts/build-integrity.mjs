@@ -2,10 +2,65 @@
 // Shared by the bundle checker and BOTH pre-promotion build/embed boundaries.
 // Parsing never executes scripts or loads resources; only owned inventory files
 // are hashed. Valid output is read, not rewritten.
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { join, posix } from 'node:path';
-import { JSDOM, VirtualConsole } from 'jsdom';
+
+// Resolve parse5 and WHATWG byte-encoding helpers through the already-locked
+// jsdom devDependency graph rather than booting full JSDOM Window/CSSOM/WebIDL
+// environments. This preserves the exact same WHATWG HTML5 parser and encoding
+// sniffer with zero script/resource runtime and zero package.json changes.
+const localRequire = createRequire(import.meta.url);
+const jsdomRequire = createRequire(realpathSync(localRequire.resolve('jsdom/package.json')));
+const { parse: parseHTML } = jsdomRequire('parse5');
+const sniffHTMLEncoding = jsdomRequire('html-encoding-sniffer');
+const whatwgEncoding = jsdomRequire('whatwg-encoding');
+
+const XHTML_NS = 'http://www.w3.org/1999/xhtml';
+
+const asciiLower = (value) =>
+  (value ?? '').replace(/[A-Z]/g, (character) => character.toLowerCase());
+
+const attrQualifiedName = (attr) => (attr.prefix ? `${attr.prefix}:${attr.name}` : attr.name);
+
+const findAttr = (element, lowerName) =>
+  element.attrs?.find((attr) => asciiLower(attrQualifiedName(attr)) === lowerName);
+
+const getAttr = (element, lowerName) => findAttr(element, lowerName)?.value ?? null;
+
+const hasAttr = (element, lowerName) => findAttr(element, lowerName) !== undefined;
+
+const textContentOf = (node) => {
+  let text = '';
+  for (const child of node.childNodes ?? []) {
+    if (child.nodeName === '#text') {
+      text += child.value;
+    } else if (child.childNodes) {
+      text += textContentOf(child);
+    }
+  }
+  return text;
+};
+
+// Walk active document elements in document order without descending into
+// inert <template> content fragments (matching DOM querySelectorAll('*')).
+function collectElements(root) {
+  const elements = [];
+  const stack = [...(root.childNodes ?? [])].reverse();
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (typeof node.tagName === 'string') {
+      elements.push(node);
+    }
+    if (node.childNodes && node.childNodes.length > 0) {
+      for (let i = node.childNodes.length - 1; i >= 0; i -= 1) {
+        stack.push(node.childNodes[i]);
+      }
+    }
+  }
+  return elements;
+}
 
 /**
  * Verify the deployment-installability preload, CSP, and SRI invariants against
@@ -120,25 +175,25 @@ export function checkPreloadPosture(distDir) {
 
   // Parse elements, never rewritten HTML. Deleting or masking comments can
   // invent tags/attributes, and regexes can mistake inert text for controls.
-  // No runScripts/resources options: this is an inert, offline document, not
-  // a preview. Do not emit parser diagnostics containing build-source text.
-  // The locked jsdom/parse5 pair uses scripting-enabled tokenization with
-  // node locations, independently of execution. Verify that behavior instead
-  // of silently counting controls hidden inside noscript after a parser update.
+  // parse5 produces an inert HTML5 tree with no script execution or resource
+  // loader, and emits no parser diagnostics containing build-source text.
+  // Verify scripting-enabled tokenization explicitly instead of silently
+  // counting controls hidden inside <noscript> after a parser update.
   const parserOptions = {
-    includeNodeLocations: true,
-    virtualConsole: new VirtualConsole(),
+    scriptingEnabled: true,
   };
-  const probe = new JSDOM('<noscript><p></p></noscript>', parserOptions);
-  try {
-    if (probe.window.document.querySelector('p')) {
-      errors.push('HTML parser scripting mode is unsupported; build controls are unverified');
-      return errors;
-    }
-  } finally {
-    probe.window.close();
+  const probe = parseHTML('<noscript><p></p></noscript>', parserOptions);
+  if (
+    collectElements(probe).some(
+      (element) => element.namespaceURI === XHTML_NS && element.tagName === 'p',
+    )
+  ) {
+    errors.push('HTML parser scripting mode is unsupported; build controls are unverified');
+    return errors;
   }
-  const dom = new JSDOM(html, parserOptions);
+  const encoding = sniffHTMLEncoding(html, { defaultEncoding: 'UTF-8' });
+  const document = parseHTML(whatwgEncoding.decode(html, encoding), parserOptions);
+  const allElements = collectElements(document);
   let importmaps;
   let entries;
   let inlineModuleScripts;
@@ -161,26 +216,28 @@ export function checkPreloadPosture(distDir) {
   let hasUnsafeInlineStyle = false;
   let hasForbiddenLinkRel = false;
   let hasInvalidLinkHref = false;
-  try {
-    const document = dom.window.document;
+  {
     const htmlElements = (tag) =>
-      [...document.querySelectorAll(tag)].filter(
-        (element) => element.namespaceURI === 'http://www.w3.org/1999/xhtml',
+      allElements.filter(
+        (element) => element.namespaceURI === XHTML_NS && element.tagName === tag,
       );
     // Declarative shadow DOM is unsupported by this parser. It is absent
     // from Vite output: do not silently ignore potentially active controls.
-    if (document.querySelector('template[shadowrootmode]')) {
+    if (
+      allElements.some(
+        (element) =>
+          asciiLower(element.tagName) === 'template' && hasAttr(element, 'shadowrootmode'),
+      )
+    ) {
       errors.push('index.html declarative shadow DOM controls are unverified');
       return errors;
     }
     const scripts = htmlElements('script');
     const styles = htmlElements('style');
     const links = htmlElements('link');
-    const asciiLower = (value) =>
-      (value ?? '').replace(/[A-Z]/g, (character) => character.toLowerCase());
     const trimAscii = (value) =>
       (value ?? '').replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
-    const scriptType = (element) => trimAscii(asciiLower(element.getAttribute('type')));
+    const scriptType = (element) => trimAscii(asciiLower(getAttr(element, 'type')));
     const classicScriptTypes = new Set([
       '',
       'text/javascript',
@@ -229,7 +286,7 @@ export function checkPreloadPosture(distDir) {
     };
     hasBaseElement = htmlElements('base').length > 0;
     for (const element of htmlElements('meta')) {
-      const equiv = trimAscii(asciiLower(element.getAttribute('http-equiv')));
+      const equiv = trimAscii(asciiLower(getAttr(element, 'http-equiv')));
       if (
         equiv === 'refresh' ||
         equiv === 'content-security-policy' ||
@@ -240,10 +297,10 @@ export function checkPreloadPosture(distDir) {
         hasSetCookieMeta = true;
       }
     }
-    for (const element of document.querySelectorAll('*')) {
-      const localName = asciiLower(element.localName);
+    for (const element of allElements) {
+      const localName = asciiLower(element.tagName);
       if (
-        element.namespaceURI !== 'http://www.w3.org/1999/xhtml' &&
+        element.namespaceURI !== XHTML_NS &&
         (localName === 'script' || localName === 'style')
       ) {
         hasForeignActiveElement = true;
@@ -251,8 +308,8 @@ export function checkPreloadPosture(distDir) {
       if (forbiddenEmbeddedTags.has(localName)) {
         hasForbiddenEmbeddedElement = true;
       }
-      for (const attribute of element.attributes) {
-        const attrName = asciiLower(attribute.name);
+      for (const attribute of element.attrs ?? []) {
+        const attrName = asciiLower(attrQualifiedName(attribute));
         if (/^on[a-z]/.test(attrName)) {
           hasInlineEventHandler = true;
         }
@@ -266,19 +323,19 @@ export function checkPreloadPosture(distDir) {
     }
     importmaps = scripts
       .filter((element) => scriptType(element) === 'importmap')
-      .map((element) => ({ text: element.textContent, external: element.hasAttribute('src') }));
+      .map((element) => ({ text: textContentOf(element), external: hasAttr(element, 'src') }));
     entries = scripts
-      .filter((element) => scriptType(element) === 'module' && element.hasAttribute('src'))
+      .filter((element) => scriptType(element) === 'module' && hasAttr(element, 'src'))
       .map((element) => ({
-        src: element.getAttribute('src'),
-        integrity: element.getAttribute('integrity'),
+        src: getAttr(element, 'src'),
+        integrity: getAttr(element, 'integrity'),
       }));
     inlineModuleScripts = scripts.filter(
-      (element) => scriptType(element) === 'module' && !element.hasAttribute('src'),
+      (element) => scriptType(element) === 'module' && !hasAttr(element, 'src'),
     );
     inlineClassicScripts = [];
     for (const element of scripts) {
-      if (element.hasAttribute('src')) continue;
+      if (hasAttr(element, 'src')) continue;
       const type = scriptType(element);
       if (type === 'importmap' || type === 'module') continue;
       if (!classicScriptTypes.has(type)) {
@@ -286,26 +343,26 @@ export function checkPreloadPosture(distDir) {
         continue;
       }
       inlineClassicScripts.push(element);
-      if (element.getAttribute('nonce') !== '__CSP_NONCE__') {
+      if (getAttr(element, 'nonce') !== '__CSP_NONCE__') {
         hasUnnoncedInlineScript = true;
       }
     }
     inlineStyles = styles;
     for (const style of styles) {
-      if (style.getAttribute('nonce') !== '__CSP_NONCE__') {
+      if (getAttr(style, 'nonce') !== '__CSP_NONCE__') {
         hasUnnoncedInlineStyle = true;
       }
-      if (isUnsafeStyleText(style.textContent)) {
+      if (isUnsafeStyleText(textContentOf(style))) {
         hasUnsafeInlineStyle = true;
       }
     }
     unexpectedExternalScripts = scripts.filter((element) => {
-      if (!element.hasAttribute('src')) return false;
+      if (!hasAttr(element, 'src')) return false;
       const type = scriptType(element);
       return type !== 'module' && type !== 'importmap';
     });
     const relTokens = (element) =>
-      asciiLower(element.getAttribute('rel'))
+      asciiLower(getAttr(element, 'rel'))
         .split(/[\t\n\f\r ]+/)
         .filter(Boolean);
     const forbiddenLinkRels = new Set([
@@ -333,24 +390,22 @@ export function checkPreloadPosture(distDir) {
       const isStylesheet = tokens.includes('stylesheet');
       if (isModulePreload) {
         preloads.push({
-          href: link.getAttribute('href'),
-          integrity: link.getAttribute('integrity'),
+          href: getAttr(link, 'href'),
+          integrity: getAttr(link, 'integrity'),
         });
       }
       if (isStylesheet) {
         stylesheets.push({
-          href: link.getAttribute('href'),
-          integrity: link.getAttribute('integrity'),
+          href: getAttr(link, 'href'),
+          integrity: getAttr(link, 'integrity'),
         });
       }
-      if (!isModulePreload && !isStylesheet && link.hasAttribute('href')) {
-        if (!isSafeSameOriginHref(link.getAttribute('href'))) {
+      if (!isModulePreload && !isStylesheet && hasAttr(link, 'href')) {
+        if (!isSafeSameOriginHref(getAttr(link, 'href'))) {
           hasInvalidLinkHref = true;
         }
       }
     }
-  } finally {
-    dom.window.close();
   }
   if (hasBaseElement) {
     errors.push("index.html must not contain a <base> element (violates CSP base-uri 'none')");

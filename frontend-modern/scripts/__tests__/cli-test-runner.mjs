@@ -2,6 +2,19 @@ import { execFile } from 'node:child_process';
 import os from 'node:os';
 
 const DEFAULT_MAX_BUFFER = 10 * 1024 * 1024;
+const BUILD_INTEGRITY_WARMUP_SCRIPT = [
+  "import { realpathSync } from 'node:fs';",
+  "import { createRequire } from 'node:module';",
+  "import path from 'node:path';",
+  "const localRequire = createRequire(path.join(process.cwd(), 'package.json'));",
+  "const jsdomRequire = createRequire(realpathSync(localRequire.resolve('jsdom/package.json')));",
+  "const { parse } = jsdomRequire('parse5');",
+  "const sniffHTMLEncoding = jsdomRequire('html-encoding-sniffer');",
+  "const whatwgEncoding = jsdomRequire('whatwg-encoding');",
+  'const raw = Buffer.from(\'<!doctype html><noscript><p></p></noscript><script type="importmap">{"integrity":{}}</script>\');',
+  "parse(whatwgEncoding.decode(raw, sniffHTMLEncoding(raw, { defaultEncoding: 'UTF-8' })), { scriptingEnabled: true });",
+].join('\n');
+
 const JSDOM_WARMUP_SCRIPT = [
   "import { JSDOM, VirtualConsole } from 'jsdom';",
   'const dom = new JSDOM(',
@@ -65,6 +78,10 @@ export async function warmModuleCompileCache(frontendRoot, env, script, timeout 
       `Failed to warm module compile cache (status=${result.status}, signal=${result.signal}): ${result.stderr || result.error?.message || 'unknown error'}`,
     );
   }
+}
+
+export async function warmBuildIntegrityCompileCache(frontendRoot, env, timeout = 15_000) {
+  return warmModuleCompileCache(frontendRoot, env, BUILD_INTEGRITY_WARMUP_SCRIPT, timeout);
 }
 
 export async function warmJsdomCompileCache(frontendRoot, env, timeout = 15_000) {

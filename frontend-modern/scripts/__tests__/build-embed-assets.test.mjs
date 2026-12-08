@@ -16,13 +16,13 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { completeBuild } from './build-output-fixture.mjs';
-import { createCliRunner, warmJsdomCompileCache } from './cli-test-runner.mjs';
+import { createCliRunner, warmBuildIntegrityCompileCache } from './cli-test-runner.mjs';
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
 const frontendRoot = path.join(repository, 'frontend-modern');
 const runNodeCli = createCliRunner();
 // Keep every invocation a fresh process running the real builder/sync/docs
-// CLIs, but do not recompile jsdom's identical dependency graph for every
+// CLIs, but do not recompile the HTML parser dependency graph for every
 // fixture. Node's cache contains bytecode, never module state or validation
 // results. Start it empty for this suite and remove it after all children settle.
 const compileCache = mkdtempSync(path.join(os.tmpdir(), 'pulse-build-embed-bytecode-'));
@@ -197,7 +197,7 @@ function expectNoDebris(f) {
 }
 
 beforeAll(async () => {
-  await warmJsdomCompileCache(frontendRoot, childEnv);
+  await warmBuildIntegrityCompileCache(frontendRoot, childEnv);
 }, cliCaseTimeout);
 
 afterAll(() => {

@@ -26,6 +26,11 @@ export function warmModuleCompileCache(
   script: string,
   timeout?: number,
 ): Promise<void>;
+export function warmBuildIntegrityCompileCache(
+  frontendRoot: string,
+  env: NodeJS.ProcessEnv,
+  timeout?: number,
+): Promise<void>;
 export function warmJsdomCompileCache(
   frontendRoot: string,
   env: NodeJS.ProcessEnv,
