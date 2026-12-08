@@ -61,11 +61,17 @@ func testPublishedAgentReleaseIdentityTrimpath(t *testing.T) {
 	}
 }
 
-// nonTrimpathBuildMu serializes the two CGO_ENABLED=0 non-trimpath builds of
-// this package. Their compile actions are identical, so running them at the
-// same time makes the Go build cache compile the whole dependency graph twice.
-// Holding the lock lets the second build reuse the first one's objects and
-// only relink.
+// nonTrimpathBuildMu serializes the two non-trimpath builds of this package.
+// Their compile actions are identical, so running them at the same time makes
+// the Go build cache compile the package twice. Holding the lock lets the
+// second build reuse the first one's objects and only relink.
+//
+// Unlike the canonical release check in testPublishedAgentReleaseIdentityTrimpath
+// (which keeps CGO_ENABLED=0 and -trimpath), these non-trimpath controls only
+// inspect Go's recorded -ldflags metadata in debug.BuildInfo. Leaving
+// CGO_ENABLED at the toolchain default lets them reuse the plain build objects
+// already warmed by CI/lifecycle builds instead of recompiling the entire
+// dependency graph a second time from scratch.
 var nonTrimpathBuildMu sync.Mutex
 
 func buildNonTrimpathAgent(t *testing.T, ldflags, output string) ([]byte, error) {
@@ -73,7 +79,7 @@ func buildNonTrimpathAgent(t *testing.T, ldflags, output string) ([]byte, error)
 	nonTrimpathBuildMu.Lock()
 	defer nonTrimpathBuildMu.Unlock()
 	cmd := exec.Command("go", "build", "-buildvcs=false", "-ldflags="+ldflags, "-o", output, ".")
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=")
+	cmd.Env = append(os.Environ(), "GOFLAGS=")
 	return cmd.CombinedOutput()
 }
 
