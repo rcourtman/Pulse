@@ -245,3 +245,43 @@ func TestAdminKeyMiddleware(t *testing.T) {
 		}
 	})
 }
+
+func TestHandleStatusWithRuntimeIncludesUsageSummary(t *testing.T) {
+	reg, err := registry.NewTenantRegistry(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewTenantRegistry: %v", err)
+	}
+	defer reg.Close()
+
+	h := HandleStatusWithRuntime(reg, "6.11.0-test", RuntimeStatus{
+		ControlPlaneMode: "pulse_hosted",
+		UsageReader: func() *TenantUsageSummary {
+			return &TenantUsageSummary{
+				InspectedWorkspaces:  3,
+				WorkspacesWithAgents: 2,
+				TotalAgents:          7,
+				TotalAlertRoutes:     4,
+				TotalReportSchedules: 2,
+				ActiveCriticalAlerts: 1,
+				ActiveWarningAlerts:  3,
+			}
+		},
+	})
+	req := httptest.NewRequest(http.MethodGet, "/status", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200", rec.Code)
+	}
+	var body statusResponse
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode status: %v", err)
+	}
+	if body.Usage == nil {
+		t.Fatal("expected usage summary in status response")
+	}
+	if body.Usage.WorkspacesWithAgents != 2 || body.Usage.TotalAgents != 7 || body.Usage.TotalReportSchedules != 2 {
+		t.Fatalf("unexpected usage summary: %+v", body.Usage)
+	}
+}

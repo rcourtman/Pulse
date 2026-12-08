@@ -124,7 +124,45 @@ func RegisterRoutes(mux *http.ServeMux, deps *Deps) {
 	mux.HandleFunc("/favicon.ico", handleControlPlaneFaviconICO)
 
 	// Status and metrics are private by default.
-	statusHandler := http.HandlerFunc(admin.HandleStatusWithRuntime(deps.Registry, deps.Version, runtimeStatus(deps.Config)))
+	statusRuntime := runtimeStatus(deps.Config)
+	if !deps.Config.PublicStatus && deps.Registry != nil && portalSetupFacts != nil {
+		statusRuntime.UsageReader = func() *admin.TenantUsageSummary {
+			tenants, err := deps.Registry.List()
+			if err != nil {
+				return nil
+			}
+			summary := &admin.TenantUsageSummary{}
+			for _, tenant := range tenants {
+				if tenant == nil {
+					continue
+				}
+				switch tenant.State {
+				case registry.TenantStateDeleting, registry.TenantStateDeleted, registry.TenantStateCanceled:
+					continue
+				}
+				facts := portalSetupFacts.FactsForWorkspace(tenant.ID)
+				summary.InspectedWorkspaces++
+				if facts.AgentCount != nil && *facts.AgentCount > 0 {
+					summary.WorkspacesWithAgents++
+					summary.TotalAgents += *facts.AgentCount
+				}
+				if facts.AlertRouteCount != nil {
+					summary.TotalAlertRoutes += *facts.AlertRouteCount
+				}
+				if facts.ReportScheduleCount != nil {
+					summary.TotalReportSchedules += *facts.ReportScheduleCount
+				}
+				if facts.ActiveCriticalAlertCount != nil {
+					summary.ActiveCriticalAlerts += *facts.ActiveCriticalAlertCount
+				}
+				if facts.ActiveWarningAlertCount != nil {
+					summary.ActiveWarningAlerts += *facts.ActiveWarningAlertCount
+				}
+			}
+			return summary
+		}
+	}
+	statusHandler := http.HandlerFunc(admin.HandleStatusWithRuntime(deps.Registry, deps.Version, statusRuntime))
 	if deps.Config.PublicStatus {
 		mux.Handle("/status", statusHandler)
 	} else {

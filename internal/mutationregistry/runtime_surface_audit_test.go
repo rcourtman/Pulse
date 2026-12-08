@@ -187,6 +187,8 @@ func TestTransportCommandCatalogsResolveToRegistry(t *testing.T) {
 		"MsgTypeOperationQuery":           {Role: TransportRoleOperationQuery},
 		"MsgTypeActionPreflight":          {Role: TransportRoleOperationQuery},
 		"MsgTypeActionPreflightResult":    {Role: TransportRoleOperationResult},
+		"MsgTypeProxmoxAPIProxy":          {Role: TransportRoleOperationQuery},
+		"MsgTypeProxmoxAPIProxyResult":    {Role: TransportRoleOperationResult},
 		"MsgTypeDeployPreflight":          {Role: TransportRoleAdministrativeRequest, MutationID: "transport.agent.deploy-preflight"},
 		"MsgTypeDeployInstall":            {Role: TransportRoleAdministrativeRequest, MutationID: "transport.agent.deploy-install"},
 		"MsgTypeDeployCancelJob":          {Role: TransportRoleAdministrativeRequest, MutationID: "transport.agent.deploy-cancel"},

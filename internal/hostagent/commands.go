@@ -107,32 +107,34 @@ func (b *cappedBuffer) String() string {
 
 // CommandClient handles WebSocket connection to Pulse for AI command execution
 type CommandClient struct {
-	pulseURL                  string
-	apiToken                  string
-	agentID                   string
-	hostname                  string
-	platform                  string
-	version                   string
-	stateDir                  string
-	insecureSkipVerify        bool
-	caCertPath                string
-	serverFingerprint         string
-	deploySSHUser             string
-	guestExecAdmission        *guestExecGuard // nil selects the process-wide local guard
-	commandPolicy             *agentexec.CommandPolicy
-	packageUpdates            *packageUpdateManager
-	storageCleanup            *storageCleanupManager
-	dockerLifecycle           dockerLifecycleManager
-	dockerUpdater             DockerContainerUpdater
-	proxmoxGuestLifecycle     *proxmoxGuestLifecycleManager
-	operationReceipts         *operationreceipt.Store
-	operationReceiptErr       error
-	operationReceiptCloseOnce sync.Once
-	operationReceiptCloseErr  error
-	sshKnownHosts             sshknownhosts.Manager
-	sshKnownHostsOnce         sync.Once
-	sshKnownHostsErr          error
-	logger                    zerolog.Logger
+	pulseURL                     string
+	apiToken                     string
+	agentID                      string
+	hostname                     string
+	platform                     string
+	version                      string
+	stateDir                     string
+	insecureSkipVerify           bool
+	caCertPath                   string
+	serverFingerprint            string
+	deploySSHUser                string
+	guestExecAdmission           *guestExecGuard // nil selects the process-wide local guard
+	commandPolicy                *agentexec.CommandPolicy
+	packageUpdates               *packageUpdateManager
+	storageCleanup               *storageCleanupManager
+	dockerLifecycle              dockerLifecycleManager
+	dockerUpdater                DockerContainerUpdater
+	proxmoxGuestLifecycle        *proxmoxGuestLifecycleManager
+	proxmoxProxyBaseURLOverrides map[string]string
+	proxmoxProxyHTTPClient       *http.Client
+	operationReceipts            *operationreceipt.Store
+	operationReceiptErr          error
+	operationReceiptCloseOnce    sync.Once
+	operationReceiptCloseErr     error
+	sshKnownHosts                sshknownhosts.Manager
+	sshKnownHostsOnce            sync.Once
+	sshKnownHostsErr             error
+	logger                       zerolog.Logger
 
 	conn   *websocket.Conn
 	connMu sync.Mutex
@@ -930,6 +932,14 @@ func (c *CommandClient) handleMessages(ctx context.Context, conn *websocket.Conn
 				continue
 			}
 			go c.handleDockerContainerObservation(ctx, conn, payload)
+
+		case msgTypeProxmoxAPIProxy:
+			payload, err := agentexec.DecodeProxmoxAPIProxyPayload(msg.Payload)
+			if err != nil {
+				c.logger.Warn().Err(err).Msg("Dropping invalid proxmox API proxy request")
+				continue
+			}
+			go c.handleProxmoxAPIProxy(ctx, conn, payload)
 
 		case msgTypeHostStorageCleanup:
 			payload, err := agentexec.DecodeHostStorageCleanupPayload(msg.Payload)

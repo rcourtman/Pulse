@@ -21,6 +21,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/system"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
 	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 	"github.com/rs/zerolog/log"
@@ -223,6 +224,7 @@ type ConfigHandlers struct {
 	reloadSystemSettingsFunc func() // Function to reload cached system settings
 	mockModeChanged          func(bool)
 	ssoConfigReload          func() error
+	proxyTransportFactory    func(orgID, agentID, target string) http.RoundTripper
 	wsHub                    *websocket.Hub
 	guestMetadataHandler     GuestMetadataReloader
 	runtime                  RuntimeDependencies
@@ -402,6 +404,70 @@ func (h *ConfigHandlers) SetSSOConfigReloadHook(hook func() error) {
 	h.stateMu.Lock()
 	defer h.stateMu.Unlock()
 	h.ssoConfigReload = hook
+}
+
+// SetAgentProxyTransportFactory configures the organization-scoped outbound
+// WebSocket proxy transport used to verify credentials for NATted Proxmox VE
+// and PBS hosts registered with a ProxyAgentID.
+func (h *ConfigHandlers) SetAgentProxyTransportFactory(factory func(orgID, agentID, target string) http.RoundTripper) {
+	if h == nil {
+		return
+	}
+	h.stateMu.Lock()
+	h.proxyTransportFactory = factory
+	h.stateMu.Unlock()
+}
+
+func (h *ConfigHandlers) agentProxyTransport(ctx context.Context, agentID, target string) http.RoundTripper {
+	if h == nil {
+		return nil
+	}
+	agentID = strings.TrimSpace(agentID)
+	if agentID == "" {
+		return nil
+	}
+	h.stateMu.RLock()
+	factory := h.proxyTransportFactory
+	h.stateMu.RUnlock()
+	if factory == nil {
+		return nil
+	}
+	orgID := strings.TrimSpace(apicontext.OrgID(ctx))
+	if orgID == "" {
+		orgID = "default"
+	}
+	return factory(orgID, agentID, target)
+}
+
+func (h *ConfigHandlers) verifyAutoRegisterCredentialForInstance(ctx context.Context, nodeType string, clientCfg proxmox.ClientConfig, proxyAgentID string) error {
+	if transport := h.agentProxyTransport(ctx, proxyAgentID, nodeType); transport != nil {
+		verifyCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		switch nodeType {
+		case "pve":
+			if strings.TrimSpace(clientCfg.Host) == "" {
+				clientCfg.Host = "https://127.0.0.1:8006"
+			}
+			client, err := proxmox.NewClientWithTransport(verifyCtx, clientCfg, transport)
+			if err != nil {
+				return err
+			}
+			_, err = client.GetNodes(verifyCtx)
+			return err
+		case "pbs":
+			pbsCfg := pbs.ClientConfig(clientCfg)
+			if strings.TrimSpace(pbsCfg.Host) == "" {
+				pbsCfg.Host = "https://127.0.0.1:8007"
+			}
+			client, err := pbs.NewClientWithTransport(verifyCtx, pbsCfg, transport)
+			if err != nil {
+				return err
+			}
+			_, err = client.GetVersion(verifyCtx)
+			return err
+		}
+	}
+	return verifyAutoRegisterCredential(ctx, nodeType, clientCfg)
 }
 
 // getContextState helper to retrieve tenant-specific state

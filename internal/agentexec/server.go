@@ -96,6 +96,7 @@ type Server struct {
 	pendingDockerContainerUpdates      map[string]chan DockerContainerUpdateResultPayload
 	pendingDockerContainerObservations map[string]chan DockerContainerObservationResultPayload
 	pendingActionPreflights            map[string]chan ActionPreflightResultPayload
+	pendingProxmoxAPIProxies           map[string]chan ProxmoxAPIProxyResultPayload
 	pendingHostOperations              map[string]pendingHostOperation // scoped request key -> exact typed APT operation/query identity
 	pendingOperationQueries            map[string]pendingOperationQuery
 	deploySubs                         map[string]chan DeployProgressPayload // deploySubKey(agentID, jobID) -> progress subscriber
@@ -253,6 +254,7 @@ func NewServerWithAdmissionValidator(admit AgentRegistrationValidator, validateS
 		pendingDockerContainerLifecycles:   make(map[string]chan DockerContainerLifecycleResultPayload),
 		pendingDockerContainerUpdates:      make(map[string]chan DockerContainerUpdateResultPayload),
 		pendingDockerContainerObservations: make(map[string]chan DockerContainerObservationResultPayload),
+		pendingProxmoxAPIProxies:           make(map[string]chan ProxmoxAPIProxyResultPayload),
 		pendingActionPreflights:            make(map[string]chan ActionPreflightResultPayload),
 		pendingHostOperations:              make(map[string]pendingHostOperation),
 		pendingOperationQueries:            make(map[string]pendingOperationQuery),
@@ -1800,6 +1802,23 @@ func (s *Server) readLoop(ac *agentConn) {
 				case ch <- result:
 				default:
 					log.Warn().Str("agent_id", ac.agent.AgentID).Str("request_id", result.RequestID).Msg("Docker observation result channel full, dropping")
+				}
+			}
+			s.mu.RUnlock()
+
+		case MsgTypeProxmoxAPIProxyResult:
+			result, decodeErr := DecodeProxmoxAPIProxyResultPayload(msg.Payload)
+			if decodeErr != nil {
+				log.Warn().Err(decodeErr).Str("agent_id", ac.agent.AgentID).Msg("Dropping invalid proxmox API proxy result")
+				continue
+			}
+			s.mu.RLock()
+			ch, ok := s.pendingProxmoxAPIProxies[pendingRequestKey(connectionAuthorityKey(ac), result.RequestID)]
+			if s.activeConnectionLocked(ac) && ok {
+				select {
+				case ch <- result:
+				default:
+					log.Warn().Str("agent_id", ac.agent.AgentID).Str("request_id", result.RequestID).Msg("Proxmox API proxy result channel full, dropping")
 				}
 			}
 			s.mu.RUnlock()

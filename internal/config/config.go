@@ -647,8 +647,9 @@ type PVEInstance struct {
 	ClusterNodeIdentities []PVEClusterNodeIdentity // Durable presentation identities for cluster members
 
 	// Agent tracking
-	Source      string // "agent" or "script" - how this node was registered (empty = legacy/manual)
-	DisableCeph bool   // Disable Ceph status polling for this instance
+	Source       string // "agent" or "script" - how this node was registered (empty = legacy/manual)
+	ProxyAgentID string `json:"proxyAgentId,omitempty"` // Optional connected agent ID for outbound read-only API proxying (no VPN required)
+	DisableCeph  bool   // Disable Ceph status polling for this instance
 
 	// Lifecycle. Disabled (not Enabled) so the zero value means "poll" —
 	// existing nodes.json records from before this field existed load
@@ -715,8 +716,9 @@ type PBSInstance struct {
 	SSHPort                      int   // SSH port for temperature monitoring (0 = use global default)
 
 	// Agent tracking
-	Source      string // "agent" or "script" - how this node was registered (empty = legacy/manual)
-	DisableCeph bool   // Disable Ceph status polling for this instance
+	Source       string // "agent" or "script" - how this node was registered (empty = legacy/manual)
+	ProxyAgentID string `json:"proxyAgentId,omitempty"` // Optional connected agent ID for outbound read-only API proxying (no VPN required)
+	DisableCeph  bool   // Disable Ceph status polling for this instance
 
 	// Datastore exclusion (for unmounted/removable datastores that cause log noise)
 	ExcludeDatastores []string

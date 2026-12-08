@@ -12,6 +12,7 @@ import (
 )
 
 const (
+	testMSPSoloPriceID    = "price_1UJ75UBrHBocJIGHqBDmsXep"
 	testMSPStarterPriceID = "price_1T5kgTBrHBocJIGHjOs15LI2"
 	testMSPGrowthPriceID  = "price_1T5kgVBrHBocJIGHulNsCTb1"
 	testMSPScalePriceID   = "price_1T5kgWBrHBocJIGHo40iFeRd"
@@ -23,7 +24,9 @@ func TestParseMSPTier(t *testing.T) {
 		want   mspTier
 		wantOK bool
 	}{
-		{"", mspTierStarter, true},
+		{"", "", true},
+		{"solo", mspTierSolo, true},
+		{"SOLO", mspTierSolo, true},
 		{"starter", mspTierStarter, true},
 		{"STARTER", mspTierStarter, true},
 		{" Growth ", mspTierGrowth, true},
@@ -49,6 +52,7 @@ func TestParseMSPTier(t *testing.T) {
 
 func TestPriceIDForMSPTier(t *testing.T) {
 	h := NewPublicCloudSignupHandlers(&CPConfig{
+		CloudMSPSoloPriceID:    testMSPSoloPriceID,
 		CloudMSPStarterPriceID: testMSPStarterPriceID,
 		CloudMSPGrowthPriceID:  testMSPGrowthPriceID,
 		CloudMSPScalePriceID:   testMSPScalePriceID,
@@ -58,6 +62,7 @@ func TestPriceIDForMSPTier(t *testing.T) {
 		tier mspTier
 		want string
 	}{
+		{mspTierSolo, testMSPSoloPriceID},
 		{mspTierStarter, testMSPStarterPriceID},
 		{mspTierGrowth, testMSPGrowthPriceID},
 		{mspTierScale, testMSPScalePriceID},
@@ -86,14 +91,15 @@ func TestMSPSignupPageRendersUnavailableWhenNoTierConfigured(t *testing.T) {
 	if strings.Contains(body, "<form") {
 		t.Fatal("expected no signup form when no MSP tier is configured")
 	}
-	if !strings.Contains(body, "not open for public self-serve purchase yet") {
+	if !strings.Contains(body, "not open yet") {
 		t.Fatalf("expected unavailable notice, got %q", body)
 	}
 }
 
-func TestMSPSignupPageRendersFormWhenTierConfigured(t *testing.T) {
+func TestMSPSignupPageRendersHiddenInputWhenSingleTierConfigured(t *testing.T) {
 	h := NewPublicCloudSignupHandlers(&CPConfig{
-		CloudMSPStarterPriceID: testMSPStarterPriceID,
+		CloudMSPSoloPriceID: testMSPSoloPriceID,
+		CloudMSPTrialDays:   14,
 	}, nil, nil, nil)
 	req := httptest.NewRequest(http.MethodGet, "/cloud/msp/signup", nil)
 	rec := httptest.NewRecorder()
@@ -105,31 +111,29 @@ func TestMSPSignupPageRendersFormWhenTierConfigured(t *testing.T) {
 	}
 	body := rec.Body.String()
 	if !strings.Contains(body, "<form") {
-		t.Fatal("expected signup form when an MSP tier is configured")
+		t.Fatal("expected signup form when Solo is configured")
 	}
-	if !strings.Contains(body, "Request Pulse MSP Access") {
-		t.Fatal("expected MSP access request heading")
+	if !strings.Contains(body, "Start Hosted Pulse MSP") {
+		t.Fatal("expected hosted MSP heading")
 	}
-	if strings.Contains(strings.ToLower(body), "trial") {
-		t.Fatal("MSP signup page should not advertise a trial")
+	if !strings.Contains(body, "Start 14-Day Free Trial") {
+		t.Fatal("expected 14-day free trial CTA")
 	}
-	if !strings.Contains(body, `action="/cloud/msp/signup"`) {
-		t.Fatal("expected form to post to the canonical MSP signup path")
-	}
-	// Single tier configured: hidden input, no radios.
 	if strings.Contains(body, `type="radio"`) {
 		t.Fatal("expected no tier radios when only one MSP tier is configured")
 	}
-	if !strings.Contains(body, `type="hidden" name="tier" value="starter"`) {
-		t.Fatal("expected hidden starter tier input when only starter is configured")
+	if !strings.Contains(body, `type="hidden" name="tier" value="solo"`) {
+		t.Fatal("expected hidden solo tier input")
 	}
 }
 
-func TestMSPSignupPageKeepsStarterSelfServeWhenMultipleTiersConfigured(t *testing.T) {
+func TestMSPSignupPageRendersRadiosWhenMultipleTiersConfigured(t *testing.T) {
 	h := NewPublicCloudSignupHandlers(&CPConfig{
+		CloudMSPSoloPriceID:    testMSPSoloPriceID,
 		CloudMSPStarterPriceID: testMSPStarterPriceID,
 		CloudMSPGrowthPriceID:  testMSPGrowthPriceID,
 		CloudMSPScalePriceID:   testMSPScalePriceID,
+		CloudMSPTrialDays:      14,
 	}, nil, nil, nil)
 	req := httptest.NewRequest(http.MethodGet, "/cloud/msp/signup?tier=growth", nil)
 	rec := httptest.NewRecorder()
@@ -137,34 +141,32 @@ func TestMSPSignupPageKeepsStarterSelfServeWhenMultipleTiersConfigured(t *testin
 	h.HandleMSPSignupPage(rec, req)
 
 	body := rec.Body.String()
-	if strings.Contains(body, `type="radio"`) {
-		t.Fatal("expected no tier radios because only MSP Starter request path is exposed")
+	if !strings.Contains(body, `type="radio" name="tier" value="solo"`) {
+		t.Fatal("expected Solo radio option")
 	}
-	if !strings.Contains(body, `type="hidden" name="tier" value="starter"`) {
-		t.Fatal("expected hidden starter tier input")
+	if !strings.Contains(body, `type="radio" name="tier" value="growth" checked`) {
+		t.Fatal("expected Growth radio option pre-selected")
 	}
-	if !strings.Contains(body, "Growth") || !strings.Contains(body, "$249/mo") || !strings.Contains(body, "request-assisted access") {
-		t.Fatal("expected assisted Growth copy")
+	if !strings.Contains(body, "up to 3 client workspaces, $69/mo") {
+		t.Fatal("expected Solo pricing copy")
 	}
-	if !strings.Contains(body, "up to 5 client workspaces") {
-		t.Fatal("expected canonical MSP Starter workspace limit copy")
-	}
-	if !strings.Contains(body, "Scale") || !strings.Contains(body, "$399/mo") || !strings.Contains(body, "up to 40 client workspaces") {
-		t.Fatal("expected assisted Scale copy")
+	if !strings.Contains(body, "up to 40 client workspaces, $399/mo") {
+		t.Fatal("expected Scale pricing copy")
 	}
 }
 
-func TestMSPSignupPostValidRedirectsToStripeWithMSPMetadata(t *testing.T) {
+func TestMSPSignupPostWithTrialSetsStripeTrialAndMetadata(t *testing.T) {
 	h := NewPublicCloudSignupHandlers(&CPConfig{
-		BaseURL:                "https://cloud.example.com",
-		StripeAPIKey:           "sk_test_123",
-		CloudMSPStarterPriceID: testMSPStarterPriceID,
+		BaseURL:             "https://cloud.example.com",
+		StripeAPIKey:        "sk_test_123",
+		CloudMSPSoloPriceID: testMSPSoloPriceID,
+		CloudMSPTrialDays:   14,
 	}, nil, nil, nil)
 
 	var captured *stripe.CheckoutSessionParams
 	h.createCheckoutSession = func(params *stripe.CheckoutSessionParams) (*stripe.CheckoutSession, error) {
 		captured = params
-		return &stripe.CheckoutSession{URL: "https://checkout.stripe.com/c/pay/cs_msp"}, nil
+		return &stripe.CheckoutSession{URL: "https://checkout.stripe.com/c/pay/cs_msp_trial"}, nil
 	}
 
 	form := url.Values{"email": {"owner@example.com"}, "org_name": {"Quesys MSP"}}
@@ -177,56 +179,53 @@ func TestMSPSignupPostValidRedirectsToStripeWithMSPMetadata(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("status=%d, want %d body=%q", rec.Code, http.StatusSeeOther, rec.Body.String())
 	}
-	if loc := rec.Header().Get("Location"); loc != "https://checkout.stripe.com/c/pay/cs_msp" {
+	if loc := rec.Header().Get("Location"); loc != "https://checkout.stripe.com/c/pay/cs_msp_trial" {
 		t.Fatalf("location=%q, want stripe URL", loc)
 	}
-	if captured == nil || captured.Metadata == nil {
-		t.Fatal("expected checkout metadata")
+	if captured == nil || captured.SubscriptionData == nil || captured.SubscriptionData.TrialPeriodDays == nil {
+		t.Fatal("expected Stripe TrialPeriodDays to be set")
 	}
-	if captured.SubscriptionData != nil {
-		t.Fatalf("MSP checkout should not set trial subscription data, got %+v", captured.SubscriptionData)
+	if *captured.SubscriptionData.TrialPeriodDays != 14 {
+		t.Fatalf("trial_period_days=%d, want 14", *captured.SubscriptionData.TrialPeriodDays)
 	}
-	meta := captured.Metadata
-	if got := meta["account_kind"]; got != "msp" {
-		t.Fatalf("account_kind=%q, want %q", got, "msp")
+	if got := captured.Metadata["account_kind"]; got != "msp" {
+		t.Fatalf("account_kind=%q, want msp", got)
 	}
-	if got := meta["plan_version"]; got != "msp_starter" {
-		t.Fatalf("plan_version=%q, want %q", got, "msp_starter")
+	if got := captured.Metadata["plan_version"]; got != "msp_solo" {
+		t.Fatalf("plan_version=%q, want msp_solo", got)
 	}
-	if got := meta["signup_source"]; got != "public_msp_signup" {
-		t.Fatalf("signup_source=%q, want %q", got, "public_msp_signup")
-	}
-	if got := meta["account_display_name"]; got != "Quesys MSP" {
-		t.Fatalf("account_display_name=%q, want %q", got, "Quesys MSP")
-	}
-	if got := meta[checkoutBillingModeMetadataKey]; got != checkoutBillingModeImmediate {
-		t.Fatalf("checkout_billing_mode=%q, want %q", got, checkoutBillingModeImmediate)
+	if got := captured.Metadata[checkoutBillingModeMetadataKey]; got != checkoutBillingModeTrial {
+		t.Fatalf("checkout_billing_mode=%q, want %q", got, checkoutBillingModeTrial)
 	}
 }
 
-func TestMSPSignupPostTierSelectionPicksPrice(t *testing.T) {
+func TestMSPSignupPostAllFourTiersSelfServeAndImmediateWhenTrialZero(t *testing.T) {
 	cfg := &CPConfig{
 		BaseURL:                "https://cloud.example.com",
 		StripeAPIKey:           "sk_test_123",
+		CloudMSPSoloPriceID:    testMSPSoloPriceID,
 		CloudMSPStarterPriceID: testMSPStarterPriceID,
 		CloudMSPGrowthPriceID:  testMSPGrowthPriceID,
 		CloudMSPScalePriceID:   testMSPScalePriceID,
+		CloudMSPTrialDays:      0,
 	}
 	tests := []struct {
 		tier        string
 		wantPriceID string
+		wantPlan    string
 	}{
-		{"", testMSPStarterPriceID},
-		{"starter", testMSPStarterPriceID},
+		{"", testMSPSoloPriceID, "msp_solo"},
+		{"solo", testMSPSoloPriceID, "msp_solo"},
+		{"starter", testMSPStarterPriceID, "msp_starter"},
+		{"growth", testMSPGrowthPriceID, "msp_growth"},
+		{"scale", testMSPScalePriceID, "msp_scale"},
 	}
 	for _, tt := range tests {
 		t.Run("tier="+tt.tier, func(t *testing.T) {
 			h := NewPublicCloudSignupHandlers(cfg, nil, nil, nil)
-			var priceID string
+			var captured *stripe.CheckoutSessionParams
 			h.createCheckoutSession = func(params *stripe.CheckoutSessionParams) (*stripe.CheckoutSession, error) {
-				if len(params.LineItems) > 0 && params.LineItems[0].Price != nil {
-					priceID = *params.LineItems[0].Price
-				}
+				captured = params
 				return &stripe.CheckoutSession{URL: "https://checkout.stripe.com/test"}, nil
 			}
 			form := url.Values{"email": {"o@example.com"}, "org_name": {"Quesys MSP"}, "tier": {tt.tier}}
@@ -238,23 +237,30 @@ func TestMSPSignupPostTierSelectionPicksPrice(t *testing.T) {
 			if rec.Code != http.StatusSeeOther {
 				t.Fatalf("status=%d, want %d body=%q", rec.Code, http.StatusSeeOther, rec.Body.String())
 			}
-			if priceID != tt.wantPriceID {
-				t.Fatalf("price_id=%q, want %q", priceID, tt.wantPriceID)
+			if captured.SubscriptionData != nil {
+				t.Fatalf("expected no trial when CloudMSPTrialDays=0, got %+v", captured.SubscriptionData)
+			}
+			if got := *captured.LineItems[0].Price; got != tt.wantPriceID {
+				t.Fatalf("price_id=%q, want %q", got, tt.wantPriceID)
+			}
+			if got := captured.Metadata["plan_version"]; got != tt.wantPlan {
+				t.Fatalf("plan_version=%q, want %q", got, tt.wantPlan)
+			}
+			if got := captured.Metadata[checkoutBillingModeMetadataKey]; got != checkoutBillingModeImmediate {
+				t.Fatalf("checkout_billing_mode=%q, want %q", got, checkoutBillingModeImmediate)
 			}
 		})
 	}
 }
 
-func TestMSPSignupPostAssistedTierReturns400EvenWhenConfigured(t *testing.T) {
+func TestMSPSignupPostUnconfiguredTierReturns400(t *testing.T) {
 	h := NewPublicCloudSignupHandlers(&CPConfig{
-		BaseURL:                "https://cloud.example.com",
-		StripeAPIKey:           "sk_test_123",
-		CloudMSPStarterPriceID: testMSPStarterPriceID,
-		CloudMSPGrowthPriceID:  testMSPGrowthPriceID,
-		CloudMSPScalePriceID:   testMSPScalePriceID,
+		BaseURL:             "https://cloud.example.com",
+		StripeAPIKey:        "sk_test_123",
+		CloudMSPSoloPriceID: testMSPSoloPriceID,
 	}, nil, nil, nil)
 
-	form := url.Values{"email": {"o@example.com"}, "org_name": {"Quesys MSP"}, "tier": {"growth"}}
+	form := url.Values{"email": {"o@example.com"}, "org_name": {"Quesys MSP"}, "tier": {"scale"}}
 	req := httptest.NewRequest(http.MethodPost, "/cloud/msp/signup", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
@@ -263,35 +269,12 @@ func TestMSPSignupPostAssistedTierReturns400EvenWhenConfigured(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d, want %d body=%q", rec.Code, http.StatusBadRequest, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "request-assisted") {
-		t.Fatalf("expected assisted-tier message, got %q", rec.Body.String())
-	}
-}
-
-func TestMSPSignupPostUnconfiguredStarterReturns400(t *testing.T) {
-	h := NewPublicCloudSignupHandlers(&CPConfig{
-		BaseURL:      "https://cloud.example.com",
-		StripeAPIKey: "sk_test_123",
-	}, nil, nil, nil)
-
-	form := url.Values{"email": {"o@example.com"}, "org_name": {"Quesys MSP"}, "tier": {"starter"}}
-	req := httptest.NewRequest(http.MethodPost, "/cloud/msp/signup", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	h.HandleMSPSignupPage(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status=%d, want %d body=%q", rec.Code, http.StatusBadRequest, rec.Body.String())
-	}
-	if !strings.Contains(rec.Body.String(), "Starter access is not currently available") {
+	if !strings.Contains(rec.Body.String(), "MSP Scale is not currently available") {
 		t.Fatalf("expected tier-unavailable message, got %q", rec.Body.String())
 	}
 }
 
 func TestMSPSignupRejectsCloudPriceMisconfiguration(t *testing.T) {
-	// MSP starter price slot misconfigured with a cloud_starter price ID.
-	// Must fail closed before calling Stripe: the MSP path only accepts
-	// msp_* plan versions.
 	h := NewPublicCloudSignupHandlers(&CPConfig{
 		BaseURL:                "https://cloud.example.com",
 		StripeAPIKey:           "sk_test_123",
@@ -304,7 +287,7 @@ func TestMSPSignupRejectsCloudPriceMisconfiguration(t *testing.T) {
 		return &stripe.CheckoutSession{URL: "https://checkout.stripe.com/test"}, nil
 	}
 
-	form := url.Values{"email": {"o@example.com"}, "org_name": {"Quesys MSP"}}
+	form := url.Values{"email": {"o@example.com"}, "org_name": {"Quesys MSP"}, "tier": {"starter"}}
 	req := httptest.NewRequest(http.MethodPost, "/cloud/msp/signup", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
@@ -318,25 +301,21 @@ func TestMSPSignupRejectsCloudPriceMisconfiguration(t *testing.T) {
 	}
 }
 
-func TestMSPSignupAPICreatesCheckout(t *testing.T) {
+func TestMSPSignupAPICreatesCheckoutForConfiguredGrowthAndRejectsUnconfiguredScale(t *testing.T) {
 	h := NewPublicCloudSignupHandlers(&CPConfig{
-		BaseURL:                "https://cloud.example.com",
-		StripeAPIKey:           "sk_test_123",
-		CloudMSPStarterPriceID: testMSPStarterPriceID,
-		CloudMSPGrowthPriceID:  testMSPGrowthPriceID,
+		BaseURL:               "https://cloud.example.com",
+		StripeAPIKey:          "sk_test_123",
+		CloudMSPGrowthPriceID: testMSPGrowthPriceID,
+		CloudMSPTrialDays:     14,
 	}, nil, nil, nil)
 
 	var captured *stripe.CheckoutSessionParams
-	var priceID string
 	h.createCheckoutSession = func(params *stripe.CheckoutSessionParams) (*stripe.CheckoutSession, error) {
 		captured = params
-		if len(params.LineItems) > 0 && params.LineItems[0].Price != nil {
-			priceID = *params.LineItems[0].Price
-		}
 		return &stripe.CheckoutSession{URL: "https://checkout.stripe.com/c/pay/cs_api"}, nil
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/api/public/msp/signup", strings.NewReader(`{"email":"o@example.com","org_name":"Quesys MSP","tier":"starter"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/public/msp/signup", strings.NewReader(`{"email":"o@example.com","org_name":"Quesys MSP","tier":"growth"}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	h.HandleMSPPublicSignup(rec, req)
@@ -344,49 +323,26 @@ func TestMSPSignupAPICreatesCheckout(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status=%d, want %d body=%q", rec.Code, http.StatusCreated, rec.Body.String())
 	}
-	if captured == nil {
-		t.Fatal("expected checkout session params")
+	if captured == nil || *captured.LineItems[0].Price != testMSPGrowthPriceID {
+		t.Fatalf("expected growth price ID, got %+v", captured)
 	}
-	if captured.SubscriptionData != nil {
-		t.Fatalf("MSP API checkout should not set trial subscription data, got %+v", captured.SubscriptionData)
+	if captured.SubscriptionData == nil || *captured.SubscriptionData.TrialPeriodDays != 14 {
+		t.Fatalf("expected 14-day trial, got %+v", captured.SubscriptionData)
 	}
-	if got := captured.Metadata[checkoutBillingModeMetadataKey]; got != checkoutBillingModeImmediate {
-		t.Fatalf("checkout_billing_mode=%q, want %q", got, checkoutBillingModeImmediate)
-	}
-	if priceID != testMSPStarterPriceID {
-		t.Fatalf("price_id=%q, want %q", priceID, testMSPStarterPriceID)
+
+	req2 := httptest.NewRequest(http.MethodPost, "/api/public/msp/signup", strings.NewReader(`{"email":"o@example.com","org_name":"Quesys MSP","tier":"scale"}`))
+	req2.Header.Set("Content-Type", "application/json")
+	rec2 := httptest.NewRecorder()
+	h.HandleMSPPublicSignup(rec2, req2)
+	if rec2.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d, want %d body=%q", rec2.Code, http.StatusBadRequest, rec2.Body.String())
 	}
 	var payload map[string]any
-	if err := json.NewDecoder(rec.Body).Decode(&payload); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if got := strings.TrimSpace(asString(payload["checkout_url"])); got != "https://checkout.stripe.com/c/pay/cs_api" {
-		t.Fatalf("checkout_url=%q, want stripe URL", got)
-	}
-}
-
-func TestMSPSignupAPIAssistedTierReturns400(t *testing.T) {
-	h := NewPublicCloudSignupHandlers(&CPConfig{
-		BaseURL:                "https://cloud.example.com",
-		StripeAPIKey:           "sk_test_123",
-		CloudMSPStarterPriceID: testMSPStarterPriceID,
-		CloudMSPScalePriceID:   testMSPScalePriceID,
-	}, nil, nil, nil)
-
-	req := httptest.NewRequest(http.MethodPost, "/api/public/msp/signup", strings.NewReader(`{"email":"o@example.com","org_name":"Quesys MSP","tier":"scale"}`))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	h.HandleMSPPublicSignup(rec, req)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("status=%d, want %d body=%q", rec.Code, http.StatusBadRequest, rec.Body.String())
-	}
-	var payload map[string]any
-	if err := json.NewDecoder(rec.Body).Decode(&payload); err != nil {
+	if err := json.NewDecoder(rec2.Body).Decode(&payload); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
 	if got := asString(payload["code"]); got != "tier_unavailable" {
-		t.Fatalf("code=%q, want %q", got, "tier_unavailable")
+		t.Fatalf("code=%q, want tier_unavailable", got)
 	}
 }
 
@@ -401,14 +357,8 @@ func TestMSPSignupCompleteRendersHandoff(t *testing.T) {
 		t.Fatalf("status=%d, want %d", rec.Code, http.StatusOK)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "Request received") {
+	if !strings.Contains(body, "Your provider portal is provisioning") {
 		t.Fatal("expected completion heading")
-	}
-	if strings.Contains(strings.ToLower(body), "trial") {
-		t.Fatal("MSP access completion should not advertise a trial")
-	}
-	if !strings.Contains(body, "signed provider license") || !strings.Contains(body, "client workspace cap") {
-		t.Fatal("expected assisted access setup copy")
 	}
 }
 
@@ -428,7 +378,7 @@ func TestMSPSignupCancelURLPreservesTier(t *testing.T) {
 		return &stripe.CheckoutSession{URL: "https://checkout.stripe.com/test"}, nil
 	}
 
-	form := url.Values{"email": {"o@example.com"}, "org_name": {"Quesys MSP"}, "tier": {"starter"}}
+	form := url.Values{"email": {"o@example.com"}, "org_name": {"Quesys MSP"}, "tier": {"growth"}}
 	req := httptest.NewRequest(http.MethodPost, "/cloud/msp/signup", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
@@ -441,10 +391,7 @@ func TestMSPSignupCancelURLPreservesTier(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse cancel URL: %v", err)
 	}
-	if got := parsed.Query().Get("tier"); got != "starter" {
-		t.Fatalf("cancel URL tier=%q, want %q (URL: %s)", got, "starter", cancelURL)
-	}
-	if !strings.HasPrefix(parsed.Path, "/cloud/msp/signup") {
-		t.Fatalf("cancel URL path=%q, want MSP signup path", parsed.Path)
+	if got := parsed.Query().Get("tier"); got != "growth" {
+		t.Fatalf("cancel URL tier=%q, want growth (URL: %s)", got, cancelURL)
 	}
 }

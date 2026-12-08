@@ -84,6 +84,10 @@ var PriceIDToPlanVersion = map[string]string{
 	"price_1T5kg4BrHBocJIGHHa8Ecqho": "cloud_max", // $79/mo
 	"price_1T5kg5BrHBocJIGH5AIJ4nVc": "cloud_max", // $699/yr
 
+	// MSP Solo
+	"price_1UJ75UBrHBocJIGHqBDmsXep": "msp_solo", // $69/mo
+	"price_1UJ75UBrHBocJIGHymNZAoSA": "msp_solo", // $690/yr
+
 	// MSP Starter
 	"price_1T5kgTBrHBocJIGHjOs15LI2": "msp_starter", // $149/mo
 	"price_1T5kgUBrHBocJIGHT6PiOn6x": "msp_starter", // $1,490/yr

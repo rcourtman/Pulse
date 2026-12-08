@@ -64,6 +64,7 @@ type CPConfig struct {
 	PortalAPIRateLimitPerMinute       int
 	PulseImage                        string
 	DockerNetwork                     string
+	IsolateTenantNetworks             bool
 	TrustedProxyCIDRs                 []string
 	TenantMemoryLimit                 int64 // bytes
 	TenantCPUShares                   int64
@@ -90,9 +91,11 @@ type CPConfig struct {
 	TrialSignupPriceID                string // Cloud Starter (default tier) price ID
 	CloudPowerPriceID                 string // Cloud Power tier price ID (optional)
 	CloudMaxPriceID                   string // Cloud Max tier price ID (optional)
+	CloudMSPSoloPriceID               string // MSP Solo tier price ID (optional)
 	CloudMSPStarterPriceID            string // MSP Starter tier price ID (optional)
 	CloudMSPGrowthPriceID             string // MSP Growth tier price ID (optional)
 	CloudMSPScalePriceID              string // MSP Scale tier price ID (optional)
+	CloudMSPTrialDays                 int    // Hosted MSP Stripe trial days (0 disables trial)
 	ProviderMSPPlanVersion            string // Local provider-hosted MSP workspace limit plan
 	ProviderMSPPlanSource             string // How ProviderMSPPlanVersion was resolved
 	ProviderMSPLicenseFile            string // Signed provider MSP license source
@@ -157,6 +160,10 @@ func LoadConfig() (*CPConfig, error) {
 		return nil, err
 	}
 	tenantLogMaxFile, err := envOrDefaultInt("CP_TENANT_LOG_MAX_FILE", 3)
+	if err != nil {
+		return nil, err
+	}
+	cloudMSPTrialDays, err := envOrDefaultInt("CP_MSP_TRIAL_DAYS", 14)
 	if err != nil {
 		return nil, err
 	}
@@ -267,6 +274,7 @@ func LoadConfig() (*CPConfig, error) {
 		PortalAPIRateLimitPerMinute:       portalRPS,
 		PulseImage:                        envOrDefault("CP_PULSE_IMAGE", "ghcr.io/rcourtman/pulse:latest"),
 		DockerNetwork:                     envOrDefault("CP_DOCKER_NETWORK", "pulse-cloud"),
+		IsolateTenantNetworks:             envOrDefaultBool("CP_ISOLATE_TENANT_NETWORKS", isMSPControlPlaneMode(controlPlaneMode)),
 		TrustedProxyCIDRs:                 parseTrustedProxyCIDRValues("CP_TRUSTED_PROXY_CIDRS", "PULSE_TRUSTED_PROXY_CIDRS"),
 		TenantMemoryLimit:                 tenantMemoryLimit,
 		TenantCPUShares:                   tenantCPUShares,
@@ -293,9 +301,11 @@ func LoadConfig() (*CPConfig, error) {
 		TrialSignupPriceID:                strings.TrimSpace(os.Getenv("CP_TRIAL_SIGNUP_PRICE_ID")),
 		CloudPowerPriceID:                 strings.TrimSpace(os.Getenv("CP_CLOUD_POWER_PRICE_ID")),
 		CloudMaxPriceID:                   strings.TrimSpace(os.Getenv("CP_CLOUD_MAX_PRICE_ID")),
+		CloudMSPSoloPriceID:               strings.TrimSpace(os.Getenv("CP_MSP_SOLO_PRICE_ID")),
 		CloudMSPStarterPriceID:            strings.TrimSpace(os.Getenv("CP_MSP_STARTER_PRICE_ID")),
 		CloudMSPGrowthPriceID:             strings.TrimSpace(os.Getenv("CP_MSP_GROWTH_PRICE_ID")),
 		CloudMSPScalePriceID:              strings.TrimSpace(os.Getenv("CP_MSP_SCALE_PRICE_ID")),
+		CloudMSPTrialDays:                 cloudMSPTrialDays,
 		ProviderMSPPlanVersion:            providerMSPPlanVersion,
 		ProviderMSPPlanSource:             providerMSPPlanSource,
 		ProviderMSPLicenseFile:            providerMSPLicenseFile,
@@ -456,7 +466,7 @@ func (c *CPConfig) validate() error {
 		if c.PublicCloudSignupEnabled {
 			return fmt.Errorf("CP_PUBLIC_CLOUD_SIGNUP_ENABLED must be false when CP_CONTROL_PLANE_MODE=%s", c.ControlPlaneMode)
 		}
-		if strings.TrimSpace(c.CloudMSPStarterPriceID) != "" || strings.TrimSpace(c.CloudMSPGrowthPriceID) != "" || strings.TrimSpace(c.CloudMSPScalePriceID) != "" {
+		if strings.TrimSpace(c.CloudMSPSoloPriceID) != "" || strings.TrimSpace(c.CloudMSPStarterPriceID) != "" || strings.TrimSpace(c.CloudMSPGrowthPriceID) != "" || strings.TrimSpace(c.CloudMSPScalePriceID) != "" {
 			return fmt.Errorf("CP_MSP_*_PRICE_ID must not be configured when CP_CONTROL_PLANE_MODE=%s", c.ControlPlaneMode)
 		}
 		if strings.TrimSpace(c.TrialActivationPrivateKey) == "" {
@@ -531,6 +541,12 @@ func (c *CPConfig) validate() error {
 		return err
 	}
 	if err := validateCloudStripePriceID(c.Environment, c.StripeAPIKey, "CP_CLOUD_MAX_PRICE_ID", c.CloudMaxPriceID, "cloud_max"); err != nil {
+		return err
+	}
+	if c.CloudMSPTrialDays < 0 || c.CloudMSPTrialDays > 60 {
+		return fmt.Errorf("CP_MSP_TRIAL_DAYS must be between 0 and 60 (got %d)", c.CloudMSPTrialDays)
+	}
+	if err := validateCloudStripePriceID(c.Environment, c.StripeAPIKey, "CP_MSP_SOLO_PRICE_ID", c.CloudMSPSoloPriceID, "msp_solo"); err != nil {
 		return err
 	}
 	if err := validateCloudStripePriceID(c.Environment, c.StripeAPIKey, "CP_MSP_STARTER_PRICE_ID", c.CloudMSPStarterPriceID, "msp_starter"); err != nil {
