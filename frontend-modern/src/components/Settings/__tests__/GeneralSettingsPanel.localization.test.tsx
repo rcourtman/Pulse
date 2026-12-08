@@ -10,6 +10,7 @@ vi.mock('@solidjs/router', () => ({
   ),
 }));
 import { DEFAULT_LOCALE, getActiveLocale, setActiveLocale } from '@/i18n';
+import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { STORAGE_KEYS } from '@/utils/localStorage';
 import { GeneralSettingsPanel, type GeneralSettingsPanelProps } from '../GeneralSettingsPanel';
 
@@ -82,6 +83,7 @@ describe('GeneralSettingsPanel localization', () => {
   afterEach(() => {
     localStorage.removeItem(STORAGE_KEYS.LOCALE_PREFERENCE);
     setActiveLocale(DEFAULT_LOCALE);
+    syncSessionSettingsCapabilities({ requiresAuth: false });
   });
 
   it('surfaces the shared locale preference in Appearance settings', () => {
@@ -169,5 +171,45 @@ describe('GeneralSettingsPanel localization', () => {
     expect(screen.getByLabelText('Vista previa del payload de telemetría')).toHaveTextContent(
       '"install_id":"abc"',
     );
+  });
+
+  it('hides instance-admin server cards and locks cadence edits for org-scoped sessions', () => {
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: {
+        infrastructureRead: true,
+        availabilityRead: true,
+        diagnosticsRead: false,
+        systemLogsRead: false,
+        pulseIntelligenceRead: true,
+        reportingRead: true,
+        systemSettingsRead: false,
+        patrolRun: false,
+        discoveryRead: false,
+        actionApprove: false,
+        apiAccessRead: false,
+        apiAccessWrite: false,
+        authenticationRead: false,
+        authenticationWrite: false,
+        singleSignOnRead: false,
+        singleSignOnWrite: false,
+        roles: false,
+        users: false,
+        auditLog: false,
+        auditWebhooksRead: false,
+        auditWebhooksWrite: false,
+        relayRead: false,
+        relayWrite: false,
+        billingAdmin: false,
+      },
+    });
+
+    renderGeneralSettingsPanel();
+
+    expect(screen.getByText('Appearance')).toBeInTheDocument();
+    expect(screen.getByText('Monitoring cadence')).toBeInTheDocument();
+    expect(screen.getByText('Current cadence: 30 seconds (under a minute)')).toBeInTheDocument();
+    expect(screen.queryByText('Usage data and privacy')).not.toBeInTheDocument();
+    expect(screen.queryByText('Docker / Podman updates')).not.toBeInTheDocument();
   });
 });

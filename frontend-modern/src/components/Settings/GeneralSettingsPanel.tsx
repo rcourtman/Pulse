@@ -33,6 +33,7 @@ import {
   getPvePollingPresetOptions,
 } from '@/utils/systemSettingsPresentation';
 import { PRIVACY_DOC_URL } from '@/utils/docsLinks';
+import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
 
 import Laptop from 'lucide-solid/icons/laptop';
 
@@ -106,7 +107,7 @@ export interface GeneralSettingsPanelProps {
 
 export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props) => {
   const handlePVEPollingSelection = (value: number | 'custom') => {
-    if (props.pvePollingEnvLocked()) return;
+    if (props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()) return;
 
     props.setPVEPollingSelection(value);
     props.setPVEPollingInterval(value === 'custom' ? props.pvePollingCustomSeconds() : value);
@@ -241,114 +242,116 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
         </div>
       </SettingsPanel>
 
-      {/* Usage Data + Privacy Card */}
-      <SettingsPanel
-        id="usage-telemetry"
-        title={t('settings.general.telemetry.section.title')}
-        description={t('settings.general.telemetry.section.description')}
-        noPadding
-        bodyClass="divide-y divide-border"
-      >
-        <div class="space-y-3 p-2.5 sm:space-y-4 sm:p-6">
-          <div class="flex items-center justify-between gap-4">
-            <div class="flex-1 min-w-0 space-y-1">
-              <div class="flex items-center gap-2">
-                <span class="text-sm font-medium text-base-content truncate">
-                  {t('settings.general.telemetry.title')}
-                </span>
-                <Show when={props.telemetryEnabledLocked()}>
-                  <EnvironmentLockBadge envVar={TELEMETRY_ENV_VAR} />
-                </Show>
-              </div>
-              <p class="hidden text-xs leading-relaxed text-muted sm:block">
-                {t('settings.general.telemetry.description')}{' '}
-                <ExternalTextLink href={PRIVACY_DOC_URL} variant="muted">
+      <Show when={sessionCanReadSystemSettings()}>
+        {/* Usage Data + Privacy Card */}
+        <SettingsPanel
+          id="usage-telemetry"
+          title={t('settings.general.telemetry.section.title')}
+          description={t('settings.general.telemetry.section.description')}
+          noPadding
+          bodyClass="divide-y divide-border"
+        >
+          <div class="space-y-3 p-2.5 sm:space-y-4 sm:p-6">
+            <div class="flex items-center justify-between gap-4">
+              <div class="flex-1 min-w-0 space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-medium text-base-content truncate">
+                    {t('settings.general.telemetry.title')}
+                  </span>
+                  <Show when={props.telemetryEnabledLocked()}>
+                    <EnvironmentLockBadge envVar={TELEMETRY_ENV_VAR} />
+                  </Show>
+                </div>
+                <p class="hidden text-xs leading-relaxed text-muted sm:block">
+                  {t('settings.general.telemetry.description')}{' '}
+                  <ExternalTextLink href={PRIVACY_DOC_URL} variant="muted">
+                    {t('settings.general.telemetry.fullDetails')}
+                  </ExternalTextLink>
+                </p>
+                <ExternalTextLink
+                  href={PRIVACY_DOC_URL}
+                  variant="muted"
+                  class="text-[11px] sm:hidden"
+                >
                   {t('settings.general.telemetry.fullDetails')}
                 </ExternalTextLink>
-              </p>
-              <ExternalTextLink
-                href={PRIVACY_DOC_URL}
-                variant="muted"
-                class="text-[11px] sm:hidden"
-              >
-                {t('settings.general.telemetry.fullDetails')}
-              </ExternalTextLink>
+              </div>
+              <Toggle
+                checked={props.telemetryEnabled()}
+                class="shrink-0"
+                ariaLabel={t('settings.general.telemetry.title')}
+                disabled={props.telemetryEnabledLocked() || props.savingTelemetry()}
+                onChange={() => props.handleTelemetryEnabledChange(!props.telemetryEnabled())}
+              />
             </div>
-            <Toggle
-              checked={props.telemetryEnabled()}
-              class="shrink-0"
-              ariaLabel={t('settings.general.telemetry.title')}
-              disabled={props.telemetryEnabledLocked() || props.savingTelemetry()}
-              onChange={() => props.handleTelemetryEnabledChange(!props.telemetryEnabled())}
-            />
-          </div>
 
-          <div class="flex flex-wrap gap-2 sm:gap-3">
-            <Button
-              variant="primary"
-              size="settingsActionXs"
-              disabled={props.loadingTelemetryPreview()}
-              onClick={() => void props.handleLoadTelemetryPreview()}
-            >
-              {props.telemetryPreview()
-                ? t('settings.general.telemetry.refreshPayload')
-                : t('settings.general.telemetry.previewPayload')}
-            </Button>
-            <Button
-              variant="secondary"
-              size="settingsActionXs"
-              disabled={props.resettingTelemetryInstallID()}
-              onClick={() => void props.handleResetTelemetryInstallID()}
-            >
-              {t('settings.general.telemetry.resetId')}
-            </Button>
-            <Show when={props.telemetryPreviewPayload()}>
+            <div class="flex flex-wrap gap-2 sm:gap-3">
+              <Button
+                variant="primary"
+                size="settingsActionXs"
+                disabled={props.loadingTelemetryPreview()}
+                onClick={() => void props.handleLoadTelemetryPreview()}
+              >
+                {props.telemetryPreview()
+                  ? t('settings.general.telemetry.refreshPayload')
+                  : t('settings.general.telemetry.previewPayload')}
+              </Button>
               <Button
                 variant="secondary"
                 size="settingsActionXs"
-                onClick={() => void props.handleCopyTelemetryPreview()}
+                disabled={props.resettingTelemetryInstallID()}
+                onClick={() => void props.handleResetTelemetryInstallID()}
               >
-                {t('settings.general.telemetry.copyJson')}
+                {t('settings.general.telemetry.resetId')}
               </Button>
+              <Show when={props.telemetryPreviewPayload()}>
+                <Button
+                  variant="secondary"
+                  size="settingsActionXs"
+                  onClick={() => void props.handleCopyTelemetryPreview()}
+                >
+                  {t('settings.general.telemetry.copyJson')}
+                </Button>
+              </Show>
+            </div>
+
+            <Show when={props.telemetryPreviewPayload()}>
+              <div class="rounded-md border border-border bg-surface-alt">
+                <div class="flex flex-col gap-1 border-b border-border px-4 py-3">
+                  <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+                    {t('settings.general.telemetry.payloadTitle')}
+                  </p>
+                  <Show when={!props.telemetryPreviewEnabled()}>
+                    <p class="text-xs text-muted leading-relaxed">
+                      {t('settings.general.telemetry.disabledPreview')}
+                    </p>
+                  </Show>
+                </div>
+                <pre
+                  aria-label={t('settings.general.telemetry.payloadAriaLabel')}
+                  class="overflow-x-auto px-4 py-3 text-xs leading-relaxed text-base-content"
+                >
+                  {props.telemetryPreviewPayload()}
+                </pre>
+              </div>
             </Show>
           </div>
+        </SettingsPanel>
 
-          <Show when={props.telemetryPreviewPayload()}>
-            <div class="rounded-md border border-border bg-surface-alt">
-              <div class="flex flex-col gap-1 border-b border-border px-4 py-3">
-                <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-                  {t('settings.general.telemetry.payloadTitle')}
-                </p>
-                <Show when={!props.telemetryPreviewEnabled()}>
-                  <p class="text-xs text-muted leading-relaxed">
-                    {t('settings.general.telemetry.disabledPreview')}
-                  </p>
-                </Show>
-              </div>
-              <pre
-                aria-label={t('settings.general.telemetry.payloadAriaLabel')}
-                class="overflow-x-auto px-4 py-3 text-xs leading-relaxed text-base-content"
-              >
-                {props.telemetryPreviewPayload()}
-              </pre>
-            </div>
-          </Show>
-        </div>
-      </SettingsPanel>
+        <DockerRuntimeSettingsCard
+          disableDockerUpdateActions={props.disableDockerUpdateActions}
+          disableDockerUpdateActionsLocked={props.disableDockerUpdateActionsLocked}
+          savingDockerUpdateActions={props.savingDockerUpdateActions}
+          handleDisableDockerUpdateActionsChange={props.handleDisableDockerUpdateActionsChange}
+        />
 
-      <DockerRuntimeSettingsCard
-        disableDockerUpdateActions={props.disableDockerUpdateActions}
-        disableDockerUpdateActionsLocked={props.disableDockerUpdateActionsLocked}
-        savingDockerUpdateActions={props.savingDockerUpdateActions}
-        handleDisableDockerUpdateActionsChange={props.handleDisableDockerUpdateActionsChange}
-      />
-
-      <GuestDockerDiscoverySettingsCard
-        enableProxmoxGuestDockerInventory={props.enableProxmoxGuestDockerInventory}
-        guestDockerInventoryLocked={props.guestDockerInventoryLocked}
-        savingGuestDockerInventory={props.savingGuestDockerInventory}
-        handleGuestDockerInventoryChange={props.handleGuestDockerInventoryChange}
-      />
+        <GuestDockerDiscoverySettingsCard
+          enableProxmoxGuestDockerInventory={props.enableProxmoxGuestDockerInventory}
+          guestDockerInventoryLocked={props.guestDockerInventoryLocked}
+          savingGuestDockerInventory={props.savingGuestDockerInventory}
+          handleGuestDockerInventoryChange={props.handleGuestDockerInventoryChange}
+        />
+      </Show>
 
       {/* Monitoring Cadence Card */}
       <SettingsPanel
@@ -376,7 +379,7 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
                 value={props.pvePollingSelection()}
                 onChange={handlePVEPollingSelection}
                 variant="prominent"
-                disabled={props.pvePollingEnvLocked()}
+                disabled={props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()}
               />
 
               {/* Custom interval input */}
@@ -403,9 +406,9 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
                     max={PVE_POLLING_MAX_SECONDS}
                     value={props.pvePollingCustomSeconds()}
                     class="w-full sm:w-32 min-h-10 rounded-md border border-border px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:focus:ring-blue-400 shadow-xs"
-                    disabled={props.pvePollingEnvLocked()}
+                    disabled={props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()}
                     onInput={(e) => {
-                      if (props.pvePollingEnvLocked()) return;
+                      if (props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()) return;
                       const parsed = Math.floor(Number(e.currentTarget.value));
                       if (Number.isNaN(parsed)) {
                         return;

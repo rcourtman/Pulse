@@ -153,6 +153,20 @@ export function useSystemSettingsState({
     }
   };
 
+  function parseRuntimeBrandLogoDataUrl(logoDataUrl: string): {
+    logoBase64: string;
+    logoFormat: '' | 'png' | 'jpg' | 'gif';
+  } {
+    const trimmed = logoDataUrl.trim();
+    const match = trimmed.match(/^data:image\/(png|jpeg|jpg|gif);base64,(.+)$/i);
+    if (!match) {
+      return { logoBase64: '', logoFormat: '' };
+    }
+    const format =
+      match[1].toLowerCase() === 'jpeg' ? 'jpg' : (match[1].toLowerCase() as 'png' | 'jpg' | 'gif');
+    return { logoBase64: trimmed, logoFormat: format };
+  }
+
   const loadReadOnlyRuntimeDisplay = async () => {
     // Viewers and org owners cannot read the admin settings payload, but they
     // still need the effective server-wide state of read-only controls.
@@ -172,6 +186,26 @@ export function useSystemSettingsState({
       }
     } catch (runtimeDisplayError) {
       logger.warn('Failed to load read-only runtime settings', runtimeDisplayError);
+    }
+
+    if (typeof SettingsAPI.getRuntimeBranding !== 'function') {
+      return;
+    }
+
+    try {
+      const runtimeBranding = await SettingsAPI.getRuntimeBranding();
+      if (runtimeBranding?.enabled) {
+        setReportBrandDisplayName(runtimeBranding.displayName ?? '');
+        const parsedLogo = parseRuntimeBrandLogoDataUrl(runtimeBranding.logoDataUrl ?? '');
+        setReportBrandLogoBase64(parsedLogo.logoBase64);
+        setReportBrandLogoFormat(parsedLogo.logoFormat);
+      } else {
+        setReportBrandDisplayName('');
+        setReportBrandLogoBase64('');
+        setReportBrandLogoFormat('');
+      }
+    } catch (runtimeBrandingError) {
+      logger.warn('Failed to load runtime branding', runtimeBrandingError);
     }
   };
 
@@ -303,46 +337,54 @@ export function useSystemSettingsState({
     const initiatingTab = activeTab();
     try {
       if (getSettingsTabSaveBehavior(initiatingTab) === 'system') {
-        await SettingsAPI.updateSystemSettings({
-          pvePollingInterval: pvePollingInterval(),
-          allowedOrigins: allowedOrigins(),
-          updateChannel: updateChannel(),
-          ...(autoUpdateEnvLocked()
-            ? {}
-            : (() => {
-                const isProInApp = autoUpdateCapability()?.mechanism === 'in_app';
-                const effectiveProConsent =
-                  isProInApp && autoUpdateEnabled() && autoUpdateProConsent();
-                const effectivePreviewConsent =
-                  updateChannel() === 'rc' &&
-                  autoUpdateEnabled() &&
-                  autoUpdatePreviewConsent() &&
-                  (!isProInApp || effectiveProConsent);
-                return {
-                  autoUpdateEnabled: normalizeAutoUpdateEnabled(
-                    updateChannel(),
-                    autoUpdateEnabled(),
-                    effectivePreviewConsent,
-                    isProInApp,
-                    effectiveProConsent,
-                  ),
-                  autoUpdatePreviewConsent: effectivePreviewConsent,
-                  autoUpdateProConsent: effectiveProConsent,
-                };
-              })()),
-          backupPollingEnabled: backupPollingEnabled(),
-          backupPollingInterval: backupPollingInterval(),
-          allowEmbedding: allowEmbedding(),
-          allowedEmbedOrigins: allowedEmbedOrigins(),
-          webhookAllowedPrivateCIDRs: webhookAllowedPrivateCIDRs(),
-          publicURL: publicURL(),
-          reportBranding: {
-            displayName: reportBrandDisplayName().trim(),
-            logoBase64: reportBrandLogoBase64(),
-            logoFormat: reportBrandLogoFormat(),
-          },
-        });
-        await loadRuntimeBranding();
+        const brandingPayload = {
+          displayName: reportBrandDisplayName().trim(),
+          logoBase64: reportBrandLogoBase64(),
+          logoFormat: reportBrandLogoFormat(),
+        };
+        if (!sessionCanReadSystemSettings()) {
+          if (initiatingTab === 'system-general') {
+            await SettingsAPI.updateRuntimeBranding(brandingPayload);
+            await loadRuntimeBranding();
+          }
+        } else {
+          await SettingsAPI.updateSystemSettings({
+            pvePollingInterval: pvePollingInterval(),
+            allowedOrigins: allowedOrigins(),
+            updateChannel: updateChannel(),
+            ...(autoUpdateEnvLocked()
+              ? {}
+              : (() => {
+                  const isProInApp = autoUpdateCapability()?.mechanism === 'in_app';
+                  const effectiveProConsent =
+                    isProInApp && autoUpdateEnabled() && autoUpdateProConsent();
+                  const effectivePreviewConsent =
+                    updateChannel() === 'rc' &&
+                    autoUpdateEnabled() &&
+                    autoUpdatePreviewConsent() &&
+                    (!isProInApp || effectiveProConsent);
+                  return {
+                    autoUpdateEnabled: normalizeAutoUpdateEnabled(
+                      updateChannel(),
+                      autoUpdateEnabled(),
+                      effectivePreviewConsent,
+                      isProInApp,
+                      effectiveProConsent,
+                    ),
+                    autoUpdatePreviewConsent: effectivePreviewConsent,
+                    autoUpdateProConsent: effectiveProConsent,
+                  };
+                })()),
+            backupPollingEnabled: backupPollingEnabled(),
+            backupPollingInterval: backupPollingInterval(),
+            allowEmbedding: allowEmbedding(),
+            allowedEmbedOrigins: allowedEmbedOrigins(),
+            webhookAllowedPrivateCIDRs: webhookAllowedPrivateCIDRs(),
+            publicURL: publicURL(),
+            reportBranding: brandingPayload,
+          });
+          await loadRuntimeBranding();
+        }
       }
 
       const isNetworkTab = initiatingTab === 'system-network';
