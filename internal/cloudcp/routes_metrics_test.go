@@ -11,8 +11,7 @@ import (
 )
 
 func TestRegisterRoutes_ExposesMetrics(t *testing.T) {
-	t.Parallel()
-
+	// Mutates package-global cpmetrics.TenantsByState; must stay serial.
 	dir := t.TempDir()
 	reg, err := registry.NewTenantRegistry(dir)
 	if err != nil {
