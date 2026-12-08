@@ -7,7 +7,15 @@ alert routing, and reporting. It assumes you have read
 
 ## Deployment models
 
-**Provider-hosted MSP (canonical).** A control plane runs one isolated Pulse
+**Pulse Cloud hosted MSP.** Prefer not to manage your own control-plane host,
+wildcard TLS, Docker socket proxy, and backups? Start a 14-day free hosted
+trial at [cloud.pulserelay.pro/cloud/msp/signup](https://cloud.pulserelay.pro/cloud/msp/signup)
+on Solo (up to 3 client workspaces), Starter (5), Growth (15), or Scale (40).
+Pulse Cloud runs the same isolated container-per-client architecture and
+provider portal (`https://cloud.pulserelay.pro/portal`), paired with outbound
+agent collection and zero-VPN Proxmox/PBS proxying.
+
+**Provider-hosted MSP (self-hosted).** A control plane runs one isolated Pulse
 runtime per client workspace. Alerts, webhook destinations, branded report
 settings, and metrics stay inside the client runtime;
 duplicate hostnames across clients never collide because they never share a
@@ -277,6 +285,29 @@ network path does not: every runtime leaves through this host's routes, so
 two clients that both use `192.168.1.0/24` need distinct addresses from the
 provider side, for example a NAT mapping (netmap) on each client's tunnel.
 
+### Connecting Proxmox or PBS without a VPN (outbound agent proxy)
+
+When running hosted Pulse Cloud MSP or monitoring client sites without a
+site-to-site VPN, install `pulse-agent` on a Proxmox VE or Proxmox Backup
+Server host with `--enable-proxmox`. The agent connects outbound over HTTPS to
+the client workspace and opens a dedicated read-only proxy WebSocket
+(`/api/agent/proxmox-proxy/ws`, authorized by the standard `agent:report`
+scope without enabling remote shell commands).
+
+How the proxy stays minimal and safe:
+
+- **Strictly read-only:** The agent only forwards HTTP `GET` requests under
+  `/api2/json/...` to the local Proxmox VE (`https://127.0.0.1:8006`) or PBS
+  (`https://127.0.0.1:8007`) API. Non-`GET` methods, path traversal, and
+  non-`/api2/json/` paths are rejected locally before touching the API.
+- **Local credential and TLS pinning:** The Proxmox API token stays on the
+  client host (`0600` local token store) and local TLS verification pins the
+  host's own `/etc/pve/local/pve-ssl.pem` or `/etc/proxmox-backup/proxy.pem`
+  certificate fingerprint.
+- **Zero overlapping-subnet conflict:** Because polling travels through each
+  client's outbound agent (`proxyAgentId` on the node record), two clients with
+  identical `192.168.1.x` LANs require no NAT mapping or VPN tunnel.
+
 ## Per-client alert routing
 
 Configure notification destinations inside each client's scope — the client
@@ -297,9 +328,12 @@ API server instead.
 
 Alert webhook payloads carry the firing tenant's identity (`{{.TenantID}}`,
 `{{.TenantName}}`), so a single central PSA endpoint can also route by client.
-For ticket bridges (ConnectWise and similar), use the delivery contract —
-stable severity/type fields, `X-Pulse-Event-ID` deduplication, and HMAC-signed
-deliveries via `signingSecret` — documented in [WEBHOOKS.md](WEBHOOKS.md).
+Built-in webhook templates are included for **HaloPSA** (`halopsa`) and
+**ConnectWise Manage** (`connectwise`), pre-populating client tags, severity
+mapping, and deduplication keys. For custom ticket bridges, use the delivery
+contract (stable severity/type fields, `X-Pulse-Event-ID` deduplication, and
+HMAC-signed deliveries via `signingSecret`) documented in
+[WEBHOOKS.md](WEBHOOKS.md).
 
 In the provider-hosted model, client runtimes receive `PULSE_TENANT_ID` and
 `PULSE_TENANT_NAME` (the workspace display name) from the control plane, so
