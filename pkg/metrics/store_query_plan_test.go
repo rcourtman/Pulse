@@ -645,6 +645,10 @@ func TestRetainedResourceNumbersPreserveScopeAndOrderedSeries(t *testing.T) {
 				for metric, pts := range base {
 					cp := make([]MetricPoint, len(pts))
 					for j, pt := range pts {
+						if pt.Min == pt.Value && pt.Max == pt.Value {
+							pt.Min += delta
+							pt.Max += delta
+						}
 						pt.Value += delta
 						cp[j] = pt
 					}
