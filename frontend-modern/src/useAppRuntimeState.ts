@@ -62,6 +62,7 @@ import {
   presentationPolicyHidesUpgradePrompts,
   syncSessionPresentationPolicy,
 } from '@/stores/sessionPresentationPolicy';
+import { sessionCanApproveActions } from '@/stores/sessionSettingsCapabilities';
 import { layoutStore } from '@/utils/layout';
 import {
   loadRuntimeBranding,
@@ -629,16 +630,22 @@ export const useAppRuntimeState = () => {
 
   createEffect(() => {
     activeOrgID();
+    const canApprove = sessionCanApproveActions();
     const ready = !isLoading() && !needsAuth();
     if (!ready) return;
 
     const refreshOpenWorkBadges = () => {
-      void Promise.allSettled([
+      const tasks: Promise<unknown>[] = [
         aiIntelligenceStore.loadPatrolFindings(),
-        aiIntelligenceStore.loadPendingApprovals(),
         patrolAttentionStore.loadSummary(),
-        actionInboxStore.loadPendingActionCount(),
-      ]);
+      ];
+      if (canApprove) {
+        tasks.push(
+          aiIntelligenceStore.loadPendingApprovals(),
+          actionInboxStore.loadPendingActionCount(),
+        );
+      }
+      void Promise.allSettled(tasks);
     };
 
     refreshOpenWorkBadges();

@@ -1,6 +1,7 @@
 import { For, Show, Suspense, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import type { Component, JSX } from 'solid-js';
 import { A, useLocation, useNavigate } from '@solidjs/router';
+import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
 import BellIcon from 'lucide-solid/icons/bell';
 import LoaderCircleIcon from 'lucide-solid/icons/loader-circle';
 import ListChecksIcon from 'lucide-solid/icons/list-checks';
@@ -43,6 +44,7 @@ import type { Organization } from '@/api/orgs';
 import type { VersionInfo } from '@/api/updates';
 import type { Alert, State } from '@/types/api';
 import { useKioskMode } from '@/hooks/useKioskMode';
+import { getCloudPortalUrl, isHostedModeEnabled } from '@/stores/license';
 import { layoutStore } from '@/utils/layout';
 import { logger } from '@/utils/logger';
 import { getActiveTabForPath } from '@/routing/navigation';
@@ -823,7 +825,19 @@ export function AppLayout(props: AppLayoutProps) {
         }}
       >
         <Show when={!kioskMode()}>
-          <div class="flex items-center sm:col-start-1 sm:col-end-2 sm:justify-self-start">
+          <div class="flex items-center gap-2 sm:col-start-1 sm:col-end-2 sm:justify-self-start">
+            <Show when={isHostedModeEnabled() && getCloudPortalUrl()}>
+              {(portalUrl) => (
+                <a
+                  href={portalUrl()}
+                  class="inline-flex min-h-7 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+                  title="Return to Pulse Account portal"
+                >
+                  <ArrowLeftIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Portal</span>
+                </a>
+              )}
+            </Show>
             {/* The slot stays so the brand mark remains centered across viewports.
                 Desktop (`lg`+) surfaces Map in the primary tab bar, while narrower screens
                 keep the header button so mobile bottom nav stays uncluttered. */}

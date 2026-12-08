@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -129,6 +130,9 @@ func (h *LicenseHandlers) HandleRuntimeCapabilities(w http.ResponseWriter, r *ht
 		usage,
 	)
 	payload.HostedMode = h != nil && h.hostedMode
+	if payload.HostedMode && h.cfg != nil && !h.cfg.DemoMode {
+		payload.CloudPortalURL = hostedCloudPortalURL(h.cfg.ProTrialSignupURL)
+	}
 	runtimeIdentity := h.currentRuntimeIdentity()
 	payload.Runtime = cloneRuntimeIdentityFromLicensing(runtimeIdentity)
 	payload.Capabilities, payload.BlockedCapabilities = filterCapabilitiesForRuntimeIdentityFromLicensing(
@@ -141,6 +145,22 @@ func (h *LicenseHandlers) HandleRuntimeCapabilities(w http.ResponseWriter, r *ht
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(payload)
+}
+
+func hostedCloudPortalURL(controlPlaneBaseURL string) string {
+	raw := strings.TrimSpace(controlPlaneBaseURL)
+	if raw == "" {
+		return ""
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return ""
+	}
+	base := strings.TrimRight(raw, "/")
+	if strings.HasSuffix(base, "/portal") {
+		return base
+	}
+	return base + "/portal"
 }
 
 func (h *LicenseHandlers) payloadSubscriptionStateForService(svc *licenseService) string {

@@ -60,6 +60,7 @@ export interface LicenseRuntimeCapabilities {
   capabilities: string[];
   limits: EntitlementLimitStatus[];
   hosted_mode?: boolean;
+  cloud_portal_url?: string;
   runtime?: LicenseRuntimeIdentity;
   blocked_capabilities?: LicenseRuntimeCapabilityBlock[];
 }
