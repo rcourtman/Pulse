@@ -83,8 +83,7 @@ func newMockHostAlertTestManager(t *testing.T) *alerts.Manager {
 }
 
 func TestCheckMockAlertsEvaluatesHostAgentsBeforeLinkedNodes(t *testing.T) {
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, false) })
+	withCompactMockEnabledForTest(t, compactMockAlertFixtureConfig())
 	manager := newMockHostAlertTestManager(t)
 
 	monitor := &Monitor{alertManager: manager}
@@ -179,6 +178,7 @@ func TestCheckMockHostAlertsUsesHostLifecycleForOfflineFixtures(t *testing.T) {
 
 func TestLeavingMockModeReleasesFixtureAgentNodeLinks(t *testing.T) {
 	setMockSamplerTestEnv(t, time.Hour, 5*time.Minute)
+	withCompactMockConfigForTest(t, compactMockAlertFixtureConfig())
 	manager := newMockHostAlertTestManager(t)
 	monitor := &Monitor{
 		state:          models.NewState(),
@@ -186,7 +186,6 @@ func TestLeavingMockModeReleasesFixtureAgentNodeLinks(t *testing.T) {
 		metricsHistory: NewMetricsHistory(10, time.Hour),
 	}
 	mustSetMonitorMockMode(t, monitor, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, false) })
 	monitor.checkMockAlerts()
 
 	linkedNodeID := ""
@@ -300,8 +299,7 @@ func TestMockDockerPassAfterLeavingMockModeRaisesNothing(t *testing.T) {
 }
 
 func TestLeavingMockModeRemovesFixtureDockerHostAlerts(t *testing.T) {
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, false) })
+	withCompactMockEnabledForTest(t, compactMockAlertFixtureConfig())
 	manager := newMockHostAlertTestManager(t)
 	monitor := &Monitor{alertManager: manager}
 
@@ -325,8 +323,7 @@ func TestLeavingMockModeRemovesFixtureDockerHostAlerts(t *testing.T) {
 // Upstream mode epochs and the reviewed structural revisions protect different
 // boundaries. A current revision cannot make an ended epoch eligible again.
 func TestMockFixtureCurrentRevisionCannotReviveAnEndedEpoch(t *testing.T) {
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, false) })
+	withCompactMockEnabledForTest(t, compactMockAlertFixtureConfig())
 	manager := newMockHostAlertTestManager(t)
 	monitor := &Monitor{alertManager: manager}
 	stale := monitor.mockModeFence.begin()
@@ -354,8 +351,7 @@ func TestMockFixtureCurrentRevisionCannotReviveAnEndedEpoch(t *testing.T) {
 }
 
 func TestMockFixturePassFromBeforeAnEstateRebuildIsRejected(t *testing.T) {
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, false) })
+	withCompactMockEnabledForTest(t, compactMockAlertFixtureConfig())
 	manager := newMockHostAlertTestManager(t)
 	monitor := &Monitor{alertManager: manager}
 
@@ -379,8 +375,7 @@ func TestMockFixturePassFromBeforeAnEstateRebuildIsRejected(t *testing.T) {
 }
 
 func TestMockFixturePassPausedAcrossDisableAndReenableIsRejected(t *testing.T) {
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, false) })
+	withCompactMockEnabledForTest(t, compactMockAlertFixtureConfig())
 	manager := newMockHostAlertTestManager(t)
 	monitor := &Monitor{alertManager: manager}
 
@@ -401,20 +396,11 @@ func TestMockFixturePassPausedAcrossDisableAndReenableIsRejected(t *testing.T) {
 	}
 }
 
-// pinDefaultMockEstate enables mock mode on the default estate, whatever
+// pinDefaultMockEstate configures a compact deterministic mock estate, whatever
 // PULSE_MOCK_* the shell exports, and restores the previous mode and config.
 func pinDefaultMockEstate(t *testing.T) {
 	t.Helper()
-	previousEnabled, previousConfig := mock.IsMockEnabled(), mock.GetConfig()
-	t.Cleanup(func() {
-		mustSetMockEnabled(t, false)
-		mock.SetMockConfig(previousConfig)
-		mustSetMockEnabled(t, previousEnabled)
-	})
-	mustSetMockEnabled(t, false)
-	cfg := mock.DefaultConfig
-	cfg.UpdateInterval = 5 * time.Minute
-	mock.SetMockConfig(cfg)
+	withCompactMockConfigForTest(t, compactMockAlertFixtureConfig())
 }
 
 // signalFirstFiring closes the returned channel when manager fires its first
