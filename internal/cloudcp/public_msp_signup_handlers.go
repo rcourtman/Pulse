@@ -213,6 +213,8 @@ var publicMSPSignupPageTemplate = template.Must(template.New("public-msp-signup-
     .cta { margin-top: 16px; border: 0; border-radius: 10px; background: #1d4ed8; color: #fff; font-size: 16px; font-weight: 600; padding: 12px 16px; width: 100%; cursor: pointer; }
     .cta:hover { background: #1e40af; }
     .fine { font-size: 12px; color: #64748b; margin-top: 12px; }
+    a { color: #1d4ed8; text-decoration: none; font-weight: 500; }
+    a:hover { text-decoration: underline; }
     .tier-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
     .tier-option { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 400; cursor: pointer; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; }
     .tier-option:has(input:checked) { border-color: #1d4ed8; background: #eff6ff; }
@@ -268,8 +270,10 @@ var publicMSPSignupPageTemplate = template.Must(template.New("public-msp-signup-
         <li>Open the sign-in link sent to your work email to reach your provider portal.</li>
         <li>Add your first client workspace and run the outbound agent install command on a client host.</li>
       </ol>
+      <p class="fine">Already have a Pulse Account? <a href="/portal">Sign in to your portal</a>.</p>
       {{else}}
       <div class="note">Hosted Pulse MSP signup is not open yet. Email support@pulserelay.pro if you need access.</div>
+      <p class="fine">Already have a Pulse Account? <a href="/portal">Sign in to your portal</a>.</p>
       {{end}}
     </div>
   </div>
@@ -290,6 +294,8 @@ var publicMSPSignupCompleteTemplate = template.Must(template.New("public-msp-sig
     .card { background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 8px 30px rgba(15,23,42,.08); padding: 24px; }
     h1 { margin: 0 0 8px; font-size: 28px; }
     p { margin: 0 0 14px; line-height: 1.5; color: #334155; }
+    a { color: #1d4ed8; text-decoration: none; font-weight: 500; }
+    a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -298,6 +304,7 @@ var publicMSPSignupCompleteTemplate = template.Must(template.New("public-msp-sig
       <h1>Your provider portal is provisioning</h1>
       <p>Check your inbox for your one-time sign-in link.</p>
       <p>Once signed in, add your first client workspace and paste the outbound agent install command onto a client host to start collecting metrics.</p>
+      <p>Need a fresh sign-in link? <a href="/portal">Open the provider portal</a>.</p>
     </div>
   </div>
 </body>

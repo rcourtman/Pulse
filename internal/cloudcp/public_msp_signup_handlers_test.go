@@ -395,3 +395,24 @@ func TestMSPSignupCancelURLPreservesTier(t *testing.T) {
 		t.Fatalf("cancel URL tier=%q, want growth (URL: %s)", got, cancelURL)
 	}
 }
+
+func TestMSPSignupAndCompletePagesLinkToPortal(t *testing.T) {
+	h := NewPublicCloudSignupHandlers(&CPConfig{
+		BaseURL:             "https://cloud.example.com",
+		StripeAPIKey:        "sk_test_123",
+		CloudMSPSoloPriceID: testMSPSoloPriceID,
+		CloudMSPTrialDays:   14,
+	}, nil, nil, nil)
+
+	signupRec := httptest.NewRecorder()
+	h.HandleMSPSignupPage(signupRec, httptest.NewRequest(http.MethodGet, "/cloud/msp/signup", nil))
+	if signupRec.Code != http.StatusOK || !strings.Contains(signupRec.Body.String(), `href="/portal"`) {
+		t.Fatalf("expected /cloud/msp/signup to link to /portal (status=%d)", signupRec.Code)
+	}
+
+	completeRec := httptest.NewRecorder()
+	h.HandleMSPSignupComplete(completeRec, httptest.NewRequest(http.MethodGet, "/cloud/msp/signup/complete", nil))
+	if completeRec.Code != http.StatusOK || !strings.Contains(completeRec.Body.String(), `href="/portal"`) {
+		t.Fatalf("expected /cloud/msp/signup/complete to link to /portal (status=%d)", completeRec.Code)
+	}
+}
