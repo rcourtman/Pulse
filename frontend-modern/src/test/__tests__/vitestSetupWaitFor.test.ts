@@ -158,6 +158,77 @@ describe('vitest fast waitFor settlement and window.scrollTo setup', () => {
     expect(nativeWaitFor).toHaveBeenCalledTimes(1);
   });
 
+  it('retries promise-returning callbacks through native waitFor after initial rejections', async () => {
+    const nativeWaitFor = vi.fn(async (cb: () => unknown) => {
+      let lastError: unknown;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        try {
+          return await cb();
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      throw lastError;
+    });
+    const fastWaitFor = createFastWaitFor(nativeWaitFor as unknown as WaitForFn, {
+      isFakeTimers: () => false,
+      runWithoutExpensiveDiagnostics: (fn) => fn(),
+      asyncWrapper: (cb) => cb(),
+    });
+
+    let immediateCalls = 0;
+    const immediateResult = await fastWaitFor(() => {
+      immediateCalls += 1;
+      return Promise.resolve('resolved-once');
+    });
+    expect(immediateResult).toBe('resolved-once');
+    expect(immediateCalls).toBe(1);
+    expect(nativeWaitFor).toHaveBeenCalledTimes(1);
+
+    nativeWaitFor.mockClear();
+    let directCalls = 0;
+    const directResult = await fastWaitFor(() => {
+      directCalls += 1;
+      if (directCalls < 3) {
+        return Promise.reject(new Error(`reject-${directCalls}`));
+      }
+      return Promise.resolve('resolved-after-retries');
+    });
+    expect(directResult).toBe('resolved-after-retries');
+    expect(directCalls).toBe(3);
+    expect(nativeWaitFor).toHaveBeenCalledTimes(1);
+
+    nativeWaitFor.mockClear();
+    let delayedCalls = 0;
+    const delayedResult = await fastWaitFor(() => {
+      delayedCalls += 1;
+      if (delayedCalls === 1) {
+        throw new Error('sync-not-ready');
+      }
+      if (delayedCalls < 4) {
+        return Promise.reject(new Error(`micro-reject-${delayedCalls}`));
+      }
+      return Promise.resolve('delayed-resolved');
+    });
+    expect(delayedResult).toBe('delayed-resolved');
+    expect(delayedCalls).toBe(4);
+    expect(nativeWaitFor).toHaveBeenCalledTimes(1);
+
+    let liveCalls = 0;
+    const liveResult = await waitFor(
+      () => {
+        liveCalls += 1;
+        if (liveCalls < 3) {
+          return Promise.reject(new Error(`live-reject-${liveCalls}`));
+        }
+        return Promise.resolve('live-resolved');
+      },
+      { timeout: 500 },
+    );
+    expect(liveResult).toBe('live-resolved');
+    expect(liveCalls).toBe(3);
+  });
+
   it('speeds up live @solidjs/testing-library waitFor on microtask assertions without breaking timeouts or fake timers', async () => {
     const start = performance.now();
     for (let i = 0; i < 10; i += 1) {
