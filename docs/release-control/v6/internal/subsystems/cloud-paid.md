@@ -2394,6 +2394,10 @@ local claims model and exposed through `/api/license/status` `expires_at` and
 `days_remaining`. Older grants that omit `current_period_end` may fall back to
 the grant/JWT expiry for compatibility, but new recurring grants must not make
 the UI present the 72-hour relay lease as the customer's subscription end date.
+`days_remaining` counts a partial last day as a day, the same round-up
+`trial_days_remaining` uses: a license with any time left reports at least 1,
+and only an expired license reports 0. The value is display only, so no
+entitlement or enforcement decision may read it.
 The shared grant wire shape must stay aligned across the Pulse client, the
 `pulse-pro` license server issuer, and the relay-server grant validator.
 The legacy-license exchange transport is part of that same activation boundary:
