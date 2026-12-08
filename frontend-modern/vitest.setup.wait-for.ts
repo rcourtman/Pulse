@@ -52,8 +52,7 @@ export function areFakeTimersEnabled(): boolean {
     return true;
   }
   const timerFn = globalThis.setTimeout as unknown as
-    | { clock?: unknown; _isMockFunction?: unknown }
-    | undefined;
+    { clock?: unknown; _isMockFunction?: unknown } | undefined;
   return Boolean(timerFn && ('clock' in timerFn || timerFn._isMockFunction));
 }
 
@@ -124,10 +123,33 @@ export function createFastWaitFor(
     };
 
     const startTime = Date.now();
+    const remainingOptions = (): WaitForOptionsLike | undefined => {
+      if (waitForOptions?.timeout === undefined) {
+        return waitForOptions;
+      }
+      const elapsed = Date.now() - startTime;
+      const remaining = Math.max(1, waitForOptions.timeout - elapsed);
+      return { ...waitForOptions, timeout: remaining };
+    };
+
+    const delegatePending = (
+      pending: Promise<T>,
+      options: WaitForOptionsLike | undefined,
+    ): Promise<T> => {
+      let reused = false;
+      return nativeWaitFor(() => {
+        if (!reused) {
+          reused = true;
+          return pending;
+        }
+        return callback();
+      }, options);
+    };
+
     const first = trySync();
     if (first.ok) {
       if (first.thenable) {
-        return nativeWaitFor(() => first.value, waitForOptions);
+        return delegatePending(first.value, waitForOptions);
       }
       return Promise.resolve(runtime.asyncWrapper(() => first.value));
     }
@@ -136,46 +158,41 @@ export function createFastWaitFor(
       runtime.asyncWrapper(async () => {
         await drainMicrotasks();
         if (runtime.isFakeTimers()) {
-          return nativeWaitFor(callback, waitForOptions);
+          return nativeWaitFor(callback, remainingOptions());
         }
         const afterMicrotasks = trySync();
         if (afterMicrotasks.ok) {
           if (afterMicrotasks.thenable) {
-            return nativeWaitFor(() => afterMicrotasks.value, waitForOptions);
+            return delegatePending(afterMicrotasks.value, remainingOptions());
           }
           return afterMicrotasks.value;
         }
 
         await nextImmediate();
         if (runtime.isFakeTimers()) {
-          return nativeWaitFor(callback, waitForOptions);
+          return nativeWaitFor(callback, remainingOptions());
         }
         const afterImmediate = trySync();
         if (afterImmediate.ok) {
           if (afterImmediate.thenable) {
-            return nativeWaitFor(() => afterImmediate.value, waitForOptions);
+            return delegatePending(afterImmediate.value, remainingOptions());
           }
           return afterImmediate.value;
         }
 
         await nextMacrotask();
         if (runtime.isFakeTimers()) {
-          return nativeWaitFor(callback, waitForOptions);
+          return nativeWaitFor(callback, remainingOptions());
         }
         const afterMacrotask = trySync();
         if (afterMacrotask.ok) {
           if (afterMacrotask.thenable) {
-            return nativeWaitFor(() => afterMacrotask.value, waitForOptions);
+            return delegatePending(afterMacrotask.value, remainingOptions());
           }
           return afterMacrotask.value;
         }
 
-        if (waitForOptions?.timeout !== undefined) {
-          const elapsed = Date.now() - startTime;
-          const remaining = Math.max(1, waitForOptions.timeout - elapsed);
-          return nativeWaitFor(callback, { ...waitForOptions, timeout: remaining });
-        }
-        return nativeWaitFor(callback, waitForOptions);
+        return nativeWaitFor(callback, remainingOptions());
       }),
     );
   };
