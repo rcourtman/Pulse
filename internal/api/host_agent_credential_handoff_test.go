@@ -30,6 +30,7 @@ import (
 // writer, agent CLI/transport and authenticated server routes. The terminal
 // prompt and the rest of the privileged installer are outside this seam.
 func TestHostAgentCredentialFileHandoff(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +61,7 @@ func TestHostAgentCredentialFileHandoff(t *testing.T) {
 		{name: "missing file refuses fallback", environment: true, format: "missing", startupErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			adminRaw := "synthetic-handoff-admin.12345678"
 			envRaw := "synthetic-handoff-environment.12345678"
 			admin := newTokenRecord(t, adminRaw, []string{config.ScopeWildcard}, nil)
