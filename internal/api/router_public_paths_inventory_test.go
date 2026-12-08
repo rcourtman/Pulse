@@ -125,6 +125,7 @@ var publicPathsAllowlist = []string{
 	"/api/agent/capabilities",
 	"/api/agent/version",
 	"/api/agent/ws",
+	"/api/agent/proxmox-proxy/ws",
 	"/api/server/info",
 	"/api/ai/oauth/callback",
 	"/auth/cloud-handoff",

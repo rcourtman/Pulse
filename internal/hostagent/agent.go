@@ -680,6 +680,30 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.cfg.EnableProxmox {
 		a.runProxmoxSetup(ctx)
 		go a.runProxmoxHealthCheckLoop(ctx)
+
+		// Maintain a dedicated strictly read-only outbound proxy WebSocket on
+		// /api/agent/proxmox-proxy/ws so NATted Proxmox VE and PBS hosts can be
+		// polled by Pulse without VPNs or --enable-commands.
+		a.configMu.RLock()
+		proxyCfg := a.cfg
+		a.configMu.RUnlock()
+		a.commandClientMu.Lock()
+		proxyIdentity := a.commandRegistrationIdentityLocked()
+		a.commandClientMu.Unlock()
+		proxyClient := NewProxmoxProxyClient(proxyCfg, proxyIdentity, a.hostname, a.platform, a.agentVersion)
+		proxyCtx, proxyCancel := context.WithCancel(ctx)
+		proxyDone := make(chan struct{})
+		go func() {
+			defer close(proxyDone)
+			if err := proxyClient.Run(proxyCtx); err != nil && !errors.Is(err, context.Canceled) {
+				a.logger.Debug().Err(err).Msg("Proxmox read-only proxy client stopped")
+			}
+		}()
+		defer func() {
+			proxyCancel()
+			_ = proxyClient.Close()
+			<-proxyDone
+		}()
 	}
 
 	// Stage the command client for AI command execution. It starts once the

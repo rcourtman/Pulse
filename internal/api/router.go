@@ -729,6 +729,7 @@ func (r *Router) setupRoutes() {
 
 	// Agent execution server for AI tool use
 	r.agentExecServer = agentexec.NewServerWithAdmissionValidator(r.admitAgentExecToken, r.validateAgentExecSession)
+	r.agentExecServer.SetProxmoxProxyAdmissionValidator(r.admitProxmoxProxyToken, r.validateProxmoxProxySession)
 	r.agentExecServer.SetCommandAuthorizationVerifier(verifyAndConsumeCommandAuthorization)
 	if r.connectionsHandlers != nil {
 		r.connectionsHandlers.SetAgentCommandSessionProvider(r.agentCommandSessionConnected)
@@ -1450,6 +1451,16 @@ func (r *Router) handleAgentWebSocket(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 	r.agentExecServer.HandleWebSocket(w, req)
+}
+
+// handleAgentProxmoxProxyWebSocket handles strictly read-only outbound WebSocket
+// connections from agents for zero-VPN Proxmox VE and PBS API polling.
+func (r *Router) handleAgentProxmoxProxyWebSocket(w http.ResponseWriter, req *http.Request) {
+	if r.agentExecServer == nil {
+		http.Error(w, "Agent Proxmox proxy not available", http.StatusServiceUnavailable)
+		return
+	}
+	r.agentExecServer.HandleProxmoxProxyWebSocket(w, req)
 }
 
 // serveSettingsWrite gates a privileged settings endpoint behind full
@@ -4512,6 +4523,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 				"/api/agent/capabilities",         // Agent-paradigm discovery manifest; underlying capabilities keep their own auth scopes
 				"/api/agent/version",              // Agent update checks need to work before auth
 				"/api/agent/ws",                   // Agent WebSocket has its own auth via registration
+				"/api/agent/proxmox-proxy/ws",     // Read-only Proxmox/PBS proxy WebSocket has its own auth via registration
 				"/api/server/info",                // Server info for installer script
 				"/api/ai/oauth/callback",          // OAuth callback from Anthropic for Claude subscription auth
 				"/auth/cloud-handoff",             // Cloud control plane handoff (token-authenticated)

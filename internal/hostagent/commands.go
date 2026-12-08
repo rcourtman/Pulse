@@ -156,6 +156,11 @@ type CommandClient struct {
 	// It permits only the closed typed action families and their receipt,
 	// preflight, observation, cancellation, and liveness messages.
 	actionRunnerOnly bool
+	// proxmoxProxyOnly is an immutable constructor-selected protocol ceiling
+	// for monitoring-only --enable-proxmox agents. It connects strictly to
+	// /api/agent/proxmox-proxy/ws and only handles read-only proxmox_api_proxy
+	// queries and pong keepalives.
+	proxmoxProxyOnly bool
 	// guestStart is the typed containment a collector with commands enabled
 	// uses to start a stopped Proxmox guest. Nil on the action runner and on
 	// a collector without commands.
@@ -241,6 +246,38 @@ func NewCommandClient(cfg Config, agentID, hostname, platform, version string) *
 		logger:                logger,
 		done:                  make(chan struct{}),
 		cancellableRequests:   make(map[cancellableRequestKey]*cancellableRequestState),
+	}
+}
+
+// NewProxmoxProxyClient creates a strictly read-only WebSocket client that
+// connects to /api/agent/proxmox-proxy/ws so monitoring-only Proxmox hosts
+// (without --enable-commands or agent:exec) can serve GET /api2/json/... polls
+// over outbound WSS without opening an operation receipt store or admitting
+// any shell or mutating command types.
+func NewProxmoxProxyClient(cfg Config, agentID, hostname, platform, version string) *CommandClient {
+	logger := zerolog.Nop()
+	if cfg.Logger != nil {
+		logger = cfg.Logger.With().Str("component", "proxmox-proxy-client").Logger()
+	}
+	stateDir := strings.TrimSpace(cfg.StateDir)
+	if stateDir == "" {
+		stateDir = defaultStateDir
+	}
+	return &CommandClient{
+		pulseURL:            strings.TrimRight(cfg.PulseURL, "/"),
+		apiToken:            cfg.APIToken,
+		agentID:             agentID,
+		hostname:            hostname,
+		platform:            platform,
+		version:             version,
+		stateDir:            stateDir,
+		insecureSkipVerify:  cfg.InsecureSkipVerify,
+		caCertPath:          cfg.CACertPath,
+		serverFingerprint:   cfg.ServerFingerprint,
+		proxmoxProxyOnly:    true,
+		logger:              logger,
+		done:                make(chan struct{}),
+		cancellableRequests: make(map[cancellableRequestKey]*cancellableRequestState),
 	}
 }
 
@@ -574,11 +611,15 @@ func (c *CommandClient) buildWebSocketURL() (string, error) {
 		return "", err
 	}
 
+	wsEndpoint := "/api/agent/ws"
+	if c.proxmoxProxyOnly {
+		wsEndpoint = "/api/agent/proxmox-proxy/ws"
+	}
 	basePath := strings.TrimRight(parsed.Path, "/")
 	if basePath == "" {
-		parsed.Path = "/api/agent/ws"
+		parsed.Path = wsEndpoint
 	} else {
-		parsed.Path = basePath + "/api/agent/ws"
+		parsed.Path = basePath + wsEndpoint
 	}
 	parsed.RawPath = ""
 	parsed.RawQuery = ""
@@ -869,6 +910,9 @@ func (c *CommandClient) handleMessages(ctx context.Context, conn *websocket.Conn
 		}
 		if c.actionRunnerOnly && !allowedActionRunnerMessage(msg.Type) {
 			return fmt.Errorf("action-runner rejected forbidden message type %q", msg.Type)
+		}
+		if c.proxmoxProxyOnly && msg.Type != msgTypePong && msg.Type != msgTypeProxmoxAPIProxy {
+			return fmt.Errorf("proxmox-proxy client rejected forbidden message type %q", msg.Type)
 		}
 
 		switch msg.Type {

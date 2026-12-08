@@ -86,6 +86,7 @@ var hostStorageCleanupFingerprintPattern = regexp.MustCompile(`^sha256:[a-f0-9]{
 type Server struct {
 	mu                                 sync.RWMutex
 	agents                             map[string]*agentConn                           // organizationID + agentID -> connection
+	proxmoxProxyAgents                 map[string]*agentConn                           // organizationID + agentID -> read-only Proxmox/PBS proxy connection (never eligible for commands)
 	pendingActionRunners               map[string]*agentConn                           // organizationID + agentID -> exact prepared runner transport
 	actionRunnerPromotionFences        map[string]*ActionRunnerSessionPromotion        // organizationID + agentID -> activation transaction fencing dispatch/results
 	pendingReqs                        map[string]chan CommandResultPayload            // scoped request key -> response channel
@@ -102,6 +103,8 @@ type Server struct {
 	deploySubs                         map[string]chan DeployProgressPayload // deploySubKey(agentID, jobID) -> progress subscriber
 	admitToken                         AgentRegistrationValidator
 	validateSession                    AgentSessionValidator
+	admitProxmoxProxyToken             AgentRegistrationValidator
+	validateProxmoxProxySession        AgentSessionValidator
 	commandPolicy                      *CommandPolicy
 	ipConnCounts                       map[string]int
 	maxConnsPerIP                      int
@@ -244,6 +247,7 @@ func NewServerWithAdmissionValidator(admit AgentRegistrationValidator, validateS
 
 	return &Server{
 		agents:                             make(map[string]*agentConn),
+		proxmoxProxyAgents:                 make(map[string]*agentConn),
 		pendingActionRunners:               make(map[string]*agentConn),
 		actionRunnerPromotionFences:        make(map[string]*ActionRunnerSessionPromotion),
 		actionRunnerAdmissionTombstones:    make(map[string]time.Time),
@@ -2102,14 +2106,18 @@ func (s *Server) Shutdown() {
 		close(s.shutdown)
 
 		s.mu.Lock()
-		agents := make([]*agentConn, 0, len(s.agents)+len(s.pendingActionRunners))
+		agents := make([]*agentConn, 0, len(s.agents)+len(s.proxmoxProxyAgents)+len(s.pendingActionRunners))
 		for _, ac := range s.agents {
+			agents = append(agents, ac)
+		}
+		for _, ac := range s.proxmoxProxyAgents {
 			agents = append(agents, ac)
 		}
 		for _, ac := range s.pendingActionRunners {
 			agents = append(agents, ac)
 		}
 		s.agents = make(map[string]*agentConn)
+		s.proxmoxProxyAgents = make(map[string]*agentConn)
 		s.pendingActionRunners = make(map[string]*agentConn)
 		s.mu.Unlock()
 
