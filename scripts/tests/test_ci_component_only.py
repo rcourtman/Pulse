@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Verify component-only CI fast-path admission and negative controls."""
+
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[2]
+BUILD = ROOT / ".github/workflows/build-and-test.yml"
+RECEIPT = "frontend-modern/browser-verification/2026-12-08-proof.json"
+
+
+def component_step_script():
+    workflow = BUILD.read_text()
+    match = re.search(r"^  changes:\n(.*?)(?=^  [\w-]+:\n|\Z)", workflow, re.M | re.S)
+    if match is None:
+        raise AssertionError("missing changes job in build-and-test.yml")
+    steps = yaml.safe_load(match.group(1))["steps"]
+    selected = [step for step in steps if step.get("name") == "Identify component-only pull requests"]
+    if len(selected) != 1 or not isinstance(selected[0].get("run"), str):
+        raise AssertionError("expected one Identify component-only pull requests step")
+    return selected[0]["run"]
+
+
+class ComponentOnlyAdmissionTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.repo = Path(self.temp.name)
+        self.git("init", "-q", "--initial-branch=main")
+        self.write(".gitignore", "__pycache__/\n")
+        for name in ("scripts/ci_browser_proof_only.py", "scripts/ci_component_only.py"):
+            target = self.repo / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, target)
+        self.write("internal/api/fixture.go", "package fixture\n")
+        self.base = self.commit()
+        self.step = component_step_script()
+
+    def git(self, *args):
+        return subprocess.check_output(
+            [
+                "git",
+                "-c", "user.name=CI fixture",
+                "-c", "user.email=ci@example.invalid",
+                "-c", "core.hooksPath=/dev/null",
+                *args,
+            ],
+            cwd=self.repo,
+            stderr=subprocess.PIPE,
+            text=True,
+        ).strip()
+
+    def write(self, relpath, content):
+        target = self.repo / relpath
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "Fixture change")
+        return self.git("rev-parse", "HEAD")
+
+    def component_scope(self, base, head):
+        with tempfile.TemporaryDirectory() as out_dir:
+            output = Path(out_dir) / "outputs"
+            subprocess.run(
+                ["bash", "-eu", "-o", "pipefail", "-c", self.step],
+                cwd=self.repo,
+                env={
+                    **os.environ,
+                    "BASE_SHA": base,
+                    "TESTED_SHA": head,
+                    "GITHUB_OUTPUT": str(output),
+                },
+                check=True,
+                capture_output=True,
+                timeout=10,
+            )
+            return output.read_text().strip()
+
+    def test_admits_camel_case_tsx_feature_ts_component_hooks_and_utils_presentation(self):
+        admitted_sets = (
+            (
+                "camelCase feature tsx",
+                [
+                    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx",
+                    "frontend-modern/src/features/platformPage/__tests__/sharedPlatformPage.headings.test.tsx",
+                    RECEIPT,
+                ],
+            ),
+            (
+                "camelCase component tsx",
+                [
+                    "frontend-modern/src/components/Alerts/alertSummaryRow.tsx",
+                    "frontend-modern/src/components/Alerts/__tests__/alertSummaryRow.test.tsx",
+                ],
+            ),
+            (
+                "feature hook and helper ts",
+                [
+                    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts",
+                    "frontend-modern/src/features/storageBackups/storageDomain.ts",
+                    "frontend-modern/src/features/storageBackups/__tests__/storageDomain.test.ts",
+                ],
+            ),
+            (
+                "component hook and presentation helper ts",
+                [
+                    "frontend-modern/src/components/Workloads/useWorkloadsState.ts",
+                    "frontend-modern/src/components/Alerts/alertTablePresentation.ts",
+                    "frontend-modern/src/components/Workloads/__tests__/guestDrawerModel.branchcov2.test.ts",
+                ],
+            ),
+            (
+                "utils presentation module with branchcov test",
+                [
+                    "frontend-modern/src/utils/alertIncidentPresentation.ts",
+                    "frontend-modern/src/utils/__tests__/alertIncidentPresentation.test.ts",
+                    "frontend-modern/src/utils/__tests__/alertIncidentPresentation.branchcov0717.test.ts",
+                    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx",
+                    RECEIPT,
+                ],
+            ),
+            (
+                "standalone utils presentation module and spec",
+                [
+                    "frontend-modern/src/utils/workloadGuestPresentation.ts",
+                    "frontend-modern/src/utils/workloadGuestPresentation.spec.ts",
+                ],
+            ),
+        )
+        for label, files in admitted_sets:
+            with self.subTest(label=label):
+                self.git("reset", "--hard", self.base)
+                for path in files:
+                    self.write(path, "export const fixture = 1;\n")
+                head = self.commit()
+                self.assertEqual(self.component_scope(self.base, head), "only=true")
+
+    def test_tests_and_receipts_alone_do_not_admit_component_only(self):
+        for files in (
+            [
+                "frontend-modern/src/utils/__tests__/alertIncidentPresentation.test.ts",
+                RECEIPT,
+            ],
+            [
+                "frontend-modern/src/features/platformPage/__tests__/sharedPlatformPage.headings.test.tsx",
+                "frontend-modern/src/features/platformPage/sharedPlatformPage.test.tsx",
+            ],
+        ):
+            with self.subTest(files=files):
+                self.git("reset", "--hard", self.base)
+                for path in files:
+                    self.write(path, "test fixture\n")
+                head = self.commit()
+                self.assertEqual(self.component_scope(self.base, head), "only=false")
+
+    def test_excluded_paths_and_non_regular_changes_keep_full_validation(self):
+        self.write("frontend-modern/src/features/platformPage/sharedPlatformPage.tsx", "export const ok = 1;\n")
+        admitted = self.commit()
+        self.assertEqual(self.component_scope(self.base, admitted), "only=true")
+
+        excluded_paths = (
+            "frontend-modern/src/components/Settings/model.ts",
+            "frontend-modern/src/components/Settings/usemodel.ts",
+            "frontend-modern/src/features/platformPage/types.d.ts",
+            "frontend-modern/src/utils/featureReleases.json",
+            "frontend-modern/src/utils/featureReleases.ts",
+            "frontend-modern/src/utils/apiClient.ts",
+            "frontend-modern/src/utils/agentInstallCommand.ts",
+            "frontend-modern/src/utils/workloads.ts",
+            "frontend-modern/src/utils/Presentation.ts",
+            "frontend-modern/src/utils/nested/alertPresentation.ts",
+            "frontend-modern/src/utils/__tests__/featureReleases.build.test.ts",
+            "frontend-modern/src/utils/__tests__/agentInstallCommand.test.ts",
+            "frontend-modern/src/api/connections.ts",
+            "frontend-modern/src/types/resource.ts",
+            "frontend-modern/src/hooks/useUnifiedResources.ts",
+            "frontend-modern/src/App.tsx",
+            "frontend-modern/package.json",
+            "frontend-modern/package-lock.json",
+            "frontend-modern/vite.config.ts",
+            "frontend-modern/vitest.projects.ts",
+            "frontend-modern/eslint.config.js",
+            "scripts/ci_component_only.py",
+            ".github/workflows/build-and-test.yml",
+            "frontend-modern/src/utils/bad\nPresentation.ts",
+        )
+        for path in excluded_paths:
+            with self.subTest(path=path):
+                self.git("reset", "--hard", admitted)
+                self.git("reset", "--soft", self.base)
+                if path == "scripts/ci_component_only.py":
+                    with (self.repo / path).open("a") as script:
+                        script.write("\n# modified admission control\n")
+                else:
+                    self.write(path, "excluded input\n")
+                self.assertEqual(self.component_scope(self.base, self.commit()), "only=false")
+
+        # Executable mode bit on an otherwise admitted path stays excluded.
+        self.git("reset", "--hard", admitted)
+        script_like = self.repo / "frontend-modern/src/utils/execPresentation.ts"
+        script_like.parent.mkdir(parents=True, exist_ok=True)
+        script_like.write_text("export const x = 1;\n")
+        script_like.chmod(0o755)
+        self.assertEqual(self.component_scope(admitted, self.commit()), "only=false")
+
+        # Symlink at an otherwise admitted presentation path stays excluded.
+        self.git("reset", "--hard", admitted)
+        symlink_path = self.repo / "frontend-modern/src/utils/linkedPresentation.ts"
+        symlink_path.parent.mkdir(parents=True, exist_ok=True)
+        symlink_path.symlink_to("apiClient.ts")
+        self.assertEqual(self.component_scope(admitted, self.commit()), "only=false")
+
+
+if __name__ == "__main__":
+    unittest.main()
