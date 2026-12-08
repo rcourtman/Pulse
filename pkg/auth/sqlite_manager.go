@@ -73,7 +73,7 @@ func NewSQLiteManager(cfg SQLiteManagerConfig) (*SQLiteManager, error) {
 			pdb.PageCachePragma,
 		},
 	}.Encode()
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open rbac database: %w", err)
 	}

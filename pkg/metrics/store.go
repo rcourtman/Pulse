@@ -462,7 +462,7 @@ func NewStore(config StoreConfig) (*Store, error) {
 			"wal_autocheckpoint(4000)",
 		},
 	}.Encode()
-	rawDB, err := sql.Open("sqlite", dsn)
+	rawDB, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open metrics database: %w", err)
 	}
@@ -525,7 +525,7 @@ func NewStore(config StoreConfig) (*Store, error) {
 		"mode":    {"ro"},
 		"_pragma": {busyTimeoutPragma},
 	}.Encode()}
-	statsDB, err := sql.Open("sqlite", statsURI.String())
+	statsDB, err := pdb.OpenSQLite(statsURI.String())
 	if err != nil {
 		writeCancel()
 		maintCancel()

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	_ "modernc.org/sqlite"
 )
 
@@ -49,7 +50,7 @@ func Open(dbPath string) (*Store, error) {
 		},
 	}.Encode()
 
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open deploy db: %w", err)
 	}

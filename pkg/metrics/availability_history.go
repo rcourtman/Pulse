@@ -131,6 +131,8 @@ func (s *Store) initAvailabilityHistorySchema() error {
 		);
 		CREATE INDEX IF NOT EXISTS idx_availability_observations_target_timeline
 			ON availability_observations(target_id, timeline_at_ns, id);
+		CREATE INDEX IF NOT EXISTS idx_availability_observations_target_id
+			ON availability_observations(target_id, id);
 		CREATE INDEX IF NOT EXISTS idx_availability_observations_retention
 			ON availability_observations(timeline_at_ns);
 

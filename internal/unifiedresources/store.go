@@ -432,7 +432,7 @@ func openDeserializedReadOnlySQLite(buf []byte) (*sql.DB, error) {
 		buf[18] = 1
 		buf[19] = 1
 	}
-	db, err := sql.Open("sqlite", ":memory:?_pragma=query_only(1)")
+	db, err := pdb.OpenSQLite(":memory:?_pragma=query_only(1)")
 	if err != nil {
 		return nil, fmt.Errorf("open in-memory read-only resources db: %w", err)
 	}
@@ -734,7 +734,7 @@ func NewSQLiteResourceStore(dataDir, orgID string) (*SQLiteResourceStore, error)
 		},
 	})
 
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open resources db: %w", err)
 	}
@@ -767,7 +767,7 @@ func NewSQLiteResourceStore(dataDir, orgID string) (*SQLiteResourceStore, error)
 			return nil, errors.Join(wrappedInitErr, fmt.Errorf("backup corrupted db %q: %w", path, backupErr))
 		}
 
-		db, err = sql.Open("sqlite", dsn)
+		db, err = pdb.OpenSQLite(dsn)
 		if err != nil {
 			return nil, fmt.Errorf("reopen resources db after corruption recovery: %w", err)
 		}

@@ -263,7 +263,7 @@ func resolveNotificationQueuePath(dataDir string) (string, string, error) {
 }
 
 func newNotificationQueueFromDSN(dbPath, dsn string) (*NotificationQueue, error) {
-	db, err := sql.Open("sqlite", dsn)
+	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open notification queue database: %w", err)
 	}
