@@ -122,17 +122,33 @@ func TestPageCacheBoundsResidentMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pad := strings.Repeat("x", 200)
-	for i := 0; i < 120000; i++ {
-		if _, err := tx.Exec(`INSERT INTO t (a, b) VALUES (?, ?)`, fmt.Sprintf("k%09d", (i*7919)%120000), pad); err != nil {
+	stmt, err := tx.Prepare(`INSERT INTO t (a, b) VALUES (?, ?)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const rowCount = 15000
+	keyPad := strings.Repeat("k", 96)
+	pad := strings.Repeat("x", 2100)
+	for i := 0; i < rowCount; i++ {
+		if _, err := stmt.Exec(fmt.Sprintf("k%09d-%s", (i*7919)%rowCount, keyPad), pad); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := stmt.Close(); err != nil {
+		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() < 30<<20 {
+		t.Fatalf("fixture database size = %d bytes, want >= 30 MiB", fi.Size())
 	}
 
 	reader, err := sql.Open("sqlite", path+"?"+url.Values{"_pragma": {PageCachePragma}}.Encode())
