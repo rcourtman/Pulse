@@ -537,7 +537,7 @@ describe('vitest project partitioning and conditional setup helpers', () => {
       partitionVitestFiles(root);
     expect(nodeSharedFiles).toEqual(['src/utils/__tests__/label.test.ts']);
     expect(nodeIsolatedFiles).toEqual(['src/utils/__tests__/mutatesLocale.test.ts']);
-    expect(jsdomSharedFiles).toEqual([]);
+    expect(jsdomSharedFiles).toEqual(['src/utils/__tests__/browserLocale.test.ts']);
     expect(jsdomSolidSharedFiles).toEqual([]);
   });
 
