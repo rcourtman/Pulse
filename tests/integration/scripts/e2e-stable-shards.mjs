@@ -120,6 +120,10 @@ export function partitionStableSpecs(specs, weightsData, totalShards) {
   const rawDefault = Number(weightsData?.defaultSeconds);
   const defaultSeconds = Number.isFinite(rawDefault) && rawDefault > 0 ? rawDefault : 10.0;
   const specWeights = weightsData?.specs && typeof weightsData.specs === 'object' ? weightsData.specs : {};
+  const rawFixed =
+    weightsData?.fixedShardSeconds && typeof weightsData.fixedShardSeconds === 'object'
+      ? weightsData.fixedShardSeconds
+      : {};
 
   const weighted = specs.map((spec) => {
     const raw = Number(specWeights[spec]);
@@ -130,7 +134,11 @@ export function partitionStableSpecs(specs, weightsData, totalShards) {
   weighted.sort((a, b) => (b.weight !== a.weight ? b.weight - a.weight : a.spec.localeCompare(b.spec)));
 
   const buckets = Array.from({ length: totalShards }, () => []);
-  const loads = Array.from({ length: totalShards }, () => 0);
+  const fixedLoads = Array.from({ length: totalShards }, (_, index) => {
+    const raw = Number(rawFixed[String(index + 1)]);
+    return Number.isFinite(raw) && raw > 0 ? raw : 0;
+  });
+  const loads = [...fixedLoads];
   let totalWeight = 0;
   let maxWeight = 0;
 
@@ -155,7 +163,8 @@ export function partitionStableSpecs(specs, weightsData, totalShards) {
     bucket.sort();
   }
 
-  return { buckets, loads, totalWeight, maxWeight };
+  const totalLoad = loads.reduce((sum, value) => sum + value, 0);
+  return { buckets, loads, fixedLoads, totalWeight, totalLoad, maxWeight };
 }
 
 export async function resolveWeightedStableShardArgs(args, env = process.env, options = {}) {
@@ -191,7 +200,7 @@ export async function resolveWeightedStableShardArgs(args, env = process.env, op
     return { weighted: false, args };
   }
 
-  const { buckets, loads, totalWeight, maxWeight } = partitionStableSpecs(
+  const { buckets, loads, fixedLoads, totalLoad, maxWeight } = partitionStableSpecs(
     specs,
     weightsData,
     shard.total,
@@ -199,15 +208,13 @@ export async function resolveWeightedStableShardArgs(args, env = process.env, op
 
   // If a single spec outweighs an ideal shard (for example, 8-shard main runs
   // where Playwright's native sharding splits one multi-project spec across
-  // shards), fall back to native --shard=i/N so we never worsen peak load.
-  if (maxWeight > totalWeight / shard.total) {
+  // shards) or a fixed shard offset would leave any shard empty, fall back
+  // uniformly to native --shard=i/N so we never worsen peak load or drop specs.
+  if (maxWeight > totalLoad / shard.total || buckets.some((bucket) => bucket.length === 0)) {
     return { weighted: false, args };
   }
 
   const selected = buckets[shard.index - 1];
-  if (!selected || selected.length === 0) {
-    return { weighted: false, args };
-  }
 
   return {
     weighted: true,
@@ -216,5 +223,6 @@ export async function resolveWeightedStableShardArgs(args, env = process.env, op
     totalShards: shard.total,
     specCount: selected.length,
     estimatedSeconds: loads[shard.index - 1],
+    fixedSeconds: fixedLoads[shard.index - 1],
   };
 }

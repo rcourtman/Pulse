@@ -134,10 +134,48 @@ test('unlisted new specs receive defaultSeconds and are never dropped', () => {
   assert.equal(loads[0] + loads[1], 72.5);
 });
 
+test('fixedShardSeconds offsets shard-1 overhead and falls back uniformly if any shard would be empty', async () => {
+  const specs = ['a.spec.ts', 'b.spec.ts', 'c.spec.ts', 'd.spec.ts'];
+  const weightsData = {
+    defaultSeconds: 10,
+    fixedShardSeconds: { '1': 33 },
+    specs: { 'a.spec.ts': 30, 'b.spec.ts': 25, 'c.spec.ts': 20, 'd.spec.ts': 15 },
+  };
+  const { buckets, loads, fixedLoads } = partitionStableSpecs(specs, weightsData, 2);
+  assert.deepEqual([...buckets[0], ...buckets[1]].sort(), specs);
+  assert.deepEqual(fixedLoads, [33, 0]);
+  assert.ok(loads[0] - fixedLoads[0] < loads[1], 'shard 1 should carry fewer spec-seconds to absorb fixed overhead');
+  assert.ok(Math.abs(loads[0] - loads[1]) <= 15, `expected balanced total loads, got ${JSON.stringify(loads)}`);
+
+  const liveWeights = JSON.parse(await fs.readFile(weightsPath, 'utf8'));
+  const extremeWeights = {
+    ...liveWeights,
+    fixedShardSeconds: { '1': 5000 },
+  };
+  for (const shard of ['1/4', '2/4']) {
+    const resolved = await resolveWeightedStableShardArgs(
+      [`--shard=${shard}`],
+      { PULSE_E2E_TIER: 'stable' },
+      { weightsData: extremeWeights },
+    );
+    assert.equal(resolved.weighted, false, `expected uniform native fallback for shard ${shard}`);
+    assert.deepEqual(resolved.args, [`--shard=${shard}`]);
+  }
+});
+
 test('weights file has valid positive numbers and covers all live stable specs', async () => {
   const weights = JSON.parse(await fs.readFile(weightsPath, 'utf8'));
   assert.equal(typeof weights.defaultSeconds, 'number');
   assert.ok(weights.defaultSeconds > 0);
+  if (weights.fixedShardSeconds !== undefined) {
+    assert.equal(typeof weights.fixedShardSeconds, 'object');
+    assert.ok(weights.fixedShardSeconds !== null && !Array.isArray(weights.fixedShardSeconds));
+    for (const [shardKey, seconds] of Object.entries(weights.fixedShardSeconds)) {
+      assert.match(shardKey, /^[1-9]\d*$/, `invalid fixedShardSeconds shard key: ${shardKey}`);
+      assert.equal(typeof seconds, 'number', `non-numeric fixedShardSeconds for shard ${shardKey}`);
+      assert.ok(Number.isFinite(seconds) && seconds > 0, `invalid fixedShardSeconds for shard ${shardKey}: ${seconds}`);
+    }
+  }
   const liveStable = new Set(
     await listStableSpecFiles({
       testsRoot,
