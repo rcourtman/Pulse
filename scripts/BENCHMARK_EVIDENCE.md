@@ -26,7 +26,11 @@ instructions alone do not prove equivalent timing. Do not waive the gate from
 an unrelated diff, a single passing repeat or an unverified noise hypothesis.
 
 Each measured Go test executable is now SHA-256 hashed immediately before
-execution through Go's `-exec` wrapper. Metadata `binary=label,round,name,sha256`
+execution through the binary wrapper. Paired runs precompile each selected
+package's test binary once per tree (`go test -c`) and reuse that exact binary
+for split-package benchmark listing, warmups and all ten alternating rounds,
+avoiding repeated `go test` driver overhead; unpaired runs invoke the same
+wrapper through Go's `-exec` flag. Metadata `binary=label,round,name,sha256`
 records bind each paired ordinal to the executed bytes; unpaired runs use
 `unpaired` because Go performs all counts in one invocation. Warmups are not
 recorded. Hashing is outside the benchmark timer, but it touches executable
