@@ -516,6 +516,38 @@ func TestLicense_IsLifetime(t *testing.T) {
 	}
 }
 
+func TestLicenseDaysRemainingCountsAPartialDay(t *testing.T) {
+	in := func(d time.Duration) int64 { return time.Now().Add(d).Unix() }
+	tests := []struct {
+		name   string
+		claims Claims
+		grant  int
+		period int
+	}{
+		{name: "one minute left", claims: Claims{ExpiresAt: in(time.Minute)}, grant: 1, period: 1},
+		{name: "a day minus an hour", claims: Claims{ExpiresAt: in(23 * time.Hour)}, grant: 1, period: 1},
+		{name: "a day and an hour", claims: Claims{ExpiresAt: in(25 * time.Hour)}, grant: 2, period: 2},
+		{name: "expired an hour ago", claims: Claims{ExpiresAt: in(-time.Hour)}, grant: 0, period: 0},
+		{
+			name:   "period end is used over a short grant",
+			claims: Claims{ExpiresAt: in(time.Hour), LicensePeriodEnd: in(47 * time.Hour)},
+			grant:  1,
+			period: 2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lic := License{Claims: tt.claims}
+			if got := lic.DaysRemaining(); got != tt.grant {
+				t.Fatalf("DaysRemaining() = %d, want %d", got, tt.grant)
+			}
+			if got := lic.LicensePeriodDaysRemaining(); got != tt.period {
+				t.Fatalf("LicensePeriodDaysRemaining() = %d, want %d", got, tt.period)
+			}
+		})
+	}
+}
+
 func TestLicense_DaysRemaining(t *testing.T) {
 	tests := []struct {
 		name     string
