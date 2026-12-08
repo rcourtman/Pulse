@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { beforeAll, beforeEach, expect } from 'vitest';
+import { installLazyJsdomComputedStyle } from './vitest.setup.computed-style';
 import { needsJestDomForSource, needsNonEnglishLocalesForSource } from './vitest.setup.helpers';
 
 type StorageValue = string | null;
@@ -84,6 +85,9 @@ const readTestSource = (testPath: string | undefined): string | null => {
 };
 
 ensureLocalStorage();
+if (typeof window !== 'undefined') {
+  installLazyJsdomComputedStyle(window);
+}
 
 const initialTestPath = expect.getState().testPath;
 const initialTestSource = readTestSource(initialTestPath);

@@ -4,6 +4,187 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { State } from '@/types/api';
 import type { Resource } from '@/types/resource';
 
+type AnyMock = ReturnType<typeof vi.fn<(...args: unknown[]) => unknown>>;
+
+const mocks = vi.hoisted(() => ({
+  apiFetch: vi.fn<(url: string, options?: { recoverDefaultOrg?: boolean }) => Promise<Response>>(),
+  apiFetchJSON: vi.fn<(url: string) => Promise<unknown>>(),
+  orgsList: vi.fn() as AnyMock,
+  loadLicenseStatus: vi.fn() as AnyMock,
+  loadCommercialPosture: vi.fn() as AnyMock,
+  isMultiTenantEnabled: vi.fn() as AnyMock,
+  isHostedModeEnabled: vi.fn() as AnyMock,
+  getOrgID: vi.fn() as AnyMock,
+  hasStoredAuthSession: vi.fn() as AnyMock,
+  setOrgID: vi.fn<(org: string) => unknown>(),
+  clearAuth: vi.fn() as AnyMock,
+  shutdownGlobalWebSocketStore: vi.fn() as AnyMock,
+  switchSocket: vi.fn() as AnyMock,
+  showToast: vi.fn() as AnyMock,
+  aiAvailabilitySetEnabled: vi.fn() as AnyMock,
+  aiAvailabilityRefresh: vi.fn() as AnyMock,
+  aiAvailabilityClear: vi.fn() as AnyMock,
+  refreshAlertConfig: vi.fn() as AnyMock,
+  getSystemSettings: vi.fn() as AnyMock,
+  getRuntimeDisplay: vi.fn() as AnyMock,
+  updateSystemSettings: vi.fn() as AnyMock,
+  applyServerMode: vi.fn() as AnyMock,
+  updateRuntimeDisplayFromResponse: vi.fn() as AnyMock,
+  markSystemSettingsLoadedWithDefaults: vi.fn() as AnyMock,
+  loadRuntimeBranding: vi.fn() as AnyMock,
+  runtimeCapabilitiesLoaded: vi.fn() as AnyMock,
+  versionInfo: vi.fn() as AnyMock,
+  checkForUpdates: vi.fn() as AnyMock,
+  logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  },
+  eventBus: {
+    on: vi.fn(),
+    off: vi.fn(),
+    emit: vi.fn(),
+  },
+  theme: {
+    applyThemeClass: vi.fn(),
+    computeIsDark: vi.fn(),
+    getStoredThemePreference: vi.fn(),
+    hasStoredThemePreference: vi.fn(),
+    normalizeThemePreference: vi.fn(),
+    persistThemePreference: vi.fn(),
+  },
+  url: {
+    initKioskMode: vi.fn(),
+    getPulseWebSocketUrl: vi.fn(),
+  },
+  syncKioskMode: vi.fn(),
+  getWebsocketStore: () => ({}) as Record<string, unknown>,
+}));
+
+vi.mock('@/stores/websocket-global', () => ({
+  shutdownGlobalWebSocketStore: (...args: unknown[]) => mocks.shutdownGlobalWebSocketStore(...args),
+  getGlobalWebSocketStore: () => mocks.getWebsocketStore(),
+}));
+
+vi.mock('@/utils/logger', () => ({
+  logger: mocks.logger,
+}));
+
+vi.mock('@/constants', () => ({
+  POLLING_INTERVALS: { DATA_FLASH: 50 },
+}));
+
+vi.mock('@/utils/localStorage', () => ({
+  SESSION_STORAGE_KEYS: { DEMO_AUTO_LOGIN: 'pulse_demo_auto_login' },
+  STORAGE_KEYS: {
+    AUTH: 'auth',
+    AUTH_USER: 'pulse_auth_user',
+    REMEMBERED_LOGIN_USERNAME: 'pulse_remembered_login_username',
+    ORG_ID: 'org_id',
+    GUEST_METADATA: 'guest_metadata',
+    DOCKER_METADATA: 'docker_metadata',
+  },
+}));
+
+vi.mock('@/api/orgs', () => ({
+  OrgsAPI: {
+    list: (...args: unknown[]) => mocks.orgsList(...args),
+  },
+}));
+
+vi.mock('@/api/settings', () => ({
+  SettingsAPI: {
+    getSystemSettings: (...args: unknown[]) => mocks.getSystemSettings(...args),
+    getRuntimeDisplay: (...args: unknown[]) => mocks.getRuntimeDisplay(...args),
+    updateSystemSettings: (...args: unknown[]) => mocks.updateSystemSettings(...args),
+  },
+}));
+
+vi.mock('@/utils/apiClient', () => ({
+  apiFetch: (...args: [string, { recoverDefaultOrg?: boolean }?]) => mocks.apiFetch(...args),
+  apiFetchJSON: (...args: [string]) => mocks.apiFetchJSON(...args),
+  getOrgID: (...args: unknown[]) => mocks.getOrgID(...args),
+  hasAuth: (...args: unknown[]) => mocks.hasStoredAuthSession(...args),
+  setOrgID: (org: string) => mocks.setOrgID(org),
+  clearAuth: (...args: unknown[]) => mocks.clearAuth(...args),
+}));
+
+vi.mock('@/stores/events', () => ({
+  eventBus: mocks.eventBus,
+}));
+
+vi.mock('@/utils/toast', () => ({
+  showToast: (...args: unknown[]) => mocks.showToast(...args),
+}));
+
+vi.mock('@/stores/updates', () => ({
+  updateStore: {
+    versionInfo: (...args: unknown[]) => mocks.versionInfo(...args),
+    checkForUpdates: (...args: unknown[]) => mocks.checkForUpdates(...args),
+  },
+}));
+
+vi.mock('@/stores/alertsActivation', () => ({
+  useAlertsActivation: () => ({
+    refreshConfig: (...args: unknown[]) => mocks.refreshAlertConfig(...args),
+  }),
+}));
+
+vi.mock('@/utils/theme', () => ({
+  applyThemeClass: (...args: unknown[]) => mocks.theme.applyThemeClass(...args),
+  computeIsDark: (...args: unknown[]) => mocks.theme.computeIsDark(...args),
+  getStoredThemePreference: (...args: unknown[]) => mocks.theme.getStoredThemePreference(...args),
+  hasStoredThemePreference: (...args: unknown[]) => mocks.theme.hasStoredThemePreference(...args),
+  normalizeThemePreference: (...args: unknown[]) => mocks.theme.normalizeThemePreference(...args),
+  persistThemePreference: (...args: unknown[]) => mocks.theme.persistThemePreference(...args),
+}));
+
+vi.mock('@/utils/url', () => ({
+  initKioskMode: (...args: unknown[]) => mocks.url.initKioskMode(...args),
+  getPulseWebSocketUrl: (...args: unknown[]) => mocks.url.getPulseWebSocketUrl(...args),
+}));
+
+vi.mock('@/hooks/useKioskMode', () => ({
+  syncKioskMode: (...args: unknown[]) => mocks.syncKioskMode(...args),
+}));
+
+vi.mock('@/stores/license', () => ({
+  isHostedModeEnabled: (...args: unknown[]) => mocks.isHostedModeEnabled(...args),
+  isMultiTenantEnabled: (...args: unknown[]) => mocks.isMultiTenantEnabled(...args),
+  runtimeCapabilitiesLoaded: (...args: unknown[]) => mocks.runtimeCapabilitiesLoaded(...args),
+  loadRuntimeCapabilities: (...args: unknown[]) => mocks.loadLicenseStatus(...args),
+}));
+
+vi.mock('@/stores/aiAvailability', () => ({
+  aiAvailabilityStore: {
+    setEnabled: (...args: unknown[]) => mocks.aiAvailabilitySetEnabled(...args),
+    refreshEnabledFromServer: (...args: unknown[]) => mocks.aiAvailabilityRefresh(...args),
+    clear: (...args: unknown[]) => mocks.aiAvailabilityClear(...args),
+  },
+}));
+
+vi.mock('@/stores/licenseCommercial', () => ({
+  loadCommercialPosture: (...args: unknown[]) => mocks.loadCommercialPosture(...args),
+}));
+
+vi.mock('@/utils/layout', () => ({
+  layoutStore: {
+    applyServerMode: (...args: unknown[]) => mocks.applyServerMode(...args),
+  },
+}));
+
+vi.mock('@/stores/systemSettings', () => ({
+  loadRuntimeBranding: (...args: unknown[]) => mocks.loadRuntimeBranding(...args),
+  markSystemSettingsLoadedWithDefaults: (...args: unknown[]) =>
+    mocks.markSystemSettingsLoadedWithDefaults(...args),
+  updateRuntimeDisplayFromResponse: (...args: unknown[]) =>
+    mocks.updateRuntimeDisplayFromResponse(...args),
+}));
+
+import { useAppRuntimeState } from '@/useAppRuntimeState';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
+
 type UseAppRuntimeStateModule = typeof import('@/useAppRuntimeState');
 
 const flushAsync = async () => {
@@ -54,31 +235,30 @@ const makeTrueNASResource = (id = 'truenas-1'): Resource => ({
 });
 
 describe('useAppRuntimeState', () => {
-  let useAppRuntimeState: UseAppRuntimeStateModule['useAppRuntimeState'];
   let apiFetchMock: ReturnType<
     typeof vi.fn<(url: string, options?: { recoverDefaultOrg?: boolean }) => Promise<Response>>
   >;
-  let orgsListMock: ReturnType<typeof vi.fn>;
-  let loadLicenseStatusMock: ReturnType<typeof vi.fn>;
-  let loadCommercialPostureMock: ReturnType<typeof vi.fn>;
-  let isMultiTenantEnabledMock: ReturnType<typeof vi.fn>;
-  let isHostedModeEnabledMock: ReturnType<typeof vi.fn>;
-  let getOrgIDMock: ReturnType<typeof vi.fn>;
-  let hasStoredAuthSessionMock: ReturnType<typeof vi.fn>;
-  let setOrgIDMock: ReturnType<typeof vi.fn>;
-  let clearAuthMock: ReturnType<typeof vi.fn>;
-  let shutdownGlobalWebSocketStoreMock: ReturnType<typeof vi.fn>;
-  let switchSocketMock: ReturnType<typeof vi.fn>;
-  let showToastMock: ReturnType<typeof vi.fn>;
-  let aiAvailabilitySetEnabledMock: ReturnType<typeof vi.fn>;
-  let aiAvailabilityRefreshMock: ReturnType<typeof vi.fn>;
-  let aiAvailabilityClearMock: ReturnType<typeof vi.fn>;
-  let refreshAlertConfigMock: ReturnType<typeof vi.fn>;
-  let getSystemSettingsMock: ReturnType<typeof vi.fn>;
-  let getRuntimeDisplayMock: ReturnType<typeof vi.fn>;
-  let applyServerModeMock: ReturnType<typeof vi.fn>;
-  let updateRuntimeDisplayFromResponseMock: ReturnType<typeof vi.fn>;
-  let markSystemSettingsLoadedWithDefaultsMock: ReturnType<typeof vi.fn>;
+  let orgsListMock: AnyMock;
+  let loadLicenseStatusMock: AnyMock;
+  let loadCommercialPostureMock: AnyMock;
+  let isMultiTenantEnabledMock: AnyMock;
+  let isHostedModeEnabledMock: AnyMock;
+  let getOrgIDMock: AnyMock;
+  let hasStoredAuthSessionMock: AnyMock;
+  let setOrgIDMock: ReturnType<typeof vi.fn<(org: string) => unknown>>;
+  let clearAuthMock: AnyMock;
+  let shutdownGlobalWebSocketStoreMock: AnyMock;
+  let switchSocketMock: AnyMock;
+  let showToastMock: AnyMock;
+  let aiAvailabilitySetEnabledMock: AnyMock;
+  let aiAvailabilityRefreshMock: AnyMock;
+  let aiAvailabilityClearMock: AnyMock;
+  let refreshAlertConfigMock: AnyMock;
+  let getSystemSettingsMock: AnyMock;
+  let getRuntimeDisplayMock: AnyMock;
+  let applyServerModeMock: AnyMock;
+  let updateRuntimeDisplayFromResponseMock: AnyMock;
+  let markSystemSettingsLoadedWithDefaultsMock: AnyMock;
   let apiFetchJSONMock: ReturnType<typeof vi.fn<(url: string) => Promise<unknown>>>;
   let websocketState: State;
   let websocketConnected: boolean;
@@ -88,8 +268,7 @@ describe('useAppRuntimeState', () => {
   let onStoreAcquired: (() => void) | undefined;
   const mountedRoots = new Set<() => void>();
 
-  beforeEach(async () => {
-    vi.resetModules();
+  beforeEach(() => {
     window.history.replaceState({}, '', '/');
     window.sessionStorage.clear();
     window.localStorage.removeItem('just_logged_out');
@@ -173,157 +352,72 @@ describe('useAppRuntimeState', () => {
     websocketResourceSnapshotReceived = undefined;
     onStoreAcquired = undefined;
 
-    vi.doMock('@/stores/websocket-global', () => ({
-      shutdownGlobalWebSocketStore: shutdownGlobalWebSocketStoreMock,
-      getGlobalWebSocketStore: () => {
-        const store = {
-          state: websocketState,
-          connected: () => websocketConnected,
-          reconnecting: () => websocketReconnecting,
-          initialDataReceived: () => websocketInitialDataReceived,
-          resourceSnapshotReceived: () =>
-            websocketResourceSnapshotReceived ?? websocketInitialDataReceived,
-          reconnect: vi.fn(),
-          switchUrl: switchSocketMock,
-        };
-        onStoreAcquired?.();
-        return store;
-      },
-    }));
+    mocks.apiFetch = apiFetchMock;
+    mocks.apiFetchJSON = apiFetchJSONMock;
+    mocks.orgsList = orgsListMock;
+    mocks.loadLicenseStatus = loadLicenseStatusMock;
+    mocks.loadCommercialPosture = loadCommercialPostureMock;
+    mocks.isMultiTenantEnabled = isMultiTenantEnabledMock;
+    mocks.isHostedModeEnabled = isHostedModeEnabledMock;
+    mocks.getOrgID = getOrgIDMock;
+    mocks.hasStoredAuthSession = hasStoredAuthSessionMock;
+    mocks.setOrgID = setOrgIDMock;
+    mocks.clearAuth = clearAuthMock;
+    mocks.shutdownGlobalWebSocketStore = shutdownGlobalWebSocketStoreMock;
+    mocks.switchSocket = switchSocketMock;
+    mocks.showToast = showToastMock;
+    mocks.aiAvailabilitySetEnabled = aiAvailabilitySetEnabledMock;
+    mocks.aiAvailabilityRefresh = aiAvailabilityRefreshMock;
+    mocks.aiAvailabilityClear = aiAvailabilityClearMock;
+    mocks.refreshAlertConfig = refreshAlertConfigMock;
+    mocks.getSystemSettings = getSystemSettingsMock;
+    mocks.getRuntimeDisplay = getRuntimeDisplayMock;
+    mocks.updateSystemSettings = vi.fn();
+    mocks.applyServerMode = applyServerModeMock;
+    mocks.updateRuntimeDisplayFromResponse = updateRuntimeDisplayFromResponseMock;
+    mocks.markSystemSettingsLoadedWithDefaults = markSystemSettingsLoadedWithDefaultsMock;
+    mocks.loadRuntimeBranding = vi.fn().mockResolvedValue(undefined);
+    mocks.runtimeCapabilitiesLoaded = vi.fn().mockReturnValue(true);
+    mocks.versionInfo = vi.fn().mockReturnValue(null);
+    mocks.checkForUpdates = vi.fn().mockResolvedValue(undefined);
+    mocks.logger.debug.mockReset();
+    mocks.logger.info.mockReset();
+    mocks.logger.warn.mockReset();
+    mocks.logger.error.mockReset();
+    mocks.eventBus.on.mockReset();
+    mocks.eventBus.off.mockReset();
+    mocks.eventBus.emit.mockReset();
+    mocks.theme.applyThemeClass.mockReset();
+    mocks.theme.computeIsDark.mockReset().mockReturnValue(false);
+    mocks.theme.getStoredThemePreference.mockReset().mockReturnValue('system');
+    mocks.theme.hasStoredThemePreference.mockReset().mockReturnValue(false);
+    mocks.theme.normalizeThemePreference.mockReset().mockImplementation((value: string) => value);
+    mocks.theme.persistThemePreference.mockReset();
+    mocks.url.initKioskMode.mockReset();
+    mocks.url.getPulseWebSocketUrl.mockReset().mockReturnValue('ws://127.0.0.1/ws');
+    mocks.syncKioskMode.mockReset();
+    mocks.getWebsocketStore = () => {
+      const store = {
+        state: websocketState,
+        connected: () => websocketConnected,
+        reconnecting: () => websocketReconnecting,
+        initialDataReceived: () => websocketInitialDataReceived,
+        resourceSnapshotReceived: () =>
+          websocketResourceSnapshotReceived ?? websocketInitialDataReceived,
+        reconnect: vi.fn(),
+        switchUrl: switchSocketMock,
+      };
+      onStoreAcquired?.();
+      return store;
+    };
 
-    vi.doMock('@/utils/logger', () => ({
-      logger: {
-        debug: vi.fn(),
-        info: vi.fn(),
-        warn: vi.fn(),
-        error: vi.fn(),
-      },
-    }));
-
-    vi.doMock('@/constants', () => ({
-      POLLING_INTERVALS: { DATA_FLASH: 50 },
-    }));
-
-    vi.doMock('@/utils/localStorage', () => ({
-      SESSION_STORAGE_KEYS: { DEMO_AUTO_LOGIN: 'pulse_demo_auto_login' },
-      STORAGE_KEYS: {
-        AUTH: 'auth',
-        AUTH_USER: 'pulse_auth_user',
-        REMEMBERED_LOGIN_USERNAME: 'pulse_remembered_login_username',
-        ORG_ID: 'org_id',
-        GUEST_METADATA: 'guest_metadata',
-        DOCKER_METADATA: 'docker_metadata',
-      },
-    }));
-
-    vi.doMock('@/api/orgs', () => ({
-      OrgsAPI: {
-        list: orgsListMock,
-      },
-    }));
-
-    vi.doMock('@/api/settings', () => ({
-      SettingsAPI: {
-        getSystemSettings: getSystemSettingsMock,
-        getRuntimeDisplay: getRuntimeDisplayMock,
-        updateSystemSettings: vi.fn(),
-      },
-    }));
-
-    vi.doMock('@/utils/apiClient', () => ({
-      apiFetch: apiFetchMock,
-      apiFetchJSON: apiFetchJSONMock,
-      getOrgID: getOrgIDMock,
-      hasAuth: hasStoredAuthSessionMock,
-      setOrgID: setOrgIDMock,
-      clearAuth: clearAuthMock,
-    }));
-
-    vi.doMock('@/stores/events', () => ({
-      eventBus: {
-        on: vi.fn(),
-        off: vi.fn(),
-        emit: vi.fn(),
-      },
-    }));
-
-    vi.doMock('@/utils/toast', () => ({
-      showToast: showToastMock,
-    }));
-
-    vi.doMock('@/stores/updates', () => ({
-      updateStore: {
-        versionInfo: vi.fn().mockReturnValue(null),
-        checkForUpdates: vi.fn().mockResolvedValue(undefined),
-      },
-    }));
-
-    vi.doMock('@/stores/alertsActivation', () => ({
-      useAlertsActivation: () => ({
-        refreshConfig: refreshAlertConfigMock,
-      }),
-    }));
-
-    vi.doMock('@/utils/theme', () => ({
-      applyThemeClass: vi.fn(),
-      computeIsDark: vi.fn().mockReturnValue(false),
-      getStoredThemePreference: vi.fn().mockReturnValue('system'),
-      hasStoredThemePreference: vi.fn().mockReturnValue(false),
-      normalizeThemePreference: vi.fn((value: string) => value),
-      persistThemePreference: vi.fn(),
-    }));
-
-    vi.doMock('@/utils/url', () => ({
-      initKioskMode: vi.fn(),
-      getPulseWebSocketUrl: vi.fn().mockReturnValue('ws://127.0.0.1/ws'),
-    }));
-
-    vi.doMock('@/hooks/useKioskMode', () => ({
-      syncKioskMode: vi.fn(),
-    }));
-
-    vi.doMock('@/stores/license', () => ({
-      isHostedModeEnabled: isHostedModeEnabledMock,
-      isMultiTenantEnabled: isMultiTenantEnabledMock,
-      runtimeCapabilitiesLoaded: vi.fn().mockReturnValue(true),
-      loadRuntimeCapabilities: loadLicenseStatusMock,
-    }));
-
-    vi.doMock('@/stores/aiAvailability', () => ({
-      aiAvailabilityStore: {
-        setEnabled: aiAvailabilitySetEnabledMock,
-        refreshEnabledFromServer: aiAvailabilityRefreshMock,
-        clear: aiAvailabilityClearMock,
-      },
-    }));
-
-    vi.doMock('@/stores/licenseCommercial', () => ({
-      loadCommercialPosture: loadCommercialPostureMock,
-    }));
-
-    vi.doMock('@/utils/layout', () => ({
-      layoutStore: {
-        applyServerMode: applyServerModeMock,
-      },
-    }));
-
-    vi.doMock('@/stores/systemSettings', () => ({
-      loadRuntimeBranding: vi.fn().mockResolvedValue(undefined),
-      markSystemSettingsLoadedWithDefaults: markSystemSettingsLoadedWithDefaultsMock,
-      updateRuntimeDisplayFromResponse: updateRuntimeDisplayFromResponseMock,
-    }));
-
-    ({ useAppRuntimeState } = await import('@/useAppRuntimeState'));
-
-    // Reset the freshly-imported sessionPresentationPolicy signal to its
-    // defaults so a prior test's demo-mode mutation (in this file or in a
-    // sibling that imports the same module) cannot leak into the
-    // loadOrganizations branch selection inside useAppRuntimeState.
-    const policyModule = await import('@/stores/sessionPresentationPolicy');
-    policyModule.syncSessionPresentationPolicy(null);
+    // Reset the sessionPresentationPolicy signal to its defaults so a prior
+    // test's demo-mode mutation cannot leak into the loadOrganizations branch
+    // selection inside useAppRuntimeState.
+    syncSessionPresentationPolicy(null);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     // A failed assertion must not leave a root/interval alive in the next case.
     for (const dispose of mountedRoots) dispose();
     mountedRoots.clear();
@@ -336,9 +430,7 @@ describe('useAppRuntimeState', () => {
     for (const key of ['auth', 'guest_metadata', 'docker_metadata', 'docker_metadata_hosts']) {
       window.localStorage.removeItem(key);
     }
-    const policyModule = await import('@/stores/sessionPresentationPolicy');
-    policyModule.syncSessionPresentationPolicy(null);
-    vi.resetModules();
+    syncSessionPresentationPolicy(null);
   });
 
   const mountHook = () => {
