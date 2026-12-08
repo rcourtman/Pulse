@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { UPDATES_PANEL_COPY } from '@/utils/updatesPresentation';
-import { renderDocMarkdown } from '../docMarkdown';
+import { renderSharedGuideArticle } from './guideFixture';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const read = (name: string) => readFileSync(path.join(root, name), 'utf8');
@@ -23,8 +23,7 @@ function render(markdown: string, name = 'AUTO_UPDATE'): HTMLElement {
   const key = `${name}\0${markdown}`;
   let cached = renderedCache.get(key);
   if (!cached) {
-    cached = document.createElement('article');
-    cached.innerHTML = renderDocMarkdown(markdown, name);
+    cached = renderSharedGuideArticle(name, markdown);
     renderedCache.set(key, cached);
   }
   return cached.cloneNode(true) as HTMLElement;

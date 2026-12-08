@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 import { snoozePresetExpiry } from '@/features/alerts/AlertSnoozeAction';
 import {
   getAlertOverviewAcknowledgedToggleLabel,
@@ -16,8 +16,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const read = (name: string): string => readFileSync(path.join(root, name), 'utf8');
 
 function article(name: string) {
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(read(`docs/${name}.md`), name);
+  const element = renderSharedGuideArticle(name, read(`docs/${name}.md`));
   return element;
 }
 
@@ -26,8 +25,7 @@ function actions() {
     .split('### Acknowledge and snooze existing alerts')[1]
     ?.split('### Quiet hours and notification holds')[0];
   expect(source, 'existing incident controls need an explanation of their holds').toBeDefined();
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(source!, 'CONFIGURATION');
+  const element = renderSharedGuideArticle('CONFIGURATION', source!);
   return element;
 }
 

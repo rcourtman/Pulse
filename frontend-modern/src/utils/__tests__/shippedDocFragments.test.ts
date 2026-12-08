@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 
 const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../public/docs');
 const origin = 'https://docs.invalid';
@@ -36,8 +36,7 @@ describe.sequential('shipped document fragment destinations', () => {
     if (cached) return cached;
     const filename = filenames.get(slug);
     if (!filename) return undefined;
-    const article = document.createElement('article');
-    article.innerHTML = renderDocMarkdown(readFileSync(filename, 'utf8'), slug);
+    const article = renderSharedGuideArticle(slug, readFileSync(filename, 'utf8'));
     const ids = new Map<string, number>();
     for (const element of article.querySelectorAll('[id]')) {
       ids.set(element.id, (ids.get(element.id) ?? 0) + 1);

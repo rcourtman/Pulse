@@ -374,7 +374,7 @@ export default defineConfig(({ mode }) => ({
           isolate: false,
           include: nodeSharedFiles,
           exclude: baseExclude,
-          setupFiles: ['./vitest.setup.ts'],
+          setupFiles: ['./vitest.setup.ts', './vitest.setup.shared-reset.ts'],
         }),
       );
     }
@@ -399,7 +399,7 @@ export default defineConfig(({ mode }) => ({
           isolate: false,
           include: jsdomSharedFiles,
           exclude: baseExclude,
-          setupFiles: ['./vitest.setup.ts'],
+          setupFiles: ['./vitest.setup.ts', './vitest.setup.shared-reset.ts'],
         }),
       );
     }

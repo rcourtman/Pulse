@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 import {
   buildEmailConfigPayload,
   normalizeEmailConfigFromAPI,
@@ -23,8 +23,7 @@ function section(name: string, heading: string): HTMLElement {
     .split(heading)[1]
     ?.split(/\n#{1,6} /)[0];
   expect(source, `missing ${heading}`).toBeDefined();
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(heading + source!, name);
+  const element = renderSharedGuideArticle(name, heading + source!);
   return element;
 }
 

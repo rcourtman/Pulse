@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown, stripLeadingTitle } from '../docMarkdown';
+import { stripLeadingTitle } from '../docMarkdown';
+import { renderSharedGuideArticle } from './guideFixture';
 
 const read = (name: string) => readFileSync(path.resolve(process.cwd(), '..', name), 'utf8');
 const source = read('SECURITY.md');
@@ -9,8 +10,7 @@ const notice = source
   .split('## Critical Security Notice for Container Deployments\n')[1]
   .split('\n---\n')[0];
 const article = () => {
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(stripLeadingTitle(notice), 'SECURITY');
+  const element = renderSharedGuideArticle('SECURITY', stripLeadingTitle(notice));
   return element;
 };
 const text = () => article().textContent!.replace(/\s+/g, ' ').trim();

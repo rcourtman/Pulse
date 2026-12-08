@@ -228,6 +228,8 @@ describe('vitest project partitioning and conditional setup helpers', () => {
         "import { double } from '@/utils/pureMath';\nexport const out = double(21);\n",
       'src/utils/__tests__/withSpy.test.ts':
         "import { vi } from 'vitest';\nimport { double } from '@/utils/pureMath';\nexport const spy = vi.spyOn(Math, 'max');\nexport const out = double(2);\n",
+      'src/utils/__tests__/withStubGlobal.test.ts':
+        "import { vi } from 'vitest';\nvi.stubGlobal('fetch', vi.fn());\nexport const ok = true;\n",
       'src/utils/__tests__/withEnv.test.ts': 'export const flag = process.env.PULSE_TEST;\n',
       'src/utils/__tests__/withStore.test.ts':
         "import { activeUser } from '@/stores/session';\nexport const who = activeUser;\n",
@@ -238,12 +240,15 @@ describe('vitest project partitioning and conditional setup helpers', () => {
     });
 
     const { nodeFiles, nodeSharedFiles, nodeIsolatedFiles } = partitionVitestFiles(root);
-    expect(nodeSharedFiles).toEqual(['src/utils/__tests__/stateless.test.ts']);
+    expect(nodeSharedFiles).toEqual([
+      'src/utils/__tests__/stateless.test.ts',
+      'src/utils/__tests__/withSpy.test.ts',
+    ]);
     expect(nodeIsolatedFiles).toEqual([
       'scripts/__tests__/pureScript.test.mjs',
       'src/utils/__tests__/withEnv.test.ts',
-      'src/utils/__tests__/withSpy.test.ts',
       'src/utils/__tests__/withStore.test.ts',
+      'src/utils/__tests__/withStubGlobal.test.ts',
     ]);
     expect(nodeFiles).toEqual([...nodeSharedFiles, ...nodeIsolatedFiles].sort());
   });
@@ -278,9 +283,60 @@ describe('vitest project partitioning and conditional setup helpers', () => {
         'import { missing } from "@/utils/nope";\nconst el = document.createElement("div");\nexport const out = [missing, el.tagName];\n',
     });
 
-    const { nodeFiles, jsdomSharedFiles } = partitionVitestFiles(root);
+    const { nodeFiles, jsdomSharedFiles, jsdomSolidSharedFiles } = partitionVitestFiles(root);
     expect(nodeFiles).toEqual([]);
     expect(jsdomSharedFiles).toEqual(['src/utils/__tests__/detachedDom.test.ts']);
+    expect(jsdomSolidSharedFiles).toEqual([
+      'src/utils/__tests__/usesJestDom.test.ts',
+      'src/utils/__tests__/usesSolid.test.ts',
+    ]);
+  });
+
+  it('shares jsdom and Solid tests using resettable spies, fake timers, or direct storage while keeping mocks and storage deps isolated', () => {
+    const root = createFixtureRoot({
+      'src/utils/docRender.ts': 'export const render = (s: string) => `<p>${s}</p>`;\n',
+      'src/components/Badge.tsx':
+        'export function Badge(props: { label: string }) { return <span>{props.label}</span>; }\n',
+      'src/utils/__tests__/detachedSpy.test.ts': [
+        "import { vi } from 'vitest';",
+        "import { render } from '@/utils/docRender';",
+        'vi.useFakeTimers();',
+        "const spy = vi.spyOn(Date, 'now').mockReturnValue(123);",
+        "localStorage.setItem('k', 'v');",
+        'const el = document.createElement("div");',
+        'el.innerHTML = render(String(spy()));',
+        'export const out = el.textContent;',
+      ].join('\n'),
+      'src/utils/__tests__/detachedStubGlobal.test.ts': [
+        "import { vi } from 'vitest';",
+        "vi.stubGlobal('fetch', vi.fn());",
+        'const el = document.createElement("div");',
+        'export const out = el.tagName;',
+      ].join('\n'),
+      'src/components/__tests__/BadgeSpy.test.tsx': [
+        "import { render, screen } from '@solidjs/testing-library';",
+        "import { vi } from 'vitest';",
+        "import { Badge } from '../Badge';",
+        'export const check = () => {',
+        '  vi.useFakeTimers();',
+        "  localStorage.setItem('mode', 'compact');",
+        "  vi.spyOn(Date, 'now').mockReturnValue(42);",
+        '  render(() => <Badge label="ok" />);',
+        '  return screen.getByText("ok");',
+        '};',
+      ].join('\n'),
+      'src/components/__tests__/BadgeStubGlobal.test.tsx': [
+        "import { vi } from 'vitest';",
+        "import { Badge } from '../Badge';",
+        "vi.stubGlobal('matchMedia', vi.fn());",
+        'export const out = Badge;',
+      ].join('\n'),
+    });
+
+    const { nodeFiles, jsdomSharedFiles, jsdomSolidSharedFiles } = partitionVitestFiles(root);
+    expect(nodeFiles).toEqual([]);
+    expect(jsdomSharedFiles).toEqual(['src/utils/__tests__/detachedSpy.test.ts']);
+    expect(jsdomSolidSharedFiles).toEqual(['src/components/__tests__/BadgeSpy.test.tsx']);
   });
 
   it('splits stateless Solid render tests into jsdomSolidSharedFiles while isolating mocks, router, global DOM/storage, stores, apiClient, and top-level reactive state', () => {
