@@ -436,7 +436,17 @@ func TestMetricsWriteAmplificationInvariant(t *testing.T) {
 		t.Fatalf("reset WAL: %v", err)
 	}
 
-	const ticks = 12
+	ticks := 12
+	wantSamples := 157_452
+	maxWALFrames := int64(23_000)
+	if raceEnabled {
+		// Under -race, pure-Go modernc.org/sqlite runs ~27x slower. Four full
+		// estate ticks (52,484 samples across all providers) still exercise
+		// repeated B-tree page splits and enforce the same per-sample WAL budget.
+		ticks = 4
+		wantSamples = 52_484
+		maxWALFrames = 7_700
+	}
 	series := issue1124Estate()
 	batches := issue1124ProviderBatches(series)
 	base := time.Unix(1_700_000_000, 0).UTC()
@@ -455,8 +465,8 @@ func TestMetricsWriteAmplificationInvariant(t *testing.T) {
 		}
 	}
 
-	if samples != 157_452 {
-		t.Fatalf("profile samples=%d, want 157452", samples)
+	if samples != wantSamples {
+		t.Fatalf("profile samples=%d, want %d", samples, wantSamples)
 	}
 	var persisted int
 	if err := store.db.QueryRow(`SELECT COUNT(*) FROM metrics`).Scan(&persisted); err != nil {
@@ -469,7 +479,6 @@ func TestMetricsWriteAmplificationInvariant(t *testing.T) {
 	pageSize := issue1124PragmaInt(t, store, "page_size")
 	walBytes := issue1124FileSize(t, dbPath+"-wal")
 	walFrames := (walBytes - 32) / (pageSize + 24)
-	const maxWALFrames = 23_000
 	if walFrames > maxWALFrames {
 		t.Fatalf(
 			"WAL frames=%d for %d samples, limit=%d; redundant indexes or transaction churn regressed write amplification",
