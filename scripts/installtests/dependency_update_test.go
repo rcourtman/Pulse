@@ -32,9 +32,44 @@ func assertDigestPinnedDockerStage(t *testing.T, dockerfile, prefix, suffix stri
 	}
 }
 
-const alpine324RuntimeDigest = "f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
+// assertPinnedActionUse allows automated GitHub Action SHA refreshes while
+// rejecting unpinned tags, shortened hashes, or missing uses steps.
+func assertPinnedActionUse(t *testing.T, text, action string) {
+	t.Helper()
+	pattern := regexp.MustCompile(
+		`(?m)^\s*(?:-\s*)?uses:\s*` + regexp.QuoteMeta(action) + `@[0-9a-f]{40}(?:\s+#.*)?$`,
+	)
+	if !pattern.MatchString(text) {
+		t.Fatalf("workflow must pin %s to a full 40-hex commit SHA", action)
+	}
+}
 
-const node24Amd64FrontendDigest = "116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5"
+func isPinnedActionRef(uses, action string) bool {
+	pattern := regexp.MustCompile(
+		`^` + regexp.QuoteMeta(action) + `@[0-9a-f]{40}$`,
+	)
+	return pattern.MatchString(uses)
+}
+
+func TestIsPinnedActionRef(t *testing.T) {
+	t.Parallel()
+	if !isPinnedActionRef("actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", "actions/setup-node") {
+		t.Fatal("expected full 40-hex commit SHA to pass")
+	}
+	for _, bad := range []string{
+		"actions/setup-node@v7.2.0",
+		"actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5c",
+		"actions/setup-node@8FCCF151E3BA8038C300F83B40C8FD1E94F9C5CE",
+		"other/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+		"",
+	} {
+		if isPinnedActionRef(bad, "actions/setup-node") {
+			t.Fatalf("expected %q to be rejected", bad)
+		}
+	}
+}
+
+const alpine324RuntimeDigest = "f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
 
 const go12611AlpineBuilderDigest = "ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb"
 
@@ -77,6 +112,8 @@ func TestGoContainerBuildersUseGovernedToolchain(t *testing.T) {
 func TestNode24FrontendBuilderDigestIsAligned(t *testing.T) {
 	t.Parallel()
 	pattern := regexp.MustCompile(`(?m)^FROM --platform=linux/amd64 node:24-alpine@sha256:([0-9a-f]{64}) AS frontend-builder$`)
+	var expectedDigest string
+	var expectedPath string
 	for _, path := range []string{
 		repoFile("Dockerfile"),
 		repoFile("deploy", "provider-msp", "Dockerfile.control-plane"),
@@ -89,8 +126,11 @@ func TestNode24FrontendBuilderDigestIsAligned(t *testing.T) {
 		if len(matches) != 2 {
 			t.Fatalf("%s must pin its amd64 Node 24 frontend builder by a full immutable digest", path)
 		}
-		if matches[1] != node24Amd64FrontendDigest {
-			t.Fatalf("%s Node 24 frontend builder digest is %s; expected %s", path, matches[1], node24Amd64FrontendDigest)
+		if expectedDigest == "" {
+			expectedDigest = matches[1]
+			expectedPath = path
+		} else if matches[1] != expectedDigest {
+			t.Fatalf("%s Node 24 frontend builder digest is %s; expected %s (matching %s)", path, matches[1], expectedDigest, expectedPath)
 		}
 	}
 }

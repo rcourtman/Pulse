@@ -51,7 +51,7 @@ def recipe(source):
         if checkout["with"] != {"persist-credentials": False}:
             raise AssertionError("frontend proof must use the ordinary exact checkout")
     setup = steps[GO_SETUP]
-    if setup["with"].get("go-version-file") != "go.mod" or setup["uses"] != "actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e":
+    if setup["with"].get("go-version-file") != "go.mod" or not re.fullmatch(r"actions/setup-go@[0-9a-f]{40}", setup["uses"]):
         raise AssertionError("declared compiler setup missing")
     for name in (GO_SETUP, VERIFY):
         if any(field in steps[name] for field in ("if", "continue-on-error", "working-directory")):

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 import tempfile
 import unittest
@@ -166,6 +167,7 @@ jobs:
         # v7 changes its internal module format, not the Node 24 consumer ABI.
         # No consumer may rely on the removed dummy NODE_AUTH_TOKEN export.
         count = 0
+        seen_pins: set[str] = set()
         for path in (REPO_ROOT / ".github/workflows").glob("*.yml"):
             source = path.read_text()
             if "actions/setup-node@" not in source:
@@ -176,12 +178,19 @@ jobs:
                 for line in source.splitlines():
                     if "uses: actions/setup-node@" in line:
                         count += 1
-                        self.assertEqual(
-                            line.strip(),
-                            "uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+                        stripped = line.strip()
+                        self.assertRegex(
+                            stripped,
+                            r"^uses: actions/setup-node@[0-9a-f]{40} # v7\.\d+\.\d+$",
                         )
+                        seen_pins.add(stripped)
                 self.assertEqual(workflow_trust.audit_workflow(path), [])
         self.assertGreater(count, 0)
+        self.assertEqual(
+            len(seen_pins),
+            1,
+            f"all workflows must share one pinned actions/setup-node v7 revision, found: {sorted(seen_pins)}",
+        )
         native = (REPO_ROOT / ".github/workflows/unified-agent-native.yml").read_text()
         self.assertIn("agentInstallCommand.windows.test.ts", native)
         # Keep both installer/lifecycle families and the authenticated peer

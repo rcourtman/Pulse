@@ -95,7 +95,7 @@ func accountPortalWorkflow(t *testing.T) ([]accountPortalStep, string) {
 		identity.Env["EXPECTED_SOURCE_SHA"] != "${{ github.sha }}" || identity.Run != `test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"` {
 		t.Fatal("portal proof must execute the credential-free exact checkout")
 	}
-	if node.Uses != "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" ||
+	if !isPinnedActionRef(node.Uses, "actions/setup-node") ||
 		!reflect.DeepEqual(node.With, map[string]string{"node-version": "24", "cache": "npm", "cache-dependency-path": "internal/cloudcp/portal/frontend/package-lock.json"}) {
 		t.Fatal("portal proof must use its own locked npm module")
 	}
@@ -127,7 +127,7 @@ func TestAccountPortalDailyAdvisoryWatch(t *testing.T) {
 	checkout, node, audit := job.Steps[0], job.Steps[1], job.Steps[2]
 	if checkout.Uses != "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" ||
 		!reflect.DeepEqual(checkout.With, map[string]string{"ref": "${{ github.sha }}", "persist-credentials": "false"}) ||
-		node.Uses != "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" ||
+		!isPinnedActionRef(node.Uses, "actions/setup-node") ||
 		!reflect.DeepEqual(node.With, map[string]string{"node-version": "24", "package-manager-cache": "false"}) {
 		t.Fatal("the daily audit must use the exact source and a cache-free, credential-free Node setup")
 	}

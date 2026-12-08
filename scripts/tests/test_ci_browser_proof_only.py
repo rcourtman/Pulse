@@ -713,14 +713,14 @@ class WorkflowScopeTest(unittest.TestCase):
         for required in (
             "needs: changes", "if: needs.changes.outputs.triage_helper == 'true'",
             "runs-on: ubuntu-24.04", "timeout-minutes: 5", "contents: read",
-            "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
             "persist-credentials: false",
-            "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
             "node-version: '24'", "package-manager-cache: false",
             "npm ci --ignore-scripts --no-audit --no-fund --prefix .github/scripts",
             "npm run test:triage --prefix .github/scripts",
         ):
             self.assertIn(required, job)
+        self.assertRegex(job, r"uses: actions/checkout@[0-9a-f]{40}\b")
+        self.assertRegex(job, r"uses: actions/setup-node@[0-9a-f]{40}\b")
         for forbidden in ("secrets.", "write", "create-github-app-token", "github-script@",
                           "continue-on-error", "|| true", "issue-version-triage.cjs",
                           "workflow_call", "self-hosted"):
