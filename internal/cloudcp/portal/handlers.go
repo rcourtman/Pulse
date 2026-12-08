@@ -344,8 +344,9 @@ func HandlePortalBootstrapWithEnvironment(sessionSvc *cpauth.Service, reg *regis
 
 // BillingPortalConfig holds the configuration for the billing portal redirect handler.
 type BillingPortalConfig struct {
-	StripeAPIKey string
-	ReturnURL    string // URL the user returns to after leaving the Stripe portal
+	StripeAPIKey       string
+	ReturnURL          string // URL the user returns to after leaving the Stripe portal
+	MSPConfigurationID string // Optional dedicated Stripe Billing Portal configuration ID for MSP accounts
 }
 
 // billingPortalHandler is the internal handler for Stripe billing portal session creation.
@@ -415,6 +416,13 @@ func (h *billingPortalHandler) serveHTTP(w http.ResponseWriter, r *http.Request)
 	}
 	if returnURL := strings.TrimSpace(h.cfg.ReturnURL); returnURL != "" {
 		params.ReturnURL = stripe.String(returnURL)
+	}
+	if mspConfigID := strings.TrimSpace(h.cfg.MSPConfigurationID); mspConfigID != "" {
+		if acct, acctErr := h.reg.GetAccount(accountID); acctErr != nil {
+			log.Warn().Err(acctErr).Str("account_id", accountID).Msg("cloudcp.portal: lookup account for MSP billing portal configuration")
+		} else if acct != nil && acct.Kind == registry.AccountKindMSP {
+			params.Configuration = stripe.String(mspConfigID)
+		}
 	}
 
 	session, err := h.createSession(params)

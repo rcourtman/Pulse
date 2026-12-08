@@ -96,6 +96,7 @@ type CPConfig struct {
 	CloudMSPGrowthPriceID             string // MSP Growth tier price ID (optional)
 	CloudMSPScalePriceID              string // MSP Scale tier price ID (optional)
 	CloudMSPTrialDays                 int    // Hosted MSP Stripe trial days (0 disables trial)
+	StripeMSPPortalConfigurationID    string // Dedicated Stripe Billing Portal configuration ID for MSP plan switching (optional)
 	ProviderMSPPlanVersion            string // Local provider-hosted MSP workspace limit plan
 	ProviderMSPPlanSource             string // How ProviderMSPPlanVersion was resolved
 	ProviderMSPLicenseFile            string // Signed provider MSP license source
@@ -306,6 +307,7 @@ func LoadConfig() (*CPConfig, error) {
 		CloudMSPGrowthPriceID:             strings.TrimSpace(os.Getenv("CP_MSP_GROWTH_PRICE_ID")),
 		CloudMSPScalePriceID:              strings.TrimSpace(os.Getenv("CP_MSP_SCALE_PRICE_ID")),
 		CloudMSPTrialDays:                 cloudMSPTrialDays,
+		StripeMSPPortalConfigurationID:    strings.TrimSpace(os.Getenv("CP_STRIPE_MSP_PORTAL_CONFIGURATION_ID")),
 		ProviderMSPPlanVersion:            providerMSPPlanVersion,
 		ProviderMSPPlanSource:             providerMSPPlanSource,
 		ProviderMSPLicenseFile:            providerMSPLicenseFile,
