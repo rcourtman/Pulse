@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown, stripLeadingTitle } from '../docMarkdown';
+import { stripLeadingTitle } from '../docMarkdown';
+import { renderSharedGuideArticle } from './guideFixture';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const shippedDocs = path.join(repoRoot, 'frontend-modern/public/docs');
@@ -27,10 +28,9 @@ function renderGuide(name: string): HTMLElement {
   // entry() clones its section, so the cached article is never modified.
   const cached = renderedGuides.get(name);
   if (cached) return cached;
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(
-    stripLeadingTitle(readFileSync(path.join(shippedDocs, `${name}.md`), 'utf8')),
+  const article = renderSharedGuideArticle(
     name,
+    stripLeadingTitle(readFileSync(path.join(shippedDocs, `${name}.md`), 'utf8')),
   );
   renderedGuides.set(name, article);
   return article;

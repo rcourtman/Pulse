@@ -1,14 +1,13 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { renderSharedGuideArticle } from './guideFixture';
 
 const read = (file: string) => readFileSync(path.resolve(process.cwd(), '..', file), 'utf8');
 const anchor = 'health-is-green-but-the-dashboard-is-stalled';
 const guide = (name: string) => read(`docs/${name}.md`);
 const article = (markdown: string, name: string) => {
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(markdown, name);
+  const element = renderSharedGuideArticle(name, markdown);
   return element;
 };
 // Render the real section, not an invented diagnostic page or source-code spelling.

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const guide = (): string =>
@@ -12,8 +12,7 @@ const guide = (): string =>
     'utf8',
   );
 const article = (): HTMLElement => {
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(guide(), 'WEBHOOKS');
+  const element = renderSharedGuideArticle('WEBHOOKS', guide());
   return element;
 };
 const closeText = (): string => {
@@ -22,8 +21,7 @@ const closeText = (): string => {
     section,
     'non-recovery guidance must be beside the copied integration contract',
   ).toBeDefined();
-  const element = document.createElement('article');
-  element.innerHTML = renderDocMarkdown(section!, 'WEBHOOKS');
+  const element = renderSharedGuideArticle('WEBHOOKS', section!);
   return element.textContent!.replace(/\s+/g, ' ').trim();
 };
 

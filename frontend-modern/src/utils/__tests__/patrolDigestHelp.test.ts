@@ -3,14 +3,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { renderDocMarkdown } from '@/features/docs/docMarkdown';
+import { renderSharedGuideArticle } from '@/features/docs/__tests__/guideFixture';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const read = (relative: string) => readFileSync(path.join(root, relative), 'utf8');
 const markdown = read('docs/AI.md');
 const article = document.createElement('article');
-const rendered = document.createElement('article');
-rendered.innerHTML = renderDocMarkdown(markdown, 'AI');
+const rendered = renderSharedGuideArticle('AI', markdown);
 for (
   let element = rendered.querySelector('#weekly-summary-and-email');
   element;
@@ -83,8 +82,7 @@ describe('Patrol weekly summary help', () => {
     ]) {
       const link = article.querySelector(`a[href="/docs/${slug}#${fragment}"]`);
       expect(link?.hasAttribute('data-doc-link')).toBe(true);
-      const target = document.createElement('article');
-      target.innerHTML = renderDocMarkdown(read(`docs/${slug}.md`), slug);
+      const target = renderSharedGuideArticle(slug, read(`docs/${slug}.md`));
       expect(target.querySelector(`[id="${fragment}"]`)).not.toBeNull();
     }
   });

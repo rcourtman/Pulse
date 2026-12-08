@@ -2,15 +2,14 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown } from '../docMarkdown';
+import { renderSharedGuideArticle } from './guideFixture';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const guide = readFileSync(path.join(repoRoot, 'docs/UNIFIED_AGENT.md'), 'utf8');
 const id = 'token-file-format-is-not-shell-syntax';
 
 function renderGuide(): HTMLElement {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(guide, 'UNIFIED_AGENT');
+  const article = renderSharedGuideArticle('UNIFIED_AGENT', guide);
   return article;
 }
 

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { renderDocMarkdown, stripLeadingTitle } from '../docMarkdown';
+import { stripLeadingTitle } from '../docMarkdown';
+import { renderSharedGuideArticle } from './guideFixture';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const source = readFileSync(path.join(root, 'docs/MAIL_GATEWAY.md'), 'utf8');
@@ -11,8 +12,7 @@ const shipped = readFileSync(
   'utf8',
 );
 const guide = (): HTMLElement => {
-  const article = document.createElement('article');
-  article.innerHTML = renderDocMarkdown(stripLeadingTitle(shipped), 'MAIL_GATEWAY');
+  const article = renderSharedGuideArticle('MAIL_GATEWAY', stripLeadingTitle(shipped));
   return article;
 };
 const prose = (element: Element): string => (element.textContent ?? '').replace(/\s+/g, ' ');

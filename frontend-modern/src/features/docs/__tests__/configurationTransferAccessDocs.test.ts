@@ -117,6 +117,8 @@ describe('Configuration transfer access guidance', () => {
     expect(text).toContain('inspect the affected configuration before submitting it again');
   });
 
+  // Cold-rendering API.md, RECOVERY.md, and MULTI_TENANT.md in one test can
+  // exceed Vitest's 5s default under 4-vCPU load (matching shippedDocFragments).
   it('renders the access checklist links from Recovery and API in the existing viewer', () => {
     for (const name of ['RECOVERY', 'API']) {
       const link = articleFor(name).querySelector(
@@ -133,7 +135,7 @@ describe('Configuration transfer access guidance', () => {
       expect(section.querySelector(`a[href="/docs/${name}#${fragment}"]`)).not.toBeNull();
       expect(articleFor(name).querySelector(`#${fragment}`)).not.toBeNull();
     }
-  });
+  }, 15_000);
 
   it('ships byte-identical migration, recovery and API documents', () => {
     for (const name of ['MIGRATION', 'RECOVERY', 'API']) {
