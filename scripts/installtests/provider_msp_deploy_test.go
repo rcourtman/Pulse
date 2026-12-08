@@ -385,9 +385,9 @@ func TestProviderMSPControlPlaneDockerfileBuildsReleaseLicenseBinary(t *testing.
 		t.Fatalf("read control-plane Dockerfile: %v", err)
 	}
 	text := string(dockerfileBytes)
+	assertDigestPinnedDockerStage(t, text, `FROM --platform=linux/amd64 node:24-alpine@sha256:`, ` AS frontend-builder`)
 	assertContainsAll(t, text,
 		"# syntax=docker/dockerfile:1.7",
-		"FROM --platform=linux/amd64 node:24-alpine@sha256:"+node24Amd64FrontendDigest+" AS frontend-builder",
 		"npm ci",
 		"npm run build",
 		"FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine@sha256:"+go12611AlpineBuilderDigest+" AS builder",

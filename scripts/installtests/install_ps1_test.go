@@ -287,10 +287,10 @@ func TestNativeWindowsExecutesGeneratedInstallCommand(t *testing.T) {
 	}
 
 	workflow := string(content)
+	assertPinnedActionUse(t, workflow, "actions/setup-node")
 	for _, needle := range []string{
 		`frontend-modern/src/utils/agentInstallCommand.ts`,
 		`Execute generated command with Windows PowerShell 5.1`,
-		`uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0`,
 		`node-version: '24'`,
 		`cache-dependency-path: 'frontend-modern/package-lock.json'`,
 		`agentInstallCommand.windows.test.ts`,

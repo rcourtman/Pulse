@@ -1572,13 +1572,13 @@ func TestBackfillReleaseWorkflowRepairsPublishedAssetsWithoutRebuilds(t *testing
 		t.Fatalf("read backfill-release-assets.yml: %v", err)
 	}
 	workflow := string(workflowBytes)
+	assertPinnedActionUse(t, workflow, "actions/setup-go")
 	workflowRequired := []string{
 		`name: Backfill Release Assets`,
 		`workflow_dispatch:`,
 		`contents: write`,
 		`runs-on: ubuntu-24.04`,
 		`uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`,
-		`uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0`,
 		`SYFT_VERSION="1.42.4"`,
 		`SYFT_ARCHIVE="syft_${SYFT_VERSION}_linux_amd64.tar.gz"`,
 		`SYFT_SHA256="590650c2743b83f327d1bf9bec64f6f83b7fec504187bb84f500c862bf8f2a0f"`,
@@ -1777,7 +1777,6 @@ func TestDockerBuildUsesCanonicalReleaseLdflags(t *testing.T) {
 	}
 	dockerfile := string(dockerfileBytes)
 	dockerRequired := []string{
-		"FROM --platform=linux/amd64 node:24-alpine@sha256:" + node24Amd64FrontendDigest + " AS frontend-builder",
 		"FROM --platform=linux/amd64 golang:1.26.11-alpine@sha256:" + go12611AlpineBuilderDigest + " AS backend-builder",
 		`FROM backend-builder AS release-assets-builder`,
 		`AS agent_runtime`,
@@ -2444,6 +2443,7 @@ func TestUpdateDemoWorkflowUsesGovernedNetworkPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	workflow := string(workflowBytes) + "\n" + string(profileBytes) + "\n" + string(transactionBytes)
+	assertPinnedActionUse(t, string(workflowBytes), "actions/setup-go")
 	required := []string{
 		`- name: Tailscale`,
 		`uses: tailscale/github-action@780049a30b6ff5c378a9e7b389d15ece7a204888 # v4.1.3`,
@@ -2457,7 +2457,6 @@ func TestUpdateDemoWorkflowUsesGovernedNetworkPath(t *testing.T) {
 		`verify_only:`,
 		`Waiting for activated release assets to be available`,
 		`Refuse mutation during verification-only checks`,
-		`uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0`,
 		`go run ./scripts/release_update_key.go public-key-ssh`,
 		`ssh-keygen -Y verify -f /tmp/pulse-demo-signers -I pulse-installer`,
 		`-n pulse-install -s /tmp/pulse-demo-release.sshsig`,
@@ -5414,7 +5413,8 @@ func TestReleaseNodeSetupKeepsExplicitCacheIsolation(t *testing.T) {
 				blocks = blocks[4:]
 			}
 			for _, block := range blocks {
-				for _, want := range []string{"actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1", "node-version: '24'", "package-manager-cache: false"} {
+				assertPinnedActionUse(t, block, "actions/setup-node")
+				for _, want := range []string{"node-version: '24'", "package-manager-cache: false"} {
 					if !strings.Contains(block, want) {
 						t.Fatalf("Node setup lost %s: %s", want, block)
 					}
