@@ -58,6 +58,7 @@ package unifiedresources
 // banned direct-state access patterns.
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -121,12 +122,16 @@ func TestActionTruthTypesStayUnifiedResourceOwned(t *testing.T) {
 	t.Parallel()
 	repoRoot := filepath.Join("..", "..")
 	roots := []string{"internal/api", "internal/ai", "internal/agentexec", "internal/hostagent", "internal/dockeragent", "internal/relay", "internal/workflow", "internal/workflows"}
-	forbidden := []*regexp.Regexp{
-		regexp.MustCompile(`(?m)^type\s+ActionExecutionStatus\b`),
-		regexp.MustCompile(`(?m)^type\s+ActionVerificationStatus\b`),
-		regexp.MustCompile(`(?m)^type\s+ActionEvidenceClass\b`),
-		regexp.MustCompile(`(?m)^type\s+ActionCompensationStatus\b`),
-		regexp.MustCompile(`(?m)^type\s+ActionResultV2\b`),
+	symbols := []string{
+		"ActionExecutionStatus",
+		"ActionVerificationStatus",
+		"ActionEvidenceClass",
+		"ActionCompensationStatus",
+		"ActionResultV2",
+	}
+	forbidden := make([]sourceAuditPattern, 0, len(symbols))
+	for _, symbol := range symbols {
+		forbidden = append(forbidden, newSourceAuditPattern(`(?m)^type\s+`, symbol, `\b`))
 	}
 	for _, root := range roots {
 		path := filepath.Join(repoRoot, root)
@@ -189,13 +194,14 @@ func TestOperationReceiptProtocolRemainsInternalToIngestAndRuntime(t *testing.T)
 		t.Fatal(err)
 	}
 
+	receiptField := newSourceAuditPattern(`(?m)^\s*`, "OperationReceiptVersion", `\s+`)
 	for _, path := range []string{"internal/actionlifecycle", "internal/workflow", "internal/workflows"} {
 		root := filepath.Join(repoRoot, path)
 		if _, err := os.Stat(root); os.IsNotExist(err) {
 			continue
 		}
 		err := walkProductionGoFiles(root, func(path string, source []byte) error {
-			if regexp.MustCompile(`(?m)^\s*OperationReceiptVersion\s+`).Match(source) {
+			if receiptField.Match(source) {
 				t.Errorf("%s declares workflow-local receipt protocol truth", filepath.ToSlash(path))
 			}
 			return nil
@@ -255,7 +261,7 @@ func TestProductionActionLifecycleDoesNotUseRecordActionAuditAsUpsert(t *testing
 
 func TestActionPolicyDecisionProvenanceHasOneOwnerAndNoPublicAuthorityField(t *testing.T) {
 	t.Parallel()
-	declaration := regexp.MustCompile(`(?m)^type\s+ActionPolicyDecisionProvenance\b`)
+	declaration := newSourceAuditPattern(`(?m)^type\s+`, "ActionPolicyDecisionProvenance", `\b`)
 	found := []string{}
 	for _, root := range []string{"..", "../../pkg"} {
 		err := walkProductionGoFiles(root, func(path string, source []byte) error {
@@ -303,7 +309,7 @@ func TestCanonicalActionPlanConstructionCannotBypassPolicyProvenancePlanner(t *t
 		// not admit, approve, or dispatch executable actions.
 		"../mock/action_fixtures.go": true,
 	}
-	pattern := regexp.MustCompile(`(?s)\bActionPlan\s*\{\s*[A-Za-z_][A-Za-z0-9_]*\s*:`)
+	pattern := newSourceAuditPattern(`(?s)\b`, "ActionPlan", `\s*\{\s*[A-Za-z_][A-Za-z0-9_]*\s*:`)
 	err := walkProductionGoFiles("..", func(path string, source []byte) error {
 		if pattern.Match(source) && !allowed[filepath.ToSlash(path)] {
 			t.Errorf("%s constructs ActionPlan outside the canonical planner or named compatibility boundary", filepath.ToSlash(path))
@@ -1287,8 +1293,7 @@ func TestNoLegacyHostResourceTypeSymbol(t *testing.T) {
 	t.Parallel()
 	internalDir := filepath.Join("..")
 	err := walkProductionGoFiles(internalDir, func(path string, data []byte) error {
-		content := string(data)
-		if !strings.Contains(content, "ResourceTypeHost") {
+		if !bytes.Contains(data, []byte("ResourceTypeHost")) {
 			return nil
 		}
 
@@ -1440,13 +1445,11 @@ func TestNoLegacyMigrationHintsInRuntimeCode(t *testing.T) {
 
 	internalDir := filepath.Join("..")
 	err := walkProductionGoFiles(internalDir, func(path string, data []byte) error {
-		content := string(data)
-		normalizedPath := filepath.ToSlash(path)
 		for _, phrase := range bannedPhrases {
-			if !strings.Contains(content, phrase) {
+			if !bytes.Contains(data, []byte(phrase)) {
 				continue
 			}
-			t.Errorf("%s: banned legacy migration hint detected: %q", normalizedPath, phrase)
+			t.Errorf("%s: banned legacy migration hint detected: %q", filepath.ToSlash(path), phrase)
 		}
 		return nil
 	})

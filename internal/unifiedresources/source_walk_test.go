@@ -1,14 +1,59 @@
 package unifiedresources
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+// sourceAuditPattern puts a mandatory literal in the regexp and checks for it
+// first. Most files lack the audited symbol; avoid running an anchored or
+// word-boundary regexp over every byte of those files.
+type sourceAuditPattern struct {
+	literal []byte
+	pattern *regexp.Regexp
+}
+
+func newSourceAuditPattern(before, literal, after string) sourceAuditPattern {
+	return sourceAuditPattern{
+		literal: []byte(literal),
+		pattern: regexp.MustCompile(before + regexp.QuoteMeta(literal) + after),
+	}
+}
+
+func (p sourceAuditPattern) Match(source []byte) bool {
+	return bytes.Contains(source, p.literal) && p.pattern.Match(source)
+}
+
+func TestSourceAuditPatternKeepsRegexpBoundaries(t *testing.T) {
+	t.Parallel()
+	declaration := newSourceAuditPattern(`(?m)^type\s+`, "ActionResultV2", `\b`)
+	construction := newSourceAuditPattern(`(?s)\b`, "ActionPlan", `\s*\{\s*[A-Za-z_][A-Za-z0-9_]*\s*:`)
+	for _, tc := range []struct {
+		source  string
+		pattern sourceAuditPattern
+		want    bool
+	}{
+		{"package fixture\ntype\tActionResultV2 struct{}", declaration, true},
+		{"type OtherActionResultV2 struct{}", declaration, false},
+		{"type ActionResultV2Other struct{}", declaration, false},
+		{"// type ActionResultV2 struct{}", declaration, false},
+		{"v := ActionPlan{\n\tField: val,\n}", construction, true},
+		{"v := &pkg.ActionPlan{Field: val}", construction, true},
+		{"v := OtherActionPlan{Field: val}", construction, false},
+		{"v := ActionPlan{}", construction, false},
+	} {
+		if got := tc.pattern.Match([]byte(tc.source)); got != tc.want {
+			t.Errorf("match %q = %v, want %v", tc.source, got, tc.want)
+		}
+	}
+}
 
 // walkProductionGoFiles inspects the same production sources as the policy
 // audits, without statting unrelated files. Other test packages can remove
