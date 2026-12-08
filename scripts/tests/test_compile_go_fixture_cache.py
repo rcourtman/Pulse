@@ -76,6 +76,20 @@ import "testing"
 func TestPlaceholder(t *testing.T) {}
 """,
         )
+        self.write(
+            "internal/monitoring/pmg_polling_reads_test.go",
+            """package monitoring
+import (
+\t"os"
+\t"testing"
+\t"example.invalid/fixturecache/internal/shared"
+)
+func init() { os.WriteFile(os.Getenv("CI_COMPILE_SENTINEL"), []byte("monitoring-init"), 0600) }
+func TestPMGPlaceholder(t *testing.T) {
+\t_ = shared.Label()
+}
+""",
+        )
         self.base = self.commit()
 
     def write(self, relpath, text):
@@ -128,21 +142,25 @@ func TestPlaceholder(t *testing.T) {}
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(sentinel.exists(), "fixture warmup executed compiled code")
         self.assertIn("Precompiling lifecycle fixture binaries", result.stdout)
+        self.assertIn("Precompiling non-race internal/monitoring test binary", result.stdout)
         self.assertEqual(self.git("status", "--porcelain"), "")
 
         # Subsequent plain builds with the same flags must reuse cached compiled
         # package objects rather than recompiling internal/shared or main.
         out_dir = Path(self.temp.name) / "out"
         out_dir.mkdir()
-        for args in (
-            ["go", "build", "-x", "-tags=pulse_lifecycle_fixture", "-o", str(out_dir / "pulse-agent"), "./cmd/pulse-agent"],
-            ["go", "build", "-x", "-o", str(out_dir / "pulse-agent-runner"), "./cmd/pulse-agent-runner"],
+        for args, extra_env in (
+            (["go", "build", "-x", "-tags=pulse_lifecycle_fixture", "-o", str(out_dir / "pulse-agent"), "./cmd/pulse-agent"], {}),
+            (["go", "build", "-x", "-o", str(out_dir / "pulse-agent-runner"), "./cmd/pulse-agent-runner"], {}),
+            (["go", "build", "-x", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", str(out_dir / "pulse-agent-trimpath"), "./cmd/pulse-agent"], {"CGO_ENABLED": "0", "GOFLAGS": ""}),
+            (["go", "test", "-x", "-race=false", "-count=1", "-run=^TestPMGPlaceholder$", "./internal/monitoring"], {}),
         ):
             with self.subTest(args=args):
+                rebuild_sentinel = Path(self.temp.name) / "rebuild-sentinel"
                 rebuild = subprocess.run(
                     args,
                     cwd=self.root,
-                    env=self.base_env(sentinel),
+                    env=self.base_env(rebuild_sentinel, **extra_env),
                     capture_output=True,
                     text=True,
                     timeout=60,
@@ -199,6 +217,7 @@ func TestAdded(t *testing.T) {}
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("Precompiling lifecycle fixture binaries", result.stdout)
+        self.assertNotIn("Precompiling non-race internal/monitoring test binary", result.stdout)
         self.assertFalse(sentinel.exists())
 
 
