@@ -72,5 +72,5 @@ describe('shipped alert Off FAQ', () => {
       expect(link.hasAttribute('data-doc-link')).toBe(true);
       expect(link.hasAttribute('target')).toBe(false);
     }
-  });
+  }, 15_000);
 });

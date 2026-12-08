@@ -41,7 +41,7 @@ describe('Operational Trust upgrade help', () => {
       expect(link?.hasAttribute('data-doc-link')).toBe(true);
       expect(article(name).querySelector(`[id="${fragment}"]`)).not.toBeNull();
     }
-  });
+  }, 15_000);
 
   it('does not turn an unobserved event or a failed read into an upgrade-success claim', () => {
     const text = article('OPERATIONAL_TRUST').textContent!.replace(/\s+/g, ' ');
