@@ -368,6 +368,10 @@ func RegisterRoutes(mux *http.ServeMux, deps *Deps) {
 	// MSP/Cloud portal HTML page — self-authenticating (shows login form if no session)
 	portalPageLimiter := NewCPRateLimiter(60, time.Minute)
 	mux.Handle(portal.PortalPagePath, portalPageLimiter.Middleware(http.HandlerFunc(portal.HandlePortalPageWithEnvironment(deps.MagicLinks, deps.Registry, portalCommercialLookup, controlPlaneFaviconHref(), portalEnv, portalSetupFacts))))
+	// Bare origin visits redirect to /portal rather than serving a dead 404.
+	mux.Handle("GET /{$}", portalPageLimiter.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, portal.PortalPagePath, http.StatusFound)
+	})))
 }
 
 // NewHostedEntitlementsService builds the entitlement service with the
