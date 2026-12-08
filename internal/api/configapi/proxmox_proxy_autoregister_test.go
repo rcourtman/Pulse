@@ -182,3 +182,75 @@ func TestVerifyAutoRegisterCredentialForInstanceUsesProxyTransport(t *testing.T)
 		t.Fatalf("unexpected PBS proxy verification call: agent=%q target=%q path=%q", gotAgent, gotTarget, gotPath)
 	}
 }
+
+func TestNodeCRUDAndTestConnectionSupportProxyAgentID(t *testing.T) {
+	cfg := &config.Config{
+		DataPath: t.TempDir(),
+		PVEInstances: []config.PVEInstance{
+			{
+				Name:         "client-pve",
+				Host:         "https://192.168.50.10:8006",
+				TokenName:    "pulse-monitor@pve!pulse-client",
+				TokenValue:   "secret-pve-token",
+				Source:       "agent",
+				ProxyAgentID: "agent-nat-01",
+			},
+		},
+	}
+	h := newTestConfigHandlers(t, cfg)
+	h.SetAgentProxyTransportFactory(func(orgID, agentID, target string) http.RoundTripper {
+		return autoRegProxyRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"data":[{"node":"pve1","status":"online"}]}`)),
+			}, nil
+		})
+	})
+
+	// 1. GetAllNodesForAPI exposes proxyAgentId.
+	nodes := h.GetAllNodesForAPI(context.Background())
+	if len(nodes) != 1 || nodes[0].ProxyAgentID != "agent-nat-01" {
+		t.Fatalf("expected GetAllNodesForAPI to include ProxyAgentID=agent-nat-01, got %+v", nodes)
+	}
+
+	// 2. TestConnection works over proxyAgentId with no credentials supplied in request.
+	proxyID := "agent-nat-01"
+	testBody, err := json.Marshal(NodeConfigRequest{
+		Type:         "pve",
+		Name:         "client-pve",
+		Host:         "https://192.168.50.10:8006",
+		ProxyAgentID: &proxyID,
+	})
+	if err != nil {
+		t.Fatalf("marshal test connection request: %v", err)
+	}
+	testRec := httptest.NewRecorder()
+	testReq := httptest.NewRequest(http.MethodPost, "/api/config/nodes/test-config", bytes.NewReader(testBody))
+	h.HandleTestConnection(testRec, testReq)
+	if testRec.Code != http.StatusOK {
+		t.Fatalf("HandleTestConnection status = %d, want 200 (body=%s)", testRec.Code, testRec.Body.String())
+	}
+	if !strings.Contains(testRec.Body.String(), `"proxyAgentId":"agent-nat-01"`) {
+		t.Fatalf("expected proxyAgentId in test connection response, got %s", testRec.Body.String())
+	}
+
+	// 3. Updating an unrelated field preserves ProxyAgentID.
+	monitorBackups := false
+	updateBody, err := json.Marshal(NodeConfigRequest{
+		Name:           "client-pve-renamed",
+		MonitorBackups: &monitorBackups,
+	})
+	if err != nil {
+		t.Fatalf("marshal update request: %v", err)
+	}
+	updateRec := httptest.NewRecorder()
+	updateReq := httptest.NewRequest(http.MethodPut, "/api/config/nodes/pve-0", bytes.NewReader(updateBody))
+	h.HandleUpdateNode(updateRec, updateReq)
+	if updateRec.Code != http.StatusOK {
+		t.Fatalf("HandleUpdateNode status = %d, want 200 (body=%s)", updateRec.Code, updateRec.Body.String())
+	}
+	if cfg.PVEInstances[0].Name != "client-pve-renamed" || cfg.PVEInstances[0].ProxyAgentID != "agent-nat-01" {
+		t.Fatalf("expected ProxyAgentID preserved after update, got %+v", cfg.PVEInstances[0])
+	}
+}

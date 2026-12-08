@@ -1102,6 +1102,7 @@ type NodeConfigRequest struct {
 	TokenSecret                  string   `json:"tokenSecret,omitempty"`
 	Fingerprint                  string   `json:"fingerprint,omitempty"`
 	VerifySSL                    *bool    `json:"verifySSL,omitempty"`
+	ProxyAgentID                 *string  `json:"proxyAgentId,omitempty"`                 // Optional connected agent ID for outbound read-only API proxying
 	MonitorVMs                   *bool    `json:"monitorVMs,omitempty"`                   // PVE only
 	MonitorContainers            *bool    `json:"monitorContainers,omitempty"`            // PVE only
 	MonitorStorage               *bool    `json:"monitorStorage,omitempty"`               // PVE only
@@ -1250,7 +1251,8 @@ type NodeResponse struct {
 	IsCluster                    bool                      `json:"isCluster,omitempty"`
 	ClusterName                  string                    `json:"clusterName,omitempty"`
 	ClusterEndpoints             []ClusterEndpointResponse `json:"clusterEndpoints"`
-	Source                       string                    `json:"source,omitempty"` // "agent" or "script" - how this node was registered
+	Source                       string                    `json:"source,omitempty"`       // "agent" or "script" - how this node was registered
+	ProxyAgentID                 string                    `json:"proxyAgentId,omitempty"` // Optional connected agent ID for outbound read-only API proxying
 }
 
 func EmptyNodeResponse() NodeResponse {
@@ -2125,6 +2127,7 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 			ClusterName:                  pve.ClusterName,
 			ClusterEndpoints:             pveClusterEndpointTLSResponses(pve, discoveryCfg),
 			Source:                       pve.Source,
+			ProxyAgentID:                 pve.ProxyAgentID,
 		}.NormalizeCollections()
 		nodes = append(nodes, node)
 	}
@@ -2154,6 +2157,7 @@ func (h *ConfigHandlers) GetAllNodesForAPI(ctx context.Context) []NodeResponse {
 			Enabled:                      !pbs.Disabled,
 			Status:                       h.getNodeStatus(ctx, "pbs", pbs.Name),
 			Source:                       pbs.Source,
+			ProxyAgentID:                 pbs.ProxyAgentID,
 		}.NormalizeCollections()
 		nodes = append(nodes, node)
 	}

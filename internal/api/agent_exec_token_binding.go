@@ -853,3 +853,124 @@ func canBindAgentInstallExecToken(record *config.APITokenRecord, agentID string,
 func canBindAutoRegisteredAgentInstallExecToken(record *config.APITokenRecord, agentID string, hostname string) bool {
 	return agentbinding.CanBindAutoRegisteredInstallToken(record, agentID, hostname)
 }
+
+// admitProxmoxProxyToken authenticates a strictly read-only Proxmox/PBS API
+// proxy WebSocket session on /api/agent/proxmox-proxy/ws. Unlike /api/agent/ws,
+// monitoring-collector tokens carrying agent:report (without agent:exec) are
+// permitted because this channel can only serve read-only GET /api2/json/...
+// queries and is never eligible for command execution or mutations.
+func (r *Router) admitProxmoxProxyToken(token string, agentID string, hostname string) (agentexec.AgentAdmission, bool) {
+	if r == nil || r.config == nil {
+		return agentexec.AgentAdmission{}, false
+	}
+	requestedID := strings.TrimSpace(agentID)
+	requestedHost := strings.TrimSpace(hostname)
+	if requestedID == "" {
+		return agentexec.AgentAdmission{}, false
+	}
+
+	config.Mu.Lock()
+	defer config.Mu.Unlock()
+	if r.persistence != nil {
+		_ = r.persistence.WithAPITokenWriteLock(func() error {
+			return r.persistence.SyncPendingRootImportTokensAlreadyLocked(r.config)
+		})
+	}
+
+	record, ok := r.config.ValidateAPIToken(token)
+	if !ok || record == nil || record.IsExpired() {
+		return agentexec.AgentAdmission{}, false
+	}
+	if !record.HasScope(config.ScopeAgentReport) {
+		log.Warn().Str("token_id", record.ID).Msg("Proxmox proxy token missing required scope: agent:report")
+		return agentexec.AgentAdmission{}, false
+	}
+	orgs := record.GetBoundOrgs()
+	if len(orgs) > 1 {
+		log.Warn().Str("token_id", record.ID).Msg("Proxmox proxy token rejected: multi-organization token cannot bind a single proxy session")
+		return agentexec.AgentAdmission{}, false
+	}
+	organizationID := "default"
+	if len(orgs) == 1 && strings.TrimSpace(orgs[0]) != "" {
+		organizationID = strings.TrimSpace(orgs[0])
+	}
+
+	// Enforce existing token bindings so a token bound to host A can never
+	// impersonate host B on the read-only proxy channel.
+	boundID := strings.TrimSpace(record.Metadata["bound_agent_id"])
+	if boundID != "" && boundID != requestedID {
+		log.Warn().
+			Str("token_id", record.ID).
+			Str("bound_agent_id", boundID).
+			Str("requested_agent_id", requestedID).
+			Msg("Proxmox proxy token rejected: bound_agent_id mismatch")
+		return agentexec.AgentAdmission{}, false
+	}
+	boundHost := strings.TrimSpace(record.Metadata["bound_hostname"])
+	if boundHost != "" && requestedHost != "" && !agentExecHostnamesMatch(boundHost, requestedHost) {
+		log.Warn().
+			Str("token_id", record.ID).
+			Str("bound_hostname", boundHost).
+			Str("requested_hostname", requestedHost).
+			Msg("Proxmox proxy token rejected: bound_hostname mismatch")
+		return agentexec.AgentAdmission{}, false
+	}
+	if r.agentExecIdentityHeldByAnotherToken(organizationID, record, requestedID) {
+		log.Warn().
+			Str("token_id", record.ID).
+			Str("organization_id", organizationID).
+			Str("requested_agent_id", requestedID).
+			Msg("Proxmox proxy token rejected: agent identity held by another token")
+		return agentexec.AgentAdmission{}, false
+	}
+
+	return agentexec.AgentAdmission{
+		OrganizationID: organizationID,
+		TokenID:        record.ID,
+		TokenHash:      record.Hash,
+		AgentID:        requestedID,
+		Hostname:       requestedHost,
+		RuntimeRole:    strings.TrimSpace(record.Metadata[agenttokens.RuntimeRoleMetadataKey]),
+	}, true
+}
+
+func (r *Router) validateProxmoxProxySession(admission agentexec.AgentAdmission) bool {
+	if r == nil || r.config == nil {
+		return false
+	}
+	tokenID := strings.TrimSpace(admission.TokenID)
+	tokenHash := strings.TrimSpace(admission.TokenHash)
+	requestedID := strings.TrimSpace(admission.AgentID)
+	if tokenID == "" || tokenHash == "" || requestedID == "" {
+		return false
+	}
+
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
+
+	for i := range r.config.APITokens {
+		record := &r.config.APITokens[i]
+		if record.ID != tokenID || record.Hash != tokenHash {
+			continue
+		}
+		if record.IsExpired() || !record.HasScope(config.ScopeAgentReport) {
+			return false
+		}
+		orgs := record.GetBoundOrgs()
+		if len(orgs) > 1 {
+			return false
+		}
+		organizationID := "default"
+		if len(orgs) == 1 && strings.TrimSpace(orgs[0]) != "" {
+			organizationID = strings.TrimSpace(orgs[0])
+		}
+		if organizationID != strings.TrimSpace(admission.OrganizationID) {
+			return false
+		}
+		if boundID := strings.TrimSpace(record.Metadata["bound_agent_id"]); boundID != "" && boundID != requestedID {
+			return false
+		}
+		return true
+	}
+	return false
+}

@@ -12,8 +12,10 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -166,7 +168,7 @@ func (s *Server) ProxyProxmoxAPI(ctx context.Context, agentID string, req Proxmo
 		return nil, fmt.Errorf("proxmox_api_proxy %q not dispatched: %w", req.RequestID, err)
 	}
 
-	ac, ok := s.connectionForContext(ctx, agentID)
+	ac, ok := s.proxmoxProxyConnectionForContext(ctx, agentID)
 	if !ok {
 		return nil, fmt.Errorf("agent %s not connected", agentID)
 	}
@@ -350,4 +352,270 @@ func (rt *ProxmoxProxyRoundTripper) RoundTrip(req *http.Request) (*http.Response
 		ContentLength: int64(len(decodedBody)),
 		Request:       req,
 	}, nil
+}
+
+// SetProxmoxProxyAdmissionValidator configures token admission and session
+// revalidation for the dedicated strictly read-only /api/agent/proxmox-proxy/ws
+// channel. Sessions admitted here are stored separately from command sessions
+// and can never receive shell commands, file reads, or mutating actions.
+func (s *Server) SetProxmoxProxyAdmissionValidator(admit AgentRegistrationValidator, validate AgentSessionValidator) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.admitProxmoxProxyToken = admit
+	s.validateProxmoxProxySession = validate
+	s.mu.Unlock()
+}
+
+// IsProxmoxProxyConnected reports whether a read-only Proxmox proxy session
+// (or a full agent session) is connected in the default organization.
+func (s *Server) IsProxmoxProxyConnected(agentID string) bool {
+	return s.IsProxmoxProxyConnectedForOrganization(defaultOrganizationID, agentID)
+}
+
+// IsProxmoxProxyConnectedForOrganization reports whether agentID can serve
+// read-only Proxmox/PBS proxy requests for organizationID.
+func (s *Server) IsProxmoxProxyConnectedForOrganization(organizationID, agentID string) bool {
+	_, ok := s.proxmoxProxyConnectionForOrganization(organizationID, agentID)
+	return ok
+}
+
+func (s *Server) proxmoxProxyConnectionForContext(ctx context.Context, agentID string) (*agentConn, bool) {
+	return s.proxmoxProxyConnectionForOrganization(organizationIDFromContext(ctx), agentID)
+}
+
+func (s *Server) proxmoxProxyConnectionForOrganization(organizationID, agentID string) (*agentConn, bool) {
+	if s == nil {
+		return nil, false
+	}
+	key := agentSessionKey(organizationID, agentID)
+	s.mu.RLock()
+	ac, ok := s.proxmoxProxyAgents[key]
+	validate := s.validateProxmoxProxySession
+	s.mu.RUnlock()
+	if ok && ac != nil && normalizeOrganizationID(ac.admission.OrganizationID) == normalizeOrganizationID(organizationID) {
+		if validate == nil || validate(ac.admission) {
+			return ac, true
+		}
+		s.mu.Lock()
+		if current, exists := s.proxmoxProxyAgents[key]; exists && current == ac {
+			delete(s.proxmoxProxyAgents, key)
+		}
+		s.mu.Unlock()
+		ac.signalDone()
+		if ac.conn != nil {
+			_ = ac.conn.Close()
+		}
+	}
+	return s.connectionForOrganization(organizationID, agentID)
+}
+
+// HandleProxmoxProxyWebSocket accepts outbound WebSocket connections dedicated
+// strictly to read-only GET /api2/json/... Proxmox VE and PBS proxying.
+// Monitoring-only agents (agent:report scope, no agent:exec) can connect here
+// without ever becoming eligible for command execution or mutating actions.
+func (s *Server) HandleProxmoxProxyWebSocket(w http.ResponseWriter, r *http.Request) {
+	remoteAddr := r.RemoteAddr
+	remoteIP := normalizeWebSocketRemoteIP(remoteAddr)
+
+	if s.isShuttingDown() {
+		http.Error(w, "agent execution server is shutting down", http.StatusServiceUnavailable)
+		return
+	}
+	if !s.acquireWebSocketIPSlot(remoteIP) {
+		http.Error(w, "Too many agent websocket connections from this IP", http.StatusTooManyRequests)
+		return
+	}
+	defer s.releaseWebSocketIPSlot(remoteIP)
+
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Time{})
+	_ = rc.SetWriteDeadline(time.Time{})
+
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		log.Error().Err(err).Str("remote_addr", remoteAddr).Msg("Failed to upgrade proxmox proxy WebSocket connection")
+		return
+	}
+	conn.SetReadLimit(maxWebSocketMessageBytes)
+	if s.isShuttingDown() {
+		_ = conn.Close()
+		return
+	}
+	if netConn := conn.NetConn(); netConn != nil {
+		_ = netConn.SetReadDeadline(time.Time{})
+		_ = netConn.SetWriteDeadline(time.Time{})
+	}
+
+	_ = conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+	_, msgBytes, err := conn.ReadMessage()
+	if err != nil {
+		_ = conn.Close()
+		return
+	}
+	var msg Message
+	if err := json.Unmarshal(msgBytes, &msg); err != nil || msg.Type != MsgTypeAgentRegister {
+		_ = conn.Close()
+		return
+	}
+	var reg AgentRegisterPayload
+	if err := msg.DecodePayload(&reg); err != nil {
+		_ = conn.Close()
+		return
+	}
+	reg.AgentID = strings.TrimSpace(reg.AgentID)
+	if reg.AgentID == "" || len(reg.AgentID) > maxAgentIDLength || strings.ContainsFunc(reg.AgentID, unicode.IsControl) {
+		if rejMsg, rejErr := NewMessage(MsgTypeRegistered, "", RegisteredPayload{Success: false, Message: "Invalid agent_id"}); rejErr == nil {
+			_ = s.sendMessage(conn, rejMsg)
+		}
+		_ = conn.Close()
+		return
+	}
+
+	s.mu.RLock()
+	admitFn := s.admitProxmoxProxyToken
+	if admitFn == nil {
+		admitFn = s.admitToken
+	}
+	s.mu.RUnlock()
+
+	admission, admitted := admitFn(reg.Token, reg.AgentID, reg.Hostname)
+	admission.OrganizationID = normalizeOrganizationID(admission.OrganizationID)
+	admission.TokenID = strings.TrimSpace(admission.TokenID)
+	admission.AgentID = strings.TrimSpace(admission.AgentID)
+	admission.Hostname = strings.TrimSpace(admission.Hostname)
+	if admission.AgentID == "" {
+		admission.AgentID = reg.AgentID
+	}
+	if admission.Hostname == "" {
+		admission.Hostname = strings.TrimSpace(reg.Hostname)
+	}
+	if !admitted {
+		if rejMsg, rejErr := NewMessage(MsgTypeRegistered, "", RegisteredPayload{Success: false, Message: "Invalid token"}); rejErr == nil {
+			_ = s.sendMessage(conn, rejMsg)
+		}
+		_ = conn.Close()
+		return
+	}
+	_ = conn.SetReadDeadline(time.Time{})
+
+	sessionKey := agentSessionKey(admission.OrganizationID, admission.AgentID)
+	ac := &agentConn{
+		conn: conn,
+		agent: ConnectedAgent{
+			AgentID:     admission.AgentID,
+			Hostname:    admission.Hostname,
+			Platform:    reg.Platform,
+			Version:     reg.Version,
+			ConnectedAt: time.Now(),
+		},
+		admission:    admission,
+		sessionKey:   sessionKey,
+		authorityKey: "proxmox-proxy:" + sessionKey,
+		done:         make(chan struct{}),
+	}
+
+	s.mu.Lock()
+	if s.isShuttingDown() {
+		s.mu.Unlock()
+		_ = conn.Close()
+		return
+	}
+	if s.proxmoxProxyAgents == nil {
+		s.proxmoxProxyAgents = make(map[string]*agentConn)
+	}
+	var oldConn *agentConn
+	if existing, exists := s.proxmoxProxyAgents[sessionKey]; exists {
+		oldConn = existing
+	}
+	s.proxmoxProxyAgents[sessionKey] = ac
+	s.mu.Unlock()
+
+	if oldConn != nil {
+		oldConn.signalDone()
+		_ = oldConn.conn.Close()
+	}
+
+	if okMsg, okErr := NewMessage(MsgTypeRegistered, "", RegisteredPayload{
+		Success: true,
+		Message: "Connected (read-only Proxmox API proxy)",
+	}); okErr == nil {
+		ac.writeMu.Lock()
+		sendErr := s.sendMessage(conn, okMsg)
+		ac.writeMu.Unlock()
+		if sendErr != nil {
+			ac.signalDone()
+			_ = conn.Close()
+			return
+		}
+	}
+
+	log.Info().
+		Str("agent_id", admission.AgentID).
+		Str("organization_id", admission.OrganizationID).
+		Str("hostname", admission.Hostname).
+		Msg("Proxmox read-only proxy agent connected")
+
+	s.proxmoxProxyReadLoop(ac)
+}
+
+func (s *Server) proxmoxProxyReadLoop(ac *agentConn) {
+	defer func() {
+		sessionKey := connectionSessionKey(ac)
+		s.mu.Lock()
+		if existing, exists := s.proxmoxProxyAgents[sessionKey]; exists && existing == ac {
+			delete(s.proxmoxProxyAgents, sessionKey)
+		}
+		s.mu.Unlock()
+		ac.signalDone()
+		_ = ac.conn.Close()
+		log.Info().Str("agent_id", ac.agent.AgentID).Msg("Proxmox read-only proxy agent disconnected")
+	}()
+
+	for {
+		select {
+		case <-ac.done:
+			return
+		default:
+		}
+		_, msgBytes, err := ac.conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		var msg Message
+		if err := json.Unmarshal(msgBytes, &msg); err != nil {
+			continue
+		}
+		switch msg.Type {
+		case MsgTypeAgentPing:
+			if pongMsg, err := NewMessage(MsgTypePong, msg.ID, nil); err == nil {
+				ac.writeMu.Lock()
+				_ = s.sendMessage(ac.conn, pongMsg)
+				ac.writeMu.Unlock()
+			}
+		case MsgTypePong:
+		case MsgTypeProxmoxAPIProxyResult:
+			result, err := DecodeProxmoxAPIProxyResultPayload(msg.Payload)
+			if err != nil {
+				log.Warn().Err(err).Str("agent_id", ac.agent.AgentID).Msg("Rejected invalid proxmox_api_proxy_result on proxy channel")
+				continue
+			}
+			reqKey := pendingRequestKey(connectionAuthorityKey(ac), result.RequestID)
+			s.mu.RLock()
+			respCh, exists := s.pendingProxmoxAPIProxies[reqKey]
+			s.mu.RUnlock()
+			if exists {
+				select {
+				case respCh <- result:
+				default:
+				}
+			}
+		default:
+			log.Warn().
+				Str("agent_id", ac.agent.AgentID).
+				Str("type", string(msg.Type)).
+				Msg("Ignored non-proxy message on read-only Proxmox proxy channel")
+		}
+	}
 }

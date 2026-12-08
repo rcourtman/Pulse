@@ -5,10 +5,15 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 func TestValidateProxmoxAPIProxyPayload(t *testing.T) {
@@ -101,5 +106,113 @@ func TestProxmoxProxyRoundTripper_EnforcesGETAndDecompressesBody(t *testing.T) {
 	}
 	if !strings.Contains(string(body), `"node":"pve1"`) {
 		t.Fatalf("unexpected body %q", string(body))
+	}
+}
+
+func TestHandleProxmoxProxyWebSocketIsolatesReadOnlySessionsFromCommandDispatch(t *testing.T) {
+	// Command validator rejects everything; read-only proxy validator admits the monitoring token.
+	srv := NewServer(func(token, agentID, hostname string) bool {
+		return false
+	})
+	defer srv.Shutdown()
+	srv.SetProxmoxProxyAdmissionValidator(func(token, agentID, hostname string) (AgentAdmission, bool) {
+		if token != "monitoring-only-token" || agentID != "agent-ro-1" {
+			return AgentAdmission{}, false
+		}
+		return AgentAdmission{
+			OrganizationID: "org-acme",
+			TokenID:        "tok-mon-1",
+			TokenHash:      "hash-mon-1",
+			AgentID:        agentID,
+			Hostname:       hostname,
+			RuntimeRole:    "monitoring_collector",
+		}, true
+	}, nil)
+
+	ts := httptest.NewServer(http.HandlerFunc(srv.HandleProxmoxProxyWebSocket))
+	defer ts.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http")
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, http.Header{"Origin": []string{ts.URL}})
+	if err != nil {
+		t.Fatalf("dial proxmox proxy ws: %v", err)
+	}
+	defer conn.Close()
+
+	regMsg, err := NewMessage(MsgTypeAgentRegister, "", AgentRegisterPayload{
+		AgentID:  "agent-ro-1",
+		Hostname: "pve-acme-1",
+		Version:  "6.11.0-test",
+		Platform: "linux",
+		Token:    "monitoring-only-token",
+	})
+	if err != nil {
+		t.Fatalf("NewMessage register: %v", err)
+	}
+	if err := conn.WriteJSON(regMsg); err != nil {
+		t.Fatalf("write register: %v", err)
+	}
+	var ack Message
+	if err := conn.ReadJSON(&ack); err != nil {
+		t.Fatalf("read register ack: %v", err)
+	}
+	var regResp RegisteredPayload
+	if err := ack.DecodePayload(&regResp); err != nil || !regResp.Success {
+		t.Fatalf("expected successful proxy registration, got err=%v resp=%+v", err, regResp)
+	}
+
+	if !srv.IsProxmoxProxyConnectedForOrganization("org-acme", "agent-ro-1") {
+		t.Fatal("expected read-only proxy agent to be connected in org-acme")
+	}
+	if srv.IsAgentConnectedForOrganization("org-acme", "agent-ro-1") {
+		t.Fatal("read-only proxy agent must never appear in command-execution agent map")
+	}
+	if got := srv.GetConnectedAgentsForOrganization("org-acme"); len(got) != 0 {
+		t.Fatalf("expected zero command-eligible agents, got %+v", got)
+	}
+	if _, err := srv.ForOrganization("org-acme").ExecuteCommand(context.Background(), "agent-ro-1", ExecuteCommandPayload{
+		Command: "id",
+	}); err == nil {
+		t.Fatal("ExecuteCommand must refuse read-only proxy sessions")
+	}
+
+	// Answer one proxmox_api_proxy request over the read-only socket.
+	var compressed bytes.Buffer
+	gz := gzip.NewWriter(&compressed)
+	_, _ = gz.Write([]byte(`{"data":[{"node":"pve-acme-1","status":"online"}]}`))
+	_ = gz.Close()
+
+	go func() {
+		var incoming Message
+		if err := conn.ReadJSON(&incoming); err != nil {
+			return
+		}
+		if incoming.Type != MsgTypeProxmoxAPIProxy {
+			return
+		}
+		var req ProxmoxAPIProxyPayload
+		if err := json.Unmarshal(incoming.Payload, &req); err != nil {
+			return
+		}
+		reply, _ := NewMessage(MsgTypeProxmoxAPIProxyResult, req.RequestID, ProxmoxAPIProxyResultPayload{
+			RequestID:      req.RequestID,
+			StatusCode:     http.StatusOK,
+			ContentType:    "application/json",
+			BodyGzipBase64: base64.StdEncoding.EncodeToString(compressed.Bytes()),
+		})
+		_ = conn.WriteJSON(reply)
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	res, err := srv.ForOrganization("org-acme").ProxyProxmoxAPI(ctx, "agent-ro-1", ProxmoxAPIProxyPayload{
+		Target: ProxmoxProxyTargetPVE,
+		Path:   "/api2/json/nodes",
+	})
+	if err != nil {
+		t.Fatalf("ProxyProxmoxAPI over read-only channel failed: %v", err)
+	}
+	if res.StatusCode != http.StatusOK || res.BodyGzipBase64 == "" {
+		t.Fatalf("unexpected proxy result: %+v", res)
 	}
 }
