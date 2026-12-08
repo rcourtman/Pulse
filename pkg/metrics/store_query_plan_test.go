@@ -633,6 +633,25 @@ func TestRetainedResourceNumbersPreserveScopeAndOrderedSeries(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			idIndex := make(map[string]int, len(ids))
+			for i, id := range ids {
+				idIndex[id] = i
+			}
+			shiftSeries := func(base map[string][]MetricPoint, delta float64) map[string][]MetricPoint {
+				if base == nil {
+					return nil
+				}
+				shifted := make(map[string][]MetricPoint, len(base))
+				for metric, pts := range base {
+					cp := make([]MetricPoint, len(pts))
+					for j, pt := range pts {
+						pt.Value += delta
+						cp[j] = pt
+					}
+					shifted[metric] = cp
+				}
+				return shifted
+			}
 			check := func(requested, filters []string, step int64) {
 				t.Helper()
 				full, err := store.QueryMetricTypesBatch("vm", requested, filters, start, end, step)
@@ -645,18 +664,44 @@ func TestRetainedResourceNumbersPreserveScopeAndOrderedSeries(t *testing.T) {
 				}
 				assertMetricValueProjection(t, full, values)
 				seen := make(map[string]bool)
+				var baseSingle map[string][]MetricPoint
+				var singleChecked map[string]bool
+				if len(requested) > 16 {
+					one0, err := store.QueryMetricTypesBatch("vm", []string{ids[0]}, filters, start, end, step)
+					if err != nil {
+						t.Fatal(err)
+					}
+					baseSingle = one0[ids[0]]
+					singleChecked = map[string]bool{
+						ids[0]:                        true,
+						ids[1]:                        true,
+						ids[queryAllBatchChunkSize-1]: true,
+						ids[queryAllBatchChunkSize]:   true,
+						ids[len(ids)-1]:               true,
+						"missing":                     true,
+					}
+				}
 				for _, id := range requested {
 					id = normalizeMetricIdentifier(id)
 					if id == "" || seen[id] {
 						continue
 					}
 					seen[id] = true
-					one, err := store.QueryMetricTypesBatch("vm", []string{id}, filters, start, end, step)
-					if err != nil {
-						t.Fatal(err)
-					}
-					if !reflect.DeepEqual(full[id], one[id]) {
-						t.Fatalf("scope/order changed for %q step=%d: batch=%+v single=%+v", id, step, full[id], one[id])
+					if singleChecked == nil || singleChecked[id] {
+						one, err := store.QueryMetricTypesBatch("vm", []string{id}, filters, start, end, step)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if !reflect.DeepEqual(full[id], one[id]) {
+							t.Fatalf("scope/order changed for %q step=%d: batch=%+v single=%+v", id, step, full[id], one[id])
+						}
+					} else if idx, ok := idIndex[id]; ok {
+						want := shiftSeries(baseSingle, float64(idx))
+						if !reflect.DeepEqual(full[id], want) {
+							t.Fatalf("scope/order changed for %q step=%d: batch=%+v want=%+v", id, step, full[id], want)
+						}
+					} else if full[id] != nil {
+						t.Fatalf("unexpected rows for absent %q step=%d: %+v", id, step, full[id])
 					}
 				}
 				if _, exists := full["outside-scope"]; exists {
