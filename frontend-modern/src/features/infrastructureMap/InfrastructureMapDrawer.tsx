@@ -1,4 +1,13 @@
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal } from 'solid-js';
+import {
+  For,
+  Match,
+  Show,
+  Switch,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+} from 'solid-js';
 import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import GlobeIcon from 'lucide-solid/icons/globe';
@@ -6,7 +15,6 @@ import NetworkIcon from 'lucide-solid/icons/network';
 import SearchIcon from 'lucide-solid/icons/search';
 import XIcon from 'lucide-solid/icons/x';
 import { Button } from '@/components/shared/Button';
-import { Dialog } from '@/components/shared/Dialog';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { formatSpeed } from '@/utils/format';
@@ -472,62 +480,84 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     return opts;
   });
 
+  let panelRef: HTMLElement | undefined;
+
+  createEffect(() => {
+    if (props.target === null) return;
+    queueMicrotask(() => {
+      if (panelRef && !panelRef.contains(document.activeElement)) {
+        panelRef.focus({ preventScroll: true });
+      }
+    });
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      props.onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    onCleanup(() => {
+      document.removeEventListener('keydown', handleKeyDown);
+    });
+  });
+
   return (
-    <Dialog
-      isOpen={props.target !== null}
-      onClose={props.onClose}
-      layout="drawer-right"
-      ariaLabelledBy="infrastructure-map-drawer-title"
-      panelClass="max-w-xl sm:h-dvh"
-    >
+    <Show when={props.target !== null}>
       <div
-        class="flex h-full min-h-0 flex-col bg-surface text-base-content"
+        class="fixed inset-0 z-1000 bg-black/40 lg:hidden"
+        aria-hidden="true"
+        onClick={() => props.onClose()}
+      />
+      <aside
+        ref={panelRef}
+        tabIndex={-1}
+        aria-labelledby="infrastructure-map-drawer-title"
         data-testid="infrastructure-map-drawer"
+        class="fixed inset-y-0 right-0 z-1001 flex w-full max-w-md flex-col overflow-hidden border-l border-border bg-surface text-base-content shadow-lg outline-hidden lg:sticky lg:top-3 lg:inset-auto lg:z-auto lg:h-auto lg:max-h-[calc(100dvh-7rem)] lg:w-[430px] lg:max-w-none lg:shrink-0 lg:rounded-md lg:border lg:shadow-xs xl:w-[460px]"
       >
-        <div class="flex items-start justify-between gap-3 border-b border-border px-4 py-2.5 sm:px-5">
+        <header class="flex items-start justify-between gap-2 border-b border-border bg-surface-alt/70 px-3 py-2">
           <div class="min-w-0 flex-1">
             <Show
               when={props.target?.kind === 'network' && (props.diagram?.networks.length ?? 0) > 1}
             >
               <button
                 type="button"
-                class="-ml-1 mb-0.5 inline-flex min-h-9 items-center gap-1 rounded-sm px-1 text-xs font-medium text-muted hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:ml-0 sm:min-h-0 sm:px-0"
+                class="-ml-1 mb-0.5 inline-flex min-h-8 items-center gap-1 rounded-xs px-1 text-[11px] font-medium text-muted hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:ml-0 sm:min-h-0 sm:px-0"
                 onClick={() => props.onSelectTarget({ kind: 'all-networks' })}
               >
-                <ArrowLeftIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowLeftIcon class="h-3 w-3" aria-hidden="true" />
                 All networks
               </button>
             </Show>
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
               <h2
                 id="infrastructure-map-drawer-title"
-                class="truncate text-base font-semibold text-base-content"
+                class="m-0 truncate text-[13px] font-semibold text-base-content"
               >
                 {title()}
               </h2>
               <Show when={props.target?.kind !== 'all-networks' && headerAttentionCount() > 0}>
-                <MetadataBadge tone="warning" size="xs" shape="pill">
+                <MetadataBadge tone="warning" size="xs" shape="rounded">
                   {headerAttentionCount().toLocaleString()} need attention
                 </MetadataBadge>
               </Show>
               <Show
                 when={props.target?.kind === 'network' && (activeNetwork()?.linkDownCount ?? 0) > 0}
               >
-                <MetadataBadge tone="warning" size="xs" shape="pill">
+                <MetadataBadge tone="warning" size="xs" shape="rounded">
                   {activeNetwork()!.linkDownCount === 1
                     ? 'Link down'
                     : `Link down (${activeNetwork()!.linkDownCount})`}
                 </MetadataBadge>
               </Show>
             </div>
-            <p class="mt-0.5 text-xs text-muted">{subtitle()}</p>
+            <p class="mt-0.5 text-[11px] tabular-nums text-muted">{subtitle()}</p>
           </div>
-          <div class="flex shrink-0 items-center gap-2">
+          <div class="flex shrink-0 items-center gap-1.5">
             <Show when={props.target?.kind === 'network' && activeNetwork()}>
               {(network) => (
                 <Button
                   variant={isFilteredToCurrentNetwork() ? 'primaryFlat' : 'secondary'}
-                  size="sm"
+                  size="xs"
                   onClick={() => {
                     props.onFilterByNetwork(isFilteredToCurrentNetwork() ? null : network().id);
                     props.onClose();
@@ -546,7 +576,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             >
               <Button
                 variant={props.activeTrafficOnly ? 'primaryFlat' : 'secondary'}
-                size="sm"
+                size="xs"
                 onClick={() => {
                   props.onFilterByActiveTraffic?.(!props.activeTrafficOnly);
                   props.onClose();
@@ -557,19 +587,19 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             </Show>
             <button
               type="button"
-              class="inline-flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:h-8 sm:w-8"
+              class="inline-flex h-9 w-9 items-center justify-center rounded-sm text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:h-6 sm:w-6"
               aria-label="Close drawer"
               onClick={() => props.onClose()}
             >
-              <XIcon class="h-4 w-4" aria-hidden="true" />
+              <XIcon class="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
-        </div>
+        </header>
 
-        <div class="flex flex-col gap-2 border-b border-border bg-surface-alt/50 px-4 py-2 sm:px-5">
+        <div class="flex flex-col gap-1.5 border-b border-border bg-surface px-3 py-2">
           <div class="relative">
             <SearchIcon
-              class="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted"
+              class="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
               aria-hidden="true"
             />
             <input
@@ -599,23 +629,23 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                     : 'Search resources in drawer'
               }
               data-testid="infrastructure-map-drawer-search"
-              class="h-9 w-full rounded-md border border-border bg-surface pr-10 pl-8 text-sm text-base-content placeholder:text-muted focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none sm:h-8 sm:pr-8 sm:text-xs"
+              class="h-8 w-full rounded-sm border border-border bg-surface pr-8 pl-7 text-xs text-base-content placeholder:text-muted focus:border-blue-500 focus:ring-1 focus:ring-blue-500/40 focus:outline-none sm:h-7"
             />
             <Show when={query().length > 0}>
               <button
                 type="button"
-                class="absolute top-1/2 right-1 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:right-2 sm:h-5 sm:w-5"
+                class="absolute top-1/2 right-1 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm text-muted hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:right-1.5 sm:h-5 sm:w-5"
                 aria-label="Clear drawer search"
                 onClick={() => setQuery('')}
               >
-                <XIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                <XIcon class="h-3 w-3" aria-hidden="true" />
               </button>
             </Show>
           </div>
 
           <Show when={props.target?.kind === 'exposed' && exposedFilterOptions().length > 1}>
             <div
-              class="flex flex-wrap items-center gap-1.5"
+              class="flex flex-wrap items-center gap-1"
               role="group"
               aria-label="Exposure filter"
               data-testid="infrastructure-map-exposed-filter"
@@ -625,15 +655,15 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <button
                     type="button"
                     aria-pressed={exposedFilter() === option.value}
-                    class={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2 sm:py-0.5 ${
+                    class={`inline-flex min-h-8 items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 sm:min-h-0 ${
                       exposedFilter() === option.value
-                        ? 'border-blue-400 bg-blue-500/15 text-blue-700 dark:border-blue-500 dark:text-blue-300'
-                        : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
+                        ? 'border-blue-500/60 bg-blue-500/12 text-blue-700 dark:border-blue-400/60 dark:text-blue-300'
+                        : 'border-border bg-surface-alt/50 text-muted hover:bg-surface-hover hover:text-base-content'
                     }`}
                     onClick={() => setExposedFilter(option.value)}
                   >
                     <span>{option.label}</span>
-                    <span class="tabular-nums">{option.count.toLocaleString()}</span>
+                    <span class="tabular-nums opacity-80">{option.count.toLocaleString()}</span>
                   </button>
                 )}
               </For>
@@ -647,10 +677,10 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
               (filterOptions().length > 1 || hasTrafficEntries())
             }
           >
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
               <Show when={filterOptions().length > 1}>
                 <div
-                  class="flex flex-wrap items-center gap-1.5"
+                  class="flex flex-wrap items-center gap-1"
                   role="group"
                   aria-label="Status filter"
                 >
@@ -659,15 +689,15 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                       <button
                         type="button"
                         aria-pressed={healthFilter() === option.value}
-                        class={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2 sm:py-0.5 ${
+                        class={`inline-flex min-h-8 items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 sm:min-h-0 ${
                           healthFilter() === option.value
-                            ? 'border-blue-400 bg-blue-500/15 text-blue-700 dark:border-blue-500 dark:text-blue-300'
-                            : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
+                            ? 'border-blue-500/60 bg-blue-500/12 text-blue-700 dark:border-blue-400/60 dark:text-blue-300'
+                            : 'border-border bg-surface-alt/50 text-muted hover:bg-surface-hover hover:text-base-content'
                         }`}
                         onClick={() => setHealthFilter(option.value)}
                       >
                         <span>{option.label}</span>
-                        <span class="tabular-nums">{option.count.toLocaleString()}</span>
+                        <span class="tabular-nums opacity-80">{option.count.toLocaleString()}</span>
                       </button>
                     )}
                   </For>
@@ -675,7 +705,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
               </Show>
               <Show when={hasTrafficEntries()}>
                 <div
-                  class="ml-auto inline-flex items-center rounded-md border border-border bg-surface p-0.5 text-xs"
+                  class="ml-auto inline-flex items-center rounded-sm border border-border bg-surface-alt/50 p-0.5 text-[11px]"
                   role="group"
                   aria-label="Sort resources"
                   data-testid="infrastructure-map-drawer-sort"
@@ -683,9 +713,9 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <button
                     type="button"
                     aria-pressed={sortMode() === 'attention'}
-                    class={`min-h-9 rounded px-2.5 py-1 font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2 sm:py-0.5 ${
+                    class={`min-h-8 rounded-xs px-2 py-0.5 font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0 ${
                       sortMode() === 'attention'
-                        ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                        ? 'bg-surface text-base-content shadow-xs'
                         : 'text-muted hover:text-base-content'
                     }`}
                     onClick={() => setSortMode('attention')}
@@ -695,9 +725,9 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <button
                     type="button"
                     aria-pressed={sortMode() === 'traffic'}
-                    class={`min-h-9 rounded px-2.5 py-1 font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2 sm:py-0.5 ${
+                    class={`min-h-8 rounded-xs px-2 py-0.5 font-medium transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0 ${
                       sortMode() === 'traffic'
-                        ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                        ? 'bg-surface text-base-content shadow-xs'
                         : 'text-muted hover:text-base-content'
                     }`}
                     onClick={() => setSortMode('traffic')}
@@ -710,18 +740,18 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
           </Show>
         </div>
 
-        <div class="min-h-0 flex-1 overflow-y-auto px-2 py-2 sm:px-3">
+        <div class="min-h-0 flex-1 overflow-y-auto">
           <Switch
             fallback={
               <Show
                 when={filteredEntries().length > 0}
                 fallback={
-                  <div class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
-                    <p class="text-sm text-muted">No matching resources in this view.</p>
+                  <div class="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center">
+                    <p class="text-xs text-muted">No matching resources in this view.</p>
                     <Show when={query().length > 0 || healthFilter() !== 'all'}>
                       <Button
                         variant="secondary"
-                        size="sm"
+                        size="xs"
                         onClick={() => {
                           setQuery('');
                           setHealthFilter('all');
@@ -733,6 +763,12 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   </div>
                 }
               >
+                <div class="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface-alt/95 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted backdrop-blur-xs">
+                  <span>Resource</span>
+                  <Show when={maxEntryTrafficBytes() > 0}>
+                    <span class="pr-4">Activity</span>
+                  </Show>
+                </div>
                 <ul class="divide-y divide-border/60" data-testid="infrastructure-map-drawer-list">
                   <For each={filteredEntries()}>
                     {(entry) => {
@@ -761,19 +797,19 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                             </Show>
                           </span>
                           <div class="min-w-0 flex-1">
-                            <div class="flex flex-wrap items-center gap-2">
-                              <span class="truncate text-sm font-medium text-base-content">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                              <span class="truncate text-xs font-medium text-base-content">
                                 {entry.tile.name}
                               </span>
                               <Show when={badge()}>
                                 {(item) => (
-                                  <MetadataBadge tone={item().tone} size="xs" shape="pill">
+                                  <MetadataBadge tone={item().tone} size="xs" shape="rounded">
                                     {item().label}
                                   </MetadataBadge>
                                 )}
                               </Show>
                               <Show when={(entry.tile.linkDownCount ?? 0) > 0}>
-                                <MetadataBadge tone="warning" size="xs" shape="pill">
+                                <MetadataBadge tone="warning" size="xs" shape="rounded">
                                   {entry.tile.linkDownCount === 1
                                     ? 'Link down'
                                     : `Link down (${entry.tile.linkDownCount})`}
@@ -785,19 +821,19 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                                   entry.tile.linkUtilizationPercent >= MAP_LINK_SATURATED_PERCENT
                                 }
                               >
-                                <MetadataBadge tone="warning" size="xs" shape="pill">
+                                <MetadataBadge tone="warning" size="xs" shape="rounded">
                                   Link busy ({entry.tile.linkUtilizationPercent}%)
                                 </MetadataBadge>
                               </Show>
                               <Show when={(entry.tile.unhealthyDiskCount ?? 0) > 0}>
-                                <MetadataBadge tone="warning" size="xs" shape="pill">
+                                <MetadataBadge tone="warning" size="xs" shape="rounded">
                                   {entry.tile.unhealthyDiskCount === 1
                                     ? '1 disk unhealthy'
                                     : `${entry.tile.unhealthyDiskCount} disks unhealthy`}
                                 </MetadataBadge>
                               </Show>
                               <Show when={entry.tile.rebuildInProgress}>
-                                <MetadataBadge tone="warning" size="xs" shape="pill">
+                                <MetadataBadge tone="warning" size="xs" shape="rounded">
                                   Rebuilding
                                 </MetadataBadge>
                               </Show>
@@ -813,13 +849,13 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                                 <MetadataBadge
                                   tone={zfsStateTone(entry.tile.zfsState!)}
                                   size="xs"
-                                  shape="pill"
+                                  shape="rounded"
                                 >
                                   {entry.tile.zfsState}
                                 </MetadataBadge>
                               </Show>
                               <Show when={(entry.tile.zfsErrorCount ?? 0) > 0}>
-                                <MetadataBadge tone="danger" size="xs" shape="pill">
+                                <MetadataBadge tone="danger" size="xs" shape="rounded">
                                   {entry.tile.zfsErrorCount === 1
                                     ? '1 ZFS error'
                                     : `${entry.tile.zfsErrorCount!.toLocaleString()} ZFS errors`}
@@ -827,7 +863,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                               </Show>
                               <For each={entry.tile.accelerators ?? []}>
                                 {(accel) => (
-                                  <MetadataBadge tone="info" size="xs" shape="pill">
+                                  <MetadataBadge tone="info" size="xs" shape="rounded">
                                     {accel}
                                   </MetadataBadge>
                                 )}
@@ -836,7 +872,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                                 <MetadataBadge
                                   tone="neutral"
                                   size="xs"
-                                  shape="pill"
+                                  shape="rounded"
                                   title="Proxmox guest interface firewall flag is enabled"
                                 >
                                   NIC firewall
@@ -847,33 +883,37 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                                   <MetadataBadge
                                     tone={certWarningTone(warning())}
                                     size="xs"
-                                    shape="pill"
+                                    shape="rounded"
                                   >
                                     {warning()}
                                   </MetadataBadge>
                                 )}
                               </Show>
                             </div>
-                            <p class="mt-0.5 truncate text-xs text-muted">{tileSubtitle(entry)}</p>
+                            <p class="truncate text-[11px] leading-snug text-muted">
+                              {tileSubtitle(entry)}
+                            </p>
                             <Show when={metrics()}>
-                              <p class="mt-0.5 text-[11px] text-muted">{metrics()}</p>
-                            </Show>
-                            <Show when={trafficBarPercent() > 0}>
-                              <div
-                                class="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-border/60"
-                                data-testid="infrastructure-map-traffic-bar"
-                                aria-hidden="true"
-                              >
-                                <div
-                                  class="h-full rounded-full bg-blue-500/80 dark:bg-blue-400/80"
-                                  style={{ width: `${trafficBarPercent()}%` }}
-                                />
-                              </div>
+                              <p class="truncate text-[11px] leading-snug tabular-nums text-muted">
+                                {metrics()}
+                              </p>
                             </Show>
                           </div>
+                          <Show when={trafficBarPercent() > 0}>
+                            <div
+                              class="mt-1.5 h-1.5 w-14 shrink-0 overflow-hidden rounded-xs bg-border/60"
+                              data-testid="infrastructure-map-traffic-bar"
+                              aria-hidden="true"
+                            >
+                              <div
+                                class="h-full rounded-xs bg-blue-500/80 dark:bg-blue-400/80"
+                                style={{ width: `${trafficBarPercent()}%` }}
+                              />
+                            </div>
+                          </Show>
                           <Show when={href()}>
                             <ChevronRightIcon
-                              class="mt-1 h-4 w-4 shrink-0 text-muted"
+                              class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted/70"
                               aria-hidden="true"
                             />
                           </Show>
@@ -884,15 +924,13 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                           <Show
                             when={href()}
                             fallback={
-                              <div class="flex items-start gap-2.5 rounded-md px-2.5 py-2.5">
-                                {rowContent()}
-                              </div>
+                              <div class="flex items-start gap-2 px-3 py-1.5">{rowContent()}</div>
                             }
                           >
                             {(url) => (
                               <a
                                 href={url()}
-                                class="flex items-start gap-2.5 rounded-md px-2.5 py-2.5 transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500"
+                                class="flex items-start gap-2 px-3 py-1.5 transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500"
                                 onClick={() => props.onClose()}
                               >
                                 {rowContent()}
@@ -911,12 +949,12 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
               <Show
                 when={filteredExposedEntries().length > 0}
                 fallback={
-                  <div class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
-                    <p class="text-sm text-muted">No matching exposed services in this view.</p>
+                  <div class="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center">
+                    <p class="text-xs text-muted">No matching exposed services in this view.</p>
                     <Show when={query().length > 0 || exposedFilter() !== 'all'}>
                       <Button
                         variant="secondary"
-                        size="sm"
+                        size="xs"
                         onClick={() => {
                           setQuery('');
                           setExposedFilter('all');
@@ -928,6 +966,9 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   </div>
                 }
               >
+                <div class="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface-alt/95 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted backdrop-blur-xs">
+                  <span>Service & endpoints</span>
+                </div>
                 <ul class="divide-y divide-border/60" data-testid="infrastructure-map-exposed-list">
                   <For each={filteredExposedEntries()}>
                     {(entry) => {
@@ -950,29 +991,29 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                             </Show>
                           </span>
                           <div class="min-w-0 flex-1">
-                            <div class="flex flex-wrap items-center gap-2">
-                              <span class="truncate text-sm font-medium text-base-content">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                              <span class="truncate text-xs font-medium text-base-content">
                                 {entry.tile.name}
                               </span>
                               <Show when={badge()}>
                                 {(item) => (
-                                  <MetadataBadge tone={item().tone} size="xs" shape="pill">
+                                  <MetadataBadge tone={item().tone} size="xs" shape="rounded">
                                     {item().label}
                                   </MetadataBadge>
                                 )}
                               </Show>
                             </div>
                             <Show when={meta()}>
-                              <p class="mt-0.5 truncate text-xs text-muted">{meta()}</p>
+                              <p class="truncate text-[11px] leading-snug text-muted">{meta()}</p>
                             </Show>
-                            <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <div class="mt-1 flex flex-wrap items-center gap-1">
                               <For each={entry.hostnames}>
                                 {(hostname) => (
                                   <MetadataBadge
                                     tone="indigo"
                                     appearance="outline"
                                     size="xs"
-                                    shape="pill"
+                                    shape="rounded"
                                     wrap
                                   >
                                     <GlobeIcon class="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -1002,7 +1043,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                           </div>
                           <Show when={href()}>
                             <ChevronRightIcon
-                              class="mt-1 h-4 w-4 shrink-0 text-muted"
+                              class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted/70"
                               aria-hidden="true"
                             />
                           </Show>
@@ -1013,15 +1054,13 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                           <Show
                             when={href()}
                             fallback={
-                              <div class="flex items-start gap-2.5 rounded-md px-2.5 py-2.5">
-                                {rowContent()}
-                              </div>
+                              <div class="flex items-start gap-2 px-3 py-1.5">{rowContent()}</div>
                             }
                           >
                             {(url) => (
                               <a
                                 href={url()}
-                                class="flex items-start gap-2.5 rounded-md px-2.5 py-2.5 transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500"
+                                class="flex items-start gap-2 px-3 py-1.5 transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500"
                                 onClick={() => props.onClose()}
                               >
                                 {rowContent()}
@@ -1039,20 +1078,24 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
               <Show
                 when={filteredNetworks().length > 0}
                 fallback={
-                  <div class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
-                    <p class="text-sm text-muted">
+                  <div class="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center">
+                    <p class="text-xs text-muted">
                       {query().trim().length > 0
                         ? 'No networks match your search.'
                         : 'No networks reported in this view.'}
                     </p>
                     <Show when={query().trim().length > 0}>
-                      <Button variant="secondary" size="sm" onClick={() => setQuery('')}>
+                      <Button variant="secondary" size="xs" onClick={() => setQuery('')}>
                         Clear search
                       </Button>
                     </Show>
                   </div>
                 }
               >
+                <div class="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface-alt/95 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted backdrop-blur-xs">
+                  <span>Network</span>
+                  <span class="pr-[76px]">Traffic</span>
+                </div>
                 <ul class="divide-y divide-border/60" data-testid="infrastructure-map-network-list">
                   <For each={filteredNetworks()}>
                     {(network) => {
@@ -1064,53 +1107,56 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                         return Math.min(100, Math.max(4, Math.round((bytes / maxBytes) * 100)));
                       };
                       return (
-                        <li class="flex items-center gap-2 px-2 py-2">
+                        <li class="flex items-center gap-1.5 px-1.5 py-0.5 transition-colors hover:bg-surface-hover/50">
                           <button
                             type="button"
-                            class="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0"
+                            class="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-xs px-1.5 py-1 text-left transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0"
                             onClick={() =>
                               props.onSelectTarget({ kind: 'network', networkId: network.id })
                             }
                           >
-                            <NetworkIcon class="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                            <NetworkIcon
+                              class="h-3.5 w-3.5 shrink-0 text-muted"
+                              aria-hidden="true"
+                            />
                             <div class="min-w-0 flex-1">
                               <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="truncate text-sm font-medium text-base-content">
+                                <span class="truncate text-xs font-medium text-base-content">
                                   {network.label}
                                 </span>
                                 <Show when={(network.linkDownCount ?? 0) > 0}>
-                                  <MetadataBadge tone="warning" size="xs" shape="pill">
+                                  <MetadataBadge tone="warning" size="xs" shape="rounded">
                                     {network.linkDownCount === 1
                                       ? 'Link down'
                                       : `Link down (${network.linkDownCount})`}
                                   </MetadataBadge>
                                 </Show>
                               </div>
-                              <div class="truncate text-xs text-muted">
+                              <div class="truncate text-[11px] leading-snug tabular-nums text-muted">
                                 {networkSubtitle(network)}
                               </div>
-                              <Show when={trafficBarPercent() > 0}>
-                                <div
-                                  class="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-border/60"
-                                  data-testid="infrastructure-map-network-traffic-bar"
-                                  aria-hidden="true"
-                                >
-                                  <div
-                                    class="h-full rounded-full bg-teal-500/80 dark:bg-teal-400/80"
-                                    style={{ width: `${trafficBarPercent()}%` }}
-                                  />
-                                </div>
-                              </Show>
                             </div>
+                            <Show when={trafficBarPercent() > 0}>
+                              <div
+                                class="h-1.5 w-14 shrink-0 overflow-hidden rounded-xs bg-border/60"
+                                data-testid="infrastructure-map-network-traffic-bar"
+                                aria-hidden="true"
+                              >
+                                <div
+                                  class="h-full rounded-xs bg-teal-500/80 dark:bg-teal-400/80"
+                                  style={{ width: `${trafficBarPercent()}%` }}
+                                />
+                              </div>
+                            </Show>
                             <ChevronRightIcon
-                              class="h-4 w-4 shrink-0 text-muted"
+                              class="h-3.5 w-3.5 shrink-0 text-muted/70"
                               aria-hidden="true"
                             />
                           </button>
                           <Button
                             variant={isActive() ? 'primaryFlat' : 'secondary'}
                             size="xs"
-                            class="min-h-11 sm:min-h-0"
+                            class="min-h-8 shrink-0 px-2 py-0.5 text-[11px] sm:min-h-0"
                             aria-label={
                               isActive()
                                 ? `Clear ${network.label} network filter`
@@ -1134,7 +1180,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             </Match>
           </Switch>
         </div>
-      </div>
-    </Dialog>
+      </aside>
+    </Show>
   );
 }
