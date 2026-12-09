@@ -871,6 +871,68 @@ class SecurityDocsTest(unittest.TestCase):
         self.assertIn('case "/api/agent/ws",', server_go)
         self.assertNotIn('"/api/agent/proxmox-proxy/ws"', server_go)
 
+    def test_security_review_and_auth_packet_cover_proxmox_proxy_branding_redaction_and_sqlite_bounds(self):
+        review_doc = ROOT / "docs/SECURITY_REVIEW.md"
+        auth_packet_doc = ROOT / "docs/security-review/AUTH_CREDENTIAL_REVIEW.md"
+        for src in (review_doc, auth_packet_doc):
+            mirror = ROOT / "frontend-modern/public" / src.relative_to(ROOT)
+            self.assertEqual(src.read_bytes(), mirror.read_bytes(), f"mirror mismatch for {src}")
+
+        review_norm = " ".join(review_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "narrow organization-owner `PUT /api/runtime/branding` (`white_label` entitlement without instance-admin `/api/system/settings/update` access)",
+            "`internal/api/runtime_branding.go`",
+            "`internal/api/runtime_branding_test.go`",
+            "dedicated read-only `/api/agent/proxmox-proxy/ws` channel (`proxmoxProxyAgents` session isolation",
+            "`internal/agentexec/proxmox_proxy.go`",
+            "`internal/agentexec/proxmox_proxy_test.go`",
+            "`internal/api/agent_exec_token_binding.go`",
+            "`internal/hostagent/proxmox_proxy.go`",
+            "`internal/hostagent/proxmox_proxy_test.go`",
+            "signed download URL redaction (`scheme://host/path`, stripping query credentials, fragments, and userinfo",
+            "`internal/updates/display_url.go`",
+            "`internal/updates/display_url_test.go`",
+            "`internal/updates/pro_runtime_switch.go`",
+            "`internal/updates/pro_runtime_switch_test.go`",
+            "fail-fast SQLite driver panic containment through `pkg/db.OpenSQLite` (enforced across all production SQLite opens, including `cloudcp`)",
+            "bounded 45-second `metrics.db` write transactions, and 3-minute `metrics.db` persistence-stall detection wired into both the independent `metrics-persistence` system alert and external watchdog `/fail`",
+            "`pkg/db/sqlite_fatal.go`",
+            "`pkg/db/sqlite_fatal_test.go`",
+            "`pkg/metrics/store.go`",
+            "`internal/monitoring/monitor_alerts.go`",
+            "`internal/monitoring/system_alerts.go`",
+        ):
+            with self.subTest(doc="SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+        packet_norm = " ".join(auth_packet_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "narrow organization-owner `PUT /api/runtime/branding` (`white_label` entitlement without instance-admin `/api/system/settings/update` access)",
+            "signed Pro download URL query-string stripping (`scheme://host/path`)",
+            "signed Pro download URLs strip query-string credentials, fragments, and userinfo to `scheme://host/path`",
+            "Organization-admin white-label edits via `PUT /api/runtime/branding` require the `white_label` entitlement and `settings:write`, stay bounded to the branding fields (256 KiB payload limit)",
+            "`internal/api/router_routes_registration.go`",
+            "`internal/api/runtime_branding.go`",
+            "`internal/api/runtime_branding_test.go`",
+            "`internal/updates/display_url.go`",
+            "`internal/updates/display_url_test.go`",
+        ):
+            with self.subTest(doc="AUTH_CREDENTIAL_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, packet_norm)
+
+        # Bind SQLite panic containment and metrics write/stall bounds to source.
+        sqlite_fatal = (ROOT / "pkg/db/sqlite_fatal.go").read_text(encoding="utf-8")
+        self.assertIn("func OpenSQLite(dsn string) (*sql.DB, error)", sqlite_fatal)
+        sqlite_test = (ROOT / "pkg/db/sqlite_fatal_test.go").read_text(encoding="utf-8")
+        self.assertIn("func TestProductionCodeUsesOpenSQLiteInsteadOfRawSQLiteOpen(", sqlite_test)
+        metrics_store = (ROOT / "pkg/metrics/store.go").read_text(encoding="utf-8")
+        self.assertIn("defaultWriteTxTimeout  = 45 * time.Second", metrics_store)
+        self.assertIn("DefaultIngestionStallAfter = 3 * time.Minute", metrics_store)
+        monitor_alerts = (ROOT / "internal/monitoring/monitor_alerts.go").read_text(encoding="utf-8")
+        self.assertIn("m.metricsStore.IngestionStall(now, m.metricsStore.IngestionStallAfter())", monitor_alerts)
+        system_alerts = (ROOT / "internal/monitoring/system_alerts.go").read_text(encoding="utf-8")
+        self.assertIn("alerts.MetricsPersistenceAlertType", system_alerts)
+
 
 if __name__ == "__main__":
     unittest.main()
