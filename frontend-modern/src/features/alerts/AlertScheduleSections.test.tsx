@@ -444,4 +444,195 @@ describe('Alert schedule sections', () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it('warns on disabled initial delivery with one-click All channels recovery and Notifications link', () => {
+    const setInitialNotifyTarget = vi.fn();
+
+    render(() => (
+      <AlertDeliveryRoutingSection
+        initialNotify="email"
+        setInitialNotifyTarget={setInitialNotifyTarget}
+        destinations={[
+          { id: 'email', label: 'Email', kind: 'email', enabled: false },
+          { id: 'webhook:pager', label: 'Pager', kind: 'webhook', enabled: true },
+        ]}
+      />
+    ));
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Email is currently disabled, so initial and recovery alerts will not be sent.',
+    );
+    const switchButton = screen.getByRole('button', { name: 'Switch to All channels' });
+    expect(switchButton).toHaveClass('min-h-11', 'sm:min-h-0');
+    fireEvent.click(switchButton);
+    expect(setInitialNotifyTarget).toHaveBeenCalledWith('all');
+
+    const notificationsLink = screen.getByRole('link', { name: /Open Notifications/ });
+    expect(notificationsLink).toHaveAttribute('href', '/alerts/notifications');
+    expect(notificationsLink).toHaveClass('min-h-11', 'sm:min-h-0');
+
+    cleanup();
+
+    render(() => (
+      <AlertDeliveryRoutingSection
+        initialNotify="email"
+        setInitialNotifyTarget={vi.fn()}
+        destinations={[{ id: 'email', label: 'Email', kind: 'email', enabled: false }]}
+      />
+    ));
+
+    expect(
+      screen.queryByRole('button', { name: 'Switch to All channels' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open Notifications/ })).toBeInTheDocument();
+  });
+
+  it('warns on out-of-order and duplicate escalation delays, sorts levels, and syncs clamped inputs', () => {
+    const sortEscalationLevelsByDelay = vi.fn();
+    const setEscalationAfter = vi.fn();
+    const setEscalationRepeatEvery = vi.fn();
+
+    render(() => (
+      <AlertEscalationSection
+        escalation={{
+          enabled: true,
+          levels: [
+            { after: 5, notify: 'webhook', destinationIds: ['webhook:pager'] },
+            { after: 30, notify: 'webhook', destinationIds: ['webhook:pager'] },
+            { after: 15, notify: 'webhook', destinationIds: ['webhook:pager'] },
+          ],
+          repeatCritical: true,
+          repeatEvery: 5,
+        }}
+        setEscalationEnabled={vi.fn()}
+        setEscalationAfter={setEscalationAfter}
+        setEscalationNotify={vi.fn()}
+        destinations={[
+          { id: 'email', label: 'Email', kind: 'email', enabled: false },
+          { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: false },
+          { id: 'webhook:pager', label: 'Pager', kind: 'webhook', enabled: true },
+        ]}
+        setEscalationDestinationIds={vi.fn()}
+        setEscalationRepeatCritical={vi.fn()}
+        setEscalationRepeatEvery={setEscalationRepeatEvery}
+        removeEscalationLevel={vi.fn()}
+        addEscalationLevel={vi.fn()}
+        sortEscalationLevelsByDelay={sortEscalationLevelsByDelay}
+      />
+    ));
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'A level with a shorter delay after a longer one fires first and skips earlier levels.',
+    );
+    const sortButton = screen.getByRole('button', { name: 'Sort levels by delay' });
+    expect(sortButton).toHaveClass('min-h-11', 'sm:min-h-0');
+    fireEvent.click(sortButton);
+    expect(sortEscalationLevelsByDelay).toHaveBeenCalledTimes(1);
+
+    const appriseCheckbox = screen.getAllByRole('checkbox', { name: /Apprise/ })[0];
+    expect(appriseCheckbox.closest('label')?.parentElement).toHaveClass(
+      'sm:grid-cols-2',
+      'xl:grid-cols-1',
+      '2xl:grid-cols-2',
+    );
+
+    const afterInput = screen.getAllByRole('spinbutton', { name: 'After' })[0] as HTMLInputElement;
+    afterInput.value = '1';
+    fireEvent.change(afterInput);
+    expect(setEscalationAfter).toHaveBeenCalledWith(0, '1');
+    expect(afterInput.value).toBe('5');
+    expect(screen.getByText(/Level 1 delay adjusted to 5 min/)).toBeInTheDocument();
+
+    const repeatInput = screen.getByRole('spinbutton', {
+      name: 'Repeat every',
+    }) as HTMLInputElement;
+    repeatInput.value = '999';
+    fireEvent.change(repeatInput);
+    expect(setEscalationRepeatEvery).toHaveBeenCalledWith('999');
+    expect(repeatInput.value).toBe('180');
+    expect(screen.getByText(/Repeat every adjusted to 180 min/)).toBeInTheDocument();
+  });
+
+  it('syncs clamped cooldown inputs back to backend bounds and warns on same-time quiet hours', () => {
+    const setCooldownMinutes = vi.fn();
+    const setCooldownMaxAlerts = vi.fn();
+
+    render(() => (
+      <>
+        <AlertCooldownSection
+          cooldown={{ enabled: true, minutes: 5, maxAlerts: 1 }}
+          setCooldownEnabled={vi.fn()}
+          setCooldownMinutes={setCooldownMinutes}
+          setCooldownMaxAlerts={setCooldownMaxAlerts}
+        />
+        <AlertQuietHoursSection
+          quietHours={makeQuietHours({ start: '22:00', end: '22:00' })}
+          quietHourSuppressOptions={[
+            { key: 'performance', label: 'Performance', description: 'CPU and memory alerts' },
+          ]}
+          weekdaysOnly={true}
+          weekendsOnly={false}
+          setQuietHoursEnabled={vi.fn()}
+          setQuietHoursStart={vi.fn()}
+          setQuietHoursEnd={vi.fn()}
+          setQuietHoursTimezone={vi.fn()}
+          toggleQuietDay={vi.fn()}
+          setQuietSuppressCategory={vi.fn()}
+        />
+        <AlertScheduleSummarySection
+          quietHours={makeQuietHours({ start: '22:00', end: '22:00' })}
+          cooldown={{ enabled: true, minutes: 5, maxAlerts: 1 }}
+          grouping={{ enabled: true, window: 5, byNode: true, byGuest: false }}
+          initialNotify="email"
+          notifyOnResolve={true}
+          escalation={{
+            enabled: true,
+            levels: [
+              { after: 30, notify: 'webhook', destinationIds: ['webhook:pager'] },
+              { after: 15, notify: 'webhook', destinationIds: ['webhook:pager'] },
+            ],
+            repeatCritical: false,
+            repeatEvery: 30,
+          }}
+          quietHourSuppressOptions={[]}
+          destinations={[
+            { id: 'email', label: 'Email', kind: 'email', enabled: false },
+            { id: 'webhook:pager', label: 'Pager', kind: 'webhook', enabled: true },
+          ]}
+        />
+      </>
+    ));
+
+    const minutesInput = screen.getByRole('spinbutton', {
+      name: 'Cooldown period',
+    }) as HTMLInputElement;
+    minutesInput.value = '1';
+    fireEvent.change(minutesInput);
+    expect(setCooldownMinutes).toHaveBeenCalledWith('1');
+    expect(minutesInput.value).toBe('5');
+    expect(screen.getByText(/Cooldown period adjusted to 5 minutes/)).toBeInTheDocument();
+
+    const maxAlertsInput = screen.getByRole('spinbutton', {
+      name: 'Max alerts / hour',
+    }) as HTMLInputElement;
+    maxAlertsInput.value = '0';
+    fireEvent.change(maxAlertsInput);
+    expect(setCooldownMaxAlerts).toHaveBeenCalledWith('0');
+    expect(maxAlertsInput.value).toBe('1');
+    expect(screen.getByText(/Max alerts \/ hour adjusted to 1 alerts/)).toBeInTheDocument();
+
+    expect(
+      screen.getAllByText(/Matching times only pause alerts for that single minute/),
+    ).toHaveLength(2);
+    expect(
+      screen.getByText(
+        '• Initial and recovery notifications use Email, which is currently disabled.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '• Escalation levels are out of order — earlier levels with longer delays will be skipped until sorted.',
+      ),
+    ).toBeInTheDocument();
+  });
 });

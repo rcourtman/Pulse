@@ -1,4 +1,4 @@
-import { Show, createUniqueId } from 'solid-js';
+import { Show, createSignal, createUniqueId } from 'solid-js';
 
 import { controlClass, formHelpText, formField, labelClass } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
@@ -7,15 +7,26 @@ import {
   ALERT_CONFIG_COOLDOWN_DESCRIPTION,
   ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP,
   ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL,
+  ALERT_CONFIG_COOLDOWN_MAX_ALERTS_RANGE_HINT,
   ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX,
   ALERT_CONFIG_COOLDOWN_PERIOD_HELP,
   ALERT_CONFIG_COOLDOWN_PERIOD_LABEL,
+  ALERT_CONFIG_COOLDOWN_PERIOD_RANGE_HINT,
   ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX,
   ALERT_CONFIG_COOLDOWN_TITLE,
   getAlertConfigToggleStatusLabel,
+  getAlertNumericClampNotice,
 } from '@/utils/alertConfigPresentation';
 
-import type { CooldownConfig } from './types';
+import { clampMaxAlertsPerHour } from './helpers';
+import {
+  COOLDOWN_MAX_MINUTES,
+  COOLDOWN_MIN_MINUTES,
+  MAX_ALERTS_MAX,
+  MAX_ALERTS_MIN,
+  clampCooldownMinutes,
+  type CooldownConfig,
+} from './types';
 
 interface AlertCooldownSectionProps {
   cooldown: CooldownConfig;
@@ -31,6 +42,44 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
     minutes: `${fieldIdPrefix}-minutes`,
     maxAlerts: `${fieldIdPrefix}-max-alerts`,
   };
+  const [adjustmentNotice, setAdjustmentNotice] = createSignal<string | null>(null);
+
+  const handleMinutesChange = (event: Event & { currentTarget: HTMLInputElement }) => {
+    const rawValue = event.currentTarget.value;
+    const parsed = Number.parseInt(rawValue, 10);
+    const clamped = Number.isNaN(parsed) ? props.cooldown.minutes : clampCooldownMinutes(parsed);
+    props.setCooldownMinutes(rawValue);
+    // Sync DOM value explicitly when clamping returns the already-stored bound.
+    event.currentTarget.value = String(clamped);
+    setAdjustmentNotice(
+      getAlertNumericClampNotice(
+        ALERT_CONFIG_COOLDOWN_PERIOD_LABEL,
+        rawValue,
+        clamped,
+        COOLDOWN_MIN_MINUTES,
+        COOLDOWN_MAX_MINUTES,
+        ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX,
+      ),
+    );
+  };
+
+  const handleMaxAlertsChange = (event: Event & { currentTarget: HTMLInputElement }) => {
+    const rawValue = event.currentTarget.value;
+    const parsed = Number.parseInt(rawValue, 10);
+    const clamped = Number.isNaN(parsed) ? props.cooldown.maxAlerts : clampMaxAlertsPerHour(parsed);
+    props.setCooldownMaxAlerts(rawValue);
+    event.currentTarget.value = String(clamped);
+    setAdjustmentNotice(
+      getAlertNumericClampNotice(
+        ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL,
+        rawValue,
+        clamped,
+        MAX_ALERTS_MIN,
+        MAX_ALERTS_MAX,
+        ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX,
+      ),
+    );
+  };
 
   return (
     <SettingsPanel
@@ -40,7 +89,10 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
       action={
         <Toggle
           checked={props.cooldown.enabled}
-          onChange={(event) => props.setCooldownEnabled(event.currentTarget.checked)}
+          onChange={(event) => {
+            setAdjustmentNotice(null);
+            props.setCooldownEnabled(event.currentTarget.checked);
+          }}
           containerClass="sm:self-start"
           ariaLabelledBy={fieldIds.title}
           label={
@@ -67,17 +119,19 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
                 <input
                   id={fieldIds.minutes}
                   type="number"
-                  min="5"
-                  max="120"
+                  min={COOLDOWN_MIN_MINUTES}
+                  max={COOLDOWN_MAX_MINUTES}
                   value={props.cooldown.minutes}
-                  onChange={(event) => props.setCooldownMinutes(event.currentTarget.value)}
+                  onChange={handleMinutesChange}
                   class={controlClass('pr-16')}
                 />
                 <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">
                   {ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX}
                 </span>
               </div>
-              <p class={`${formHelpText} mt-1`}>{ALERT_CONFIG_COOLDOWN_PERIOD_HELP}</p>
+              <p class={`${formHelpText} mt-1`}>
+                {ALERT_CONFIG_COOLDOWN_PERIOD_HELP}. {ALERT_CONFIG_COOLDOWN_PERIOD_RANGE_HINT}
+              </p>
             </div>
 
             <div class={formField}>
@@ -91,19 +145,33 @@ export function AlertCooldownSection(props: AlertCooldownSectionProps) {
                 <input
                   id={fieldIds.maxAlerts}
                   type="number"
-                  min="1"
-                  max="10"
+                  min={MAX_ALERTS_MIN}
+                  max={MAX_ALERTS_MAX}
                   value={props.cooldown.maxAlerts}
-                  onChange={(event) => props.setCooldownMaxAlerts(event.currentTarget.value)}
+                  onChange={handleMaxAlertsChange}
                   class={controlClass('pr-16')}
                 />
                 <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">
                   {ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX}
                 </span>
               </div>
-              <p class={`${formHelpText} mt-1`}>{ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP}</p>
+              <p class={`${formHelpText} mt-1`}>
+                {ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP}.{' '}
+                {ALERT_CONFIG_COOLDOWN_MAX_ALERTS_RANGE_HINT}
+              </p>
             </div>
           </div>
+
+          <Show when={adjustmentNotice()}>
+            {(notice) => (
+              <p
+                role="status"
+                class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+              >
+                {notice()}
+              </p>
+            )}
+          </Show>
         </div>
       </Show>
     </SettingsPanel>

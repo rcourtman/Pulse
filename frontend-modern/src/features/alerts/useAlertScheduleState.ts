@@ -404,6 +404,19 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     markUnsaved();
   };
 
+  const sortEscalationLevelsByDelay = () => {
+    const currentLevels = props.escalation().levels;
+    if (currentLevels.length < 2) return;
+    const sortedLevels = [...currentLevels].sort((left, right) => left.after - right.after);
+    const changed = sortedLevels.some((level, index) => level !== currentLevels[index]);
+    if (!changed) return;
+    props.setEscalation({
+      ...props.escalation(),
+      levels: sortedLevels,
+    });
+    markUnsaved();
+  };
+
   return {
     weekdaysOnly,
     weekendsOnly,
@@ -431,5 +444,6 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
     setEscalationRepeatEvery,
     removeEscalationLevel,
     addEscalationLevel,
+    sortEscalationLevelsByDelay,
   };
 }

@@ -150,4 +150,57 @@ describe('useAlertScheduleState', () => {
     expect(getAlertScheduleTimezoneOptions('America/Detroit')[0]).toBe('America/Detroit');
     expect(getAlertScheduleTimezoneOptions('UTC').filter((tz) => tz === 'UTC')).toHaveLength(1);
   });
+
+  it('sorts out-of-order escalation levels ascending by delay and skips no-op sorts', () => {
+    const [hasUnsavedChanges, setHasUnsavedChanges] = createSignal(false);
+    const [quietHours, setQuietHours] = createSignal(createDefaultQuietHours());
+    const [cooldown, setCooldown] = createSignal(createDefaultCooldown());
+    const [grouping, setGrouping] = createSignal(createDefaultGrouping());
+    const [initialNotify, setInitialNotify] = createSignal<'email' | 'webhook' | 'apprise' | 'all'>(
+      'all',
+    );
+    const [notifyOnResolve, setNotifyOnResolve] = createSignal(true);
+    const [escalation, setEscalation] = createSignal({
+      enabled: true,
+      levels: [
+        { after: 45, notify: 'webhook' as const, destinationIds: ['webhook:pager'] },
+        { after: 15, notify: 'email' as const, destinationIds: ['email'] },
+        { after: 30, notify: 'apprise' as const, destinationIds: ['apprise'] },
+      ],
+      repeatCritical: false,
+      repeatEvery: 30,
+    });
+
+    const { result } = renderHook(() =>
+      useAlertScheduleState({
+        setHasUnsavedChanges,
+        quietHours,
+        setQuietHours,
+        cooldown,
+        setCooldown,
+        grouping,
+        setGrouping,
+        initialNotify,
+        setInitialNotify,
+        notifyOnResolve,
+        setNotifyOnResolve,
+        escalation,
+        setEscalation,
+        escalationDestinations: () => [],
+      }),
+    );
+
+    result.sortEscalationLevelsByDelay();
+    expect(hasUnsavedChanges()).toBe(true);
+    expect(escalation().levels.map((level) => level.after)).toEqual([15, 30, 45]);
+    expect(escalation().levels.map((level) => level.notify)).toEqual([
+      'email',
+      'apprise',
+      'webhook',
+    ]);
+
+    setHasUnsavedChanges(false);
+    result.sortEscalationLevelsByDelay();
+    expect(hasUnsavedChanges()).toBe(false);
+  });
 });
