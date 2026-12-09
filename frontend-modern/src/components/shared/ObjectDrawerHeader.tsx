@@ -32,6 +32,26 @@ function isSingleInlineAction(items: JSX.Element[]): boolean {
   return false;
 }
 
+export interface ObjectDrawerCollapseButtonProps {
+  collapseLabel: string;
+  onCollapse: () => void;
+  class?: string;
+}
+
+export function ObjectDrawerCollapseButton(props: ObjectDrawerCollapseButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={() => props.onCollapse()}
+      aria-label={props.collapseLabel}
+      title={props.collapseLabel}
+      class={`inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:h-7 sm:w-7 ${props.class ?? ''}`.trim()}
+    >
+      <ChevronUpIcon class="h-4 w-4" aria-hidden="true" />
+    </button>
+  );
+}
+
 export function ObjectDrawerHeader(props: ObjectDrawerHeaderProps) {
   const [local, rest] = splitProps(props, [
     'actions',

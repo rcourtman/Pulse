@@ -27,6 +27,18 @@ interface SubtabsProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'onChang
   listClass?: string;
   tabClass?: string;
   /**
+   * Optional subject/title rendered at the start of a unified drawer header
+   * bar. On desktop (`md+`) it sits inline before the tabs; below `md` it sits
+   * on the top line with `actions` above the tabs.
+   */
+  leading?: JSX.Element;
+  /**
+   * Optional action controls (such as Open, container lifecycle, or Collapse)
+   * rendered at the top-right on narrow screens and at the far right of the
+   * unified bar on desktop (`md+`).
+   */
+  actions?: JSX.Element;
+  /**
    * Optional content rendered on the right side of the same border-b row as the
    * tablist (e.g. a contextual range select on a drawer's History tab). When
    * absent, the shell renders only the tablist — preserving the original
@@ -57,6 +69,8 @@ export const Subtabs: Component<SubtabsProps> = (props) => {
     'class',
     'listClass',
     'tabClass',
+    'leading',
+    'actions',
     'trailing',
   ]);
   const activeItemVisibility = useActiveHorizontalRailItemVisibility({
@@ -210,16 +224,50 @@ export const Subtabs: Component<SubtabsProps> = (props) => {
     </div>
   );
 
+  const hasUnifiedHeader = () => Boolean(local.leading || local.actions);
+
   return (
     <div {...divProps} class={`${subtabsShellClass} ${local.class ?? ''}`.trim()}>
-      {local.trailing ? (
-        <div class={subtabsTrailingRowClass}>
-          {tablist()}
-          {local.trailing}
+      <Show
+        when={hasUnifiedHeader()}
+        fallback={
+          local.trailing ? (
+            <div class={subtabsTrailingRowClass}>
+              {tablist()}
+              {local.trailing}
+            </div>
+          ) : (
+            tablist()
+          )
+        }
+      >
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 md:flex-nowrap">
+          <Show when={local.leading}>
+            <div class="order-1 flex min-w-0 flex-1 items-center gap-2 md:max-w-[42%] md:flex-initial md:pb-1">
+              {local.leading}
+            </div>
+            <span
+              class="hidden h-4 w-px shrink-0 bg-border md:order-2 md:mb-1 md:block"
+              aria-hidden="true"
+            />
+          </Show>
+          <Show when={local.actions}>
+            <div
+              data-object-drawer-header-actions
+              class="order-2 flex shrink-0 flex-wrap items-center gap-1.5 md:order-5 md:flex-nowrap md:pb-1"
+            >
+              {local.actions}
+            </div>
+          </Show>
+          <div class="order-3 basis-full md:hidden" aria-hidden="true" />
+          <div class="order-4 min-w-0 flex-1 self-end md:order-3">{tablist()}</div>
+          <Show when={local.trailing}>
+            <div class="order-5 flex shrink-0 items-center gap-1.5 pb-1 md:order-4">
+              {local.trailing}
+            </div>
+          </Show>
         </div>
-      ) : (
-        tablist()
-      )}
+      </Show>
     </div>
   );
 };

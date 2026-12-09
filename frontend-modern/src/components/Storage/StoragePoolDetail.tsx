@@ -44,6 +44,7 @@ import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { formatTemperature } from '@/utils/temperature';
+import type { HistoryWindowControl } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import { useStoragePoolDetailModel } from './useStoragePoolDetailModel';
 
 // Loaded once a pool drawer opens, so the Storage table chunk does not carry it.
@@ -61,6 +62,7 @@ interface StoragePoolDetailProps {
   alerts?: Alert[];
   historyRange?: HistoryTimeRange;
   onHistoryRangeChange?: (range: HistoryTimeRange) => void;
+  historyWindow?: HistoryWindowControl;
   /** True while Overview is the visible tab; hidden charts do not poll. */
   historyEnabled?: boolean;
 }
@@ -176,26 +178,33 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
     getDrawerChartAlerts(props.alerts, STORAGE_POOL_DRAWER_CHARTED_METRICS),
   );
 
-  return (
-    <div class="space-y-3" data-testid="storage-pool-drawer-overview">
-      <DrawerAttentionSection
-        items={(props.alerts ?? []).map((alert) => ({
-          id: alert.id,
-          ...getAlertAttentionCopy(alert, now),
-          subject: cleanText(alert.resourceName) || props.record.name,
-          metric: alertTypeDisplayLabel(alert.type),
-          severity: alert.level,
-          acknowledged: alert.acknowledged,
-        }))}
-      />
+  const attentionItems = createMemo(() =>
+    (props.alerts ?? []).map((alert) => ({
+      id: alert.id,
+      ...getAlertAttentionCopy(alert, now),
+      subject: cleanText(alert.resourceName) || props.record.name,
+      metric: alertTypeDisplayLabel(alert.type),
+      severity: alert.level,
+      acknowledged: alert.acknowledged,
+    })),
+  );
 
-      <DrawerExceptionList testId="storage-pool-drawer-exceptions" rows={exceptionRows()} />
+  return (
+    <div class="space-y-2.5" data-testid="storage-pool-drawer-overview">
+      <DrawerAttentionSection items={attentionItems()} />
+
+      <DrawerExceptionList
+        testId="storage-pool-drawer-exceptions"
+        rows={exceptionRows()}
+        coveredMessages={attentionItems().map((item) => item.message)}
+      />
 
       <Suspense fallback={<div class="h-48" aria-hidden="true" />}>
         <GuestDrawerHistory
           target={historyTarget()}
           range={props.historyRange ?? GUEST_DRAWER_HISTORY_DEFAULT_RANGE}
           onRangeChange={props.onHistoryRangeChange}
+          windowControl={props.historyWindow}
           enabled={props.historyEnabled ?? true}
           groups={STORAGE_POOL_DRAWER_HISTORY_GROUPS}
           currentMetrics={getStoragePoolDrawerCurrentMetrics(props.record)}

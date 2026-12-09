@@ -4,7 +4,7 @@ import type { Resource } from '@/types/resource';
 import ExternalLinkIcon from 'lucide-solid/icons/external-link';
 import { getDrawerHeaderActionButtonClass } from '@/components/shared/buttonModel';
 import { DrawerSubjectHeading } from '@/components/shared/DrawerSubjectHeading';
-import { ObjectDrawerHeader } from '@/components/shared/ObjectDrawerHeader';
+import { ObjectDrawerCollapseButton } from '@/components/shared/ObjectDrawerHeader';
 import { Subtabs } from '@/components/shared/Subtabs';
 import { WebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import type { StatusIndicator } from '@/utils/status';
@@ -26,10 +26,12 @@ import { isDockerContainerLifecycleResource } from '@/features/docker/dockerCont
 import { ResourceOperatorStateSection } from './ResourceOperatorStateSection';
 import { MaintenanceVerificationSection } from './MaintenanceVerificationSection';
 import { ResourceActionHistory } from './ResourceActionHistory';
-import { CONTAINER_CPU_CAPACITY_DESCRIPTION } from '@/features/docker/dockerCpuPresentation';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { GUEST_DRAWER_BACKUP_PRECAUTION } from '@/components/Workloads/guestDrawerModel';
-import { GuestDrawerHistoryRangeSelect } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
+import {
+  createHistoryWindowControl,
+  GuestDrawerHistoryRangeSelect,
+} from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import { useResolvedResource } from '@/features/platformNavigation/useResolvedResource';
 import { getShippedDocUrl } from '@/utils/docsLinks';
 
@@ -141,37 +143,43 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
     </>
   );
 
-  return (
-    <section class="space-y-3" aria-labelledby={headingId()}>
-      <Show
-        when={props.onClose}
-        fallback={
-          <div class="flex items-start justify-between gap-4">
-            <HeaderIdentity />
-            <div class="flex shrink-0 items-center gap-1.5">
-              <HeaderActions />
-            </div>
-          </div>
-        }
-      >
-        {(onClose) => (
-          <ObjectDrawerHeader
-            collapseLabel={`Collapse ${drawer.displayName()} details`}
-            onCollapse={onClose()}
-            actions={<HeaderActions />}
-          >
-            <HeaderIdentity />
-          </ObjectDrawerHeader>
-        )}
-      </Show>
+  const historyWindow = createHistoryWindowControl();
 
-      <Show
-        when={props.resource.type === 'app-container' && props.resource.platformType === 'docker'}
-      >
-        <p class="text-xs leading-relaxed text-muted" data-testid="container-drawer-cpu-scale">
-          {CONTAINER_CPU_CAPACITY_DESCRIPTION}
-        </p>
-      </Show>
+  return (
+    <section class="space-y-2.5" aria-labelledby={headingId()}>
+      <Subtabs
+        ariaLabel="Resource detail sections"
+        listClass="sm:gap-4"
+        tabClass="sm:min-h-8 sm:py-1.5 sm:text-[13px]"
+        value={drawer.activeTab()}
+        onChange={(value) =>
+          drawer.setActiveTab(value as Parameters<typeof drawer.setActiveTab>[0])
+        }
+        tabs={drawer.tabs().map((tab) => ({ value: tab.id, label: tab.label }))}
+        leading={<HeaderIdentity />}
+        trailing={
+          <Show when={drawer.activeTab() === 'overview' && drawer.metricsHistoryTarget()}>
+            <GuestDrawerHistoryRangeSelect
+              range={drawer.metricsHistoryRange()}
+              onRangeChange={drawer.setMetricsHistoryRange}
+              windowControl={historyWindow}
+            />
+          </Show>
+        }
+        actions={
+          <>
+            <HeaderActions />
+            <Show when={props.onClose}>
+              {(onClose) => (
+                <ObjectDrawerCollapseButton
+                  collapseLabel={`Collapse ${drawer.displayName()} details`}
+                  onCollapse={onClose()}
+                />
+              )}
+            </Show>
+          </>
+        }
+      />
 
       <Show when={drawer.guestReadPrecaution()}>
         {(message) => (
@@ -188,30 +196,12 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
         )}
       </Show>
 
-      <Subtabs
-        class="mb-1"
-        ariaLabel="Resource detail sections"
-        value={drawer.activeTab()}
-        onChange={(value) =>
-          drawer.setActiveTab(value as Parameters<typeof drawer.setActiveTab>[0])
-        }
-        tabs={drawer.tabs().map((tab) => ({ value: tab.id, label: tab.label }))}
-        trailing={
-          <Show when={drawer.activeTab() === 'overview' && drawer.metricsHistoryTarget()}>
-            <GuestDrawerHistoryRangeSelect
-              range={drawer.metricsHistoryRange()}
-              onRangeChange={drawer.setMetricsHistoryRange}
-              class="mb-1 sm:mb-0"
-            />
-          </Show>
-        }
-      />
-
       <div class={`[overflow-anchor:none] ${drawer.activeTab() === 'overview' ? '' : 'hidden'}`}>
         <ResourceDetailDrawerOverviewTab
           resource={props.resource}
           parentHost={parentHost()}
           drawer={drawer}
+          historyWindow={historyWindow}
           presentation={presentation()}
         />
       </div>

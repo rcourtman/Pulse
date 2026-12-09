@@ -2,10 +2,13 @@ import { Component, Show, createMemo, createSignal } from 'solid-js';
 import type { HistoryTimeRange } from '@/api/charts';
 import { ResourceOperatorStateSection } from '@/components/Infrastructure/ResourceOperatorStateSection';
 import { DrawerSubjectHeading } from '@/components/shared/DrawerSubjectHeading';
-import { ObjectDrawerHeader } from '@/components/shared/ObjectDrawerHeader';
+import { ObjectDrawerCollapseButton } from '@/components/shared/ObjectDrawerHeader';
 import { Subtabs } from '@/components/shared/Subtabs';
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from '@/components/Workloads/guestDrawerModel';
-import { GuestDrawerHistoryRangeSelect } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
+import {
+  createHistoryWindowControl,
+  GuestDrawerHistoryRangeSelect,
+} from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import {
   extractPhysicalDiskPresentationData,
   getPhysicalDiskHealthIndicator,
@@ -48,35 +51,42 @@ const DiskDrawerContent: Component<DiskDrawerProps> = (props) => {
   const hasHistoryTarget = createMemo(() =>
     Boolean(resolvePhysicalDiskHistoryResourceId(props.disk)),
   );
+  const historyWindow = createHistoryWindowControl();
 
   return (
-    <section class="space-y-3" aria-labelledby={headingId()} data-testid="disk-drawer">
-      <ObjectDrawerHeader collapseLabel={`Collapse ${title()} details`} onCollapse={props.onClose}>
-        <DrawerSubjectHeading
-          headingId={headingId()}
-          title={title()}
-          statusVariant={headerIndicator().variant}
-          statusLabel={headerIndicator().label}
-        />
-      </ObjectDrawerHeader>
-
+    <section class="space-y-2.5" aria-labelledby={headingId()} data-testid="disk-drawer">
       <Subtabs
-        class="mb-1"
         ariaLabel="Disk drawer sections"
+        listClass="sm:gap-4"
+        tabClass="sm:min-h-8 sm:py-1.5 sm:text-[13px]"
         value={activeTab()}
         onChange={(value) => setActiveTab(value as DiskDrawerTab)}
         tabs={[
           { value: 'overview', label: 'Overview' },
           { value: 'manage', label: 'Manage' },
         ]}
+        leading={
+          <DrawerSubjectHeading
+            headingId={headingId()}
+            title={title()}
+            statusVariant={headerIndicator().variant}
+            statusLabel={headerIndicator().label}
+          />
+        }
         trailing={
           <Show when={activeTab() === 'overview' && hasHistoryTarget()}>
             <GuestDrawerHistoryRangeSelect
               range={historyRange()}
               onRangeChange={setHistoryRange}
-              class="mb-1 sm:mb-0"
+              windowControl={historyWindow}
             />
           </Show>
+        }
+        actions={
+          <ObjectDrawerCollapseButton
+            collapseLabel={`Collapse ${title()} details`}
+            onCollapse={props.onClose}
+          />
         }
       />
 
@@ -88,6 +98,7 @@ const DiskDrawerContent: Component<DiskDrawerProps> = (props) => {
           diskData={diskData()}
           alerts={props.alerts}
           historyRange={historyRange()}
+          historyWindow={historyWindow}
           historyEnabled={activeTab() === 'overview'}
         />
       </div>

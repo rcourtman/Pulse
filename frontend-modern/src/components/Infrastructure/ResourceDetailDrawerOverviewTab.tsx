@@ -74,6 +74,8 @@ import { buildPbsJobHealthEvidenceModel } from './resourceDetailDrawerServiceMod
 import { buildResourceDrawerOverviewInventory } from './resourceDetailDrawerOverviewModel';
 import { AvailabilityProbeStatusCards } from './AvailabilityProbeStatusCard';
 import { ResourceDetailDrawerSupportDisclosure as SupportDisclosure } from './ResourceDetailDrawerSupportDisclosure';
+import { CONTAINER_CPU_CAPACITY_DESCRIPTION } from '@/features/docker/dockerCpuPresentation';
+import type { HistoryWindowControl } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import type { UseResourceDetailDrawerStateResult } from './useResourceDetailDrawerState';
 import type { ResourceDetailDrawerPresentation } from './resourceDetailDrawerPresentation';
 
@@ -90,6 +92,7 @@ interface ResourceDetailDrawerOverviewTabProps {
   resource: Resource;
   parentHost?: Resource;
   drawer: UseResourceDetailDrawerStateResult;
+  historyWindow?: HistoryWindowControl;
   presentation?: ResourceDetailDrawerPresentation;
 }
 
@@ -433,7 +436,7 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
     availabilityChecks().every((check) => isDrawerAvailabilityHealthy(check, now()));
 
   return (
-    <div class="space-y-3">
+    <div class="space-y-2.5">
       <Show when={getAgentFirstReportStatusIndicator(resource())}>
         {(waiting) => (
           <InlineNotice tone="info" role="status">
@@ -442,7 +445,11 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
         )}
       </Show>
       <DrawerAttentionSection items={attentionItems()} />
-      <DrawerExceptionList testId="resource-drawer-exceptions" rows={exceptionRows()} />
+      <DrawerExceptionList
+        testId="resource-drawer-exceptions"
+        rows={exceptionRows()}
+        coveredMessages={attentionItems().map((item) => item.message)}
+      />
       {/* Stored history leads the reading path: the charts answer "is this
           normal or getting worse?" before the inventory below. */}
       <Show when={drawer.metricsHistoryTarget()}>
@@ -451,6 +458,7 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
             <GuestDrawerHistory
               target={target()}
               range={drawer.metricsHistoryRange()}
+              windowControl={props.historyWindow}
               enabled={drawer.activeTab() === 'overview'}
               currentMetrics={drawer.metricsHistoryCurrentMetrics()}
               liveReadingsAvailable={
@@ -463,6 +471,11 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
             />
           </div>
         )}
+      </Show>
+      <Show when={resource().type === 'app-container' && resource().platformType === 'docker'}>
+        <p class="text-xs leading-relaxed text-muted" data-testid="container-drawer-cpu-scale">
+          {CONTAINER_CPU_CAPACITY_DESCRIPTION}
+        </p>
       </Show>
       <Show when={!drawer.metricsHistoryTarget() && availabilityHistoryTargetId()}>
         {(targetId) => (

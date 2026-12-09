@@ -59,6 +59,8 @@ const finitePercent = (value: number | null | undefined): number | undefined =>
     ? Math.min(100, value)
     : undefined;
 
+import type { HistoryWindowControl } from './GuestDrawerHistoryRangeSelect';
+
 interface NodeDrawerOverviewProps {
   node: Node;
   disks?: Disk[];
@@ -67,6 +69,7 @@ interface NodeDrawerOverviewProps {
   historyTarget?: GuestDrawerHistoryTarget | null;
   historyRange?: HistoryTimeRange;
   onHistoryRangeChange?: (range: HistoryTimeRange) => void;
+  historyWindow?: HistoryWindowControl;
   historyGroups?: GuestDrawerHistoryGroupConfig[];
   /** Live readings the charts fall back to before any history is stored. */
   currentMetrics?: Record<string, number | undefined>;
@@ -631,24 +634,30 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
     ].filter((fact) => fact.trim().length > 0);
   };
 
-  return (
-    <div class="space-y-3" data-testid="node-drawer-overview">
-      <DrawerAttentionSection
-        items={(props.alerts ?? []).map((alert) => ({
-          id: alert.id,
-          ...getAlertAttentionCopy(alert, now),
-          subject:
-            cleanText(alert.resourceName) ||
-            cleanText(alert.nodeDisplayName) ||
-            cleanText(alert.node) ||
-            props.node.name,
-          metric: alertTypeDisplayLabel(alert.type),
-          severity: alert.level,
-          acknowledged: alert.acknowledged,
-        }))}
-      />
+  const attentionItems = createMemo(() =>
+    (props.alerts ?? []).map((alert) => ({
+      id: alert.id,
+      ...getAlertAttentionCopy(alert, now),
+      subject:
+        cleanText(alert.resourceName) ||
+        cleanText(alert.nodeDisplayName) ||
+        cleanText(alert.node) ||
+        props.node.name,
+      metric: alertTypeDisplayLabel(alert.type),
+      severity: alert.level,
+      acknowledged: alert.acknowledged,
+    })),
+  );
 
-      <DrawerExceptionList testId="node-drawer-exceptions" rows={exceptionRows()} />
+  return (
+    <div class="space-y-2.5" data-testid="node-drawer-overview">
+      <DrawerAttentionSection items={attentionItems()} />
+
+      <DrawerExceptionList
+        testId="node-drawer-exceptions"
+        rows={exceptionRows()}
+        coveredMessages={attentionItems().map((item) => item.message)}
+      />
 
       <Show when={props.historyTarget}>
         <Show when={liveReadingsWithheld()}>
@@ -663,6 +672,7 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
             target={props.historyTarget ?? null}
             range={props.historyRange ?? GUEST_DRAWER_HISTORY_DEFAULT_RANGE}
             onRangeChange={props.onHistoryRangeChange}
+            windowControl={props.historyWindow}
             enabled={props.historyEnabled ?? true}
             groups={props.historyGroups}
             currentMetrics={liveMetrics()}

@@ -17,6 +17,7 @@ import {
   GUEST_DRAWER_HISTORY_DEFAULT_RANGE,
   type GuestDrawerHistoryTarget,
 } from '@/components/Workloads/guestDrawerModel';
+import type { HistoryWindowControl } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import {
@@ -53,6 +54,7 @@ interface DiskDrawerOverviewProps {
   alerts?: Alert[];
   historyRange?: HistoryTimeRange;
   onHistoryRangeChange?: (range: HistoryTimeRange) => void;
+  historyWindow?: HistoryWindowControl;
   /** True while Overview is the visible tab; hidden charts do not poll. */
   historyEnabled?: boolean;
 }
@@ -111,18 +113,20 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
     return detail && !/[.!?]$/.test(detail) ? `${detail}.` : detail;
   });
 
+  const attentionItems = createMemo(() =>
+    (props.alerts ?? []).map((alert) => ({
+      id: alert.id,
+      ...getAlertAttentionCopy(alert, now),
+      subject: cleanText(alert.resourceName) || props.diskData.model || props.disk.name,
+      metric: alertTypeDisplayLabel(alert.type),
+      severity: alert.level,
+      acknowledged: alert.acknowledged,
+    })),
+  );
+
   return (
-    <div class="space-y-3" data-testid="disk-drawer-overview">
-      <DrawerAttentionSection
-        items={(props.alerts ?? []).map((alert) => ({
-          id: alert.id,
-          ...getAlertAttentionCopy(alert, now),
-          subject: cleanText(alert.resourceName) || props.diskData.model || props.disk.name,
-          metric: alertTypeDisplayLabel(alert.type),
-          severity: alert.level,
-          acknowledged: alert.acknowledged,
-        }))}
-      />
+    <div class="space-y-2.5" data-testid="disk-drawer-overview">
+      <DrawerAttentionSection items={attentionItems()} />
 
       <Show when={props.diskData.freshness === 'stale'}>
         <div data-testid="disk-drawer-stale-notice">
@@ -136,7 +140,11 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
         </div>
       </Show>
 
-      <DrawerExceptionList testId="disk-drawer-exceptions" rows={exceptionRows()} />
+      <DrawerExceptionList
+        testId="disk-drawer-exceptions"
+        rows={exceptionRows()}
+        coveredMessages={attentionItems().map((item) => item.message)}
+      />
 
       {/* What the collector could not read says so once, above the charts it
           affects, rather than as an empty chart. */}
@@ -159,6 +167,7 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
             target={historyTarget()}
             range={props.historyRange ?? GUEST_DRAWER_HISTORY_DEFAULT_RANGE}
             onRangeChange={props.onHistoryRangeChange}
+            windowControl={props.historyWindow}
             enabled={props.historyEnabled ?? true}
             groups={historyGroups()}
             currentMetrics={getDiskDrawerCurrentMetrics(props.diskData)}

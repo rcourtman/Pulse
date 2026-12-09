@@ -50,7 +50,10 @@ import {
   createGuestDrawerHistoryQuery,
   createGuestDrawerHistorySource,
 } from './guestDrawerHistoryQuery';
-import { GuestDrawerHistoryRangeSelect } from './GuestDrawerHistoryRangeSelect';
+import {
+  GuestDrawerHistoryRangeSelect,
+  type HistoryWindowControl,
+} from './GuestDrawerHistoryRangeSelect';
 
 export { GuestDrawerHistoryRangeSelect };
 
@@ -70,6 +73,13 @@ interface GuestDrawerHistoryProps {
   target: GuestDrawerHistoryTarget | null;
   /** Shows the range picker beside the charts, for hosts without a tab strip slot. */
   onRangeChange?: (range: HistoryTimeRange) => void;
+  /**
+   * Optional shared control when the parent drawer places the "Select time
+   * window" button next to the range selector on its top bar. When supplied,
+   * the chart region suppresses its redundant standalone toolbar row unless
+   * zoomed or displaying a refresh error.
+   */
+  windowControl?: HistoryWindowControl;
   /** False while the charts are hidden (another drawer tab), so they do not poll. */
   enabled?: boolean;
   alerts?: Record<string, GuestDrawerHistoryAlert | undefined>;
@@ -1155,13 +1165,13 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
 
   return (
     <section
-      class={`flex min-h-[154px] flex-col rounded-xs border border-border bg-surface p-2.5 ${props.hiddenOnPhone ? 'max-sm:hidden' : ''}`}
+      class={`flex min-h-[142px] flex-col rounded-xs border border-border bg-surface px-2.5 py-2 ${props.hiddenOnPhone ? 'max-sm:hidden' : ''}`}
       data-testid="guest-history-group-chart"
       data-phone-collapsed={props.hiddenOnPhone ? 'true' : undefined}
       data-history-group={props.group.id}
     >
-      <div class="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        <div class="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <div class="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <div class="flex min-h-5 min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <h4 class="text-xs font-semibold uppercase tracking-wide text-muted">
             {props.group.label}
           </h4>
@@ -1221,13 +1231,13 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
             </div>
           </Show>
         </div>
-        <div class="flex flex-wrap justify-end gap-x-1.5 gap-y-1.5 text-xs text-muted">
+        <div class="flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5 text-[11px] text-muted">
           <For each={allMetrics()}>
             {(metric, index) => {
               const item = () => displaySeriesByMetric().get(metric)!;
               const renderContent = () => (
                 <>
-                  <svg aria-hidden="true" class="h-2.5 w-2.5 shrink-0" viewBox="0 0 10 10">
+                  <svg aria-hidden="true" class="h-2 w-2 shrink-0" viewBox="0 0 10 10">
                     <Show
                       when={item().visible}
                       fallback={
@@ -1283,7 +1293,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
                   when={isInteractiveLegend()}
                   fallback={
                     <span
-                      class="inline-flex min-h-6 items-center gap-1"
+                      class="inline-flex min-h-5 items-center gap-1"
                       data-history-current={item().isCurrent ? metric : undefined}
                       data-history-last-known={item().isLastKnown ? metric : undefined}
                       data-history-unknown={item().isUnknown ? metric : undefined}
@@ -1298,7 +1308,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
                     ref={(el) => {
                       if (index() === 0) firstLegendButtonRef = el;
                     }}
-                    class={`inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-xs px-1.5 py-0.5 text-left transition-colors hover:bg-surface-hover/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 ${
+                    class={`inline-flex min-h-5 cursor-pointer items-center gap-1 rounded-xs px-1 py-0 text-left transition-colors hover:bg-surface-hover/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 ${
                       item().visible
                         ? isSeriesFiltered()
                           ? 'bg-surface-hover/60 ring-1 ring-inset ring-border/70'
@@ -1753,7 +1763,8 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
   } | null>(null);
   const [windowDraftError, setWindowDraftError] = createSignal<string | null>(null);
   const gridId = `history-groups-${createUniqueId()}`;
-  const windowEditorId = `history-window-editor-${createUniqueId()}`;
+  const fallbackWindowEditorId = `history-window-editor-${createUniqueId()}`;
+  const windowEditorId = () => props.windowControl?.editorId ?? fallbackWindowEditorId;
   const windowStartInputId = `history-window-start-${createUniqueId()}`;
   const windowEndInputId = `history-window-end-${createUniqueId()}`;
   const historySource = createGuestDrawerHistorySource(
@@ -1997,10 +2008,11 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
     // Closing the form removes the focused Apply button. Move keyboard focus
     // onto Reset zoom (or back to Select time window) rather than document.body.
     queueMicrotask(() => {
+      const windowTrigger = props.windowControl?.triggerRef ?? selectWindowRef;
       if (resetZoomRef?.isConnected) {
         resetZoomRef.focus();
-      } else if (selectWindowRef?.isConnected) {
-        selectWindowRef.focus();
+      } else if (windowTrigger?.isConnected) {
+        windowTrigger.focus();
       } else {
         regionRef?.focus();
       }
@@ -2088,11 +2100,41 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
   const canSelectWindow = createMemo(
     () => Boolean(props.target) && !getAPIReadAccessErrorMessage(historyQuery.error()),
   );
+  const focusWindowTrigger = () => {
+    const trigger = props.windowControl?.triggerRef ?? selectWindowRef;
+    trigger?.focus();
+  };
+  createEffect(() => {
+    props.windowControl?.setEditorOpen(windowEditorOpen());
+  });
+  createEffect(() => {
+    props.windowControl?.setCanSelect(canSelectWindow());
+  });
+  createEffect(
+    on(
+      () => props.windowControl?.toggleCount(),
+      () => {
+        if (!props.windowControl) return;
+        if (windowEditorOpen()) {
+          setWindowEditorOpen(false);
+          setWindowDraftError(null);
+        } else if (canSelectWindow()) {
+          openWindowEditor();
+        }
+      },
+      { defer: true },
+    ),
+  );
   const isInitialLoading = createMemo(() => historyQuery.loading() && !historyQuery.resolvedOnce());
   const isEnabled = createMemo(() => props.enabled !== false);
   const isZoomed = createMemo(() => zoomWindow() !== null);
   const showToolbar = () =>
-    Boolean(props.onRangeChange || historyQuery.error() || isZoomed() || canSelectWindow());
+    Boolean(
+      props.onRangeChange ||
+      historyQuery.error() ||
+      isZoomed() ||
+      (!props.windowControl && canSelectWindow()),
+    );
 
   return (
     <Show
@@ -2168,14 +2210,14 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
               );
             }}
           </Show>
-          <Show when={canSelectWindow()}>
+          <Show when={!props.windowControl && canSelectWindow()}>
             <Button
               ref={selectWindowRef}
               size="sm"
               variant="ghost"
               class="min-h-11 shrink-0 text-[11px] text-muted hover:text-base-content sm:min-h-7 sm:py-0"
               aria-expanded={windowEditorOpen()}
-              aria-controls={windowEditorId}
+              aria-controls={windowEditorId()}
               data-testid="guest-history-select-window"
               onClick={() => {
                 if (windowEditorOpen()) {
@@ -2225,8 +2267,8 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
         </div>
         <Show when={windowEditorOpen()}>
           <form
-            id={windowEditorId}
-            class="mb-3 rounded-xs border border-border bg-surface p-2.5"
+            id={windowEditorId()}
+            class="mb-2.5 rounded-xs border border-border bg-surface p-2.5"
             data-testid="guest-history-window-editor"
             onSubmit={applyWindowEditor}
             onKeyDown={(event) => {
@@ -2235,7 +2277,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
                 event.stopPropagation();
                 setWindowEditorOpen(false);
                 setWindowDraftError(null);
-                selectWindowRef?.focus();
+                focusWindowTrigger();
               }
             }}
           >
@@ -2347,7 +2389,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
                   onClick={() => {
                     setWindowEditorOpen(false);
                     setWindowDraftError(null);
-                    selectWindowRef?.focus();
+                    focusWindowTrigger();
                   }}
                 >
                   Cancel

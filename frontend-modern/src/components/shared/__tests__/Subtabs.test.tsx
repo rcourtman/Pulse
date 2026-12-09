@@ -209,4 +209,26 @@ describe('Subtabs', () => {
     expect(tablist.parentElement).toHaveClass('self-end');
     expect(screen.getByRole('combobox', { name: 'History range' })).toBeInTheDocument();
   });
+
+  it('renders leading heading, tabs, trailing controls, and actions in one unified drawer bar', () => {
+    render(() => (
+      <Subtabs
+        value="overview"
+        onChange={vi.fn()}
+        ariaLabel="Node drawer sections"
+        tabs={[
+          { value: 'overview', label: 'Overview' },
+          { value: 'manage', label: 'Manage' },
+        ]}
+        leading={<h2>pve1</h2>}
+        trailing={<select aria-label="History range" />}
+        actions={<button type="button">Collapse pve1 details</button>}
+      />
+    ));
+
+    expect(screen.getByRole('heading', { name: 'pve1' })).toBeInTheDocument();
+    expect(screen.getByRole('tablist', { name: 'Node drawer sections' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'History range' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Collapse pve1 details' })).toBeInTheDocument();
+  });
 });

@@ -5,12 +5,15 @@ import ExternalLinkIcon from 'lucide-solid/icons/external-link';
 import type { HistoryTimeRange } from '@/api/charts';
 import { getDrawerHeaderActionButtonClass } from '@/components/shared/buttonModel';
 import { DrawerSubjectHeading } from '@/components/shared/DrawerSubjectHeading';
-import { ObjectDrawerHeader } from '@/components/shared/ObjectDrawerHeader';
+import { ObjectDrawerCollapseButton } from '@/components/shared/ObjectDrawerHeader';
 import { Subtabs } from '@/components/shared/Subtabs';
 import { WebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from '@/components/Workloads/guestDrawerModel';
-import { GuestDrawerHistoryRangeSelect } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
+import {
+  createHistoryWindowControl,
+  GuestDrawerHistoryRangeSelect,
+} from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import { ResourceOperatorStateSection } from '@/components/Infrastructure/ResourceOperatorStateSection';
 import { WebInterfaceUrlField } from '@/components/shared/WebInterfaceUrlField';
 import type { Resource } from '@/types/resource';
@@ -52,12 +55,21 @@ export const DockerHostDrawer: Component<DockerHostDrawerProps> = (props) => {
     () => asTrimmedString(props.host.docker?.hostSourceId) || asTrimmedString(props.host.id),
   );
   const customUrl = () => props.customUrl ?? props.host.customUrl ?? '';
+  const historyWindow = createHistoryWindowControl();
 
   return (
-    <section class="space-y-3" aria-labelledby={headingId()} data-testid="docker-host-drawer">
-      <Show
-        when={props.onClose}
-        fallback={
+    <section class="space-y-2.5" aria-labelledby={headingId()} data-testid="docker-host-drawer">
+      <Subtabs
+        ariaLabel="Docker host drawer sections"
+        listClass="sm:gap-4"
+        tabClass="sm:min-h-8 sm:py-1.5 sm:text-[13px]"
+        value={activeTab()}
+        onChange={(value) => setActiveTab(value as DockerHostDrawerTab)}
+        tabs={[
+          { value: 'overview', label: 'Overview' },
+          { value: 'manage', label: 'Manage' },
+        ]}
+        leading={
           <DrawerSubjectHeading
             headingId={headingId()}
             title={displayName()}
@@ -65,12 +77,18 @@ export const DockerHostDrawer: Component<DockerHostDrawerProps> = (props) => {
             statusLabel={headerIndicator().label}
           />
         }
-      >
-        {(onClose) => (
-          <ObjectDrawerHeader
-            collapseLabel={`Collapse ${displayName()} details`}
-            onCollapse={onClose()}
-            actions={
+        trailing={
+          <Show when={activeTab() === 'overview' && historyTarget()}>
+            <GuestDrawerHistoryRangeSelect
+              range={historyRange()}
+              onRangeChange={setHistoryRange}
+              windowControl={historyWindow}
+            />
+          </Show>
+        }
+        actions={
+          <Show when={props.onClose || customUrl().trim()}>
+            <>
               <Show when={customUrl().trim()}>
                 <WebInterfaceLink
                   url={customUrl()}
@@ -81,34 +99,15 @@ export const DockerHostDrawer: Component<DockerHostDrawerProps> = (props) => {
                   <span>Open</span>
                 </WebInterfaceLink>
               </Show>
-            }
-          >
-            <DrawerSubjectHeading
-              headingId={headingId()}
-              title={displayName()}
-              statusVariant={headerIndicator().variant}
-              statusLabel={headerIndicator().label}
-            />
-          </ObjectDrawerHeader>
-        )}
-      </Show>
-
-      <Subtabs
-        class="mb-1"
-        ariaLabel="Docker host drawer sections"
-        value={activeTab()}
-        onChange={(value) => setActiveTab(value as DockerHostDrawerTab)}
-        tabs={[
-          { value: 'overview', label: 'Overview' },
-          { value: 'manage', label: 'Manage' },
-        ]}
-        trailing={
-          <Show when={activeTab() === 'overview' && historyTarget()}>
-            <GuestDrawerHistoryRangeSelect
-              range={historyRange()}
-              onRangeChange={setHistoryRange}
-              class="mb-1 sm:mb-0"
-            />
+              <Show when={props.onClose}>
+                {(onClose) => (
+                  <ObjectDrawerCollapseButton
+                    collapseLabel={`Collapse ${displayName()} details`}
+                    onCollapse={onClose()}
+                  />
+                )}
+              </Show>
+            </>
           </Show>
         }
       />
@@ -120,6 +119,7 @@ export const DockerHostDrawer: Component<DockerHostDrawerProps> = (props) => {
           host={props.host}
           historyTarget={historyTarget()}
           historyRange={historyRange()}
+          historyWindow={historyWindow}
           historyGroups={DOCKER_HOST_DRAWER_HISTORY_GROUPS}
           currentMetrics={currentMetrics()}
           historyEnabled={activeTab() === 'overview'}
