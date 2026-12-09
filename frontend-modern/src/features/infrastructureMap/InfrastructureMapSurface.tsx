@@ -1164,6 +1164,11 @@ export function InfrastructureMapSurface() {
     setZoom(MIN_ZOOM);
     setPan({ x: 0, y: 0 });
   };
+  createEffect(() => {
+    if (space()?.phone && zoom() > MIN_ZOOM) {
+      resetZoom();
+    }
+  });
   const clearFilters = () => {
     // As one change. Cleared one after another, each filter that was on
     // fitted and drew the whole map again with the rest still applied.
@@ -1817,76 +1822,90 @@ export function InfrastructureMapSurface() {
             </Show>
           </button>
         </Show>
-        <Show when={estateTrafficBytes() >= MAP_TRAFFIC_ACTIVE_BYTES || topActiveMover() !== null}>
-          <button
-            type="button"
-            title={
-              topActiveMover()
-                ? `Top active workload: ${topActiveMover()!.tile.name} (${topActiveMover()!.metricText}). Hover to spotlight, click to inspect live traffic.`
-                : 'Inspect active network and disk activity across the estate'
-            }
-            data-testid="infrastructure-map-traffic-summary"
-            class="inline-flex min-h-11 max-w-full min-w-0 items-center gap-1.5 rounded-full border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 tabular-nums transition-colors hover:bg-blue-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:border-blue-700/80 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/50 sm:min-h-0 sm:px-2.5 sm:py-0.5"
-            onClick={() => openDrawer({ kind: 'traffic' })}
-            onMouseEnter={() => setPillSpotlightId(topActiveMover()?.tile.id ?? null)}
-            onMouseLeave={() => setPillSpotlightId(null)}
-            onFocus={() => setPillSpotlightId(topActiveMover()?.tile.id ?? null)}
-            onBlur={() => setPillSpotlightId(null)}
-          >
-            <ActivityIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span class="truncate">
-              {topActiveMover()
-                ? `Busiest: ${topActiveMover()!.tile.name} · ${topActiveMover()!.metricText}${
-                    topActiveMover()!.otherCount > 0
-                      ? ` · ${topActiveMover()!.otherCount.toLocaleString()} more active`
-                      : ''
-                  }`
-                : `Network: ${formatSpeed(estateTrafficBytes())}`}
-            </span>
-          </button>
-        </Show>
         <Show
           when={
-            liveModel().liveSamplesExpired &&
-            liveModel().latestSampleAtMs !== undefined &&
-            estateTrafficBytes() < MAP_TRAFFIC_ACTIVE_BYTES &&
-            topActiveMover() === null
+            estateTrafficBytes() >= MAP_TRAFFIC_ACTIVE_BYTES ||
+            topActiveMover() !== null ||
+            (liveModel().liveSamplesExpired && liveModel().latestSampleAtMs !== undefined) ||
+            exposedCount() > 0 ||
+            networkCount() >= 2
           }
         >
-          <span
-            data-testid="infrastructure-map-stale-samples"
-            title="Live traffic indicators are paused because the latest telemetry sample is older than 2 minutes."
-            class="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-alt px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-muted tabular-nums"
-          >
-            <ActivityIcon class="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
-            <span>
-              Last sample {formatSampleAge(liveModel().latestSampleAtMs!, freshnessNowMs())}
-            </span>
-          </span>
-        </Show>
-        <Show when={exposedCount() > 0}>
-          <button
-            type="button"
-            title="Inspect reverse-proxied hostnames and published ports across the estate"
-            data-testid="infrastructure-map-exposed-summary"
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-indigo-700 tabular-nums transition-colors hover:bg-indigo-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:border-indigo-700/80 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/50 sm:min-h-0 sm:px-2.5 sm:py-0.5"
-            onClick={() => openDrawer({ kind: 'exposed' })}
-          >
-            <GlobeIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{exposedCount().toLocaleString()} exposed</span>
-          </button>
-        </Show>
-        <Show when={networkCount() >= 2}>
-          <button
-            type="button"
-            title="Inspect all networks, VLANs, link speeds, and throughput"
-            data-testid="infrastructure-map-networks-summary"
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-teal-700 tabular-nums transition-colors hover:bg-teal-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 dark:border-teal-700/80 dark:bg-teal-950/50 dark:text-teal-300 dark:hover:bg-teal-900/50 sm:min-h-0 sm:px-2.5 sm:py-0.5"
-            onClick={() => openDrawer({ kind: 'all-networks' })}
-          >
-            <NetworkIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{networkCount().toLocaleString()} networks</span>
-          </button>
+          <div class="flex w-full items-center gap-2 overflow-x-auto md:contents">
+            <Show
+              when={estateTrafficBytes() >= MAP_TRAFFIC_ACTIVE_BYTES || topActiveMover() !== null}
+            >
+              <button
+                type="button"
+                title={
+                  topActiveMover()
+                    ? `Top active workload: ${topActiveMover()!.tile.name} (${topActiveMover()!.metricText}). Hover to spotlight, click to inspect live traffic.`
+                    : 'Inspect active network and disk activity across the estate'
+                }
+                data-testid="infrastructure-map-traffic-summary"
+                class="inline-flex min-h-11 max-w-[calc(100vw-2rem)] min-w-0 shrink-0 items-center gap-1.5 rounded-full border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 tabular-nums transition-colors hover:bg-blue-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:border-blue-700/80 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/50 sm:min-h-0 sm:px-2.5 sm:py-0.5 md:max-w-full md:shrink"
+                onClick={() => openDrawer({ kind: 'traffic' })}
+                onMouseEnter={() => setPillSpotlightId(topActiveMover()?.tile.id ?? null)}
+                onMouseLeave={() => setPillSpotlightId(null)}
+                onFocus={() => setPillSpotlightId(topActiveMover()?.tile.id ?? null)}
+                onBlur={() => setPillSpotlightId(null)}
+              >
+                <ActivityIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span class="truncate">
+                  {topActiveMover()
+                    ? `Busiest: ${topActiveMover()!.tile.name} · ${topActiveMover()!.metricText}${
+                        topActiveMover()!.otherCount > 0
+                          ? ` · ${topActiveMover()!.otherCount.toLocaleString()} more active`
+                          : ''
+                      }`
+                    : `Network: ${formatSpeed(estateTrafficBytes())}`}
+                </span>
+              </button>
+            </Show>
+            <Show
+              when={
+                liveModel().liveSamplesExpired &&
+                liveModel().latestSampleAtMs !== undefined &&
+                estateTrafficBytes() < MAP_TRAFFIC_ACTIVE_BYTES &&
+                topActiveMover() === null
+              }
+            >
+              <span
+                data-testid="infrastructure-map-stale-samples"
+                title="Live traffic indicators are paused because the latest telemetry sample is older than 2 minutes."
+                class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-alt px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-muted tabular-nums"
+              >
+                <ActivityIcon class="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+                <span>
+                  Last sample {formatSampleAge(liveModel().latestSampleAtMs!, freshnessNowMs())}
+                </span>
+              </span>
+            </Show>
+            <Show when={exposedCount() > 0}>
+              <button
+                type="button"
+                title="Inspect reverse-proxied hostnames and published ports across the estate"
+                data-testid="infrastructure-map-exposed-summary"
+                class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-indigo-700 tabular-nums transition-colors hover:bg-indigo-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:border-indigo-700/80 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/50 sm:min-h-0 sm:px-2.5 sm:py-0.5"
+                onClick={() => openDrawer({ kind: 'exposed' })}
+              >
+                <GlobeIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{exposedCount().toLocaleString()} exposed</span>
+              </button>
+            </Show>
+            <Show when={networkCount() >= 2}>
+              <button
+                type="button"
+                title="Inspect all networks, VLANs, link speeds, and throughput"
+                data-testid="infrastructure-map-networks-summary"
+                class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-teal-700 tabular-nums transition-colors hover:bg-teal-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 dark:border-teal-700/80 dark:bg-teal-950/50 dark:text-teal-300 dark:hover:bg-teal-900/50 sm:min-h-0 sm:px-2.5 sm:py-0.5"
+                onClick={() => openDrawer({ kind: 'all-networks' })}
+              >
+                <NetworkIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{networkCount().toLocaleString()} networks</span>
+              </button>
+            </Show>
+          </div>
         </Show>
         <Show when={!liveModel().isEmpty}>
           <div class="flex w-full flex-wrap items-center gap-1.5 sm:ml-auto sm:w-auto">
@@ -1944,7 +1963,7 @@ export function InfrastructureMapSurface() {
               onChange={(value) => setDensityChoice(value)}
             />
             <div
-              class="inline-flex items-center rounded-md border border-border bg-surface shadow-xs"
+              class="hidden items-center rounded-md border border-border bg-surface shadow-xs md:inline-flex"
               role="group"
               aria-label="Map zoom"
             >
@@ -1987,7 +2006,7 @@ export function InfrastructureMapSurface() {
               <Button
                 variant="secondary"
                 size="sm"
-                class="gap-1"
+                class="hidden gap-1 md:inline-flex"
                 title="Reset zoom and pan to fit"
                 onClick={resetZoom}
               >

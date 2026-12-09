@@ -223,7 +223,7 @@ export const ToastContainer: Component = () => {
       <div
         role="region"
         aria-label="Notifications"
-        class={`fixed inset-x-3 bottom-3 space-y-2 sm:left-auto sm:right-4 sm:bottom-4 sm:w-full sm:max-w-[500px] ${
+        class={`fixed inset-x-3 bottom-[calc(var(--pulse-mobile-nav-height,0px)+0.75rem)] space-y-2 sm:left-auto sm:right-4 sm:bottom-[calc(var(--pulse-mobile-nav-height,0px)+1rem)] sm:w-full sm:max-w-[500px] ${
           lowerSuccessConfirmations() ? 'z-50' : 'z-9999'
         }`}
       >

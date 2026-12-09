@@ -3212,4 +3212,36 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       vi.useRealTimers();
     }
   });
+
+  it('hides desktop zoom controls on phone viewports and resets zoom when entering phone width', () => {
+    resourcesMock.value = [
+      resource({ id: 'pve-1', type: 'agent', name: 'pve-1', platformType: 'proxmox-pve' }),
+      resource({
+        id: 'ct-100',
+        type: 'system-container',
+        name: 'jellyfin',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-1',
+      }),
+    ];
+
+    render(() => <InfrastructureMapSurface />);
+
+    const zoomGroup = screen.getByRole('group', { name: 'Map zoom' });
+    expect(zoomGroup).toHaveClass('hidden', 'md:inline-flex');
+
+    const zoomReset = screen.getByTestId('infrastructure-map-zoom-reset');
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(zoomReset).toHaveTextContent('125%');
+
+    const prevWidth = window.innerWidth;
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+      window.dispatchEvent(new Event('resize'));
+      expect(zoomReset).toHaveTextContent('100%');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: prevWidth });
+      window.dispatchEvent(new Event('resize'));
+    }
+  });
 });
