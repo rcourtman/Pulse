@@ -253,14 +253,12 @@ func TestAgentTokenAutoRegisterRelocatesSlotAfterConcurrentDeletion(t *testing.T
 		TokenValue: "old-secret",
 	})
 
-	original := verifyAutoRegisterCredential
-	verifyAutoRegisterCredential = func(_ context.Context, _ string, _ proxmox.ClientConfig) error {
+	handler.verifyAutoRegisterCredentialFn = func(_ context.Context, _ string, _ proxmox.ClientConfig) error {
 		// Simulate an administrator removing an earlier connection while the
 		// credential probe is in flight.
 		cfg.PVEInstances = append([]config.PVEInstance(nil), cfg.PVEInstances[1:]...)
 		return nil
 	}
-	t.Cleanup(func() { verifyAutoRegisterCredential = original })
 
 	rec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
 		Type: "pve", Host: "https://pve-second.local:8006", ServerName: "pve-second", Source: "agent",

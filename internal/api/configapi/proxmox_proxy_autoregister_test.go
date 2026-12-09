@@ -35,7 +35,6 @@ func seedAutoRegisterSetupToken(h *ConfigHandlers, rawToken, nodeType, desiredNa
 }
 
 func TestHandleAutoRegisterBindsProxyAgentIDWhenDirectHostUnreachable(t *testing.T) {
-	t.Parallel()
 	restoreNet := ConfigureAutoRegisterNetworkDependencies(
 		func(proxmox.ClientConfig, string, []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint) {
 			return false, "", nil
@@ -101,7 +100,6 @@ func TestHandleAutoRegisterBindsProxyAgentIDWhenDirectHostUnreachable(t *testing
 }
 
 func TestHandleAutoRegisterKeepsDirectPollingWhenHostReachable(t *testing.T) {
-	t.Parallel()
 	restoreNet := ConfigureAutoRegisterNetworkDependencies(
 		func(proxmox.ClientConfig, string, []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint) {
 			return false, "", nil

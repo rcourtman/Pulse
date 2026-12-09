@@ -30,6 +30,9 @@ func newTestConfigHandlers(t *testing.T, cfg *config.Config) *ConfigHandlers {
 	if cfg.DataPath == "" {
 		cfg.DataPath = t.TempDir()
 	}
+	if cfg.ConfigPath == "" {
+		cfg.ConfigPath = cfg.DataPath
+	}
 	h := NewConfigHandlers(nil, nil, func() error { return nil }, nil, nil, func() {}, false)
 	h.defaultConfig = cfg
 	h.defaultPersistence = config.NewConfigPersistence(cfg.DataPath)
