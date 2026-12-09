@@ -2037,7 +2037,7 @@ func TestImportedOptInInitializesTopologyTallyAfterConsentFence(t *testing.T) {
 func TestTopologySnapshotReadOnlyRegressionAndConsentGatedNoWriteAfterOptOut(t *testing.T) {
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
-	day1 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	day1 := time.Now().UTC().Truncate(24 * time.Hour).Add(12 * time.Hour)
 	day2 := day1.AddDate(0, 0, 1)
 	tr := true
 	if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &tr}); err != nil {
@@ -2146,7 +2146,7 @@ func TestHostMetadataCommandsEnablePendingAuthSurvivesAnnotationsAndReload(t *te
 func TestTopologySnapshotReadOnlyRecoversAfterLostDayAgesOut(t *testing.T) {
 	dir := t.TempDir()
 	p := config.NewConfigPersistence(dir)
-	day1 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	day1 := time.Now().UTC().Truncate(24 * time.Hour).Add(12 * time.Hour)
 	day2 := day1.AddDate(0, 0, 1)
 	if err := p.EnsureInfrastructureMapTopologyTally(day1); err != nil {
 		t.Fatalf("init tally: %v", err)
@@ -2310,7 +2310,7 @@ func TestReadOnlyPreviewAndConsentGatedReportingWriteZeroDiskBytes(t *testing.T)
 func TestTopologyReOptInAfterDeletionPersistsLossAcrossImmediateRestart(t *testing.T) {
 	dir := t.TempDir()
 	p1 := config.NewConfigPersistence(dir)
-	day1 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	day1 := time.Now().UTC().Truncate(24 * time.Hour).Add(12 * time.Hour)
 	tr := true
 	fl := false
 	if err := p1.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &tr}); err != nil {
@@ -2541,8 +2541,8 @@ func TestRound33_Regressions(t *testing.T) {
 		if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
 			t.Fatalf("opt-in: %v", err)
 		}
-		day1 := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
-		day2 := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+		day2 := time.Now().UTC().Truncate(24 * time.Hour).Add(10 * time.Hour)
+		day1 := day2.AddDate(0, 0, -1)
 		if err := p.EnsureInfrastructureMapTopologyTallyIfConsented(day1); err != nil {
 			t.Fatalf("ensure day1: %v", err)
 		}
@@ -2654,8 +2654,8 @@ func TestRound34_Regressions(t *testing.T) {
 		if err := routerHandle.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
 			t.Fatalf("opt-in: %v", err)
 		}
-		day1 := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
-		day2 := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+		day2 := time.Now().UTC().Truncate(24 * time.Hour).Add(10 * time.Hour)
+		day1 := day2.AddDate(0, 0, -1)
 		if err := routerHandle.EnsureInfrastructureMapTopologyTallyIfConsented(day1); err != nil {
 			t.Fatalf("ensure day1: %v", err)
 		}
@@ -2706,10 +2706,10 @@ func TestRound34_Regressions(t *testing.T) {
 		if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
 			t.Fatalf("opt-in: %v", err)
 		}
-		day1 := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
-		day5 := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
-		day20 := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
-		day36 := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC) // >30d after day5, <30d after day20!
+		day20 := time.Now().UTC().Truncate(24 * time.Hour).Add(10 * time.Hour)
+		day1 := day20.AddDate(0, 0, -19)
+		day5 := day20.AddDate(0, 0, -15)
+		day36 := day20.AddDate(0, 0, 16) // >30d after day5, <30d after day20!
 
 		if err := p.EnsureInfrastructureMapTopologyTallyIfConsented(day1); err != nil {
 			t.Fatalf("ensure: %v", err)
