@@ -105,7 +105,8 @@ func residentKiB(t *testing.T) int {
 // by more than the bounded cache's real cost. A 64 MB cache_size grew it by
 // about 117 MB in the same scan.
 func TestPageCacheBoundsResidentMemory(t *testing.T) {
-	t.Parallel()
+	// VmRSS covers the whole test process, so other tests must not run
+	// during this measurement.
 	if testing.Short() {
 		t.Skip("builds a 30 MB database")
 	}
