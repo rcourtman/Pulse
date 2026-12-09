@@ -27,6 +27,8 @@ export interface DestinationsTabProps extends AlertDestinationsTabStateProps {
   setEmailConfig: (config: ReturnType<AlertDestinationsTabStateProps['emailConfig']>) => void;
   deadManPingUrl: () => string;
   setDeadManPingUrl: (value: string) => void;
+  deadManSavedConfigured?: () => boolean;
+  deadManStatusRefreshVersion?: () => number;
   pushMinimumSeverity: () => 'all' | 'critical';
   setPushMinimumSeverity: (value: 'all' | 'critical') => void;
 }
@@ -148,6 +150,8 @@ function LoadedDestinationsTab(props: DestinationsTabProps) {
             pingUrl={props.deadManPingUrl}
             setPingUrl={props.setDeadManPingUrl}
             setHasUnsavedChanges={props.setHasUnsavedChanges}
+            savedConfigured={props.deadManSavedConfigured}
+            statusRefreshVersion={props.deadManStatusRefreshVersion}
           />
 
           <AlertPushDestinationsSection

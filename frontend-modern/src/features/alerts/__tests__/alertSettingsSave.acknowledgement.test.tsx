@@ -360,6 +360,55 @@ describe('alert settings save acknowledgement', () => {
     expect(result.emailConfig().server).toBe('smtp.saved.example.test');
   });
 
+  it('blocks partial alert saves when the external watchdog URL is invalid', async () => {
+    const { result } = await editor();
+    editEmail(result, 'smtp.should-not-save.example.test');
+    result.setDeadManPingUrl('https://hc-ping.com/check-1/fail');
+    result.guardedSetHasUnsavedChanges(true);
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateEmailConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateAppriseConfig).not.toHaveBeenCalled();
+    expect(AlertsAPI.updateDeadManConfig).not.toHaveBeenCalled();
+    expect(notificationStore.error).toHaveBeenCalledWith(
+      expect.stringContaining('Use the base success ping URL without /fail.'),
+    );
+    expect(result.dirty()).toBe(true);
+  });
+
+  it('masks a newly saved external watchdog URL and bumps status refresh once acknowledged', async () => {
+    const { result } = await editor();
+    expect(result.deadManSavedConfigured()).toBe(false);
+    expect(result.deadManStatusRefreshVersion()).toBe(0);
+
+    result.setDeadManPingUrl('  https://watchdog.example.test/ping/secret-token  ');
+    result.guardedSetHasUnsavedChanges(true);
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateDeadManConfig).toHaveBeenCalledWith(
+      'https://watchdog.example.test/ping/secret-token',
+      { expectedOrgID: 'default', retry: false },
+    );
+    expect(result.deadManPingUrl()).toBe('***REDACTED***');
+    expect(result.deadManSavedConfigured()).toBe(true);
+    expect(result.deadManStatusRefreshVersion()).toBe(1);
+    expect(result.dirty()).toBe(false);
+
+    vi.mocked(AlertsAPI.updateDeadManConfig).mockResolvedValueOnce({
+      success: true,
+      configured: false,
+    });
+    result.setDeadManPingUrl('');
+    result.guardedSetHasUnsavedChanges(true);
+    await result.saveAlertConfiguration();
+
+    expect(result.deadManPingUrl()).toBe('');
+    expect(result.deadManSavedConfigured()).toBe(false);
+    expect(result.deadManStatusRefreshVersion()).toBe(2);
+  });
+
   it('does not advance an unfinished save after the editor unmounts', async () => {
     const { result } = await editor();
     const pending = deferred<{ success: boolean }>();
