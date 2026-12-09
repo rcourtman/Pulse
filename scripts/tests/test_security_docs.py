@@ -779,6 +779,98 @@ class SecurityDocsTest(unittest.TestCase):
             with self.subTest(route=route):
                 self.assertIn(route, org_bound_test)
 
+    def test_proxmox_proxy_channel_and_runtime_branding_boundaries_match_source(self):
+        security_doc = " ".join(DOC.read_text(encoding="utf-8").split())
+        agent_sec_path = ROOT / "docs/AGENT_SECURITY.md"
+        self.assertEqual(
+            agent_sec_path.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/AGENT_SECURITY.md").read_bytes(),
+        )
+        agent_sec = " ".join(agent_sec_path.read_text(encoding="utf-8").split())
+
+        for phrase in (
+            "Narrow white-label branding boundary:",
+            "PUT /api/runtime/branding",
+            "256 KiB request body limit",
+            "403 white_label_required",
+            "GET /api/runtime/branding",
+            "/api/agent/proxmox-proxy/ws",
+            "keeping `/api/agent/ws` restricted to `agent:exec`",
+            "docs/AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy",
+        ):
+            with self.subTest(doc="SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, security_doc)
+
+        for phrase in (
+            "### Read-Only Outbound Proxmox and PBS API Proxy",
+            "/api/agent/proxmox-proxy/ws",
+            "opens no `operation-receipts.db`",
+            "separate `proxmoxProxyAgents` table",
+            "continues to reject `monitoring_collector` tokens unchanged",
+            "`agent:report` scope bound to at most one organization",
+            "`bound_agent_id`, `bound_hostname`, and token-identity ownership checks",
+            "**30-second** default (**60-second** max) timeout",
+            "**8 MiB** uncompressed response cap",
+            "**768 KiB** base64-gzipped frame cap",
+            "`proxmox-pve-proxy.json` or `proxmox-pbs-proxy.json`",
+            "`https://127.0.0.1:8006` for PVE, `https://127.0.0.1:8007` for PBS",
+            "`/etc/pve/local/pve-ssl.pem` for PVE, `/etc/proxmox-backup/proxy.pem` for PBS",
+            "split-port agent ingest currently routes `/api/agent/ws` and `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`",
+        ):
+            with self.subTest(doc="docs/AGENT_SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, agent_sec)
+
+        agentexec_proxy = (ROOT / "internal/agentexec/proxmox_proxy.go").read_text(encoding="utf-8")
+        for marker in (
+            'defaultProxmoxProxyTimeoutSeconds  = 30',
+            'maxProxmoxProxyTimeoutSeconds      = 60',
+            'maxProxmoxProxyDecompressedBytes   = 8 << 20',
+            'maxProxmoxProxyEncodedPayloadBytes = 768 << 10',
+            'strings.HasPrefix(path, "/api2/json/")',
+            'func (s *Server) HandleProxmoxProxyWebSocket(',
+            's.proxmoxProxyAgents[sessionKey] = ac',
+        ):
+            with self.subTest(file="internal/agentexec/proxmox_proxy.go", marker=marker):
+                self.assertIn(marker, agentexec_proxy)
+
+        token_binding = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        for marker in (
+            "func (r *Router) admitProxmoxProxyToken(",
+            "record.HasScope(config.ScopeAgentReport)",
+            "if len(orgs) > 1 {",
+            'record.Metadata["bound_agent_id"]',
+            'record.Metadata["bound_hostname"]',
+            "agenttokens.CredentialKindMonitoringCollector",
+        ):
+            with self.subTest(file="internal/api/agent_exec_token_binding.go", marker=marker):
+                self.assertIn(marker, token_binding)
+
+        hostagent_proxy = (ROOT / "internal/hostagent/proxmox_proxy.go").read_text(encoding="utf-8")
+        for marker in (
+            'defaultPVELoopbackBaseURL = "https://127.0.0.1:8006"',
+            'defaultPBSLoopbackBaseURL = "https://127.0.0.1:8007"',
+            '"proxmox-pve-proxy.json"',
+            '"proxmox-pbs-proxy.json"',
+            '0o600',
+            'certPath = "/etc/pve/local/pve-ssl.pem"',
+            'certPath = "/etc/proxmox-backup/proxy.pem"',
+        ):
+            with self.subTest(file="internal/hostagent/proxmox_proxy.go", marker=marker):
+                self.assertIn(marker, hostagent_proxy)
+
+        hostagent_commands = (ROOT / "internal/hostagent/commands.go").read_text(encoding="utf-8")
+        self.assertIn("func NewProxmoxProxyClient(", hostagent_commands)
+        self.assertIn('wsEndpoint = "/api/agent/proxmox-proxy/ws"', hostagent_commands)
+
+        branding_go = (ROOT / "internal/api/runtime_branding.go").read_text(encoding="utf-8")
+        self.assertIn("const maxRuntimeBrandingBodyBytes = 256 << 10", branding_go)
+        self.assertIn('"white_label_required"', branding_go)
+        reg_router = (ROOT / "internal/api/router_routes_registration.go").read_text(encoding="utf-8")
+        self.assertIn("HandleUpdateRuntimeBranding", reg_router)
+        server_go = (ROOT / "pkg/server/server.go").read_text(encoding="utf-8")
+        self.assertIn('case "/api/agent/ws",', server_go)
+        self.assertNotIn('"/api/agent/proxmox-proxy/ws"', server_go)
+
 
 if __name__ == "__main__":
     unittest.main()

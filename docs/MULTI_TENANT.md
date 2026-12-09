@@ -228,7 +228,7 @@ To onboard an internal estate:
 4. **(Optional) Alias node names per estate.** If two estates both use the default `pve` hostname and you want them visually distinct, set `--hostname` (or the `PULSE_HOSTNAME` environment variable) on the agent, for example `--hostname "acme-pve1"`. See [UNIFIED_AGENT.md](UNIFIED_AGENT.md).
 5. **(Optional) Isolate the agent control plane on its own port.** When remote nodes reach the central server across the internet, enable [Split-Port Agent Ingest](CONFIGURATION.md#split-port-agent-ingest-network-isolation) so reports and command WebSockets share a dedicated, firewalled agent port that never exposes the web UI or management API.
 
-**Addresses an organization admin can use.** Organization owners and admins can add their organization's infrastructure connections, availability checks and SMTP server, but cannot point them at the Pulse server's own loopback, link-local or cloud metadata addresses. Private network addresses work. Saving or testing new Apprise command-line targets in **Alerts → Notifications** also requires an instance administrator (organization owners and admins configure Apprise through an HTTP API server instead). An instance administrator can add any address. A configuration backup that an organization admin imports is held to the same outbound and Apprise command-line rules: Pulse refuses the whole backup and changes nothing, and an instance administrator can import it instead.
+**Addresses an organization admin can use.** Organization owners and admins can add their organization's infrastructure connections, availability checks and SMTP server, but cannot point them at the Pulse server's own loopback, link-local or cloud metadata addresses. Private network addresses work. Saving or testing new Apprise command-line targets in **Alerts → Notifications** also requires an instance administrator (organization owners and admins configure Apprise through an HTTP API server instead). An instance administrator can add any address. A configuration backup that an organization admin imports is held to the same outbound and Apprise command-line rules: Pulse refuses the whole backup and changes nothing, and an instance administrator can import it instead. When a PVE or PBS connection is bound to an outbound proxy agent (`proxyAgentId`), node updates and connection tests route through that organization's connected agent over `/api/agent/proxmox-proxy/ws` rather than dialing from the Pulse server, so the server-side outbound destination block does not reject private or NATted addresses on that proxied node record (explicit cluster endpoint IP overrides are still checked).
 
 Route each estate's alerts into the right internal system with per-organization webhooks or the org-scoped alerts API. Notification destination endpoints (`/api/notifications/*`) refuse API tokens bound to a non-default organization with HTTP `403`, and instance-wide (unbound or `default`-bound) API tokens are denied access to non-default organizations (`403 access_denied`), so manage non-default organizations' webhooks, email, and Apprise in a signed-in organization owner or admin session (instance-wide `settings:read` and `settings:write` tokens work only for the `default` organization). By contrast, `/api/alerts/*` accepts organization-bound `monitoring:read` and `monitoring:write` tokens. See the multi-tenant section of [WEBHOOKS.md](WEBHOOKS.md).
 
@@ -244,6 +244,23 @@ When multi-tenant is enabled, **Settings → Organization** shows:
 | **Access** | Member list, invite/remove members, change roles |
 | **Sharing** | Outgoing and incoming resource shares |
 | **Billing** | Organization plan, usage policies and subscription status (the "Billing & Usage" panel) |
+
+**Org-scoped General Settings, branding, and hosted Portal navigation:** For
+organization-scoped sessions without instance-admin system-settings access
+(`settingsCapabilities.systemSettingsRead` is `false` on `/api/security/status`),
+**Settings → System → General** hides instance-admin mutation cards (usage data
+and privacy, Docker/Podman update checks, and guest Docker discovery), shows
+monitoring cadence in read-only mode, hydrates existing branding from
+`GET /api/runtime/branding`, and saves white-label branding through
+`PUT /api/runtime/branding` (requiring the `white_label` entitlement) rather
+than `/api/system/settings/update`. `/api/security/status` also reports
+`settingsCapabilities.discoveryRead` (host LAN `/api/discover`, instance admin +
+`settings:write`) and `settingsCapabilities.actionApprove` (`/api/ai/approvals`
+and `/api/actions/pending`) so org-scoped and non-approver sessions do not poll
+routes they cannot access. In hosted workspaces,
+`/api/license/runtime-capabilities` includes `cloud_portal_url` so the
+application header renders a **Portal** link back to the hosted Pulse Account
+portal.
 
 ## API Reference
 

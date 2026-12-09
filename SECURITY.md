@@ -719,6 +719,14 @@ instance-wide security and system routes (`POST /api/security/reset-lockout`,
 `settings:write`. Use an instance-wide (unbound or `default`-bound) token or an
 instance administrator session for those routes.
 
+**Narrow white-label branding boundary:** Organization owners and admins on
+runtimes with the `white_label` entitlement can save or clear application and
+report branding through `PUT /api/runtime/branding` (`settings:write`, 256 KiB
+request body limit, returning `403 white_label_required` without the
+entitlement) without gaining instance-admin access to
+`/api/system/settings/update`. Authenticated viewers read the effective brand
+from `GET /api/runtime/branding` (`monitoring:read`).
+
 ### Auto-Registration Security
 
 Registration always authenticates its request; there is no separate registration
@@ -904,6 +912,7 @@ open Pulse in the phone's browser.
 **Agent commands are disabled by default.** Fresh installations mark the agent `monitoring-only` and omit `agent:exec` from its token so remote configuration cannot turn a monitoring agent into a command executor.
 
 - Operators must explicitly opt in on the host with the combined command profile (`--enable-commands`) and an agent token carrying `agent:exec` bound to that agent.
+- Zero-VPN Proxmox VE and PBS monitoring behind NAT or firewalls uses the separate read-only `/api/agent/proxmox-proxy/ws` WebSocket (`agent:report`, single-organization bound, `GET /api2/json/...` only), keeping `/api/agent/ws` restricted to `agent:exec` and continuing to reject `monitoring_collector` credentials unchanged. See [Read-Only Outbound Proxmox and PBS API Proxy](docs/AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy).
 - Server-side command admission still enforces tenant, target, policy, and single-use approval checks before dispatching an approval-gated command, alongside operator action scopes (`actions:plan`, `actions:approve`, `actions:execute`, or `ai:execute`) and administrator authority.
 - Command executions are logged to the audit trail, and circuit breakers halt automated AI runs after consecutive provider errors.
 - See [Agent Security](docs/AGENT_SECURITY.md) for full privilege and command boundaries.

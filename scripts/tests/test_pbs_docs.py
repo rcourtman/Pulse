@@ -707,6 +707,42 @@ class PBSDocsTest(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, poller)
 
+    def test_pbs_guide_documents_zero_vpn_outbound_agent_proxy_contract(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/PBS.md").read_bytes(),
+        )
+        guide = " ".join(DOC.read_text(encoding="utf-8").split())
+        self.assertNotIn(
+            "A connected host agent can send local readings but does not carry PBS datastore status or backup history to Pulse.",
+            guide,
+        )
+        for phrase in (
+            "Zero-VPN outbound agent proxy (NAT or hosted Pulse Cloud):",
+            "--enable-proxmox --proxmox-type pbs",
+            "proxyAgentId",
+            "/api/agent/proxmox-proxy/ws",
+            "proxmox-pbs-proxy.json",
+            "https://127.0.0.1:8007",
+            "/etc/proxmox-backup/proxy.pem",
+            "AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
+        hostagent_proxy = (ROOT / "internal/hostagent/proxmox_proxy.go").read_text(encoding="utf-8")
+        for marker in (
+            'defaultPBSLoopbackBaseURL = "https://127.0.0.1:8007"',
+            '"proxmox-pbs-proxy.json"',
+            'certPath = "/etc/proxmox-backup/proxy.pem"',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, hostagent_proxy)
+
+        node_handlers = (ROOT / "internal/api/configapi/config_node_handlers.go").read_text(encoding="utf-8")
+        self.assertIn("PBS connected via agent proxy", node_handlers)
+        self.assertIn('Host:    "https://127.0.0.1:8007"', node_handlers)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -164,8 +164,45 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
             "`/api/admin/roles*`, `/api/admin/users*`, `/api/admin/rbac/integrity`, and `/api/admin/rbac/reset-admin`",
             "instance-wide (unbound or `default`-bound) full-access (`*`) token",
             "API tokens bound to a non-default organization are refused with HTTP `403`, even with `*` scope",
+            "PUT /api/runtime/branding",
+            "settingsCapabilities.discoveryRead",
+            "settingsCapabilities.actionApprove",
         ):
             self.assertIn(token, doc)
+
+    def test_multi_tenant_proxy_outbound_branding_and_hosted_capabilities_match_source(self):
+        doc = normalized(MULTI_TENANT_DOC)
+        for token in (
+            "bound to an outbound proxy agent (`proxyAgentId`)",
+            "/api/agent/proxmox-proxy/ws",
+            "explicit cluster endpoint IP overrides are still checked",
+            "Org-scoped General Settings, branding, and hosted Portal navigation:",
+            "settingsCapabilities.systemSettingsRead",
+            "GET /api/runtime/branding",
+            "PUT /api/runtime/branding",
+            "settingsCapabilities.discoveryRead",
+            "settingsCapabilities.actionApprove",
+            "cloud_portal_url",
+            "**Portal** link back to the hosted Pulse Account portal",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, doc)
+
+        node_handlers = (ROOT / "internal/api/configapi/config_node_handlers.go").read_text(encoding="utf-8")
+        self.assertIn("if !useAgentProxy && refuseTenantOutboundDestination(w, r, normalizedHost)", node_handlers)
+        self.assertIn('if updated.ProxyAgentID == "" && refuseTenantOutboundDestination(w, r, host)', node_handlers)
+
+        caps_go = (ROOT / "internal/api/security_status_capabilities.go").read_text(encoding="utf-8")
+        self.assertIn('DiscoveryRead bool `json:"discoveryRead"`', caps_go)
+        self.assertIn('ActionApprove       bool `json:"actionApprove"`', caps_go)
+
+        entitlement_payload = (ROOT / "pkg/licensing/entitlement_payload.go").read_text(encoding="utf-8")
+        self.assertIn('CloudPortalURL string `json:"cloud_portal_url,omitempty"`', entitlement_payload)
+
+        general_panel = (ROOT / "frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx").read_text(encoding="utf-8")
+        self.assertIn("<Show when={sessionCanReadSystemSettings()}>", general_panel)
+        settings_state = (ROOT / "frontend-modern/src/components/Settings/useSystemSettingsState.ts").read_text(encoding="utf-8")
+        self.assertIn("SettingsAPI.updateRuntimeBranding(brandingPayload)", settings_state)
 
 
 if __name__ == "__main__":
