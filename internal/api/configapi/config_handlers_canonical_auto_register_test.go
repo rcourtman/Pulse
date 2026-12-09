@@ -16,8 +16,8 @@ import (
 )
 
 func TestHandleCanonicalAutoRegister_PVE(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -99,8 +99,8 @@ func TestHandleCanonicalAutoRegister_PVE(t *testing.T) {
 }
 
 func TestHandleCanonicalAutoRegister_PVEAcceptsCallerProvidedTokenWithoutCredentials(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -173,8 +173,8 @@ func TestHandleCanonicalAutoRegister_PVEAcceptsCallerProvidedTokenWithoutCredent
 }
 
 func TestHandleCanonicalAutoRegisterSelectsReachableFallbackCandidateHost(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -236,8 +236,8 @@ func TestHandleCanonicalAutoRegisterSelectsReachableFallbackCandidateHost(t *tes
 }
 
 func TestHandleCanonicalAutoRegisterAdoptsClusterMemberConnectionAddress(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -421,8 +421,8 @@ func TestHandleCanonicalAutoRegisterKeepsUnpinnedClusterMemberAddress(t *testing
 }
 
 func TestHandleCanonicalAutoRegisterPreservesAdminManagedClusterMemberOverride(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -540,8 +540,8 @@ func TestHandleCanonicalAutoRegisterDisablesStrictTLSWhenFingerprintCaptureFails
 }
 
 func TestHandleCanonicalAutoRegisterRejectsUnknownSource(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -580,8 +580,8 @@ func TestHandleCanonicalAutoRegisterRejectsUnknownSource(t *testing.T) {
 }
 
 func TestHandleCanonicalAutoRegisterRejectsMissingServerName(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -619,8 +619,8 @@ func TestHandleCanonicalAutoRegisterRejectsMissingServerName(t *testing.T) {
 }
 
 func TestHandleCanonicalAutoRegisterRejectsMissingSource(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -655,8 +655,8 @@ func TestHandleCanonicalAutoRegisterRejectsMissingSource(t *testing.T) {
 }
 
 func TestHandleCanonicalAutoRegisterRejectsUnknownType(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -695,8 +695,8 @@ func TestHandleCanonicalAutoRegisterRejectsUnknownType(t *testing.T) {
 }
 
 func TestHandleCanonicalAutoRegisterRejectsNonCanonicalTokenID(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -735,8 +735,8 @@ func TestHandleCanonicalAutoRegisterRejectsNonCanonicalTokenID(t *testing.T) {
 }
 
 func TestHandleCanonicalAutoRegisterRejectsMismatchedCompletionPayload(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -771,8 +771,8 @@ func TestHandleCanonicalAutoRegisterRejectsMismatchedCompletionPayload(t *testin
 }
 
 func TestHandleCanonicalAutoRegisterConsolidatesStandaloneOverlapIntoClusterInMemory(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -828,8 +828,8 @@ func TestHandleCanonicalAutoRegisterConsolidatesStandaloneOverlapIntoClusterInMe
 }
 
 func TestHandleCanonicalAutoRegisterNoOpReRegistrationSkipsMonitorReload(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1017,8 +1017,8 @@ func TestReloadAfterAutoRegisterSpacesReloadsForExistingConnections(t *testing.T
 }
 
 func TestHandleCanonicalAutoRegister_PVEPreservesExistingHostnameWhenRequestUsesSameIP(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1087,8 +1087,8 @@ func TestHandleCanonicalAutoRegister_PVEPreservesExistingHostnameWhenRequestUses
 }
 
 func TestHandleCanonicalAutoRegisterReturnsCanonicalStoredNodeIdentity(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1179,8 +1179,8 @@ func TestAutoRegisterWebSocketEventTypeDistinguishesCreatedFromExistingRefresh(t
 }
 
 func TestHandleCanonicalAutoRegister_PVERotatesStoredPulseTokenOnCallerReplacement(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1255,8 +1255,8 @@ func TestHandleCanonicalAutoRegister_PVERotatesStoredPulseTokenOnCallerReplaceme
 }
 
 func TestHandleCanonicalAutoRegister_PVEUpdatesExistingNodeOnDHCPHostChange(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1326,8 +1326,8 @@ func TestHandleCanonicalAutoRegister_PVEUpdatesExistingNodeOnDHCPHostChange(t *t
 }
 
 func TestHandleCanonicalAutoRegister_PVEKeepsDistinctSameNameTokenWhenFingerprintsConflict(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1394,8 +1394,8 @@ func TestHandleCanonicalAutoRegister_PVEKeepsDistinctSameNameTokenWhenFingerprin
 }
 
 func TestHandleCanonicalAutoRegister_PVERotatesFingerprintAtExactHost(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1448,8 +1448,8 @@ func TestHandleCanonicalAutoRegister_PVERotatesFingerprintAtExactHost(t *testing
 }
 
 func TestHandleCanonicalAutoRegister_PVEKeepsDistinctClusterMemberWhenFingerprintsConflict(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1520,8 +1520,8 @@ func TestHandleCanonicalAutoRegister_PVEKeepsDistinctClusterMemberWhenFingerprin
 }
 
 func TestHandleCanonicalAutoRegister_PBSPreservesExistingHostnameWhenRequestUsesSameIP(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1577,8 +1577,8 @@ func TestHandleCanonicalAutoRegister_PBSPreservesExistingHostnameWhenRequestUses
 }
 
 func TestHandleCanonicalAutoRegister_PBSUpdatesExistingNodeOnDHCPHostChange(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1643,8 +1643,8 @@ func TestHandleCanonicalAutoRegister_PBSUpdatesExistingNodeOnDHCPHostChange(t *t
 }
 
 func TestHandleCanonicalAutoRegister_PBSKeepsDistinctSameNameTokenWhenFingerprintsConflict(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1712,8 +1712,8 @@ func TestHandleCanonicalAutoRegister_PBSKeepsDistinctSameNameTokenWhenFingerprin
 // an operator who disables "Verify SSL certificate" on an existing node must
 // not have it silently re-enabled by an agent health-check re-registration.
 func TestHandleCanonicalAutoRegister_PVEPreservesDisabledVerifySSL(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1761,8 +1761,8 @@ func TestHandleCanonicalAutoRegister_PVEPreservesDisabledVerifySSL(t *testing.T)
 // TestHandleCanonicalAutoRegister_PBSReservesDisabledVerifySSL is the PBS twin
 // of TestHandleCanonicalAutoRegister_PVEPreservesDisabledVerifySSL.
 func TestHandleCanonicalAutoRegister_PBSReservesDisabledVerifySSL(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	server := newIPv4TLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -1812,6 +1812,7 @@ func TestHandleCanonicalAutoRegister_PBSReservesDisabledVerifySSL(t *testing.T) 
 // for: verification on, no pin. A re-registration during which Pulse cannot
 // fetch the certificate must leave that choice alone, as it does for PVE.
 func TestHandleCanonicalAutoRegister_PBSKeepsExplicitVerifySSLWithoutPin(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		explicit bool
@@ -1821,9 +1822,7 @@ func TestHandleCanonicalAutoRegister_PBSKeepsExplicitVerifySSLWithoutPin(t *test
 		{"legacy", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			stubAutoRegisterNetworkDeps(t)
 			tempDir := t.TempDir()
-			t.Setenv("PULSE_DATA_DIR", tempDir)
 
 			tokenID := "pulse-monitor@pbs!" + buildPulseMonitorTokenName("pulse.example.com")
 			cfg := &config.Config{
@@ -1839,6 +1838,7 @@ func TestHandleCanonicalAutoRegister_PBSKeepsExplicitVerifySSLWithoutPin(t *test
 				}},
 			}
 			handler := newTestConfigHandlers(t, cfg)
+			stubHandlerAutoRegisterNetworkDeps(handler)
 
 			reqBody := AutoRegisterRequest{
 				Type:       "pbs",
@@ -1923,7 +1923,6 @@ func TestAgentTokenAutoRegisterKeepsChosenCAVerification(t *testing.T) {
 
 func agentAuthorityFixture(t *testing.T, rawToken string, metadata map[string]string) (*ConfigHandlers, *config.Config) {
 	t.Helper()
-	stubAutoRegisterNetworkDeps(t)
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport, config.ScopeDockerReport}, metadata)
 	cfg := &config.Config{
 		DataPath:  t.TempDir(),
@@ -1954,7 +1953,9 @@ func agentAuthorityFixture(t *testing.T, rawToken string, metadata map[string]st
 			TokenValue: "real-secret",
 		}},
 	}
-	return newTestConfigHandlers(t, cfg), cfg
+	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
+	return handler, cfg
 }
 
 func snapshotAutoRegisterSources(cfg *config.Config) ([]config.PVEInstance, []config.PBSInstance) {
@@ -1980,6 +1981,7 @@ func assertAutoRegisterSourcesUnchanged(t *testing.T, label string, cfg *config.
 // says about itself counts: not serverName, not candidate addresses, and not
 // a bound hostname, which a command-enabled agent may rebind.
 func TestAgentTokenAutoRegisterCannotChangeAnotherHostsConnection(t *testing.T) {
+	t.Parallel()
 	tokens := map[string]map[string]string{
 		"unregistered":    nil,
 		"bound hostname":  {"bound_hostname": "pve-real", "bound_agent_id": "agent-1"},
@@ -2030,6 +2032,7 @@ func TestAgentTokenAutoRegisterCannotChangeAnotherHostsConnection(t *testing.T) 
 // it is a standalone node, a cluster the node belongs to, or a PBS recorded
 // before per-type keys.
 func TestAgentTokenAutoRegisterUpdatesItsRecordedConnection(t *testing.T) {
+	t.Parallel()
 	rawToken := "pve-real-agent.12345678"
 	handler, cfg := agentAuthorityFixture(t, rawToken, map[string]string{
 		proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pve"): "https://pve-real.local:8006",
@@ -2391,6 +2394,7 @@ func TestSetupTokenRefreshesClusterMemberPinAtItsAddress(t *testing.T) {
 // token without a grant, so the recorded address itself is what lets the
 // rotation keep it.
 func TestAgentTokenAutoRegisterRotatesItsRecordedConnectionUnderAnUnlistedName(t *testing.T) {
+	t.Parallel()
 	rawToken := "named-connection-agent.12345678"
 	handler, cfg := agentAuthorityFixture(t, rawToken, map[string]string{
 		proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pve"): "https://localhost:8006",
@@ -2500,6 +2504,7 @@ func TestHandleCanonicalAutoRegisterDHCPContinuityClearsClusterMembers(t *testin
 // accept the change, so an agent does not rotate a credential it then cannot
 // register.
 func TestAgentTokenRegistrationCheckMatchesCompletionAuthority(t *testing.T) {
+	t.Parallel()
 	check := AutoRegisterRequest{
 		Type: "pve", Host: "https://pve-real.local:8006", ServerName: "pve-real", Source: "agent",
 		CheckRegistration: true,
@@ -2535,6 +2540,7 @@ func TestAgentTokenRegistrationCheckMatchesCompletionAuthority(t *testing.T) {
 // Ownership is per service: a token that owns one connection cannot reach
 // another connection on the same address but a different port.
 func TestAgentTokenOwnershipKeepsPortsDistinct(t *testing.T) {
+	t.Parallel()
 	rawToken := "proxy-port-agent.12345678"
 	handler, cfg := agentAuthorityFixture(t, rawToken, map[string]string{
 		proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pve"): "https://pve-real.local:8006",
@@ -2560,7 +2566,7 @@ func TestAgentTokenOwnershipKeepsPortsDistinct(t *testing.T) {
 // source's own address, even when the agent reached it through a fallback
 // candidate, so the same token can heal it later without a grant.
 func TestInstallGrantCheckRecordsTheMatchedSourceAddress(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 	rawToken := "install-fallback.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
 		"install_type": "pve",
@@ -2577,6 +2583,7 @@ func TestInstallGrantCheckRecordsTheMatchedSourceAddress(t *testing.T) {
 		}},
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	rec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
 		Type: "pve", Host: "https://10.0.0.5:8006",

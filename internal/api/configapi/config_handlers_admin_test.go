@@ -14,8 +14,8 @@ import (
 )
 
 func TestHandleExportConfig(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,
@@ -98,8 +98,8 @@ func TestHandleExportConfig(t *testing.T) {
 }
 
 func TestHandleImportConfig(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:   tempDir,

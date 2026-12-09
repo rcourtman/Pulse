@@ -14,12 +14,11 @@ import (
 // acceptAutoRegisterCredentials replaces the credential check with Proxmox
 // APIs that accept, per address, only the token value listed for it. It
 // returns the addresses Pulse presented a token to.
-func acceptAutoRegisterCredentials(t *testing.T, accepted map[string]string) func() []proxmox.ClientConfig {
+func acceptAutoRegisterCredentials(t *testing.T, handler *ConfigHandlers, accepted map[string]string) func() []proxmox.ClientConfig {
 	t.Helper()
 	var mu sync.Mutex
 	var presented []proxmox.ClientConfig
-	original := verifyAutoRegisterCredential
-	verifyAutoRegisterCredential = func(_ context.Context, _ string, clientConfig proxmox.ClientConfig) error {
+	handler.verifyAutoRegisterCredentialFn = func(_ context.Context, _ string, clientConfig proxmox.ClientConfig) error {
 		mu.Lock()
 		presented = append(presented, clientConfig)
 		mu.Unlock()
@@ -28,7 +27,6 @@ func acceptAutoRegisterCredentials(t *testing.T, accepted map[string]string) fun
 		}
 		return errors.New("authentication failed")
 	}
-	t.Cleanup(func() { verifyAutoRegisterCredential = original })
 	return func() []proxmox.ClientConfig {
 		mu.Lock()
 		defer mu.Unlock()
@@ -50,6 +48,7 @@ func hostInstallGrant() map[string]string {
 // connection only to a token that connection accepts, asked at the connection's
 // saved address and never at one the caller chose.
 func TestInstallGrantChangesAnExistingConnectionOnlyToATokenItAccepts(t *testing.T) {
+	t.Parallel()
 	const attacker = "http://192.0.2.66:8006"
 	for name, tc := range map[string]struct {
 		request   AutoRegisterRequest
@@ -92,9 +91,10 @@ func TestInstallGrantChangesAnExistingConnectionOnlyToATokenItAccepts(t *testing
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			rawToken := "docker-host-install.12345678"
 			handler, cfg := agentAuthorityFixture(t, rawToken, hostInstallGrant())
-			asked := acceptAutoRegisterCredentials(t, map[string]string{
+			asked := acceptAutoRegisterCredentials(t, handler, map[string]string{
 				attacker:                 "made-up",
 				"http://192.0.2.66:8007": "made-up",
 			})
@@ -118,10 +118,11 @@ func TestInstallGrantChangesAnExistingConnectionOnlyToATokenItAccepts(t *testing
 // for the connection nothing shows that another address is the same host, so
 // the saved address stays.
 func TestInstallGrantAdoptsAConnectionThatAcceptsItsToken(t *testing.T) {
+	t.Parallel()
 	rawToken := "pve-real-install.12345678"
 	handler, cfg := agentAuthorityFixture(t, rawToken, hostInstallGrant())
-	acceptAutoRegisterCredentials(t, map[string]string{"https://pve-real.local:8006": "fresh-secret"})
-	fetchTLSFingerprint = func(string) (string, error) { return "AA:AA", nil }
+	acceptAutoRegisterCredentials(t, handler, map[string]string{"https://pve-real.local:8006": "fresh-secret"})
+	handler.fetchTLSFingerprintFn = func(string) (string, error) { return "AA:AA", nil }
 
 	rec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
 		Type: "pve", Host: "https://192.0.2.50:8006", ServerName: "pve-real", Source: "agent",
@@ -142,7 +143,7 @@ func TestInstallGrantAdoptsAConnectionThatAcceptsItsToken(t *testing.T) {
 	if got := cfg.APITokens[0].Metadata[key]; got != "https://pve-real.local:8006" {
 		t.Fatalf("%s = %q, want the adopted connection's saved address", key, got)
 	}
-	acceptAutoRegisterCredentials(t, map[string]string{"https://pve-real.local:8006": "rotated-secret"})
+	acceptAutoRegisterCredentials(t, handler, map[string]string{"https://pve-real.local:8006": "rotated-secret"})
 	rec = runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
 		Type: "pve", Host: "https://192.0.2.50:8006", ServerName: "pve-real", Source: "agent",
 		TokenID: "pulse-monitor@pve!pulse-real", TokenValue: "rotated-secret",
@@ -158,6 +159,7 @@ func TestInstallGrantAdoptsAConnectionThatAcceptsItsToken(t *testing.T) {
 // A node that changed address keeps its certificate. A grant follows it there
 // when the new address presents the pinned certificate and accepts the token.
 func TestInstallGrantFollowsThePinnedCertificateToANewAddress(t *testing.T) {
+	t.Parallel()
 	const moved = "https://192.0.2.50:8006"
 	for name, tc := range map[string]struct {
 		accepted string
@@ -168,12 +170,13 @@ func TestInstallGrantFollowsThePinnedCertificateToANewAddress(t *testing.T) {
 		"token refused":  {accepted: "another-secret", wantCode: http.StatusForbidden, wantHost: "https://pve-real.local:8006"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			rawToken := "pve-real-install.12345678"
 			handler, cfg := agentAuthorityFixture(t, rawToken, hostInstallGrant())
 			cfg.PVEInstances[0].Fingerprint = "aa:aa"
 			cfg.PVEInstances[0].VerifySSL = true
-			asked := acceptAutoRegisterCredentials(t, map[string]string{moved: tc.accepted})
-			fetchTLSFingerprint = func(string) (string, error) { return "AA:AA", nil }
+			asked := acceptAutoRegisterCredentials(t, handler, map[string]string{moved: tc.accepted})
+			handler.fetchTLSFingerprintFn = func(string) (string, error) { return "AA:AA", nil }
 
 			rec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
 				Type: "pve", Host: moved, ServerName: "pve-real", Source: "agent",
@@ -198,9 +201,10 @@ func TestInstallGrantFollowsThePinnedCertificateToANewAddress(t *testing.T) {
 // address admits later rotations, which still have to be accepted by the
 // connection.
 func TestRecordedAddressRotatesOnlyToATokenTheConnectionAccepts(t *testing.T) {
+	t.Parallel()
 	rawToken := "docker-host-install.12345678"
 	handler, cfg := agentAuthorityFixture(t, rawToken, hostInstallGrant())
-	acceptAutoRegisterCredentials(t, map[string]string{"https://pve-real.local:8006": "fresh-secret"})
+	acceptAutoRegisterCredentials(t, handler, map[string]string{"https://pve-real.local:8006": "fresh-secret"})
 
 	rec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
 		Type: "pve", Host: "https://pve-real.local:8006", ServerName: "web1", Source: "agent", CheckRegistration: true,

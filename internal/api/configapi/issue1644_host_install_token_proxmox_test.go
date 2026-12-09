@@ -71,7 +71,7 @@ func mintHostInstallToken(t *testing.T, handler *ConfigHandlers) string {
 }
 
 func TestIssue1644HostInstallTokenBootstrapsDetectedProxmoxSource(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
@@ -79,6 +79,7 @@ func TestIssue1644HostInstallTokenBootstrapsDetectedProxmoxSource(t *testing.T) 
 		AuthPass: "hashed-password",
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 	rawToken := mintHostInstallToken(t, handler)
 	if len(cfg.APITokens) != 1 {
 		t.Fatalf("API tokens = %d, want 1", len(cfg.APITokens))
@@ -149,7 +150,7 @@ func TestIssue1644HostInstallTokenBootstrapsDetectedProxmoxSource(t *testing.T) 
 // Consumption used to be recorded per token, so the PBS leg was refused and the
 // installer printed an ERROR banner over a perfectly good PVE registration.
 func TestIssue1644CombinedProxmoxHostRegistersBothTypes(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
@@ -157,6 +158,7 @@ func TestIssue1644CombinedProxmoxHostRegistersBothTypes(t *testing.T) {
 		AuthPass: "hashed-password",
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 	rawToken := mintHostInstallToken(t, handler)
 
 	pveRec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
@@ -247,7 +249,7 @@ func TestIssue1644CombinedProxmoxHostRegistersBothTypes(t *testing.T) {
 // register pins the hostname for the whole token, so the second type cannot be
 // redirected at a different machine.
 func TestIssue1644PerTypeGrantKeepsSingleHostnameBinding(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
@@ -255,6 +257,7 @@ func TestIssue1644PerTypeGrantKeepsSingleHostnameBinding(t *testing.T) {
 		AuthPass: "hashed-password",
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 	rawToken := mintHostInstallToken(t, handler)
 
 	pveRec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
@@ -312,7 +315,7 @@ func TestIssue1644PerTypeGrantKeepsSingleHostnameBinding(t *testing.T) {
 // free" would hand every already-used install token in the field a fresh
 // create, so the bare marker still means the whole token is spent.
 func TestIssue1644LegacyCompletionMarkerConsumesEveryType(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	rawToken := "issue-1644-legacy-consumed.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
@@ -344,6 +347,7 @@ func TestIssue1644LegacyCompletionMarkerConsumesEveryType(t *testing.T) {
 		APITokens: []config.APITokenRecord{record},
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 	rec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
 		Type:       "pbs",
 		Host:       "https://legacy-host.local:8007",
@@ -365,7 +369,7 @@ func TestIssue1644LegacyCompletionMarkerConsumesEveryType(t *testing.T) {
 // save failure must put the PBS grant back without resurrecting the PVE grant
 // that already produced a persisted source.
 func TestIssue1644FailedSourceSaveRollsBackOnlyTheConsumedType(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	dataPath := t.TempDir()
 	cfg := &config.Config{
@@ -374,6 +378,7 @@ func TestIssue1644FailedSourceSaveRollsBackOnlyTheConsumedType(t *testing.T) {
 		AuthPass: "hashed-password",
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 	rawToken := mintHostInstallToken(t, handler)
 
 	pveRec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
@@ -463,7 +468,7 @@ func TestIssue1644FailedSourceSaveRollsBackOnlyTheConsumedType(t *testing.T) {
 }
 
 func TestIssue1644HostInstallTokenGrantStaysHostnameBound(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	rawToken := "issue-1644-host-bound.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
@@ -475,6 +480,7 @@ func TestIssue1644HostInstallTokenGrantStaysHostnameBound(t *testing.T) {
 		APITokens: []config.APITokenRecord{record},
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	// Bind the grant WITHOUT consuming it: the agent's pre-registration check
 	// binds the first presenting hostname and leaves the grant available for
@@ -536,7 +542,7 @@ func TestIssue1644HostInstallTokenGrantStaysHostnameBound(t *testing.T) {
 }
 
 func TestIssue1644HostInstallTokenBootstrapGrantExpiresAfterTTL(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	rawToken := "issue-1644-host-expired.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
@@ -551,6 +557,7 @@ func TestIssue1644HostInstallTokenBootstrapGrantExpiresAfterTTL(t *testing.T) {
 		APITokens: []config.APITokenRecord{record},
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	req := &AutoRegisterRequest{
 		Type:       "pve",
@@ -606,7 +613,7 @@ func TestIssue1644HostInstallTokenBootstrapGrantExpiresAfterTTL(t *testing.T) {
 }
 
 func TestIssue1644HostInstallTokenBootstrapGrantSurvivesInsideTTL(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	rawToken := "issue-1644-host-fresh.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
@@ -621,6 +628,7 @@ func TestIssue1644HostInstallTokenBootstrapGrantSurvivesInsideTTL(t *testing.T) 
 		APITokens: []config.APITokenRecord{record},
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	registerRec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
 		Type:       "pve",
@@ -670,7 +678,7 @@ func TestIssue1644InstallTokenMintStampsGrantIssuedAt(t *testing.T) {
 // consumed first and rolled back when the source fails to persist, so the
 // failure is atomic: no source, and the grant is still exactly one use.
 func TestIssue1644FailedSourceSaveRollsBackGrantConsumption(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	dataPath := t.TempDir()
 	cfg := &config.Config{
@@ -679,6 +687,7 @@ func TestIssue1644FailedSourceSaveRollsBackGrantConsumption(t *testing.T) {
 		AuthPass: "hashed-password",
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 	rawToken := mintHostInstallToken(t, handler)
 
 	// Block only the nodes store: a directory where the nodes file belongs
@@ -741,7 +750,7 @@ func TestIssue1644FailedSourceSaveRollsBackGrantConsumption(t *testing.T) {
 // hostname creates another source. Consuming first means a token-store failure
 // aborts before anything is persisted.
 func TestIssue1644FailedGrantConsumptionLeavesNoPersistedSource(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 
 	dataPath := t.TempDir()
 	cfg := &config.Config{
@@ -750,6 +759,7 @@ func TestIssue1644FailedGrantConsumptionLeavesNoPersistedSource(t *testing.T) {
 		AuthPass: "hashed-password",
 	}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 	rawToken := mintHostInstallToken(t, handler)
 
 	// Bind the hostname while the token store still works, so the failure

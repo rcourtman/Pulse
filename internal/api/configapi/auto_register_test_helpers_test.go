@@ -43,3 +43,21 @@ func stubAutoRegisterClusterView(t *testing.T, view func(proxmox.ClientConfig) (
 	}
 	t.Cleanup(func() { readAutoRegisterClusterView = original })
 }
+
+func stubHandlerAutoRegisterNetworkDeps(h *ConfigHandlers) {
+	h.detectPVEClusterContextFn = func(context.Context, proxmox.ClientConfig, string, []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint) {
+		return false, "", nil
+	}
+	h.fetchTLSFingerprintFn = func(string) (string, error) {
+		return "", nil
+	}
+	h.verifyAutoRegisterCredentialFn = func(context.Context, string, proxmox.ClientConfig) error {
+		return nil
+	}
+}
+
+func stubHandlerAutoRegisterClusterView(h *ConfigHandlers, view func(proxmox.ClientConfig) (bool, []config.ClusterEndpoint)) {
+	h.readAutoRegisterClusterViewFn = func(_ context.Context, clientConfig proxmox.ClientConfig, _ string) (bool, []config.ClusterEndpoint) {
+		return view(clientConfig)
+	}
+}

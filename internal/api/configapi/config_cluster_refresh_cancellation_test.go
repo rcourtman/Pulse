@@ -121,6 +121,7 @@ func TestClusterRefreshDisconnectStopsDiscovery(t *testing.T) {
 }
 
 func TestClusterRefreshSaveBoundary(t *testing.T) {
+	t.Parallel()
 	// This test replaces the package-wide discovery hook. Keep it serial
 	// so real requests in other tests never run through this stub.
 	for _, mode := range []string{"cancel before save", "failed save", "cancel after save"} {
@@ -192,6 +193,7 @@ func TestClusterRefreshSaveBoundary(t *testing.T) {
 }
 
 func TestClusterRefreshOrdersSameConfigSavesAndApplies(t *testing.T) {
+	t.Parallel()
 	// This test replaces the package-wide discovery hook. Keep it serial
 	// so real requests in other tests never run through this stub.
 	for _, next := range []string{"refresh", "edit", "cancelled refresh"} {
