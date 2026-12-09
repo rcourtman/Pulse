@@ -90,7 +90,7 @@ All six routes require the `relay` licence entitlement (`HTTP 402` when unlicens
 
 ### iOS / Android
 
-1. Pulse Mobile is in early access. Relay and Pro customers get install links from the authenticated [download page](https://pulserelay.pro/download.html).
+1. Pulse Mobile is being retired on **31 March 2027** (Relay is no longer sold). Existing customers with an eligible `relay` licence can still retrieve install links from the authenticated [download page](https://pulserelay.pro/download.html) until retirement.
 2. Open Pulse Mobile and tap **Connect to Server**.
 3. Scan the QR code from **Settings → Security → Pulse Mobile** in your Pulse web UI.
 4. The app connects via the relay for push notifications and secure Open Pulse handoff.

@@ -41,6 +41,9 @@ class RelayAndMapDocsTest(unittest.TestCase):
         self.assertIn("`relay` licence entitlement", relay_doc)
         self.assertIn("administrator access for browser sessions", relay_doc)
         self.assertIn("`relay:mobile:access` or `settings:read`", relay_doc)
+        self.assertNotIn("in early access", relay_doc.lower())
+        self.assertIn("31 March 2027", relay_doc)
+        self.assertIn("Relay is no longer sold", relay_doc)
 
     def test_map_doc_describes_bottom_inspector_bar_and_is_linked_when_released(self) -> None:
         map_doc = (ROOT / "docs/MAP.md").read_text(encoding="utf-8")
