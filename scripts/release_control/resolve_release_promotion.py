@@ -57,7 +57,7 @@ NON_SHIPPING_PATH_RE = re.compile(r"^(?:.+/)?[^/]+_test\.go$")
 VERSION_PIN_LINE_RES = {
     "scripts/install-docker.sh": re.compile(r'^CANONICAL_DEFAULT_PULSE_VERSION="[^"\s]+"$'),
 }
-WINDOWS_AUTHENTICODE_AVAILABLE = False
+WINDOWS_AUTHENTICODE_AVAILABLE = True
 WINDOWS_AUTHENTICODE_STANDING_UNSIGNED_MIN_VERSION = (6, 3, 2)
 WINDOWS_AUTHENTICODE_UNAVAILABLE_REASON = (
     "SignPath production credentials and certificate authorization are unavailable; "

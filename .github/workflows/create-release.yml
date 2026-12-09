@@ -55,7 +55,7 @@ on:
         required: false
         type: string
       unsigned_windows_exception:
-        description: 'Optional version-bound override after SignPath availability is restored; not required while the standing unavailable policy is active'
+        description: 'Historical version-bound override only (approved for v6.1.0 through v6.3.2); stable releases require SignPath Windows Authenticode'
         required: false
         type: boolean
         default: false

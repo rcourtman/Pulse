@@ -54,7 +54,7 @@ on:
         required: false
         type: string
       unsigned_windows_exception:
-        description: 'Optional version-bound override after SignPath availability is restored; not required while the standing unavailable policy is active'
+        description: 'Historical version-bound override only (approved for v6.1.0 through v6.3.2); stable releases require SignPath Windows Authenticode'
         required: false
         type: boolean
         default: false
@@ -93,10 +93,10 @@ jobs:
       version: ${{ inputs.version }}
       require_macos_signing: true
       # Keep this aligned with WINDOWS_AUTHENTICODE_AVAILABLE in
-      # scripts/release_control/resolve_release_promotion.py. Restore both only
-      # after the release owner confirms production credentials and certificate
-      # authorization are ready.
-      require_windows_signing: false
+      # scripts/release_control/resolve_release_promotion.py. Stable dry runs
+      # require SignPath Authenticode unless an explicitly approved historical
+      # unsigned-Windows exception is selected. Prereleases remain unsigned.
+      require_windows_signing: ${{ !contains(inputs.version, '-') && !((inputs.version == '6.1.0' || inputs.version == '6.1.1' || inputs.version == '6.1.2' || inputs.version == '6.2.0' || inputs.version == '6.2.1' || inputs.version == '6.3.0' || inputs.version == '6.3.1' || inputs.version == '6.3.2') && inputs.unsigned_windows_exception) }}
       windows_signing_backend: signpath
 
   dry-run:
