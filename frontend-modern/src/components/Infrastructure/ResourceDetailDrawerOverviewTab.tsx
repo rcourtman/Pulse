@@ -444,7 +444,7 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
           </InlineNotice>
         )}
       </Show>
-      <DrawerAttentionSection items={attentionItems()} />
+      <DrawerAttentionSection items={attentionItems()} drawerSubject={drawer.displayName()} />
       <DrawerExceptionList
         testId="resource-drawer-exceptions"
         rows={exceptionRows()}

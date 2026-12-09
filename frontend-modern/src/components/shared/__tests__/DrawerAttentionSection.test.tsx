@@ -61,4 +61,44 @@ describe('DrawerAttentionSection', () => {
 
     expect(screen.getByText('Acknowledged')).toBeInTheDocument();
   });
+
+  it('renders a single alert inline without repeating the drawer subject while preserving child subjects', () => {
+    const { unmount } = render(() => (
+      <DrawerAttentionSection
+        drawerSubject="primary-vault"
+        items={[
+          {
+            id: 'a-1',
+            subject: 'primary-vault',
+            metric: 'Backup Storage Incident',
+            message: 'Sync job failed',
+            severity: 'warning',
+          },
+        ]}
+      />
+    ));
+
+    expect(screen.getByText('Needs attention')).toBeInTheDocument();
+    expect(screen.getByText('1 active')).toBeInTheDocument();
+    expect(screen.getByText('Sync job failed')).toBeInTheDocument();
+    expect(screen.queryByText('primary-vault')).not.toBeInTheDocument();
+    unmount();
+
+    render(() => (
+      <DrawerAttentionSection
+        drawerSubject="App Platform 01"
+        items={[
+          {
+            id: 'a-2',
+            subject: 'backend-openvpn',
+            metric: 'Service Health',
+            message: 'Running 1 of 3 tasks',
+            severity: 'critical',
+          },
+        ]}
+      />
+    ));
+
+    expect(screen.getByText('backend-openvpn')).toBeInTheDocument();
+  });
 });

@@ -1175,27 +1175,6 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           <h4 class="text-xs font-semibold uppercase tracking-wide text-muted">
             {props.group.label}
           </h4>
-          <Show when={readoutTime()}>
-            {(time) => (
-              <span
-                class={`${RESERVED_TEXT_CLASS} text-[10px] text-muted`}
-                data-reserve-a={timeReserve()[0]}
-                data-reserve-b={timeReserve()[1]}
-              >
-                <time
-                  class="[grid-area:1/1]"
-                  data-testid="guest-history-hover-time"
-                  dateTime={time().dateTime}
-                  title={time().fullLabel}
-                  aria-label={`${getHistoryReadoutLabel(effectiveSource(), true)} observation: ${time().fullLabel}`}
-                >
-                  {getHistoryReadoutLabel(effectiveSource(), activeTimestamp() !== null)}
-                  {' · '}
-                  {time().label}
-                </time>
-              </span>
-            )}
-          </Show>
           <Show when={isSeriesFiltered()}>
             <div class="inline-flex flex-wrap items-center gap-1.5">
               <Show when={supportsCompareMode()}>
@@ -1618,34 +1597,60 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           </div>
         </Show>
       </div>
-      <Show when={bounds()}>
-        {(window) => (
-          <div
-            class="ml-[34px] mr-2 mt-1 flex justify-between gap-2 text-[10px] tabular-nums text-muted"
-            data-testid="guest-history-time-window"
-          >
-            <For
-              each={[
-                { label: 'Window start', timestamp: window().startTime },
-                { label: 'Window end', timestamp: window().endTime },
-              ]}
-            >
-              {(endpoint) => (
+      <Show when={bounds() || readoutTime()}>
+        <div class="ml-[34px] mr-2 mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] tabular-nums text-muted">
+          <Show when={bounds()}>
+            {(window) => (
+              <div class="contents" data-testid="guest-history-time-window">
                 <time
-                  dateTime={new Date(endpoint.timestamp).toISOString()}
-                  aria-label={`${endpoint.label}: ${new Date(endpoint.timestamp).toLocaleString()}`}
-                  title={new Date(endpoint.timestamp).toLocaleString()}
+                  class="order-1"
+                  dateTime={new Date(window().startTime).toISOString()}
+                  aria-label={`Window start: ${new Date(window().startTime).toLocaleString()}`}
+                  title={new Date(window().startTime).toLocaleString()}
                 >
                   {formatHistoryWindowEndpointLabel(
-                    endpoint.timestamp,
+                    window().startTime,
                     props.isZoomed &&
                       window().endTime - window().startTime <= HISTORY_SHORT_SPAN_MS,
                   )}
                 </time>
-              )}
-            </For>
-          </div>
-        )}
+                <time
+                  class="order-3"
+                  dateTime={new Date(window().endTime).toISOString()}
+                  aria-label={`Window end: ${new Date(window().endTime).toLocaleString()}`}
+                  title={new Date(window().endTime).toLocaleString()}
+                >
+                  {formatHistoryWindowEndpointLabel(
+                    window().endTime,
+                    props.isZoomed &&
+                      window().endTime - window().startTime <= HISTORY_SHORT_SPAN_MS,
+                  )}
+                </time>
+              </div>
+            )}
+          </Show>
+          <Show when={readoutTime()}>
+            {(time) => (
+              <span
+                class={`${RESERVED_TEXT_CLASS} order-2 text-[10px] text-muted ${bounds() ? '' : 'ml-auto'}`}
+                data-reserve-a={timeReserve()[0]}
+                data-reserve-b={timeReserve()[1]}
+              >
+                <time
+                  class="[grid-area:1/1]"
+                  data-testid="guest-history-hover-time"
+                  dateTime={time().dateTime}
+                  title={time().fullLabel}
+                  aria-label={`${getHistoryReadoutLabel(effectiveSource(), true)} observation: ${time().fullLabel}`}
+                >
+                  {getHistoryReadoutLabel(effectiveSource(), activeTimestamp() !== null)}
+                  {' · '}
+                  {time().label}
+                </time>
+              </span>
+            )}
+          </Show>
+        </div>
       </Show>
       <p id={`${inspectionId}-description`} class="sr-only">
         {chartDescription()}
@@ -2420,7 +2425,15 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
             </Show>
             <div
               id={gridId}
-              class={`grid gap-3 md:grid-cols-2 ${groups().length > 3 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}
+              class={`grid gap-3 ${
+                groups().length === 1
+                  ? 'grid-cols-1 max-w-3xl'
+                  : groups().length === 2
+                    ? 'md:grid-cols-2'
+                    : groups().length > 3
+                      ? 'md:grid-cols-2 xl:grid-cols-4'
+                      : 'md:grid-cols-2 xl:grid-cols-3'
+              }`}
             >
               <For each={groups()}>
                 {(group) => (

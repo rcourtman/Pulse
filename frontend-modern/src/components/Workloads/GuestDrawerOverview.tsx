@@ -186,7 +186,7 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
                 </span>
                 <Show when={props.backupPresentation?.completedAt}>
                   <time
-                    class="mt-1 block whitespace-normal wrap-break-word text-left font-normal leading-snug text-muted"
+                    class="mt-1 block whitespace-normal wrap-break-word text-left text-[11px] font-normal leading-snug text-muted"
                     dateTime={props.backupPresentation?.completedAt}
                   >
                     {props.backupPresentation?.dateLabel}
@@ -470,7 +470,7 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
 
   return (
     <div class="space-y-2.5" data-testid="guest-drawer-overview">
-      <DrawerAttentionSection items={attentionItems()} />
+      <DrawerAttentionSection items={attentionItems()} drawerSubject={props.guest.name} />
 
       <DrawerExceptionList
         testId="guest-drawer-exceptions"

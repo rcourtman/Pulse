@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "base_sha": "581747a36e66f14a0ecbdd870d0da3b8ef32cba6",
+  "verified_at": "2026-12-09T14:24:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts",
+    "frontend-modern/src/components/Storage/DiskDrawerOverview.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolDetail.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx",
+    "frontend-modern/src/components/shared/DrawerAttentionSection.tsx",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "c2d94bbbf6e541741926e9830230880918db2513cbbef07d596554b62827d163",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerDerivedState.ts": "4ee93d14b99e0c50bc1ea2e905eae807c8ae435c1a0f8666edfce56c7ee33434",
+    "frontend-modern/src/components/Storage/DiskDrawerOverview.tsx": "2da4e16196ab3798f1b685b1203f43a30c22481166d67abcc120d3e7a948d712",
+    "frontend-modern/src/components/Storage/StoragePoolDetail.tsx": "24545e825514b03c1d4fff3861928ec8d25ec1484816e2b59f27efea73d17b5c",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "82425a2e500cdd3fb40e450d7c03849d940a4c1523081c9961ff71bf75e95d49",
+    "frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx": "0bdba7411e1011cad85d825caa2bcf20d10d53d7bdef017fc785a2f59eb062cf",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx": "c991985c60dacf8db0ee25bf2d0b1b015ea33fffec1fd33b1c70e24d17bf0ea6",
+    "frontend-modern/src/components/shared/DrawerAttentionSection.tsx": "d504bfc22966e48bd561e8b0c681a21853c87c2713b2e0d987f681865b575907",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx": "e21a1ac6e71bdb0fbe08bfbc429ef633285505d576a6a4fbdcb5a63736dd633a",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "3d9f5975bf62def78e0a1c9e0e22ff2ebddb41654c0e0c74786f5899574f67e2",
+    "frontend-modern/src/features/proxmox/ProxmoxCephClusterDrawer.tsx": "7c917d0106ba1f216df1813fa53ef2f92b3750c59c7f5ac351f618f474093a8d"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker",
+    "/proxmox/storage",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Proxmox node drawer light and dark modes with single-line chart headers, axis-footer timestamps, and hardware inventory tucked inside Details",
+    "Proxmox guest drawer desktop and mobile with single-line Worth checking backup timestamp and 20px chart headers",
+    "Docker container drawer without redundant Container and Docker/Podman header badges",
+    "Proxmox storage drawer with 34px single-alert Needs attention strip and 768px wide single Capacity chart",
+    "Infrastructure Map Networks right-hand drawer with 112px header and search chrome"
+  ],
+  "interactions": [
+    "Expand Proxmox node Details disclosure to verify hardware inventory and physical ports remain accessible",
+    "Open and collapse Proxmox node, Proxmox guest, Docker host, Docker container, and Proxmox storage drawers",
+    "Open Infrastructure Map Networks slide-out drawer",
+    "Verify zero console errors, zero page errors, and zero horizontal overflow across desktop and mobile"
+  ]
+}
