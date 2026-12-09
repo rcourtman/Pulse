@@ -314,6 +314,14 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
       class="min-w-0"
     >
       <div class="space-y-4">
+        <Show when={status()?.state === 'monitor_stalled'}>
+          <p class="rounded-md border border-border bg-surface-alt px-3 py-2 text-xs leading-5 text-base-content">
+            A stall status does not confirm delivery. Check for errors below and verify the failure
+            signal and any notifications at the external watchdog. Last success is the last accepted
+            healthy heartbeat.
+          </p>
+        </Show>
+
         <div>
           <label for={inputId} class="mb-1.5 block text-sm font-medium text-base-content">
             Healthchecks-compatible success ping URL

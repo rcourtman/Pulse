@@ -179,7 +179,7 @@ describe('AlertDeadManDestinationSection', () => {
     expect(screen.queryByText('Not configured')).not.toBeInTheDocument();
   });
 
-  it('keeps the last confirmed stall when a healthy response lacks heartbeat evidence', async () => {
+  it('keeps stall guidance when a healthy response lacks heartbeat evidence', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-27T12:00:30Z') });
     const readStatus = vi.mocked(AlertsAPI.getDeadManStatus);
     const base = await readStatus();
@@ -204,10 +204,18 @@ describe('AlertDeadManDestinationSection', () => {
       />
     ));
 
+    const guidance = /A stall status does not confirm delivery/;
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Monitoring stalled'));
+    expect(screen.getByText(guidance)).toHaveTextContent(
+      'Check for errors below and verify the failure signal and any notifications at the external watchdog.',
+    );
+    expect(screen.getByText(guidance)).toHaveTextContent(
+      'Last success is the last accepted healthy heartbeat.',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Status unavailable'));
     expect(screen.getByText('Last known status: Monitoring stalled.')).toBeInTheDocument();
+    expect(screen.getByText(guidance)).toBeInTheDocument();
     expect(screen.getByText('Monitor stopped')).toBeInTheDocument();
     expect(screen.getByText('5 min (unexpected stop)')).toBeInTheDocument();
     expect(screen.getByText('2026-08-27 11:55:00 UTC').parentElement).toHaveTextContent(
@@ -221,6 +229,7 @@ describe('AlertDeadManDestinationSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
     expect(screen.queryByText('Last known status: Monitoring stalled.')).not.toBeInTheDocument();
+    expect(screen.queryByText(guidance)).not.toBeInTheDocument();
     expect(screen.queryByText('Monitor stopped')).not.toBeInTheDocument();
     expect(screen.queryByText('5 min (unexpected stop)')).not.toBeInTheDocument();
     expect(screen.queryByText('2026-08-27 11:55:00 UTC')).not.toBeInTheDocument();
