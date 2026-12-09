@@ -37,7 +37,7 @@ describe('AlertAppriseDestinationsSection', () => {
     cleanup();
   });
 
-  it('associates visible labels with CLI mode fields', () => {
+  it('associates visible labels with CLI mode fields and omits the unsupported CLI path input', () => {
     renderSection(makeConfig({ mode: 'cli' }));
 
     expect(screen.getByRole('button', { name: 'Apprise notifications Enabled' })).toHaveAttribute(
@@ -46,34 +46,43 @@ describe('AlertAppriseDestinationsSection', () => {
     );
     expect(screen.getByRole('combobox', { name: 'Delivery mode' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Delivery targets' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'CLI path' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'CLI path' })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Pulse runs the apprise executable from the server PATH/i),
+    ).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Timeout (seconds)' })).toBeInTheDocument();
     expect(
       screen.getByRole('option', { name: 'Warnings and critical alerts' }),
     ).toBeInTheDocument();
   });
 
-  it('associates visible labels with HTTP mode fields', () => {
+  it('associates visible labels with HTTP mode fields and touch-sizes the TLS checkbox', () => {
     renderSection(makeConfig({ mode: 'http' }));
 
     expect(screen.getByRole('textbox', { name: 'Server URL' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Config key (optional)' })).toBeInTheDocument();
     expect(screen.getByLabelText('API key')).toHaveAttribute('type', 'password');
     expect(screen.getByRole('textbox', { name: 'API key header' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('checkbox', { name: 'Allow self-signed certificates' }),
-    ).toBeInTheDocument();
+    const tlsCheckbox = screen.getByRole('checkbox', { name: 'Allow self-signed certificates' });
+    expect(tlsCheckbox).toBeInTheDocument();
+    expect(tlsCheckbox.className).toContain('focus-visible:ring-2');
+    expect(tlsCheckbox.closest('label')?.className).toContain('min-h-11');
   });
 
   // The API never returns the stored key, so the field renders empty; the
-  // placeholder is the only signal that a key is already saved.
-  it('tells the user a saved API key is kept when the field is left blank', () => {
+  // placeholder and help copy explain that the key is kept unless origin/TLS changes.
+  it('tells the user a saved API key is kept and must be re-entered on server or TLS changes', () => {
     renderSection(makeConfig({ mode: 'http', apiKey: '', hasApiKey: true }));
 
     expect(screen.getByLabelText('API key')).toHaveAttribute(
       'placeholder',
       'Saved. Leave blank to keep the current key',
     );
+    expect(
+      screen.getByText(
+        'Saved. Changing the server URL or allowing self-signed certificates requires entering the API key again.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('offers the optional-key placeholder when no key is saved', () => {
@@ -134,10 +143,39 @@ describe('AlertAppriseDestinationsSection', () => {
     expect(screen.getByRole('button', { name: /testing/i })).toHaveAttribute('aria-busy', 'true');
   });
 
-  it('shows inline requirement guidance when enabled CLI or HTTP settings are incomplete', () => {
+  it('shows inline requirement guidance when enabled CLI or HTTP settings are incomplete or invalid', () => {
     renderSection(makeConfig({ enabled: true, mode: 'cli', targetsText: '   ' }));
     expect(screen.getByRole('status')).toHaveTextContent(
       'Add at least one delivery target URL to send Apprise notifications.',
+    );
+    expect(screen.getByRole('textbox', { name: 'Delivery targets' })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    cleanup();
+
+    renderSection(makeConfig({ enabled: true, mode: 'cli', targetsText: '--attach=/etc/passwd' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Targets starting with "-" are discarded by Pulse for CLI security. Add a valid Apprise URL, or saving will disable Apprise.',
+    );
+    expect(screen.getByRole('textbox', { name: 'Delivery targets' })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    cleanup();
+
+    renderSection(
+      makeConfig({
+        enabled: true,
+        mode: 'cli',
+        targetsText: 'mailto://user:pass@gmail.com\n--verbose',
+      }),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Targets starting with "-" are discarded by Pulse for CLI security and will not receive alerts.',
+    );
+    expect(screen.getByRole('textbox', { name: 'Delivery targets' })).not.toHaveAttribute(
+      'aria-invalid',
     );
     cleanup();
 
@@ -145,11 +183,68 @@ describe('AlertAppriseDestinationsSection', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Enter an Apprise server URL to send HTTP notifications.',
     );
+    expect(screen.getByRole('textbox', { name: 'Server URL' })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    cleanup();
+
+    renderSection(makeConfig({ enabled: true, mode: 'http', serverUrl: 'apprise.internal:8000' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Apprise server URL must start with http:// or https://.',
+    );
+    expect(screen.getByRole('textbox', { name: 'Server URL' })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
     cleanup();
 
     renderSection(
       makeConfig({ enabled: true, mode: 'cli', targetsText: 'mailto://user:pass@gmail.com' }),
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('allows typing multi-digit timeout values without clamping on keystroke and clamps on blur', () => {
+    const updateApprise = vi.fn();
+    const setHasUnsavedChanges = vi.fn();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({ enabled: true, mode: 'cli', timeoutSeconds: 15 })}
+        updateApprise={updateApprise}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        onTest={vi.fn()}
+        testing={false}
+      />
+    ));
+
+    const timeoutInput = screen.getByRole('spinbutton', {
+      name: 'Timeout (seconds)',
+    }) as HTMLInputElement;
+    timeoutInput.focus();
+
+    fireEvent.input(timeoutInput, { target: { value: '' } });
+    expect(timeoutInput.value).toBe('');
+    expect(updateApprise).not.toHaveBeenCalled();
+
+    fireEvent.input(timeoutInput, { target: { value: '3' } });
+    expect(timeoutInput.value).toBe('3');
+    expect(updateApprise).not.toHaveBeenCalled();
+
+    fireEvent.input(timeoutInput, { target: { value: '30' } });
+    expect(timeoutInput.value).toBe('30');
+    expect(updateApprise).toHaveBeenLastCalledWith({ timeoutSeconds: 30 });
+    expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
+
+    // Out-of-range values clamp to [5, 120] on blur.
+    fireEvent.input(timeoutInput, { target: { value: '2' } });
+    fireEvent.blur(timeoutInput, { target: { value: '2' } });
+    expect(timeoutInput.value).toBe('5');
+    expect(updateApprise).toHaveBeenLastCalledWith({ timeoutSeconds: 5 });
+
+    fireEvent.input(timeoutInput, { target: { value: '300' } });
+    fireEvent.blur(timeoutInput, { target: { value: '300' } });
+    expect(timeoutInput.value).toBe('120');
+    expect(updateApprise).toHaveBeenLastCalledWith({ timeoutSeconds: 120 });
   });
 });

@@ -7,12 +7,14 @@ import { logger } from '@/utils/logger';
 import { showErrorWithDetail } from '@/utils/toast';
 import { getOrgID } from '@/utils/apiClient';
 import {
+  clampAppriseTimeoutSeconds,
   getAlertDestinationsAppriseTestFailure,
   getAlertDestinationsAppriseTestSuccess,
   getAlertDestinationsAppriseValidationError,
   getAlertDestinationsEmailTestFailure,
   getAlertDestinationsEmailTestSuccess,
   getAlertDestinationsTestPausedWarning,
+  isValidAppriseServerUrl,
 } from '@/utils/alertDestinationsPresentation';
 
 import { parseAppriseTargets } from './helpers';
@@ -94,7 +96,7 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
       mode: config.mode,
       targets: parseAppriseTargets(config.targetsText),
       cliPath: config.cliPath?.trim() || 'apprise',
-      timeoutSeconds: config.timeoutSeconds,
+      timeoutSeconds: clampAppriseTimeoutSeconds(config.timeoutSeconds),
       serverUrl,
       configKey: config.configKey.trim(),
       apiKey: config.apiKey,
@@ -142,12 +144,15 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
         throw new Error(getAlertDestinationsAppriseValidationError('disabled'));
       }
 
-      const targets = config.targets || [];
+      const targets = (config.targets || []).filter((target) => !target.startsWith('-'));
       if (config.mode === 'cli' && targets.length === 0) {
         throw new Error(getAlertDestinationsAppriseValidationError('missingTargets'));
       }
       if (config.mode === 'http' && !config.serverUrl) {
         throw new Error(getAlertDestinationsAppriseValidationError('missingServerUrl'));
+      }
+      if (config.mode === 'http' && !isValidAppriseServerUrl(config.serverUrl || '')) {
+        throw new Error(getAlertDestinationsAppriseValidationError('invalidServerUrl'));
       }
 
       const result = await NotificationsAPI.testNotification(
