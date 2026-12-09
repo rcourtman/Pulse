@@ -88,7 +88,7 @@ describe('public issue follow-through guidance', () => {
     );
     const release = renderGuide('RELEASE_PROCESS', releaseSource);
     expect(prose(release)).toContain('Nothing brings that cut forward');
-    expect(prose(release)).toContain('an important fix ships in the next daily beta');
+    expect(prose(release)).toContain('an important fix ships in the next beta');
     expect(prose(release)).toContain('Only a release-blocker requires a fresh candidate');
     expect(prose(release)).not.toContain('can bring');
   });
