@@ -56,7 +56,10 @@ export function AlertsConfigurationSurface(
   ]);
 
   return (
-    <>
+    // Keep a real wrapper element instead of a fragment so each <Show> owns a
+    // static DOM anchor; mounting the unsaved-changes bar ahead of a tab in a
+    // fragment triggers SolidJS array reconciliation and blurs focused inputs.
+    <div>
       <Show
         when={
           !state.isConfigLoaded() &&
@@ -336,6 +339,6 @@ export function AlertsConfigurationSurface(
       <Show when={showUnsavedChangesBar()}>
         <div class="h-24" aria-hidden="true" />
       </Show>
-    </>
+    </div>
   );
 }
