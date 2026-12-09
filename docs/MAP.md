@@ -80,9 +80,12 @@ network, a coloured mark beside a tile matches the dot on its network's pill.
 - **With a keyboard**, press `/` to jump straight to **Search map**, `+` or
   `=` to zoom in, `-` to zoom out and `0` to reset zoom (when no drawer or
   input is focused). Tab reaches the map and the arrow keys move between
-  tiles. Enter opens a tile or a **+N** overflow drawer, Escape clears the
-  active inspector bar readout or closes a touch card or drawer and returns
-  focus, and Tab again leaves the map.
+  tiles. Enter opens a tile or the inspector for a **+N** overflow tile.
+  In the inspector's search field, Escape clears any search text first. Press
+  Escape again to close the inspector and return focus to the tile or button
+  that opened it. With no search text, one press closes the inspector. On the
+  map itself, Escape clears the active inspector bar readout or closes a
+  touch card, and Tab again leaves the map.
 - **On a touch screen**, the first tap opens a touch card to read the tile and
   the second opens it.
 
@@ -104,7 +107,9 @@ opens with icons alone. **Detailed** writes every name out.
 ## Search, filter, inspect and zoom
 
 Large estates can hold hundreds of guests, containers and networks. The map
-toolbar and drawers let you find any resource without leaving the map:
+toolbar and drawers let you find any resource without leaving the map. On wide
+screens (1024 px and up), drawers open in a docked inspector on the right and
+the map stays visible beside it. On smaller screens they slide over the map.
 
 - **Search map** filters across every monitored resource, including items
   folded into a **+N** tile or switched-off summary. Matching items appear
@@ -168,7 +173,7 @@ Pulse surfaces real network telemetry it already collects across your estate:
   or Caddy hostname, or a Kubernetes Ingress hostname), on active network
   pills and their inspector-bar readouts, in tile inspector readouts and touch
   cards (`Net ↓ ... ↑ ...`), and on rows and network summaries in the
-  slide-over drawer. Inside group and network drawers, switch the sort toggle
+  inspector. Inside group and network drawers, switch the sort toggle
   from **Attention** to **Traffic** to bring the busiest talkers to the top.
 - **Published ports and Kubernetes Ingress routes** appear in the inspector bar,
   touch cards and drawer rows (`Published ...`) for Docker containers, Docker
