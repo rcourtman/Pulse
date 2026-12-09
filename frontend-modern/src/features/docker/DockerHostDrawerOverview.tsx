@@ -50,6 +50,7 @@ import {
   type GuestDrawerHistoryGroupConfig,
   type GuestDrawerHistoryTarget,
 } from '@/components/Workloads/guestDrawerModel';
+import type { HistoryWindowControl } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import { DockerStaleReadingsNotice } from './DockerNativeTableShared';
 import { getDockerStaleNotice } from './dockerPageModel';
 
@@ -65,6 +66,7 @@ interface DockerHostDrawerOverviewProps {
   historyTarget?: GuestDrawerHistoryTarget | null;
   historyRange?: HistoryTimeRange;
   onHistoryRangeChange?: (range: HistoryTimeRange) => void;
+  historyWindow?: HistoryWindowControl;
   historyGroups?: GuestDrawerHistoryGroupConfig[];
   /** Live readings the charts show before any history is stored. */
   currentMetrics?: Record<string, number | undefined>;
@@ -566,10 +568,14 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
   ];
 
   return (
-    <div class="space-y-3">
+    <div class="space-y-2.5">
       <DockerStaleReadingsNotice notice={staleNotice()} />
       <DrawerAttentionSection items={attentionItems()} />
-      <DrawerExceptionList testId="docker-host-drawer-exceptions" rows={exceptionRows()} />
+      <DrawerExceptionList
+        testId="docker-host-drawer-exceptions"
+        rows={exceptionRows()}
+        coveredMessages={attentionItems().map((item) => item.message)}
+      />
       <Show when={props.historyTarget}>
         <Show when={liveReadingsWithheld()}>
           {(message) => (
@@ -583,6 +589,7 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
             target={props.historyTarget ?? null}
             range={props.historyRange ?? GUEST_DRAWER_HISTORY_DEFAULT_RANGE}
             onRangeChange={props.onHistoryRangeChange}
+            windowControl={props.historyWindow}
             enabled={props.historyEnabled ?? true}
             liveReadingsAvailable={!liveReadingsWithheld()}
             groups={props.historyGroups}

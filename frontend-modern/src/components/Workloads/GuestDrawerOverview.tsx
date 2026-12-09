@@ -49,6 +49,7 @@ import { getWorkloadAlertResourceIdCandidates } from './workloadTopology';
 import { RaidCard } from '@/components/shared/cards/RaidCard';
 
 import type { GuestDrawerProps } from './guestDrawerModel';
+import type { HistoryWindowControl } from './GuestDrawerHistoryRangeSelect';
 
 // Linked physical disks render only inside an open agent guest's drawer. Load
 // them on demand so the disk presentation module stays out of the
@@ -96,6 +97,7 @@ interface GuestDrawerOverviewProps {
   historyTarget?: GuestDrawerHistoryTarget | null;
   historyRange?: HistoryTimeRange;
   onHistoryRangeChange?: (range: HistoryTimeRange) => void;
+  historyWindow?: HistoryWindowControl;
   /** True while Overview is the visible tab; hidden charts do not poll. */
   historyEnabled?: boolean;
   currentMetrics?: Record<string, number | undefined>;
@@ -449,26 +451,32 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
   // A tag that repeats a fact already on the strip (often the IP) adds nothing.
   const tagChips = () => props.normalizedTags.filter((tag) => !facts().includes(tag));
 
-  return (
-    <div class="space-y-3" data-testid="guest-drawer-overview">
-      <DrawerAttentionSection
-        items={(props.alerts ?? []).map((alert) => ({
-          id: alert.id,
-          ...getGuestDrawerAlertAttention(
-            alert,
-            {
-              guest: props.guest,
-              memoryDisplayBasis: props.memoryDisplayBasis,
-              parentMemoryTotal: props.parentMemoryTotal,
-            },
-            now,
-          ),
-          severity: alert.level,
-          acknowledged: alert.acknowledged,
-        }))}
-      />
+  const attentionItems = createMemo(() =>
+    (props.alerts ?? []).map((alert) => ({
+      id: alert.id,
+      ...getGuestDrawerAlertAttention(
+        alert,
+        {
+          guest: props.guest,
+          memoryDisplayBasis: props.memoryDisplayBasis,
+          parentMemoryTotal: props.parentMemoryTotal,
+        },
+        now,
+      ),
+      severity: alert.level,
+      acknowledged: alert.acknowledged,
+    })),
+  );
 
-      <DrawerExceptionList testId="guest-drawer-exceptions" rows={exceptionRows()} />
+  return (
+    <div class="space-y-2.5" data-testid="guest-drawer-overview">
+      <DrawerAttentionSection items={attentionItems()} />
+
+      <DrawerExceptionList
+        testId="guest-drawer-exceptions"
+        rows={exceptionRows()}
+        coveredMessages={attentionItems().map((item) => item.message)}
+      />
 
       <Show when={props.historyTarget}>
         <Suspense fallback={<div class="h-48" aria-hidden="true" />}>
@@ -476,6 +484,7 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
             target={props.historyTarget ?? null}
             range={props.historyRange ?? GUEST_DRAWER_HISTORY_DEFAULT_RANGE}
             onRangeChange={props.onHistoryRangeChange}
+            windowControl={props.historyWindow}
             enabled={props.historyEnabled ?? true}
             currentMetrics={props.currentMetrics}
             deferredMetrics={props.deferredMetrics}

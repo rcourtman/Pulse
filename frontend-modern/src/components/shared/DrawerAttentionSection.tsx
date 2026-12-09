@@ -41,7 +41,7 @@ export const DrawerAttentionSection: Component<DrawerAttentionSectionProps> = (p
         aria-labelledby={headingId}
         class="w-full overflow-hidden rounded-md border border-border bg-surface"
       >
-        <header class="flex items-center justify-between gap-3 border-b border-border bg-surface-alt px-3 py-2">
+        <header class="flex items-center justify-between gap-3 border-b border-border bg-surface-alt px-3 py-1.5">
           <h3
             id={headingId}
             class="text-[11px] font-semibold uppercase tracking-wide text-base-content"
@@ -56,7 +56,7 @@ export const DrawerAttentionSection: Component<DrawerAttentionSectionProps> = (p
         <ul class="flex flex-wrap" aria-label="Active alerts">
           <For each={visibleItems()}>
             {(item) => (
-              <li class="-ml-px -mt-px grid min-w-0 flex-[1_1_min(100%,20rem)] grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 border-l border-t border-border px-3 py-2.5">
+              <li class="-ml-px -mt-px grid min-w-0 flex-[1_1_min(100%,20rem)] grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 border-l border-t border-border px-3 py-1.5">
                 <div class="min-w-0">
                   <Show when={item.subject || item.metric}>
                     <p class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs">
@@ -76,13 +76,13 @@ export const DrawerAttentionSection: Component<DrawerAttentionSectionProps> = (p
                     </p>
                   </Show>
                   <p
-                    class="wrap-break-word text-xs leading-5 text-base-content"
+                    class="wrap-break-word text-xs leading-snug text-base-content"
                     title={item.title ?? item.message}
                   >
                     {item.message}
                   </p>
                   <Show when={item.detail}>
-                    <p class="wrap-break-word text-xs leading-5 text-muted">{item.detail}</p>
+                    <p class="wrap-break-word text-xs leading-snug text-muted">{item.detail}</p>
                   </Show>
                 </div>
                 <span
@@ -102,7 +102,7 @@ export const DrawerAttentionSection: Component<DrawerAttentionSectionProps> = (p
         </ul>
 
         <Show when={hasOverflow()}>
-          <div class="border-t border-border px-2 py-1">
+          <div class="border-t border-border px-2 py-0.5">
             <Button
               variant="ghost"
               size="xs"

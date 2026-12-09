@@ -11,7 +11,7 @@ import { DetailSectionTable } from '@/components/shared/DetailSectionTable';
 import { DrawerAttentionSection } from '@/components/shared/DrawerAttentionSection';
 import { DrawerSubjectHeading } from '@/components/shared/DrawerSubjectHeading';
 import { InlineNotice } from '@/components/shared/InlineNotice';
-import { ObjectDrawerHeader } from '@/components/shared/ObjectDrawerHeader';
+import { ObjectDrawerCollapseButton } from '@/components/shared/ObjectDrawerHeader';
 import { Subtabs } from '@/components/shared/Subtabs';
 import {
   TechnicalDetailsDisclosure,
@@ -20,7 +20,11 @@ import {
 import { DrawerExceptionList } from '@/components/Workloads/DrawerExceptionList';
 import { getDrawerChartAlerts } from '@/components/Workloads/drawerOverviewModel';
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from '@/components/Workloads/guestDrawerModel';
-import { GuestDrawerHistoryRangeSelect } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
+import {
+  createHistoryWindowControl,
+  GuestDrawerHistoryRangeSelect,
+  type HistoryWindowControl,
+} from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { useAlertsActivation } from '@/stores/alertsActivation';
@@ -60,6 +64,7 @@ type CephClusterDrawerTab = 'overview' | 'manage';
 const CephClusterOverview: Component<{
   cluster: Resource;
   historyRange: HistoryTimeRange;
+  historyWindow?: HistoryWindowControl;
   historyEnabled: boolean;
 }> = (props) => {
   const now = useRelativeTimeNow();
@@ -106,20 +111,26 @@ const CephClusterOverview: Component<{
       .map((section) => section.label.toLowerCase())
       .join(', ');
 
-  return (
-    <div class="space-y-3" data-testid="ceph-cluster-drawer-overview">
-      <DrawerAttentionSection
-        items={alerts().map((alert) => ({
-          id: alert.id,
-          ...getAlertAttentionCopy(alert, now),
-          subject: asTrimmedString(alert.resourceName) || name(),
-          metric: alertTypeDisplayLabel(alert.type),
-          severity: alert.level,
-          acknowledged: alert.acknowledged,
-        }))}
-      />
+  const attentionItems = createMemo(() =>
+    alerts().map((alert) => ({
+      id: alert.id,
+      ...getAlertAttentionCopy(alert, now),
+      subject: asTrimmedString(alert.resourceName) || name(),
+      metric: alertTypeDisplayLabel(alert.type),
+      severity: alert.level,
+      acknowledged: alert.acknowledged,
+    })),
+  );
 
-      <DrawerExceptionList testId="ceph-cluster-drawer-exceptions" rows={exceptionRows()} />
+  return (
+    <div class="space-y-2.5" data-testid="ceph-cluster-drawer-overview">
+      <DrawerAttentionSection items={attentionItems()} />
+
+      <DrawerExceptionList
+        testId="ceph-cluster-drawer-exceptions"
+        rows={exceptionRows()}
+        coveredMessages={attentionItems().map((item) => item.message)}
+      />
 
       <Show when={historyTarget()}>
         {(target) => (
@@ -127,6 +138,7 @@ const CephClusterOverview: Component<{
             <GuestDrawerHistory
               target={target()}
               range={props.historyRange}
+              windowControl={props.historyWindow}
               enabled={props.historyEnabled}
               liveReadingsAvailable={!staleNotice()}
               groups={historyGroups()}
@@ -183,35 +195,42 @@ const ProxmoxCephClusterDrawerContent: Component<ProxmoxCephClusterDrawerProps> 
   const name = () => asTrimmedString(props.cluster.name) || props.cluster.id;
   const headingId = () => `proxmox-ceph-cluster-drawer-heading-${props.cluster.id}`;
   const historyTarget = createMemo(() => getResourceMetricsHistoryTarget(props.cluster));
+  const historyWindow = createHistoryWindowControl();
 
   return (
-    <section class="space-y-3" aria-labelledby={headingId()} data-testid="ceph-cluster-drawer">
-      <ObjectDrawerHeader collapseLabel={`Collapse ${name()} details`} onCollapse={props.onClose}>
-        <DrawerSubjectHeading
-          headingId={headingId()}
-          title={name()}
-          statusVariant={props.statusIndicator.variant}
-          statusLabel={props.statusIndicator.label}
-        />
-      </ObjectDrawerHeader>
-
+    <section class="space-y-2.5" aria-labelledby={headingId()} data-testid="ceph-cluster-drawer">
       <Subtabs
-        class="mb-1"
         ariaLabel="Ceph cluster drawer sections"
+        listClass="sm:gap-4"
+        tabClass="sm:min-h-8 sm:py-1.5 sm:text-[13px]"
         value={activeTab()}
         onChange={(value) => setActiveTab(value as CephClusterDrawerTab)}
         tabs={[
           { value: 'overview', label: 'Overview' },
           { value: 'manage', label: 'Manage' },
         ]}
+        leading={
+          <DrawerSubjectHeading
+            headingId={headingId()}
+            title={name()}
+            statusVariant={props.statusIndicator.variant}
+            statusLabel={props.statusIndicator.label}
+          />
+        }
         trailing={
           <Show when={activeTab() === 'overview' && historyTarget()}>
             <GuestDrawerHistoryRangeSelect
               range={historyRange()}
               onRangeChange={setHistoryRange}
-              class="mb-1 sm:mb-0"
+              windowControl={historyWindow}
             />
           </Show>
+        }
+        actions={
+          <ObjectDrawerCollapseButton
+            collapseLabel={`Collapse ${name()} details`}
+            onCollapse={props.onClose}
+          />
         }
       />
 
@@ -221,6 +240,7 @@ const ProxmoxCephClusterDrawerContent: Component<ProxmoxCephClusterDrawerProps> 
         <CephClusterOverview
           cluster={props.cluster}
           historyRange={historyRange()}
+          historyWindow={historyWindow}
           historyEnabled={activeTab() === 'overview'}
         />
       </div>
