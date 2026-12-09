@@ -595,6 +595,95 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
 
+    def test_operational_trust_documents_metrics_watchdog_patrol_recovery_and_threshold_filters(
+        self,
+    ) -> None:
+        doc = normalized(TRUST_DOC)
+        self.assertEqual(TRUST_DOC.read_bytes(), TRUST_SHIPPED.read_bytes())
+
+        monitor_alerts = (
+            ROOT / "internal/monitoring/monitor_alerts.go"
+        ).read_text(encoding="utf-8")
+        system_alerts = (
+            ROOT / "internal/monitoring/system_alerts.go"
+        ).read_text(encoding="utf-8")
+        metrics_store = (ROOT / "pkg/metrics/store.go").read_text(encoding="utf-8")
+
+        self.assertIn(
+            "m.metricsStore.IngestionStall(now, m.metricsStore.IngestionStallAfter())",
+            monitor_alerts,
+        )
+        self.assertIn("alerts.MetricsPersistenceAlertType", system_alerts)
+        self.assertIn("defaultWriteTxTimeout  = 45 * time.Second", metrics_store)
+        self.assertIn("DefaultIngestionStallAfter = 3 * time.Minute", metrics_store)
+
+        approval_tsx = (
+            ROOT / "frontend-modern/src/components/patrol/ApprovalSection.tsx"
+        ).read_text(encoding="utf-8")
+        trace_tsx = (
+            ROOT / "frontend-modern/src/components/patrol/RunToolCallTrace.tsx"
+        ).read_text(encoding="utf-8")
+        investigation_tsx = (
+            ROOT / "frontend-modern/src/components/patrol/InvestigationSection.tsx"
+        ).read_text(encoding="utf-8")
+        objectives_tsx = (
+            ROOT / "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx"
+        ).read_text(encoding="utf-8")
+        banners_tsx = (
+            ROOT / "frontend-modern/src/features/patrol/PatrolIntelligenceBanners.tsx"
+        ).read_text(encoding="utf-8")
+        run_entry_tsx = (
+            ROOT / "frontend-modern/src/components/patrol/RunHistoryEntry.tsx"
+        ).read_text(encoding="utf-8")
+        thresholds_tsx = (
+            ROOT / "frontend-modern/src/components/Alerts/ThresholdsTable.tsx"
+        ).read_text(encoding="utf-8")
+        collapsible_tsx = (
+            ROOT
+            / "frontend-modern/src/components/Alerts/Thresholds/sections/CollapsibleSection.tsx"
+        ).read_text(encoding="utf-8")
+        mobile_table_tsx = (
+            ROOT / "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx"
+        ).read_text(encoding="utf-8")
+
+        for source_name, content, token in (
+            ("ApprovalSection.tsx", approval_tsx, "Could not load the proposed action."),
+            ("RunToolCallTrace.tsx", trace_tsx, "Could not load tool calls."),
+            (
+                "InvestigationSection.tsx",
+                investigation_tsx,
+                "Could not load investigation history.",
+            ),
+            (
+                "InvestigationSection.tsx",
+                investigation_tsx,
+                "setCooldownUntil(Date.now() + 60000);",
+            ),
+            ("PatrolObjectivesPanel.tsx", objectives_tsx, "Confirm delete"),
+            ("PatrolIntelligenceBanners.tsx", banners_tsx, "Retry"),
+            ("RunHistoryEntry.tsx", run_entry_tsx, "useRelativeTimeNow"),
+            ("ThresholdsTable.tsx", thresholds_tsx, "Reset filters"),
+            ("CollapsibleSection.tsx", collapsible_tsx, "Reset filters"),
+            ("AlertResourceTableMobile.tsx", mobile_table_tsx, "Reset filters"),
+        ):
+            with self.subTest(source=source_name, token=token):
+                self.assertIn(token, content)
+
+        for doc_token in (
+            "`Could not load investigation history.`",
+            "`Could not load the proposed action.`",
+            "`Could not load tool calls.`",
+            "**Re-investigate** reappears automatically once its 60-second cooldown elapses without reloading the page",
+            "**Confirm delete** / **Cancel**",
+            "`metrics.db` persistence writes stay stalled for 3 minutes (bounded 45-second write transactions, accompanied independently by the in-app `metrics-persistence` warning alert evaluated every 30 seconds).",
+            "[Metrics History](METRICS_HISTORY.md)",
+            "[Detect when Pulse cannot alert](AVAILABILITY.md#detect-when-pulse-cannot-alert)",
+            "**Filter recovery and empty states:**",
+            "**Reset filters** button in both the page-level filtered empty state and individual desktop or mobile card sections",
+        ):
+            with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
+                self.assertIn(doc_token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()

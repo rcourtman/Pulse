@@ -379,5 +379,60 @@ class UpgradeV6DocsTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, installer)
 
+    def test_pro_docker_steps_preview_switch_and_signed_url_redaction_match_runtime(self):
+        plan_tsx = (
+            ROOT / 'frontend-modern/src/components/Settings/ProLicensePlanSection.tsx'
+        ).read_text(encoding='utf-8')
+        updates_model = (
+            ROOT / 'frontend-modern/src/components/Settings/updatesSettingsModel.ts'
+        ).read_text(encoding='utf-8')
+        switch_go = (ROOT / 'internal/updates/pro_runtime_switch.go').read_text(encoding='utf-8')
+        display_url_go = (ROOT / 'internal/updates/display_url.go').read_text(encoding='utf-8')
+        pro_update_go = (ROOT / 'internal/updates/pro_update.go').read_text(encoding='utf-8')
+
+        for source_name, content, marker in (
+            ('ProLicensePlanSection.tsx', plan_tsx, "title: 'Sign in to the Pulse Pro registry'"),
+            ('ProLicensePlanSection.tsx', plan_tsx, "title: 'Save the Pulse Pro image in .env'"),
+            ('ProLicensePlanSection.tsx', plan_tsx, 'puts this container back on the community image'),
+            ('updatesSettingsModel.ts', updates_model, "title: 'Save the new image in .env'"),
+            ('updatesSettingsModel.ts', updates_model, 'puts this container back on the previous image'),
+            ('pro_runtime_switch.go', switch_go, 'func (m *Manager) resolveProRuntimeSwitchChannel('),
+            ('pro_runtime_switch.go', switch_go, 'detectChannelFromVersion(currentInfo.Version) == "rc"'),
+            ('display_url.go', display_url_go, 'func displayURL(rawURL string) string'),
+            ('display_url.go', display_url_go, 'func withDisplayURL(err error) error'),
+            ('pro_update.go', pro_update_go, 'displayURL(sigURL.String())'),
+        ):
+            with self.subTest(source=source_name, marker=marker):
+                self.assertIn(marker, content)
+
+        docker = prose(section('Docker', '###'))
+        for phrase in (
+            'saving the new `PULSE_IMAGE=<image>@sha256:...` line in the `.env` file beside your Compose file',
+            'does not revert the container to the previous image',
+        ):
+            with self.subTest(section='Docker', phrase=phrase):
+                self.assertIn(phrase, docker)
+
+        failure = prose(section('Failed or interrupted upgrade', '###').split('## v5 to v6 Operator FAQ', 1)[0])
+        for phrase in (
+            'strips the short-lived signed URL\'s query string',
+            '**Update Failed** dialog, update status API, **Update History**, and server logs',
+            '`scheme://host/path`',
+        ):
+            with self.subTest(section='Failed or interrupted upgrade', phrase=phrase):
+                self.assertIn(phrase, failure)
+
+        pro_runtime = prose(section('Paid Pulse Pro Runtime', '####'))
+        for phrase in (
+            '(1) sign in to the Pulse Pro registry first',
+            '(2) save the digest-pinned `PULSE_IMAGE=<image>@sha256:...` line in the `.env` file beside your Compose file',
+            'does not put the container back on the Community image',
+            '**Preview builds:**',
+            'preview (`rc`) broker channel even while **Update Channel** stays on its `stable` default',
+            'refused as `older_release`',
+        ):
+            with self.subTest(section='Paid Pulse Pro Runtime', phrase=phrase):
+                self.assertIn(phrase, pro_runtime)
+
 if __name__ == '__main__':
     unittest.main()

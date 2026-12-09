@@ -263,7 +263,10 @@ image or the running container. Keep a private Pro image private; do not replace
 it with `rcourtman/pulse`. When an update is available for a Pulse Pro
 container, the expanded update banner (**Pulse Pro update**) and **Settings →
 System → Updates** provide copyable digest-pinned pull and restart commands
-(preserved across page reloads), alongside **Open Private Release Access →**.
+(preserved across page reloads), starting with saving the new
+`PULSE_IMAGE=<image>@sha256:...` line in the `.env` file beside your Compose
+file so a later plain `docker compose up -d` does not revert the container to
+the previous image, alongside **Open Private Release Access →**.
 Do not run `docker compose down`, remove volumes or
 recreate unrelated services for a Pulse-only update.
 
@@ -341,7 +344,11 @@ Use [update failure checks](AUTO_UPDATE.md#update-failed) and, if needed,
 [timer-only containment](AUTO_UPDATE.md#pause-further-unattended-attempts-without-stopping-pulse)
 without stopping a working Pulse server. Do not start, cancel or repeat an
 uncertain in-progress updater. Do not repeat the update, reboot, restore, run
-Diagnostics or delete rollback backups merely to obtain evidence.
+Diagnostics or delete rollback backups merely to obtain evidence. When a Pulse
+Pro binary or signature download fails, Pulse strips the short-lived signed
+URL's query string so the **Update Failed** dialog, update status API, **Update
+History**, and server logs record only the artifact's `scheme://host/path`
+rather than credential-bearing query parameters.
 
 If an in-app update reports no progress for two minutes, the progress window
 shows **No progress reported for a while** with the last reported step,
@@ -653,7 +660,21 @@ After activating a paid licence on a Community install, open **Settings → Syst
   a rollback backup, and restart Pulse in place while keeping your monitoring
   data and configuration intact.
 - **Docker:** when eligible, **Switch this container to Pulse Pro** provides
-  digest-pinned Compose pull and recreate commands for the private Pro image.
+  four steps for your Docker host in your Compose directory: (1) sign in to the
+  Pulse Pro registry first (entering your activation key at Docker's hidden
+  Password prompt, because a Community container has not signed in yet and the
+  pull is refused until you do), (2) save the digest-pinned
+  `PULSE_IMAGE=<image>@sha256:...` line in the `.env` file beside your Compose
+  file (or update any fixed `image:` line) so a later plain
+  `docker compose up -d` does not put the container back on the Community
+  image, (3) pull the digest-pinned Pulse Pro image, and (4) recreate the
+  container with the same mounted data volume.
+- **Preview builds:** a Community install already running a preview build
+  (`-beta` or `-rc`) automatically checks and switches through the preview
+  (`rc`) broker channel even while **Update Channel** stays on its `stable`
+  default, so it switches to its matching Pulse Pro preview build instead of
+  being refused as `older_release`. An explicitly requested channel still takes
+  precedence, and stable installs remain on the configured channel.
 
 For manual downloads or deployments where in-app switching is not offered, use
 <https://pulserelay.pro/download.html> with your activation key instead (see
