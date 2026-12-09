@@ -217,10 +217,9 @@ jq '.instances[] | select(.pollStatus.lastError != null or .pollStatus.consecuti
 No rows means the listed connections have no recorded poll error or consecutive
 failure in this snapshot. It does not show that their polls have run. Compare
 the last-success timestamps over the connection's normal poll interval.
-For Proxmox Backup Server, it also does not rule out a downstream read failure:
-Scheduler Health can advance `lastSuccess` without a `lastError` for a partial
-PBS poll. [Check the PBS poll outcomes below](#pbs-reachability-is-not-complete-collection)
-before counting newer contact as restored collection.
+For Proxmox Backup Server, [check the affected reading](#pbs-reachability-is-not-complete-collection)
+before counting newer contact as restored collection. Older builds can record
+a partial PBS poll without a `lastError` here.
 
 **Check Dead Letter Queue:**
 ```bash
@@ -469,9 +468,9 @@ The `pulse_monitor_poll_last_success_timestamp` and
 `pulse_monitor_poll_staleness_seconds` gauges still track successful contact.
 A partial poll does not count as `success` or `error` or increment
 `pulse_monitor_poll_errors_total`. Include both
-`success` and `partial` when measuring reachability. Mail Gateway also records
-the outstanding downstream read error in Scheduler Health; a partial Backup
-Server poll is not recorded there as an outstanding read error.
+`success` and `partial` when measuring reachability. For both providers,
+Scheduler Health records the outstanding `partial` read error alongside
+`lastSuccess`. A clean foreground poll clears the error.
 Once cancellation is observed, the retired planner also stops
 starting further provider roster or cadence reads between providers without
 pretending to cancel a callback already in flight. Under `POLL_TASK_WORKERS`,
@@ -518,7 +517,7 @@ gap in recorded results. Don't reset the breaker or retry just to check it.
 
 | What changes | What it tells you |
 | --- | --- |
-| A new `lastSuccess` falls in the window | Pulse recorded successful contact. A `partial` error means some reads failed; for PBS, a partial poll can leave no error here. |
+| A new `lastSuccess` falls in the window | Pulse recorded successful contact. A `partial` error means some reads failed even though the server answered. |
 | A new `lastErrorAt` falls in the window without a newer success | Pulse recorded a failure for that connection. Check the error in your local snapshot. |
 | `lastSuccess` moves backwards or disappears | Check the capture order and whether Pulse restarted or its clock changed. This is not a newly recorded success. |
 | Neither advances during an expected poll window | You have no new recorded result. A slow poll, a pause or a wait for retry can look this way. Do not assume the target is offline. |
@@ -536,6 +535,11 @@ particular metric was stored or that the browser received it.
 
 ## PBS reachability is not complete collection
 
+In Scheduler Health, a new `lastSuccess` with a `lastError.category` of
+`partial` means PBS answered but a foreground read failed. Settings →
+Infrastructure shows the connection as **Degraded**, not offline, and names
+the missing reading. The next clean foreground poll clears that error.
+
 If you already scrape Pulse, compare
 [`pulse_monitor_poll_total` across the same window](../monitoring/PROMETHEUS_METRICS.md#check-whether-polling-is-still-running)
 for `instance_type="pbs"` and the affected `instance`. Make sure the series is
@@ -550,7 +554,8 @@ connections on one Pulse server can contribute to the same series.
 - If `result="success"` increases, a foreground poll completed without a
   recorded read failure. That does not prove an affected reading advanced,
   that background backup snapshot scans finished, or that a backup job passed.
-- Without a usable exporter for that connection, advancing `lastSuccess`
-  establishes contact only. Check the timestamp of the affected reading or
-  backup observation directly. Do not treat an absent `partial` series,
-  including on an older exporter, as proof of complete collection.
+- On an older build that does not record partial PBS errors in Scheduler
+  Health, check the counter for that connection if available. In all builds,
+  check the timestamp of the affected reading or backup observation directly
+  to verify recovery. Do not treat an absent `partial` series as proof of
+  complete collection.

@@ -2074,9 +2074,9 @@ cleanly reported failed job does not make a poll partial): it advances
 `pulse_monitor_poll_last_success_timestamp` and
 `pulse_monitor_poll_staleness_seconds` without counting as `success` or
 `error` or incrementing `pulse_monitor_poll_errors_total`. Check Scheduler
-Health for the outstanding read error for PMG. For PBS, Scheduler Health can
-advance `lastSuccess` with no `lastError` even when the exporter records a
-partial poll. Use that counter or check the affected reading directly.
+Health for a `lastError` with category `partial` alongside `lastSuccess`.
+For PBS, Settings → Infrastructure shows the connection as **Degraded** and
+names the missing reading. A clean foreground poll clears that read error.
 Count `success` and `partial` together
 when measuring reachability (for `pbs`, neither measures background backup
 snapshot scans or whether a backup job passed), and do not treat an absent

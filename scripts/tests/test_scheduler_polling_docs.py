@@ -993,8 +993,13 @@ class SchedulerPollingDocsTest(unittest.TestCase):
 
         self.assertIn("case result.Partial:", metrics_src)
         self.assertIn('resultValue = "partial"', metrics_src)
-        self.assertIn("Partial:      partial,", pbs_pmg_src)
-        self.assertIn("Partial:      pollErr == nil && readErr != nil,", pbs_pmg_src)
+        for name, kind in (("PBS", "PBS"), ("PMG", "PMG")):
+            with self.subTest(poller=name):
+                body = pbs_pmg_src.split(f"func (m *Monitor) poll{name}Instance(", 1)[1].split("\nfunc ", 1)[0]
+                self.assertIn(
+                    f"m.recordTaskOutcome(InstanceType{kind}, instanceName, pollErr, readErr)", body
+                )
+                self.assertIn("Partial:      pollErr == nil && readErr != nil,", body)
 
         adaptive = " ".join(
             (ROOT / "docs/monitoring/ADAPTIVE_POLLING.md")
@@ -1028,10 +1033,13 @@ class SchedulerPollingDocsTest(unittest.TestCase):
             ):
                 self.assertIn(expected, guide)
 
-        self.assertIn("advance `lastSuccess` with no `lastError`", api_norm)
-        self.assertIn("a partial Backup Server poll is not recorded there as an outstanding read error", sched_doc)
-        for guide in (adaptive, rollout):
-            self.assertIn("`lastSuccess` with no `lastError` does not rule out incomplete collection", guide)
+        for guide in (api_norm, adaptive, rollout):
+            self.assertIn("a `lastError` with category `partial` alongside `lastSuccess`", guide)
+        self.assertIn(
+            "Scheduler Health records the outstanding `partial` read error alongside `lastSuccess`.", sched_doc
+        )
+        self.assertIn("A clean foreground poll clears the error.", sched_doc)
+        self.assertIn("Older builds can record a partial PBS poll without a `lastError` here.", sched_doc)
 
 
 if __name__ == "__main__":
