@@ -1916,6 +1916,19 @@
   function getElement2(id) {
     return document.getElementById(id);
   }
+  var EXPIRED_MAGIC_LINK_MESSAGE = "Your sign-in link has expired or was already used. Enter your email to request a new one.";
+  function consumeExpiredMagicLinkNotice() {
+    if (typeof window === "undefined" || !window.location) return false;
+    var params = new URLSearchParams(window.location.search || "");
+    if (params.get("auth") !== "expired") return false;
+    params.delete("auth");
+    if (window.history && typeof window.history.replaceState === "function") {
+      var nextSearch = params.toString();
+      var nextURL = window.location.pathname + (nextSearch ? "?" + nextSearch : "") + (window.location.hash || "");
+      window.history.replaceState(null, "", nextURL);
+    }
+    return true;
+  }
   function installAuthController(deps) {
     var logoutRequest = createMutationState();
     function renderLogoutState() {
@@ -1946,10 +1959,21 @@
       }
       window.location.href = deps.store.getBootstrap().portal_path;
     }
+    var expiredNotice = false;
     deps.store.updateLoginState(function(loginState) {
       var bootstrap = deps.store.getBootstrap();
       syncLoginStateBootstrapEmail(loginState, bootstrap.email || "");
+      if (!bootstrap.authenticated && consumeExpiredMagicLinkNotice()) {
+        loginState.request.error = EXPIRED_MAGIC_LINK_MESSAGE;
+        loginState.success = false;
+        loginState.successMessage = "";
+        expiredNotice = true;
+      }
     }, { notify: false });
+    if (expiredNotice) {
+      deps.store.updateLoginState(function() {
+      }, { notify: true });
+    }
     deps.store.subscribeBootstrap(renderLogoutState);
     deps.store.subscribeLogin(renderLogoutState);
     renderLogoutState();

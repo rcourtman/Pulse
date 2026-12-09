@@ -505,3 +505,50 @@ func TestHandleMagicLinkVerifyDoesNotRestoreRemovedAccountMember(t *testing.T) {
 		t.Fatalf("members = %+v, want only the remaining owner", members)
 	}
 }
+
+func TestHandleMagicLinkVerifyInvalidOrExpiredRedirectsWithAuthExpiredQuery(t *testing.T) {
+	dir := t.TempDir()
+	svc, err := NewService(dir)
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	t.Cleanup(svc.Close)
+
+	reg, err := registry.NewTenantRegistry(dir)
+	if err != nil {
+		t.Fatalf("NewTenantRegistry: %v", err)
+	}
+	t.Cleanup(func() { _ = reg.Close() })
+
+	handler := HandleMagicLinkVerify(svc, reg, filepath.Join(dir, "tenants"), "cloud.example.com", "/portal")
+
+	t.Run("browser request redirects to portal with auth=expired", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/auth/magic-link/verify?token=expired-or-used-token", nil)
+		req.Header.Set("Accept", "text/html,application/xhtml+xml")
+		rec := httptest.NewRecorder()
+
+		handler(rec, req)
+
+		if rec.Code != http.StatusTemporaryRedirect {
+			t.Fatalf("status=%d, want %d", rec.Code, http.StatusTemporaryRedirect)
+		}
+		if got := rec.Header().Get("Location"); got != "/portal?auth=expired" {
+			t.Fatalf("location=%q, want %q", got, "/portal?auth=expired")
+		}
+	})
+
+	t.Run("json request returns 400 invalid_token", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/auth/magic-link/verify?token=expired-or-used-token", nil)
+		req.Header.Set("Accept", "application/json")
+		rec := httptest.NewRecorder()
+
+		handler(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("status=%d, want %d", rec.Code, http.StatusBadRequest)
+		}
+		if !strings.Contains(rec.Body.String(), `"invalid_token"`) {
+			t.Fatalf("body=%q, want invalid_token error", rec.Body.String())
+		}
+	})
+}
