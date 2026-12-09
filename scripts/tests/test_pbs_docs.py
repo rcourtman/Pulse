@@ -697,15 +697,17 @@ class PBSDocsTest(unittest.TestCase):
         poller = (
             ROOT / "internal/monitoring/monitor_pbs_pmg.go"
         ).read_text(encoding="utf-8")
+        pbs_body = poller.split("func (m *Monitor) pollPBSInstance(", 1)[1].split("\nfunc ", 1)[0]
         for needle in (
             'InstanceType: "pbs",',
-            "Partial:      partial,",
-            "partial = partial || ds.Error != \"\"",
+            "Partial:      pollErr == nil && readErr != nil,",
+            'if ds.Error != "" {\n\t\t\t\t\tnoteReadFailure("pbs_datastore_status")',
+            "m.recordTaskOutcome(InstanceTypePBS, instanceName, pollErr, readErr)",
             "pbs.JobEvidenceConfidencePartialError",
             "pbs.JobEvidenceConfidencePartialPermission",
         ):
             with self.subTest(needle=needle):
-                self.assertIn(needle, poller)
+                self.assertIn(needle, pbs_body)
 
     def test_pbs_guide_documents_zero_vpn_outbound_agent_proxy_contract(self):
         self.assertEqual(

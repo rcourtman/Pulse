@@ -304,11 +304,24 @@ func pbsJobReportsOutcome(entry models.PBSJobHealthEvidence) bool {
 func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, client *pbs.Client) {
 	start := time.Now()
 	debugEnabled := logging.IsLevelEnabled(zerolog.DebugLevel)
-	var pollErr error
+	var pollErr, readErr error
 	var pbsInst models.PBSInstance
 	publishResult := false
 	skipped := false
-	partial := false
+	// Keep one line per reading, not per datastore or job. This message is
+	// shown on Connections and can enter alert metadata, so use fixed text
+	// rather than copying upstream responses or request URLs.
+	var failedReads map[string]bool
+	noteReadFailure := func(operation string) {
+		if failedReads[operation] {
+			return
+		}
+		if failedReads == nil {
+			failedReads = make(map[string]bool)
+		}
+		failedReads[operation] = true
+		readErr = stderrors.Join(readErr, fmt.Errorf("%s failed on PBS: See Pulse logs for details.", operation))
+	}
 	if m.pollMetrics != nil {
 		m.pollMetrics.IncInFlight("pbs")
 		// Keep the poll visible until outcome accounting and publication finish.
@@ -328,7 +341,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 			return
 		}
 
-		m.recordTaskResult(InstanceTypePBS, instanceName, pollErr)
+		m.recordTaskOutcome(InstanceTypePBS, instanceName, pollErr, readErr)
 		if m.stalenessTracker != nil {
 			if pollErr == nil {
 				m.stalenessTracker.UpdateSuccess(InstanceTypePBS, instanceName, nil)
@@ -344,7 +357,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 				InstanceName: instanceName,
 				InstanceType: "pbs",
 				Success:      pollErr == nil,
-				Partial:      partial,
+				Partial:      pollErr == nil && readErr != nil,
 				Error:        pollErr,
 				StartTime:    start,
 				EndTime:      time.Now(),
@@ -506,7 +519,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 			pollErr = stderrors.Join(ctxErr, err)
 			return
 		}
-		partial = true
+		noteReadFailure("pbs_node_metrics")
 		if debugEnabled {
 			log.Debug().Err(err).Str("instance", instanceName).Msg("could not get PBS node status (may need Sys.Audit permission)")
 		}
@@ -544,7 +557,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 		}
 		if err != nil {
 			datastoreDiscoveryErr = err
-			partial = true
+			noteReadFailure("pbs_datastore_discovery")
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				pollErr = stderrors.Join(ctxErr, err)
 				if !stderrors.Is(ctxErr, context.Canceled) && !stderrors.Is(datastoreDiscoveryErr, context.Canceled) {
@@ -576,7 +589,9 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 				}
 				// A datastore may report an unavailable status on a valid read.
 				// Error is set by the client when the status read failed.
-				partial = partial || ds.Error != ""
+				if ds.Error != "" {
+					noteReadFailure("pbs_datastore_status")
+				}
 				total := ds.Total
 				if total == 0 && ds.TotalSpace > 0 {
 					total = ds.TotalSpace
@@ -621,7 +636,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 						return
 					}
 					namespaceErrors[ds.Store] = err
-					partial = true
+					noteReadFailure("pbs_namespace_discovery")
 					log.Warn().Err(err).
 						Str("instance", instanceName).
 						Str("datastore", ds.Store).
@@ -684,7 +699,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 			return
 		}
 		if err != nil {
-			partial = true
+			noteReadFailure("pbs_job_health")
 			log.Warn().Err(err).
 				Str("instance", instanceName).
 				Msg("Failed to collect PBS job health evidence")
@@ -694,7 +709,7 @@ func (m *Monitor) pollPBSInstance(ctx context.Context, instanceName string, clie
 		for _, fact := range jobFacts {
 			if fact.Confidence == pbs.JobEvidenceConfidencePartialError ||
 				fact.Confidence == pbs.JobEvidenceConfidencePartialPermission {
-				partial = true
+				noteReadFailure("pbs_job_health")
 				break
 			}
 		}

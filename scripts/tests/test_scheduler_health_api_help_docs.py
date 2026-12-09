@@ -331,7 +331,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         )[1].split("\nfunc ", 1)[0]
         self.assertLess(
             pbs_body.index('defer m.pollMetrics.DecInFlight("pbs")'),
-            pbs_body.index("m.recordTaskResult(InstanceTypePBS"),
+            pbs_body.index("m.recordTaskOutcome(InstanceTypePBS, instanceName, pollErr, readErr)"),
         )
         self.assertLess(
             pbs_body.index('defer m.pollMetrics.DecInFlight("pbs")'),

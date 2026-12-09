@@ -126,9 +126,9 @@ cleanly reported failed jobs): it advances
 `pulse_monitor_poll_last_success_timestamp` and
 `pulse_monitor_poll_staleness_seconds` without counting as `success` or
 `error` or incrementing `pulse_monitor_poll_errors_total`, so check Scheduler
-Health for the outstanding read error for PMG. For PBS, an advancing
-`lastSuccess` with no `lastError` does not rule out incomplete collection;
-use the [PBS poll outcomes or check the affected reading](../api/SCHEDULER_HEALTH.md#pbs-reachability-is-not-complete-collection). Count `success` and `partial` together
+Health for a `lastError` with category `partial` alongside `lastSuccess`.
+For PBS, [check the affected reading](../api/SCHEDULER_HEALTH.md#pbs-reachability-is-not-complete-collection)
+before treating newer contact as restored data. Count `success` and `partial` together
 for reachability (for `pbs`, neither measures background backup snapshot scans
 or whether a backup job passed), and do not treat an absent `partial` series
 on an older exporter as recovery evidence. In
