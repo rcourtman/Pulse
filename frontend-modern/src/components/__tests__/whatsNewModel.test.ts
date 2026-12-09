@@ -348,10 +348,34 @@ describe('post-update release content', () => {
   it('reads the release tooling before/now Markdown without losing table images', () => {
     expect(extractReleaseVisuals(visual(), 'v6.6.0')).toEqual([
       {
+        id: 'backups',
         title: 'Clearer backup coverage',
         description: 'Find gaps across nodes.',
         before: `${base}release-note-backups-before.png`,
         after: `${base}release-note-backups-now.png`,
+      },
+    ]);
+  });
+
+  it('extracts optional category section labels from visual subsections', () => {
+    const markdown = [
+      '## See the difference',
+      '### Alert filters in Overview',
+      '',
+      '_Alerts and notifications_',
+      '',
+      'Filter active alerts by severity or keyword.',
+      '',
+      `![Alert filters](${base}release-note-alert-filters-now.png)`,
+    ].join('\n');
+    expect(extractReleaseVisuals(markdown, '6.6.0')).toEqual([
+      {
+        id: 'alert-filters',
+        title: 'Alert filters in Overview',
+        section: 'Alerts and notifications',
+        description: 'Filter active alerts by severity or keyword.',
+        before: undefined,
+        after: `${base}release-note-alert-filters-now.png`,
       },
     ]);
   });

@@ -205,6 +205,29 @@ class ReleaseNoteVisualPlanTest(unittest.TestCase):
         self.assertNotIn(";", markdown)
         self.assertNotIn("\u2014", markdown)
 
+    def test_validates_optional_section_and_crop_and_renders_section_label(self):
+        raw = valid_plan()
+        raw["captures"][0]["before"] = None
+        raw["captures"][0]["section"] = "Alerts and notifications"
+        raw["captures"][0]["after"]["crop"] = {
+            "kind": "role",
+            "role": "region",
+            "name": "Alert filters",
+            "exact": True,
+            "nth": 0,
+        }
+        plan = visuals.validate_plan(raw)
+        self.assertEqual(plan["captures"][0]["section"], "Alerts and notifications")
+        self.assertEqual(plan["captures"][0]["after"]["crop"]["role"], "region")
+        markdown = visuals.render_markdown(plan, "rcourtman/Pulse", "v6.12.0")
+        self.assertIn("_Alerts and notifications_", markdown)
+        self.assertNotIn("| Before | Now |", markdown)
+
+        bad = valid_plan()
+        bad["captures"][0]["section"] = "Unknown section"
+        with self.assertRaisesRegex(visuals.PlanError, "section must be one of"):
+            visuals.validate_plan(bad)
+
     def test_release_body_accepts_visuals_between_notes_and_installation(self):
         notes = "\n".join(
             [

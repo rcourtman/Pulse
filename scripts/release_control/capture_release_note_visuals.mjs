@@ -191,6 +191,18 @@ async function authenticate(page, baseURL) {
   await page.locator("#main").waitFor({ state: "visible", timeout: 30_000 });
 }
 
+export function computeCropClip(box, viewport, padding = 16) {
+  if (!box || box.width < 40 || box.height < 40) return null;
+  const x = Math.max(0, Math.floor(box.x - padding));
+  const y = Math.max(0, Math.floor(box.y - padding));
+  const right = Math.min(viewport.width, Math.ceil(box.x + box.width + padding));
+  const bottom = Math.min(viewport.height, Math.ceil(box.y + box.height + padding));
+  const width = right - x;
+  const height = bottom - y;
+  if (width < 40 || height < 40) return null;
+  return { x, y, width, height };
+}
+
 export async function captureState(
   browser,
   baseURL,
@@ -264,10 +276,25 @@ export async function captureState(
       state: "visible",
       timeout: 20_000,
     });
+    let clip;
+    if (state.crop) {
+      const cropLocator = locatorFor(page, state.crop);
+      await cropLocator.waitFor({ state: "visible", timeout: 15_000 });
+      await cropLocator.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      const box = await cropLocator.boundingBox();
+      clip = computeCropClip(box, capture.viewport);
+      if (!clip) {
+        console.warn(
+          `[release-note-visuals] crop target too small or missing for ${capture.id} (${suffix}); falling back to viewport`,
+        );
+      }
+    }
     await page.waitForTimeout(750);
     await page.screenshot({
       path: outputPath,
       fullPage: false,
+      ...(clip ? { clip } : {}),
       animations: "disabled",
       caret: "hide",
     });

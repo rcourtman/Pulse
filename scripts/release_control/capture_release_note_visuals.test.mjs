@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  computeCropClip,
   downloadPrImage,
   verifyPrImage,
 } from "./capture_release_note_visuals.mjs";
@@ -178,4 +179,20 @@ test("finds evidence in PR discussion beyond the first page", async () => {
     },
   });
   assert.equal(urls.length, 3);
+});
+
+test("computeCropClip pads element bounds and clamps to viewport", () => {
+  assert.deepEqual(
+    computeCropClip({ x: 8, y: 100, width: 400, height: 220 }, { width: 1440, height: 900 }),
+    { x: 0, y: 84, width: 424, height: 252 },
+  );
+  assert.deepEqual(
+    computeCropClip({ x: 1200, y: 700, width: 250, height: 220 }, { width: 1440, height: 900 }),
+    { x: 1184, y: 684, width: 256, height: 216 },
+  );
+  assert.equal(
+    computeCropClip({ x: 10, y: 10, width: 20, height: 20 }, { width: 1440, height: 900 }),
+    null,
+  );
+  assert.equal(computeCropClip(null, { width: 1440, height: 900 }), null);
 });
