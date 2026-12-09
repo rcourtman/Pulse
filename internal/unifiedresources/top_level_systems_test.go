@@ -201,6 +201,35 @@ func TestResolveTopLevelSystemsExplainsStrongIdentityAndHostnameAttachment(t *te
 	}
 }
 
+func TestResolveTopLevelSystemsOrdersReasonsForSameOwner(t *testing.T) {
+	t.Parallel()
+	resources := []Resource{
+		topLevelTestProxmoxNode("node", "tower.lab", "pve-1", "https://tower.lab:8006"),
+		topLevelTestAgent("exact", "tower.lab", "machine-1", "agent-1"),
+		topLevelTestAgent("short", "tower", "machine-2", "agent-2"),
+	}
+	// Both agents attach to the same owner in one pass. Their reasons are
+	// different, so deduplication cannot hide a change in order.
+	for trial := 0; trial < 64; trial++ {
+		resolver := ResolveTopLevelSystems(resources)
+		records := resolver.records()
+		if len(records) != 1 {
+			t.Fatalf("trial %d: got %d records, want one owner", trial, len(records))
+		}
+		assertTopLevelSystemGroupPairs(t, resolver, [][2]string{{"node", "exact"}, {"node", "short"}}, nil)
+		explanation := records[0].Explanation
+		if len(explanation.Reasons) != 2 ||
+			explanation.Reasons[0].Kind != "exact-host-attachment" ||
+			explanation.Reasons[1].Kind != "hostname-form-attachment" {
+			t.Fatalf("trial %d: want exact then short hostname attachment, got %+v", trial, explanation.Reasons)
+		}
+		const wantSummary = "Counts as one monitored system because Pulse merged 3 top-level views into one canonical system using a unique exact hostname attachment and a unique short-vs-FQDN hostname attachment."
+		if explanation.Summary != wantSummary {
+			t.Fatalf("trial %d: grouping summary = %q, want %q", trial, explanation.Summary, wantSummary)
+		}
+	}
+}
+
 func TestHasMatchingMonitoredSystemDoesNotMergeKubernetesCandidateBySharedAgentID(t *testing.T) {
 	t.Parallel()
 	registry := NewRegistry(nil)
