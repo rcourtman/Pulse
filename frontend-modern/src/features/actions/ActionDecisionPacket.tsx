@@ -132,22 +132,25 @@ export const ActionDecisionPacket: Component<{
   });
 
   return (
-    <div class="space-y-4 wrap-anywhere" data-testid="action-decision-packet">
+    <div class="space-y-2.5 wrap-anywhere" data-testid="action-decision-packet">
       <Show when={result()}>
         {(truth) => (
-          <section aria-labelledby="action-result-heading" class="space-y-3">
-            <h3 id="action-result-heading" class="text-sm font-semibold text-base-content">
+          <section aria-labelledby="action-result-heading" class="space-y-2">
+            <h3
+              id="action-result-heading"
+              class="text-xs font-semibold uppercase tracking-wide text-muted"
+            >
               Recorded outcome
             </h3>
             <Show when={outcomeHeadline()}>
               {(headline) => (
                 <div
                   data-testid="action-outcome-headline"
-                  class={`rounded-lg border p-4 text-sm ${outcomeHeadlineClass(headline().tone)}`}
+                  class={`rounded-md border p-3 text-xs ${outcomeHeadlineClass(headline().tone)}`}
                 >
                   <div class="font-semibold">{headline().title}</div>
                   <Show when={headline().detail}>
-                    {(detail) => <p class="mt-1 break-words">{detail()}</p>}
+                    {(detail) => <p class="mt-0.5 break-words">{detail()}</p>}
                   </Show>
                 </div>
               )}
@@ -155,12 +158,12 @@ export const ActionDecisionPacket: Component<{
             <Show when={apt()?.facts.length}>
               <div
                 data-testid="apt-action-facts"
-                class="rounded-lg border border-border bg-surface p-4"
+                class="rounded-md border border-border bg-surface p-3"
               >
-                <div class="text-xs font-semibold uppercase tracking-wide text-muted">
+                <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">
                   Agent-reported facts
                 </div>
-                <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                <dl class="mt-2 grid gap-2 text-xs sm:grid-cols-2">
                   <For each={apt()?.facts ?? []}>
                     {(fact) => (
                       <div>
@@ -174,47 +177,49 @@ export const ActionDecisionPacket: Component<{
             </Show>
             <div
               data-testid="action-execution-truth"
-              class="rounded-lg border border-border bg-surface p-4"
+              class="rounded-md border border-border bg-surface p-3"
             >
-              <div class="text-xs font-semibold uppercase tracking-wide text-muted">Execution</div>
-              <div class="mt-1 font-semibold">
+              <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Execution
+              </div>
+              <div class="mt-0.5 text-[13px] font-semibold">
                 {truth().execution.status === 'not_run'
                   ? 'Skipped before execution'
                   : formatActionName(truth().execution.status)}
               </div>
               <Show when={truth().execution.reasonCode}>
-                <div class="mt-1 text-xs text-muted">
+                <div class="mt-0.5 text-xs text-muted">
                   Reason: {formatActionName(truth().execution.reasonCode!)}
                 </div>
               </Show>
               <Show when={truth().execution.summary && !apt()}>
-                <p class="mt-2 text-sm">{truth().execution.summary}</p>
+                <p class="mt-1.5 text-xs">{truth().execution.summary}</p>
               </Show>
               <Show when={agentDetails()}>
-                <details class="mt-3 rounded-sm border border-border-subtle p-3 text-xs">
+                <details class="mt-2 rounded-sm border border-border-subtle p-2.5 text-xs">
                   <summary class="cursor-pointer font-medium">Agent details</summary>
-                  <p class="mt-2 break-words font-mono text-muted">{agentDetails()}</p>
+                  <p class="mt-1.5 break-words font-mono text-muted">{agentDetails()}</p>
                 </details>
               </Show>
             </div>
             <div
               data-testid="action-verification-truth"
-              class="rounded-lg border border-border bg-surface p-4"
+              class="rounded-md border border-border bg-surface p-3"
             >
-              <div class="text-xs font-semibold uppercase tracking-wide text-muted">
+              <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">
                 Verification
               </div>
-              <div class="mt-1 font-semibold">
+              <div class="mt-0.5 text-[13px] font-semibold">
                 {verificationTruthLabel(
                   truth().verification.status,
                   truth().verification.evidenceClass,
                 )}
               </div>
-              <div class="mt-1 text-sm text-muted">
+              <div class="mt-0.5 text-xs text-muted">
                 Source: {formatEvidenceClass(truth().verification.evidenceClass)}
               </div>
               <Show when={truth().verification.reasonCode}>
-                <div class="mt-1 text-xs text-muted">
+                <div class="mt-0.5 text-xs text-muted">
                   Reason: {formatActionName(truth().verification.reasonCode!)}
                 </div>
               </Show>
@@ -224,12 +229,12 @@ export const ActionDecisionPacket: Component<{
                   (!apt() || truth().verification.summary !== truth().execution.summary)
                 }
               >
-                <p class="mt-2 text-sm">{truth().verification.summary}</p>
+                <p class="mt-1.5 text-xs">{truth().verification.summary}</p>
               </Show>
               <Show when={(truth().verification.evidence ?? []).length > 0}>
-                <details class="mt-3 rounded-sm border border-border-subtle p-3 text-xs">
+                <details class="mt-2 rounded-sm border border-border-subtle p-2.5 text-xs">
                   <summary class="cursor-pointer font-medium">Evidence details</summary>
-                  <ul class="mt-2 space-y-2">
+                  <ul class="mt-1.5 space-y-1.5">
                     <For each={truth().verification.evidence}>
                       {(evidence) => (
                         <li>
@@ -254,28 +259,32 @@ export const ActionDecisionPacket: Component<{
             </div>
             <div
               data-testid="action-compensation-truth"
-              class="rounded-lg border border-border bg-surface p-4"
+              class="rounded-md border border-border bg-surface p-3"
             >
-              <div class="text-xs font-semibold uppercase tracking-wide text-muted">Recovery</div>
-              <div class="mt-1 font-semibold">{formatActionName(truth().compensation.status)}</div>
-              <div class="mt-1 text-sm text-muted">
+              <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Recovery
+              </div>
+              <div class="mt-0.5 text-[13px] font-semibold">
+                {formatActionName(truth().compensation.status)}
+              </div>
+              <div class="mt-0.5 text-xs text-muted">
                 Support: {formatActionName(truth().compensation.support)}
               </div>
               <Show when={truth().compensation.strategy}>
-                <div class="mt-1 text-sm">Strategy: {truth().compensation.strategy}</div>
+                <div class="mt-0.5 text-xs">Strategy: {truth().compensation.strategy}</div>
               </Show>
               <Show when={truth().compensation.summary}>
-                <p class="mt-2 text-sm">{truth().compensation.summary}</p>
+                <p class="mt-1.5 text-xs">{truth().compensation.summary}</p>
               </Show>
             </div>
             <Show when={apt()}>
               {(presentation) => (
                 <div
                   data-testid="apt-action-next-step"
-                  class="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200"
+                  class="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200"
                 >
                   <div class="font-semibold">What to do next</div>
-                  <p class="mt-1">{presentation().nextStep}</p>
+                  <p class="mt-0.5">{presentation().nextStep}</p>
                 </div>
               )}
             </Show>
@@ -285,12 +294,15 @@ export const ActionDecisionPacket: Component<{
 
       <section
         aria-labelledby="action-intent-heading"
-        class="rounded-lg border border-border bg-surface p-4"
+        class="rounded-md border border-border bg-surface p-3"
       >
-        <h3 id="action-intent-heading" class="text-sm font-semibold text-base-content">
+        <h3
+          id="action-intent-heading"
+          class="text-[11px] font-semibold uppercase tracking-wide text-muted"
+        >
           Action plan
         </h3>
-        <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+        <dl class="mt-2 grid gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
           <div>
             <dt class="text-muted">Action</dt>
             <dd class="font-medium">{formatActionName(props.audit.request.capabilityName)}</dd>
@@ -334,15 +346,15 @@ export const ActionDecisionPacket: Component<{
           </div>
         </dl>
         <Show when={blastRadiusEntries().length > 0}>
-          <div class="mt-3">
-            <div class="text-sm text-muted">Potentially affected</div>
-            <ul class="mt-1 list-disc pl-5 text-sm">
+          <div class="mt-2">
+            <div class="text-xs text-muted">Potentially affected</div>
+            <ul class="mt-1 list-disc pl-5 text-xs">
               <For each={blastRadiusEntries()}>
                 {(entry) => (
                   <li>
                     <Show when={entry.name} fallback={<span class="break-all">{entry.id}</span>}>
                       {entry.name}
-                      <span class="ml-1 break-all text-xs text-muted">({entry.id})</span>
+                      <span class="ml-1 break-all text-[11px] text-muted">({entry.id})</span>
                     </Show>
                   </li>
                 )}
@@ -357,12 +369,15 @@ export const ActionDecisionPacket: Component<{
           <section
             aria-labelledby="action-safety-heading"
             data-testid="apt-action-safety"
-            class="rounded-lg border border-border bg-surface p-4"
+            class="rounded-md border border-border bg-surface p-3"
           >
-            <h3 id="action-safety-heading" class="text-sm font-semibold text-base-content">
+            <h3
+              id="action-safety-heading"
+              class="text-[11px] font-semibold uppercase tracking-wide text-muted"
+            >
               Safety and authority
             </h3>
-            <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+            <dl class="mt-2 grid gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
               <div>
                 <dt class="text-muted">Risk posture</dt>
                 <dd class="font-medium">{presentation().safetyPosture}</dd>
@@ -389,12 +404,12 @@ export const ActionDecisionPacket: Component<{
         fallback={
           <section
             aria-labelledby="action-policy-heading"
-            class="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:bg-amber-950/40"
+            class="rounded-md border border-amber-300 bg-amber-50 p-3 dark:bg-amber-950/40"
           >
-            <h3 id="action-policy-heading" class="text-sm font-semibold text-base-content">
+            <h3 id="action-policy-heading" class="text-xs font-semibold text-base-content">
               Policy evidence unavailable
             </h3>
-            <p class="mt-2 text-sm text-amber-700 dark:text-amber-200">
+            <p class="mt-1 text-xs text-amber-700 dark:text-amber-200">
               This older action has no server-recorded policy provenance. Re-plan it before acting.
             </p>
           </section>
@@ -402,17 +417,17 @@ export const ActionDecisionPacket: Component<{
       >
         <details
           data-testid="action-policy-provenance"
-          class="group rounded-lg border border-border bg-surface"
+          class="group rounded-md border border-border bg-surface"
         >
-          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 p-4 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500">
             <span>
               <span
                 id="action-policy-heading"
-                class="block text-sm font-semibold text-base-content"
+                class="block text-xs font-semibold text-base-content"
               >
                 Policy evidence
               </span>
-              <span class="mt-1 block text-xs text-muted">
+              <span class="mt-0.5 block text-[11px] text-muted">
                 {policy()?.authorities.length ?? 0}{' '}
                 {(policy()?.authorities.length ?? 0) === 1 ? 'authority' : 'authorities'} checked at
                 planning. Pulse checks current authority again before execution.
@@ -423,13 +438,13 @@ export const ActionDecisionPacket: Component<{
               aria-hidden="true"
             />
           </summary>
-          <div class="border-t border-border-subtle px-4 pb-4 pt-3">
+          <div class="border-t border-border-subtle px-3 pb-3 pt-2.5">
             <p class="text-xs text-muted">Server decision {policy()?.decisionId}</p>
-            <div class="mt-3 space-y-2">
+            <div class="mt-2 space-y-1.5">
               <For each={policy()?.authorities ?? []}>
                 {(authority) => (
-                  <div class="rounded-sm border border-border-subtle bg-surface-hover p-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <div class="rounded-sm border border-border-subtle bg-surface-hover p-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span class="font-medium">{formatPolicyAuthority(authority)}</span>
                       <span class="text-muted">
                         {authority.status === 'consulted'
@@ -437,11 +452,11 @@ export const ActionDecisionPacket: Component<{
                           : formatActionName(authority.status)}
                       </span>
                     </div>
-                    <div class="mt-1 text-xs text-muted">
+                    <div class="mt-0.5 text-[11px] text-muted">
                       {authority.sourceId}
                       <Show when={authority.revision}> · {authority.revision}</Show>
                     </div>
-                    <ul class="mt-2 list-disc pl-5 text-xs text-base-content">
+                    <ul class="mt-1.5 list-disc pl-5 text-xs text-base-content">
                       <For each={authority.reasonCodes}>
                         {(reason) => <li>{formatPolicyReason(reason)}</li>}
                       </For>
@@ -450,7 +465,7 @@ export const ActionDecisionPacket: Component<{
                 )}
               </For>
             </div>
-            <p class="mt-3 text-xs text-muted">
+            <p class="mt-2 text-[11px] text-muted">
               This is the immutable planning-time policy record. It does not authorize execution by
               itself.
             </p>
@@ -462,12 +477,15 @@ export const ActionDecisionPacket: Component<{
         <section
           aria-labelledby="action-delivery-heading"
           data-testid="action-delivery-truth"
-          class="rounded-lg border border-border bg-surface p-4"
+          class="rounded-md border border-border bg-surface p-3"
         >
-          <h3 id="action-delivery-heading" class="text-sm font-semibold text-base-content">
+          <h3
+            id="action-delivery-heading"
+            class="text-[11px] font-semibold uppercase tracking-wide text-muted"
+          >
             Durable delivery record
           </h3>
-          <p class="mt-2 text-sm font-medium">
+          <p class="mt-1.5 text-xs font-medium">
             {props.detail?.receipt
               ? 'One agent receipt is recorded for this action.'
               : props.audit.result?.actionResultV2?.execution.reasonCode === 'operator_force_failed'
@@ -476,11 +494,11 @@ export const ActionDecisionPacket: Component<{
                   ? 'The action was sent once and Pulse is waiting for the durable agent receipt.'
                   : 'Pulse recorded the delivery attempt before sending it.'}
           </p>
-          <p class="mt-1 text-sm text-muted">
+          <p class="mt-0.5 text-xs text-muted">
             Refreshing or reconnecting re-reads this action record. It does not create another
             action.
           </p>
-          <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+          <dl class="mt-2 grid gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
             <Show when={firstEvidence()?.observedAt}>
               <div>
                 <dt class="text-muted">Agent observation</dt>
@@ -494,9 +512,9 @@ export const ActionDecisionPacket: Component<{
               </div>
             </Show>
           </dl>
-          <details class="mt-3 rounded-sm border border-border-subtle p-3 text-xs">
+          <details class="mt-2 rounded-sm border border-border-subtle p-2.5 text-xs">
             <summary class="cursor-pointer font-medium">Delivery identifiers</summary>
-            <div class="mt-2 break-all text-muted">
+            <div class="mt-1.5 break-all text-muted">
               Action {props.audit.id}
               <Show when={props.detail?.attempt?.id}> · Attempt {props.detail?.attempt?.id}</Show>
               <Show when={props.detail?.receipt?.transportRequestId}>

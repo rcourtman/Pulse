@@ -2436,15 +2436,8 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
             </Show>
           </form>
         </Show>
-        <div class="space-y-3">
+        <div class="space-y-2">
           <Show when={!historyQuery.error() || hasHistoryPoints()} fallback={liveReadings()}>
-            <Show when={hasHistoryPoints() && sourceNotice()}>
-              {(notice) => (
-                <p class="text-xs text-muted" data-testid="history-source-notice">
-                  {notice()}
-                </p>
-              )}
-            </Show>
             <div
               id={gridId}
               class={`grid gap-3 ${
@@ -2500,6 +2493,13 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
               onToggle={() => setShowAllOnPhone((open) => !open)}
               controls={gridId}
             />
+            <Show when={hasHistoryPoints() && sourceNotice()}>
+              {(notice) => (
+                <p class="text-[11px] text-muted" data-testid="history-source-notice">
+                  {notice()}
+                </p>
+              )}
+            </Show>
           </Show>
         </div>
       </div>
