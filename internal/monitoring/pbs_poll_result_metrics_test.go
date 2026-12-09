@@ -28,20 +28,24 @@ func TestPBSPollMetricsDistinguishPartialCollection(t *testing.T) {
 		verify    = "/admin/verify"
 	)
 	for _, tt := range []struct {
-		name   string
-		faults map[string]int
-		empty  bool
-		want   string
+		name       string
+		faults     map[string]int
+		empty      bool
+		failedJob  bool
+		want       string
+		operations []string
 	}{
-		{name: "datastore inventory", faults: map[string]int{stores: 503}, want: "partial"},
-		{name: "datastore status", faults: map[string]int{detail: 503}, want: "partial"},
-		{name: "namespace inventory", faults: map[string]int{namespace: 403}, want: "partial"},
-		{name: "job inventory", faults: map[string]int{verify: 503}, want: "partial"},
-		{name: "node metrics read error", faults: map[string]int{node: 503}, want: "partial"},
-		{name: "several read failures count once", faults: map[string]int{detail: 503, namespace: 403, verify: 503, node: 503}, want: "partial"},
+		{name: "datastore inventory", faults: map[string]int{stores: 503}, want: "partial", operations: []string{"pbs_datastore_discovery"}},
+		{name: "datastore status", faults: map[string]int{detail: 503, "/admin/datastore/archive/status": 503}, want: "partial", operations: []string{"pbs_datastore_status"}},
+		{name: "namespace inventory", faults: map[string]int{namespace: 403}, want: "partial", operations: []string{"pbs_namespace_discovery"}},
+		{name: "job inventory", faults: map[string]int{verify: 503}, want: "partial", operations: []string{"pbs_job_health"}},
+		{name: "job inventory permission failure", faults: map[string]int{verify: 403}, want: "partial", operations: []string{"pbs_job_health"}},
+		{name: "node metrics read error", faults: map[string]int{node: 503}, want: "partial", operations: []string{"pbs_node_metrics"}},
+		{name: "several read failures count once", faults: map[string]int{detail: 503, namespace: 403, verify: 503, node: 503}, want: "partial", operations: []string{"pbs_node_metrics", "pbs_datastore_status", "pbs_namespace_discovery", "pbs_job_health"}},
 		{name: "version fallback", faults: map[string]int{version: 403}, want: "success"},
-		{name: "expected optional endpoint limits", faults: map[string]int{node: 403, namespace: 404}, want: "success"},
+		{name: "expected optional endpoint limits", faults: map[string]int{node: 403, namespace: 404, verify: 404, "/config/verify": 404}, want: "success"},
 		{name: "readable empty datastore inventory", empty: true, want: "success"},
+		{name: "readable failed job", failedJob: true, want: "success"},
 		{name: "no reachable connection", faults: map[string]int{version: 503, stores: 503}, want: "error"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -53,7 +57,7 @@ func TestPBSPollMetricsDistinguishPartialCollection(t *testing.T) {
 				path := strings.TrimPrefix(r.URL.Path, "/api2/json")
 				if !healthy.Load() {
 					if code := tt.faults[path]; code != 0 {
-						http.Error(w, http.StatusText(code), code)
+						http.Error(w, "synthetic provider body not for the ledger", code)
 						return
 					}
 				}
@@ -67,9 +71,15 @@ func TestPBSPollMetricsDistinguishPartialCollection(t *testing.T) {
 						fmt.Fprint(w, `{"data":[]}`)
 						return
 					}
-					fmt.Fprint(w, `{"data":[{"store":"backups"}]}`)
-				case detail:
+					fmt.Fprint(w, `{"data":[{"store":"backups"},{"store":"archive"}]}`)
+				case detail, "/admin/datastore/archive/status":
 					fmt.Fprint(w, `{"data":{"status":"available","used":250,"total":1000,"avail":750}}`)
+				case verify:
+					if tt.failedJob {
+						fmt.Fprint(w, `{"data":[{"id":"verify-daily","store":"backups","last-run-state":"broken pipe"}]}`)
+						return
+					}
+					fmt.Fprint(w, `{"data":[]}`)
 				default:
 					fmt.Fprint(w, `{"data":[]}`)
 				}
@@ -106,17 +116,50 @@ func TestPBSPollMetricsDistinguishPartialCollection(t *testing.T) {
 			m.pollPBSInstance(t.Context(), "backup", client)
 			first := tt.want + `"} 1`
 			scrape := assertScrape(first)
-			status := m.pollStatusMap["pbs::backup"]
-			require.NotNil(t, status)
+			readStatus := func() InstanceHealth {
+				t.Helper()
+				key := schedulerKey(InstanceTypePBS, "backup")
+				for _, row := range m.SchedulerHealth().Instances {
+					if row.Key == key {
+						require.Equal(t, row.PollStatus, m.ConnectionPollEvidence([]string{key})[key].PollStatus)
+						return row
+					}
+				}
+				t.Fatal("missing PBS Scheduler Health row")
+				return InstanceHealth{}
+			}
+			row := readStatus()
+			status := row.PollStatus
 			if tt.want == "error" {
 				require.Equal(t, 1, status.ConsecutiveFailures)
+				require.NotNil(t, status.LastError)
+				require.NotEqual(t, PollErrorCategoryPartial, status.LastError.Category)
+				require.Nil(t, status.LastSuccess)
 				require.NotContains(t, scrape, "pulse_monitor_poll_last_success_timestamp{")
 			} else {
 				require.Zero(t, status.ConsecutiveFailures)
-				require.False(t, status.LastSuccess.IsZero())
+				require.NotNil(t, status.LastSuccess)
+				require.Equal(t, "closed", row.Breaker.State)
 				require.Contains(t, scrape, `pulse_monitor_poll_last_success_timestamp{instance="backup",instance_type="pbs"}`)
 				require.NotContains(t, scrape, "pulse_monitor_poll_errors_total{")
-				require.Equal(t, "online", pbsInstanceByName(t, m.state.GetSnapshot(), "backup").Status)
+				instance := pbsInstanceByName(t, m.state.GetSnapshot(), "backup")
+				require.Equal(t, "online", instance.Status)
+				if tt.failedJob {
+					require.Len(t, instance.JobHealthEvidence, 1)
+					require.Equal(t, "critical", instance.JobHealthEvidence[0].Posture)
+				}
+				if tt.want == "partial" {
+					require.NotNil(t, status.LastError)
+					require.Equal(t, PollErrorCategoryPartial, status.LastError.Category)
+					require.Equal(t, *status.LastSuccess, status.LastError.At)
+					var wantLines []string
+					for _, operation := range tt.operations {
+						wantLines = append(wantLines, operation+" failed on PBS: See Pulse logs for details.")
+					}
+					require.Equal(t, strings.Join(wantLines, "\n"), status.LastError.Message)
+				} else {
+					require.Nil(t, status.LastError)
+				}
 			}
 
 			healthy.Store(true)
@@ -126,7 +169,14 @@ func TestPBSPollMetricsDistinguishPartialCollection(t *testing.T) {
 			} else {
 				assertScrape(first, `success"} 1`)
 			}
-			require.Zero(t, m.pollStatusMap["pbs::backup"].ConsecutiveFailures)
+			recovered := readStatus()
+			require.Zero(t, recovered.PollStatus.ConsecutiveFailures)
+			require.Nil(t, recovered.PollStatus.LastError)
+			require.NotNil(t, recovered.PollStatus.LastSuccess)
+			if status.LastSuccess != nil {
+				require.False(t, recovered.PollStatus.LastSuccess.Before(*status.LastSuccess))
+			}
+			require.Equal(t, "closed", recovered.Breaker.State)
 		})
 	}
 }

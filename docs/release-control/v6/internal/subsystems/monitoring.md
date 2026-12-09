@@ -211,16 +211,25 @@ On the existing Prometheus listener, an otherwise successful PBS poll that
 records a node metrics read error, failed datastore list or status read,
 failed namespace read, or failed enabled job-health read counts once as
 `pulse_monitor_poll_total{instance_type="pbs",result="partial"}`. It
-still refreshes connection freshness; scheduler, state publication, backup
-scan admission and alerts are unchanged. A valid fallback connection or
-empty datastore list does not imply a read failure. The optional node-name
+still refreshes connection freshness and keeps the normal scheduler cadence,
+closed breaker and zero consecutive failures. Scheduler Health also records
+an outstanding `partial` error; it names each failed reading once without
+copying provider messages. Connections shows that reachable poll as degraded,
+not unauthorized or offline. Persistent degradation can follow the existing
+connection warning policy; the legacy PBS offline check still treats the
+connection as online. The next clean poll clears the outstanding read error.
+Backup scan admission is unchanged. A valid fallback connection or empty
+datastore list does not imply a read failure. The optional node-name
 and datastore deduplication lookups, permission-soft node metrics, namespace
 compatibility fallback and intentional job history cap do not contribute to
 this counter. A whole-poll error takes precedence. This counter does not
 measure the separate background snapshot scan or whether a backup job passed.
 `TestPBSPollMetricsDistinguishPartialCollection` uses the real PBS poll and
-Prometheus handler to verify failure, partial contact and recovery, including
-one count when multiple reads fail and successful empty/compatibility cases.
+Prometheus handler, Scheduler Health and connection poll evidence to verify
+failure, partial contact and recovery, including one count when multiple reads
+fail and successful empty/compatibility and reported job failure cases.
+`TestPBSOptionalReadFailureKeepsNormalSchedule` proves repetition does not
+back off or dead-letter the poll.
 
 ### Overdue claimed polls are visible while the work is still pending
 

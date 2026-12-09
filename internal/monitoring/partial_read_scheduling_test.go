@@ -162,9 +162,8 @@ func TestPMGCancelledPollWithFailedReadsBacksOff(t *testing.T) {
 	}
 }
 
-// PBS keeps optional read failures (datastores, node status) out of the
-// scheduler outcome already; pin that so a future change cannot reintroduce
-// the PMG coupling behind #2960.
+// PBS records downstream read failures without reintroducing the retry
+// coupling behind #2960.
 func TestPBSOptionalReadFailureKeepsNormalSchedule(t *testing.T) {
 	t.Parallel()
 	for _, failing := range []string{"/api2/json/admin/datastore", "/api2/json/nodes/localhost/status"} {
@@ -210,8 +209,9 @@ func TestPBSOptionalReadFailureKeepsNormalSchedule(t *testing.T) {
 			if size := m.deadLetterQueue.Size(); size != 0 {
 				t.Fatalf("optional read failure reached the dead-letter queue (%d tasks)", size)
 			}
-			if status := m.pollStatusMap["pbs::pbs-main"]; status == nil || status.ConsecutiveFailures != 0 {
-				t.Fatalf("optional read failure counted as a poll failure: %+v", status)
+			if status := m.pollStatusMap["pbs::pbs-main"]; status == nil || status.ConsecutiveFailures != 0 ||
+				status.LastSuccess.IsZero() || status.LastErrorCategory != PollErrorCategoryPartial {
+				t.Fatalf("optional read failure did not remain a partial success: %+v", status)
 			}
 
 			inst := pbsInstanceByName(t, m.state.GetSnapshot(), "pbs-main")
