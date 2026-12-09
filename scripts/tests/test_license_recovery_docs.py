@@ -235,10 +235,14 @@ class PricingTieringDocsTest(unittest.TestCase):
         self.assertIn("### MSP Solo ($69/month or $690/year)", self.raw)
         self.assertIn("60-day, two-workspace evaluation", self.prose)
         self.assertIn("direct in-app Stripe checkout from **Plan** in the provider portal", self.prose)
+        self.assertIn("14-day free hosted trial", self.prose)
+        self.assertIn("https://cloud.pulserelay.pro/cloud/msp/signup", self.prose)
         self.assertIn("Solo, Starter, Growth, and Scale", self.prose)
-        self.assertIn("Provider-hosted MSP leases include `white_label` report branding.", self.prose)
+        self.assertIn("Provider-hosted MSP leases and hosted Pulse Cloud MSP workspaces include `white_label` header and report branding", self.prose)
         self.assertIn("**Scale** (40 client workspaces) is the largest MSP plan today", self.prose)
-        self.assertIn("no larger MSP plan or Pulse-hosted MSP service today", self.prose)
+        self.assertIn("no larger MSP plan today", self.prose)
+        self.assertNotIn("no larger MSP plan or Pulse-hosted MSP service today", self.prose)
+        self.assertNotIn("no larger MSP plan or Pulse-hosted MSP service offered", self.prose)
         self.assertNotIn("MSP is an assisted preview, not a public self-serve checkout path", self.prose)
         self.assertNotIn("### MSP Enterprise (Custom)", self.raw)
         self.assertNotIn("Pulse-hosted MSP is an optional request-assisted path", self.prose)
@@ -248,6 +252,8 @@ class PricingTieringDocsTest(unittest.TestCase):
         self.assertIn('"msp_scale":   40', features_go)
         lease_go = (ROOT / "pkg/licensing/entitlement_lease.go").read_text(encoding="utf-8")
         self.assertIn("FeatureWhiteLabel", lease_go)
+        signup_go = (ROOT / "internal/cloudcp/public_msp_signup_handlers.go").read_text(encoding="utf-8")
+        self.assertIn('canonicalPublicMSPSignupPath = "/cloud/msp/signup"', signup_go)
 
     def test_required_paid_claim_audit_patterns_remain_intact(self) -> None:
         required_patterns = (

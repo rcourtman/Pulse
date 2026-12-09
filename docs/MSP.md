@@ -80,10 +80,26 @@ tenant-bound sign-in link.
 Portal sessions last 7 days on provider-hosted control planes; override with
 `CP_SESSION_TTL` (Go duration, e.g. `12h`, `168h`).
 
+On **Pulse Cloud hosted MSP** (`https://cloud.pulserelay.pro`), visiting `/`
+redirects to `/portal` (and both `/cloud/msp/signup` and its completion page
+link directly to `/portal`), where the portal emails one-time sign-in links
+automatically. Sign-in links expire after 15 minutes or on first use. Opening an
+expired or already-used link redirects browsers to `/portal?auth=expired` with a
+notice prompting you to request a fresh link. Inside `/portal`, the **Clients**
+and **Billing** tabs display your hosted plan name, status badge (`Trial`,
+`Active`, `Past due`, or `Canceled`), active client workspace quota usage, and
+trial-end or renewal date. When a hosted MSP account reaches its client limit,
+**Add client** is disabled and an **Upgrade plan** shortcut opens **Billing** to
+switch across Solo, Starter, Growth, or Scale in Stripe Customer Portal (using
+the dedicated MSP billing portal configuration when set). Inside every hosted
+client workspace, a top-left **Portal** link (`cloud_portal_url`) returns to the
+hosted Pulse Account portal.
+
 Each client runtime is a normal Pulse instance, so it connects to that
 client's infrastructure with the standard methods: agents push over HTTPS for
-hosts, and Proxmox/PBS polling reaches across networks through your existing
-VPN or tunnel to the client site.
+hosts, and Proxmox/PBS polling reaches across networks either through your
+existing VPN or tunnel to the client site or through the zero-VPN
+[outbound agent proxy](#connecting-proxmox-or-pbs-without-a-vpn-outbound-agent-proxy).
 
 **Shared-process organizations (alternative).** One Pulse process serves
 multiple organizations with isolated data directories, org-bound tokens, and
@@ -386,17 +402,18 @@ that client's resources:
 Report branding (logo + display name) supports a provider-wide default via
 environment (`PULSE_REPORT_PROVIDER_BRAND_DISPLAY_NAME`,
 `PULSE_REPORT_PROVIDER_BRAND_LOGO_PATH` or `..._LOGO_BASE64` +
-`..._LOGO_FORMAT`) plus a settings-based override. In the provider-hosted
-model each client runtime has its own settings, so the override is
-per-client; in shared-process mode the settings override applies
+`..._LOGO_FORMAT`) plus a settings-based override. In the provider-hosted and
+hosted Pulse Cloud MSP models each client runtime has its own settings, so the
+override is per-client. In shared-process mode the settings override applies
 instance-wide, so all organizations share one brand (usually yours). Branding
-requires the `white_label` entitlement on the licence (included on self-hosted Business, MSP, and Enterprise licences). Entitled administrators
-can edit the settings-based display name and bounded inline PNG, JPEG, or GIF
-under **Settings → System → General → Appearance**. That override is used by
-both generated reports and the authenticated application header; the browser
-title follows the configured display name. Without the entitlement, the
-runtime returns and renders the built-in Pulse identity even if branding
-settings remain stored.
+requires the `white_label` entitlement on the licence (included on self-hosted
+Business, MSP, and Enterprise licences). Entitled instance administrators, and entitled org owners inside hosted MSP
+workspaces (via `PUT /api/runtime/branding`, while instance-admin server
+controls remain hidden), can edit the settings-based display name and bounded
+inline PNG, JPEG, or GIF under **Settings → System → General → Appearance**. That override is used by both generated reports and the
+authenticated application header, and the browser title follows the configured
+display name. Without the entitlement, the runtime returns and renders the
+built-in Pulse identity even if branding settings remain stored.
 
 Scheduled reports are tenant-local. In provider-hosted MSP, each client
 runtime stores its own schedules in `report_schedules.json`, writes generated
@@ -570,8 +587,8 @@ your control plane's entitlement lease signing key:
    key do not match, so a misconfigured stack fails at startup instead of
    provisioning client workspaces that silently run unlicensed.
 
-Scale, at 40 client workspaces, is the largest plan; there is no larger or
-Pulse-hosted MSP plan today.
+Scale, at 40 client workspaces, is the largest MSP plan today across both
+provider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.
 
 Client runtimes lease their entitlements from your control plane (the
 control plane injects the refresh endpoint; nothing phones Pulse Cloud) and

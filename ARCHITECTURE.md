@@ -103,7 +103,7 @@ All backend code lives under `cmd/`, `internal/`, and `pkg/`. The binary is asse
 
 8. **Entitlements & Licensing (`pkg/licensing`)**
    - Capability-key based gating: `ai_autofix`, `rbac`, `multi_tenant`, `relay`, `agent_profiles`, `kubernetes_ai`, `ai_alerts`, etc.
-   - Core tiers include **Community** (free), **Pro**, **Business** (all Pro capabilities plus white-label branding and unlimited seats), a retiring legacy **Relay** tier (no longer sold, receiving Pro entitlements while active), a reserved hosted **Cloud** capability tier, provider-hosted **MSP** (self-serve 60-day evaluation and paid plans), capped at Scale with 40 client workspaces and no larger or Pulse-hosted MSP plan today, and internal multi-organization Enterprise capabilities. The Cloud service is not generally available.
+   - Core tiers include **Community** (free), **Pro**, **Business** (all Pro capabilities plus white-label branding and unlimited seats), a retiring legacy **Relay** tier (no longer sold, receiving Pro entitlements while active), a reserved individual hosted **Cloud** capability tier, **MSP** available both as provider-hosted **MSP** (self-serve 60-day evaluation and paid plans) and **Pulse Cloud hosted MSP** (14-day free trial at `cloud.pulserelay.pro/cloud/msp/signup`), both capped at Scale with 40 client workspaces and no larger MSP plan today, and internal multi-organization Enterprise capabilities. Individual single-tenant Pulse Cloud is not generally available.
    - Activation, grant refresh, renewal, expiry, and legacy-license migration.
      Active state is exposed through `/api/license/*`.
 
