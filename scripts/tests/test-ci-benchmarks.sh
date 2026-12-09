@@ -260,9 +260,9 @@ grep -qFx "baseline.tree=$(git -C "${WORK_DIR}/baseline" rev-parse 'HEAD^{tree}'
 # split packages): 11 package reads across the matrix instead of 27.
 for shard in 0 1 2; do
   case "${shard}" in
-    0) expected=(./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/) ;;
-    1) expected=(./pkg/auth/ ./internal/api/ ./internal/unifiedresources/ ./internal/hostagent/) ;;
-    2) expected=(./pkg/metrics/ ./internal/monitoring/ ./cmd/pulse-agent/ ./internal/hostmetrics/) ;;
+    0) expected=(./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/) ;;
+    1) expected=(./pkg/auth/ ./internal/api/ ./internal/unifiedresources/ ./cmd/pulse-agent/) ;;
+    2) expected=(./pkg/metrics/ ./internal/monitoring/) ;;
   esac
   : > "${list_log}"
   FAKE_GO_LIST_LOG="${list_log}" PULSE_BENCH_SHARD="${shard}" run_paired
@@ -316,15 +316,15 @@ grep -qF 'packages=./pkg/metrics/ ./pkg/auth/' "${metadata}"
 
 # A late partial graph must discard any earlier narrowed selection, even if
 # stdout holds a directory and none of the visible dirs matches the diff.
-FAKE_GO_PARTIAL_GRAPH=1 PULSE_BENCH_SHARD=2 run_paired
+FAKE_GO_PARTIAL_GRAPH=1 PULSE_BENCH_SHARD=0 run_paired
 grep -qFx 'selection=all (package graph unreadable)' "${metadata}"
-grep -qFx 'packages=./pkg/metrics/ ./internal/monitoring/ ./cmd/pulse-agent/ ./internal/hostmetrics/' "${metadata}"
+grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/' "${metadata}"
 [[ "$(grep -c '^sample=' "${metadata}")" == 2 ]]
 
 # Several main modules cannot safely be compared against one directory root.
 FAKE_GO_MULTI_ROOT=1 PULSE_BENCH_SHARD=0 run_paired
 grep -qFx 'selection=all (package graph unreadable)' "${metadata}"
-grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/' "${metadata}"
+grep -qFx 'packages=./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/' "${metadata}"
 
 # Uncommitted edits are measured but invisible to the committed trees.
 echo '// local edit' >> "${WORK_DIR}/baseline/internal/api/handler.go"
@@ -350,27 +350,27 @@ grep -qF 'packages=./pkg/metrics/ ./pkg/auth/' "${metadata}"
 for shard in 0 1 2; do
   case "${shard}" in
     0)
-      expected='./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/'
-      expected_unsplit='./internal/dockeragent/'
+      expected='./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/'
+      expected_unsplit='./internal/dockeragent/ ./internal/hostagent/ ./internal/hostmetrics/'
       calls_per_tree=3
-      pkg_count=3
-      unsplit_count=1
+      pkg_count=5
+      unsplit_count=3
       sample_binary='dockeragent.test'
       ;;
     1)
-      expected='./pkg/auth/ ./internal/api/ ./internal/unifiedresources/ ./internal/hostagent/'
-      expected_unsplit='./pkg/auth/ ./internal/api/ ./internal/hostagent/'
+      expected='./pkg/auth/ ./internal/api/ ./internal/unifiedresources/ ./cmd/pulse-agent/'
+      expected_unsplit='./pkg/auth/ ./internal/api/ ./cmd/pulse-agent/'
       calls_per_tree=2
       pkg_count=4
       unsplit_count=3
       sample_binary='api.test'
       ;;
     2)
-      expected='./pkg/metrics/ ./internal/monitoring/ ./cmd/pulse-agent/ ./internal/hostmetrics/'
-      expected_unsplit='./pkg/metrics/ ./cmd/pulse-agent/ ./internal/hostmetrics/'
+      expected='./pkg/metrics/ ./internal/monitoring/'
+      expected_unsplit='./pkg/metrics/'
       calls_per_tree=2
-      pkg_count=4
-      unsplit_count=3
+      pkg_count=2
+      unsplit_count=1
       sample_binary='metrics.test'
       ;;
   esac
