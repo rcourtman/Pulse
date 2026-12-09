@@ -1,6 +1,6 @@
 # Pulse Intelligence
 
-Pulse Patrol is available to everyone on the Community plan with BYOK (your own AI provider). Pro adds hands-on Patrol modes, issue investigation, governed fixes, and verified outcomes, while hosted Cloud carries those capabilities for hosted environments. Learn more at <https://pulserelay.pro> or see [PULSE_PRO.md](PULSE_PRO.md).
+Pulse Patrol is available to everyone on the Community plan with BYOK (your own AI provider). Pro and Business add hands-on Patrol modes, issue investigation, governed fixes, and verified outcomes, while hosted Cloud, MSP, and Enterprise plans carry those capabilities for hosted and multi-client environments. Learn more at <https://pulserelay.pro> or see [PULSE_PRO.md](PULSE_PRO.md).
 
 ---
 
@@ -108,7 +108,9 @@ active. Coverage remains `uncovered` until a core-owned validator, sandbox
 installer, runtime, and health lease have actually accepted the artifact. This
 keeps the intelligence in the model while keeping continuity and authority in
 Pulse—and avoids calling a model repeatedly when a future cheap local observer
-can handle the steady-state signal.
+can handle the steady-state signal. Deleting a saved objective uses inline
+**Confirm delete** / **Cancel** controls inside the Patrol objectives panel
+rather than a browser dialog.
 
 ### The Patrol attention queue
 
@@ -158,6 +160,13 @@ create a second finding lifecycle.
   configure a provider and check model readiness without turning scheduled
   scans on first. Alert-backed items still appear in **Inbox** independently,
   and completed setup points to **Inbox** and **Activity**.
+- Operational Patrol panels surface inline retryable error notices (**Retry**
+  or **Retry history**) when investigation history, action lookups, run
+  tool-call traces, Weekly Digest, or verified-outcome reads fail rather than
+  presenting read errors as empty or legacy states. Relative timestamps across
+  Patrol (**Last check**, **Last run**, completed run ages, verified receipt
+  ages, and the 60-second **Re-investigate** cooldown) tick live without a page
+  reload.
 
 Select an item to see the affected resource, impact, next step, typed evidence,
 protection posture (shown only when the item carries one), and lifecycle
@@ -225,7 +234,7 @@ Thresholds can be configured via alert settings to match user-defined values.
 | **Ceph problems** | Warning/Critical | Degraded OSDs, unhealthy PGs |
 | **Kubernetes issues** | Warning | Pods stuck in Pending/CrashLoopBackOff |
 | **SMART failures** | Critical | Disk health check failed, pending sectors, offline uncorrectable sectors, or NVMe media errors |
-| **Alert-triggered investigations** | Pro / Business / Cloud | A fired alert prompts the model to gather surrounding context and explain likely cause |
+| **Alert-triggered investigations** | Pro / Business / Cloud / MSP / Enterprise | A fired alert prompts the model to gather surrounding context and explain likely cause |
 
 ### What Patrol Ignores (by design)
 
@@ -399,15 +408,15 @@ Patrol supports four modes that decide how far Pulse can go after it finds an is
 | Mode | Behavior | Plan |
 |-------|----------|------|
 | **Watch only** | Detect issues only. No investigation or fixes. | Community (BYOK) |
-| **Ask first** | Investigates findings and proposes fixes. All fixes require approval before execution. | Pro / Business / hosted Cloud |
-| **Safe auto-fix** | Runs warning-level governed fixes automatically and verifies results. Critical findings still require approval by default. | Pro / Business / hosted Cloud |
-| **Autopilot** | Runs eligible governed fixes automatically and verifies results. Use only in environments where this is acceptable. | Pro / Business / hosted Cloud |
+| **Ask first** | Investigates findings and proposes fixes. All fixes require approval before execution. | Pro / Business / hosted Cloud / MSP / Enterprise |
+| **Safe auto-fix** | Runs warning-level governed fixes automatically and verifies results. Critical findings still require approval by default. | Pro / Business / hosted Cloud / MSP / Enterprise |
+| **Autopilot** | Runs eligible governed fixes automatically and verifies results. Use only in environments where this is acceptable. | Pro / Business / hosted Cloud / MSP / Enterprise |
 
 Community and Relay installs can still run scheduled Patrol findings with BYOK. Watch only remains the free-first baseline, while investigation, proposed fixes, and fix execution are paid AI-operations capabilities rather than a core monitoring limit. Relay is no longer sold, and continuing Relay subscribers receive Pro capabilities, including investigation and governed fixes, at their current price.
 
 On the Pulse Pro runtime, an install that has never chosen a Patrol mode starts in **Ask first** so warning and critical findings are investigated without an extra step. Until you choose, the Patrol header explains this and offers **Keep Ask first** or **Switch to Watch only**. Either choice is saved and dismisses the notice, and any mode you have already saved is never changed.
 
-Activating a Pro or Business licence on the public Community build keeps Patrol in **Watch only** until the installation runs the private Pulse Pro runtime. The Patrol header displays **Pulse Pro runtime required** directly beside **Watch only** (and the container update risk notice in Patrol settings shows the same runtime notice) with a **Switch to Pulse Pro** button that opens **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab). From that **Plan** tab, eligible systemd and Proxmox VE LXC installs can switch in place, Docker installs receive digest-pinned image commands, and other deployments can follow **Download Pulse Pro** at `https://pulserelay.pro/download.html` without buying another licence or resetting data. See [Patrol Modes and Autonomy](AI_AUTONOMY.md) and [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
+Activating a Pro, Business, or MSP licence on the public Community build keeps Patrol in **Watch only** until the installation runs the private Pulse Pro runtime. The Patrol header displays **Pulse Pro runtime required** directly beside **Watch only** (and the container update risk notice in Patrol settings shows the same runtime notice) with a **Switch to Pulse Pro** button that opens **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab). From that **Plan** tab, eligible systemd and Proxmox VE LXC installs can switch in place, Docker installs receive registry-login-first commands that save the digest-pinned `PULSE_IMAGE` in `.env` before pulling and recreating the container (so later `docker compose up -d` runs stay on Pulse Pro), and other deployments can follow **Download Pulse Pro** at `https://pulserelay.pro/download.html` without buying another licence or resetting data. Preview (`beta`/`rc`) builds automatically resolve their matching Pulse Pro preview channel (`rc`) rather than refusing the switch against an older stable release. See [Patrol Modes and Autonomy](AI_AUTONOMY.md) and [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
 
 ### Investigation Flow
 
