@@ -11,7 +11,9 @@ type AlertWebhookService =
   | 'pagerduty'
   | 'pushover'
   | 'gotify'
-  | 'ntfy';
+  | 'ntfy'
+  | 'halopsa'
+  | 'connectwise';
 
 type AlertWebhookServicePresentation = {
   label: string;
@@ -81,11 +83,25 @@ const ALERT_WEBHOOK_SERVICE_PRESENTATION: Record<
   ntfy: {
     label: 'ntfy',
   },
+  halopsa: {
+    label: 'HaloPSA',
+  },
+  connectwise: {
+    label: 'ConnectWise PSA',
+  },
 };
 
 const ALERT_WEBHOOK_CUSTOM_FIELD_PRESETS: Partial<
   Record<string, readonly AlertWebhookCustomFieldPreset[]>
 > = {
+  pagerduty: [
+    {
+      key: 'routing_key',
+      label: 'Integration Key',
+      placeholder: 'Your PagerDuty Events API v2 integration key',
+      required: true,
+    },
+  ],
   pushover: [
     {
       key: 'token',
@@ -132,6 +148,8 @@ export const ALERT_WEBHOOK_CUSTOM_FIELD_REMOVE_LABEL = 'Remove';
 export const ALERT_WEBHOOK_CUSTOM_FIELD_ADD_LABEL = '+ Add custom field';
 export const ALERT_WEBHOOK_CUSTOM_FIELDS_PUSHHOVER_HELP =
   'Need Pushover? Provide your Application Token and User Key here.';
+export const ALERT_WEBHOOK_CUSTOM_FIELDS_PAGERDUTY_HELP =
+  'PagerDuty Events API v2 requires your Integration Key as routing_key.';
 export const ALERT_WEBHOOK_HEADERS_HELP_LABEL = 'Add authentication tokens or custom headers';
 export const ALERT_WEBHOOK_HEADER_KEY_PLACEHOLDER = 'Header name';
 export const ALERT_WEBHOOK_HEADER_VALUE_PLACEHOLDER = 'Header value';
@@ -230,6 +248,30 @@ export function hasAlertWebhookMentionSupportFromTemplates(
 
 export function getAlertWebhookCustomFieldPresets(service: string) {
   return ALERT_WEBHOOK_CUSTOM_FIELD_PRESETS[service.trim().toLowerCase()];
+}
+
+export function shouldShowAlertWebhookCustomFields(service: string, customFieldCount: number) {
+  if (customFieldCount > 0) return true;
+  const normalized = service.trim().toLowerCase();
+  return normalized === 'pushover' || normalized === 'pagerduty' || normalized === 'generic';
+}
+
+export function getAlertWebhookCustomFieldsHelp(service: string) {
+  const normalized = service.trim().toLowerCase();
+  if (normalized === 'pushover') return ALERT_WEBHOOK_CUSTOM_FIELDS_PUSHHOVER_HELP;
+  if (normalized === 'pagerduty') return ALERT_WEBHOOK_CUSTOM_FIELDS_PAGERDUTY_HELP;
+  return '';
+}
+
+export function isAlertWebhookCustomFieldSatisfiedByHeaders(
+  service: string,
+  fieldKey: string,
+  headers: readonly { key: string; value: string }[],
+) {
+  if (service.trim().toLowerCase() !== 'pagerduty' || fieldKey !== 'routing_key') {
+    return false;
+  }
+  return headers.some((header) => header.key === 'routing_key' && Boolean(header.value.trim()));
 }
 
 export function getAlertWebhookCustomFieldInputs(

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALERT_WEBHOOK_CUSTOM_FIELDS_PAGERDUTY_HELP,
+  ALERT_WEBHOOK_CUSTOM_FIELDS_PUSHHOVER_HELP,
   ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER,
   ALERT_WEBHOOK_PAYLOAD_VARIABLES,
   ALERT_WEBHOOK_TEST_FAILURE,
   ALERT_WEBHOOK_TEST_SUCCESS,
+  getAlertWebhookCustomFieldsHelp,
   getAlertWebhookServices,
   getAlertWebhookCustomFieldPresets,
   getAlertWebhookMentionHelpFromTemplates,
@@ -16,7 +19,9 @@ import {
   getAlertWebhookTestFailure,
   getAlertWebhookTestSuccess,
   getAlertWebhooksSectionDescription,
+  isAlertWebhookCustomFieldSatisfiedByHeaders,
   normalizeAlertWebhookCustomFields,
+  shouldShowAlertWebhookCustomFields,
 } from '@/utils/alertWebhookPresentation';
 
 describe('alertWebhookPresentation', () => {
@@ -218,5 +223,59 @@ describe('alertWebhookPresentation', () => {
     expect(
       getAlertWebhookMissingRequiredMessage(['a name', 'a webhook URL', 'Application Token']),
     ).toBe('Enter a name, a webhook URL, and Application Token to save or test.');
+  });
+
+  it('exposes PagerDuty routing_key preset, custom-field visibility, and service-specific help', () => {
+    expect(getAlertWebhookCustomFieldPresets('pagerduty')).toEqual([
+      {
+        key: 'routing_key',
+        label: 'Integration Key',
+        placeholder: 'Your PagerDuty Events API v2 integration key',
+        required: true,
+      },
+    ]);
+    expect(getAlertWebhookCustomFieldInputs('pagerduty', { env: 'prod' })).toEqual([
+      {
+        key: 'routing_key',
+        value: '',
+        label: 'Integration Key',
+        placeholder: 'Your PagerDuty Events API v2 integration key',
+        required: true,
+      },
+      { key: 'env', value: 'prod' },
+    ]);
+
+    expect(shouldShowAlertWebhookCustomFields('pagerduty', 0)).toBe(true);
+    expect(shouldShowAlertWebhookCustomFields('pushover', 0)).toBe(true);
+    expect(shouldShowAlertWebhookCustomFields('generic', 0)).toBe(true);
+    expect(shouldShowAlertWebhookCustomFields('discord', 0)).toBe(false);
+    expect(shouldShowAlertWebhookCustomFields('discord', 1)).toBe(true);
+
+    expect(getAlertWebhookCustomFieldsHelp('pushover')).toBe(
+      ALERT_WEBHOOK_CUSTOM_FIELDS_PUSHHOVER_HELP,
+    );
+    expect(getAlertWebhookCustomFieldsHelp('pagerduty')).toBe(
+      ALERT_WEBHOOK_CUSTOM_FIELDS_PAGERDUTY_HELP,
+    );
+    expect(getAlertWebhookCustomFieldsHelp('generic')).toBe('');
+
+    expect(
+      isAlertWebhookCustomFieldSatisfiedByHeaders('pagerduty', 'routing_key', [
+        { key: 'routing_key', value: 'rk-123' },
+      ]),
+    ).toBe(true);
+    expect(
+      isAlertWebhookCustomFieldSatisfiedByHeaders('pagerduty', 'routing_key', [
+        { key: 'routing_key', value: '   ' },
+      ]),
+    ).toBe(false);
+    expect(
+      isAlertWebhookCustomFieldSatisfiedByHeaders('pushover', 'token', [
+        { key: 'token', value: 'tok' },
+      ]),
+    ).toBe(false);
+
+    expect(getAlertWebhookServiceLabelFromTemplates('halopsa', [])).toBe('HaloPSA');
+    expect(getAlertWebhookServiceLabelFromTemplates('connectwise', [])).toBe('ConnectWise PSA');
   });
 });

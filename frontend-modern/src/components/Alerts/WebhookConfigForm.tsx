@@ -5,7 +5,6 @@ import type { WebhookTemplate } from '@/api/notifications';
 import {
   ALERT_WEBHOOK_CANCEL_LABEL,
   ALERT_WEBHOOK_CUSTOM_FIELDS_HELP,
-  ALERT_WEBHOOK_CUSTOM_FIELDS_PUSHHOVER_HELP,
   ALERT_WEBHOOK_CUSTOM_FIELDS_REFERENCE,
   ALERT_WEBHOOK_CUSTOM_FIELD_ADD_LABEL,
   ALERT_WEBHOOK_CUSTOM_FIELD_KEY_PLACEHOLDER,
@@ -27,6 +26,7 @@ import {
   ALERT_WEBHOOK_URL_HELP_PATH,
   ALERT_WEBHOOK_URL_HELP_QUERY,
   ALERT_WEBHOOK_URL_HELP_TEMPLATE_VARIABLE,
+  getAlertWebhookCustomFieldsHelp,
   getAlertWebhookMentionHelpFromTemplates,
   getAlertWebhookMentionPlaceholderFromTemplates,
   getAlertWebhookMissingRequiredMessage,
@@ -38,6 +38,8 @@ import {
   getAlertWebhookTestLabel,
   getAlertWebhookUrlPlaceholder,
   hasAlertWebhookMentionSupportFromTemplates,
+  isAlertWebhookCustomFieldSatisfiedByHeaders,
+  shouldShowAlertWebhookCustomFields,
 } from '@/utils/alertWebhookPresentation';
 import {
   formCheckbox,
@@ -94,7 +96,15 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
     if (!props.formData().name.trim()) missing.push('a name');
     if (!props.formData().url.trim()) missing.push('a webhook URL');
     for (const field of props.customFieldInputs()) {
-      if (field.required && !field.value.trim()) {
+      if (
+        field.required &&
+        !field.value.trim() &&
+        !isAlertWebhookCustomFieldSatisfiedByHeaders(
+          props.formData().service,
+          field.key,
+          props.headerInputs(),
+        )
+      ) {
         missing.push(field.label || field.key || 'required field');
       }
     }
@@ -327,7 +337,12 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
         />
       </Show>
 
-      <Show when={props.customFieldInputs().length > 0 || props.formData().service === 'pushover'}>
+      <Show
+        when={shouldShowAlertWebhookCustomFields(
+          props.formData().service,
+          props.customFieldInputs().length,
+        )}
+      >
         <div class={formField}>
           <span class={labelClass('flex items-center gap-2')}>
             Custom fields
@@ -342,7 +357,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           <div class="space-y-2 text-xs">
             <Index each={props.customFieldInputs()}>
               {(field, index) => (
-                <div class="flex flex-col gap-2 text-xs sm:flex-row">
+                <div class="flex flex-col gap-2 text-xs sm:flex-row sm:items-end">
                   <div class="flex flex-1 flex-col gap-1">
                     <Show when={field().label}>
                       <span class="flex items-center gap-1.5 text-[11px] text-muted">
@@ -400,7 +415,9 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
               {ALERT_WEBHOOK_CUSTOM_FIELD_ADD_LABEL}
             </button>
           </div>
-          <p class="mt-2 text-xs text-muted">{ALERT_WEBHOOK_CUSTOM_FIELDS_PUSHHOVER_HELP}</p>
+          <Show when={getAlertWebhookCustomFieldsHelp(props.formData().service)}>
+            {(helpText) => <p class="mt-2 text-xs text-muted">{helpText()}</p>}
+          </Show>
         </div>
       </Show>
 
