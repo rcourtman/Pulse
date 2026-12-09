@@ -153,7 +153,8 @@ func TestReplayLifecycleEventsReturnsVisitorErrorAndBoundsConcurrentAppends(t *t
 		t.Fatal(err)
 	}
 
-	// Each visit commits another lifecycle fact. The pass still ends at the
+	// Commit new lifecycle facts at the start, across the 1,000-row page
+	// boundary, and at the end of the pass. The pass still ends at the
 	// high-water id captured when it began.
 	visits := 0
 	appended := 0
@@ -162,10 +163,13 @@ func TestReplayLifecycleEventsReturnsVisitorErrorAndBoundsConcurrentAppends(t *t
 			return fmt.Errorf("replayed id %d beyond the starting high-water id %d", id, boundary.LastID)
 		}
 		visits++
-		alert := Alert{ID: fmt.Sprintf("during-%d", visits), ResourceID: "res-new", Type: "cpu", Level: AlertLevelWarning,
-			StartTime: base, LastSeen: base}
-		appended++
-		return store.AppendDurable(snapshotEvent(t, eventlog.TypeAcknowledged, alert, base))
+		if visits <= 2 || visits == 1000 || visits == 1001 || visits == len(events) {
+			alert := Alert{ID: fmt.Sprintf("during-%d", visits), ResourceID: "res-new", Type: "cpu", Level: AlertLevelWarning,
+				StartTime: base, LastSeen: base}
+			appended++
+			return store.AppendDurable(snapshotEvent(t, eventlog.TypeAcknowledged, alert, base))
+		}
+		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
