@@ -16,7 +16,6 @@ import type { DeadManStatus } from '@/types/alerts';
 import {
   getDeadManPingUrlIssue,
   MAX_DEAD_MAN_PING_URL_LENGTH,
-  REDACTED_DEAD_MAN_PING_URL,
 } from '@/utils/alertDeadManPresentation';
 import { getOrgID } from '@/utils/apiClient';
 import { formatRelativeTime } from '@/utils/format';
@@ -31,7 +30,7 @@ interface AlertDeadManDestinationSectionProps {
   statusRefreshVersion?: Accessor<number>;
 }
 
-const REDACTED_PING_URL = REDACTED_DEAD_MAN_PING_URL;
+const REDACTED_PING_URL = '***REDACTED***';
 // Pulse pings the watchdog every minute, so a status read once at mount goes
 // stale while the panel stays open.
 export const DEAD_MAN_STATUS_POLL_MS = 30_000;
