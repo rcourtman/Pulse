@@ -87,6 +87,7 @@ export function ThresholdsTableProxmoxPMGSection(props: ThresholdsTableSectionPr
         onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div id="threshold-section-pmg" ref={state.registerSection('pmg')} class="scroll-mt-24">
+          <ThresholdPairValidationBanner issues={pmgPairIssues()} class="mb-3" />
           <ResourceTable
             title=""
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
@@ -118,7 +119,6 @@ export function ThresholdsTableProxmoxPMGSection(props: ThresholdsTableSectionPr
               tableProps.setDisableAllPMGOffline(!tableProps.disableAllPMGOffline())
             }
           />
-          <ThresholdPairValidationBanner issues={pmgPairIssues()} />
         </div>
       </CollapsibleSection>
     </Show>

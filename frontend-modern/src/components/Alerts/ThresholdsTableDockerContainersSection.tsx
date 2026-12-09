@@ -90,6 +90,7 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
         onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('dockerContainers')} class="scroll-mt-24">
+          <ThresholdPairValidationBanner issues={memoryPairIssues()} class="mb-3" />
           <ResourceTable
             title=""
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
@@ -165,7 +166,6 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
             factoryDefaults={tableProps.factoryDockerDefaults}
             onResetDefaults={tableProps.resetDockerDefaults}
           />
-          <ThresholdPairValidationBanner issues={memoryPairIssues()} />
         </div>
       </CollapsibleSection>
     </Show>
