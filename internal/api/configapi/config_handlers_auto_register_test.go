@@ -41,7 +41,7 @@ func newTestConfigHandlers(t *testing.T, cfg *config.Config) *ConfigHandlers {
 	// periodicSaveAlerts goroutine logs through the global zerolog logger and
 	// races with tests that swap it (e.g. the authorization-refusal contract
 	// test under -race).
-	alertManager := alerts.NewManager()
+	alertManager := alerts.NewManagerWithDataDir(cfg.DataPath)
 	t.Cleanup(alertManager.Stop)
 	setUnexportedField(t, monitor, "alertManager", alertManager)
 	h.defaultMonitor = monitor
