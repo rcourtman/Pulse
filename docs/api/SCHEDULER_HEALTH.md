@@ -217,6 +217,10 @@ jq '.instances[] | select(.pollStatus.lastError != null or .pollStatus.consecuti
 No rows means the listed connections have no recorded poll error or consecutive
 failure in this snapshot. It does not show that their polls have run. Compare
 the last-success timestamps over the connection's normal poll interval.
+For Proxmox Backup Server, it also does not rule out a downstream read failure:
+Scheduler Health can advance `lastSuccess` without a `lastError` for a partial
+PBS poll. [Check the PBS poll outcomes below](#pbs-reachability-is-not-complete-collection)
+before counting newer contact as restored collection.
 
 **Check Dead Letter Queue:**
 ```bash
@@ -460,17 +464,14 @@ recorded failures, manual connection tests and canceled or provider-replaced
 passes do not count, and per-vCenter freshness must still be checked per
 connection. For Proxmox Mail Gateway (`instance_type="pmg"`) and Proxmox
 Backup Server (`instance_type="pbs"`), `pulse_monitor_poll_total` uses
-`result="partial"` for a reachable poll that hit downstream read failures (for
-`pbs`, in node metrics, datastore discovery or status, namespace discovery, or
-enabled job health collection, not readable empty datastore lists, missing
-optional readings, or cleanly reported failed jobs): it advances
-`pulse_monitor_poll_last_success_timestamp` and
-`pulse_monitor_poll_staleness_seconds` without counting as `success` or
-`error` or incrementing `pulse_monitor_poll_errors_total`, so check Scheduler
-Health for the outstanding read error, include both `success` and `partial`
-when measuring reachability (for `pbs`, neither measures background backup
-snapshot scans or whether a backup job passed), and do not treat an absent
-`partial` series on an older exporter as recovery evidence.
+`result="partial"` for a reachable poll that hit downstream read failures.
+The `pulse_monitor_poll_last_success_timestamp` and
+`pulse_monitor_poll_staleness_seconds` gauges still track successful contact.
+A partial poll does not count as `success` or `error` or increment
+`pulse_monitor_poll_errors_total`. Include both
+`success` and `partial` when measuring reachability. Mail Gateway also records
+the outstanding downstream read error in Scheduler Health; a partial Backup
+Server poll is not recorded there as an outstanding read error.
 Once cancellation is observed, the retired planner also stops
 starting further provider roster or cadence reads between providers without
 pretending to cancel a callback already in flight. Under `POLL_TASK_WORKERS`,
@@ -517,7 +518,7 @@ gap in recorded results. Don't reset the breaker or retry just to check it.
 
 | What changes | What it tells you |
 | --- | --- |
-| A new `lastSuccess` falls in the window | Pulse recorded a successful poll. A new `partial` error can still mean some readings were unavailable. |
+| A new `lastSuccess` falls in the window | Pulse recorded successful contact. A `partial` error means some reads failed; for PBS, a partial poll can leave no error here. |
 | A new `lastErrorAt` falls in the window without a newer success | Pulse recorded a failure for that connection. Check the error in your local snapshot. |
 | `lastSuccess` moves backwards or disappears | Check the capture order and whether Pulse restarted or its clock changed. This is not a newly recorded success. |
 | Neither advances during an expected poll window | You have no new recorded result. A slow poll, a pause or a wait for retry can look this way. Do not assume the target is offline. |
@@ -532,3 +533,24 @@ If poll results advance but a chart does not, compare
 [Bars, Trends and drawer History](../monitoring/METRICS_DATA_FLOW.md#if-the-views-disagree).
 They do not share the same read, and a successful poll does not prove a
 particular metric was stored or that the browser received it.
+
+## PBS reachability is not complete collection
+
+If you already scrape Pulse, compare
+[`pulse_monitor_poll_total` across the same window](../monitoring/PROMETHEUS_METRICS.md#check-whether-polling-is-still-running)
+for `instance_type="pbs"` and the affected `instance`. Make sure the series is
+for the intended connection: it has no workspace label, so same-named PBS
+connections on one Pulse server can contribute to the same series.
+
+- If `result="partial"` increases, Pulse reached PBS, but a foreground read
+  failed: node metrics, datastore discovery or status, namespace discovery, or
+  enabled job health collection. A readable empty datastore list, an expected
+  optional endpoint limitation, or a backup job that reported failure is not
+  by itself a partial poll.
+- If `result="success"` increases, a foreground poll completed without a
+  recorded read failure. That does not prove an affected reading advanced,
+  that background backup snapshot scans finished, or that a backup job passed.
+- Without a usable exporter for that connection, advancing `lastSuccess`
+  establishes contact only. Check the timestamp of the affected reading or
+  backup observation directly. Do not treat an absent `partial` series,
+  including on an older exporter, as proof of complete collection.

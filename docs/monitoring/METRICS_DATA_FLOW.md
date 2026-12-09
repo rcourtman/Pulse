@@ -90,8 +90,11 @@ response arrived, or the clocks cannot be compared, leave the timing unknown.
 
 1. **Platform polling:** Compare [recorded poll results](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
    for each affected connection. A newer success for Proxmox VE does not tell
-   you whether Proxmox Backup Server also completed a poll. Check for a new
-   partial error before treating all readings on a connection as fresh.
+   you whether Proxmox Backup Server also completed a poll. For PBS, a newer
+   `lastSuccess` with no `lastError` still does not rule out a partial poll.
+   [Check PBS poll outcomes or the affected reading directly](../api/SCHEDULER_HEALTH.md#pbs-reachability-is-not-complete-collection)
+   before treating collection as restored. For pollers that expose partial
+   errors in Scheduler Health, check for a new one as well.
    The snapshot comparison's timing labels refer to the two request starts,
    not the shared window. Use the actual `lastSuccess` or error timestamp to
    place each result. If you already scrape Pulse, `pulse_monitor_poll_inflight`
