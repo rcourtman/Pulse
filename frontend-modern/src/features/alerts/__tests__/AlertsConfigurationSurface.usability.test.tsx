@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const stateMock = vi.hoisted(() => ({
@@ -10,13 +11,20 @@ const stateMock = vi.hoisted(() => ({
   isSavingConfig: vi.fn(() => false),
   loadAlertConfiguration: vi.fn(),
   saveAlertConfiguration: vi.fn(),
+  guardedSetHasUnsavedChanges: vi.fn(),
   emailConfig: vi.fn(() => ({ enabled: false })),
   appriseConfig: vi.fn(() => ({ enabled: false })),
   webhooks: vi.fn(() => []),
 }));
 
 vi.mock('../useAlertsConfigurationState', () => ({
-  useAlertsConfigurationState: () => stateMock,
+  useAlertsConfigurationState: (props: { setHasUnsavedChanges: (value: boolean) => void }) => ({
+    ...stateMock,
+    guardedSetHasUnsavedChanges: (value: boolean) => {
+      stateMock.guardedSetHasUnsavedChanges(value);
+      props.setHasUnsavedChanges(value);
+    },
+  }),
 }));
 
 vi.mock('@/hooks/useResources', () => ({
@@ -24,12 +32,26 @@ vi.mock('@/hooks/useResources', () => ({
 }));
 
 vi.mock('../tabs/ThresholdsTab', () => ({
-  ThresholdsTab: () => <div data-testid="thresholds-tab" />,
+  ThresholdsTab: (props: { setHasUnsavedChanges?: (value: boolean) => void }) => (
+    <div data-testid="thresholds-tab">
+      <input aria-label="Threshold value" onInput={() => props.setHasUnsavedChanges?.(true)} />
+    </div>
+  ),
 }));
 vi.mock('../tabs/DestinationsTab', () => ({
-  DestinationsTab: () => <div data-testid="destinations-tab" />,
+  DestinationsTab: (props: { setHasUnsavedChanges?: (value: boolean) => void }) => (
+    <div data-testid="destinations-tab">
+      <input aria-label="SMTP server" onInput={() => props.setHasUnsavedChanges?.(true)} />
+    </div>
+  ),
 }));
-vi.mock('../tabs/ScheduleTab', () => ({ ScheduleTab: () => <div data-testid="schedule-tab" /> }));
+vi.mock('../tabs/ScheduleTab', () => ({
+  ScheduleTab: (props: { setHasUnsavedChanges?: (value: boolean) => void }) => (
+    <div data-testid="schedule-tab">
+      <input aria-label="Schedule field" onInput={() => props.setHasUnsavedChanges?.(true)} />
+    </div>
+  ),
+}));
 
 import { AlertsConfigurationSurface } from '../AlertsConfigurationSurface';
 
@@ -79,4 +101,68 @@ describe('AlertsConfigurationSurface action accessibility', () => {
     expect(reload.className).toContain('min-h-11');
     expect(reload.className).toContain('focus-visible:ring-2');
   });
+
+  it.each([
+    ['destinations', 'destinations-tab', 'SMTP server'],
+    ['thresholds', 'thresholds-tab', 'Threshold value'],
+    ['schedule', 'schedule-tab', 'Schedule field'],
+  ] as const)(
+    'keeps focus on %s inputs when the first edit mounts and later clears the unsaved-changes bar',
+    async (tab, tabTestId, inputLabel) => {
+      const [hasUnsavedChanges, setHasUnsavedChanges] = createSignal(false);
+      const { container } = render(() => (
+        <AlertsConfigurationSurface
+          {...baseProps()}
+          activeTab={() => tab}
+          hasUnsavedChanges={hasUnsavedChanges}
+          setHasUnsavedChanges={setHasUnsavedChanges}
+        />
+      ));
+
+      expect(screen.queryByTestId('alerts-unsaved-changes-bar')).not.toBeInTheDocument();
+
+      const activeTabEl = screen.getByTestId(tabTestId);
+      const input = screen.getByLabelText(inputLabel) as HTMLInputElement;
+      input.focus();
+      expect(document.activeElement).toBe(input);
+
+      const movedNodes: Node[] = [];
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.removedNodes) {
+            movedNodes.push(node);
+          }
+        }
+      });
+      observer.observe(container, { childList: true, subtree: true });
+
+      try {
+        fireEvent.input(input, { target: { value: 's' } });
+        await Promise.resolve();
+        for (const record of observer.takeRecords()) {
+          for (const node of record.removedNodes) {
+            movedNodes.push(node);
+          }
+        }
+
+        expect(screen.getByTestId('alerts-unsaved-changes-bar')).toBeInTheDocument();
+        expect(document.activeElement).toBe(input);
+        expect(movedNodes).not.toContain(activeTabEl);
+
+        setHasUnsavedChanges(false);
+        await Promise.resolve();
+        for (const record of observer.takeRecords()) {
+          for (const node of record.removedNodes) {
+            movedNodes.push(node);
+          }
+        }
+
+        expect(screen.queryByTestId('alerts-unsaved-changes-bar')).not.toBeInTheDocument();
+        expect(document.activeElement).toBe(input);
+        expect(movedNodes).not.toContain(activeTabEl);
+      } finally {
+        observer.disconnect();
+      }
+    },
+  );
 });
