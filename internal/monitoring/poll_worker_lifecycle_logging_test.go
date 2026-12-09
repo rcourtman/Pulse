@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -33,9 +34,9 @@ func TestPollWorkerLifecycleDoesNotWaitForDebugSink(t *testing.T) {
 		defer releaseStart()
 		defer releaseStop()
 
-		reads := 0
+		var reads atomic.Int32
 		m := newScheduleFixture(ctx, false, func(context.Context) ([]proxmox.Node, error) {
-			reads++
+			reads.Add(1)
 			return []proxmox.Node{{Node: scheduleFixtureNode, Status: "online", Uptime: 36000}}, nil
 		})
 		m.poll(ctx, nil)
@@ -46,15 +47,15 @@ func TestPollWorkerLifecycleDoesNotWaitForDebugSink(t *testing.T) {
 		}()
 
 		synctest.Wait()
-		if reads != 1 {
-			t.Errorf("ready provider reads while worker startup log is held = %d, want 1", reads)
+		if got := reads.Load(); got != 1 {
+			t.Errorf("ready provider reads while worker startup log is held = %d, want 1", got)
 		}
 		releaseStart() // Allow the before-control to exercise shutdown too.
 		synctest.Wait()
 		time.Sleep(scheduleFixtureCadence)
 		synctest.Wait()
-		if reads != 2 {
-			t.Errorf("provider reads after one more ordinary interval = %d, want 2", reads)
+		if got := reads.Load(); got != 2 {
+			t.Errorf("provider reads after one more ordinary interval = %d, want 2", got)
 		}
 
 		cancel()
