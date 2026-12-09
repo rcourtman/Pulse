@@ -109,7 +109,7 @@ Pro or Business capabilities.
 - [Relay and Pulse Mobile retirement](RELAY.md) (retiring on 31 March 2027)
 - [Pulse Cloud (hosted)](CLOUD.md)
 - [Multi-tenant organizations](MULTI_TENANT.md) (Enterprise/custom)
-- [Provider-hosted MSP operations](MSP.md) (self-serve evaluation and purchase)
+- [Pulse for MSPs](MSP.md) (Pulse Cloud hosted 14-day trial and self-hosted provider-hosted evaluation)
 
 Pulse Cloud is not generally available. Ordinary self-hosted Pulse remains the
 primary installation path; MSP and Enterprise access are explicit commercial
