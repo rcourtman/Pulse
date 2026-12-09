@@ -55,8 +55,23 @@ See [Agent Security](AGENT_SECURITY.md#proxmox-deployment-choices).
 
 The Pulse server must be able to reach the PBS HTTPS URL you save below. If
 Pulse runs at another site, use a private network or VPN. Do not forward the
-PBS API port to the public internet. A connected host agent can send local
-readings but does not carry PBS datastore status or backup history to Pulse.
+PBS API port to the public internet. A host-only agent without
+`--enable-proxmox` sends only local host readings and does not carry PBS
+datastore status or backup history to Pulse.
+
+**Zero-VPN outbound agent proxy (NAT or hosted Pulse Cloud):** When Pulse cannot
+reach PBS directly over a LAN or VPN, a monitoring-only agent installed on the
+PBS host with `--enable-proxmox --proxmox-type pbs` can bind `proxyAgentId` on
+the PBS node and proxy strictly read-only `GET /api2/json/...` PBS API queries
+over `/api/agent/proxmox-proxy/ws` without enabling `--enable-commands`,
+granting `agent:exec`, or opening inbound firewall ports. The agent keeps its
+local read-only PBS API token on disk in `proxmox-pbs-proxy.json` (`0600`),
+dials local loopback (`https://127.0.0.1:8007`) pinning
+`/etc/proxmox-backup/proxy.pem` when readable, and supports node updates and
+**Test Connection** via `proxyAgentId` without inline PBS credentials in the
+request. Direct API-only remains preferred whenever Pulse can reach PBS
+directly. See
+[Read-Only Outbound Proxmox and PBS API Proxy](AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy).
 
 Use a dedicated PBS monitoring user and token, not a root password. On a new
 setup, run these commands in an administrator shell **on the PBS server**:

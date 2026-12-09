@@ -180,6 +180,42 @@ inspection arguments:
   as `lsblk --sysroot`, `ss -K`, `-D`, or `-F`, or `journalctl --vacuum-*`,
   `--file`, or `--root`).
 
+### Read-Only Outbound Proxmox and PBS API Proxy
+
+Monitoring-only `--enable-proxmox` agents on Proxmox VE or Proxmox Backup Server
+hosts behind NAT or firewalls can serve strictly read-only `GET /api2/json/...`
+Proxmox API polls over an outbound WebSocket without enabling `--enable-commands`,
+granting `agent:exec`, opening inbound firewall ports, or running a VPN:
+
+- **Dedicated read-only channel:** The monitoring-only proxy client connects to
+  `/api/agent/proxmox-proxy/ws`, opens no `operation-receipts.db`, and rejects
+  every server frame except `pong` and `proxmox_api_proxy`. On the server,
+  admitted proxy sessions are stored in a separate `proxmoxProxyAgents` table
+  that is never visible to `ExecuteCommand`, `ReadFile`, host updates, Docker
+  actions, or guest lifecycle operations. `/api/agent/ws` continues to reject
+  `monitoring_collector` tokens unchanged.
+- **Token and identity binding:** `/api/agent/proxmox-proxy/ws` requires a
+  non-expired API token with `agent:report` scope bound to at most one
+  organization (multi-organization tokens are rejected) and enforces existing
+  `bound_agent_id`, `bound_hostname`, and token-identity ownership checks.
+- **Read-only schema and response bounds:** Proxy requests allow only closed
+  targets (`pve` or `pbs`) and `/api2/json/` paths with no HTTP method or body
+  fields, reject path traversal (`..`), query/fragment/backslash delimiters, and
+  control characters, and enforce a **30-second** default (**60-second** max)
+  timeout, an **8 MiB** uncompressed response cap, and a **768 KiB**
+  base64-gzipped frame cap.
+- **Local credentials and loopback TLS pinning:** The agent keeps its local
+  read-only Proxmox API token on disk with mode `0600`
+  (`proxmox-pve-proxy.json` or `proxmox-pbs-proxy.json` in the agent state
+  directory) rather than sending Proxmox credentials to Pulse, dials only local
+  loopback (`https://127.0.0.1:8006` for PVE, `https://127.0.0.1:8007` for PBS),
+  and pins the local daemon's leaf certificate when readable
+  (`/etc/pve/local/pve-ssl.pem` for PVE, `/etc/proxmox-backup/proxy.pem` for PBS).
+- **Direct API-only remains preferred when reachable:** Use direct API-only
+  connections when Pulse can reach PVE or PBS over your LAN or VPN. Note also
+  that split-port agent ingest currently routes `/api/agent/ws` and
+  `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`.
+
 ## Proxmox Deployment Choices
 
 You do not need a Pulse agent on every Proxmox-related host just to see basic
@@ -197,6 +233,7 @@ manual probes during a freeze or thaw.
 | Goal | Recommended path | Host privilege needed? |
 |---|---|---|
 | PVE/PBS/PMG inventory, node status, VM/container status, storage usage, and normal Proxmox API metrics | Add the Proxmox connection with a read-only or narrowly scoped API token | No |
+| PVE or PBS behind NAT/firewalls without opening inbound API ports or a VPN | Install the monitoring-only agent with `--enable-proxmox` (`proxyAgentId` on the node) so read-only `GET /api2/json/...` runs over `/api/agent/proxmox-proxy/ws` without `--enable-commands` or `agent:exec` (see [Read-Only Outbound Proxmox and PBS API Proxy](#read-only-outbound-proxmox-and-pbs-api-proxy)) | Yes (host agent on the PVE/PBS node, while direct API-only stays preferred when reachable directly) |
 | VM filesystem usage and guest information through QEMU Guest Agent | On PVE 9+, use `VM.GuestAgent.Audit` for intended guests; PVE 8 uses the legacy `VM.Monitor` privilege | No host agent for the Proxmox node |
 | Linux guest-memory detail by reading `/proc/meminfo` through QEMU Guest Agent | On PVE 9+, this separate read also needs `VM.GuestAgent.FileRead`; PVE 8 uses `VM.Monitor`. Leave file reads denied if they are not intended — Pulse setup does not grant file-read access automatically | No host agent for the Proxmox node |
 | Configured LXC filesystem capacities and usage | Install the Unified Agent on the owning PVE node; the safe profile uses [socket-free discovery and bounded mount probes](#proxmox-lxc-filesystem-readings-with-the-typed-helper) | Yes, but the safe profile confines it to the root helper rather than a root collector |
