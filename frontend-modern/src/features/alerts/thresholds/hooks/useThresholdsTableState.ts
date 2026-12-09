@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { ALERT_THRESHOLDS_QUERY_PARAMS } from '@/routing/resourceLinks';
 
@@ -152,6 +152,22 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     const [route, hash] = path.split('#');
     return `${route}${query}${hash ? `#${hash}` : ''}`;
   };
+  const getActiveTabFromRoute = (): ThresholdsActiveTab => {
+    const path = location.pathname;
+    if (path.includes('/thresholds/containers') || path.includes('/thresholds/docker'))
+      return 'docker';
+    if (path.includes('/thresholds/kubernetes')) return 'kubernetes';
+    if (path.includes('/thresholds/truenas')) return 'truenas';
+    if (path.includes('/thresholds/vmware') || path.includes('/thresholds/vsphere'))
+      return 'vmware';
+    if (path.includes('/thresholds/systems') || path.includes('/thresholds/agents'))
+      return 'systems';
+    // PBS and PMG are Proxmox sections, not peer tabs. Legacy section
+    // deep-links resolve to the Proxmox tab (the redirect effect rewrites
+    // them to `/proxmox#pbs` / `/proxmox#pmg` so the section scrolls into view).
+    return 'proxmox';
+  };
+
   const [overrideFilter, setOverrideFilter] = createSignal('all');
   const [editingId, setEditingId] = createSignal<string | null>(null);
   const [editingThresholds, setEditingThresholds] = createSignal<
@@ -161,7 +177,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   const [bulkEditIds, setBulkEditIds] = createSignal<string[]>([]);
   const [bulkEditColumns, setBulkEditColumns] = createSignal<string[]>([]);
   const [isBulkEditDialogOpen, setIsBulkEditDialogOpen] = createSignal(false);
-  const [activeTab, setActiveTab] = createSignal<ThresholdsActiveTab>('proxmox');
+  const [activeTab, setActiveTab] = createSignal<ThresholdsActiveTab>(getActiveTabFromRoute());
   const [dockerIgnoredInput, setDockerIgnoredInput] = createSignal(
     props.dockerIgnoredPrefixes().join('\n'),
   );
@@ -214,22 +230,6 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
       (props.containerRuntimes ?? []).some((runtime) => !isTrueNASSystemResource(runtime)) ||
       Boolean(serviceGapValidationMessage()),
   );
-
-  const getActiveTabFromRoute = (): ThresholdsActiveTab => {
-    const path = location.pathname;
-    if (path.includes('/thresholds/containers') || path.includes('/thresholds/docker'))
-      return 'docker';
-    if (path.includes('/thresholds/kubernetes')) return 'kubernetes';
-    if (path.includes('/thresholds/truenas')) return 'truenas';
-    if (path.includes('/thresholds/vmware') || path.includes('/thresholds/vsphere'))
-      return 'vmware';
-    if (path.includes('/thresholds/systems') || path.includes('/thresholds/agents'))
-      return 'systems';
-    // PBS and PMG are Proxmox sections, not peer tabs. Legacy section
-    // deep-links resolve to the Proxmox tab (the redirect effect rewrites
-    // them to `/proxmox#pbs` / `/proxmox#pmg` so the section scrolls into view).
-    return 'proxmox';
-  };
 
   createEffect(() => {
     const tabFromRoute = getActiveTabFromRoute();
@@ -457,6 +457,23 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     smart: 'systems',
   };
   const [lastSectionHashScrolled, setLastSectionHashScrolled] = createSignal<string | null>(null);
+  let pendingPostExpandSection: string | null = null;
+  let pendingScrollFrame: number | undefined;
+  let pendingScrollInnerFrame: number | undefined;
+
+  const cancelPendingSectionScroll = () => {
+    if (typeof window === 'undefined') return;
+    if (pendingScrollFrame !== undefined) {
+      window.cancelAnimationFrame(pendingScrollFrame);
+      pendingScrollFrame = undefined;
+    }
+    if (pendingScrollInnerFrame !== undefined) {
+      window.cancelAnimationFrame(pendingScrollInnerFrame);
+      pendingScrollInnerFrame = undefined;
+    }
+  };
+
+  onCleanup(cancelPendingSectionScroll);
 
   createEffect(() => {
     const hash = location.hash ?? '';
@@ -467,6 +484,8 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     if (!expectedTab || activeTab() !== expectedTab) {
       if (!expectedTab) {
         setLastSectionHashScrolled(null);
+        pendingPostExpandSection = null;
+        cancelPendingSectionScroll();
       }
       return;
     }
@@ -475,13 +494,43 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
       return;
     }
 
+    const wasCollapsed = isCollapsed(sectionId);
     setCollapsed(sectionId, false);
 
-    if (!target) {
+    if (wasCollapsed) {
+      pendingPostExpandSection = sectionId;
       return;
     }
-    target.scrollIntoView({ block: 'start' });
+
+    if (!target || target.isConnected === false) {
+      return;
+    }
+
+    const shouldWaitForExpandLayout = pendingPostExpandSection === sectionId;
+    pendingPostExpandSection = null;
     setLastSectionHashScrolled(hash);
+
+    if (
+      shouldWaitForExpandLayout &&
+      typeof window !== 'undefined' &&
+      typeof window.requestAnimationFrame === 'function'
+    ) {
+      cancelPendingSectionScroll();
+      pendingScrollFrame = window.requestAnimationFrame(() => {
+        pendingScrollFrame = undefined;
+        pendingScrollInnerFrame = window.requestAnimationFrame(() => {
+          pendingScrollInnerFrame = undefined;
+          const currentTarget = sectionElements()[sectionId] ?? target;
+          if (currentTarget.isConnected === false) {
+            return;
+          }
+          currentTarget.scrollIntoView({ block: 'start' });
+        });
+      });
+      return;
+    }
+
+    target.scrollIntoView({ block: 'start' });
   });
 
   const {
