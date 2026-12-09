@@ -39,6 +39,7 @@ import {
 import {
   applyMapSpotlight,
   drawMapSceneBody,
+  flowDurationClassForSeconds,
   flowDurationForBytes,
   MAP_FLOW_GLOW_MIN_BYTES,
   MAP_MAX_LINK_ARCS,
@@ -3693,21 +3694,25 @@ describe('layoutServiceDiagram', () => {
       )!;
       expect(bigTrackRect.w).toBeGreaterThan(smallTrackRect.w);
 
-      // Live SVG emits continuous animation-duration, flow glow (>= 5 MB/s), and pulse-map-spike; static export omits all live motion/glow
+      // Live SVG emits CSP-safe flow duration classes (never inline style attributes), flow glow (>= 5 MB/s), and pulse-map-spike; static export omits all live motion/glow
       const heavyLine = ofKind(scene, 'line').find(
         (line) => (line.flowBytes ?? 0) >= MAP_FLOW_GLOW_MIN_BYTES,
       );
       expect(heavyLine).toBeDefined();
+      expect(flowDurationClassForSeconds(0.45)).toBe('pulse-map-flow-dur-0');
+      expect(flowDurationClassForSeconds(3.6)).toBe('pulse-map-flow-dur-11');
 
       const liveSvg = renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => null);
       expect(liveSvg).toContain('pulse-map-flow-glow');
-      expect(liveSvg).toContain('animation-duration:');
+      expect(liveSvg).toMatch(/pulse-map-flow-dur-\d+/);
+      expect(liveSvg).not.toContain('style="');
       expect(liveSvg).toContain('pulse-map-spike');
 
       const staticSvg = renderMapSceneToSvg(scene, MAP_PALETTES.dark);
       expect(staticSvg).not.toContain('pulse-map-flow-glow');
       expect(staticSvg).not.toContain('pulse-map-spike');
-      expect(staticSvg).not.toContain('animation-duration:');
+      expect(staticSvg).not.toMatch(/pulse-map-flow-dur-\d+/);
+      expect(staticSvg).not.toContain('style="');
     });
 
     it('marks only the busiest tiles as spiking once most of the estate is over the line', () => {
