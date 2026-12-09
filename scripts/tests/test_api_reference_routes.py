@@ -880,6 +880,7 @@ class APIReferenceRoutesTest(unittest.TestCase):
             "`GET /api/runtime/display` (authenticated, `monitoring:read`)",
             "`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, and `pvePollingInterval`",
             "`GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`)",
+            "pseudonymous heartbeat payload",
             "`POST /api/system/settings/telemetry-reset-id` (instance admin, `settings:write`)",
             "`telemetry_unavailable`",
             "`telemetry_preview_failed`",

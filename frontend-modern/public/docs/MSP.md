@@ -587,7 +587,7 @@ your control plane's entitlement lease signing key:
    key do not match, so a misconfigured stack fails at startup instead of
    provisioning client workspaces that silently run unlicensed.
 
-Scale, at 40 client workspaces, is the largest MSP plan today across both
+Scale, at 40 client workspaces, is the largest plan across both
 provider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.
 
 Client runtimes lease their entitlements from your control plane (the
