@@ -47,9 +47,9 @@ BENCHMARK_INVENTORY=(
   ./internal/monitoring/,0:0,2:1
   ./internal/unifiedresources/,0:0,1:1
   ./internal/dockeragent/,0
-  ./cmd/pulse-agent/,2
-  ./internal/hostagent/,1
-  ./internal/hostmetrics/,2
+  ./cmd/pulse-agent/,1
+  ./internal/hostagent/,0
+  ./internal/hostmetrics/,0
 )
 PACKAGES=()
 PACKAGE_SLOTS=()
@@ -181,55 +181,66 @@ fi
 # benchmark function's baseline, candidate, warm-up and all ten paired rounds on
 # the same host. The two heaviest packages (internal/monitoring and
 # internal/unifiedresources) split their discovered top-level Benchmark* union
-# across two shards using measured per-sample weights from main run 45933545439
-# (unknown/new benchmarks default to 1.00s and still land in exactly one shard).
+# across two shards using measured per-sample weights from 9 Dec 2026 main runs
+# 48260798464 and 48254578113 (unknown/new benchmarks default to 1.00s and still
+# land in exactly one shard).
 # Fail closed if the package inventory grows without a shard assignment.
 benchmark_weight_table() {
   cat <<'WEIGHTS'
-./internal/monitoring/ BenchmarkMetadataMonitorProjection 5.87
-./internal/monitoring/ BenchmarkBroadcastMetricsSnapshot 4.87
-./internal/monitoring/ BenchmarkMockMetricsTargetResolutionAfterTick 3.77
-./internal/monitoring/ BenchmarkGetGuestMetricsForChartBatch 1.63
-./internal/monitoring/ BenchmarkPMGBackupReadPoll 1.48
-./internal/monitoring/ BenchmarkHistoryReadFilter 1.22
-./internal/monitoring/ BenchmarkHostSensorTemperature 1.18
-./internal/monitoring/ BenchmarkBackupPollingReadCost 1.09
-./internal/monitoring/ BenchmarkLivePointReads 0.99
-./internal/monitoring/ BenchmarkAgentFleetDiagnosticRead 0.93
-./internal/monitoring/ BenchmarkGetNodeMetricsForChartBatch 0.80
-./internal/monitoring/ BenchmarkPVEBackupCarryForwardCost 0.74
-./internal/monitoring/ BenchmarkLiveRegistryMetricsTargetResolution 0.73
-./internal/monitoring/ BenchmarkAgentIdentityLookup 0.55
-./internal/monitoring/ BenchmarkBroadcastInventoryCounts 0.55
-./internal/monitoring/ BenchmarkPreviousGuestContextHostProjection 0.46
-./internal/monitoring/ BenchmarkMetricWindowNodeAlertPass 0.44
-./internal/monitoring/ BenchmarkBroadcastProxmoxPlatformJSON 0.37
-./internal/monitoring/ BenchmarkSnapshotGuestReadCost 0.29
-./internal/monitoring/ BenchmarkAgentLivenessSweep 0.23
-./internal/unifiedresources/ BenchmarkRegistryProjectionSnapshot 4.11
-./internal/unifiedresources/ BenchmarkHistoryIdentityQuery 2.90
-./internal/unifiedresources/ BenchmarkTopLevelOwnerIndexPass 2.73
-./internal/unifiedresources/ BenchmarkTopLevelOwnerIndexResolver 2.65
-./internal/unifiedresources/ BenchmarkRegistryMetadataDirtyReads 1.62
-./internal/unifiedresources/ BenchmarkIngestRecords_MergeDedup 0.80
+./internal/monitoring/ BenchmarkMetadataMonitorProjection 5.00
+./internal/monitoring/ BenchmarkBroadcastMetricsSnapshot 4.54
+./internal/monitoring/ BenchmarkMockMetricsTargetResolutionAfterTick 4.11
+./internal/monitoring/ BenchmarkGetGuestMetricsForChartBatch 1.75
+./internal/monitoring/ BenchmarkPMGBackupReadPoll 1.36
+./internal/monitoring/ BenchmarkHistoryReadFilter 1.30
+./internal/monitoring/ BenchmarkHostSensorTemperature 1.05
+./internal/monitoring/ BenchmarkBackupPollingReadCost 1.01
+./internal/monitoring/ BenchmarkAgentFleetDiagnosticRead 0.98
+./internal/monitoring/ BenchmarkDiagnosticSnapshotLockedWork 0.97
+./internal/monitoring/ BenchmarkLivePointReads 0.81
+./internal/monitoring/ BenchmarkLiveRegistryMetricsTargetResolution 0.76
+./internal/monitoring/ BenchmarkGetNodeMetricsForChartBatch 0.66
+./internal/monitoring/ BenchmarkPVEBackupCarryForwardCost 0.63
+./internal/monitoring/ BenchmarkAgentIdentityLookup 0.57
+./internal/monitoring/ BenchmarkBroadcastInventoryCounts 0.49
+./internal/monitoring/ BenchmarkPreviousGuestContextHostProjection 0.49
+./internal/monitoring/ BenchmarkMetricWindowNodeAlertPass 0.39
+./internal/monitoring/ BenchmarkAdaptiveSchedulerInventoryPlan 0.39
+./internal/monitoring/ BenchmarkGuestNICReportRead 0.38
+./internal/monitoring/ BenchmarkRecordGuestMetricHistory 0.30
+./internal/monitoring/ BenchmarkPollProviderFallbackRoster 0.28
+./internal/monitoring/ BenchmarkBroadcastProxmoxPlatformJSON 0.28
+./internal/monitoring/ BenchmarkMonitorAdaptivePlanFreshness 0.27
+./internal/monitoring/ BenchmarkSnapshotGuestReadCost 0.26
+./internal/monitoring/ BenchmarkAdaptiveSchedulerSuccessor 0.25
+./internal/monitoring/ BenchmarkAvailabilityProbeAlertHeartbeats 0.24
+./internal/monitoring/ BenchmarkPeriodicDockerAlertInventory 0.23
+./internal/monitoring/ BenchmarkAgentLivenessSweep 0.22
+./internal/monitoring/ BenchmarkStalenessTrackerSnapshot 0.17
+./internal/unifiedresources/ BenchmarkRegistryProjectionSnapshot 4.03
+./internal/unifiedresources/ BenchmarkHistoryIdentityQuery 3.04
+./internal/unifiedresources/ BenchmarkTopLevelOwnerIndexPass 2.66
+./internal/unifiedresources/ BenchmarkTopLevelOwnerIndexResolver 2.55
+./internal/unifiedresources/ BenchmarkRegistryMetadataDirtyReads 1.61
+./internal/unifiedresources/ BenchmarkIngestRecords_MergeDedup 0.81
 ./internal/unifiedresources/ BenchmarkFindCandidates 0.75
-./internal/unifiedresources/ BenchmarkCanonicalAliasesVocabulary 0.59
-./internal/unifiedresources/ BenchmarkRegistryMetadataBulkReads 0.57
-./internal/unifiedresources/ BenchmarkTopLevelOwnerIndexConnectedDemo 0.54
-./internal/unifiedresources/ BenchmarkIngestRecords_NewResources 0.53
+./internal/unifiedresources/ BenchmarkRegistryMetadataBulkReads 0.58
+./internal/unifiedresources/ BenchmarkCanonicalAliasesVocabulary 0.49
+./internal/unifiedresources/ BenchmarkIngestRecords_NewResources 0.48
+./internal/unifiedresources/ BenchmarkTopLevelOwnerIndexConnectedDemo 0.48
+./internal/unifiedresources/ BenchmarkRegistryChangeEmission1000VMs 0.32
+./internal/unifiedresources/ BenchmarkMonitorAdapterReplaceRegistry1000VMs 0.29
 ./internal/unifiedresources/ BenchmarkResourceRegistry_GetByCanonicalAlias 0.29
-./internal/unifiedresources/ BenchmarkRegistryChangeEmission1000VMs 0.29
 ./internal/unifiedresources/ BenchmarkSuccessionGroupSettlement 0.26
-./internal/unifiedresources/ BenchmarkCanonicalResourceSort 0.24
-./internal/unifiedresources/ BenchmarkMonitorAdapterReplaceRegistry1000VMs 0.23
-./internal/unifiedresources/ BenchmarkRegistry_CachedVMReads 0.20
+./internal/unifiedresources/ BenchmarkCanonicalResourceSort 0.25
+./internal/unifiedresources/ BenchmarkRegistry_CachedVMReads 0.21
+./internal/unifiedresources/ BenchmarkRegistryList1000VMs 0.19
 ./internal/unifiedresources/ BenchmarkClassifyResourceSensitivity 0.17
-./internal/unifiedresources/ BenchmarkRegistry_DirtyVMCacheRead 0.15
-./internal/unifiedresources/ BenchmarkRegistryList1000VMs 0.15
-./internal/unifiedresources/ BenchmarkIngestMixed 0.14
+./internal/unifiedresources/ BenchmarkRegistry_DirtyVMCacheRead 0.16
+./internal/unifiedresources/ BenchmarkRegistryIngestSnapshot1000VMs 0.16
+./internal/unifiedresources/ BenchmarkIngestMixed 0.15
 ./internal/unifiedresources/ BenchmarkIdentityMatcher_Add 0.14
 ./internal/unifiedresources/ BenchmarkRefreshPlatformScopes 0.12
-./internal/unifiedresources/ BenchmarkRegistryIngestSnapshot1000VMs 0.12
 WEIGHTS
 }
 
