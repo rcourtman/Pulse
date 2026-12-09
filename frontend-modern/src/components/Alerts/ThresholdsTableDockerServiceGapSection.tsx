@@ -98,113 +98,113 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
   return (
     <div ref={state.registerSection?.('dockerServiceGap')} class="scroll-mt-24">
       <Card padding="md" tone="card" class="mb-6">
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 class="text-sm font-semibold text-base-content">
-            {state.dockerServicePresentation.title}
-          </h3>
-          <p class="mt-1 text-xs text-muted">{state.dockerServicePresentation.description}</p>
-        </div>
-        <Toggle
-          checked={!tableProps.disableAllDockerServices()}
-          onToggle={() => {
-            tableProps.setDisableAllDockerServices(!tableProps.disableAllDockerServices());
-            tableProps.setHasUnsavedChanges(true);
-          }}
-          label={
-            <span class="text-sm font-medium text-base-content">
-              {state.dockerServicePresentation.toggleLabel}
-            </span>
-          }
-          description={
-            <span class="text-xs text-muted">
-              {state.dockerServicePresentation.toggleDescription}
-            </span>
-          }
-          size="sm"
-        />
-      </div>
-
-      <div class="mt-4 grid gap-4 sm:grid-cols-2">
-        <div>
-          <label
-            for={state.serviceWarnInputId}
-            class="text-xs font-medium uppercase tracking-wide text-muted"
-          >
-            {state.dockerServicePresentation.warningGapLabel}
-          </label>
-          <input
-            type="number"
-            min="1"
-            max="100"
-            step="1"
-            id={state.serviceWarnInputId}
-            value={tableProps.dockerDefaults.serviceWarnGapPercent}
-            aria-invalid={hasValidationError() ? 'true' : undefined}
-            aria-describedby={describeField(warnNoticeId, warnNotice())}
-            onInput={(event) =>
-              handleGapInput('serviceWarnGapPercent', event.currentTarget, setWarnNotice)
-            }
-            onBlur={(event) => {
-              event.currentTarget.value = String(tableProps.dockerDefaults.serviceWarnGapPercent);
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 class="text-sm font-semibold text-base-content">
+              {state.dockerServicePresentation.title}
+            </h3>
+            <p class="mt-1 text-xs text-muted">{state.dockerServicePresentation.description}</p>
+          </div>
+          <Toggle
+            checked={!tableProps.disableAllDockerServices()}
+            onToggle={() => {
+              tableProps.setDisableAllDockerServices(!tableProps.disableAllDockerServices());
+              tableProps.setHasUnsavedChanges(true);
             }}
-            class={`${SERVICE_GAP_INPUT_BASE_CLASS} ${hasValidationError() ? SERVICE_GAP_INPUT_INVALID_CLASS : SERVICE_GAP_INPUT_VALID_CLASS}`}
-          />
-          <Show when={warnNotice()}>
-            <p
-              id={warnNoticeId}
-              role="status"
-              class="mt-1 text-xs text-amber-700 dark:text-amber-300"
-            >
-              {warnNotice()}
-            </p>
-          </Show>
-          <p class="mt-1 text-xs text-muted">
-            {state.dockerServicePresentation.warningGapDescription}
-          </p>
-        </div>
-        <div>
-          <label
-            for={state.serviceCriticalInputId}
-            class="text-xs font-medium uppercase tracking-wide text-muted"
-          >
-            {state.dockerServicePresentation.criticalGapLabel}
-          </label>
-          <input
-            type="number"
-            min="1"
-            max="100"
-            step="1"
-            id={state.serviceCriticalInputId}
-            value={tableProps.dockerDefaults.serviceCriticalGapPercent}
-            aria-invalid={hasValidationError() ? 'true' : undefined}
-            aria-describedby={describeField(critNoticeId, critNotice())}
-            onInput={(event) =>
-              handleGapInput('serviceCriticalGapPercent', event.currentTarget, setCritNotice)
+            label={
+              <span class="text-sm font-medium text-base-content">
+                {state.dockerServicePresentation.toggleLabel}
+              </span>
             }
-            onBlur={(event) => {
-              event.currentTarget.value = String(
-                tableProps.dockerDefaults.serviceCriticalGapPercent,
-              );
-            }}
-            class={`${SERVICE_GAP_INPUT_BASE_CLASS} ${hasValidationError() ? SERVICE_GAP_INPUT_INVALID_CLASS : SERVICE_GAP_INPUT_VALID_CLASS}`}
+            description={
+              <span class="text-xs text-muted">
+                {state.dockerServicePresentation.toggleDescription}
+              </span>
+            }
+            size="sm"
           />
-          <Show when={critNotice()}>
-            <p
-              id={critNoticeId}
-              role="status"
-              class="mt-1 text-xs text-amber-700 dark:text-amber-300"
-            >
-              {critNotice()}
-            </p>
-          </Show>
-          <p class="mt-1 text-xs text-muted">
-            {state.dockerServicePresentation.criticalGapDescription}
-          </p>
         </div>
-      </div>
 
-      <ThresholdPairValidationBanner id={SERVICE_GAP_ALERT_ID} issues={gapIssues()} />
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              for={state.serviceWarnInputId}
+              class="text-xs font-medium uppercase tracking-wide text-muted"
+            >
+              {state.dockerServicePresentation.warningGapLabel}
+            </label>
+            <input
+              type="number"
+              min="1"
+              max="100"
+              step="1"
+              id={state.serviceWarnInputId}
+              value={tableProps.dockerDefaults.serviceWarnGapPercent}
+              aria-invalid={hasValidationError() ? 'true' : undefined}
+              aria-describedby={describeField(warnNoticeId, warnNotice())}
+              onInput={(event) =>
+                handleGapInput('serviceWarnGapPercent', event.currentTarget, setWarnNotice)
+              }
+              onBlur={(event) => {
+                event.currentTarget.value = String(tableProps.dockerDefaults.serviceWarnGapPercent);
+              }}
+              class={`${SERVICE_GAP_INPUT_BASE_CLASS} ${hasValidationError() ? SERVICE_GAP_INPUT_INVALID_CLASS : SERVICE_GAP_INPUT_VALID_CLASS}`}
+            />
+            <Show when={warnNotice()}>
+              <p
+                id={warnNoticeId}
+                role="status"
+                class="mt-1 text-xs text-amber-700 dark:text-amber-300"
+              >
+                {warnNotice()}
+              </p>
+            </Show>
+            <p class="mt-1 text-xs text-muted">
+              {state.dockerServicePresentation.warningGapDescription}
+            </p>
+          </div>
+          <div>
+            <label
+              for={state.serviceCriticalInputId}
+              class="text-xs font-medium uppercase tracking-wide text-muted"
+            >
+              {state.dockerServicePresentation.criticalGapLabel}
+            </label>
+            <input
+              type="number"
+              min="1"
+              max="100"
+              step="1"
+              id={state.serviceCriticalInputId}
+              value={tableProps.dockerDefaults.serviceCriticalGapPercent}
+              aria-invalid={hasValidationError() ? 'true' : undefined}
+              aria-describedby={describeField(critNoticeId, critNotice())}
+              onInput={(event) =>
+                handleGapInput('serviceCriticalGapPercent', event.currentTarget, setCritNotice)
+              }
+              onBlur={(event) => {
+                event.currentTarget.value = String(
+                  tableProps.dockerDefaults.serviceCriticalGapPercent,
+                );
+              }}
+              class={`${SERVICE_GAP_INPUT_BASE_CLASS} ${hasValidationError() ? SERVICE_GAP_INPUT_INVALID_CLASS : SERVICE_GAP_INPUT_VALID_CLASS}`}
+            />
+            <Show when={critNotice()}>
+              <p
+                id={critNoticeId}
+                role="status"
+                class="mt-1 text-xs text-amber-700 dark:text-amber-300"
+              >
+                {critNotice()}
+              </p>
+            </Show>
+            <p class="mt-1 text-xs text-muted">
+              {state.dockerServicePresentation.criticalGapDescription}
+            </p>
+          </div>
+        </div>
+
+        <ThresholdPairValidationBanner id={SERVICE_GAP_ALERT_ID} issues={gapIssues()} />
       </Card>
     </div>
   );

@@ -218,7 +218,9 @@ describe('useAlertsConfigurationState', () => {
       await result.saveAlertConfiguration();
 
       expect(mockUpdateConfig).not.toHaveBeenCalled();
-      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Life remaining: warning (10%)'));
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Life remaining: warning (10%)'),
+      );
     } finally {
       errorSpy.mockRestore();
     }

@@ -260,12 +260,16 @@ describe('alertConfigPresentation', () => {
     expect(shouldConfirmAlertsLeave(`${page}?q=web`, page, true)).toBe(false);
     expect(shouldConfirmAlertsLeave(`${page}#backups`, page, true)).toBe(false);
     expect(shouldConfirmAlertsLeave('/alerts/thresholds/docker?q=web', page, true)).toBe(false);
-    expect(shouldConfirmAlertsLeave('/alerts/thresholds/proxmox#pmg', '/alerts/notifications', true)).toBe(
-      false,
-    );
-    expect(shouldConfirmAlertsLeave('/alerts/thresholds/docker#dockerContainers', '/alerts/schedule', true)).toBe(
-      false,
-    );
+    expect(
+      shouldConfirmAlertsLeave('/alerts/thresholds/proxmox#pmg', '/alerts/notifications', true),
+    ).toBe(false);
+    expect(
+      shouldConfirmAlertsLeave(
+        '/alerts/thresholds/docker#dockerContainers',
+        '/alerts/schedule',
+        true,
+      ),
+    ).toBe(false);
     expect(shouldConfirmAlertsLeave('/alerts/overview', '/alerts/notifications', true)).toBe(true);
     expect(shouldConfirmAlertsLeave('/alerts/history', page, true)).toBe(true);
     expect(shouldConfirmAlertsLeave('/proxmox/overview', page, true)).toBe(true);
