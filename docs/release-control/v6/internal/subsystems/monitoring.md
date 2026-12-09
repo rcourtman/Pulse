@@ -10408,18 +10408,26 @@ or repair persisted links, and is not reporter or installed-release validation.
 ### Reload handshake cancellation
 
 `ReloadableMonitor.Reload` rejects calls before `Start` and returns the server
-parent context error if shutdown cancels either request submission or the wait
-for completion. The reply remains buffered so completion of an already accepted
-reload does not block a watcher whose caller has left. Ordinary reload success
-and configuration errors still propagate unchanged. This does not cancel an
-in-flight `doReload`, bound its teardown time, or change monitor replacement and
-router refresh ordering. `Stop` alone is not parent-context cancellation.
+parent context error if shutdown cancels request submission or waiting for
+completion, even while an earlier reload holds the runtime lock. Callers join
+one pending reload under a short admission lock independent of the old
+runtime's drain. A dequeued request whose context is already canceled at
+runtime admission does not retire or replace the current monitor. The reply
+remains buffered so completion of an admitted reload does not block a watcher
+whose caller has left. Ordinary reload success and configuration errors still
+propagate unchanged. This does not cancel an already-admitted reload, bound
+its teardown time, or change monitor replacement and router refresh ordering.
+`Stop` alone is not parent-context cancellation.
 
 `internal/monitoring/reload_test.go` exercises cancellation before submission,
 without a request consumer, and after acceptance, plus late completion and
-success/error propagation using channel-only fixtures without starting monitors
-or storage. This is shutdown handshake proof, not installed notification receipt
-or full server reload acceptance.
+success/error propagation. `TestReloadShutdownReleasesWaitingCallerBeforeRuntimeDrains`
+holds the previous runtime's tenant lifetime so the first reload cannot finish;
+the waiting caller receives cancellation before the drain is released.
+`TestReloadAbandonsDequeuedRequestCanceledBeforeAdmission` checks that a
+dequeued but unadmitted request makes no runtime change on shutdown. These
+are shutdown and handover tests, not installed notification receipt or full
+server reload acceptance.
 
 ### Stale escalation callback snapshots are not delivery authority
 
