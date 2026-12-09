@@ -316,6 +316,7 @@ func TestCheckpointReplayRechecksCurrentPolicy(t *testing.T) {
 					return func(_ *alerts.Alert, now time.Time) *time.Time { due := now.Add(time.Hour); return &due }
 				})
 			}
+			m.GetQueue().processorTicker.Reset(25 * time.Millisecond)
 			m.StartQueueProcessing()
 			// This is an asynchronous completion watchdog, not a delivery-latency
 			// SLO. Allow the configured HTTP timeout plus a queue discovery tick;

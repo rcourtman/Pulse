@@ -268,6 +268,7 @@ func TestDeliveryRehearsalRetryUsesOrdinaryQueueAndKeepsAttemptEvidence(t *testi
 	}))
 	defer server.Close()
 	m := openRehearsalManager(t, t.TempDir(), server.URL)
+	m.GetQueue().processorTicker.Reset(25 * time.Millisecond)
 	input := RehearsalRequest{ID: uuid.NewString(), Level: alerts.AlertLevelWarning}
 	_, err := m.StartDeliveryRehearsal(input)
 	require.NoError(t, err)
