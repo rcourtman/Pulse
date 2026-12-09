@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "64f3c40c22af3bf4b9aaadf7786109d1f87ef216",
+  "verified_at": "2026-12-09T21:15:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "ac817b2d290f5bbb2f8abff6809551b2ce2bcf66cce6d4eea3e78e4e8d856052"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Light theme, same two synthetic networks and fixed browser clock: security posture warning present (2/5) and absent at all three widths.",
+    "Before: warning overlaid the narrow inspector controls at 390 and 820 px. After: narrow inspector header, search, close and both network rows are visible; the warning remains available after closing. Desktop stays docked beside the map in both posture states."
+  ],
+  "interactions": [
+    "Chromium/Playwright opened Networks by tap at 390 and 820 px and click at 1440 px. With and without a warning, Search received focus, the query filtered two networks to one, Close returned to the map and focus returned to the opener.",
+    "At 820 px, tapped the backdrop to close in both warning states. Resized 820 to 1024 and back with inspector open: placement changed and query remained. On phone, tapped Show Details on the security warning after closing. No page or console errors or document-width overflow."
+  ]
+}

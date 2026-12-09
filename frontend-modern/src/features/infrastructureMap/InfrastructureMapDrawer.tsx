@@ -6,8 +6,10 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  on,
   onCleanup,
 } from 'solid-js';
+import { Portal } from 'solid-js/web';
 import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import GlobeIcon from 'lucide-solid/icons/globe';
@@ -228,6 +230,15 @@ const exposedEntrySubtitle = (entry: DiagramExposedEntry): string =>
     .join(' · ');
 
 export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
+  // Match Tailwind's lg breakpoint. Only the narrow overlay must escape the app
+  // scroll shell's stacking context; the wide panel belongs in the map layout.
+  const dockedMedia =
+    typeof window === 'undefined' ? undefined : window.matchMedia?.('(min-width: 1024px)');
+  const [docked, setDocked] = createSignal(dockedMedia?.matches ?? true);
+  const updateDocked = () => setDocked(dockedMedia?.matches ?? true);
+  dockedMedia?.addEventListener('change', updateDocked);
+  onCleanup(() => dockedMedia?.removeEventListener('change', updateDocked));
+
   const [query, setQuery] = createSignal('');
   const [healthFilter, setHealthFilter] = createSignal<DrawerHealthFilter>('all');
   const [exposedFilter, setExposedFilter] = createSignal<DrawerExposedFilter>('all');
@@ -482,37 +493,34 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
 
   let panelRef: HTMLElement | undefined;
 
-  createEffect(() => {
-    if (props.target === null) return;
-    queueMicrotask(() => {
-      if (panelRef && !panelRef.contains(document.activeElement)) {
-        panelRef.focus({ preventScroll: true });
-      }
-    });
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      event.preventDefault();
-      props.onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    onCleanup(() => {
-      document.removeEventListener('keydown', handleKeyDown);
-    });
-  });
+  createEffect(
+    on([() => props.target, docked], ([target]) => {
+      if (target === null) return;
+      queueMicrotask(() => {
+        if (panelRef?.isConnected && !panelRef.contains(document.activeElement)) {
+          panelRef.focus({ preventScroll: true });
+        }
+      });
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.preventDefault();
+        props.onClose();
+      };
+      document.addEventListener('keydown', handleKeyDown);
+      onCleanup(() => {
+        document.removeEventListener('keydown', handleKeyDown);
+      });
+    }),
+  );
 
-  return (
-    <Show when={props.target !== null}>
-      <div
-        class="fixed inset-0 z-1000 bg-black/40 lg:hidden"
-        aria-hidden="true"
-        onClick={() => props.onClose()}
-      />
+  const Inspector = () => {
+    return (
       <aside
         ref={panelRef}
         tabIndex={-1}
         aria-labelledby="infrastructure-map-drawer-title"
         data-testid="infrastructure-map-drawer"
-        class="fixed inset-y-0 right-0 z-1001 flex w-full max-w-md flex-col overflow-hidden border-l border-border bg-surface text-base-content shadow-lg outline-hidden lg:sticky lg:top-3 lg:inset-auto lg:z-auto lg:h-auto lg:max-h-[calc(100dvh-7rem)] lg:w-[430px] lg:max-w-none lg:shrink-0 lg:rounded-md lg:border lg:shadow-xs xl:w-[460px]"
+        class="fixed inset-y-0 right-0 flex w-full max-w-md flex-col overflow-hidden border-l border-border bg-surface text-base-content shadow-lg outline-hidden lg:sticky lg:top-3 lg:inset-auto lg:h-auto lg:max-h-[calc(100dvh-7rem)] lg:w-[430px] lg:max-w-none lg:shrink-0 lg:rounded-md lg:border lg:shadow-xs xl:w-[460px]"
       >
         <header class="flex items-start justify-between gap-2 border-b border-border bg-surface-alt/70 px-3 py-2">
           <div class="min-w-0 flex-1">
@@ -1181,6 +1189,28 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
           </Switch>
         </div>
       </aside>
+    );
+  };
+
+  return (
+    <Show when={props.target !== null}>
+      <Show
+        when={docked()}
+        fallback={
+          <Portal>
+            <div class="fixed inset-0 z-1000">
+              <div
+                class="absolute inset-0 bg-black/40"
+                aria-hidden="true"
+                onClick={() => props.onClose()}
+              />
+              <Inspector />
+            </div>
+          </Portal>
+        }
+      >
+        <Inspector />
+      </Show>
     </Show>
   );
 }
