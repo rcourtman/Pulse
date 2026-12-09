@@ -3,7 +3,11 @@ import {
   normalizeThresholdLabel,
   normalizeDockerIgnoredInput,
   formatMetricValue,
-  reconcileWarningCriticalEdit,
+  getWarningCriticalPairValidationError,
+  getDockerMemoryLimitValidationError,
+  getBackupFreshStaleValidationError,
+  getSMARTBelowPairValidationError,
+  getPMGThresholdValidationIssues,
 } from '@/features/alerts/thresholds/helpers';
 
 describe('alerts thresholds helpers', () => {
@@ -134,29 +138,84 @@ describe('alerts thresholds helpers', () => {
     });
   });
 
-  describe('reconcileWarningCriticalEdit', () => {
-    it('raises critical when the warning edit exceeds it', () => {
+  describe('threshold pair validation helpers', () => {
+    it('flags inverted warning/critical pairs only when both levels are enabled', () => {
       expect(
-        reconcileWarningCriticalEdit({ warning: 7, critical: 14 }, { warning: 32, critical: 14 }),
-      ).toEqual({ warning: 32, critical: 32 });
+        getWarningCriticalPairValidationError(
+          'Backup age',
+          'Warning Days',
+          'Critical Days',
+          32,
+          14,
+          'd',
+        ),
+      ).toContain('Critical Days (14d) must be greater than or equal to Warning Days (32d)');
+      expect(
+        getWarningCriticalPairValidationError(
+          'Backup age',
+          'Warning Days',
+          'Critical Days',
+          14,
+          14,
+          'd',
+        ),
+      ).toBeUndefined();
+      expect(
+        getWarningCriticalPairValidationError(
+          'Backup age',
+          'Warning Days',
+          'Critical Days',
+          32,
+          0,
+          'd',
+        ),
+      ).toBeUndefined();
+      expect(
+        getWarningCriticalPairValidationError(
+          'Backup age',
+          'Warning Days',
+          'Critical Days',
+          0,
+          14,
+          'd',
+        ),
+      ).toBeUndefined();
     });
 
-    it('lowers warning when the critical edit drops below it', () => {
-      expect(
-        reconcileWarningCriticalEdit({ warning: 32, critical: 45 }, { warning: 32, critical: 10 }),
-      ).toEqual({ warning: 10, critical: 10 });
+    it('flags inverted Docker container memory limits and allows Off levels', () => {
+      expect(getDockerMemoryLimitValidationError(98, 95)).toContain('95%');
+      expect(getDockerMemoryLimitValidationError(95, 95)).toBeUndefined();
+      expect(getDockerMemoryLimitValidationError(98, 0)).toBeUndefined();
+      expect(getDockerMemoryLimitValidationError(-1, 95)).toBeUndefined();
     });
 
-    it('leaves consistent pairs untouched', () => {
-      expect(
-        reconcileWarningCriticalEdit({ warning: 7, critical: 14 }, { warning: 10, critical: 14 }),
-      ).toEqual({ warning: 10, critical: 14 });
+    it('flags inverted backup fresh/stale hours when both are positive', () => {
+      expect(getBackupFreshStaleValidationError(48, 24)).toContain('Stale Hours (24h)');
+      expect(getBackupFreshStaleValidationError(24, 24)).toBeUndefined();
+      expect(getBackupFreshStaleValidationError(24, 72)).toBeUndefined();
     });
 
-    it('allows warning-only configurations when critical is unset', () => {
-      expect(
-        reconcileWarningCriticalEdit({ warning: 7, critical: 0 }, { warning: 32, critical: 0 }),
-      ).toEqual({ warning: 32, critical: 0 });
+    it('validates SMART remaining-life/spare pairs in the below direction', () => {
+      expect(getSMARTBelowPairValidationError('Life remaining', 10, 20)).toContain(
+        'warning (10%) must be greater than or equal to critical (20%)',
+      );
+      expect(getSMARTBelowPairValidationError('Life remaining', 10, 10)).toBeUndefined();
+      expect(getSMARTBelowPairValidationError('Life remaining', 0, 20)).toBeUndefined();
+    });
+
+    it('reports all inverted PMG pairs while allowing disabled levels', () => {
+      const issues = getPMGThresholdValidationIssues({
+        queueTotalWarning: 1200,
+        queueTotalCritical: 1000,
+        deferredQueueWarn: 200,
+        deferredQueueCritical: 0,
+        quarantineGrowthWarnPct: 60,
+        quarantineGrowthCritPct: 50,
+      });
+      expect(issues.map((issue) => issue.pair.id)).toEqual([
+        'pmg-queue-total',
+        'pmg-quarantine-growth-pct',
+      ]);
     });
   });
 });

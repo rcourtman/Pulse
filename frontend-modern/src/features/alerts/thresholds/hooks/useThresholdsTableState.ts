@@ -41,7 +41,11 @@ import {
   STORAGE_THRESHOLDS_FILTER_EMPTY_STATE,
 } from '@/utils/alertThresholdsPresentation';
 import { PMG_THRESHOLD_COLUMNS } from '@/features/alerts/thresholds/constants';
-import { normalizeDockerIgnoredInput } from '@/features/alerts/thresholds/helpers';
+import {
+  getDockerMemoryLimitValidationError,
+  getPMGThresholdValidationIssues,
+  normalizeDockerIgnoredInput,
+} from '@/features/alerts/thresholds/helpers';
 import {
   indexActiveMetricAlerts,
   thresholdRowHasActiveAlert,
@@ -188,13 +192,27 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     return '';
   });
 
+  const hasDockerContainerPairError = createMemo(() =>
+    Boolean(
+      getDockerMemoryLimitValidationError(
+        props.dockerDefaults?.memoryWarnPct,
+        props.dockerDefaults?.memoryCriticalPct,
+      ),
+    ),
+  );
+  const hasPMGPairError = createMemo(
+    () => getPMGThresholdValidationIssues(props.pmgThresholds?.() ?? {}).length > 0,
+  );
+
   // Docker-only cards (ignored prefixes, update alerts, swarm gaps) stay hidden for
-  // TrueNAS-only setups, but must show for unified-agent Docker hosts, which are not
-  // typed 'docker-host' and only appear in the runtime list via their app-containers.
+  // TrueNAS-only setups, but must show for unified-agent Docker hosts (which are not
+  // typed 'docker-host' and only appear in the runtime list via their app-containers)
+  // or when a pre-existing invalid Swarm gap pair must be fixed before saving.
   const hasDockerSpecificControls = createMemo(
     () =>
       (props.dockerHosts?.length ?? 0) > 0 ||
-      (props.containerRuntimes ?? []).some((runtime) => !isTrueNASSystemResource(runtime)),
+      (props.containerRuntimes ?? []).some((runtime) => !isTrueNASSystemResource(runtime)) ||
+      Boolean(serviceGapValidationMessage()),
   );
 
   const getActiveTabFromRoute = (): ThresholdsActiveTab => {
@@ -423,27 +441,31 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   );
   const vmwareVMsWithOverrides = createMemo(() => filterResources(rawVmwareVMsWithOverrides()));
 
-  // Deep-links to a Proxmox sub-section (PBS / PMG / Recovery) arrive as
-  // `#pbs` / `#pmg` / `#backups`.
-  // Expand the target section and scroll it into view. The section's anchor only
-  // mounts once its table rows resolve, so the effect keys off the registered
-  // section element (set by the section's `ref`): it re-runs the moment the
-  // anchor mounts, whether the data was warm at navigation or arrived later. We
-  // scroll the element directly rather than via requestAnimationFrame, which is
-  // suspended while the tab is hidden.
+  // Deep-links to a threshold section arrive as `#pbs`, `#pmg`, `#backups`,
+  // `#snapshots`, `#dockerContainers`, `#dockerServiceGap`, or `#smart`.
+  // Expand collapsible targets and scroll them into view once their anchor mounts.
   const [sectionElements, setSectionElements] = createSignal<Record<string, HTMLElement | null>>(
     {},
   );
-  const SECTION_HASH_IDS = new Set(['pbs', 'pmg', 'backups']);
+  const SECTION_HASH_TABS: Record<string, ThresholdsActiveTab> = {
+    pbs: 'proxmox',
+    pmg: 'proxmox',
+    backups: 'proxmox',
+    snapshots: 'proxmox',
+    dockerContainers: 'docker',
+    dockerServiceGap: 'docker',
+    smart: 'systems',
+  };
   const [lastSectionHashScrolled, setLastSectionHashScrolled] = createSignal<string | null>(null);
 
   createEffect(() => {
     const hash = location.hash ?? '';
     const sectionId = hash.startsWith('#') ? hash.slice(1) : '';
+    const expectedTab = SECTION_HASH_TABS[sectionId];
     const target = sectionElements()[sectionId];
 
-    if (activeTab() !== 'proxmox' || !SECTION_HASH_IDS.has(sectionId)) {
-      if (!SECTION_HASH_IDS.has(sectionId)) {
+    if (!expectedTab || activeTab() !== expectedTab) {
+      if (!expectedTab) {
         setLastSectionHashScrolled(null);
       }
       return;
@@ -480,7 +502,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
       (resource) => resource.hasOverride || resource.disabled || resource.disableConnectivity,
     ).length ?? 0;
 
-  const registerSection = (key: string) => (element: HTMLDivElement | null) => {
+  const registerSection = (key: string) => (element: HTMLElement | null) => {
     setSectionElements((prev) => {
       if (prev[key] === element) {
         return prev;
@@ -764,7 +786,13 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
       ];
 
       return items
-        .filter((item) => item.total > 0 || item.overrides > 0)
+        .filter(
+          (item) =>
+            item.total > 0 ||
+            item.overrides > 0 ||
+            (item.key === 'dockerContainers' && hasDockerContainerPairError()) ||
+            (item.key === 'pmg' && hasPMGPairError()),
+        )
         .filter((item) => item.tab === activeTab());
     } catch (error) {
       logger.error('Error in summaryItems memo:', error);
