@@ -457,6 +457,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     smart: 'systems',
   };
   const [lastSectionHashScrolled, setLastSectionHashScrolled] = createSignal<string | null>(null);
+  let lastSectionHashExpanded: string | null = null;
   let pendingPostExpandSection: string | null = null;
   let pendingScrollFrame: number | undefined;
   let pendingScrollInnerFrame: number | undefined;
@@ -484,6 +485,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     if (!expectedTab || activeTab() !== expectedTab) {
       if (!expectedTab) {
         setLastSectionHashScrolled(null);
+        lastSectionHashExpanded = null;
         pendingPostExpandSection = null;
         cancelPendingSectionScroll();
       }
@@ -495,11 +497,16 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     }
 
     const wasCollapsed = isCollapsed(sectionId);
-    setCollapsed(sectionId, false);
-
     if (wasCollapsed) {
+      lastSectionHashExpanded = hash;
       pendingPostExpandSection = sectionId;
+      setCollapsed(sectionId, false);
       return;
+    }
+
+    if (lastSectionHashExpanded !== hash) {
+      lastSectionHashExpanded = hash;
+      setCollapsed(sectionId, false);
     }
 
     if (!target || target.isConnected === false) {
