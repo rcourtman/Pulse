@@ -143,6 +143,8 @@ func NormalizePBSDefaults(config *AlertConfig) {
 	config.PBSDefaults.Memory = normalizeThresholdPointer(config.PBSDefaults.Memory, 85, 80, "pbs.memory")
 }
 
+// NormalizeSnapshotDefaults preserves 0 as Off for each age level, matching
+// the thresholds editor and the persisted config.
 func NormalizeSnapshotDefaults(config *AlertConfig) {
 	if config.SnapshotDefaults.WarningDays < 0 {
 		config.SnapshotDefaults.WarningDays = 0
@@ -152,9 +154,6 @@ func NormalizeSnapshotDefaults(config *AlertConfig) {
 	}
 	if config.SnapshotDefaults.CriticalDays > 0 && config.SnapshotDefaults.WarningDays > config.SnapshotDefaults.CriticalDays {
 		config.SnapshotDefaults.WarningDays = config.SnapshotDefaults.CriticalDays
-	}
-	if config.SnapshotDefaults.CriticalDays == 0 && config.SnapshotDefaults.WarningDays > 0 {
-		config.SnapshotDefaults.CriticalDays = config.SnapshotDefaults.WarningDays
 	}
 	if config.SnapshotDefaults.WarningSizeGiB < 0 {
 		config.SnapshotDefaults.WarningSizeGiB = 0
