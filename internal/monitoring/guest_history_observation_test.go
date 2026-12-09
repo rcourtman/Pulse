@@ -94,6 +94,7 @@ func TestGuestHistoryMemoryObservationAdmission(t *testing.T) {
 }
 
 func TestGuestHistoryObservationContinuity(t *testing.T) {
+	t.Parallel()
 	m := guestHistoryObservationMonitor(t)
 	now := time.Now()
 	vm := models.VM{ID: "history:node:105", Instance: "history", Node: "node", VMID: 105, Type: "qemu", Status: "running", CPU: .1, LastSeen: now,
@@ -172,9 +173,11 @@ func TestGuestHistoryObservationContinuity(t *testing.T) {
 }
 
 func TestGuestHistoryPreservesIndependentCurrentMemory(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"available-field", "agent", "guest-agent-meminfo"} {
 		for _, snapshotSource := range []string{"", "previous-snapshot", "guest-agent-meminfo"} {
 			t.Run(source+"/diagnostic-"+snapshotSource, func(t *testing.T) {
+				t.Parallel()
 				m := guestHistoryObservationMonitor(t)
 				now := time.Now()
 				vm := models.VM{ID: "independent:node:105", Instance: "independent", Node: "node", VMID: 105, Status: "running", LastSeen: now, GuestAgentStatus: "deferred",
@@ -210,6 +213,7 @@ func TestGuestHistoryPreservesIndependentCurrentMemory(t *testing.T) {
 }
 
 func TestGuestHistoryPollFailureAndRecovery(t *testing.T) {
+	t.Parallel()
 	const mib = uint64(1024 * 1024)
 	var phase atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -405,8 +409,10 @@ func guestHistoryVMCollector(t *testing.T, collector string) (*Monitor, *atomic.
 }
 
 func TestGuestHistoryObservationAcrossVMCollectors(t *testing.T) {
+	t.Parallel()
 	for _, collector := range []string{"cluster-resources", "per-node"} {
 		t.Run(collector, func(t *testing.T) {
+			t.Parallel()
 			m, phase, poll := guestHistoryVMCollector(t, collector)
 			fetching, allocated := makeGuestID("collectors", "node", 105), makeGuestID("collectors", "node", 106)
 			assertPoints := func(when, id, metric string, want int) {
