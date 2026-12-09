@@ -913,12 +913,12 @@ func TestMockAlertIncidentTimelineSupportsAlertResourceAndNoteWorkflows(t *testi
 		t.Fatalf("disable mock fixtures: %v", err)
 	}
 	cfg := pulsemock.DefaultConfig
-	cfg.NodeCount = 1
-	cfg.VMsPerNode = 1
-	cfg.LXCsPerNode = 1
-	cfg.DockerHostCount = 1
-	cfg.DockerContainersPerHost = 1
-	cfg.GenericHostCount = 1
+	cfg.NodeCount = 2
+	cfg.VMsPerNode = 3
+	cfg.LXCsPerNode = 4
+	cfg.DockerHostCount = 0
+	cfg.DockerContainersPerHost = 0
+	cfg.GenericHostCount = 0
 	cfg.K8sClusterCount = 0
 	cfg.K8sNodesPerCluster = 0
 	cfg.K8sPodsPerCluster = 0
