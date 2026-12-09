@@ -278,23 +278,23 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
   });
 
   return (
-    <div class="space-y-4">
+    <div class="space-y-2.5">
       <PatrolAutopilotAcknowledgementDialog state={state} />
       <PageHeader
         id="patrol-title"
         description={headerMeta().description}
         title={
-          <span class="inline-flex items-center gap-3" title={headerMeta().titleTooltip}>
-            <PulsePatrolLogo class="w-6 h-6 text-base-content" decorative />
+          <span class="inline-flex items-center gap-2.5" title={headerMeta().titleTooltip}>
+            <PulsePatrolLogo class="w-5 h-5 text-base-content" decorative />
             <span>{headerMeta().title}</span>
           </span>
         }
-        class="relative z-200 mb-3"
+        class="relative z-200 mb-1"
       />
 
       <section id={PATROL_CONTROL_ANCHOR} class="border-y border-border">
-        <div class="flex flex-col gap-3 px-1 py-2 sm:px-2 lg:flex-row lg:items-center lg:justify-between">
-          <div class="flex min-w-0 items-start gap-3">
+        <div class="flex flex-col gap-2 px-1 py-1.5 sm:px-2 lg:flex-row lg:items-center lg:justify-between">
+          <div class="flex min-w-0 items-start gap-2.5">
             <div class="pt-0.5">
               <TogglePrimitive
                 checked={state.patrolEnabledLocal()}
@@ -306,33 +306,33 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
             </div>
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <h2 class="text-sm font-semibold text-base-content">
+                <h2 class="text-[13px] font-semibold text-base-content">
                   {state.patrolEnabledLocal()
                     ? state.shouldShowPatrolSetupOnly()
                       ? 'Patrol is not running yet'
                       : 'Watching your infrastructure'
                     : 'Patrol is off'}
                 </h2>
-                <span class="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-200">
+                <span class="rounded-sm border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-200">
                   {selectedAutonomyExperience().label}
                 </span>
               </div>
               <Show when={!state.patrolEnabledLocal()}>
-                <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">
+                <p class="mt-0.5 max-w-3xl text-xs leading-snug text-muted">
                   Turn Patrol on when you want it to watch your estate in the background.
                 </p>
               </Show>
               <Show when={!state.shouldShowPatrolSetupOnly() && triggerStatusSummary()}>
-                <p class="mt-1 text-xs leading-5 text-muted">{triggerStatusSummary()}</p>
+                <p class="mt-0.5 text-xs leading-snug text-muted">{triggerStatusSummary()}</p>
               </Show>
               <Show when={!shouldShowAutonomyActionColumn()}>
-                <div class="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs leading-5 text-muted">
+                <div class="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs leading-snug text-muted">
                   <span class="font-semibold text-base-content">Patrol mode</span>
                   <span>{selectedAutonomyPolicy().detail}</span>
                 </div>
               </Show>
               <Show when={!state.shouldShowPatrolSetupOnly() && recency().timestamp}>
-                <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-muted">
+                <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-snug text-muted">
                   <span>
                     {recency().label}:{' '}
                     {formatRelativeTime(recency().timestamp, {
