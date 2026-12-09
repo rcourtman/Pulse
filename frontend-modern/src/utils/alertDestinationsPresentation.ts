@@ -39,10 +39,8 @@ export const ALERT_DESTINATIONS_APPRISE_TARGETS_HELP_CLI =
   'Enter one Apprise URL per line. Commas are also supported. For Telegram forum topics, append :topic to the chat ID.';
 export const ALERT_DESTINATIONS_APPRISE_TARGETS_HELP_HTTP =
   'Optional: override the URLs defined on your Apprise API instance. Leave blank to use the server defaults.';
-export const ALERT_DESTINATIONS_APPRISE_CLI_PATH_LABEL = 'CLI path';
-export const ALERT_DESTINATIONS_APPRISE_CLI_PATH_PLACEHOLDER = 'apprise';
-export const ALERT_DESTINATIONS_APPRISE_CLI_PATH_HELP =
-  'Leave blank to use the default `apprise` executable.';
+export const ALERT_DESTINATIONS_APPRISE_CLI_RUNTIME_HELP =
+  'Pulse runs the apprise executable from the server PATH. Custom binary paths are not supported for security reasons.';
 export const ALERT_DESTINATIONS_APPRISE_SERVER_URL_LABEL = 'Server URL';
 export const ALERT_DESTINATIONS_APPRISE_SERVER_URL_PLACEHOLDER =
   'https://apprise-api.internal:8000';
@@ -58,6 +56,8 @@ export const ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_PLACEHOLDER =
   'Saved. Leave blank to keep the current key';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_HELP =
   'Included with each request when your Apprise API requires authentication.';
+export const ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_HELP =
+  'Saved. Changing the server URL or allowing self-signed certificates requires entering the API key again.';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_LABEL = 'API key header';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_PLACEHOLDER = 'X-API-KEY';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP =
@@ -66,15 +66,24 @@ export const ALERT_DESTINATIONS_APPRISE_TLS_LABEL = 'TLS verification';
 export const ALERT_DESTINATIONS_APPRISE_TLS_CHECKBOX_LABEL = 'Allow self-signed certificates';
 export const ALERT_DESTINATIONS_APPRISE_TLS_HELP =
   'Enable only when the Apprise API uses a self-signed certificate.';
+export const APPRISE_TIMEOUT_MIN_SECONDS = 5;
+export const APPRISE_TIMEOUT_MAX_SECONDS = 120;
+export const APPRISE_TIMEOUT_DEFAULT_SECONDS = 15;
 export const ALERT_DESTINATIONS_APPRISE_TIMEOUT_LABEL = 'Timeout (seconds)';
 export const ALERT_DESTINATIONS_APPRISE_TIMEOUT_HELP =
-  'Maximum time to wait for Apprise to respond.';
+  'Maximum time to wait for Apprise to respond (5–120 seconds, default 15).';
 export const ALERT_DESTINATIONS_APPRISE_ENABLE_FOR_TEST_ERROR =
   'Enable Apprise notifications before sending a test.';
 export const ALERT_DESTINATIONS_APPRISE_MISSING_TARGETS_ERROR =
   'Add at least one Apprise target to test CLI delivery.';
 export const ALERT_DESTINATIONS_APPRISE_MISSING_SERVER_URL_ERROR =
   'Enter an Apprise API server URL to test API delivery.';
+export const ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR =
+  'Apprise server URL must start with http:// or https://.';
+export const ALERT_DESTINATIONS_APPRISE_ONLY_DASH_TARGETS_ERROR =
+  'Targets starting with "-" are discarded by Pulse for CLI security. Add a valid Apprise URL, or saving will disable Apprise.';
+export const ALERT_DESTINATIONS_APPRISE_SOME_DASH_TARGETS_WARNING =
+  'Targets starting with "-" are discarded by Pulse for CLI security and will not receive alerts.';
 export const ALERT_DESTINATIONS_EMAIL_TEST_SUCCESS = 'Test email sent. Check your inbox.';
 export const ALERT_DESTINATIONS_EMAIL_TEST_FAILURE = 'Unable to send the test email.';
 export const ALERT_DESTINATIONS_PUSH_PANEL_TITLE = 'Mobile push notifications';
@@ -142,11 +151,64 @@ export function getAlertDestinationsAppriseTestError(type: 'disabled' | 'missing
     : ALERT_DESTINATIONS_APPRISE_MISSING_TARGETS_ERROR;
 }
 
+export function isValidAppriseServerUrl(serverUrl: string) {
+  return /^https?:\/\//i.test(serverUrl.trim());
+}
+
+export function clampAppriseTimeoutSeconds(value: number) {
+  if (!Number.isFinite(value)) {
+    return APPRISE_TIMEOUT_DEFAULT_SECONDS;
+  }
+  return Math.min(
+    APPRISE_TIMEOUT_MAX_SECONDS,
+    Math.max(APPRISE_TIMEOUT_MIN_SECONDS, Math.trunc(value)),
+  );
+}
+
+export function getAlertDestinationsAppriseConfigNotice(config: {
+  enabled: boolean;
+  mode: 'cli' | 'http';
+  targets: readonly string[];
+  serverUrl: string;
+}) {
+  if (!config.enabled) return null;
+  const dashTargets = config.targets.filter((target) => target.startsWith('-'));
+  const validTargets = config.targets.filter((target) => !target.startsWith('-'));
+
+  if (config.mode === 'cli') {
+    if (validTargets.length === 0 && dashTargets.length > 0) {
+      return ALERT_DESTINATIONS_APPRISE_ONLY_DASH_TARGETS_ERROR;
+    }
+    if (validTargets.length === 0) {
+      return 'Add at least one delivery target URL to send Apprise notifications.';
+    }
+    if (dashTargets.length > 0) {
+      return ALERT_DESTINATIONS_APPRISE_SOME_DASH_TARGETS_WARNING;
+    }
+    return null;
+  }
+
+  const trimmedServerUrl = config.serverUrl.trim();
+  if (!trimmedServerUrl) {
+    return 'Enter an Apprise server URL to send HTTP notifications.';
+  }
+  if (!isValidAppriseServerUrl(trimmedServerUrl)) {
+    return ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR;
+  }
+  if (dashTargets.length > 0) {
+    return ALERT_DESTINATIONS_APPRISE_SOME_DASH_TARGETS_WARNING;
+  }
+  return null;
+}
+
 export function getAlertDestinationsAppriseValidationError(
-  type: 'disabled' | 'missingTargets' | 'missingServerUrl',
+  type: 'disabled' | 'missingTargets' | 'missingServerUrl' | 'invalidServerUrl',
 ) {
   if (type === 'missingServerUrl') {
     return ALERT_DESTINATIONS_APPRISE_MISSING_SERVER_URL_ERROR;
+  }
+  if (type === 'invalidServerUrl') {
+    return ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR;
   }
   return getAlertDestinationsAppriseTestError(type);
 }
