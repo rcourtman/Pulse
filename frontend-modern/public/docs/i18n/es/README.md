@@ -9,7 +9,7 @@ la interfaz se conservan sin traducir de forma intencional.
 ## ¿Qué es Pulse?
 
 Pulse es un workspace de monitoreo para Proxmox, Docker, Kubernetes, TrueNAS e
-infraestructura relacionada — autohospedado o alojado en **Pulse Cloud**.
+infraestructura relacionada, autohospedado o alojado en **Pulse Cloud**.
 Community incluye gratis el monitoreo principal, historial de 90 días, SSO y
 Pulse Patrol en modo solo observación con tu propio proveedor o modelo local.
 Pro añade análisis de causa raíz de Patrol, flujos de remediación seguros,
@@ -42,9 +42,8 @@ firmada. Las instalaciones en Docker muestran **Switch this container to Pulse
 Pro** con una secuencia guiada: primero iniciar sesión en el registro privado
 de Pro, luego guardar `PULSE_IMAGE` fijado por digest en el archivo `.env`
 junto a `docker-compose.yml` (para que un `docker compose up -d` posterior no
-vuelva a Community), y después descargar la imagen y recrear el contenedor. Las
-instalaciones preview (`beta`/`rc`) resuelven automáticamente el canal preview
-(`rc`) correspondiente de Pulse Pro; consulta
+vuelva a Community), y después descargar la imagen y recrear el contenedor. Las instalaciones preview (`beta`/`rc`) resuelven automáticamente el canal
+preview (`rc`) correspondiente de Pulse Pro. Consulta
 [Switching from Community to the Pulse Pro Runtime](../../AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
 Para la descarga manual, usa
 <https://pulserelay.pro/download.html> con una **v6 activation key**. Una v6
