@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "2fab96fcb1c8e415056fb4048b76d047cef74e1d",
+  "verified_at": "2026-12-09T11:37:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx",
+    "frontend-modern/src/utils/memoryObservation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx": "83f5d3dbbe406372c8039b41c124646dc5b617bb43c6ecfad2a47186e9558ba1",
+    "frontend-modern/src/utils/memoryObservation.ts": "985d9d3b764a3c65b2bb318838538eba440478aa2bf8a0d1ad5ddcd6bbcd4bb6"
+  },
+  "routes": [
+    "/standalone/vms"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "running libvirt VM with fresh virtio-balloon guest stats (libvirt-balloon observation, live memory usage, no host-side cache notice in expanded drawer)",
+    "running libvirt VM with host-side RSS fallback (libvirt-rss observation, truthful host memory bar and host-side memory guidance notice with virsh dommemstat command in expanded drawer)"
+  ],
+  "interactions": [
+    "signed in via /standalone/vms login form on private build",
+    "expanded and collapsed host-RSS libvirt VM row on desktop (1440x900) and verified info notice visibility and text",
+    "expanded fresh libvirt-balloon VM row on desktop (1440x900) and verified no host-side cache notice is shown",
+    "expanded host-RSS libvirt VM row on mobile (390x844) and verified clean layout with zero horizontal overflow"
+  ]
+}

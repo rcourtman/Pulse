@@ -97,11 +97,13 @@ type LibvirtDomain struct {
 	State                string `json:"state"`
 	VCPUs                int    `json:"vcpus,omitempty"`
 	CPUTimeNanoseconds   uint64 `json:"cpuTimeNanoseconds,omitempty"`
-	MemoryCurrentBytes   int64  `json:"memoryCurrentBytes,omitempty"`
-	MemoryMaximumBytes   int64  `json:"memoryMaximumBytes,omitempty"`
-	MemoryAvailableBytes int64  `json:"memoryAvailableBytes,omitempty"`
-	MemoryUsableBytes    int64  `json:"memoryUsableBytes,omitempty"`
-	MemoryUnusedBytes    int64  `json:"memoryUnusedBytes,omitempty"`
+	MemoryCurrentBytes      int64  `json:"memoryCurrentBytes,omitempty"`
+	MemoryMaximumBytes      int64  `json:"memoryMaximumBytes,omitempty"`
+	MemoryAvailableBytes    int64  `json:"memoryAvailableBytes,omitempty"`
+	MemoryUsableBytes       int64  `json:"memoryUsableBytes,omitempty"`
+	MemoryUnusedBytes       int64  `json:"memoryUnusedBytes,omitempty"`
+	MemoryRSSBytes          int64  `json:"memoryRssBytes,omitempty"`
+	MemoryBalloonLastUpdate int64  `json:"memoryBalloonLastUpdate,omitempty"`
 	NetworkRXBytes       uint64 `json:"networkRxBytes,omitempty"`
 	NetworkTXBytes       uint64 `json:"networkTxBytes,omitempty"`
 	DiskReadBytes        uint64 `json:"diskReadBytes,omitempty"`

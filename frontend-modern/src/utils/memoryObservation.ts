@@ -35,6 +35,8 @@ const cacheInclusiveMemorySources = new Set([
   'status-freemem',
   'cluster-resources',
   'derived-total-minus-used',
+  'libvirt-rss',
+  'libvirt-allocation',
 ]);
 
 export type MemoryGuestKind = 'vm' | 'container';
@@ -47,7 +49,10 @@ const isCacheInclusiveMemorySource = (source: string, kind: MemoryGuestKind | un
   cacheInclusiveMemorySources.has(source) &&
   !(source === 'cluster-resources' && kind === 'container');
 
-const getCacheNote = (kind: MemoryGuestKind | undefined): string => {
+const getCacheNote = (kind: MemoryGuestKind | undefined, source: string | undefined): string => {
+  if (source === 'libvirt-rss' || source === 'libvirt-allocation') {
+    return 'Libvirt is reporting host-side memory usage, which includes cached memory the VM can reuse. Enable virtio-balloon stats polling on the VM (for example, virsh dommemstat <vm> --period 10 --live --config) for live guest memory usage.';
+  }
   const noun = kind === 'vm' ? 'VM' : kind === 'container' ? 'container' : 'guest';
   const caveat = `Proxmox's reading may include cached memory the ${noun} can reuse, so a high percentage alone does not mean it is short of memory.`;
   // A fallback memory value does not establish that it is safe to change the
@@ -140,6 +145,9 @@ const memorySourceLabels: Record<string, string> = {
   'guest-agent-meminfo': 'QEMU guest agent',
   'guest-agent-meminfo-derived': 'QEMU guest agent',
   agent: 'Pulse Agent',
+  'libvirt-balloon': 'Libvirt balloon',
+  'libvirt-rss': 'Libvirt host RSS',
+  'libvirt-allocation': 'Libvirt allocation',
   'available-field': 'Proxmox',
   'derived-free-buffers-cached': 'Proxmox',
   'derived-total-minus-used': 'Proxmox',
@@ -196,7 +204,9 @@ export const getMemoryObservationPresentation = (
       ? memorySourceLabels[observation.source]
       : 'Unknown source';
   const time = observed ? `Observed: ${observed}.` : 'Observation time unknown.';
-  const cacheNote = mayIncludeCache ? getCacheNote(options.guestKind) : undefined;
+  const cacheNote = mayIncludeCache
+    ? getCacheNote(options.guestKind, observation?.source)
+    : undefined;
   if (state === 'unavailable') {
     // No number is shown, so say why when the producer knows (the guest is
     // off) and otherwise name only what is known, never "Unknown source".

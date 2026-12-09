@@ -70,7 +70,7 @@ func QualifyGuestMemoryForKind(percent float64, observation models.MemoryObserva
 	}
 	// Source names are closed facts, not arbitrary upstream text in AI context.
 	switch observation.Source {
-	case "available-field", "derived-free-buffers-cached", "guest-agent-meminfo", "guest-agent-meminfo-derived", "agent":
+	case "available-field", "derived-free-buffers-cached", "guest-agent-meminfo", "guest-agent-meminfo-derived", "agent", "libvirt-balloon":
 		e.Source = observation.Source
 		e.PressureKnown = e.State == "current"
 	case "cluster-resources":
@@ -85,7 +85,7 @@ func QualifyGuestMemoryForKind(percent float64, observation models.MemoryObserva
 		} else {
 			e.MayIncludeCache = true
 		}
-	case "status-mem", "status-freemem", "derived-total-minus-used":
+	case "status-mem", "status-freemem", "derived-total-minus-used", "libvirt-rss", "libvirt-allocation":
 		e.Source = observation.Source
 		e.MayIncludeCache = true
 	case "previous-snapshot":

@@ -37,6 +37,7 @@ import {
 } from '@/features/platformPage/sharedPlatformPage';
 import type { Resource } from '@/types/resource';
 import { formatBytes, formatSpeed } from '@/utils/format';
+import { getMemoryObservationPresentation } from '@/utils/memoryObservation';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getSimpleStatusIndicator } from '@/utils/status';
@@ -409,6 +410,15 @@ export const StandaloneVirtualMachinesTable: Component<{
                     const memPercent = () => getPlatformTableFiniteMetric(vm.memory?.current);
                     const memUsed = () => getPlatformTableFiniteMetric(vm.memory?.used);
                     const memTotal = () => getPlatformTableFiniteMetric(vm.memory?.total);
+                    const memoryCacheNote = () =>
+                      !isStopped() && !staleNotice()
+                        ? getMemoryObservationPresentation(
+                            memPercent(),
+                            vm.memory?.observation,
+                            false,
+                            { includeCurrent: false, guestKind: 'vm' },
+                          )?.cacheNote
+                        : undefined;
                     const hasMemory = () =>
                       !isStopped() &&
                       (memPercent() !== undefined ||
@@ -608,28 +618,42 @@ export const StandaloneVirtualMachinesTable: Component<{
                           colSpan={7}
                           resolveResourceLabel={resolveResourceLabel}
                           context={
-                            <Show when={staleNotice()}>
-                              {(notice) => (
-                                <InlineNotice
-                                  tone="warning"
-                                  role="status"
-                                  class="mb-3"
-                                  data-testid="standalone-vm-stale-notice"
-                                >
-                                  <span>{notice().detailLead}</span>
-                                  <Show when={notice().detailBody}>
-                                    {(body) => (
-                                      <span
-                                        aria-live="off"
-                                        data-testid="standalone-vm-stale-notice-detail"
-                                      >
-                                        {body()}
-                                      </span>
-                                    )}
-                                  </Show>
-                                </InlineNotice>
-                              )}
-                            </Show>
+                            <>
+                              <Show when={staleNotice()}>
+                                {(notice) => (
+                                  <InlineNotice
+                                    tone="warning"
+                                    role="status"
+                                    class="mb-3"
+                                    data-testid="standalone-vm-stale-notice"
+                                  >
+                                    <span>{notice().detailLead}</span>
+                                    <Show when={notice().detailBody}>
+                                      {(body) => (
+                                        <span
+                                          aria-live="off"
+                                          data-testid="standalone-vm-stale-notice-detail"
+                                        >
+                                          {body()}
+                                        </span>
+                                      )}
+                                    </Show>
+                                  </InlineNotice>
+                                )}
+                              </Show>
+                              <Show when={memoryCacheNote()}>
+                                {(noteText) => (
+                                  <InlineNotice
+                                    tone="info"
+                                    role="note"
+                                    class="mb-3"
+                                    data-testid="standalone-vm-memory-cache-notice"
+                                  >
+                                    <span>{noteText()}</span>
+                                  </InlineNotice>
+                                )}
+                              </Show>
+                            </>
                           }
                           onClose={() => drawer.close(vm)}
                         />
