@@ -22,7 +22,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agentbinding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agenttokens"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
-	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	pulsews "github.com/rcourtman/pulse-go-rewrite/internal/websocket"
@@ -5978,11 +5977,7 @@ func TestReportHandlerOffersOnlyQualifyingLiveReportsToTheRecorder(t *testing.T)
 		t.Fatalf("recorder calls = %+v, want one call %+v", calls, want)
 	}
 
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	enableCompactMockForTest(t)
 	post("machine-g")
 	if len(calls) != 1 {
 		t.Fatalf("recorder calls in mock mode = %+v, want none beyond the live report", calls[1:])
@@ -6135,11 +6130,7 @@ func TestReportAckNamesNoCommandIdentityInMockMode(t *testing.T) {
 	cfg := newTestConfigWithTokens(t, record)
 	router := newReportIdentityRouter(t, cfg)
 
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	enableCompactMockForTest(t)
 
 	ack := postReportIdentityAck(t, router, raw, reportIdentityReport("configured-id", reportIdentityMachineID, "host-mock"))
 	if ack["agentId"] != "configured-id" {

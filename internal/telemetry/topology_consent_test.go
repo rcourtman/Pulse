@@ -258,12 +258,41 @@ func TestSendServiceHealthEventSuppressesDispatchWhenConsentRevokedBeforeTranspo
 	}
 }
 
+// useCompactMockConfigForTest configures a minimal mock estate while mock mode
+// is disabled so tests that only toggle mock.SetEnabled(true) do not rebuild
+// the full 50-node DefaultConfig estate on every transition.
+func useCompactMockConfigForTest(t *testing.T) {
+	t.Helper()
+	prevMock := mock.IsMockEnabled()
+	prevCfg := mock.GetConfig()
+	if err := mock.SetEnabled(false); err != nil {
+		t.Fatalf("disable mock mode: %v", err)
+	}
+	cfg := mock.DefaultConfig
+	cfg.NodeCount = 1
+	cfg.VMsPerNode = 1
+	cfg.LXCsPerNode = 1
+	cfg.DockerHostCount = 1
+	cfg.DockerContainersPerHost = 1
+	cfg.K8sClusterCount = 0
+	cfg.K8sNodesPerCluster = 0
+	cfg.K8sPodsPerCluster = 0
+	cfg.K8sDeploymentsPerCluster = 0
+	cfg.GenericHostCount = 1
+	mock.SetMockConfig(cfg)
+	t.Cleanup(func() {
+		_ = mock.SetEnabled(false)
+		mock.SetMockConfig(prevCfg)
+		if prevMock {
+			_ = mock.SetEnabled(true)
+		}
+	})
+}
+
 // Medium #4 regression: a complete live -> mock -> live transition during
 // outbound snapshot collection must discard the ping and make 0 HTTP requests.
 func TestSendEventAndFailureSuppressFullMockToggleDuringSnapshot(t *testing.T) {
-	prevMock := mock.IsMockEnabled()
-	mock.SetEnabled(false)
-	t.Cleanup(func() { mock.SetEnabled(prevMock) })
+	useCompactMockConfigForTest(t)
 
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -350,9 +379,7 @@ func TestBuildPreviewPreservesFreshlyResetInstallID(t *testing.T) {
 // must suppress dispatch even when the process started at generation 0 (or any
 // even live generation).
 func TestSendGuardedBlocksMockEnableImmediatelyBeforeTransportEvenAtGenZero(t *testing.T) {
-	prevMock := mock.IsMockEnabled()
-	mock.SetEnabled(false)
-	t.Cleanup(func() { mock.SetEnabled(prevMock) })
+	useCompactMockConfigForTest(t)
 
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -645,9 +672,7 @@ func TestStopReturnsPromptlyWhenPeriodicSnapshotOrConsentBlocks(t *testing.T) {
 // transition during persistence nor a failed/cancelled transport can leak a
 // ping or write milestones for a discarded request.
 func TestSendGuardedNoMilestoneIOBetweenAdmissionAndTransport(t *testing.T) {
-	prevMock := mock.IsMockEnabled()
-	mock.SetEnabled(false)
-	t.Cleanup(func() { mock.SetEnabled(prevMock) })
+	useCompactMockConfigForTest(t)
 
 	t.Run("failed_transport_does_not_persist_milestones", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1026,9 +1051,7 @@ func TestRound36_RootOptOutImportDrainsAdmittedHTTPDispatch(t *testing.T) {
 // telemetry HTTP dispatch before returning and block any paused sender from
 // starting an HTTP request after mock mode becomes active.
 func TestRound37_MockEnableDrainsAdmittedDispatchAndBlocksPausedSender(t *testing.T) {
-	prevMock := mock.IsMockEnabled()
-	mock.SetEnabled(false)
-	t.Cleanup(func() { mock.SetEnabled(prevMock) })
+	useCompactMockConfigForTest(t)
 
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
