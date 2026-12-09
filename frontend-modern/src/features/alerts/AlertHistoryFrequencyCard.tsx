@@ -208,14 +208,14 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
                 <div
                   aria-hidden="true"
                   data-alert-frequency-fade="left"
-                  class="pointer-events-none absolute inset-y-0 left-0 z-10 w-6 bg-gradient-to-r from-surface to-transparent"
+                  class="pointer-events-none absolute top-0 bottom-8 left-0 z-10 w-6 bg-gradient-to-r from-surface to-transparent"
                 />
               </Show>
               <Show when={canScrollRight()}>
                 <div
                   aria-hidden="true"
                   data-alert-frequency-fade="right"
-                  class="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l from-surface to-transparent"
+                  class="pointer-events-none absolute top-0 bottom-8 right-0 z-10 w-6 bg-gradient-to-l from-surface to-transparent"
                 />
               </Show>
               <div
@@ -323,7 +323,7 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
                   </div>
 
                   <Show when={props.state.axisTicks().length > 0}>
-                    <div class="relative mt-3 h-10">
+                    <div class="relative mt-2 h-7">
                       <div class="absolute inset-x-0 top-0 h-px bg-surface-hover"></div>
                       <For each={props.state.axisTicks()}>
                         {(tick, index) => {
@@ -335,21 +335,20 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
                           return (
                             <div
                               data-testid="alert-frequency-axis-tick"
-                              class="pointer-events-none absolute top-0 h-full flex-col items-center sm:flex"
+                              class="pointer-events-none absolute top-0 h-full flex-col sm:flex"
                               classList={{
                                 hidden: !visibleOnMobile,
                                 flex: visibleOnMobile,
+                                'items-start': tick.align === 'start',
+                                'items-center -translate-x-1/2': tick.align === 'center',
+                                'items-end -translate-x-full': tick.align === 'end',
                               }}
                               style={{ left: `${tick.position * 100}%` }}
                             >
-                              <div class="h-3 w-px bg-slate-300"></div>
+                              <div class="h-2.5 w-px bg-slate-300"></div>
                               <div
                                 data-testid="alert-frequency-axis-label"
-                                class="mt-1 whitespace-nowrap text-[10px] text-muted transform"
-                                classList={{
-                                  '-translate-x-1/2': tick.align === 'center',
-                                  '-translate-x-full': tick.align === 'end',
-                                }}
+                                class="mt-0.5 whitespace-nowrap text-[10px] leading-tight text-muted"
                               >
                                 {tick.label}
                               </div>

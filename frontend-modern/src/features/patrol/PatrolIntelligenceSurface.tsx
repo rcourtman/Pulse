@@ -144,7 +144,7 @@ export function PatrolIntelligenceSurface() {
   };
 
   return (
-    <div class="space-y-4 lg:space-y-5">
+    <div class="space-y-3">
       <PatrolIntelligenceHeader state={state} />
       <PatrolIntelligenceBanners state={state} />
       <div role="tablist" aria-label="Patrol workspace" class="flex gap-1 border-b border-border">
@@ -177,7 +177,7 @@ export function PatrolIntelligenceSurface() {
           id="patrol-inbox-panel"
           role="tabpanel"
           aria-labelledby="patrol-inbox-tab"
-          class="space-y-4"
+          class="space-y-3"
         >
           <Show when={state.shouldShowPatrolSetupOnly()}>
             <div class="rounded-lg border border-border bg-surface p-4 sm:p-5">

@@ -115,9 +115,43 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
   ];
   return (
     <div>
-      <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <SectionHeader title={getAlertOverviewActiveSectionTitle()} size="md" />
-        <AlertOverviewStatsCards state={props.state} />
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <SectionHeader title={getAlertOverviewActiveSectionTitle()} size="md" />
+          <AlertOverviewStatsCards state={props.state} />
+        </div>
+        <Show
+          when={
+            Object.keys(props.activeAlerts).length > 0 &&
+            (props.state.alertStats().acknowledged > 0 || props.state.alertStats().active > 0)
+          }
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <Show when={props.state.alertStats().acknowledged > 0}>
+              <button
+                onClick={() => props.setShowAcknowledged(!props.showAcknowledged)}
+                class="text-xs text-muted hover:text-base-content transition-colors"
+              >
+                {getAlertOverviewAcknowledgedToggleLabel(props.showAcknowledged)}
+              </button>
+            </Show>
+            <Show when={props.state.alertStats().active > 0}>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200 dark:hover:bg-blue-900/25"
+                disabled={props.state.bulkAckProcessing()}
+                onClick={() => {
+                  void props.state.handleBulkAcknowledge();
+                }}
+              >
+                {getAlertOverviewBulkAcknowledgeLabel(
+                  props.state.alertStats().active,
+                  props.state.bulkAckProcessing(),
+                )}
+              </button>
+            </Show>
+          </div>
+        </Show>
       </div>
       <Show
         when={Object.keys(props.activeAlerts).length > 0}
@@ -172,51 +206,20 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
           </div>
         }
       >
-        <div class="mb-2">
-          <FilterBar
-            role="group"
-            ariaLabel="Active alert filters"
-            isMobile={isMobile}
-            search={{
-              value: props.state.searchTerm,
-              setValue: props.state.setSearchTerm,
-              placeholder: getAlertHistorySearchPlaceholder(),
-              clearOnEscape: true,
-            }}
-            filters={buildFilters()}
-            onClearAll={props.state.clearFilters}
-            showClearAll={() => props.state.activeFilterCount() > 0}
-          />
-        </div>
-        <Show
-          when={props.state.alertStats().acknowledged > 0 || props.state.alertStats().active > 0}
-        >
-          <div class="flex flex-wrap items-center justify-between gap-1.5 p-1.5 bg-surface-alt rounded-t-lg border border-border">
-            <Show when={props.state.alertStats().acknowledged > 0}>
-              <button
-                onClick={() => props.setShowAcknowledged(!props.showAcknowledged)}
-                class="text-xs text-muted hover:text-base-content transition-colors"
-              >
-                {getAlertOverviewAcknowledgedToggleLabel(props.showAcknowledged)}
-              </button>
-            </Show>
-            <Show when={props.state.alertStats().active > 0}>
-              <button
-                type="button"
-                class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md border border-blue-200 dark:border-blue-700 bg-blue-50 dark:bg-blue-900/25 text-blue-700 dark:text-blue-200 transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/25 disabled:opacity-60 disabled:cursor-not-allowed"
-                disabled={props.state.bulkAckProcessing()}
-                onClick={() => {
-                  void props.state.handleBulkAcknowledge();
-                }}
-              >
-                {getAlertOverviewBulkAcknowledgeLabel(
-                  props.state.alertStats().active,
-                  props.state.bulkAckProcessing(),
-                )}
-              </button>
-            </Show>
-          </div>
-        </Show>
+        <FilterBar
+          role="group"
+          ariaLabel="Active alert filters"
+          isMobile={isMobile}
+          search={{
+            value: props.state.searchTerm,
+            setValue: props.state.setSearchTerm,
+            placeholder: getAlertHistorySearchPlaceholder(),
+            clearOnEscape: true,
+          }}
+          filters={buildFilters()}
+          onClearAll={props.state.clearFilters}
+          showClearAll={() => props.state.activeFilterCount() > 0}
+        />
         <div class="space-y-2">
           <Show when={props.state.filteredAlerts().length === 0}>
             <div class="text-center py-8 text-muted">

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "0f1840f2d068c0847068a7b113048c45b523de34",
+  "verified_at": "2026-12-09T18:16:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryFrequencyCard.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx": "f34c320317b8441d019dd6be11a5193e432c9f58e657ab8602a16ae624047bae",
+    "frontend-modern/src/features/alerts/AlertHistoryFrequencyCard.tsx": "241b085c82f58ec0c9c9b84aed4066a2c329cbdbbdf33bfe22a5588d4a06e939",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx": "3d6dee2efda1573ec776fcae8fa3987d096830b4929464da223d6bb6d28a2160",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx": "b86ee008e523d560e665db1800c48050a8a27f99e970fb7b1041deb358988578",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx": "64a951be3b69d49fcdd739d91469d62f1e2a56be9d730b144880109a9144cb9a",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "f0a7d37e325801c5bda2f3d1d8b022691da28c6841a987144a226a83518713e0"
+  },
+  "routes": [
+    "/alerts",
+    "/alerts/history",
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Alerts Overview desktop light with compact paused banner and inline Acknowledge all button in Active Alerts header",
+    "Alert History desktop light with unclipped left and right frequency axis labels",
+    "Patrol Inbox with open review split pane in desktop light and dark modes",
+    "Mobile 390x844 Alerts Overview and Patrol Inbox with zero horizontal overflow"
+  ],
+  "interactions": [
+    "Loaded Alerts Overview and verified compact paused banner and inline Acknowledge all placement",
+    "Navigated to Alert History and verified every frequency axis tick label stayed inside scroll bounds",
+    "Opened Patrol, clicked Start review, and verified tightened header and workbench layout in light and dark modes",
+    "Inspected Alerts Overview and Patrol on 390x844 mobile viewport"
+  ]
+}

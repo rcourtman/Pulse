@@ -30,31 +30,31 @@ export function AlertDeliveryPausedCard(props: AlertDeliveryPausedCardProps) {
   return (
     <Card
       tone="warning"
-      padding="sm"
-      class="border-amber-200 dark:border-amber-800 sm:p-4"
+      padding="none"
+      class="border-amber-200 px-3 py-2 dark:border-amber-800"
       role="alert"
     >
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div class="flex min-w-0 items-start gap-3">
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div class="flex min-w-0 items-start gap-2.5">
           <BellOffIcon
             class="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300"
             aria-hidden="true"
           />
           <div class="min-w-0">
-            <h3 class="text-sm font-semibold text-amber-900 dark:text-amber-100">
+            <h3 class="text-xs font-semibold text-amber-900 dark:text-amber-100">
               {getAlertDestinationsDeliveryPausedTitle()}
             </h3>
-            <p class="mt-1 text-sm leading-6 text-amber-800 dark:text-amber-200">
+            <p class="mt-0.5 text-xs leading-snug text-amber-800 dark:text-amber-200">
               {getAlertDestinationsDeliveryPausedDescription(props.reason, props.surface)}
             </p>
           </div>
         </div>
-        <div class="flex shrink-0 flex-wrap items-center gap-3">
+        <div class="flex shrink-0 flex-wrap items-center gap-2.5">
           <Show when={props.setupHref}>
             {(href) => (
               <A
                 href={href()}
-                class="inline-flex min-h-11 items-center rounded-sm text-sm font-medium text-amber-800 underline underline-offset-2 hover:text-amber-900 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 dark:text-amber-200 dark:hover:text-amber-100"
+                class="inline-flex min-h-11 items-center rounded-sm text-xs font-medium text-amber-800 underline underline-offset-2 hover:text-amber-900 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 dark:text-amber-200 dark:hover:text-amber-100"
               >
                 {getAlertDestinationsDeliverySetupLinkLabel()}
               </A>
@@ -62,13 +62,13 @@ export function AlertDeliveryPausedCard(props: AlertDeliveryPausedCardProps) {
           </Show>
           <button
             type="button"
-            class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-amber-300 bg-transparent px-3 py-1.5 text-sm font-medium text-amber-800 transition hover:bg-amber-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/30"
+            class="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-md border border-amber-300 bg-transparent px-2.5 py-1 text-xs font-medium text-amber-800 transition hover:bg-amber-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/30"
             disabled={props.activating}
             aria-busy={props.activating}
             onClick={props.onActivate}
           >
             <Show when={props.activating}>
-              <RefreshCwIcon class="h-4 w-4 animate-spin" aria-hidden="true" />
+              <RefreshCwIcon class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             </Show>
             {getAlertDestinationsDeliveryPausedActionLabel()}
           </button>
