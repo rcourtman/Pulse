@@ -1523,6 +1523,74 @@ done
         successor_name = f"release-convergence-owner-{successor_owner}-1.json"
         self.assertNotEqual(stale_name, successor_name)
 
+    def test_convergence_prerelease_monotonicity_follows_publication_order(self) -> None:
+        source = yaml.load(read(".github/workflows/release-convergence.yml"), Loader=UniqueKeyLoader)
+        steps = source["jobs"]["acquire_customer_promotion_lease"]["steps"]
+        shell = next(step["run"] for step in steps if step.get("id") == "admit")
+        admit_script = shell.replace("${{ github.repository }}", "rcourtman/Pulse")
+        releases_payload = json.dumps([
+            {"isDraft": False, "isPrerelease": True, "publishedAt": "2026-12-09T16:30:53Z", "tagName": "helm-chart-6.11.0-beta.5"},
+            {"isDraft": False, "isPrerelease": True, "publishedAt": "2026-12-09T16:29:26Z", "tagName": "v6.11.0-beta.5"},
+            {"isDraft": False, "isPrerelease": True, "publishedAt": "2026-12-08T11:21:18Z", "tagName": "v6.11.0-rc.1"},
+            {"isDraft": False, "isPrerelease": True, "publishedAt": "2026-12-07T01:04:30Z", "tagName": "v6.11.0-beta.4"},
+            {"isDraft": False, "isPrerelease": False, "publishedAt": "2026-12-02T08:39:00Z", "tagName": "v6.10.0"},
+            {"isDraft": False, "isPrerelease": False, "publishedAt": "2026-12-11T08:39:00Z", "tagName": "v6.11.0"},
+        ])
+        harness = r'''
+set -euo pipefail
+gh() {
+    printf '%s\n' "$FAKE_RELEASES"
+}
+curl() {
+    local out="" url=""
+    while [ "$#" -gt 0 ]; do
+        if [ "$1" = "-o" ]; then
+            out="$2"
+            shift 2
+            continue
+        fi
+        url="$1"
+        shift
+    done
+    local tag
+    tag="$(printf '%s' "$url" | sed -E 's#^.*/releases/download/([^/]+)/release-activation\.json$#\1#')"
+    printf '{"schema_version":1,"tag":"%s"}\n' "$tag" > "$out"
+}
+''' + admit_script
+        for tag, is_prerelease, expected_desired, expected_superseded in (
+            ("v6.11.0-beta.5", "true", "v6.11.0-beta.5", "false"),
+            ("v6.11.0-rc.1", "true", "v6.11.0-beta.5", "true"),
+            ("v6.11.0-beta.4", "true", "v6.11.0-beta.5", "true"),
+            ("v6.11.0", "false", "v6.11.0", "false"),
+            ("v6.10.0", "false", "v6.11.0", "true"),
+        ):
+            with self.subTest(tag=tag, is_prerelease=is_prerelease):
+                with tempfile.TemporaryDirectory() as tmp:
+                    out_file = Path(tmp) / "github_output"
+                    out_file.touch()
+                    result = subprocess.run(
+                        ["bash", "-c", harness],
+                        cwd=REPO_ROOT,
+                        text=True,
+                        capture_output=True,
+                        timeout=10,
+                        env=os.environ | {
+                            "TMPDIR": tmp,
+                            "GITHUB_OUTPUT": str(out_file),
+                            "FAKE_RELEASES": releases_payload,
+                            "TAG": tag,
+                            "IS_PRERELEASE": is_prerelease,
+                        },
+                    )
+                    self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                    outputs = dict(
+                        line.split("=", 1)
+                        for line in out_file.read_text(encoding="utf-8").splitlines()
+                        if "=" in line
+                    )
+                    self.assertEqual(expected_desired, outputs.get("desired_tag"))
+                    self.assertEqual(expected_superseded, outputs.get("superseded"))
+
     def test_customer_promotion_lease_commit_contains_exact_owner_evidence(self) -> None:
         script = REPO_ROOT / "scripts" / "release_control" / "customer_promotion_lease.sh"
         with tempfile.TemporaryDirectory() as directory:

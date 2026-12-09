@@ -154,17 +154,55 @@ def current_channel_heads(releases: Iterable[object]) -> dict[bool, dict[str, An
     return {channel: value for channel, (_, value) in latest_release.items()}
 
 
+def required_convergence_jobs(tag: str, *, prerelease: bool) -> list[str]:
+    """Return the convergence jobs required for the current channel head."""
+    required = [
+        "Await irreversible activation commit",
+        "Acquire global customer-promotion lease",
+        "Converge Helm Pages / release",
+        "Converge Docker aliases / promote-images",
+        CONVERGENCE_VERDICT_JOB,
+    ]
+    if tag.startswith("v6."):
+        required.append(PAID_RUNTIME_JOB)
+        if not prerelease:
+            required.append("Converge stable demo / update-demo")
+    return required
+
+
+def missing_required_convergence_jobs(
+    tag: str,
+    *,
+    prerelease: bool,
+    jobs: Iterable[object],
+) -> list[str]:
+    """Return required customer-surface jobs not completed with success."""
+    job_list = [job for job in jobs if isinstance(job, dict)]
+    missing: list[str] = []
+    for name in required_convergence_jobs(tag, prerelease=prerelease):
+        found = [job for job in job_list if job.get("name") == name]
+        if not (
+            len(found) == 1
+            and found[0].get("status") == "completed"
+            and found[0].get("conclusion") == "success"
+        ):
+            missing.append(name)
+    return missing
+
+
 def scheduled_channel_decisions(
     heads: dict[bool, dict[str, Any]],
     runs: Iterable[object] | None,
     *,
     workflow_id: int,
     default_branch: str,
+    incomplete_runs: dict[int, list[str]] | None = None,
 ) -> tuple[list[tuple[int, dict[str, Any]]], list[str]]:
     """Report each channel from the same evidence used to select its debt."""
     # Never fall back to an older release when the advertised channel head is
     # mutable. That is continuity debt requiring a replacement, not a target
     # whose aliases should be promoted again.
+    incomplete = incomplete_runs or {}
     current_releases = {
         release["tag_name"]: release
         for release in heads.values()
@@ -193,7 +231,14 @@ def scheduled_channel_decisions(
     debts = {
         tag: (positive_int(run.get("id"), "convergence run ID"), current_releases[tag])
         for tag, (_, run, _) in newest.items()
-        if run.get("status") == "completed" and run.get("conclusion") in TERMINAL_FAILURES
+        if run.get("status") == "completed"
+        and (
+            run.get("conclusion") in TERMINAL_FAILURES
+            or (
+                run.get("conclusion") == "success"
+                and run.get("id") in incomplete
+            )
+        )
     }
     decisions: list[str] = []
     for prerelease, channel in ((False, "stable"), (True, "preview")):
@@ -229,7 +274,14 @@ def scheduled_channel_decisions(
 
         prefix += f", convergence run {run_id} (release run {source_run})"
         if tag in debts and debts[tag][1] is release:
-            reason = "terminal failure selected for reconciliation"
+            if conclusion == "success" and run_id in incomplete:
+                missing_list = ", ".join(incomplete[run_id])
+                reason = (
+                    f"workflow reported success but lacked required convergence jobs "
+                    f"({missing_list}); selected for reconciliation"
+                )
+            else:
+                reason = "terminal failure selected for reconciliation"
         elif status == "completed" and conclusion == "success":
             reason = "workflow reported success; no retry selected (delivery not verified by this check)"
         elif status in ("queued", "in_progress", "waiting", "requested", "pending"):
@@ -647,7 +699,10 @@ def reconcile(
         workflow_id=convergence_workflow_id,
         path=CONVERGENCE_PATH,
     )
-    if run.get("status") != "completed" or run.get("conclusion") not in TERMINAL_FAILURES:
+    conclusion = run.get("conclusion")
+    if run.get("status") != "completed" or (
+        conclusion not in TERMINAL_FAILURES and conclusion != "success"
+    ):
         report_decision(f"Convergence run {run_id} no longer has terminal convergence debt; no action.")
         return
     title = run.get("display_title")
@@ -711,6 +766,11 @@ def reconcile(
                 f"Exact release {tag} no longer matches the selected immutable channel head"
             )
     elif not committed:
+        if conclusion == "success":
+            report_decision(
+                f"Convergence run {run_id} no longer has terminal convergence debt; no action."
+            )
+            return
         source = github.api(f"repos/{repository}/actions/runs/{source_run_id}")
         require_run_identity(
             source,
@@ -736,7 +796,23 @@ def reconcile(
         report_decision(f"{tag} has no immutable activation commit; no convergence retry was dispatched.")
         return
 
-    if github.unchanged_credential_containment_block(run_id):
+    if conclusion == "success":
+        prerelease_flag = release.get("prerelease")
+        if not isinstance(prerelease_flag, bool):
+            raise ReconciliationError("release has no prerelease classification")
+        jobs = flatten_pages(
+            github.pages(
+                f"repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+            ),
+            "jobs",
+        )
+        if not missing_required_convergence_jobs(tag, prerelease=prerelease_flag, jobs=jobs):
+            report_decision(
+                f"Convergence run {run_id} no longer has terminal convergence debt; no action."
+            )
+            return
+
+    if conclusion in TERMINAL_FAILURES and github.unchanged_credential_containment_block(run_id):
         report_decision(
             f"Convergence run {run_id} is held by unchanged private credential containment; "
             "no unattended retry was dispatched."
@@ -865,11 +941,58 @@ def discover(github: GitHub) -> list[tuple[int, dict[str, Any]]]:
         )
         report_decision("\n".join(decisions), summary_required=False)
         raise
+    incomplete_runs: dict[int, list[str]] = {}
+    current_releases = {
+        release["tag_name"]: release
+        for release in heads.values()
+        if release.get("immutable") is True
+    }
+    newest_by_tag: dict[str, tuple[datetime, dict[str, Any]]] = {}
+    for index, value in enumerate(runs):
+        if not isinstance(value, dict):
+            continue
+        title = value.get("display_title")
+        match = DISPLAY_TITLE.fullmatch(title) if isinstance(title, str) else None
+        if match is None or match.group(1) not in current_releases:
+            continue
+        if (
+            value.get("workflow_id") != workflow_id
+            or value.get("path") != CONVERGENCE_PATH
+            or value.get("event") != "workflow_dispatch"
+            or value.get("head_branch") != default_branch
+        ):
+            continue
+        created = timestamp(value.get("created_at"), f"convergence run {index}")
+        tag = match.group(1)
+        if tag not in newest_by_tag or created > newest_by_tag[tag][0]:
+            newest_by_tag[tag] = (created, value)
+    for tag, (_, newest_run) in newest_by_tag.items():
+        run_id = newest_run.get("id")
+        if (
+            newest_run.get("status") == "completed"
+            and newest_run.get("conclusion") == "success"
+            and type(run_id) is int
+            and run_id > 0
+        ):
+            jobs = flatten_pages(
+                github.pages(
+                    f"repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+                ),
+                "jobs",
+            )
+            missing = missing_required_convergence_jobs(
+                tag,
+                prerelease=bool(current_releases[tag].get("prerelease")),
+                jobs=jobs,
+            )
+            if missing:
+                incomplete_runs[run_id] = missing
     debts, decisions = scheduled_channel_decisions(
         heads,
         runs,
         workflow_id=workflow_id,
         default_branch=default_branch,
+        incomplete_runs=incomplete_runs,
     )
     # Summary I/O must not prevent the selected debts from reaching reconciliation.
     report_decision("\n".join(decisions), summary_required=False)
