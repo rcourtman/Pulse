@@ -31,13 +31,15 @@ Choosing Preview does not make a beta production-qualified. Pulse's unattended
 systemd updater remains Stable-only. See [Automatic updates](AUTO_UPDATE.md) for
 deployment-specific update behaviour.
 
-### Daily betas
+### Scheduled betas
 
-Between stable releases, a beta is cut from `main` every **24 hours** when
+Between stable releases, a beta is cut from `main` every **two days** when
 there are changes since the previous beta. Each carries everything on `main`
-at its cut, not just the fixes named in an issue reply. No beta is cut within
-a day of the release candidate being due. A beta has no soak and is never
-promoted to stable; a failed beta does not hold the stable release.
+at its cut, not just the fixes named in an issue reply. Once a beta for the
+next minor exists, no new beta is cut within 24 hours of the release candidate
+being due, so the latest beta has a full day of public testing before the
+candidate cuts from it. A beta is never promoted directly to stable, and a
+failed beta does not hold the stable release.
 
 You do not need to install every beta. A fix merged after a beta was cut is
 not in that beta, even if it is now on `main`. Use the containing version
@@ -64,13 +66,16 @@ with a chart asset. Follow the existing installation's
 
 Releases follow a fixed schedule rather than individual judgment.
 
-1. **Cut a candidate from `main`.** Minor stable publication is targeted **seven days
-   after the last minor stable release**, provided `main` has changed since that release.
-   The next release candidate becomes eligible **one day earlier**, reserving the
-   full 24-hour soak. Preparation and qualification can move publication later.
-   Nothing brings that cut forward: an important fix ships in the next daily
-   beta. A candidate carries everything merged to `main` at the cut. Nothing is
-   selected for it or added to it afterwards.
+1. **Cut a candidate from a 24-hour-old beta.** Minor stable publication is targeted
+   **seven days after the last minor stable release**, provided `main` has changed
+   since that release. The next release candidate becomes eligible **one day
+   earlier**, reserving the full 24-hour soak. Preparation and qualification can
+   move publication later. Nothing brings that cut forward: an important fix ships
+   in the next beta. Every candidate is cut unchanged (apart from release metadata)
+   from the latest published beta of that minor that has been public for at least
+   24 hours, never directly from `main`. If no qualifying beta exists yet, a beta
+   is cut from `main` first and observed for 24 hours before the candidate cuts
+   from it. Nothing is selected for a candidate or added to it afterwards.
 2. **Qualify and publish it.** Required checks include targeted tests, installation
    smoke checks, release-pipeline validation, and recorded rollback instructions.
    RCs also run the integration checks required for stable releases. Release notes
@@ -88,7 +93,8 @@ Releases follow a fixed schedule rather than individual judgment.
 - Only an open issue labelled `release-blocker` stops a promotion. That label marks
   something that worked in the current stable release but is broken in the
   candidate. Each such issue is closed once its fix is on `main`. When every one is
-  closed, a fresh candidate is cut from `main` and starts its own 24-hour soak.
+  closed, a new beta is cut from `main`, observed for 24 hours, and used to cut a
+  fresh candidate that starts its own 24-hour soak.
 - Successive candidates for the same version are published at least **24 hours**
   apart. Time spent on a beta does not count towards an RC's soak.
 - A defect that the current stable release already has is fixed on `main` and ships
@@ -96,10 +102,11 @@ Releases follow a fixed schedule rather than individual judgment.
   once that path is available.
 
 Work merged during a candidate's soak waits for the next cycle's betas and
-candidate. Only a `release-blocker` requires a fresh candidate; an important fix
+candidate. Only a `release-blocker` requires a fresh candidate, and an important fix
 alone does not replace a soaking candidate or bring stable publication forward.
-Every replacement still carries everything on `main` at its cut and goes
-through the same required checks and full 24-hour soak.
+Every replacement goes through a new beta from `main` (carrying everything on
+`main` at that beta's cut) and then through the same required checks and full
+24-hour soak.
 
 ### Limited stable patches
 
