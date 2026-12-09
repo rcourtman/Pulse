@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 describe('NodeDrawerOverview hardware', () => {
-  it('shows physical port names, speeds and link states while Details is closed', () => {
+  it('keeps static hardware inventory and physical ports behind Details until expanded', () => {
     render(() => (
       <NodeDrawerOverview
         node={makeNode({
@@ -50,8 +50,12 @@ describe('NodeDrawerOverview hardware', () => {
       />
     ));
 
-    expect(screen.getByTestId('node-technical-details')).not.toHaveAttribute('open');
+    const details = screen.getByTestId('node-technical-details');
+    expect(details).not.toHaveAttribute('open');
     const inventory = within(screen.getByTestId('node-drawer-hardware'));
+    expect(inventory.getByText('Intel Core i5-10600 · 12 threads')).not.toBeVisible();
+
+    details.setAttribute('open', '');
     expect(inventory.getByText('Intel Core i5-10600 · 12 threads')).toBeVisible();
     expect(inventory.getByText('16 GB')).toBeVisible();
     expect(inventory.getByRole('row', { name: 'Fans reported 1' })).toBeVisible();
@@ -83,6 +87,7 @@ describe('NodeDrawerOverview hardware', () => {
       />
     ));
 
+    screen.getByTestId('node-technical-details').setAttribute('open', '');
     const inventory = within(screen.getByTestId('node-drawer-hardware'));
     expect(inventory.getByText('Last known · Link up · 2.5 Gb/s')).toBeVisible();
     expect(inventory.getByText('Last known · No link')).toBeVisible();

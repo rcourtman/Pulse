@@ -151,6 +151,19 @@ export const useResourceDetailDrawerDerivedState = (
           : [platformBadge(), sourceBadge()];
     const current = resource();
     if (!isTrueNASSystemResource(current)) {
+      // Ordinary Docker containers already open from the Docker Containers table;
+      // repeating "Container" and "Docker / Podman" chips adds header noise without
+      // new identity signal. Keep badges when sources are merged or an OS differs.
+      const onlyGenericDockerIdentity =
+        unifiedSourceBadges().length <= 1 &&
+        identityBadges.every((badge) => !badge || badge.label === 'Docker / Podman');
+      if (
+        current.type === 'app-container' &&
+        current.platformType === 'docker' &&
+        onlyGenericDockerIdentity
+      ) {
+        return [];
+      }
       return dedupeResourceBadges([typeBadge(), ...identityBadges]);
     }
 

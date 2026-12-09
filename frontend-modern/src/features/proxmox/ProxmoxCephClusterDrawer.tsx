@@ -124,7 +124,7 @@ const CephClusterOverview: Component<{
 
   return (
     <div class="space-y-2.5" data-testid="ceph-cluster-drawer-overview">
-      <DrawerAttentionSection items={attentionItems()} />
+      <DrawerAttentionSection items={attentionItems()} drawerSubject={name()} />
 
       <DrawerExceptionList
         testId="ceph-cluster-drawer-exceptions"

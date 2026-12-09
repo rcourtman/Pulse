@@ -191,7 +191,7 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
 
   return (
     <div class="space-y-2.5" data-testid="storage-pool-drawer-overview">
-      <DrawerAttentionSection items={attentionItems()} />
+      <DrawerAttentionSection items={attentionItems()} drawerSubject={props.record.name} />
 
       <DrawerExceptionList
         testId="storage-pool-drawer-exceptions"

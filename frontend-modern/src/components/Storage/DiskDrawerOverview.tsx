@@ -126,7 +126,10 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
 
   return (
     <div class="space-y-2.5" data-testid="disk-drawer-overview">
-      <DrawerAttentionSection items={attentionItems()} />
+      <DrawerAttentionSection
+        items={attentionItems()}
+        drawerSubject={props.diskData.model || props.disk.name}
+      />
 
       <Show when={props.diskData.freshness === 'stale'}>
         <div data-testid="disk-drawer-stale-notice">

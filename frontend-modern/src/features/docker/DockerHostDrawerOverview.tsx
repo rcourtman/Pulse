@@ -570,7 +570,10 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
   return (
     <div class="space-y-2.5">
       <DockerStaleReadingsNotice notice={staleNotice()} />
-      <DrawerAttentionSection items={attentionItems()} />
+      <DrawerAttentionSection
+        items={attentionItems()}
+        drawerSubject={props.host.displayName || props.host.name}
+      />
       <DrawerExceptionList
         testId="docker-host-drawer-exceptions"
         rows={exceptionRows()}

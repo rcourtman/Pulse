@@ -22,17 +22,35 @@ export interface DrawerAttentionItem {
 
 interface DrawerAttentionSectionProps {
   items: DrawerAttentionItem[];
+  /**
+   * Name of the drawer's own resource. When an alert's subject matches this
+   * name, the redundant subject prefix is omitted so single-resource alerts
+   * stay concise while child-resource alerts still name the affected child.
+   */
+  drawerSubject?: string;
 }
 
 const COLLAPSED_ITEM_LIMIT = 3;
 
+const normalizeSubject = (value: string | undefined): string => (value ?? '').trim().toLowerCase();
+
 export const DrawerAttentionSection: Component<DrawerAttentionSectionProps> = (props) => {
   const headingId = createUniqueId();
   const [expanded, setExpanded] = createSignal(false);
+  const isSingle = () => props.items.length === 1;
   const hasOverflow = () => props.items.length > COLLAPSED_ITEM_LIMIT;
   const hiddenCount = () => Math.max(0, props.items.length - COLLAPSED_ITEM_LIMIT);
   const visibleItems = () =>
     expanded() ? props.items : props.items.slice(0, COLLAPSED_ITEM_LIMIT);
+  const visibleSubject = (subject: string | undefined): string | undefined => {
+    const trimmed = subject?.trim();
+    if (!trimmed) return undefined;
+    if (isSingle()) {
+      const owner = normalizeSubject(props.drawerSubject);
+      if (owner && normalizeSubject(trimmed) === owner) return undefined;
+    }
+    return trimmed;
+  };
 
   return (
     <Show when={props.items.length > 0}>
@@ -41,63 +59,118 @@ export const DrawerAttentionSection: Component<DrawerAttentionSectionProps> = (p
         aria-labelledby={headingId}
         class="w-full overflow-hidden rounded-md border border-border bg-surface"
       >
-        <header class="flex items-center justify-between gap-3 border-b border-border bg-surface-alt px-3 py-1.5">
-          <h3
-            id={headingId}
-            class="text-[11px] font-semibold uppercase tracking-wide text-base-content"
-          >
-            Needs attention
-          </h3>
-          <span class="shrink-0 text-[11px] tabular-nums text-muted">
-            {props.items.length} active
-          </span>
-        </header>
+        <Show when={!isSingle()}>
+          <header class="flex items-center justify-between gap-3 border-b border-border bg-surface-alt px-3 py-1.5">
+            <h3
+              id={headingId}
+              class="text-[11px] font-semibold uppercase tracking-wide text-base-content"
+            >
+              Needs attention
+            </h3>
+            <span class="shrink-0 text-[11px] tabular-nums text-muted">
+              {props.items.length} active
+            </span>
+          </header>
+        </Show>
 
         <ul class="flex flex-wrap" aria-label="Active alerts">
           <For each={visibleItems()}>
-            {(item) => (
-              <li class="-ml-px -mt-px grid min-w-0 flex-[1_1_min(100%,20rem)] grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 border-l border-t border-border px-3 py-1.5">
-                <div class="min-w-0">
-                  <Show when={item.subject || item.metric}>
-                    <p class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs">
-                      <Show when={item.subject}>
-                        <span class="min-w-0 wrap-anywhere font-semibold text-base-content">
-                          {item.subject}
-                        </span>
-                      </Show>
-                      <Show when={item.subject && item.metric}>
-                        <span class="text-muted" aria-hidden="true">
-                          ·
-                        </span>
-                      </Show>
-                      <Show when={item.metric}>
-                        <span class="text-muted">{item.metric}</span>
-                      </Show>
-                    </p>
-                  </Show>
-                  <p
-                    class="wrap-break-word text-xs leading-snug text-base-content"
-                    title={item.title ?? item.message}
-                  >
-                    {item.message}
-                  </p>
-                  <Show when={item.detail}>
-                    <p class="wrap-break-word text-xs leading-snug text-muted">{item.detail}</p>
-                  </Show>
-                </div>
-                <span
+            {(item) => {
+              const subject = () => visibleSubject(item.subject);
+              return (
+                <li
                   class={
-                    item.acknowledged
-                      ? 'inline-flex shrink-0 self-start items-center rounded-sm bg-surface-alt px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted'
-                      : `${getAlertSeverityBadgeClass(item.severity || 'warning')} self-start`
+                    isSingle()
+                      ? 'grid min-w-0 flex-[1_1_min(100%,20rem)] grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 px-3 py-1.5'
+                      : '-ml-px -mt-px grid min-w-0 flex-[1_1_min(100%,20rem)] grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 border-l border-t border-border px-3 py-1.5'
                   }
                 >
-                  {item.acknowledged
-                    ? 'Acknowledged'
-                    : formatAlertSeverityLabel(item.severity, 'Warning')}
-                </span>
-              </li>
-            )}
+                  <div class="min-w-0">
+                    <Show
+                      when={isSingle()}
+                      fallback={
+                        <>
+                          <Show when={subject() || item.metric}>
+                            <p class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs">
+                              <Show when={subject()}>
+                                {(name) => (
+                                  <span class="min-w-0 wrap-anywhere font-semibold text-base-content">
+                                    {name()}
+                                  </span>
+                                )}
+                              </Show>
+                              <Show when={subject() && item.metric}>
+                                <span class="text-muted" aria-hidden="true">
+                                  ·
+                                </span>
+                              </Show>
+                              <Show when={item.metric}>
+                                <span class="text-muted">{item.metric}</span>
+                              </Show>
+                            </p>
+                          </Show>
+                          <p
+                            class="wrap-break-word text-xs leading-snug text-base-content"
+                            title={item.title ?? item.message}
+                          >
+                            {item.message}
+                          </p>
+                        </>
+                      }
+                    >
+                      <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
+                        <h3
+                          id={headingId}
+                          class="m-0 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-muted"
+                        >
+                          Needs attention
+                        </h3>
+                        <span class="sr-only">1 active</span>
+                        <Show when={subject() || item.metric}>
+                          <span class="inline-flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs">
+                            <Show when={subject()}>
+                              {(name) => (
+                                <span class="min-w-0 wrap-anywhere font-semibold text-base-content">
+                                  {name()}
+                                </span>
+                              )}
+                            </Show>
+                            <Show when={subject() && item.metric}>
+                              <span class="text-muted" aria-hidden="true">
+                                ·
+                              </span>
+                            </Show>
+                            <Show when={item.metric}>
+                              <span class="text-muted">{item.metric}</span>
+                            </Show>
+                          </span>
+                        </Show>
+                        <span
+                          class="min-w-0 wrap-break-word leading-snug text-base-content"
+                          title={item.title ?? item.message}
+                        >
+                          {item.message}
+                        </span>
+                      </div>
+                    </Show>
+                    <Show when={item.detail}>
+                      <p class="wrap-break-word text-xs leading-snug text-muted">{item.detail}</p>
+                    </Show>
+                  </div>
+                  <span
+                    class={
+                      item.acknowledged
+                        ? 'inline-flex shrink-0 self-start items-center rounded-sm bg-surface-alt px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted'
+                        : `${getAlertSeverityBadgeClass(item.severity || 'warning')} self-start`
+                    }
+                  >
+                    {item.acknowledged
+                      ? 'Acknowledged'
+                      : formatAlertSeverityLabel(item.severity, 'Warning')}
+                  </span>
+                </li>
+              );
+            }}
           </For>
         </ul>
 

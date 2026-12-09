@@ -11,6 +11,7 @@ import type { HistoryTimeRange } from '@/api/charts';
 import { DrawerAttentionSection } from '@/components/shared/DrawerAttentionSection';
 import { DrawerExceptionList } from './DrawerExceptionList';
 import {
+  DetailSectionTable,
   compactDetailRows,
   compactDetailSections,
   makeDetailRow,
@@ -651,7 +652,7 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
 
   return (
     <div class="space-y-2.5" data-testid="node-drawer-overview">
-      <DrawerAttentionSection items={attentionItems()} />
+      <DrawerAttentionSection items={attentionItems()} drawerSubject={props.node.name} />
 
       <DrawerExceptionList
         testId="node-drawer-exceptions"
@@ -699,22 +700,25 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
         </div>
       </Show>
 
-      <Show when={hardwareInventorySections().length > 0}>
-        <TechnicalDetailsSection
-          dataTestId="node-drawer-hardware"
-          sections={hardwareInventorySections()}
-        />
-      </Show>
-
       <TechnicalDetailsDisclosure
         dataTestId="node-technical-details"
         title="Details"
         keepMounted
         subtitle="platform, hardware, memory, network, storage and sensors"
         class="border-t border-border pt-2"
-        contentClass="mt-2"
-        sections={withoutDrawerExceptionRows([...overviewSections(), ...technicalSections()])}
-      />
+        contentClass="mt-2 space-y-3"
+      >
+        <Show when={hardwareInventorySections().length > 0}>
+          <TechnicalDetailsSection
+            dataTestId="node-drawer-hardware"
+            sections={hardwareInventorySections()}
+          />
+        </Show>
+        <DetailSectionTable
+          sections={withoutDrawerExceptionRows([...overviewSections(), ...technicalSections()])}
+          class="overflow-hidden rounded-sm border border-border bg-surface"
+        />
+      </TechnicalDetailsDisclosure>
 
       {/* Keep existing readings and controls in place. Custom readings are
           visible without opening Details, just like the other Sensors. */}
