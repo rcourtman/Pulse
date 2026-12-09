@@ -93,9 +93,10 @@ describe('useThresholdsRecoveryDefaultsState', () => {
     });
   });
 
-  // The Off toggle stages -1 for a critical age or size. Sanitizers must map -1
-  // to 0 without raising critical to warning or mutating the sibling field.
-  it('keeps Off critical values at 0 without mutating sibling warning values', () => {
+  // The Off toggle stages -1. Critical age stays 0 (Off), while Critical Size
+  // syncs to Warning Size when Warning Size > 0 so the editor stays truthful to
+  // backend NormalizeSnapshotDefaults (internal/alerts/config/normalize.go).
+  it('keeps Off critical age at 0 and syncs Snapshot Critical Size Off to Warning Size when warning > 0', () => {
     let captured: ReturnType<typeof useThresholdsRecoveryDefaultsState> | undefined;
 
     const Harness = () => {
@@ -120,12 +121,22 @@ describe('useThresholdsRecoveryDefaultsState', () => {
     expect(
       captured!.sanitizeSnapshotConfig({
         criticalDays: -1,
-        criticalSizeGiB: 0,
+        criticalSizeGiB: -1,
         enabled: true,
         warningDays: 30,
         warningSizeGiB: 50,
       }),
-    ).toMatchObject({ criticalDays: 0, warningDays: 30, warningSizeGiB: 50, criticalSizeGiB: 0 });
+    ).toMatchObject({ criticalDays: 0, warningDays: 30, warningSizeGiB: 50, criticalSizeGiB: 50 });
+
+    expect(
+      captured!.sanitizeSnapshotConfig({
+        criticalDays: 0,
+        criticalSizeGiB: -1,
+        enabled: true,
+        warningDays: 0,
+        warningSizeGiB: 0,
+      }),
+    ).toMatchObject({ warningSizeGiB: 0, criticalSizeGiB: 0 });
   });
 
   it('tracks factory drift for backup and snapshot defaults', () => {

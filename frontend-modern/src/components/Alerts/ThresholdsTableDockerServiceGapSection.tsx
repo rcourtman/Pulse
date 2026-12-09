@@ -96,7 +96,8 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
   };
 
   return (
-    <Card padding="md" tone="card" class="mb-6">
+    <div ref={state.registerSection?.('dockerServiceGap')} class="scroll-mt-24">
+      <Card padding="md" tone="card" class="mb-6">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 class="text-sm font-semibold text-base-content">
@@ -204,6 +205,7 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
       </div>
 
       <ThresholdPairValidationBanner id={SERVICE_GAP_ALERT_ID} issues={gapIssues()} />
-    </Card>
+      </Card>
+    </div>
   );
 }

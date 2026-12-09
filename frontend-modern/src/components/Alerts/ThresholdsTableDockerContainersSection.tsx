@@ -86,7 +86,9 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
         onToggle={() => state.toggleSection('dockerContainers')}
         icon={<Boxes class="h-5 w-5" />}
         isGloballyDisabled={tableProps.disableAllDockerContainers()}
-        emptyMessage={state.CONTAINERS_FILTER_EMPTY_STATE}
+        emptyMessage={
+          memoryPairIssues().length > 0 ? undefined : state.CONTAINERS_FILTER_EMPTY_STATE
+        }
         onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('dockerContainers')} class="scroll-mt-24">

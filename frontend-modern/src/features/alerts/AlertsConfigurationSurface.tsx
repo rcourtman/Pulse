@@ -1,4 +1,5 @@
 import { createMemo, Show } from 'solid-js';
+import { useNavigate } from '@solidjs/router';
 
 import { Card } from '@/components/shared/Card';
 import { useResources } from '@/hooks/useResources';
@@ -25,6 +26,13 @@ export function AlertsConfigurationSurface(
   props: AlertsConfigurationSurfaceProps & { requestedRehearsalID?: () => string | undefined },
 ) {
   const state = useAlertsConfigurationState(props);
+  let navigate: ReturnType<typeof useNavigate> | undefined;
+  try {
+    navigate = useNavigate();
+  } catch {
+    navigate = undefined;
+  }
+  const blockedValidationIssue = () => state.blockedThresholdValidationIssue?.() ?? null;
   const unifiedResources = useResources();
   const resourcesLoading = () =>
     props.resourcesLoading
@@ -153,6 +161,26 @@ export function AlertsConfigurationSurface(
                 </button>
               </div>
             </div>
+            <Show when={blockedValidationIssue()}>
+              {(issue) => (
+                <div
+                  role="alert"
+                  data-testid="alerts-save-validation-alert"
+                  class="mt-3 flex flex-col gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900 dark:border-red-800 dark:bg-red-950/60 dark:text-red-100 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <p class="leading-5">{issue().message}</p>
+                  <Show when={navigate}>
+                    <button
+                      type="button"
+                      class="min-h-11 shrink-0 rounded-md border border-red-300 bg-surface px-3 py-1.5 text-xs font-medium text-red-900 transition-colors hover:bg-red-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 dark:border-red-700 dark:bg-red-950/80 dark:text-red-100 dark:hover:bg-red-900/60 sm:min-h-0"
+                      onClick={() => navigate?.(issue().path)}
+                    >
+                      Open {issue().locationLabel}
+                    </button>
+                  </Show>
+                </div>
+              )}
+            </Show>
           </Card>
         </div>
       </Show>

@@ -223,4 +223,60 @@ describe('useAlertsConfigurationState', () => {
       errorSpy.mockRestore();
     }
   });
+
+  it.each(['destinations', 'schedule'] as const)(
+    'surfaces actionable Thresholds location and clears once fixed when saving from %s with a pre-existing invalid persisted pair',
+    async (tab) => {
+      const errorSpy = vi.spyOn(notificationStore, 'error').mockImplementation(() => '');
+      mockGetConfig.mockResolvedValue({
+        overrides: {},
+        pmgDefaults: {
+          queueTotalWarning: 1500,
+          queueTotalCritical: 1000,
+        },
+      });
+      try {
+        const { result } = renderHook(() =>
+          useAlertsConfigurationState({
+            activeTab: () => tab,
+            allResources: () => [],
+            byType: () => [],
+            children: () => [],
+            activeAlerts: {},
+            removeAlerts: vi.fn(),
+            setOverviewOverrides: vi.fn(),
+            hasUnsavedChanges: () => true,
+            setHasUnsavedChanges: vi.fn(),
+            alertsActivationState: () => 'active',
+            alertsActivationConfig: () => ({ enabled: true }),
+          }),
+        );
+        await waitFor(() => expect(result.isReloadingConfig()).toBe(false));
+
+        expect(result.blockedThresholdValidationIssue()).toBeNull();
+        await result.saveAlertConfiguration();
+
+        expect(mockUpdateConfig).not.toHaveBeenCalled();
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.stringContaining('Open Thresholds → Proxmox (Mail Gateways) to fix it.'),
+        );
+        expect(result.blockedThresholdValidationIssue()).toEqual({
+          message: expect.stringContaining('Queue Crit (1000)'),
+          locationLabel: 'Thresholds → Proxmox (Mail Gateways)',
+          path: '/alerts/thresholds/proxmox#pmg',
+        });
+
+        result.setPMGThresholds((prev) => ({
+          ...prev,
+          queueTotalCritical: 1500,
+        }));
+        await waitFor(() => expect(result.blockedThresholdValidationIssue()).toBeNull());
+
+        await result.saveAlertConfiguration();
+        expect(mockUpdateConfig).toHaveBeenCalledTimes(1);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    },
+  );
 });

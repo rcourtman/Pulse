@@ -305,4 +305,59 @@ describe('useThresholdsTableState', () => {
       replace: true,
     });
   });
+
+  it('keeps PMG and Docker Containers sections reachable and expandable at 0 resources when a pre-existing invalid pair exists', () => {
+    mockPathname = '/alerts/thresholds/proxmox';
+    mockHash = '#pmg';
+    let capturedPmg: ReturnType<typeof useThresholdsTableState> | undefined;
+
+    const pmgProps = {
+      ...buildProps(),
+      pmgInstances: [],
+      pmgThresholds: () => ({
+        queueTotalWarning: 1500,
+        queueTotalCritical: 1000,
+      }),
+    } as ThresholdsTableProps;
+
+    const PmgHarness = () => {
+      capturedPmg = useThresholdsTableState(pmgProps);
+      return null;
+    };
+
+    render(() => <PmgHarness />);
+    expect(capturedPmg!.hasSection('pmg')).toBe(true);
+    expect(setCollapsedSpy).toHaveBeenCalledWith('pmg', false);
+
+    cleanup();
+    setCollapsedSpy.mockClear();
+
+    mockPathname = '/alerts/thresholds/docker';
+    mockHash = '#dockerContainers';
+    let capturedDocker: ReturnType<typeof useThresholdsTableState> | undefined;
+
+    const dockerProps = {
+      ...buildProps(),
+      dockerHosts: [],
+      containerRuntimes: [],
+      dockerDefaults: {
+        ...buildProps().dockerDefaults,
+        memoryWarnPct: 95,
+        memoryCriticalPct: 80,
+      },
+    } as ThresholdsTableProps;
+
+    const DockerHarness = () => {
+      capturedDocker = useThresholdsTableState(dockerProps);
+      return null;
+    };
+
+    render(() => <DockerHarness />);
+    expect(capturedDocker!.hasSection('dockerContainers')).toBe(true);
+    expect(setCollapsedSpy).toHaveBeenCalledWith('dockerContainers', false);
+
+    const section = { scrollIntoView: vi.fn() } as unknown as HTMLDivElement;
+    capturedDocker!.registerSection('dockerContainers')(section);
+    expect(section.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+  });
 });

@@ -437,6 +437,78 @@ describe('alertsConfigurationModel', () => {
     expect(reloaded.snapshotDefaults.criticalDays).toBe(0);
   });
 
+  it('syncs Snapshot Critical Size Off to Warning Size when Warning Size > 0 while allowing both Off', () => {
+    const withWarn = createDefaultAlertsConfigurationSnapshot();
+    withWarn.snapshotDefaults = {
+      ...withWarn.snapshotDefaults,
+      warningSizeGiB: 10,
+      criticalSizeGiB: 0,
+    };
+    const withWarnResult = buildAlertsConfigurationPayload({
+      snapshot: withWarn,
+      rawOverridesConfig: {},
+      alertsActivationState: null,
+      alertsActivationConfig: null,
+    });
+    expect(withWarnResult.alertConfig?.snapshotDefaults?.warningSizeGiB).toBe(10);
+    expect(withWarnResult.alertConfig?.snapshotDefaults?.criticalSizeGiB).toBe(10);
+
+    const bothOff = createDefaultAlertsConfigurationSnapshot();
+    bothOff.snapshotDefaults = {
+      ...bothOff.snapshotDefaults,
+      warningSizeGiB: 0,
+      criticalSizeGiB: 0,
+    };
+    const bothOffResult = buildAlertsConfigurationPayload({
+      snapshot: bothOff,
+      rawOverridesConfig: {},
+      alertsActivationState: null,
+      alertsActivationConfig: null,
+    });
+    expect(bothOffResult.alertConfig?.snapshotDefaults?.warningSizeGiB).toBe(0);
+    expect(bothOffResult.alertConfig?.snapshotDefaults?.criticalSizeGiB).toBe(0);
+  });
+
+  it('returns the exact Thresholds deep-link location for each invalid threshold pair', () => {
+    const pmgInvalid = createDefaultAlertsConfigurationSnapshot();
+    pmgInvalid.pmgThresholds = {
+      ...pmgInvalid.pmgThresholds,
+      queueTotalWarning: 1500,
+      queueTotalCritical: 1000,
+    };
+    const pmgResult = buildAlertsConfigurationPayload({
+      snapshot: pmgInvalid,
+      rawOverridesConfig: {},
+      alertsActivationState: null,
+      alertsActivationConfig: null,
+    });
+    expect(pmgResult.alertConfig).toBeUndefined();
+    expect(pmgResult.thresholdValidationIssue).toEqual({
+      message: expect.stringContaining('Queue Crit (1000)'),
+      locationLabel: 'Thresholds → Proxmox (Mail Gateways)',
+      path: '/alerts/thresholds/proxmox#pmg',
+    });
+
+    const dockerInvalid = createDefaultAlertsConfigurationSnapshot();
+    dockerInvalid.dockerDefaults = {
+      ...dockerInvalid.dockerDefaults,
+      memoryWarnPct: 95,
+      memoryCriticalPct: 80,
+    };
+    const dockerResult = buildAlertsConfigurationPayload({
+      snapshot: dockerInvalid,
+      rawOverridesConfig: {},
+      alertsActivationState: null,
+      alertsActivationConfig: null,
+    });
+    expect(dockerResult.alertConfig).toBeUndefined();
+    expect(dockerResult.thresholdValidationIssue).toEqual({
+      message: expect.stringContaining('Memory Critical % (80%)'),
+      locationLabel: 'Thresholds → Docker (Containers)',
+      path: '/alerts/thresholds/docker#dockerContainers',
+    });
+  });
+
   it('blocks saving enabled quiet hours with missing times or zero selected days', () => {
     const missingStart = createDefaultAlertsConfigurationSnapshot();
     missingStart.scheduleQuietHours = {

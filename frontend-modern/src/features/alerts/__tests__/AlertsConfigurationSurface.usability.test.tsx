@@ -2,6 +2,12 @@ import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const navigateMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@solidjs/router', () => ({
+  useNavigate: () => navigateMock,
+}));
+
 const stateMock = vi.hoisted(() => ({
   isConfigLoaded: vi.fn(() => true),
   configLoadError: vi.fn((): string | null => null),
@@ -9,6 +15,9 @@ const stateMock = vi.hoisted(() => ({
   isReloadingConfig: vi.fn(() => false),
   isLoadingDestinations: vi.fn(() => false),
   isSavingConfig: vi.fn(() => false),
+  blockedThresholdValidationIssue: vi.fn(
+    (): { message: string; locationLabel: string; path: string } | null => null,
+  ),
   loadAlertConfiguration: vi.fn(),
   saveAlertConfiguration: vi.fn(),
   guardedSetHasUnsavedChanges: vi.fn(),
@@ -76,6 +85,7 @@ describe('AlertsConfigurationSurface action accessibility', () => {
     vi.clearAllMocks();
     stateMock.isConfigLoaded.mockReturnValue(true);
     stateMock.configLoadError.mockReturnValue(null);
+    stateMock.blockedThresholdValidationIssue.mockReturnValue(null);
   });
 
   it('gives Save Changes and Discard buttons touch-safe mobile targets and focus-visible rings', () => {
@@ -167,4 +177,26 @@ describe('AlertsConfigurationSurface action accessibility', () => {
       }
     },
   );
+
+  it('shows a direct navigation button in the unsaved-changes bar when saving from Notifications or Schedule is blocked by an invalid threshold pair', () => {
+    stateMock.blockedThresholdValidationIssue.mockReturnValue({
+      message: 'Mail queue: Queue Crit (1000) must be greater than or equal to Queue Warn (1500).',
+      locationLabel: 'Thresholds → Proxmox (Mail Gateways)',
+      path: '/alerts/thresholds/proxmox#pmg',
+    });
+
+    render(() => <AlertsConfigurationSurface {...baseProps()} activeTab={() => 'destinations'} />);
+
+    const alert = screen.getByTestId('alerts-save-validation-alert');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveTextContent('Queue Crit (1000)');
+
+    const openBtn = screen.getByRole('button', {
+      name: 'Open Thresholds → Proxmox (Mail Gateways)',
+    });
+    expect(openBtn).toHaveAttribute('type', 'button');
+    expect(openBtn.className).toContain('min-h-11');
+    fireEvent.click(openBtn);
+    expect(navigateMock).toHaveBeenCalledWith('/alerts/thresholds/proxmox#pmg');
+  });
 });

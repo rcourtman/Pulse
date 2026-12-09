@@ -223,7 +223,8 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
 
   return (
     <section
-      class="rounded-lg border border-border bg-surface p-4"
+      ref={props.state.registerSection?.('smart')}
+      class="scroll-mt-24 rounded-lg border border-border bg-surface p-4"
       aria-labelledby="smart-alert-defaults-title"
     >
       <div class="flex items-start gap-3">

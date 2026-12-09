@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
 import { AlertsAPI } from '@/api/alerts';
@@ -22,7 +22,9 @@ import {
   ALERT_DOCKER_GAP_VALIDATION_ERROR,
   createDefaultAlertsConfigurationSnapshot,
   buildAlertsConfigurationPayload,
+  getThresholdsConfigurationValidationIssue,
   readAlertsConfigurationSnapshot,
+  type ThresholdsConfigurationValidationIssue,
 } from './alertsConfigurationModel';
 import { useAlertDestinationsState } from './useAlertDestinationsState';
 import { useAlertsConfigurationSnapshotState } from './useAlertsConfigurationSnapshotState';
@@ -61,6 +63,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
   const [isConfigLoaded, setIsConfigLoaded] = createSignal(false);
   const [configLoadError, setConfigLoadError] = createSignal<string | null>(null);
   const [isSavingConfig, setIsSavingConfig] = createSignal(false);
+  const [showBlockedThresholdGuidance, setShowBlockedThresholdGuidance] = createSignal(false);
   let draftRevision = 0;
   let configurationVersion = 0;
   const [suppressDirtyFlag, setSuppressDirtyFlag] = createSignal(false);
@@ -73,6 +76,32 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
   const configurationSnapshotState = useAlertsConfigurationSnapshotState({
     setHasUnsavedChanges: guardedSetHasUnsavedChanges,
   });
+  const currentThresholdValidationIssue = createMemo<ThresholdsConfigurationValidationIssue | null>(
+    () => {
+      if (!isConfigLoaded()) return null;
+      const snapshot = configurationSnapshotState.captureConfigurationSnapshot();
+      if (
+        snapshot.dockerDefaults.serviceCriticalGapPercent > 0 &&
+        snapshot.dockerDefaults.serviceWarnGapPercent >
+          snapshot.dockerDefaults.serviceCriticalGapPercent
+      ) {
+        return {
+          message: ALERT_DOCKER_GAP_VALIDATION_ERROR,
+          locationLabel: 'Thresholds → Docker (Swarm Services)',
+          path: '/alerts/thresholds/docker#dockerServiceGap',
+        };
+      }
+      return getThresholdsConfigurationValidationIssue(snapshot) ?? null;
+    },
+  );
+  createEffect(() => {
+    if (!currentThresholdValidationIssue()) {
+      setShowBlockedThresholdGuidance(false);
+    }
+  });
+  const blockedThresholdValidationIssue = createMemo<ThresholdsConfigurationValidationIssue | null>(
+    () => (showBlockedThresholdGuidance() ? currentThresholdValidationIssue() : null),
+  );
   const destinationsState = useAlertDestinationsState({
     activeTab: props.activeTab,
     isCurrentReader,
@@ -97,6 +126,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     // A context change invalidates unsent writes from the old editor. It cannot
     // cancel or undo a request that has already reached the server.
     setIsSavingConfig(false);
+    setShowBlockedThresholdGuidance(false);
     setIsReloadingConfig(true);
     setIsConfigLoaded(false);
     setConfigLoadError(null);
@@ -162,11 +192,21 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       alertsActivationConfig: props.alertsActivationConfig(),
     });
     if (result.dockerValidationError) {
-      notificationStore.error(ALERT_DOCKER_GAP_VALIDATION_ERROR);
+      setShowBlockedThresholdGuidance(true);
+      const locationSuffix =
+        props.activeTab() !== 'thresholds' && result.thresholdValidationIssue
+          ? ` Open ${result.thresholdValidationIssue.locationLabel} to fix it.`
+          : '';
+      notificationStore.error(`${ALERT_DOCKER_GAP_VALIDATION_ERROR}${locationSuffix}`);
       return;
     }
     if (result.thresholdValidationError) {
-      notificationStore.error(result.thresholdValidationError);
+      setShowBlockedThresholdGuidance(true);
+      const locationSuffix =
+        props.activeTab() !== 'thresholds' && result.thresholdValidationIssue
+          ? ` Open ${result.thresholdValidationIssue.locationLabel} to fix it.`
+          : '';
+      notificationStore.error(`${result.thresholdValidationError}${locationSuffix}`);
       return;
     }
     if (result.quietHoursValidationError) {
@@ -195,6 +235,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       if (!ownsSave()) return;
 
       const hasNewerChanges = savedRevision !== draftRevision;
+      setShowBlockedThresholdGuidance(false);
       if (!hasNewerChanges) props.setHasUnsavedChanges(false);
       notificationStore.success(getAlertConfigSaveSuccess(hasNewerChanges));
     } catch (error) {
@@ -230,6 +271,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     isConfigLoaded,
     configLoadError,
     isSavingConfig,
+    blockedThresholdValidationIssue,
     guardedSetHasUnsavedChanges,
     isLoadingDestinations: destinationsState.isLoadingDestinations,
     destConfigLoadError: destinationsState.destConfigLoadError,

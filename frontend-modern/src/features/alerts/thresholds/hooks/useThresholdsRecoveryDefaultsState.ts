@@ -37,7 +37,14 @@ export function useThresholdsRecoveryDefaultsState(props: ThresholdsTableProps) 
     const roundSize = (value: number) => Math.round(Math.max(0, value) * 10) / 10;
 
     const warningSize = roundSize(rawWarningSize);
-    const criticalSize = roundSize(rawCriticalSize);
+    let criticalSize = roundSize(rawCriticalSize);
+
+    // Backend NormalizeSnapshotDefaults promotes CriticalSizeGiB=0 to
+    // WarningSizeGiB when WarningSizeGiB > 0. Keep client state synced so
+    // Critical Size never displays Off while saving and alerting at warning size.
+    if (criticalSize === 0 && warningSize > 0) {
+      criticalSize = warningSize;
+    }
 
     return {
       enabled: !!config.enabled,

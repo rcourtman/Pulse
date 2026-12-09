@@ -80,9 +80,11 @@ export function ThresholdsTableProxmoxPMGSection(props: ThresholdsTableSectionPr
         icon={<Mail class="w-5 h-5" />}
         isGloballyDisabled={tableProps.disableAllPMG()}
         emptyMessage={
-          state.hasActiveFilters()
-            ? state.PMG_THRESHOLDS_FILTER_EMPTY_STATE
-            : state.PMG_THRESHOLDS_EMPTY_STATE
+          pmgPairIssues().length > 0
+            ? undefined
+            : state.hasActiveFilters()
+              ? state.PMG_THRESHOLDS_FILTER_EMPTY_STATE
+              : state.PMG_THRESHOLDS_EMPTY_STATE
         }
         onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >

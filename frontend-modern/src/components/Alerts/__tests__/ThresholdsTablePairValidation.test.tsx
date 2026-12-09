@@ -407,4 +407,94 @@ describe('Threshold pair character-by-character editing and inline quick fixes',
     expect(snapshotDefaults().criticalSizeGiB).toBe(50);
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('keeps Docker Containers and PMG validation banners and Global Defaults editable even when resourceCount is 0', () => {
+    const [dockerDefaults, setDockerDefaults] = createSignal({
+      ...FACTORY_DOCKER_DEFAULTS,
+      memoryWarnPct: 95,
+      memoryCriticalPct: 80,
+    });
+    const [pmgThresholds, setPMGThresholds] = createSignal<PMGThresholdDefaults>({
+      queueTotalWarning: 1500,
+      queueTotalCritical: 1000,
+    });
+    const setHasUnsavedChanges = vi.fn();
+
+    render(() => (
+      <>
+        <ThresholdsTableDockerContainersSection
+          state={
+            {
+              ...sharedTableActions,
+              dockerContainersFlat: () => [],
+              dockerContainersGroupedByHost: () => ({}),
+              dockerHostGroupMeta: () => ({}),
+              CONTAINERS_FILTER_EMPTY_STATE: 'No containers',
+              handleBulkEdit: vi.fn(),
+              updateMetricDelay: vi.fn(),
+              setOfflineState: vi.fn(),
+            } as unknown as ThresholdsTableSectionProps['state']
+          }
+          tableProps={
+            {
+              get dockerDefaults() {
+                return dockerDefaults();
+              },
+              setDockerDefaults,
+              setHasUnsavedChanges,
+              disableAllDockerContainers: () => false,
+              setDisableAllDockerContainers: vi.fn(),
+              dockerDisableConnectivity: () => false,
+              setDockerDisableConnectivity: vi.fn(),
+              dockerPoweredOffSeverity: () => 'warning',
+              setDockerPoweredOffSeverity: vi.fn(),
+              timeThresholds: () => ({ guest: 5 }),
+              metricTimeThresholds: () => ({}),
+              factoryDockerDefaults: FACTORY_DOCKER_DEFAULTS,
+              resetDockerDefaults: vi.fn(),
+              activeAlerts: {},
+            } as unknown as ThresholdsTableSectionProps['tableProps']
+          }
+        />
+        <ThresholdsTableProxmoxPMGSection
+          state={
+            {
+              ...sharedTableActions,
+              pmgServersWithOverrides: () => [],
+              pmgGlobalDefaults: () => ({
+                'queue warn': pmgThresholds().queueTotalWarning,
+                'queue crit': pmgThresholds().queueTotalCritical,
+              }),
+              setPMGGlobalDefaults: vi.fn(),
+              PMG_THRESHOLDS_EMPTY_STATE: 'No PMG servers',
+              PMG_THRESHOLDS_FILTER_EMPTY_STATE: 'No matching PMG servers',
+              toggleNodeConnectivity: vi.fn(),
+            } as unknown as ThresholdsTableSectionProps['state']
+          }
+          tableProps={
+            {
+              pmgThresholds,
+              setPMGThresholds,
+              setHasUnsavedChanges,
+              disableAllPMG: () => false,
+              setDisableAllPMG: vi.fn(),
+              disableAllPMGOffline: () => false,
+              setDisableAllPMGOffline: vi.fn(),
+              activeAlerts: {},
+            } as unknown as ThresholdsTableSectionProps['tableProps']
+          }
+        />
+      </>
+    ));
+
+    expect(screen.getByText(/Memory Critical % \(80%\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Queue Crit \(1000\)/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set critical to 95%' }));
+    expect(dockerDefaults().memoryCriticalPct).toBe(95);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set Queue Crit to 1500' }));
+    expect(pmgThresholds().queueTotalCritical).toBe(1500);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
