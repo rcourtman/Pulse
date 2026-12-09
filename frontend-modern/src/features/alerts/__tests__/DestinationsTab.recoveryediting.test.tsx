@@ -11,6 +11,7 @@ vi.mock('@/api/notifications', () => ({
   NotificationsAPI: {
     getHealth: vi.fn(),
     getDeliveryLog: vi.fn(),
+    getEmailProviders: vi.fn(),
     retryTerminalFailures: vi.fn(),
     dismissTerminalFailures: vi.fn(),
   },
@@ -179,6 +180,7 @@ describe('DestinationsTab recovery while editing SMTP', () => {
     setActiveLocale(DEFAULT_LOCALE);
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.mocked(NotificationsAPI.getHealth).mockResolvedValue(degradedHealth());
+    vi.mocked(NotificationsAPI.getEmailProviders).mockResolvedValue([]);
     vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({
       entries: [
         {
