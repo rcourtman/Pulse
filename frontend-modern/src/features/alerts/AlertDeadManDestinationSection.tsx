@@ -458,6 +458,16 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
                     )}
                   </Show>
                 </div>
+                <Show when={current().lastAttemptAt}>
+                  {(timestamp) => (
+                    <div class="mt-2 flex flex-wrap gap-x-1.5">
+                      <div class="font-medium text-muted">Last ping attempt</div>
+                      <time class="text-base-content" datetime={timestamp()}>
+                        {watchdogTimeUtc(timestamp())}
+                      </time>
+                    </div>
+                  )}
+                </Show>
               </div>
               <div>
                 <div class="font-medium text-muted">Monitor progress</div>
