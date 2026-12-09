@@ -1,4 +1,4 @@
-import { For, Show, createUniqueId } from 'solid-js';
+import { For, Show, createSignal, createUniqueId } from 'solid-js';
 
 import { controlClass, formHelpText } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
@@ -7,6 +7,7 @@ import {
   ALERT_CONFIG_ESCALATION_ADD_LABEL,
   ALERT_CONFIG_ESCALATION_AFTER_LABEL,
   ALERT_CONFIG_ESCALATION_ALL_DISABLED_WARNING,
+  ALERT_CONFIG_ESCALATION_DELAY_RANGE_HINT,
   ALERT_CONFIG_ESCALATION_DESCRIPTION,
   ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP,
   ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED,
@@ -18,14 +19,21 @@ import {
   ALERT_CONFIG_ESCALATION_REPEAT_EVERY_LABEL,
   ALERT_CONFIG_ESCALATION_REPEAT_HELP,
   ALERT_CONFIG_ESCALATION_REPEAT_LABEL,
+  ALERT_CONFIG_ESCALATION_SORT_LABEL,
   ALERT_CONFIG_ESCALATION_TITLE,
   getAlertConfigEscalationHelp,
   getAlertConfigEscalationRemoveLabel,
   getAlertConfigToggleStatusLabel,
+  getAlertEscalationOrderingIssue,
+  getAlertNumericClampNotice,
 } from '@/utils/alertConfigPresentation';
 
 import type { EscalationConfig, EscalationDestination, EscalationNotifyTarget } from './types';
-import { ESCALATION_DELAY_MAX_MINUTES, ESCALATION_DELAY_MIN_MINUTES } from './helpers';
+import {
+  ESCALATION_DELAY_MAX_MINUTES,
+  ESCALATION_DELAY_MIN_MINUTES,
+  clampEscalationDelayMinutes,
+} from './helpers';
 
 interface AlertEscalationSectionProps {
   escalation: EscalationConfig;
@@ -38,11 +46,54 @@ interface AlertEscalationSectionProps {
   setEscalationRepeatEvery: (value: string) => void;
   removeEscalationLevel: (index: number) => void;
   addEscalationLevel: () => void;
+  sortEscalationLevelsByDelay?: () => void;
 }
 
 export function AlertEscalationSection(props: AlertEscalationSectionProps) {
   const fieldIdPrefix = `alert-escalation-${createUniqueId()}`;
   const titleId = `${fieldIdPrefix}-title`;
+  const [adjustmentNotice, setAdjustmentNotice] = createSignal<string | null>(null);
+  const orderingIssue = () => getAlertEscalationOrderingIssue(props.escalation.levels);
+
+  const handleAfterChange = (
+    index: number,
+    fallbackAfter: number,
+    event: Event & { currentTarget: HTMLInputElement },
+  ) => {
+    const rawValue = event.currentTarget.value;
+    const parsed = Number.parseInt(rawValue, 10);
+    const clamped = clampEscalationDelayMinutes(parsed, fallbackAfter);
+    props.setEscalationAfter(index, rawValue);
+    event.currentTarget.value = String(clamped);
+    setAdjustmentNotice(
+      getAlertNumericClampNotice(
+        `Level ${index + 1} delay`,
+        rawValue,
+        clamped,
+        ESCALATION_DELAY_MIN_MINUTES,
+        ESCALATION_DELAY_MAX_MINUTES,
+        ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX,
+      ),
+    );
+  };
+
+  const handleRepeatEveryChange = (event: Event & { currentTarget: HTMLInputElement }) => {
+    const rawValue = event.currentTarget.value;
+    const parsed = Number.parseInt(rawValue, 10);
+    const clamped = clampEscalationDelayMinutes(parsed, props.escalation.repeatEvery);
+    props.setEscalationRepeatEvery(rawValue);
+    event.currentTarget.value = String(clamped);
+    setAdjustmentNotice(
+      getAlertNumericClampNotice(
+        ALERT_CONFIG_ESCALATION_REPEAT_EVERY_LABEL,
+        rawValue,
+        clamped,
+        ESCALATION_DELAY_MIN_MINUTES,
+        ESCALATION_DELAY_MAX_MINUTES,
+        ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX,
+      ),
+    );
+  };
 
   return (
     <SettingsPanel
@@ -75,6 +126,35 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
             >
               {ALERT_CONFIG_ESCALATION_EMPTY_WARNING}
             </p>
+          </Show>
+          <Show when={orderingIssue()}>
+            {(issue) => (
+              <div
+                role="status"
+                class="space-y-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+              >
+                <p class="font-medium">{issue().message}</p>
+                <Show when={issue().kind === 'out-of-order' && props.sortEscalationLevelsByDelay}>
+                  <button
+                    type="button"
+                    onClick={() => props.sortEscalationLevelsByDelay?.()}
+                    class="inline-flex min-h-11 items-center rounded-md border border-amber-400 bg-surface px-2.5 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-900/40 dark:focus-visible:ring-offset-surface"
+                  >
+                    {ALERT_CONFIG_ESCALATION_SORT_LABEL}
+                  </button>
+                </Show>
+              </div>
+            )}
+          </Show>
+          <Show when={adjustmentNotice()}>
+            {(notice) => (
+              <p
+                role="status"
+                class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+              >
+                {notice()}
+              </p>
+            )}
           </Show>
           <For each={props.escalation.levels}>
             {(level, index) => {
@@ -121,7 +201,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                     <div class="text-xs font-semibold uppercase tracking-wide text-muted">
                       Level {levelNumber()}
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                       <label for={afterId()} class="text-xs font-medium text-muted">
                         {ALERT_CONFIG_ESCALATION_AFTER_LABEL}
                       </label>
@@ -131,13 +211,12 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                         min={ESCALATION_DELAY_MIN_MINUTES}
                         max={ESCALATION_DELAY_MAX_MINUTES}
                         value={level.after}
-                        onChange={(event) =>
-                          props.setEscalationAfter(index(), event.currentTarget.value)
-                        }
-                        class={`${controlClass('px-2 py-1 text-sm')} w-20`}
+                        onChange={(event) => handleAfterChange(index(), level.after, event)}
+                        class={`${controlClass('px-2 py-1 text-sm')} w-20 max-w-20`}
                       />
                       <span class="text-xs text-muted">
-                        {ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX}
+                        {ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX} (
+                        {ALERT_CONFIG_ESCALATION_DELAY_RANGE_HINT})
                       </span>
                     </div>
                     <fieldset id={destinationsId()} class="space-y-2">
@@ -150,7 +229,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                           <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP}</p>
                         }
                       >
-                        <div class="grid gap-2 sm:grid-cols-2">
+                        <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                           <For each={destinationOptions()}>
                             {(destination) => {
                               const checked = () =>
@@ -230,7 +309,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                 }
               />
               <Show when={props.escalation.repeatCritical}>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <label
                     for={`${fieldIdPrefix}-repeat-every`}
                     class="text-xs font-medium text-muted"
@@ -243,10 +322,13 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                     min={ESCALATION_DELAY_MIN_MINUTES}
                     max={ESCALATION_DELAY_MAX_MINUTES}
                     value={props.escalation.repeatEvery}
-                    onChange={(event) => props.setEscalationRepeatEvery(event.currentTarget.value)}
-                    class={`${controlClass('px-2 py-1 text-sm')} w-20`}
+                    onChange={handleRepeatEveryChange}
+                    class={`${controlClass('px-2 py-1 text-sm')} w-20 max-w-20`}
                   />
-                  <span class="text-xs text-muted">{ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX}</span>
+                  <span class="text-xs text-muted">
+                    {ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX} (
+                    {ALERT_CONFIG_ESCALATION_DELAY_RANGE_HINT})
+                  </span>
                 </div>
               </Show>
               <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_REPEAT_HELP}</p>

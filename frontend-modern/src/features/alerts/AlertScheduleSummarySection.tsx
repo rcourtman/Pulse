@@ -14,12 +14,16 @@ import {
   getAlertConfigSummaryQuietHours,
   getAlertConfigSummaryRecoveryEnabled,
   getAlertConfigSummarySuppressing,
+  getAlertEscalationOrderingIssue,
+  getAlertInitialDeliveryWarning,
+  getQuietHoursSameTimeWarning,
 } from '@/utils/alertConfigPresentation';
 
 import { getQuietHoursValidationError } from './helpers';
 import type {
   CooldownConfig,
   EscalationConfig,
+  EscalationDestination,
   GroupingConfig,
   NotificationDeliveryTarget,
   QuietHoursConfig,
@@ -39,11 +43,18 @@ interface AlertScheduleSummarySectionProps {
   notifyOnResolve: boolean;
   escalation: EscalationConfig;
   quietHourSuppressOptions: QuietSuppressOption[];
+  destinations?: EscalationDestination[];
 }
 
 export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionProps) {
   const quietHoursValidationError = () => getQuietHoursValidationError(props.quietHours);
+  const quietHoursSameTimeWarning = () =>
+    quietHoursValidationError() ? null : getQuietHoursSameTimeWarning(props.quietHours);
   const quietDaysSummary = () => formatAlertQuietHoursDays(props.quietHours.days);
+  const initialDeliveryWarning = () =>
+    getAlertInitialDeliveryWarning(props.initialNotify, props.destinations);
+  const escalationOrderingIssue = () =>
+    props.escalation.enabled ? getAlertEscalationOrderingIssue(props.escalation.levels) : null;
 
   return (
     <SettingsPanel
@@ -71,6 +82,11 @@ export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionPr
               quietDaysSummary(),
             )}
           </p>
+          <Show when={quietHoursSameTimeWarning()}>
+            {(warning) => (
+              <p class="font-medium text-amber-700 dark:text-amber-300">• {warning()}</p>
+            )}
+          </Show>
         </Show>
       </Show>
       <Show
@@ -102,7 +118,14 @@ export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionPr
           )}
         </p>
       </Show>
-      <p>{getAlertConfigSummaryDelivery(props.initialNotify)}</p>
+      <Show
+        when={initialDeliveryWarning()}
+        fallback={<p>{getAlertConfigSummaryDelivery(props.initialNotify)}</p>}
+      >
+        {(warning) => (
+          <p class="font-medium text-amber-700 dark:text-amber-300">{warning().summaryMessage}</p>
+        )}
+      </Show>
       <Show when={props.notifyOnResolve}>
         <p>{getAlertConfigSummaryRecoveryEnabled()}</p>
       </Show>
@@ -122,6 +145,11 @@ export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionPr
               repeatEvery: props.escalation.repeatEvery,
             })}
           </p>
+          <Show when={escalationOrderingIssue()}>
+            {(issue) => (
+              <p class="font-medium text-amber-700 dark:text-amber-300">{issue().summaryMessage}</p>
+            )}
+          </Show>
         </Show>
       </Show>
       <Show

@@ -84,6 +84,10 @@ import {
   getAlertConfigSummarySuppressing,
   getAlertConfigToggleStatusLabel,
   getAlertConfigUnsavedChangesLabel,
+  getAlertEscalationOrderingIssue,
+  getAlertInitialDeliveryWarning,
+  getAlertNumericClampNotice,
+  getQuietHoursSameTimeWarning,
 } from '@/utils/alertConfigPresentation';
 
 describe('alertConfigPresentation', () => {
@@ -258,5 +262,60 @@ describe('alertConfigPresentation', () => {
     expect(shouldConfirmAlertsLeave('/proxmox/overview', page, true)).toBe(true);
     expect(shouldConfirmAlertsLeave(-1, page, true)).toBe(true);
     expect(shouldConfirmAlertsLeave('/proxmox/overview', page, false)).toBe(false);
+  });
+
+  it('flags disabled initial delivery targets, escalation ordering issues, same-time quiet hours, and numeric clamping', () => {
+    expect(getAlertInitialDeliveryWarning('email')).toBeNull();
+    expect(getAlertInitialDeliveryWarning('email', [{ kind: 'email', enabled: true }])).toBeNull();
+    expect(
+      getAlertInitialDeliveryWarning('email', [
+        { kind: 'email', enabled: false },
+        { kind: 'webhook', enabled: true },
+      ]),
+    ).toMatchObject({
+      canSwitchToAll: true,
+      message: expect.stringContaining('Email is currently disabled'),
+      summaryMessage: expect.stringContaining('currently disabled'),
+    });
+    expect(
+      getAlertInitialDeliveryWarning('webhook', [{ kind: 'email', enabled: false }]),
+    ).toMatchObject({
+      canSwitchToAll: false,
+      message: expect.stringContaining('No webhooks are currently enabled'),
+    });
+    expect(
+      getAlertInitialDeliveryWarning('all', [{ kind: 'email', enabled: false }]),
+    ).toMatchObject({
+      canSwitchToAll: false,
+      message: expect.stringContaining('No notification destinations are currently enabled'),
+    });
+
+    expect(getAlertEscalationOrderingIssue([{ after: 15 }, { after: 30 }])).toBeNull();
+    expect(getAlertEscalationOrderingIssue([{ after: 30 }, { after: 15 }])).toMatchObject({
+      kind: 'out-of-order',
+      message: expect.stringContaining('skips earlier levels'),
+    });
+    expect(getAlertEscalationOrderingIssue([{ after: 15 }, { after: 15 }])).toMatchObject({
+      kind: 'duplicate-delay',
+      message: expect.stringContaining('share the same delay'),
+    });
+
+    expect(
+      getQuietHoursSameTimeWarning({ enabled: false, start: '22:00', end: '22:00' }),
+    ).toBeNull();
+    expect(
+      getQuietHoursSameTimeWarning({ enabled: true, start: '22:00', end: '07:00' }),
+    ).toBeNull();
+    expect(getQuietHoursSameTimeWarning({ enabled: true, start: '22:00', end: '22:00' })).toContain(
+      'single minute',
+    );
+
+    expect(getAlertNumericClampNotice('Cooldown period', '15', 15, 5, 120, 'minutes')).toBeNull();
+    expect(getAlertNumericClampNotice('Cooldown period', '1', 5, 5, 120, 'minutes')).toContain(
+      'adjusted to 5 minutes (allowed: 5–120 minutes)',
+    );
+    expect(getAlertNumericClampNotice('Cooldown period', '', 5, 5, 120, 'minutes')).toContain(
+      'restored to 5 minutes',
+    );
   });
 });

@@ -24,9 +24,11 @@ export const ALERT_CONFIG_COOLDOWN_DESCRIPTION = 'Limit alert frequency to preve
 export const ALERT_CONFIG_COOLDOWN_PERIOD_LABEL = 'Cooldown period';
 export const ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX = 'minutes';
 export const ALERT_CONFIG_COOLDOWN_PERIOD_HELP = 'Minimum time between alerts for the same issue';
+export const ALERT_CONFIG_COOLDOWN_PERIOD_RANGE_HINT = 'Allowed range: 5–120 minutes.';
 export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL = 'Max alerts / hour';
 export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX = 'alerts';
 export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP = 'Per workload/metric combination';
+export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_RANGE_HINT = 'Allowed range: 1–10 alerts per hour.';
 export const ALERT_CONFIG_GROUPING_TITLE = 'Smart grouping';
 export const ALERT_CONFIG_GROUPING_DESCRIPTION = 'Bundle similar alerts together.';
 export const ALERT_CONFIG_GROUPING_WINDOW_LABEL = 'Grouping window';
@@ -64,6 +66,8 @@ export const ALERT_CONFIG_DELIVERY_DESCRIPTION =
 export const ALERT_CONFIG_DELIVERY_TARGET_LABEL = 'Send initial alerts to';
 export const ALERT_CONFIG_DELIVERY_HELP =
   'Escalation levels can use a different destination for persistent alerts.';
+export const ALERT_CONFIG_DELIVERY_SWITCH_ALL_LABEL = 'Switch to All channels';
+export const ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL = 'Open Notifications';
 export const ALERT_CONFIG_SUMMARY_QUIET_HOURS_PREFIX = '• Quiet hours active from';
 export const ALERT_CONFIG_SUMMARY_SUPPRESSING_PREFIX = '• Suppressing';
 export const ALERT_CONFIG_SUMMARY_SUPPRESSING_SUFFIX = 'during quiet hours';
@@ -90,6 +94,8 @@ export const ALERT_CONFIG_ESCALATION_NOTIFY_APPRISE = 'Apprise';
 export const ALERT_CONFIG_ESCALATION_NOTIFY_ALL = getAllFilterOptionLabel('channels');
 export const ALERT_CONFIG_ESCALATION_REMOVE_TITLE = 'Remove escalation level';
 export const ALERT_CONFIG_ESCALATION_ADD_LABEL = 'Add Escalation Level';
+export const ALERT_CONFIG_ESCALATION_SORT_LABEL = 'Sort levels by delay';
+export const ALERT_CONFIG_ESCALATION_DELAY_RANGE_HINT = '5–180 min';
 export const ALERT_CONFIG_ESCALATION_EMPTY_WARNING =
   'No escalation levels configured yet. Add at least one level below or disable escalation.';
 export const ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP =
@@ -345,4 +351,116 @@ export function getAlertConfigDiscardLabel(isReloading: boolean) {
 
 export function getAlertConfigQuietHourSuppressOptions() {
   return ALERT_CONFIG_QUIET_HOUR_SUPPRESS_OPTIONS;
+}
+
+export interface AlertInitialDeliveryWarning {
+  message: string;
+  summaryMessage: string;
+  canSwitchToAll: boolean;
+}
+
+export function getAlertInitialDeliveryWarning(
+  target: 'email' | 'webhook' | 'apprise' | 'all',
+  destinations?: ReadonlyArray<{ kind: 'email' | 'webhook' | 'apprise'; enabled: boolean }>,
+): AlertInitialDeliveryWarning | null {
+  if (!destinations) return null;
+  const enabledDestinations = destinations.filter((destination) => destination.enabled);
+  if (target === 'all') {
+    if (enabledDestinations.length > 0) return null;
+    return {
+      message:
+        'No notification destinations are currently enabled, so initial and recovery alerts will not be sent until one is enabled in Notifications.',
+      summaryMessage:
+        '• Initial and recovery notifications use All channels, but no destinations are currently enabled.',
+      canSwitchToAll: false,
+    };
+  }
+  const hasEnabledMatch = enabledDestinations.some((destination) => destination.kind === target);
+  if (hasEnabledMatch) return null;
+  const targetLabel = getAlertConfigEscalationNotifyLabel(target);
+  const hasAnyEnabled = enabledDestinations.length > 0;
+  const channelMessage =
+    target === 'webhook'
+      ? 'No webhooks are currently enabled, so initial and recovery alerts will not be sent.'
+      : `${targetLabel} is currently disabled, so initial and recovery alerts will not be sent.`;
+  const summaryMessage =
+    target === 'webhook'
+      ? '• Initial and recovery notifications use Webhooks, but no webhooks are currently enabled.'
+      : `• Initial and recovery notifications use ${targetLabel}, which is currently disabled.`;
+  return {
+    message: hasAnyEnabled
+      ? `${channelMessage} Enable it in Notifications or switch initial delivery to All channels.`
+      : `${channelMessage} Enable a destination in Notifications to receive alerts.`,
+    summaryMessage,
+    canSwitchToAll: hasAnyEnabled,
+  };
+}
+
+export interface AlertEscalationOrderingIssue {
+  kind: 'out-of-order' | 'duplicate-delay';
+  message: string;
+  summaryMessage: string;
+}
+
+export function getAlertEscalationOrderingIssue(
+  levels: ReadonlyArray<{ after: number }>,
+): AlertEscalationOrderingIssue | null {
+  if (levels.length < 2) return null;
+  for (let index = 1; index < levels.length; index += 1) {
+    if (levels[index].after < levels[index - 1].after) {
+      return {
+        kind: 'out-of-order',
+        message:
+          'Escalation levels run in list order. A level with a shorter delay after a longer one fires first and skips earlier levels.',
+        summaryMessage:
+          '• Escalation levels are out of order — earlier levels with longer delays will be skipped until sorted.',
+      };
+    }
+  }
+  for (let index = 1; index < levels.length; index += 1) {
+    if (levels[index].after === levels[index - 1].after) {
+      return {
+        kind: 'duplicate-delay',
+        message:
+          'Two escalation levels share the same delay, so they will fire at the same time instead of stepping up.',
+        summaryMessage: '• Multiple escalation levels share the same delay and will fire together.',
+      };
+    }
+  }
+  return null;
+}
+
+const QUIET_HOURS_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function getQuietHoursSameTimeWarning(quietHours: {
+  enabled: boolean;
+  start: string;
+  end: string;
+}): string | null {
+  if (!quietHours.enabled) return null;
+  const start = quietHours.start.trim();
+  const end = quietHours.end.trim();
+  if (!QUIET_HOURS_TIME_RE.test(start) || start !== end) {
+    return null;
+  }
+  return `Start and end are both ${start}. Matching times only pause alerts for that single minute, not all day.`;
+}
+
+export function getAlertNumericClampNotice(
+  fieldLabel: string,
+  rawValue: string,
+  clampedValue: number,
+  min: number,
+  max: number,
+  unit: string,
+): string | null {
+  const trimmed = rawValue.trim();
+  const parsed = Number.parseInt(trimmed, 10);
+  if (trimmed === '' || Number.isNaN(parsed)) {
+    return `${fieldLabel} restored to ${clampedValue} ${unit} (allowed: ${min}–${max} ${unit}).`;
+  }
+  if (parsed !== clampedValue) {
+    return `${fieldLabel} adjusted to ${clampedValue} ${unit} (allowed: ${min}–${max} ${unit}).`;
+  }
+  return null;
 }

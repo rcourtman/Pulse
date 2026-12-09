@@ -12,6 +12,7 @@ import {
   ALERT_CONFIG_QUIET_HOURS_TITLE,
   formatAlertQuietHoursDays,
   getAlertConfigToggleStatusLabel,
+  getQuietHoursSameTimeWarning,
 } from '@/utils/alertConfigPresentation';
 import {
   getAlertQuietDayButtonClass,
@@ -52,6 +53,8 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
   };
   const timezoneOptions = () => getAlertScheduleTimezoneOptions(props.quietHours.timezone);
   const validationError = () => getQuietHoursValidationError(props.quietHours);
+  const sameTimeWarning = () =>
+    validationError() ? null : getQuietHoursSameTimeWarning(props.quietHours);
   const selectedDaysSummary = () => formatAlertQuietHoursDays(props.quietHours.days);
   const startInvalid = () =>
     props.quietHours.enabled && !isValidQuietHoursTime(props.quietHours.start);
@@ -129,6 +132,17 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
                 class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
               >
                 {error()}
+              </p>
+            )}
+          </Show>
+
+          <Show when={sameTimeWarning()}>
+            {(warning) => (
+              <p
+                role="status"
+                class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+              >
+                {warning()}
               </p>
             )}
           </Show>
