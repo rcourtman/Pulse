@@ -14,6 +14,7 @@ import {
   getAlertConfigReloadFailure,
   getAlertConfigSaveSuccess,
 } from '@/utils/alertConfigPresentation';
+import { getDeadManPingUrlValidationError } from '@/utils/alertDeadManPresentation';
 import { logger } from '@/utils/logger';
 import { getOrgID } from '@/utils/apiClient';
 
@@ -168,6 +169,13 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       notificationStore.error(result.quietHoursValidationError);
       return;
     }
+    const deadManValidationError = getDeadManPingUrlValidationError(
+      destinationsState.deadManPingUrl?.() ?? '',
+    );
+    if (deadManValidationError) {
+      notificationStore.error(deadManValidationError);
+      return;
+    }
 
     const destinationsSnapshot = destinationsState.captureDestinations();
     const savedRevision = draftRevision;
@@ -231,6 +239,8 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     setAppriseConfig: destinationsState.setAppriseConfig,
     deadManPingUrl: destinationsState.deadManPingUrl,
     setDeadManPingUrl: destinationsState.setDeadManPingUrl,
+    deadManSavedConfigured: destinationsState.deadManSavedConfigured,
+    deadManStatusRefreshVersion: destinationsState.deadManStatusRefreshVersion,
     pushMinimumSeverity: destinationsState.pushMinimumSeverity,
     setPushMinimumSeverity: destinationsState.setPushMinimumSeverity,
     webhooks: destinationsState.webhooks,

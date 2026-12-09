@@ -297,6 +297,8 @@ export function AlertsConfigurationSurface(
           setHasUnsavedChanges={state.guardedSetHasUnsavedChanges}
           deadManPingUrl={state.deadManPingUrl}
           setDeadManPingUrl={state.setDeadManPingUrl}
+          deadManSavedConfigured={state.deadManSavedConfigured}
+          deadManStatusRefreshVersion={state.deadManStatusRefreshVersion}
           pushMinimumSeverity={state.pushMinimumSeverity}
           setPushMinimumSeverity={state.setPushMinimumSeverity}
           emailConfig={state.emailConfig}

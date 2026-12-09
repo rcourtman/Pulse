@@ -228,12 +228,16 @@ describe('useAlertDestinationsState', () => {
     );
     expect(result.appriseConfig().mode).toBe('http');
     expect(result.appriseConfig().serverUrl).toBe('https://apprise.example.test');
+    expect(result.deadManPingUrl()).toBe('***REDACTED***');
+    expect(result.deadManSavedConfigured()).toBe(true);
+    expect(result.deadManStatusRefreshVersion()).toBe(1);
 
     result.resetDestinations();
     expect(result.destConfigLoadError()).toBeNull();
     expect(result.emailConfig().enabled).toBe(false);
     expect(result.appriseConfig().enabled).toBe(false);
     expect(result.deadManPingUrl()).toBe('');
+    expect(result.deadManSavedConfigured()).toBe(false);
     expect(result.pushMinimumSeverity()).toBe('all');
   });
 

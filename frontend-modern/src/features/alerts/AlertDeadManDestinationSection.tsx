@@ -1,4 +1,5 @@
 import {
+  createEffect,
   createMemo,
   createSignal,
   createUniqueId,
@@ -12,6 +13,12 @@ import { AlertsAPI } from '@/api/alerts';
 import { Button } from '@/components/shared/Button';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import type { DeadManStatus } from '@/types/alerts';
+import {
+  getDeadManPingUrlIssue,
+  MAX_DEAD_MAN_PING_URL_LENGTH,
+  REDACTED_DEAD_MAN_PING_URL,
+} from '@/utils/alertDeadManPresentation';
+import { getOrgID } from '@/utils/apiClient';
 import { formatRelativeTime } from '@/utils/format';
 import { logger } from '@/utils/logger';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -20,9 +27,11 @@ interface AlertDeadManDestinationSectionProps {
   pingUrl: Accessor<string>;
   setPingUrl: (value: string) => void;
   setHasUnsavedChanges: (value: boolean) => void;
+  savedConfigured?: Accessor<boolean>;
+  statusRefreshVersion?: Accessor<number>;
 }
 
-const REDACTED_PING_URL = '***REDACTED***';
+const REDACTED_PING_URL = REDACTED_DEAD_MAN_PING_URL;
 // Pulse pings the watchdog every minute, so a status read once at mount goes
 // stale while the panel stays open.
 export const DEAD_MAN_STATUS_POLL_MS = 30_000;
@@ -141,6 +150,10 @@ function isWatchdogStatus(value: unknown): value is DeadManStatus {
 export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSectionProps) {
   const inputId = `alert-deadman-url-${createUniqueId()}`;
   const titleId = `${inputId}-title`;
+  const helpId = `${inputId}-help`;
+  const errorId = `${inputId}-error`;
+  const org = getOrgID() || 'default';
+  const requestOptions = { expectedOrgID: org, retry: false, cache: 'no-store' as const };
   const [statusRead, setStatusRead] = createSignal({
     snapshot: null as DeadManStatus | null,
     checkedAt: Date.now(),
@@ -149,6 +162,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
   const status = () => statusRead().snapshot;
   const [loading, setLoading] = createSignal(false);
   const [showUrl, setShowUrl] = createSignal(false);
+  const [sawStoredUrl, setSawStoredUrl] = createSignal(false);
 
   // The status read has no timeout. Every read gets a sequence number, and a
   // read's outcome applies only when it is newer than the last read that
@@ -158,17 +172,19 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
   // still land in order. A background read waits while the newest read is
   // younger than one poll interval (less a second of timer slack); a Refresh
   // still pending at such a poll counts as stalled and frees the button.
-  // Nothing applies after the panel unmounts.
+  // Nothing applies after the panel unmounts or after an organization switch.
   let latestStarted = 0;
   let latestSettled = 0;
   let pendingSince: number | undefined;
   let foregroundRequest = 0;
   let foregroundSince = 0;
   let disposed = false;
+  const isCurrentReader = () => !disposed && (getOrgID() || 'default') === org;
   onCleanup(() => {
     disposed = true;
   });
-  const loadStatus = async (background = false) => {
+  const loadStatus = async (background = false, force = false) => {
+    if (!isCurrentReader()) return;
     const startedAt = Date.now();
     if (background) {
       if (loading() && startedAt - foregroundSince >= DEAD_MAN_STATUS_STALE_MS) {
@@ -177,7 +193,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
       if (pendingSince !== undefined && startedAt - pendingSince < DEAD_MAN_STATUS_STALE_MS) {
         return;
       }
-    } else if (loading()) {
+    } else if (!force && loading()) {
       return;
     }
     const request = ++latestStarted;
@@ -188,19 +204,19 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
       setLoading(true);
     }
     try {
-      const next = await AlertsAPI.getDeadManStatus();
-      if (disposed || request < latestSettled) return;
+      const next = await AlertsAPI.getDeadManStatus(requestOptions);
+      if (!isCurrentReader() || request < latestSettled) return;
       // HTTP success alone cannot replace the last confirmed watchdog evidence.
       if (!isWatchdogStatus(next)) throw new Error('Unexpected external watchdog status response');
       latestSettled = request;
       setStatusRead({ snapshot: next, checkedAt: Date.now(), failed: false });
     } catch (error) {
-      if (disposed || request < latestSettled) return;
+      if (!isCurrentReader() || request < latestSettled) return;
       latestSettled = request;
       logger.error('Failed to load external watchdog status', error);
       setStatusRead((previous) => ({ ...previous, failed: true }));
     } finally {
-      if (!disposed) {
+      if (isCurrentReader()) {
         if (request === latestStarted) pendingSince = undefined;
         // A Refresh is answered by its own read or by any newer one.
         if (request >= foregroundRequest) setLoading(false);
@@ -216,6 +232,19 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
     void loadStatus();
     const timer = setInterval(() => void loadStatus(true), DEAD_MAN_STATUS_POLL_MS);
     onCleanup(() => clearInterval(timer));
+  });
+
+  let lastRefreshVersion: number | undefined;
+  createEffect(() => {
+    const version = props.statusRefreshVersion?.();
+    if (version === undefined) return;
+    if (lastRefreshVersion === undefined) {
+      lastRefreshVersion = version;
+      return;
+    }
+    if (version === lastRefreshVersion) return;
+    lastRefreshVersion = version;
+    void loadStatus(false, true);
   });
 
   const readIssue = createMemo(() => {
@@ -241,7 +270,23 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
     return statusPresentation[snapshot.state];
   });
   const hasStoredUrl = () => props.pingUrl() === REDACTED_PING_URL;
+  const hasSavedUrl = () => (props.savedConfigured ? props.savedConfigured() : sawStoredUrl());
+  createEffect(() => {
+    if (hasStoredUrl()) {
+      setSawStoredUrl(true);
+      setShowUrl(false);
+    } else if (props.savedConfigured && !props.savedConfigured()) {
+      setSawStoredUrl(false);
+    }
+  });
   const inputValue = () => (hasStoredUrl() ? '' : props.pingUrl());
+  const urlIssue = createMemo(() => getDeadManPingUrlIssue(props.pingUrl()));
+  const pendingRemoval = createMemo(
+    () => hasSavedUrl() && !hasStoredUrl() && inputValue().trim() === '',
+  );
+  const pendingReplacement = createMemo(
+    () => hasSavedUrl() && !hasStoredUrl() && inputValue().trim() !== '',
+  );
 
   return (
     <SettingsPanel
@@ -249,7 +294,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
       title="External watchdog"
       description="Detect when Pulse itself stops monitoring by pinging a watchdog on a different host."
       action={
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <span
             role="status"
             class={`rounded-full px-2.5 py-1 text-xs font-semibold ${presentation().class}`}
@@ -279,14 +324,19 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
               id={inputId}
               type={showUrl() ? 'text' : 'password'}
               value={inputValue()}
-              maxLength={2048}
+              maxLength={MAX_DEAD_MAN_PING_URL_LENGTH}
               spellcheck={false}
               autocomplete="off"
               placeholder={
                 hasStoredUrl() ? 'Configured. Enter a new URL to replace' : 'https://hc-ping.com/…'
               }
-              aria-describedby={`${inputId}-help`}
-              class="min-w-0 flex-1 rounded-md border border-border bg-surface px-3 py-2 font-mono text-sm text-base-content shadow-xs focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+              aria-invalid={urlIssue() ? 'true' : undefined}
+              aria-describedby={urlIssue() ? `${errorId} ${helpId}` : helpId}
+              class={`min-w-0 flex-1 rounded-md border bg-surface px-3 py-2 font-mono text-sm text-base-content shadow-xs focus:outline-hidden focus:ring-2 ${
+                urlIssue()
+                  ? 'border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-700'
+                  : 'border-border focus:border-blue-500 focus:ring-blue-500/20'
+              }`}
               onInput={(event) => {
                 props.setPingUrl(event.currentTarget.value);
                 props.setHasUnsavedChanges(true);
@@ -297,7 +347,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
               fallback={
                 <button
                   type="button"
-                  class="min-h-11 rounded-md border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 sm:min-h-0 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/25"
+                  class="min-h-11 shrink-0 rounded-md border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 sm:min-h-0 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/25"
                   onClick={() => {
                     props.setPingUrl('');
                     props.setHasUnsavedChanges(true);
@@ -317,7 +367,55 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
               </Button>
             </Show>
           </div>
-          <p id={`${inputId}-help`} class="mt-2 text-xs leading-5 text-muted">
+          <Show when={urlIssue()}>
+            {(issue) => (
+              <div
+                id={errorId}
+                role="alert"
+                data-testid="deadman-url-error"
+                class="mt-2 flex flex-col gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-800 sm:flex-row sm:items-center sm:justify-between dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200"
+              >
+                <span class="min-w-0 flex-1">{issue().message}</span>
+                <Show when={issue().suggestedUrl && issue().actionLabel}>
+                  <button
+                    type="button"
+                    class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-red-300 bg-surface px-2.5 py-1 text-xs font-medium text-red-800 hover:bg-red-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 sm:min-h-0 dark:border-red-800 dark:text-red-200 dark:hover:bg-red-950/50"
+                    onClick={() => {
+                      const suggested = issue().suggestedUrl;
+                      if (!suggested) return;
+                      props.setPingUrl(suggested);
+                      props.setHasUnsavedChanges(true);
+                    }}
+                  >
+                    {issue().actionLabel}
+                  </button>
+                </Show>
+              </div>
+            )}
+          </Show>
+          <Show when={pendingRemoval() || pendingReplacement()}>
+            <div
+              data-testid="deadman-pending-change"
+              class="mt-2 flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100"
+            >
+              <span class="min-w-0 flex-1">
+                {pendingRemoval()
+                  ? 'Saved watchdog URL will be removed when you save changes.'
+                  : 'This URL will replace the saved watchdog URL when you save changes.'}
+              </span>
+              <button
+                type="button"
+                class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-amber-400 bg-surface px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500 sm:min-h-0 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-950/50"
+                onClick={() => {
+                  props.setPingUrl(REDACTED_PING_URL);
+                  setShowUrl(false);
+                }}
+              >
+                Keep saved URL
+              </button>
+            </div>
+          </Show>
+          <p id={helpId} class="mt-2 text-xs leading-5 text-muted">
             Pulse sends a success signal every minute. It sends a <code>/fail</code> signal if its
             monitoring loop stalls, or if a poll has run more than two minutes past the poll time
             limit and no other poll has finished since it started. One stuck system does not trigger

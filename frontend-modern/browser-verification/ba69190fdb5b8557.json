@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "d1c3c1af8b362223a1a789352fbf2c5cd67527ae",
+  "verified_at": "2026-12-09T10:45:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/alerts.ts",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTab.tsx",
+    "frontend-modern/src/features/alerts/useAlertDestinationsState.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/utils/alertDeadManPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/alerts.ts": "c2b5cade2f831d7432964504ec511b2c2cf71c05c52f3ab92166e84228bf0028",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "fabdb89666993bd03d9b0f2ff02fc208c9ba99269984bed30ba83254f29395df",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "ebf0794b86bd954ab7bfafc1be5d9d0c6462d631d01ad134ed22aafcaaf91b56",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTab.tsx": "ef913452c38fb0d62cf27710e4ef396b033db4cf85e7c6a01f9e1eb0a037415a",
+    "frontend-modern/src/features/alerts/useAlertDestinationsState.ts": "edaed23f2a877e319f8977c4a40dc012ce93d4deda0d7b0dd94248c2a6d64137",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "a1b52b2215cd1b52cb48c531a8f064b0806b19b8ebdb84f7b0889d8d2b892cad",
+    "frontend-modern/src/utils/alertDeadManPresentation.ts": "1a92d09c1d48ffd7e2707740c4385525b42bf019ece8a7d8d3bf71a05f8eb6be"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired baseline (d1c3c1af8b) and candidate production builds on /alerts/notifications External watchdog panel in Chromium via pulse-worker-browser with zero page errors and zero horizontal overflow",
+    "Desktop 1280x900 light and mobile 390x844 dark with configured Heartbeat healthy watchdog and /fail suffix URL entered: red-bordered input, aria-invalid=true, inline validation alert with Use base URL action, amber pending-replacement notice with Keep saved URL action, 44px mobile touch targets",
+    "Desktop 1280x900 dark and mobile 390x844 light with Configuration unavailable watchdog after clicking Remove: amber pending-removal notice with Keep saved URL action, 44px mobile button, responsive header wrapping, existing status metrics and lastError preserved"
+  ],
+  "interactions": [
+    "Clicked Save changes while /fail URL was invalid and confirmed PUT /api/alerts/config and PUT /api/alerts/deadman/config were blocked (0 requests)",
+    "Clicked Use base URL and confirmed input normalized to base success URL with aria-invalid and inline alert cleared",
+    "Clicked Show (type=text) then Save changes and confirmed PUT /api/alerts/deadman/config sent base URL, input immediately cleared and reset to type=password with placeholder Configured. Enter a new URL to replace and Remove visible, pending notice cleared, and /api/alerts/deadman/status immediately refreshed to Starting",
+    "Clicked Keep saved URL after Remove and confirmed Remove restored and pending notice cleared; clicked Remove and Save changes again and confirmed immediate refresh to Not configured"
+  ]
+}
