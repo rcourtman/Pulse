@@ -93,16 +93,15 @@ type ReloadableMonitor struct {
 	wsHub       *websocket.Hub
 	ctx         context.Context
 	cancel      context.CancelFunc
-	parentCtx   context.Context
 	reloadChan  chan chan error
 
-	// pending is the reload that has been requested and has not begun. A
-	// reload reads everything saved before it begins, so every caller that
-	// arrives in that time shares it instead of queueing a full stop and
-	// rebuild of its own behind it. Callers join under mu.RLock and doReload
-	// clears it under mu.Lock, so a reload never begins between a caller's
-	// arrival and its joining.
+	// Admission is independent of mu, which can be held while a previous
+	// runtime drains. Callers must be able to observe shutdown even then.
+	// pending is the one requested reload that has not yet begun. A caller
+	// joins it or schedules a successor under the same lock that clears it
+	// at the beginning of a reload. When both locks are needed, take mu first.
 	pendingMu sync.Mutex
+	parentCtx context.Context
 	pending   *pendingReload
 }
 
@@ -133,8 +132,10 @@ func NewReloadableMonitor(cfg *config.Config, persistence *config.MultiTenantPer
 // Start starts the monitor with reload capability
 func (rm *ReloadableMonitor) Start(ctx context.Context) {
 	rm.mu.Lock()
-	rm.parentCtx = ctx
 	rm.ctx, rm.cancel = context.WithCancel(ctx)
+	rm.pendingMu.Lock()
+	rm.parentCtx = ctx
+	rm.pendingMu.Unlock()
 	rm.mu.Unlock()
 
 	// Start the multi-tenant monitor manager
@@ -148,14 +149,14 @@ func (rm *ReloadableMonitor) Start(ctx context.Context) {
 
 // Reload triggers a monitor reload
 func (rm *ReloadableMonitor) Reload() error {
-	rm.mu.RLock()
+	rm.pendingMu.Lock()
 	ctx := rm.parentCtx
 	if ctx == nil {
-		rm.mu.RUnlock()
+		rm.pendingMu.Unlock()
 		return fmt.Errorf("reloadable monitor has not been started")
 	}
 	if err := ctx.Err(); err != nil {
-		rm.mu.RUnlock()
+		rm.pendingMu.Unlock()
 		return err
 	}
 
@@ -163,10 +164,8 @@ func (rm *ReloadableMonitor) Reload() error {
 	// administrator: an agent's re-registration asks for one too.
 	// Join the reload that is waiting to begin rather than adding another;
 	// only a reload that has begun may have missed this caller's change and
-	// needs a successor. Callers that arrive during a reload wait for mu
-	// above and are admitted together when it ends, so they share that one
-	// successor.
-	rm.pendingMu.Lock()
+	// needs a successor. Callers that arrive during a reload share that
+	// one successor without waiting for runtime replacement to finish.
 	pending := rm.pending
 	requester := pending == nil
 	if requester {
@@ -175,7 +174,6 @@ func (rm *ReloadableMonitor) Reload() error {
 		rm.pending = pending
 	}
 	rm.pendingMu.Unlock()
-	rm.mu.RUnlock()
 
 	// The watcher exits with the server context. Neither a full request
 	// channel nor an abandoned reply may keep a caller waiting after that.
@@ -210,7 +208,7 @@ func (rm *ReloadableMonitor) watchReload(ctx context.Context) {
 			return
 		case done := <-rm.reloadChan:
 			log.Info().Msg("reloading monitor configuration")
-			if err := rm.doReload(); err != nil {
+			if err := rm.doReload(ctx); err != nil {
 				log.Error().Err(err).Msg("failed to reload monitor")
 				done <- err
 			} else {
@@ -222,7 +220,7 @@ func (rm *ReloadableMonitor) watchReload(ctx context.Context) {
 }
 
 // doReload performs the actual reload
-func (rm *ReloadableMonitor) doReload() error {
+func (rm *ReloadableMonitor) doReload(ctx context.Context) error {
 	rm.mu.Lock()
 	defer rm.mu.Unlock()
 
@@ -230,7 +228,13 @@ func (rm *ReloadableMonitor) doReload() error {
 	// it, so the next caller requests a new one.
 	rm.pendingMu.Lock()
 	rm.pending = nil
+	shutdownErr := ctx.Err()
 	rm.pendingMu.Unlock()
+	if shutdownErr != nil {
+		// The request reached the watcher, but shutdown won before runtime
+		// admission. Leave the current manager and configuration untouched.
+		return shutdownErr
+	}
 
 	// Capture live credential/origin revisions BEFORE loading configuration so
 	// a concurrent .env password rotation or Settings AllowedOrigins change is
@@ -409,7 +413,7 @@ func (rm *ReloadableMonitor) doReload() error {
 	rm.mtMonitor = newMTMonitor
 
 	// Start new monitor context (individual monitors are lazy loaded/started)
-	rm.ctx, rm.cancel = context.WithCancel(rm.parentCtx)
+	rm.ctx, rm.cancel = context.WithCancel(ctx)
 
 	return nil
 }

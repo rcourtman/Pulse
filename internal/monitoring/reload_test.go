@@ -459,19 +459,20 @@ func TestReloadCallersWaitingBehindARunningReloadShareOne(t *testing.T) {
 		results := make(chan error, callers+1)
 		go func() { results <- rm.Reload() }()
 		// Drive the watcher's request channel so the second reload cannot
-		// start until all callers behind the write lock have been admitted.
+		// start until all callers have joined the successor.
 		firstReply := <-rm.reloadChan
-		go func() { firstReply <- rm.doReload() }()
+		go func() { firstReply <- rm.doReload(ctx) }()
 		<-retired.globalCtx.Done()
 		for range callers {
 			go func() { results <- rm.Reload() }()
 		}
-		release()
-		secondReply := <-rm.reloadChan
 		synctest.Wait()
-		require.Len(t, results, 1, "callers behind the write lock need a successor")
+		require.Len(t, rm.reloadChan, 1, "callers can queue one successor while the old runtime drains")
+		secondReply := <-rm.reloadChan
+		release()
 		require.NoError(t, <-results)
-		secondReply <- rm.doReload()
+		require.Empty(t, results, "the successor has not begun")
+		secondReply <- rm.doReload(ctx)
 		synctest.Wait()
 		require.Len(t, results, callers, "all callers must share the same successor")
 		for range callers {
@@ -479,6 +480,63 @@ func TestReloadCallersWaitingBehindARunningReloadShareOne(t *testing.T) {
 		}
 		require.Empty(t, rm.reloadChan, "no redundant reload should be queued")
 	})
+}
+
+func TestReloadShutdownReleasesWaitingCallerBeforeRuntimeDrains(t *testing.T) {
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	synctest.Test(t, func(t *testing.T) {
+		cfg, err := config.LoadWithoutLoggingInit()
+		require.NoError(t, err)
+		rm, err := NewReloadableMonitor(cfg, nil, nil)
+		require.NoError(t, err)
+		ctx, cancel := context.WithCancel(t.Context())
+		rm.parentCtx = ctx
+		defer rm.Stop()
+		defer cancel()
+
+		old := rm.GetMultiTenantMonitor()
+		release := holdReloadTenantLifetime(old)
+		defer release()
+
+		first := make(chan error, 1)
+		go func() { first <- rm.doReload(ctx) }()
+		<-old.globalCtx.Done()
+		successor := make(chan error, 1)
+		go func() { successor <- rm.Reload() }()
+		synctest.Wait()
+		require.Empty(t, successor, "the running reload still owns runtime replacement")
+
+		cancel()
+		synctest.Wait()
+		require.Len(t, successor, 1, "shutdown releases the waiting caller even while the runtime lock is held")
+		require.ErrorIs(t, <-successor, context.Canceled)
+		require.Empty(t, first, "the admitted reload still owns the drain")
+		release()
+		require.NoError(t, <-first, "shutdown does not discard an already-admitted handover")
+	})
+}
+
+func TestReloadAbandonsDequeuedRequestCanceledBeforeAdmission(t *testing.T) {
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	cfg, err := config.LoadWithoutLoggingInit()
+	require.NoError(t, err)
+	rm, err := NewReloadableMonitor(cfg, nil, nil)
+	require.NoError(t, err)
+	defer rm.Stop()
+	ctx, cancel := context.WithCancel(t.Context())
+	rm.parentCtx = ctx
+	old := rm.GetMultiTenantMonitor()
+
+	result := make(chan error, 1)
+	go func() { result <- rm.Reload() }()
+	reply := <-rm.reloadChan // simulate the watcher dequeuing but not yet admitting the reload
+	cancel()
+	require.ErrorIs(t, <-result, context.Canceled)
+	err = rm.doReload(ctx)
+	reply <- err // the watcher can return the result even when the caller has gone
+	require.ErrorIs(t, err, context.Canceled)
+	require.Same(t, old, rm.GetMultiTenantMonitor())
+	require.NoError(t, old.globalCtx.Err(), "shutdown must not retire a runtime via a canceled reload")
 }
 
 func TestReloadBeforeStart(t *testing.T) {
