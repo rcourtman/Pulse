@@ -314,8 +314,10 @@ func TestPollPBSInstanceKeepsPartialDataSeparateFromConnectivity(t *testing.T) {
 
 	assertPBSConnectionProjection(t, monitor, instance.Name, true, "online")
 	status := monitor.pollStatusMap["pbs::"+instance.Name]
-	if status == nil || status.LastSuccess.IsZero() || status.LastErrorMessage != "" {
-		t.Fatalf("partial collection must retain successful connectivity, got %+v", status)
+	if status == nil || status.LastSuccess.IsZero() || status.ConsecutiveFailures != 0 ||
+		status.LastErrorCategory != PollErrorCategoryPartial ||
+		status.LastErrorMessage != "pbs_datastore_discovery failed on PBS: See Pulse logs for details." {
+		t.Fatalf("partial collection must retain successful connectivity and record the failed read, got %+v", status)
 	}
 	published := pbsInstanceByName(t, monitor.state.GetSnapshot(), instance.Name)
 	if len(published.Datastores) != 0 {
@@ -364,11 +366,13 @@ func TestInitPBSClientsDoesNotTreatClientConstructionAsConnectivity(t *testing.T
 func TestPollPBSNodeMetricsFailureAndRecovery(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name string
-		mode pbsHealthTestMode
+		name    string
+		mode    pbsHealthTestMode
+		readErr string
 	}{
-		{"permission-denied", pbsHealthTestNodeDenied},
-		{"endpoint-gateway-failure", pbsHealthTestNodeGatewayFailure},
+		// A permission-soft node read is expected on least-privilege tokens.
+		{"permission-denied", pbsHealthTestNodeDenied, ""},
+		{"endpoint-gateway-failure", pbsHealthTestNodeGatewayFailure, "pbs_node_metrics failed on PBS: See Pulse logs for details."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newPBSHealthTestServer(t)
@@ -394,8 +398,11 @@ func TestPollPBSNodeMetricsFailureAndRecovery(t *testing.T) {
 			partial := poll()
 			assertPBSConnectionProjection(t, monitor, instance.Name, true, "online")
 			status := monitor.pollStatusMap["pbs::"+instance.Name]
-			if !status.LastSuccess.After(previous) || status.ConsecutiveFailures != 0 || status.LastErrorMessage != "" {
+			if !status.LastSuccess.After(previous) || status.ConsecutiveFailures != 0 || status.LastErrorMessage != tc.readErr {
 				t.Fatalf("endpoint failure incorrectly affected connectivity ledger: %+v", status)
+			}
+			if tc.readErr != "" && status.LastErrorCategory != PollErrorCategoryPartial {
+				t.Fatalf("failed node read not recorded as partial: %+v", status)
 			}
 			if !partial.NodeMetricsUnavailable {
 				t.Fatal("failed node endpoint not marked unavailable")
