@@ -1,4 +1,4 @@
-import { Show } from 'solid-js';
+import { Show, createMemo } from 'solid-js';
 import Archive from 'lucide-solid/icons/archive';
 
 import { Card } from '@/components/shared/Card';
@@ -6,13 +6,16 @@ import Toggle from '@/components/shared/Toggle';
 import { TagInput } from '@/components/shared/TagInput';
 import { ResourceTable } from './ResourceTable';
 import { CollapsibleSection } from './Thresholds/sections/CollapsibleSection';
+import { ThresholdPairValidationBanner } from './Thresholds/ThresholdPairValidationBanner';
 import {
   DEFAULT_BACKUP_FRESH_HOURS,
   DEFAULT_BACKUP_STALE_HOURS,
 } from '@/features/alerts/thresholds/constants';
 import {
   formatMetricValue,
-  reconcileWarningCriticalEdit,
+  getBackupFreshStaleValidationError,
+  getWarningCriticalPairValidationError,
+  type ThresholdPairIssue,
 } from '@/features/alerts/thresholds/helpers';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
 import { getAlertThresholdsDefaultsSummary } from '@/utils/alertThresholdsSectionPresentation';
@@ -23,6 +26,58 @@ const BACKUP_ALERT_SUMMARY_COLUMNS = ['Warning Days', 'Critical Days'];
 
 export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
+
+  const backupPairIssues = createMemo<ThresholdPairIssue[]>(() => {
+    const current = tableProps.backupDefaults();
+    const issues: ThresholdPairIssue[] = [];
+    const fresh = current.freshHours ?? DEFAULT_BACKUP_FRESH_HOURS;
+    const stale = current.staleHours ?? DEFAULT_BACKUP_STALE_HOURS;
+    const freshnessError = getBackupFreshStaleValidationError(fresh, stale);
+    if (freshnessError) {
+      issues.push({
+        id: 'backup-fresh-stale',
+        message: freshnessError,
+        quickFixes: [
+          {
+            label: `Set Stale Hours to ${fresh}`,
+            apply: () => state.updateBackupDefaults((prev) => ({ ...prev, staleHours: fresh })),
+          },
+          {
+            label: `Set Fresh Hours to ${stale}`,
+            apply: () => state.updateBackupDefaults((prev) => ({ ...prev, freshHours: stale })),
+          },
+        ],
+      });
+    }
+    const warnDays = current.warningDays ?? 0;
+    const critDays = current.criticalDays ?? 0;
+    const daysError = getWarningCriticalPairValidationError(
+      'Backup age',
+      'Warning Days',
+      'Critical Days',
+      warnDays,
+      critDays,
+      'd',
+    );
+    if (daysError) {
+      issues.push({
+        id: 'backup-days',
+        message: daysError,
+        quickFixes: [
+          {
+            label: `Set Critical Days to ${warnDays}`,
+            apply: () =>
+              state.updateBackupDefaults((prev) => ({ ...prev, criticalDays: warnDays })),
+          },
+          {
+            label: `Set Warning Days to ${critDays}`,
+            apply: () => state.updateBackupDefaults((prev) => ({ ...prev, warningDays: critDays })),
+          },
+        ],
+      });
+    }
+    return issues;
+  });
 
   return (
     <Show when={state.hasSection('backups')}>
@@ -68,22 +123,6 @@ export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSecti
                   typeof value === 'function'
                     ? value(currentRecord)
                     : { ...currentRecord, ...value };
-                const days = reconcileWarningCriticalEdit(
-                  {
-                    warning: currentRecord['warning days'],
-                    critical: currentRecord['critical days'],
-                  },
-                  {
-                    warning:
-                      typeof nextRecord['warning days'] === 'number'
-                        ? nextRecord['warning days']
-                        : currentRecord['warning days'],
-                    critical:
-                      typeof nextRecord['critical days'] === 'number'
-                        ? nextRecord['critical days']
-                        : currentRecord['critical days'],
-                  },
-                );
                 return {
                   ...prev,
                   freshHours:
@@ -94,8 +133,14 @@ export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSecti
                     typeof nextRecord['stale hours'] === 'number'
                       ? nextRecord['stale hours']
                       : prev.staleHours,
-                  warningDays: days.warning,
-                  criticalDays: days.critical,
+                  warningDays:
+                    typeof nextRecord['warning days'] === 'number'
+                      ? nextRecord['warning days']
+                      : currentRecord['warning days'],
+                  criticalDays:
+                    typeof nextRecord['critical days'] === 'number'
+                      ? nextRecord['critical days']
+                      : currentRecord['critical days'],
                 };
               });
             }}
@@ -117,6 +162,8 @@ export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSecti
               }
             }}
           />
+
+          <ThresholdPairValidationBanner issues={backupPairIssues()} />
 
           <Card padding="md" tone="card" class="mt-6">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

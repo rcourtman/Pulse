@@ -165,6 +165,10 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       notificationStore.error(ALERT_DOCKER_GAP_VALIDATION_ERROR);
       return;
     }
+    if (result.thresholdValidationError) {
+      notificationStore.error(result.thresholdValidationError);
+      return;
+    }
     if (result.quietHoursValidationError) {
       notificationStore.error(result.quietHoursValidationError);
       return;

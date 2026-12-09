@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "base_sha": "95599c4063729bc73a14ece49c4266a178aabd0c",
+  "verified_at": "2026-12-09T16:49:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/Thresholds/ThresholdPairValidationBanner.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerServiceGapSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerUpdateAlertsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxBackupsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPMGSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxSnapshotsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/thresholds/helpers.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsRecoveryDefaultsState.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/Thresholds/ThresholdPairValidationBanner.tsx": "3edc6db098e4d8979a2743c24b27c2e4b02110a1fa415470983210ad053c6c27",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx": "54196b0ac1081f728bb564bc49d039c5daa45b5e0415f6be0baaa02200be29d6",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerServiceGapSection.tsx": "c78de7c320529a52b4d05261ad4c9d31cd6ad594af722a9b458c1b5563bac414",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerUpdateAlertsSection.tsx": "d40c24fcf44072fb26890399bd860c0a25c20698d2387bac97c30d5a472e9ce9",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxBackupsSection.tsx": "fb3b858c2339aa43ea9a4eadfc1715590e92be2980e3864a56fc1dc3d9f88919",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPMGSection.tsx": "cb5ea6acaf178046475d997441c5c98fcc29dd26fec4a1cc8040723c2764d3ce",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxSnapshotsSection.tsx": "ba68d3ca9ef624ead220961b0bd46858ab6ffa54cda0eb0567ff4118fdb65e82",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx": "f991bd9e98e2e4472a8af91c2c2a739ea2fbe11b98ea7d215d34723059187812",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "b3aae2fe29aef54feabc94a6f028328442feb2a9a8672b39aee51003a123f695",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "86ae5e0d1efb3c92112999e2e853b0e0540eebff96322d31f83c593e8d0f756e",
+    "frontend-modern/src/features/alerts/thresholds/helpers.ts": "88f1e9abc7509b8a021ff3ae2cc9da04e7e8fd15fde73c0d771fef4bf397732d",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsRecoveryDefaultsState.ts": "11609f47305c8abea8fea0965b9b249868f39b80f198c4e5690163c253592a1b",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "6dc3e291f69690835a8c9b07a6d1508b5a8c9ce0245b99c50ce35622bcf939a2"
+  },
+  "routes": [
+    "/alerts/thresholds/systems",
+    "/alerts/thresholds/docker",
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "SMART alert rules inverted pair with red borders, inline role=alert quick fixes, clamped NVMe spare status notice, and Save error toast (desktop light/dark, mobile light)",
+    "SMART alert rules equal-tier amber role=status notice after clicking Raise warning quick fix",
+    "Docker Containers Global Defaults inverted Memory Warn/Critical % with inline role=alert banner above Global Defaults (desktop light)",
+    "Docker Container update alerts empty backspace preservation, 0->1 clamp status notice, and Swarm service gap 1..100 clamp + inverted role=alert quick fixes (desktop light/dark, mobile dark 44px inputs and unsaved-bar clearance)",
+    "Proxmox Recovery (Backups), Snapshot Age, and Mail Gateway Thresholds inline role=alert quick fixes and Save blocking without mid-edit sibling corruption (desktop light)"
+  ],
+  "interactions": [
+    "Typed real character-by-character keys (select-all + Backspace + keyboard.type) across Docker Memory Critical (90/95 -> 99), Swarm Critical gap (10/50 -> 75), Backup Stale Hours (24/48 -> 72), Backup Critical Days (7/14 -> 21), Snapshot Critical Days (30/45 -> 60), Snapshot Critical Size (10/20 -> 30), and PMG Queue Crit (500/1000 -> 2000), confirming zero sibling corruption",
+    "Backspaced Docker update delay to empty and blurred to restore 24, then typed 0 to verify immediate DOM clamp to 1 with role=status notice",
+    "Entered inverted SMART, Docker Containers, Swarm gap, Backup, Snapshot, and PMG pairs, clicked Save Changes to verify PUT /api/alerts/config is blocked with an error toast, then clicked quick-fix buttons to clear alerts and verify Save succeeds with 0 console/page errors"
+  ]
+}

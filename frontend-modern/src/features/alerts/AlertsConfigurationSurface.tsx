@@ -337,7 +337,11 @@ export function AlertsConfigurationSurface(
       </Show>
 
       <Show when={showUnsavedChangesBar()}>
-        <div class="h-24" aria-hidden="true" />
+        <div
+          data-testid="alerts-unsaved-changes-spacer"
+          class="h-52 sm:h-40 xl:h-28"
+          aria-hidden="true"
+        />
       </Show>
     </div>
   );

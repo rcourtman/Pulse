@@ -149,8 +149,8 @@ describe('alertsConfigurationModel', () => {
     };
     snapshot.backupDefaults = {
       enabled: true,
-      warningDays: 30,
-      criticalDays: 10,
+      warningDays: 10,
+      criticalDays: 30,
       freshHours: 12,
       staleHours: 48,
       alertOrphaned: true,
@@ -204,7 +204,7 @@ describe('alertsConfigurationModel', () => {
     });
     expect(result.alertConfig?.backupDefaults).toMatchObject({
       warningDays: 10,
-      criticalDays: 10,
+      criticalDays: 30,
       ignoreVMIDs: ['101'],
     });
     expect(result.alertConfig?.overrides).toEqual({ 'guest-1': { disabled: true } });
@@ -224,6 +224,94 @@ describe('alertsConfigurationModel', () => {
 
     expect(result.alertConfig).toBeUndefined();
     expect(result.dockerValidationError).toBe(ALERT_DOCKER_GAP_VALIDATION_ERROR);
+  });
+
+  it('blocks saving inverted paired thresholds instead of silently normalizing them', () => {
+    const cases: Array<{
+      name: string;
+      mutate: (snapshot: ReturnType<typeof createDefaultAlertsConfigurationSnapshot>) => void;
+      expectedSubstring: string;
+    }> = [
+      {
+        name: 'Docker container memory limits',
+        mutate: (s) => {
+          s.dockerDefaults.memoryWarnPct = 98;
+          s.dockerDefaults.memoryCriticalPct = 95;
+        },
+        expectedSubstring: 'Memory Critical % (95%)',
+      },
+      {
+        name: 'Backup fresh/stale hours',
+        mutate: (s) => {
+          s.backupDefaults.freshHours = 48;
+          s.backupDefaults.staleHours = 24;
+        },
+        expectedSubstring: 'Stale Hours (24h)',
+      },
+      {
+        name: 'Backup warning/critical days',
+        mutate: (s) => {
+          s.backupDefaults.warningDays = 30;
+          s.backupDefaults.criticalDays = 10;
+        },
+        expectedSubstring: 'Critical Days (10d)',
+      },
+      {
+        name: 'Snapshot warning/critical days',
+        mutate: (s) => {
+          s.snapshotDefaults.warningDays = 50;
+          s.snapshotDefaults.criticalDays = 45;
+        },
+        expectedSubstring: 'Critical Days (45d)',
+      },
+      {
+        name: 'Snapshot warning/critical sizes',
+        mutate: (s) => {
+          s.snapshotDefaults.warningSizeGiB = 40;
+          s.snapshotDefaults.criticalSizeGiB = 20;
+        },
+        expectedSubstring: 'Critical Size (GiB) (20 GiB)',
+      },
+      {
+        name: 'PMG queue thresholds',
+        mutate: (s) => {
+          s.pmgThresholds.queueTotalWarning = 1200;
+          s.pmgThresholds.queueTotalCritical = 1000;
+        },
+        expectedSubstring: 'Queue Crit (1000)',
+      },
+      {
+        name: 'SMART life remaining',
+        mutate: (s) => {
+          s.agentDefaults.smartLifeWarning = 10;
+          s.agentDefaults.smartLifeCritical = 20;
+        },
+        expectedSubstring: 'Life remaining: warning (10%)',
+      },
+      {
+        name: 'SMART NVMe spare',
+        mutate: (s) => {
+          s.agentDefaults.smartSpareWarning = 15;
+          s.agentDefaults.smartSpareCritical = 25;
+        },
+        expectedSubstring: 'NVMe spare: warning (15%)',
+      },
+    ];
+
+    for (const testCase of cases) {
+      const snapshot = createDefaultAlertsConfigurationSnapshot();
+      testCase.mutate(snapshot);
+
+      const result = buildAlertsConfigurationPayload({
+        snapshot,
+        rawOverridesConfig: {},
+        alertsActivationState: null,
+        alertsActivationConfig: null,
+      });
+
+      expect(result.alertConfig, testCase.name).toBeUndefined();
+      expect(result.thresholdValidationError, testCase.name).toContain(testCase.expectedSubstring);
+    }
   });
 
   // The backend reads a negative default trigger as unset and restores the
