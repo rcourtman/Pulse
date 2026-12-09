@@ -36,6 +36,13 @@ import {
   getTriggerValue,
   normalizeMetricDelayMap,
 } from './helpers';
+import {
+  getBackupFreshStaleValidationError,
+  getDockerMemoryLimitValidationError,
+  getPMGThresholdValidationIssues,
+  getSMARTBelowPairValidationError,
+  getWarningCriticalPairValidationError,
+} from './thresholds/helpers';
 import type {
   CooldownConfig,
   EscalationConfig,
@@ -643,6 +650,127 @@ export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConf
   return snapshot;
 }
 
+const roundSnapshotSize = (value: number | undefined): number =>
+  Math.round(Math.max(0, value ?? 0) * 10) / 10;
+
+export interface ThresholdsConfigurationValidationIssue {
+  readonly message: string;
+  readonly locationLabel: string;
+  readonly path: string;
+}
+
+export function getThresholdsConfigurationValidationIssue(
+  snapshot: AlertsConfigurationSnapshot,
+): ThresholdsConfigurationValidationIssue | undefined {
+  const dockerMemoryError = getDockerMemoryLimitValidationError(
+    snapshot.dockerDefaults.memoryWarnPct,
+    snapshot.dockerDefaults.memoryCriticalPct,
+  );
+  if (dockerMemoryError) {
+    return {
+      message: dockerMemoryError,
+      locationLabel: 'Thresholds → Docker (Containers)',
+      path: '/alerts/thresholds/docker#dockerContainers',
+    };
+  }
+
+  const backupFreshStaleError = getBackupFreshStaleValidationError(
+    snapshot.backupDefaults.freshHours,
+    snapshot.backupDefaults.staleHours,
+  );
+  if (backupFreshStaleError) {
+    return {
+      message: backupFreshStaleError,
+      locationLabel: 'Thresholds → Proxmox (Recovery)',
+      path: '/alerts/thresholds/proxmox#backups',
+    };
+  }
+
+  const backupAgeError = getWarningCriticalPairValidationError(
+    'Backup age',
+    'Warning Days',
+    'Critical Days',
+    snapshot.backupDefaults.warningDays,
+    snapshot.backupDefaults.criticalDays,
+    'd',
+  );
+  if (backupAgeError) {
+    return {
+      message: backupAgeError,
+      locationLabel: 'Thresholds → Proxmox (Recovery)',
+      path: '/alerts/thresholds/proxmox#backups',
+    };
+  }
+
+  const snapshotAgeError = getWarningCriticalPairValidationError(
+    'Snapshot age',
+    'Warning Days',
+    'Critical Days',
+    snapshot.snapshotDefaults.warningDays,
+    snapshot.snapshotDefaults.criticalDays,
+    'd',
+  );
+  if (snapshotAgeError) {
+    return {
+      message: snapshotAgeError,
+      locationLabel: 'Thresholds → Proxmox (Snapshot Age)',
+      path: '/alerts/thresholds/proxmox#snapshots',
+    };
+  }
+
+  const snapshotSizeError = getWarningCriticalPairValidationError(
+    'Snapshot size',
+    'Warning Size (GiB)',
+    'Critical Size (GiB)',
+    snapshot.snapshotDefaults.warningSizeGiB,
+    snapshot.snapshotDefaults.criticalSizeGiB,
+    ' GiB',
+  );
+  if (snapshotSizeError) {
+    return {
+      message: snapshotSizeError,
+      locationLabel: 'Thresholds → Proxmox (Snapshot Age)',
+      path: '/alerts/thresholds/proxmox#snapshots',
+    };
+  }
+
+  const pmgError = getPMGThresholdValidationIssues(snapshot.pmgThresholds)[0]?.message;
+  if (pmgError) {
+    return {
+      message: pmgError,
+      locationLabel: 'Thresholds → Proxmox (Mail Gateways)',
+      path: '/alerts/thresholds/proxmox#pmg',
+    };
+  }
+
+  const smartError =
+    getSMARTBelowPairValidationError(
+      'Life remaining',
+      snapshot.agentDefaults.smartLifeWarning,
+      snapshot.agentDefaults.smartLifeCritical,
+    ) ??
+    getSMARTBelowPairValidationError(
+      'NVMe spare',
+      snapshot.agentDefaults.smartSpareWarning,
+      snapshot.agentDefaults.smartSpareCritical,
+    );
+  if (smartError) {
+    return {
+      message: smartError,
+      locationLabel: 'Thresholds → Machines (SMART alert rules)',
+      path: '/alerts/thresholds/systems#smart',
+    };
+  }
+
+  return undefined;
+}
+
+export function getThresholdsConfigurationValidationError(
+  snapshot: AlertsConfigurationSnapshot,
+): string | undefined {
+  return getThresholdsConfigurationValidationIssue(snapshot)?.message;
+}
+
 export function buildAlertsConfigurationPayload({
   snapshot,
   rawOverridesConfig,
@@ -651,6 +779,8 @@ export function buildAlertsConfigurationPayload({
 }: BuildAlertsConfigurationPayloadArgs): {
   alertConfig?: AlertConfig;
   dockerValidationError?: string;
+  thresholdValidationError?: string;
+  thresholdValidationIssue?: ThresholdsConfigurationValidationIssue;
   quietHoursValidationError?: string;
 } {
   if (
@@ -660,6 +790,19 @@ export function buildAlertsConfigurationPayload({
   ) {
     return {
       dockerValidationError: ALERT_DOCKER_GAP_VALIDATION_ERROR,
+      thresholdValidationIssue: {
+        message: ALERT_DOCKER_GAP_VALIDATION_ERROR,
+        locationLabel: 'Thresholds → Docker (Swarm Services)',
+        path: '/alerts/thresholds/docker#dockerServiceGap',
+      },
+    };
+  }
+
+  const thresholdValidationIssue = getThresholdsConfigurationValidationIssue(snapshot);
+  if (thresholdValidationIssue) {
+    return {
+      thresholdValidationError: thresholdValidationIssue.message,
+      thresholdValidationIssue,
     };
   }
 
@@ -670,18 +813,6 @@ export function buildAlertsConfigurationPayload({
     };
   }
 
-  const normalizedSnapshotPair = normalizeAgeWarningCriticalPair(
-    snapshot.snapshotDefaults.warningDays,
-    snapshot.snapshotDefaults.criticalDays,
-  );
-  const normalizedSnapshotSizePair = normalizeWarningCriticalPair(
-    snapshot.snapshotDefaults.warningSizeGiB,
-    snapshot.snapshotDefaults.criticalSizeGiB,
-  );
-  const normalizedBackupPair = normalizeAgeWarningCriticalPair(
-    snapshot.backupDefaults.warningDays,
-    snapshot.backupDefaults.criticalDays,
-  );
   const normalizedCooldownMinutes = snapshot.scheduleCooldown.enabled
     ? clampCooldownMinutes(snapshot.scheduleCooldown.minutes)
     : 0;
@@ -703,6 +834,13 @@ export function buildAlertsConfigurationPayload({
       ? snapshot.agentDefaults[key]
       : createHysteresisThreshold(snapshot.agentDefaults[key]);
   }
+
+  const snapshotWarningSizeGiB = roundSnapshotSize(snapshot.snapshotDefaults.warningSizeGiB);
+  const rawSnapshotCriticalSizeGiB = roundSnapshotSize(snapshot.snapshotDefaults.criticalSizeGiB);
+  const snapshotCriticalSizeGiB =
+    rawSnapshotCriticalSizeGiB === 0 && snapshotWarningSizeGiB > 0
+      ? snapshotWarningSizeGiB
+      : rawSnapshotCriticalSizeGiB;
 
   return {
     alertConfig: {
@@ -741,8 +879,8 @@ export function buildAlertsConfigurationPayload({
         disk: createHysteresisThreshold(snapshot.dockerDefaults.disk),
         restartCount: snapshot.dockerDefaults.restartCount,
         restartWindow: snapshot.dockerDefaults.restartWindow,
-        memoryWarnPct: snapshot.dockerDefaults.memoryWarnPct,
-        memoryCriticalPct: snapshot.dockerDefaults.memoryCriticalPct,
+        memoryWarnPct: Math.max(0, Math.round(snapshot.dockerDefaults.memoryWarnPct)),
+        memoryCriticalPct: Math.max(0, Math.round(snapshot.dockerDefaults.memoryCriticalPct)),
         serviceWarnGapPercent: snapshot.dockerDefaults.serviceWarnGapPercent,
         serviceCriticalGapPercent: snapshot.dockerDefaults.serviceCriticalGapPercent,
         updateAlertDelayHours: normalizeUpdateAlertDelayHours(
@@ -767,15 +905,15 @@ export function buildAlertsConfigurationPayload({
       metricEvaluationWindows: normalizeMetricDelayMap(snapshot.metricEvaluationWindows),
       snapshotDefaults: {
         enabled: snapshot.snapshotDefaults.enabled,
-        warningDays: normalizedSnapshotPair.warning,
-        criticalDays: normalizedSnapshotPair.critical,
-        warningSizeGiB: normalizedSnapshotSizePair.warning,
-        criticalSizeGiB: normalizedSnapshotSizePair.critical,
+        warningDays: Math.max(0, Math.round(snapshot.snapshotDefaults.warningDays ?? 0)),
+        criticalDays: Math.max(0, Math.round(snapshot.snapshotDefaults.criticalDays ?? 0)),
+        warningSizeGiB: snapshotWarningSizeGiB,
+        criticalSizeGiB: snapshotCriticalSizeGiB,
       },
       backupDefaults: {
         enabled: snapshot.backupDefaults.enabled,
-        warningDays: normalizedBackupPair.warning,
-        criticalDays: normalizedBackupPair.critical,
+        warningDays: Math.max(0, Math.round(snapshot.backupDefaults.warningDays ?? 0)),
+        criticalDays: Math.max(0, Math.round(snapshot.backupDefaults.criticalDays ?? 0)),
         freshHours: snapshot.backupDefaults.freshHours ?? 24,
         staleHours: snapshot.backupDefaults.staleHours ?? 72,
         alertOrphaned: snapshot.backupDefaults.alertOrphaned ?? true,

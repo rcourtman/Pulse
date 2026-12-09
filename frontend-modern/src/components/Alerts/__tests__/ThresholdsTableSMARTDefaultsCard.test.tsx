@@ -48,7 +48,7 @@ describe('ThresholdsTableSMARTDefaultsCard', () => {
     expect(setHasUnsavedChanges).toHaveBeenCalledTimes(3);
   });
 
-  it('clamps negative counters and percentages above 100 and normalizes display on blur', async () => {
+  it('clamps negative counters and percentages above 100 immediately with status feedback', async () => {
     const [agentDefaults, setAgentDefaults] = createSignal<Record<string, number | undefined>>({});
 
     render(() => (
@@ -74,11 +74,67 @@ describe('ThresholdsTableSMARTDefaultsCard', () => {
 
     expect(agentDefaults().smartMediaErrors).toBe(0);
     expect(agentDefaults().smartSpareWarning).toBe(100);
-
-    await fireEvent.blur(mediaInput);
-    await fireEvent.blur(spareInput);
     expect(mediaInput.value).toBe('0');
     expect(spareInput.value).toBe('100');
+    expect(screen.getByText('Adjusted to 0 (minimum: 0).')).toBeInTheDocument();
+    expect(screen.getByText('Adjusted to 100% (allowed: 0 to 100%).')).toBeInTheDocument();
+
+    await fireEvent.input(spareInput, { target: { value: '25' } });
+    expect(screen.queryByText('Adjusted to 100% (allowed: 0 to 100%).')).toBeNull();
+  });
+
+  it('shows inline alert, aria-invalid, quick fixes, and equal-tier notice for inverted SMART pairs without mutating warning mid-type', async () => {
+    const [agentDefaults, setAgentDefaults] = createSignal<Record<string, number | undefined>>({
+      smartLifeWarning: 10,
+      smartLifeCritical: 5,
+      smartSpareWarning: 20,
+      smartSpareCritical: 10,
+    });
+    const setHasUnsavedChanges = vi.fn();
+
+    render(() => (
+      <ThresholdsTableSMARTDefaultsCard
+        state={{} as never}
+        tableProps={
+          {
+            get agentDefaults() {
+              return agentDefaults();
+            },
+            setAgentDefaults,
+            setHasUnsavedChanges,
+          } as never
+        }
+      />
+    ));
+
+    const lifeWarnInput = screen.getByLabelText(
+      'Life remaining warning percentage',
+    ) as HTMLInputElement;
+    const lifeCritInput = screen.getByLabelText(
+      'Life remaining critical percentage',
+    ) as HTMLInputElement;
+
+    // Simulate select-all + typing "20" character by character.
+    await fireEvent.input(lifeCritInput, { target: { value: '' } });
+    await fireEvent.input(lifeCritInput, { target: { value: '2' } });
+    expect(agentDefaults().smartLifeWarning).toBe(10);
+    expect(agentDefaults().smartLifeCritical).toBe(2);
+
+    await fireEvent.input(lifeCritInput, { target: { value: '20' } });
+    expect(agentDefaults().smartLifeWarning).toBe(10);
+    expect(agentDefaults().smartLifeCritical).toBe(20);
+    expect(lifeWarnInput).toHaveAttribute('aria-invalid', 'true');
+    expect(lifeCritInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent('Life remaining: warning (10%)');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Raise warning to 20%' }));
+    expect(agentDefaults().smartLifeWarning).toBe(20);
+    expect(agentDefaults().smartLifeCritical).toBe(20);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(lifeWarnInput).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Life remaining warning and critical are both 20%',
+    );
   });
 
   it('preserves saved numeric values while clearing an input and restores on blur', async () => {

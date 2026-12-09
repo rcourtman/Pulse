@@ -252,13 +252,26 @@ describe('alertConfigPresentation', () => {
       '• All notification controls are disabled - alerts will be sent immediately',
     );
   });
-  // The thresholds search lives in the route, so every keystroke navigates
-  // within the page; only leaving the page should ask about unsaved edits.
-  it('asks before leaving unsaved settings for another page, not for same-page narrowing', () => {
+  // AlertsConfigurationSurface stays mounted across Thresholds, Notifications,
+  // and Schedule, preserving unsaved drafts across tabs and route narrowing.
+  // Only leaving the configuration surface asks about unsaved edits.
+  it('asks before leaving unsaved settings, not when switching alert configuration tabs or narrowing', () => {
     const page = '/alerts/thresholds/proxmox';
     expect(shouldConfirmAlertsLeave(`${page}?q=web`, page, true)).toBe(false);
     expect(shouldConfirmAlertsLeave(`${page}#backups`, page, true)).toBe(false);
-    expect(shouldConfirmAlertsLeave('/alerts/thresholds/docker?q=web', page, true)).toBe(true);
+    expect(shouldConfirmAlertsLeave('/alerts/thresholds/docker?q=web', page, true)).toBe(false);
+    expect(
+      shouldConfirmAlertsLeave('/alerts/thresholds/proxmox#pmg', '/alerts/notifications', true),
+    ).toBe(false);
+    expect(
+      shouldConfirmAlertsLeave(
+        '/alerts/thresholds/docker#dockerContainers',
+        '/alerts/schedule',
+        true,
+      ),
+    ).toBe(false);
+    expect(shouldConfirmAlertsLeave('/alerts/overview', '/alerts/notifications', true)).toBe(true);
+    expect(shouldConfirmAlertsLeave('/alerts/history', page, true)).toBe(true);
     expect(shouldConfirmAlertsLeave('/proxmox/overview', page, true)).toBe(true);
     expect(shouldConfirmAlertsLeave(-1, page, true)).toBe(true);
     expect(shouldConfirmAlertsLeave('/proxmox/overview', page, false)).toBe(false);

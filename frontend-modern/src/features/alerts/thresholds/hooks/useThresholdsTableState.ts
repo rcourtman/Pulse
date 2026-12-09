@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { ALERT_THRESHOLDS_QUERY_PARAMS } from '@/routing/resourceLinks';
 
@@ -41,7 +41,11 @@ import {
   STORAGE_THRESHOLDS_FILTER_EMPTY_STATE,
 } from '@/utils/alertThresholdsPresentation';
 import { PMG_THRESHOLD_COLUMNS } from '@/features/alerts/thresholds/constants';
-import { normalizeDockerIgnoredInput } from '@/features/alerts/thresholds/helpers';
+import {
+  getDockerMemoryLimitValidationError,
+  getPMGThresholdValidationIssues,
+  normalizeDockerIgnoredInput,
+} from '@/features/alerts/thresholds/helpers';
 import {
   indexActiveMetricAlerts,
   thresholdRowHasActiveAlert,
@@ -148,6 +152,22 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     const [route, hash] = path.split('#');
     return `${route}${query}${hash ? `#${hash}` : ''}`;
   };
+  const getActiveTabFromRoute = (): ThresholdsActiveTab => {
+    const path = location.pathname;
+    if (path.includes('/thresholds/containers') || path.includes('/thresholds/docker'))
+      return 'docker';
+    if (path.includes('/thresholds/kubernetes')) return 'kubernetes';
+    if (path.includes('/thresholds/truenas')) return 'truenas';
+    if (path.includes('/thresholds/vmware') || path.includes('/thresholds/vsphere'))
+      return 'vmware';
+    if (path.includes('/thresholds/systems') || path.includes('/thresholds/agents'))
+      return 'systems';
+    // PBS and PMG are Proxmox sections, not peer tabs. Legacy section
+    // deep-links resolve to the Proxmox tab (the redirect effect rewrites
+    // them to `/proxmox#pbs` / `/proxmox#pmg` so the section scrolls into view).
+    return 'proxmox';
+  };
+
   const [overrideFilter, setOverrideFilter] = createSignal('all');
   const [editingId, setEditingId] = createSignal<string | null>(null);
   const [editingThresholds, setEditingThresholds] = createSignal<
@@ -157,7 +177,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   const [bulkEditIds, setBulkEditIds] = createSignal<string[]>([]);
   const [bulkEditColumns, setBulkEditColumns] = createSignal<string[]>([]);
   const [isBulkEditDialogOpen, setIsBulkEditDialogOpen] = createSignal(false);
-  const [activeTab, setActiveTab] = createSignal<ThresholdsActiveTab>('proxmox');
+  const [activeTab, setActiveTab] = createSignal<ThresholdsActiveTab>(getActiveTabFromRoute());
   const [dockerIgnoredInput, setDockerIgnoredInput] = createSignal(
     props.dockerIgnoredPrefixes().join('\n'),
   );
@@ -188,30 +208,28 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     return '';
   });
 
+  const hasDockerContainerPairError = createMemo(() =>
+    Boolean(
+      getDockerMemoryLimitValidationError(
+        props.dockerDefaults?.memoryWarnPct,
+        props.dockerDefaults?.memoryCriticalPct,
+      ),
+    ),
+  );
+  const hasPMGPairError = createMemo(
+    () => getPMGThresholdValidationIssues(props.pmgThresholds?.() ?? {}).length > 0,
+  );
+
   // Docker-only cards (ignored prefixes, update alerts, swarm gaps) stay hidden for
-  // TrueNAS-only setups, but must show for unified-agent Docker hosts, which are not
-  // typed 'docker-host' and only appear in the runtime list via their app-containers.
+  // TrueNAS-only setups, but must show for unified-agent Docker hosts (which are not
+  // typed 'docker-host' and only appear in the runtime list via their app-containers)
+  // or when a pre-existing invalid Swarm gap pair must be fixed before saving.
   const hasDockerSpecificControls = createMemo(
     () =>
       (props.dockerHosts?.length ?? 0) > 0 ||
-      (props.containerRuntimes ?? []).some((runtime) => !isTrueNASSystemResource(runtime)),
+      (props.containerRuntimes ?? []).some((runtime) => !isTrueNASSystemResource(runtime)) ||
+      Boolean(serviceGapValidationMessage()),
   );
-
-  const getActiveTabFromRoute = (): ThresholdsActiveTab => {
-    const path = location.pathname;
-    if (path.includes('/thresholds/containers') || path.includes('/thresholds/docker'))
-      return 'docker';
-    if (path.includes('/thresholds/kubernetes')) return 'kubernetes';
-    if (path.includes('/thresholds/truenas')) return 'truenas';
-    if (path.includes('/thresholds/vmware') || path.includes('/thresholds/vsphere'))
-      return 'vmware';
-    if (path.includes('/thresholds/systems') || path.includes('/thresholds/agents'))
-      return 'systems';
-    // PBS and PMG are Proxmox sections, not peer tabs. Legacy section
-    // deep-links resolve to the Proxmox tab (the redirect effect rewrites
-    // them to `/proxmox#pbs` / `/proxmox#pmg` so the section scrolls into view).
-    return 'proxmox';
-  };
 
   createEffect(() => {
     const tabFromRoute = getActiveTabFromRoute();
@@ -423,28 +441,53 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   );
   const vmwareVMsWithOverrides = createMemo(() => filterResources(rawVmwareVMsWithOverrides()));
 
-  // Deep-links to a Proxmox sub-section (PBS / PMG / Recovery) arrive as
-  // `#pbs` / `#pmg` / `#backups`.
-  // Expand the target section and scroll it into view. The section's anchor only
-  // mounts once its table rows resolve, so the effect keys off the registered
-  // section element (set by the section's `ref`): it re-runs the moment the
-  // anchor mounts, whether the data was warm at navigation or arrived later. We
-  // scroll the element directly rather than via requestAnimationFrame, which is
-  // suspended while the tab is hidden.
+  // Deep-links to a threshold section arrive as `#pbs`, `#pmg`, `#backups`,
+  // `#snapshots`, `#dockerContainers`, `#dockerServiceGap`, or `#smart`.
+  // Expand collapsible targets and scroll them into view once their anchor mounts.
   const [sectionElements, setSectionElements] = createSignal<Record<string, HTMLElement | null>>(
     {},
   );
-  const SECTION_HASH_IDS = new Set(['pbs', 'pmg', 'backups']);
+  const SECTION_HASH_TABS: Record<string, ThresholdsActiveTab> = {
+    pbs: 'proxmox',
+    pmg: 'proxmox',
+    backups: 'proxmox',
+    snapshots: 'proxmox',
+    dockerContainers: 'docker',
+    dockerServiceGap: 'docker',
+    smart: 'systems',
+  };
   const [lastSectionHashScrolled, setLastSectionHashScrolled] = createSignal<string | null>(null);
+  let lastSectionHashExpanded: string | null = null;
+  let pendingPostExpandSection: string | null = null;
+  let pendingScrollFrame: number | undefined;
+  let pendingScrollInnerFrame: number | undefined;
+
+  const cancelPendingSectionScroll = () => {
+    if (typeof window === 'undefined') return;
+    if (pendingScrollFrame !== undefined) {
+      window.cancelAnimationFrame(pendingScrollFrame);
+      pendingScrollFrame = undefined;
+    }
+    if (pendingScrollInnerFrame !== undefined) {
+      window.cancelAnimationFrame(pendingScrollInnerFrame);
+      pendingScrollInnerFrame = undefined;
+    }
+  };
+
+  onCleanup(cancelPendingSectionScroll);
 
   createEffect(() => {
     const hash = location.hash ?? '';
     const sectionId = hash.startsWith('#') ? hash.slice(1) : '';
+    const expectedTab = SECTION_HASH_TABS[sectionId];
     const target = sectionElements()[sectionId];
 
-    if (activeTab() !== 'proxmox' || !SECTION_HASH_IDS.has(sectionId)) {
-      if (!SECTION_HASH_IDS.has(sectionId)) {
+    if (!expectedTab || activeTab() !== expectedTab) {
+      if (!expectedTab) {
         setLastSectionHashScrolled(null);
+        lastSectionHashExpanded = null;
+        pendingPostExpandSection = null;
+        cancelPendingSectionScroll();
       }
       return;
     }
@@ -453,13 +496,48 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
       return;
     }
 
-    setCollapsed(sectionId, false);
-
-    if (!target) {
+    const wasCollapsed = isCollapsed(sectionId);
+    if (wasCollapsed) {
+      lastSectionHashExpanded = hash;
+      pendingPostExpandSection = sectionId;
+      setCollapsed(sectionId, false);
       return;
     }
-    target.scrollIntoView({ block: 'start' });
+
+    if (lastSectionHashExpanded !== hash) {
+      lastSectionHashExpanded = hash;
+      setCollapsed(sectionId, false);
+    }
+
+    if (!target || target.isConnected === false) {
+      return;
+    }
+
+    const shouldWaitForExpandLayout = pendingPostExpandSection === sectionId;
+    pendingPostExpandSection = null;
     setLastSectionHashScrolled(hash);
+
+    if (
+      shouldWaitForExpandLayout &&
+      typeof window !== 'undefined' &&
+      typeof window.requestAnimationFrame === 'function'
+    ) {
+      cancelPendingSectionScroll();
+      pendingScrollFrame = window.requestAnimationFrame(() => {
+        pendingScrollFrame = undefined;
+        pendingScrollInnerFrame = window.requestAnimationFrame(() => {
+          pendingScrollInnerFrame = undefined;
+          const currentTarget = sectionElements()[sectionId] ?? target;
+          if (currentTarget.isConnected === false) {
+            return;
+          }
+          currentTarget.scrollIntoView({ block: 'start' });
+        });
+      });
+      return;
+    }
+
+    target.scrollIntoView({ block: 'start' });
   });
 
   const {
@@ -480,7 +558,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
       (resource) => resource.hasOverride || resource.disabled || resource.disableConnectivity,
     ).length ?? 0;
 
-  const registerSection = (key: string) => (element: HTMLDivElement | null) => {
+  const registerSection = (key: string) => (element: HTMLElement | null) => {
     setSectionElements((prev) => {
       if (prev[key] === element) {
         return prev;
@@ -764,7 +842,13 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
       ];
 
       return items
-        .filter((item) => item.total > 0 || item.overrides > 0)
+        .filter(
+          (item) =>
+            item.total > 0 ||
+            item.overrides > 0 ||
+            (item.key === 'dockerContainers' && hasDockerContainerPairError()) ||
+            (item.key === 'pmg' && hasPMGPairError()),
+        )
         .filter((item) => item.tab === activeTab());
     } catch (error) {
       logger.error('Error in summaryItems memo:', error);

@@ -24,14 +24,8 @@ export function useThresholdsRecoveryDefaultsState(props: ThresholdsTableProps) 
     };
 
   const sanitizeSnapshotConfig = (config: SnapshotAlertConfig): SnapshotAlertConfig => {
-    let warning = Math.max(0, Math.round(config.warningDays ?? 0));
-    let critical = Math.max(0, Math.round(config.criticalDays ?? 0));
-
-    // A critical age of 0 is Off, as the backend reads it; raising it to the
-    // warning age made the Off toggle turn critical on at the warning age.
-    if (critical > 0 && warning > critical) {
-      warning = critical;
-    }
+    const warning = Math.max(0, Math.round(config.warningDays ?? 0));
+    const critical = Math.max(0, Math.round(config.criticalDays ?? 0));
 
     const rawWarningSize = Number.isFinite(config.warningSizeGiB)
       ? Number(config.warningSizeGiB)
@@ -42,12 +36,12 @@ export function useThresholdsRecoveryDefaultsState(props: ThresholdsTableProps) 
 
     const roundSize = (value: number) => Math.round(Math.max(0, value) * 10) / 10;
 
-    let warningSize = roundSize(rawWarningSize);
+    const warningSize = roundSize(rawWarningSize);
     let criticalSize = roundSize(rawCriticalSize);
 
-    if (criticalSize > 0 && warningSize > criticalSize) {
-      warningSize = criticalSize;
-    }
+    // Backend NormalizeSnapshotDefaults promotes CriticalSizeGiB=0 to
+    // WarningSizeGiB when WarningSizeGiB > 0. Keep client state synced so
+    // Critical Size never displays Off while saving and alerting at warning size.
     if (criticalSize === 0 && warningSize > 0) {
       criticalSize = warningSize;
     }
@@ -73,25 +67,16 @@ export function useThresholdsRecoveryDefaultsState(props: ThresholdsTableProps) 
     };
 
   const sanitizeBackupConfig = (config: BackupAlertConfig): BackupAlertConfig => {
-    let warning = Math.max(0, Math.round(config.warningDays ?? 0));
-    let critical = Math.max(0, Math.round(config.criticalDays ?? 0));
-    let fresh = Math.max(0, Math.round(config.freshHours ?? DEFAULT_BACKUP_FRESH_HOURS));
-    let stale = Math.max(0, Math.round(config.staleHours ?? DEFAULT_BACKUP_STALE_HOURS));
+    const warning = Math.max(0, Math.round(config.warningDays ?? 0));
+    const critical = Math.max(0, Math.round(config.criticalDays ?? 0));
+    const fresh = Math.max(0, Math.round(config.freshHours ?? DEFAULT_BACKUP_FRESH_HOURS));
+    const stale = Math.max(0, Math.round(config.staleHours ?? DEFAULT_BACKUP_STALE_HOURS));
     const alertOrphaned = config.alertOrphaned ?? true;
     const ignoreVMIDs = Array.from(
       new Set(
         (config.ignoreVMIDs ?? []).map((value) => value.trim()).filter((value) => value.length > 0),
       ),
     );
-
-    // A critical age of 0 is Off, as the backend reads it; raising it to the
-    // warning age made the Off toggle turn critical on at the warning age.
-    if (critical > 0 && warning > critical) {
-      warning = critical;
-    }
-    if (stale < fresh) {
-      stale = fresh;
-    }
 
     return {
       enabled: !!config.enabled,

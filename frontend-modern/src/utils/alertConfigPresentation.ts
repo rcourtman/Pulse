@@ -154,10 +154,24 @@ export function getAlertConfigResetDefaultsTitle() {
   return ALERT_CONFIG_RESET_DEFAULTS_TITLE;
 }
 
+const isAlertsConfigurationPath = (pathname: string): boolean => {
+  const normalized = pathname.replace(/\/+$/, '');
+  return (
+    normalized === '/alerts/thresholds' ||
+    normalized.startsWith('/alerts/thresholds/') ||
+    normalized === '/alerts/custom-rules' ||
+    normalized === '/alerts/notifications' ||
+    normalized === '/alerts/destinations' ||
+    normalized === '/alerts/schedule'
+  );
+};
+
 /**
- * Whether leaving with unsaved alert settings needs confirmation. Narrowing
- * the same page (the thresholds search in `?q=`, a `#section`) keeps the
- * edits, so only a different page asks.
+ * Whether leaving with unsaved alert settings needs confirmation. Switching
+ * between the Alerts configuration tabs (Thresholds, Notifications, Schedule)
+ * or narrowing with `?q=` / `#section` keeps `AlertsConfigurationSurface`
+ * mounted and preserves every unsaved edit, so only leaving the configuration
+ * surface asks.
  */
 export function shouldConfirmAlertsLeave(
   to: string | number,
@@ -165,7 +179,10 @@ export function shouldConfirmAlertsLeave(
   hasUnsavedChanges: boolean,
 ): boolean {
   if (!hasUnsavedChanges) return false;
-  return typeof to !== 'string' || to.split(/[?#]/)[0] !== fromPathname;
+  if (typeof to !== 'string') return true;
+  const targetPathname = to.split(/[?#]/)[0];
+  if (targetPathname === fromPathname) return false;
+  return !(isAlertsConfigurationPath(fromPathname) && isAlertsConfigurationPath(targetPathname));
 }
 
 export function getAlertConfigLeaveConfirmation() {

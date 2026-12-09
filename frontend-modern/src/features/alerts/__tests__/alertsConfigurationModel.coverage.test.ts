@@ -202,7 +202,7 @@ describe('normalizeWarningCriticalPair', () => {
     expect(snapshot.backupDefaults.criticalDays).toBe(0);
   });
 
-  it('still raises a 0 critical snapshot size to the warning size, as the backend does', () => {
+  it('syncs an Off critical snapshot size to warning size on build to match NormalizeSnapshotDefaults', () => {
     const snapshot = createDefaultAlertsConfigurationSnapshot();
     snapshot.snapshotDefaults = {
       ...snapshot.snapshotDefaults,
@@ -210,8 +210,10 @@ describe('normalizeWarningCriticalPair', () => {
       criticalSizeGiB: 0,
     };
 
-    const { alertConfig } = buildFromSnapshot(snapshot);
+    const { alertConfig, thresholdValidationError } = buildFromSnapshot(snapshot);
 
+    expect(thresholdValidationError).toBeUndefined();
+    expect(alertConfig?.snapshotDefaults?.warningSizeGiB).toBe(50);
     expect(alertConfig?.snapshotDefaults?.criticalSizeGiB).toBe(50);
   });
 });
