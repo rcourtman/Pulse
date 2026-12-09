@@ -4,24 +4,36 @@ import {
   ALERT_WEBHOOK_CUSTOM_FIELDS_PUSHHOVER_HELP,
   ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER,
   ALERT_WEBHOOK_PAYLOAD_VARIABLES,
+  ALERT_WEBHOOK_REDACTED_VALUE,
   ALERT_WEBHOOK_TEST_FAILURE,
   ALERT_WEBHOOK_TEST_SUCCESS,
   getAlertWebhookCustomFieldsHelp,
+  getAlertWebhookCustomFieldsIssue,
+  getAlertWebhookDefaultUrl,
+  getAlertWebhookHeadersIssue,
+  getAlertWebhookHeadersNotice,
+  getAlertWebhookMaskedSecretOriginIssue,
+  getAlertWebhookPayloadTemplateIssue,
   getAlertWebhookServices,
   getAlertWebhookCustomFieldPresets,
   getAlertWebhookMentionHelpFromTemplates,
   getAlertWebhookMentionPlaceholderFromTemplates,
+  hasAlertWebhookMaskedValues,
   hasAlertWebhookMentionSupportFromTemplates,
+  hasUnbalancedGoTemplateBraces,
   getAlertWebhookCustomFieldInputs,
   getAlertWebhookDeleteConfirmPrompt,
   getAlertWebhookMissingRequiredMessage,
   getAlertWebhookServiceLabelFromTemplates,
   getAlertWebhookTestFailure,
   getAlertWebhookTestSuccess,
+  getAlertWebhookUrlIssue,
+  getAlertWebhookUrlNotice,
   getAlertWebhooksSectionDescription,
   isAlertWebhookCustomFieldSatisfiedByHeaders,
   normalizeAlertWebhookCustomFields,
   shouldShowAlertWebhookCustomFields,
+  webhookUrlKeepsOrigin,
 } from '@/utils/alertWebhookPresentation';
 
 describe('alertWebhookPresentation', () => {
@@ -277,5 +289,247 @@ describe('alertWebhookPresentation', () => {
 
     expect(getAlertWebhookServiceLabelFromTemplates('halopsa', [])).toBe('HaloPSA');
     expect(getAlertWebhookServiceLabelFromTemplates('connectwise', [])).toBe('ConnectWise PSA');
+  });
+
+  it('validates webhook URLs, offers https:// quick fixes, and allows balanced Go templates', () => {
+    expect(getAlertWebhookUrlIssue('', 'generic')).toBeNull();
+    expect(getAlertWebhookUrlIssue('https://example.com/hook', 'generic')).toBeNull();
+    expect(
+      getAlertWebhookUrlIssue('https://example.com/alert?msg={{urlquery .Message}}', 'generic'),
+    ).toBeNull();
+    expect(getAlertWebhookUrlIssue('http://127.0.0.1:8080/hook', 'generic')).toBeNull();
+
+    expect(getAlertWebhookUrlIssue('hooks.slack.com/services/T00/B00/XXX', 'slack')).toEqual({
+      message: 'Webhook URL must start with http:// or https://.',
+      actionLabel: 'Add https://',
+      suggestedUrl: 'https://hooks.slack.com/services/T00/B00/XXX',
+    });
+
+    expect(getAlertWebhookUrlIssue('discord://1234/token', 'discord')?.message).toContain(
+      'http:// or https://',
+    );
+    expect(
+      getAlertWebhookUrlIssue('https://user:pass@example.com/hook', 'generic')?.message,
+    ).toContain('Remove credentials');
+    expect(getAlertWebhookUrlIssue('https://example.com/my hook', 'generic')?.message).toContain(
+      'spaces or control characters',
+    );
+    expect(
+      getAlertWebhookUrlIssue('https://example.com/hook?filter={"a":{"b":1}}', 'generic'),
+    ).toBeNull();
+    expect(getAlertWebhookUrlIssue('https://example.com/{{.Node', 'generic')?.message).toContain(
+      'unclosed or nested {{',
+    );
+    expect(
+      getAlertWebhookUrlIssue('https://example.com/{{.Node {{.Level}}}}', 'generic')?.message,
+    ).toContain('unclosed or nested {{');
+    expect(getAlertWebhookUrlIssue('https://0.0.0.0/hook', 'generic')?.message).toContain(
+      'unspecified addresses',
+    );
+    expect(
+      getAlertWebhookUrlIssue('http://169.254.169.254/latest/meta-data', 'generic')?.message,
+    ).toContain('link-local');
+    expect(
+      getAlertWebhookUrlIssue('http://metadata.google.internal/computeMetadata', 'generic')
+        ?.message,
+    ).toContain('cloud metadata');
+  });
+
+  it('validates Telegram chat_id formats matching extractTelegramChatID', () => {
+    expect(
+      getAlertWebhookUrlIssue('https://api.telegram.org/bot123:ABC/sendMessage', 'telegram')
+        ?.message,
+    ).toContain('?chat_id=');
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://api.telegram.org/bot123:ABC/sendMessage?chat_id=',
+        'telegram',
+      )?.message,
+    ).toContain('cannot be empty');
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://api.telegram.org/bot123:ABC/sendMessage?chat_id=bad-id',
+        'telegram',
+      )?.message,
+    ).toContain('numeric chat ID');
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://api.telegram.org/bot123:ABC/sendMessage?chat_id=@ab',
+        'telegram',
+      )?.message,
+    ).toContain('public @username');
+
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://api.telegram.org/bot123:ABC/sendMessage?chat_id=-1001234567890',
+        'telegram',
+      ),
+    ).toBeNull();
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://api.telegram.org/bot123:ABC/sendMessage?chat_id=@ops_alerts',
+        'telegram',
+      ),
+    ).toBeNull();
+    expect(
+      getAlertWebhookUrlIssue(
+        'https://api.telegram.org/bot123:ABC/sendMessage?chat_id={{.CustomFields.chat}}',
+        'telegram',
+      ),
+    ).toBeNull();
+  });
+
+  it('provides advisory notices for fixed service endpoints, numeric HTTPS IPs, and Gotify tokens', () => {
+    expect(getAlertWebhookDefaultUrl('pagerduty')).toBe('https://events.pagerduty.com/v2/enqueue');
+    expect(getAlertWebhookDefaultUrl('pushover')).toBe('https://api.pushover.net/1/messages.json');
+    expect(getAlertWebhookDefaultUrl('discord')).toBeNull();
+
+    expect(getAlertWebhookUrlNotice('', 'pagerduty')).toEqual({
+      message: 'Default PagerDuty endpoint: https://events.pagerduty.com/v2/enqueue',
+      actionLabel: 'Use default URL',
+      suggestedUrl: 'https://events.pagerduty.com/v2/enqueue',
+    });
+
+    expect(getAlertWebhookUrlNotice('https://10.0.0.5/hook', 'generic')?.message).toContain(
+      'TLS verification',
+    );
+    expect(getAlertWebhookUrlNotice('http://10.0.0.5/hook', 'generic')).toBeNull();
+
+    expect(
+      getAlertWebhookUrlNotice('https://gotify.example.com/message', 'gotify', [])?.message,
+    ).toContain('?token=');
+    expect(
+      getAlertWebhookUrlNotice('https://gotify.example.com/message?token=abc', 'gotify', []),
+    ).toBeNull();
+    expect(
+      getAlertWebhookUrlNotice('https://gotify.example.com/message', 'gotify', [
+        { key: 'X-Gotify-Key', value: 'abc' },
+      ]),
+    ).toBeNull();
+  });
+
+  it('detects masked secret re-entry requirements when webhook URL origin changes', () => {
+    expect(
+      webhookUrlKeepsOrigin('https://alerts.example.com/hook', 'https://alerts.example.com:443/v2'),
+    ).toBe(true);
+    expect(
+      webhookUrlKeepsOrigin('https://alerts.example.com/hook', 'http://alerts.example.com/hook'),
+    ).toBe(false);
+    expect(
+      webhookUrlKeepsOrigin(
+        'https://alerts.example.com/hook',
+        'https://alerts.example.com:8443/hook',
+      ),
+    ).toBe(false);
+    expect(
+      webhookUrlKeepsOrigin(
+        'https://{{.Node}}.example.com/hook',
+        'https://{{.Node}}.example.com/hook',
+      ),
+    ).toBe(true);
+    expect(
+      webhookUrlKeepsOrigin(
+        'https://{{.Node}}.example.com/hook',
+        'https://{{.Node}}.example.com/other',
+      ),
+    ).toBe(false);
+
+    const headers = [{ key: 'Authorization', value: ALERT_WEBHOOK_REDACTED_VALUE }];
+    const customFields = [{ key: 'routing_key', value: ALERT_WEBHOOK_REDACTED_VALUE }];
+    expect(hasAlertWebhookMaskedValues(headers, [])).toBe(true);
+    expect(hasAlertWebhookMaskedValues([{ key: 'Authorization', value: 'Bearer x' }], [])).toBe(
+      false,
+    );
+
+    expect(
+      getAlertWebhookMaskedSecretOriginIssue(
+        true,
+        'https://alerts.example.com/hook',
+        'https://alerts.example.com/other-path',
+        headers,
+        customFields,
+      ),
+    ).toBeNull();
+
+    expect(
+      getAlertWebhookMaskedSecretOriginIssue(
+        true,
+        'https://alerts.example.com/hook',
+        'https://other.example.com/hook',
+        headers,
+        customFields,
+      ),
+    ).toEqual({
+      affectedKeys: ['Authorization', 'routing_key'],
+      message:
+        'Changing the webhook scheme, host, or port requires re-entering saved values for Authorization and routing_key (currently ***REDACTED***).',
+    });
+  });
+
+  it('validates generic JSON payload templates, custom fields, and headers', () => {
+    expect(hasUnbalancedGoTemplateBraces('{"a":"{{printf "{{%s}}" .Node}}"}')).toBe(false);
+    expect(hasUnbalancedGoTemplateBraces('{"a":{"b":1}}')).toBe(false);
+    expect(
+      hasUnbalancedGoTemplateBraces('{"text":"{{.Message}}","meta":{"level":"{{.Level}}"}}'),
+    ).toBe(false);
+    expect(hasUnbalancedGoTemplateBraces('{"a":"{{.Node"}')).toBe(true);
+    expect(hasUnbalancedGoTemplateBraces('{"a":"{{.Node {{.Level}}}}"}')).toBe(true);
+
+    expect(getAlertWebhookPayloadTemplateIssue('generic', '{"text":"ok"}')).toBeNull();
+    expect(getAlertWebhookPayloadTemplateIssue('generic', '{"a":{"b":1}}')).toBeNull();
+    expect(
+      getAlertWebhookPayloadTemplateIssue(
+        'generic',
+        '{"text":"{{.Message}}","meta":{"level":"{{.Level}}"}}',
+      ),
+    ).toBeNull();
+    expect(
+      getAlertWebhookPayloadTemplateIssue('generic', '{"text":"{{.Message | jsonString}}"}'),
+    ).toBeNull();
+    expect(getAlertWebhookPayloadTemplateIssue('generic', '{ "text": "broken", }')).toContain(
+      'valid JSON',
+    );
+    expect(getAlertWebhookPayloadTemplateIssue('generic', '{"text":"{{.Message"}')).toContain(
+      'unclosed or nested {{',
+    );
+    expect(
+      getAlertWebhookPayloadTemplateIssue('generic', '{"text":"{{.Message {{.Level}}}}"}'),
+    ).toContain('unclosed or nested {{');
+    expect(getAlertWebhookPayloadTemplateIssue('discord', '{broken')).toBeNull();
+
+    expect(getAlertWebhookCustomFieldsIssue('generic', [{ key: '', value: 'orphan' }])).toContain(
+      'Enter a field name',
+    );
+    expect(
+      getAlertWebhookCustomFieldsIssue('generic', [
+        { key: 'env', value: 'prod' },
+        { key: 'env', value: 'staging' },
+      ]),
+    ).toContain('Duplicate custom field "env"');
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [{ key: 'priority', value: 'high' }]),
+    ).toContain('-2 to 2');
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [{ key: 'priority', value: '2' }]),
+    ).toBeNull();
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [
+        { key: 'priority', value: ALERT_WEBHOOK_REDACTED_VALUE },
+      ]),
+    ).toBeNull();
+
+    expect(getAlertWebhookHeadersIssue([{ key: '', value: 'Bearer x' }])).toContain(
+      'Enter a header name',
+    );
+    expect(
+      getAlertWebhookHeadersIssue([
+        { key: 'Authorization', value: 'Bearer a' },
+        { key: 'authorization', value: 'Bearer b' },
+      ]),
+    ).toContain('Duplicate header');
+    expect(getAlertWebhookHeadersNotice([{ key: 'X-Custom', value: '{{.Node}}' }])).toContain(
+      'skipped when alerts are sent',
+    );
+    expect(getAlertWebhookHeadersNotice([{ key: 'X-Custom', value: 'literal' }])).toBeNull();
   });
 });

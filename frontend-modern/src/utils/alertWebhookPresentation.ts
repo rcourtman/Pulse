@@ -185,6 +185,505 @@ export const ALERT_WEBHOOK_TEST_DISABLED_HINT = 'Enable this webhook to send a t
 export const ALERT_WEBHOOK_DELETE_CONFIRM_LABEL = 'Confirm delete';
 export const ALERT_WEBHOOK_TEMPLATE_LOAD_WARNING =
   'Could not load service presets. You can still configure a Generic webhook manually.';
+export const ALERT_WEBHOOK_TEMPLATE_RETRY_LABEL = 'Retry';
+export const ALERT_WEBHOOK_TEMPLATE_RETRYING_LABEL = 'Retrying…';
+export const ALERT_WEBHOOK_REDACTED_VALUE = '***REDACTED***';
+export const ALERT_WEBHOOK_MASKED_SECRET_HELP =
+  'Saved values shown as ***REDACTED*** stay unchanged for the same host and port. Changing the webhook scheme, host, or port requires entering them again.';
+export const ALERT_WEBHOOK_CLEAR_MASKED_LABEL = 'Clear saved values';
+export const ALERT_WEBHOOK_VALIDATION_BLOCKED_HINT =
+  'Fix the highlighted webhook fields above to save or test.';
+
+export interface AlertWebhookUrlIssue {
+  message: string;
+  actionLabel?: string;
+  suggestedUrl?: string;
+}
+
+export interface AlertWebhookUrlNotice {
+  message: string;
+  actionLabel?: string;
+  suggestedUrl?: string;
+}
+
+export interface AlertWebhookMaskedSecretOriginIssue {
+  affectedKeys: string[];
+  message: string;
+}
+
+const ALERT_WEBHOOK_DEFAULT_URLS: Partial<Record<string, string>> = {
+  pagerduty: 'https://events.pagerduty.com/v2/enqueue',
+  pushover: 'https://api.pushover.net/1/messages.json',
+};
+
+const ALERT_WEBHOOK_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+
+function hasControlCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+const ALERT_WEBHOOK_NUMERIC_IPV4_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+const ALERT_WEBHOOK_TELEGRAM_NUMERIC_ID_RE = /^-?\d+$/;
+const ALERT_WEBHOOK_TELEGRAM_USERNAME_RE = /^@[A-Za-z][A-Za-z0-9_]{3,31}$/;
+const ALERT_WEBHOOK_PUSHOVER_PRIORITY_RE = /^(?:-2|-1|0|1|2)$/;
+
+function formatHumanList(items: readonly string[]): string {
+  if (items.length === 0) return '';
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
+export function hasUnbalancedGoTemplateBraces(value: string): boolean {
+  let open = false;
+  let quote: '"' | '`' | null = null;
+
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (open) {
+      if (quote === '"') {
+        if (ch === '\\') {
+          i += 1;
+        } else if (ch === '"') {
+          quote = null;
+        }
+        continue;
+      }
+      if (quote === '`') {
+        if (ch === '`') {
+          quote = null;
+        }
+        continue;
+      }
+      if (ch === '"' || ch === '`') {
+        quote = ch;
+        continue;
+      }
+      if (ch === '{' && value[i + 1] === '{') {
+        return true;
+      }
+      if (ch === '}' && value[i + 1] === '}') {
+        open = false;
+        i += 1;
+      }
+    } else if (ch === '{' && value[i + 1] === '{') {
+      open = true;
+      i += 1;
+    }
+  }
+
+  return open;
+}
+
+function replaceGoTemplateExpressions(value: string, replacement: string): string {
+  let out = '';
+  let open = false;
+  let quote: '"' | '`' | null = null;
+
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (open) {
+      if (quote === '"') {
+        if (ch === '\\') {
+          i += 1;
+        } else if (ch === '"') {
+          quote = null;
+        }
+      } else if (quote === '`') {
+        if (ch === '`') {
+          quote = null;
+        }
+      } else if (ch === '"' || ch === '`') {
+        quote = ch;
+      } else if (ch === '}' && value[i + 1] === '}') {
+        open = false;
+        i += 1;
+        out += replacement;
+      }
+    } else if (ch === '{' && value[i + 1] === '{') {
+      open = true;
+      i += 1;
+    } else {
+      out += ch;
+    }
+  }
+
+  return out;
+}
+
+function parseNotificationOrigin(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.includes('{{')) {
+    return null;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.username || parsed.password) {
+    return null;
+  }
+  const scheme = parsed.protocol.toLowerCase();
+  if (scheme !== 'http:' && scheme !== 'https:') {
+    return null;
+  }
+  if (!parsed.hostname) {
+    return null;
+  }
+  const defaultPort = scheme === 'https:' ? '443' : '80';
+  const port = parsed.port || defaultPort;
+  return `${scheme}//${parsed.hostname.toLowerCase()}:${port}`;
+}
+
+export function webhookUrlKeepsOrigin(savedUrl: string, requestedUrl: string): boolean {
+  const saved = savedUrl.trim();
+  const requested = requestedUrl.trim();
+  if (!saved) return false;
+  if (saved === requested) return true;
+  const savedOrigin = parseNotificationOrigin(saved);
+  const requestedOrigin = parseNotificationOrigin(requested);
+  return savedOrigin !== null && requestedOrigin !== null && savedOrigin === requestedOrigin;
+}
+
+function hasAuthorityUserinfo(urlString: string): boolean {
+  const schemeIdx = urlString.indexOf('://');
+  if (schemeIdx === -1) return false;
+  const rest = urlString.slice(schemeIdx + 3);
+  const endIdx = rest.search(/[/?#]/);
+  const authority = endIdx === -1 ? rest : rest.slice(0, endIdx);
+  return authority.includes('@');
+}
+
+function isNumericIPHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  return ALERT_WEBHOOK_NUMERIC_IPV4_RE.test(host) || host.includes(':');
+}
+
+export function getAlertWebhookDefaultUrl(service: string): string | null {
+  return ALERT_WEBHOOK_DEFAULT_URLS[service.trim().toLowerCase()] ?? null;
+}
+
+export function getAlertWebhookUrlIssue(
+  rawUrl: string,
+  service: string,
+): AlertWebhookUrlIssue | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  if (hasUnbalancedGoTemplateBraces(trimmed)) {
+    return {
+      message: 'Webhook URL has an unclosed or nested {{ template brace.',
+    };
+  }
+
+  const sanitized = replaceGoTemplateExpressions(trimmed, 'template');
+  if (/\s/.test(sanitized) || hasControlCharacter(sanitized)) {
+    return {
+      message: 'Webhook URL cannot contain spaces or control characters.',
+    };
+  }
+
+  const lower = sanitized.toLowerCase();
+  if (!lower.startsWith('http://') && !lower.startsWith('https://')) {
+    if (!ALERT_WEBHOOK_SCHEME_RE.test(sanitized)) {
+      try {
+        const candidate = new URL(`https://${sanitized}`);
+        const host = candidate.hostname;
+        if (
+          host &&
+          !candidate.username &&
+          !candidate.password &&
+          (host.includes('.') ||
+            host === 'localhost' ||
+            host.startsWith('[') ||
+            Boolean(candidate.port))
+        ) {
+          return {
+            message: 'Webhook URL must start with http:// or https://.',
+            actionLabel: 'Add https://',
+            suggestedUrl: `https://${trimmed}`,
+          };
+        }
+      } catch {
+        // Fall through to generic scheme message.
+      }
+      return {
+        message: 'Webhook URL must start with http:// or https://.',
+      };
+    }
+    return {
+      message: 'Webhook URL must use http:// or https://.',
+    };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(sanitized);
+  } catch {
+    return {
+      message: 'Enter a valid http:// or https:// webhook URL.',
+    };
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return {
+      message: 'Webhook URL must use http:// or https://.',
+    };
+  }
+
+  if (parsed.username || parsed.password || hasAuthorityUserinfo(sanitized)) {
+    return {
+      message:
+        'Remove credentials (user:pass@) from the webhook URL and pass authentication in Custom headers instead.',
+    };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!host) {
+    return {
+      message: 'Webhook URL must include a hostname.',
+    };
+  }
+
+  const bareHost = host.replace(/^\[|\]$/g, '');
+  if (bareHost === '0.0.0.0' || bareHost === '::') {
+    return {
+      message: 'Webhook URLs pointing to unspecified addresses (0.0.0.0 or ::) are not allowed.',
+    };
+  }
+
+  if (bareHost.startsWith('169.254.') || bareHost.startsWith('fe80:')) {
+    return {
+      message:
+        'Webhook URLs pointing to link-local addresses (169.254.x.x or fe80::) are not allowed.',
+    };
+  }
+
+  if (bareHost === 'metadata.google.internal' || bareHost === 'metadata.goog') {
+    return {
+      message: 'Webhook URLs pointing to cloud metadata endpoints are not allowed.',
+    };
+  }
+
+  if (service.trim().toLowerCase() === 'telegram' && !trimmed.includes('{{')) {
+    if (!parsed.searchParams.has('chat_id')) {
+      return {
+        message: 'Telegram webhook URLs must include ?chat_id=<numeric ID or @channel_username>.',
+      };
+    }
+    const chatId = parsed.searchParams.get('chat_id') ?? '';
+    if (!chatId) {
+      return {
+        message: 'Telegram chat_id cannot be empty. Use a numeric chat ID or a public @username.',
+      };
+    }
+    if (
+      !ALERT_WEBHOOK_TELEGRAM_NUMERIC_ID_RE.test(chatId) &&
+      !ALERT_WEBHOOK_TELEGRAM_USERNAME_RE.test(chatId)
+    ) {
+      return {
+        message:
+          'Telegram chat_id must be a numeric chat ID (negative for groups/channels) or a public @username (4–32 letters, digits, or underscores starting with a letter).',
+      };
+    }
+  }
+
+  return null;
+}
+
+export function getAlertWebhookUrlNotice(
+  rawUrl: string,
+  service: string,
+  headers: readonly { key: string; value: string }[] = [],
+): AlertWebhookUrlNotice | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    const defaultUrl = getAlertWebhookDefaultUrl(service);
+    if (!defaultUrl) return null;
+    return {
+      message: `Default ${getAlertWebhookServiceLabel(service)} endpoint: ${defaultUrl}`,
+      actionLabel: 'Use default URL',
+      suggestedUrl: defaultUrl,
+    };
+  }
+
+  if (getAlertWebhookUrlIssue(trimmed, service)) {
+    return null;
+  }
+
+  const sanitized = replaceGoTemplateExpressions(trimmed, 'template');
+  let parsed: URL;
+  try {
+    parsed = new URL(sanitized);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol === 'https:' && isNumericIPHost(parsed.hostname)) {
+    return {
+      message:
+        'Using https:// with an IP address will fail TLS verification unless the server certificate includes that IP.',
+    };
+  }
+
+  if (service.trim().toLowerCase() === 'gotify' && !trimmed.includes('{{')) {
+    const hasQueryToken = Boolean(parsed.searchParams.get('token')?.trim());
+    const hasAuthHeader = headers.some((header) => {
+      const name = header.key.trim().toLowerCase();
+      return (name === 'x-gotify-key' || name === 'authorization') && Boolean(header.value.trim());
+    });
+    if (!hasQueryToken && !hasAuthHeader) {
+      return {
+        message:
+          'Gotify usually requires ?token=YOUR_APP_TOKEN in the URL or an X-Gotify-Key custom header.',
+      };
+    }
+  }
+
+  return null;
+}
+
+export function hasAlertWebhookMaskedValues(
+  headers: readonly { key: string; value: string }[],
+  customFields: readonly { key: string; value: string }[],
+): boolean {
+  return (
+    headers.some(
+      (item) => Boolean(item.key.trim()) && item.value === ALERT_WEBHOOK_REDACTED_VALUE,
+    ) ||
+    customFields.some(
+      (item) => Boolean(item.key.trim()) && item.value === ALERT_WEBHOOK_REDACTED_VALUE,
+    )
+  );
+}
+
+export function getAlertWebhookMaskedSecretOriginIssue(
+  isEditing: boolean,
+  savedUrl: string,
+  currentUrl: string,
+  headers: readonly { key: string; value: string }[],
+  customFields: readonly { key: string; value: string }[],
+): AlertWebhookMaskedSecretOriginIssue | null {
+  if (!isEditing || !savedUrl.trim() || !currentUrl.trim()) {
+    return null;
+  }
+  if (webhookUrlKeepsOrigin(savedUrl, currentUrl)) {
+    return null;
+  }
+
+  const seen = new Set<string>();
+  const affectedKeys: string[] = [];
+  for (const item of [...headers, ...customFields]) {
+    const key = item.key.trim();
+    if (!key || item.value !== ALERT_WEBHOOK_REDACTED_VALUE) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    affectedKeys.push(key);
+  }
+
+  if (affectedKeys.length === 0) {
+    return null;
+  }
+
+  return {
+    affectedKeys,
+    message: `Changing the webhook scheme, host, or port requires re-entering saved values for ${formatHumanList(affectedKeys)} (currently ${ALERT_WEBHOOK_REDACTED_VALUE}).`,
+  };
+}
+
+export function getAlertWebhookPayloadTemplateIssue(
+  service: string,
+  payloadTemplate: string,
+): string | null {
+  if (service.trim().toLowerCase() !== 'generic') {
+    return null;
+  }
+  const trimmed = payloadTemplate.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (hasUnbalancedGoTemplateBraces(trimmed)) {
+    return 'Custom payload template has an unclosed or nested {{ template brace.';
+  }
+  if (!trimmed.includes('{{')) {
+    try {
+      JSON.parse(trimmed);
+    } catch {
+      return 'Custom payload template must be valid JSON (check quotes, commas, and braces).';
+    }
+  }
+  return null;
+}
+
+export function getAlertWebhookCustomFieldsIssue(
+  service: string,
+  customFields: readonly { key: string; value: string }[],
+): string | null {
+  const seen = new Set<string>();
+  for (const field of customFields) {
+    const key = field.key.trim();
+    if (!key && field.value.trim()) {
+      return 'Enter a field name for each custom field value, or remove the row so it is not dropped on save.';
+    }
+    if (key) {
+      if (seen.has(key)) {
+        return `Duplicate custom field "${key}". Remove or rename the duplicate so one value does not overwrite the other.`;
+      }
+      seen.add(key);
+    }
+  }
+
+  if (service.trim().toLowerCase() === 'pushover') {
+    const priorityField = customFields.find((field) => field.key.trim() === 'priority');
+    const priorityValue = priorityField?.value.trim() ?? '';
+    if (
+      priorityValue &&
+      priorityValue !== ALERT_WEBHOOK_REDACTED_VALUE &&
+      !ALERT_WEBHOOK_PUSHOVER_PRIORITY_RE.test(priorityValue)
+    ) {
+      return 'Pushover priority must be a whole number from -2 to 2 (non-numeric values break the JSON payload).';
+    }
+  }
+
+  return null;
+}
+
+export function getAlertWebhookHeadersIssue(
+  headers: readonly { key: string; value: string }[],
+): string | null {
+  const seen = new Map<string, string>();
+  for (const header of headers) {
+    const key = header.key.trim();
+    if (!key && header.value.trim()) {
+      return 'Enter a header name for each custom header value, or remove the row so it is not dropped on save.';
+    }
+    if (key) {
+      const normalized = key.toLowerCase();
+      if (seen.has(normalized)) {
+        return `Duplicate header "${key}". HTTP header names are case-insensitive. Remove or merge the duplicate.`;
+      }
+      seen.set(normalized, key);
+    }
+  }
+  return null;
+}
+
+export function getAlertWebhookHeadersNotice(
+  headers: readonly { key: string; value: string }[],
+): string | null {
+  const templated = headers.find(
+    (header) => Boolean(header.key.trim()) && header.value.includes('{{'),
+  );
+  if (!templated) return null;
+  return 'Custom header values containing {{ are skipped when alerts are sent. Use a literal value instead.';
+}
 
 export function getAlertWebhookDeleteConfirmPrompt(name: string) {
   const label = name.trim() || 'this webhook';
