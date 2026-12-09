@@ -198,7 +198,8 @@ export function computeCropClip(box, viewport, padding = 16) {
   const right = Math.min(viewport.width, Math.ceil(box.x + box.width + padding));
   const bottom = Math.min(viewport.height, Math.ceil(box.y + box.height + padding));
   const width = right - x;
-  const height = bottom - y;
+  const maxHeight = Math.max(420, Math.round(width * 0.72));
+  const height = Math.min(bottom - y, maxHeight);
   if (width < 40 || height < 40) return null;
   return { x, y, width, height };
 }
@@ -303,6 +304,59 @@ export async function captureState(
   }
 }
 
+export async function runVisualCaptures(
+  plan,
+  outputDirectory,
+  captureFn,
+) {
+  const succeeded = [];
+  const dropped = [];
+  for (const capture of plan.captures) {
+    const produced = [];
+    try {
+      if (capture.before) {
+        const beforeFile = path.join(
+          outputDirectory,
+          `release-note-${capture.id}-before.png`,
+        );
+        await captureFn(capture, capture.before, "before");
+        produced.push(beforeFile);
+      }
+      const nowFile = path.join(
+        outputDirectory,
+        `release-note-${capture.id}-now.png`,
+      );
+      await captureFn(capture, capture.after, "now");
+      produced.push(nowFile);
+      succeeded.push(capture);
+    } catch (error) {
+      for (const filePath of produced) {
+        await fs.rm(filePath, { force: true }).catch(() => {});
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      dropped.push({ id: capture.id, reason: message });
+      console.warn(
+        `::warning::Dropping release-note visual '${capture.id}' after capture failure: ${message}`,
+      );
+    }
+  }
+  const decision =
+    dropped.length > 0 && succeeded.length === 0
+      ? "Zero captures: planned visual captures could not be rendered cleanly for this build."
+      : plan.decision;
+  const effectivePlan = {
+    schema_version: plan.schema_version ?? 1,
+    decision,
+    captures: succeeded,
+  };
+  await fs.writeFile(
+    path.join(outputDirectory, "effective-visual-plan.json"),
+    `${JSON.stringify(effectivePlan, null, 2)}\n`,
+    "utf8",
+  );
+  return { effectivePlan, dropped };
+}
+
 async function main() {
   const [
     ,
@@ -329,28 +383,17 @@ async function main() {
   const { chromium } = await import("@playwright/test");
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const capture of plan.captures) {
-      if (capture.before) {
-        await captureState(
-          browser,
-          beforeBaseURL,
-          capture,
-          capture.before,
-          "before",
-          outputDirectory,
-          comparisonTag,
-        );
-      }
-      await captureState(
+    await runVisualCaptures(plan, outputDirectory, (capture, state, suffix) =>
+      captureState(
         browser,
-        afterBaseURL,
+        suffix === "before" ? beforeBaseURL : afterBaseURL,
         capture,
-        capture.after,
-        "now",
+        state,
+        suffix,
         outputDirectory,
         comparisonTag,
-      );
-    }
+      ),
+    );
   } finally {
     await browser.close();
   }

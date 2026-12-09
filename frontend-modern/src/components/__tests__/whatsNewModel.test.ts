@@ -8,6 +8,8 @@ import {
   extractWhatsNew,
   extractReleaseVisuals,
   isReleaseVersion,
+  routeActionLabel,
+  sanitizeAppRoute,
 } from '../whatsNewModel';
 
 describe('extractHighlights', () => {
@@ -359,27 +361,71 @@ describe('post-update release content', () => {
     ]);
   });
 
-  it('extracts optional category section labels from visual subsections', () => {
+  it('extracts optional category section labels and safe in-app routes from visual subsections', () => {
     const markdown = [
       '## See the difference',
       '### Alert filters in Overview',
       '',
-      '_Alerts and notifications_',
+      '_Alerts and notifications_ · `/alerts`',
       '',
       'Filter active alerts by severity or keyword.',
       '',
       `![Alert filters](${base}release-note-alert-filters-now.png)`,
+      '',
+      '### Standalone route without section',
+      '',
+      '`/map`',
+      '',
+      'Inspect live host connections.',
+      '',
+      `![Map](${base}release-note-map-now.png)`,
+      '',
+      '### Unsafe route ignored',
+      '',
+      '_Security_ · `//evil.example/phish`',
+      '',
+      'Keeps external links out of navigation.',
+      '',
+      `![Security](${base}release-note-security-now.png)`,
     ].join('\n');
     expect(extractReleaseVisuals(markdown, '6.6.0')).toEqual([
       {
         id: 'alert-filters',
         title: 'Alert filters in Overview',
         section: 'Alerts and notifications',
+        route: '/alerts',
         description: 'Filter active alerts by severity or keyword.',
         before: undefined,
         after: `${base}release-note-alert-filters-now.png`,
       },
+      {
+        id: 'map',
+        title: 'Standalone route without section',
+        route: '/map',
+        description: 'Inspect live host connections.',
+        before: undefined,
+        after: `${base}release-note-map-now.png`,
+      },
+      {
+        id: 'security',
+        title: 'Unsafe route ignored',
+        section: 'Security',
+        description: 'Keeps external links out of navigation.',
+        before: undefined,
+        after: `${base}release-note-security-now.png`,
+      },
     ]);
+    expect(sanitizeAppRoute('/proxmox/backups')).toBe('/proxmox/backups');
+    expect(sanitizeAppRoute('/proxmox/backups/coverage?q=docs-portal-01&posture=unprotected')).toBe(
+      '/proxmox/backups/coverage',
+    );
+    expect(sanitizeAppRoute('/standalone/vms')).toBe('/standalone/vms');
+    expect(sanitizeAppRoute('https://evil.example/alerts')).toBeUndefined();
+    expect(sanitizeAppRoute('/not-a-pulse-page')).toBeUndefined();
+    expect(routeActionLabel('/map')).toBe('Open Map');
+    expect(routeActionLabel('/proxmox/backups')).toBe('Open Backups');
+    expect(routeActionLabel('/standalone/vms')).toBe('Open Machines');
+    expect(routeActionLabel('/alerts')).toBe('Open Alerts');
   });
 
   it('extracts up to three bold lead preview titles per change group', () => {

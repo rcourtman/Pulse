@@ -124,10 +124,18 @@ node "$ROOT_DIR/scripts/release_control/capture_release_note_visuals.mjs" \
   "$OUTPUT_DIR" \
   "$COMPARISON_TAG"
 
+EFFECTIVE_PLAN="$OUTPUT_DIR/effective-visual-plan.json"
+[ -f "$EFFECTIVE_PLAN" ] || {
+  echo "Expected effective visual plan was not produced: $EFFECTIVE_PLAN" >&2
+  exit 1
+}
+python3 "$ROOT_DIR/scripts/release_control/release_note_visuals.py" \
+  validate --plan "$EFFECTIVE_PLAN" >/dev/null
+
 while IFS= read -r asset_name; do
   [ -f "$OUTPUT_DIR/$asset_name" ] || {
     echo "Expected visual asset was not produced: $asset_name" >&2
     exit 1
   }
 done < <(python3 "$ROOT_DIR/scripts/release_control/release_note_visuals.py" \
-  assets --plan "$PLAN_FILE")
+  assets --plan "$EFFECTIVE_PLAN")

@@ -87,6 +87,7 @@ export type ReleaseVisual = {
   title: string;
   description: string;
   section?: string;
+  route?: string;
   before?: string;
   after: string;
 };
@@ -181,10 +182,114 @@ const releaseImage = (href: string, version: string): RegExpMatchArray | null =>
     .match(/^release-note-([a-z0-9]+(?:-[a-z0-9]+)*)-(before|now)\.png$/);
 };
 
+const ALLOWED_APP_ROUTE_PREFIXES = [
+  '/proxmox',
+  '/docker',
+  '/kubernetes',
+  '/truenas',
+  '/vmware',
+  '/machines',
+  '/standalone',
+  '/availability',
+  '/alerts',
+  '/patrol',
+  '/actions',
+  '/map',
+  '/settings',
+  '/storage',
+  '/backups',
+  '/workloads',
+  '/nodes',
+] as const;
+
+export const sanitizeAppRoute = (raw: string): string | undefined => {
+  const trimmed = raw.trim();
+  if (
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.includes('://') ||
+    trimmed.includes('\\') ||
+    /\s/.test(trimmed) ||
+    Array.from(trimmed).some((ch) => ch.charCodeAt(0) < 32) ||
+    trimmed.length > 200
+  ) {
+    return undefined;
+  }
+  const pathname = trimmed.split(/[?#]/, 1)[0];
+  if (pathname === '/') return '/';
+  const matchesAllowed = ALLOWED_APP_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+  // Strip demo-fixture query strings and fragments so deep links open the clean page.
+  return matchesAllowed ? pathname : undefined;
+};
+
+export const routeActionLabel = (route: string): string => {
+  const pathname = route.split(/[?#]/, 1)[0].toLowerCase();
+  if (pathname === '/map' || pathname.startsWith('/map/')) return 'Open Map';
+  if (pathname.startsWith('/alerts')) return 'Open Alerts';
+  if (pathname.startsWith('/proxmox/backups') || pathname.startsWith('/backups')) {
+    return 'Open Backups';
+  }
+  if (pathname.startsWith('/proxmox/storage') || pathname.startsWith('/storage')) {
+    return 'Open Storage';
+  }
+  if (pathname.startsWith('/proxmox')) return 'Open Proxmox';
+  if (pathname.startsWith('/docker')) return 'Open Docker';
+  if (pathname.startsWith('/kubernetes')) return 'Open Kubernetes';
+  if (pathname.startsWith('/truenas')) return 'Open TrueNAS';
+  if (pathname.startsWith('/vmware')) return 'Open vSphere';
+  if (pathname.startsWith('/machines') || pathname.startsWith('/standalone')) {
+    return 'Open Machines';
+  }
+  if (pathname.startsWith('/availability')) return 'Open Availability';
+  if (pathname.startsWith('/patrol')) return 'Open Patrol';
+  if (pathname.startsWith('/actions')) return 'Open Actions';
+  if (pathname.startsWith('/settings')) return 'Open Settings';
+  if (pathname.startsWith('/workloads')) return 'Open Workloads';
+  return 'Open in Pulse';
+};
+
 const normalizeVisualSection = (raw: string): string | undefined => {
   const normalized = raw.replace(/\s+/g, ' ').trim().toLowerCase();
   if (normalized === 'highlights') return 'Highlights';
   return CHANGELOG_SECTION_LABELS[normalized];
+};
+
+const parseVisualMetaParagraph = (
+  paragraph: { text: string; tokens?: { type: string; text?: string }[] } | undefined,
+): { section?: string; route?: string; consumed: boolean } => {
+  if (!paragraph?.tokens?.length) return { consumed: false };
+  const tokens = paragraph.tokens;
+
+  // Format 1: _Section_
+  if (tokens.length === 1 && tokens[0].type === 'em' && tokens[0].text) {
+    const section = normalizeVisualSection(tokens[0].text);
+    if (section) return { section, consumed: true };
+  }
+
+  // Format 2: `/route`
+  if (tokens.length === 1 && tokens[0].type === 'codespan' && tokens[0].text) {
+    const route = sanitizeAppRoute(tokens[0].text);
+    if (route) return { route, consumed: true };
+  }
+
+  // Format 3: _Section_ · `/route`
+  if (
+    tokens.length === 3 &&
+    tokens[0].type === 'em' &&
+    tokens[0].text &&
+    tokens[1].type === 'text' &&
+    /^\s*[·•-]\s*$/.test(tokens[1].text ?? '') &&
+    tokens[2].type === 'codespan' &&
+    tokens[2].text
+  ) {
+    const section = normalizeVisualSection(tokens[0].text);
+    const route = sanitizeAppRoute(tokens[2].text);
+    if (section || route) return { section, route, consumed: true };
+  }
+
+  return { consumed: false };
 };
 
 export const extractReleaseVisuals = (markdown: string, version: string): ReleaseVisual[] => {
@@ -211,24 +316,15 @@ export const extractReleaseVisuals = (markdown: string, version: string): Releas
       (token): token is Extract<(typeof tokens)[number], { type: 'paragraph' }> =>
         token.type === 'paragraph' && !token.tokens?.some((child) => child.type === 'image'),
     );
-    let section: string | undefined;
-    let descriptionParagraph = textParagraphs[0];
-    if (
-      descriptionParagraph?.tokens?.length === 1 &&
-      descriptionParagraph.tokens[0].type === 'em'
-    ) {
-      const candidateSection = normalizeVisualSection(descriptionParagraph.tokens[0].text);
-      if (candidateSection) {
-        section = candidateSection;
-        descriptionParagraph = textParagraphs[1];
-      }
-    }
+    const meta = parseVisualMetaParagraph(textParagraphs[0]);
+    const descriptionParagraph = meta.consumed ? textParagraphs[1] : textParagraphs[0];
     return [
       {
         id: after.id,
         title: heading.title,
         description: descriptionParagraph ? descriptionParagraph.text : '',
-        ...(section ? { section } : {}),
+        ...(meta.section ? { section: meta.section } : {}),
+        ...(meta.route ? { route: meta.route } : {}),
         before: before?.href,
         after: after.href,
       },

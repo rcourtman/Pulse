@@ -1,8 +1,12 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   computeCropClip,
   downloadPrImage,
+  runVisualCaptures,
   verifyPrImage,
 } from "./capture_release_note_visuals.mjs";
 
@@ -181,7 +185,7 @@ test("finds evidence in PR discussion beyond the first page", async () => {
   assert.equal(urls.length, 3);
 });
 
-test("computeCropClip pads element bounds and clamps to viewport", () => {
+test("computeCropClip pads element bounds, clamps to viewport, and caps tall aspect ratios", () => {
   assert.deepEqual(
     computeCropClip({ x: 8, y: 100, width: 400, height: 220 }, { width: 1440, height: 900 }),
     { x: 0, y: 84, width: 424, height: 252 },
@@ -190,9 +194,68 @@ test("computeCropClip pads element bounds and clamps to viewport", () => {
     computeCropClip({ x: 1200, y: 700, width: 250, height: 220 }, { width: 1440, height: 900 }),
     { x: 1184, y: 684, width: 256, height: 216 },
   );
+  // Tall table crops clamp height to keep landscape legibility instead of tall strips.
+  assert.deepEqual(
+    computeCropClip({ x: 20, y: 20, width: 600, height: 850 }, { width: 1440, height: 900 }),
+    { x: 4, y: 4, width: 632, height: 455 },
+  );
   assert.equal(
     computeCropClip({ x: 10, y: 10, width: 20, height: 20 }, { width: 1440, height: 900 }),
     null,
   );
   assert.equal(computeCropClip(null, { width: 1440, height: 900 }), null);
+});
+
+test("runVisualCaptures drops a single failed capture, cleans partial files, and writes effective-visual-plan.json", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "pulse-visuals-test-"));
+  try {
+    const plan = {
+      schema_version: 1,
+      decision: "Two planned visuals.",
+      captures: [
+        {
+          id: "ok-card",
+          title: "Good visual",
+          description: "Captures cleanly.",
+          viewport: { width: 1440, height: 900 },
+          before: null,
+          after: { route: "/alerts", steps: [], ready: { kind: "text", value: "Alerts", exact: true, nth: 0 } },
+        },
+        {
+          id: "flaky-card",
+          title: "Broken visual",
+          description: "Fails after before frame.",
+          viewport: { width: 1440, height: 900 },
+          before: { route: "/map", steps: [], ready: { kind: "text", value: "Map", exact: true, nth: 0 } },
+          after: { route: "/map", steps: [], ready: { kind: "text", value: "Missing", exact: true, nth: 0 } },
+        },
+      ],
+    };
+    const { effectivePlan, dropped } = await runVisualCaptures(
+      plan,
+      dir,
+      async (capture, _state, suffix) => {
+        if (capture.id === "flaky-card" && suffix === "now") {
+          throw new Error("locator timed out");
+        }
+        await fs.writeFile(
+          path.join(dir, `release-note-${capture.id}-${suffix}.png`),
+          "png",
+        );
+      },
+    );
+    assert.equal(effectivePlan.captures.length, 1);
+    assert.equal(effectivePlan.captures[0].id, "ok-card");
+    assert.equal(dropped.length, 1);
+    assert.equal(dropped[0].id, "flaky-card");
+    const written = JSON.parse(
+      await fs.readFile(path.join(dir, "effective-visual-plan.json"), "utf8"),
+    );
+    assert.deepEqual(written.captures.map((c) => c.id), ["ok-card"]);
+    await assert.rejects(
+      fs.stat(path.join(dir, "release-note-flaky-card-before.png")),
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });

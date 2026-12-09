@@ -1,4 +1,5 @@
 import { Match, Show, Switch, createEffect, createSignal, onCleanup } from 'solid-js';
+import { useNavigate } from '@solidjs/router';
 import CheckCircleIcon from 'lucide-solid/icons/check-circle';
 import XIcon from 'lucide-solid/icons/x';
 import { updateStore } from '@/stores/updates';
@@ -62,7 +63,16 @@ const markVersionSeen = (version: string) => {
  * release notes and the dated "Payload changes" section of docs/PRIVACY.md;
  * the Settings payload preview always shows the exact current contract.
  */
-export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
+export function WhatsNewCard(
+  props: { allowAutoNotice?: boolean; onNavigate?: (route: string) => void } = {},
+) {
+  let routerNavigate: ((to: string) => void) | null = null;
+  try {
+    routerNavigate = useNavigate();
+  } catch {
+    routerNavigate = null;
+  }
+
   const [noticeVisible, setNoticeVisible] = createSignal(false);
   const [dialogVisible, setDialogVisible] = createSignal(false);
   const [version, setVersion] = createSignal('');
@@ -209,6 +219,21 @@ export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
     setDialogVisible(false);
   };
 
+  const navigateToFeature = (route: string) => {
+    setDialogVisible(false);
+    if (props.onNavigate) {
+      props.onNavigate(route);
+      return;
+    }
+    if (routerNavigate) {
+      routerNavigate(route);
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.location.assign(route);
+    }
+  };
+
   return (
     <>
       <Show when={noticeVisible()}>
@@ -312,7 +337,9 @@ export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
                   </p>
                 </Match>
                 <Match when={content()}>
-                  {(releaseContent) => <WhatsNewContent content={releaseContent()} />}
+                  {(releaseContent) => (
+                    <WhatsNewContent content={releaseContent()} onNavigate={navigateToFeature} />
+                  )}
                 </Match>
               </Switch>
             </div>
