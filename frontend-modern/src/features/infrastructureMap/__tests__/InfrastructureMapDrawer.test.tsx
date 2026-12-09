@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InfrastructureMapDrawer } from '../InfrastructureMapDrawer';
 import type { ServiceDiagram } from '../infrastructureMapServices';
@@ -16,7 +16,10 @@ const emptyDiagram = (): ServiceDiagram => ({
 });
 
 describe('InfrastructureMapDrawer', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it('distinguishes genuinely empty network views from search misses in the all-networks drawer', () => {
     const onClose = vi.fn();
@@ -71,5 +74,45 @@ describe('InfrastructureMapDrawer', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('mounts a narrow inspector outside the scroll shell and docks it at the wide breakpoint', async () => {
+    const media = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal('matchMedia', () => media);
+    const onClose = vi.fn();
+    const { unmount } = render(() => (
+      <main data-testid="scroll-shell">
+        <InfrastructureMapDrawer
+          target={{ kind: 'all-networks' }}
+          diagram={emptyDiagram()}
+          activeNetworkId={null}
+          hrefForResourceId={() => null}
+          onSelectTarget={() => {}}
+          onFilterByNetwork={() => {}}
+          onClose={onClose}
+        />
+      </main>
+    ));
+
+    const shell = screen.getByTestId('scroll-shell');
+    const inspector = () => screen.getByTestId('infrastructure-map-drawer');
+    const search = () => screen.getByRole('textbox');
+    expect(shell).not.toContainElement(inspector());
+    await waitFor(() => expect(inspector()).toHaveFocus());
+    fireEvent.input(search(), { target: { value: 'vmbr0' } });
+
+    media.matches = true;
+    media.dispatchEvent(new Event('change'));
+    expect(shell).toContainElement(inspector());
+    expect(search()).toHaveValue('vmbr0');
+    await waitFor(() => expect(inspector()).toHaveFocus());
+
+    media.matches = false;
+    media.dispatchEvent(new Event('change'));
+    expect(shell).not.toContainElement(inspector());
+    fireEvent.click(screen.getByRole('button', { name: 'Close drawer' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(screen.queryByTestId('infrastructure-map-drawer')).not.toBeInTheDocument();
   });
 });
