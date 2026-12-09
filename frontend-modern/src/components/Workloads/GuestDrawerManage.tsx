@@ -15,7 +15,7 @@ interface GuestDrawerManageProps {
 }
 
 export const GuestDrawerManage: Component<GuestDrawerManageProps> = (props) => (
-  <div class="space-y-3" data-testid="guest-manage-tab">
+  <div class="space-y-2.5" data-testid="guest-manage-tab">
     <ResourceOperatorStateSection
       resourceId={props.resourceId}
       resourceType={isGuestDrawerVM(props.guest) ? 'vm' : 'system-container'}

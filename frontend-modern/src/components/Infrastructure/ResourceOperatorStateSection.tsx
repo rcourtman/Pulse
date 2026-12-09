@@ -617,7 +617,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
 
   return (
     <section
-      class="rounded-md border border-border bg-surface p-4 space-y-3"
+      class="rounded-md border border-border bg-surface p-3 space-y-2.5"
       aria-label="Operator overrides"
     >
       <header class="flex items-center justify-between">

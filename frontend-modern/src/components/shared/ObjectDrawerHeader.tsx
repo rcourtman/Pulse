@@ -71,8 +71,8 @@ export function ObjectDrawerHeader(props: ObjectDrawerHeaderProps) {
   return (
     <div
       {...rest}
-      class={`relative -m-1 flex min-h-11 min-w-0 items-start justify-between rounded-md p-1 sm:min-h-8 ${
-        wrapActionsOnMobile() ? 'flex-wrap gap-x-3 gap-y-2 sm:flex-nowrap' : 'gap-3'
+      class={`relative -m-1 flex min-h-9 min-w-0 items-start justify-between rounded-md p-1 sm:min-h-7 ${
+        wrapActionsOnMobile() ? 'flex-wrap gap-x-3 gap-y-1.5 sm:flex-nowrap' : 'gap-3'
       } ${local.class ?? ''}`.trim()}
     >
       <button
