@@ -84,7 +84,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
               loadedTimeline().acknowledged,
             );
           return (
-            <div class="space-y-3">
+            <div class="space-y-2">
               <div class="flex flex-wrap items-start justify-between gap-2">
                 <div class={getAlertIncidentTimelineMetaRowClass()}>
                   <span class={getAlertIncidentTimelineHeadingClass()}>
@@ -147,7 +147,7 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
                 />
               </Show>
               <Show when={filteredEvents().length > 0}>
-                <div class="space-y-2">
+                <div class="space-y-1.5">
                   <PlatformWindowedList
                     items={filteredEvents}
                     estimatedItemHeight={120}
@@ -175,18 +175,20 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
               <Show when={events().length === 0}>
                 <p class="text-xs text-muted">{getAlertTimelineEmptyState().text}</p>
               </Show>
-              <div class="flex flex-col gap-2">
-                <FormTextarea
-                  label={getAlertTimelineNoteLabel()}
-                  labelClass="sr-only"
-                  fieldBaseClass="contents"
-                  textareaBaseClass={getAlertIncidentNoteTextareaClass()}
-                  rows={2}
-                  placeholder={getAlertTimelineNotePlaceholder()}
-                  value={props.noteDraft()}
-                  onInput={(event) => props.onNoteDraftChange(event.currentTarget.value)}
-                />
-                <div class="flex justify-end">
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div class="min-w-0 flex-1">
+                  <FormTextarea
+                    label={getAlertTimelineNoteLabel()}
+                    labelClass="sr-only"
+                    fieldBaseClass="contents"
+                    textareaBaseClass={getAlertIncidentNoteTextareaClass()}
+                    rows={1}
+                    placeholder={getAlertTimelineNotePlaceholder()}
+                    value={props.noteDraft()}
+                    onInput={(event) => props.onNoteDraftChange(event.currentTarget.value)}
+                  />
+                </div>
+                <div class="flex shrink-0 justify-end">
                   <Button
                     size="sm"
                     class={getAlertIncidentNoteSaveButtonClass()}

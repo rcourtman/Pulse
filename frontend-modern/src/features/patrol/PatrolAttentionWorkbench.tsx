@@ -1181,7 +1181,7 @@ function AttentionDetail(props: {
       aria-labelledby="attention-detail-title"
       aria-busy={props.loading}
     >
-      <div class="sticky top-0 z-20 border-b border-border bg-surface/95 px-4 py-3 backdrop-blur-sm sm:px-5">
+      <div class="sticky top-0 z-20 border-b border-border bg-surface/95 px-4 py-2 backdrop-blur-sm">
         <div class="flex items-center justify-between gap-3">
           <button
             type="button"
@@ -1233,7 +1233,7 @@ function AttentionDetail(props: {
             </button>
           </div>
         </div>
-        <h3 id="attention-detail-title" class="mt-1 text-sm font-semibold text-base-content">
+        <h3 id="attention-detail-title" class="mt-0.5 text-sm font-semibold text-base-content">
           {item() ? getPatrolDecisionDisplayTitle(item()!) : 'Loading attention item'}
         </h3>
         <Show when={props.queuePosition() && props.queueCount() > 1}>
@@ -1272,7 +1272,7 @@ function AttentionDetail(props: {
         }
       >
         {(loaded) => (
-          <div class="space-y-5 px-4 py-4 sm:px-5">
+          <div class="space-y-3 px-4 py-3">
             <section>
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                 <StateBadge
@@ -1291,7 +1291,7 @@ function AttentionDetail(props: {
                   {formatRelativeTime(loaded().item.lastObservedAt, { compact: true, now: now() })}
                 </span>
               </div>
-              <p class="mt-3 text-sm leading-6 text-base-content">
+              <p class="mt-1.5 text-[13px] leading-5 text-base-content">
                 {loaded().item.plainLanguageSummary}
               </p>
               <Show when={getAttentionHandoverClose(loaded())}>
@@ -1433,7 +1433,7 @@ function AttentionDetail(props: {
             <Show when={loaded().item.availableActions[0]}>
               {(offer) => (
                 <DetailSection title="Safe action">
-                  <div class="rounded-md border border-blue-200 bg-blue-50/70 p-3 dark:border-blue-900/25 dark:bg-blue-950/30">
+                  <div class="rounded-md border border-blue-200 bg-blue-50/70 p-2.5 dark:border-blue-900/25 dark:bg-blue-950/30">
                     <div class="flex items-start gap-2">
                       <RotateCwIcon
                         class="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-300"
@@ -1492,15 +1492,15 @@ function AttentionDetail(props: {
               thresholdsHref={thresholdsHref()}
             />
 
-            <details class="rounded-lg border border-border-subtle">
-              <summary class="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm font-medium text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
+            <details class="rounded-md border border-border-subtle">
+              <summary class="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-1.5 text-xs font-medium text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:min-h-8">
                 <span>Evidence and history</span>
                 <span class="text-xs font-normal text-muted">
                   {orderedEvidence().length}{' '}
                   {orderedEvidence().length === 1 ? 'observation' : 'observations'}
                 </span>
               </summary>
-              <div class="space-y-5 border-t border-border-subtle px-3 py-4">
+              <div class="space-y-3 border-t border-border-subtle px-3 py-3">
                 <DetailSection title="Evidence">
                   <Show
                     when={orderedEvidence().length > 0}
@@ -1660,7 +1660,7 @@ function AttentionLifecycleControls(props: {
 
   return (
     <DetailSection title="Lifecycle">
-      <div class="rounded-md border border-border-subtle p-3">
+      <div class="rounded-md border border-border-subtle p-2.5">
         <Show when={props.detail.operationalRecord.acknowledgement}>
           {(acknowledgement) => (
             <p class="mb-2 text-xs leading-5 text-muted">
@@ -2181,7 +2181,7 @@ function DetailSection(props: { title: string; children: import('solid-js').JSX.
   return (
     <section>
       <h4 class="text-[11px] font-semibold uppercase tracking-wider text-muted">{props.title}</h4>
-      <div class="mt-2">{props.children}</div>
+      <div class="mt-1">{props.children}</div>
     </section>
   );
 }

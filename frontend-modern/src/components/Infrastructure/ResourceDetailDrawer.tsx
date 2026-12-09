@@ -274,7 +274,7 @@ const DrawerContent: Component<ResourceDetailDrawerProps> = (props) => {
         </div>
       </Show>
 
-      <Show when={drawer.hasMergedSources()}>
+      <Show when={drawer.hasMergedSources() && drawer.activeTab() === 'manage'}>
         <div class="flex items-center justify-end">
           <button
             type="button"

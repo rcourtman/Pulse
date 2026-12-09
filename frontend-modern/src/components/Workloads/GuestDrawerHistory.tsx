@@ -1324,25 +1324,6 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
         </div>
       </div>
 
-      <For each={allMetrics()}>
-        {(metric) => {
-          const item = () => displaySeriesByMetric().get(metric)!;
-          return (
-            <Show when={item().deferred}>
-              {(deferred) => (
-                <p
-                  id={item().descriptionId}
-                  class={item().visible ? 'mb-2 text-xs leading-relaxed text-muted' : 'sr-only'}
-                  data-history-deferred={metric}
-                >
-                  {item().label} reading: {deferred().message}
-                </p>
-              )}
-            </Show>
-          );
-        }}
-      </For>
-
       <div class="relative min-h-24 flex-1">
         <For each={[0, 0.5, 1]}>
           {(tick) => (
@@ -1686,6 +1667,32 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           </p>
         )}
       </Show>
+      <For each={allMetrics()}>
+        {(metric) => {
+          const item = () => displaySeriesByMetric().get(metric)!;
+          return (
+            <Show when={item().deferred}>
+              {(deferred) => {
+                const fullText = () => `${item().label} reading: ${deferred().message}`;
+                return (
+                  <p
+                    id={item().descriptionId}
+                    class={
+                      item().visible
+                        ? 'mt-1 truncate text-[10px] leading-tight text-muted'
+                        : 'sr-only'
+                    }
+                    title={fullText()}
+                    data-history-deferred={metric}
+                  >
+                    {fullText()}
+                  </p>
+                );
+              }}
+            </Show>
+          );
+        }}
+      </For>
       <Show when={!props.loading && singleObservation()}>
         {(observation) => (
           <p class="mt-2 text-[10px] text-muted">

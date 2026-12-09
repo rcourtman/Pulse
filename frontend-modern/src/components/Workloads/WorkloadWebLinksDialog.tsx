@@ -34,12 +34,15 @@ export const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (p
       returnFocus={props.returnFocus}
     >
       <div class="flex h-full min-h-0 flex-col" data-testid="workload-web-links">
-        <header class="flex shrink-0 items-start justify-between gap-3 border-b border-border bg-surface px-4 py-3">
+        <header class="flex shrink-0 items-start justify-between gap-2.5 border-b border-border bg-surface-alt/70 px-3.5 py-2.5">
           <div class="min-w-0">
-            <h2 id={`${state.formId}-title`} class="text-base font-semibold text-base-content">
+            <h2
+              id={`${state.formId}-title`}
+              class="text-[13px] font-semibold leading-snug text-base-content"
+            >
               Web links
             </h2>
-            <p class="text-xs text-muted">
+            <p class="mt-0.5 text-[11px] leading-snug text-muted">
               Add the address you open in your browser for each {state.noun.one}. Pulse shows it as
               a link beside the {state.noun.one}.
             </p>
@@ -50,14 +53,14 @@ export const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (p
             label="Close web links"
             title="Close"
             tone="muted"
-            size="md"
+            size="sm"
           >
-            <XIcon class="h-5 w-5" aria-hidden="true" />
+            <XIcon class="h-4 w-4" aria-hidden="true" />
           </ActionIconButton>
         </header>
 
-        <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-          <p class="text-xs text-muted" data-testid="workload-web-links-summary">
+        <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3.5 py-1.5">
+          <p class="text-[11px] tabular-nums text-muted" data-testid="workload-web-links-summary">
             {state.linkedCount()} of {state.rows().length} in this view have a link
           </p>
           <FilterSegmentedControl
@@ -74,7 +77,7 @@ export const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (p
         <form
           id={state.formId}
           noValidate
-          class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4"
+          class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5"
           onSubmit={(event) => {
             event.preventDefault();
             void state.save();
@@ -83,14 +86,14 @@ export const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (p
           <Show
             when={state.visibleRows().length > 0}
             fallback={
-              <p class="py-6 text-center text-sm text-muted">
+              <p class="py-6 text-center text-xs text-muted">
                 {state.rows().length === 0
                   ? `No ${state.noun.many} in this view.`
                   : `Every ${state.noun.one} in this view has a link.`}
               </p>
             }
           >
-            <ul class="divide-y divide-border">
+            <ul class="divide-y divide-border/70">
               <For each={state.visibleRows()}>
                 {(row) => {
                   const inputId = `${state.formId}-${row.metadataId.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
@@ -98,11 +101,11 @@ export const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (p
                   const status = () => getSimpleStatusIndicator(row.status);
                   const error = () => state.errors()[row.metadataId];
                   return (
-                    <li class="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-start sm:gap-3">
-                      <div class="min-w-0 sm:w-52 sm:shrink-0 sm:pt-1.5">
+                    <li class="flex flex-col gap-1 py-1.5 sm:flex-row sm:items-start sm:gap-3">
+                      <div class="min-w-0 sm:w-52 sm:shrink-0 sm:pt-1">
                         <label
                           for={inputId}
-                          class="flex items-center gap-1.5 text-sm font-medium text-base-content"
+                          class="flex items-center gap-1.5 text-xs font-medium text-base-content"
                         >
                           <StatusDot
                             variant={status().variant}
@@ -113,7 +116,7 @@ export const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (p
                           <span class="break-all">{row.name}</span>
                         </label>
                         <Show when={row.detail}>
-                          <p class="pl-3 text-[11px] text-muted">{row.detail}</p>
+                          <p class="pl-3 text-[11px] leading-snug text-muted">{row.detail}</p>
                         </Show>
                       </div>
                       <div class="min-w-0 flex-1">
@@ -146,8 +149,8 @@ export const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (p
           </Show>
         </form>
 
-        <footer class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-4 py-3">
-          <p class="text-xs text-muted" role="status" aria-live="polite">
+        <footer class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface-alt/70 px-3.5 py-2">
+          <p class="text-[11px] tabular-nums text-muted" role="status" aria-live="polite">
             {state.changes().length === 0
               ? 'No unsaved changes'
               : `${state.changes().length} unsaved ${state.changes().length === 1 ? 'change' : 'changes'}`}
