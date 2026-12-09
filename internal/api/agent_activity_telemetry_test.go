@@ -10,7 +10,6 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
-	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 )
 
 func TestRecordExternalAgentCapabilityActivityUsesCapabilityScope(t *testing.T) {
@@ -276,11 +275,7 @@ func TestHistoryReadDayRecordedOnlyAfterSuccessfulRead(t *testing.T) {
 // Mock and demo installs serve generated fleets, so their history reads say
 // nothing about whether a real fleet's history was useful.
 func TestHistoryReadDayNotRecordedInMockMode(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	enableCompactMockForTest(t)
 
 	persistence := config.NewConfigPersistence(t.TempDir())
 	handler := (&Router{persistence: persistence}).withExternalAgentCapabilityActivity(agentcapabilities.ListRecentChangesCapabilityName, func(w http.ResponseWriter, _ *http.Request) {
