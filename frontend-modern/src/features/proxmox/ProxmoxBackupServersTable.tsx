@@ -121,6 +121,7 @@ interface BackupServerGroup {
   statusLabel: string;
   statusVariant: StatusIndicatorVariant;
   datastoreCount: number;
+  unavailableCapacityCount: number;
 }
 
 type BackupServerTableItem =
@@ -135,6 +136,9 @@ const unreadCapacityLabel = (state: string) =>
   state === 'unavailable' ? 'Unavailable' : 'Unknown';
 const datastoreByteUsage = (datastore: ResourcePBSDatastore) =>
   `${formatPlatformTableBytesValue(datastore.used, '0 B')} / ${formatPlatformTableBytesValue(datastore.total)}`;
+
+const unavailableCapacityLabel = (count: number) =>
+  `Capacity unavailable for ${count} ${count === 1 ? 'datastore' : 'datastores'}`;
 
 function withPBSPollFreshness(
   status: { variant: StatusIndicatorVariant; label: string },
@@ -182,11 +186,19 @@ export function groupBackupServerRows(rows: readonly BackupServerRow[]): BackupS
   let currentJobs: DatastoreJobSummary[] = [];
   const finalizeCurrent = () => {
     if (!current) return;
-    const baseStatus = effectiveBackupServerStatus(
+    let baseStatus = effectiveBackupServerStatus(
       current.connectionVariant,
       current.connectionLabel,
       currentJobs,
     );
+    // Reachability is not evidence that every named datastore could be read.
+    // Preserve stronger connection/job results and show the capacity issue separately.
+    if (baseStatus.variant === 'success' && current.unavailableCapacityCount > 0) {
+      baseStatus = {
+        variant: 'warning',
+        label: `PBS reachable · ${unavailableCapacityLabel(current.unavailableCapacityCount)}`,
+      };
+    }
     current.baseStatusVariant = baseStatus.variant;
     current.baseStatusLabel = baseStatus.label;
     const status = withPBSPollFreshness(baseStatus, current.pollStale, current.pollStaleBadge);
@@ -216,11 +228,15 @@ export function groupBackupServerRows(rows: readonly BackupServerRow[]): BackupS
         statusLabel: row.connectionLabel,
         statusVariant: row.connectionVariant,
         datastoreCount: 0,
+        unavailableCapacityCount: 0,
       };
       items.push({ kind: 'server', group: current });
     }
     currentJobs.push(row.jobs);
-    if (row.datastore) current.datastoreCount += 1;
+    if (row.datastore) {
+      current.datastoreCount += 1;
+      if (reportsUnavailableCapacity(row.datastore)) current.unavailableCapacityCount += 1;
+    }
     items.push({ kind: 'datastore', row });
   }
   finalizeCurrent();
@@ -275,6 +291,19 @@ function connectionToneClass(variant: StatusIndicatorVariant): string {
   return 'text-muted';
 }
 
+const normalizedDatastoreStatus = (datastore: ResourcePBSDatastore) =>
+  typeof datastore.status === 'string' ? datastore.status.trim().toLowerCase() : datastore.status;
+
+function reportsUnavailableCapacity(
+  datastore: ResourcePBSDatastore,
+  status = normalizedDatastoreStatus(datastore),
+): boolean {
+  return (
+    (typeof datastore.error === 'string' && Boolean(datastore.error.trim())) ||
+    ['unavailable', 'offline', 'error', 'failed'].includes(status ?? '')
+  );
+}
+
 // PBS retains a named datastore when its status read fails, with zero-valued
 // capacity and explicit unavailable/error evidence. Those zeros are not an
 // empty datastore. Reachability alone cannot establish a successful store read.
@@ -284,13 +313,8 @@ function datastoreCapacity(
   connectionStale = false,
 ) {
   if (!datastore) return { state: 'absent' as const, percent: undefined };
-  const status =
-    typeof datastore.status === 'string' ? datastore.status.trim().toLowerCase() : datastore.status;
-  if (
-    connection === 'danger' ||
-    (typeof datastore.error === 'string' && Boolean(datastore.error.trim())) ||
-    ['unavailable', 'offline', 'error', 'failed'].includes(status ?? '')
-  ) {
+  const status = normalizedDatastoreStatus(datastore);
+  if (connection === 'danger' || reportsUnavailableCapacity(datastore, status)) {
     return { state: 'unavailable' as const, percent: undefined };
   }
   // Empty status is supported by older payloads; an unrecognised explicit
@@ -799,6 +823,15 @@ function BackupServerGroupRowView(props: {
             </span>
           </Show>
         </div>
+        <Show when={props.group.unavailableCapacityCount > 0}>
+          <span class={`pl-3.5 ${STALE_NOTE_CLASS}`}>
+            <Show when={props.group.online && !props.group.pollStale}>
+              <span class="text-muted">Reachable</span>
+              {' · '}
+            </Show>
+            <span>{unavailableCapacityLabel(props.group.unavailableCapacityCount)}</span>
+          </span>
+        </Show>
         <Show when={props.group.pollStale}>
           <span
             class={`pl-3.5 ${STALE_NOTE_CLASS}`}
