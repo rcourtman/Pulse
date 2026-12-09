@@ -53,9 +53,10 @@ func TestRepro2140VerifySSLPersistsOnUpdate(t *testing.T) {
 // setting sent when adding or saving a PBS connection is recorded as the
 // operator's choice, which agent re-registration then leaves alone.
 func TestPBSVerifySSLChoiceIsRecordedOnAddAndUpdate(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 	cfg := &config.Config{DataPath: t.TempDir()}
 	handler := newTestConfigHandlers(t, cfg)
+	stubHandlerAutoRegisterNetworkDeps(handler)
 
 	body, _ := json.Marshal(map[string]any{
 		"type": "pbs", "name": "pbs-a", "host": "https://pbs-a.local:8007", "verifySSL": true,

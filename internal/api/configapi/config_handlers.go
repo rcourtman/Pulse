@@ -246,6 +246,12 @@ type ConfigHandlers struct {
 	stopCleanup              chan struct{}
 	stopCleanupOnce          sync.Once
 	cleanupDone              chan struct{}
+
+	// Optional per-handler overrides for auto-register network probes (nil falls back to package defaults).
+	detectPVEClusterContextFn      func(context.Context, proxmox.ClientConfig, string, []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint)
+	fetchTLSFingerprintFn          func(string) (string, error)
+	verifyAutoRegisterCredentialFn func(context.Context, string, proxmox.ClientConfig) error
+	readAutoRegisterClusterViewFn  func(context.Context, proxmox.ClientConfig, string) (bool, []config.ClusterEndpoint)
 }
 
 // NewConfigHandlers creates a new ConfigHandlers instance
@@ -467,7 +473,7 @@ func (h *ConfigHandlers) verifyAutoRegisterCredentialForInstance(ctx context.Con
 			return err
 		}
 	}
-	return verifyAutoRegisterCredential(ctx, nodeType, clientCfg)
+	return h.verifyAutoRegisterCredential(ctx, nodeType, clientCfg)
 }
 
 // getContextState helper to retrieve tenant-specific state
@@ -1043,7 +1049,7 @@ func (h *ConfigHandlers) maybeRefreshClusterInfo(ctx context.Context, instance c
 		return
 	}
 	clientConfig.Fingerprint = fingerprint
-	isCluster, clusterName, clusterEndpoints := detectPVEClusterContext(ctx, clientConfig, instance.Name, clusterEndpointsWithSavedTrust(instance, discoveryCfg))
+	isCluster, clusterName, clusterEndpoints := h.detectPVEClusterContext(ctx, clientConfig, instance.Name, clusterEndpointsWithSavedTrust(instance, discoveryCfg))
 	if !isCluster || len(clusterEndpoints) == 0 {
 		log.Debug().
 			Str("instance", instance.Name).
@@ -1812,6 +1818,34 @@ var (
 	fetchTLSFingerprint          = tlsutil.FetchFingerprint
 	verifyAutoRegisterCredential = defaultVerifyAutoRegisterCredential
 )
+
+func (h *ConfigHandlers) detectPVEClusterContext(ctx context.Context, clientConfig proxmox.ClientConfig, nodeName string, existingEndpoints []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint) {
+	if h != nil && h.detectPVEClusterContextFn != nil {
+		return h.detectPVEClusterContextFn(ctx, clientConfig, nodeName, existingEndpoints)
+	}
+	return detectPVEClusterContext(ctx, clientConfig, nodeName, existingEndpoints)
+}
+
+func (h *ConfigHandlers) fetchTLSFingerprint(host string) (string, error) {
+	if h != nil && h.fetchTLSFingerprintFn != nil {
+		return h.fetchTLSFingerprintFn(host)
+	}
+	return fetchTLSFingerprint(host)
+}
+
+func (h *ConfigHandlers) verifyAutoRegisterCredential(ctx context.Context, nodeType string, clientCfg proxmox.ClientConfig) error {
+	if h != nil && h.verifyAutoRegisterCredentialFn != nil {
+		return h.verifyAutoRegisterCredentialFn(ctx, nodeType, clientCfg)
+	}
+	return verifyAutoRegisterCredential(ctx, nodeType, clientCfg)
+}
+
+func (h *ConfigHandlers) readAutoRegisterClusterView(ctx context.Context, clientConfig proxmox.ClientConfig, nodeName string) (bool, []config.ClusterEndpoint) {
+	if h != nil && h.readAutoRegisterClusterViewFn != nil {
+		return h.readAutoRegisterClusterViewFn(ctx, clientConfig, nodeName)
+	}
+	return readAutoRegisterClusterView(ctx, clientConfig, nodeName)
+}
 
 func ConfigureAutoRegisterNetworkDependencies(
 	detect func(proxmox.ClientConfig, string, []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint),

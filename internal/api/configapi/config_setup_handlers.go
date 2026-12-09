@@ -1467,7 +1467,7 @@ func normalizeAutoRegisterHostCandidates(nodeType, primary string, alternates []
 // the caller may not change is never contacted, so the fetch cannot be used to
 // test which addresses Pulse can reach. When no permitted candidate answers,
 // the first candidate is returned with no fingerprint.
-func selectAutoRegisterHost(nodeType string, candidates []string, mayProbe func(string) bool) (string, string, bool) {
+func selectAutoRegisterHost(nodeType string, candidates []string, mayProbe func(string) bool, fetchTLSFingerprint func(string) (string, error)) (string, string, bool) {
 	if len(candidates) == 0 {
 		return "", "", false
 	}
@@ -1770,7 +1770,7 @@ var readAutoRegisterClusterView = func(ctx context.Context, clientConfig proxmox
 // claim. Pulse asks only the selected host whose certificate it just captured,
 // pinned to that certificate, so this contacts no address the registration
 // could not already make Pulse contact.
-func autoRegisterHostConfirmsClusterMembership(ctx context.Context, instance config.PVEInstance, serverName, selectedHost, fingerprint, tokenID, tokenValue string) bool {
+func (h *ConfigHandlers) autoRegisterHostConfirmsClusterMembership(ctx context.Context, instance config.PVEInstance, serverName, selectedHost, fingerprint, tokenID, tokenValue string) bool {
 	if strings.TrimSpace(selectedHost) == "" || strings.TrimSpace(fingerprint) == "" || tokenValue == "" {
 		return false
 	}
@@ -1779,7 +1779,7 @@ func autoRegisterHostConfirmsClusterMembership(ctx context.Context, instance con
 		return false
 	}
 	clientConfig := config.CreateProxmoxConfigFromFields(selectedHost, "", "", tokenID, tokenValue, fingerprint, true)
-	isCluster, endpoints := readAutoRegisterClusterView(ctx, clientConfig, serverName)
+	isCluster, endpoints := h.readAutoRegisterClusterView(ctx, clientConfig, serverName)
 	if !isCluster {
 		return false
 	}
@@ -1863,10 +1863,10 @@ func findInstanceNameByHostInSlices(pve []config.PVEInstance, pbs []config.PBSIn
 }
 
 func (h *ConfigHandlers) adoptCanonicalAutoRegisterClusterMember(ctx context.Context, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
-	return adoptCanonicalAutoRegisterClusterMemberInSlice(ctx, h.getConfig(ctx).PVEInstances, i, j, serverName, selectedHost, fingerprint, tokenID, tokenValue, candidateHosts, source, allowAddressChange, confirmedSecretRefresh)
+	return h.adoptCanonicalAutoRegisterClusterMemberInSlice(ctx, h.getConfig(ctx).PVEInstances, i, j, serverName, selectedHost, fingerprint, tokenID, tokenValue, candidateHosts, source, allowAddressChange, confirmedSecretRefresh)
 }
 
-func adoptCanonicalAutoRegisterClusterMemberInSlice(ctx context.Context, instances []config.PVEInstance, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
+func (h *ConfigHandlers) adoptCanonicalAutoRegisterClusterMemberInSlice(ctx context.Context, instances []config.PVEInstance, i, j int, serverName, selectedHost, fingerprint, tokenID, tokenValue string, candidateHosts []string, source string, allowAddressChange bool, confirmedSecretRefresh bool) (bool, string) {
 	if i < 0 || i >= len(instances) || j < 0 || j >= len(instances[i].ClusterEndpoints) {
 		return false, ""
 	}
@@ -1889,7 +1889,7 @@ func adoptCanonicalAutoRegisterClusterMemberInSlice(ctx context.Context, instanc
 	}
 
 	refreshesSecret := tokenID != "" && instance.TokenName == tokenID && tokenValue != "" && tokenValue != instance.TokenValue
-	if refreshesSecret && !confirmedSecretRefresh && !autoRegisterHostConfirmsClusterMembership(ctx, *instance, serverName, selectedHost, fingerprint, tokenID, tokenValue) {
+	if refreshesSecret && !confirmedSecretRefresh && !h.autoRegisterHostConfirmsClusterMembership(ctx, *instance, serverName, selectedHost, fingerprint, tokenID, tokenValue) {
 		log.Warn().
 			Str("cluster", instance.Name).
 			Str("node", endpoint.NodeName).
@@ -3065,7 +3065,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			mayProbe = agentAuthority.mayProbe
 		}
 	}
-	host, fingerprint, verifySSL := selectAutoRegisterHost(req.Type, candidateHosts, mayProbe)
+	host, fingerprint, verifySSL := selectAutoRegisterHost(req.Type, candidateHosts, mayProbe, h.fetchTLSFingerprint)
 	effectiveProxyAgentID := ""
 	if registrationSource == "agent" && proxyAgentID != "" && fingerprint == "" {
 		effectiveProxyAgentID = proxyAgentID
@@ -3209,7 +3209,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 				// sending the submitted token to the cluster's saved host.
 				refreshesSecret := fullTokenID != "" && cluster.TokenName == fullTokenID && tokenValue != "" && tokenValue != cluster.TokenValue
 				if refreshesSecret {
-					if !autoRegisterHostConfirmsClusterMembership(r.Context(), cluster, serverName, host, fingerprint, fullTokenID, tokenValue) {
+					if !h.autoRegisterHostConfirmsClusterMembership(r.Context(), cluster, serverName, host, fingerprint, fullTokenID, tokenValue) {
 						log.Warn().
 							Str("cluster", cluster.Name).
 							Str("node", endpoint.NodeName).
@@ -3230,7 +3230,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 						return
 					}
 					preProbeMemberEffectiveClient = probeClientCfg
-					if err := verifyAutoRegisterCredential(r.Context(), "pve", probeClientCfg); err != nil {
+					if err := h.verifyAutoRegisterCredential(r.Context(), "pve", probeClientCfg); err != nil {
 						refuseAgentAutoRegisterCredential(w, "pve", serverName, cluster.Name, err)
 						return
 					}
@@ -3434,7 +3434,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 						return
 					}
 				}
-				if adopted, memberRecordedHost := adoptCanonicalAutoRegisterClusterMemberInSlice(r.Context(), stagedPVE, reCluster, reEndpoint, serverName, host, fingerprint, fullTokenID, tokenValue, candidateHosts, registrationSource, !agentAuth || agentAuthority.installGrant, confirmedMemberSecretRefresh); adopted {
+				if adopted, memberRecordedHost := h.adoptCanonicalAutoRegisterClusterMemberInSlice(r.Context(), stagedPVE, reCluster, reEndpoint, serverName, host, fingerprint, fullTokenID, tokenValue, candidateHosts, registrationSource, !agentAuth || agentAuthority.installGrant, confirmedMemberSecretRefresh); adopted {
 					if memberRecordedHost != "" {
 						recordedHost = memberRecordedHost
 					}

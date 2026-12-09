@@ -18,18 +18,16 @@ import (
 
 // recordTLSFingerprintFetches replaces the fingerprint fetch with one that
 // records each address Pulse contacts and answers with answer(address).
-func recordTLSFingerprintFetches(t *testing.T, answer func(string) (string, error)) func() []string {
+func recordTLSFingerprintFetches(t *testing.T, handler *ConfigHandlers, answer func(string) (string, error)) func() []string {
 	t.Helper()
 	var mu sync.Mutex
 	var contacted []string
-	original := fetchTLSFingerprint
-	fetchTLSFingerprint = func(address string) (string, error) {
+	handler.fetchTLSFingerprintFn = func(address string) (string, error) {
 		mu.Lock()
 		contacted = append(contacted, address)
 		mu.Unlock()
 		return answer(address)
 	}
-	t.Cleanup(func() { fetchTLSFingerprint = original })
 	return func() []string {
 		mu.Lock()
 		defer mu.Unlock()
@@ -42,6 +40,7 @@ func recordTLSFingerprintFetches(t *testing.T, answer func(string) (string, erro
 // no install grant may change only its recorded connection, so no other
 // address is contacted, and a refused request names none of the candidates.
 func TestAgentTokenAutoRegisterContactsOnlyAddressesItMayChange(t *testing.T) {
+	t.Parallel()
 	probe := AutoRegisterRequest{
 		Type: "pve", Host: "https://10.20.30.40:8006",
 		CandidateHosts: []string{"https://10.20.30.41:8443", "https://pve-real.local:8006"},
@@ -56,7 +55,7 @@ func TestAgentTokenAutoRegisterContactsOnlyAddressesItMayChange(t *testing.T) {
 	for name, metadata := range unowned {
 		rawToken := strings.ReplaceAll(name, " ", "-") + "-probe.12345678"
 		handler, cfg := agentAuthorityFixture(t, rawToken, metadata)
-		contacted := recordTLSFingerprintFetches(t, func(string) (string, error) { return "AA:AA", nil })
+		contacted := recordTLSFingerprintFetches(t, handler, func(string) (string, error) { return "AA:AA", nil })
 		pve, pbs := snapshotAutoRegisterSources(cfg)
 
 		rec := runAgentAutoRegister(t, handler, rawToken, probe)
@@ -81,7 +80,7 @@ func TestAgentTokenAutoRegisterContactsOnlyAddressesItMayChange(t *testing.T) {
 	handler, cfg := agentAuthorityFixture(t, rawToken, map[string]string{
 		proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pve"): "https://pve-real.local:8006",
 	})
-	contacted := recordTLSFingerprintFetches(t, func(string) (string, error) { return "AA:AA", nil })
+	contacted := recordTLSFingerprintFetches(t, handler, func(string) (string, error) { return "AA:AA", nil })
 	rec := runAgentAutoRegister(t, handler, rawToken, probe)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("owned connection status = %d, body=%s", rec.Code, rec.Body.String())
@@ -106,7 +105,7 @@ func TestAgentTokenAutoRegisterContactsOnlyAddressesItMayChange(t *testing.T) {
 // a name that resolves to the recorded address when checked could dial
 // another address when Pulse connects.
 func TestAgentTokenAutoRegisterProbeIgnoresNameAliases(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 	rawToken := "loopback-owner.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
 		proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pve"): "https://127.0.0.1:8006",
@@ -122,7 +121,8 @@ func TestAgentTokenAutoRegisterProbeIgnoresNameAliases(t *testing.T) {
 		}},
 	}
 	handler := newTestConfigHandlers(t, cfg)
-	contacted := recordTLSFingerprintFetches(t, func(string) (string, error) { return "AA:AA", nil })
+	stubHandlerAutoRegisterNetworkDeps(handler)
+	contacted := recordTLSFingerprintFetches(t, handler, func(string) (string, error) { return "AA:AA", nil })
 
 	rec := runAgentAutoRegister(t, handler, rawToken, AutoRegisterRequest{
 		Type: "pve", Host: "https://localhost:8006", CandidateHosts: []string{"https://127.0.0.2:8006"},
@@ -155,7 +155,7 @@ func TestAgentTokenAutoRegisterProbeIgnoresNameAliases(t *testing.T) {
 // An install grant may create a source at any address the agent offers, so
 // the reachable-fallback selection still tries every candidate for it.
 func TestInstallGrantAutoRegisterStillSelectsReachableFallback(t *testing.T) {
-	stubAutoRegisterNetworkDeps(t)
+	t.Parallel()
 	rawToken := "install-fallback-probe.12345678"
 	record := newTokenRecord(t, rawToken, []string{config.ScopeAgentReport}, map[string]string{
 		"install_type": "pve",
@@ -163,7 +163,8 @@ func TestInstallGrantAutoRegisterStillSelectsReachableFallback(t *testing.T) {
 	})
 	cfg := &config.Config{DataPath: t.TempDir(), APITokens: []config.APITokenRecord{record}}
 	handler := newTestConfigHandlers(t, cfg)
-	contacted := recordTLSFingerprintFetches(t, func(address string) (string, error) {
+	stubHandlerAutoRegisterNetworkDeps(handler)
+	contacted := recordTLSFingerprintFetches(t, handler, func(address string) (string, error) {
 		if address == "https://10.0.0.2:8006" {
 			return "CC:CC", nil
 		}
@@ -201,6 +202,7 @@ func TestInstallGrantAutoRegisterStillSelectsReachableFallback(t *testing.T) {
 // decides how long a registration stays open. A token revoked in that time
 // changes nothing: its authority is confirmed again once the change is decided.
 func TestAgentTokenAutoRegisterRevokedWhileOpenChangesNothing(t *testing.T) {
+	t.Parallel()
 	pveKey := proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pve")
 	pbsKey := proxmoxInstallRegistrationTypedKey(proxmoxInstallRegistrationHostKey, "pbs")
 	for name, tc := range map[string]struct {
@@ -239,18 +241,19 @@ func TestAgentTokenAutoRegisterRevokedWhileOpenChangesNothing(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			for _, revoke := range []bool{false, true} {
 				rawToken := "revoked-while-open.12345678"
 				handler, cfg := agentAuthorityFixture(t, rawToken, maps.Clone(tc.metadata))
 				if tc.cluster {
 					cfg.PVEInstances[1].Host = "https://192.0.2.1:8006"
-					stubAutoRegisterClusterView(t, func(proxmox.ClientConfig) (bool, []config.ClusterEndpoint) {
+					stubHandlerAutoRegisterClusterView(handler, func(proxmox.ClientConfig) (bool, []config.ClusterEndpoint) {
 						return true, []config.ClusterEndpoint{{NodeName: "pve1", IP: "192.0.2.1"}, {NodeName: "pve2", IP: "192.0.2.2"}}
 					})
 				}
 				tokenID := cfg.APITokens[0].ID
 				pve, pbs := snapshotAutoRegisterSources(cfg)
-				contacted := recordTLSFingerprintFetches(t, func(string) (string, error) {
+				contacted := recordTLSFingerprintFetches(t, handler, func(string) (string, error) {
 					if revoke {
 						config.Mu.Lock()
 						cfg.RemoveAPIToken(tokenID)

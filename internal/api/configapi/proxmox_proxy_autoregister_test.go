@@ -184,6 +184,7 @@ func TestVerifyAutoRegisterCredentialForInstanceUsesProxyTransport(t *testing.T)
 }
 
 func TestNodeCRUDAndTestConnectionSupportProxyAgentID(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		DataPath: t.TempDir(),
 		PVEInstances: []config.PVEInstance{

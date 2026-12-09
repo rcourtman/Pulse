@@ -15,8 +15,8 @@ import (
 )
 
 func TestHandleDiscoverServers_Manual(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
-	t.Setenv("PULSE_DATA_DIR", tempDir)
 
 	cfg := &config.Config{
 		DataPath:         tempDir,

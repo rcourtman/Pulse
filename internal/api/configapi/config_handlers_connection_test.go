@@ -150,6 +150,7 @@ func TestHandleTestConnection(t *testing.T) {
 }
 
 func TestHandleTestConnectionReportsNodesListedByPVE(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -164,7 +165,6 @@ func TestHandleTestConnectionReportsNodesListedByPVE(t *testing.T) {
 	defer server.Close()
 
 	cfg := &config.Config{DataPath: t.TempDir()}
-	t.Setenv("PULSE_DATA_DIR", cfg.DataPath)
 	handler := newTestConfigHandlers(t, cfg)
 	body := fmt.Sprintf(`{"type":"pve","host":%q,"tokenName":"fixture@pve!pulse","tokenValue":"fixture-token","verifySSL":true,"fingerprint":"%x"}`,
 		server.URL, sha256.Sum256(server.Certificate().Raw))
@@ -234,6 +234,7 @@ func TestHandleTestNodePBSIsADirectProbeWithoutChangingRuntimeHealth(t *testing.
 }
 
 func TestHandleTestNodeUsesEditedTLSWithoutChangingSavedConfiguration(t *testing.T) {
+	t.Parallel()
 	for _, platform := range []string{"pve", "pbs", "pmg"} {
 		t.Run(platform, func(t *testing.T) {
 			var authenticated atomic.Bool
@@ -287,7 +288,6 @@ func TestHandleTestNodeUsesEditedTLSWithoutChangingSavedConfiguration(t *testing
 				t.Run(tc.name, func(t *testing.T) {
 					authenticated.Store(false)
 					cfg := &config.Config{DataPath: t.TempDir()}
-					t.Setenv("PULSE_DATA_DIR", cfg.DataPath)
 					switch platform {
 					case "pve":
 						cfg.PVEInstances = []config.PVEInstance{{Name: "saved", Host: server.URL, TokenName: "root@pam!pulse", TokenValue: "stored-secret", VerifySSL: tc.savedVerify, Fingerprint: tc.savedPin}}

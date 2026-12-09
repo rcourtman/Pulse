@@ -2294,7 +2294,7 @@ func (h *ConfigHandlers) handleRefreshClusterNodes(w http.ResponseWriter, r *htt
 	clientConfig.Fingerprint = fingerprint
 
 	// Force cluster re-detection (ignore existing endpoints)
-	isCluster, clusterName, clusterEndpoints := detectPVEClusterContext(ctx, clientConfig, original.Name, clusterEndpointsWithSavedTrust(original, cfg.Discovery))
+	isCluster, clusterName, clusterEndpoints := h.detectPVEClusterContext(ctx, clientConfig, original.Name, clusterEndpointsWithSavedTrust(original, cfg.Discovery))
 	if ctx.Err() != nil {
 		return
 	}
