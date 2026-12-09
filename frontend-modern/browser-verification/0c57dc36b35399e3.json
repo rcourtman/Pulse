@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "a48ead0e8a2c50c5b2f718a06186a0f1412f2fc0",
+  "verified_at": "2026-12-09T19:28:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerServiceGapSection.tsx",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerServiceGapSection.tsx": "dc9c39735ee2fc0e56a912b0d8fd5d91286ea05ca974e7b23b961fe02775ca23",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "5840ec02ebe5e276a53d56868eb70066863a395cbeb8f2639ac5b421c888eac5"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/docker",
+    "/alerts/thresholds/systems",
+    "/alerts/notifications",
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Proxmox #pmg deep-link landing from Notifications and Docker at 0 PMG servers: Mail queue pair-validation banner, Set Queue Crit to 1500 / Set Queue Warn to 1000 quick-fix buttons, and Global Defaults inputs visible above the unsaved-changes bar at 1280x900 (scrollTop 1295, fix button y=143..169 above bar y=726) and 390x844 (scrollTop 1194, fix button y=264..308 above bar y=546) light with 0px horizontal overflow",
+    "Zero-container Docker Containers deep-link landing, Notifications and Schedule blocked Save alerts, Snapshot Critical Size Off edit/save/post-save (no reload)/reload truthful 10 On sync, and formatted Docker Swarm service gap / SMART alert rules banners verified at 1280x900 (light and dark) and 390x844 (light)"
+  ],
+  "interactions": [
+    "Triggered blocked Save on /alerts/notifications with 0 Docker containers and 0 PMG servers, jumped to /alerts/thresholds/docker#dockerContainers, applied Set critical to 95%, saved again to jump via Open Thresholds -> Proxmox (Mail Gateways) to /alerts/thresholds/proxmox#pmg, verified Mail Gateways expanded and scrolled cleanly into view above the unsaved bar at 1280x900 and fresh 390x844 mobile flows, applied Set Queue Crit to 1500, and saved both pairs plus email edits cleanly (putCount=1, putEmailCount=1)",
+    "Verified Schedule tab dark-mode blocked Save -> Open Thresholds -> Proxmox (Mail Gateways) -> Set Queue Crit to 1500 -> Save (putCount=1), Snapshot Critical Size Off truthful 10 On sync across edit/post-save/reload, and Docker Swarm service gap / SMART inline validation banners with 0 console errors, 0 page errors, and 0px horizontal overflow"
+  ]
+}
