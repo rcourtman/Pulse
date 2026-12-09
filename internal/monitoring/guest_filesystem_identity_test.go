@@ -75,6 +75,7 @@ func TestVMFilesystemDistinctWindowsVolumesRetainOverflowFence(t *testing.T) {
 // PhysicalDrive form), not a reproduction of #2619's native failure. No Pulse
 // host agent participates: ordinary QEMU polling must publish every volume.
 func TestVMFilesystemWindowsVolumePollingHistory(t *testing.T) {
+	t.Parallel()
 	var poll, fsCalls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

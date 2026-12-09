@@ -691,6 +691,7 @@ func TestDockerMutatingCommandsRespectCanonicalSecurityPosture(t *testing.T) {
 }
 
 func TestGuestDiskObservationContract(t *testing.T) {
+	t.Parallel()
 	t.Run("legacy-origin-admission", testGuestDiskLegacyObservationAge)
 	t.Run("original-source-age", testGuestDiskOriginalObservationAge)
 	t.Run("repeated-canonical-polls", testGuestDiskRepeatedPollsAndCanonicalOrigin)

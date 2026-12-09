@@ -88,8 +88,10 @@ func TestVMFilesystemAliasUsagePreservesIndependentCapacityAndBounds(t *testing.
 // untouched while overview/served metrics and History stop taking the first
 // alias. Both collectors must retain real filesystem alerts and genuine zero.
 func TestVMFilesystemAliasUsagePollingAndHistory(t *testing.T) {
+	t.Parallel()
 	for _, collector := range []string{"cluster", "node"} {
 		t.Run(collector, func(t *testing.T) {
+			t.Parallel()
 			var phase, fsCalls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")

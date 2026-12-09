@@ -142,6 +142,7 @@ func testGuestDiskOrdinaryDeferralExpiryAndRecovery(t *testing.T) {
 	for _, path := range []string{"cluster", "node"} {
 		for _, reason := range []string{"vm-locked", "lock-unverified"} {
 			t.Run(path+"/"+reason, func(t *testing.T) {
+				t.Parallel()
 				var phase, commands atomic.Int32
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					switch {
