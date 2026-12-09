@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 )
@@ -819,9 +818,7 @@ func TestPollVMsWithNodesMemoryTrustCharacterization(t *testing.T) {
 func TestPollVMsWithNodes_SkipsNativeGuestMetricWritesInMockMode(t *testing.T) {
 	t.Setenv("PULSE_DATA_DIR", t.TempDir())
 
-	previous := mock.IsMockEnabled()
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, previous) })
+	withCompactMockEnabledForTest(t, compactMockFixtureConfig())
 
 	mon := newTestPVEMonitor("test")
 	defer mon.alertManager.Stop()
@@ -867,9 +864,7 @@ func TestPollVMsWithNodes_SkipsNativeGuestMetricWritesInMockMode(t *testing.T) {
 func TestRecordGuestMetric_SkipsNativeWritesInMockMode(t *testing.T) {
 	t.Setenv("PULSE_DATA_DIR", t.TempDir())
 
-	previous := mock.IsMockEnabled()
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() { mustSetMockEnabled(t, previous) })
+	withCompactMockEnabledForTest(t, compactMockFixtureConfig())
 
 	mon := newTestPVEMonitor("test")
 	defer mon.alertManager.Stop()
