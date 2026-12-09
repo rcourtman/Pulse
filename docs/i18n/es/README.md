@@ -8,14 +8,17 @@ la interfaz se conservan sin traducir de forma intencional.
 
 ## ¿Qué es Pulse?
 
-Pulse es un workspace de monitoreo autohospedado para Proxmox, Docker,
-Kubernetes, TrueNAS e infraestructura relacionada. Community incluye gratis el
-monitoreo principal, historial de 90 días, SSO y Pulse Patrol en modo solo
-observación con tu propio proveedor o modelo local. Pro añade análisis de causa
-raíz de Patrol, flujos de remediación seguros, RBAC (hasta 3 puestos de
-equipo), audit logging, informes y perfiles centralizados de agentes. Business
-incluye todas las funciones de Pro sin tope de puestos para equipos y
-personalización de marca en la aplicación y los informes PDF.
+Pulse es un workspace de monitoreo para Proxmox, Docker, Kubernetes, TrueNAS e
+infraestructura relacionada, autohospedado o alojado en **Pulse Cloud**.
+Community incluye gratis el monitoreo principal, historial de 90 días, SSO y
+Pulse Patrol en modo solo observación con tu propio proveedor o modelo local.
+Pro añade análisis de causa raíz de Patrol, flujos de remediación seguros,
+RBAC (hasta 3 puestos de equipo), audit logging, informes y perfiles
+centralizados de agentes. Business incluye todas las funciones de Pro sin tope
+de puestos para equipos y personalización de marca en la aplicación y los
+informes PDF. Para proveedores de servicios gestionados, **MSP** ofrece
+workspaces aislados por cliente tanto autohospedados como gestionados mediante
+**Pulse Cloud hosted MSP** ([guía MSP](../../MSP.md)).
 
 Relay ya no se vende. Los suscriptores actuales de Relay reciben funciones Pro
 al precio actual mientras continúe su suscripción. Los teléfonos ya emparejados
@@ -24,19 +27,25 @@ no la interfaz web. Para acceder a la interfaz web fuera de casa, usa tu propia
 VPN o un túnel. Para alertas en el teléfono, añade un destino de ntfy, Gotify o
 Pushover y abre Pulse en el navegador de tu teléfono.
 
-## Clientes de pago Relay, Pro, Business y legacy
+## Clientes de pago Relay, Pro, Business, MSP y legacy
 
 Los assets de GitHub Releases y la imagen pública de Docker `rcourtman/pulse`
 son builds Community. Activa tu licencia en
-**Settings → System → Plans & Billing** (**Plan** → **License recovery**) para desbloquear funciones Pro o Business.
+**Settings → System → Plans & Billing** (**Plan** → **License recovery**) para desbloquear funciones Pro, Business o MSP.
 
 Estos builds Community no incluyen los hooks privados de runtime de Pulse Pro
 para Audit Log, Audit Webhooks, RBAC y governed remediation. Tras activar la
 licencia, las instalaciones compatibles en systemd y Proxmox LXC muestran
 **Switch this install to Pulse Pro** (**Switch to Pulse Pro**) en
 **Settings → System → Plans & Billing** para cambiar en el sitio con descarga
-firmada, y Docker muestra **Switch this container to Pulse Pro** con comandos
-fijados por digest. Para la descarga manual, usa
+firmada. Las instalaciones en Docker muestran **Switch this container to Pulse
+Pro** con una secuencia guiada: primero iniciar sesión en el registro privado
+de Pro, luego guardar `PULSE_IMAGE` fijado por digest en el archivo `.env`
+junto a `docker-compose.yml` (para que un `docker compose up -d` posterior no
+vuelva a Community), y después descargar la imagen y recrear el contenedor. Las instalaciones preview (`beta`/`rc`) resuelven automáticamente el canal
+preview (`rc`) correspondiente de Pulse Pro. Consulta
+[Switching from Community to the Pulse Pro Runtime](../../AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
+Para la descarga manual, usa
 <https://pulserelay.pro/download.html> con una **v6 activation key**. Una v6
 activation key empieza con `ppk_live_`. Una clave v5 o legacy no es una
 activation key `ppk_live_` y no funcionará en esa página de descarga.
@@ -183,4 +192,4 @@ desactives la congelación para probar un problema de monitoreo.
 - [Agent Security](../../AGENT_SECURITY.md) para privilegios de agentes,
   opciones Proxmox API-only y verificación de firmas.
 - [Plans and entitlements](../../PULSE_PRO.md) para Community, Pro, Business,
-  Relay y Cloud.
+  Relay, Cloud y MSP ([guía MSP](../../MSP.md)).

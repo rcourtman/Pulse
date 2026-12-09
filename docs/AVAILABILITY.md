@@ -56,6 +56,17 @@ detail row. When search or health filters match no checks, the **No checks
 match current filters** empty state includes a **Reset filters** button to
 restore the full list.
 
+Switching checks or switching organizations clears prior check history
+immediately and discards superseded in-flight history requests so readings from
+one check cannot bleed into another. If a history fetch fails, both **Table**
+and **Fleet** views display an amber warning notice (**History unavailable.
+Current health is unchanged.**) with an inline **Retry** button instead of
+silently showing dashes, and the check detail drawer displays the history error
+in an amber warning notice with **Retry** (reserving red for unreachable check
+outages). Inside the detail drawer, both the status timeline and the
+response-time chart support keyboard (`Left`/`Right`, `Home`, `End`, `Escape`)
+and touch inspection.
+
 Keep credentials and private target addresses out of public screenshots and
 support reports. Use a service you own or are authorised to monitor.
 
@@ -137,7 +148,7 @@ system does not turn it to `/fail` while Pulse keeps polling the others, so it
 does not show that every system is being polled, that every alert was
 delivered or that every service is available externally.
 
-Four safeguards prevent stale or skipped work from masking a stall:
+Five safeguards prevent stale or skipped work from masking a stall:
 
 - A scheduled poll deferred by an open circuit breaker keeps its retry slot
   without counting as poll progress, so repeated breaker deferrals cannot hide
@@ -166,6 +177,14 @@ Four safeguards prevent stale or skipped work from masking a stall:
   healthy while another apply stays wedged only for the three-minute stall
   window. Once three minutes pass without another completed apply while that
   report remains blocked, Pulse sends `/fail`.
+- For persistent metrics storage (`metrics.db`), an active write or an unbroken
+  streak of write errors lasting three minutes marks metrics ingestion stalled
+  (one-time startup maintenance suppresses stall reporting for at most 35
+  minutes) and sends `/fail` to the external watchdog. Independently of external
+  watchdog configuration, Pulse also checks lock-free ingestion health every 30
+  seconds and raises the recoverable in-app `metrics-persistence` warning alert
+  until writes recover cleanly. See
+  [Persistence Health and Stall Detection](METRICS_HISTORY.md#persistence-health-and-stall-detection).
 
 The status badge in **External watchdog** separates live heartbeats from a quiet
 sender or a stale browser status read:
@@ -177,7 +196,7 @@ sender or a stale browser status read:
 | **Status read overdue** | The browser has not received a fresh watchdog status read for two 30-second poll intervals (60 seconds). Displayed figures are the last known snapshot until a new read succeeds. |
 | **Status unavailable** | The latest watchdog status request failed or returned an incomplete snapshot (including a `healthy` response without a recorded successful heartbeat). Use **Refresh** to retry. Any figures shown below remain the last known snapshot rather than claiming recovery. |
 | **Delivery failing** | Pulse could not deliver a heartbeat to the configured watchdog URL. Check **Consecutive failures** and any recorded error message. |
-| **Monitoring stalled** | Pulse's monitoring loop, its in-progress polls or its agent report processing stalled, and Pulse sent a `/fail` signal to the watchdog. |
+| **Monitoring stalled** | Pulse's monitoring loop, its in-progress polls, its agent report processing or its metrics persistence stalled, and Pulse sent a `/fail` signal to the watchdog. |
 | **Starting** / **Not configured** / **Configuration invalid** / **Configuration unavailable** | Startup or watchdog configuration states before ordinary heartbeats can run. |
 
 After a restart, **Last interruption** records any monitoring gap of two minutes

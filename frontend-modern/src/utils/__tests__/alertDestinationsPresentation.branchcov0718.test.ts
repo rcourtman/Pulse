@@ -17,11 +17,9 @@ import {
   ALERT_DESTINATIONS_APPRISE_TARGETS_LABEL,
   ALERT_DESTINATIONS_APPRISE_TARGETS_HELP_CLI,
   ALERT_DESTINATIONS_APPRISE_TARGETS_HELP_HTTP,
-  // Apprise CLI-path / server-URL / config-key / API-key / TLS / timeout
+  // Apprise CLI-runtime / server-URL / config-key / API-key / TLS / timeout
   // vocabulary blocks — none imported by the sibling test.
-  ALERT_DESTINATIONS_APPRISE_CLI_PATH_LABEL,
-  ALERT_DESTINATIONS_APPRISE_CLI_PATH_PLACEHOLDER,
-  ALERT_DESTINATIONS_APPRISE_CLI_PATH_HELP,
+  ALERT_DESTINATIONS_APPRISE_CLI_RUNTIME_HELP,
   ALERT_DESTINATIONS_APPRISE_SERVER_URL_LABEL,
   ALERT_DESTINATIONS_APPRISE_SERVER_URL_PLACEHOLDER,
   ALERT_DESTINATIONS_APPRISE_SERVER_URL_HELP,
@@ -31,6 +29,7 @@ import {
   ALERT_DESTINATIONS_APPRISE_API_KEY_LABEL,
   ALERT_DESTINATIONS_APPRISE_API_KEY_PLACEHOLDER,
   ALERT_DESTINATIONS_APPRISE_API_KEY_HELP,
+  ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_HELP,
   ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_LABEL,
   ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_PLACEHOLDER,
   ALERT_DESTINATIONS_APPRISE_TLS_LABEL,
@@ -38,12 +37,16 @@ import {
   ALERT_DESTINATIONS_APPRISE_TLS_HELP,
   ALERT_DESTINATIONS_APPRISE_TIMEOUT_LABEL,
   ALERT_DESTINATIONS_APPRISE_TIMEOUT_HELP,
+  ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR,
   // Error-copy constants reused as comparison anchors for the new branches.
   ALERT_DESTINATIONS_APPRISE_ENABLE_FOR_TEST_ERROR,
   ALERT_DESTINATIONS_APPRISE_MISSING_TARGETS_ERROR,
   ALERT_DESTINATIONS_LOAD_ERROR_RISK_NOTICE,
+  clampAppriseTimeoutSeconds,
+  getAlertDestinationsAppriseConfigNotice,
   getAlertDestinationsAppriseValidationError,
   getAlertDestinationsLoadErrorBanner,
+  isValidAppriseServerUrl,
 } from '@/utils/alertDestinationsPresentation';
 
 // Residual branch-coverage probes for the alert-destination presentation
@@ -158,11 +161,9 @@ describe('alertDestinationsPresentation.branchcov0718', () => {
       );
     });
 
-    it('exposes the apprise CLI-path vocabulary', () => {
-      expect(ALERT_DESTINATIONS_APPRISE_CLI_PATH_LABEL).toBe('CLI path');
-      expect(ALERT_DESTINATIONS_APPRISE_CLI_PATH_PLACEHOLDER).toBe('apprise');
-      expect(ALERT_DESTINATIONS_APPRISE_CLI_PATH_HELP).toBe(
-        'Leave blank to use the default `apprise` executable.',
+    it('exposes the apprise CLI-runtime guidance vocabulary', () => {
+      expect(ALERT_DESTINATIONS_APPRISE_CLI_RUNTIME_HELP).toBe(
+        'Pulse runs the apprise executable from the server PATH. Custom binary paths are not supported for security reasons.',
       );
     });
 
@@ -190,6 +191,9 @@ describe('alertDestinationsPresentation.branchcov0718', () => {
       expect(ALERT_DESTINATIONS_APPRISE_API_KEY_HELP).toBe(
         'Included with each request when your Apprise API requires authentication.',
       );
+      expect(ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_HELP).toBe(
+        'Saved. Changing the server URL or allowing self-signed certificates requires entering the API key again.',
+      );
     });
 
     it('exposes the apprise API-key header vocabulary', () => {
@@ -205,11 +209,45 @@ describe('alertDestinationsPresentation.branchcov0718', () => {
       );
     });
 
-    it('exposes the apprise timeout vocabulary', () => {
+    it('exposes the apprise timeout vocabulary and helpers', () => {
       expect(ALERT_DESTINATIONS_APPRISE_TIMEOUT_LABEL).toBe('Timeout (seconds)');
       expect(ALERT_DESTINATIONS_APPRISE_TIMEOUT_HELP).toBe(
-        'Maximum time to wait for Apprise to respond.',
+        'Maximum time to wait for Apprise to respond (5–120 seconds, default 15).',
       );
+      expect(clampAppriseTimeoutSeconds(Number.NaN)).toBe(15);
+      expect(clampAppriseTimeoutSeconds(2)).toBe(5);
+      expect(clampAppriseTimeoutSeconds(30.9)).toBe(30);
+      expect(clampAppriseTimeoutSeconds(240)).toBe(120);
+      expect(isValidAppriseServerUrl('https://apprise.internal:8000')).toBe(true);
+      expect(isValidAppriseServerUrl('http://localhost:8000')).toBe(true);
+      expect(isValidAppriseServerUrl('apprise.internal:8000')).toBe(false);
+      expect(getAlertDestinationsAppriseValidationError('invalidServerUrl')).toBe(
+        ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR,
+      );
+      expect(
+        getAlertDestinationsAppriseConfigNotice({
+          enabled: false,
+          mode: 'cli',
+          targets: [],
+          serverUrl: '',
+        }),
+      ).toBeNull();
+      expect(
+        getAlertDestinationsAppriseConfigNotice({
+          enabled: true,
+          mode: 'http',
+          targets: ['--verbose'],
+          serverUrl: 'https://apprise.internal:8000',
+        }),
+      ).toContain('Targets starting with "-"');
+      expect(
+        getAlertDestinationsAppriseConfigNotice({
+          enabled: true,
+          mode: 'http',
+          targets: [],
+          serverUrl: 'https://apprise.internal:8000',
+        }),
+      ).toBeNull();
     });
   });
 });

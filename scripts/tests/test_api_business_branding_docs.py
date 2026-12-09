@@ -27,12 +27,17 @@ class ApiBusinessBrandingDocsTest(unittest.TestCase):
 
         self.assertIn('"/api/runtime/branding"', routes_go)
         self.assertIn("ScopeMonitoringRead", routes_go)
+        self.assertIn("ScopeSettingsWrite", routes_go)
         self.assertIn("HandleGetRuntimeBranding", branding_go)
+        self.assertIn("HandleUpdateRuntimeBranding", branding_go)
         self.assertIn("featureWhiteLabelValue", branding_go)
+        self.assertIn("white_label_required", branding_go)
         self.assertIn("method_not_allowed", branding_go)
 
         self.assertIn("GET /api/runtime/branding", api_doc)
+        self.assertIn("PUT /api/runtime/branding", api_doc)
         self.assertIn("`monitoring:read`", api_doc)
+        self.assertIn("`settings:write`", api_doc)
         self.assertIn("`enabled`, `displayName`, `logoDataUrl`", api_doc)
         self.assertIn("`white_label`", api_doc)
         self.assertIn("`405` (`method_not_allowed`)", api_doc)

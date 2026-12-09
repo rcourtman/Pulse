@@ -132,6 +132,21 @@ approval for 24 hours before expiring. Direct API and interactive action plans
 keep the 5-minute default expiry. Live freshness, policy, and emergency-stop
 checks still run when an approved plan executes.
 
+Patrol views keep read failures explicit rather than turning them into empty or
+healthy states. If loading an investigation (`Could not load investigation
+history.`), a proposed action (`Could not load the proposed action.`), a run's
+tool-call trace (`Could not load tool calls.`), the weekly digest, or verified
+outcomes fails, Pulse displays an inline alert notice with a **Retry** button
+and preserves any previously loaded evidence (noting it may be out of date)
+instead of claiming no investigation, action, or tool call exists. Patrol
+refresh-error, not-ready, paused, and stream-error banners announce failures
+explicitly while keeping live token counters out of screen-reader status
+regions. Completed run ages, last-check times, and verified receipt ages tick
+live from the shared clock. After starting a re-investigation, **Re-investigate**
+reappears automatically once its 60-second cooldown elapses without reloading
+the page, and deleting a Patrol objective uses inline **Confirm delete** /
+**Cancel** controls instead of a blocking browser confirmation dialog.
+
 ### Reading action outcomes and pending receipts
 
 While the **Actions** inbox is loading its initial list, Pulse shows a status
@@ -272,10 +287,14 @@ Because Pulse cannot send an in-app alert if its own host, process, or
 monitoring loop stops, **Alerts → Notifications** (`/alerts/notifications`)
 includes an **External watchdog** card that pings a Healthchecks-compatible
 service on another machine or network every minute and sends `/fail` when the
-monitoring loop stalls or a poll stays wedged past its stall threshold with no
-sibling progress. Configure a 3-minute grace period at the remote watchdog.
-Clearing the field in Pulse removes the saved URL but does not pause the remote
-check.
+monitoring loop stalls, a poll stays wedged past its stall threshold with no
+sibling progress, or `metrics.db` persistence writes stay stalled for 3 minutes
+(bounded 45-second write transactions, accompanied independently by the in-app
+`metrics-persistence` warning alert evaluated every 30 seconds). See
+[Metrics History](METRICS_HISTORY.md) and
+[Detect when Pulse cannot alert](AVAILABILITY.md#detect-when-pulse-cannot-alert).
+Configure a 3-minute grace period at the remote watchdog. Clearing the field in
+Pulse removes the saved URL but does not pause the remote check.
 
 - **Credential-safe URL storage:** once saved, `GET /api/alerts/deadman/config`
   returns `***REDACTED***` rather than the secret-bearing ping URL, and the
@@ -357,6 +376,12 @@ thresholds:
   override notes visible across subsequent edits on Proxmox guests, guest
   disks, Docker containers, agent hosts, agent disks, PBS, PMG, and Proxmox
   storage, with a non-empty note counting as a saved override.
+- **Filter recovery and empty states:** searching or filtering on **Alerts →
+  Thresholds** keeps platform, host, and guest sections mounted with
+  filter-specific empty messages (instead of misleading unconfigured-resource
+  copy) and surfaces an inline **Reset filters** button in both the page-level
+  filtered empty state and individual desktop or mobile card sections so
+  zero-match filters clear in one click.
 
 ## API and authorization
 

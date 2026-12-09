@@ -99,10 +99,16 @@ class CloudMigrationDocsTest(unittest.TestCase):
         self.assertIn("Custom domains are not supported.", text)
         self.assertNotIn("planned for a future release", text)
         self.assertIn("capped at Scale (40 client workspaces)", text)
-        self.assertIn("There is no larger MSP plan or Pulse-hosted MSP service today.", text)
+        self.assertIn("**Pulse Cloud hosted MSP** is live with a 14-day free trial", text)
+        self.assertIn("cloud.pulserelay.pro/cloud/msp/signup", text)
+        self.assertIn("cloud.pulserelay.pro/portal", text)
+        self.assertIn("with no larger MSP plan today.", text)
+        self.assertNotIn("There is no larger MSP plan or Pulse-hosted MSP service today.", text)
         self.assertNotIn("Pulse-hosted MSP is available only as a request-assisted option", text)
         features_go = (ROOT / "pkg/licensing/features.go").read_text(encoding="utf-8")
         self.assertIn('"msp_scale":   40', features_go)
+        signup_go = (ROOT / "internal/cloudcp/public_msp_signup_handlers.go").read_text(encoding="utf-8")
+        self.assertIn('canonicalPublicMSPSignupPath = "/cloud/msp/signup"', signup_go)
 
     def test_import_errors_and_cutover_do_not_trigger_destructive_diagnostics(self):
         text = section(guide(), "Migrating To/From Cloud", "##")

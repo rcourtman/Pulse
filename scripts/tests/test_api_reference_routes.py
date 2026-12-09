@@ -202,6 +202,30 @@ ROUTE_ANCHORS = [
     ("`GET /ws` (authenticated, `monitoring:read`)",
      "internal/api/router.go",
      "if !ensureScope(w, req, config.ScopeMonitoringRead) {"),
+    ("`POST /api/connections/probe` (organization admin, `settings:write`)",
+     "internal/api/router_routes_registration.go",
+     "RequireOrgAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.connectionsHandlers.HandleProbe))"),
+    ("`GET /api/runtime/inventory-sources` (authenticated, `monitoring:read`)",
+     "internal/api/router_routes_registration.go",
+     'r.mux.HandleFunc("GET /api/runtime/inventory-sources", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,'),
+    ("`GET /api/runtime/display` (authenticated, `monitoring:read`)",
+     "internal/api/router_routes_registration.go",
+     'r.mux.HandleFunc("/api/runtime/display", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.systemSettingsHandler.HandleGetRuntimeDisplay)))'),
+    ("`GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`)",
+     "internal/api/router_routes_registration.go",
+     'r.mux.HandleFunc("/api/system/settings/telemetry-preview", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.systemSettingsHandler.HandleGetTelemetryPreview)))'),
+    ("`POST /api/system/settings/telemetry-reset-id` (instance admin, `settings:write`)",
+     "internal/api/router_routes_registration.go",
+     'r.mux.HandleFunc("/api/system/settings/telemetry-reset-id", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.systemSettingsHandler.HandleResetTelemetryID)))'),
+    ("`GET /api/license/monitored-system-ledger`:",
+     "internal/api/router_routes_licensing.go",
+     'r.mux.HandleFunc("GET /api/license/monitored-system-ledger", RequireAuth(r.config, r.handleMonitoredSystemLedger))'),
+    ("`POST /api/license/monitored-system-ledger/preview`:",
+     "internal/api/router_routes_licensing.go",
+     'r.mux.HandleFunc("POST /api/license/monitored-system-ledger/preview", RequireAuth(r.config, r.handleMonitoredSystemLedgerPreview))'),
+    ("`POST /api/license/monitored-system-ledger/explain`:",
+     "internal/api/router_routes_licensing.go",
+     'r.mux.HandleFunc("POST /api/license/monitored-system-ledger/explain", RequireAuth(r.config, r.handleMonitoredSystemLedgerExplain))'),
 ]
 
 
@@ -739,6 +763,134 @@ class APIReferenceRoutesTest(unittest.TestCase):
             "`commandRedacted: true`",
             "`GET /api/charts/workloads` (`monitoring:read`, also accepts `HEAD`)",
             "`GET /api/charts/infrastructure` (`monitoring:read`, also accepts `HEAD`)",
+        ):
+            self.assertIn(phrase, prose)
+        self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
+
+    def test_runtime_branding_put_metrics_store_stall_stats_and_proxmox_proxy_match_source(self) -> None:
+        reg_src = read("internal/api/router_routes_registration.go")
+        branding_src = read("internal/api/runtime_branding.go")
+        router_src = read("internal/api/router.go")
+        auth_sec_src = read("internal/api/router_routes_auth_security.go")
+        token_bind_src = read("internal/api/agent_exec_token_binding.go")
+        node_handlers_src = read("internal/api/configapi/config_node_handlers.go")
+
+        for token, src in (
+            ("RequireOrgAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.systemSettingsHandler.HandleUpdateRuntimeBranding))", reg_src),
+            ("const maxRuntimeBrandingBodyBytes = 256 << 10", branding_src),
+            ('"white_label_required"', branding_src),
+            ('"writeQueueDepth":', router_src),
+            ('"writeQueueCapacity":', router_src),
+            ('"writeStalled":', router_src),
+            ('"writeStallDurationSeconds":', router_src),
+            ('"activeWritePhase":', router_src),
+            ('"consecutiveWriteErrors":', router_src),
+            ('"lastWriteError":', router_src),
+            ('"countsAvailable":', router_src),
+            ('r.mux.HandleFunc("/api/agent/proxmox-proxy/ws", r.handleAgentProxmoxProxyWebSocket)', auth_sec_src),
+            ("if !record.HasScope(config.ScopeAgentReport)", token_bind_src),
+            ('record.Metadata["bound_agent_id"]', token_bind_src),
+            ('http.Error(w, "Invalid proxyAgentId", http.StatusBadRequest)', node_handlers_src),
+            ('http.Error(w, "Agent proxy transport unavailable", http.StatusBadGateway)', node_handlers_src),
+        ):
+            self.assertIn(token, src)
+
+        prose = " ".join(self.doc.split())
+        for phrase in (
+            "`PUT /api/runtime/branding` (organization admin, `settings:write`)",
+            "`403` `white_label_required`",
+            "256 KiB request body limit",
+            "Methods other than `GET` and `PUT` return `405` (`method_not_allowed`).",
+            "`countsAvailable`",
+            "`writeQueueDepth`",
+            "`writeQueueCapacity`",
+            "`droppedBatches`",
+            "`writeStalled`",
+            "`writeStallDurationSeconds`",
+            "`activeWritePhase`",
+            "`consecutiveWriteErrors`",
+            "`lastWriteError`",
+            "`GET /api/agent/proxmox-proxy/ws`",
+            "`agent:report` scope",
+            "`bound_agent_id`",
+            "optional `proxyAgentId`",
+        ):
+            self.assertIn(phrase, prose)
+        self.assertNotIn("Non-`GET` methods return `405`", prose)
+        self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
+
+    def test_probe_runtime_projections_telemetry_and_monitored_system_ledger_match_source(self) -> None:
+        conn_handlers = read("internal/api/connections_handlers.go")
+        conn_probe = read("internal/api/connections_probe.go")
+        inv_sources = read("internal/api/runtime_inventory_sources.go")
+        runtime_display = read("internal/api/runtime_display.go")
+        sys_settings = read("internal/api/system_settings.go")
+        ledger_src = read("internal/api/monitored_system_ledger.go")
+        ledger_usage = read("internal/api/monitored_system_usage.go")
+        demo_commercial = read("internal/api/demo_mode_commercial.go")
+
+        for token, src in (
+            ("r.Body = http.MaxBytesReader(w, r.Body, 4*1024)", conn_handlers),
+            ("refuseTenantOutboundDestination(w, r, host)", conn_handlers),
+            ("probeDialTimeout     = 2 * time.Second", conn_probe),
+            ("probeTotalBudget     = 3 * time.Second", conn_probe),
+            ("probeMaxConcurrent   = 5", conn_probe),
+            ("probeMaxAddressBytes = 512", conn_probe),
+            ('hints["fingerprint"] = "SHA256:" + hex.EncodeToString(sum[:])', conn_probe),
+            ('Path:   "/sdk/vimServiceVersions.xml"', conn_probe),
+            ('Path:   "/api/v2.0/system/product_name"', conn_probe),
+            ("io.LimitReader(resp.Body, 64*1024)", conn_probe),
+            ('"inventory_sources_unavailable"', inv_sources),
+            ("ConnectionTypeKubernetes", inv_sources),
+            ("ConnectionStateUnreachable", inv_sources),
+            ('Completeness *RuntimeInventoryCompleteness `json:"completeness,omitempty"`', inv_sources),
+            ('DisableDockerUpdateActions bool   `json:"disableDockerUpdateActions"`', runtime_display),
+            ('ReduceProUpsellNoise       bool   `json:"reduceProUpsellNoise"`', runtime_display),
+            ('PVEPollingInterval int `json:"pvePollingInterval"`', runtime_display),
+            ('cfg.EnvOverrides["PULSE_DISABLE_DOCKER_UPDATE_ACTIONS"]', runtime_display),
+            ('"telemetry_unavailable"', sys_settings),
+            ('"telemetry_preview_failed"', sys_settings),
+            ('"telemetry_reset_failed"', sys_settings),
+            ("http.MaxBytesReader(w, req.Body, 64*1024)", ledger_src),
+            ('"candidate is required when replacement is provided"', ledger_src),
+            ('return "attaches_existing"', ledger_src),
+            ('return "splits_existing"', ledger_src),
+            ('"monitored_system_usage_unavailable"', ledger_usage),
+            ('"GET /api/license/monitored-system-ledger"', demo_commercial),
+            ('"POST /api/license/monitored-system-ledger/explain"', demo_commercial),
+            ('"POST /api/license/monitored-system-ledger/preview"', demo_commercial),
+        ):
+            self.assertIn(token, src)
+
+        prose = " ".join(self.doc.split())
+        for phrase in (
+            "`POST /api/connections/probe` (organization admin, `settings:write`)",
+            "Proxmox VE (`8006`, `/`)",
+            "Proxmox Backup Server (`8007`, `/`)",
+            "Proxmox Mail Gateway (`8006`, `/`)",
+            "VMware vCenter (`443`, `/sdk/vimServiceVersions.xml`)",
+            "TrueNAS (`443`, `/api/v2.0/system/product_name`)",
+            "JSON body up to 4 KiB",
+            "2-second dial timeout, 3-second total request budget, at most 5 concurrent probes, and a 64 KiB response read cap per target",
+            "leaf TLS certificate SHA-256 fingerprint (`SHA256:<hex>`)",
+            "`GET /api/runtime/inventory-sources` (authenticated, `monitoring:read`)",
+            "enabled workload connections (`pve`, `vmware`, `docker`, `kubernetes`)",
+            "blocking state (`paused`, `pending`, `stale`, `unauthorized`, `unreachable`",
+            "`inventory_sources_unavailable`",
+            "`GET /api/runtime/display` (authenticated, `monitoring:read`)",
+            "`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, and `pvePollingInterval`",
+            "`GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`)",
+            "pseudonymous heartbeat payload",
+            "`POST /api/system/settings/telemetry-reset-id` (instance admin, `settings:write`)",
+            "`telemetry_unavailable`",
+            "`telemetry_preview_failed`",
+            "`telemetry_reset_failed`",
+            "`GET /api/license/monitored-system-ledger`",
+            "`POST /api/license/monitored-system-ledger/preview`",
+            "`POST /api/license/monitored-system-ledger/explain`",
+            "JSON body up to 64 KiB",
+            "`monitored_system_usage_unavailable`",
+            "`404` in public demo mode",
         ):
             self.assertIn(phrase, prose)
         self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)

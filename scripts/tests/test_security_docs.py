@@ -779,6 +779,160 @@ class SecurityDocsTest(unittest.TestCase):
             with self.subTest(route=route):
                 self.assertIn(route, org_bound_test)
 
+    def test_proxmox_proxy_channel_and_runtime_branding_boundaries_match_source(self):
+        security_doc = " ".join(DOC.read_text(encoding="utf-8").split())
+        agent_sec_path = ROOT / "docs/AGENT_SECURITY.md"
+        self.assertEqual(
+            agent_sec_path.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/AGENT_SECURITY.md").read_bytes(),
+        )
+        agent_sec = " ".join(agent_sec_path.read_text(encoding="utf-8").split())
+
+        for phrase in (
+            "Narrow white-label branding boundary:",
+            "PUT /api/runtime/branding",
+            "256 KiB request body limit",
+            "403 white_label_required",
+            "GET /api/runtime/branding",
+            "/api/agent/proxmox-proxy/ws",
+            "keeping `/api/agent/ws` restricted to `agent:exec`",
+            "docs/AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy",
+        ):
+            with self.subTest(doc="SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, security_doc)
+
+        for phrase in (
+            "### Read-Only Outbound Proxmox and PBS API Proxy",
+            "/api/agent/proxmox-proxy/ws",
+            "opens no `operation-receipts.db`",
+            "separate `proxmoxProxyAgents` table",
+            "continues to reject `monitoring_collector` tokens unchanged",
+            "`agent:report` scope bound to at most one organization",
+            "`bound_agent_id`, `bound_hostname`, and token-identity ownership checks",
+            "**30-second** default (**60-second** max) timeout",
+            "**8 MiB** uncompressed response cap",
+            "**768 KiB** base64-gzipped frame cap",
+            "`proxmox-pve-proxy.json` or `proxmox-pbs-proxy.json`",
+            "`https://127.0.0.1:8006` for PVE, `https://127.0.0.1:8007` for PBS",
+            "`/etc/pve/local/pve-ssl.pem` for PVE, `/etc/proxmox-backup/proxy.pem` for PBS",
+            "split-port agent ingest currently routes `/api/agent/ws` and `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`",
+        ):
+            with self.subTest(doc="docs/AGENT_SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, agent_sec)
+
+        agentexec_proxy = (ROOT / "internal/agentexec/proxmox_proxy.go").read_text(encoding="utf-8")
+        for marker in (
+            'defaultProxmoxProxyTimeoutSeconds  = 30',
+            'maxProxmoxProxyTimeoutSeconds      = 60',
+            'maxProxmoxProxyDecompressedBytes   = 8 << 20',
+            'maxProxmoxProxyEncodedPayloadBytes = 768 << 10',
+            'strings.HasPrefix(path, "/api2/json/")',
+            'func (s *Server) HandleProxmoxProxyWebSocket(',
+            's.proxmoxProxyAgents[sessionKey] = ac',
+        ):
+            with self.subTest(file="internal/agentexec/proxmox_proxy.go", marker=marker):
+                self.assertIn(marker, agentexec_proxy)
+
+        token_binding = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        for marker in (
+            "func (r *Router) admitProxmoxProxyToken(",
+            "record.HasScope(config.ScopeAgentReport)",
+            "if len(orgs) > 1 {",
+            'record.Metadata["bound_agent_id"]',
+            'record.Metadata["bound_hostname"]',
+            "agenttokens.CredentialKindMonitoringCollector",
+        ):
+            with self.subTest(file="internal/api/agent_exec_token_binding.go", marker=marker):
+                self.assertIn(marker, token_binding)
+
+        hostagent_proxy = (ROOT / "internal/hostagent/proxmox_proxy.go").read_text(encoding="utf-8")
+        for marker in (
+            'defaultPVELoopbackBaseURL = "https://127.0.0.1:8006"',
+            'defaultPBSLoopbackBaseURL = "https://127.0.0.1:8007"',
+            '"proxmox-pve-proxy.json"',
+            '"proxmox-pbs-proxy.json"',
+            '0o600',
+            'certPath = "/etc/pve/local/pve-ssl.pem"',
+            'certPath = "/etc/proxmox-backup/proxy.pem"',
+        ):
+            with self.subTest(file="internal/hostagent/proxmox_proxy.go", marker=marker):
+                self.assertIn(marker, hostagent_proxy)
+
+        hostagent_commands = (ROOT / "internal/hostagent/commands.go").read_text(encoding="utf-8")
+        self.assertIn("func NewProxmoxProxyClient(", hostagent_commands)
+        self.assertIn('wsEndpoint = "/api/agent/proxmox-proxy/ws"', hostagent_commands)
+
+        branding_go = (ROOT / "internal/api/runtime_branding.go").read_text(encoding="utf-8")
+        self.assertIn("const maxRuntimeBrandingBodyBytes = 256 << 10", branding_go)
+        self.assertIn('"white_label_required"', branding_go)
+        reg_router = (ROOT / "internal/api/router_routes_registration.go").read_text(encoding="utf-8")
+        self.assertIn("HandleUpdateRuntimeBranding", reg_router)
+        server_go = (ROOT / "pkg/server/server.go").read_text(encoding="utf-8")
+        self.assertIn('case "/api/agent/ws",', server_go)
+        self.assertNotIn('"/api/agent/proxmox-proxy/ws"', server_go)
+
+    def test_security_review_and_auth_packet_cover_proxmox_proxy_branding_redaction_and_sqlite_bounds(self):
+        review_doc = ROOT / "docs/SECURITY_REVIEW.md"
+        auth_packet_doc = ROOT / "docs/security-review/AUTH_CREDENTIAL_REVIEW.md"
+        for src in (review_doc, auth_packet_doc):
+            mirror = ROOT / "frontend-modern/public" / src.relative_to(ROOT)
+            self.assertEqual(src.read_bytes(), mirror.read_bytes(), f"mirror mismatch for {src}")
+
+        review_norm = " ".join(review_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "narrow organization-owner `PUT /api/runtime/branding` (`white_label` entitlement without instance-admin `/api/system/settings/update` access)",
+            "`internal/api/runtime_branding.go`",
+            "`internal/api/runtime_branding_test.go`",
+            "dedicated read-only `/api/agent/proxmox-proxy/ws` channel (`proxmoxProxyAgents` session isolation",
+            "`internal/agentexec/proxmox_proxy.go`",
+            "`internal/agentexec/proxmox_proxy_test.go`",
+            "`internal/api/agent_exec_token_binding.go`",
+            "`internal/hostagent/proxmox_proxy.go`",
+            "`internal/hostagent/proxmox_proxy_test.go`",
+            "signed download URL redaction (`scheme://host/path`, stripping query credentials, fragments, and userinfo",
+            "`internal/updates/display_url.go`",
+            "`internal/updates/display_url_test.go`",
+            "`internal/updates/pro_runtime_switch.go`",
+            "`internal/updates/pro_runtime_switch_test.go`",
+            "fail-fast SQLite driver panic containment through `pkg/db.OpenSQLite` (enforced across all production SQLite opens, including `cloudcp`)",
+            "bounded 45-second `metrics.db` write transactions, and 3-minute `metrics.db` persistence-stall detection wired into both the independent `metrics-persistence` system alert and external watchdog `/fail`",
+            "`pkg/db/sqlite_fatal.go`",
+            "`pkg/db/sqlite_fatal_test.go`",
+            "`pkg/metrics/store.go`",
+            "`internal/monitoring/monitor_alerts.go`",
+            "`internal/monitoring/system_alerts.go`",
+        ):
+            with self.subTest(doc="SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+        packet_norm = " ".join(auth_packet_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "narrow organization-owner `PUT /api/runtime/branding` (`white_label` entitlement without instance-admin `/api/system/settings/update` access)",
+            "signed Pro download URL query-string stripping (`scheme://host/path`)",
+            "signed Pro download URLs strip query-string credentials, fragments, and userinfo to `scheme://host/path`",
+            "Organization-admin white-label edits via `PUT /api/runtime/branding` require the `white_label` entitlement and `settings:write`, stay bounded to the branding fields (256 KiB payload limit)",
+            "`internal/api/router_routes_registration.go`",
+            "`internal/api/runtime_branding.go`",
+            "`internal/api/runtime_branding_test.go`",
+            "`internal/updates/display_url.go`",
+            "`internal/updates/display_url_test.go`",
+        ):
+            with self.subTest(doc="AUTH_CREDENTIAL_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, packet_norm)
+
+        # Bind SQLite panic containment and metrics write/stall bounds to source.
+        sqlite_fatal = (ROOT / "pkg/db/sqlite_fatal.go").read_text(encoding="utf-8")
+        self.assertIn("func OpenSQLite(dsn string) (*sql.DB, error)", sqlite_fatal)
+        sqlite_test = (ROOT / "pkg/db/sqlite_fatal_test.go").read_text(encoding="utf-8")
+        self.assertIn("func TestProductionCodeUsesOpenSQLiteInsteadOfRawSQLiteOpen(", sqlite_test)
+        metrics_store = (ROOT / "pkg/metrics/store.go").read_text(encoding="utf-8")
+        self.assertIn("defaultWriteTxTimeout  = 45 * time.Second", metrics_store)
+        self.assertIn("DefaultIngestionStallAfter = 3 * time.Minute", metrics_store)
+        monitor_alerts = (ROOT / "internal/monitoring/monitor_alerts.go").read_text(encoding="utf-8")
+        self.assertIn("m.metricsStore.IngestionStall(now, m.metricsStore.IngestionStallAfter())", monitor_alerts)
+        system_alerts = (ROOT / "internal/monitoring/system_alerts.go").read_text(encoding="utf-8")
+        self.assertIn("alerts.MetricsPersistenceAlertType", system_alerts)
+
 
 if __name__ == "__main__":
     unittest.main()

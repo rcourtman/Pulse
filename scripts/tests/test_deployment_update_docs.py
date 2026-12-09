@@ -203,9 +203,10 @@ class DeploymentUpdateDocsTest(unittest.TestCase):
         msp = " ".join(guide("MSP").split())
         self.assertIn("60-day, two-workspace evaluation and every paid plan are self-service", msp)
         self.assertIn(
-            "Scale, at 40 client workspaces, is the largest plan; there is no larger or Pulse-hosted MSP plan today.",
+            "Scale, at 40 client workspaces, is the largest plan across both provider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.",
             msp,
         )
+        self.assertNotIn("there is no larger or Pulse-hosted MSP plan today", msp)
         for doc_name, root_path, mirror_path in (
             ("PULSE_PRO.md", ROOT / "docs/PULSE_PRO.md", ROOT / "frontend-modern/public/docs/PULSE_PRO.md"),
             ("DEPLOYMENT_MODELS.md", ROOT / "docs/DEPLOYMENT_MODELS.md", ROOT / "frontend-modern/public/docs/DEPLOYMENT_MODELS.md"),
@@ -216,6 +217,10 @@ class DeploymentUpdateDocsTest(unittest.TestCase):
                 self.assertEqual(raw, mirror_path.read_text(encoding="utf-8"))
                 norm = " ".join(raw.split())
                 self.assertIn("40 client workspaces", norm)
+                self.assertIn("Pulse Cloud hosted MSP", norm)
+                self.assertIn("cloud.pulserelay.pro/cloud/msp/signup", norm)
+                self.assertNotIn("no larger or Pulse-hosted MSP plan today", norm)
+                self.assertNotIn("no larger MSP plan or Pulse-hosted MSP service today", norm)
                 self.assertNotIn("optional request-assisted Pulse-hosted MSP", norm)
                 self.assertNotIn("optional Pulse-hosted MSP", norm)
                 self.assertNotIn("custom terms available for larger deployments", norm)

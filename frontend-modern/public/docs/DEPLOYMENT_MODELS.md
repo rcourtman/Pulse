@@ -11,6 +11,7 @@ Pulse supports multiple deployment models. This page clarifies what differs betw
 | Docker | Quick evaluation and container stacks | `/data` (bind mount / volume) | [Pull + recreate](#docker) |
 | Kubernetes (Helm) | Cluster operators | `/data` (PVC) | Helm upgrade |
 | Provider-hosted MSP | Managed service providers (self-serve 60-day evaluation and paid plans) | Provider control plane data plus one tenant data directory per client runtime | Provider control plane rollout plus per-client runtime rollout |
+| Pulse Cloud hosted MSP | Managed service providers wanting Pulse-managed hosting (14-day free trial) | Managed at `cloud.pulserelay.pro` (isolated container per client workspace) | Managed by Pulse Cloud |
 
 ## Common Ports
 
@@ -201,4 +202,4 @@ does not guarantee restoration of Pulse data changed by a newer binary.
 
 Provider-hosted MSP is not the same as enabling shared-process organizations in a normal Pulse install. The provider-hosted path runs a control plane that creates an isolated Pulse runtime for each client workspace. Alerts, webhook destinations, branded report settings, users, audit history, and metrics stay inside the client runtime. Duplicate hostnames across clients do not collide because they never share the same runtime namespace.
 
-The deployable model is backed by a signed MSP licence (Solo 3, Starter 5, Growth 15, or Scale 40 client workspaces). The 60-day, two-workspace evaluation and paid provider-hosted plans are self-serve through the provider bundle and **Plan** in the provider portal. Scale, at 40 client workspaces, is the largest MSP plan today, and there is no larger or Pulse-hosted MSP plan today. See [MSP.md](MSP.md) for installation, portal sign-in and licensing.
+The deployable model is backed by a signed MSP licence (Solo 3, Starter 5, Growth 15, or Scale 40 client workspaces). The 60-day, two-workspace evaluation and paid provider-hosted plans are self-serve through the provider bundle and **Plan** in the provider portal. MSPs who prefer not to self-host the control plane can also run **Pulse Cloud hosted MSP** with a 14-day free trial at [cloud.pulserelay.pro/cloud/msp/signup](https://cloud.pulserelay.pro/cloud/msp/signup) using the same isolated container-per-client architecture and Solo/Starter/Growth/Scale workspace limits. Scale, at 40 client workspaces, is the largest MSP plan today, with no larger MSP plan today. See [MSP.md](MSP.md) for hosted and provider-hosted setup, portal sign-in, and licensing.

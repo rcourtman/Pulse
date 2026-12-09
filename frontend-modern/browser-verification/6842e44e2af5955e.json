@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "a1cf4ff933cd35cee48ffad7ff9c97f299a12c7b",
+  "verified_at": "2026-12-09T07:05:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "02cc0be87bce668f78ecce5f2fd4ed512b33f8efb4bf094b5951617e1ba5034e",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts": "419d301c019b3f1b8e050d1a274610685b7c94f7497d6ff7591f8ba9e0dc733f",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "541073b8d7379ade1fda34518eedd400e2146d6261fc5dbef395572a1afd6cb3"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired before (a1cf4ff933) and after production builds on /alerts/notifications in Chromium at 1280x900 and 390x844 in light and dark themes",
+    "PagerDuty Add Webhook form shows Custom fields with required Integration Key (routing_key) aligned via sm:items-end, PagerDuty-specific help text, and Enter Integration Key to save or test. while disabling Add Webhook and Test until entered",
+    "Generic Add Webhook form shows Custom fields with + Add custom field and omits Pushover-specific help text",
+    "No horizontal overflow or uncaught page errors at 1280px or 390px in light or dark themes"
+  ],
+  "interactions": [
+    "Opened Add Webhook, selected PagerDuty, filled Name and Webhook URL, verified Add Webhook disabled until Integration Key value entered, then entered routing_key and verified Add Webhook enabled",
+    "Switched to Generic, verified Custom fields and + Add custom field visible, clicked + Add custom field and verified editable key/value inputs appeared",
+    "Cancelled, opened Add Webhook, selected Pushover, switched to Discord, and verified untouched blank Pushover custom fields did not leak onto Discord"
+  ]
+}

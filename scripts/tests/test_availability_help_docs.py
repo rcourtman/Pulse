@@ -471,6 +471,57 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             with self.subTest(trust_phrase=phrase):
                 self.assertIn(phrase, trust_guide)
 
+    def test_availability_history_isolation_error_recovery_and_persistence_watchdog_match_source(self) -> None:
+        drawer_history = (
+            ROOT / "frontend-modern/src/components/Infrastructure/AvailabilityDrawerHistory.tsx"
+        ).read_text(encoding="utf-8")
+        table = (
+            ROOT / "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx"
+        ).read_text(encoding="utf-8")
+        fleet = (
+            ROOT / "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx"
+        ).read_text(encoding="utf-8")
+        monitor_alerts_go = (ROOT / "internal/monitoring/monitor_alerts.go").read_text(encoding="utf-8")
+        system_alerts_go = (ROOT / "internal/monitoring/system_alerts.go").read_text(encoding="utf-8")
+        store_go = (ROOT / "pkg/metrics/store.go").read_text(encoding="utf-8")
+
+        for marker in (
+            "eventBus.on('org_switched'",
+            'data-testid="availability-drawer-history-error"',
+            "event.key === 'Home'",
+            "event.key === 'End'",
+            "event.key === 'Escape'",
+        ):
+            with self.subTest(drawer_marker=marker):
+                self.assertIn(marker, drawer_history)
+
+        self.assertIn('data-testid="availability-table-history-error"', table)
+        self.assertIn("History unavailable. Current health is unchanged.", table)
+        self.assertIn('data-testid="availability-fleet-history-error"', fleet)
+        self.assertIn("History unavailable. Current health is unchanged.", fleet)
+
+        self.assertIn(
+            "m.metricsStore.IngestionStall(now, m.metricsStore.IngestionStallAfter())",
+            monitor_alerts_go,
+        )
+        self.assertIn("alerts.MetricsPersistenceAlertType", system_alerts_go)
+        self.assertIn("DefaultIngestionStallAfter = 3 * time.Minute", store_go)
+        self.assertIn("startupMaintenanceMaxSuppression = 35 * time.Minute", store_go)
+
+        for phrase in (
+            "Switching checks or switching organizations clears prior check history immediately",
+            "History unavailable. Current health is unchanged.",
+            "inline Retry button",
+            "Left/Right, Home, End, Escape",
+            "Five safeguards prevent stale or skipped work from masking a stall",
+            "For persistent metrics storage (metrics.db)",
+            "startup maintenance suppresses stall reporting for at most 35 minutes",
+            "recoverable in-app metrics-persistence warning alert",
+            "or its metrics persistence stalled",
+        ):
+            with self.subTest(availability_phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
 
 if __name__ == "__main__":
     unittest.main()

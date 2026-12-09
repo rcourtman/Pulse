@@ -25,7 +25,7 @@ User-facing plans map to internal tiers as follows:
 - **Pro**: `pro`, `pro_annual`, `lifetime`
 - **Business**: `business`, `business_annual` (all Pro capabilities plus `white_label` custom application header and report branding, unlimited team seats, and next-business-day commercial support target)
 - **Cloud**: `cloud` for hosted Pro-level instances, with `enterprise` for internal multi-organization add-ons
-- **MSP**: signed provider MSP license using `msp_*` plan versions (Solo 3, Starter 5, Growth 15, or Scale 40 client workspaces). Provider-hosted MSP leases include `white_label` report branding, and Scale is the largest MSP plan today.
+- **MSP**: `msp_*` plan versions (Solo 3, Starter 5, Growth 15, or Scale 40 client workspaces), available either self-hosted (provider-hosted control plane with a signed MSP license) or managed via **Pulse Cloud hosted MSP** (`https://cloud.pulserelay.pro/cloud/msp/signup`). Both MSP options include `white_label` header and report branding, and Scale is the largest MSP plan today.
 
 Notes:
 - `lifetime` keeps the same runtime feature set as Pro, and lifetime plus grandfathered recurring legacy entitlements are not metered by self-hosted monitoring or child-resource volume under the current v6 policy. Other migrated legacy paid installs can still carry cohort continuity metadata for support and audit, but self-hosted monitoring volume is no longer the paid gate.
@@ -184,7 +184,7 @@ keys and old 14-day limit remain in code without changing that policy.
 | `FeatureMultiUser` | `multi_user` | Multi-User Mode | N | N | N | N | Y* | Enterprise/custom only. |
 | `FeatureMultiTenant` | `multi_tenant` | Multi-Tenant Mode | N | N | N | N | Y* | Requires both `PULSE_MULTI_TENANT_ENABLED=true` and the `multi_tenant` capability for non-default orgs. |
 | `FeatureUnlimited` | `unlimited` | Hosted Capacity Policy | N | N | N | N | Y* | MSP and Enterprise capacity policy marker in `pkg/licensing/features.go`. Not part of `TierCloud` defaults or a self-hosted core monitoring gate. |
-| `FeatureWhiteLabel` | `white_label` | White-Label Branding | N | N | N | Y | Y* | Gates custom application header and report branding. Included on Business, provider-hosted MSP leases, and Enterprise/custom entitlements. Provider defaults and per-client overrides render only when this entitlement is active. |
+| `FeatureWhiteLabel` | `white_label` | White-Label Branding | N | N | N | Y | Y* | Gates custom application header and report branding. Included on Business, MSP (hosted Pulse Cloud and provider-hosted leases), and Enterprise/custom entitlements. Provider defaults and per-client overrides render only when this entitlement is active. |
 
 ## Patrol Modes
 
@@ -238,9 +238,10 @@ Patrol mode decides how far Pulse can go after Patrol finds something that needs
 - Cloud Enterprise adds internal multi-organization mode and multi-user mode.
 
 ### MSP
-- Provider-hosted MSP is backed by a signed MSP licence, with a self-serve 60-day, two-workspace evaluation and self-serve paid plans (Solo, Starter, Growth and Scale) from **Plan** in the provider portal (see [MSP.md](MSP.md)). The provider control plane runs one isolated Pulse runtime per client workspace.
-- Each client runtime keeps its own data, alerts, webhooks, users, audit history, report settings, and branded PDF reports when `white_label` is granted.
-- Scale, at 40 client workspaces, is the largest MSP plan today. There is no larger MSP plan or Pulse-hosted MSP service today.
+- **Pulse Cloud hosted MSP** offers a managed control plane and provider portal (`https://cloud.pulserelay.pro/portal`) with a 14-day free trial at [cloud.pulserelay.pro/cloud/msp/signup](https://cloud.pulserelay.pro/cloud/msp/signup) across Solo (3), Starter (5), Growth (15), and Scale (40) client workspaces, with Stripe Customer Portal plan switching and org-owner white-label branding inside each client workspace.
+- **Provider-hosted MSP** is backed by a signed MSP licence, with a self-serve 60-day, two-workspace evaluation and self-serve paid plans (Solo, Starter, Growth and Scale) from **Plan** in the provider portal (see [MSP.md](MSP.md)). The provider control plane runs one isolated Pulse runtime per client workspace.
+- In both MSP deployment models, each client runtime keeps its own data, alerts, webhooks, users, audit history, report settings, and custom header/PDF branding when `white_label` is granted.
+- Scale, at 40 client workspaces, is the largest MSP plan today, with no larger MSP plan today.
 
 ## License Activation and Introspection
 
@@ -331,7 +332,7 @@ not a public issue containing account evidence.
 
 You can inspect active feature gates and compiled runtime support via:
 - `GET /api/license/features` (authenticated): returns the feature map including keys like `relay`, `ai_alerts`, `ai_autofix`, `agent_profiles`, `external_probe`, and `multi_tenant` so you can conditionally enable paid workflows safely.
-- `GET /api/license/runtime-capabilities` (authenticated): returns the active `capabilities`, `limits` (including `max_users` when a finite seat cap applies, and omitted on unlimited Business, Lifetime, Community, and grandfathered licenses), `runtime` build identity (`community` or `pro`), and any `blocked_capabilities` that are licensed but require the Pulse Pro runtime binary.
+- `GET /api/license/runtime-capabilities` (authenticated): returns the active `capabilities`, `limits` (including `max_users` when a finite seat cap applies, and omitted on unlimited Business, Lifetime, Community, and grandfathered licenses), `hosted_mode` (plus `cloud_portal_url` when running in a hosted workspace so the UI renders the top-left **Portal** return link), `runtime` build identity (`community` or `pro`), and any `blocked_capabilities` that are licensed but require the Pulse Pro runtime binary.
 - `GET /api/updates/pro-runtime` (admin, `settings:read`): reports whether an activated Community install can switch in place or via digest-pinned Docker commands, or returns a typed `reason` when a switch is not offered.
 
 ## Deep Dives

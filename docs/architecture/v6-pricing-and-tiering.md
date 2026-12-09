@@ -301,72 +301,80 @@ pass the governed Cloud reopening gate.
 
 ---
 
-## MSP Tiers (Provider-hosted, self-serve for Solo through Scale)
+## MSP Tiers (Hosted and Provider-hosted, self-serve for Solo through Scale)
 
 MSP provides a provider-owned entitlement across client workspaces, central
 management, and one commercial relationship. It is not required merely because
 the same contractor administers several independently customer-owned Community,
 Pro, or Business installations.
 
-Pulse MSP is not the shared-process organization model. The canonical MSP route
-is provider-hosted: the MSP runs a control plane that creates one isolated Pulse
-runtime per client workspace. A signed MSP license sets the plan version and
-client workspace cap.
+Pulse MSP is not the shared-process organization model. Both MSP deployment
+models run a control plane that creates one isolated Pulse runtime per client
+workspace:
 
-Provider-hosted MSP offers a self-serve **60-day, two-workspace evaluation**
-(no form, card, or approval) and direct in-app Stripe checkout from **Plan** in
-the provider portal for **Solo, Starter, Growth, and Scale** (monthly or
-annual). Provider-hosted MSP leases include `white_label` report branding.
-**Scale** (40 client workspaces) is the largest MSP plan today, and there is no
-larger MSP plan or Pulse-hosted MSP service today.
+- **Pulse Cloud hosted MSP** runs the managed control plane and provider portal
+  (`https://cloud.pulserelay.pro/portal`) with a **14-day free hosted trial** at
+  `https://cloud.pulserelay.pro/cloud/msp/signup`, Stripe Customer Portal plan
+  switching across Solo, Starter, Growth, and Scale, and zero-VPN outbound
+  Proxmox/PBS proxying.
+- **Provider-hosted MSP** runs on the MSP's own host with a signed MSP license
+  setting the plan version and client workspace cap, offering a self-serve
+  **60-day, two-workspace evaluation** (no form, card, or approval) and direct
+  in-app Stripe checkout from **Plan** in the provider portal for **Solo,
+  Starter, Growth, and Scale** (monthly or annual).
+
+Provider-hosted MSP leases and hosted Pulse Cloud MSP workspaces include
+`white_label` header and report branding (with org-owner branding edits via
+`PUT /api/runtime/branding`). **Scale** (40 client workspaces) is the largest
+MSP plan today, with no larger MSP plan today.
 
 ### MSP Solo ($69/month or $690/year)
 
 | Element | Value |
 |---|---|
 | Client workspaces | Up to **3** |
-| Provider control plane | Yes, provider-hosted |
+| Control plane | Pulse Cloud hosted or self-hosted provider-hosted |
 | Client runtime isolation | One Pulse runtime/container per client |
 | Portal handoff | Yes |
-| Webhook templates | Gotify, PagerDuty, Slack, and Generic |
-| White-label report branding | Included via `white_label` lease capability |
-| Access motion | Self-serve 60-day evaluation and in-app Stripe checkout from **Plan** |
+| Webhook templates | Gotify, PagerDuty, Slack, HaloPSA, ConnectWise PSA, and Generic |
+| White-label report branding | Included via `white_label` entitlement |
+| Access motion | 14-day free Pulse Cloud hosted trial, or self-serve 60-day provider-hosted evaluation and in-app Stripe checkout from **Plan** |
 
 ### MSP Starter ($149/month or $1,490/year)
 
 | Element | Value |
 |---|---|
 | Client workspaces | Up to **5** |
-| Provider control plane | Yes, provider-hosted |
+| Control plane | Pulse Cloud hosted or self-hosted provider-hosted |
 | Client runtime isolation | One Pulse runtime/container per client |
 | Portal handoff | Yes |
-| Webhook templates | Gotify, PagerDuty, Slack, and Generic |
-| White-label report branding | Included via `white_label` lease capability |
-| Access motion | Self-serve 60-day evaluation and in-app Stripe checkout from **Plan** |
+| Webhook templates | Gotify, PagerDuty, Slack, HaloPSA, ConnectWise PSA, and Generic |
+| White-label report branding | Included via `white_label` entitlement |
+| Access motion | 14-day free Pulse Cloud hosted trial, or self-serve 60-day provider-hosted evaluation and in-app Stripe checkout from **Plan** |
 
 ### MSP Growth ($249/month or $2,490/year)
 
 | Element | Value |
 |---|---|
 | Client workspaces | Up to **15** |
-| Provider control plane | Yes, provider-hosted |
+| Control plane | Pulse Cloud hosted or self-hosted provider-hosted |
 | Client runtime isolation | One Pulse runtime/container per client |
 | Portal handoff | Yes |
-| Webhook templates | Gotify, PagerDuty, Slack, and Generic |
-| White-label report branding | Included via `white_label` lease capability |
-| Access motion | Self-serve 60-day evaluation and in-app Stripe checkout from **Plan** |
+| Webhook templates | Gotify, PagerDuty, Slack, HaloPSA, ConnectWise PSA, and Generic |
+| White-label report branding | Included via `white_label` entitlement |
+| Access motion | 14-day free Pulse Cloud hosted trial, or self-serve 60-day provider-hosted evaluation and in-app Stripe checkout from **Plan** |
 
 ### MSP Scale ($399/month or $3,990/year)
 
 | Element | Value |
 |---|---|
 | Client workspaces | Up to **40** (largest MSP plan today) |
-| Provider control plane | Yes, provider-hosted |
+| Control plane | Pulse Cloud hosted or self-hosted provider-hosted |
 | Client runtime isolation | One Pulse runtime/container per client |
 | Portal handoff | Yes |
-| Webhook templates | Gotify, PagerDuty, Slack, and Generic |
-| White-label report branding | Included via `white_label` lease capability |
-| Access motion | Self-serve 60-day evaluation and in-app Stripe checkout from **Plan** |
+| Webhook templates | Gotify, PagerDuty, Slack, HaloPSA, ConnectWise PSA, and Generic |
+| White-label report branding | Included via `white_label` entitlement |
+| Access motion | 14-day free Pulse Cloud hosted trial, or self-serve 60-day provider-hosted evaluation and in-app Stripe checkout from **Plan** |
 
 ---
 
@@ -579,11 +587,13 @@ explain monitored-system identity:
 - Cloud Max Annual: `price_1T5kg5BrHBocJIGH5AIJ4nVc` ($699/yr)
 
 ### MSP
-> Provider-hosted MSP Solo, Starter, Growth, and Scale are live self-serve plans
-> via **Plan** in the provider portal after the 60-day evaluation. Provider-hosted
-> MSP leases include `white_label` report branding, and Scale (40 client
-> workspaces) is the largest MSP plan today with no larger MSP plan or
-> Pulse-hosted MSP service offered.
+> MSP Solo, Starter, Growth, and Scale are live self-serve plans both on **Pulse
+> Cloud hosted MSP** (14-day free trial at
+> `https://cloud.pulserelay.pro/cloud/msp/signup`) and via **Plan** in the
+> provider-hosted MSP portal after the 60-day evaluation. Both MSP deployment
+> models include `white_label` header and report branding, and **Scale** (40
+> client workspaces) is the largest MSP plan today with no larger MSP plan
+> offered.
 
 - MSP Solo ($69/mo or $690/yr, up to 3 client workspaces, live provider-portal Stripe checkout)
 - MSP Starter Monthly: `price_1T5kgTBrHBocJIGHjOs15LI2` ($149/mo)
@@ -651,6 +661,7 @@ explain monitored-system identity:
 
 | Date | Change | Author |
 |---|---|---|
+| 2026-12-09 | Aligned MSP and Cloud documentation with the launched Pulse Cloud hosted MSP offering (14-day free trial at `cloud.pulserelay.pro/cloud/msp/signup`, portal at `cloud.pulserelay.pro/portal`, Stripe Customer Portal plan switching, org-owner white-label branding) alongside self-hosted provider-hosted MSP while keeping Scale (40 client workspaces) as the largest MSP plan and individual single-tenant Cloud not generally available. | Pulse Maintainer |
 | 2026-11-29 | Aligned MSP ceiling and branding contract with shipped provider-hosted MSP implementation: removed retired MSP Enterprise (40+) and optional Pulse-hosted MSP offers, recorded Scale (40 client workspaces) as the largest MSP plan today, and recorded included `white_label` report branding on provider-hosted MSP leases. | Pulse Maintainer |
 | 2026-11-27 | Aligned canonical pricing spec with shipped commercial state: recorded Relay retirement (left public checkout 29 September 2026, retires with Pulse Mobile 31 March 2027, app-only rather than web remote access, continuing subscribers keep their price with Pro entitlements), documented the launched Business tier ($399/yr annual-only, unlimited seats, next-business-day support target, 3-seat cap on new Pro checkouts), updated self-service lifecycle rules, and aligned provider-hosted MSP Solo ($69/mo or $690/yr), 60-day evaluation, and self-serve provider-portal checkout. | Pulse Maintainer |
 | 2026-09-19 | Clarified that independent customer-owned installations may be administered by contractors without an MSP agreement. Reserved MSP for provider-owned entitlements across client workspaces and preserved the prohibition on pooling standard subscriptions. | Richard |

@@ -142,6 +142,53 @@ class MSPConnectionDocsTest(unittest.TestCase):
         ):
             self.assertIn(marker, handlers)
 
+    def test_hosted_msp_portal_quota_expired_link_and_org_owner_branding_match_source(self):
+        doc = (ROOT / "docs/MSP.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            (ROOT / "docs/MSP.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/MSP.md").read_bytes(),
+        )
+        text = " ".join(doc.split())
+        for phrase in (
+            "**Pulse Cloud hosted MSP.**",
+            "cloud.pulserelay.pro/cloud/msp/signup",
+            "https://cloud.pulserelay.pro/portal",
+            "/portal?auth=expired",
+            "**Upgrade plan**",
+            "top-left **Portal** link (`cloud_portal_url`)",
+            "PUT /api/runtime/branding",
+            "while instance-admin server controls remain hidden",
+            "Scale, at 40 client workspaces, is the largest plan across both provider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+        self.assertNotIn("there is no larger or Pulse-hosted MSP plan today", text)
+
+        auth_handlers = (ROOT / "internal/cloudcp/auth/handlers.go").read_text(encoding="utf-8")
+        self.assertIn('redirectPath+sep+"auth=expired"', auth_handlers)
+        auth_ctrl = (
+            ROOT / "internal/cloudcp/portal/frontend/src/auth_controller.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Your sign-in link has expired or was already used.", auth_ctrl)
+        shell_view = (
+            ROOT / "internal/cloudcp/portal/frontend/src/shell_view.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Upgrade plan", shell_view)
+        self.assertIn("account.hosted_plan", shell_view)
+        entitlement_go = (ROOT / "pkg/licensing/entitlement_payload.go").read_text(encoding="utf-8")
+        self.assertIn('CloudPortalURL string `json:"cloud_portal_url,omitempty"`', entitlement_go)
+        app_layout = (ROOT / "frontend-modern/src/AppLayout.tsx").read_text(encoding="utf-8")
+        self.assertIn("getCloudPortalUrl()", app_layout)
+        self.assertIn("<span>Portal</span>", app_layout)
+        sys_settings = (
+            ROOT / "frontend-modern/src/components/Settings/useSystemSettingsState.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("SettingsAPI.updateRuntimeBranding", sys_settings)
+
+        pro_doc = " ".join((ROOT / "docs/PULSE_PRO.md").read_text(encoding="utf-8").split())
+        self.assertIn("`cloud_portal_url`", pro_doc)
+        self.assertIn("`hosted_mode`", pro_doc)
+
 
 if __name__ == "__main__":
     unittest.main()

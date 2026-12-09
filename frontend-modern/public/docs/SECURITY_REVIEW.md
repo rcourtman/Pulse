@@ -32,7 +32,9 @@ Review browser sessions, CSRF token lifecycles, exact-origin browser write
 checks for proxy-authenticated, Basic, and API-token requests, API-token
 scopes, live session and token withdrawal enforcement across request bodies,
 streams, downloads, and WebSockets, SAML 2.0 and OIDC SSO boundaries,
-organization binding, and denial behavior. Confirm that a credential valid for
+organization binding, narrow organization-owner `PUT /api/runtime/branding`
+(`white_label` entitlement without instance-admin `/api/system/settings/update`
+access), and denial behavior. Confirm that a credential valid for
 one route or organization cannot acquire management, agent, or cross-tenant
 authority elsewhere, and cannot keep reading after logout or revocation.
 
@@ -43,6 +45,8 @@ Starting points:
 - `internal/api/csrf_store.go`
 - `internal/api/middleware.go`
 - `internal/api/request_body_authority.go`
+- `internal/api/runtime_branding.go`
+- `internal/api/runtime_branding_test.go`
 - `internal/api/session_read_authority.go`
 - `internal/api/token_response_authority.go`
 - `internal/api/token_stream_lifetime.go`
@@ -77,14 +81,25 @@ Review the Linux agent's default root profile as a privileged monitoring
 boundary. Confirm that command execution remains disabled by default, enabling
 it does not bypass policy and approval, report-only credentials cannot acquire
 execution authority, and agent health endpoints remain loopback-bound unless
-explicitly changed.
+explicitly changed. Also review the dedicated read-only
+`/api/agent/proxmox-proxy/ws` channel (`proxmoxProxyAgents` session isolation,
+single-organization `agent:report` admission with `bound_agent_id` and
+`bound_hostname` enforcement, local `0600` `proxmox-pve-proxy.json` /
+`proxmox-pbs-proxy.json` credentials, loopback TLS leaf pinning, read-only
+`GET /api2/json/...` schema bounds, and continued rejection of
+`monitoring_collector` tokens on `/api/agent/ws`).
 
 Starting points:
 
 - `cmd/pulse-agent/main.go`
 - `internal/agentexec/`
+- `internal/agentexec/proxmox_proxy.go`
+- `internal/agentexec/proxmox_proxy_test.go`
 - `internal/api/agent_command_authorization.go`
 - `internal/api/agent_command_authorization_test.go`
+- `internal/api/agent_exec_token_binding.go`
+- `internal/hostagent/proxmox_proxy.go`
+- `internal/hostagent/proxmox_proxy_test.go`
 - `scripts/install.sh`
 - `docs/AGENT_SECURITY.md`
 
@@ -92,8 +107,12 @@ Starting points:
 
 Review the server installer's release pinning and Ed25519 verification, agent
 checksum and signature enforcement, executable validation, self-test, and
-atomic replacement behavior. Include the documented first automatic v5-to-v6
-agent update limitation in the threat model.
+atomic replacement behavior. Also review Pro runtime switch channel resolution
+(including preview `rc` resolution for running preview builds) and signed
+download URL redaction (`scheme://host/path`, stripping query credentials,
+fragments, and userinfo from update errors, status API, history, and logs).
+Include the documented first automatic v5-to-v6 agent update limitation in the
+threat model.
 
 Starting points:
 
@@ -101,6 +120,10 @@ Starting points:
 - `docs/INSTALL.md`
 - `internal/agentupdate/update.go`
 - `internal/agentupdate/update_http_test.go`
+- `internal/updates/display_url.go`
+- `internal/updates/display_url_test.go`
+- `internal/updates/pro_runtime_switch.go`
+- `internal/updates/pro_runtime_switch_test.go`
 - `.github/workflows/create-release.yml`
 - `docs/CODE_SIGNING_POLICY.md`
 
@@ -150,7 +173,12 @@ Starting points:
 ### 7. Production-scale failure behavior
 
 Review behavior under concurrent reads and writes, stale data, partial platform
-responses, retention, and large resource sets. Pulse includes simulated
+responses, retention, and large resource sets. Also review fail-fast SQLite
+driver panic containment through `pkg/db.OpenSQLite` (enforced across all
+production SQLite opens, including `cloudcp`), bounded 45-second `metrics.db`
+write transactions, and 3-minute `metrics.db` persistence-stall detection wired
+into both the independent `metrics-persistence` system alert and external
+watchdog `/fail`. Pulse includes simulated
 500-node API and metrics-store regression coverage. Treat that as reproducible
 engineering evidence, not as a production certification.
 
@@ -158,8 +186,13 @@ Starting points:
 
 - `internal/api/load_test.go`
 - `internal/api/resourceapi/load_test.go`
+- `pkg/db/sqlite_fatal.go`
+- `pkg/db/sqlite_fatal_test.go`
+- `pkg/metrics/store.go`
 - `pkg/metrics/store_loadtest_test.go`
 - `pkg/metrics/store_slo_test.go`
+- `internal/monitoring/monitor_alerts.go`
+- `internal/monitoring/system_alerts.go`
 
 ## Reproducible baseline
 

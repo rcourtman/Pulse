@@ -641,6 +641,24 @@ with `settings:read` on the token:
 pulse_api GET /api/connections
 ```
 
+#### Connection Address Probe
+`POST /api/connections/probe` (organization admin, `settings:write`)
+
+Stateless HTTPS product fingerprinting before credential entry across Proxmox VE (`8006`, `/`), Proxmox Backup Server (`8007`, `/`), Proxmox Mail Gateway (`8006`, `/`), VMware vCenter (`443`, `/sdk/vimServiceVersions.xml`), and TrueNAS (`443`, `/api/v2.0/system/product_name`). No configuration is persisted.
+
+- Accepts a JSON body up to 4 KiB (`{ "address": "host[:port]" }`, with `address` up to 512 bytes accepting `host`, `host:port`, `ip`, `ip:port`, or `scheme://host[:port]`). Omitting the port probes all five default targets concurrently, while supplying an explicit port narrows probing to targets on that port.
+- Enforces tight probe bounds (2-second dial timeout, 3-second total request budget, at most 5 concurrent probes, and a 64 KiB response read cap per target) plus outbound host validation and tenant outbound destination policy (`400` `invalid_request` / `invalid_address` for malformed input, `403` for tenant-blocked addresses, `503` `connections_unavailable` when the connections service is unavailable, `405` for non-POST).
+- Returns `{ "candidates": [{ "type", "host", "port", "hints": { "product", "fingerprint" } }], "probedMs": <int> }`, capturing each matching server's leaf TLS certificate SHA-256 fingerprint (`SHA256:<hex>`) for trust verification without trusting unverified certificates.
+
+#### Runtime Workload Inventory Sources
+`GET /api/runtime/inventory-sources` (authenticated, `monitoring:read`)
+
+Returns cached workload-inventory health issues (`{ "sources": [...] }`) so non-admin viewers and `monitoring:read` tokens can see blocked workload sources without admin `settings:read` access to `GET /api/connections`.
+
+- Projects only enabled workload connections (`pve`, `vmware`, `docker`, `kubernetes`) with workload surfaces (`containers`, `docker`, `kubernetes`, `pods`, `vms`) that are either in a blocking state (`paused`, `pending`, `stale`, `unauthorized`, `unreachable`, where invalid or expired cached credentials normalize to `unauthorized`) or reporting degraded collection `completeness` (`state`, `issueCount`, `issues` with `stage`, `category`, `occurrences`).
+- Exposes an explicit whitelist (`type`, `name`, `state`, `surfaces`, optional `completeness`) and omits healthy, disabled, and non-workload connections. No connection ID, URL, raw error, timestamp, agent identity, or credential crosses this endpoint.
+- Performs no live probing or persistence and fails closed with `503` (`inventory_sources_unavailable`) if handler dependencies are unavailable (`405` `method_not_allowed` for non-GET).
+
 ### Unified Action Planning
 
 The existing action API separates planning, approval and execution. Run these
@@ -856,7 +874,8 @@ PBS entries report their saved `monitorBackups`, `monitorDatastores`,
 `monitorSyncJobs`, `monitorVerifyJobs`, `monitorPruneJobs`, and
 `monitorGarbageJobs` booleans explicitly (including `false`), so inspecting or
 editing a PBS connection preserves disabled collectors and reflects its real
-backup-collection setting.
+backup-collection setting. PVE and PBS entries configured for outbound agent
+proxying also expose `proxyAgentId`.
 
 ### Add Node
 `POST /api/config/nodes` (admin, `settings:write`)
@@ -929,6 +948,12 @@ only when a live connection test is appropriate; it is not a required precursor
 to filing a report. Success covers the reads performed by that test, not all
 collection permissions, guest recovery or sustained monitoring.
 
+For `pve` and `pbs`, an optional `proxyAgentId` (up to 128 characters, no NUL,
+CR, or LF, with invalid values returning `400`) tests read-only connectivity
+through that connected agent's outbound proxy transport without requiring
+inline Proxmox credentials in the request body, returning `proxyAgentId` on
+success or `502` when the agent proxy transport is unavailable.
+
 ### Test Node Config (No Save, Live Request)
 `POST /api/config/nodes/test-config` (admin, `settings:write`)
 
@@ -945,6 +970,11 @@ from a private JSON file. Do not copy masked credentials from a GET response
 back as new secrets. Credential rotation and trust changes are separate
 decisions; preserve the existing credential and fingerprint when not changing
 them. A response failure does not prove the update was unapplied.
+
+For `pve` and `pbs`, an optional `proxyAgentId` (up to 128 characters, no NUL,
+CR, or LF, with invalid values returning `400`) updates the outbound proxy agent
+binding. Omitting `proxyAgentId` preserves the saved binding, while sending
+`""` clears it and re-enables direct outbound checks on `host`.
 
 A saved password or token value is never sent to a new address. A request that
 changes the scheme, host or port of `host`, or sets a cluster member's
@@ -1861,6 +1891,15 @@ Updates provided system settings fields (partial JSON patch). Requires instance 
 `GET /api/config/system` (instance admin, `settings:read`)
 Legacy system settings endpoint (read-only, `GET` only).
 
+### Runtime Display Defaults
+`GET /api/runtime/display` (authenticated, `monitoring:read`)
+
+Returns a narrow presentation-only whitelist of effective display defaults (`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, and `pvePollingInterval` in seconds) so non-admin viewers and `monitoring:read` tokens can render the authenticated shell and read-only polling cadence without instance-admin `settings:read` access to `GET /api/system/settings`. Effective environment overrides (`PULSE_DISABLE_DOCKER_UPDATE_ACTIONS`, `PVE_POLLING_INTERVAL`, and telemetry overrides) win over persisted values. Methods other than `GET` return `405` (`method_not_allowed`).
+
+### Telemetry Preview & Install ID Reset
+- `GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`): returns `{ "enabled": <bool>, "payload": <heartbeat> }` with the exact pseudonymous heartbeat payload Pulse would send under the current runtime telemetry configuration (`503` `telemetry_unavailable` when telemetry preview is unavailable, `500` `telemetry_preview_failed` on error, `405` `method_not_allowed` for non-GET).
+- `POST /api/system/settings/telemetry-reset-id` (instance admin, `settings:write`): rotates the local telemetry install ID immediately and returns the refreshed `{ "enabled": <bool>, "payload": <heartbeat> }` preview (`503` `telemetry_unavailable` when telemetry reset is unavailable, `500` `telemetry_reset_failed` on error, `405` `method_not_allowed` for non-POST).
+
 ### Toggle Mock Mode
 - `GET /api/system/mock-mode` (instance admin, `settings:read`)
 - `POST /api/system/mock-mode` (instance admin, `settings:write`)
@@ -2210,13 +2249,20 @@ Returns the current tenant's licence state, including `in_grace_period`, `grace_
 `GET /api/license/runtime-capabilities`
 Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` build identity (`community` or `pro`), and `blocked_capabilities` for licensed Pro, Business, or Enterprise features that are unavailable in a Community binary.
 
-### Runtime Branding (Authenticated, `monitoring:read`)
-`GET /api/runtime/branding`
-Returns the narrow presentation-only application brand (`enabled`, `displayName`, `logoDataUrl`) so authenticated viewers can render the header without reading full system settings. Requires the `white_label` entitlement (included in Pulse Business, Enterprise, and explicitly entitled MSP runtimes); returns `{"enabled":false,"displayName":"","logoDataUrl":""}` when the runtime lacks `white_label` or no custom brand is configured. Non-`GET` methods return `405` (`method_not_allowed`).
+### Runtime Branding
+- `GET /api/runtime/branding` (authenticated, `monitoring:read`): Returns the narrow presentation-only application brand (`enabled`, `displayName`, `logoDataUrl`) so authenticated viewers can render the header without reading full system settings. Requires the `white_label` entitlement (included in Pulse Business, Enterprise, and explicitly entitled MSP runtimes). Returns `{"enabled":false,"displayName":"","logoDataUrl":""}` when the runtime lacks `white_label` or no custom brand is configured.
+- `PUT /api/runtime/branding` (organization admin, `settings:write`): Persists only the application/report branding fields (`displayName`, `logoBase64`, and `logoFormat`: `png`, `jpg`, or `gif`) without granting full instance-admin access to `/api/system/settings/update`. Requires the `white_label` entitlement (`403` `white_label_required` otherwise), enforces a 256 KiB request body limit, clears the saved brand when both `displayName` and `logoBase64` are empty, and returns the updated `{enabled, displayName, logoDataUrl}` response.
+- Methods other than `GET` and `PUT` return `405` (`method_not_allowed`).
 
 ### Entitlements and Commercial Posture (Authenticated)
 - `GET /api/license/entitlements`: returns the normalized entitlement payload, plan version, usage limits, runtime identity, and `payment_failed` flag for the current tenant.
 - `GET /api/license/commercial-posture`: returns the non-billing commercial posture derived from the current tenant's entitlement state, including `payment_failed` and `payment_grace_end` (RFC 3339 timestamp when paid features stop if payment does not recover, with no payment amount, card, or invoice details).
+
+### Monitored System Ledger (Authenticated)
+- `GET /api/license/monitored-system-ledger`: returns the canonical grouped monitored-system count ledger (`{ "systems": [...], "total": <int> }`), where each entry exposes `name`, `type`, `status` (`online`, `warning`, `offline`, `unknown`), `status_explanation`, `latest_included_signal`, `source`, and grouping `explanation` (`summary`, `reasons`, `surfaces`).
+- `POST /api/license/monitored-system-ledger/preview`: projects how adding or replacing a prospective monitored system affects the grouped count. Accepts a JSON body up to 64 KiB with required `candidate` (`source` plus at least one canonical identifier or display field) and optional `replacement`, returning `current_count`, `projected_count`, `additional_count`, `effect` (`no_change`, `attaches_existing`, `creates_new`, `creates_multiple`, `mixed_existing_and_new`, `removes_existing`, `removes_multiple`, `replaces_existing`, `replaces_multiple`, or `splits_existing`), `current_systems`, `projected_systems`, and singular `current_system` / `projected_system` when one entry matches (`400` `invalid_request` / `validation_error` on invalid input).
+- `POST /api/license/monitored-system-ledger/explain`: returns the current `ledger` together with an optional `preview` when `candidate` (and optional `replacement`) is supplied in a JSON body up to 64 KiB (an empty body returns `ledger` with `preview: null`, and supplying `replacement` without `candidate` returns `400` `validation_error`).
+- All three routes return `503` (`monitored_system_usage_unavailable`) when monitored-system inventory is unavailable and `404` in public demo mode.
 
 ### Activate License (Admin, `settings:write`)
 `POST /api/license/activate`
@@ -2646,7 +2692,7 @@ Auth required: `monitoring:read`.
 
 ### Store Stats
 `GET /api/metrics-store/stats`
-Returns stats for the persistent metrics store (SQLite-backed).
+Returns status, row counts, and write-pipeline health for the persistent SQLite metrics store: `enabled`, `dbSize`, `countsAvailable`, `rawCount`, `minuteCount`, `hourlyCount`, `dailyCount`, `totalWrites`, `bufferSize`, `writeQueueDepth`, `writeQueueCapacity`, `droppedBatches`, `writeStalled`, `writeStallDurationSeconds`, `activeWritePhase`, `consecutiveWriteErrors`, `lastWriteError`, `lastFlush`, `lastRollup`, and `lastRetention`. When persistent storage is not initialized, returns `{"enabled": false, "error": "Persistent metrics store not initialized"}`.
 
 ### History
 `GET /api/metrics-store/history`
@@ -2985,6 +3031,7 @@ End-to-end encrypted relay protocol for mobile connectivity.
 
 - `GET /ws` (authenticated, `monitoring:read`) – Primary UI WebSocket. Requires authentication, `monitoring:read` scope for API tokens, and organization membership (rechecked every 10 seconds).
 - `GET /api/agent/ws` – Agent WebSocket used for AI command execution.
+- `GET /api/agent/proxmox-proxy/ws` – Dedicated read-only outbound WebSocket for zero-VPN Proxmox VE and PBS API proxying (`GET /api2/json/...` only, without `--enable-commands` or `agent:exec`). Authenticates via agent registration using a non-expired API token with `agent:report` scope. Multi-organization tokens are rejected and existing `bound_agent_id` bindings are enforced.
 
 ---
 

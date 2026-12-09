@@ -338,6 +338,8 @@ In Enterprise/internal multi-organization deployments, each organization has its
 
 These organization roles are separate from the RBAC custom roles described above. Organization roles control access within a specific internal organization, while RBAC roles control access to Pulse features globally.
 
+Organization owners and admins manage organization-scoped infrastructure, alert rules, notification destinations (in a signed-in session), and, when the runtime carries the `white_label` entitlement, application and report branding via `PUT /api/runtime/branding` without gaining instance-admin access to `/api/system/settings/update`, host LAN discovery (`/api/discover`, reflected by `settingsCapabilities.discoveryRead` on `/api/security/status`), or instance-wide RBAC administration (`/api/admin/roles*`, `/api/admin/users*`). Pending action approval queues (`/api/ai/approvals`, `/api/actions/pending`) require the `approve` capability on `actions` (reflected by `settingsCapabilities.actionApprove`).
+
 Provider-hosted MSP uses a different boundary: each client workspace is its own isolated Pulse runtime. RBAC inside that runtime controls access for that client, and the provider control plane handles account-level staff access and handoff.
 
 See [Multi-Tenant Organizations](MULTI_TENANT.md) for details.

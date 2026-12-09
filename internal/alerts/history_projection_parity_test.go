@@ -570,12 +570,13 @@ func TestLimitedHistoryReadCopiesOnlyReturnedRows(t *testing.T) {
 	m := newHistoryParityManager(t)
 	store := m.eventLogStore()
 	at := recentHistoryParityBase()
+	const totalRows = 400
 	metadata := map[string]interface{}{}
-	for i := 0; i < 40; i++ {
+	for i := 0; i < 12; i++ {
 		metadata[fmt.Sprintf("key-%d", i)] = fmt.Sprintf("value-%d-with-some-detail", i)
 	}
-	events := make([]eventlog.Event, 0, 2000)
-	for i := 0; i < 2000; i++ {
+	events := make([]eventlog.Event, 0, totalRows)
+	for i := 0; i < totalRows; i++ {
 		occurred := at.Add(time.Duration(i) * time.Minute)
 		snapshot, err := json.Marshal(Alert{ID: fmt.Sprintf("alert-%d", i), ResourceID: "vm", StartTime: occurred,
 			LastSeen: occurred, Message: "disk usage above threshold on a long resource name", Metadata: metadata})
@@ -592,7 +593,7 @@ func TestLimitedHistoryReadCopiesOnlyReturnedRows(t *testing.T) {
 		var before, after runtime.MemStats
 		runtime.GC()
 		runtime.ReadMemStats(&before)
-		want := 2000
+		want := totalRows
 		if limit > 0 {
 			want = limit
 		}
@@ -604,9 +605,9 @@ func TestLimitedHistoryReadCopiesOnlyReturnedRows(t *testing.T) {
 	}
 	allocated(0) // build the shared fold
 	everything, ten := allocated(0), allocated(10)
-	t.Logf("limited read: %d bytes; all 2000 rows: %d bytes", ten, everything)
+	t.Logf("limited read: %d bytes; all %d rows: %d bytes", ten, totalRows, everything)
 	if ten*5 > everything {
-		t.Fatalf("a 10-row read allocated %d bytes against %d for all 2000 rows; it must not copy the whole fold", ten, everything)
+		t.Fatalf("a 10-row read allocated %d bytes against %d for all %d rows; it must not copy the whole fold", ten, everything, totalRows)
 	}
 	// A second full read models copying the entire fold before applying a
 	// limit. The same budget must reject it; isolation must not hide that

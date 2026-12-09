@@ -457,6 +457,9 @@ func TestGuestHistoryObservationAcrossVMCollectors(t *testing.T) {
 }
 
 func TestMockVMPollingDefersMemoryHistoryToCanonicalSampler(t *testing.T) {
+	// The two real collectors read their VMs from loopback fixtures. Mock
+	// mode only gates their writes, so it needs no matching demo workloads.
+	withCompactMockConfigForTest(t, compactMockFixtureConfig())
 	for _, collector := range []string{"cluster-resources", "per-node"} {
 		t.Run(collector, func(t *testing.T) {
 			m, _, poll := guestHistoryVMCollector(t, collector)

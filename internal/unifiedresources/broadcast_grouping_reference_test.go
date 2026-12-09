@@ -160,8 +160,9 @@ func resolveTopLevelSystemsReference(resources []Resource) TopLevelSystemResolve
 		hostFormOwners := buildTopLevelSystemHostFormOwners(initialGroups)
 		attached := false
 
-		for groupRoot, group := range initialGroups {
-			if !group.attachByHost {
+		for groupRoot := range nodes {
+			group, ok := initialGroups[groupRoot]
+			if !ok || !group.attachByHost {
 				continue
 			}
 			target, ok := uniqueBetterTopLevelSystemTargetReference(groupRoot, group, hostOwners, ipOwners, hostFormOwners, initialGroups)

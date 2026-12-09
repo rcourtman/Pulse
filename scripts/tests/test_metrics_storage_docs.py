@@ -113,6 +113,109 @@ class MetricsStorageDocsTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, model)
 
+    def test_persistence_health_stall_detection_and_sqlite_fail_fast_match_source(self):
+        history = " ".join(
+            (ROOT / "docs/METRICS_HISTORY.md")
+            .read_text(encoding="utf-8")
+            .replace("**", "")
+            .replace("`", "")
+            .split()
+        )
+        router_go = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        diagnostics_go = (ROOT / "internal/api/diagnostics.go").read_text(encoding="utf-8")
+        store_go = (ROOT / "pkg/metrics/store.go").read_text(encoding="utf-8")
+        system_alerts_go = (ROOT / "internal/monitoring/system_alerts.go").read_text(encoding="utf-8")
+        alert_types_go = (ROOT / "internal/alerts/system_alert.go").read_text(encoding="utf-8")
+        monitor_alerts_go = (ROOT / "internal/monitoring/monitor_alerts.go").read_text(encoding="utf-8")
+        sqlite_fatal_go = (ROOT / "pkg/db/sqlite_fatal.go").read_text(encoding="utf-8")
+
+        for field in (
+            '"countsAvailable":',
+            '"writeQueueDepth":',
+            '"writeQueueCapacity":',
+            '"droppedBatches":',
+            '"writeStalled":',
+            '"writeStallDurationSeconds":',
+            '"activeWritePhase":',
+            '"consecutiveWriteErrors":',
+            '"lastWriteError":',
+        ):
+            with self.subTest(router_field=field):
+                self.assertIn(field, router_go)
+
+        for marker in (
+            'status = "stalled"',
+            'status = "degraded"',
+            'status = "buffering"',
+            'status = "empty"',
+            "Metrics store is healthy now, with %d write batches dropped earlier since startup",
+        ):
+            with self.subTest(diagnostics_marker=marker):
+                self.assertIn(marker, diagnostics_go)
+
+        for marker in (
+            "defaultWriteTxTimeout  = 45 * time.Second",
+            "shutdownWriteTxTimeout = 4 * time.Second",
+            "defaultShutdownTimeout = 5 * time.Second",
+            "startupMaintenanceMaxSuppression = 35 * time.Minute",
+            "statsCountQueryTimeout = 5 * time.Second",
+            "defaultStallCheckInterval = 30 * time.Second",
+            "maxStallStackBytes        = 32 * 1024",
+            "DefaultIngestionStallAfter = 3 * time.Minute",
+            'return "metrics_batch"',
+            'return "availability_batch"',
+            'return "availability_delete"',
+        ):
+            with self.subTest(store_marker=marker):
+                self.assertIn(marker, store_go)
+
+        self.assertIn('MetricsPersistenceAlertType = "metrics-persistence"', alert_types_go)
+        for marker in (
+            "const metricsPersistenceCheckInterval = 30 * time.Second",
+            "alertManager.ClearSystemAlert(alerts.MetricsPersistenceAlertType)",
+            "Metrics history is not being saved. Historical charts may have gaps until writes recover. Check server storage and the Pulse logs.",
+        ):
+            with self.subTest(system_alert_marker=marker):
+                self.assertIn(marker, system_alerts_go)
+
+        self.assertIn(
+            "m.metricsStore.IngestionStall(now, m.metricsStore.IngestionStallAfter())",
+            monitor_alerts_go,
+        )
+        self.assertIn("func OpenSQLite(dsn string) (*sql.DB, error)", sqlite_fatal_go)
+        self.assertIn("fatalStoragePanicExitTimeout           = 2 * time.Second", sqlite_fatal_go)
+
+        for phrase in (
+            "countsAvailable",
+            "5-second timeout",
+            "writeQueueDepth",
+            "writeQueueCapacity",
+            "droppedBatches",
+            "writeStalled",
+            "writeStallDurationSeconds",
+            "activeWritePhase",
+            "metrics_batch",
+            "availability_batch",
+            "availability_delete",
+            "consecutiveWriteErrors",
+            "lastWriteError",
+            "healthy, stalled, degraded, buffering, empty, or unavailable",
+            "batches were dropped earlier since startup",
+            "45-second per-transaction context deadline",
+            "5-second shutdown timeout",
+            "3 minutes (DefaultIngestionStallAfter)",
+            "at most 35 minutes",
+            "metrics-persistence",
+            "every 30 seconds",
+            "Metrics history is not being saved. Historical charts may have gaps until writes recover. Check server storage and the Pulse logs.",
+            "clears automatically once writeStalled is false and consecutiveWriteErrors returns to 0",
+            "up to 32 KiB",
+            "pkg/db.OpenSQLite",
+            "2-second safety guard",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, history)
+
 
 if __name__ == "__main__":
     unittest.main()

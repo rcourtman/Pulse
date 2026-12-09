@@ -1,6 +1,12 @@
 # 🔄 Reverse Proxy Setup
 
-Pulse uses WebSockets for real-time updates. Your proxy **MUST** support WebSockets.
+Pulse uses WebSockets for real-time updates and agent channels. Your proxy **MUST** support WebSockets on:
+
+- `/ws`: real-time browser dashboard updates
+- `/api/agent/ws`: unified agent command channel (when `--enable-commands` is enabled, authenticating via agent registration)
+- `/api/agent/proxmox-proxy/ws`: read-only outbound Proxmox VE and PBS monitoring proxy (used by monitoring-only `--enable-proxmox` agents behind NAT/firewalls, authenticating via agent registration with `agent:report` scope)
+
+Proxy the full `/` origin as shown in the examples below, or ensure every path-scoped rule forwards `Upgrade`, `Connection`, and long read timeouts (such as Nginx's `proxy_read_timeout 86400`) on all three WebSocket routes. Forwarding WebSocket upgrades only on `/ws` breaks agent channels on `/api/agent/ws` and `/api/agent/proxmox-proxy/ws`.
 
 ## Before configuring the proxy
 

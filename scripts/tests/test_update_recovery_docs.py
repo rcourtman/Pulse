@@ -907,6 +907,50 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
                     (ROOT / "frontend-modern/public/docs" / name).read_text(encoding="utf-8"),
                 )
 
+    def test_pro_docker_switch_env_persistence_and_preview_channel_match_source(self):
+        plan_section = (
+            ROOT / "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx"
+        ).read_text(encoding="utf-8")
+        updates_model = (
+            ROOT / "frontend-modern/src/components/Settings/updatesSettingsModel.ts"
+        ).read_text(encoding="utf-8")
+        pro_switch = (
+            ROOT / "internal/updates/pro_runtime_switch.go"
+        ).read_text(encoding="utf-8")
+
+        for marker, source in (
+            ("title: 'Sign in to the Pulse Pro registry'", plan_section),
+            ("title: 'Save the Pulse Pro image in .env'", plan_section),
+            ("title: 'Save the new image in .env'", updates_model),
+            ("`PULSE_IMAGE=${ref}`", updates_model),
+            ("func (m *Manager) resolveProRuntimeSwitchChannel(", pro_switch),
+            ('if currentInfo != nil && detectChannelFromVersion(currentInfo.Version) == "rc"', pro_switch),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+
+        switch_section = " ".join(
+            section("AUTO_UPDATE", "Switching from Community to the Pulse Pro Runtime", "##").split()
+        )
+        docker_section = " ".join(section("AUTO_UPDATE", "Docker", "###").split())
+        for phrase in (
+            "sign in to the Pulse Pro registry first",
+            "save the pinned `PULSE_IMAGE=<image>@sha256:...` line in the `.env` file beside your compose file",
+            "does not put the container back on the Community image",
+            "automatically checks and switches through the preview (`rc`) broker channel",
+            "even while **Update Channel** stays on its `stable` default",
+        ):
+            with self.subTest(switch_phrase=phrase):
+                self.assertIn(phrase, switch_section)
+        self.assertIn(
+            "saving the new `PULSE_IMAGE=<image>@sha256:...` line in the `.env` file beside your compose file",
+            docker_section,
+        )
+        self.assertEqual(
+            (ROOT / "docs/AUTO_UPDATE.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/AUTO_UPDATE.md").read_bytes(),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

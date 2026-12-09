@@ -148,13 +148,46 @@ func TestTelemetryRuntimeController_OptOutSuppressesFailureReport(t *testing.T) 
 	}
 }
 
+func enableCompactMockForTest(t *testing.T) {
+	t.Helper()
+	prevMock := mock.IsMockEnabled()
+	prevCfg := mock.GetConfig()
+	if err := mock.SetEnabled(false); err != nil {
+		t.Fatalf("disable mock mode: %v", err)
+	}
+	cfg := mock.DefaultConfig
+	cfg.NodeCount = 1
+	cfg.VMsPerNode = 1
+	cfg.LXCsPerNode = 1
+	cfg.DockerHostCount = 1
+	cfg.DockerContainersPerHost = 1
+	cfg.K8sClusterCount = 0
+	cfg.K8sNodesPerCluster = 0
+	cfg.K8sPodsPerCluster = 0
+	cfg.K8sDeploymentsPerCluster = 0
+	cfg.GenericHostCount = 1
+	mock.SetMockConfig(cfg)
+	if err := mock.SetEnabled(true); err != nil {
+		mock.SetMockConfig(prevCfg)
+		if prevMock {
+			_ = mock.SetEnabled(true)
+		}
+		t.Fatalf("enable mock mode: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = mock.SetEnabled(false)
+		mock.SetMockConfig(prevCfg)
+		if prevMock {
+			_ = mock.SetEnabled(true)
+		}
+	})
+}
+
 // High #1 regression: mock-mode server failure -> shutdown clears mock mode
 // via mock.SetEnabled(false) -> deferred SendFailureEvent must still produce
 // zero outbound requests even when telemetry is enabled.
 func TestTelemetryRuntimeController_MockShutdownSuppressesDeferredFailureReport(t *testing.T) {
-	prevMock := mock.IsMockEnabled()
-	mock.SetEnabled(true)
-	t.Cleanup(func() { mock.SetEnabled(prevMock) })
+	enableCompactMockForTest(t)
 
 	var sendCalls atomic.Int32
 	ctrl := newTelemetryRuntimeController(telemetry.Config{
@@ -560,9 +593,7 @@ func TestResetInstallIDReleasesLifecycleLockBeforePreview(t *testing.T) {
 // Medium #4 regression: markFailureMockBlocked must suppress subsequent
 // SendFailureEvent unconditionally even after mock mode returns to disabled.
 func TestCaptureFailureSnapshotMockObservationRecordsUnconditionalSuppression(t *testing.T) {
-	prevMock := mock.IsMockEnabled()
-	mock.SetEnabled(true)
-	t.Cleanup(func() { mock.SetEnabled(prevMock) })
+	enableCompactMockForTest(t)
 
 	var sendCalls atomic.Int32
 	ctrl := newTelemetryRuntimeController(telemetry.Config{
