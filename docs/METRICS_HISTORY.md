@@ -294,6 +294,17 @@ Pulse exposes the persistent metrics store via:
 
 These endpoints require authentication with the `monitoring:read` scope.
 
+### Store Health Stats (`/api/metrics-store/stats`)
+
+`GET /api/metrics-store/stats` reports live ingestion health from lock-free store counters alongside database size (`dbSize`) and tier row counts (`rawCount`, `minuteCount`, `hourlyCount`, `dailyCount`):
+
+- `countsAvailable`: whether the tier row-count query completed within its 5-second timeout on the dedicated read-only stats connection. When SQLite is busy and `countsAvailable` is `false`, live ingestion-health fields still return without blocking.
+- `totalWrites`, `bufferSize`, `writeQueueDepth`, `writeQueueCapacity`, and `droppedBatches`: current queue occupancy and cumulative write-batch counters since startup.
+- `writeStalled`, `writeStallDurationSeconds`, and `activeWritePhase`: whether metrics persistence is currently stalled, how long the stall has lasted, and the active write phase (`metrics_batch`, `availability_batch`, or `availability_delete`, or empty when idle).
+- `consecutiveWriteErrors`, `lastWriteError`, `lastFlush`, `lastRollup`, and `lastRetention`: current write-error streak and the last completed flush, rollup, and retention timestamps.
+
+In **Diagnostics**, the metrics store summary maps these counters to `healthy`, `stalled`, `degraded`, `buffering`, `empty`, or `unavailable`. Current write health stays separate from historical `droppedBatches`: a store that has recovered cleanly reports `healthy` with a note stating how many batches were dropped earlier since startup rather than remaining falsely degraded.
+
 ### History Query Parameters
 
 `GET /api/metrics-store/history` supports:
@@ -353,6 +364,17 @@ every historical interval is present.
 > `docker` are not current `resourceType` query values. Use the chart's current
 > type rather than a display label or internal storage name.
 
+## Persistence Health and Stall Detection
+
+Pulse bounds background SQLite writes and watches ingestion health independently of chart reads so a wedged storage volume or database failure cannot silently hide missing history:
+
+- **Bounded write transactions**: background `metrics_batch`, `availability_batch`, and `availability_delete` writes use a 45-second per-transaction context deadline (above SQLite's 30-second busy timeout) so ordinary lock contention still retries cleanly while a stalled statement or commit is interrupted rather than holding SQLite's WAL write lock indefinitely. During server shutdown, in-flight writes are bounded by the 5-second shutdown timeout (4 seconds when no explicit shutdown deadline is set) and maintenance queries cancel immediately.
+- **3-minute stall detection**: if an active ingestion write or an unbroken streak of write errors persists for 3 minutes (`DefaultIngestionStallAfter`), Pulse marks metrics ingestion stalled. One-time startup maintenance suppresses stall reporting for at most 35 minutes so a hung migration cannot mask an indefinite stall.
+- **In-app `metrics-persistence` warning alert**: every 30 seconds, Pulse checks lock-free ingestion health independently of whether an external watchdog is configured. While stalled, it raises the `metrics-persistence` system alert (**Metrics history is not being saved. Historical charts may have gaps until writes recover. Check server storage and the Pulse logs.**, including dropped-batch and queue counts when batches have been dropped). The alert clears automatically once `writeStalled` is false and `consecutiveWriteErrors` returns to `0`.
+- **External watchdog `/fail`**: metrics-store ingestion stalls feed the external dead-man watchdog alongside poll-loop and agent-intake stalls, sending `/fail` until persistence recovers. See [Detect when Pulse cannot alert](AVAILABILITY.md#detect-when-pulse-cannot-alert).
+- **Bounded stall watcher snapshot**: an independent 30-second stall watcher logs one bounded goroutine stack snapshot (up to 32 KiB) per stall episode to the Pulse logs so operators can inspect where persistence stopped without manual profiling.
+- **SQLite panic fail-fast**: production SQLite stores open through Pulse's shared fatal-panic driver boundary (`pkg/db.OpenSQLite`). If a panic escapes the SQLite driver, Pulse writes diagnostics to `stderr` and exits nonzero (with a 2-second safety guard if `stderr` is blocked) instead of unwinding into a self-deadlock on SQLite's WAL write lock while appearing alive.
+
 ## Troubleshooting
 
 - **Missing or stale history**: retain the affected panel, metric, range,
@@ -369,8 +391,10 @@ every historical interval is present.
   older pre-v6.9.0 server returns **HTTP 402**, that is an old range limit, not
   evidence that storage is empty. Try a shorter range without buying another
   licence or resetting data.
-- **Storage warning**: inspect a bounded existing startup/runtime error and
-  the deployment's persistent mount and service-account access privately.
+- **Storage warning or `metrics-persistence` alert**: inspect `GET /api/metrics-store/stats`
+  (`writeStalled`, `activeWritePhase`, `consecutiveWriteErrors`, `lastWriteError`,
+  and `droppedBatches`), a bounded existing startup/runtime error and the
+  deployment's persistent mount and service-account access privately.
   Follow the [safe troubleshooting guide](TROUBLESHOOTING.md#excessive-cpu-writes-or-database-growth)
   for high writes or space pressure. Do not delete history, edit a database,
   shorten retention, move data to tmpfs or re-enrol a host as a diagnostic fix.
