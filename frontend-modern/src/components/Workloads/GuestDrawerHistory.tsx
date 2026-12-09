@@ -1170,9 +1170,9 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
       data-phone-collapsed={props.hiddenOnPhone ? 'true' : undefined}
       data-history-group={props.group.id}
     >
-      <div class="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <div class="mb-1.5 flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
         <div class="flex min-h-5 min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-          <h4 class="text-xs font-semibold uppercase tracking-wide text-muted">
+          <h4 class="text-[11px] font-semibold uppercase tracking-wide text-muted">
             {props.group.label}
           </h4>
           <Show when={isSeriesFiltered()}>
@@ -1210,7 +1210,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
             </div>
           </Show>
         </div>
-        <div class="flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5 text-[11px] text-muted">
+        <div class="flex flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5 text-[11px] text-muted">
           <For each={allMetrics()}>
             {(metric, index) => {
               const item = () => displaySeriesByMetric().get(metric)!;
@@ -1287,7 +1287,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
                     ref={(el) => {
                       if (index() === 0) firstLegendButtonRef = el;
                     }}
-                    class={`inline-flex min-h-5 cursor-pointer items-center gap-1 rounded-xs px-1 py-0 text-left transition-colors hover:bg-surface-hover/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 ${
+                    class={`inline-flex min-h-5 cursor-pointer items-center gap-1 rounded-xs px-0.5 py-0 text-left transition-colors hover:bg-surface-hover/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500 ${
                       item().visible
                         ? isSeriesFiltered()
                           ? 'bg-surface-hover/60 ring-1 ring-inset ring-border/70'
