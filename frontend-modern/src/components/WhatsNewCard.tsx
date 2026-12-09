@@ -219,6 +219,7 @@ export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
         >
           <InlineNotice
             tone="success"
+            surface="solid"
             icon={<CheckCircleIcon class="h-4 w-4" aria-hidden="true" />}
             actionLabel="See what's new"
             actionOnClick={openChangelog}
@@ -226,7 +227,7 @@ export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
             onDismiss={dismissNotice}
             dismissLabel="Dismiss update notice"
             dismissTitle="Dismiss"
-            class="shadow-lg"
+            class="shadow-xl"
           >
             <span class="font-semibold">Pulse updated to v{version()}</span>
           </InlineNotice>
@@ -237,7 +238,7 @@ export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
         <Dialog
           isOpen={dialogVisible()}
           onClose={dismissChangelog}
-          panelClass={content()?.visuals.length ? 'max-w-3xl' : 'max-w-2xl'}
+          panelClass={content()?.visuals.length ? 'max-w-4xl' : 'max-w-2xl'}
           ariaLabelledBy="whats-new-title"
           returnFocus={() =>
             triggerElement?.isConnected ? triggerElement : document.getElementById('main')
@@ -288,7 +289,7 @@ export function WhatsNewCard(props: { allowAutoNotice?: boolean } = {}) {
               </div>
             </div>
 
-            <div class="max-h-[70vh] overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
+            <div class="max-h-[75vh] overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
               <Switch>
                 <Match when={loadState() === 'loading'}>
                   <p class="py-6 text-center text-sm text-muted" role="status">

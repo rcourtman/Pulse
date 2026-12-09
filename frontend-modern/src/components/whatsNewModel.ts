@@ -83,8 +83,10 @@ const CHANGELOG_SECTION_LABELS: Readonly<Record<string, string>> = {
 };
 
 export type ReleaseVisual = {
+  id: string;
   title: string;
   description: string;
+  section?: string;
   before?: string;
   after: string;
 };
@@ -156,6 +158,12 @@ const releaseImage = (href: string, version: string): RegExpMatchArray | null =>
     .match(/^release-note-([a-z0-9]+(?:-[a-z0-9]+)*)-(before|now)\.png$/);
 };
 
+const normalizeVisualSection = (raw: string): string | undefined => {
+  const normalized = raw.replace(/\s+/g, ' ').trim().toLowerCase();
+  if (normalized === 'highlights') return 'Highlights';
+  return CHANGELOG_SECTION_LABELS[normalized];
+};
+
 export const extractReleaseVisuals = (markdown: string, version: string): ReleaseVisual[] => {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const headings = headingsIn(lines);
@@ -176,14 +184,28 @@ export const extractReleaseVisuals = (markdown: string, version: string): Releas
     const after = images.find((image) => image.state === 'now');
     if (!after) return [];
     const before = images.find((image) => image.state === 'before' && image.id === after.id);
-    const description = tokens.find(
-      (token) =>
+    const textParagraphs = tokens.filter(
+      (token): token is Extract<(typeof tokens)[number], { type: 'paragraph' }> =>
         token.type === 'paragraph' && !token.tokens?.some((child) => child.type === 'image'),
     );
+    let section: string | undefined;
+    let descriptionParagraph = textParagraphs[0];
+    if (
+      descriptionParagraph?.tokens?.length === 1 &&
+      descriptionParagraph.tokens[0].type === 'em'
+    ) {
+      const candidateSection = normalizeVisualSection(descriptionParagraph.tokens[0].text);
+      if (candidateSection) {
+        section = candidateSection;
+        descriptionParagraph = textParagraphs[1];
+      }
+    }
     return [
       {
+        id: after.id,
         title: heading.title,
-        description: description?.type === 'paragraph' ? description.text : '',
+        description: descriptionParagraph ? descriptionParagraph.text : '',
+        ...(section ? { section } : {}),
         before: before?.href,
         after: after.href,
       },

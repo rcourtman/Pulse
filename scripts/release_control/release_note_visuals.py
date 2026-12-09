@@ -11,21 +11,40 @@ from pathlib import Path
 from typing import Any
 
 
-MAX_CAPTURES = 3
+MAX_CAPTURES = 6
 MAX_STEPS = 12
 ALLOWED_LOCATOR_KINDS = {"role", "text", "label", "testid"}
 ALLOWED_ACTIONS = {"click", "wait"}
 ALLOWED_ROLES = {
+    "article",
     "button",
     "checkbox",
     "dialog",
     "heading",
     "link",
+    "main",
     "menuitem",
+    "navigation",
     "option",
     "radio",
+    "region",
     "row",
     "tab",
+    "table",
+}
+ALLOWED_SECTIONS = {
+    "Highlights",
+    "What's improved",
+    "Alerts and notifications",
+    "Disks and storage",
+    "Proxmox, PBS and backups",
+    "TrueNAS, vSphere and Docker",
+    "Install, updates and agents",
+    "Updates and agents",
+    "Pulse Pro, AI and hosted",
+    "Monitoring and service health",
+    "Security",
+    "Other improvements",
 }
 ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 PR_IMAGE_PATTERN = re.compile(
@@ -106,7 +125,7 @@ def _state(value: Any, field: str) -> dict[str, Any]:
         if not isinstance(pull_request_url, str) or not PR_PATTERN.fullmatch(pull_request_url):
             raise PlanError(f"{field}.pull_request_url must identify a Pulse pull request")
         return {"image_url": image_url, "pull_request_url": pull_request_url}
-    unknown = set(value) - {"route", "steps", "ready"}
+    unknown = set(value) - {"route", "steps", "ready", "crop"}
     if unknown:
         raise PlanError(f"{field} has unsupported fields: {', '.join(sorted(unknown))}")
     route = _text(value.get("route"), f"{field}.route", maximum=240)
@@ -138,11 +157,15 @@ def _state(value: Any, field: str) -> dict[str, Any]:
         )
     if value.get("ready") is None:
         raise PlanError(f"{field}.ready must identify visible content in the captured view")
-    return {
+    normalized_state: dict[str, Any] = {
         "route": route,
         "steps": normalized_steps,
         "ready": _locator(value["ready"], f"{field}.ready"),
     }
+    crop = value.get("crop")
+    if crop is not None:
+        normalized_state["crop"] = _locator(crop, f"{field}.crop")
+    return normalized_state
 
 
 def validate_plan(raw: Any) -> dict[str, Any]:
@@ -168,6 +191,7 @@ def validate_plan(raw: Any) -> dict[str, Any]:
             "id",
             "title",
             "description",
+            "section",
             "viewport",
             "before",
             "after",
@@ -183,6 +207,15 @@ def validate_plan(raw: Any) -> dict[str, Any]:
             raise PlanError(f"duplicate capture id: {capture_id}")
         seen_ids.add(capture_id)
 
+        section = capture.get("section")
+        normalized_section: str | None = None
+        if section is not None:
+            normalized_section = _public_text(section, f"{field}.section", maximum=64)
+            if normalized_section not in ALLOWED_SECTIONS:
+                raise PlanError(
+                    f"{field}.section must be one of {', '.join(sorted(ALLOWED_SECTIONS))}"
+                )
+
         viewport = capture.get("viewport")
         if not isinstance(viewport, dict) or set(viewport) != {"width", "height"}:
             raise PlanError(f"{field}.viewport must contain only width and height")
@@ -194,21 +227,22 @@ def validate_plan(raw: Any) -> dict[str, Any]:
             raise PlanError(f"{field}.viewport.height must be an integer from 568 to 1440")
 
         before = capture.get("before")
-        normalized_captures.append(
-            {
-                "id": capture_id,
-                "title": _public_text(capture.get("title"), f"{field}.title", maximum=90),
-                "description": _public_text(
-                    capture.get("description", ""),
-                    f"{field}.description",
-                    maximum=240,
-                    required=False,
-                ),
-                "viewport": {"width": width, "height": height},
-                "before": None if before is None else _state(before, f"{field}.before"),
-                "after": _state(capture.get("after"), f"{field}.after"),
-            }
-        )
+        normalized_capture: dict[str, Any] = {
+            "id": capture_id,
+            "title": _public_text(capture.get("title"), f"{field}.title", maximum=90),
+            "description": _public_text(
+                capture.get("description", ""),
+                f"{field}.description",
+                maximum=240,
+                required=False,
+            ),
+            "viewport": {"width": width, "height": height},
+            "before": None if before is None else _state(before, f"{field}.before"),
+            "after": _state(capture.get("after"), f"{field}.after"),
+        }
+        if normalized_section is not None:
+            normalized_capture["section"] = normalized_section
+        normalized_captures.append(normalized_capture)
     return {
         "schema_version": 1,
         "decision": decision,
@@ -281,7 +315,7 @@ def json_schema() -> dict[str, Any]:
     state = {
         "type": "object",
         "additionalProperties": False,
-        "required": ["route", "steps", "ready"],
+        "required": ["route", "steps", "ready", "crop"],
         "properties": {
             "route": {"type": "string", "minLength": 1, "maxLength": 240},
             "steps": {
@@ -298,6 +332,7 @@ def json_schema() -> dict[str, Any]:
                 },
             },
             "ready": locator,
+            "crop": {"anyOf": [locator, {"type": "null"}]},
         },
     }
     image_state = {
@@ -327,6 +362,7 @@ def json_schema() -> dict[str, Any]:
                         "id",
                         "title",
                         "description",
+                        "section",
                         "viewport",
                         "before",
                         "after",
@@ -339,6 +375,12 @@ def json_schema() -> dict[str, Any]:
                         },
                         "title": {"type": "string", "minLength": 1, "maxLength": 90},
                         "description": {"type": "string", "maxLength": 240},
+                        "section": {
+                            "anyOf": [
+                                {"enum": sorted(ALLOWED_SECTIONS), "type": "string"},
+                                {"type": "null"},
+                            ]
+                        },
                         "viewport": {
                             "type": "object",
                             "additionalProperties": False,
@@ -372,6 +414,8 @@ def render_markdown(plan: dict[str, Any], repository: str, tag: str) -> str:
     lines = ["## See the difference", ""]
     for capture in plan["captures"]:
         lines.extend([f"### {capture['title']}", ""])
+        if capture.get("section"):
+            lines.extend([f"_{capture['section']}_", ""])
         if capture["description"]:
             lines.extend([capture["description"], ""])
         now_name = f"release-note-{capture['id']}-now.png"

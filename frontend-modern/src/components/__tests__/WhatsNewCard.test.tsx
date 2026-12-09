@@ -96,8 +96,11 @@ describe('WhatsNewCard', () => {
     await waitFor(() => {
       expect(screen.getByTestId('whats-new-notice')).toBeInTheDocument();
     });
-    expect(screen.getByTestId('whats-new-notice')).toHaveClass('lg:bottom-4');
-    expect(screen.getByTestId('whats-new-notice')).not.toHaveClass('md:bottom-4');
+    const notice = screen.getByTestId('whats-new-notice');
+    expect(notice).toHaveClass('lg:bottom-4');
+    expect(notice).not.toHaveClass('md:bottom-4');
+    expect(notice.firstElementChild).toHaveClass('bg-surface');
+    expect(notice.firstElementChild).not.toHaveClass('dark:bg-emerald-900/20');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByText('Pulse updated to v6.1.0-rc.1')).toBeInTheDocument();
     expect(
@@ -271,9 +274,22 @@ describe('WhatsNewCard', () => {
       '/api/updates/release-notes/assets/v6.6.0/release-note-backups-now.png',
     );
     expect(after).toHaveAttribute('referrerpolicy', 'no-referrer');
-    expect(
-      screen.getByRole('link', { name: /View Backup coverage at a glance, now, full size/ }),
-    ).toHaveAttribute('rel', 'noopener noreferrer');
+    const zoomNowButton = screen.getByRole('button', {
+      name: /View Backup coverage at a glance, now, full size/,
+    });
+    fireEvent.click(zoomNowButton);
+    const lightbox = screen.getByTestId('whats-new-lightbox');
+    expect(lightbox).toBeVisible();
+    expect(screen.getByRole('link', { name: /Open original/ })).toHaveAttribute(
+      'rel',
+      'noopener noreferrer',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Before' }));
+    expect(screen.getByRole('button', { name: 'Before' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Close screenshot preview' }));
+    expect(screen.queryByTestId('whats-new-lightbox')).not.toBeInTheDocument();
+    expect(screen.getByTestId('whats-new-modal')).toBeVisible();
+
     fireEvent.error(after);
     expect(screen.getByText('Screenshot unavailable.')).toBeVisible();
     expect(
@@ -282,6 +298,67 @@ describe('WhatsNewCard', () => {
     expect(screen.queryByText('Internal installation instructions.')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('renders a multi-visual gallery and links category screenshots inside dropdown groups', async () => {
+    localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, '6.10.0');
+    versionInfoMock.mockReturnValue({
+      version: '6.11.0',
+      isDevelopment: false,
+      isSourceBuild: false,
+    });
+    const assetBase = 'https://github.com/rcourtman/Pulse/releases/download/v6.11.0/';
+    getReleaseNotesMock.mockResolvedValue({
+      version: '6.11.0',
+      releaseNotes: [
+        '## Highlights',
+        '- Alert filters make large alert lists easier to scan.',
+        '- History charts let you drag to zoom.',
+        '## Alerts and notifications',
+        '- Filter active alerts by keyword or severity.',
+        '- Group related notifications cleanly.',
+        '## Disks and storage',
+        '- SMART summaries appear in machine details.',
+        '## Proxmox, PBS and backups',
+        '- Backup coverage shows stale snapshots.',
+        '## See the difference',
+        '### Alert search and severity filters',
+        '',
+        '_Alerts and notifications_',
+        '',
+        'Filter active alerts by keyword or severity.',
+        '',
+        `![Alert filters](${assetBase}release-note-alert-filters-now.png)`,
+        '',
+        '### Drag-to-zoom history charts',
+        '',
+        '_Proxmox, PBS and backups_',
+        '',
+        'Drag across any chart to inspect a spike.',
+        '',
+        `![History zoom](${assetBase}release-note-history-zoom-now.png)`,
+      ].join('\n'),
+    });
+    await renderCard();
+    fireEvent.click(await screen.findByRole('button', { name: "See what's new in Pulse 6.11.0" }));
+
+    expect(screen.getByRole('region', { name: 'Visual highlights' })).toBeVisible();
+    expect(screen.getByText('Visual highlights (2)')).toBeVisible();
+
+    const alertsToggle = screen.getByRole('button', { name: /Alerts and notifications/i });
+    fireEvent.click(alertsToggle);
+    const thumbButton = screen.getByRole('button', {
+      name: 'Open screenshot for Alert search and severity filters',
+    });
+    expect(thumbButton).toBeVisible();
+    fireEvent.click(thumbButton);
+
+    expect(screen.getByTestId('whats-new-lightbox')).toBeVisible();
+    expect(screen.getByText('1 / 2')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Next screenshot' }));
+    expect(screen.getByText('2 / 2')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close screenshot preview' }));
+    expect(screen.queryByTestId('whats-new-lightbox')).not.toBeInTheDocument();
   });
 
   it('collapses long known issues, multi-section changes, and multi-item upgrade notes until expanded', async () => {
