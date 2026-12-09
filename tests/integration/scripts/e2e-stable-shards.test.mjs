@@ -40,7 +40,7 @@ test('parseShardArg handles valid and invalid shard flags', () => {
   assert.equal(parseShardArg(['--project=chromium']), null);
 });
 
-test('live repository stable specs partition exhaustively and balance across 2, 3, 4, and 8 shards', async () => {
+test('live repository stable specs partition exhaustively and balance across 2, 3, and 4 shards', async () => {
   const allStable = await listStableSpecFiles({
     testsRoot,
     probationSpecs: PROBATION_SPECS,
@@ -55,7 +55,7 @@ test('live repository stable specs partition exhaustively and balance across 2, 
     assert.equal(excluded.has(spec), false, `excluded spec leaked into stable list: ${spec}`);
   }
 
-  for (const totalShards of [2, 3, 4, 8]) {
+  for (const totalShards of [2, 3, 4]) {
     const seen = new Set();
     const loads = [];
     for (let i = 1; i <= totalShards; i += 1) {
@@ -76,7 +76,7 @@ test('live repository stable specs partition exhaustively and balance across 2, 
       }
     }
     assert.deepEqual([...seen].sort(), allStable);
-    if (totalShards === 4 || totalShards === 8) {
+    if (totalShards === 4) {
       const spread = Math.max(...loads) - Math.min(...loads);
       assert.ok(
         spread <= 15,
@@ -86,23 +86,70 @@ test('live repository stable specs partition exhaustively and balance across 2, 
   }
 });
 
-test('falls back to Playwright native sharding when one spec outweighs an ideal shard', async () => {
+test('8-shard runs balance when all specs fit and fall back uniformly to native sharding when one spec outweighs an ideal shard', async () => {
   const liveWeights = JSON.parse(await fs.readFile(weightsPath, 'utf8'));
-  const resolved = await resolveWeightedStableShardArgs(
-    ['--shard=1/8'],
+  const allStable = await listStableSpecFiles({
+    testsRoot,
+    probationSpecs: PROBATION_SPECS,
+    quarantinedSpecs: QUARANTINED_SPECS,
+  });
+
+  // Live weights currently have 83-product-trust-accessibility.spec.ts (135.3s)
+  // above totalLoad / 8 (~130.1s), so 8-shard main runs fall back uniformly to
+  // Playwright native sharding, which can split multi-project specs across shards.
+  for (let i = 1; i <= 8; i += 1) {
+    const resolved = await resolveWeightedStableShardArgs(
+      [`--shard=${i}/8`],
+      { PULSE_E2E_TIER: 'stable' },
+    );
+    assert.equal(resolved.weighted, false, `expected uniform native fallback for ${i}/8`);
+    assert.deepEqual(resolved.args, [`--shard=${i}/8`]);
+  }
+
+  // When every spec fits within an ideal 8-shard slice, weighted 8-shard
+  // partitioning covers every spec tightly without overlap.
+  const balancedWeights = {
+    ...liveWeights,
+    specs: {
+      ...liveWeights.specs,
+      '83-product-trust-accessibility.spec.ts': 90,
+    },
+  };
+  const seen = new Set();
+  const loads = [];
+  for (let i = 1; i <= 8; i += 1) {
+    const resolved = await resolveWeightedStableShardArgs(
+      [`--shard=${i}/8`],
+      { PULSE_E2E_TIER: 'stable' },
+      { weightsData: balancedWeights },
+    );
+    assert.equal(resolved.weighted, true, `expected weighted sharding for synthetic ${i}/8`);
+    loads.push(resolved.estimatedSeconds);
+    for (const arg of resolved.args) {
+      const rel = arg.slice('tests/'.length);
+      assert.equal(seen.has(rel), false, `duplicate spec across synthetic 8 shards: ${rel}`);
+      seen.add(rel);
+    }
+  }
+  assert.deepEqual([...seen].sort(), allStable);
+  const spread = Math.max(...loads) - Math.min(...loads);
+  assert.ok(spread <= 15, `expected tight synthetic 8-shard balance (<=15s spread), got ${spread.toFixed(1)}s`);
+
+  const oversized = await resolveWeightedStableShardArgs(
+    ['--shard=1/4'],
     { PULSE_E2E_TIER: 'stable' },
     {
       weightsData: {
         ...liveWeights,
         specs: {
           ...liveWeights.specs,
-          '83-product-trust-accessibility.spec.ts': 250,
+          '83-product-trust-accessibility.spec.ts': 400,
         },
       },
     },
   );
-  assert.equal(resolved.weighted, false);
-  assert.deepEqual(resolved.args, ['--shard=1/8']);
+  assert.equal(oversized.weighted, false);
+  assert.deepEqual(oversized.args, ['--shard=1/4']);
 });
 
 test('non-stable tiers, opt-out env, and filtered invocations pass through unchanged', async () => {
