@@ -1862,6 +1862,199 @@ describe('WebhookConfig', () => {
     const addHeaderButton = screen.getByRole('button', { name: /add header/i });
     expect(addHeaderButton.className).toContain('focus-visible:ring-2');
   });
+
+  it('retries loading service presets from the inline warning banner', async () => {
+    getWebhookTemplatesMock
+      .mockRejectedValueOnce(new Error('temporary outage'))
+      .mockResolvedValueOnce(mockTemplates);
+
+    render(() => (
+      <WebhookConfig
+        webhooks={[]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          'Could not load service presets. You can still configure a Generic webhook manually.',
+        ),
+      ).toBeInTheDocument(),
+    );
+
+    const retryButton = screen.getByRole('button', { name: 'Retry' });
+    expect(retryButton).toHaveClass('min-h-11', 'sm:min-h-0');
+    fireEvent.click(retryButton);
+
+    await waitFor(() => expect(screen.getByText('Discord')).toBeInTheDocument());
+    expect(
+      screen.queryByText(
+        'Could not load service presets. You can still configure a Generic webhook manually.',
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it('flags missing https:// scheme and Telegram chat_id, offers quick fix, and blocks save/test until valid', async () => {
+    getWebhookTemplatesMock.mockResolvedValue([
+      ...mockTemplates,
+      {
+        service: 'telegram',
+        label: 'Telegram',
+        name: 'Telegram Bot',
+        description: 'Telegram bot notifications',
+        urlPattern: 'https://api.telegram.org/bot{bot_token}/sendMessage',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        payloadTemplate: '',
+        instructions: 'Include ?chat_id=<CHAT_ID> in the URL.',
+      },
+    ]);
+
+    render(() => (
+      <WebhookConfig
+        webhooks={[]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+    await waitFor(() => expect(screen.getByText('Telegram')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Telegram').closest('button')!);
+
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Ops Telegram' } });
+    const urlInput = screen.getByLabelText('Webhook URL');
+
+    // Missing scheme -> Add https:// quick fix
+    fireEvent.input(urlInput, {
+      target: { value: 'api.telegram.org/bot123:ABC/sendMessage?chat_id=@ops_alerts' },
+    });
+    expect(urlInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Add https://' }));
+    expect(urlInput).toHaveValue(
+      'https://api.telegram.org/bot123:ABC/sendMessage?chat_id=@ops_alerts',
+    );
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeEnabled();
+
+    // Missing Telegram chat_id -> blocked
+    fireEvent.input(urlInput, {
+      target: { value: 'https://api.telegram.org/bot123:ABC/sendMessage' },
+    });
+    expect(screen.getByText(/Telegram webhook URLs must include \?chat_id=/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
+  });
+
+  it('requires re-entering ***REDACTED*** headers and custom fields when URL origin changes and offers one-click clear', async () => {
+    const saved = makeWebhook({
+      id: 'wh-masked',
+      name: 'Masked Hook',
+      url: 'https://alerts.example.com/hook',
+      headers: { Authorization: '***REDACTED***' },
+      customFields: { api_token: '***REDACTED***' },
+    });
+
+    render(() => (
+      <WebhookConfig
+        webhooks={[saved]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Masked Hook' }));
+    expect(
+      screen.getByText(/Saved values shown as \*\*\*REDACTED\*\*\* stay unchanged/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Update Webhook' })).toBeEnabled();
+
+    // Changing path on same origin stays valid
+    const urlInput = screen.getByLabelText('Webhook URL');
+    fireEvent.input(urlInput, { target: { value: 'https://alerts.example.com/v2/hook' } });
+    expect(screen.getByRole('button', { name: 'Update Webhook' })).toBeEnabled();
+
+    // Changing host triggers masked-secret origin alert and blocks save/test
+    fireEvent.input(urlInput, { target: { value: 'https://new.example.com/hook' } });
+    expect(
+      screen.getByText(
+        /Changing the webhook scheme, host, or port requires re-entering saved values for Authorization and api_token/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Update Webhook' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
+
+    // Clear saved values quick fix clears both masked inputs and re-enables save
+    fireEvent.click(screen.getByRole('button', { name: 'Clear saved values' }));
+    expect(screen.getByLabelText('Custom header 1 value')).toHaveValue('');
+    expect(screen.getByLabelText('Custom field 1 value')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Update Webhook' })).toBeEnabled();
+  });
+
+  it('blocks duplicate case-insensitive headers, malformed generic JSON, and invalid Pushover priority', async () => {
+    render(() => (
+      <WebhookConfig
+        webhooks={[]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+    await waitFor(() => expect(screen.getByText('Pushover')).toBeInTheDocument());
+
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Validation Hook' } });
+    fireEvent.input(screen.getByLabelText('Webhook URL'), {
+      target: { value: 'https://example.com/hook' },
+    });
+
+    // Duplicate case-insensitive header blocks save
+    fireEvent.click(screen.getByRole('button', { name: '+ Add header' }));
+    fireEvent.input(screen.getByLabelText('Custom header 2 name'), {
+      target: { value: 'content-type' },
+    });
+    fireEvent.input(screen.getByLabelText('Custom header 2 value'), {
+      target: { value: 'text/plain' },
+    });
+    expect(screen.getByText(/Duplicate header "content-type"/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove custom header 2' }));
+
+    // Malformed static JSON payload blocks save
+    const payloadInput = screen.getByLabelText(/Custom payload template/);
+    fireEvent.input(payloadInput, { target: { value: '{ "text": "broken", }' } });
+    expect(payloadInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(/Custom payload template must be valid JSON/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+    fireEvent.input(payloadInput, { target: { value: '{"text":"{{.Message | jsonString}}"}' } });
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeEnabled();
+
+    // Pushover default URL quick-fill + invalid priority check
+    fireEvent.click(screen.getByText('Pushover').closest('button')!);
+    fireEvent.input(screen.getByLabelText('Webhook URL'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use default URL' }));
+    expect(screen.getByLabelText('Webhook URL')).toHaveValue(
+      'https://api.pushover.net/1/messages.json',
+    );
+    fireEvent.input(screen.getByLabelText('Application Token value'), { target: { value: 'tok' } });
+    fireEvent.input(screen.getByLabelText('User Key value'), { target: { value: 'usr' } });
+    fireEvent.click(screen.getByRole('button', { name: '+ Add custom field' }));
+    fireEvent.input(screen.getByLabelText('Custom field 3 key'), { target: { value: 'priority' } });
+    fireEvent.input(screen.getByLabelText('Custom field 3 value'), { target: { value: 'high' } });
+    expect(screen.getByText(/Pushover priority must be a whole number/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+  });
 });
 
 describe('webhook test/save parity', () => {

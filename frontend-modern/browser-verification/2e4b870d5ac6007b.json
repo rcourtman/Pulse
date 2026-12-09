@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "f6250ed764074304c0b73d62df8d6961d4e3c18b",
+  "verified_at": "2026-12-09T09:19:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx": "131d9d649ac92adfe47a84149ef22f571804c79cb6e878e8722f843c77b72977",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "4bf364e8b80055c6d4d9123d0e53f91ca3ef4498b201df7db4e94cd707fec52f",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts": "367de7df2fc33a00dbc2ddc2ca0677c1f325554c067f4e555b9e8542636611d5",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "778a046abb47f9836878a53d22ea5f41373dffc7aa0721cacc229b4094e9763a"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired unobstructed Chromium captures of clean base f6250ed76407 vs candidate production builds on /alerts/notifications Webhooks panel at 1280x900 (light and dark) and 390x844 (light and dark), with 0 pageerrors, 0px horizontal overflow, and all 8 PNGs visually inspected",
+    "Add Telegram webhook with missing ?chat_id= and duplicate case-insensitive header content-type vs Content-Type: surfaces two inline role=alert errors, sets aria-invalid=true on Webhook URL, and disables Test and Add Webhook until resolved",
+    "Edit saved Generic webhook after changing URL host from alerts.example.com to new-alerts.example.com with ***REDACTED*** headers/custom fields, failed /api/notifications/webhook-templates load (HTTP 500), and malformed JSON custom payload template: surfaces Retry button (44px on mobile), masked-secret origin alert with Clear saved values button (44px on mobile), inline JSON syntax alert, saved-secret help text, and disables Test and Update Webhook"
+  ],
+  "interactions": [
+    "Entered missing-scheme URL hooks.slack.com/services/T00/B00/XXX, clicked Add https:// quick fix to populate https://hooks.slack.com/services/T00/B00/XXX, then entered valid Telegram ?chat_id=@ops_alerts and removed duplicate header to re-enable Add Webhook",
+    "Clicked Retry in the template-load failure status banner to reload webhook service presets and clear the warning",
+    "Clicked Clear saved values in the masked-secret origin alert to clear ***REDACTED*** values from headers and custom fields"
+  ]
+}
