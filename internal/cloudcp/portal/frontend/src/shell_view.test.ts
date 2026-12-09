@@ -929,13 +929,14 @@ describe('shell view', function() {
     expect(html).toContain('Pulse Account owns the commercial handoff for self-hosted upgrades from the app.');
     expect(html).toContain('Compare self-hosted plans');
     expect(html).toContain(
-      'Compare self-hosted plans as monitor, reach, or operate instead of by monitored-system volume.',
+      'Compare self-hosted Community and Pro plans instead of by monitored-system volume.',
     );
     expect(html).toContain('Plan comparison');
     expect(html).toContain('id="upgrade-billing-root"');
     expect(html).toContain(
-      'Choose the self-hosted tier that fits how you run Pulse: Community monitors, Relay reaches anywhere, and Pro investigates and helps fix issues. Pulse Account will send completed checkout directly back to the Plans page in Pulse.',
+      'Choose the self-hosted tier that fits how you run Pulse: Community monitors your infrastructure for free, and Pro adds Patrol, alert investigation, and extended history. Pulse Account will send completed checkout directly back to the Plans page in Pulse.',
     );
+    expect(html).not.toContain('Relay');
     expect(html).toContain('Pulse Account owns self-hosted plan selection and checkout for self-hosted upgrades.');
     expect(html).not.toContain('id="open-manage-billing"');
     expect(html).not.toContain('id="open-retrieve-billing"');
@@ -1102,5 +1103,58 @@ describe('shell view', function() {
     expect(html).toContain('Upgrade plan');
     expect(html).toContain('Renews Jan 8, 2027');
     expect(html).not.toContain('data-action="toggle-add-workspace"');
+  });
+
+  it('avoids inline styles in empty MSP workspace state and sets aria state on tabs, unknown alert badges, and access tasks', function() {
+    var emptyHtml = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_empty',
+              name: 'Empty MSP',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              members: [],
+              workspaces: [],
+            },
+          ],
+        }),
+        activeSection: 'workspaces',
+      })
+    );
+
+    expect(emptyHtml).not.toContain('style="');
+    expect(emptyHtml).toContain('class="empty-state-actions"');
+    expect(emptyHtml).toContain('data-shell-section="workspaces" aria-current="page"');
+    expect(emptyHtml).not.toContain('data-shell-section="access" aria-current="page"');
+    expect(emptyHtml).toContain('data-access-job="invite" aria-pressed="false"');
+
+    var unknownAlertsHtml = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_alerts',
+              name: 'Alert MSP',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              members: [],
+              workspaces: [
+                { id: 'ws_1', display_name: 'Client One', state: 'active', healthy: true, health_status: 'healthy' },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+
+    expect(unknownAlertsHtml).toContain('class="badge badge-alert-unknown" title="No alert data yet" aria-label="No alert data yet"');
   });
 });

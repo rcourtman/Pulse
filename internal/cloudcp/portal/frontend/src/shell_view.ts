@@ -194,7 +194,7 @@ function selfHostedUpgradeActionTitle(featureKey: string): string {
 
 function selfHostedUpgradeActionDescription(featureKey: string): string {
   return isSelfHostedPlanUpgrade(featureKey)
-    ? 'Compare self-hosted plans as monitor, reach, or operate instead of by monitored-system volume.'
+    ? 'Compare self-hosted Community and Pro plans instead of by monitored-system volume.'
     : 'Compare self-hosted plans and continue into the commercial checkout path.';
 }
 
@@ -220,7 +220,7 @@ function renderSelfHostedUpgradeActionRow(context: ShellViewContext): string {
 function renderSelfHostedUpgradeBillingPanel(context: ShellViewContext): string {
   var featureKey = normalizeUpgradeFeatureKey(context.billingState.upgradeFeatureKey);
   var helperCopy = isSelfHostedPlanUpgrade(featureKey)
-    ? 'Choose the self-hosted tier that fits how you run Pulse: Community monitors, Relay reaches anywhere, and Pro investigates and helps fix issues. Pulse Account will send completed checkout directly back to the Plans page in Pulse.'
+    ? 'Choose the self-hosted tier that fits how you run Pulse: Community monitors your infrastructure for free, and Pro adds Patrol, alert investigation, and extended history. Pulse Account will send completed checkout directly back to the Plans page in Pulse.'
     : 'Choose the self-hosted tier that fits this upgrade. Pulse Account will send completed checkout directly back to the Plans page in Pulse.';
   return renderBillingTaskPanel(
     selfHostedUpgradeActionTitle(featureKey),
@@ -305,7 +305,8 @@ function alertBadgeHTML(workspace: PortalWorkspaceSummary): string {
   if (state !== 'unknown') {
     title += ' · ' + workspaceActiveAlertsUpdatedLabel(workspace);
   }
-  return '<span class="badge badge-alert-' + escapeAttr(state) + '" title="' + escapeAttr(title) + '">' + escapeHTML(label) + '</span>';
+  var ariaAttr = state === 'unknown' ? ' aria-label="' + escapeAttr(title) + '"' : '';
+  return '<span class="badge badge-alert-' + escapeAttr(state) + '" title="' + escapeAttr(title) + '"' + ariaAttr + '>' + escapeHTML(label) + '</span>';
 }
 
 function renderBillingActionRow(
@@ -344,7 +345,7 @@ function renderFactLine(className: string, facts: string[]): string {
     '<div class="' + className + '">' +
       facts.map(function(fact) {
         return '<span>' + escapeHTML(fact) + '</span>';
-      }).join('<span class="portal-fact-separator">•</span>') +
+      }).join('<span class="portal-fact-separator" aria-hidden="true">•</span>') +
     '</div>'
   );
 }
@@ -385,9 +386,9 @@ function renderIdentityBar(accounts: PortalAccountSummary[], showSelfHostedComme
     return (
       '<div class="portal-identity-bar">' +
         '<h2>' + escapeHTML(account.name) + '</h2>' +
-        '<span class="portal-identity-sep">·</span>' +
+        '<span class="portal-identity-sep" aria-hidden="true">·</span>' +
         '<span>' + escapeHTML(portalRoleLabel(account.role)) + '</span>' +
-        '<span class="portal-identity-sep">·</span>' +
+        '<span class="portal-identity-sep" aria-hidden="true">·</span>' +
         '<span>' + escapeHTML(accountKindLabel(account)) + '</span>' +
       '</div>'
     );
@@ -396,7 +397,7 @@ function renderIdentityBar(accounts: PortalAccountSummary[], showSelfHostedComme
     return (
       '<div class="portal-identity-bar">' +
         '<h2>Pulse Account</h2>' +
-        '<span class="portal-identity-sep">·</span>' +
+        '<span class="portal-identity-sep" aria-hidden="true">·</span>' +
         '<span>' + String(accounts.length) + ' accounts</span>' +
       '</div>'
     );
@@ -404,7 +405,7 @@ function renderIdentityBar(accounts: PortalAccountSummary[], showSelfHostedComme
   return (
     '<div class="portal-identity-bar">' +
       '<h2>Pulse Account</h2>' +
-      '<span class="portal-identity-sep">·</span>' +
+      '<span class="portal-identity-sep" aria-hidden="true">·</span>' +
       '<span>' + escapeHTML(showSelfHostedCommercial ? 'Self-hosted billing' : 'Billing') + '</span>' +
     '</div>'
   );
@@ -456,7 +457,7 @@ function renderTabBar(bootstrap: PortalBootstrapData, activeSection: PortalShell
       sections.map(function(entry) {
         var isActive = activeSection === entry.section;
         var cls = 'portal-tab' + (isActive ? ' active' : '') + (entry.section === 'support' ? ' portal-tab-utility' : '');
-        return '<button class="' + cls + '" type="button" data-shell-action="activate-section" data-shell-section="' + entry.section + '">' + entry.title + '</button>';
+        return '<button class="' + cls + '" type="button" data-shell-action="activate-section" data-shell-section="' + entry.section + '"' + (isActive ? ' aria-current="page"' : '') + '>' + entry.title + '</button>';
       }).join('') +
     '</nav>'
   );
@@ -1435,7 +1436,7 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
           ? (clientLanguage ? 'No clients yet. Add one to get started.' : 'No hosted workspaces yet. Create one to get started.')
           : (clientLanguage ? 'No clients are attached yet. An owner or admin must add the first one.' : 'No hosted workspaces are attached yet. An owner or admin must create the first one.')
         ) + '</p>' +
-        (workspaceHeaderActions ? '<div style="margin-top: 8px">' + workspaceHeaderActions + '</div>' : '') +
+        (workspaceHeaderActions ? '<div class="empty-state-actions">' + workspaceHeaderActions + '</div>' : '') +
       '</div>';
 
   return (
@@ -1476,9 +1477,9 @@ function renderAccountAccessSection(account: PortalAccountSummary, emailSignInAv
   var accessTaskStrip = account.can_manage
     ? (
       '<div class="access-task-strip">' +
-        '<button type="button" class="access-task-button" id="access-task-invite-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="invite">Invite people</button>' +
-        '<button type="button" class="access-task-button" id="access-task-change_role-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="change_role">Change roles</button>' +
-        '<button type="button" class="access-task-button" id="access-task-remove-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="remove">Remove access</button>' +
+        '<button type="button" class="access-task-button" id="access-task-invite-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="invite" aria-pressed="false">Invite people</button>' +
+        '<button type="button" class="access-task-button" id="access-task-change_role-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="change_role" aria-pressed="false">Change roles</button>' +
+        '<button type="button" class="access-task-button" id="access-task-remove-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="remove" aria-pressed="false">Remove access</button>' +
       '</div>'
     )
     : renderSectionContextChips(['View roster', 'Owner or admin required']);

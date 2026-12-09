@@ -17,14 +17,16 @@
   --bg-inset: #f1f5f9;
   --ink: #0f172a;
   --ink-secondary: #475569;
-  --ink-muted: #64748b;
+  --ink-muted: #526074;
   --border: #e2e8f0;
   --border-muted: #e9eef5;
   --accent: #2563eb;
   --accent-solid: #2563eb;
   --accent-emphasis: #1d4ed8;
   --accent-subtle: #dbeafe;
+  --accent-subtle-ink: #1d4ed8;
   --accent-border: #bfdbfe;
+  --focus-ring: rgba(37, 99, 235, 0.35);
   --danger: #b91c1c;
   --danger-subtle: #fee2e2;
   --danger-subtle-hover: #fecaca;
@@ -48,15 +50,17 @@
   --bg-subtle: #263449;
   --bg-inset: #334155;
   --ink: #f1f5f9;
-  --ink-secondary: #94a3b8;
-  --ink-muted: #64748b;
+  --ink-secondary: #b6c4d6;
+  --ink-muted: #9eb0c6;
   --border: #334155;
   --border-muted: #2a3850;
   --accent: #60a5fa;
   --accent-solid: #2563eb;
   --accent-emphasis: #1d4ed8;
   --accent-subtle: rgba(30, 64, 175, 0.3);
+  --accent-subtle-ink: #93c5fd;
   --accent-border: rgba(96, 165, 250, 0.35);
+  --focus-ring: rgba(96, 165, 250, 0.45);
   --danger: #fca5a5;
   --danger-subtle: rgba(127, 29, 29, 0.35);
   --danger-subtle-hover: rgba(127, 29, 29, 0.55);
@@ -79,15 +83,17 @@
     --bg-subtle: #263449;
     --bg-inset: #334155;
     --ink: #f1f5f9;
-    --ink-secondary: #94a3b8;
-    --ink-muted: #64748b;
+    --ink-secondary: #b6c4d6;
+    --ink-muted: #9eb0c6;
     --border: #334155;
     --border-muted: #2a3850;
     --accent: #60a5fa;
     --accent-solid: #2563eb;
     --accent-emphasis: #1d4ed8;
     --accent-subtle: rgba(30, 64, 175, 0.3);
+    --accent-subtle-ink: #93c5fd;
     --accent-border: rgba(96, 165, 250, 0.35);
+    --focus-ring: rgba(96, 165, 250, 0.45);
     --danger: #fca5a5;
     --danger-subtle: rgba(127, 29, 29, 0.35);
     --danger-subtle-hover: rgba(127, 29, 29, 0.55);
@@ -128,6 +134,16 @@ a {
 }
 a:hover {
   text-decoration: underline;
+}
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 [hidden] {
   display: none !important;
@@ -330,6 +346,9 @@ header .logout-btn:hover,
 .portal-tab:hover {
   color: var(--ink);
 }
+.portal-tab:focus-visible {
+  outline-offset: -2px;
+}
 .portal-tab.active {
   color: var(--ink);
   font-weight: 600;
@@ -443,6 +462,9 @@ header .logout-btn:hover,
   font-weight: 600;
   color: var(--ink-secondary);
 }
+.workspace-list-head > span:last-child {
+  text-align: right;
+}
 .workspace-list {
   display: flex;
   flex-direction: column;
@@ -553,7 +575,7 @@ header .logout-btn:hover,
 .badge-provisioning {
   border-color: var(--accent-border);
   background: var(--accent-subtle);
-  color: var(--accent);
+  color: var(--accent-subtle-ink);
 }
 .badge-suspended {
   border-color: var(--warn-border);
@@ -573,7 +595,7 @@ header .logout-btn:hover,
 .badge-setup-setup_path {
   border-color: var(--accent-border);
   background: var(--accent-subtle);
-  color: var(--accent);
+  color: var(--accent-subtle-ink);
 }
 .badge-setup-install_agents,
 .badge-setup-configure_outputs {
@@ -928,9 +950,15 @@ header .logout-btn:hover,
 .billing-panel textarea:focus,
 .access-invite input:focus,
 .access-invite select:focus {
-  outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(9, 105, 218, 0.15);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.add-workspace-form input:focus:not(:focus-visible),
+.billing-panel input:focus:not(:focus-visible),
+.billing-panel textarea:focus:not(:focus-visible),
+.access-invite input:focus:not(:focus-visible),
+.access-invite select:focus:not(:focus-visible) {
+  outline: none;
 }
 .form-actions {
   display: flex;
@@ -963,9 +991,13 @@ header .logout-btn:hover,
 .form-group input:focus,
 .form-group textarea:focus,
 .form-group select:focus {
-  outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(9, 105, 218, 0.15);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.form-group input:focus:not(:focus-visible),
+.form-group textarea:focus:not(:focus-visible),
+.form-group select:focus:not(:focus-visible) {
+  outline: none;
 }
 .form-group textarea {
   min-height: 80px;
@@ -1011,7 +1043,7 @@ header .logout-btn:hover,
 .access-task-button.active {
   border-color: var(--accent);
   background: var(--accent-subtle);
-  color: var(--accent);
+  color: var(--accent-subtle-ink);
 }
 .access-roster {
   border: 1px solid var(--border);
@@ -1876,6 +1908,13 @@ header .logout-btn:hover,
 .empty-state p {
   margin: 0;
 }
+.empty-state-actions {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 .support-copy {
   margin-top: 8px !important;
 }
@@ -1975,9 +2014,11 @@ header .logout-btn:hover,
   font-size: 14px;
 }
 .portal-auth-form-group input:focus {
-  outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(9, 105, 218, 0.15);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.portal-auth-form-group input:focus:not(:focus-visible) {
+  outline: none;
 }
 .portal-auth-actions {
   margin-top: 4px;
@@ -2093,6 +2134,30 @@ header .logout-btn:hover,
   .main {
     padding: 0 16px 48px;
   }
+  header .theme-toggle {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  header .logout-btn,
+  .link-button,
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger,
+  .btn-remove,
+  .btn-compact,
+  .access-task-button {
+    min-height: 44px;
+    padding: 8px 14px;
+  }
+  .add-workspace-form input,
+  .billing-panel input,
+  .access-invite input,
+  .access-invite select,
+  .form-group input,
+  .form-group select,
+  .portal-auth-form-group input {
+    min-height: 44px;
+  }
   .portal-tab-bar {
     overflow-x: auto;
     scrollbar-width: none;
@@ -2103,7 +2168,8 @@ header .logout-btn:hover,
   }
   .portal-tab {
     white-space: nowrap;
-    padding: 8px 12px;
+    min-height: 44px;
+    padding: 10px 12px;
   }
   .portal-identity-bar {
     flex-wrap: wrap;
@@ -2141,9 +2207,6 @@ header .logout-btn:hover,
   .workspace-row {
     grid-template-columns: 1fr;
     gap: 8px;
-  }
-  .workspace-list-head {
-    display: none;
   }
   .workspace-actions {
     justify-content: flex-start;

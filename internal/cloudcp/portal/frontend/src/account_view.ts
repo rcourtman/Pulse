@@ -552,8 +552,11 @@ export function renderAccessSection(accountID: string, entry: PortalAccountUIEnt
   if (taskTitle) taskTitle.textContent = accessJobTitle(activeJob);
   if (taskCopy) taskCopy.textContent = accessJobCopy(activeJob, clientLanguage);
   taskButtons.invite?.classList.toggle('is-active', activeJob === 'invite');
+  taskButtons.invite?.setAttribute('aria-pressed', String(activeJob === 'invite'));
   taskButtons.change_role?.classList.toggle('is-active', activeJob === 'change_role');
+  taskButtons.change_role?.setAttribute('aria-pressed', String(activeJob === 'change_role'));
   taskButtons.remove?.classList.toggle('is-active', activeJob === 'remove');
+  taskButtons.remove?.setAttribute('aria-pressed', String(activeJob === 'remove'));
   if (taskBodies.invite) taskBodies.invite.hidden = activeJob !== 'invite';
   if (taskBodies.change_role) taskBodies.change_role.hidden = activeJob !== 'change_role';
   if (taskBodies.remove) taskBodies.remove.hidden = activeJob !== 'remove';

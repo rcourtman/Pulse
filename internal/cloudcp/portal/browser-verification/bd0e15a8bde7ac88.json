@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "parent": "09386d8ca59f63e4383eeed6ccef16421b48b6ae",
+  "content_fingerprint": "bd0e15a8bde7ac88",
+  "verified_blobs": {
+    "internal/cloudcp/portal/dist/build_manifest.json": "d5166dfc0cf5d22ebc1cb54138c77bb798d7f1ef",
+    "internal/cloudcp/portal/dist/portal_app.css": "768511a581dfe71a49f5db4c3c3f62fcc6958aa7",
+    "internal/cloudcp/portal/dist/portal_app.js": "9547c970ebeb4dbbffb7533bff7dd8c5549a4c1c",
+    "internal/cloudcp/portal/frontend/src/account_view.ts": "9efc939d77985d684bee2c9108a5873d2ca8fa26",
+    "internal/cloudcp/portal/frontend/src/app.ts": "1653f0356cd5235d542254840b3969fce02a1f61",
+    "internal/cloudcp/portal/frontend/src/billing_view.ts": "0461c0d56c7b5c5160ba1d97d104ff76b9096858",
+    "internal/cloudcp/portal/frontend/src/shell.ts": "a9be05b4ed1535bc0791a80c56bfe8a374299d8d",
+    "internal/cloudcp/portal/frontend/src/shell_view.ts": "909135cdde71fbdfb9fbb3022c161b6d412bc1e6",
+    "internal/cloudcp/portal/frontend/src/styles.css": "289c7d85dcd1fbde9a31350eb6c779336f9e30fd",
+    "internal/cloudcp/portal/templates/portal.html": "605912c040bb4344ca79a8671a823089ce997e41"
+  },
+  "verified_at": "2026-12-09T14:31:42Z",
+  "surface": "Native embedded Pulse Account /portal under strict nonce-only CSP across Clients, Access, empty MSP state, and self-hosted Billing upgrade",
+  "command": "pulse-worker-browser verify_portal.cjs after tmp/portal-verify",
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "checks": 7,
+  "result": "passed",
+  "fixture": "Native Go portal.html template with real built portal_app.css and portal_app.js served under CPSecurityHeaders nonce-only style-src/script-src CSP on loopback; synthetic example.com/.example MSP and self-hosted fixtures.",
+  "comparisons": "Before: 2 style-src-attr CSP violations on empty MSP account (inline style=\"margin-top: 8px\"), retired Relay wording visible in Billing upgrade panel, dark --ink-muted (#64748b) failing WCAG AA (2.18:1-3.75:1), light Trial badge 4.24:1, missing :focus-visible rings and aria-current/aria-pressed/unknown-alert/toast live region, and 16 undersized mobile controls down to 18px. After: 0 CSP violations, 0 inline styles, 0 retired Relay mentions, WCAG AA >= 4.67:1 across light/dark surfaces, 2px solid accent :focus-visible outline, synced ARIA state, right-aligned Actions column header, and 0 undersized mobile controls (all >= 44px) with 0 horizontal overflow.",
+  "captures": {
+    "count": 14,
+    "pairs": 7,
+    "location": "Current output directory (before-portal-*.png and after-portal-*.png); all 14 captures opened and inspected visually."
+  },
+  "limits": "Loopback synthetic fixture verification of /portal UI, CSS, and template; no live cloud.pulserelay.pro mutations or external Stripe/email calls."
+}
