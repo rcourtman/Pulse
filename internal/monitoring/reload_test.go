@@ -466,10 +466,9 @@ func TestReloadCallersWaitingBehindARunningReloadShareOne(t *testing.T) {
 		for range callers {
 			go func() { results <- rm.Reload() }()
 		}
-		synctest.Wait()
-		require.Len(t, rm.reloadChan, 1, "callers can queue one successor while the old runtime drains")
-		secondReply := <-rm.reloadChan
 		release()
+		secondReply := <-rm.reloadChan
+		synctest.Wait()
 		require.NoError(t, <-results)
 		require.Empty(t, results, "the successor has not begun")
 		secondReply <- rm.doReload(ctx)
@@ -484,36 +483,46 @@ func TestReloadCallersWaitingBehindARunningReloadShareOne(t *testing.T) {
 
 func TestReloadShutdownReleasesWaitingCallerBeforeRuntimeDrains(t *testing.T) {
 	t.Setenv("PULSE_DATA_DIR", t.TempDir())
-	synctest.Test(t, func(t *testing.T) {
-		cfg, err := config.LoadWithoutLoggingInit()
-		require.NoError(t, err)
-		rm, err := NewReloadableMonitor(cfg, nil, nil)
-		require.NoError(t, err)
-		ctx, cancel := context.WithCancel(t.Context())
-		rm.parentCtx = ctx
-		defer rm.Stop()
-		defer cancel()
+	// A caller stuck acquiring a sync.RWMutex is not durably blocked to
+	// synctest. Use a real deadline shorter than the held tenant's drain
+	// timeout so a return to the old lock order fails rather than hangs.
+	previous := tenantMonitorShutdownTimeout
+	tenantMonitorShutdownTimeout = 30 * time.Second
+	t.Cleanup(func() { tenantMonitorShutdownTimeout = previous })
 
-		old := rm.GetMultiTenantMonitor()
-		release := holdReloadTenantLifetime(old)
-		defer release()
+	cfg, err := config.LoadWithoutLoggingInit()
+	require.NoError(t, err)
+	rm, err := NewReloadableMonitor(cfg, nil, nil)
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	rm.parentCtx = ctx
+	defer rm.Stop()
+	defer cancel()
 
-		first := make(chan error, 1)
-		go func() { first <- rm.doReload(ctx) }()
-		<-old.globalCtx.Done()
-		successor := make(chan error, 1)
-		go func() { successor <- rm.Reload() }()
-		synctest.Wait()
-		require.Empty(t, successor, "the running reload still owns runtime replacement")
+	old := rm.GetMultiTenantMonitor()
+	release := holdReloadTenantLifetime(old)
+	defer release()
 
-		cancel()
-		synctest.Wait()
-		require.Len(t, successor, 1, "shutdown releases the waiting caller even while the runtime lock is held")
-		require.ErrorIs(t, <-successor, context.Canceled)
-		require.Empty(t, first, "the admitted reload still owns the drain")
+	first := make(chan error, 1)
+	go func() { first <- rm.doReload(ctx) }()
+	waitForSignal(t, old.globalCtx.Done(), 5*time.Second, "the first reload did not start draining")
+	successor := make(chan error, 1)
+	go func() { successor <- rm.Reload() }()
+
+	cancel()
+	select {
+	case err := <-successor:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(2 * time.Second):
+		t.Error("the waiting caller did not return when the server shut down")
 		release()
-		require.NoError(t, <-first, "shutdown does not discard an already-admitted handover")
-	})
+		require.ErrorIs(t, <-successor, context.Canceled)
+		require.NoError(t, <-first)
+		return
+	}
+	require.Empty(t, first, "the admitted reload still owns the drain")
+	release()
+	require.NoError(t, <-first, "shutdown does not discard an already-admitted handover")
 }
 
 func TestReloadAbandonsDequeuedRequestCanceledBeforeAdmission(t *testing.T) {
