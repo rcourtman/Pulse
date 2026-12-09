@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -2035,61 +2036,66 @@ func TestImportedOptInInitializesTopologyTallyAfterConsentFence(t *testing.T) {
 //  2. LoadInfrastructureMapTopologyTallySnapshotWithConsentGen writes zero
 //     sidecar bytes on ENOENT once consent has been revoked.
 func TestTopologySnapshotReadOnlyRegressionAndConsentGatedNoWriteAfterOptOut(t *testing.T) {
-	dir := t.TempDir()
-	p := config.NewConfigPersistence(dir)
-	day1 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-	day2 := day1.AddDate(0, 0, 1)
-	tr := true
-	if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &tr}); err != nil {
-		t.Fatalf("save opt-in: %v", err)
-	}
-	if err := p.EnsureInfrastructureMapTopologyTally(day1); err != nil {
-		t.Fatalf("init tally: %v", err)
-	}
-	if err := p.RecordInfrastructureMapTopologyReadDay(day1, false, false, false); err != nil {
-		t.Fatalf("record day1: %v", err)
-	}
-	const tallyFile = "infrastructure_map_topology_tally.json"
-	const degradedFile = "infrastructure_map_topology_tally.degraded.json"
-	tallyDay1Bytes, err := os.ReadFile(filepath.Join(dir, tallyFile))
-	if err != nil {
-		t.Fatalf("read day1 tally: %v", err)
-	}
-	if err := p.RecordInfrastructureMapTopologyReadDay(day2, true, false, false); err != nil {
-		t.Fatalf("record day2: %v", err)
-	}
-	// Restore the older day1 tally over disk so in-memory high-water (day2) sees a regression.
-	if err := os.WriteFile(filepath.Join(dir, tallyFile), tallyDay1Bytes, 0600); err != nil {
-		t.Fatalf("restore older day1 tally: %v", err)
-	}
-	data, available, err := p.LoadInfrastructureMapTopologyTallySnapshotReadOnly(day2, 30)
-	if err != nil {
-		t.Fatalf("ReadOnly snapshot err: %v", err)
-	}
-	if available || data != nil {
-		t.Fatalf("expected ReadOnly snapshot to reject regressed tally, got avail=%v data=%+v", available, data)
-	}
-	if _, err := os.Stat(filepath.Join(dir, degradedFile)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("ReadOnly snapshot unexpectedly wrote degraded sidecar (stat err=%v)", err)
-	}
+	// Keep the settings save and tally operations on the same virtual clock.
 
-	// Capture consent gen, opt out, remove tally, and verify consent-gated snapshot writes zero sidecar bytes.
-	genBeforeOptOut := config.TelemetryConsentGeneration()
-	fl := false
-	if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &fl}); err != nil {
-		t.Fatalf("save opt-out: %v", err)
-	}
-	if err := os.Remove(filepath.Join(dir, tallyFile)); err != nil {
-		t.Fatalf("remove tally: %v", err)
-	}
-	_, availAfter, _ := p.LoadInfrastructureMapTopologyTallySnapshotWithConsentGen(day2, 30, genBeforeOptOut)
-	if availAfter {
-		t.Fatal("expected unavailable snapshot after opt-out")
-	}
-	p.WaitTopologyUncertaintyWrites()
-	if _, err := os.Stat(filepath.Join(dir, degradedFile)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("consent-gated snapshot wrote degraded sidecar after opt-out (stat err=%v)", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		p := config.NewConfigPersistence(dir)
+		day1 := time.Now().UTC()
+		tr := true
+		if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &tr}); err != nil {
+			t.Fatalf("save opt-in: %v", err)
+		}
+		if err := p.EnsureInfrastructureMapTopologyTally(day1); err != nil {
+			t.Fatalf("init tally: %v", err)
+		}
+		if err := p.RecordInfrastructureMapTopologyReadDay(day1, false, false, false); err != nil {
+			t.Fatalf("record day1: %v", err)
+		}
+		const tallyFile = "infrastructure_map_topology_tally.json"
+		const degradedFile = "infrastructure_map_topology_tally.degraded.json"
+		tallyDay1Bytes, err := os.ReadFile(filepath.Join(dir, tallyFile))
+		if err != nil {
+			t.Fatalf("read day1 tally: %v", err)
+		}
+		time.Sleep(24 * time.Hour)
+		day2 := time.Now().UTC()
+		if err := p.RecordInfrastructureMapTopologyReadDay(day2, true, false, false); err != nil {
+			t.Fatalf("record day2: %v", err)
+		}
+		// Restore the older day1 tally over disk so in-memory high-water (day2) sees a regression.
+		if err := os.WriteFile(filepath.Join(dir, tallyFile), tallyDay1Bytes, 0600); err != nil {
+			t.Fatalf("restore older day1 tally: %v", err)
+		}
+		data, available, err := p.LoadInfrastructureMapTopologyTallySnapshotReadOnly(day2, 30)
+		if err != nil {
+			t.Fatalf("ReadOnly snapshot err: %v", err)
+		}
+		if available || data != nil {
+			t.Fatalf("expected ReadOnly snapshot to reject regressed tally, got avail=%v data=%+v", available, data)
+		}
+		if _, err := os.Stat(filepath.Join(dir, degradedFile)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("ReadOnly snapshot unexpectedly wrote degraded sidecar (stat err=%v)", err)
+		}
+
+		// Capture consent gen, opt out, remove tally, and verify consent-gated snapshot writes zero sidecar bytes.
+		genBeforeOptOut := config.TelemetryConsentGeneration()
+		fl := false
+		if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &fl}); err != nil {
+			t.Fatalf("save opt-out: %v", err)
+		}
+		if err := os.Remove(filepath.Join(dir, tallyFile)); err != nil {
+			t.Fatalf("remove tally: %v", err)
+		}
+		_, availAfter, _ := p.LoadInfrastructureMapTopologyTallySnapshotWithConsentGen(day2, 30, genBeforeOptOut)
+		if availAfter {
+			t.Fatal("expected unavailable snapshot after opt-out")
+		}
+		p.WaitTopologyUncertaintyWrites()
+		if _, err := os.Stat(filepath.Join(dir, degradedFile)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("consent-gated snapshot wrote degraded sidecar after opt-out (stat err=%v)", err)
+		}
+	})
 }
 
 // High #3 + High #4 regression: durable CommandsEnablePendingAuth survives
@@ -2308,43 +2314,46 @@ func TestReadOnlyPreviewAndConsentGatedReportingWriteZeroDiskBytes(t *testing.T)
 // snapshot) must preserve the persisted history_lost_day so the restarted
 // process reports available=false instead of an apparently healthy zero.
 func TestTopologyReOptInAfterDeletionPersistsLossAcrossImmediateRestart(t *testing.T) {
-	dir := t.TempDir()
-	p1 := config.NewConfigPersistence(dir)
-	day1 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-	tr := true
-	fl := false
-	if err := p1.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &tr}); err != nil {
-		t.Fatalf("save opt-in: %v", err)
-	}
-	if err := p1.EnsureInfrastructureMapTopologyTally(day1); err != nil {
-		t.Fatalf("init tally: %v", err)
-	}
-	if err := p1.RecordInfrastructureMapTopologyReadDay(day1, true, false, false); err != nil {
-		t.Fatalf("record day1: %v", err)
-	}
-	// Opt out and delete the primary tally file while opted out.
-	if err := p1.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &fl}); err != nil {
-		t.Fatalf("save opt-out: %v", err)
-	}
-	if err := os.Remove(filepath.Join(dir, "infrastructure_map_topology_tally.json")); err != nil {
-		t.Fatalf("remove tally: %v", err)
-	}
-	// Opt back in (recreates primary tally via EnsureInfrastructureMapTopologyTallyIfConsented).
-	if err := p1.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &tr}); err != nil {
-		t.Fatalf("re-opt-in: %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		p1 := config.NewConfigPersistence(dir)
+		day1 := time.Now().UTC()
+		tr := true
+		fl := false
+		if err := p1.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &tr}); err != nil {
+			t.Fatalf("save opt-in: %v", err)
+		}
+		if err := p1.EnsureInfrastructureMapTopologyTally(day1); err != nil {
+			t.Fatalf("init tally: %v", err)
+		}
+		if err := p1.RecordInfrastructureMapTopologyReadDay(day1, true, false, false); err != nil {
+			t.Fatalf("record day1: %v", err)
+		}
+		// Opt out and delete the primary tally file while opted out.
+		if err := p1.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &fl}); err != nil {
+			t.Fatalf("save opt-out: %v", err)
+		}
+		if err := os.Remove(filepath.Join(dir, "infrastructure_map_topology_tally.json")); err != nil {
+			t.Fatalf("remove tally: %v", err)
+		}
+		time.Sleep(24 * time.Hour)
+		// Opt back in (recreates primary tally via EnsureInfrastructureMapTopologyTallyIfConsented).
+		if err := p1.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &tr}); err != nil {
+			t.Fatalf("re-opt-in: %v", err)
+		}
 
-	// Simulate an immediate cold restart (clearing process-wide in-memory state)
-	// with a brand-new ConfigPersistence and NO intervening snapshot.
-	config.ResetTopologyRuntimeStateForDir(dir)
-	p2 := config.NewConfigPersistence(dir)
-	_, avail, err := p2.LoadInfrastructureMapTopologyTallySnapshot(day1, 30)
-	if err != nil {
-		t.Fatalf("restarted snapshot err: %v", err)
-	}
-	if avail {
-		t.Fatal("restarted process reported available=true after deletion during opt-out + re-opt-in")
-	}
+		// Simulate an immediate cold restart (clearing process-wide in-memory state)
+		// with a brand-new ConfigPersistence and NO intervening snapshot.
+		config.ResetTopologyRuntimeStateForDir(dir)
+		p2 := config.NewConfigPersistence(dir)
+		_, avail, err := p2.LoadInfrastructureMapTopologyTallySnapshot(time.Now().UTC(), 30)
+		if err != nil {
+			t.Fatalf("restarted snapshot err: %v", err)
+		}
+		if avail {
+			t.Fatal("restarted process reported available=true after deletion during opt-out + re-opt-in")
+		}
+	})
 }
 
 // High #7 + High #8 regression: read-only SSO and AI findings loaders must
@@ -2534,54 +2543,57 @@ func TestRound33_Regressions(t *testing.T) {
 	})
 
 	t.Run("Medium3_ReOptInOntoRestoredOlderTallyPersistsLossBeforeRestart", func(t *testing.T) {
-		dir := t.TempDir()
-		p := config.NewConfigPersistence(dir)
-		enabled := true
-		disabled := false
-		if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
-			t.Fatalf("opt-in: %v", err)
-		}
-		day1 := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
-		day2 := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
-		if err := p.EnsureInfrastructureMapTopologyTallyIfConsented(day1); err != nil {
-			t.Fatalf("ensure day1: %v", err)
-		}
-		if err := p.RecordInfrastructureMapTopologyReadDay(day1, true, false, false); err != nil {
-			t.Fatalf("record day1: %v", err)
-		}
-		tallyPath := filepath.Join(dir, "infrastructure_map_topology_tally.json")
-		olderJSON, err := os.ReadFile(tallyPath)
-		if err != nil {
-			t.Fatalf("snapshot day1 tally: %v", err)
-		}
-		if err := p.RecordInfrastructureMapTopologyReadDay(day2, true, false, false); err != nil {
-			t.Fatalf("record day2: %v", err)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			dir := t.TempDir()
+			p := config.NewConfigPersistence(dir)
+			enabled := true
+			disabled := false
+			if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
+				t.Fatalf("opt-in: %v", err)
+			}
+			day1 := time.Now().UTC()
+			if err := p.EnsureInfrastructureMapTopologyTallyIfConsented(day1); err != nil {
+				t.Fatalf("ensure day1: %v", err)
+			}
+			if err := p.RecordInfrastructureMapTopologyReadDay(day1, true, false, false); err != nil {
+				t.Fatalf("record day1: %v", err)
+			}
+			tallyPath := filepath.Join(dir, "infrastructure_map_topology_tally.json")
+			olderJSON, err := os.ReadFile(tallyPath)
+			if err != nil {
+				t.Fatalf("snapshot day1 tally: %v", err)
+			}
+			time.Sleep(24 * time.Hour)
+			day2 := time.Now().UTC()
+			if err := p.RecordInfrastructureMapTopologyReadDay(day2, true, false, false); err != nil {
+				t.Fatalf("record day2: %v", err)
+			}
 
-		// Opt out, restore older primary tally, then re-opt-in.
-		if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &disabled}); err != nil {
-			t.Fatalf("opt-out: %v", err)
-		}
-		if err := os.WriteFile(tallyPath, olderJSON, 0o600); err != nil {
-			t.Fatalf("write older tally: %v", err)
-		}
-		if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
-			t.Fatalf("re-opt-in: %v", err)
-		}
-		if err := p.EnsureInfrastructureMapTopologyTallyIfConsented(day2); err != nil {
-			t.Fatalf("re-ensure: %v", err)
-		}
+			// Opt out, restore older primary tally, then re-opt-in.
+			if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &disabled}); err != nil {
+				t.Fatalf("opt-out: %v", err)
+			}
+			if err := os.WriteFile(tallyPath, olderJSON, 0o600); err != nil {
+				t.Fatalf("write older tally: %v", err)
+			}
+			if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
+				t.Fatalf("re-opt-in: %v", err)
+			}
+			if err := p.EnsureInfrastructureMapTopologyTallyIfConsented(day2); err != nil {
+				t.Fatalf("re-ensure: %v", err)
+			}
 
-		// Simulate immediate cold process restart (clearing process-wide in-memory state) BEFORE any snapshot ran.
-		config.ResetTopologyRuntimeStateForDir(dir)
-		restarted := config.NewConfigPersistence(dir)
-		_, available, err := restarted.LoadInfrastructureMapTopologyTallySnapshot(day2, 30)
-		if err != nil {
-			t.Fatalf("snapshot after restart: %v", err)
-		}
-		if available {
-			t.Fatalf("expected restored older tally regression to persist across immediate restart (available=false)")
-		}
+			// Simulate immediate cold process restart (clearing process-wide in-memory state) BEFORE any snapshot ran.
+			config.ResetTopologyRuntimeStateForDir(dir)
+			restarted := config.NewConfigPersistence(dir)
+			_, available, err := restarted.LoadInfrastructureMapTopologyTallySnapshot(day2, 30)
+			if err != nil {
+				t.Fatalf("snapshot after restart: %v", err)
+			}
+			if available {
+				t.Fatalf("expected restored older tally regression to persist across immediate restart (available=false)")
+			}
+		})
 	})
 }
 
@@ -2644,109 +2656,117 @@ func TestRound34_Regressions(t *testing.T) {
 	})
 
 	t.Run("Medium1_TwoPersistenceHandlesShareTopologyHighWaterAcrossImportOptIn", func(t *testing.T) {
-		dir := t.TempDir()
-		config.ResetTopologyRuntimeStateForDir(dir)
-		routerHandle := config.NewConfigPersistence(dir)
-		importHandle := config.NewConfigPersistence(dir)
+		synctest.Test(t, func(t *testing.T) {
+			dir := t.TempDir()
+			config.ResetTopologyRuntimeStateForDir(dir)
+			routerHandle := config.NewConfigPersistence(dir)
+			importHandle := config.NewConfigPersistence(dir)
 
-		enabled := true
-		disabled := false
-		if err := routerHandle.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
-			t.Fatalf("opt-in: %v", err)
-		}
-		day1 := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
-		day2 := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
-		if err := routerHandle.EnsureInfrastructureMapTopologyTallyIfConsented(day1); err != nil {
-			t.Fatalf("ensure day1: %v", err)
-		}
-		if err := routerHandle.RecordInfrastructureMapTopologyReadDay(day1, true, false, false); err != nil {
-			t.Fatalf("record day1: %v", err)
-		}
-		tallyPath := filepath.Join(dir, "infrastructure_map_topology_tally.json")
-		olderJSON, err := os.ReadFile(tallyPath)
-		if err != nil {
-			t.Fatalf("read day1 tally: %v", err)
-		}
-		if err := routerHandle.RecordInfrastructureMapTopologyReadDay(day2, true, false, false); err != nil {
-			t.Fatalf("record day2: %v", err)
-		}
+			enabled := true
+			disabled := false
+			if err := routerHandle.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
+				t.Fatalf("opt-in: %v", err)
+			}
+			day1 := time.Now().UTC()
+			if err := routerHandle.EnsureInfrastructureMapTopologyTallyIfConsented(day1); err != nil {
+				t.Fatalf("ensure day1: %v", err)
+			}
+			if err := routerHandle.RecordInfrastructureMapTopologyReadDay(day1, true, false, false); err != nil {
+				t.Fatalf("record day1: %v", err)
+			}
+			tallyPath := filepath.Join(dir, "infrastructure_map_topology_tally.json")
+			olderJSON, err := os.ReadFile(tallyPath)
+			if err != nil {
+				t.Fatalf("read day1 tally: %v", err)
+			}
+			time.Sleep(24 * time.Hour)
+			day2 := time.Now().UTC()
+			if err := routerHandle.RecordInfrastructureMapTopologyReadDay(day2, true, false, false); err != nil {
+				t.Fatalf("record day2: %v", err)
+			}
 
-		// Opt out, restore older day1 tally, then re-opt-in through the SECOND handle (importer).
-		if err := importHandle.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &disabled}); err != nil {
-			t.Fatalf("opt-out: %v", err)
-		}
-		if err := os.WriteFile(tallyPath, olderJSON, 0o600); err != nil {
-			t.Fatalf("restore older tally: %v", err)
-		}
-		if err := importHandle.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
-			t.Fatalf("re-opt-in via importHandle: %v", err)
-		}
-		if err := importHandle.EnsureInfrastructureMapTopologyTallyIfConsented(day2); err != nil {
-			t.Fatalf("re-ensure via importHandle: %v", err)
-		}
+			// Opt out, restore older day1 tally, then re-opt-in through the SECOND handle (importer).
+			if err := importHandle.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &disabled}); err != nil {
+				t.Fatalf("opt-out: %v", err)
+			}
+			if err := os.WriteFile(tallyPath, olderJSON, 0o600); err != nil {
+				t.Fatalf("restore older tally: %v", err)
+			}
+			if err := importHandle.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
+				t.Fatalf("re-opt-in via importHandle: %v", err)
+			}
+			if err := importHandle.EnsureInfrastructureMapTopologyTallyIfConsented(day2); err != nil {
+				t.Fatalf("re-ensure via importHandle: %v", err)
+			}
 
-		// Cold restart (clear all in-memory state) -> must observe persisted regression on disk!
-		config.ResetTopologyRuntimeStateForDir(dir)
-		restarted := config.NewConfigPersistence(dir)
-		_, available, err := restarted.LoadInfrastructureMapTopologyTallySnapshot(day2, 30)
-		if err != nil {
-			t.Fatalf("restarted snapshot: %v", err)
-		}
-		if available {
-			t.Fatalf("expected second handle to observe router handle high-water regression and persist it across restart")
-		}
+			// Cold restart (clear all in-memory state) -> must observe persisted regression on disk!
+			config.ResetTopologyRuntimeStateForDir(dir)
+			restarted := config.NewConfigPersistence(dir)
+			_, available, err := restarted.LoadInfrastructureMapTopologyTallySnapshot(day2, 30)
+			if err != nil {
+				t.Fatalf("restarted snapshot: %v", err)
+			}
+			if available {
+				t.Fatalf("expected second handle to observe router handle high-water regression and persist it across restart")
+			}
+		})
 	})
 
 	t.Run("Medium2_ReOptInPreservesOriginalLossDateForAlreadyObservedDeletion", func(t *testing.T) {
-		dir := t.TempDir()
-		config.ResetTopologyRuntimeStateForDir(dir)
-		p := config.NewConfigPersistence(dir)
-		enabled := true
-		disabled := false
-		if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
-			t.Fatalf("opt-in: %v", err)
-		}
-		day1 := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
-		day5 := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
-		day20 := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
-		day36 := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC) // >30d after day5, <30d after day20!
+		// SaveSystemSettings timestamps opt-in itself; advance the same clock
+		// used by the tally so the loss ages from day5, not wall-clock time.
 
-		if err := p.EnsureInfrastructureMapTopologyTallyIfConsented(day1); err != nil {
-			t.Fatalf("ensure: %v", err)
-		}
-		if err := p.RecordInfrastructureMapTopologyReadDay(day1, true, false, false); err != nil {
-			t.Fatalf("record day1: %v", err)
-		}
-		// Delete primary tally on day5 and observe the deletion while opted in.
-		if err := os.Remove(filepath.Join(dir, "infrastructure_map_topology_tally.json")); err != nil {
-			t.Fatalf("remove primary: %v", err)
-		}
-		if _, avail, err := p.LoadInfrastructureMapTopologyTallySnapshot(day5, 30); err == nil || avail {
-			t.Fatalf("day5 missing snapshot expected unavailable+ENOENT, avail=%v err=%v", avail, err)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			dir := t.TempDir()
+			config.ResetTopologyRuntimeStateForDir(dir)
+			p := config.NewConfigPersistence(dir)
+			enabled := true
+			disabled := false
+			if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
+				t.Fatalf("opt-in: %v", err)
+			}
+			const day = 24 * time.Hour
+			day1 := time.Now().UTC()
 
-		// Opt out on day5, keep primary absent, then re-opt-in on day20.
-		if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &disabled}); err != nil {
-			t.Fatalf("opt-out: %v", err)
-		}
-		if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
-			t.Fatalf("re-opt-in: %v", err)
-		}
-		if err := p.EnsureInfrastructureMapTopologyTallyIfConsented(day20); err != nil {
-			t.Fatalf("re-ensure day20: %v", err)
-		}
+			if err := p.EnsureInfrastructureMapTopologyTallyIfConsented(day1); err != nil {
+				t.Fatalf("ensure: %v", err)
+			}
+			if err := p.RecordInfrastructureMapTopologyReadDay(day1, true, false, false); err != nil {
+				t.Fatalf("record day1: %v", err)
+			}
+			time.Sleep(4 * day)
+			day5 := time.Now().UTC()
+			// Delete primary tally on day5 and observe the deletion while opted in.
+			if err := os.Remove(filepath.Join(dir, "infrastructure_map_topology_tally.json")); err != nil {
+				t.Fatalf("remove primary: %v", err)
+			}
+			if _, avail, err := p.LoadInfrastructureMapTopologyTallySnapshot(day5, 30); err == nil || avail {
+				t.Fatalf("day5 missing snapshot expected unavailable+ENOENT, avail=%v err=%v", avail, err)
+			}
 
-		// By day36 (>30 days after day5, but only 16 days after day20), the day5
-		// loss must have aged out so availability is restored (not suppressed until day50!).
-		config.ResetTopologyRuntimeStateForDir(dir)
-		restarted := config.NewConfigPersistence(dir)
-		_, avail36, err := restarted.LoadInfrastructureMapTopologyTallySnapshot(day36, 30)
-		if err != nil {
-			t.Fatalf("day36 snapshot: %v", err)
-		}
-		if !avail36 {
-			t.Fatalf("expected day5 loss date to be preserved (aged out by day36) instead of restarted at day20")
-		}
+			// Opt out on day5, keep primary absent, then re-opt-in on day20.
+			if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &disabled}); err != nil {
+				t.Fatalf("opt-out: %v", err)
+			}
+			time.Sleep(15 * day)
+			if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
+				t.Fatalf("re-opt-in: %v", err)
+			}
+
+			time.Sleep(16 * day)
+			day36 := time.Now().UTC()
+			// By day36 (>30 days after day5, but only 16 days after day20), the day5
+			// loss must have aged out so availability is restored (not suppressed until day50!).
+			config.ResetTopologyRuntimeStateForDir(dir)
+			restarted := config.NewConfigPersistence(dir)
+			_, avail36, err := restarted.LoadInfrastructureMapTopologyTallySnapshot(day36, 30)
+			if err != nil {
+				t.Fatalf("day36 snapshot: %v", err)
+			}
+			if !avail36 {
+				t.Fatalf("expected day5 loss date to be preserved (aged out by day36) instead of restarted at day20")
+			}
+		})
 	})
 }
 
