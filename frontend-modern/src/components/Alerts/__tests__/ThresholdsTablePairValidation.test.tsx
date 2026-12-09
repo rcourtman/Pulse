@@ -65,13 +65,27 @@ describe('Threshold pair character-by-character editing and inline quick fixes',
     });
     const setHasUnsavedChanges = vi.fn();
 
+    const mockContainer = {
+      id: 'docker-host-01:ctr-01',
+      name: 'api-gateway',
+      type: 'dockerContainer',
+      resourceType: 'app-container',
+      host: 'docker-prod-01',
+      status: 'running',
+      hasOverride: false,
+      disabled: false,
+      disableConnectivity: false,
+      thresholds: {},
+      defaults: {},
+    };
+
     render(() => (
       <ThresholdsTableDockerContainersSection
         state={
           {
             ...sharedTableActions,
-            dockerContainersFlat: () => [],
-            dockerContainersGroupedByHost: () => ({}),
+            dockerContainersFlat: () => [mockContainer],
+            dockerContainersGroupedByHost: () => ({ 'docker-prod-01': [mockContainer] }),
             dockerHostGroupMeta: () => ({}),
             CONTAINERS_FILTER_EMPTY_STATE: 'No containers',
           } as unknown as ThresholdsTableSectionProps['state']
@@ -171,6 +185,19 @@ describe('Threshold pair character-by-character editing and inline quick fixes',
       setHasUnsavedChanges(true);
     };
 
+    const mockPMGServer = {
+      id: 'pmg-main',
+      name: 'mail-gw-01',
+      type: 'pmg',
+      resourceType: 'pmg',
+      status: 'online',
+      hasOverride: false,
+      disabled: false,
+      disableConnectivity: false,
+      thresholds: {},
+      defaults: {},
+    };
+
     render(() => (
       <ThresholdsTableProxmoxPMGSection
         state={
@@ -178,7 +205,7 @@ describe('Threshold pair character-by-character editing and inline quick fixes',
             ...sharedTableActions,
             pmgGlobalDefaults,
             setPMGGlobalDefaults,
-            pmgServersWithOverrides: () => [],
+            pmgServersWithOverrides: () => [mockPMGServer],
             PMG_THRESHOLDS_EMPTY_STATE: 'No PMG',
             PMG_THRESHOLDS_FILTER_EMPTY_STATE: 'No PMG',
           } as unknown as ThresholdsTableSectionProps['state']
