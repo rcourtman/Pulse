@@ -42,10 +42,18 @@ export const DrawerAttentionSection: Component<DrawerAttentionSectionProps> = (p
   const hiddenCount = () => Math.max(0, props.items.length - COLLAPSED_ITEM_LIMIT);
   const visibleItems = () =>
     expanded() ? props.items : props.items.slice(0, COLLAPSED_ITEM_LIMIT);
+  const suppressOwnerSubject = () => {
+    const owner = normalizeSubject(props.drawerSubject);
+    if (!owner) return false;
+    return props.items.every((item) => {
+      const subject = item.subject?.trim();
+      return !subject || normalizeSubject(subject) === owner;
+    });
+  };
   const visibleSubject = (subject: string | undefined): string | undefined => {
     const trimmed = subject?.trim();
     if (!trimmed) return undefined;
-    if (isSingle()) {
+    if (suppressOwnerSubject()) {
       const owner = normalizeSubject(props.drawerSubject);
       if (owner && normalizeSubject(trimmed) === owner) return undefined;
     }

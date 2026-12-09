@@ -105,12 +105,12 @@ export const K8sNamespacesDrawer: Component<{
   const headingId = () => `k8s-namespaces-drawer-heading-${clusterName() || 'cluster'}`;
 
   return (
-    <section class="space-y-3" aria-labelledby={headingId()}>
+    <section class="space-y-2" aria-labelledby={headingId()}>
       <h3 id={headingId()} class="sr-only">
         {clusterName() || 'Kubernetes cluster'} namespaces
       </h3>
-      <div class="flex flex-wrap items-center justify-end gap-2">
-        <div class="w-48">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="w-full max-w-64 sm:w-56">
           <SearchInput
             value={search}
             onChange={setSearch}
@@ -123,7 +123,7 @@ export const K8sNamespacesDrawer: Component<{
         <button
           type="button"
           onClick={() => openWorkloads(null)}
-          class="rounded-md border border-border bg-surface px-3 py-1 text-xs font-semibold shadow-xs hover:bg-surface-hover"
+          class="rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-semibold shadow-xs hover:bg-surface-hover"
         >
           {drawerPresentation.openAllWorkloadsLabel}
         </button>

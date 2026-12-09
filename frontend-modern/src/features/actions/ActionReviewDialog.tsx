@@ -488,13 +488,13 @@ export const ActionReviewDialog: Component<{
       <Show when={audit()}>
         {(record) => (
           <div class="flex max-h-[min(90vh,900px)] flex-col">
-            <header class="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
-              <div>
-                <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+            <header class="flex items-start justify-between gap-3 border-b border-border bg-surface-alt/70 px-4 py-2.5">
+              <div class="min-w-0">
+                <p class="text-[10px] font-semibold uppercase tracking-wide text-muted">
                   Governed action review
                 </p>
-                <div class="mt-1 flex flex-wrap items-center gap-2">
-                  <h2 id="action-review-title" class="text-xl font-semibold">
+                <div class="mt-0.5 flex flex-wrap items-center gap-2">
+                  <h2 id="action-review-title" class="text-base font-semibold leading-snug">
                     {formatActionName(record().request.capabilityName)}
                   </h2>
                   <MetadataBadge
@@ -507,40 +507,38 @@ export const ActionReviewDialog: Component<{
                       : getActionAuditStatePresentation(record()).label}
                   </MetadataBadge>
                 </div>
-                <p class="mt-1 text-sm text-muted">
-                  {resource().label}
-                  <Show when={resource().detail}> · {resource().detail}</Show>
-                </p>
-                <Show when={resourceHref() || originDestination()}>
-                  <div class="mt-2 -ml-2.5 flex flex-wrap items-center gap-1">
-                    <Show when={resourceHref()}>
-                      {(href) => (
-                        <ButtonLink
-                          href={href()}
-                          variant="ghost"
-                          size="xs"
-                          class="min-h-11 gap-1.5 sm:min-h-0"
-                        >
-                          Open resource
-                          <ArrowUpRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
-                        </ButtonLink>
-                      )}
-                    </Show>
-                    <Show when={originDestination()}>
-                      {(destination) => (
-                        <ButtonLink
-                          href={destination().href}
-                          variant="ghost"
-                          size="xs"
-                          class="min-h-11 gap-1.5 sm:min-h-0"
-                        >
-                          {destination().exact ? 'Open Patrol record' : 'Open Patrol'}
-                          <ArrowUpRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
-                        </ButtonLink>
-                      )}
-                    </Show>
-                  </div>
-                </Show>
+                <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                  <span>
+                    {resource().label}
+                    <Show when={resource().detail}> · {resource().detail}</Show>
+                  </span>
+                  <Show when={resourceHref()}>
+                    {(href) => (
+                      <ButtonLink
+                        href={href()}
+                        variant="ghost"
+                        size="xs"
+                        class="min-h-11 gap-1 px-1.5 sm:min-h-0"
+                      >
+                        Open resource
+                        <ArrowUpRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                      </ButtonLink>
+                    )}
+                  </Show>
+                  <Show when={originDestination()}>
+                    {(destination) => (
+                      <ButtonLink
+                        href={destination().href}
+                        variant="ghost"
+                        size="xs"
+                        class="min-h-11 gap-1 px-1.5 sm:min-h-0"
+                      >
+                        {destination().exact ? 'Open Patrol record' : 'Open Patrol'}
+                        <ArrowUpRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                      </ButtonLink>
+                    )}
+                  </Show>
+                </div>
               </div>
               <Button
                 variant="ghost"
@@ -548,15 +546,15 @@ export const ActionReviewDialog: Component<{
                 aria-label="Close action review"
                 onClick={props.onClose}
               >
-                <XIcon class="h-5 w-5" />
+                <XIcon class="h-4 w-4" />
               </Button>
             </header>
-            <div class="overflow-y-auto px-5 py-4">
+            <div class="overflow-y-auto px-4 py-3">
               <Show when={receiptWaiting()}>
                 <section
                   aria-labelledby="action-receipt-waiting-heading"
                   data-testid="action-receipt-waiting"
-                  class="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm dark:bg-amber-950/40"
+                  class="mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs dark:bg-amber-950/40"
                 >
                   <h3 id="action-receipt-waiting-heading" class="font-semibold">
                     Waiting for the agent receipt
@@ -685,7 +683,7 @@ export const ActionReviewDialog: Component<{
                 </div>
               </Show>
             </div>
-            <footer class="flex flex-col-reverse gap-2 border-t border-border px-5 py-4 sm:flex-row sm:justify-end">
+            <footer class="flex flex-col-reverse gap-2 border-t border-border bg-surface-alt/70 px-4 py-2.5 sm:flex-row sm:justify-end">
               <Button onClick={props.onClose}>Close</Button>
               <Show when={canRefreshPlan()}>
                 <Button variant="primary" isLoading={busy()} onClick={() => void refreshPlan()}>

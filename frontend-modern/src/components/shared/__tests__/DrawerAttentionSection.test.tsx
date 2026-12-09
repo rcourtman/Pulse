@@ -101,4 +101,57 @@ describe('DrawerAttentionSection', () => {
 
     expect(screen.getByText('backend-openvpn')).toBeInTheDocument();
   });
+
+  it('suppresses matching drawer subjects when all alerts belong to the owner and keeps them in mixed lists', () => {
+    const { unmount } = render(() => (
+      <DrawerAttentionSection
+        drawerSubject="archive"
+        items={[
+          {
+            id: 'a-1',
+            subject: 'archive',
+            metric: 'Pool State',
+            message: 'Device /dev/sdc has SMART test failures.',
+            severity: 'warning',
+          },
+          {
+            id: 'a-2',
+            subject: 'archive',
+            metric: 'Pool State',
+            message: 'Checksum errors detected.',
+            severity: 'warning',
+          },
+        ]}
+      />
+    ));
+
+    expect(screen.queryByText('archive')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Pool State')).toHaveLength(2);
+    unmount();
+
+    render(() => (
+      <DrawerAttentionSection
+        drawerSubject="pve-node-1"
+        items={[
+          {
+            id: 'a-3',
+            subject: 'pve-node-1',
+            metric: 'CPU',
+            message: 'Node CPU high.',
+            severity: 'warning',
+          },
+          {
+            id: 'a-4',
+            subject: 'media-vm',
+            metric: 'Memory',
+            message: 'VM memory high.',
+            severity: 'warning',
+          },
+        ]}
+      />
+    ));
+
+    expect(screen.getByText('pve-node-1')).toBeInTheDocument();
+    expect(screen.getByText('media-vm')).toBeInTheDocument();
+  });
 });
