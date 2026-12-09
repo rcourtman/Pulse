@@ -1467,7 +1467,7 @@ func normalizeAutoRegisterHostCandidates(nodeType, primary string, alternates []
 // the caller may not change is never contacted, so the fetch cannot be used to
 // test which addresses Pulse can reach. When no permitted candidate answers,
 // the first candidate is returned with no fingerprint.
-func (h *ConfigHandlers) selectAutoRegisterHost(nodeType string, candidates []string, mayProbe func(string) bool) (string, string, bool) {
+func selectAutoRegisterHost(nodeType string, candidates []string, mayProbe func(string) bool, fetchTLSFingerprint func(string) (string, error)) (string, string, bool) {
 	if len(candidates) == 0 {
 		return "", "", false
 	}
@@ -1475,7 +1475,7 @@ func (h *ConfigHandlers) selectAutoRegisterHost(nodeType string, candidates []st
 		if mayProbe != nil && !mayProbe(candidate) {
 			continue
 		}
-		fingerprint, err := h.fetchTLSFingerprint(candidate)
+		fingerprint, err := fetchTLSFingerprint(candidate)
 		if err != nil || strings.TrimSpace(fingerprint) == "" {
 			log.Debug().
 				Str("type", nodeType).
@@ -3065,7 +3065,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			mayProbe = agentAuthority.mayProbe
 		}
 	}
-	host, fingerprint, verifySSL := h.selectAutoRegisterHost(req.Type, candidateHosts, mayProbe)
+	host, fingerprint, verifySSL := selectAutoRegisterHost(req.Type, candidateHosts, mayProbe, h.fetchTLSFingerprint)
 	effectiveProxyAgentID := ""
 	if registrationSource == "agent" && proxyAgentID != "" && fingerprint == "" {
 		effectiveProxyAgentID = proxyAgentID
