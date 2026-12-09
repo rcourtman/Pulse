@@ -46,6 +46,7 @@ func TestSnapshotDateObservations(t *testing.T) {
 		for _, metric := range []string{"age", "size", "both"} {
 			for label, date := range invalid {
 				t.Run(kind+"/"+metric+"/"+label, func(t *testing.T) {
+					t.Parallel()
 					m := snapshotDateManager(t)
 					s, guests := snapshotDateFixture(kind)
 					if metric == "size" {
@@ -98,6 +99,7 @@ func TestSnapshotDateObservations(t *testing.T) {
 
 	for _, policy := range []string{"global-disabled", "guest-disabled", "snapshot-disabled", "override-disabled", "threshold-raised", "no-alerts-tag", "removed"} {
 		t.Run("policy/"+policy, func(t *testing.T) {
+			t.Parallel()
 			m := snapshotDateManager(t)
 			s, guests := snapshotDateFixture("qemu")
 			m.CheckSnapshotsForInstance("east", []models.GuestSnapshot{s}, guests)
