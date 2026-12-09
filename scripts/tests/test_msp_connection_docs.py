@@ -158,7 +158,7 @@ class MSPConnectionDocsTest(unittest.TestCase):
             "top-left **Portal** link (`cloud_portal_url`)",
             "PUT /api/runtime/branding",
             "while instance-admin server controls remain hidden",
-            "Scale, at 40 client workspaces, is the largest MSP plan today across both provider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.",
+            "Scale, at 40 client workspaces, is the largest plan across both provider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)

@@ -203,7 +203,7 @@ class DeploymentUpdateDocsTest(unittest.TestCase):
         msp = " ".join(guide("MSP").split())
         self.assertIn("60-day, two-workspace evaluation and every paid plan are self-service", msp)
         self.assertIn(
-            "Scale, at 40 client workspaces, is the largest MSP plan today across both provider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.",
+            "Scale, at 40 client workspaces, is the largest plan across both provider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.",
             msp,
         )
         self.assertNotIn("there is no larger or Pulse-hosted MSP plan today", msp)

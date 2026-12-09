@@ -641,6 +641,24 @@ with `settings:read` on the token:
 pulse_api GET /api/connections
 ```
 
+#### Connection Address Probe
+`POST /api/connections/probe` (organization admin, `settings:write`)
+
+Stateless HTTPS product fingerprinting before credential entry across Proxmox VE (`8006`, `/`), Proxmox Backup Server (`8007`, `/`), Proxmox Mail Gateway (`8006`, `/`), VMware vCenter (`443`, `/sdk/vimServiceVersions.xml`), and TrueNAS (`443`, `/api/v2.0/system/product_name`). No configuration is persisted.
+
+- Accepts a JSON body up to 4 KiB (`{ "address": "host[:port]" }`, with `address` up to 512 bytes accepting `host`, `host:port`, `ip`, `ip:port`, or `scheme://host[:port]`). Omitting the port probes all five default targets concurrently, while supplying an explicit port narrows probing to targets on that port.
+- Enforces tight probe bounds (2-second dial timeout, 3-second total request budget, at most 5 concurrent probes, and a 64 KiB response read cap per target) plus outbound host validation and tenant outbound destination policy (`400` `invalid_request` / `invalid_address` for malformed input, `403` for tenant-blocked addresses, `503` `connections_unavailable` when the connections service is unavailable, `405` for non-POST).
+- Returns `{ "candidates": [{ "type", "host", "port", "hints": { "product", "fingerprint" } }], "probedMs": <int> }`, capturing each matching server's leaf TLS certificate SHA-256 fingerprint (`SHA256:<hex>`) for trust verification without trusting unverified certificates.
+
+#### Runtime Workload Inventory Sources
+`GET /api/runtime/inventory-sources` (authenticated, `monitoring:read`)
+
+Returns cached workload-inventory health issues (`{ "sources": [...] }`) so non-admin viewers and `monitoring:read` tokens can see blocked workload sources without admin `settings:read` access to `GET /api/connections`.
+
+- Projects only enabled workload connections (`pve`, `vmware`, `docker`, `kubernetes`) with workload surfaces (`containers`, `docker`, `kubernetes`, `pods`, `vms`) that are either in a blocking state (`paused`, `pending`, `stale`, `unauthorized`, `unreachable`, where invalid or expired cached credentials normalize to `unauthorized`) or reporting degraded collection `completeness` (`state`, `issueCount`, `issues` with `stage`, `category`, `occurrences`).
+- Exposes an explicit whitelist (`type`, `name`, `state`, `surfaces`, optional `completeness`) and omits healthy, disabled, and non-workload connections. No connection ID, URL, raw error, timestamp, agent identity, or credential crosses this endpoint.
+- Performs no live probing or persistence and fails closed with `503` (`inventory_sources_unavailable`) if handler dependencies are unavailable (`405` `method_not_allowed` for non-GET).
+
 ### Unified Action Planning
 
 The existing action API separates planning, approval and execution. Run these
@@ -1873,6 +1891,15 @@ Updates provided system settings fields (partial JSON patch). Requires instance 
 `GET /api/config/system` (instance admin, `settings:read`)
 Legacy system settings endpoint (read-only, `GET` only).
 
+### Runtime Display Defaults
+`GET /api/runtime/display` (authenticated, `monitoring:read`)
+
+Returns a narrow presentation-only whitelist of effective display defaults (`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, and `pvePollingInterval` in seconds) so non-admin viewers and `monitoring:read` tokens can render the authenticated shell and read-only polling cadence without instance-admin `settings:read` access to `GET /api/system/settings`. Effective environment overrides (`PULSE_DISABLE_DOCKER_UPDATE_ACTIONS`, `PVE_POLLING_INTERVAL`, and telemetry overrides) win over persisted values. Methods other than `GET` return `405` (`method_not_allowed`).
+
+### Telemetry Preview & Install ID Reset
+- `GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`): returns `{ "enabled": <bool>, "payload": <heartbeat> }` with the exact pseudonymous heartbeat payload Pulse would send under the current runtime telemetry configuration (`503` `telemetry_unavailable` when telemetry preview is unavailable, `500` `telemetry_preview_failed` on error, `405` `method_not_allowed` for non-GET).
+- `POST /api/system/settings/telemetry-reset-id` (instance admin, `settings:write`): rotates the local telemetry install ID immediately and returns the refreshed `{ "enabled": <bool>, "payload": <heartbeat> }` preview (`503` `telemetry_unavailable` when telemetry reset is unavailable, `500` `telemetry_reset_failed` on error, `405` `method_not_allowed` for non-POST).
+
 ### Toggle Mock Mode
 - `GET /api/system/mock-mode` (instance admin, `settings:read`)
 - `POST /api/system/mock-mode` (instance admin, `settings:write`)
@@ -2230,6 +2257,12 @@ Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` b
 ### Entitlements and Commercial Posture (Authenticated)
 - `GET /api/license/entitlements`: returns the normalized entitlement payload, plan version, usage limits, runtime identity, and `payment_failed` flag for the current tenant.
 - `GET /api/license/commercial-posture`: returns the non-billing commercial posture derived from the current tenant's entitlement state, including `payment_failed` and `payment_grace_end` (RFC 3339 timestamp when paid features stop if payment does not recover, with no payment amount, card, or invoice details).
+
+### Monitored System Ledger (Authenticated)
+- `GET /api/license/monitored-system-ledger`: returns the canonical grouped monitored-system count ledger (`{ "systems": [...], "total": <int> }`), where each entry exposes `name`, `type`, `status` (`online`, `warning`, `offline`, `unknown`), `status_explanation`, `latest_included_signal`, `source`, and grouping `explanation` (`summary`, `reasons`, `surfaces`).
+- `POST /api/license/monitored-system-ledger/preview`: projects how adding or replacing a prospective monitored system affects the grouped count. Accepts a JSON body up to 64 KiB with required `candidate` (`source` plus at least one canonical identifier or display field) and optional `replacement`, returning `current_count`, `projected_count`, `additional_count`, `effect` (`no_change`, `attaches_existing`, `creates_new`, `creates_multiple`, `mixed_existing_and_new`, `removes_existing`, `removes_multiple`, `replaces_existing`, `replaces_multiple`, or `splits_existing`), `current_systems`, `projected_systems`, and singular `current_system` / `projected_system` when one entry matches (`400` `invalid_request` / `validation_error` on invalid input).
+- `POST /api/license/monitored-system-ledger/explain`: returns the current `ledger` together with an optional `preview` when `candidate` (and optional `replacement`) is supplied in a JSON body up to 64 KiB (an empty body returns `ledger` with `preview: null`, and supplying `replacement` without `candidate` returns `400` `validation_error`).
+- All three routes return `503` (`monitored_system_usage_unavailable`) when monitored-system inventory is unavailable and `404` in public demo mode.
 
 ### Activate License (Admin, `settings:write`)
 `POST /api/license/activate`
