@@ -51,6 +51,7 @@ export function WebhookConfig(props: WebhookConfigProps) {
       <Show when={state.adding()}>
         <WebhookConfigForm
           editingId={state.editingId}
+          originalUrl={state.originalUrl}
           formData={state.formData}
           setFormData={state.setFormData}
           templates={state.templates}
@@ -66,6 +67,7 @@ export function WebhookConfig(props: WebhookConfigProps) {
           updateCustomFieldInput={state.updateCustomFieldInput}
           removeCustomFieldInput={state.removeCustomFieldInput}
           addCustomFieldInput={state.addCustomFieldInput}
+          clearMaskedSecrets={state.clearMaskedSecrets}
           cancelForm={state.cancelForm}
           testWebhookForm={state.testWebhookForm}
           saveWebhook={state.saveWebhook}
@@ -73,6 +75,8 @@ export function WebhookConfig(props: WebhookConfigProps) {
           saving={state.saving}
           saveError={state.saveError}
           templateLoadError={state.templateLoadError}
+          retryingTemplates={state.retryingTemplates}
+          retryLoadTemplates={state.retryLoadTemplates}
         />
       </Show>
 
