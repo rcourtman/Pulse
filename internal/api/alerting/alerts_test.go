@@ -907,14 +907,40 @@ func TestGetAlertIncidentTimeline_ListExportsCanonicalAlertIdentifier(t *testing
 }
 
 func TestMockAlertIncidentTimelineSupportsAlertResourceAndNoteWorkflows(t *testing.T) {
-	t.Parallel()
 	previous := pulsemock.IsMockEnabled()
+	previousConfig := pulsemock.GetConfig()
+	if err := pulsemock.SetEnabled(false); err != nil {
+		t.Fatalf("disable mock fixtures: %v", err)
+	}
+	cfg := pulsemock.DefaultConfig
+	cfg.NodeCount = 2
+	cfg.VMsPerNode = 3
+	cfg.LXCsPerNode = 4
+	cfg.DockerHostCount = 0
+	cfg.DockerContainersPerHost = 0
+	cfg.GenericHostCount = 0
+	cfg.K8sClusterCount = 0
+	cfg.K8sNodesPerCluster = 0
+	cfg.K8sPodsPerCluster = 0
+	cfg.K8sDeploymentsPerCluster = 0
+	cfg.RandomMetrics = false
+	pulsemock.SetMockConfig(cfg)
 	if err := pulsemock.SetEnabled(true); err != nil {
+		pulsemock.SetMockConfig(previousConfig)
+		if previous {
+			_ = pulsemock.SetEnabled(true)
+		}
 		t.Fatalf("enable mock fixtures: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := pulsemock.SetEnabled(previous); err != nil {
-			t.Errorf("restore mock fixtures: %v", err)
+		if err := pulsemock.SetEnabled(false); err != nil {
+			t.Errorf("disable mock fixtures: %v", err)
+		}
+		pulsemock.SetMockConfig(previousConfig)
+		if previous {
+			if err := pulsemock.SetEnabled(true); err != nil {
+				t.Errorf("restore mock fixtures: %v", err)
+			}
 		}
 	})
 

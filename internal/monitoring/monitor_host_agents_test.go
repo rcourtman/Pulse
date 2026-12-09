@@ -7420,11 +7420,7 @@ func TestMockModeDiscardsRealHostReports(t *testing.T) {
 	}
 
 	t.Run("mock mode acknowledges without ingesting", func(t *testing.T) {
-		previous := mock.IsMockEnabled()
-		if err := mock.SetEnabled(true); err != nil {
-			t.Fatalf("enable mock mode: %v", err)
-		}
-		t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+		withCompactMockEnabledForTest(t, compactMockFixtureConfig())
 
 		m := newMonitor(t)
 		host, err := m.ApplyHostReport(report, nil)
