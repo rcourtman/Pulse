@@ -1024,9 +1024,14 @@ class SchedulerPollingDocsTest(unittest.TestCase):
                 "`pulse_monitor_poll_staleness_seconds`",
                 "`pulse_monitor_poll_errors_total`",
                 "background backup snapshot scans",
-                "do not treat an absent `partial` series",
+                "treat an absent `partial` series",
             ):
                 self.assertIn(expected, guide)
+
+        self.assertIn("advance `lastSuccess` with no `lastError`", api_norm)
+        self.assertIn("a partial Backup Server poll is not recorded there as an outstanding read error", sched_doc)
+        for guide in (adaptive, rollout):
+            self.assertIn("`lastSuccess` with no `lastError` does not rule out incomplete collection", guide)
 
 
 if __name__ == "__main__":
