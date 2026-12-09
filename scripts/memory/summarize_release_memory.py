@@ -197,6 +197,21 @@ def observed_backup_count(readback: dict) -> int | None:
     return None
 
 
+def observed_pbs_datastores(readback: dict, total: int) -> dict[tuple[str, str], int] | None:
+    breakdown = readback.get("rows_by_datastore")
+    if not isinstance(breakdown, dict):
+        return None
+    counts = {}
+    for instance, stores in breakdown.items():
+        if not instance.strip() or not isinstance(stores, dict) or not stores:
+            return None
+        for datastore, rows in stores.items():
+            if not datastore.strip() or type(rows) is not int or rows <= 0:
+                return None
+            counts[instance, datastore] = rows
+    return counts if sum(counts.values()) == total else None
+
+
 def backup_rows(stats: dict | None, source: str) -> str:
     readback = backup_readback(stats, source)
     rows = observed_backup_count(readback)
@@ -216,8 +231,10 @@ def backup_rows(stats: dict | None, source: str) -> str:
 def backup_inventory_limits(baseline: dict | None, candidate: dict | None) -> list[str]:
     notes = []
     for source, label in (("pve", "PVE storage backups"), ("pbs", "PBS snapshots")):
-        base = observed_backup_count(backup_readback(baseline, source))
-        cand = observed_backup_count(backup_readback(candidate, source))
+        base_read = backup_readback(baseline, source)
+        cand_read = backup_readback(candidate, source)
+        base = observed_backup_count(base_read)
+        cand = observed_backup_count(cand_read)
         if base is None or cand is None:
             notes.append(f"- {label}: no comparable readback "
                          f"(baseline: {backup_rows(baseline, source)}; candidate: {backup_rows(candidate, source)}).")
@@ -225,6 +242,16 @@ def backup_inventory_limits(baseline: dict | None, candidate: dict | None) -> li
             notes.append(f"- {label}: served row counts differ (baseline: {base}; candidate: {cand}).")
         elif base == 0:
             notes.append(f"- {label}: both reads succeeded but served zero rows from the populated fixture.")
+        elif source == "pbs":
+            base_stores = observed_pbs_datastores(base_read, base)
+            cand_stores = observed_pbs_datastores(cand_read, cand)
+            if base_stores is None or cand_stores is None:
+                notes.append(f"- {label}: no comparable per-datastore readback; equal totals are not enough.")
+            else:
+                changed = sum(base_stores.get(key) != cand_stores.get(key) for key in base_stores.keys() | cand_stores.keys())
+                if changed:
+                    notes.append(f"- {label}: served row counts differ across {changed} instance/datastore pairs "
+                                 f"despite equal totals ({base} each).")
     return notes
 
 
@@ -440,6 +467,7 @@ def proxmox_lines(baseline: dict | None, candidate: dict | None, window_s: int) 
         "The PVE archive counts completed, unfiltered responses from the shared fixture, "
         "not proof that Pulse accepted or retained those archive rows. Steady counts use the RSS window.",
         "Backups API row counts are separate, one-time post-sample readbacks. "
+        "The PBS readback also compares counts by instance and datastore. "
         "They do not establish backup freshness, restore success, or browser rendering.",
         "",
         "| | Baseline | Candidate |",
