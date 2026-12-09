@@ -146,8 +146,11 @@ func ResolveTopLevelSystems(resources []Resource) TopLevelSystemResolver {
 		ownerIndex := buildTopLevelSystemFallbackIndex(initialGroups)
 		attached := false
 
-		for groupRoot, group := range initialGroups {
-			if !group.attachByHost || group.priority <= bestPriority {
+		// Roots are node indices. Visit them in node order so sibling
+		// attachments append their evidence to a shared owner consistently.
+		for groupRoot := range nodes {
+			group, ok := initialGroups[groupRoot]
+			if !ok || !group.attachByHost || group.priority <= bestPriority {
 				continue
 			}
 			target, ok := uniqueBetterTopLevelSystemTarget(groupRoot, group, ownerIndex, initialGroups)
