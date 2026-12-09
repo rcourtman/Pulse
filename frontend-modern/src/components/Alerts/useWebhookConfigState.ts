@@ -5,6 +5,7 @@ import { NotificationsAPI, type Webhook, type WebhookTemplate } from '@/api/noti
 import { logger } from '@/utils/logger';
 import {
   getAlertWebhookCustomFieldInputs,
+  isAlertWebhookCustomFieldSatisfiedByHeaders,
   normalizeAlertWebhookCustomFields,
 } from '@/utils/alertWebhookPresentation';
 
@@ -292,16 +293,27 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
       }));
     }
 
+    const preservedCustomFields = buildMapFromInputs(
+      customFieldInputs().filter((field) => field.value.trim() !== ''),
+    );
     setCustomFieldInputs(
-      getAlertWebhookCustomFieldInputs(service, formData().customFields || {}).map((field, index) =>
+      getAlertWebhookCustomFieldInputs(service, preservedCustomFields).map((field, index) =>
         createCustomFieldInput(field, index),
       ),
     );
     setShowServiceDropdown(false);
   };
 
-  const hasMissingRequiredCustomFields = () =>
-    customFieldInputs().some((field) => field.required && !field.value.trim());
+  const hasMissingRequiredCustomFields = () => {
+    const service = formData().service;
+    const headers = headerInputs();
+    return customFieldInputs().some(
+      (field) =>
+        field.required &&
+        !field.value.trim() &&
+        !isAlertWebhookCustomFieldSatisfiedByHeaders(service, field.key, headers),
+    );
+  };
 
   const saveWebhook = async () => {
     if (disposed || saving()) return;

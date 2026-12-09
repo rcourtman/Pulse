@@ -91,11 +91,27 @@ const pushoverTemplate: WebhookTemplate = {
   instructions: 'Create an application at https://pushover.net/apps',
 };
 
+const pagerdutyTemplate: WebhookTemplate = {
+  service: 'pagerduty',
+  label: 'PagerDuty',
+  name: 'PagerDuty Events API v2',
+  description: 'PagerDuty Events API v2',
+  urlPattern: 'https://events.pagerduty.com/v2/enqueue',
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    Accept: 'application/vnd.pagerduty+json;version=2',
+  },
+  payloadTemplate: '',
+  instructions: "Add the key as a custom field named 'routing_key'",
+};
+
 const mockTemplates: WebhookTemplate[] = [
   genericTemplate,
   discordTemplate,
   slackTemplate,
   pushoverTemplate,
+  pagerdutyTemplate,
 ];
 
 // --- Tests ---
@@ -1202,6 +1218,8 @@ describe('WebhookConfig', () => {
       { service: 'telegram', expected: 'Telegram' },
       { service: 'gotify', expected: 'Gotify' },
       { service: 'ntfy', expected: 'ntfy' },
+      { service: 'halopsa', expected: 'HaloPSA' },
+      { service: 'connectwise', expected: 'ConnectWise PSA' },
     ];
 
     for (const { service, expected } of services) {
@@ -1336,6 +1354,126 @@ describe('WebhookConfig', () => {
     });
     expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Test' })).toBeEnabled();
+  });
+
+  it('shows required PagerDuty routing_key custom field, validates it, and omits Pushover help', async () => {
+    render(() => (
+      <WebhookConfig
+        webhooks={[]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+    await waitFor(() => expect(screen.getByText('PagerDuty')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('PagerDuty').closest('button')!);
+
+    expect(screen.getByText('Integration Key')).toBeInTheDocument();
+    expect(
+      screen.getByText('PagerDuty Events API v2 requires your Integration Key as routing_key.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Need Pushover\?/)).not.toBeInTheDocument();
+
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Ops PagerDuty' } });
+    fireEvent.input(screen.getByLabelText('Webhook URL'), {
+      target: { value: 'https://events.pagerduty.com/v2/enqueue' },
+    });
+    expect(screen.getByText('Enter Integration Key to save or test.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
+
+    fireEvent.input(screen.getByLabelText('Integration Key value'), {
+      target: { value: 'pd-routing-key-123' },
+    });
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Test' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Webhook' }));
+    await waitFor(() =>
+      expect(onAddMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          service: 'pagerduty',
+          customFields: { routing_key: 'pd-routing-key-123' },
+        }),
+      ),
+    );
+  });
+
+  it('keeps legacy PagerDuty webhooks with header routing_key saveable', async () => {
+    const legacyPagerDuty = makeWebhook({
+      id: 'wh-pd-legacy',
+      name: 'Legacy PagerDuty',
+      service: 'pagerduty',
+      url: 'https://events.pagerduty.com/v2/enqueue',
+      headers: {
+        'Content-Type': 'application/json',
+        routing_key: 'legacy-header-key',
+      },
+      customFields: {},
+    });
+
+    render(() => (
+      <WebhookConfig
+        webhooks={[legacyPagerDuty]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Legacy PagerDuty' }));
+    expect(screen.queryByText('Enter Integration Key to save or test.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Update Webhook' })).toBeEnabled();
+  });
+
+  it('allows adding custom fields on a new Generic webhook and clears empty presets when switching services', async () => {
+    render(() => (
+      <WebhookConfig
+        webhooks={[]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+    await waitFor(() => expect(screen.getByText('Pushover')).toBeInTheDocument());
+
+    // Generic starts with Custom fields visible so operators can add {{.CustomFields.<name>}} values.
+    expect(screen.getByRole('button', { name: '+ Add custom field' })).toBeInTheDocument();
+    expect(screen.queryByText(/Need Pushover\?/)).not.toBeInTheDocument();
+
+    // Selecting Pushover and then switching to Discord must not leak untouched blank Pushover fields.
+    fireEvent.click(screen.getByText('Pushover').closest('button')!);
+    expect(screen.getByLabelText('Application Token value')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Pushover/ }));
+    fireEvent.click(screen.getByText('Discord').closest('button')!);
+    expect(screen.queryByText('Custom fields')).not.toBeInTheDocument();
+
+    // Switching back to Generic allows adding a custom field and saving it.
+    fireEvent.click(screen.getByRole('button', { name: /Discord/ }));
+    fireEvent.click(screen.getByText('Generic').closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add custom field' }));
+    fireEvent.input(screen.getByLabelText('Custom field 1 key'), { target: { value: 'env' } });
+    fireEvent.input(screen.getByLabelText('Custom field 1 value'), { target: { value: 'prod' } });
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Generic Hook' } });
+    fireEvent.input(screen.getByLabelText('Webhook URL'), {
+      target: { value: 'https://example.com/hook' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Webhook' }));
+    await waitFor(() =>
+      expect(onAddMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          service: 'generic',
+          customFields: { env: 'prod' },
+        }),
+      ),
+    );
   });
 
   it('shows disabled-test explanation and template-load warning when templates fail', async () => {
