@@ -274,6 +274,16 @@ describe('WhatsNewCard', () => {
       '/api/updates/release-notes/assets/v6.6.0/release-note-backups-now.png',
     );
     expect(after).toHaveAttribute('referrerpolicy', 'no-referrer');
+    expect(
+      screen.getByRole('img', { name: 'Backup coverage at a glance, before' }),
+    ).toBeInTheDocument();
+    const compareSlider = screen.getByRole('slider', {
+      name: 'Compare Backup coverage at a glance, before and now',
+    });
+    expect(compareSlider).toHaveValue('50');
+    fireEvent.input(compareSlider, { target: { value: '72' } });
+    expect(compareSlider).toHaveValue('72');
+
     const zoomNowButton = screen.getByRole('button', {
       name: /View Backup coverage at a glance, now, full size/,
     });
@@ -284,23 +294,22 @@ describe('WhatsNewCard', () => {
       'rel',
       'noopener noreferrer',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Before' }));
-    expect(screen.getByRole('button', { name: 'Before' })).toHaveAttribute('aria-pressed', 'true');
+    const lightboxBefore = lightbox.querySelector('button[aria-pressed="false"]');
+    expect(lightboxBefore).not.toBeNull();
+    fireEvent.click(lightboxBefore as HTMLElement);
+    expect(lightboxBefore).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Close screenshot preview' }));
     expect(screen.queryByTestId('whats-new-lightbox')).not.toBeInTheDocument();
     expect(screen.getByTestId('whats-new-modal')).toBeVisible();
 
     fireEvent.error(after);
     expect(screen.getByText('Screenshot unavailable.')).toBeVisible();
-    expect(
-      screen.getByRole('img', { name: 'Backup coverage at a glance, before' }),
-    ).toBeInTheDocument();
     expect(screen.queryByText('Internal installation instructions.')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('renders a multi-visual gallery and links category screenshots inside dropdown groups', async () => {
+  it('leads with visual highlights, previews collapsed dropdown headlines, and links category screenshots', async () => {
     localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, '6.10.0');
     versionInfoMock.mockReturnValue({
       version: '6.11.0',
@@ -315,12 +324,12 @@ describe('WhatsNewCard', () => {
         '- Alert filters make large alert lists easier to scan.',
         '- History charts let you drag to zoom.',
         '## Alerts and notifications',
-        '- Filter active alerts by keyword or severity.',
-        '- Group related notifications cleanly.',
+        '- **Filter active alerts.** Narrow alerts by keyword or severity.',
+        '- **Group related notifications.** Keep alert threads tidy.',
         '## Disks and storage',
-        '- SMART summaries appear in machine details.',
+        '- **SMART inventory in machine details.** Inspect drive health quickly.',
         '## Proxmox, PBS and backups',
-        '- Backup coverage shows stale snapshots.',
+        '- **Backup coverage shows stale snapshots.** Spot missing protection.',
         '## See the difference',
         '### Alert search and severity filters',
         '',
@@ -342,11 +351,16 @@ describe('WhatsNewCard', () => {
     await renderCard();
     fireEvent.click(await screen.findByRole('button', { name: "See what's new in Pulse 6.11.0" }));
 
-    expect(screen.getByRole('region', { name: 'Visual highlights' })).toBeVisible();
+    const visualGallery = screen.getByRole('region', { name: 'Visual highlights' });
+    const highlights = screen.getByRole('region', { name: 'Highlights' });
+    expect(visualGallery).toBeVisible();
+    expect(visualGallery.nextElementSibling).toBe(highlights);
     expect(screen.getByText('Visual highlights (2)')).toBeVisible();
+    expect(screen.getByText('Filter active alerts · Group related notifications')).toBeVisible();
 
     const alertsToggle = screen.getByRole('button', { name: /Alerts and notifications/i });
     fireEvent.click(alertsToggle);
+    expect(screen.queryByText('Filter active alerts · Group related notifications')).toBeNull();
     const thumbButton = screen.getByRole('button', {
       name: 'Open screenshot for Alert search and severity filters',
     });

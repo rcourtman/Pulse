@@ -5,6 +5,7 @@ import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
 import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
 import ChevronLeftIcon from 'lucide-solid/icons/chevron-left';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
+import ChevronsLeftRightIcon from 'lucide-solid/icons/chevrons-left-right';
 import ImageIcon from 'lucide-solid/icons/image';
 import Maximize2Icon from 'lucide-solid/icons/maximize-2';
 import XIcon from 'lucide-solid/icons/x';
@@ -31,6 +32,8 @@ type LightboxState = {
   index: number;
   side: 'before' | 'now';
 };
+
+type CompareMode = 'split' | 'before' | 'now';
 
 // Release text and screenshot assets have separate rendering boundaries. Images
 // never enter this HTML renderer, and text cannot supply application classes.
@@ -67,31 +70,23 @@ function ReleaseText(props: { markdown: string; compact?: boolean }) {
   );
 }
 
-function ScreenshotFrame(props: {
-  src: string;
-  title: string;
-  label: string;
-  showHeader?: boolean;
-  onZoom: () => void;
-}) {
+function ScreenshotFrame(props: { src: string; title: string; label: string; onZoom: () => void }) {
   const [failed, setFailed] = createSignal(false);
   return (
-    <figure class="min-w-0 overflow-hidden rounded-lg border border-border bg-surface">
-      <Show when={props.showHeader !== false}>
-        <figcaption class="flex items-center justify-between border-b border-border bg-surface-alt/40 px-3 py-1.5 text-xs font-medium text-muted">
-          <span>{props.label}</span>
-          <span class="text-[11px] font-normal text-muted/80">Click to zoom</span>
-        </figcaption>
-      </Show>
+    <figure class="min-w-0 rounded-lg border border-border/80 bg-page p-1.5 shadow-inner dark:border-white/10">
       <Show
         when={!failed()}
-        fallback={<p class="p-4 text-sm text-muted">Screenshot unavailable.</p>}
+        fallback={
+          <p class="rounded-md bg-surface p-4 text-center text-sm text-muted">
+            Screenshot unavailable.
+          </p>
+        }
       >
         <button
           type="button"
           onClick={() => props.onZoom()}
           aria-label={`View ${props.title}, ${props.label.toLowerCase()}, full size`}
-          class="group relative block w-full cursor-zoom-in overflow-hidden bg-surface-alt/20 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500"
+          class="group relative block w-full cursor-zoom-in overflow-hidden rounded-md bg-surface text-left shadow-sm ring-1 ring-black/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:ring-white/12"
         >
           <img
             src={proxyAssetUrl(props.src)}
@@ -104,7 +99,7 @@ function ScreenshotFrame(props: {
           />
           <span
             aria-hidden="true"
-            class="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md border border-border/80 bg-surface/90 px-2 py-1 text-[11px] font-medium text-base-content opacity-0 shadow-sm backdrop-blur-xs transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+            class="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md border border-white/15 bg-black/75 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-sm backdrop-blur-xs transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
           >
             <Maximize2Icon class="h-3 w-3" />
             <span>Zoom</span>
@@ -112,6 +107,234 @@ function ScreenshotFrame(props: {
         </button>
       </Show>
     </figure>
+  );
+}
+
+function ComparisonStage(props: {
+  before: string;
+  after: string;
+  title: string;
+  onZoom: (side: 'before' | 'now') => void;
+}) {
+  const [mode, setMode] = createSignal<CompareMode>('split');
+  const [split, setSplit] = createSignal(50);
+  const [dragging, setDragging] = createSignal(false);
+  const [beforeFailed, setBeforeFailed] = createSignal(false);
+  const [afterFailed, setAfterFailed] = createSignal(false);
+  let stageRef: HTMLDivElement | undefined;
+
+  const updateSplitFromClientX = (clientX: number) => {
+    if (!stageRef) return;
+    const rect = stageRef.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = ((clientX - rect.left) / rect.width) * 100;
+    setSplit(Math.max(4, Math.min(96, Math.round(pct))));
+  };
+
+  const handlePointerDown = (event: PointerEvent) => {
+    if (mode() !== 'split') return;
+    if ((event.target as HTMLElement | null)?.closest('input[type="range"]')) return;
+    event.preventDefault();
+    setDragging(true);
+    updateSplitFromClientX(event.clientX);
+    (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+  };
+
+  const handlePointerMove = (event: PointerEvent) => {
+    if (!dragging()) return;
+    updateSplitFromClientX(event.clientX);
+  };
+
+  const handlePointerEnd = () => {
+    setDragging(false);
+  };
+
+  const activeZoomSide = (): 'before' | 'now' => (mode() === 'before' ? 'before' : 'now');
+
+  return (
+    <div class="space-y-2" data-testid="whats-new-comparison-stage">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div
+          class="inline-flex rounded-lg border border-border bg-surface p-0.5 text-xs"
+          role="group"
+          aria-label={`Compare view mode for ${props.title}`}
+        >
+          <button
+            type="button"
+            aria-pressed={mode() === 'split'}
+            onClick={() => setMode('split')}
+            class={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+              mode() === 'split'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-muted hover:text-base-content'
+            }`}
+          >
+            Split
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode() === 'before'}
+            onClick={() => setMode('before')}
+            class={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+              mode() === 'before'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-muted hover:text-base-content'
+            }`}
+          >
+            Before
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode() === 'now'}
+            onClick={() => setMode('now')}
+            class={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+              mode() === 'now'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-muted hover:text-base-content'
+            }`}
+          >
+            Now
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <Show when={mode() === 'split'}>
+            <span class="hidden text-[11px] text-muted sm:inline">Drag slider to compare</span>
+          </Show>
+          <button
+            type="button"
+            onClick={() => props.onZoom(activeZoomSide())}
+            aria-label={`View ${props.title}, ${activeZoomSide()}, full size`}
+            class="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+          >
+            <Maximize2Icon class="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+            <span>Zoom</span>
+          </button>
+        </div>
+      </div>
+
+      <figure class="min-w-0 rounded-lg border border-border/80 bg-page p-1.5 shadow-inner dark:border-white/10">
+        <Show
+          when={!afterFailed()}
+          fallback={
+            <p class="rounded-md bg-surface p-4 text-center text-sm text-muted">
+              Screenshot unavailable.
+            </p>
+          }
+        >
+          <Show
+            when={mode() === 'split' && !beforeFailed()}
+            fallback={
+              <button
+                type="button"
+                onClick={() => props.onZoom(activeZoomSide())}
+                aria-label={`Enlarge ${props.title}, ${activeZoomSide()}`}
+                class="group relative block w-full cursor-zoom-in overflow-hidden rounded-md bg-surface text-left shadow-sm ring-1 ring-black/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:ring-white/12"
+              >
+                <img
+                  src={proxyAssetUrl(mode() === 'before' ? props.before : props.after)}
+                  alt={`${props.title}, ${activeZoomSide()}`}
+                  class="h-auto w-full object-cover"
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={() => {
+                    if (mode() === 'before') setBeforeFailed(true);
+                    else setAfterFailed(true);
+                  }}
+                />
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute top-2.5 left-2.5 rounded-md border border-white/15 bg-black/75 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-xs"
+                >
+                  {mode() === 'before' ? 'Before' : 'Now'}
+                </span>
+              </button>
+            }
+          >
+            <div
+              ref={stageRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerEnd}
+              onPointerCancel={handlePointerEnd}
+              style={{ 'touch-action': dragging() ? 'none' : 'pan-y' }}
+              class="relative select-none overflow-hidden rounded-md bg-surface shadow-sm ring-1 ring-black/10 cursor-ew-resize dark:ring-white/12"
+            >
+              {/* Base layer: Now */}
+              <img
+                src={proxyAssetUrl(props.after)}
+                alt={`${props.title}, now`}
+                class="block h-auto w-full object-cover pointer-events-none"
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                referrerPolicy="no-referrer"
+                onError={() => setAfterFailed(true)}
+              />
+
+              {/* Overlay layer: Before, clipped from right edge */}
+              <div
+                class="pointer-events-none absolute inset-0 overflow-hidden"
+                style={{ 'clip-path': `inset(0 ${100 - split()}% 0 0)` }}
+              >
+                <img
+                  src={proxyAssetUrl(props.before)}
+                  alt={`${props.title}, before`}
+                  class="block h-full w-full object-cover"
+                  loading="lazy"
+                  decoding="async"
+                  draggable={false}
+                  referrerPolicy="no-referrer"
+                  onError={() => setBeforeFailed(true)}
+                />
+              </div>
+
+              {/* Corner badges */}
+              <span
+                aria-hidden="true"
+                class={`pointer-events-none absolute top-2.5 left-2.5 rounded-md border border-white/15 bg-black/75 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-xs transition-opacity ${
+                  split() > 14 ? 'opacity-100' : 'opacity-0'
+                }`}
+              >
+                Before
+              </span>
+              <span
+                aria-hidden="true"
+                class={`pointer-events-none absolute top-2.5 right-2.5 rounded-md border border-emerald-400/40 bg-emerald-950/85 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 backdrop-blur-xs transition-opacity ${
+                  split() < 86 ? 'opacity-100' : 'opacity-0'
+                }`}
+              >
+                Now
+              </span>
+
+              {/* Vertical divider + tactile handle */}
+              <div
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-y-0 -translate-x-1/2"
+                style={{ left: `${split()}%` }}
+              >
+                <div class="h-full w-0.5 bg-white shadow-[0_0_8px_rgba(0,0,0,0.7)]" />
+                <div class="absolute top-1/2 left-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-blue-600 text-white shadow-lg">
+                  <ChevronsLeftRightIcon class="h-4 w-4" />
+                </div>
+              </div>
+
+              {/* Keyboard-accessible range control */}
+              <input
+                type="range"
+                min="4"
+                max="96"
+                value={split()}
+                aria-label={`Compare ${props.title}, before and now`}
+                onInput={(event) => setSplit(Number(event.currentTarget.value))}
+                class="sr-only focus:not-sr-only focus:absolute focus:bottom-2 focus:left-1/2 focus:-translate-x-1/2 focus:z-10 focus:w-48 focus:rounded focus:bg-surface focus:p-1"
+              />
+            </div>
+          </Show>
+        </Show>
+      </figure>
+    </div>
   );
 }
 
@@ -138,26 +361,26 @@ function VisualCard(props: {
         </Show>
       </div>
       <div class="mt-auto px-3 pb-3">
-        <div class={isComparison() ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
-          <Show when={props.visual.before}>
-            {(before) => (
-              <ScreenshotFrame
-                src={before()}
-                title={props.visual.title}
-                label="Before"
-                showHeader
-                onZoom={() => props.onZoom('before')}
-              />
-            )}
-          </Show>
-          <ScreenshotFrame
-            src={props.visual.after}
-            title={props.visual.title}
-            label="Now"
-            showHeader={isComparison()}
-            onZoom={() => props.onZoom('now')}
-          />
-        </div>
+        <Show
+          when={props.visual.before}
+          fallback={
+            <ScreenshotFrame
+              src={props.visual.after}
+              title={props.visual.title}
+              label="Now"
+              onZoom={() => props.onZoom('now')}
+            />
+          }
+        >
+          {(before) => (
+            <ComparisonStage
+              before={before()}
+              after={props.visual.after}
+              title={props.visual.title}
+              onZoom={props.onZoom}
+            />
+          )}
+        </Show>
       </div>
     </>
   );
@@ -168,7 +391,7 @@ function VisualCard(props: {
       fallback={
         <article
           aria-label={props.visual.title}
-          class={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-surface-alt/30 ${
+          class={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-surface-alt/35 ${
             isComparison() ? 'sm:col-span-2' : ''
           }`}
         >
@@ -178,7 +401,7 @@ function VisualCard(props: {
     >
       <section
         aria-label={props.visual.title}
-        class="flex flex-col overflow-hidden rounded-xl border border-border bg-surface-alt/30"
+        class="flex flex-col overflow-hidden rounded-xl border border-border bg-surface-alt/35"
       >
         {cardBody()}
       </section>
@@ -195,7 +418,7 @@ function GroupVisualThumb(props: { visual: ReleaseVisual; onZoom: () => void }) 
       aria-label={`Open screenshot for ${props.visual.title}`}
       class="group flex items-center gap-3 rounded-lg border border-border bg-surface p-2 text-left transition-colors hover:border-blue-400/70 hover:bg-surface-alt/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
     >
-      <div class="h-12 w-20 shrink-0 overflow-hidden rounded border border-border bg-surface-alt/40">
+      <div class="h-12 w-20 shrink-0 overflow-hidden rounded border border-border/80 bg-page p-0.5 dark:border-white/10">
         <Show
           when={!failed()}
           fallback={
@@ -207,7 +430,7 @@ function GroupVisualThumb(props: { visual: ReleaseVisual; onZoom: () => void }) 
           <img
             src={proxyAssetUrl(props.visual.after)}
             alt=""
-            class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+            class="h-full w-full rounded-[3px] object-cover transition-transform duration-200 group-hover:scale-105"
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
@@ -362,7 +585,7 @@ function VisualLightbox(props: {
               </div>
             </div>
 
-            <div class="flex min-h-48 items-center justify-center bg-surface-alt/40 p-4 sm:p-6">
+            <div class="flex min-h-48 items-center justify-center bg-page p-4 sm:p-6">
               <Show
                 when={failedSrc() !== activeSrc()}
                 fallback={<p class="py-8 text-sm text-muted">Screenshot unavailable.</p>}
@@ -370,7 +593,7 @@ function VisualLightbox(props: {
                 <img
                   src={proxyAssetUrl(activeSrc())}
                   alt={`${visual().title}, ${activeSide()}`}
-                  class="max-h-[70vh] w-auto max-w-full rounded-lg border border-border bg-surface object-contain shadow-md"
+                  class="max-h-[70vh] w-auto max-w-full rounded-lg bg-surface object-contain shadow-lg ring-1 ring-black/10 dark:ring-white/12"
                   referrerPolicy="no-referrer"
                   onError={() => setFailedSrc(activeSrc())}
                 />
@@ -419,11 +642,10 @@ function VisualLightbox(props: {
 }
 
 /**
- * Post-update release view designed for quick visual scanning: Breaking changes
- * always lead, followed by Highlights and visual feature cards with in-app
- * zoom. Short Known issues, compact change lists, and brief Upgrade notes
- * render inline, while long lists collapse into expandable sections with item
- * counts and linked screenshot previews.
+ * Post-update release view designed for quick visual exploration: Breaking
+ * changes always lead, visual-rich releases open directly into interactive
+ * screenshot cards (with drag-to-compare Before/Now sliders and lightbox
+ * zoom), and collapsed change groups preview their top headlines inline.
  */
 export function WhatsNewContent(props: { content: ReleaseContent }) {
   const [knownIssuesOpen, setKnownIssuesOpen] = createSignal(false);
@@ -457,6 +679,8 @@ export function WhatsNewContent(props: { content: ReleaseContent }) {
       totalChangeItems() > COMPACT_CHANGE_GROUPS_MAX_ITEMS ||
       totalChangeChars() > COMPACT_CHANGE_GROUPS_MAX_CHARS,
   );
+
+  const leadsWithVisualGallery = createMemo(() => props.content.visuals.length > 1);
 
   const visualsBySection = createMemo(() => {
     const map = new Map<string, { visual: ReleaseVisual; index: number }[]>();
@@ -493,6 +717,29 @@ export function WhatsNewContent(props: { content: ReleaseContent }) {
     setExpandedGroups(next);
   };
 
+  const highlightsSection = () => (
+    <Show when={props.content.highlights.length > 0}>
+      <section aria-label="Highlights" class="space-y-2.5">
+        <Show when={props.content.changeGroups.length > 0 || props.content.visuals.length > 0}>
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-muted">Highlights</h3>
+        </Show>
+        <ul class="space-y-2">
+          <For each={props.content.highlights}>
+            {(item) => (
+              <li class="flex items-start gap-2.5 text-sm leading-relaxed text-base-content">
+                <span
+                  class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 dark:bg-emerald-400"
+                  aria-hidden="true"
+                />
+                <span>{item}</span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </section>
+    </Show>
+  );
+
   return (
     <div class="space-y-5">
       <Show when={props.content.breakingChanges}>
@@ -510,36 +757,7 @@ export function WhatsNewContent(props: { content: ReleaseContent }) {
         )}
       </Show>
 
-      <Show when={props.content.highlights.length > 0}>
-        <section aria-label="Highlights" class="space-y-2.5">
-          <Show when={props.content.changeGroups.length > 0 || props.content.visuals.length > 0}>
-            <h3 class="text-xs font-semibold uppercase tracking-wide text-muted">Highlights</h3>
-          </Show>
-          <ul class="space-y-2">
-            <For each={props.content.highlights}>
-              {(item) => (
-                <li class="flex items-start gap-2.5 text-sm leading-relaxed text-base-content">
-                  <span
-                    class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 dark:bg-emerald-400"
-                    aria-hidden="true"
-                  />
-                  <span>{item}</span>
-                </li>
-              )}
-            </For>
-          </ul>
-        </section>
-      </Show>
-
-      <Show when={props.content.visuals.length === 1}>
-        <VisualCard
-          visual={props.content.visuals[0]}
-          asSection
-          onZoom={(side) => setLightbox({ index: 0, side })}
-        />
-      </Show>
-
-      <Show when={props.content.visuals.length > 1}>
+      <Show when={leadsWithVisualGallery()}>
         <section aria-label="Visual highlights" class="space-y-3">
           <div class="flex items-center justify-between gap-2">
             <h3 class="text-xs font-semibold uppercase tracking-wide text-muted">
@@ -558,6 +776,16 @@ export function WhatsNewContent(props: { content: ReleaseContent }) {
             </For>
           </div>
         </section>
+      </Show>
+
+      {highlightsSection()}
+
+      <Show when={props.content.visuals.length === 1}>
+        <VisualCard
+          visual={props.content.visuals[0]}
+          asSection
+          onZoom={(side) => setLightbox({ index: 0, side })}
+        />
       </Show>
 
       <Show when={props.content.knownIssues}>
@@ -657,8 +885,20 @@ export function WhatsNewContent(props: { content: ReleaseContent }) {
                         onClick={() => toggleGroup(group.label)}
                         class="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-alt/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500"
                       >
-                        <span class="min-w-0 text-sm font-medium text-base-content">
-                          {group.label}
+                        <span class="min-w-0 flex-1">
+                          <span class="block text-sm font-medium text-base-content">
+                            {group.label}
+                          </span>
+                          <Show
+                            when={!isGroupExpanded(group.label) && group.previewTitles.length > 0}
+                          >
+                            <span
+                              aria-hidden="true"
+                              class="mt-0.5 block truncate text-xs font-normal text-muted"
+                            >
+                              {group.previewTitles.join(' · ')}
+                            </span>
+                          </Show>
                         </span>
                         <span class="flex shrink-0 items-center gap-2">
                           <Show when={linkedVisuals().length > 0}>

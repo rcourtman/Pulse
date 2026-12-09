@@ -292,11 +292,13 @@ describe('post-update release content', () => {
         label: 'Proxmox, PBS and backups',
         body: '- Open Backups to find guests without protection.',
         itemCount: 1,
+        previewTitles: [],
       },
       {
         label: 'Alerts and notifications',
         body: '- Acknowledgements persist after reconnecting.\n- Delivery retries handle longer outages.',
         itemCount: 2,
+        previewTitles: [],
       },
     ]);
     expect(content?.changes).not.toContain('Spot backup gaps.');
@@ -378,6 +380,25 @@ describe('post-update release content', () => {
         after: `${base}release-note-alert-filters-now.png`,
       },
     ]);
+  });
+
+  it('extracts up to three bold lead preview titles per change group', () => {
+    const markdown = [
+      '## Alerts and notifications',
+      '- **Search and filter active alerts.** Narrow alerts by keyword or severity.',
+      '- **Save Quiet Hours cleanly:** Invalid windows are flagged before saving.',
+      '- **Delivery Activity explains delays.** Filter by outcome.',
+      '- **Fourth change stays out of preview.** Keeps teasers compact.',
+      '## Disks and storage',
+      '- Plain bullet without bold lead.',
+    ].join('\n');
+    const groups = extractWhatsNew(markdown, '6.12.0')?.changeGroups ?? [];
+    expect(groups[0].previewTitles).toEqual([
+      'Search and filter active alerts',
+      'Save Quiet Hours cleanly',
+      'Delivery Activity explains delays',
+    ]);
+    expect(groups[1].previewTitles).toEqual([]);
   });
 
   it('accepts current-only screenshots and releases without screenshots', () => {
