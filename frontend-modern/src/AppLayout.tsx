@@ -307,6 +307,10 @@ export function AppLayout(props: AppLayoutProps) {
     !props.organizationListIssue() &&
     Boolean(props.proxyAuthInfo()?.username);
 
+  const hasHeaderLeftSlot = () =>
+    (isHostedModeEnabled() && Boolean(getCloudPortalUrl())) ||
+    isFeatureAvailable('infrastructureMap');
+
   const [headerVisible, setHeaderVisible] = createSignal(true);
   const [primaryRouteMemoryVersion, setPrimaryRouteMemoryVersion] = createSignal(0);
   let headerEl: HTMLElement | undefined;
@@ -825,7 +829,10 @@ export function AppLayout(props: AppLayoutProps) {
         }}
       >
         <Show when={!kioskMode()}>
-          <div class="flex items-center gap-2 sm:col-start-1 sm:col-end-2 sm:justify-self-start">
+          <div
+            data-testid="header-left-slot"
+            class={`${hasHeaderLeftSlot() ? 'flex' : 'hidden sm:flex'} items-center gap-2 sm:col-start-1 sm:col-end-2 sm:justify-self-start`}
+          >
             <Show when={isHostedModeEnabled() && getCloudPortalUrl()}>
               {(portalUrl) => (
                 <a

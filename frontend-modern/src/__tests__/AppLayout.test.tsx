@@ -14,6 +14,7 @@ import { isKioskMode, setKioskMode } from '@/utils/url';
 import type { PlatformNavigationVisibility } from '@/features/platformNavigation/platformNavigationModel';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { clearRuntimeBranding, updateRuntimeBrandingFromResponse } from '@/stores/systemSettings';
+import * as featureReleases from '@/utils/featureReleases';
 
 HTMLElement.prototype.scrollIntoView = vi.fn();
 window.scrollTo = vi.fn();
@@ -603,6 +604,25 @@ describe('AppLayout navigation icons', () => {
       'sm:flex-nowrap',
     );
     expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument();
+  });
+
+  it('hides the empty left header slot below sm so the brand lockup stays flush-left on mobile', () => {
+    const spy = vi.spyOn(featureReleases, 'isFeatureAvailable').mockReturnValue(false);
+    try {
+      setViewportWidth(390);
+      renderLayout();
+      const leftSlot = screen.getByTestId('header-left-slot');
+      expect(leftSlot).toHaveClass('hidden', 'sm:flex');
+      expect(leftSlot).not.toHaveClass('flex');
+    } finally {
+      spy.mockRestore();
+    }
+
+    cleanup();
+    renderLayout();
+    const populatedLeftSlot = screen.getByTestId('header-left-slot');
+    expect(populatedLeftSlot).toHaveClass('flex');
+    expect(populatedLeftSlot).not.toHaveClass('hidden');
   });
 });
 
