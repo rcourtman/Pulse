@@ -741,6 +741,16 @@ polls from retained snapshots and unread datastores:
   evidence do not by themselves make the poll partial. Count `success` and
   `partial` together for reachability. Neither measures the separate background
   backup snapshot scan or proves a backup job passed.
+- **When Scheduler Health advances but PBS data does not:** A newer
+  [Scheduler Health](API.md#scheduler-health) `lastSuccess` with no
+  `lastError` can mean Pulse reached PBS even though some reads failed.
+  If you scrape Pulse, compare the affected server's `success` and `partial`
+  poll counts over the same interval. The metric has no workspace label, so
+  same-named connections can share a series. If you can't isolate the
+  connection, or your version doesn't report partial polls, check whether
+  the affected reading actually updates in **Proxmox → Backups**. For missing
+  restore points, check [whether a backup scan ran](#pbs-status-and-jobs-work-but-no-backups-are-listed)
+  on that connection. Foreground poll counts do not tell you that.
 - **Removed or excluded datastores:** When datastore discovery completes
   normally with no matching datastores (for example after all datastores are
   removed or excluded), Pulse clears the removed entries from unified storage
