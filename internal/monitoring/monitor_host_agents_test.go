@@ -6657,11 +6657,9 @@ func TestMonitorStopQuiescesMetadataWritesBeforeReturning(t *testing.T) {
 // so without a guard a real machine that reported before mock mode was enabled
 // resurfaces on Machines by its real hostname.
 func TestMockModeDropsRealHostContinuity(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	cfg := compactMockFixtureConfig()
+	cfg.GenericHostCount = 1
+	withCompactMockEnabledForTest(t, cfg)
 
 	store := config.NewHostContinuityStore(t.TempDir(), nil)
 	if err := store.Upsert(config.HostContinuityEntry{
@@ -6683,7 +6681,11 @@ func TestMockModeDropsRealHostContinuity(t *testing.T) {
 		hostContinuityStore: store,
 	}
 
-	for _, host := range m.HostsSnapshot() {
+	mockHosts := m.HostsSnapshot()
+	if len(mockHosts) == 0 {
+		t.Fatal("expected mock hosts to remain visible")
+	}
+	for _, host := range mockHosts {
 		if host.Hostname == "real-machine.lan" || host.ID == "real-host-1" {
 			t.Fatalf("real continuity host leaked into the mock read state: %#v", host)
 		}
@@ -6691,13 +6693,23 @@ func TestMockModeDropsRealHostContinuity(t *testing.T) {
 
 	// The suppression must be mock-scoped, not a removal of continuity itself:
 	// with mock mode off the same store still backs the standalone host.
-	if err := mock.SetEnabled(false); err != nil {
-		t.Fatalf("disable mock mode: %v", err)
-	}
+	mustSetMockEnabled(t, false)
 	hosts := m.HostsSnapshot()
 	if len(hosts) != 1 || hosts[0].Hostname != "real-machine.lan" {
 		t.Fatalf("real mode must still restore continuity-backed hosts, got %#v", hosts)
 	}
+}
+
+// useCompactMockHostLinkEstate supplies an agentless guest and a standalone
+// agent, and holds the fixture version still during operator link changes.
+func useCompactMockHostLinkEstate(t *testing.T) {
+	t.Helper()
+	cfg := compactMockFixtureConfig()
+	// The mock generator can subtract two VMs from a mixed node's base.
+	cfg.VMsPerNode = 3
+	cfg.GenericHostCount = 1
+	cfg.UpdateInterval = 5 * time.Minute
+	withCompactMockEnabledForTest(t, cfg)
 }
 
 // TestMockUnifiedViewAppliesOperatorManualLinks pins operator links on the
@@ -6708,21 +6720,7 @@ func TestMockModeDropsRealHostContinuity(t *testing.T) {
 // monitor's resource store last loaded, rebuilds when they change without
 // waiting for a fixture tick, and never forwards fixture data to the store.
 func TestMockUnifiedViewAppliesOperatorManualLinks(t *testing.T) {
-	previous := mock.IsMockEnabled()
-	previousConfig := mock.GetConfig()
-	if previous {
-		mustSetMockEnabled(t, false)
-	}
-	// Hold the fixture graph still, so only the link can change the view.
-	testConfig := previousConfig
-	testConfig.UpdateInterval = 5 * time.Minute
-	mock.SetMockConfig(testConfig)
-	mustSetMockEnabled(t, true)
-	t.Cleanup(func() {
-		mustSetMockEnabled(t, false)
-		mock.SetMockConfig(previousConfig)
-		mustSetMockEnabled(t, previous)
-	})
+	useCompactMockHostLinkEstate(t)
 
 	store := unifiedresources.NewMemoryStore()
 	m := &Monitor{
@@ -6912,7 +6910,11 @@ func TestMockUnifiedViewAppliesOperatorManualLinks(t *testing.T) {
 // (cachedMockStructureView) and the data-version view
 // (currentUnifiedStateView).
 func TestMockUnifiedViewFollowsALinkCreationTimeChange(t *testing.T) {
-	useMockEstate(t, 4, 5*time.Minute)
+	// The single PVE node supplies storage; the mock graph also includes its
+	// built-in TrueNAS and vSphere fixtures without a larger PVE estate.
+	cfg := compactMockFixtureConfig()
+	cfg.UpdateInterval = 5 * time.Minute
+	withCompactMockEnabledForTest(t, cfg)
 
 	store := unifiedresources.NewMemoryStore()
 	m := &Monitor{
@@ -7179,7 +7181,7 @@ func TestMockMetricsTargetForUnknownIDDoesNotRebuildTheViewAfterFixtureTicks(t *
 // folded ID resolves to. Whatever rebuilds the view first, a lookup after the
 // resource store applied the link must not resolve the folded resource.
 func TestMockMetricsTargetFollowsAnOperatorLink(t *testing.T) {
-	useMockEstate(t, 4, 5*time.Minute)
+	useCompactMockHostLinkEstate(t)
 	store := unifiedresources.NewMemoryStore()
 	m := &Monitor{
 		state:         models.NewState(),
@@ -7355,7 +7357,7 @@ func TestMockStructureReadStateFollowsAStructuralFixtureChange(t *testing.T) {
 // An operator link folds one resource into another; the structure view must
 // stop listing the folded resource once the resource store applies the link.
 func TestMockStructureReadStateFollowsAnOperatorLink(t *testing.T) {
-	useMockEstate(t, 4, 5*time.Minute)
+	useCompactMockHostLinkEstate(t)
 	store := unifiedresources.NewMemoryStore()
 	m := &Monitor{
 		state:         models.NewState(),
