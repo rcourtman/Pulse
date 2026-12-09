@@ -2128,181 +2128,182 @@ export function InfrastructureMapSurface() {
         )}
       </Show>
 
-      <div
-        ref={(element) => {
-          stageRef = element;
-        }}
-        class="flex min-w-0 flex-col gap-3"
-        data-testid="infrastructure-map-stage"
-        onPointerLeave={(event) => {
-          if (!isTouch(event)) {
-            clearPointerInspection();
-          }
-        }}
-      >
+      <div class="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start">
         <div
           ref={(element) => {
-            frameRef = element;
-            observed.setElement(element);
+            stageRef = element;
           }}
-          class="min-w-0"
+          class="flex min-w-0 flex-1 flex-col gap-3"
+          data-testid="infrastructure-map-stage"
+          onPointerLeave={(event) => {
+            if (!isTouch(event)) {
+              clearPointerInspection();
+            }
+          }}
         >
-          <Show
-            when={fitted()}
-            fallback={
-              <Show
-                when={!loading() && liveModel().isEmpty}
-                fallback={<div class="p-6 text-sm text-muted">Drawing the map...</div>}
-              >
+          <div
+            ref={(element) => {
+              frameRef = element;
+              observed.setElement(element);
+            }}
+            class="min-w-0"
+          >
+            <Show
+              when={fitted()}
+              fallback={
                 <Show
-                  when={Boolean(loadError())}
-                  fallback={
-                    <EmptyState
-                      icon={<MapIcon class="h-6 w-6" aria-hidden="true" />}
-                      title="Nothing to draw yet"
-                      description={
-                        canAddSystem()
-                          ? 'The map draws itself from the systems Pulse monitors. Add one and it appears here.'
-                          : 'The map draws itself from the systems Pulse monitors. None has been added yet. Ask a Pulse administrator to add one.'
-                      }
-                      actions={
-                        <Show when={canAddSystem()}>
-                          <ButtonLink
-                            href={buildInfrastructureWorkspacePath()}
-                            variant="secondary"
-                            size="sm"
-                          >
-                            Add a system
-                          </ButtonLink>
-                        </Show>
-                      }
-                    />
-                  }
+                  when={!loading() && liveModel().isEmpty}
+                  fallback={<div class="p-6 text-sm text-muted">Drawing the map...</div>}
                 >
-                  <EmptyState
-                    icon={
-                      <TriangleAlertIcon
-                        class="h-6 w-6 text-amber-700 dark:text-amber-300"
-                        aria-hidden="true"
+                  <Show
+                    when={Boolean(loadError())}
+                    fallback={
+                      <EmptyState
+                        icon={<MapIcon class="h-6 w-6" aria-hidden="true" />}
+                        title="Nothing to draw yet"
+                        description={
+                          canAddSystem()
+                            ? 'The map draws itself from the systems Pulse monitors. Add one and it appears here.'
+                            : 'The map draws itself from the systems Pulse monitors. None has been added yet. Ask a Pulse administrator to add one.'
+                        }
+                        actions={
+                          <Show when={canAddSystem()}>
+                            <ButtonLink
+                              href={buildInfrastructureWorkspacePath()}
+                              variant="secondary"
+                              size="sm"
+                            >
+                              Add a system
+                            </ButtonLink>
+                          </Show>
+                        }
                       />
                     }
-                    title="Could not load the map"
-                    description="Pulse could not load your monitored resources. Check the connection and try again."
-                    actions={
-                      <Button variant="secondary" size="sm" onClick={() => void refetch?.()}>
-                        Try again
-                      </Button>
-                    }
-                  />
+                  >
+                    <EmptyState
+                      icon={
+                        <TriangleAlertIcon
+                          class="h-6 w-6 text-amber-700 dark:text-amber-300"
+                          aria-hidden="true"
+                        />
+                      }
+                      title="Could not load the map"
+                      description="Pulse could not load your monitored resources. Check the connection and try again."
+                      actions={
+                        <Button variant="secondary" size="sm" onClick={() => void refetch?.()}>
+                          Try again
+                        </Button>
+                      }
+                    />
+                  </Show>
                 </Show>
-              </Show>
-            }
-          >
-            {(current) => (
-              <Show
-                when={hasVisibleMatches()}
-                fallback={
-                  <EmptyState
-                    icon={<SearchIcon class="h-6 w-6" aria-hidden="true" />}
-                    title="No matching resources"
-                    description="No resources on the map match the active search or filter criteria."
-                    actions={
-                      <Button variant="secondary" size="sm" onClick={clearFilters}>
-                        Clear filters
-                      </Button>
-                    }
-                  />
-                }
-              >
-                <div
-                  ref={(element) => {
-                    viewportRef = element;
-                  }}
-                  data-testid="infrastructure-map-viewport"
-                  class={
-                    zoom() > MIN_ZOOM
-                      ? `relative overflow-hidden rounded-lg border border-border/70 bg-surface/40 ${
-                          dragging() ? 'cursor-grabbing' : 'cursor-grab'
-                        }`
-                      : 'relative'
+              }
+            >
+              {(current) => (
+                <Show
+                  when={hasVisibleMatches()}
+                  fallback={
+                    <EmptyState
+                      icon={<SearchIcon class="h-6 w-6" aria-hidden="true" />}
+                      title="No matching resources"
+                      description="No resources on the map match the active search or filter criteria."
+                      actions={
+                        <Button variant="secondary" size="sm" onClick={clearFilters}>
+                          Clear filters
+                        </Button>
+                      }
+                    />
                   }
-                  style={
-                    zoom() > MIN_ZOOM && !space()?.phone
-                      ? { height: `${Math.floor(current().scene.height * current().scale)}px` }
-                      : undefined
-                  }
-                  onPointerDown={handleViewportPointerDown}
-                  onPointerMove={handleViewportPointerMove}
-                  onPointerUp={endViewportDrag}
-                  onPointerCancel={endViewportDrag}
-                  onWheel={handleViewportWheel}
                 >
                   <div
-                    style={
+                    ref={(element) => {
+                      viewportRef = element;
+                    }}
+                    data-testid="infrastructure-map-viewport"
+                    class={
                       zoom() > MIN_ZOOM
-                        ? {
-                            transform: `translate3d(${pan().x}px, ${pan().y}px, 0) scale(${zoom()})`,
-                            'transform-origin': 'center top',
-                          }
+                        ? `relative overflow-hidden rounded-lg border border-border/70 bg-surface/40 ${
+                            dragging() ? 'cursor-grabbing' : 'cursor-grab'
+                          }`
+                        : 'relative'
+                    }
+                    style={
+                      zoom() > MIN_ZOOM && !space()?.phone
+                        ? { height: `${Math.floor(current().scene.height * current().scale)}px` }
                         : undefined
                     }
+                    onPointerDown={handleViewportPointerDown}
+                    onPointerMove={handleViewportPointerMove}
+                    onPointerUp={endViewportDrag}
+                    onPointerCancel={endViewportDrag}
+                    onWheel={handleViewportWheel}
                   >
-                    <svg
-                      ref={(element) => {
-                        setSvgElement(element);
-                        // In the capture phase, so it runs before the router's own
-                        // click handler, which follows links.
-                        element.addEventListener('click', handleSvgClick, true);
-                        onCleanup(() => {
-                          element.removeEventListener('click', handleSvgClick, true);
-                          setSvgElement(undefined);
-                        });
-                      }}
-                      class="mx-auto block max-w-full select-none"
-                      width={Math.floor(current().scene.width * current().scale)}
-                      height={Math.floor(current().scene.height * current().scale)}
-                      viewBox={`0 0 ${current().scene.width} ${current().scene.height}`}
-                      role="group"
-                      aria-label="Infrastructure map"
-                      aria-describedby="infrastructure-map-keys"
-                      onPointerOver={(event) => {
-                        if (!isTouch(event)) setByKeys(false);
-                        showFor(event);
-                      }}
-                      onPointerLeave={(event) => {
-                        if (isTouch(event)) return;
-                        const next = event.relatedTarget;
-                        if (next instanceof Node && stageRef?.contains(next)) return;
-                        clearPointerInspection();
-                      }}
-                      onKeyDown={handleKey}
-                      onFocusIn={handleFocusIn}
-                      onFocusOut={(event) => {
-                        if (redrawingSvg) return;
-                        const next = event.relatedTarget;
-                        if (next instanceof Node && svgElement()?.contains(next)) return;
-                        setFocusedHitId(null);
-                        setFocusInspectorDismissed(false);
-                        if (armed() === null) {
-                          clearInspection();
-                        }
-                      }}
-                    />
+                    <div
+                      style={
+                        zoom() > MIN_ZOOM
+                          ? {
+                              transform: `translate3d(${pan().x}px, ${pan().y}px, 0) scale(${zoom()})`,
+                              'transform-origin': 'center top',
+                            }
+                          : undefined
+                      }
+                    >
+                      <svg
+                        ref={(element) => {
+                          setSvgElement(element);
+                          // In the capture phase, so it runs before the router's own
+                          // click handler, which follows links.
+                          element.addEventListener('click', handleSvgClick, true);
+                          onCleanup(() => {
+                            element.removeEventListener('click', handleSvgClick, true);
+                            setSvgElement(undefined);
+                          });
+                        }}
+                        class="mx-auto block max-w-full select-none"
+                        width={Math.floor(current().scene.width * current().scale)}
+                        height={Math.floor(current().scene.height * current().scale)}
+                        viewBox={`0 0 ${current().scene.width} ${current().scene.height}`}
+                        role="group"
+                        aria-label="Infrastructure map"
+                        aria-describedby="infrastructure-map-keys"
+                        onPointerOver={(event) => {
+                          if (!isTouch(event)) setByKeys(false);
+                          showFor(event);
+                        }}
+                        onPointerLeave={(event) => {
+                          if (isTouch(event)) return;
+                          const next = event.relatedTarget;
+                          if (next instanceof Node && stageRef?.contains(next)) return;
+                          clearPointerInspection();
+                        }}
+                        onKeyDown={handleKey}
+                        onFocusIn={handleFocusIn}
+                        onFocusOut={(event) => {
+                          if (redrawingSvg) return;
+                          const next = event.relatedTarget;
+                          if (next instanceof Node && svgElement()?.contains(next)) return;
+                          setFocusedHitId(null);
+                          setFocusInspectorDismissed(false);
+                          if (armed() === null) {
+                            clearInspection();
+                          }
+                        }}
+                      />
+                    </div>
                   </div>
-                </div>
-              </Show>
-            )}
-          </Show>
-          <Show when={fitted() && hasVisibleMatches()}>
-            <p id="infrastructure-map-keys" class="sr-only">
-              Arrow keys move between tiles. Home and End go to the first and last. Tab leaves the
-              map.
-            </p>
-          </Show>
-        </div>
+                </Show>
+              )}
+            </Show>
+            <Show when={fitted() && hasVisibleMatches()}>
+              <p id="infrastructure-map-keys" class="sr-only">
+                Arrow keys move between tiles. Home and End go to the first and last. Tab leaves the
+                map.
+              </p>
+            </Show>
+          </div>
 
-        <Show when={scene()}>
-          {/* A map taller than the window (a large estate, or a short window
+          <Show when={scene()}>
+            {/* A map taller than the window (a large estate, or a short window
               drawn at a readable size) scrolls, and what a pointed-at or
               focused tile is gets said here. So past a phone this stays at
               the foot of the window, above the navigation bar, with the
@@ -2311,217 +2312,221 @@ export function InfrastructureMapSurface() {
               height. The offset takes back the padding at the foot of the
               app's scrolling area (`sm:py-6`), which a sticky box is held
               inside of, so no strip of map shows under it. */}
-          <div
-            class="relative min-w-0 md:sticky md:bottom-[calc(var(--pulse-mobile-nav-height,0px)-1.5rem)] md:z-10 md:bg-surface"
-            data-testid="infrastructure-map-footer"
-          >
-            <ul
-              ref={(element) => {
-                legendRef = element;
-                // The legend arrives after the first drawing, and wraps to more
-                // lines as the window narrows. Either way the map gets less room.
-                // Keeping it in normal flow (visibility: hidden while inspecting)
-                // guarantees hover/focus never changes footer height or resizes the map.
-                if (typeof ResizeObserver === 'undefined') return;
-                const observer = new ResizeObserver(() => requestAnimationFrame(measure));
-                observer.observe(element);
-                onCleanup(() => {
-                  observer.disconnect();
-                  legendRef = undefined;
-                });
-              }}
-              class={`flex min-h-7 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted ${
-                showHoverInspector() ? 'invisible pointer-events-none' : ''
-              }`}
-              aria-label="Legend"
-              aria-hidden={showHoverInspector() ? 'true' : undefined}
-              onFocusIn={() => {
-                setLegendHasFocus(true);
-                clearInspection();
-              }}
-              onFocusOut={(event) => {
-                const next = event.relatedTarget;
-                if (!(next instanceof Node && legendRef?.contains(next))) {
-                  setLegendHasFocus(false);
-                }
-              }}
+            <div
+              class="relative min-w-0 md:sticky md:bottom-[calc(var(--pulse-mobile-nav-height,0px)-1.5rem)] md:z-10 md:bg-surface"
+              data-testid="infrastructure-map-footer"
             >
-              <For each={LEGEND}>
-                {([variant, label]) => (
-                  <li class="inline-flex items-center gap-1.5">
-                    <StatusDot variant={variant} size="sm" />
-                    {label}
-                  </li>
-                )}
-              </For>
-              <li class="inline-flex items-center gap-1.5">
-                <span
-                  class="inline-block h-2 w-2 shrink-0 rounded-full border-[1.5px] border-slate-400"
-                  aria-hidden="true"
-                />
-                Off
-              </li>
-              <Show when={liveTraffic() && !model().liveSamplesExpired}>
-                <li
-                  class="inline-flex items-center gap-1.5"
-                  data-testid="infrastructure-map-legend-traffic"
-                  title="Blue glow, line width, and moving packets scale with live transfer rate on active network links"
-                >
-                  <span class="inline-flex items-center gap-1" aria-hidden="true">
-                    <span class="inline-block w-3 shrink-0 border-t-[1.5px] border-dashed border-blue-600/50 dark:border-blue-400/50" />
-                    <span class="text-[10px]">→</span>
-                    <span class="inline-flex items-center">
-                      <span class="inline-block h-[3px] w-3.5 rounded-full bg-blue-600/85 dark:bg-blue-400/90" />
-                      <span class="-ml-1.5 inline-block h-2 w-2 rounded-full bg-blue-600 ring-2 ring-blue-500/35 dark:bg-blue-300 dark:ring-blue-400/40" />
-                    </span>
-                  </span>
-                  Live flow: light → heavy
+              <ul
+                ref={(element) => {
+                  legendRef = element;
+                  // The legend arrives after the first drawing, and wraps to more
+                  // lines as the window narrows. Either way the map gets less room.
+                  // Keeping it in normal flow (visibility: hidden while inspecting)
+                  // guarantees hover/focus never changes footer height or resizes the map.
+                  if (typeof ResizeObserver === 'undefined') return;
+                  const observer = new ResizeObserver(() => requestAnimationFrame(measure));
+                  observer.observe(element);
+                  onCleanup(() => {
+                    observer.disconnect();
+                    legendRef = undefined;
+                  });
+                }}
+                class={`flex min-h-7 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted ${
+                  showHoverInspector() ? 'invisible pointer-events-none' : ''
+                }`}
+                aria-label="Legend"
+                aria-hidden={showHoverInspector() ? 'true' : undefined}
+                onFocusIn={() => {
+                  setLegendHasFocus(true);
+                  clearInspection();
+                }}
+                onFocusOut={(event) => {
+                  const next = event.relatedTarget;
+                  if (!(next instanceof Node && legendRef?.contains(next))) {
+                    setLegendHasFocus(false);
+                  }
+                }}
+              >
+                <For each={LEGEND}>
+                  {([variant, label]) => (
+                    <li class="inline-flex items-center gap-1.5">
+                      <StatusDot variant={variant} size="sm" />
+                      {label}
+                    </li>
+                  )}
+                </For>
+                <li class="inline-flex items-center gap-1.5">
+                  <span
+                    class="inline-block h-2 w-2 shrink-0 rounded-full border-[1.5px] border-slate-400"
+                    aria-hidden="true"
+                  />
+                  Off
                 </li>
-              </Show>
-              <Show when={activeDiagram()?.hasLinkSpeeds}>
-                <li
-                  class="inline-flex items-center gap-1.5"
-                  data-testid="infrastructure-map-legend-speed"
-                  title="Base connector line width reflects reported physical NIC speed"
-                >
-                  <span class="inline-flex items-center gap-1" aria-hidden="true">
-                    <span class="inline-block h-[3px] w-3.5 rounded-full bg-slate-400 dark:bg-slate-500" />
-                    <span class="text-[10px]">10G</span>
-                    <span class="inline-block h-[1.5px] w-3.5 rounded-full bg-slate-400 dark:bg-slate-500" />
-                    <span class="text-[10px]">1G</span>
-                  </span>
-                  Link speed
-                </li>
-              </Show>
-              {/* State upfront that the map is passive, and link the guide for details. */}
-              <li class="ml-auto">
-                Built passively from monitored data (no network scanning).{' '}
-                <a href={MAP_DOC_URL} class="underline underline-offset-2 hover:text-base-content">
-                  How the map works
-                </a>
-              </li>
-            </ul>
-            <Show when={showHoverInspector() ? inspectorSummary() : null}>
-              {(summary) => (
-                <section
-                  aria-label="Inspected item"
-                  data-testid="infrastructure-map-inspector"
-                  class="absolute inset-0 flex min-w-0 items-center overflow-hidden rounded-xs border border-border/80 bg-surface-alt/95 px-2.5 text-xs"
-                >
-                  <div
-                    id="infrastructure-map-inspector-content"
-                    class="flex min-w-0 flex-1 items-center gap-x-2.5 overflow-hidden"
+                <Show when={liveTraffic() && !model().liveSamplesExpired}>
+                  <li
+                    class="inline-flex items-center gap-1.5"
+                    data-testid="infrastructure-map-legend-traffic"
+                    title="Blue glow, line width, and moving packets scale with live transfer rate on active network links"
                   >
-                    <span class="inline-flex min-w-0 shrink items-center gap-1.5 overflow-hidden">
-                      <Show
-                        when={summary().dotColor}
-                        fallback={
-                          <Show
-                            when={!summary().dotHollow}
-                            fallback={
-                              <span
-                                class="inline-block h-2 w-2 shrink-0 rounded-full border-[1.5px] border-slate-400"
-                                aria-hidden="true"
-                              />
-                            }
-                          >
-                            <StatusDot variant={summary().dotVariant ?? 'muted'} size="sm" />
-                          </Show>
-                        }
-                      >
-                        {(color) => (
-                          <span
-                            class="inline-block h-2 w-2 shrink-0 rounded-full"
-                            style={{ background: color() }}
-                            aria-hidden="true"
-                          />
-                        )}
-                      </Show>
-                      <span class="min-w-[72px] shrink truncate font-semibold text-base-content">
-                        {summary().name}
+                    <span class="inline-flex items-center gap-1" aria-hidden="true">
+                      <span class="inline-block w-3 shrink-0 border-t-[1.5px] border-dashed border-blue-600/50 dark:border-blue-400/50" />
+                      <span class="text-[10px]">→</span>
+                      <span class="inline-flex items-center">
+                        <span class="inline-block h-[3px] w-3.5 rounded-full bg-blue-600/85 dark:bg-blue-400/90" />
+                        <span class="-ml-1.5 inline-block h-2 w-2 rounded-full bg-blue-600 ring-2 ring-blue-500/35 dark:bg-blue-300 dark:ring-blue-400/40" />
                       </span>
-                      <Show when={summary().meta}>
-                        {(meta) => (
-                          <span class="min-w-0 shrink-[2] truncate text-muted">{meta()}</span>
-                        )}
-                      </Show>
                     </span>
-                    <Show when={summary().anomalies.length > 0}>
-                      <span class="inline-flex shrink-0 items-center gap-x-2 whitespace-nowrap">
-                        <span class="shrink-0 text-border" aria-hidden="true">
-                          |
-                        </span>
-                        <For each={summary().anomalies}>
-                          {(anomaly, index) => (
-                            <>
-                              <Show when={index() > 0}>
-                                <span class="shrink-0 text-border" aria-hidden="true">
-                                  ·
-                                </span>
-                              </Show>
-                              <span
-                                data-map-inspector-anomaly={anomaly.tone}
-                                class={`shrink-0 font-semibold ${
-                                  anomaly.tone === 'danger'
-                                    ? 'text-red-700 dark:text-red-300'
-                                    : 'text-amber-700 dark:text-amber-300'
-                                }`}
-                              >
-                                {anomaly.text}
-                              </span>
-                            </>
+                    Live flow: light → heavy
+                  </li>
+                </Show>
+                <Show when={activeDiagram()?.hasLinkSpeeds}>
+                  <li
+                    class="inline-flex items-center gap-1.5"
+                    data-testid="infrastructure-map-legend-speed"
+                    title="Base connector line width reflects reported physical NIC speed"
+                  >
+                    <span class="inline-flex items-center gap-1" aria-hidden="true">
+                      <span class="inline-block h-[3px] w-3.5 rounded-full bg-slate-400 dark:bg-slate-500" />
+                      <span class="text-[10px]">10G</span>
+                      <span class="inline-block h-[1.5px] w-3.5 rounded-full bg-slate-400 dark:bg-slate-500" />
+                      <span class="text-[10px]">1G</span>
+                    </span>
+                    Link speed
+                  </li>
+                </Show>
+                {/* State upfront that the map is passive, and link the guide for details. */}
+                <li class="ml-auto">
+                  Built passively from monitored data (no network scanning).{' '}
+                  <a
+                    href={MAP_DOC_URL}
+                    class="underline underline-offset-2 hover:text-base-content"
+                  >
+                    How the map works
+                  </a>
+                </li>
+              </ul>
+              <Show when={showHoverInspector() ? inspectorSummary() : null}>
+                {(summary) => (
+                  <section
+                    aria-label="Inspected item"
+                    data-testid="infrastructure-map-inspector"
+                    class="absolute inset-0 flex min-w-0 items-center overflow-hidden rounded-xs border border-border/80 bg-surface-alt/95 px-2.5 text-xs"
+                  >
+                    <div
+                      id="infrastructure-map-inspector-content"
+                      class="flex min-w-0 flex-1 items-center gap-x-2.5 overflow-hidden"
+                    >
+                      <span class="inline-flex min-w-0 shrink items-center gap-1.5 overflow-hidden">
+                        <Show
+                          when={summary().dotColor}
+                          fallback={
+                            <Show
+                              when={!summary().dotHollow}
+                              fallback={
+                                <span
+                                  class="inline-block h-2 w-2 shrink-0 rounded-full border-[1.5px] border-slate-400"
+                                  aria-hidden="true"
+                                />
+                              }
+                            >
+                              <StatusDot variant={summary().dotVariant ?? 'muted'} size="sm" />
+                            </Show>
+                          }
+                        >
+                          {(color) => (
+                            <span
+                              class="inline-block h-2 w-2 shrink-0 rounded-full"
+                              style={{ background: color() }}
+                              aria-hidden="true"
+                            />
                           )}
-                        </For>
+                        </Show>
+                        <span class="min-w-[72px] shrink truncate font-semibold text-base-content">
+                          {summary().name}
+                        </span>
+                        <Show when={summary().meta}>
+                          {(meta) => (
+                            <span class="min-w-0 shrink-[2] truncate text-muted">{meta()}</span>
+                          )}
+                        </Show>
                       </span>
-                    </Show>
-                    <Show when={summary().fields.length > 0}>
-                      <div class="flex min-w-0 flex-1 items-center gap-x-2 overflow-hidden whitespace-nowrap">
-                        <For each={summary().fields}>
-                          {(field, index) => (
-                            <>
-                              <span class="shrink-0 text-border" aria-hidden="true">
-                                {index() === 0 && summary().anomalies.length === 0 ? '|' : '·'}
-                              </span>
-                              <span
-                                class={`shrink-0 ${
-                                  field.tone === 'metric'
-                                    ? 'tabular-nums text-base-content'
-                                    : 'text-muted'
-                                }`}
-                              >
-                                {field.text}
-                              </span>
-                            </>
-                          )}
-                        </For>
-                      </div>
-                    </Show>
-                    <Show when={summary().hint}>
-                      {(hint) => (
-                        <span class="ml-auto shrink-0 whitespace-nowrap text-[11px] text-muted">
-                          {hint()}
+                      <Show when={summary().anomalies.length > 0}>
+                        <span class="inline-flex shrink-0 items-center gap-x-2 whitespace-nowrap">
+                          <span class="shrink-0 text-border" aria-hidden="true">
+                            |
+                          </span>
+                          <For each={summary().anomalies}>
+                            {(anomaly, index) => (
+                              <>
+                                <Show when={index() > 0}>
+                                  <span class="shrink-0 text-border" aria-hidden="true">
+                                    ·
+                                  </span>
+                                </Show>
+                                <span
+                                  data-map-inspector-anomaly={anomaly.tone}
+                                  class={`shrink-0 font-semibold ${
+                                    anomaly.tone === 'danger'
+                                      ? 'text-red-700 dark:text-red-300'
+                                      : 'text-amber-700 dark:text-amber-300'
+                                  }`}
+                                >
+                                  {anomaly.text}
+                                </span>
+                              </>
+                            )}
+                          </For>
                         </span>
-                      )}
-                    </Show>
-                  </div>
-                </section>
-              )}
-            </Show>
-          </div>
-        </Show>
-      </div>
+                      </Show>
+                      <Show when={summary().fields.length > 0}>
+                        <div class="flex min-w-0 flex-1 items-center gap-x-2 overflow-hidden whitespace-nowrap">
+                          <For each={summary().fields}>
+                            {(field, index) => (
+                              <>
+                                <span class="shrink-0 text-border" aria-hidden="true">
+                                  {index() === 0 && summary().anomalies.length === 0 ? '|' : '·'}
+                                </span>
+                                <span
+                                  class={`shrink-0 ${
+                                    field.tone === 'metric'
+                                      ? 'tabular-nums text-base-content'
+                                      : 'text-muted'
+                                  }`}
+                                >
+                                  {field.text}
+                                </span>
+                              </>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
+                      <Show when={summary().hint}>
+                        {(hint) => (
+                          <span class="ml-auto shrink-0 whitespace-nowrap text-[11px] text-muted">
+                            {hint()}
+                          </span>
+                        )}
+                      </Show>
+                    </div>
+                  </section>
+                )}
+              </Show>
+            </div>
+          </Show>
+        </div>
 
-      <InfrastructureMapDrawer
-        target={drawerTarget()}
-        diagram={drawerDiagram()}
-        activeNetworkId={networkFilter()}
-        activeTrafficOnly={activeTrafficOnly()}
-        hrefForResourceId={hrefForResourceId}
-        onSelectTarget={(next) => setDrawerTarget(next)}
-        onFilterByNetwork={(next) => setNetworkFilter(next)}
-        onFilterByActiveTraffic={(active) => setActiveTrafficOnly(active)}
-        onClose={closeDrawer}
-      />
+        <InfrastructureMapDrawer
+          target={drawerTarget()}
+          diagram={drawerDiagram()}
+          activeNetworkId={networkFilter()}
+          activeTrafficOnly={activeTrafficOnly()}
+          hrefForResourceId={hrefForResourceId}
+          onSelectTarget={(next) => setDrawerTarget(next)}
+          onFilterByNetwork={(next) => setNetworkFilter(next)}
+          onFilterByActiveTraffic={(active) => setActiveTrafficOnly(active)}
+          onClose={closeDrawer}
+        />
+      </div>
     </div>
   );
 }

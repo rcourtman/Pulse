@@ -44,4 +44,32 @@ describe('InfrastructureMapDrawer', () => {
     expect(screen.getByText('No networks reported in this view.')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('renders as a docked in-page aside without a modal dialog role and handles Escape cleanly', () => {
+    const onClose = vi.fn();
+    render(() => (
+      <InfrastructureMapDrawer
+        target={{ kind: 'all-networks' }}
+        diagram={emptyDiagram()}
+        activeNetworkId={null}
+        hrefForResourceId={() => null}
+        onSelectTarget={() => {}}
+        onFilterByNetwork={() => {}}
+        onClose={onClose}
+      />
+    ));
+
+    const panel = screen.getByTestId('infrastructure-map-drawer');
+    expect(panel.tagName).toBe('ASIDE');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    const search = screen.getByTestId('infrastructure-map-drawer-search') as HTMLInputElement;
+    fireEvent.input(search, { target: { value: 'vmbr0' } });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search.value).toBe('');
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
