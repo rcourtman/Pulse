@@ -298,18 +298,18 @@ jobs:
               # v6.11.0-beta.5 published after v6.11.0-rc.1), where sort -V would
               # wrongly rank rc.1 above beta.5. Match reconcile_release_convergence.py
               # by ordering committed prereleases by publishedAt descending.
-              jq -r '
+              jq -r --argjson prerelease "${IS_PRERELEASE}" '
                 [ .[]
-                  | select(.isDraft == false and .isPrerelease == true and (.publishedAt | type == "string" and length > 0) and (.tagName | test("^v")))
+                  | select(.isDraft == false and .isPrerelease == $prerelease and (.publishedAt | type == "string" and length > 0) and (.tagName | test("^v")))
                 ]
                 | sort_by([.publishedAt, .tagName])
                 | reverse
                 | .[].tagName
               ' "${releases}"
             else
-              jq -r '
+              jq -r --argjson prerelease "${IS_PRERELEASE}" '
                 .[]
-                | select(.isDraft == false and .isPrerelease == false and (.publishedAt | type == "string" and length > 0) and (.tagName | test("^v")))
+                | select(.isDraft == false and .isPrerelease == $prerelease and (.publishedAt | type == "string" and length > 0) and (.tagName | test("^v")))
                 | .tagName
               ' "${releases}" | sort -Vr
             fi
