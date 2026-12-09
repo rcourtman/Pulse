@@ -126,17 +126,39 @@ class LocalizedPublicDocsTest(unittest.TestCase):
             "Switch this install to Pulse Pro",
             "Switch to Pulse Pro",
             "Switch this container to Pulse Pro",
+            "Sign in to the Pulse Pro registry",
+            "Save the Pulse Pro image in .env",
         ):
             self.assertIn(label, plan_section)
         for rel in LOCALIZED_DOCS:
-            prose = " ".join(read(rel).split())
+            content = read(rel)
+            prose = " ".join(content.split())
             for label in (
                 "Switch this install to Pulse Pro",
                 "Switch to Pulse Pro",
                 "Switch this container to Pulse Pro",
+                "PULSE_IMAGE",
+                ".env",
+                "docker compose up -d",
+                "(`beta`/`rc`)",
+                "(`rc`)",
+                "../../AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime",
             ):
                 with self.subTest(path=rel, label=label):
                     self.assertIn(label, prose)
+
+    def test_localized_docs_cover_hosted_cloud_and_msp_tiers(self) -> None:
+        features_go = (ROOT / "pkg/licensing/features.go").read_text(encoding="utf-8")
+        self.assertIn('TierMSP', features_go)
+        self.assertIn('TierCloud', features_go)
+        for rel in LOCALIZED_DOCS:
+            content = read(rel)
+            prose = " ".join(content.split())
+            with self.subTest(path=rel):
+                self.assertIn("Pulse Cloud", prose)
+                self.assertIn("Pulse Cloud hosted MSP", prose)
+                self.assertIn("MSP", prose)
+                self.assertIn("../../MSP.md", content)
 
     def test_localized_docs_and_index_cover_business_tier_and_stale_reading_links(self) -> None:
         docs_index = " ".join(read("docs/README.md").split())
