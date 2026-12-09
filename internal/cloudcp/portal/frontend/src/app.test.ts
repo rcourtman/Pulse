@@ -360,4 +360,26 @@ describe('portal app', function() {
     expect(document.getElementById('access-section-acct_1')?.classList.contains('visible')).toBe(true);
     expect(document.getElementById('access-list-acct_1')?.textContent).toContain('owner@example.com');
   });
+
+  it('announces status and error toasts with matching live-region semantics', function() {
+    var store = createPortalStore(bootstrapDefaults, {
+      authenticated: false,
+      email: '',
+      accounts: [],
+    });
+    var app = installPortalApp({
+      bootstrapDefaults: bootstrapDefaults,
+      store: store,
+    });
+
+    app.showToast('Client added');
+    var toast = document.getElementById('toast');
+    expect(toast?.getAttribute('role')).toBe('status');
+    expect(toast?.getAttribute('aria-live')).toBe('polite');
+    expect(toast?.getAttribute('aria-atomic')).toBe('true');
+
+    app.showToast('Could not save', true);
+    expect(toast?.getAttribute('role')).toBe('alert');
+    expect(toast?.getAttribute('aria-live')).toBe('assertive');
+  });
 });

@@ -807,8 +807,11 @@
     if (taskTitle) taskTitle.textContent = accessJobTitle(activeJob);
     if (taskCopy) taskCopy.textContent = accessJobCopy(activeJob, clientLanguage);
     taskButtons.invite?.classList.toggle("is-active", activeJob === "invite");
+    taskButtons.invite?.setAttribute("aria-pressed", String(activeJob === "invite"));
     taskButtons.change_role?.classList.toggle("is-active", activeJob === "change_role");
+    taskButtons.change_role?.setAttribute("aria-pressed", String(activeJob === "change_role"));
     taskButtons.remove?.classList.toggle("is-active", activeJob === "remove");
+    taskButtons.remove?.setAttribute("aria-pressed", String(activeJob === "remove"));
     if (taskBodies.invite) taskBodies.invite.hidden = activeJob !== "invite";
     if (taskBodies.change_role) taskBodies.change_role.hidden = activeJob !== "change_role";
     if (taskBodies.remove) taskBodies.remove.hidden = activeJob !== "remove";
@@ -2244,7 +2247,7 @@
     if (explainer) {
       summaryItems.push('<div class="helper-text">' + explainer + "</div>");
     }
-    root.innerHTML = '<div class="billing-upgrade-root">' + summaryItems.join("") + renderUpgradePlansHTML(billingState) + (pricingState.status === "ready" && pricingState.data && pricingState.data.description ? '<div class="helper-text">' + escapeText(pricingState.data.description) + "</div>" : "") + '<div class="helper-text">' + (featureKey === "self_hosted_plan" || featureKey === "max_monitored_systems" ? "Pulse Account keeps checkout tied to the Pulse instance that opened it, so completed Relay or Pro purchases return to the right Plans page automatically." : "Pulse Account compares self-hosted tiers and sends completed checkout straight back to the Plans page in Pulse.") + "</div></div>";
+    root.innerHTML = '<div class="billing-upgrade-root">' + summaryItems.join("") + renderUpgradePlansHTML(billingState) + (pricingState.status === "ready" && pricingState.data && pricingState.data.description ? '<div class="helper-text">' + escapeText(pricingState.data.description) + "</div>" : "") + '<div class="helper-text">' + (featureKey === "self_hosted_plan" || featureKey === "max_monitored_systems" ? "Pulse Account keeps checkout tied to the Pulse instance that opened it, so completed Pro purchases return to the right Plans page automatically." : "Pulse Account compares self-hosted tiers and sends completed checkout straight back to the Plans page in Pulse.") + "</div></div>";
   }
   function renderButton(id, disabled, label) {
     if (!id || !label) return;
@@ -3596,7 +3599,7 @@
     return isSelfHostedPlanUpgrade(featureKey) ? "Compare self-hosted plans" : "Upgrade self-hosted plan";
   }
   function selfHostedUpgradeActionDescription(featureKey) {
-    return isSelfHostedPlanUpgrade(featureKey) ? "Compare self-hosted plans as monitor, reach, or operate instead of by monitored-system volume." : "Compare self-hosted plans and continue into the commercial checkout path.";
+    return isSelfHostedPlanUpgrade(featureKey) ? "Compare self-hosted Community and Pro plans instead of by monitored-system volume." : "Compare self-hosted plans and continue into the commercial checkout path.";
   }
   function selfHostedUpgradeActionHighlights(featureKey) {
     return isSelfHostedPlanUpgrade(featureKey) ? ["Plan comparison", "Plan checkout"] : ["Plan comparison", "Checkout handoff"];
@@ -3615,7 +3618,7 @@
   }
   function renderSelfHostedUpgradeBillingPanel(context) {
     var featureKey = normalizeUpgradeFeatureKey(context.billingState.upgradeFeatureKey);
-    var helperCopy = isSelfHostedPlanUpgrade(featureKey) ? "Choose the self-hosted tier that fits how you run Pulse: Community monitors, Relay reaches anywhere, and Pro investigates and helps fix issues. Pulse Account will send completed checkout directly back to the Plans page in Pulse." : "Choose the self-hosted tier that fits this upgrade. Pulse Account will send completed checkout directly back to the Plans page in Pulse.";
+    var helperCopy = isSelfHostedPlanUpgrade(featureKey) ? "Choose the self-hosted tier that fits how you run Pulse: Community monitors your infrastructure for free, and Pro adds Patrol, alert investigation, and extended history. Pulse Account will send completed checkout directly back to the Plans page in Pulse." : "Choose the self-hosted tier that fits this upgrade. Pulse Account will send completed checkout directly back to the Plans page in Pulse.";
     return renderBillingTaskPanel(
       selfHostedUpgradeActionTitle(featureKey),
       "Pulse Account owns self-hosted plan selection and checkout for self-hosted upgrades.",
@@ -3680,7 +3683,8 @@
     if (state !== "unknown") {
       title += " \xB7 " + workspaceActiveAlertsUpdatedLabel(workspace);
     }
-    return '<span class="badge badge-alert-' + escapeAttr(state) + '" title="' + escapeAttr(title) + '">' + escapeHTML(label) + "</span>";
+    var ariaAttr = state === "unknown" ? ' aria-label="' + escapeAttr(title) + '"' : "";
+    return '<span class="badge badge-alert-' + escapeAttr(state) + '" title="' + escapeAttr(title) + '"' + ariaAttr + ">" + escapeHTML(label) + "</span>";
   }
   function renderBillingActionRow(id, title, actionLabel, description, panelID, focusID, highlights) {
     var meta = escapeHTML(highlights.join(" \u2022 "));
@@ -3693,7 +3697,7 @@
     if (!facts.length) return "";
     return '<div class="' + className + '">' + facts.map(function(fact) {
       return "<span>" + escapeHTML(fact) + "</span>";
-    }).join('<span class="portal-fact-separator">\u2022</span>') + "</div>";
+    }).join('<span class="portal-fact-separator" aria-hidden="true">\u2022</span>') + "</div>";
   }
   function attentionWorkspaces(workspaces) {
     var results = [];
@@ -3711,12 +3715,12 @@
   function renderIdentityBar(accounts, showSelfHostedCommercial) {
     if (accounts.length === 1) {
       var account = accounts[0];
-      return '<div class="portal-identity-bar"><h2>' + escapeHTML(account.name) + '</h2><span class="portal-identity-sep">\xB7</span><span>' + escapeHTML(portalRoleLabel(account.role)) + '</span><span class="portal-identity-sep">\xB7</span><span>' + escapeHTML(accountKindLabel(account)) + "</span></div>";
+      return '<div class="portal-identity-bar"><h2>' + escapeHTML(account.name) + '</h2><span class="portal-identity-sep" aria-hidden="true">\xB7</span><span>' + escapeHTML(portalRoleLabel(account.role)) + '</span><span class="portal-identity-sep" aria-hidden="true">\xB7</span><span>' + escapeHTML(accountKindLabel(account)) + "</span></div>";
     }
     if (accounts.length > 1) {
-      return '<div class="portal-identity-bar"><h2>Pulse Account</h2><span class="portal-identity-sep">\xB7</span><span>' + String(accounts.length) + " accounts</span></div>";
+      return '<div class="portal-identity-bar"><h2>Pulse Account</h2><span class="portal-identity-sep" aria-hidden="true">\xB7</span><span>' + String(accounts.length) + " accounts</span></div>";
     }
-    return '<div class="portal-identity-bar"><h2>Pulse Account</h2><span class="portal-identity-sep">\xB7</span><span>' + escapeHTML(showSelfHostedCommercial ? "Self-hosted billing" : "Billing") + "</span></div>";
+    return '<div class="portal-identity-bar"><h2>Pulse Account</h2><span class="portal-identity-sep" aria-hidden="true">\xB7</span><span>' + escapeHTML(showSelfHostedCommercial ? "Self-hosted billing" : "Billing") + "</span></div>";
   }
   function primaryShellSections(bootstrap) {
     var accounts = Array.isArray(bootstrap.accounts) ? bootstrap.accounts : [];
@@ -3750,7 +3754,7 @@
     return '<nav class="portal-tab-bar" aria-label="Pulse Account sections">' + sections.map(function(entry) {
       var isActive = activeSection === entry.section;
       var cls = "portal-tab" + (isActive ? " active" : "") + (entry.section === "support" ? " portal-tab-utility" : "");
-      return '<button class="' + cls + '" type="button" data-shell-action="activate-section" data-shell-section="' + entry.section + '">' + entry.title + "</button>";
+      return '<button class="' + cls + '" type="button" data-shell-action="activate-section" data-shell-section="' + entry.section + '"' + (isActive ? ' aria-current="page"' : "") + ">" + entry.title + "</button>";
     }).join("") + "</nav>";
   }
   function workspaceListAnchorID(accountID) {
@@ -4213,7 +4217,7 @@
       return renderWorkspaceCard(account, workspace, accountAPIBasePath);
     }).join("") + "</div></div>" : '<div class="empty-state"><p>' + escapeHTML(
       account.can_manage ? clientLanguage ? "No clients yet. Add one to get started." : "No hosted workspaces yet. Create one to get started." : clientLanguage ? "No clients are attached yet. An owner or admin must add the first one." : "No hosted workspaces are attached yet. An owner or admin must create the first one."
-    ) + "</p>" + (workspaceHeaderActions ? '<div style="margin-top: 8px">' + workspaceHeaderActions + "</div>" : "") + "</div>";
+    ) + "</p>" + (workspaceHeaderActions ? '<div class="empty-state-actions">' + workspaceHeaderActions + "</div>" : "") + "</div>";
     return '<section class="account-content-panel account-content-panel-workspaces"><div class="workspace-recovery" id="workspace-recovery-' + escapeAttr(account.id) + '" role="status" tabindex="-1" hidden><strong id="workspace-recovery-title-' + escapeAttr(account.id) + '"></strong><p id="workspace-recovery-message-' + escapeAttr(account.id) + '"></p><button type="button" class="btn-secondary btn-compact" id="workspace-recovery-refresh-' + escapeAttr(account.id) + '" data-action="refresh-workspace-state" data-account-id="' + escapeAttr(account.id) + '">Refresh current state</button></div><div class="workspace-operations-shell workspace-operations-shell-idle" id="workspace-operations-shell-' + escapeAttr(account.id) + '"><div class="workspace-operations-detail" id="workspace-operations-detail-' + escapeAttr(account.id) + '" hidden>' + workspaceManagement + '</div><div class="workspace-operations-main">' + workspaceHTML + "</div></div></section>";
   }
   function renderAccountAccessSection(account, emailSignInAvailable = true) {
@@ -4224,7 +4228,7 @@
       tech: hasBilling ? clientLanguage ? "Client control without billing or roster ownership." : "Workspace control without billing or roster ownership." : clientLanguage ? "Client control without roster ownership." : "Workspace control without roster ownership.",
       readOnly: clientLanguage ? "Review client status without control-plane changes." : "Review access without control-plane changes."
     };
-    var accessTaskStrip = account.can_manage ? '<div class="access-task-strip"><button type="button" class="access-task-button" id="access-task-invite-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="invite">Invite people</button><button type="button" class="access-task-button" id="access-task-change_role-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="change_role">Change roles</button><button type="button" class="access-task-button" id="access-task-remove-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="remove">Remove access</button></div>' : renderSectionContextChips(["View roster", "Owner or admin required"]);
+    var accessTaskStrip = account.can_manage ? '<div class="access-task-strip"><button type="button" class="access-task-button" id="access-task-invite-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="invite" aria-pressed="false">Invite people</button><button type="button" class="access-task-button" id="access-task-change_role-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="change_role" aria-pressed="false">Change roles</button><button type="button" class="access-task-button" id="access-task-remove-' + escapeAttr(account.id) + '" data-action="set-access-job" data-account-id="' + escapeAttr(account.id) + '" data-access-job="remove" aria-pressed="false">Remove access</button></div>' : renderSectionContextChips(["View roster", "Owner or admin required"]);
     var accessRoleGuide = '<div class="access-policy-panel"><div class="access-panel-heading"><h4>' + (account.can_manage ? "Choose the smallest role" : "Role meanings") + "</h4><p>" + (account.can_manage ? "Match each person to the narrowest role that still lets them do the job they own." : "Use these role meanings to understand what each person on this roster can do.") + '</p></div><div class="access-policy-list"><div class="access-policy-row"><strong>Owner</strong><span>' + escapeHTML(hasBilling ? "Full account, billing, and access control." : "Full account and access control.") + '</span></div><div class="access-policy-row"><strong>Admin</strong><span>' + escapeHTML(accessRoleCopy.admin) + '</span></div><div class="access-policy-row"><strong>Tech</strong><span>' + escapeHTML(accessRoleCopy.tech) + '</span></div><div class="access-policy-row"><strong>Read-only</strong><span>' + escapeHTML(accessRoleCopy.readOnly) + "</span></div></div></div>";
     var inviteDeliveryNote = emailSignInAvailable ? "" : '<p class="access-invite-delivery-note">No email provider is configured, so invitation emails are not sent. After inviting, print their one-time sign-in link on the control plane host: <code>docker compose run --rm control-plane provider-msp portal-link --email their@address</code></p>';
     var accessInvitePanel = account.can_manage ? '<div class="access-invite-panel"><div class="access-panel-heading"><h4>Invite people</h4><p>Add one person with the minimum role they need on this account.</p>' + inviteDeliveryNote + '</div><div class="access-invite"><div><label for="invite-email-' + escapeAttr(account.id) + '">Email</label><input type="email" id="invite-email-' + escapeAttr(account.id) + '" placeholder="user@example.com" autocomplete="off"></div><div><label for="invite-role-' + escapeAttr(account.id) + '">Role</label><select id="invite-role-' + escapeAttr(account.id) + '"><option value="read_only">Read-only</option><option value="tech">Tech</option><option value="admin">Admin</option></select></div><button type="button" class="btn-primary btn-compact" data-action="invite-member" data-account-id="' + escapeAttr(account.id) + '">Invite</button></div></div>' : "";
@@ -4386,8 +4390,13 @@
         var button = node;
         var isActive = button.getAttribute("data-shell-section") === activeSection;
         button.classList.toggle("active", isActive);
-        if (isActive && button.classList.contains("portal-tab")) {
-          activeLink = button;
+        if (button.classList.contains("portal-tab")) {
+          if (isActive) {
+            button.setAttribute("aria-current", "page");
+            activeLink = button;
+          } else {
+            button.removeAttribute("aria-current");
+          }
         }
       });
       revealActiveNavLink(activeLink);
@@ -4766,11 +4775,15 @@
     function showToast(message, isError = false) {
       var toast = document.getElementById("toast");
       if (!toast) return;
+      toast.setAttribute("role", isError ? "alert" : "status");
+      toast.setAttribute("aria-live", isError ? "assertive" : "polite");
+      toast.setAttribute("aria-atomic", "true");
       toast.textContent = message;
       toast.className = "toast visible" + (isError ? " error" : "");
       clearTimeout(toast._timer);
       toast._timer = setTimeout(function() {
         toast.className = "toast";
+        toast.textContent = "";
       }, 4e3);
     }
     var accountRuntime = installAccountRuntime({

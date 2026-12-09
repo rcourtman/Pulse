@@ -559,4 +559,23 @@ describe('account view', function() {
     expect(document.getElementById('workspace-management-acct_2')?.hidden).toBe(false);
     expect(document.getElementById('workspace-management-title-acct_2')?.textContent).toContain('Beta Workspace');
   });
+
+  it('syncs aria-pressed on access task buttons with the active job', function() {
+    document.body.innerHTML =
+      '<div id="access-section-acct_1" class="access-section" data-actor-role="owner" data-can-manage="true">' +
+      '<div id="access-stats-acct_1"></div>' +
+      '<button id="access-task-invite-acct_1" aria-pressed="false"></button>' +
+      '<button id="access-task-change_role-acct_1" aria-pressed="false"></button>' +
+      '<button id="access-task-remove-acct_1" aria-pressed="false"></button>' +
+      '<div id="access-list-acct_1"></div>' +
+      '</div>';
+
+    renderAccessSection('acct_1', createEntry({ accessVisible: true, activeAccessJob: 'invite' }));
+    expect(document.getElementById('access-task-invite-acct_1')?.getAttribute('aria-pressed')).toBe('true');
+    expect(document.getElementById('access-task-change_role-acct_1')?.getAttribute('aria-pressed')).toBe('false');
+    expect(document.getElementById('access-task-remove-acct_1')?.getAttribute('aria-pressed')).toBe('false');
+
+    renderAccessSection('acct_1', createEntry({ accessVisible: true, activeAccessJob: '' }));
+    expect(document.getElementById('access-task-invite-acct_1')?.getAttribute('aria-pressed')).toBe('false');
+  });
 });

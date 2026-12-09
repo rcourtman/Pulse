@@ -77,6 +77,8 @@ describe('shell runtime', function() {
 
     var activeLink = document.querySelector('.portal-tab.active') as HTMLElement | null;
     expect(activeLink?.getAttribute('data-shell-section')).toBe('access');
+    expect(activeLink?.getAttribute('aria-current')).toBe('page');
+    expect(document.querySelector('.portal-tab[data-shell-section="workspaces"]')?.getAttribute('aria-current')).toBeNull();
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'center' });
   });

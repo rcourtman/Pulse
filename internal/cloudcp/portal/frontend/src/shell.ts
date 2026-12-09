@@ -36,8 +36,13 @@ export function installShell(deps: ShellDeps): void {
       var button = node as HTMLElement;
       var isActive = button.getAttribute('data-shell-section') === activeSection;
       button.classList.toggle('active', isActive);
-      if (isActive && button.classList.contains('portal-tab')) {
-        activeLink = button;
+      if (button.classList.contains('portal-tab')) {
+        if (isActive) {
+          button.setAttribute('aria-current', 'page');
+          activeLink = button;
+        } else {
+          button.removeAttribute('aria-current');
+        }
       }
     });
     revealActiveNavLink(activeLink);

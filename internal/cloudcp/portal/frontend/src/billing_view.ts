@@ -204,7 +204,7 @@ export function renderUpgradePanel(billingState: PortalBillingState, _bootstrap:
         : '') +
       '<div class="helper-text">' +
         ((featureKey === 'self_hosted_plan' || featureKey === 'max_monitored_systems')
-          ? 'Pulse Account keeps checkout tied to the Pulse instance that opened it, so completed Relay or Pro purchases return to the right Plans page automatically.'
+          ? 'Pulse Account keeps checkout tied to the Pulse instance that opened it, so completed Pro purchases return to the right Plans page automatically.'
           : 'Pulse Account compares self-hosted tiers and sends completed checkout straight back to the Plans page in Pulse.') +
       '</div>' +
     '</div>';
