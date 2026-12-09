@@ -8,7 +8,27 @@ exact-SHA stable candidate without publishing it. It covers only public
 community agent executables from `rcourtman/Pulse`, never private Pulse Pro,
 Relay, Enterprise, or service binaries.
 
-## Current Status (2026-08-06)
+## Current Status (2026-12-09)
+
+SignPath Foundation issued and installed `Release certificate 2026`
+(`3334b8a8-c8e0-4399-9cc9-07076bfd57b5`) into the HSM on `2026-12-08 11:53:55 UTC`:
+
+- Status: `VALID` (CA-issued X.509 certificate, RSA 4096)
+- Subject: `CN=SIGNPATH FOUNDATION, O=SIGNPATH FOUNDATION, L=Lewes, S=Delaware, C=US`
+- Issuer: `CN=GlobalSign GCC R45 CodeSigning CA 2020, O=GlobalSign nv-sa, C=BE`
+- Validity: `2026-12-08 08:13:40 UTC` to `2027-12-03 11:59:19 UTC`
+- SHA-1 thumbprint: `A89857A8A1A3FB5EBD7367BA47AC96A16D931718`
+
+On 2026-12-09, the release owner verified `Project Pulse` (`VALID`), the
+`GitHub.com` trusted build system (`ACTIVE`), and `release-signing` (`VALID`),
+updated `SIGNPATH_EXPECTED_CERTIFICATE_SUBJECT` on `rcourtman/Pulse` to the
+issued subject, added post-merge `release-dispatch/*` branches alongside `main`
+in the SignPath `release-signing` origin policy (matching GitHub's protected
+`release` environment and repository ruleset), and restored mandatory Windows
+Authenticode signing from stable `v6.11.0` onward. See
+`docs/release-control/v6/internal/records/windows-authenticode-restored-owner-approval-2026-12-09.md`.
+
+## Historical Status (2026-08-06)
 
 The SignPath Foundation application has been approved. The following setup is
 complete:

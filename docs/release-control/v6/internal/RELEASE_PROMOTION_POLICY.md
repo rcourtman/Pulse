@@ -639,6 +639,25 @@ These records describe releases before the train and stay as written.
    - The standing Windows Authenticode-unavailable policy from v6.3.2 applies
      independently. It retains checksum, detached-signature, immutable-manifest,
      published-digest, and public Unknown Publisher disclosure controls.
+18. Windows Authenticode restoration from v6.11.0:
+   - On 2026-12-08, SignPath Foundation issued and uploaded `Release certificate 2026`
+     (subject `CN=SIGNPATH FOUNDATION, O=SIGNPATH FOUNDATION, L=Lewes, S=Delaware, C=US`,
+     issuer `GlobalSign GCC R45 CodeSigning CA 2020`, valid through `2027-12-03`,
+     SHA-1 thumbprint `A89857A8A1A3FB5EBD7367BA47AC96A16D931718`) into the HSM,
+     making the `release-signing` policy `VALID`.
+   - On 2026-12-09, the release owner verified the live SignPath organization,
+     updated `SIGNPATH_EXPECTED_CERTIFICATE_SUBJECT` on `rcourtman/Pulse`,
+     aligned SignPath's `release-signing` allowed branches (`main` and
+     ruleset-protected `release-dispatch/*`) with GitHub's `release` environment,
+     and restored mandatory Windows Authenticode signing for stable releases from
+     `v6.11.0` onward. The dated decision record is
+     `docs/release-control/v6/internal/records/windows-authenticode-restored-owner-approval-2026-12-09.md`.
+   - This supersedes the standing unavailable policy from 2026-08-25 (which
+     covered historical stable releases `v6.3.2` through `v6.10.0`). Prereleases
+     (`alpha`, `beta`, and `rc`) continue to ship without Windows Authenticode
+     signing while retaining exact-SHA immutable manifests, SHA-256 checksums,
+     and detached signatures. Any future unsigned stable release requires a new
+     explicit, version-bound owner decision.
 
 ## Single-Build Release Path
 
