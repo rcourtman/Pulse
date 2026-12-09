@@ -23,7 +23,7 @@ Pulse Relay is the end-to-end encrypted connection between a Pulse instance and 
 ## Quick Start
 
 1. Go to **Settings → Security → Pulse Mobile**.
-2. Toggle relay **On**.
+2. Turn on **Allow Pulse Mobile connections**.
 3. Use the **QR Code** or **Deep Link** to pair a supported Pulse Mobile client.
 4. Your paired mobile client connects through relay.
 
@@ -53,7 +53,7 @@ Relay operates on a zero-trust transport model:
 
 ### UI
 
-**Settings → Security → Pulse Mobile**: toggle on/off, view QR code, and manage relay pairing sessions.
+**Settings → Security → Pulse Mobile**: toggle **Allow Pulse Mobile connections**, view the pairing QR code or deep link, and check relay status.
 
 ### Environment Variables
 
@@ -90,7 +90,7 @@ All six routes require the `relay` licence entitlement (`HTTP 402` when unlicens
 
 ### iOS / Android
 
-1. Pulse Mobile is being retired on **31 March 2027** (Relay is no longer sold). Existing customers with an eligible `relay` licence can still retrieve install links from the authenticated [download page](https://pulserelay.pro/download.html) until retirement.
+1. Pulse Mobile remains available for existing licences with the `relay` entitlement until **31 March 2027** (Relay is no longer sold). Enter your activation key on the authenticated [download page](https://pulserelay.pro/download.html) to get install links.
 2. Open Pulse Mobile and tap **Connect to Server**.
 3. Scan the QR code from **Settings → Security → Pulse Mobile** in your Pulse web UI.
 4. The app connects via the relay for push notifications and secure Open Pulse handoff.

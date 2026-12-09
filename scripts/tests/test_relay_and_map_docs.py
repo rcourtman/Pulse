@@ -41,9 +41,29 @@ class RelayAndMapDocsTest(unittest.TestCase):
         self.assertIn("`relay` licence entitlement", relay_doc)
         self.assertIn("administrator access for browser sessions", relay_doc)
         self.assertIn("`relay:mobile:access` or `settings:read`", relay_doc)
-        self.assertNotIn("in early access", relay_doc.lower())
+
+    def test_relay_doc_matches_retirement_policy_and_live_settings_labels(self) -> None:
+        relay_doc = (ROOT / "docs/RELAY.md").read_text(encoding="utf-8")
+        panel = (
+            ROOT / "frontend-modern/src/components/Settings/RelaySettingsPanel.tsx"
+        ).read_text(encoding="utf-8")
+        presentation = (
+            ROOT / "frontend-modern/src/utils/relayPresentation.ts"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("Allow Pulse Mobile connections", panel)
+        self.assertIn("31 March 2027", presentation)
+        self.assertIn("activation key", presentation)
+
+        self.assertNotIn("early access", relay_doc.lower())
+        self.assertNotIn("relay and pro customers", relay_doc.lower())
+        self.assertNotIn("toggle relay **on**", relay_doc.lower())
+        self.assertIn("**Allow Pulse Mobile connections**", relay_doc)
         self.assertIn("31 March 2027", relay_doc)
         self.assertIn("Relay is no longer sold", relay_doc)
+        self.assertIn("existing licences with the `relay` entitlement", relay_doc)
+        self.assertIn("activation key", relay_doc)
+        self.assertIn("https://pulserelay.pro/download.html", relay_doc)
 
     def test_map_doc_describes_bottom_inspector_bar_and_is_linked_when_released(self) -> None:
         map_doc = (ROOT / "docs/MAP.md").read_text(encoding="utf-8")
