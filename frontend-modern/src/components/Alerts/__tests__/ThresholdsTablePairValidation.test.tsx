@@ -143,7 +143,7 @@ describe('Threshold pair character-by-character editing and inline quick fixes',
 
     const pmgGlobalDefaults = () => {
       const current = pmgThresholds();
-      const record: Record<string, number> = {};
+      const record: Record<string, number | undefined> = {};
       for (const column of PMG_THRESHOLD_COLUMNS) {
         record[column.normalized] = current[column.key];
       }
