@@ -2055,6 +2055,80 @@ describe('WebhookConfig', () => {
     expect(screen.getByText(/Pushover priority must be a whole number/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
   });
+
+  it('allows compact nested JSON payloads when adding and editing generic webhooks', async () => {
+    const compactStatic = '{"a":{"b":1}}';
+    const compactTemplated = '{"text":"{{.Message}}","meta":{"level":"{{.Level}}"}}';
+    const saved = makeWebhook({
+      id: 'wh-compact-json',
+      name: 'Compact JSON Hook',
+      url: 'https://alerts.example.com/hook',
+      service: 'generic',
+      template: compactTemplated,
+    });
+
+    render(() => (
+      <WebhookConfig
+        webhooks={[saved]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    // Editing an existing saved webhook with compact nested JSON remains editable and testable
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Compact JSON Hook' }));
+    const editPayloadInput = screen.getByLabelText(/Custom payload template/);
+    expect(editPayloadInput).toHaveValue(compactTemplated);
+    expect(editPayloadInput).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Update Webhook' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Test' })).toBeEnabled();
+
+    fireEvent.input(screen.getByLabelText('Name'), {
+      target: { value: 'Compact JSON Hook Updated' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Update Webhook' }));
+    await waitFor(() =>
+      expect(onUpdateMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'wh-compact-json',
+          name: 'Compact JSON Hook Updated',
+          template: compactTemplated,
+        }),
+      ),
+    );
+
+    // Adding a new Generic webhook accepts compact static and templated nested JSON
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '+ Add Webhook' })).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+    await waitFor(() => expect(screen.getByText('Discord')).toBeInTheDocument());
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Static Nested Hook' } });
+    fireEvent.input(screen.getByLabelText('Webhook URL'), {
+      target: { value: 'https://alerts.example.com/static' },
+    });
+
+    const addPayloadInput = screen.getByLabelText(/Custom payload template/);
+    fireEvent.input(addPayloadInput, { target: { value: compactStatic } });
+    expect(addPayloadInput).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Test' })).toBeEnabled();
+
+    fireEvent.input(addPayloadInput, { target: { value: compactTemplated } });
+    expect(addPayloadInput).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Test' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Webhook' }));
+    expect(onAddMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Static Nested Hook',
+        template: compactTemplated,
+      }),
+    );
+  });
 });
 
 describe('webhook test/save parity', () => {

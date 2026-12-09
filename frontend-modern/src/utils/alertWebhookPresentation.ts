@@ -216,8 +216,17 @@ const ALERT_WEBHOOK_DEFAULT_URLS: Partial<Record<string, string>> = {
   pushover: 'https://api.pushover.net/1/messages.json',
 };
 
-const ALERT_WEBHOOK_CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
 const ALERT_WEBHOOK_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+
+function hasControlCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
 const ALERT_WEBHOOK_NUMERIC_IPV4_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 const ALERT_WEBHOOK_TELEGRAM_NUMERIC_ID_RE = /^-?\d+$/;
 const ALERT_WEBHOOK_TELEGRAM_USERNAME_RE = /^@[A-Za-z][A-Za-z0-9_]{3,31}$/;
@@ -265,8 +274,6 @@ export function hasUnbalancedGoTemplateBraces(value: string): boolean {
     } else if (ch === '{' && value[i + 1] === '{') {
       open = true;
       i += 1;
-    } else if (ch === '}' && value[i + 1] === '}') {
-      return true;
     }
   }
 
@@ -311,7 +318,7 @@ function replaceGoTemplateExpressions(value: string, replacement: string): strin
 
 function parseNotificationOrigin(rawUrl: string): string | null {
   const trimmed = rawUrl.trim();
-  if (!trimmed || trimmed.includes('{{') || trimmed.includes('}}')) {
+  if (!trimmed || trimmed.includes('{{')) {
     return null;
   }
   let parsed: URL;
@@ -372,12 +379,12 @@ export function getAlertWebhookUrlIssue(
 
   if (hasUnbalancedGoTemplateBraces(trimmed)) {
     return {
-      message: 'Webhook URL has unmatched {{ or }} template braces.',
+      message: 'Webhook URL has an unclosed or nested {{ template brace.',
     };
   }
 
   const sanitized = replaceGoTemplateExpressions(trimmed, 'template');
-  if (/\s/.test(sanitized) || ALERT_WEBHOOK_CONTROL_CHAR_RE.test(sanitized)) {
+  if (/\s/.test(sanitized) || hasControlCharacter(sanitized)) {
     return {
       message: 'Webhook URL cannot contain spaces or control characters.',
     };
@@ -603,7 +610,7 @@ export function getAlertWebhookPayloadTemplateIssue(
     return null;
   }
   if (hasUnbalancedGoTemplateBraces(trimmed)) {
-    return 'Custom payload template has unmatched {{ or }} template braces.';
+    return 'Custom payload template has an unclosed or nested {{ template brace.';
   }
   if (!trimmed.includes('{{')) {
     try {
@@ -660,7 +667,7 @@ export function getAlertWebhookHeadersIssue(
     if (key) {
       const normalized = key.toLowerCase();
       if (seen.has(normalized)) {
-        return `Duplicate header "${key}". HTTP header names are case-insensitive; remove or merge the duplicate.`;
+        return `Duplicate header "${key}". HTTP header names are case-insensitive. Remove or merge the duplicate.`;
       }
       seen.set(normalized, key);
     }

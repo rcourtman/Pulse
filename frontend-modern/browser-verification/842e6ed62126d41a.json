@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "4fd188bcef3671f848f62f82231813e2f1693ed6",
+  "verified_at": "2026-12-09T09:49:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "17a1fb75ad3234464db14a782c6c2e962b37a6ed0c9e427eb8572ad11d17e265"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Refreshed after production build on /alerts/notifications in Chromium at 1280x900 and 390x844 in light and dark themes, paired with baseline f6250ed764 captures (identical frontend-modern tree to 16407f1916)",
+    "Saved Generic webhook with compact nested JSON payload ({\"text\":\"{{.Message}}\",\"meta\":{\"level\":\"{{.Level}}\"}}) and URL containing literal }} remains editable and testable with zero alerts and aria-invalid unset",
+    "Static compact nested JSON payload ({\"a\":{\"b\":1}}) keeps Update Webhook and Test enabled; unclosed {{ action sets aria-invalid=true and disables Update Webhook",
+    "Telegram missing chat_id, duplicate case-insensitive header (updated sentence copy without semicolon), edit-origin redacted secret warning, preset load error Retry, and malformed static JSON render cleanly with zero page errors, zero horizontal overflow, and 44px mobile action buttons"
+  ],
+  "interactions": [
+    "Opened Edit Compact Nested Hook, verified Update Webhook and Test enabled for templated compact nested JSON, replaced with {\"a\":{\"b\":1}} and confirmed enabled, then entered {\"text\":\"{{.Message\"} and confirmed inline brace alert and disabled Update Webhook",
+    "Clicked Add https:// on bare URL hooks.slack.com/services/T00/B00/XXX, restored valid Telegram ?chat_id=@ops_alerts and removed duplicate header to re-enable Add Webhook",
+    "Clicked Retry on 500 preset error banner to clear status notice and clicked Clear saved values to clear ***REDACTED*** Authorization header"
+  ]
+}

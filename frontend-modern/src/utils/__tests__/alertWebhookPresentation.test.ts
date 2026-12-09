@@ -314,9 +314,15 @@ describe('alertWebhookPresentation', () => {
     expect(getAlertWebhookUrlIssue('https://example.com/my hook', 'generic')?.message).toContain(
       'spaces or control characters',
     );
+    expect(
+      getAlertWebhookUrlIssue('https://example.com/hook?filter={"a":{"b":1}}', 'generic'),
+    ).toBeNull();
     expect(getAlertWebhookUrlIssue('https://example.com/{{.Node', 'generic')?.message).toContain(
-      'unmatched {{ or }}',
+      'unclosed or nested {{',
     );
+    expect(
+      getAlertWebhookUrlIssue('https://example.com/{{.Node {{.Level}}}}', 'generic')?.message,
+    ).toContain('unclosed or nested {{');
     expect(getAlertWebhookUrlIssue('https://0.0.0.0/hook', 'generic')?.message).toContain(
       'unspecified addresses',
     );
@@ -462,10 +468,21 @@ describe('alertWebhookPresentation', () => {
 
   it('validates generic JSON payload templates, custom fields, and headers', () => {
     expect(hasUnbalancedGoTemplateBraces('{"a":"{{printf "{{%s}}" .Node}}"}')).toBe(false);
+    expect(hasUnbalancedGoTemplateBraces('{"a":{"b":1}}')).toBe(false);
+    expect(
+      hasUnbalancedGoTemplateBraces('{"text":"{{.Message}}","meta":{"level":"{{.Level}}"}}'),
+    ).toBe(false);
     expect(hasUnbalancedGoTemplateBraces('{"a":"{{.Node"}')).toBe(true);
-    expect(hasUnbalancedGoTemplateBraces('{"a":"}}"}')).toBe(true);
+    expect(hasUnbalancedGoTemplateBraces('{"a":"{{.Node {{.Level}}}}"}')).toBe(true);
 
     expect(getAlertWebhookPayloadTemplateIssue('generic', '{"text":"ok"}')).toBeNull();
+    expect(getAlertWebhookPayloadTemplateIssue('generic', '{"a":{"b":1}}')).toBeNull();
+    expect(
+      getAlertWebhookPayloadTemplateIssue(
+        'generic',
+        '{"text":"{{.Message}}","meta":{"level":"{{.Level}}"}}',
+      ),
+    ).toBeNull();
     expect(
       getAlertWebhookPayloadTemplateIssue('generic', '{"text":"{{.Message | jsonString}}"}'),
     ).toBeNull();
@@ -473,8 +490,11 @@ describe('alertWebhookPresentation', () => {
       'valid JSON',
     );
     expect(getAlertWebhookPayloadTemplateIssue('generic', '{"text":"{{.Message"}')).toContain(
-      'unmatched {{ or }}',
+      'unclosed or nested {{',
     );
+    expect(
+      getAlertWebhookPayloadTemplateIssue('generic', '{"text":"{{.Message {{.Level}}}}"}'),
+    ).toContain('unclosed or nested {{');
     expect(getAlertWebhookPayloadTemplateIssue('discord', '{broken')).toBeNull();
 
     expect(getAlertWebhookCustomFieldsIssue('generic', [{ key: '', value: 'orphan' }])).toContain(
