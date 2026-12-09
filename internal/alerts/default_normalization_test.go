@@ -39,7 +39,7 @@ func TestNormalizeSnapshotDefaults(t *testing.T) {
 			},
 		},
 		{
-			name: "critical inherits warning when critical unset",
+			name: "critical age stays off while critical size still follows warning size",
 			in: SnapshotAlertConfig{
 				WarningDays:     7,
 				CriticalDays:    0,
@@ -48,7 +48,7 @@ func TestNormalizeSnapshotDefaults(t *testing.T) {
 			},
 			want: SnapshotAlertConfig{
 				WarningDays:     7,
-				CriticalDays:    7,
+				CriticalDays:    0,
 				WarningSizeGiB:  12,
 				CriticalSizeGiB: 12,
 			},
