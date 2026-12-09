@@ -155,11 +155,13 @@ describe('alertEmailPresentation', () => {
     expect(getAlertEmailRecipientsIssue([])).toBeNull();
     expect(getAlertEmailRecipientsIssue(['ops@example.com', 'oncall@example.com'])).toBeNull();
     expect(getAlertEmailRecipientsIssue(['"Ops, Team" <ops@example.com>'])).toBeNull();
+    expect(getAlertEmailRecipientsIssue(['"Ops; Team" <ops@example.com>'])).toBeNull();
 
     expect(
       getAlertEmailRecipientsIssue([
         'ops@example.com, oncall@example.com; pager@example.com',
         '"Ops, Team" <team@example.com>',
+        '"Pager; Duty" <duty@example.com>',
       ]),
     ).toEqual({
       message: ALERT_EMAIL_RECIPIENTS_DELIMITER_ERROR,
@@ -169,6 +171,7 @@ describe('alertEmailPresentation', () => {
         'oncall@example.com',
         'pager@example.com',
         '"Ops, Team" <team@example.com>',
+        '"Pager; Duty" <duty@example.com>',
       ],
     });
   });

@@ -216,6 +216,8 @@ export function getAlertEmailPortIssue(port: number): string | null {
   return null;
 }
 
+const SEMICOLON_CHAR_CODE = 59;
+
 function splitRecipientLineOutsideQuotes(line: string): string[] {
   const parts: string[] = [];
   let current = '';
@@ -238,7 +240,7 @@ function splitRecipientLineOutsideQuotes(line: string): string[] {
       current += ch;
       continue;
     }
-    if (!inQuotes && (ch === ',' || ch === ';')) {
+    if (!inQuotes && (ch === ',' || ch.charCodeAt(0) === SEMICOLON_CHAR_CODE)) {
       parts.push(current);
       current = '';
       continue;
