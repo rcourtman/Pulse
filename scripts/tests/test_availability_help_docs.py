@@ -517,10 +517,19 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             "For persistent metrics storage (metrics.db)",
             "startup maintenance suppresses stall reporting for at most 35 minutes",
             "recoverable in-app metrics-persistence warning alert",
-            "or its metrics persistence stalled",
         ):
             with self.subTest(availability_phrase=phrase):
                 self.assertIn(phrase, self.guide)
+
+    def test_watchdog_stall_badge_does_not_confirm_delivery(self) -> None:
+        stall_row = next(
+            (line for line in self.doc.splitlines() if line.startswith("| **Monitoring stalled** |")),
+            "",
+        )
+        self.assertIn("metrics storage", plain(stall_row))
+        self.assertIn("badge does not confirm delivery", plain(stall_row))
+        self.assertIn("check the remote watchdog for the failure signal", self.guide)
+        self.assertIn("Last success is the last accepted healthy heartbeat", self.guide)
 
 
 if __name__ == "__main__":
