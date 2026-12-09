@@ -407,6 +407,101 @@ class ProductionRolloutDocsTest(unittest.TestCase):
         self.assertNotIn('"disable_cluster_peer_sensors"', schema_block)
         self.assertNotIn('"disable_registry_credentials"', schema_block)
 
+    def test_proxmox_outbound_proxy_runtime_branding_pro_switch_and_cloud_msp_match_runtime(self):
+        collection = section("## Choose the least-privileged collection path")
+        for phrase in (
+            "**Proxmox outbound agent proxy (NAT/firewall):**",
+            "`/api/agent/proxmox-proxy/ws`",
+            "`--enable-proxmox`",
+            "`proxyAgentId`",
+            "`agent:report`",
+            "`proxmox-pve-proxy.json` / `proxmox-pbs-proxy.json`",
+            "without `--enable-commands`, `agent:exec`, inbound firewall ports, or a VPN",
+            "AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy",
+        ):
+            with self.subTest(section="collection", phrase=phrase):
+                self.assertIn(phrase, collection)
+
+        root_agent = section("## What trusting a root agent means")
+        for phrase in (
+            "`/api/agent/proxmox-proxy/ws`",
+            "`proxmoxProxyAgents`",
+            "`ExecuteCommand`, `ReadFile`, host updates, Docker actions, or guest lifecycle operations",
+            "`/api/agent/ws` continues to reject `monitoring_collector` tokens unchanged",
+            "`https://127.0.0.1:8006` or `https://127.0.0.1:8007`",
+            "path outside `/api2/json/`",
+        ):
+            with self.subTest(section="root_agent", phrase=phrase):
+                self.assertIn(phrase, root_agent)
+
+        network = section("## Discovery and network access")
+        for phrase in (
+            "strictly read-only `GET /api2/json/...` polling over `/api/agent/proxmox-proxy/ws`",
+            "split-port agent ingest currently routes `/api/agent/ws` and `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`",
+        ):
+            with self.subTest(section="network", phrase=phrase):
+                self.assertIn(phrase, network)
+
+        creds = section("## Credentials, authentication, and data")
+        for phrase in (
+            "`white_label` entitlement",
+            "`PUT /api/runtime/branding`",
+            "256 KiB payload cap",
+            "`/api/system/settings/update`",
+            "`GET /api/runtime/branding`",
+            "`monitoring:read`",
+        ):
+            with self.subTest(section="creds", phrase=phrase):
+                self.assertIn(phrase, creds)
+
+        install_integrity = section("## Installation and update integrity")
+        for phrase in (
+            "Running preview builds (`-beta` or `-rc`) automatically resolve the preview (`rc`) broker channel",
+            "sign in to the Pulse Pro registry first and save `PULSE_IMAGE=<image>@sha256:...` in `.env`",
+            "plain `docker compose up -d` does not silently revert to Community",
+            "Short-lived signed Pro download URLs are stripped to `scheme://host/path`",
+            "removing query credentials, fragments, and userinfo",
+        ):
+            with self.subTest(section="install_integrity", phrase=phrase):
+                self.assertIn(phrase, install_integrity)
+
+        plans = section("## Community, Pro, and Business boundaries")
+        for phrase in (
+            "**Pulse Cloud and MSP plans**",
+            "Solo 3, Starter 5, Growth 15, or Scale 40 client workspaces",
+            "`PUT /api/runtime/branding`",
+            "[Pulse Cloud](CLOUD.md)",
+            "[MSP Management](MSP.md)",
+        ):
+            with self.subTest(section="plans", phrase=phrase):
+                self.assertIn(phrase, plans)
+
+        # Bind directly to runtime source implementations.
+        agentexec_proxy = (ROOT / "internal/agentexec/proxmox_proxy.go").read_text(encoding="utf-8")
+        self.assertIn('s.proxmoxProxyAgents[sessionKey] = ac', agentexec_proxy)
+        self.assertIn('strings.HasPrefix(path, "/api2/json/")', agentexec_proxy)
+        hostagent_proxy = (ROOT / "internal/hostagent/proxmox_proxy.go").read_text(encoding="utf-8")
+        self.assertIn('"proxmox-pve-proxy.json"', hostagent_proxy)
+        self.assertIn('"proxmox-pbs-proxy.json"', hostagent_proxy)
+        self.assertIn('defaultPVELoopbackBaseURL = "https://127.0.0.1:8006"', hostagent_proxy)
+        self.assertIn('defaultPBSLoopbackBaseURL = "https://127.0.0.1:8007"', hostagent_proxy)
+        branding_go = (ROOT / "internal/api/runtime_branding.go").read_text(encoding="utf-8")
+        self.assertIn("const maxRuntimeBrandingBodyBytes = 256 << 10", branding_go)
+        self.assertIn('"white_label_required"', branding_go)
+        reg_router = (ROOT / "internal/api/router_routes_registration.go").read_text(encoding="utf-8")
+        self.assertIn("HandleUpdateRuntimeBranding", reg_router)
+        display_url = (ROOT / "internal/updates/display_url.go").read_text(encoding="utf-8")
+        self.assertIn("func displayURL(rawURL string) string", display_url)
+        self.assertIn("func withDisplayURL(err error) error", display_url)
+        pro_switch = (ROOT / "internal/updates/pro_runtime_switch.go").read_text(encoding="utf-8")
+        self.assertIn('detectChannelFromVersion(currentInfo.Version) == "rc"', pro_switch)
+        pro_plan_ui = (ROOT / "frontend-modern/src/components/Settings/ProLicensePlanSection.tsx").read_text(encoding="utf-8")
+        self.assertIn("Sign in to the Pulse Pro registry", pro_plan_ui)
+        self.assertIn("Save the Pulse Pro image in .env", pro_plan_ui)
+        server_go = (ROOT / "pkg/server/server.go").read_text(encoding="utf-8")
+        self.assertIn('case "/api/agent/ws",', server_go)
+        self.assertNotIn('"/api/agent/proxmox-proxy/ws"', server_go)
+
 
 if __name__ == "__main__":
     unittest.main()

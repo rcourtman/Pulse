@@ -15,6 +15,7 @@ utilization, storage, guests, and status.
 | Collection path and coverage | Privilege boundary |
 | --- | --- |
 | **Proxmox API only:** PVE, PBS, and PMG inventory; node and guest state; storage usage; and normal API metrics | No Pulse software runs on the Proxmox host. Use a dedicated read-only or narrowly scoped API token. |
+| **Proxmox outbound agent proxy (NAT/firewall):** Read-only PVE and PBS API polls over `/api/agent/proxmox-proxy/ws` when Pulse cannot dial the Proxmox host directly | Monitoring-only `--enable-proxmox` agent (`proxyAgentId` on the node) with `agent:report` scope and local `0600` read-only tokens (`proxmox-pve-proxy.json` / `proxmox-pbs-proxy.json`), without `--enable-commands`, `agent:exec`, inbound firewall ports, or a VPN. Direct API-only stays preferred whenever reachable. See [Read-Only Outbound Proxmox and PBS API Proxy](AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy). |
 | **Proxmox API plus host agent:** API coverage plus host-local telemetry; the available readings depend on the chosen agent profile | The full-telemetry Linux agent runs as `root` by default. Compare the [Linux agent profiles](#choose-a-linux-agent-profile) before granting host access. |
 | **Guest-local agent:** Host metrics and optional Docker/Podman inventory inside a VM or LXC | The agent is trusted inside that guest only; it does not grant Pulse access to the hypervisor. |
 
@@ -66,6 +67,17 @@ The fresh-install posture limits that boundary:
   also reads sibling node temperatures over Proxmox's inter-node root SSH keys
   (`/root/.ssh/id_ed25519` and `/root/.ssh/id_rsa`) unless disabled locally with
   `--disable-cluster-peer-sensors` or `PULSE_DISABLE_CLUSTER_PEER_SENSORS=true`.
+- When `--enable-proxmox` is active, the agent also connects outbound to the
+  dedicated read-only `/api/agent/proxmox-proxy/ws` channel using `agent:report`
+  (not `agent:exec`). On the server, those sessions live in a separate
+  `proxmoxProxyAgents` table that is never visible to `ExecuteCommand`,
+  `ReadFile`, host updates, Docker actions, or guest lifecycle operations, while
+  `/api/agent/ws` continues to reject `monitoring_collector` tokens unchanged.
+  Local read-only PVE/PBS proxy tokens stay on disk (`0600` in
+  `proxmox-pve-proxy.json` or `proxmox-pbs-proxy.json`), loopback requests dial
+  only `https://127.0.0.1:8006` or `https://127.0.0.1:8007` with local TLS leaf
+  certificate pinning when readable, and proxy schemas reject any non-GET
+  operation or path outside `/api2/json/`.
 - When Docker monitoring is enabled, the agent reads local Docker registry
   credentials (`config.json` / credential helpers) for private-registry update
   checks and forwards `X-Registry-Auth` only to the local Docker daemon (never
@@ -144,7 +156,9 @@ Normal network paths are:
 - Pulse server → Proxmox API over HTTPS;
 - Pulse server → OIDC/SAML identity provider over `https://` (or `http://` on a
   private LAN/VLAN)
-- agent → Pulse server for enrollment, reports, configuration, and updates;
+- agent → Pulse server for enrollment, reports, configuration, updates, and
+  (when `--enable-proxmox` proxies a NATted PVE/PBS host) strictly read-only
+  `GET /api2/json/...` polling over `/api/agent/proxmox-proxy/ws`
 - browser → Pulse web UI/API, preferably through HTTPS or a trusted reverse
   proxy.
 
@@ -163,7 +177,8 @@ host, and effective port (`redirects must stay on the same origin`). See
 For agents crossing an untrusted network, use HTTPS and consider the
 [split-port agent ingest](CONFIGURATION.md#split-port-agent-ingest-network-isolation)
 mode so the agent control plane can be firewalled separately from the web UI
-and management API.
+and management API. Note that split-port agent ingest currently routes
+`/api/agent/ws` and `/api/agents/*` rather than `/api/agent/proxmox-proxy/ws`.
 
 ## Credentials, authentication, and data
 
@@ -199,6 +214,15 @@ and management API.
 - SSO provider changes and RBAC administration require full-access instance
   authority rather than narrowly scoped or tenant-bound tokens. In hosted
   multi-organization deployments, credential-less loopback trust is disabled.
+- When the active runtime carries the `white_label` entitlement (Business,
+  Enterprise, or entitled MSP workspaces), organization owners and admins can
+  save or clear their own organization's custom application header and PDF
+  report branding narrowly through `PUT /api/runtime/branding` (requiring
+  organization-admin authority, `settings:write`, and a 256 KiB payload cap)
+  without gaining instance-administrator access to
+  `/api/system/settings/update`, SSO, or RBAC administration. `GET /api/runtime/branding`
+  exposes only presentation branding (`enabled`, `displayName`, `logoDataUrl`)
+  to authenticated `monitoring:read` callers.
 
 The canonical disclosure, reporting process, and hardening checklist are in
 the [Security Policy](../SECURITY.md). Data and optional telemetry behavior are
@@ -220,9 +244,17 @@ For a controlled production installation:
    activated Community installs on systemd or Proxmox VE LXC can switch in
    place from **Settings → System → Plans & Billing** (**Switch this install to
    Pulse Pro**), which verifies the signed broker download, SHA-256 checksum,
-   self-test and rollback backup before restarting. Eligible Docker installs
-   receive digest-pinned commands under **Switch this container to Pulse Pro**
-   (see [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
+   self-test and rollback backup before restarting. Running preview builds
+   (`-beta` or `-rc`) automatically resolve the preview (`rc`) broker channel
+   during a Pro runtime switch even when the Update Channel setting stays on
+   `stable`. Eligible Docker installs receive four-step digest-pinned commands
+   under **Switch this container to Pulse Pro** that sign in to the Pulse Pro
+   registry first and save `PULSE_IMAGE=<image>@sha256:...` in `.env` before
+   pulling and recreating so a later plain `docker compose up -d` does not
+   silently revert to Community (see [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime)).
+   Short-lived signed Pro download URLs are stripped to `scheme://host/path`
+   (removing query credentials, fragments, and userinfo) in update errors,
+   update status responses, update history, and server logs.
    Do not replace an installed paid runtime with a public build during an update.
 3. For a Community server installation, download `install.sh` and
    `install.sh.sshsig` from the exact release. Verify the installer with the
@@ -266,6 +298,15 @@ phone afterwards, add an ntfy, Gotify or Pushover destination under **Alerts**
 and open Pulse in your phone's browser. See [Relay / Pulse Mobile](RELAY.md)
 for existing pairing and security details; do not plan a new deployment around
 the retiring app.
+
+**Pulse Cloud and MSP plans** are separate commercial paths for managed or
+multi-client operations: **Cloud** runs hosted Pro-level workspaces, and
+**MSP** (Solo 3, Starter 5, Growth 15, or Scale 40 client workspaces) is
+available either self-hosted with a signed MSP license or managed via **Pulse
+Cloud hosted MSP**. Both MSP options include `white_label` per-workspace
+branding (editable by organization owners through `PUT /api/runtime/branding`),
+and hosted control-plane isolation and portal access are documented separately
+in [Pulse Cloud](CLOUD.md) and [MSP Management](MSP.md).
 
 That means an estate with 50 Proxmox hosts does not need Pro merely to add the
 fiftieth host. Review the current [Plans and Entitlements](PULSE_PRO.md) for the

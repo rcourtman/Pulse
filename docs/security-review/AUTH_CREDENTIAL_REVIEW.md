@@ -19,14 +19,14 @@ Test against a named commit so that every observation can be reproduced.
 - Password hashing and password policy enforcement
 - API token generation, hashing, comparison, scope enforcement, and revocation
 - Live session and API-token withdrawal enforcement across request-body reads, SSE log streams, ZIP support-bundle downloads, and WebSocket connections
-- Organization binding and cross-tenant denial behavior
+- Organization binding, narrow organization-owner `PUT /api/runtime/branding` (`white_label` entitlement without instance-admin `/api/system/settings/update` access), and cross-tenant denial behavior
 - Proxy authentication, forwarded request boundaries, and exact-origin CSRF checks on proxy-auth, Basic, and API-token browser writes
 - OIDC and SAML 2.0 authentication boundaries, including SP-initiated SAML login cookie binding, single-use replay rejection, default-off `allowIdpInitiated`, validated SP-initiated SLO, issuer-scoped SSO principals, and fail-closed group-role mapping replacement
 - Authorization for configuration export and import
 - Encryption key creation, permissions, migration, and validation
 - AES-GCM encryption and decryption behavior
 - Failure behavior when encrypted data exists without usable key material
-- Secret redaction, allowlisted support-bundle summaries, and API responses that represent credential presence
+- Secret redaction, allowlisted support-bundle summaries, signed Pro download URL query-string stripping (`scheme://host/path`), and API responses that represent credential presence
 
 ## Out of scope
 
@@ -76,7 +76,13 @@ unnecessary secret exposure that would increase the impact of host compromise.
   replacement key.
 - API responses and support-bundle `system-info.json` summaries expose only
   allowlisted diagnostic metadata or credential presence without returning
-  stored secret values or arbitrary process environment variables.
+  stored secret values or arbitrary process environment variables, and signed
+  Pro download URLs strip query-string credentials, fragments, and userinfo to
+  `scheme://host/path` in update errors, status responses, history, and logs.
+- Organization-admin white-label edits via `PUT /api/runtime/branding` require
+  the `white_label` entitlement and `settings:write`, stay bounded to the
+  branding fields (256 KiB payload limit), and do not grant access to
+  instance-admin `/api/system/settings/update`.
 
 ## Source map
 
@@ -88,6 +94,9 @@ Authentication and authorization:
 - `internal/api/csrf_store.go`
 - `internal/api/router.go`
 - `internal/api/router_routes_auth_security.go`
+- `internal/api/router_routes_registration.go`
+- `internal/api/runtime_branding.go`
+- `internal/api/runtime_branding_test.go`
 - `internal/api/security.go`
 - `internal/api/security_tokens.go`
 - `internal/api/session_store.go`
@@ -133,6 +142,8 @@ Credential storage, diagnostics redaction, and configuration transfer:
 - `internal/api/config_transfer_authorization_test.go`
 - `internal/api/log_bundle.go`
 - `internal/api/log_handlers.go`
+- `internal/updates/display_url.go`
+- `internal/updates/display_url_test.go`
 
 ## Reproducible baseline
 
