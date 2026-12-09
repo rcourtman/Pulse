@@ -209,6 +209,7 @@ class ReleaseNoteVisualPlanTest(unittest.TestCase):
         raw = valid_plan()
         raw["captures"][0]["before"] = None
         raw["captures"][0]["section"] = "Alerts and notifications"
+        raw["captures"][0]["after"]["route"] = "/proxmox/backups/coverage?q=docs-portal-01"
         raw["captures"][0]["after"]["crop"] = {
             "kind": "role",
             "role": "region",
@@ -220,7 +221,8 @@ class ReleaseNoteVisualPlanTest(unittest.TestCase):
         self.assertEqual(plan["captures"][0]["section"], "Alerts and notifications")
         self.assertEqual(plan["captures"][0]["after"]["crop"]["role"], "region")
         markdown = visuals.render_markdown(plan, "rcourtman/Pulse", "v6.12.0")
-        self.assertIn("_Alerts and notifications_", markdown)
+        self.assertIn("_Alerts and notifications_ · `/proxmox/backups/coverage`", markdown)
+        self.assertNotIn("docs-portal-01", markdown)
         self.assertNotIn("| Before | Now |", markdown)
 
         bad = valid_plan()

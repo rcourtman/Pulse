@@ -414,8 +414,15 @@ def render_markdown(plan: dict[str, Any], repository: str, tag: str) -> str:
     lines = ["## See the difference", ""]
     for capture in plan["captures"]:
         lines.extend([f"### {capture['title']}", ""])
-        if capture.get("section"):
-            lines.extend([f"_{capture['section']}_", ""])
+        section = capture.get("section")
+        raw_route = capture.get("after", {}).get("route")
+        route = raw_route.split("?", 1)[0].split("#", 1)[0] if isinstance(raw_route, str) else None
+        if section and route:
+            lines.extend([f"_{section}_ · `{route}`", ""])
+        elif section:
+            lines.extend([f"_{section}_", ""])
+        elif route:
+            lines.extend([f"`{route}`", ""])
         if capture["description"]:
             lines.extend([capture["description"], ""])
         now_name = f"release-note-{capture['id']}-now.png"

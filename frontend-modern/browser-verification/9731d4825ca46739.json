@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "f27b780c9c301cb58a7c53f0899f7d25482442e4",
+  "verified_at": "2026-12-09T14:45:53Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/WhatsNewCard.tsx",
+    "frontend-modern/src/components/WhatsNewContent.tsx",
+    "frontend-modern/src/components/whatsNewModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/WhatsNewCard.tsx": "58f2783a6803e7d8b5de2208fc4784727303a7425b4ce13a6886993806764c9a",
+    "frontend-modern/src/components/WhatsNewContent.tsx": "21a99b688d6adaa47b6f72dd4abd4ba1ab8efa86fa8aca6ff56b0ebad0d8a1bd",
+    "frontend-modern/src/components/whatsNewModel.ts": "12b7294d047f76146547aa2d53187b5acd1caa81d44751836488f315c5db747b"
+  },
+  "routes": [
+    "/proxmox",
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "post-update opaque floating toast in dark desktop, light desktop, and mobile layouts",
+    "What's New dialog with full-width visual spotlight and clickable thumbnail filmstrip",
+    "interactive Before / Now split slider comparison stage on active spotlight visual",
+    "All changes accordion rows with bold-lead teasers and category-linked thumbnails",
+    "full-screen screenshot lightbox with next/prev navigation and Open page action"
+  ],
+  "interactions": [
+    "opened What's New dialog from floating post-update toast",
+    "switched active spotlight slide via thumbnail filmstrip",
+    "scrubbed Before / Now comparison slider and toggled Before/Now/Split modes",
+    "opened screenshot lightbox, navigated slides, and closed lightbox via Escape without closing modal",
+    "clicked Open Alerts deep-link button and verified modal closed and routed cleanly to /alerts/overview"
+  ]
+}

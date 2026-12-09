@@ -31,9 +31,9 @@ describe('WhatsNewCard', () => {
 
   afterEach(cleanup);
 
-  async function renderCard() {
+  async function renderCard(props: { onNavigate?: (route: string) => void } = {}) {
     const { WhatsNewCard } = await import('../WhatsNewCard');
-    render(() => <WhatsNewCard />);
+    render(() => <WhatsNewCard {...props} />);
   }
 
   it('records the first published version silently as the baseline', async () => {
@@ -309,7 +309,7 @@ describe('WhatsNewCard', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('leads with visual highlights, previews collapsed dropdown headlines, and links category screenshots', async () => {
+  it('leads with a spotlight filmstrip, supports in-app deep links, previews dropdown headlines, and links category screenshots', async () => {
     localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, '6.10.0');
     versionInfoMock.mockReturnValue({
       version: '6.11.0',
@@ -333,7 +333,7 @@ describe('WhatsNewCard', () => {
         '## See the difference',
         '### Alert search and severity filters',
         '',
-        '_Alerts and notifications_',
+        '_Alerts and notifications_ · `/alerts`',
         '',
         'Filter active alerts by keyword or severity.',
         '',
@@ -341,14 +341,15 @@ describe('WhatsNewCard', () => {
         '',
         '### Drag-to-zoom history charts',
         '',
-        '_Proxmox, PBS and backups_',
+        '_Proxmox, PBS and backups_ · `/proxmox/backups`',
         '',
         'Drag across any chart to inspect a spike.',
         '',
         `![History zoom](${assetBase}release-note-history-zoom-now.png)`,
       ].join('\n'),
     });
-    await renderCard();
+    const onNavigate = vi.fn();
+    await renderCard({ onNavigate });
     fireEvent.click(await screen.findByRole('button', { name: "See what's new in Pulse 6.11.0" }));
 
     const visualGallery = screen.getByRole('region', { name: 'Visual highlights' });
@@ -356,7 +357,14 @@ describe('WhatsNewCard', () => {
     expect(visualGallery).toBeVisible();
     expect(visualGallery.nextElementSibling).toBe(highlights);
     expect(screen.getByText('Visual highlights (2)')).toBeVisible();
+    expect(screen.getByTestId('whats-new-filmstrip')).toBeVisible();
     expect(screen.getByText('Filter active alerts · Group related notifications')).toBeVisible();
+
+    // Switch spotlight stage via Next highlight button and confirm deep-link label updates.
+    fireEvent.click(screen.getByRole('button', { name: 'Next visual highlight' }));
+    expect(screen.getByRole('button', { name: 'Open Backups' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous visual highlight' }));
+    expect(screen.getByRole('button', { name: 'Open Alerts' })).toBeVisible();
 
     const alertsToggle = screen.getByRole('button', { name: /Alerts and notifications/i });
     fireEvent.click(alertsToggle);
@@ -368,11 +376,15 @@ describe('WhatsNewCard', () => {
     fireEvent.click(thumbButton);
 
     expect(screen.getByTestId('whats-new-lightbox')).toBeVisible();
-    expect(screen.getByText('1 / 2')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Next screenshot' }));
-    expect(screen.getByText('2 / 2')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open Backups' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Close screenshot preview' }));
     expect(screen.queryByTestId('whats-new-lightbox')).not.toBeInTheDocument();
+
+    // Clicking the in-app deep link closes the modal and navigates directly to the route.
+    fireEvent.click(screen.getByRole('button', { name: 'Open Alerts' }));
+    expect(onNavigate).toHaveBeenCalledWith('/alerts');
+    expect(screen.queryByTestId('whats-new-modal')).not.toBeInTheDocument();
   });
 
   it('collapses long known issues, multi-section changes, and multi-item upgrade notes until expanded', async () => {

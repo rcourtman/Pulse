@@ -2,6 +2,7 @@ import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'so
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
+import ArrowUpRightIcon from 'lucide-solid/icons/arrow-up-right';
 import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
 import ChevronLeftIcon from 'lucide-solid/icons/chevron-left';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
@@ -12,7 +13,11 @@ import XIcon from 'lucide-solid/icons/x';
 import { ActionIconButton, Button } from './shared/Button';
 import { Dialog } from './shared/Dialog';
 import { ExternalTextLink } from './shared/ExternalTextLink';
-import type { ReleaseVisual, WhatsNewContent as ReleaseContent } from './whatsNewModel';
+import {
+  routeActionLabel,
+  type ReleaseVisual,
+  type WhatsNewContent as ReleaseContent,
+} from './whatsNewModel';
 
 const COMPACT_KNOWN_ISSUES_MAX_ITEMS = 2;
 const COMPACT_KNOWN_ISSUES_MAX_CHARS = 420;
@@ -91,7 +96,7 @@ function ScreenshotFrame(props: { src: string; title: string; label: string; onZ
           <img
             src={proxyAssetUrl(props.src)}
             alt={`${props.title}, ${props.label.toLowerCase()}`}
-            class="h-auto w-full object-cover transition-transform duration-200 group-hover:scale-[1.01]"
+            class="max-h-[420px] w-full object-contain bg-page transition-transform duration-200 group-hover:scale-[1.01]"
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
@@ -234,7 +239,7 @@ function ComparisonStage(props: {
                 <img
                   src={proxyAssetUrl(mode() === 'before' ? props.before : props.after)}
                   alt={`${props.title}, ${activeZoomSide()}`}
-                  class="h-auto w-full object-cover"
+                  class="max-h-[420px] w-full object-contain bg-page"
                   loading="lazy"
                   decoding="async"
                   referrerPolicy="no-referrer"
@@ -265,7 +270,7 @@ function ComparisonStage(props: {
               <img
                 src={proxyAssetUrl(props.after)}
                 alt={`${props.title}, now`}
-                class="block h-auto w-full object-cover pointer-events-none"
+                class="block max-h-[420px] w-full object-cover pointer-events-none"
                 loading="lazy"
                 decoding="async"
                 draggable={false}
@@ -342,22 +347,34 @@ function VisualCard(props: {
   visual: ReleaseVisual;
   asSection?: boolean;
   onZoom: (side: 'before' | 'now') => void;
+  onNavigate?: (route: string) => void;
 }) {
-  const isComparison = () => Boolean(props.visual.before);
-
   const cardBody = () => (
     <>
-      <div class="flex flex-1 flex-col gap-1 px-4 pt-3.5 pb-3">
-        <Show when={props.visual.section}>
-          {(section) => (
-            <span class="w-fit rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">
-              {section()}
-            </span>
-          )}
-        </Show>
-        <h3 class="text-sm font-semibold text-base-content">{props.visual.title}</h3>
-        <Show when={props.visual.description}>
-          <ReleaseText markdown={props.visual.description} compact />
+      <div class="flex flex-wrap items-start justify-between gap-3 px-4 pt-3.5 pb-3">
+        <div class="min-w-0 flex-1 space-y-1">
+          <Show when={props.visual.section}>
+            {(section) => (
+              <span class="inline-block rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">
+                {section()}
+              </span>
+            )}
+          </Show>
+          <h3 class="text-sm font-semibold text-base-content sm:text-base">{props.visual.title}</h3>
+          <Show when={props.visual.description}>
+            <ReleaseText markdown={props.visual.description} compact />
+          </Show>
+        </div>
+
+        <Show when={props.visual.route && props.onNavigate}>
+          <button
+            type="button"
+            onClick={() => props.visual.route && props.onNavigate?.(props.visual.route)}
+            class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-blue-600 transition-colors hover:border-blue-400/70 hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-blue-400"
+          >
+            <span>{routeActionLabel(props.visual.route!)}</span>
+            <ArrowUpRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </Show>
       </div>
       <div class="mt-auto px-3 pb-3">
@@ -391,9 +408,7 @@ function VisualCard(props: {
       fallback={
         <article
           aria-label={props.visual.title}
-          class={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-surface-alt/35 ${
-            isComparison() ? 'sm:col-span-2' : ''
-          }`}
+          class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-surface-alt/35"
         >
           {cardBody()}
         </article>
@@ -406,6 +421,61 @@ function VisualCard(props: {
         {cardBody()}
       </section>
     </Show>
+  );
+}
+
+function FilmstripThumb(props: { visual: ReleaseVisual; active: boolean; onSelect: () => void }) {
+  const [failed, setFailed] = createSignal(false);
+  return (
+    <button
+      type="button"
+      aria-pressed={props.active}
+      onClick={() => props.onSelect()}
+      class={`group flex min-w-0 flex-col gap-1.5 rounded-lg border p-1.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
+        props.active
+          ? 'border-blue-500 bg-surface ring-2 ring-blue-500/25 shadow-xs'
+          : 'border-border bg-surface-alt/30 hover:border-blue-400/60 hover:bg-surface'
+      }`}
+    >
+      <div class="relative h-14 w-full overflow-hidden rounded border border-border/80 bg-page dark:border-white/10">
+        <Show
+          when={!failed()}
+          fallback={
+            <div class="flex h-full w-full items-center justify-center text-muted">
+              <ImageIcon class="h-4 w-4" aria-hidden="true" />
+            </div>
+          }
+        >
+          <img
+            src={proxyAssetUrl(props.visual.after)}
+            alt=""
+            class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setFailed(true)}
+          />
+        </Show>
+        <Show when={props.visual.before}>
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute top-1 right-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white"
+          >
+            Before / Now
+          </span>
+        </Show>
+      </div>
+      <div class="min-w-0 px-0.5">
+        <p class="truncate text-xs font-medium text-base-content">{props.visual.title}</p>
+        <Show when={props.visual.section}>
+          {(section) => (
+            <p aria-hidden="true" class="truncate text-[11px] text-muted">
+              {section()}
+            </p>
+          )}
+        </Show>
+      </div>
+    </button>
   );
 }
 
@@ -454,6 +524,7 @@ function VisualLightbox(props: {
   state: LightboxState | null;
   onClose: () => void;
   onChange: (next: LightboxState) => void;
+  onNavigate?: (route: string) => void;
 }) {
   const [failedSrc, setFailedSrc] = createSignal<string | null>(null);
 
@@ -606,7 +677,22 @@ function VisualLightbox(props: {
                   <p class="text-xs leading-relaxed text-muted">{visual().description}</p>
                 </Show>
               </div>
-              <div class="flex shrink-0 items-center gap-2">
+              <div class="flex shrink-0 flex-wrap items-center gap-2">
+                <Show when={visual().route && props.onNavigate}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      const route = visual().route;
+                      props.onClose();
+                      if (route) props.onNavigate?.(route);
+                    }}
+                  >
+                    <span>{routeActionLabel(visual().route!)}</span>
+                    <ArrowUpRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                </Show>
                 <Show when={props.visuals.length > 1}>
                   <Button
                     type="button"
@@ -643,15 +729,36 @@ function VisualLightbox(props: {
 
 /**
  * Post-update release view designed for quick visual exploration: Breaking
- * changes always lead, visual-rich releases open directly into interactive
- * screenshot cards (with drag-to-compare Before/Now sliders and lightbox
- * zoom), and collapsed change groups preview their top headlines inline.
+ * changes always lead, visual-rich releases open directly into a featured
+ * spotlight stage with a clickable thumbnail filmstrip, drag-to-compare
+ * Before/Now sliders, safe in-app deep links, and collapsed change groups
+ * that preview their top headlines inline.
  */
-export function WhatsNewContent(props: { content: ReleaseContent }) {
+export function WhatsNewContent(props: {
+  content: ReleaseContent;
+  onNavigate?: (route: string) => void;
+}) {
   const [knownIssuesOpen, setKnownIssuesOpen] = createSignal(false);
   const [upgradeNotesOpen, setUpgradeNotesOpen] = createSignal(false);
   const [expandedGroups, setExpandedGroups] = createSignal<Record<string, boolean>>({});
+  const [spotlightIndex, setSpotlightIndex] = createSignal(0);
   const [lightbox, setLightbox] = createSignal<LightboxState | null>(null);
+
+  const clampedSpotlightIndex = createMemo(() => {
+    const count = props.content.visuals.length;
+    if (count === 0) return 0;
+    return Math.min(spotlightIndex(), count - 1);
+  });
+
+  const activeSpotlightVisual = createMemo(
+    () => props.content.visuals[clampedSpotlightIndex()] ?? null,
+  );
+
+  const stepSpotlight = (delta: number) => {
+    const count = props.content.visuals.length;
+    if (count <= 1) return;
+    setSpotlightIndex((current) => (current + delta + count) % count);
+  };
 
   const knownIssuesCompact = createMemo(
     () =>
@@ -763,14 +870,54 @@ export function WhatsNewContent(props: { content: ReleaseContent }) {
             <h3 class="text-xs font-semibold uppercase tracking-wide text-muted">
               Visual highlights ({props.content.visuals.length})
             </h3>
-            <span class="text-xs text-muted">Click any image to zoom</span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs tabular-nums text-muted">
+                {clampedSpotlightIndex() + 1} / {props.content.visuals.length}
+              </span>
+              <ActionIconButton
+                type="button"
+                onClick={() => stepSpotlight(-1)}
+                label="Previous visual highlight"
+                title="Previous"
+                tone="muted"
+                size="sm"
+              >
+                <ChevronLeftIcon class="h-4 w-4" aria-hidden="true" />
+              </ActionIconButton>
+              <ActionIconButton
+                type="button"
+                onClick={() => stepSpotlight(1)}
+                label="Next visual highlight"
+                title="Next"
+                tone="muted"
+                size="sm"
+              >
+                <ChevronRightIcon class="h-4 w-4" aria-hidden="true" />
+              </ActionIconButton>
+            </div>
           </div>
-          <div class="grid gap-4 sm:grid-cols-2">
+
+          <Show when={activeSpotlightVisual()} keyed>
+            {(visual) => (
+              <VisualCard
+                visual={visual}
+                onZoom={(side) => setLightbox({ index: clampedSpotlightIndex(), side })}
+                onNavigate={props.onNavigate}
+              />
+            )}
+          </Show>
+
+          <div
+            class="grid grid-cols-2 gap-2.5 sm:grid-cols-3"
+            data-testid="whats-new-filmstrip"
+            aria-label="Visual highlight switcher"
+          >
             <For each={props.content.visuals}>
               {(visual, index) => (
-                <VisualCard
+                <FilmstripThumb
                   visual={visual}
-                  onZoom={(side) => setLightbox({ index: index(), side })}
+                  active={clampedSpotlightIndex() === index()}
+                  onSelect={() => setSpotlightIndex(index())}
                 />
               )}
             </For>
@@ -785,6 +932,7 @@ export function WhatsNewContent(props: { content: ReleaseContent }) {
           visual={props.content.visuals[0]}
           asSection
           onZoom={(side) => setLightbox({ index: 0, side })}
+          onNavigate={props.onNavigate}
         />
       </Show>
 
@@ -932,7 +1080,10 @@ export function WhatsNewContent(props: { content: ReleaseContent }) {
                                 {(entry) => (
                                   <GroupVisualThumb
                                     visual={entry.visual}
-                                    onZoom={() => setLightbox({ index: entry.index, side: 'now' })}
+                                    onZoom={() => {
+                                      setSpotlightIndex(entry.index);
+                                      setLightbox({ index: entry.index, side: 'now' });
+                                    }}
                                   />
                                 )}
                               </For>
@@ -1005,6 +1156,7 @@ export function WhatsNewContent(props: { content: ReleaseContent }) {
         state={lightbox()}
         onClose={() => setLightbox(null)}
         onChange={(next) => setLightbox(next)}
+        onNavigate={props.onNavigate}
       />
     </div>
   );
