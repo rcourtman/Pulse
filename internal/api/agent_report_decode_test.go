@@ -18,8 +18,10 @@ type agentReportErrorResponse struct {
 }
 
 func TestAgentReportHandlersClassifyBodyFailures(t *testing.T) {
-	unified, _ := newUnifiedAgentHandlers(t, nil)
-	kubernetes, _ := newKubernetesAgentHandlers(t, nil)
+	t.Parallel()
+	// These requests must be rejected by decoding, before monitor lookup.
+	unified := &UnifiedAgentHandlers{}
+	kubernetes := &KubernetesAgentHandlers{}
 
 	tests := []struct {
 		name         string
@@ -105,8 +107,10 @@ func TestAgentReportItemCounterCountsItemsAndRecords(t *testing.T) {
 }
 
 func TestAgentReportHandlersRejectReportsOverItemLimits(t *testing.T) {
-	unified, _ := newUnifiedAgentHandlers(t, nil)
-	kubernetes, _ := newKubernetesAgentHandlers(t, nil)
+	t.Parallel()
+	// No monitor is needed to test the pre-apply item and record limits.
+	unified := &UnifiedAgentHandlers{}
+	kubernetes := &KubernetesAgentHandlers{}
 	docker := &DockerAgentHandlers{}
 
 	tests := []struct {

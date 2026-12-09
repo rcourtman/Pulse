@@ -14,6 +14,7 @@ import (
 )
 
 func TestDockerAgentReportSizeContractAcceptsOrdinaryAndLargeFleets(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		runtime    string
@@ -51,6 +52,7 @@ func TestDockerAgentReportSizeContractAcceptsOrdinaryAndLargeFleets(t *testing.T
 }
 
 func TestDockerAgentReportSizeContractBoundaries(t *testing.T) {
+	t.Parallel()
 	t.Run("uncompressed exact encoded limit accepted", func(t *testing.T) {
 		t.Parallel()
 		handler, _ := newDockerAgentHandlers(t, nil)

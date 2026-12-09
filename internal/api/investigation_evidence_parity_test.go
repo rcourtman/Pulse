@@ -19,8 +19,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// These parity tests need a real mock backup inventory, not the public demo
+// estate. Hold the fixture still while comparing HTTP and tool reads, and
+// keep mode switches serial because they affect the whole process.
+func useInvestigationBackupEstate(t *testing.T, enabled bool) {
+	t.Helper()
+	testutil.SetMockModeWithConfig(t, enabled, mock.MockConfig{
+		NodeCount: 2, VMsPerNode: 3, LXCsPerNode: 2, UpdateInterval: 5 * time.Minute,
+	})
+}
+
 func TestInvestigationRecoverySourceFollowsRuntimeMode(t *testing.T) {
-	testutil.SetMockMode(t, false)
+	useInvestigationBackupEstate(t, false)
 	manager := newRecoveryReadManager(config.NewMultiTenantPersistence(t.TempDir()))
 	store, err := manager.StoreForOrg("default")
 	require.NoError(t, err)
@@ -92,7 +102,7 @@ func TestInvestigationBackupTasksUseCommunityRecoverySource(t *testing.T) {
 }
 
 func TestInvestigationBackupInventoryMatchesCommunityPoints(t *testing.T) {
-	testutil.SetMockMode(t, true)
+	useInvestigationBackupEstate(t, true)
 	manager := newRecoveryReadManager(config.NewMultiTenantPersistence(t.TempDir()))
 	var selected recovery.RecoveryPoint
 	for _, point := range mock.CurrentFixtureGraph().RecoveryPoints() {
