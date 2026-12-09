@@ -95,6 +95,7 @@ export type ReleaseChangeGroup = {
   label: string;
   body: string;
   itemCount: number;
+  previewTitles: string[];
 };
 
 export type WhatsNewContent = {
@@ -122,6 +123,28 @@ const countMarkdownItems = (markdown: string): number => {
     }
   }
   return listItems > 0 ? listItems : blockItems;
+};
+
+const extractPreviewTitles = (markdown: string, limit = 3): string[] => {
+  const tokens = marked.lexer(markdown);
+  const titles: string[] = [];
+  for (const token of tokens) {
+    if (token.type !== 'list') continue;
+    for (const item of token.items) {
+      if (titles.length >= limit) return titles;
+      const firstLine = item.text.split('\n')[0]?.trim() ?? '';
+      const boldLead = firstLine.match(/^\*\*([^*]+?)\*\*/);
+      if (!boldLead) continue;
+      const cleaned = boldLead[1]
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/[.:\s]+$/, '');
+      if (cleaned && !titles.includes(cleaned)) {
+        titles.push(cleaned);
+      }
+    }
+  }
+  return titles;
 };
 
 const extractHighlightItems = (lines: string[], headings: Heading[]): string[] => {
@@ -242,7 +265,12 @@ export const extractChangeGroups = (markdown: string): ReleaseChangeGroup[] => {
 
     const body = sectionBody(lines, headings, headingIndex);
     if (body) {
-      groups.push({ label, body, itemCount: countMarkdownItems(body) });
+      groups.push({
+        label,
+        body,
+        itemCount: countMarkdownItems(body),
+        previewTitles: extractPreviewTitles(body),
+      });
     }
   });
 
