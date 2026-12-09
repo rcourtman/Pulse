@@ -264,15 +264,15 @@ func TestOversizedAlertIsLeftOutOfReadableRecoveryFiles(t *testing.T) {
 	m.EnableEventLog()
 
 	acknowledged := durableRestoreAlert(time.Now().Add(-2 * time.Hour).UTC())
-	// JSON stores each "<" as six bytes, so this name alone is larger than a
-	// recovery file may be and its lifecycle event is larger than the journal
-	// accepts.
+	// Make the name alone larger than maxActiveAlertsFileSizeBytes (and larger
+	// than the lifecycle journal accepts) without forcing per-byte HTML escaping
+	// during JSON encoding under -race.
 	oversized := &Alert{
 		ID:           "oversized-resource::metric-threshold:cpu",
 		Type:         "cpu",
 		Level:        AlertLevelWarning,
 		ResourceID:   "oversized-resource",
-		ResourceName: strings.Repeat("<", 3<<20),
+		ResourceName: strings.Repeat("x", int(maxActiveAlertsFileSizeBytes)+64),
 		StartTime:    time.Now().Add(-time.Hour).UTC(),
 		LastSeen:     time.Now().UTC(),
 	}

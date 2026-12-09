@@ -217,6 +217,7 @@ func TestMetricObservationGapRestartsActivation(t *testing.T) {
 			}
 			for _, gap := range gaps {
 				t.Run(route+"/"+gap+"/explicit="+map[bool]string{false: "false", true: "true"}[explicit], func(t *testing.T) {
+					t.Parallel()
 					m, elapsed := continuityManager(t, explicit)
 					id, metric, observe := continuityObserver(t, m, route, gap)
 					observe(85, false)
@@ -271,6 +272,7 @@ func TestMetricObservationGapRestartsRecovery(t *testing.T) {
 		}
 		for _, gap := range gaps {
 			t.Run(route+"/"+gap, func(t *testing.T) {
+				t.Parallel()
 				m, elapsed := continuityManager(t, false)
 				id, metric, observe := continuityObserver(t, m, route, gap)
 				observe(95, false) // Critical evidence retains its legacy immediate activation.
@@ -331,6 +333,7 @@ func TestUnifiedMetricObservationGapCoversRejectedAndAbsentValues(t *testing.T) 
 		}
 		for _, gap := range gaps {
 			t.Run(tc.resourceType+"/"+tc.metric+"/"+gap, func(t *testing.T) {
+				t.Parallel()
 				m, elapsed := continuityManager(t, true)
 				threshold := &HysteresisThreshold{Trigger: 80, Clear: 70}
 				input := &UnifiedResourceInput{ID: "target", Type: tc.resourceType, Name: "target"}
