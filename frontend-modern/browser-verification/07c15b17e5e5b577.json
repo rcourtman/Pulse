@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "2fab96fcb1c8e415056fb4048b76d047cef74e1d",
+  "verified_at": "2026-12-09T11:18:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css": "832f4c2cc7d76216a1b97583da844b67bda74c50a9058c8077bf393689c917b7",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "277b7506e9d1b6dba756625d4fb0f67e0bb377cafaf683f9207707a46cfe42b4"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Firefox 142 desktop dark By host with 43 active live-traffic flow connectors, 0 CSP style-src-attr errors, 0 SVG inline style attributes, and computed animation durations 0.6s to 1.25s",
+    "Firefox 142 desktop dark By role layout with 0 CSP errors and 0 SVG inline style attributes",
+    "Firefox 142 mobile 390x844 dark By host and By role layouts with 43 active flow connectors (0.45s to 1.25s) and 0 CSP errors",
+    "WebKit 26 mobile touch 390x844 dark By host and By role layouts with 42 active flow connectors (0.45s to 1.25s) and 0 CSP errors"
+  ],
+  "interactions": [
+    "Signed into freshly built Pulse mock server with strict nonce style-src CSP",
+    "Verified computed animationDuration and pulse-map-flow-dur-* classes on live SVG flow paths in Firefox desktop, Firefox mobile, and WebKit mobile",
+    "Switched between By host and By role layouts in Firefox desktop, Firefox mobile, and WebKit mobile",
+    "Opened and closed the All networks drawer on /map"
+  ]
+}

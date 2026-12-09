@@ -17,6 +17,14 @@ var releaseNoteChangeHeadings = map[string]bool{
 	"security": true, "other improvements": true,
 }
 
+func stableVersionExpectsWindowsAuthenticode(version string) bool {
+	parts, ok := parseStableVersion(version)
+	if !ok {
+		return false
+	}
+	return parts[0] > 6 || (parts[0] == 6 && parts[1] >= 11)
+}
+
 func stablePatchReleaseNotesIssues(notes, version, previous string) []string {
 	var issues []string
 	lines := strings.Split(strings.TrimSpace(notes), "\n")
@@ -39,10 +47,18 @@ func stablePatchReleaseNotesIssues(notes, version, previous string) []string {
 		issues = append(issues, "notes need non-empty user-facing change bullets")
 	}
 	normalized := strings.ToLower(strings.Join(strings.Fields(notes), " "))
-	for _, required := range []string{
-		"not authenticode-signed", "unknown publisher warning",
+	requiredDisclosures := []string{
 		"rollback target is stable `v" + previous + "`",
-	} {
+	}
+	if stableVersionExpectsWindowsAuthenticode(version) {
+		requiredDisclosures = append(requiredDisclosures, "authenticode-signed")
+		if strings.Contains(normalized, "not authenticode-signed") {
+			issues = append(issues, "signed stable release must not claim Windows binaries are not Authenticode-signed")
+		}
+	} else {
+		requiredDisclosures = append(requiredDisclosures, "not authenticode-signed", "unknown publisher warning")
+	}
+	for _, required := range requiredDisclosures {
 		if !strings.Contains(normalized, required) {
 			issues = append(issues, "missing operator safety disclosure: "+required)
 		}
@@ -108,5 +124,23 @@ func TestStablePatchReleaseNotesKeepIdentityAndSafety(t *testing.T) {
 		if issues := stablePatchReleaseNotesIssues(candidate, "6.4.6", "6.4.5"); len(issues) > 0 {
 			t.Fatal(issues)
 		}
+	}
+}
+
+func TestStablePatchReleaseNotesRequireAuthenticodeFromV611(t *testing.T) {
+	t.Parallel()
+	signedNotes := "# Pulse v6.11.1 Release Notes\n\nPulse updates and History are clearer.\n\n" +
+		"## What's improved\n\n- History stays with the current host.\n\n" +
+		"## Before you upgrade\n\n" +
+		"- Windows Unified Agent binaries are Authenticode-signed through SignPath Foundation. " +
+		"Verify downloads with the published checksums and detached signatures.\n" +
+		"- Pulse Mobile is being retired on 31 March 2027. It keeps working until then.\n" +
+		"- The rollback target is stable `v6.11.0`.\n"
+	if issues := stablePatchReleaseNotesIssues(signedNotes, "6.11.1", "6.11.0"); len(issues) > 0 {
+		t.Fatal(issues)
+	}
+	unsignedNotes := strings.ReplaceAll(signedNotes, "Authenticode-signed through SignPath Foundation", "not Authenticode-signed")
+	if issues := stablePatchReleaseNotesIssues(unsignedNotes, "6.11.1", "6.11.0"); len(issues) == 0 {
+		t.Fatal("expected post-v6.11 stable patch claiming unsigned Windows binaries to fail")
 	}
 }

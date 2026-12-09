@@ -300,6 +300,10 @@ export const resolveFlowVisualProfile = (
   };
 };
 
+const MAP_FLOW_DURATION_STEPS = [
+  0.45, 0.6, 0.8, 1.0, 1.25, 1.5, 1.8, 2.1, 2.45, 2.8, 3.2, 3.6,
+] as const;
+
 /** Maps live throughput (bytes/sec) smoothly onto a CSS dash animation duration in seconds. */
 export const flowDurationForBytes = (bytesPerSec?: number): number | undefined => {
   if (bytesPerSec === undefined || !Number.isFinite(bytesPerSec) || bytesPerSec < 10_000) {
@@ -307,6 +311,24 @@ export const flowDurationForBytes = (bytesPerSec?: number): number | undefined =
   }
   const normalized = Math.max(0, Math.min(1, (Math.log10(bytesPerSec) - 4) / 4));
   return Math.round((3.4 - normalized * 2.95) * 100) / 100;
+};
+
+/**
+ * Resolves a dash animation duration onto a CSP-safe stylesheet class so live
+ * flow connectors never emit inline `style` attributes blocked by `style-src`.
+ */
+export const flowDurationClassForSeconds = (seconds: number): string => {
+  const value = Number.isFinite(seconds) ? seconds : 1.8;
+  let bestIndex = 0;
+  let bestDelta = Math.abs(value - MAP_FLOW_DURATION_STEPS[0]);
+  for (let index = 1; index < MAP_FLOW_DURATION_STEPS.length; index += 1) {
+    const delta = Math.abs(value - MAP_FLOW_DURATION_STEPS[index]);
+    if (delta < bestDelta) {
+      bestDelta = delta;
+      bestIndex = index;
+    }
+  }
+  return `pulse-map-flow-dur-${bestIndex}`;
 };
 
 const renderTravelingPackets = (
@@ -389,9 +411,10 @@ const lineToSvg = (
   const path = `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${n(pathWidth)}" stroke-linejoin="round"${
     node.dashed ? ' stroke-dasharray="5 4"' : ''
   }/>`;
+  const flowDurationClass = flowDurationClassForSeconds(duration ?? profile?.dashDuration ?? 1.8);
   const flow =
     profile && node.activity && !node.bidirectional
-      ? `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${n(flowWidth)}" stroke-opacity="${n(profile.flowOpacity)}" stroke-dasharray="${profile.dashArray}" stroke-linecap="round" stroke-linejoin="round" class="pulse-map-flow pulse-map-flow-${node.activity} pulse-map-flow-${profile.intensity}" style="animation-duration:${n(duration ?? profile.dashDuration)}s"/>`
+      ? `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${n(flowWidth)}" stroke-opacity="${n(profile.flowOpacity)}" stroke-dasharray="${profile.dashArray}" stroke-linecap="round" stroke-linejoin="round" class="pulse-map-flow pulse-map-flow-${node.activity} pulse-map-flow-${profile.intensity} ${flowDurationClass}"/>`
       : '';
   const packets =
     profile && !node.bidirectional

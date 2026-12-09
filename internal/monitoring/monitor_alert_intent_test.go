@@ -544,11 +544,7 @@ func TestOperatorIntentIdentityKeepsOneOverlayPerGeneration(t *testing.T) {
 		t.Fatal("lookups rebuild the overlay after an earlier-stamped generation")
 	}
 
-	previous := mock.IsMockEnabled()
-	if err := mock.SetEnabled(true); err != nil {
-		t.Fatalf("enable mock mode: %v", err)
-	}
-	t.Cleanup(func() { _ = mock.SetEnabled(previous) })
+	withCompactMockEnabledForTest(t, compactMockFixtureConfig())
 	if got := identity.current(); got != any(adapter) {
 		t.Fatal("mock mode resolved through the real-mode saved-host overlay")
 	}

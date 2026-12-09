@@ -8,6 +8,7 @@ import { RelayAPI } from '@/api/relay';
 import { hasFeature } from '@/stores/license';
 import { sessionCanReadRelaySettings } from '@/stores/sessionSettingsCapabilities';
 import { getAlertDestinationsConfigLoadError } from '@/utils/alertDestinationsPresentation';
+import { REDACTED_DEAD_MAN_PING_URL } from '@/utils/alertDeadManPresentation';
 import { logger } from '@/utils/logger';
 import { getOrgID } from '@/utils/apiClient';
 
@@ -37,6 +38,8 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     createDefaultAppriseConfig(),
   );
   const [deadManPingUrl, setDeadManPingUrl] = createSignal('');
+  const [deadManSavedConfigured, setDeadManSavedConfigured] = createSignal(false);
+  const [deadManStatusRefreshVersion, setDeadManStatusRefreshVersion] = createSignal(0);
   const [pushMinimumSeverity, setPushMinimumSeverity] = createSignal<'all' | 'critical'>('all');
   const [webhooks, setWebhooks] = createSignal<Webhook[]>([]);
 
@@ -65,6 +68,7 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     setEmailConfig(createDefaultEmailConfig());
     setAppriseConfig(createDefaultAppriseConfig());
     setDeadManPingUrl('');
+    setDeadManSavedConfigured(false);
     setPushMinimumSeverity('all');
     setWebhooks([]);
   };
@@ -119,7 +123,12 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     }
 
     if (deadManResult.status === 'fulfilled') {
-      setDeadManPingUrl(deadManResult.value.pingUrl || '');
+      const configured =
+        Boolean(deadManResult.value.configured) || Boolean(deadManResult.value.pingUrl);
+      setDeadManPingUrl(
+        deadManResult.value.pingUrl || (configured ? REDACTED_DEAD_MAN_PING_URL : ''),
+      );
+      setDeadManSavedConfigured(configured);
     }
 
     if (relayResult.status === 'fulfilled' && relayResult.value) {
@@ -148,7 +157,8 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     email: structuredClone(buildEmailConfigPayload(emailConfig())),
     apprise: structuredClone(buildAppriseConfigPayload(appriseConfig())),
     appriseDraft: appriseConfig(),
-    pingUrl: deadManPingUrl(),
+    pingUrl: deadManPingUrl().trim(),
+    deadManDraft: deadManPingUrl(),
     pushMinimumSeverity: pushMinimumSeverity(),
     relayEnabled: relayDestinationAvailable(),
     reloadVersion,
@@ -170,8 +180,20 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     );
     if (!ownsWrite()) return;
 
-    await AlertsAPI.updateDeadManConfig(snapshot.pingUrl, requestOptions);
+    const updatedDeadMan = await AlertsAPI.updateDeadManConfig(snapshot.pingUrl, requestOptions);
     if (!ownsWrite()) return;
+
+    const deadManConfigured =
+      typeof updatedDeadMan?.configured === 'boolean'
+        ? updatedDeadMan.configured
+        : Boolean(snapshot.pingUrl);
+    if (reloadVersion === snapshot.reloadVersion) {
+      setDeadManSavedConfigured(deadManConfigured);
+      if (deadManPingUrl() === snapshot.deadManDraft) {
+        setDeadManPingUrl(deadManConfigured ? REDACTED_DEAD_MAN_PING_URL : '');
+      }
+      setDeadManStatusRefreshVersion((version) => version + 1);
+    }
 
     if (snapshot.relayEnabled && relayDestinationAvailable()) {
       await RelayAPI.updateConfig(
@@ -215,6 +237,8 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     setAppriseConfig,
     deadManPingUrl,
     setDeadManPingUrl,
+    deadManSavedConfigured,
+    deadManStatusRefreshVersion,
     pushMinimumSeverity,
     setPushMinimumSeverity,
     webhooks,

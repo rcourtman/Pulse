@@ -11623,6 +11623,18 @@
       "lane_ids": [
         "L1"
       ]
+    },
+    {
+      "id": "windows-authenticode-restored-owner-approval",
+      "summary": "On 2026-12-08 SignPath Foundation issued and installed Release certificate 2026 (GlobalSign GCC R45 CodeSigning CA 2020, subject CN=SIGNPATH FOUNDATION, O=SIGNPATH FOUNDATION, L=Lewes, S=Delaware, C=US, SHA-1 thumbprint A89857A8A1A3FB5EBD7367BA47AC96A16D931718) in the HSM, making Project Pulse and release-signing VALID. On 2026-12-09 the release owner updated SIGNPATH_EXPECTED_CERTIFICATE_SUBJECT, added ruleset-protected release-dispatch/* alongside main in SignPath origin verification, and restored mandatory Windows Authenticode signing for stable releases from v6.11.0 onward, superseding the 2026-08-25 standing unavailable policy. Prereleases remain unsigned with checksums and detached signatures, and production signing continues to require manual approval in SignPath.",
+      "kind": "release-policy",
+      "decided_at": "2026-12-09",
+      "subsystem_ids": [
+        "deployment-installability"
+      ],
+      "lane_ids": [
+        "L1"
+      ]
     }
   ]
 }

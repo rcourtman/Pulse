@@ -64,6 +64,55 @@
   opacity: 0.95;
 }
 
+/* CSP-safe discrete duration steps matching MAP_FLOW_DURATION_STEPS in infrastructureMapRender.ts. */
+.pulse-map-flow-dur-0 {
+  animation-duration: 0.45s;
+}
+
+.pulse-map-flow-dur-1 {
+  animation-duration: 0.6s;
+}
+
+.pulse-map-flow-dur-2 {
+  animation-duration: 0.8s;
+}
+
+.pulse-map-flow-dur-3 {
+  animation-duration: 1s;
+}
+
+.pulse-map-flow-dur-4 {
+  animation-duration: 1.25s;
+}
+
+.pulse-map-flow-dur-5 {
+  animation-duration: 1.5s;
+}
+
+.pulse-map-flow-dur-6 {
+  animation-duration: 1.8s;
+}
+
+.pulse-map-flow-dur-7 {
+  animation-duration: 2.1s;
+}
+
+.pulse-map-flow-dur-8 {
+  animation-duration: 2.45s;
+}
+
+.pulse-map-flow-dur-9 {
+  animation-duration: 2.8s;
+}
+
+.pulse-map-flow-dur-10 {
+  animation-duration: 3.2s;
+}
+
+.pulse-map-flow-dur-11 {
+  animation-duration: 3.6s;
+}
+
 .pulse-map-active {
   pointer-events: none;
 }

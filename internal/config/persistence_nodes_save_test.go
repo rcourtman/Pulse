@@ -12,19 +12,46 @@ import (
 )
 
 func TestSaveNodesConfig_Scenarios(t *testing.T) {
-	t.Parallel()
 	tempDir := t.TempDir()
 	cp := NewConfigPersistence(tempDir)
 	nodesFile := filepath.Join(tempDir, "nodes.enc")
 
 	// 1. Mock mode enabled
 	t.Run("MockModeEnabled", func(t *testing.T) {
+		prevEnabled := mock.IsMockEnabled()
+		prevConfig := mock.GetConfig()
+		if err := mock.SetEnabled(false); err != nil {
+			t.Fatalf("disable mock mode: %v", err)
+		}
+		cfg := mock.DefaultConfig
+		cfg.NodeCount = 1
+		cfg.VMsPerNode = 0
+		cfg.LXCsPerNode = 0
+		cfg.DockerHostCount = 0
+		cfg.DockerContainersPerHost = 0
+		cfg.GenericHostCount = 0
+		cfg.K8sClusterCount = 0
+		cfg.K8sNodesPerCluster = 0
+		cfg.K8sPodsPerCluster = 0
+		cfg.K8sDeploymentsPerCluster = 0
+		cfg.RandomMetrics = false
+		mock.SetMockConfig(cfg)
 		if err := mock.SetEnabled(true); err != nil {
+			mock.SetMockConfig(prevConfig)
+			if prevEnabled {
+				_ = mock.SetEnabled(true)
+			}
 			t.Fatalf("enable mock mode: %v", err)
 		}
 		defer func() {
 			if err := mock.SetEnabled(false); err != nil {
 				t.Errorf("disable mock mode: %v", err)
+			}
+			mock.SetMockConfig(prevConfig)
+			if prevEnabled {
+				if err := mock.SetEnabled(true); err != nil {
+					t.Errorf("restore mock mode: %v", err)
+				}
 			}
 		}()
 

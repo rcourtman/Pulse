@@ -638,4 +638,103 @@ describe('AlertDeadManDestinationSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(await screen.findByText('Status unavailable')).toBeInTheDocument();
   });
+
+  it('validates watchdog URLs inline with one-click fixes and restores saved URLs on accidental removal', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-27T12:00:30Z') });
+    const [pingUrl, setPingUrl] = createSignal('***REDACTED***');
+    const [savedConfigured] = createSignal(true);
+    const setHasUnsavedChanges = vi.fn();
+
+    render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={pingUrl}
+        setPingUrl={setPingUrl}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        savedConfigured={savedConfigured}
+      />
+    ));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
+
+    // Accidental removal shows pending-removal notice and lets the user restore the saved URL.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(pingUrl()).toBe('');
+    expect(screen.getByTestId('deadman-pending-change')).toHaveTextContent(
+      'Saved watchdog URL will be removed when you save changes.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Keep saved URL' }));
+    expect(pingUrl()).toBe('***REDACTED***');
+    expect(screen.queryByTestId('deadman-pending-change')).not.toBeInTheDocument();
+
+    // Entering a /fail endpoint URL shows an inline alert and one-click base URL fix.
+    const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
+    fireEvent.input(input, {
+      target: { value: 'https://hc-ping.com/11111111-2222-3333-4444-555555555555/fail' },
+    });
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Use the base success ping URL without /fail.',
+    );
+    expect(screen.getByTestId('deadman-pending-change')).toHaveTextContent(
+      'This URL will replace the saved watchdog URL when you save changes.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use base URL' }));
+    expect(pingUrl()).toBe('https://hc-ping.com/11111111-2222-3333-4444-555555555555');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('refreshes status immediately and resets visibility when a save increments statusRefreshVersion', async () => {
+    const readStatus = vi.mocked(AlertsAPI.getDeadManStatus);
+    readStatus
+      .mockResolvedValueOnce({
+        configured: false,
+        state: 'disabled',
+        heartbeatIntervalSeconds: 60,
+        recommendedGraceSeconds: 180,
+        consecutiveFailures: 0,
+      })
+      .mockResolvedValueOnce({
+        configured: true,
+        state: 'starting',
+        heartbeatIntervalSeconds: 60,
+        recommendedGraceSeconds: 180,
+        consecutiveFailures: 0,
+      });
+
+    const [pingUrl, setPingUrl] = createSignal('https://hc-ping.com/new-token');
+    const [savedConfigured, setSavedConfigured] = createSignal(false);
+    const [statusRefreshVersion, setStatusRefreshVersion] = createSignal(0);
+
+    render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={pingUrl}
+        setPingUrl={setPingUrl}
+        setHasUnsavedChanges={vi.fn()}
+        savedConfigured={savedConfigured}
+        statusRefreshVersion={statusRefreshVersion}
+      />
+    ));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Not configured'));
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(screen.getByLabelText('Healthchecks-compatible success ping URL')).toHaveAttribute(
+      'type',
+      'text',
+    );
+
+    // Simulate save acknowledgement masking the URL and incrementing the refresh trigger.
+    setPingUrl('***REDACTED***');
+    setSavedConfigured(true);
+    setStatusRefreshVersion(1);
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Starting'));
+    expect(readStatus).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText('Healthchecks-compatible success ping URL')).toHaveAttribute(
+      'type',
+      'password',
+    );
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+  });
 });

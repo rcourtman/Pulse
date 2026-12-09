@@ -4917,6 +4917,30 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+### Windows Authenticode restoration via SignPath Foundation (9 December 2026)
+
+On 2026-12-08 SignPath Foundation issued and installed `Release certificate 2026`
+(`3334b8a8-c8e0-4399-9cc9-07076bfd57b5`, GlobalSign GCC R45 CodeSigning CA 2020,
+subject `CN=SIGNPATH FOUNDATION, O=SIGNPATH FOUNDATION, L=Lewes, S=Delaware, C=US`,
+valid `2026-12-08` through `2027-12-03`, SHA-1 thumbprint
+`A89857A8A1A3FB5EBD7367BA47AC96A16D931718`) in the HSM, transitioning `Pulse`
+and `release-signing` to `VALID`. On 2026-12-09 the release owner updated
+`SIGNPATH_EXPECTED_CERTIFICATE_SUBJECT` on `rcourtman/Pulse`, aligned the
+SignPath `release-signing` allowed branches (`main` and ruleset-protected
+`release-dispatch/*`) with GitHub's `release` environment, and restored
+mandatory Windows Authenticode signing for stable releases from `v6.11.0`
+onward (`WINDOWS_AUTHENTICODE_AVAILABLE = True` in
+`scripts/release_control/resolve_release_promotion.py` and restored stable
+`require_windows_signing` in `.github/workflows/release-dry-run.yml`).
+
+This supersedes the 2026-08-25 standing unavailable policy (recorded in
+`docs/release-control/v6/internal/records/windows-authenticode-restored-owner-approval-2026-12-09.md`).
+Prereleases (`alpha`, `beta`, and `rc`) continue to ship without Authenticode
+while preserving exact-SHA immutable manifests, SHA-256 checksums, and detached
+signatures. Every production SignPath request remains gated on manual approval
+in the SignPath UI by an authorized approver and exact `signtool` / signer
+subject verification before candidate assembly.
+
 - Unattended Pulse Pro updates (2026-11-30): Activated Pulse Pro systemd and Proxmox VE installations now support opt-in overnight in-app updates via `internal/updates/pro_auto_update.go` (02:00 to 06:00 local time with deterministic per-install jitter, durable state and failed-version suppression in `<DataPath>/pro-auto-update-state.json`, and startup reconciliation via `ReconcilePendingProAutoUpdate`). `ApplyUpdate` pins `ExpectedVersion`, enforces `RejectMajorUpgrade`, verifies the `Pulse Pro ` version prefix in `selfTestNewBinaryWithOptions`, acquires the shared installation-directory `flock` (`internal/updates/install_lock_unix.go`) also used by `RollbackToBackup` and `scripts/pulse-auto-update.sh`, runs `PreApplyCheck` before backup or binary mutation, and hands off restart through `SetRestartHook` into `pkg/server/server.go`'s graceful shutdown drain while keeping operation admission closed. `PULSE_DISABLE_AUTO_UPDATE` acts as a server-side and script-side host veto.
 
 ### Opt-in Preview channel automatic updates and host capability detection (30 November 2026)

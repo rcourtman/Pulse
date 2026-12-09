@@ -3311,7 +3311,7 @@ sleep() {
         self.assertIn("if: ${{ inputs.watchdog != true && inputs.version != '' }}", workflow)
         self.assertIn("require_macos_signing: true", workflow)
         self.assertIn(
-            "require_windows_signing: false",
+            "require_windows_signing: ${{ !contains(inputs.version, '-') && !((inputs.version == '6.1.0' || inputs.version == '6.1.1' || inputs.version == '6.1.2' || inputs.version == '6.2.0' || inputs.version == '6.2.1' || inputs.version == '6.3.0' || inputs.version == '6.3.1' || inputs.version == '6.3.2') && inputs.unsigned_windows_exception) }}",
             workflow,
         )
         self.assertIn("WINDOWS_AUTHENTICODE_AVAILABLE", workflow)
@@ -3617,7 +3617,7 @@ sleep() {
         self.assertIn("require_windows_signing: ${{ needs.prepare.outputs.require_windows_signing == 'true' }}", content)
         self.assertIn("unsigned_windows_exception:", content)
         self.assertIn("unsigned_windows_reason:", content)
-        self.assertIn("WINDOWS_AUTHENTICODE_AVAILABLE = False", resolver)
+        self.assertIn("WINDOWS_AUTHENTICODE_AVAILABLE = True", resolver)
         self.assertIn("WINDOWS_AUTHENTICODE_STANDING_UNSIGNED_MIN_VERSION = (6, 3, 2)", resolver)
         self.assertIn('version not in {"6.1.0", "6.1.1", "6.1.2", "6.2.0", "6.2.1", "6.3.0", "6.3.1", "6.3.2"}', resolver)
         self.assertIn("not Authenticode-signed", resolver)
@@ -4073,6 +4073,17 @@ sleep() {
         self.assertIn("Invalid request to SignPath API", unavailable_signing_record)
         self.assertIn("not Authenticode-signed", unavailable_signing_record)
         self.assertIn("Unknown Publisher warning", unavailable_signing_record)
+
+        restored_signing_record = normalize_ws(
+            read(
+                "docs/release-control/v6/internal/records/"
+                "windows-authenticode-restored-owner-approval-2026-12-09.md"
+            )
+        )
+        self.assertIn("Windows Authenticode restoration from v6.11.0", policy)
+        self.assertIn("CN=SIGNPATH FOUNDATION, O=SIGNPATH FOUNDATION, L=Lewes, S=Delaware, C=US", restored_signing_record)
+        self.assertIn("A89857A8A1A3FB5EBD7367BA47AC96A16D931718", restored_signing_record)
+        self.assertIn("release-dispatch/*", restored_signing_record)
 
     def test_release_artifact_workflows_refuse_stable_without_matching_rc(self) -> None:
         publish = read(".github/workflows/publish-docker.yml")

@@ -14,13 +14,15 @@ Pulse offers flexible installation options from Docker to enterprise-ready Kuber
 ## Windows code-signing status
 
 Pulse was accepted into the SignPath Foundation open-source programme on
-2026-08-06, and the public repository is connected to its SignPath project. The
-production release certificate is still awaiting issuance (`CSR PENDING`), so
-Windows community release artifacts remain unsigned until the certificate is
-active and the non-publishing production proof run has passed. Release notes
-identify Windows artifacts that are not Authenticode-signed; published
-checksums and detached Pulse signatures remain mandatory. Test-signed artifacts
-use an untrusted certificate and are never published as production releases.
+2026-08-06, and SignPath Foundation issued the production release certificate
+on 2026-12-08. Stable releases from `v6.11.0` onward Authenticode-sign the
+Windows Unified Agent community binaries (`pulse-agent-windows-amd64.exe`,
+`pulse-agent-windows-arm64.exe`, and `pulse-agent-windows-386.exe`) through
+SignPath Foundation. Prerelease builds (`alpha`, `beta`, and `rc`) and
+historical releases prior to `v6.11.0` are not Authenticode-signed and may show
+an Unknown Publisher warning. Published checksums and detached Pulse signatures
+remain mandatory on every release. Test-signed artifacts use an untrusted
+certificate and are never published as production releases.
 
 See the [Code Signing Policy](CODE_SIGNING_POLICY.md) for build provenance,
 approval roles, signing scope, and reporting requirements. Release downloads
