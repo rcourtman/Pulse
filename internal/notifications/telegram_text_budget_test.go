@@ -237,6 +237,7 @@ func TestTelegramSizedRecoveriesKeepTheirWindowAndReceipts(t *testing.T) {
 	}
 	m.sendGroupedAlerts()
 	q := m.GetQueue()
+	q.processorTicker.Reset(25 * time.Millisecond)
 	require.NoError(t, m.StartQueueProcessing())
 	// The firing layout includes the leader node and the secondary nodes.
 	awaitTelegramSizeQueue(t, q, 3, 0, 0)
