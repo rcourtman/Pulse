@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "370bd8f01af2ed96adbba626df665a00e148e9c4",
+  "verified_at": "2026-12-09T07:53:55Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "ce05cc7525e57df40057a1f4df18daa6044e5205493834ce188d74e3a9d0ba01",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts": "5a673a9da681c9ca3f631e6a203b09940487245230ff72d0c9cae6da48e3aab6",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "7ed476bb8308380b7aff5c8aa9b54a8ae7b4845def3a543fde6d5d289faf07a3"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired before (370bd8f01a) and after production builds on /alerts/notifications in Chromium at 1280x900 and 390x844 in light and dark themes",
+    "Apprise CLI mode omits the unsupported CLI path input, shows plain-text PATH runtime guidance, allows clearing and typing 30 into Timeout (seconds), and warns inline when only dash-prefixed targets are entered",
+    "Apprise HTTP mode warns inline on scheme-less server URLs, shows saved API key re-entry guidance when hasApiKey is true, and sizes the Allow self-signed certificates touch label to 44px on phone",
+    "No horizontal overflow or uncaught page errors at 1280px or 390px in light or dark themes"
+  ],
+  "interactions": [
+    "Verified CLI path textbox is absent in CLI mode while PATH runtime help text is visible",
+    "Selected Timeout (seconds), pressed Backspace (confirmed empty rather than snapping to 15), typed 30, and blurred (confirmed value remained 30)",
+    "Entered --attach=/etc/passwd in CLI Delivery targets and verified inline CLI-security warning appeared",
+    "Switched Delivery mode to Remote Apprise API, entered apprise-api.internal:8000 in Server URL, verified scheme warning and saved API key re-entry guidance appeared, and verified 44px phone touch target height on Allow self-signed certificates"
+  ]
+}

@@ -608,4 +608,53 @@ describe('useAlertDestinationsTabState', () => {
 
     confirmSpy.mockRestore();
   });
+
+  it('rejects Apprise test sends with only dash-prefixed CLI targets or scheme-less HTTP server URLs', async () => {
+    vi.mocked(NotificationsAPI.getWebhooks).mockResolvedValue([]);
+    vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
+      queue: { status: 'healthy' },
+    } as never);
+    vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({ entries: [] } as never);
+    vi.mocked(AlertsAPI.getEvents).mockResolvedValue([]);
+
+    const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+    const { result, cleanup } = renderHook(() =>
+      useAlertDestinationsTabState({
+        appriseConfig,
+        setAppriseConfig,
+        emailConfig: () => buildEmailConfig(),
+        configLoadError: () => null,
+        isRetrying: () => false,
+        isLoadingDestinations: () => false,
+        onRetryLoad: vi.fn(),
+        webhooks: () => [],
+      }),
+    );
+
+    vi.mocked(NotificationsAPI.testNotification).mockClear();
+    vi.mocked(showErrorWithDetail).mockClear();
+
+    setAppriseConfig({ ...buildAppriseConfig(), mode: 'cli', targetsText: '--attach=/etc/passwd' });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).toHaveBeenCalledWith(
+      'Add at least one Apprise target to test CLI delivery.',
+      undefined,
+    );
+
+    vi.mocked(showErrorWithDetail).mockClear();
+    setAppriseConfig({
+      ...buildAppriseConfig(),
+      mode: 'http',
+      serverUrl: 'apprise.internal:8000',
+    });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).toHaveBeenCalledWith(
+      'Apprise server URL must start with http:// or https://.',
+      undefined,
+    );
+
+    cleanup();
+  });
 });
