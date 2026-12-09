@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "decision": "Select six single-state captures covering Map, Machines VMs, Pulse Business, earlier charts, stale storage readings, and backup coverage. Routes and locators were checked against HEAD and the deterministic mock fixtures. The capture plan was not run in Playwright.",
+  "captures": [
+    {
+      "id": "infrastructure-map",
+      "title": "Map shows how your infrastructure fits together",
+      "description": "See hosts, their workloads, and the connections between them in the Map now available on stable installs.",
+      "viewport": {
+        "width": 1600,
+        "height": 1050
+      },
+      "before": null,
+      "after": {
+        "route": "/map",
+        "steps": [],
+        "ready": {
+          "kind": "label",
+          "value": "Infrastructure map",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "infrastructure-map",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "machines-virtual-machines",
+      "title": "Libvirt and XCP-ng guests in Machines",
+      "description": "The VMs tab brings guests reported by standalone agents into one table with their host, state, and resource readings.",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "before": null,
+      "after": {
+        "route": "/standalone/vms",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "text",
+              "value": "kvm-app-prod-01",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "text",
+          "value": "xcp-gateway-01",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "standalone-vms-table",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "pulse-business-plan",
+      "title": "Pulse Business in Plans & Billing",
+      "description": "The Business plan card shows unlimited seats, custom app and PDF branding, and next-business-day support.",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/settings/system/billing/plan",
+        "steps": [],
+        "ready": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "proxmox-node-charts",
+      "title": "Charts appear sooner in the Proxmox node drawer",
+      "description": "Open a node row to see charts near the top, with the time range and custom window controls beside the drawer tabs.",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "before": null,
+      "after": {
+        "route": "/proxmox/overview",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for",
+              "exact": false,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "guest-history-plot",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "node-drawer",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "stale-storage-sources",
+      "title": "Storage names the sources that stopped reporting",
+      "description": "The Pools warning identifies affected sources and shows how long ago their last readings arrived.",
+      "viewport": {
+        "width": 1100,
+        "height": 760
+      },
+      "before": null,
+      "after": {
+        "route": "/proxmox/storage",
+        "steps": [],
+        "ready": {
+          "kind": "testid",
+          "value": "storage-stale-notice-detail",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "storage-stale-notice",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Disks and storage"
+    },
+    {
+      "id": "backup-coverage-evidence",
+      "title": "Backup Coverage explains why a workload is unprotected",
+      "description": "The selected workload has only guest snapshots. Its details show the evidence behind the Unprotected status.",
+      "viewport": {
+        "width": 1440,
+        "height": 980
+      },
+      "before": null,
+      "after": {
+        "route": "/proxmox/backups/coverage?q=docs-portal-01&posture=unprotected",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "text",
+              "value": "Only guest snapshots",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for docs-portal-01",
+              "exact": false,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "proxmox-coverage-detail",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "proxmox-coverage-detail",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Proxmox, PBS and backups"
+    }
+  ]
+}
