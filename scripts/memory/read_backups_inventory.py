@@ -36,7 +36,19 @@ def observe(port: int, source: str) -> dict:
     if (not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows)
             or type(total) is not int or total != len(rows)):
         return {"status": "invalid-inventory"}
-    return {"status": "observed", "rows": total}
+    observation = {"status": "observed", "rows": total}
+    if source == "pbs":
+        by_datastore: dict[str, dict[str, int]] = {}
+        for row in rows:
+            instance, datastore = row.get("instance"), row.get("datastore")
+            if not all(isinstance(key, str) and key.strip() for key in (instance, datastore)):
+                # The total is known even when the response cannot attribute it.
+                break
+            stores = by_datastore.setdefault(instance, {})
+            stores[datastore] = stores.get(datastore, 0) + 1
+        else:
+            observation["rows_by_datastore"] = by_datastore
+    return observation
 
 
 if __name__ == "__main__":

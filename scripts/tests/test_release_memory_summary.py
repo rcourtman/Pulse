@@ -233,15 +233,30 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
 
             try:
                 baseline = collect()
+                rows = [
+                    {"instance": "footprint-pbs1", "datastore": "store-fast"},
+                    {"instance": "footprint-pbs2", "datastore": "store-fast"},
+                    {"instance": "footprint-pbs1", "datastore": "store-archive"},
+                    {"instance": "footprint-pbs1", "datastore": "store-fast"},
+                ]
+                responses["/api/backups/pbs"] = (200, {"data": {"backups": rows}, "meta": {"totalBackups": 4}})
+                populated = collect()
+                del rows[-1]["instance"]
+                unattributed = collect()
                 responses["/api/backups/pve"] = (302, {})
                 responses["/api/backups/pbs"][1]["meta"]["totalBackups"] = 8
                 candidate = collect()
             finally:
                 server.shutdown()
                 worker.join(timeout=5)
-        self.assertEqual(requests, ["/api/backups/pve", "/api/backups/pbs"] * 2)
+        self.assertEqual(requests, ["/api/backups/pve", "/api/backups/pbs"] * 4)
         self.assertEqual(baseline, {"pve": {"status": "observed", "rows": 1},
-                                    "pbs": {"status": "observed", "rows": 0}})
+                                    "pbs": {"status": "observed", "rows": 0, "rows_by_datastore": {}}})
+        self.assertEqual(populated["pbs"], {"status": "observed", "rows": 4, "rows_by_datastore": {
+            "footprint-pbs1": {"store-fast": 2, "store-archive": 1},
+            "footprint-pbs2": {"store-fast": 1},
+        }})
+        self.assertEqual(unattributed["pbs"], {"status": "observed", "rows": 4})
         self.assertEqual(candidate, {"pve": {"status": "http-unavailable", "http_status": 302},
                                      "pbs": {"status": "invalid-inventory"}})
         traffic = {
@@ -269,7 +284,19 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         }
 
         def counts(pve, pbs):
-            return {source: {"status": "observed", "rows": rows} for source, rows in (("pve", pve), ("pbs", pbs))}
+            return {"pve": {"status": "observed", "rows": pve},
+                    "pbs": {"status": "observed", "rows": pbs,
+                            "rows_by_datastore": {"footprint-pbs1": {"store-fast": pbs}} if pbs else {}}}
+
+        redistributed = counts(840, 5200)
+        redistributed["pbs"]["rows_by_datastore"] = {
+            "footprint-pbs1": {"store-fast": 4000},
+            "footprint-pbs2": {"store-archive": 1200},
+        }
+        legacy = counts(840, 5200)
+        del legacy["pbs"]["rows_by_datastore"]
+        incomplete = counts(840, 5200)
+        incomplete["pbs"]["rows_by_datastore"]["footprint-pbs1"]["store-fast"] = 5199
 
         for base, cand, expected in (
             (counts(840, 0), counts(420, 0), (
@@ -277,6 +304,11 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                 "PBS snapshots: both reads succeeded but served zero rows",
             )),
             (counts(840, 5200), counts(840, 5200), ()),
+            (counts(840, 5200), redistributed, (
+                "PBS snapshots: served row counts differ across 2 instance/datastore pairs despite equal totals",
+            )),
+            (counts(840, 5200), legacy, ("PBS snapshots: no comparable per-datastore readback",)),
+            (counts(840, 5200), incomplete, ("PBS snapshots: no comparable per-datastore readback",)),
             (counts(840, 5200), {}, ("PBS snapshots: no comparable readback (baseline: 5200; candidate: n/a).",)),
         ):
             with self.subTest(expected=expected):

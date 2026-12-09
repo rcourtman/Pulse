@@ -296,6 +296,10 @@ Status responses do not establish backup reads; served snapshot groups do not
 prove Pulse accepted, retained or displayed them. A completed comparison shows
 RSS beside gaps, differing snapshot-listing work or missing coverage. A smaller
 RSS reading alone does not establish lower memory use under equivalent polling.
+The post-sample Backups API readback separates PVE and PBS row counts. The
+PBS comparison checks counts by instance and datastore: equal totals with a
+different breakdown, or no complete breakdown, limit the comparison. These
+counts do not prove fresh reads or identify individual snapshots.
 This does not change the watch's thresholds or make this estate gating. The
 observations are synthetic, not an installed LXC memory test.
 
