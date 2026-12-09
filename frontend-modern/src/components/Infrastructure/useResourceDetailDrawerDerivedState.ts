@@ -164,6 +164,15 @@ export const useResourceDetailDrawerDerivedState = (
       ) {
         return [];
       }
+      // Availability checks already display their protocol chip (ICMP, HTTP, TCP)
+      // inside the Availability view; the generic "Network Endpoint" type label
+      // adds header noise without extra signal.
+      if (
+        (current.type === 'network-endpoint' || current.platformType === 'availability') &&
+        systemIdentityBadges().length > 0
+      ) {
+        return dedupeResourceBadges(identityBadges);
+      }
       return dedupeResourceBadges([typeBadge(), ...identityBadges]);
     }
 

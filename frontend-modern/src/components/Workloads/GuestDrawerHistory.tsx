@@ -677,10 +677,13 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
       segments: getGuestDrawerHistorySegments(item.points, panelObservationTimes()),
     })),
   );
-  const gapMessage = createMemo(() => {
-    const labels = segmentedSeries()
+  const gapLabels = createMemo(() =>
+    segmentedSeries()
       .filter((item) => item.segments.length > 1)
-      .map((item) => item.label);
+      .map((item) => item.label),
+  );
+  const gapMessage = createMemo(() => {
+    const labels = gapLabels();
     return labels.length > 0
       ? `Missing observations: ${labels.join(', ')}. Lines break where a reading is missing.`
       : null;
@@ -1598,58 +1601,64 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
         </Show>
       </div>
       <Show when={bounds() || readoutTime()}>
-        <div class="ml-[34px] mr-2 mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] tabular-nums text-muted">
-          <Show when={bounds()}>
-            {(window) => (
-              <div class="contents" data-testid="guest-history-time-window">
-                <time
-                  class="order-1"
-                  dateTime={new Date(window().startTime).toISOString()}
-                  aria-label={`Window start: ${new Date(window().startTime).toLocaleString()}`}
-                  title={new Date(window().startTime).toLocaleString()}
+        <div class="@container ml-[34px] mr-2 mt-1 text-[10px] leading-tight tabular-nums text-muted">
+          <div class="grid grid-cols-2 items-center gap-x-2 gap-y-0.5 @[19rem]:grid-cols-[auto_1fr_auto]">
+            <Show when={bounds()}>
+              {(window) => (
+                <div class="contents" data-testid="guest-history-time-window">
+                  <time
+                    class="justify-self-start whitespace-nowrap @[19rem]:order-1"
+                    dateTime={new Date(window().startTime).toISOString()}
+                    aria-label={`Window start: ${new Date(window().startTime).toLocaleString()}`}
+                    title={new Date(window().startTime).toLocaleString()}
+                  >
+                    {formatHistoryWindowEndpointLabel(
+                      window().startTime,
+                      props.isZoomed &&
+                        window().endTime - window().startTime <= HISTORY_SHORT_SPAN_MS,
+                    )}
+                  </time>
+                  <time
+                    class="justify-self-end whitespace-nowrap @[19rem]:order-3"
+                    dateTime={new Date(window().endTime).toISOString()}
+                    aria-label={`Window end: ${new Date(window().endTime).toLocaleString()}`}
+                    title={new Date(window().endTime).toLocaleString()}
+                  >
+                    {formatHistoryWindowEndpointLabel(
+                      window().endTime,
+                      props.isZoomed &&
+                        window().endTime - window().startTime <= HISTORY_SHORT_SPAN_MS,
+                    )}
+                  </time>
+                </div>
+              )}
+            </Show>
+            <Show when={readoutTime()}>
+              {(time) => (
+                <span
+                  class={`${RESERVED_TEXT_CLASS} text-[10px] text-muted ${
+                    bounds()
+                      ? 'col-span-2 justify-self-center @[19rem]:order-2 @[19rem]:col-span-1'
+                      : 'col-span-2 justify-self-end @[19rem]:col-span-3'
+                  }`}
+                  data-reserve-a={timeReserve()[0]}
+                  data-reserve-b={timeReserve()[1]}
                 >
-                  {formatHistoryWindowEndpointLabel(
-                    window().startTime,
-                    props.isZoomed &&
-                      window().endTime - window().startTime <= HISTORY_SHORT_SPAN_MS,
-                  )}
-                </time>
-                <time
-                  class="order-3"
-                  dateTime={new Date(window().endTime).toISOString()}
-                  aria-label={`Window end: ${new Date(window().endTime).toLocaleString()}`}
-                  title={new Date(window().endTime).toLocaleString()}
-                >
-                  {formatHistoryWindowEndpointLabel(
-                    window().endTime,
-                    props.isZoomed &&
-                      window().endTime - window().startTime <= HISTORY_SHORT_SPAN_MS,
-                  )}
-                </time>
-              </div>
-            )}
-          </Show>
-          <Show when={readoutTime()}>
-            {(time) => (
-              <span
-                class={`${RESERVED_TEXT_CLASS} order-2 text-[10px] text-muted ${bounds() ? '' : 'ml-auto'}`}
-                data-reserve-a={timeReserve()[0]}
-                data-reserve-b={timeReserve()[1]}
-              >
-                <time
-                  class="[grid-area:1/1]"
-                  data-testid="guest-history-hover-time"
-                  dateTime={time().dateTime}
-                  title={time().fullLabel}
-                  aria-label={`${getHistoryReadoutLabel(effectiveSource(), true)} observation: ${time().fullLabel}`}
-                >
-                  {getHistoryReadoutLabel(effectiveSource(), activeTimestamp() !== null)}
-                  {' · '}
-                  {time().label}
-                </time>
-              </span>
-            )}
-          </Show>
+                  <time
+                    class="[grid-area:1/1]"
+                    data-testid="guest-history-hover-time"
+                    dateTime={time().dateTime}
+                    title={time().fullLabel}
+                    aria-label={`${getHistoryReadoutLabel(effectiveSource(), true)} observation: ${time().fullLabel}`}
+                  >
+                    {getHistoryReadoutLabel(effectiveSource(), activeTimestamp() !== null)}
+                    {' · '}
+                    {time().label}
+                  </time>
+                </span>
+              )}
+            </Show>
+          </div>
         </div>
       </Show>
       <p id={`${inspectionId}-description`} class="sr-only">
@@ -1666,8 +1675,14 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
       </p>
       <Show when={gapMessage()}>
         {(message) => (
-          <p id={`${inspectionId}-gaps`} class="mt-2 text-xs text-muted" data-history-gaps>
-            {message()}
+          <p
+            id={`${inspectionId}-gaps`}
+            class="mt-1 truncate text-[10px] leading-tight text-muted"
+            title={message()}
+            data-history-gaps
+          >
+            <span>Missing observations: {gapLabels().join(', ')}.</span>
+            <span class="sr-only"> Lines break where a reading is missing.</span>
           </p>
         )}
       </Show>
