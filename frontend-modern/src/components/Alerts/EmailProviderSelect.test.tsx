@@ -938,4 +938,125 @@ describe('EmailProviderSelect', () => {
     expect(config().startTLS).toBe(false);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
+
+  it('warns on port 587 without encryption and port 25 with implicit TLS with one-click fixes', () => {
+    const [config, setConfig] = createSignal(
+      makeConfig({ port: 587, tls: false, startTLS: false }),
+    );
+    render(() => (
+      <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
+    ));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Port 587 normally requires STARTTLS. Sending without encryption often fails or exposes credentials.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Enable STARTTLS' }));
+    expect(config().tls).toBe(false);
+    expect(config().startTLS).toBe(true);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    setConfig({ ...config(), port: 25, tls: true, startTLS: false });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Port 25 does not use implicit TLS/SSL and usually fails TLS handshake. Use None or STARTTLS instead.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to None' }));
+    expect(config().tls).toBe(false);
+    expect(config().startTLS).toBe(false);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('warns on pasted protocol or host:port in SMTP server and applies one-click cleanup', () => {
+    const [config, setConfig] = createSignal(makeConfig({ server: 'smtps://smtp.gmail.com:465' }));
+    render(() => (
+      <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
+    ));
+
+    const serverInput = screen.getByLabelText('SMTP server');
+    expect(serverInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter only the SMTP hostname or IP address, without a protocol or port.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use smtp.gmail.com (port 465)' }));
+    expect(config()).toMatchObject({
+      server: 'smtp.gmail.com',
+      port: 465,
+      tls: true,
+      startTLS: false,
+    });
+    expect(serverInput).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('flags out-of-range SMTP ports and resets them to 587 on blur', () => {
+    const [config, setConfig] = createSignal(makeConfig({ port: 587 }));
+    render(() => (
+      <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
+    ));
+
+    const portInput = screen.getByLabelText('SMTP port') as HTMLInputElement;
+    fireEvent.input(portInput, { target: { value: '70000' } });
+    expect(portInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'SMTP port must be between 1 and 65535. Out-of-range ports reset to 587.',
+    );
+
+    fireEvent.blur(portInput);
+    expect(config().port).toBe(587);
+    expect(portInput.value).toBe('587');
+    expect(portInput).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('warns on comma- or semicolon-separated recipients and splits them onto separate lines on click', () => {
+    const [config, setConfig] = createSignal(
+      makeConfig({ to: ['ops@example.com, oncall@example.com'] }),
+    );
+    render(() => (
+      <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
+    ));
+
+    const recipientsInput = screen.getByLabelText('Recipients (one per line)');
+    expect(recipientsInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Put one recipient address per line. Comma- or semicolon-separated addresses on one line fail email delivery.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Split onto separate lines' }));
+    expect(config().to).toEqual(['ops@example.com', 'oncall@example.com']);
+    expect(recipientsInput).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('describes saved password retention on the password input and offers retry when provider loading fails', async () => {
+    getEmailProvidersMock
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce(mockProviders);
+
+    render(() => (
+      <EmailProviderSelect config={makeConfig()} onChange={onChangeMock} onTest={onTestMock} />
+    ));
+
+    const passwordInput = screen.getByLabelText('Password / API key');
+    const describedBy = passwordInput.getAttribute('aria-describedby');
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy!)?.textContent).toContain(
+      'Leave blank to keep a saved password for the same SMTP server and port.',
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          'Could not load email provider presets. You can still configure SMTP manually.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(screen.getByText('Gmail (smtp.gmail.com:587)')).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByText(
+        'Could not load email provider presets. You can still configure SMTP manually.',
+      ),
+    ).not.toBeInTheDocument();
+  });
 });

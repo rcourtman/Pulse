@@ -24,11 +24,17 @@ class TransparencyDocsTest(unittest.TestCase):
         for path, text in self.documents():
             with self.subTest(document=path):
                 self.assertIn("Releases follow a fixed weekly train", text)
+                self.assertIn("betas every two days", text)
+                self.assertIn(
+                    "release candidate cut from a published beta after at least 24 hours of public testing",
+                    text,
+                )
                 self.assertIn("soaks for 24 hours and is promoted unchanged to stable", text)
                 self.assertIn("unless a `release-blocker` issue stops it", text)
                 self.assertIn("Stable patches are not yet available", text)
                 self.assertIn("[limited stable patches](RELEASE_PROCESS.md#limited-stable-patches)", text)
                 self.assertIn("[Releases and update channels](RELEASE_PROCESS.md)", text)
+                self.assertNotIn("daily betas", text)
                 self.assertNotIn("Patch releases are not scheduled", text)
                 self.assertNotIn("takes only backports", text)
                 self.assertNotIn("Every 14 days", text)
