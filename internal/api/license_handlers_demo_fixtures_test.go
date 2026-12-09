@@ -56,15 +56,37 @@ func buildDemoFixturesMonitor(t *testing.T) *monitoring.Monitor {
 	return monitor
 }
 
-func TestSyncReleaseDemoFixtureRuntime_AuthorizedDemoEnablesMockFixtures(t *testing.T) {
+func withCompactReleaseDemoFixtureConfig(t *testing.T) {
+	t.Helper()
 	previousEnabled := mock.IsMockEnabled()
+	previousConfig := mock.GetConfig()
+	_ = mock.SetEnabled(false)
+	mock.SetReleaseFixturesAuthorized(false)
+	cfg := mock.DefaultConfig
+	cfg.NodeCount = 1
+	cfg.VMsPerNode = 0
+	cfg.LXCsPerNode = 0
+	cfg.DockerHostCount = 0
+	cfg.DockerContainersPerHost = 0
+	cfg.GenericHostCount = 0
+	cfg.K8sClusterCount = 0
+	cfg.K8sNodesPerCluster = 0
+	cfg.K8sPodsPerCluster = 0
+	cfg.K8sDeploymentsPerCluster = 0
+	cfg.RandomMetrics = false
+	mock.SetMockConfig(cfg)
 	t.Cleanup(func() {
 		_ = mock.SetEnabled(false)
 		mock.SetReleaseFixturesAuthorized(false)
-		_ = mock.SetEnabled(previousEnabled)
+		mock.SetMockConfig(previousConfig)
+		if previousEnabled {
+			_ = mock.SetEnabled(true)
+		}
 	})
-	_ = mock.SetEnabled(false)
-	mock.SetReleaseFixturesAuthorized(false)
+}
+
+func TestSyncReleaseDemoFixtureRuntime_AuthorizedDemoEnablesMockFixtures(t *testing.T) {
+	withCompactReleaseDemoFixtureConfig(t)
 	t.Setenv("PULSE_MOCK_MODE", "true")
 
 	monitor := buildDemoFixturesMonitor(t)
@@ -87,16 +109,11 @@ func TestSyncReleaseDemoFixtureRuntime_AuthorizedDemoEnablesMockFixtures(t *test
 }
 
 func TestSyncReleaseDemoFixtureRuntime_UnauthorizedDisablesMockFixtures(t *testing.T) {
-	previousEnabled := mock.IsMockEnabled()
+	withCompactReleaseDemoFixtureConfig(t)
 	mock.SetReleaseFixturesAuthorized(true)
 	if err := mock.SetEnabled(true); err != nil {
 		t.Fatalf("seed mock mode: %v", err)
 	}
-	t.Cleanup(func() {
-		_ = mock.SetEnabled(false)
-		mock.SetReleaseFixturesAuthorized(false)
-		_ = mock.SetEnabled(previousEnabled)
-	})
 	t.Setenv("PULSE_MOCK_MODE", "true")
 
 	monitor := buildDemoFixturesMonitor(t)
@@ -119,14 +136,7 @@ func TestSyncReleaseDemoFixtureRuntime_UnauthorizedDisablesMockFixtures(t *testi
 }
 
 func TestSyncReleaseDemoFixtureRuntime_IgnoresNonDefaultOrg(t *testing.T) {
-	previousEnabled := mock.IsMockEnabled()
-	t.Cleanup(func() {
-		_ = mock.SetEnabled(false)
-		mock.SetReleaseFixturesAuthorized(false)
-		_ = mock.SetEnabled(previousEnabled)
-	})
-	_ = mock.SetEnabled(false)
-	mock.SetReleaseFixturesAuthorized(false)
+	withCompactReleaseDemoFixtureConfig(t)
 	t.Setenv("PULSE_MOCK_MODE", "true")
 
 	handler := NewLicenseHandlers(nil, false, &config.Config{DemoMode: true})
@@ -144,14 +154,7 @@ func TestSyncReleaseDemoFixtureRuntime_IgnoresNonDefaultOrg(t *testing.T) {
 }
 
 func TestSyncReleaseDemoFixtureRuntime_FileBillingStateSeedEnablesMockFixtures(t *testing.T) {
-	previousEnabled := mock.IsMockEnabled()
-	t.Cleanup(func() {
-		_ = mock.SetEnabled(false)
-		mock.SetReleaseFixturesAuthorized(false)
-		_ = mock.SetEnabled(previousEnabled)
-	})
-	_ = mock.SetEnabled(false)
-	mock.SetReleaseFixturesAuthorized(false)
+	withCompactReleaseDemoFixtureConfig(t)
 	t.Setenv("PULSE_MOCK_MODE", "true")
 
 	baseDir := t.TempDir()
