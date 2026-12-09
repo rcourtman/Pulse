@@ -1,9 +1,14 @@
-import { Show } from 'solid-js';
+import { Show, createMemo } from 'solid-js';
 import Boxes from 'lucide-solid/icons/boxes';
 
 import { ResourceTable } from './ResourceTable';
 import { CollapsibleSection } from './Thresholds/sections/CollapsibleSection';
-import { formatMetricValue } from '@/features/alerts/thresholds/helpers';
+import { ThresholdPairValidationBanner } from './Thresholds/ThresholdPairValidationBanner';
+import {
+  formatMetricValue,
+  getDockerMemoryLimitValidationError,
+  type ThresholdPairIssue,
+} from '@/features/alerts/thresholds/helpers';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
 import {
   getAlertThresholdsDefaultsSummary,
@@ -35,6 +40,35 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
     restartWindow: tableProps.dockerDefaults.restartWindow,
     memoryWarnPct: tableProps.dockerDefaults.memoryWarnPct,
     memoryCriticalPct: tableProps.dockerDefaults.memoryCriticalPct,
+  });
+
+  const memoryPairIssues = createMemo<ThresholdPairIssue[]>(() => {
+    const warn = tableProps.dockerDefaults.memoryWarnPct;
+    const crit = tableProps.dockerDefaults.memoryCriticalPct;
+    const message = getDockerMemoryLimitValidationError(warn, crit);
+    if (!message) return [];
+    return [
+      {
+        id: 'docker-memory-limit',
+        message,
+        quickFixes: [
+          {
+            label: `Set critical to ${warn}%`,
+            apply: () => {
+              tableProps.setDockerDefaults((prev) => ({ ...prev, memoryCriticalPct: warn }));
+              tableProps.setHasUnsavedChanges(true);
+            },
+          },
+          {
+            label: `Set warning to ${crit}%`,
+            apply: () => {
+              tableProps.setDockerDefaults((prev) => ({ ...prev, memoryWarnPct: crit }));
+              tableProps.setHasUnsavedChanges(true);
+            },
+          },
+        ],
+      },
+    ];
   });
 
   return (
@@ -131,6 +165,7 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
             factoryDefaults={tableProps.factoryDockerDefaults}
             onResetDefaults={tableProps.resetDockerDefaults}
           />
+          <ThresholdPairValidationBanner issues={memoryPairIssues()} />
         </div>
       </CollapsibleSection>
     </Show>

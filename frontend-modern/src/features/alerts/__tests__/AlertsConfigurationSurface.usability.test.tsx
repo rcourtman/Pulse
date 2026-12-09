@@ -146,6 +146,7 @@ describe('AlertsConfigurationSurface action accessibility', () => {
         }
 
         expect(screen.getByTestId('alerts-unsaved-changes-bar')).toBeInTheDocument();
+        expect(screen.getByTestId('alerts-unsaved-changes-spacer').className).toContain('h-52');
         expect(document.activeElement).toBe(input);
         expect(movedNodes).not.toContain(activeTabEl);
 
@@ -158,6 +159,7 @@ describe('AlertsConfigurationSurface action accessibility', () => {
         }
 
         expect(screen.queryByTestId('alerts-unsaved-changes-bar')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('alerts-unsaved-changes-spacer')).not.toBeInTheDocument();
         expect(document.activeElement).toBe(input);
         expect(movedNodes).not.toContain(activeTabEl);
       } finally {

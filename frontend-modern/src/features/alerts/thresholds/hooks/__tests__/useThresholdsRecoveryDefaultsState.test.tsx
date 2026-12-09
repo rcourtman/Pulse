@@ -45,7 +45,7 @@ afterEach(() => {
 });
 
 describe('useThresholdsRecoveryDefaultsState', () => {
-  it('owns backup and snapshot default-policy sanitization', () => {
+  it('sanitizes recovery numbers without mutating sibling pair fields mid-edit', () => {
     let captured: ReturnType<typeof useThresholdsRecoveryDefaultsState> | undefined;
 
     const Harness = () => {
@@ -68,8 +68,8 @@ describe('useThresholdsRecoveryDefaultsState', () => {
       criticalDays: 4,
       criticalSizeGiB: 1.1,
       enabled: true,
-      warningDays: 4,
-      warningSizeGiB: 1.1,
+      warningDays: 9,
+      warningSizeGiB: 3.2,
     });
 
     expect(
@@ -88,15 +88,14 @@ describe('useThresholdsRecoveryDefaultsState', () => {
       enabled: true,
       freshHours: 9,
       ignoreVMIDs: ['101', '202'],
-      staleHours: 9,
-      warningDays: 2,
+      staleHours: 4,
+      warningDays: 7,
     });
   });
 
-  // The Off toggle stages -1 for a critical age. The sanitizers used to raise
-  // a 0 critical to the warning age, so turning critical off made backups and
-  // snapshots go critical at the warning age instead.
-  it('keeps an Off critical age Off instead of raising it to the warning age', () => {
+  // The Off toggle stages -1 for a critical age or size. Sanitizers must map -1
+  // to 0 without raising critical to warning or mutating the sibling field.
+  it('keeps Off critical values at 0 without mutating sibling warning values', () => {
     let captured: ReturnType<typeof useThresholdsRecoveryDefaultsState> | undefined;
 
     const Harness = () => {
@@ -126,7 +125,7 @@ describe('useThresholdsRecoveryDefaultsState', () => {
         warningDays: 30,
         warningSizeGiB: 50,
       }),
-    ).toMatchObject({ criticalDays: 0, warningDays: 30, criticalSizeGiB: 50 });
+    ).toMatchObject({ criticalDays: 0, warningDays: 30, warningSizeGiB: 50, criticalSizeGiB: 0 });
   });
 
   it('tracks factory drift for backup and snapshot defaults', () => {

@@ -1,7 +1,12 @@
-import { For, Show } from 'solid-js';
+import { For, Show, createMemo, createSignal } from 'solid-js';
 import ShieldAlert from 'lucide-solid/icons/shield-alert';
 
 import { TogglePrimitive } from '@/components/shared/Toggle';
+import { ThresholdPairValidationBanner } from './Thresholds/ThresholdPairValidationBanner';
+import {
+  getSMARTBelowPairValidationError,
+  type ThresholdPairIssue,
+} from '@/features/alerts/thresholds/helpers';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
 
 interface SmartNumericRule {
@@ -74,28 +79,147 @@ const SMART_NUMERIC_RULES: readonly SmartNumericRule[] = [
 ];
 
 const SMART_RULE_CARD_CLASS = 'rounded-md border border-border bg-surface-alt/30 px-3 py-2.5';
-const SMART_NUMERIC_INPUT_CLASS =
-  'min-h-11 w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm text-base-content transition-colors focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 sm:min-h-0';
+const SMART_NUMERIC_INPUT_BASE_CLASS =
+  'min-h-11 w-full rounded-md border bg-surface px-2.5 py-1.5 text-sm text-base-content transition-colors focus:outline-hidden focus:ring-2 sm:min-h-0';
+const SMART_NUMERIC_INPUT_VALID_CLASS =
+  'border-border focus:border-blue-500 focus:ring-blue-500/20';
+const SMART_NUMERIC_INPUT_INVALID_CLASS =
+  'border-red-500 focus:border-red-500 focus:ring-red-500/20 dark:border-red-400';
+
+const SMART_PAIR_ALERT_ID = 'smart-thresholds-pair-validation-alert';
+
+interface SmartPercentPair {
+  readonly id: string;
+  readonly label: string;
+  readonly warningKey: 'smartLifeWarning' | 'smartSpareWarning';
+  readonly criticalKey: 'smartLifeCritical' | 'smartSpareCritical';
+}
+
+const SMART_PERCENT_PAIRS: readonly SmartPercentPair[] = [
+  {
+    id: 'smart-life',
+    label: 'Life remaining',
+    warningKey: 'smartLifeWarning',
+    criticalKey: 'smartLifeCritical',
+  },
+  {
+    id: 'smart-spare',
+    label: 'NVMe spare',
+    warningKey: 'smartSpareWarning',
+    criticalKey: 'smartSpareCritical',
+  },
+];
 
 export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionProps) {
+  const [clampNotices, setClampNotices] = createSignal<Record<string, string>>({});
+
   const updateValue = (key: string, value: number) => {
     const normalized = Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
     props.tableProps.setAgentDefaults((previous) => ({ ...previous, [key]: normalized }));
     props.tableProps.setHasUnsavedChanges(true);
   };
 
-  const handleNumericInput = (rule: SmartNumericRule, rawValue: string) => {
-    const trimmed = rawValue.trim();
-    if (!trimmed) return;
+  const setFieldNotice = (key: string, notice: string | undefined) => {
+    setClampNotices((previous) => {
+      if (!notice) {
+        if (!(key in previous)) return previous;
+        const next = { ...previous };
+        delete next[key];
+        return next;
+      }
+      if (previous[key] === notice) return previous;
+      return { ...previous, [key]: notice };
+    });
+  };
+
+  const handleNumericInput = (rule: SmartNumericRule, input: HTMLInputElement) => {
+    const trimmed = input.value.trim();
+    if (!trimmed) {
+      setFieldNotice(rule.key, undefined);
+      return;
+    }
     const parsed = Number(trimmed);
     if (!Number.isFinite(parsed)) return;
-    const clamped = Math.max(0, Math.trunc(parsed));
-    updateValue(rule.key, rule.max !== undefined ? Math.min(rule.max, clamped) : clamped);
+    const truncated = Math.trunc(parsed);
+    const minClamped = Math.max(0, truncated);
+    const clamped = rule.max !== undefined ? Math.min(rule.max, minClamped) : minClamped;
+    const wasOutOfBounds = parsed < 0 || (rule.max !== undefined && parsed > rule.max);
+    if (wasOutOfBounds) {
+      input.value = String(clamped);
+      setFieldNotice(
+        rule.key,
+        rule.max !== undefined
+          ? `Adjusted to ${clamped}% (allowed: 0 to ${rule.max}%).`
+          : `Adjusted to ${clamped} (minimum: 0).`,
+      );
+    } else {
+      setFieldNotice(rule.key, undefined);
+    }
+    updateValue(rule.key, clamped);
   };
 
   const handleNumericBlur = (key: string, input: HTMLInputElement) => {
     input.value = String(props.tableProps.agentDefaults[key] ?? 0);
   };
+
+  const pairIssues = createMemo<ThresholdPairIssue[]>(() => {
+    const issues: ThresholdPairIssue[] = [];
+    for (const pair of SMART_PERCENT_PAIRS) {
+      const warn = props.tableProps.agentDefaults[pair.warningKey] ?? 0;
+      const crit = props.tableProps.agentDefaults[pair.criticalKey] ?? 0;
+      const message = getSMARTBelowPairValidationError(pair.label, warn, crit);
+      if (message) {
+        issues.push({
+          id: pair.id,
+          message,
+          quickFixes: [
+            {
+              label: `Raise warning to ${crit}%`,
+              apply: () => {
+                setFieldNotice(pair.warningKey, undefined);
+                updateValue(pair.warningKey, crit);
+              },
+            },
+            {
+              label: `Lower critical to ${warn}%`,
+              apply: () => {
+                setFieldNotice(pair.criticalKey, undefined);
+                updateValue(pair.criticalKey, warn);
+              },
+            },
+          ],
+        });
+      }
+    }
+    return issues;
+  });
+
+  const invalidKeys = createMemo(() => {
+    const keys = new Set<string>();
+    for (const pair of SMART_PERCENT_PAIRS) {
+      const warn = props.tableProps.agentDefaults[pair.warningKey] ?? 0;
+      const crit = props.tableProps.agentDefaults[pair.criticalKey] ?? 0;
+      if (getSMARTBelowPairValidationError(pair.label, warn, crit)) {
+        keys.add(pair.warningKey);
+        keys.add(pair.criticalKey);
+      }
+    }
+    return keys;
+  });
+
+  const equalTierNotes = createMemo(() => {
+    const notes: string[] = [];
+    for (const pair of SMART_PERCENT_PAIRS) {
+      const warn = props.tableProps.agentDefaults[pair.warningKey] ?? 0;
+      const crit = props.tableProps.agentDefaults[pair.criticalKey] ?? 0;
+      if (warn > 0 && crit === warn) {
+        notes.push(
+          `${pair.label} warning and critical are both ${warn}%. Disks at or below ${warn}% trigger critical directly without a warning tier.`,
+        );
+      }
+    }
+    return notes;
+  });
 
   return (
     <section
@@ -136,30 +260,66 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
 
       <div class="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <For each={SMART_NUMERIC_RULES}>
-          {(rule) => (
-            <label class={`block ${SMART_RULE_CARD_CLASS}`}>
-              <span class="block text-sm font-medium text-base-content">{rule.label}</span>
-              <span class="block min-h-8 text-xs text-muted">{rule.help}</span>
-              <div class="mt-2 flex items-center gap-2">
-                <input
-                  type="number"
-                  min="0"
-                  max={rule.max}
-                  step="1"
-                  class={SMART_NUMERIC_INPUT_CLASS}
-                  value={props.tableProps.agentDefaults[rule.key] ?? 0}
-                  onInput={(event) => handleNumericInput(rule, event.currentTarget.value)}
-                  onBlur={(event) => handleNumericBlur(rule.key, event.currentTarget)}
-                  aria-label={`${rule.label} ${rule.ariaSuffix}`}
-                />
-                <Show when={rule.max === 100}>
-                  <span class="text-sm text-muted">%</span>
+          {(rule) => {
+            const isInvalid = () => invalidKeys().has(rule.key);
+            const notice = () => clampNotices()[rule.key];
+            const noticeId = `smart-notice-${rule.key}`;
+            const describedBy = () => {
+              const ids: string[] = [];
+              if (isInvalid()) ids.push(SMART_PAIR_ALERT_ID);
+              if (notice()) ids.push(noticeId);
+              return ids.length > 0 ? ids.join(' ') : undefined;
+            };
+
+            return (
+              <label class={`block ${SMART_RULE_CARD_CLASS}`}>
+                <span class="block text-sm font-medium text-base-content">{rule.label}</span>
+                <span class="block min-h-8 text-xs text-muted">{rule.help}</span>
+                <div class="mt-2 flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="0"
+                    max={rule.max}
+                    step="1"
+                    class={`${SMART_NUMERIC_INPUT_BASE_CLASS} ${isInvalid() ? SMART_NUMERIC_INPUT_INVALID_CLASS : SMART_NUMERIC_INPUT_VALID_CLASS}`}
+                    value={props.tableProps.agentDefaults[rule.key] ?? 0}
+                    aria-invalid={isInvalid() ? 'true' : undefined}
+                    aria-describedby={describedBy()}
+                    onInput={(event) => handleNumericInput(rule, event.currentTarget)}
+                    onBlur={(event) => handleNumericBlur(rule.key, event.currentTarget)}
+                    aria-label={`${rule.label} ${rule.ariaSuffix}`}
+                  />
+                  <Show when={rule.max === 100}>
+                    <span class="text-sm text-muted">%</span>
+                  </Show>
+                </div>
+                <Show when={notice()}>
+                  {(text) => (
+                    <span
+                      id={noticeId}
+                      role="status"
+                      class="mt-1.5 block text-xs text-amber-700 dark:text-amber-300"
+                    >
+                      {text()}
+                    </span>
+                  )}
                 </Show>
-              </div>
-            </label>
-          )}
+              </label>
+            );
+          }}
         </For>
       </div>
+
+      <ThresholdPairValidationBanner id={SMART_PAIR_ALERT_ID} issues={pairIssues()} />
+
+      <Show when={equalTierNotes().length > 0}>
+        <div
+          role="status"
+          class="mt-3 space-y-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          <For each={equalTierNotes()}>{(note) => <p>{note}</p>}</For>
+        </div>
+      </Show>
     </section>
   );
 }

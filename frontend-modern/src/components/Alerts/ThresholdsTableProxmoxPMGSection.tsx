@@ -1,9 +1,14 @@
-import { Show } from 'solid-js';
+import { Show, createMemo } from 'solid-js';
 import Mail from 'lucide-solid/icons/mail';
 
 import { ResourceTable } from './ResourceTable';
 import { CollapsibleSection } from './Thresholds/sections/CollapsibleSection';
-import { formatMetricValue } from '@/features/alerts/thresholds/helpers';
+import { ThresholdPairValidationBanner } from './Thresholds/ThresholdPairValidationBanner';
+import {
+  formatMetricValue,
+  getPMGThresholdValidationIssues,
+  type ThresholdPairIssue,
+} from '@/features/alerts/thresholds/helpers';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
 import { getAlertThresholdsDefaultsSummary } from '@/utils/alertThresholdsSectionPresentation';
 
@@ -28,6 +33,37 @@ const PMG_THRESHOLD_TABLE_COLUMNS = [
 
 export function ThresholdsTableProxmoxPMGSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
+
+  const pmgPairIssues = createMemo<ThresholdPairIssue[]>(() =>
+    getPMGThresholdValidationIssues(tableProps.pmgThresholds()).map(
+      ({ pair, warning, critical, message }) => ({
+        id: pair.id,
+        message,
+        quickFixes: [
+          {
+            label: `Set ${pair.criticalLabel} to ${warning}`,
+            apply: () => {
+              tableProps.setPMGThresholds((prev) => ({
+                ...prev,
+                [pair.criticalKey]: warning,
+              }));
+              tableProps.setHasUnsavedChanges(true);
+            },
+          },
+          {
+            label: `Set ${pair.warningLabel} to ${critical}`,
+            apply: () => {
+              tableProps.setPMGThresholds((prev) => ({
+                ...prev,
+                [pair.warningKey]: critical,
+              }));
+              tableProps.setHasUnsavedChanges(true);
+            },
+          },
+        ],
+      }),
+    ),
+  );
 
   return (
     <Show when={state.hasSection('pmg')}>
@@ -82,6 +118,7 @@ export function ThresholdsTableProxmoxPMGSection(props: ThresholdsTableSectionPr
               tableProps.setDisableAllPMGOffline(!tableProps.disableAllPMGOffline())
             }
           />
+          <ThresholdPairValidationBanner issues={pmgPairIssues()} />
         </div>
       </CollapsibleSection>
     </Show>

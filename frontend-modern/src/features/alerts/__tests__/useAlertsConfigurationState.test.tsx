@@ -54,6 +54,7 @@ vi.mock('../useAlertOverridesState', () => ({
 }));
 
 import { useAlertsActivation } from '@/stores/alertsActivation';
+import { notificationStore } from '@/stores/notifications';
 import { useAlertsConfigurationState } from '../useAlertsConfigurationState';
 
 describe('useAlertsConfigurationState', () => {
@@ -187,5 +188,39 @@ describe('useAlertsConfigurationState', () => {
         staleHoursFromOverride: false,
       }),
     );
+  });
+
+  it('blocks saving and shows an error toast when paired thresholds are inverted', async () => {
+    const errorSpy = vi.spyOn(notificationStore, 'error').mockImplementation(() => '');
+    try {
+      const { result } = renderHook(() =>
+        useAlertsConfigurationState({
+          activeTab: () => 'thresholds',
+          allResources: () => [],
+          byType: () => [],
+          children: () => [],
+          activeAlerts: {},
+          removeAlerts: vi.fn(),
+          setOverviewOverrides: vi.fn(),
+          hasUnsavedChanges: () => true,
+          setHasUnsavedChanges: vi.fn(),
+          alertsActivationState: () => 'active',
+          alertsActivationConfig: () => ({ enabled: true }),
+        }),
+      );
+      await waitFor(() => expect(result.isReloadingConfig()).toBe(false));
+
+      result.setAgentDefaults((prev) => ({
+        ...prev,
+        smartLifeWarning: 10,
+        smartLifeCritical: 20,
+      }));
+      await result.saveAlertConfiguration();
+
+      expect(mockUpdateConfig).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Life remaining: warning (10%)'));
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

@@ -36,6 +36,13 @@ import {
   getTriggerValue,
   normalizeMetricDelayMap,
 } from './helpers';
+import {
+  getBackupFreshStaleValidationError,
+  getDockerMemoryLimitValidationError,
+  getPMGThresholdValidationIssues,
+  getSMARTBelowPairValidationError,
+  getWarningCriticalPairValidationError,
+} from './thresholds/helpers';
 import type {
   CooldownConfig,
   EscalationConfig,
@@ -643,6 +650,59 @@ export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConf
   return snapshot;
 }
 
+const roundSnapshotSize = (value: number | undefined): number =>
+  Math.round(Math.max(0, value ?? 0) * 10) / 10;
+
+export function getThresholdsConfigurationValidationError(
+  snapshot: AlertsConfigurationSnapshot,
+): string | undefined {
+  return (
+    getDockerMemoryLimitValidationError(
+      snapshot.dockerDefaults.memoryWarnPct,
+      snapshot.dockerDefaults.memoryCriticalPct,
+    ) ??
+    getBackupFreshStaleValidationError(
+      snapshot.backupDefaults.freshHours,
+      snapshot.backupDefaults.staleHours,
+    ) ??
+    getWarningCriticalPairValidationError(
+      'Backup age',
+      'Warning Days',
+      'Critical Days',
+      snapshot.backupDefaults.warningDays,
+      snapshot.backupDefaults.criticalDays,
+      'd',
+    ) ??
+    getWarningCriticalPairValidationError(
+      'Snapshot age',
+      'Warning Days',
+      'Critical Days',
+      snapshot.snapshotDefaults.warningDays,
+      snapshot.snapshotDefaults.criticalDays,
+      'd',
+    ) ??
+    getWarningCriticalPairValidationError(
+      'Snapshot size',
+      'Warning Size (GiB)',
+      'Critical Size (GiB)',
+      snapshot.snapshotDefaults.warningSizeGiB,
+      snapshot.snapshotDefaults.criticalSizeGiB,
+      ' GiB',
+    ) ??
+    getPMGThresholdValidationIssues(snapshot.pmgThresholds)[0]?.message ??
+    getSMARTBelowPairValidationError(
+      'Life remaining',
+      snapshot.agentDefaults.smartLifeWarning,
+      snapshot.agentDefaults.smartLifeCritical,
+    ) ??
+    getSMARTBelowPairValidationError(
+      'NVMe spare',
+      snapshot.agentDefaults.smartSpareWarning,
+      snapshot.agentDefaults.smartSpareCritical,
+    )
+  );
+}
+
 export function buildAlertsConfigurationPayload({
   snapshot,
   rawOverridesConfig,
@@ -651,6 +711,7 @@ export function buildAlertsConfigurationPayload({
 }: BuildAlertsConfigurationPayloadArgs): {
   alertConfig?: AlertConfig;
   dockerValidationError?: string;
+  thresholdValidationError?: string;
   quietHoursValidationError?: string;
 } {
   if (
@@ -663,6 +724,13 @@ export function buildAlertsConfigurationPayload({
     };
   }
 
+  const thresholdValidationError = getThresholdsConfigurationValidationError(snapshot);
+  if (thresholdValidationError) {
+    return {
+      thresholdValidationError,
+    };
+  }
+
   const quietHoursValidationError = getQuietHoursValidationError(snapshot.scheduleQuietHours);
   if (quietHoursValidationError) {
     return {
@@ -670,18 +738,6 @@ export function buildAlertsConfigurationPayload({
     };
   }
 
-  const normalizedSnapshotPair = normalizeAgeWarningCriticalPair(
-    snapshot.snapshotDefaults.warningDays,
-    snapshot.snapshotDefaults.criticalDays,
-  );
-  const normalizedSnapshotSizePair = normalizeWarningCriticalPair(
-    snapshot.snapshotDefaults.warningSizeGiB,
-    snapshot.snapshotDefaults.criticalSizeGiB,
-  );
-  const normalizedBackupPair = normalizeAgeWarningCriticalPair(
-    snapshot.backupDefaults.warningDays,
-    snapshot.backupDefaults.criticalDays,
-  );
   const normalizedCooldownMinutes = snapshot.scheduleCooldown.enabled
     ? clampCooldownMinutes(snapshot.scheduleCooldown.minutes)
     : 0;
@@ -741,8 +797,8 @@ export function buildAlertsConfigurationPayload({
         disk: createHysteresisThreshold(snapshot.dockerDefaults.disk),
         restartCount: snapshot.dockerDefaults.restartCount,
         restartWindow: snapshot.dockerDefaults.restartWindow,
-        memoryWarnPct: snapshot.dockerDefaults.memoryWarnPct,
-        memoryCriticalPct: snapshot.dockerDefaults.memoryCriticalPct,
+        memoryWarnPct: Math.max(0, Math.round(snapshot.dockerDefaults.memoryWarnPct)),
+        memoryCriticalPct: Math.max(0, Math.round(snapshot.dockerDefaults.memoryCriticalPct)),
         serviceWarnGapPercent: snapshot.dockerDefaults.serviceWarnGapPercent,
         serviceCriticalGapPercent: snapshot.dockerDefaults.serviceCriticalGapPercent,
         updateAlertDelayHours: normalizeUpdateAlertDelayHours(
@@ -767,15 +823,15 @@ export function buildAlertsConfigurationPayload({
       metricEvaluationWindows: normalizeMetricDelayMap(snapshot.metricEvaluationWindows),
       snapshotDefaults: {
         enabled: snapshot.snapshotDefaults.enabled,
-        warningDays: normalizedSnapshotPair.warning,
-        criticalDays: normalizedSnapshotPair.critical,
-        warningSizeGiB: normalizedSnapshotSizePair.warning,
-        criticalSizeGiB: normalizedSnapshotSizePair.critical,
+        warningDays: Math.max(0, Math.round(snapshot.snapshotDefaults.warningDays ?? 0)),
+        criticalDays: Math.max(0, Math.round(snapshot.snapshotDefaults.criticalDays ?? 0)),
+        warningSizeGiB: roundSnapshotSize(snapshot.snapshotDefaults.warningSizeGiB),
+        criticalSizeGiB: roundSnapshotSize(snapshot.snapshotDefaults.criticalSizeGiB),
       },
       backupDefaults: {
         enabled: snapshot.backupDefaults.enabled,
-        warningDays: normalizedBackupPair.warning,
-        criticalDays: normalizedBackupPair.critical,
+        warningDays: Math.max(0, Math.round(snapshot.backupDefaults.warningDays ?? 0)),
+        criticalDays: Math.max(0, Math.round(snapshot.backupDefaults.criticalDays ?? 0)),
         freshHours: snapshot.backupDefaults.freshHours ?? 24,
         staleHours: snapshot.backupDefaults.staleHours ?? 72,
         alertOrphaned: snapshot.backupDefaults.alertOrphaned ?? true,
