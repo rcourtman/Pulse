@@ -60,16 +60,31 @@ export const DrawerAttentionSection: Component<DrawerAttentionSectionProps> = (p
         class="w-full overflow-hidden rounded-md border border-border bg-surface"
       >
         <Show when={!isSingle()}>
-          <header class="flex items-center justify-between gap-3 border-b border-border bg-surface-alt px-3 py-1.5">
+          <header class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border bg-surface-alt px-3 py-1">
             <h3
               id={headingId}
               class="text-[11px] font-semibold uppercase tracking-wide text-base-content"
             >
               Needs attention
             </h3>
-            <span class="shrink-0 text-[11px] tabular-nums text-muted">
-              {props.items.length} active
-            </span>
+            <div class="flex items-center gap-2">
+              <span class="shrink-0 text-[11px] tabular-nums text-muted">
+                {props.items.length} active
+              </span>
+              <Show when={hasOverflow()}>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  class="min-h-6 px-1.5 py-0 text-[11px] text-muted hover:text-base-content"
+                  aria-expanded={expanded()}
+                  onClick={() => setExpanded((current) => !current)}
+                >
+                  {expanded()
+                    ? 'Show fewer alerts'
+                    : `Show ${hiddenCount()} more ${hiddenCount() === 1 ? 'alert' : 'alerts'}`}
+                </Button>
+              </Show>
+            </div>
           </header>
         </Show>
 
@@ -173,22 +188,6 @@ export const DrawerAttentionSection: Component<DrawerAttentionSectionProps> = (p
             }}
           </For>
         </ul>
-
-        <Show when={hasOverflow()}>
-          <div class="border-t border-border px-2 py-0.5">
-            <Button
-              variant="ghost"
-              size="xs"
-              class="w-full text-muted hover:text-base-content"
-              aria-expanded={expanded()}
-              onClick={() => setExpanded((current) => !current)}
-            >
-              {expanded()
-                ? 'Show fewer alerts'
-                : `Show ${hiddenCount()} more ${hiddenCount() === 1 ? 'alert' : 'alerts'}`}
-            </Button>
-          </div>
-        </Show>
       </section>
     </Show>
   );

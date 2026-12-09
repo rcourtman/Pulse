@@ -33,7 +33,7 @@ export function getDialogAlignmentClass(layout: DialogLayout): string {
 export function getDialogPanelClass(layout: DialogLayout, panelClass?: string): string {
   const layoutClass =
     layout === 'drawer-right'
-      ? 'h-dvh max-w-[720px] rounded-none border-y-0 border-r-0 animate-slide-up sm:h-full sm:max-h-dvh sm:rounded-l-xl sm:border-y sm:border-r-0'
+      ? 'h-dvh max-w-[720px] rounded-none border-y-0 border-r-0 animate-slide-up sm:h-full sm:max-h-dvh sm:rounded-l-md sm:border-y sm:border-r-0'
       : layout === 'mobile-sheet'
         ? 'max-h-[calc(100dvh-1.5rem)] rounded-md animate-slide-up'
         : 'max-h-[calc(100dvh-2rem)] rounded-md animate-slide-up';
