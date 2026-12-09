@@ -620,7 +620,7 @@ func TestProviderMSPEvaluationDocsUsePublishedSignedBundle(t *testing.T) {
 		"(cd /opt/pulse-provider-msp && sudo docker compose stop control-plane)",
 		"sudo docker start $(sudo docker ps -aq --filter 'name=^pulse-t-[A-Z0-9]+$')",
 		"run the dry run again from\nthe extracted bundle directory",
-		"Scale, at 40 client workspaces, is the largest MSP plan today across both\nprovider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.",
+		"Scale, at 40 client workspaces, is the largest plan across both\nprovider-hosted MSP and Pulse Cloud hosted MSP, with no larger MSP plan today.",
 		"sudo docker compose run --rm control-plane provider-msp bootstrap",
 		`sudo -E bash ./setup.sh`,
 	)
