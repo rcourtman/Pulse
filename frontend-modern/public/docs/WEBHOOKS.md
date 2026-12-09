@@ -31,6 +31,8 @@ error despite a successful Test, see the [Telegram delivery checks](TROUBLESHOOT
 | **Gotify** | `https://gotify.example.com/message?token={token}` |
 | **ntfy** | `https://ntfy.sh/{topic}` |
 | **Mattermost** | `https://{your-mattermost-server}/hooks/{webhook_id}` |
+| **HaloPSA** | `https://{your-tenant}.halopsa.com/api/tickets` |
+| **ConnectWise PSA** | `https://{region}.myconnectwise.net/v4_6_release/apis/3.0/service/tickets` |
 | **Generic** | `https://example.com/webhook` |
 
 ## 🎨 Custom Templates
@@ -69,6 +71,8 @@ For generic webhooks, use Go templates to format the JSON payload.
 - **Pushover**: add `token` and `user` custom fields (required). Legacy `app_token` and `user_token` inputs are migrated automatically. Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults.
 - **ntfy**: choose **ntfy** in the service picker before entering the topic URL. Leave the service as Generic only when you want to send a custom JSON payload. Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers. For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`).
 - **Mattermost**: uses an incoming webhook URL (`https://{your-mattermost-server}/hooks/{webhook_id}`) with Markdown formatting and optional mentions such as `@channel`, `@all`, or `@username`.
+- **HaloPSA** (`halopsa`): sends alert and resolved JSON ticket payloads with `summary`, `details`, `priority_id` (`1` for critical, `2` for warning, `3` otherwise), `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `client_id` and `client_name`. Add an `Authorization` custom header (`Bearer ...`) or your runbook secret header.
+- **ConnectWise PSA** (`connectwise`): sends alert and resolved JSON ticket payloads with `summary`, `initialDescription`, `severity`, `impact`, `priority.name`, `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `company.name` and `tenant_id`. Add `Authorization` (`Basic base64(company+publicKey:privateKey)`) and `clientId` custom headers.
 
 **Example Payload:**
 ```json
@@ -538,13 +542,13 @@ See [MSP.md](MSP.md) for the full provider operations guide (topology, ingress i
 
 Provider-hosted MSP runs one isolated Pulse runtime per client workspace. That means alert routes and webhook destinations are configured inside the client runtime, not in one shared cross-client alert table. A webhook for Client A only sees Client A alerts because Client A has its own Pulse runtime, data, tokens, and notification config.
 
-Built-in webhook templates include Gotify, PagerDuty, Slack, and Generic. Use the Generic webhook for systems that accept custom inbound payloads, including ConnectWise and similar PSA or ITSM tools. This is webhook routing, not a bespoke PSA integration.
+Built-in webhook templates include **HaloPSA** (`halopsa`), **ConnectWise PSA** (`connectwise`), Gotify, PagerDuty, Slack, and Generic. HaloPSA and ConnectWise PSA templates include alert and resolved ticket payloads with client/tenant tagging so tickets route to the right customer board. Use the Generic webhook for other PSA or ITSM tools that accept custom inbound payloads. This is webhook routing, not a bespoke PSA integration.
 
 Typical MSP setup:
 
 1. Open the client workspace from Pulse Account.
 2. Add that client's notification destinations in **Alerts → Notifications**.
-3. Use Gotify, PagerDuty, Slack, or Generic depending on where the client or provider team wants alerts to land.
+3. Use HaloPSA, ConnectWise PSA, Gotify, PagerDuty, Slack, or Generic depending on where the client or provider team wants alerts to land.
 4. Keep each destination scoped to the client runtime so alert payloads and resolved events never cross into another client's workflow.
 
 ## 🏢 Multi-tenant organization integrations

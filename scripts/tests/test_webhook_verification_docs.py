@@ -386,6 +386,34 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_psa_webhook_templates_match_source(self):
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        templates = (
+            ROOT / "internal/notifications/webhook_templates.go"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            'Service:     "halopsa"',
+            'Label:       "HaloPSA"',
+            'URLPattern:  "https://{your-tenant}.halopsa.com/api/tickets"',
+            'Service:     "connectwise"',
+            'Label:       "ConnectWise PSA"',
+            'URLPattern:  "https://{region}.myconnectwise.net/v4_6_release/apis/3.0/service/tickets"',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, templates)
+
+        for phrase in (
+            "| **HaloPSA** | `https://{your-tenant}.halopsa.com/api/tickets` |",
+            "| **ConnectWise PSA** | `https://{region}.myconnectwise.net/v4_6_release/apis/3.0/service/tickets` |",
+            "**HaloPSA** (`halopsa`):",
+            "**ConnectWise PSA** (`connectwise`):",
+            "Built-in webhook templates include **HaloPSA** (`halopsa`), **ConnectWise PSA** (`connectwise`), Gotify, PagerDuty, Slack, and Generic.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+        self.assertNotIn("Use the Generic webhook for systems that accept custom inbound payloads, including ConnectWise", text)
+
 
 if __name__ == "__main__":
     unittest.main()

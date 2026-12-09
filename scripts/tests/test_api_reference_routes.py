@@ -743,6 +743,58 @@ class APIReferenceRoutesTest(unittest.TestCase):
             self.assertIn(phrase, prose)
         self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
 
+    def test_runtime_branding_put_metrics_store_stall_stats_and_proxmox_proxy_match_source(self) -> None:
+        reg_src = read("internal/api/router_routes_registration.go")
+        branding_src = read("internal/api/runtime_branding.go")
+        router_src = read("internal/api/router.go")
+        auth_sec_src = read("internal/api/router_routes_auth_security.go")
+        token_bind_src = read("internal/api/agent_exec_token_binding.go")
+        node_handlers_src = read("internal/api/configapi/config_node_handlers.go")
+
+        for token, src in (
+            ("RequireOrgAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.systemSettingsHandler.HandleUpdateRuntimeBranding))", reg_src),
+            ("const maxRuntimeBrandingBodyBytes = 256 << 10", branding_src),
+            ('"white_label_required"', branding_src),
+            ('"writeQueueDepth":', router_src),
+            ('"writeQueueCapacity":', router_src),
+            ('"writeStalled":', router_src),
+            ('"writeStallDurationSeconds":', router_src),
+            ('"activeWritePhase":', router_src),
+            ('"consecutiveWriteErrors":', router_src),
+            ('"lastWriteError":', router_src),
+            ('"countsAvailable":', router_src),
+            ('r.mux.HandleFunc("/api/agent/proxmox-proxy/ws", r.handleAgentProxmoxProxyWebSocket)', auth_sec_src),
+            ("if !record.HasScope(config.ScopeAgentReport)", token_bind_src),
+            ('record.Metadata["bound_agent_id"]', token_bind_src),
+            ('http.Error(w, "Invalid proxyAgentId", http.StatusBadRequest)', node_handlers_src),
+            ('http.Error(w, "Agent proxy transport unavailable", http.StatusBadGateway)', node_handlers_src),
+        ):
+            self.assertIn(token, src)
+
+        prose = " ".join(self.doc.split())
+        for phrase in (
+            "`PUT /api/runtime/branding` (organization admin, `settings:write`)",
+            "`403` `white_label_required`",
+            "256 KiB request body limit",
+            "Methods other than `GET` and `PUT` return `405` (`method_not_allowed`).",
+            "`countsAvailable`",
+            "`writeQueueDepth`",
+            "`writeQueueCapacity`",
+            "`droppedBatches`",
+            "`writeStalled`",
+            "`writeStallDurationSeconds`",
+            "`activeWritePhase`",
+            "`consecutiveWriteErrors`",
+            "`lastWriteError`",
+            "`GET /api/agent/proxmox-proxy/ws`",
+            "`agent:report` scope",
+            "`bound_agent_id`",
+            "optional `proxyAgentId`",
+        ):
+            self.assertIn(phrase, prose)
+        self.assertNotIn("Non-`GET` methods return `405`", prose)
+        self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
+
     def test_negative_controls_fail_when_reference_or_code_drift(self) -> None:
         # An invented scope on a route line is reported.
         drifted = self.doc.replace("`POST /api/availability-history` (`monitoring:read`)",

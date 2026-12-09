@@ -137,7 +137,8 @@ Activating a paid licence on the public Community build unlocks only the licence
 Open **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab) to check whether this installation can switch through the license server download broker (`GET /api/updates/pro-runtime`, requires admin `settings:read`):
 
 - **Systemd and Proxmox VE LXC (in place):** When eligible, the **Switch this install to Pulse Pro** card offers **Switch to Pulse Pro** (`POST /api/updates/pro-runtime/apply`, requires admin `settings:write`). It runs the same readiness gate, signed broker download, SHA-256 and signature verification, pre-install self-test, rollback backup, and service restart as an in-app update, keeping your monitoring data and configuration intact and recording `Switch to Pulse Pro` in **Update History**. Switching to the Pro build of your current version is allowed.
-- **Docker:** Containers are not replaced in place. When eligible, the **Switch this container to Pulse Pro** card provides the broker's digest-pinned private image commands so you can update your container definition with the same mounted data volume.
+- **Docker:** Containers are not replaced in place. When eligible, the **Switch this container to Pulse Pro** card provides the broker's digest-pinned private image commands in four steps on your Docker host in your compose directory: (1) sign in to the Pulse Pro registry first (entering your activation key at Docker's hidden Password prompt, because a Community container has not signed in yet and the pull is refused until you do), (2) save the pinned `PULSE_IMAGE=<image>@sha256:...` line in the `.env` file beside your compose file (or update any hardcoded `image:` line) so a later plain `docker compose up -d` does not put the container back on the Community image, (3) pull the digest-pinned Pulse Pro image, and (4) recreate the container with the same mounted data volume.
+- **Preview builds:** A Community install already running a preview build (`rc` or beta) automatically checks and switches through the preview (`rc`) broker channel even while **Update Channel** stays on its `stable` default, so it can switch to its matching Pulse Pro preview build instead of being refused as `older_release`. An explicitly requested channel still takes precedence, and stable installs remain on the `stable` channel.
 - **When a switch is not offered:** The check returns a typed `reason` instead of starting an unsafe install: `already_pro`, `not_activated`, `not_eligible`, `source_build`, `unsupported_deployment`, `older_release` (refuses a silent downgrade when the published Pro runtime is older than your current Community install), `prerelease_only` (stable channel will not switch to a preview Pro build), or `unavailable` (download broker unreachable). Do not buy a second licence or clear data to clear a refusal.
 
 After switching, confirm the running edition and [check that monitoring resumed](#check-that-monitoring-resumed).
@@ -212,9 +213,11 @@ Private Pro installs must keep the private image supplied by the
 `rcourtman/pulse` changes the runtime edition. When an update is available for
 a Pulse Pro container, the expanded update banner (**Pulse Pro update**) and
 **Settings → System → Updates** also provide copyable digest-pinned pull and
-restart commands for the Docker host (preserved across page reloads), alongside
-**Open Private Release Access →**. Server updates and monitored container
-updates are separate operations.
+restart commands for the Docker host (preserved across page reloads), starting
+with saving the new `PULSE_IMAGE=<image>@sha256:...` line in the `.env` file
+beside your compose file so a later plain `docker compose up -d` does not
+revert to the previous release, alongside **Open Private Release Access →**.
+Server updates and monitored container updates are separate operations.
 
 ### ProxmoxVE LXC (Manual)
 
