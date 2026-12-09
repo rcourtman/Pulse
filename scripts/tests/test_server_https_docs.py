@@ -186,6 +186,34 @@ class ServerHttpsDocsTest(unittest.TestCase):
             auth_security,
         )
 
+    def test_reverse_proxy_help_names_all_three_websocket_routes(self):
+        canonical = ROOT / "docs/REVERSE_PROXY.md"
+        shipped = ROOT / "frontend-modern/public/docs/REVERSE_PROXY.md"
+        self.assertEqual(canonical.read_bytes(), shipped.read_bytes())
+        text = " ".join(canonical.read_text(encoding="utf-8").split())
+        for phrase in (
+            "`/ws`: real-time browser dashboard updates",
+            "`/api/agent/ws`: unified agent command channel",
+            "`/api/agent/proxmox-proxy/ws`: read-only outbound Proxmox VE and PBS monitoring proxy",
+            "`agent:report` scope",
+            "Forwarding WebSocket upgrades only on `/ws` breaks agent channels on `/api/agent/ws` and `/api/agent/proxmox-proxy/ws`.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        auth_security = (ROOT / "internal/api/router_routes_auth_security.go").read_text(encoding="utf-8")
+        for route in (
+            'r.mux.HandleFunc("/ws", r.handleWebSocket)',
+            'r.mux.HandleFunc("/api/agent/ws", r.handleAgentWebSocket)',
+            'r.mux.HandleFunc("/api/agent/proxmox-proxy/ws", r.handleAgentProxmoxProxyWebSocket)',
+        ):
+            with self.subTest(route=route):
+                self.assertIn(route, auth_security)
+
+        router = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        self.assertIn('"/api/agent/ws",', router)
+        self.assertIn('"/api/agent/proxmox-proxy/ws",', router)
+
 
 if __name__ == "__main__":
     unittest.main()
