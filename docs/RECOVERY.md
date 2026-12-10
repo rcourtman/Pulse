@@ -544,17 +544,26 @@ look like current protection:
   (`pbs`) source status, connection health, and resource staleness. An optional
   stale host agent on a Proxmox host does not mark backup telemetry stale while
   the underlying PVE or PBS API poll itself is healthy.
-- **Page-level banner:** A warning banner at the top of **Proxmox → Backups**
+- **Page-level banners:** **Proxmox → Backups** separates explicit collection
+  failures from silent staleness into two independent warning banners at the top
+  of the page. When a PVE node or PBS server reports a collection error
+  (`error`, `failed`, or `unauthorized`), a warning banner reads **Some Proxmox
+  backup collections failed.** `Protection status, job counts, and restore
+  points for affected sources show the last values received before polling
+  failed. Check the affected Proxmox VE or PBS connections in Settings.` When a
+  source stops updating without reporting an explicit failure, a warning banner
   reads **Some Proxmox backup readings are stale.** `Protection status, job
   counts, and restore points show the last values received before polling
-  stopped.` and appends a live-ticking detail line (`Last backup reading: ...`)
-  naming up to three quiet PVE nodes or PBS servers, longest silence first
-  (ranking sources that have never delivered a reading since startup first), with each source's last backup reading age (using provider `lastSeen` even
-  without a separate backend stale detail string, disambiguating namesake
-  sources with `(<instance>)` or `(PBS)` / `(PVE)`, and counting any remaining
-  sources as `more source` / `more sources`) without re-announcing the status
-  region. The banner stays visible while **Backup servers** remain mounted
-  during inventory failures or loading.
+  stopped.` Each banner appends a live-ticking detail line (`Last backup
+  reading: ...`) naming up to three quiet PVE nodes or PBS servers, longest
+  silence first (or up to three failed sources on the collection-failure banner,
+  ranking sources that have never delivered a reading since startup first), with
+  each source's last backup reading age (using provider `lastSeen` even without
+  a separate backend stale detail string, disambiguating namesake sources with
+  `(<instance>)` or `(PBS)` / `(PVE)`, and counting any remaining sources as
+  `more source` / `more sources`) without re-announcing the status region. Each
+  banner clears independently on live recovery and stays visible while **Backup
+  servers** remain mounted during inventory failures or loading.
 - **Backup health and Backup jobs:** **Backup health** switches a green
   protected verdict indicator to amber and adds `· Stale data` in the header
   without hiding protected counts, exception groups, or share bars. Its

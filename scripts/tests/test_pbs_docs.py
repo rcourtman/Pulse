@@ -620,6 +620,8 @@ class PBSDocsTest(unittest.TestCase):
         for phrase in (
             "Some Proxmox backup readings are stale.",
             "Protection status, job counts, and restore points show the last values received before polling stopped.",
+            "Some Proxmox backup collections failed.",
+            "Protection status, job counts, and restore points for affected sources show the last values received before polling failed. Check the affected Proxmox VE or PBS connections in Settings.",
             "while Backup servers stay mounted during inventory loading or failure",
             "Last backup reading:",
             "up to three stale PVE nodes or PBS servers longest silence first",
@@ -642,6 +644,10 @@ class PBSDocsTest(unittest.TestCase):
             ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx"
         ).read_text(encoding="utf-8")
         self.assertIn("Some Proxmox backup readings are stale.", backups_table)
+        self.assertIn("Some Proxmox backup collections failed.", backups_table)
+        self.assertIn('data-testid="proxmox-backups-collection-banner"', backups_table)
+        self.assertIn('testId="proxmox-backups-collection-banner-detail"', backups_table)
+        self.assertIn("data-failed-backup-sources", backups_table)
         self.assertIn("Protection status, job counts,", backups_table)
         self.assertIn("and restore points show the last values received before polling stopped.", backups_table)
         self.assertIn("sourceLabel: 'backup'", backups_table)

@@ -139,7 +139,10 @@ const PROVIDER_HISTORY_GAP_DESCRIPTION =
 // glance which source went quiet without hovering header cues or rows. Ticks
 // on the shared relative clock; aria-live="off" prevents the outer
 // role="status" notice from re-announcing on every tick.
-const BackupStaleReadingDetail = (props: { items: readonly StaleSourceItem[] }) => {
+const BackupStaleReadingDetail = (props: {
+  items: readonly StaleSourceItem[];
+  testId?: string;
+}) => {
   const now = useRelativeTimeNow();
   const detail = () =>
     describeStaleSourceItems(props.items, now(), {
@@ -153,7 +156,7 @@ const BackupStaleReadingDetail = (props: { items: readonly StaleSourceItem[] }) 
         <p
           class="mt-1 text-xs font-medium leading-5"
           aria-live="off"
-          data-testid="proxmox-backups-stale-banner-detail"
+          data-testid={props.testId ?? 'proxmox-backups-stale-banner-detail'}
         >
           {text()}
         </p>
@@ -379,7 +382,18 @@ export const ProxmoxBackupsTable: Component<{
       ? baseStaleBackupSources()
       : collectStaleBackupSources(props.servers, props.workloads, nowMs);
   });
-  const staleBackupSourceItems = createMemo(() => toStaleBackupSourceItems(staleBackupSources()));
+  const collectionErrorBackupSources = createMemo(() =>
+    staleBackupSources().filter((source) => source.kind === 'collection-error'),
+  );
+  const staleOnlyBackupSources = createMemo(() =>
+    staleBackupSources().filter((source) => source.kind === 'stale'),
+  );
+  const collectionErrorBackupSourceItems = createMemo(() =>
+    toStaleBackupSourceItems(collectionErrorBackupSources(), staleBackupSources()),
+  );
+  const staleBackupSourceItems = createMemo(() =>
+    toStaleBackupSourceItems(staleOnlyBackupSources(), staleBackupSources()),
+  );
   const staleWorkloadNotices = createMemo(() => {
     const nowMs = readStaleNow()();
     return nowMs === undefined
@@ -1116,7 +1130,29 @@ export const ProxmoxBackupsTable: Component<{
       </For>
       <Show
         when={
-          staleBackupSources().length > 0 && (inventoryShown() || (props.servers?.length ?? 0) > 0)
+          collectionErrorBackupSources().length > 0 &&
+          (inventoryShown() || (props.servers?.length ?? 0) > 0)
+        }
+      >
+        <InlineNotice
+          tone="warning"
+          role="status"
+          data-failed-backup-sources
+          data-testid="proxmox-backups-collection-banner"
+        >
+          <strong>Some Proxmox backup collections failed.</strong> Protection status, job counts,
+          and restore points for affected sources show the last values received before polling
+          failed. Check the affected Proxmox VE or PBS connections in Settings.
+          <BackupStaleReadingDetail
+            items={collectionErrorBackupSourceItems()}
+            testId="proxmox-backups-collection-banner-detail"
+          />
+        </InlineNotice>
+      </Show>
+      <Show
+        when={
+          staleOnlyBackupSources().length > 0 &&
+          (inventoryShown() || (props.servers?.length ?? 0) > 0)
         }
       >
         <InlineNotice
@@ -1127,7 +1163,10 @@ export const ProxmoxBackupsTable: Component<{
         >
           <strong>Some Proxmox backup readings are stale.</strong> Protection status, job counts,
           and restore points show the last values received before polling stopped.
-          <BackupStaleReadingDetail items={staleBackupSourceItems()} />
+          <BackupStaleReadingDetail
+            items={staleBackupSourceItems()}
+            testId="proxmox-backups-stale-banner-detail"
+          />
         </InlineNotice>
       </Show>
       <Show

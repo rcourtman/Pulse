@@ -761,22 +761,29 @@ polls from retained snapshots and unread datastores:
   so stale PBS or PVE backup polling surfaces the structured amber warning
   banner (**Some Proxmox backup readings are stale.** `Protection status, job
   counts, and restore points show the last values received before polling
-  stopped.`) above the page, including while **Backup servers** stay mounted
-  during inventory loading or failure. Beneath that summary, a live-ticking
-  `Last backup reading:` line names up to three stale PVE nodes or PBS servers
-  longest silence first (ranking sources that have never delivered a reading since startup first, disambiguating namesakes with their instance name or
-  `(PBS)`/`(PVE)`, falling back to `(no report for <age>)` or `(no reading time
-  reported)` when a source has no delivery timestamp, and summarising any
-  remainder as `and <N> more source` / `and <N> more sources`). The page also
-  keeps `· Stale data` header cues on **Backup health** and **Backup jobs**
-  whose tooltips tick live in lockstep with the banner, and scoped live-ticking
-  stale cues (`Stale · <age>`, `Stale data`, or compact `Stale` on phones) and
-  drawer notices (`aria-live="off"` inside `role="status"`) on affected
-  **Coverage** and **By date** rows derived from validated
-  `sourceStatus.{proxmox,pbs}.lastSeen` timestamps (sorting multi-source notices
-  never-read and longest-silence first, ignoring unset pre-2000 zero timestamps,
-  and keeping healthy tables unsubscribed from the clock) while leaving
-  unaffected fresh sources intact. See
+  stopped.`) above the page, while explicit PVE or PBS collection failures
+  (`error`, `failed`, or `unauthorized`) surface a separate structured warning
+  banner (**Some Proxmox backup collections failed.** `Protection status, job
+  counts, and restore points for affected sources show the last values received
+  before polling failed. Check the affected Proxmox VE or PBS connections in
+  Settings.`) that clears independently from stale readings, including while
+  **Backup servers** stay mounted during inventory loading or failure. Beneath
+  each summary, a live-ticking `Last backup reading:` line names up to three
+  stale PVE nodes or PBS servers longest silence first (or up to three failed
+  sources on the collection-failure banner, ranking sources that have never
+  delivered a reading since startup first, disambiguating namesakes with their
+  instance name or `(PBS)`/`(PVE)`, falling back to `(no report for <age>)` or
+  `(no reading time reported)` when a source has no delivery timestamp, and
+  summarising any remainder as `and <N> more source` / `and <N> more sources`).
+  The page also keeps `· Stale data` header cues on **Backup health** and
+  **Backup jobs** whose tooltips tick live in lockstep with the banner, and
+  scoped live-ticking stale cues (`Stale · <age>`, `Stale data`, or compact
+  `Stale` on phones) and drawer notices (`aria-live="off"` inside
+  `role="status"`) on affected **Coverage** and **By date** rows derived from
+  validated `sourceStatus.{proxmox,pbs}.lastSeen` timestamps (sorting
+  multi-source notices never-read and longest-silence first, ignoring unset
+  pre-2000 zero timestamps, and keeping healthy tables unsubscribed from the
+  clock) while leaving unaffected fresh sources intact. See
   [Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry).
 
 ### PBS CPU and memory alerts

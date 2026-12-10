@@ -16,7 +16,10 @@ import { asTrimmedString } from '@/utils/stringUtils';
 import type { RecoverableArtifact, WorkloadCoverageRow } from './proxmoxBackupRecoveryModel';
 import { resolveProxmoxPlatformScope } from './proxmoxPageModel';
 
+export type BackupSourceFreshnessKind = 'stale' | 'collection-error';
+
 export interface StaleBackupSource {
+  kind: BackupSourceFreshnessKind;
   provider: 'proxmox-pve' | 'proxmox-pbs';
   name: string;
   instance?: string;
@@ -45,9 +48,12 @@ export interface PBSServerPollStaleness {
 }
 
 const CONNECTED = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
+const COLLECTION_FAILURE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
 const IMPAIRED_HEALTH = new Set([
   'stale',
   'error',
+  'failed',
+  'unauthorized',
   'degraded',
   'offline',
   'unreachable',
@@ -72,6 +78,7 @@ export const resolveProxmoxSourceStaleness = (
   subjectOverride?: string,
   nowMs?: number,
 ): {
+  kind: BackupSourceFreshnessKind;
   name: string;
   age: string | null;
   lastReadingMs: number | null;
@@ -103,6 +110,17 @@ export const resolveProxmoxSourceStaleness = (
       !CONNECTED.has(srcStatus));
   if (!impaired) return null;
 
+  // Distinguish explicit collection failures (error/failed/unauthorized or an
+  // unpolled source error) from silent staleness so operators can tell an
+  // active poll/auth failure apart from a quiet source.
+  const isCollectionFailure =
+    COLLECTION_FAILURE_STATUSES.has(srcStatus) ||
+    (srcStatus !== 'stale' && COLLECTION_FAILURE_STATUSES.has(connHealth)) ||
+    (Boolean(error) && (srcStatus === '' || srcStatus === 'unknown') && !staleness);
+  const freshnessKind: BackupSourceFreshnessKind = isCollectionFailure
+    ? 'collection-error'
+    : 'stale';
+
   const label = kind === 'pbs' ? 'Proxmox Backup Server' : 'Proxmox';
   const name =
     asTrimmedString(subjectOverride) ||
@@ -124,20 +142,25 @@ export const resolveProxmoxSourceStaleness = (
       ? `No ${label} report from ${name} for ${age} (${error})`
       : error
         ? `${label} poll failed on ${name} (${error})`
-        : connHealth === 'error' || srcStatus === 'error' || srcStatus === 'failed'
-          ? `${label} API poll failed on ${name}${ageSuffix}`
-          : connHealth === 'offline' ||
-              connHealth === 'unreachable' ||
-              srcStatus === 'offline' ||
-              resStatus === 'offline'
-            ? `${label} ${kind === 'pbs' ? '' : 'node '}${name} is ${kind === 'pbs' ? 'unreachable' : 'offline'} in Pulse${ageSuffix}`
-            : age
-              ? `No ${label} report from ${name} for ${age}`
-              : connHealth === 'degraded'
-                ? `${label} connection for ${name} is degraded`
-                : `No recent ${label} report from ${name}`;
+        : srcStatus === 'unauthorized' || connHealth === 'unauthorized'
+          ? `${label} API authentication failed on ${name}${ageSuffix}`
+          : connHealth === 'error' ||
+              connHealth === 'failed' ||
+              srcStatus === 'error' ||
+              srcStatus === 'failed'
+            ? `${label} API poll failed on ${name}${ageSuffix}`
+            : connHealth === 'offline' ||
+                connHealth === 'unreachable' ||
+                srcStatus === 'offline' ||
+                resStatus === 'offline'
+              ? `${label} ${kind === 'pbs' ? '' : 'node '}${name} is ${kind === 'pbs' ? 'unreachable' : 'offline'} in Pulse${ageSuffix}`
+              : age
+                ? `No ${label} report from ${name} for ${age}`
+                : connHealth === 'degraded'
+                  ? `${label} connection for ${name} is degraded`
+                  : `No recent ${label} report from ${name}`;
 
-  return { name, age, lastReadingMs, ...(error ? { error } : {}), reason };
+  return { kind: freshnessKind, name, age, lastReadingMs, ...(error ? { error } : {}), reason };
 };
 
 export const formatPBSServerPollStaleness = (
@@ -230,6 +253,7 @@ const toStaleSource = (
   if (!hit) return null;
   const isPBS = provider === 'proxmox-pbs';
   return {
+    kind: hit.kind,
     provider,
     name: hit.name,
     instance: isPBS
@@ -287,6 +311,10 @@ export const collectStaleBackupSources = (
     const preferEntry =
       entry.lastReadingMs !== null &&
       (existing.lastReadingMs === null || entry.lastReadingMs < existing.lastReadingMs);
+    const mergedKind: BackupSourceFreshnessKind =
+      existing.kind === 'collection-error' || entry.kind === 'collection-error'
+        ? 'collection-error'
+        : 'stale';
     const mergedError =
       (preferEntry ? entry.error : existing.error) ?? (preferEntry ? existing.error : entry.error);
     const mergedAge =
@@ -294,8 +322,17 @@ export const collectStaleBackupSources = (
         ? ((preferEntry ? entry.age : existing.age) ??
           pickLongerReportedAge(existing.age, entry.age))
         : pickLongerReportedAge(existing.age, entry.age);
+    const preferred =
+      mergedKind === 'collection-error' && existing.kind !== entry.kind
+        ? entry.kind === 'collection-error'
+          ? entry
+          : existing
+        : preferEntry
+          ? entry
+          : existing;
     byKey.set(key, {
-      ...(preferEntry ? entry : existing),
+      ...preferred,
+      kind: mergedKind,
       lastReadingMs: earliestLastReadingMs,
       age: mergedAge,
       ...(mergedError ? { error: mergedError } : {}),
@@ -350,8 +387,9 @@ const countBackupSourceNames = (sources: readonly StaleBackupSource[]): Map<stri
 
 export const toStaleBackupSourceItems = (
   sources: readonly StaleBackupSource[],
+  disambiguationPool: readonly StaleBackupSource[] = sources,
 ): StaleSourceItem[] => {
-  const nameCounts = countBackupSourceNames(sources);
+  const nameCounts = countBackupSourceNames(disambiguationPool);
   return sources.map((source) => ({
     id: `${source.provider}:${source.instance ?? ''}:${source.node ?? source.name}`,
     name: disambiguatedBackupSourceName(source, nameCounts),
