@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "04e02356380e33a848f3d104143c40f8aca86c53",
+  "verified_at": "2026-12-09T23:58:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "4699639d7f0b57ce00cb74ca0eca8499bf3704763855b7ff171aa85a9abe17a1"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 / Playwright 1.56.1; light desktop and dark touch phone with matched parent and candidate inputs",
+    "Monitoring stalled: the last ping attempt appears in UTC separately from the last accepted healthy heartbeat. Monitor progress, failure count, interruption, and delivery error remain present",
+    "Status unavailable: the last known stalled snapshot retains the attempt without claiming a successful refresh",
+    "Heartbeat healthy: a fresh response advances the attempt and clears the stale error; Starting with no attempt omits the field"
+  ],
+  "interactions": [
+    "On the real Notifications route, used keyboard Refresh on desktop and tapped Refresh on phone to move through a failed read, recovery and a response without an attempt",
+    "Compared all twelve paired captures; asserted correct UTC text in a non-UTC browser, no horizontal overflow, and the stored watchdog URL stayed masked"
+  ]
+}

@@ -66,6 +66,7 @@ describe('AlertDeadManDestinationSection', () => {
     await waitFor(() => expect(screen.getByText('Heartbeat healthy')).toBeInTheDocument());
     expect(screen.getByText('5 min (unexpected stop)')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.queryByText('Last ping attempt')).not.toBeInTheDocument();
 
     const removeButton = screen.getByRole('button', { name: 'Remove' });
     expect(removeButton).toHaveClass('min-h-11', 'sm:min-h-0');
@@ -183,11 +184,19 @@ describe('AlertDeadManDestinationSection', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-27T12:00:30Z') });
     const readStatus = vi.mocked(AlertsAPI.getDeadManStatus);
     const base = await readStatus();
+    const stalledAttempt = '2026-08-27T14:00:20+02:00';
+    const recoveredAttempt = '2026-08-27T12:00:28Z';
     readStatus
-      .mockResolvedValueOnce({ ...base, state: 'monitor_stalled', lastError: 'Monitor stopped' })
+      .mockResolvedValueOnce({
+        ...base,
+        state: 'monitor_stalled',
+        lastError: 'Monitor stopped',
+        lastAttemptAt: stalledAttempt,
+      })
       .mockResolvedValueOnce({ ...base, lastSuccessAt: undefined, lastInterruption: undefined })
       .mockResolvedValueOnce({
         ...base,
+        lastAttemptAt: recoveredAttempt,
         lastSuccessAt: '2026-08-27T12:00:29Z',
         lastInterruption: {
           from: '2026-08-27T11:57:00Z',
@@ -212,6 +221,9 @@ describe('AlertDeadManDestinationSection', () => {
     expect(screen.getByText(guidance)).toHaveTextContent(
       'Last success is the last accepted healthy heartbeat.',
     );
+    const attempt = () => screen.getByText('Last ping attempt').nextElementSibling;
+    expect(attempt()).toHaveTextContent('2026-08-27 12:00:20 UTC');
+    expect(attempt()).toHaveAttribute('datetime', stalledAttempt);
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Status unavailable'));
     expect(screen.getByText('Last known status: Monitoring stalled.')).toBeInTheDocument();
@@ -225,6 +237,7 @@ describe('AlertDeadManDestinationSection', () => {
       'Restarted:',
     );
     expect(screen.getByText('Last success').nextElementSibling).toHaveTextContent('30s ago');
+    expect(attempt()).toHaveAttribute('datetime', stalledAttempt);
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
@@ -235,6 +248,8 @@ describe('AlertDeadManDestinationSection', () => {
     expect(screen.queryByText('2026-08-27 11:55:00 UTC')).not.toBeInTheDocument();
     expect(screen.getByText('3 min (clean restart)')).toBeInTheDocument();
     expect(screen.getByText('2026-08-27 12:00:15 UTC')).toBeInTheDocument();
+    expect(attempt()).toHaveTextContent('2026-08-27 12:00:28 UTC');
+    expect(attempt()).toHaveAttribute('datetime', recoveredAttempt);
   });
 
   it('distinguishes an unanswered first read from a confirmed unconfigured watchdog', async () => {
