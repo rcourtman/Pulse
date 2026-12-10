@@ -455,20 +455,32 @@ describe('VsphereNetworksTable', () => {
       const detail = screen.getByTestId('vsphere-networks-stale-banner-detail');
       expect(detail).toHaveAttribute('aria-live', 'off');
       expect(detail).toHaveTextContent(
-        'Last vCenter reading: EU vCenter 4 hours ago, US vCenter 1 hour ago, AP vCenter 35 mins ago and 1 more vCenter.',
+        'Last vCenter reading: EU vCenter 4 hours ago, US vCenter 1 hour ago and DR vCenter (no report for 15m).',
       );
+      // AP vCenter reports an explicit collection error, so it is named in the
+      // separate collections-failed banner instead of the stale one.
+      expect(detail).not.toHaveTextContent('AP vCenter');
+      expect(screen.getByTestId('vsphere-networks-collection-banner')).toHaveTextContent(
+        'Some vSphere network collections failed.',
+      );
+      const collectionDetail = screen.getByTestId('vsphere-networks-collection-banner-detail');
+      expect(collectionDetail).toHaveAttribute('aria-live', 'off');
+      expect(collectionDetail).toHaveTextContent('Last vCenter reading: AP vCenter 35 mins ago.');
+      expect(collectionDetail).not.toHaveTextContent('EU vCenter');
       expect(detail).not.toHaveTextContent('Live vCenter');
       const apRow = within(screen.getByText('AP Edge VLAN', { exact: true }).closest('tr')!);
       expect(apRow.getByText('Stale data · 35m')).toBeInTheDocument();
 
       vi.advanceTimersByTime(61 * MIN);
       expect(detail).toHaveTextContent(
-        'Last vCenter reading: EU vCenter 5 hours ago, US vCenter 2 hours ago, AP vCenter 1 hour ago and 1 more vCenter.',
+        'Last vCenter reading: EU vCenter 5 hours ago, US vCenter 2 hours ago and DR vCenter (no report for 15m).',
       );
+      expect(collectionDetail).toHaveTextContent('Last vCenter reading: AP vCenter 1 hour ago.');
       expect(apRow.getByText('Stale data · 1h')).toBeInTheDocument();
 
       const search = screen.getByPlaceholderText('Search vSphere networks');
       await fireEvent.input(search, { target: { value: 'DR Backup VLAN' } });
+      expect(screen.queryByTestId('vsphere-networks-collection-banner')).not.toBeInTheDocument();
       expect(screen.getByTestId('vsphere-networks-stale-banner-detail')).toHaveTextContent(
         'Last vCenter reading: DR vCenter (no report for 15m).',
       );

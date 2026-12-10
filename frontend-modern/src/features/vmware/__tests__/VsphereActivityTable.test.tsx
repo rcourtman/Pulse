@@ -625,17 +625,29 @@ describe('VsphereActivityTable', () => {
       const detail = screen.getByTestId('vsphere-activity-stale-banner-detail');
       expect(detail).toHaveAttribute('aria-live', 'off');
       expect(detail).toHaveTextContent(
-        'Last vCenter reading: EU vCenter 6 hours ago, US vCenter 2 hours ago, AP vCenter 40 mins ago and 1 more vCenter.',
+        'Last vCenter reading: EU vCenter 6 hours ago, US vCenter 2 hours ago and DR vCenter (no report for 21m).',
       );
+      // AP vCenter reports an explicit collection error, so it is named in the
+      // separate collections-failed banner instead of the stale one.
+      expect(detail).not.toHaveTextContent('AP vCenter');
+      expect(screen.getByTestId('vsphere-activity-collection-banner')).toHaveTextContent(
+        'Some vSphere activity collections failed.',
+      );
+      const collectionDetail = screen.getByTestId('vsphere-activity-collection-banner-detail');
+      expect(collectionDetail).toHaveAttribute('aria-live', 'off');
+      expect(collectionDetail).toHaveTextContent('Last vCenter reading: AP vCenter 40 mins ago.');
+      expect(collectionDetail).not.toHaveTextContent('EU vCenter');
       expect(detail).not.toHaveTextContent('Live vCenter');
 
       vi.advanceTimersByTime(61 * MIN);
       expect(detail).toHaveTextContent(
-        'Last vCenter reading: EU vCenter 7 hours ago, US vCenter 3 hours ago, AP vCenter 1 hour ago and 1 more vCenter.',
+        'Last vCenter reading: EU vCenter 7 hours ago, US vCenter 3 hours ago and DR vCenter (no report for 21m).',
       );
+      expect(collectionDetail).toHaveTextContent('Last vCenter reading: AP vCenter 1 hour ago.');
 
       const search = screen.getByPlaceholderText('Search vSphere activity');
       await fireEvent.input(search, { target: { value: 'vm-dr' } });
+      expect(screen.queryByTestId('vsphere-activity-collection-banner')).not.toBeInTheDocument();
       expect(screen.getByTestId('vsphere-activity-stale-banner-detail')).toHaveTextContent(
         'Last vCenter reading: DR vCenter (no report for 21m).',
       );

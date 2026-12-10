@@ -159,6 +159,14 @@ export const VsphereNetworksTable: Component<{
     >
       <div class="space-y-3">
         <VsphereStaleBanner
+          when={staleState.hasCollectionFailed()}
+          summary={staleState.collectionSummary()}
+          testId="vsphere-networks-collection-banner"
+          detailTestId="vsphere-networks-collection-banner-detail"
+          title="Some vSphere network collections failed."
+          body="Affected host attachments, VM counts, and health reflect the last successful vCenter poll because Pulse could not refresh vSphere data. Check the affected vCenter connections in Settings."
+        />
+        <VsphereStaleBanner
           when={staleState.hasStale()}
           summary={staleState.summary()}
           testId="vsphere-networks-stale-banner"

@@ -35,6 +35,10 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             "**vSphere → Networks** (`/vmware/networks`, **Some vSphere network readings are stale.**)",
             "**vSphere → Activity** (`/vmware/activity`, **Some vSphere activity readings are stale.**)",
             "hiding when filters narrow to current-only rows, on agent-only staleness, or when live vCenter polling recovers",
+            "**Some vSphere datastore collections failed.**",
+            "**Some vSphere network collections failed.**",
+            "**Some vSphere activity collections failed.**",
+            "point to the affected vCenter connections in Settings, so a stale source cannot hide a failed one",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)
@@ -44,11 +48,23 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             doc_text("frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx"),
         )
         self.assertIn(
+            "Some vSphere datastore collections failed.",
+            doc_text("frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx"),
+        )
+        self.assertIn(
             "Some vSphere network readings are stale.",
             doc_text("frontend-modern/src/features/vmware/VsphereNetworksTable.tsx"),
         )
         self.assertIn(
+            "Some vSphere network collections failed.",
+            doc_text("frontend-modern/src/features/vmware/VsphereNetworksTable.tsx"),
+        )
+        self.assertIn(
             "Some vSphere activity readings are stale.",
+            doc_text("frontend-modern/src/features/vmware/VsphereActivityTable.tsx"),
+        )
+        self.assertIn(
+            "Some vSphere activity collections failed.",
             doc_text("frontend-modern/src/features/vmware/VsphereActivityTable.tsx"),
         )
 
