@@ -973,6 +973,7 @@ class ReleaseMemoryLauncherTests(unittest.TestCase):
             ("exit-during-profile", 1, "pulse_wait_status_before_stop"),
             ("unexpected-stop-status", 1, "pulse_wait_status_after_stop_request"),
             ("normal-term", 0, None),
+            ("proxmox-driver-fails", 1, "driver_wait_status"),
             ("unreadable-smaps", 0, None),
             ("empty-smaps", 0, None),
         ):
@@ -1027,6 +1028,13 @@ date() {
   done
   [[ -f "$data/ready" ]] || return 1
   [[ ! -f "$data/clock" ]] || read -r tick < "$data/clock"
+  if [[ "$PULSE_FOOTPRINT_ESTATE" == proxmox && "$tick" == 108 ]]; then
+    for ((i=0; i<100; i++)); do
+      [[ -f "$data/upstreams-ready" ]] && break
+      command sleep 0.02
+    done
+    [[ -f "$data/upstreams-ready" ]] || return 1
+  fi
   printf '%s\n' "$((tick + 1))" > "$data/clock"
   printf '%s\n' "$tick"
 }
@@ -1070,6 +1078,22 @@ python3() {
     # The poll decoder is tested separately. Here capture the actual
     # launcher's requested observation window under the controlled clock.
     printf '%s\n' "$@" > "$PULSE_TEST_OUT/proxmox-args-$label"
+    trap 'printf "stopped\n" > "$data/upstreams-stopped"
+          [[ "$label:$PULSE_TEST_MODE" != candidate:proxmox-driver-fails ]] || exit 42
+          exit 0' TERM
+    : > "$data/upstreams-ready"
+    while :; do command sleep 0.02; done
+  fi
+  if [[ "$1" == */read_backups_inventory.py ]]; then
+    local tick
+    read -r tick < "$data/clock"
+    [[ "$tick" == 109 && -f "$data/upstreams-ready" && -f "$PULSE_TEST_OUT/profile-$label" ]] || return 2
+    : > "$data/inventory-read"
+    if [[ -f "$data/upstreams-stopped" ]]; then
+      printf '{"pbs":{"status":"fixture-stopped-before-readback"}}\n'
+    else
+      printf '{"pbs":{"status":"observed","rows":2}}\n'
+    fi
     return 0
   fi
   command python3 "$@"
@@ -1085,7 +1109,7 @@ exec bash "$@"
                     env={**os.environ, **source_env(), "PULSE_TEST_BINARY": str(fixture),
                          "PULSE_TEST_SMAPS": str(smaps),
                          "PULSE_TEST_OUT": str(output), "PULSE_TEST_MODE": mode,
-                         "PULSE_FOOTPRINT_ESTATE": "proxmox" if mode == "normal-term" else "mock",
+                         "PULSE_FOOTPRINT_ESTATE": "proxmox" if mode in ("normal-term", "proxmox-driver-fails") else "mock",
                          "PULSE_MEMORY_GATE": "0", "PULSE_MEMORY_DURATION": "8", "PULSE_MEMORY_INTERVAL": "1"},
                     text=True, capture_output=True, timeout=25,
                 )
@@ -1105,7 +1129,8 @@ exec bash "$@"
                         "candidate": {"worker_wait_status": 1, failure_field: 42},
                     })
                     self.assertNotIn("regressed", observation)
-                    self.assertIn("wait status 42", result.stderr)
+                    self.assertIn("load failed (exit 42)" if failure_field == "driver_wait_status"
+                                  else "wait status 42", result.stderr)
                 else:
                     self.assertEqual(observation["status"], "measured")
                     self.assertNotIn("failed_runs", observation)
@@ -1119,11 +1144,19 @@ exec bash "$@"
                         self.assertEqual(row[2:6], [""] * 4)
                         self.assertEqual(row[7:], ["1024", "2048", "163840"])
                 for side in ("baseline", "candidate"):
-                    if mode == "normal-term":
+                    if mode in ("normal-term", "proxmox-driver-fails"):
                         args = (output / f"proxmox-args-{side}").read_text().splitlines()
                         self.assertEqual(args[args.index("--steady-since") + 1], "105")
                         self.assertEqual(args[args.index("--sample-until") + 1], "108")
                         self.assertEqual(args[args.index("--archive-as-of") + 1], "90")
+                        self.assertTrue((output / f"data-{side}" / "upstreams-stopped").exists())
+                        self.assertTrue((output / f"data-{side}" / "inventory-read").exists())
+                        path = output / f"proxmox-backups-{side}.json"
+                        if mode == "proxmox-driver-fails" and side == "candidate":
+                            self.assertFalse(path.exists())
+                        else:
+                            self.assertEqual(json.loads(path.read_text())["pbs"],
+                                             {"status": "observed", "rows": 2})
                     args = (output / f"profile-{side}").read_text().splitlines()
                     self.assertIn("--max-time", args)
                     self.assertEqual(args[args.index("--max-time") + 1], "5")

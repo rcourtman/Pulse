@@ -178,6 +178,17 @@ read_memory_status() {
   ' "$1"
 }
 
+capture_heap() {
+  local pid=$1 port=$2 heap=$3
+  if kill -0 "${pid}" 2>/dev/null; then
+    # Profiles are optional. An unresponsive endpoint must not prevent
+    # checking the process outcome or expose a partial profile as evidence.
+    if curl -fsS --max-time 5 -o "${heap}.partial" "http://127.0.0.1:${port}/debug/pprof/heap"; then
+      mv "${heap}.partial" "${heap}" || true
+    fi
+  fi
+}
+
 run_tree() {
   local label=$1 port=$2
   local data="${OUT_DIR}/data-${label}" log="${OUT_DIR}/run-${label}.log"
@@ -235,26 +246,27 @@ run_tree() {
     fi
     sleep "${INTERVAL}"
   done
-  local driver_status=null
+  local driver_status=null backups_readback=""
+  local heap="${OUT_DIR}/heap-${label}.pb.gz"
+  if [[ "${ESTATE}" == proxmox ]]; then
+    capture_heap "${pid}" "${port}" "${heap}"
+    # Keep the synthetic PVE/PBS servers alive for the post-sample API read.
+    # Tearing them down first can turn a healthy watch into a read of the
+    # disconnect state. Keep the request outside RSS sampling and profiling.
+    if kill -0 "${driver}" 2>/dev/null && kill -0 "${pid}" 2>/dev/null; then
+      backups_readback="$(python3 "${SCRIPT_DIR}/read_backups_inventory.py" "${port}")" ||
+        backups_readback=""
+    fi
+  fi
   if [[ -n "${driver}" ]]; then
     kill -TERM "${driver}" 2>/dev/null || true
     driver_status=0
     wait "${driver}" || driver_status=$?
   fi
-  if kill -0 "${pid}" 2>/dev/null; then
-    local heap="${OUT_DIR}/heap-${label}.pb.gz"
-    # Profiles are optional. An unresponsive endpoint must not prevent
-    # checking the process outcome or expose a partial profile as evidence.
-    if curl -fsS --max-time 5 -o "${heap}.partial" "http://127.0.0.1:${port}/debug/pprof/heap"; then
-      mv "${heap}.partial" "${heap}" || true
-    fi
-  fi
-  # Read what Pulse serves, not what the synthetic upstreams sent. Keep this
-  # outside sampling and heap profiling so the read cannot change either arm's
-  # measured workload. Missing reads remain diagnostics, not a memory verdict.
-  if [[ "${ESTATE}" == proxmox && "${driver_status}" == 0 ]] && kill -0 "${pid}" 2>/dev/null; then
-    python3 "${SCRIPT_DIR}/read_backups_inventory.py" "${port}" \
-      > "${OUT_DIR}/proxmox-backups-${label}.json" || true
+  if [[ "${ESTATE}" != proxmox ]]; then
+    capture_heap "${pid}" "${port}" "${heap}"
+  elif [[ "${driver_status}" == 0 && -n "${backups_readback}" ]]; then
+    printf '%s\n' "${backups_readback}" > "${OUT_DIR}/proxmox-backups-${label}.json" || true
   fi
   local stop_request_status=0 pulse_status=0 before_stop=null after_stop_request=null
   # Pulse can exit between the liveness check and the end of the profile read.
