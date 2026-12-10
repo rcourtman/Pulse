@@ -212,7 +212,10 @@ measurement incomplete, not a pass or a memory regression. Even a complete
 sample window does not count if a Pulse process exits before the watch can
 request its stop, returns a wait status other than 0 or 143 after that request,
 or its load driver fails. The incomplete summary and `result.json` retain the
-affected side, sample coverage and observed wait statuses. These statuses do
+affected side, sample coverage and observed wait statuses. If the last RSS
+sample for a side includes a usable process high-water mark, they also retain
+that reading and its elapsed time. Partial peaks have no delta and are not a
+comparison or a cgroup measurement. Wait statuses do
 not identify the cause of a stop or establish a cgroup OOM kill. All three
 estate artifacts also retain `worker-waits.json`, which binds the parent's two
 worker wait statuses to the checked source pair, and the raw `run-*-wait.json`
