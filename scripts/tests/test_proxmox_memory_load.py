@@ -155,14 +155,40 @@ class ProxmoxMemoryLoadTests(unittest.TestCase):
         self.assertEqual(archive.report(nodes, END)["nodes"]["pve1"],
                          {"responses": 3, "steady_responses": 2})
 
+    def test_pbs_inventory_uses_shared_comparison_time_not_driver_start(self):
+        guests = [("pve", "vm", 100, "vm-100")]
+
+        def served_archive(wall_time):
+            with patch.object(load.time, "time", return_value=wall_time):
+                handler_type, _, _ = load.make_pbs_handler(
+                    "pbs1", guests, 3, Counter(), threading.Lock(), archive_as_of=END,
+                )
+                handler = object.__new__(handler_type)
+                handler.send_json = Mock()
+                result = []
+                for store in ("store-fast", "store-archive"):
+                    for route in ("groups", "snapshots?backup-type=vm&backup-id=100"):
+                        handler.path = f"/api2/json/admin/datastore/{store}/{route}"
+                        handler.do_GET()
+                        result.append(handler.send_json.call_args.args[0])
+                return result
+
+        baseline = served_archive(END)
+        candidate = served_archive(END + 2)
+        self.assertEqual(baseline, candidate)
+        for groups, snapshots in zip(candidate[::2], candidate[1::2]):
+            self.assertEqual(groups[0]["last-backup"], END - 86400)
+            self.assertEqual([row["backup-time"] for row in snapshots],
+                             [END - days * 86400 for days in (3, 2, 1)])
+
     def test_pbs_status_empty_and_duplicate_reads_cannot_cover_snapshot_groups(self):
         guests = [("pve", "vm", 100, "vm-100"), ("pve", "ct", 101, "ct-101")]
         counters = Counter()
         lock = threading.Lock()
-        handler_type, total, primary = load.make_pbs_handler("pbs1", guests, 3, counters, lock)
+        handler_type, total, primary = load.make_pbs_handler("pbs1", guests, 3, counters, lock, archive_as_of=END)
         handler = object.__new__(handler_type)
         handler.send_json = Mock()
-        _, _, secondary = load.make_pbs_handler("pbs2", guests, 3, counters, lock)
+        _, _, secondary = load.make_pbs_handler("pbs2", guests, 3, counters, lock, archive_as_of=END)
         self.assertEqual(total, 9)
 
         def request(path):
@@ -204,7 +230,7 @@ class ProxmoxMemoryLoadTests(unittest.TestCase):
         lock = threading.Lock()
         for name in ("pbs1", "pbs2"):
             handler_type, _, expected[name] = load.make_pbs_handler(
-                name, [("pve", "vm", 100, "vm-100")], 3, counters, lock, window,
+                name, [("pve", "vm", 100, "vm-100")], 3, counters, lock, window, archive_as_of=END,
             )
             handlers[name] = object.__new__(handler_type)
             handlers[name].send_json = Mock()
@@ -253,7 +279,7 @@ class ProxmoxMemoryLoadTests(unittest.TestCase):
         window = load.PBSObservationWindow(start, END)
         guests = [("pve", "vm", 100, "vm-100"), ("pve", "ct", 101, "ct-101")]
         handler_type, _, stores = load.make_pbs_handler(
-            "pbs1", guests, 3, Counter(), threading.Lock(), window,
+            "pbs1", guests, 3, Counter(), threading.Lock(), window, archive_as_of=END,
         )
         handler = object.__new__(handler_type)
         handler.send_json = Mock()

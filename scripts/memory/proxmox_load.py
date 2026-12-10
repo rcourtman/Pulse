@@ -595,9 +595,11 @@ def make_pbs_handler(
     counters: Counter,
     lock: threading.Lock,
     observation_window: PBSObservationWindow | None = None,
+    *,
+    archive_as_of: int,
 ):
     datastores = ["store-fast", "store-archive"]
-    base_time = int(time.time()) - snapshots_per_group * 86400
+    base_time = archive_as_of - snapshots_per_group * 86400
 
     groups_by_store: dict[str, list[dict]] = {}
     snaps_by_key: dict[tuple[str, str, str], list[dict]] = {}
@@ -895,7 +897,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--lxcs-per-node", type=int, default=5)
     parser.add_argument("--pbs-instances", type=int, default=2)
     parser.add_argument("--snapshots-per-group", type=int, default=50)
-    parser.add_argument("--archive-as-of", type=int, help="shared Unix time for both builds' synthetic archive")
+    parser.add_argument("--archive-as-of", type=int, help="shared Unix time for both builds' PVE archive and PBS snapshots")
     parser.add_argument("--duration", type=float, required=True, help="seconds to drive load")
     parser.add_argument("--steady-since", type=int, required=True, help="start of steady RSS sampling (Unix seconds)")
     parser.add_argument("--sample-until", type=int, required=True, help="planned end of RSS sampling (Unix seconds)")
@@ -910,9 +912,12 @@ def main(argv: list[str]) -> int:
     counters: Counter = Counter()
     lock = threading.Lock()
     node_names = [f"pve{i + 1}" for i in range(args.nodes)]
+    # Both comparison arms receive this timestamp from the parent. In a
+    # standalone run, take one reading for PVE and every PBS instance.
+    archive_as_of = args.archive_as_of if args.archive_as_of is not None else int(time.time())
     pve_handler, guest_refs, archive = make_pve_handler(
         node_names, args.vms_per_node, args.lxcs_per_node, counters, lock,
-        archive_as_of=args.archive_as_of if args.archive_as_of is not None else int(time.time()),
+        archive_as_of=archive_as_of,
         steady_since=args.steady_since, sample_until=args.sample_until,
     )
     pve_srv = ThreadedHTTPServer(("127.0.0.1", 0), pve_handler)
@@ -925,6 +930,7 @@ def main(argv: list[str]) -> int:
         name = f"pbs{idx + 1}"
         handler, snap_count, coverage = make_pbs_handler(
             name, guest_refs, args.snapshots_per_group, counters, lock, pbs_window,
+            archive_as_of=archive_as_of,
         )
         pbs_servers.append((name, ThreadedHTTPServer(("127.0.0.1", 0), handler)))
         total_pbs_snapshots += snap_count
