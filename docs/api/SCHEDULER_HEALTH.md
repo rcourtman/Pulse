@@ -440,6 +440,18 @@ compare the [claimed-poll stages and poll planning age](../monitoring/PROMETHEUS
 `pulse_scheduler_claimed_poll_count` split by `budget="within"` and
 `budget="overdue"` to separate a few late polls from exhausted worker slots.
 
+**Overdue work with no worker claim.** A rising queue age and zero claimed
+polls on fresh scrapes can point to work waiting for a worker, rather than a
+slow provider call. If Pulse's build includes poll dispatch stall detection,
+the [external watchdog](../AVAILABILITY.md#detect-when-pulse-cannot-alert)
+can flag a monitoring stall when work stays due with no claim and no worker
+progress for the poll timeout plus grace. An empty queue, work scheduled
+for later, or a worker briefly between polls does not by itself trigger it.
+The watchdog badge does not identify the cause or confirm the remote service
+received the failure signal. Check the remote watchdog's history separately.
+After dispatch resumes, confirm a new poll result and a fresh reading for
+each affected connection rather than relying on a cleared badge.
+
 An empty queue does not rule out a cycle holding its slot after planning,
 either. If `pulse_scheduler_poll_post_plan_age_seconds` rises
 while `pulse_scheduler_poll_planning_age_seconds` stays at zero, check
