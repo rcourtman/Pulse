@@ -30,6 +30,7 @@ func TestTrueNASSCALE27TelemetryDrawerRoundTrip(t *testing.T) {
 	SetMultiTenantEnabled(true)
 	t.Cleanup(func() { truenas.SetFeatureEnabled(previous); SetMultiTenantEnabled(multi) })
 	t.Setenv("PULSE_DEV", "true")
+	t.Setenv("PULSE_LEGACY_KEY_PATH", filepath.Join(t.TempDir(), "absent-legacy.key"))
 	const id, org = "scale27-fixture", "org-scale27"
 	upgrader := websocket.Upgrader{}
 	nas := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
