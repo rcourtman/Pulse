@@ -602,10 +602,13 @@ type queuedTaskLabel struct {
 	name string
 }
 
-// snapshotLabels copies only heap membership for collectors that do not need
-// full task records. The caller can reuse its scratch space across queues.
-func (q *TaskQueue) snapshotLabels(dst []queuedTaskLabel) []queuedTaskLabel {
-	q.mu.Lock()
+// trySnapshotLabels copies heap membership without making the scrape wait for
+// the queue. A false result means the queue could not be read, not that it is empty.
+// The caller can reuse its scratch space across queues.
+func (q *TaskQueue) trySnapshotLabels(dst []queuedTaskLabel) ([]queuedTaskLabel, bool) {
+	if !q.mu.TryLock() {
+		return dst[:0], false
+	}
 	defer q.mu.Unlock()
 
 	n := len(q.heap)
@@ -617,7 +620,7 @@ func (q *TaskQueue) snapshotLabels(dst []queuedTaskLabel) []queuedTaskLabel {
 	for i, entry := range q.heap {
 		dst[i] = queuedTaskLabel{kind: entry.task.InstanceType, name: entry.task.InstanceName}
 	}
-	return dst
+	return dst, true
 }
 
 // PeekAll returns up to 'limit' dead-letter tasks for inspection.

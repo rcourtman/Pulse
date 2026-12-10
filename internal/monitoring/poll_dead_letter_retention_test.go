@@ -14,9 +14,17 @@ import (
 func TestDeadLetterLabelSnapshotTracksMembershipWithReusedBuffer(t *testing.T) {
 	t.Parallel()
 	first, peer := NewTaskQueue(), NewTaskQueue()
+	readLabels := func(q *TaskQueue, dst []queuedTaskLabel) []queuedTaskLabel {
+		t.Helper()
+		labels, ok := q.trySnapshotLabels(dst)
+		if !ok {
+			t.Fatal("uncontended queue snapshot was unavailable")
+		}
+		return labels
+	}
 	first.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "claimed"})
 	first.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "parked", NextRun: time.Now().Add(time.Hour)})
-	all := first.snapshotLabels(nil)
+	all := readLabels(first, nil)
 	if len(all) != 2 {
 		t.Fatalf("initial snapshot = %v, want two entries", all)
 	}
@@ -32,19 +40,19 @@ func TestDeadLetterLabelSnapshotTracksMembershipWithReusedBuffer(t *testing.T) {
 	if all[0] != (queuedTaskLabel{InstanceTypePVE, "claimed"}) {
 		t.Fatalf("earlier snapshot was mutated: %v", all)
 	}
-	remaining := first.snapshotLabels(all)
+	remaining := readLabels(first, all)
 	if len(remaining) != 1 || remaining[0] != (queuedTaskLabel{InstanceTypePBS, "parked"}) {
 		t.Fatalf("after claim = %v, want only the queued PBS target", remaining)
 	}
 	if &remaining[0] != &all[0] {
 		t.Fatal("small snapshot replaced reusable storage")
 	}
-	empty := peer.snapshotLabels(remaining)
+	empty := readLabels(peer, remaining)
 	if len(empty) != 0 {
 		t.Fatalf("empty peer inherited a previous queue's labels: %v", empty)
 	}
 	peer.Upsert(ScheduledTask{InstanceType: InstanceTypePMG, InstanceName: "peer"})
-	other := peer.snapshotLabels(empty)
+	other := readLabels(peer, empty)
 	if len(other) != 1 || other[0] != (queuedTaskLabel{InstanceTypePMG, "peer"}) {
 		t.Fatalf("peer snapshot = %v, want only its own queued target", other)
 	}
