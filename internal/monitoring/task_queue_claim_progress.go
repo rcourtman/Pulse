@@ -117,20 +117,26 @@ func (q *TaskQueue) pollDispatchStall(now time.Time, after time.Duration) time.T
 	if q == nil {
 		return time.Time{}
 	}
-	p := &q.claimProgress
+	since := q.claimProgress.dispatchIdleSince()
+	if since.IsZero() || now.Sub(since) < after {
+		return time.Time{}
+	}
+	return since
+}
+
+// dispatchIdleSince returns the queue clock shared by the watchdog and the
+// Prometheus collector. A zero means there is no queued work; a future time
+// means no work is due yet. Neither reader needs the worker queue lock.
+func (p *pollClaimProgress) dispatchIdleSince() time.Time {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.queueEligibleAt.IsZero() {
 		return time.Time{}
 	}
-	since := p.queueEligibleAt
-	if p.lastWorkerProgress.After(since) {
-		since = p.lastWorkerProgress
+	if p.lastWorkerProgress.After(p.queueEligibleAt) {
+		return p.lastWorkerProgress
 	}
-	if now.Sub(since) < after {
-		return time.Time{}
-	}
-	return since
+	return p.queueEligibleAt
 }
 
 func (p *pollClaimProgress) noteDispatchHead(next time.Time, hasHead bool) {

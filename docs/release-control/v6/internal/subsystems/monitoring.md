@@ -481,6 +481,21 @@ with no live queue), the series is zero, not a health verdict.
 with growing age, maximum across two live queues, the claim and retry
 boundary, and teardown without a new poll result.
 
+`pulse_scheduler_due_poll_dispatch_idle_seconds` exports the longest
+watchdog dispatch age across running schedulers, before the stall budget is
+applied. The clock starts with due backlog, not the oldest scheduled
+timestamp, and advances from the latest dequeue or claim return while work
+remains due. A scheduler with no due work or that has stopped does not
+contribute. Immediately eligible work without a timestamp can contribute.
+The gauge adds one unlabelled series and reads the same dispatch bookkeeping
+as the watchdog, without a new queue scan. It does not change watchdog
+decisions or prove provider results.
+`TestSchedulerDispatchIdleScrapeSeparatesBacklogFromNoProgress` covers future
+and backdated work, dequeue and return, an independent scheduler, shutdown
+and an untimestamped task on the real Prometheus handler.
+`TestSchedulerQueueScrapeSurvivesWorkerExit` also checks that the dispatch
+age grows after the last worker exits.
+
 `TestSchedulerQueueScrapeWhileWorkerWaits` reads the existing Prometheus
 handler without any completed scheduled poll: a PBS poll enters the exact
 12-second window and then becomes overdue while another claim holds the only
