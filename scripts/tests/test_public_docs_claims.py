@@ -985,6 +985,7 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
 
         self.assertIn('"pulse_scheduler_claimed_poll_overdue_seconds"', progress_go)
         self.assertIn('"pulse_scheduler_claimed_poll_count"', progress_go)
+        self.assertIn('"pulse_scheduler_claimed_poll_count_by_type"', progress_go)
         self.assertIn('"pulse_scheduler_poll_planning_age_seconds"', progress_go)
         self.assertIn('"pulse_scheduler_poll_phase_age_seconds"', progress_go)
         self.assertIn('"pulse_scheduler_poll_phase_active"', progress_go)
@@ -998,6 +999,7 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         for phrase in (
             "task preparation, provider calls, rescheduling and recovery logging.",
             "`pulse_scheduler_claimed_poll_count` shows how many claims are still within budget and how many are overdue.",
+            '`pulse_scheduler_claimed_poll_count_by_type{budget="overdue"} > 0` to see which scheduler task types are over budget.',
             "If `pulse_scheduler_queued_poll_overdue_seconds` keeps rising but the claim "
             "**counts** stay at zero in both stages and both budgets, overdue work remains "
             "queued with no claim observed at those scrapes.",
