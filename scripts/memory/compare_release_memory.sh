@@ -309,6 +309,19 @@ baseline_status=0 candidate_status=0
 wait "${baseline_pid}" || baseline_status=$?
 wait "${candidate_pid}" || candidate_status=$?
 
+# Preserve the parent's two wait observations before optional profiling or
+# summary generation. The child files may be empty if a worker exited
+# before reporting how Pulse or its load driver stopped.
+wait_sources=""
+if (( ${#source_binding[@]} )); then
+  printf -v wait_sources ',"sources":{"baseline":{"tag":"%s","sha":"%s"},"candidate":{"sha":"%s"}}' \
+    "${source_binding[@]}"
+fi
+if ! printf '{"baseline_worker_wait_status":%s,"candidate_worker_wait_status":%s%s}\n' \
+    "${baseline_status}" "${candidate_status}" "${wait_sources}" > "${OUT_DIR}/worker-waits.json"; then
+  echo "Could not retain the raw parent wait observations" >&2
+fi
+
 if (( baseline_status == 0 && candidate_status == 0 )) &&
    [[ -s "${OUT_DIR}/heap-baseline.pb.gz" && -s "${OUT_DIR}/heap-candidate.pb.gz" ]]; then
   (cd "${CANDIDATE_DIR}" && go tool pprof -sample_index=inuse_space -top -nodecount=25 \
