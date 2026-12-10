@@ -880,4 +880,74 @@ describe('storageAdapters', () => {
     expect(records).toHaveLength(1);
     expect(records[0].topologyLabel).toBe('Pool');
   });
+
+  it('distinguishes collection failures from stale sources and preserves collection precedence across merges', () => {
+    const state = baseState();
+    const staleAt = '2026-12-10T07:00:00Z';
+    const failedAt = '2026-12-10T07:45:00Z';
+
+    const records = buildStorageRecords({
+      state,
+      resources: [
+        makeResourceStorage({
+          id: 'pool-stale',
+          name: 'archive',
+          platformData: { type: 'zfspool', node: 'pve-stale', shared: false },
+          sourceStatus: {
+            proxmox: { status: 'stale', lastSeen: staleAt },
+          },
+        }),
+        makeResourceStorage({
+          id: 'pool-failed',
+          name: 'fast-nvme',
+          platformData: { type: 'zfspool', node: 'pve-failed', shared: false },
+          sourceStatus: {
+            agent: { status: 'stale', lastSeen: staleAt },
+            proxmox: { status: 'unauthorized', lastSeen: failedAt, error: '401 Unauthorized' },
+          },
+        }),
+        makeResourceStorage({
+          id: 'resource-merge-preferred-stale',
+          name: 'shared-zfs',
+          platformId: 'truenas-merge',
+          platformType: 'truenas',
+          incidentPriority: 50,
+          platformData: { type: 'zfs-pool', node: 'truenas-01', shared: false },
+          storage: { type: 'zfs-pool', isZfs: true },
+          sourceStatus: {
+            truenas: { status: 'stale', lastSeen: staleAt },
+          },
+        }),
+        makeResourceStorage({
+          id: 'resource-merge-secondary-failed',
+          name: 'shared-zfs',
+          platformId: 'truenas-merge',
+          platformType: 'truenas',
+          incidentPriority: 10,
+          platformData: { type: 'zfs-pool', node: 'truenas-01', shared: false },
+          storage: { type: 'zfs-pool', isZfs: true },
+          sourceStatus: {
+            truenas: { status: 'error', lastSeen: failedAt, error: 'API connection refused' },
+          },
+        }),
+      ],
+    });
+
+    const byName = new Map(records.map((record) => [record.name, record]));
+    expect(byName.get('archive')).toMatchObject({
+      freshness: 'stale',
+      freshnessWarning: 'stale',
+    });
+    expect(byName.get('fast-nvme')).toMatchObject({
+      freshness: 'stale',
+      freshnessWarning: 'collection',
+      freshnessError: '401 Unauthorized',
+      freshnessObservedAt: Date.parse(failedAt),
+    });
+    expect(byName.get('shared-zfs')).toMatchObject({
+      freshness: 'stale',
+      freshnessWarning: 'collection',
+      freshnessError: 'API connection refused',
+    });
+  });
 });

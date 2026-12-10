@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "8b7c6408ed8265d67bc82475638769cc30e74d7c",
+  "verified_at": "2026-12-10T08:33:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/Storage.tsx",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts",
+    "frontend-modern/src/features/storageBackups/cephRecordPresentation.ts",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts",
+    "frontend-modern/src/features/storageBackups/models.ts",
+    "frontend-modern/src/features/storageBackups/storageAdapters.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/Storage.tsx": "2dea393f31910d258faeed494eda2205bad6b76fe32b35d7db0afe9d3f786a65",
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts": "2ed8eefae3ea0f4f302af423aa07c1effa2b20baac3eb589cef49a6292ae7365",
+    "frontend-modern/src/features/storageBackups/cephRecordPresentation.ts": "33b7aa66a647e2aa4e38482d0b7f660a7b737cfa5b09bddc213f7ffec6e9259f",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts": "6f01afc9211c0376d12059d8e271829c69016a65c523bad0487bd43382cc5605",
+    "frontend-modern/src/features/storageBackups/models.ts": "eb49ac5edd48c28d1e0cf2135aa660e6e6549e9915d4c51d006bceffdd4fc920",
+    "frontend-modern/src/features/storageBackups/storageAdapters.ts": "a956170d6ebed2b84cbedb78142c52de85fb117b4549f0373c83658644f0dec9"
+  },
+  "routes": [
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Storage Pools mixed state (same fixture before and after): baseline collapses pve-stale (1 hour ago) and pve-failed (15 mins ago, unauthorized) under one stale-readings banner; candidate shows separate stale-reading and collection-failure banners while keeping all three pool rows visible in the first viewport on desktop and phone.",
+    "Storage Pools after live WebSocket recovery of pve-stale: candidate clears the stale banner completely and keeps only the collection-failure banner naming pve-failed 15 mins ago alongside all three pool rows.",
+    "Physical Disks mixed state after switching tabs: baseline collapses pve-stale and pve-failed into one stale banner; candidate shows separate physical disk stale-reading and collection-failure banners while keeping all three disk rows visible in the first viewport.",
+    "Physical Disks recovered state after live WebSocket recovery of both sources: both banners disappear cleanly and all three disks render Healthy on desktop light and phone dark."
+  ],
+  "interactions": [
+    "Exercised the real /proxmox/storage surface with synthetic REST/WebSocket snapshots at fixed clock 2026-12-10T08:00:00Z across desktop light (1440x900) and phone dark (390x844).",
+    "Filtered search to pve-failed and verified the stale banner hid while the collection-failure banner stayed visible, then cleared search.",
+    "Switched to Physical Disks via keyboard Enter on desktop and tap on phone, and verified independent WebSocket recovery transitions with zero API writes, console errors, page errors, or horizontal overflow."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

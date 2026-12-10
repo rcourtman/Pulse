@@ -62,6 +62,8 @@ export interface StorageMetricsTarget {
   resourceId: string;
 }
 
+export type StorageFreshnessWarningKind = 'stale' | 'collection';
+
 export interface StorageRecord {
   id: string;
   name: string;
@@ -92,6 +94,7 @@ export interface StorageRecord {
   source: SourceDescriptor;
   observedAt: number;
   freshness?: 'fresh' | 'stale' | 'unknown';
+  freshnessWarning?: StorageFreshnessWarningKind;
   freshnessError?: string;
   // Last delivery timestamp (ms) for the stale source itself, or null when
   // unset/masked by another live source. Kept separate from observedAt so

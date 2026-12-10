@@ -24,6 +24,7 @@ import type { StoragePageResourceSource } from './useStoragePageResources';
 const StorageStaleReadingDetail = (props: {
   kind: 'pools' | 'disks';
   items: readonly StaleSourceItem[];
+  variant?: 'stale' | 'collection';
 }) => {
   const now = useRelativeTimeNow();
   const detail = () =>
@@ -43,15 +44,25 @@ const StorageStaleReadingDetail = (props: {
 
   return (
     <Show when={detail()}>
-      {(text) => (
-        <p
-          class="mt-1 text-xs font-medium leading-5"
-          aria-live="off"
-          data-testid="storage-stale-notice-detail"
-        >
-          {text()}
-        </p>
-      )}
+      {(text) =>
+        props.variant === 'collection' ? (
+          <p
+            class="mt-1 text-xs font-medium leading-5"
+            aria-live="off"
+            data-testid="storage-collection-notice-detail"
+          >
+            {text()}
+          </p>
+        ) : (
+          <p
+            class="mt-1 text-xs font-medium leading-5"
+            aria-live="off"
+            data-testid="storage-stale-notice-detail"
+          >
+            {text()}
+          </p>
+        )
+      }
     </Show>
   );
 };
@@ -126,6 +137,7 @@ const Storage: Component<StorageProps> = (props) => {
     isLoadingPools,
     selectedDiskId,
     staleReadingsNotice,
+    collectionFailureNotice,
     setClearSurfaceRootRef,
     setHoveredStorageResourceId,
     setSelectedDiskId,
@@ -220,6 +232,34 @@ const Storage: Component<StorageProps> = (props) => {
                 </>
               </Show>
               <StorageStaleReadingDetail kind={notice().kind} items={notice().items} />
+            </InlineNotice>
+          )}
+        </Show>
+
+        <Show when={collectionFailureNotice()}>
+          {(notice) => (
+            <InlineNotice tone="warning" role="status" data-testid="storage-collection-notice">
+              <Show
+                when={notice().kind === 'disks'}
+                fallback={
+                  <>
+                    <strong>Some storage pool collections failed.</strong> Capacity, usage, and
+                    health for affected pools show the last successful poll because Pulse could not
+                    refresh storage data.
+                  </>
+                }
+              >
+                <>
+                  <strong>Some physical disk collections failed.</strong> SMART health, temperature,
+                  and wear for affected disks show the last successful poll because Pulse could not
+                  refresh disk data.
+                </>
+              </Show>
+              <StorageStaleReadingDetail
+                kind={notice().kind}
+                items={notice().items}
+                variant="collection"
+              />
             </InlineNotice>
           )}
         </Show>

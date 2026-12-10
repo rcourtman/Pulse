@@ -90,6 +90,7 @@ export interface PhysicalDiskPresentationData {
   rpm: number;
   used: string;
   freshness?: PhysicalDiskFreshness;
+  freshnessWarning?: 'stale' | 'collection';
   freshnessReason?: string;
   freshnessError?: string;
   freshnessReportedAge?: string;
@@ -448,6 +449,11 @@ export const getPhysicalDiskTemperatureThresholds = (
     ? disk.temperatureThresholds
     : resolveFactoryDiskTemperatureThresholds(disk.type);
 
+const COLLECTION_FAILURE_PHYSICAL_DISK_SOURCE_STATUSES = new Set([
+  'error',
+  'failed',
+  'unauthorized',
+]);
 const STALE_PHYSICAL_DISK_SOURCE_STATUSES = new Set([
   'stale',
   'offline',
@@ -478,6 +484,7 @@ const parseObservedAt = (value: unknown): number | undefined => {
 
 export function extractPhysicalDiskFreshness(resource: Resource): {
   freshness: PhysicalDiskFreshness;
+  freshnessWarning?: 'stale' | 'collection';
   freshnessError?: string;
   observedAt?: number;
   reportedAge?: string;
@@ -493,12 +500,20 @@ export function extractPhysicalDiskFreshness(resource: Resource): {
   const connected = entries.some(([, entry]) =>
     CONNECTED_PHYSICAL_DISK_SOURCE_STATUSES.has((entry?.status || '').trim().toLowerCase()),
   );
-  const degraded = entries.find(([, entry]) =>
-    STALE_PHYSICAL_DISK_SOURCE_STATUSES.has((entry?.status || '').trim().toLowerCase()),
+  const failed = entries.find(([, entry]) =>
+    COLLECTION_FAILURE_PHYSICAL_DISK_SOURCE_STATUSES.has(
+      (entry?.status || '').trim().toLowerCase(),
+    ),
   )?.[1];
+  const degraded =
+    failed ??
+    entries.find(([, entry]) =>
+      STALE_PHYSICAL_DISK_SOURCE_STATUSES.has((entry?.status || '').trim().toLowerCase()),
+    )?.[1];
   if (degraded) {
     return {
       freshness: 'stale',
+      freshnessWarning: failed ? 'collection' : 'stale',
       freshnessError: degraded.error?.trim() || healthStale?.label || undefined,
       observedAt:
         parseObservedAt(degraded.lastSeen) ??
@@ -518,6 +533,7 @@ export function extractPhysicalDiskFreshness(resource: Resource): {
   if (healthStale && !staleAvailabilityOnly) {
     return {
       freshness: 'stale',
+      freshnessWarning: 'stale',
       freshnessError: healthStale.label,
       observedAt: parseObservedAt(resource.lastSeen),
       reportedAge: healthStale.age ?? undefined,
@@ -616,6 +632,7 @@ export function extractPhysicalDiskPresentationData(
     rpm: pd.rpm ?? 0,
     used: pd.used || '',
     freshness: freshnessInfo.freshness,
+    freshnessWarning: freshnessInfo.freshnessWarning,
     freshnessReason,
     freshnessError: freshnessInfo.freshnessError,
     freshnessReportedAge: freshnessInfo.reportedAge,

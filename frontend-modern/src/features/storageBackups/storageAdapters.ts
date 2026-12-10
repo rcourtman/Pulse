@@ -33,6 +33,7 @@ import {
   normalizeStorageResourceHealth,
 } from './storageAdapterCore';
 
+const COLLECTION_FAILURE_STORAGE_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
 const STALE_STORAGE_SOURCE_STATUSES = new Set([
   'stale',
   'offline',
@@ -218,15 +219,22 @@ const mapResourceStorageRecord = (resource: Resource, adapterId: string): Storag
   const sourceEntries = Object.entries(sourceStatus ?? {}).filter(
     ([source]) => source.trim().toLowerCase() !== 'availability',
   );
-  const degradedSource = sourceEntries.find(([, source]) =>
-    STALE_STORAGE_SOURCE_STATUSES.has((source?.status || '').trim().toLowerCase()),
+  const failedSource = sourceEntries.find(([, source]) =>
+    COLLECTION_FAILURE_STORAGE_SOURCE_STATUSES.has((source?.status || '').trim().toLowerCase()),
   )?.[1];
+  const degradedSource =
+    failedSource ??
+    sourceEntries.find(([, source]) =>
+      STALE_STORAGE_SOURCE_STATUSES.has((source?.status || '').trim().toLowerCase()),
+    )?.[1];
   const hasConnectedSource = sourceEntries.some(([, source]) =>
     CONNECTED_STORAGE_SOURCE_STATUSES.has((source?.status || '').trim().toLowerCase()),
   );
   const healthStale = getResourceStaleness(resource);
   const freshness: StorageRecord['freshness'] =
     degradedSource || healthStale ? 'stale' : hasConnectedSource ? 'fresh' : 'unknown';
+  const freshnessWarning: StorageRecord['freshnessWarning'] =
+    freshness === 'stale' ? (failedSource ? 'collection' : 'stale') : undefined;
   const freshnessError = degradedSource?.error?.trim() || healthStale?.label || undefined;
   // Prefer the silent source's own lastSeen; do not fall back to resource.lastSeen
   // when another source is still online and updating the shared resource timestamp.
@@ -283,6 +291,7 @@ const mapResourceStorageRecord = (resource: Resource, adapterId: string): Storag
         ? resource.lastSeen
         : Date.now(),
     freshness,
+    freshnessWarning,
     freshnessError,
     freshnessObservedAt,
     freshnessReportedAge,
@@ -357,8 +366,20 @@ const mergeStorageRecords = (current: StorageRecord, incoming: StorageRecord): S
       : preferred.freshness === 'fresh' || secondary.freshness === 'fresh'
         ? 'fresh'
         : (preferred.freshness ?? secondary.freshness);
+  const mergedFreshnessWarning: StorageRecord['freshnessWarning'] =
+    mergedFreshness === 'stale'
+      ? preferred.freshnessWarning === 'collection' || secondary.freshnessWarning === 'collection'
+        ? 'collection'
+        : 'stale'
+      : undefined;
   const mergedFreshnessError =
-    mergedFreshness === 'stale' ? preferred.freshnessError || secondary.freshnessError : undefined;
+    mergedFreshness === 'stale'
+      ? preferred.freshnessWarning === 'collection'
+        ? preferred.freshnessError || secondary.freshnessError
+        : secondary.freshnessWarning === 'collection'
+          ? secondary.freshnessError || preferred.freshnessError
+          : preferred.freshnessError || secondary.freshnessError
+      : undefined;
   const mergedFreshnessObservedAt =
     mergedFreshness === 'stale'
       ? pickOldestObservedAt(
@@ -383,6 +404,7 @@ const mergeStorageRecords = (current: StorageRecord, incoming: StorageRecord): S
     capabilities: dedupe([...(current.capabilities || []), ...(incoming.capabilities || [])]),
     health: mergedHealth,
     freshness: mergedFreshness,
+    freshnessWarning: mergedFreshnessWarning,
     freshnessError: mergedFreshnessError,
     freshnessObservedAt: mergedFreshnessObservedAt,
     freshnessReportedAge: mergedFreshnessReportedAge,
