@@ -46,7 +46,10 @@ export const HardwareCard: Component<HardwareCardProps> = (props) => {
         Hardware
       </div>
       <div class="space-y-1.5 text-[11px]">
-        <InfoCardKeyValueRow label={LOGICAL_CPUS_LABEL} value={logicalCpuValue(agentInfo.cpuCount)} />
+        <InfoCardKeyValueRow
+          label={LOGICAL_CPUS_LABEL}
+          value={logicalCpuValue(agentInfo.cpuCount)}
+        />
         <InfoCardKeyValueRow label="Memory" value={formatBytes(agentInfo.memory?.total || 0)} />
         <InfoCardKeyValueRow label="Agent" value={agentInfo.agentVersion} />
       </div>
