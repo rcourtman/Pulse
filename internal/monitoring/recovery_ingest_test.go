@@ -100,11 +100,14 @@ func TestIngestRecoveryPointsBestEffortReconcilesScope(t *testing.T) {
 		t.Fatalf("UpsertPoints(): %v", err)
 	}
 
-	// The next poll of pve1 enumerates only vzdump-100.
+	// The next poll of pve1 enumerates only vzdump-100. An unusable row
+	// must not interfere with reconciliation or be filtered in-place.
+	points := []recovery.RecoveryPoint{
+		recoveryIngestTestPoint(" \t", "pve1", now),
+		recoveryIngestTestPoint("pve-backup:pve1-vzdump-100", "pve1", now),
+	}
 	m.ingestRecoveryPointsBestEffort(context.Background(), recoveryIngestBatch{
-		points: []recovery.RecoveryPoint{
-			recoveryIngestTestPoint("pve-backup:pve1-vzdump-100", "pve1", now),
-		},
+		points: points,
 		reconcile: &recoveryReconcileScope{
 			provider: string(recovery.ProviderProxmoxPVE),
 			idPrefix: "pve-backup:",
@@ -112,6 +115,9 @@ func TestIngestRecoveryPointsBestEffortReconcilesScope(t *testing.T) {
 		},
 	})
 
+	if points[0].ID != " \t" || points[1].ID != "pve-backup:pve1-vzdump-100" {
+		t.Fatal("ingest rewrote the caller's inventory")
+	}
 	ids := listRecoveryPointIDs(t, manager)
 	if ids["pve-backup:pve1-vzdump-101"] {
 		t.Fatal("stale point pve-backup:pve1-vzdump-101 should have been reconciled away")
