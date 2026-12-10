@@ -330,6 +330,17 @@ amber **Updates stalled** warning in the dashboard header), while its absence
 still does not prove polls finished, agent reports were applied or alert rules
 ran.
 
+Pulse also withholds a healthy heartbeat and sends `/fail` when due scheduled
+polls sit unclaimed in the queue with no worker holding a claim and no worker
+dequeue or return progress for the same poll time limit plus two minutes.
+Reordering or backdating due queue entries does not reset that stall timer.
+An empty or future-only queue resets it. When Pulse detects a monitoring stall,
+it raises a standing **Monitoring stalled** alert on **Alerts → Overview**
+linking here (**Check monitoring progress**). That local alert only shows that
+Pulse detected the stall. Check the external watchdog separately, because the
+alert does not confirm the watchdog received Pulse's `/fail` signal, and a hung
+or unreachable Pulse server cannot raise or update the local alert.
+
 An open dashboard also says in the page, under the header, when it stops
 receiving live updates, including in kiosk mode where the header is hidden. A
 server-reported stall shows at once. A lost live connection, or a server that
@@ -533,6 +544,14 @@ is not zero):
   Neither zero nor an absent series proves polling is running. Compare with
   `pulse_monitor_poll_total` and `pulse_monitor_poll_last_success_timestamp`
   in the same window.
+- **Unfinished PBS backup-history scans:** compare
+  `pulse_monitor_pbs_backup_scan_active` and
+  `pulse_monitor_pbs_backup_scan_age_seconds` across fresh scrapes. Foreground
+  PBS datastore polls can keep succeeding while a background backup-history
+  scan stays stuck past its five-minute timeout. Both gauges are server-wide
+  without instance labels, so zero or an absent series does not prove snapshot
+  collection completed for a datastore. Verify the datastore's backup history
+  directly.
 - **Agent reports:** inspect `pulse_http_requests_total` with `method="POST"`
   separately for `/api/agents/agent/report` (or legacy
   `/api/agents/host/report`), `/api/agents/docker/report`, and

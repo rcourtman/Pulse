@@ -1274,6 +1274,43 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             pmg_norm,
         )
 
+    def test_watchdog_dispatch_stall_alert_link_and_pbs_scan_gauges_match_source(self):
+        section = " ".join(outage_section().split())
+        alert_card = (
+            ROOT / "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx"
+        ).read_text(encoding="utf-8")
+        claim_progress = (
+            ROOT / "internal/monitoring/task_queue_claim_progress.go"
+        ).read_text(encoding="utf-8")
+        monitor_alerts = (
+            ROOT / "internal/monitoring/monitor_alerts.go"
+        ).read_text(encoding="utf-8")
+        work_progress = (
+            ROOT / "internal/monitoring/poll_work_progress.go"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn(
+            "const MONITORING_RECOVERY_URL = `${getShippedDocUrl('ALERTING.md')}#detect-an-outage-of-pulse-itself`;",
+            alert_card,
+        )
+        self.assertIn("'Monitoring stalled'", alert_card)
+        self.assertIn("Check monitoring progress", alert_card)
+        self.assertIn("func (q *TaskQueue) pollDispatchStall(", claim_progress)
+        self.assertIn("m.taskQueue.pollDispatchStall(now, pollBudget)", monitor_alerts)
+        self.assertIn('"pulse_monitor_pbs_backup_scan_active"', work_progress)
+        self.assertIn('"pulse_monitor_pbs_backup_scan_age_seconds"', work_progress)
+
+        for phrase in (
+            "due scheduled polls sit unclaimed in the queue with no worker holding a claim and no worker dequeue or return progress for the same poll time limit plus two minutes",
+            "Reordering or backdating due queue entries does not reset that stall timer. An empty or future-only queue resets it.",
+            "raises a standing **Monitoring stalled** alert on **Alerts → Overview** linking here (**Check monitoring progress**)",
+            "Check the external watchdog separately, because the alert does not confirm the watchdog received Pulse's `/fail` signal",
+            "`pulse_monitor_pbs_backup_scan_active` and `pulse_monitor_pbs_backup_scan_age_seconds`",
+            "zero or an absent series does not prove snapshot collection completed for a datastore",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()
