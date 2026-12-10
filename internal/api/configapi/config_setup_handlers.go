@@ -2916,6 +2916,12 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 	req.ServerName = serverName
 	req.Source = registrationSource
 
+	if req.CheckRegistration {
+		inflight := registrationCheckMetrics.inflight.WithLabelValues(typeValue)
+		inflight.Inc()
+		defer inflight.Dec()
+	}
+
 	// Serialize checks and completions. Checks can bind or consume an install
 	// grant, and must not race the source mutation performed by completion.
 	h.autoRegisterMutex.Lock()
@@ -3004,6 +3010,8 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			CanRegister:  canRegister,
 		}); err != nil {
 			log.Error().Err(err).Msg("Failed to encode auto-register registration check response")
+		} else {
+			registrationCheckMetrics.responses.WithLabelValues(typeValue).Inc()
 		}
 		return
 	}
