@@ -767,7 +767,10 @@ class PublicDocsWorkflowTest(unittest.TestCase):
                 'if [ "$2" = "3" ]; then trap "" TERM; fi\n'
                 'sleep 60 &\n'
                 'child=$!\n'
-                'printf "%s %s\\n" "$$" "$child" > "$READY_DIR/$2"\n'
+                # Publish readiness only after both PIDs are readable. The
+                # parent can otherwise count a just-created, empty file.
+                'printf "%s %s\\n" "$$" "$child" > "$READY_DIR/../ready-$2"\n'
+                'mv -- "$READY_DIR/../ready-$2" "$READY_DIR/$2"\n'
                 'wait "$child"\n',
                 encoding="utf-8",
             )
