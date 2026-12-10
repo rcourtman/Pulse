@@ -48,17 +48,30 @@ There is no top-level Recovery page. Open the existing platform view:
   replication jobs between Proxmox VE nodes, read separately from PBS backups.
   See [Proxmox replication freshness](#proxmox-replication-freshness).
 - **TrueNAS → Protection** (`/truenas/protection`): snapshots and replication
-  activity reported by the TrueNAS connection. When the owning TrueNAS system
-  has a collection error, stale telemetry, or goes offline in Pulse,
-  **Snapshots & Replication** shows a filter-aware amber warning banner above
-  the table (**Some TrueNAS protection readings are stale.** `Affected snapshot
-  and replication outcomes reflect the last successful TrueNAS poll. Newer runs
-  or failures may be missing.`). The banner appends a live-ticking detail line
-  (`Last TrueNAS reading: ...`) naming up to three affected TrueNAS systems,
-  longest silence first (ranking systems that have never delivered a reading since startup first), with each system's last TrueNAS reading age (ignoring
-  online linked agent refreshes) and counting any remaining systems
-  (`more system` / `more systems`), without re-announcing the status region. It
-  updates with active status or search filters, hides when filters narrow to
+  activity reported by the TrueNAS connection. **Snapshots & Replication**
+  separates a failed TrueNAS collection from readings that went quiet, with two
+  filter-aware amber warning banners above the table. When the owning TrueNAS
+  system reports an explicit collection failure (`error`, `failed`, or
+  `unauthorized`), it shows **Some TrueNAS protection collections failed.**
+  (`Affected snapshot and replication outcomes reflect the last successful
+  TrueNAS poll because Pulse could not refresh TrueNAS protection data. Newer
+  runs or failures may be missing. Check the affected TrueNAS connections in
+  Settings.`). Open that connection in **Settings** to fix its credentials or
+  reachability. When the owning system has stale telemetry or goes offline in
+  Pulse without a reported failure, it shows **Some TrueNAS protection readings
+  are stale.** (`Affected snapshot and replication outcomes reflect the last
+  successful TrueNAS poll. Newer runs or failures may be missing.`). A system
+  with both failed and stale rows is listed only under the failure banner, and
+  both banners can appear together for different appliances. Each banner
+  appends its own live-ticking detail line (`Last TrueNAS reading: ...`) naming
+  up to three affected TrueNAS systems, longest silence first (ranking systems
+  that have never delivered a reading since startup first), with each system's
+  last TrueNAS reading age (ignoring online linked agent refreshes) and
+  counting any remaining systems (`more system` / `more systems`), without
+  re-announcing the status region. When two affected appliances share a name,
+  each is labelled with its connection ID (`<name> (<connection ID>)`) so you
+  can tell which one failed and which went quiet. Each banner updates with
+  active status or search filters, hides on its own when filters narrow to
   current-only rows or when live polling recovers, and coexists with
   refresh-failure alerts. Cached events surface amber **Stale data** indicators
   (**Stale** on phones for stale **Healthy** rows), appending live-ticking
