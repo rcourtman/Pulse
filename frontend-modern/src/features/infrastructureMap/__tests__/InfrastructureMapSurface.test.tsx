@@ -33,7 +33,10 @@ vi.mock('@/hooks/useResources', () => ({
     loading: () => false,
   }),
 }));
-vi.mock('@/contexts/appRuntime', () => ({ useDarkMode: () => () => false }));
+vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/appRuntime')>()),
+  useDarkMode: () => () => false,
+}));
 const kiosk = vi.hoisted(() => ({ on: false }));
 vi.mock('@/hooks/useKioskMode', () => ({ useKioskMode: () => () => kiosk.on }));
 // jsdom lays nothing out, so the page would never get a width to draw at.
@@ -3243,5 +3246,89 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: prevWidth });
       window.dispatchEvent(new Event('resize'));
     }
+  });
+
+  it('surfaces Unraid identity, runtime sections, warning pill, hover explanation, and host warning drawer on click', async () => {
+    resourcesMock.value = [
+      resource({
+        id: 'agent:tower',
+        type: 'agent',
+        name: 'Tower',
+        platformType: 'docker',
+        sources: ['agent', 'docker'],
+        status: 'warning',
+        health: { verdict: 'attention', reasons: [{ code: 'degraded' }] },
+        agent: {
+          hostProfile: 'unraid',
+          hostname: 'Tower',
+          osName: 'Unraid',
+          osVersion: '7.0.1',
+          storageRiskSummary: 'Tower Array usage at 82% (above 80% warning)',
+        },
+        docker: { dockerVersion: '27.3.1' },
+      }),
+      resource({
+        id: 'storage:tower-array',
+        type: 'storage',
+        name: 'Tower Array',
+        parentId: 'agent:tower',
+        status: 'warning',
+        disk: {
+          current: 82,
+          total: 30_000_000_000_000,
+          used: 24_600_000_000_000,
+          free: 5_400_000_000_000,
+        },
+      }),
+      resource({
+        id: 'docker:tower/plex',
+        type: 'app-container',
+        name: 'plex',
+        platformType: 'docker',
+        parentId: 'agent:tower',
+        status: 'running',
+        docker: { image: 'lscr.io/linuxserver/plex:latest' },
+      }),
+      resource({
+        id: 'vm:tower/ubuntu',
+        type: 'vm',
+        name: 'ubuntu-vm',
+        platformType: 'agent',
+        parentName: 'Tower',
+        status: 'online',
+        virtualMachine: { hypervisor: 'libvirt', runtimeState: 'running', vcpus: 4 },
+      }),
+    ];
+
+    const { container } = render(() => <InfrastructureMapSurface />);
+
+    // Host header displays Unraid badge and warning pill; body distinguishes VMS and DOCKER.
+    const svgText =
+      container.querySelector('svg[aria-label="Infrastructure map"]')?.textContent ?? '';
+    expect(svgText).toContain('Tower');
+    expect(svgText).toContain('Unraid');
+    expect(svgText).toContain('DISK 82%');
+    expect(svgText).toContain('VMS');
+    expect(svgText).toContain('DOCKER');
+
+    // Hovering Tower explains why it needs attention in the bottom inspector bar.
+    const towerHit = container.querySelector(
+      '[data-map-hit][aria-label^="Tower,"]',
+    ) as HTMLElement | null;
+    expect(towerHit).not.toBeNull();
+    fireEvent.pointerOver(towerHit!, { pointerType: 'mouse' });
+    const inspector = await screen.findByTestId('infrastructure-map-inspector');
+    expect(inspector).toHaveTextContent('Tower Array usage at 82%');
+    expect(inspector).toHaveTextContent('Click to inspect warnings');
+
+    // Clicking Tower opens the docked host drawer with explicit warning details and direct links.
+    fireEvent.click(towerHit!);
+    const drawer = await screen.findByTestId('infrastructure-map-drawer');
+    expect(drawer).toHaveTextContent('Unraid');
+    const warningsBox = await screen.findByTestId('infrastructure-map-drawer-host-warnings');
+    expect(warningsBox).toHaveTextContent('Tower Array usage at 82%');
+    expect(warningsBox).toHaveTextContent('View alerts');
+    expect(screen.getByTestId('infrastructure-map-drawer-list')).toHaveTextContent('ubuntu-vm');
+    expect(screen.getByTestId('infrastructure-map-drawer-list')).toHaveTextContent('plex');
   });
 });

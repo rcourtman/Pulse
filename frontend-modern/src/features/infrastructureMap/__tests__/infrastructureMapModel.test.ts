@@ -2060,4 +2060,120 @@ describe('live network telemetry extraction', () => {
       ),
     ).toBe(undefined);
   });
+
+  it('recognizes Unraid host identity, preserves OS version over Docker, resolves standalone VMs, and explains host warnings', () => {
+    const tower = resource({
+      id: 'agent:tower',
+      type: 'agent',
+      name: 'Tower',
+      platformType: 'docker',
+      sources: ['agent', 'docker'],
+      status: 'warning',
+      health: { verdict: 'attention', reasons: [{ code: 'degraded' }] },
+      canonicalIdentity: {
+        primaryId: 'agent:tower',
+        supersededIds: ['agent:tower-legacy'],
+      },
+      agent: {
+        hostProfile: 'unraid',
+        hostname: 'Tower',
+        osName: 'Unraid',
+        osVersion: '7.0.1',
+        storageRiskSummary: 'Tower Array usage above warning threshold',
+      },
+      docker: {
+        dockerVersion: '27.3.1',
+      },
+    });
+    const macMini = resource({
+      id: 'agent:mac',
+      type: 'agent',
+      name: 'RICHARD-MAC-MINI.local',
+      platformType: 'agent',
+      agent: {
+        platform: 'darwin',
+        osName: 'darwin',
+        osVersion: '15.2',
+      },
+    });
+    const towerArray = resource({
+      id: 'storage:tower-array',
+      type: 'storage',
+      name: 'Tower Array',
+      parentId: 'agent:tower',
+      status: 'warning',
+      disk: {
+        current: 82,
+        total: 30_000_000_000_000,
+        used: 24_600_000_000_000,
+        free: 5_400_000_000_000,
+      },
+    });
+    const container = resource({
+      id: 'docker:tower/plex',
+      type: 'app-container',
+      name: 'plex',
+      platformType: 'docker',
+      parentId: 'agent:tower',
+      status: 'running',
+      docker: { image: 'lscr.io/linuxserver/plex:latest' },
+    });
+    // Standalone VM linked via retired canonical ID and another via parentName fallback.
+    const vmBySuperseded = resource({
+      id: 'vm:tower-haos',
+      type: 'vm',
+      name: 'HomeAssistant-VM',
+      platformType: 'agent',
+      parentId: 'agent:tower-legacy',
+      status: 'online',
+      virtualMachine: { hypervisor: 'libvirt', runtimeState: 'running', vcpus: 4 },
+    });
+    const vmByParentName = resource({
+      id: 'vm:tower-ubuntu',
+      type: 'vm',
+      name: 'ubuntu-dev',
+      platformType: 'agent',
+      parentName: 'Tower',
+      status: 'online',
+      virtualMachine: { hypervisor: 'libvirt', runtimeState: 'running', vcpus: 2 },
+    });
+
+    const model = buildInfrastructureMapModel([
+      tower,
+      macMini,
+      towerArray,
+      container,
+      vmBySuperseded,
+      vmByParentName,
+    ]);
+
+    const towerHost = hostNamed(model.blocks, 'Tower');
+    expect(towerHost.platform).toBe('unraid');
+    expect(towerHost.typeLabel).toBe('Unraid server');
+    expect(towerHost.platformBadge).toBe('Unraid');
+    expect(towerHost.versionLabel).toBe('Unraid 7.0');
+    expect(towerHost.attentionPill).toBe('DISK 82%');
+    expect(towerHost.attentionReasons).toContain('Tower Array usage above warning threshold');
+
+    const macHost = hostNamed(model.blocks, 'RICHARD-MAC-MINI.local');
+    expect(macHost.platform).toBe('machine');
+    expect(macHost.platformBadge).toBe('macOS');
+    expect(macHost.versionLabel).toBe('macOS');
+
+    // Both standalone VMs and the Docker container must sit under Tower with explicit runtimes.
+    const vmSection = towerHost.sections.find((s) => s.key === 'vms');
+    const containerSection = towerHost.sections.find((s) => s.key === 'containers');
+    expect(vmSection?.items.map((item) => item.name)).toEqual(['HomeAssistant-VM', 'ubuntu-dev']);
+    expect(vmSection?.items.every((item) => item.runtimeKind === 'vm')).toBe(true);
+    expect(containerSection?.items.map((item) => item.name)).toEqual(['plex']);
+    expect(containerSection?.items[0].runtimeKind).toBe('docker');
+
+    // Hide names must redact pool/host names from attentionReasons while keeping safe storage status.
+    const hidden = anonymizeInfrastructureMapModel(model);
+    const anonTower = hostsOf(hidden.blocks).find((h) => h.id === 'agent:tower')!;
+    expect(anonTower.name).toBe('Unraid 1');
+    expect(anonTower.platformBadge).toBe('Unraid');
+    expect(anonTower.attentionReasons).toEqual(['Storage warning']);
+    expect(JSON.stringify(anonTower.attentionReasons)).not.toContain('Tower Array');
+  });
 });

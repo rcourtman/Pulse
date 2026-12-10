@@ -1,5 +1,7 @@
+import type { Alert } from '@/types/api';
 import type { Resource, ResourceType } from '@/types/resource';
 import { getDiskPercent, getMemoryPercent } from '@/types/resource';
+import { getAlertsForUnifiedResource } from '@/utils/alerts';
 import { formatBytes } from '@/utils/format';
 import { LXC_DOCKER_HOST_PREFIX } from '@/utils/resourceBadgePresentation';
 import type { AvailabilityTargetKind } from '@/api/availabilityTargets';
@@ -88,6 +90,7 @@ export type MapPlatform =
   | 'vmware'
   | 'kubernetes'
   | 'docker'
+  | 'unraid'
   | 'truenas'
   | 'backup'
   | 'mail'
@@ -95,12 +98,19 @@ export type MapPlatform =
   | 'storage'
   | 'checks';
 
+export type MapWorkloadRuntime = 'vm' | 'lxc' | 'docker' | 'app' | 'pod';
+
 export interface MapItem {
   id: string;
   name: string;
   typeLabel: string;
+  runtimeKind?: MapWorkloadRuntime;
   health: MapHealth;
   status: string;
+  /** Human-readable reasons explaining why this item needs attention or is critical. */
+  attentionReasons?: string[];
+  /** Concise uppercase badge summarizing the primary warning/critical reason. */
+  attentionPill?: string;
   /** Proxmox VM or LXC numeric identifier, when known. */
   vmid?: number;
   /** Docker Compose project name, when an app container belongs to a Compose stack. */
@@ -211,8 +221,14 @@ export interface MapHost {
   name: string;
   platform: MapPlatform;
   typeLabel: string;
+  /** Short OS or appliance identity tag for host headers (e.g. `Unraid`, `macOS`, `Ubuntu`). */
+  platformBadge?: string;
   health: MapHealth;
   status: string;
+  /** Human-readable reasons explaining why this host needs attention or is critical. */
+  attentionReasons?: string[];
+  /** Concise uppercase pill summarizing the primary warning/critical reason in the host header. */
+  attentionPill?: string;
   /** Logical CPU cores reported for the host, when positive. */
   cpuCores?: number;
   /** Total physical memory in bytes reported for the host, when positive. */
@@ -308,6 +324,7 @@ const PLATFORM_ORDER: readonly MapPlatform[] = [
   'vmware',
   'kubernetes',
   'docker',
+  'unraid',
   'truenas',
   'backup',
   'mail',
@@ -321,6 +338,7 @@ const HOST_TYPE_LABEL: Record<MapPlatform, string> = {
   vmware: 'vSphere host',
   kubernetes: 'Kubernetes cluster',
   docker: 'Docker host',
+  unraid: 'Unraid server',
   truenas: 'TrueNAS system',
   backup: 'Backup server',
   mail: 'Mail gateway',
@@ -340,6 +358,7 @@ const HOST_STAND_IN: Record<MapPlatform, string> = {
   vmware: 'vSphere',
   kubernetes: 'Cluster',
   docker: 'Docker',
+  unraid: 'Unraid',
   truenas: 'TrueNAS',
   backup: 'Backup',
   mail: 'Mail',
@@ -631,19 +650,77 @@ const hostMemoryTotalBytesOf = (resource: Resource): number | undefined =>
   positiveFinite(resource.agent?.memory?.total) ??
   positiveFinite(resource.docker?.memory?.total);
 
+const HOST_OS_BADGE_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
+  { pattern: /\bunraid\b/i, label: 'Unraid' },
+  { pattern: /\btruenas\b/i, label: 'TrueNAS' },
+  { pattern: /\bsynology\b|\bdsm\b/i, label: 'Synology' },
+  { pattern: /\bqnap\b|\bqts\b|\bquts\b/i, label: 'QNAP' },
+  { pattern: /\bmac\s*os\b|\bmacos\b|\bdarwin\b/i, label: 'macOS' },
+  { pattern: /\bubuntu\b/i, label: 'Ubuntu' },
+  { pattern: /\bdebian\b/i, label: 'Debian' },
+  { pattern: /\bfedora\b/i, label: 'Fedora' },
+  { pattern: /\brocky\b/i, label: 'Rocky' },
+  { pattern: /\balmalinux\b|\balma\b/i, label: 'AlmaLinux' },
+  { pattern: /\barch\b/i, label: 'Arch' },
+  { pattern: /\balpine\b/i, label: 'Alpine' },
+  { pattern: /\bnixos\b/i, label: 'NixOS' },
+  { pattern: /\bfreebsd\b/i, label: 'FreeBSD' },
+  { pattern: /\bwindows\b/i, label: 'Windows' },
+  { pattern: /\blinux\b/i, label: 'Linux' },
+];
+
+const isUnraidResource = (resource: Resource): boolean => {
+  const profile = clean(resource.agent?.hostProfile).toLowerCase();
+  if (profile === 'unraid') return true;
+  if (resource.agent?.unraid) return true;
+  return /\bunraid\b/i.test(clean(resource.agent?.osName));
+};
+
+const hostPlatformBadgeOf = (resource: Resource, platform: MapPlatform): string | undefined => {
+  if (platform === 'unraid') return 'Unraid';
+  if (platform === 'truenas') return 'TrueNAS';
+  if (platform !== 'machine') return undefined;
+  const candidates = [
+    clean(resource.agent?.hostProfile),
+    clean(resource.agent?.osName),
+    clean(resource.agent?.platform),
+  ];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    for (const entry of HOST_OS_BADGE_PATTERNS) {
+      if (entry.pattern.test(candidate)) return entry.label;
+    }
+  }
+  return undefined;
+};
+
+const hostOsVersionLabelOf = (resource: Resource): string | undefined => {
+  if (isUnraidResource(resource)) {
+    const ver = extractMajorMinor(resource.agent?.osVersion);
+    return ver ? `Unraid ${ver}` : 'Unraid';
+  }
+  const rawOsName = clean(resource.agent?.osName)
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\bGNU\/Linux\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const osOrPlatform = rawOsName || clean(resource.agent?.platform);
+  if (!osOrPlatform) return undefined;
+  if (/^darwin$/i.test(osOrPlatform)) return 'macOS';
+  if (/^(macos|mac\s*os)$/i.test(osOrPlatform)) {
+    const ver = extractMajorMinor(resource.agent?.osVersion);
+    return ver ? `macOS ${ver}` : 'macOS';
+  }
+  const osMajor = clean(resource.agent?.osVersion).match(/(\d+)/)?.[1];
+  const hasMajor =
+    osMajor !== undefined && new RegExp(`(^|\\D)${osMajor}(\\D|$)`).test(osOrPlatform);
+  const combined = osMajor && !hasMajor ? `${osOrPlatform} ${osMajor}` : osOrPlatform;
+  return combined.length > 18 ? combined.slice(0, 18).trimEnd() : combined;
+};
+
 const hostVersionLabelOf = (resource: Resource): string | undefined => {
   const pve = extractMajorMinor(resource.proxmox?.pveVersion);
   if (pve) return `PVE ${pve}`;
-
-  const docker = extractMajorMinor(resource.docker?.dockerVersion);
-  if (docker) return `Docker ${docker}`;
-
-  const runtimeVer = extractMajorMinor(resource.docker?.runtimeVersion);
-  if (runtimeVer) {
-    const runtime = clean(resource.docker?.runtime).toLowerCase();
-    const prefix = runtime === 'podman' ? 'Podman' : 'Docker';
-    return `${prefix} ${runtimeVer}`;
-  }
 
   const pbs = extractMajorMinor(resource.pbs?.version);
   if (pbs) return `PBS ${pbs}`;
@@ -657,17 +734,24 @@ const hostVersionLabelOf = (resource: Resource): string | undefined => {
   const k8s = extractMajorMinor(resource.kubernetes?.version);
   if (k8s) return `K8s ${k8s}`;
 
-  const rawOsName = clean(resource.agent?.osName)
-    .replace(/\([^)]*\)/g, '')
-    .replace(/\bGNU\/Linux\b/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!rawOsName) return undefined;
-  if (/^darwin$/i.test(rawOsName)) return 'macOS';
-  const osMajor = clean(resource.agent?.osVersion).match(/(\d+)/)?.[1];
-  const hasMajor = osMajor !== undefined && new RegExp(`(^|\\D)${osMajor}(\\D|$)`).test(rawOsName);
-  const combined = osMajor && !hasMajor ? `${rawOsName} ${osMajor}` : rawOsName;
-  return combined.length > 18 ? combined.slice(0, 18).trimEnd() : combined;
+  // For managed machines (e.g. Unraid, macOS, Ubuntu) that also run Docker,
+  // keep the host OS/appliance identity instead of letting Docker overwrite it.
+  if (resource.type === 'agent') {
+    const osLabel = hostOsVersionLabelOf(resource);
+    if (osLabel) return osLabel;
+  }
+
+  const docker = extractMajorMinor(resource.docker?.dockerVersion);
+  if (docker) return `Docker ${docker}`;
+
+  const runtimeVer = extractMajorMinor(resource.docker?.runtimeVersion);
+  if (runtimeVer) {
+    const runtime = clean(resource.docker?.runtime).toLowerCase();
+    const prefix = runtime === 'podman' ? 'Podman' : 'Docker';
+    return `${prefix} ${runtimeVer}`;
+  }
+
+  return hostOsVersionLabelOf(resource);
 };
 
 const HOST_LOCAL_INTERFACE =
@@ -948,10 +1032,261 @@ const hostPlatform = (resource: Resource): MapPlatform | null => {
       if (resource.platformType === 'proxmox-pve') return 'proxmox';
       if (resource.platformType === 'vmware-vsphere') return 'vmware';
       if (resource.platformType === 'truenas') return 'truenas';
+      if (isUnraidResource(resource)) return 'unraid';
       return 'machine';
     default:
       return null;
   }
+};
+
+const HEALTH_REASON_LABELS: Record<string, string> = {
+  warning_alert: 'Warning alert',
+  critical_alert: 'Critical alert',
+  degraded: 'Degraded status',
+  offline: 'Offline',
+  telemetry_stale: 'Telemetry stale',
+  resource_risk: 'Resource risk',
+};
+
+const ALERT_TYPE_LABELS: Record<string, string> = {
+  cpu: 'CPU',
+  memory: 'Memory',
+  disk: 'Disk',
+  diskRead: 'Disk read',
+  diskWrite: 'Disk write',
+  networkIn: 'Network in',
+  networkOut: 'Network out',
+  temperature: 'Temperature',
+  offline: 'Offline',
+  poweredOff: 'Powered off',
+  storage: 'Storage',
+  backup: 'Backup',
+  zfs: 'ZFS',
+  smart: 'SMART',
+  raid: 'RAID',
+  unraid: 'Array',
+};
+
+const formatAlertReason = (alert: Alert): string => {
+  const msg = clean(alert.message);
+  if (msg) {
+    return msg.length > 96 ? `${msg.slice(0, 95).trimEnd()}…` : msg;
+  }
+  const typeKey = clean(alert.type);
+  const typeLabel =
+    ALERT_TYPE_LABELS[typeKey] ?? (typeKey ? typeKey.replace(/[_-]+/g, ' ') : 'Alert');
+  if (
+    typeof alert.value === 'number' &&
+    Number.isFinite(alert.value) &&
+    typeof alert.threshold === 'number' &&
+    Number.isFinite(alert.threshold) &&
+    alert.threshold > 0
+  ) {
+    return `${typeLabel} at ${Math.round(alert.value)}% (threshold ${Math.round(alert.threshold)}%)`;
+  }
+  return `${typeLabel} ${alert.level === 'critical' ? 'critical' : 'warning'}`;
+};
+
+const formatHealthReason = (code: string, detail?: string): string => {
+  const normalized = clean(code).toLowerCase();
+  const cleanDetail = clean(detail);
+  if ((normalized === 'warning_alert' || normalized === 'critical_alert') && cleanDetail) {
+    const label = ALERT_TYPE_LABELS[cleanDetail] ?? cleanDetail.replace(/[_-]+/g, ' ');
+    return `${label} ${normalized === 'critical_alert' ? 'critical alert' : 'warning alert'}`;
+  }
+  if (cleanDetail && !HEALTH_REASON_LABELS[normalized]) {
+    return cleanDetail;
+  }
+  return HEALTH_REASON_LABELS[normalized] ?? (normalized ? normalized.replace(/[_-]+/g, ' ') : '');
+};
+
+const deriveAttentionPill = (
+  health: MapHealth,
+  matchedAlerts: readonly Alert[],
+  reasons: readonly string[],
+  pools?: readonly MapPool[],
+): string | undefined => {
+  if (health !== 'attention' && health !== 'critical' && matchedAlerts.length === 0) {
+    return undefined;
+  }
+  if (matchedAlerts.length > 1) {
+    return `${matchedAlerts.length} ALERTS`;
+  }
+  if (matchedAlerts.length === 1) {
+    const alert = matchedAlerts[0];
+    const type = clean(alert.type).toLowerCase();
+    if (
+      type === 'disk' ||
+      type === 'storage' ||
+      type === 'unraid' ||
+      type === 'raid' ||
+      type === 'zfs'
+    ) {
+      if (
+        typeof alert.value === 'number' &&
+        Number.isFinite(alert.value) &&
+        alert.value > 0 &&
+        alert.value <= 100
+      ) {
+        return `DISK ${Math.round(alert.value)}%`;
+      }
+      return 'STORAGE';
+    }
+    if (type === 'memory') return 'MEMORY';
+    if (type === 'cpu') return 'CPU';
+    if (type === 'smart') return 'SMART';
+    if (type === 'offline' || type === 'poweredoff') return 'OFFLINE';
+    return '1 ALERT';
+  }
+  const joined = reasons.join(' ').toLowerCase();
+  if (/\b(array|pool|disk|storage|parity|zfs|raid|smart|rebuild|resilver)\b/.test(joined)) {
+    const hotPool = pools?.find(
+      (pool) =>
+        pool.health === 'critical' ||
+        pool.health === 'attention' ||
+        (pool.usedPercent !== undefined && pool.usedPercent >= 80),
+    );
+    if (hotPool?.rebuildInProgress) return 'REBUILD';
+    if (hotPool?.zfsState) return hotPool.zfsState.slice(0, 10);
+    if (hotPool?.usedPercent !== undefined && hotPool.usedPercent >= 80) {
+      return `DISK ${Math.round(hotPool.usedPercent)}%`;
+    }
+    return 'STORAGE';
+  }
+  if (health === 'critical' || /\boffline\b/.test(joined)) return 'OFFLINE';
+  if (reasons.length > 0) return 'WARN';
+  return undefined;
+};
+
+const collectResourceAttention = (
+  resource: Resource,
+  health: MapHealth,
+  activeAlerts?: Record<string, Alert>,
+  pools?: readonly MapPool[],
+): { attentionReasons?: string[]; attentionPill?: string } => {
+  const matchedAlerts =
+    activeAlerts && Object.keys(activeAlerts).length > 0
+      ? [...getAlertsForUnifiedResource(resource, activeAlerts, true)].sort(
+          (a, b) => Number(b.level === 'critical') - Number(a.level === 'critical'),
+        )
+      : [];
+  const hasProblem = health === 'attention' || health === 'critical' || matchedAlerts.length > 0;
+  if (!hasProblem) return {};
+
+  const reasons: string[] = [];
+  const seen = new Set<string>();
+  const add = (text: string | undefined) => {
+    const trimmed = clean(text);
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key) || reasons.length >= 3) return;
+    seen.add(key);
+    reasons.push(trimmed);
+  };
+
+  for (const alert of matchedAlerts) {
+    add(formatAlertReason(alert));
+  }
+
+  for (const incident of resource.incidents ?? []) {
+    add(incident.summary);
+  }
+  if (resource.incidentSummary) {
+    add(resource.incidentSummary);
+  }
+
+  for (const riskReason of resource.agent?.storageRisk?.reasons ?? []) {
+    add(riskReason.summary);
+  }
+  if (resource.agent?.storageRiskSummary) {
+    add(resource.agent.storageRiskSummary);
+  }
+  if (resource.agent?.rebuildInProgress && resource.agent.rebuildSummary) {
+    add(resource.agent.rebuildSummary);
+  }
+  if (resource.agent?.protectionReduced && resource.agent.protectionSummary) {
+    add(resource.agent.protectionSummary);
+  }
+
+  // Child storage pools that are high-usage, degraded, or rebuilding explain host storage warnings,
+  // unless an existing alert or storage-risk summary already names the pool.
+  if (pools && pools.length > 0) {
+    for (const pool of pools) {
+      const poolLower = clean(pool.name).toLowerCase();
+      if (poolLower && reasons.some((existing) => existing.toLowerCase().includes(poolLower))) {
+        continue;
+      }
+      if (pool.rebuildInProgress) {
+        add(`${pool.name} rebuilding`);
+      } else if (pool.zfsState) {
+        add(`${pool.name} ${pool.zfsState.toLowerCase()}`);
+      } else if ((pool.zfsErrorCount ?? 0) > 0) {
+        add(
+          `${pool.name}: ${pool.zfsErrorCount} storage ${pool.zfsErrorCount === 1 ? 'error' : 'errors'}`,
+        );
+      } else if (
+        pool.health === 'critical' ||
+        pool.health === 'attention' ||
+        (pool.usedPercent !== undefined && pool.usedPercent >= 80)
+      ) {
+        add(
+          pool.usedPercent !== undefined
+            ? `${pool.name} at ${Math.round(pool.usedPercent)}%`
+            : `${pool.name} needs attention`,
+        );
+      }
+    }
+  }
+
+  if (reasons.length === 0) {
+    for (const reason of resource.health?.reasons ?? []) {
+      if (reason.code === 'telemetry_stale') continue;
+      add(formatHealthReason(reason.code, reason.detail));
+    }
+  }
+
+  const attentionPill = deriveAttentionPill(health, matchedAlerts, reasons, pools);
+  return {
+    ...(reasons.length > 0 ? { attentionReasons: reasons } : {}),
+    ...(attentionPill ? { attentionPill } : {}),
+  };
+};
+
+const anonymizeAttentionSummary = (
+  health: MapHealth,
+  reasons: readonly string[] | undefined,
+  pill: string | undefined,
+): { attentionReasons?: string[]; attentionPill?: string } => {
+  if (!reasons?.length && !pill) return {};
+  const joined = `${reasons?.join(' ') ?? ''} ${pill ?? ''}`.toLowerCase();
+  const safePill = pill
+    ? /^(?:disk|array)\s+\d+%$/i.test(pill)
+      ? pill.toUpperCase()
+      : /^\d+\s+alerts?$/i.test(pill) ||
+          /^(storage|memory|cpu|smart|offline|warn|rebuild|degraded|faulted)$/i.test(pill)
+        ? pill.toUpperCase()
+        : 'WARN'
+    : undefined;
+  if (!reasons?.length) {
+    return safePill ? { attentionPill: safePill } : {};
+  }
+  const safeReason = /\b(array|pool|disk|storage|parity|zfs|raid|smart|rebuild|resilver)\b/.test(
+    joined,
+  )
+    ? health === 'critical'
+      ? 'Storage critical'
+      : 'Storage warning'
+    : /\balert\b/.test(joined) || /\bthreshold\b/.test(joined)
+      ? health === 'critical'
+        ? 'Active critical alert'
+        : 'Active warning alert'
+      : health === 'critical'
+        ? 'Critical status'
+        : 'Needs attention';
+  return {
+    attentionReasons: [safeReason],
+    ...(safePill ? { attentionPill: safePill } : {}),
+  };
 };
 
 type Attachments = ReadonlyMap<string, MapAttachment[]>;
@@ -1108,9 +1443,12 @@ const toItem = (
   attachments: Attachments,
   nowMs: number,
   podExposure?: PodExposure,
+  activeAlerts?: Record<string, Alert>,
+  runtimeKind?: MapWorkloadRuntime,
 ): MapItem => {
   const attached = attachments.get(resource.id) ?? [];
   const health = resolveMapHealth(resource);
+  const attention = collectResourceAttention(resource, health, activeAlerts);
   const rates = networkRatesOf(resource, health, nowMs);
   const nic = interfaceTelemetryOf(resource, health);
   const uptimeSeconds = uptimeSecondsOf(resource, health);
@@ -1149,8 +1487,10 @@ const toItem = (
     id: resource.id,
     name: displayName(resource),
     typeLabel,
+    ...(runtimeKind ? { runtimeKind } : {}),
     health,
     status: resource.status,
+    ...attention,
     ...(vmid !== undefined ? { vmid } : {}),
     ...(composeProject ? { composeProject } : {}),
     cpu: finitePercent(resource.cpu?.current),
@@ -1219,11 +1559,13 @@ const toService = (
   attachments: Attachments,
   nowMs: number,
   podExposure?: PodExposure,
+  activeAlerts?: Record<string, Alert>,
+  runtimeKind?: MapWorkloadRuntime,
 ): MapItem => {
   const app = resolveMapApp({ name: displayName(resource), image: resource.docker?.image });
   const mounts = mountsOf(resource);
   return {
-    ...toItem(resource, typeLabel, attachments, nowMs, podExposure),
+    ...toItem(resource, typeLabel, attachments, nowMs, podExposure, activeAlerts, runtimeKind),
     ...(app ? { app } : {}),
     category: resolveMapCategory(app, resource.tags),
     ...(mounts.length > 0 ? { mounts } : {}),
@@ -1295,30 +1637,49 @@ const placeChild = (
   attachments: Attachments,
   podExposures: PodExposures,
   nowMs: number,
+  activeAlerts?: Record<string, Alert>,
 ): 'placed' | 'pool' | 'skipped' => {
   const platform = draft.host.platform;
   if (child.type === 'vm') {
-    sectionFor(draft, 'vms', 'VMs').items.push(toService(child, 'VM', attachments, nowMs));
+    sectionFor(draft, 'vms', 'VMs').items.push(
+      toService(child, 'VM', attachments, nowMs, undefined, activeAlerts, 'vm'),
+    );
     return 'placed';
   }
   if (SYSTEM_CONTAINER_TYPES.has(child.type)) {
     const proxmox = platform === 'proxmox';
     sectionFor(draft, 'lxcs', proxmox ? 'LXCs' : 'System containers').items.push(
-      toService(child, proxmox ? 'LXC' : SYSTEM_CONTAINER_LABEL, attachments, nowMs),
+      toService(
+        child,
+        proxmox ? 'LXC' : SYSTEM_CONTAINER_LABEL,
+        attachments,
+        nowMs,
+        undefined,
+        activeAlerts,
+        'lxc',
+      ),
     );
     return 'placed';
   }
   if (child.type === 'app-container') {
     const app = platform === 'truenas';
     sectionFor(draft, 'containers', app ? 'Apps' : 'Containers').items.push(
-      toService(child, app ? 'App' : 'Container', attachments, nowMs),
+      toService(
+        child,
+        app ? 'App' : 'Container',
+        attachments,
+        nowMs,
+        undefined,
+        activeAlerts,
+        app ? 'app' : 'docker',
+      ),
     );
     return 'placed';
   }
   if (child.type === 'pod') {
     const namespace = clean(child.kubernetes?.namespace) || 'default';
     sectionFor(draft, `ns:${namespace}`, namespace).items.push(
-      toService(child, 'Pod', attachments, nowMs, podExposures.get(child.id)),
+      toService(child, 'Pod', attachments, nowMs, podExposures.get(child.id), activeAlerts, 'pod'),
     );
     return 'placed';
   }
@@ -1344,9 +1705,10 @@ const isProblem = (health: MapHealth): boolean => health === 'attention' || heal
 
 export function buildInfrastructureMapModel(
   resources: readonly Resource[],
-  options?: { nowMs?: number },
+  options?: { nowMs?: number; activeAlerts?: Record<string, Alert> },
 ): InfrastructureMapModel {
   const nowMs = options?.nowMs ?? Date.now();
+  const activeAlerts = options?.activeAlerts;
   let latestSampleAtMs: number | undefined;
   const byId = new Map<string, Resource>();
   for (const resource of resources) {
@@ -1399,6 +1761,7 @@ export function buildInfrastructureMapModel(
     );
     const cpuCores = hostCpuCoresOf(resource);
     const memoryTotalBytes = hostMemoryTotalBytesOf(resource);
+    const platformBadge = hostPlatformBadgeOf(resource, platform);
     const versionLabel = hostVersionLabelOf(resource);
     const temperatureC = hostTemperatureOf(resource);
     const gpu = hostGpuTelemetryOf(resource);
@@ -1414,6 +1777,7 @@ export function buildInfrastructureMapModel(
         name: displayName(resource),
         platform,
         typeLabel: HOST_TYPE_LABEL[platform],
+        ...(platformBadge ? { platformBadge } : {}),
         health,
         status: resource.status,
         ...(cpuCores !== undefined ? { cpuCores } : {}),
@@ -1438,9 +1802,54 @@ export function buildInfrastructureMapModel(
     });
   }
 
-  // The host a resource sits on is the parent the registry gives it.
-  const owningDraft = (resource: Resource): HostDraft | undefined =>
-    resource.parentId ? drafts.get(resource.parentId) : undefined;
+  // Index host drafts by retired/canonical aliases and unique host names so
+  // children (including standalone libvirt VMs) stay attached across coalescing.
+  const draftsByAlias = new Map<string, HostDraft | null>();
+  const draftsByName = new Map<string, HostDraft | null>();
+  const indexDraftKey = (map: Map<string, HostDraft | null>, key: string, draft: HostDraft) => {
+    if (!key) return;
+    const existing = map.get(key);
+    if (existing === undefined) map.set(key, draft);
+    else if (existing !== draft) map.set(key, null);
+  };
+  for (const draft of drafts.values()) {
+    const primaryId = clean(draft.resource.canonicalIdentity?.primaryId);
+    if (primaryId && primaryId !== draft.resource.id) {
+      indexDraftKey(draftsByAlias, primaryId, draft);
+    }
+    for (const supersededId of draft.resource.canonicalIdentity?.supersededIds ?? []) {
+      const cleanedId = clean(supersededId);
+      if (cleanedId && cleanedId !== draft.resource.id) {
+        indexDraftKey(draftsByAlias, cleanedId, draft);
+      }
+    }
+    for (const candidate of [
+      draft.resource.name,
+      draft.resource.displayName,
+      draft.resource.agent?.hostname,
+    ]) {
+      const normalized = clean(candidate).toLowerCase();
+      if (normalized) indexDraftKey(draftsByName, normalized, draft);
+    }
+  }
+
+  // The host a resource sits on is the parent the registry gives it, with
+  // alias and unique parentName fallback for standalone host VMs.
+  const owningDraft = (resource: Resource): HostDraft | undefined => {
+    const parentId = clean(resource.parentId);
+    if (parentId) {
+      const direct = drafts.get(parentId);
+      if (direct) return direct;
+      const aliased = draftsByAlias.get(parentId);
+      if (aliased) return aliased;
+    }
+    const parentName = clean(resource.parentName).toLowerCase();
+    if (parentName) {
+      const named = draftsByName.get(parentName);
+      if (named) return named;
+    }
+    return undefined;
+  };
   const owningDiskDraft = (resource: Resource): HostDraft | undefined => {
     const direct = owningDraft(resource);
     if (direct) return direct;
@@ -1455,7 +1864,7 @@ export function buildInfrastructureMapModel(
     if (resource.type === 'network-endpoint') {
       const checkKind = normalizeAvailabilityTargetKind(resource.availability?.targetKind);
       checks.push({
-        ...toItem(resource, 'Check', attachments, nowMs),
+        ...toItem(resource, 'Check', attachments, nowMs, undefined, activeAlerts),
         ...(checkKind ? { checkKind } : {}),
       });
       continue;
@@ -1467,7 +1876,7 @@ export function buildInfrastructureMapModel(
     }
     const draft = owningDraft(resource);
     if (draft) {
-      placeChild(draft, resource, attachments, podExposures, nowMs);
+      placeChild(draft, resource, attachments, podExposures, nowMs, activeAlerts);
       continue;
     }
     if (!resource.parentId && POOL_TYPES.has(resource.type)) sharedPools.push(resource);
@@ -1493,6 +1902,14 @@ export function buildInfrastructureMapModel(
         (a, b) => SECTION_RANK(a.key) - SECTION_RANK(b.key) || collator.compare(a.label, b.label),
       );
     host.pools.sort(byName);
+    const hostAttention = collectResourceAttention(
+      draft.resource,
+      host.health,
+      activeAlerts,
+      host.pools,
+    );
+    if (hostAttention.attentionReasons) host.attentionReasons = hostAttention.attentionReasons;
+    if (hostAttention.attentionPill) host.attentionPill = hostAttention.attentionPill;
     const key = groupKeyFor(draft.resource, host.platform);
     if (!key) {
       looseHosts.push(host);
@@ -1777,9 +2194,12 @@ export function anonymizeInfrastructureMapModel(
         ingressHosts: _ingressHosts,
         composeProject: _composeProject,
         vmid: _vmid,
+        attentionReasons,
+        attentionPill,
         ...item
       }) => ({
         ...item,
+        ...anonymizeAttentionSummary(item.health, attentionReasons, attentionPill),
         // A well-known app keeps its own name: it says what runs here and
         // gives nothing away about the estate.
         name: item.app
@@ -1790,8 +2210,14 @@ export function anonymizeInfrastructureMapModel(
             ),
       }),
     );
-  const anonymizeHost = ({ address: _address, ...host }: MapHost): MapHost => ({
+  const anonymizeHost = ({
+    address: _address,
+    attentionReasons,
+    attentionPill,
+    ...host
+  }: MapHost): MapHost => ({
     ...host,
+    ...anonymizeAttentionSummary(host.health, attentionReasons, attentionPill),
     ...(host.gpuSummary
       ? { gpuSummary: /^\d+×\s+GPU$/i.test(host.gpuSummary) ? host.gpuSummary : 'GPU' }
       : {}),

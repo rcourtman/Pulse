@@ -378,6 +378,9 @@ func TestMonitoringBroadcastCarriesVirtualMachineFacet(t *testing.T) {
 		},
 	})
 
+	if input.PlatformType != "agent" {
+		t.Fatalf("PlatformType = %q, want agent for standalone libvirt VM", input.PlatformType)
+	}
 	payload := string(input.VirtualMachine)
 	if !strings.Contains(payload, `"runtimeState":"crashed"`) ||
 		!strings.Contains(payload, `"hypervisor":"libvirt"`) ||

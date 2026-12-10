@@ -8,6 +8,7 @@ import {
   on,
   onCleanup,
   onMount,
+  useContext,
 } from 'solid-js';
 import ActivityIcon from 'lucide-solid/icons/activity';
 import DownloadIcon from 'lucide-solid/icons/download';
@@ -35,7 +36,7 @@ import { StatusDot } from '@/components/shared/StatusDot';
 import { showPressedTooltip } from '@/components/shared/Tooltip';
 import { buildAvailabilityTargetAddPath } from '@/components/Settings/availabilitySettingsModel';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
-import { useDarkMode } from '@/contexts/appRuntime';
+import { useDarkMode, WebSocketContext } from '@/contexts/appRuntime';
 import { useKioskMode } from '@/hooks/useKioskMode';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
@@ -453,6 +454,16 @@ const buildHitInspectorSummary = (
   if (hit.certWarning) {
     pushAnomaly(hit.certWarning, 'warning');
   }
+  if (hit.attentionReasons?.length) {
+    const anomalyTone = hit.health === 'critical' ? 'danger' : 'warning';
+    const existingLower = new Set(anomalies.map((entry) => entry.text.toLowerCase()));
+    for (const reason of hit.attentionReasons.slice(0, 2)) {
+      if (!existingLower.has(reason.toLowerCase())) {
+        pushAnomaly(reason, anomalyTone);
+        existingLower.add(reason.toLowerCase());
+      }
+    }
+  }
 
   // Priority 2: Live utilization, transfer rates, pool usage, and probe latency.
   const metrics = [
@@ -500,7 +511,11 @@ const buildHitInspectorSummary = (
     : hit.checkAddress && options.canAddCheck
       ? 'Click to add a check'
       : hit.inspectTarget
-        ? 'Click to browse all items'
+        ? hit.inspectTarget.kind === 'group' && hit.inspectTarget.groupKey.startsWith('host:')
+          ? hit.health === 'attention' || hit.health === 'critical'
+            ? 'Click to inspect warnings'
+            : 'Click to inspect host'
+          : 'Click to browse all items'
         : hit.id.endsWith(':more') && options.density === 'names'
           ? 'Compact draws more of them'
           : undefined;
@@ -741,12 +756,15 @@ export function InfrastructureMapSurface() {
     return newest + MAP_LIVE_SAMPLE_MAX_AGE_MS;
   });
 
+  const wsContext = useContext(WebSocketContext);
   const resourceById = createMemo(
     () => new Map(resources().map((resource) => [resource.id, resource] as const)),
   );
-  const liveModel = createMemo(() =>
-    buildInfrastructureMapModel(resources(), { nowMs: freshnessNowMs() }),
-  );
+  const liveModel = createMemo(() => {
+    const alerts = wsContext?.activeAlerts;
+    const activeAlerts = alerts ? { ...alerts } : undefined;
+    return buildInfrastructureMapModel(resources(), { nowMs: freshnessNowMs(), activeAlerts });
+  });
   const model = createMemo(() =>
     namesHidden() ? anonymizeInfrastructureMapModel(liveModel()) : liveModel(),
   );

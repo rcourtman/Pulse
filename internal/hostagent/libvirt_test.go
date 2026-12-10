@@ -134,3 +134,45 @@ func TestLibvirtParsingRejectsUnsafeAndOversizedInput(t *testing.T) {
 		t.Fatal("expected oversized domain stats to fail")
 	}
 }
+
+func TestCollectLibvirtInventoryFallsBackToQemuSystemURI(t *testing.T) {
+	t.Parallel()
+	const virshPath = "/usr/bin/virsh"
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	var calls [][]string
+	collector := &mockCollector{
+		goos:  "linux",
+		nowFn: func() time.Time { return now },
+		lookPathFn: func(file string) (string, error) {
+			if file == "virsh" {
+				return virshPath, nil
+			}
+			return "", os.ErrNotExist
+		},
+		commandCombinedOutputFn: func(_ context.Context, _ string, args ...string) (string, error) {
+			calls = append(calls, append([]string(nil), args...))
+			if slices.Equal(args, []string{"--readonly", "list", "--all", "--name"}) {
+				// Simulate non-root default qemu:///session returning no VMs.
+				return "\n", nil
+			}
+			if slices.Equal(args, []string{"--readonly", "-c", "qemu:///system", "list", "--all", "--name"}) {
+				return "home-assistant\n", nil
+			}
+			wantStats := append([]string{"-c", "qemu:///system"}, libvirtStatsArgs...)
+			wantStats = append(wantStats, "home-assistant")
+			if !slices.Equal(args, wantStats) {
+				t.Fatalf("unexpected domstats args: %#v, want %#v", args, wantStats)
+			}
+			return "Domain: 'home-assistant'\n  state.state=1\n  vcpu.current=2\n", nil
+		},
+	}
+	agent := &Agent{logger: zerolog.Nop(), collector: collector}
+
+	got := agent.collectLibvirtInventory(context.Background())
+	if got == nil || len(got.Domains) != 1 || got.Domains[0].Name != "home-assistant" || got.Domains[0].State != "running" {
+		t.Fatalf("inventory = %+v, want home-assistant from qemu:///system", got)
+	}
+	if len(calls) != 3 {
+		t.Fatalf("calls = %d, want 3 (default list, qemu:///system list, domstats)", len(calls))
+	}
+}

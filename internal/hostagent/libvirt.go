@@ -84,6 +84,7 @@ func (a *Agent) collectLibvirtInventory(ctx context.Context) *agentshost.Libvirt
 	queryCtx, cancel := context.WithTimeout(ctx, libvirtQueryTimeout)
 	defer cancel()
 
+	var connectArgs []string
 	listOutput, err := collectCommandOutputLimited(
 		queryCtx,
 		a.collector,
@@ -94,13 +95,36 @@ func (a *Agent) collectLibvirtInventory(ctx context.Context) *agentshost.Libvirt
 		"--all",
 		"--name",
 	)
+	var names []string
+	if err == nil {
+		names, err = parseLibvirtDomainList(listOutput)
+	}
+	// Non-root Linux agents often default virsh to qemu:///session (empty) while
+	// KVM/Unraid VMs live on qemu:///system. Fall back to read-only system URI
+	// when the default URI fails or reports no domains.
+	if err != nil || len(names) == 0 {
+		sysOutput, sysErr := collectCommandOutputLimited(
+			queryCtx,
+			a.collector,
+			libvirtMaxListOutputBytes,
+			path,
+			"--readonly",
+			"-c",
+			"qemu:///system",
+			"list",
+			"--all",
+			"--name",
+		)
+		if sysErr == nil {
+			if sysNames, parseErr := parseLibvirtDomainList(sysOutput); parseErr == nil && (err != nil || len(sysNames) > 0) {
+				connectArgs = []string{"-c", "qemu:///system"}
+				names = sysNames
+				err = nil
+			}
+		}
+	}
 	if err != nil {
 		a.logger.Debug().Err(err).Msg("Failed to list local libvirt domains")
-		return nil
-	}
-	names, err := parseLibvirtDomainList(listOutput)
-	if err != nil {
-		a.logger.Debug().Err(err).Msg("Failed to parse local libvirt domain list")
 		return nil
 	}
 
@@ -112,7 +136,8 @@ func (a *Agent) collectLibvirtInventory(ctx context.Context) *agentshost.Libvirt
 		return inventory
 	}
 
-	args := make([]string, 0, len(libvirtStatsArgs)+len(names))
+	args := make([]string, 0, len(connectArgs)+len(libvirtStatsArgs)+len(names))
+	args = append(args, connectArgs...)
 	args = append(args, libvirtStatsArgs...)
 	args = append(args, names...)
 	statsOutput, err := collectCommandOutputLimited(

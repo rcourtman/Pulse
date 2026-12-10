@@ -21,6 +21,7 @@ import {
   type MapMount,
   type MapPool,
   type MapTrafficTier,
+  type MapWorkloadRuntime,
 } from './infrastructureMapModel';
 import {
   OTHER_SEGMENT_ID,
@@ -55,8 +56,12 @@ export interface DiagramTile {
   name: string;
   caption: string;
   typeLabel: string;
+  runtimeKind?: MapWorkloadRuntime;
+  platformBadge?: string;
   status: string;
   health: MapHealth;
+  attentionReasons?: string[];
+  attentionPill?: string;
   /** A logo key for an app the catalogue knows. */
   icon?: string;
   /** An outline glyph, for hardware, storage and the Internet. */
@@ -601,8 +606,11 @@ const serviceTile = (item: MapItem, host: MapHost, plan: NetworkPlan): DiagramTi
     name: item.name,
     caption: ingressHosts ? mapRouteLabel(ingressHosts) : (item.app?.role ?? host.name),
     typeLabel: item.app ? `${item.app.label} · ${item.typeLabel}` : item.typeLabel,
+    ...(item.runtimeKind ? { runtimeKind: item.runtimeKind } : {}),
     status: item.status,
     health: item.health,
+    ...(item.attentionReasons?.length ? { attentionReasons: item.attentionReasons } : {}),
+    ...(item.attentionPill ? { attentionPill: item.attentionPill } : {}),
     ...(item.app?.icon ? { icon: item.app.icon } : {}),
     ...plannedTileNetworks(item.segmentIds, plan),
     ...(ingressHosts ? { hasConnectionCaption: true } : {}),
@@ -647,6 +655,8 @@ const gearTile = (
     typeLabel: item.typeLabel,
     status: item.status,
     health: item.health,
+    ...(item.attentionReasons?.length ? { attentionReasons: item.attentionReasons } : {}),
+    ...(item.attentionPill ? { attentionPill: item.attentionPill } : {}),
     platform: GEAR_GLYPH[kind],
     ...plannedTileNetworks(item.segmentIds, plan),
     address: plan.where(item.address, item.segmentIds),
@@ -714,8 +724,11 @@ export const matchesDiagramTileQuery = (
     tile.name,
     tile.caption,
     tile.typeLabel,
+    tile.platformBadge,
+    tile.runtimeKind === 'docker' ? 'docker' : undefined,
     tile.status,
     tile.health,
+    ...(tile.attentionReasons ?? []),
     tile.vmid !== undefined ? String(tile.vmid) : undefined,
     tile.composeProject,
     tile.hostName,
@@ -747,6 +760,15 @@ export const collectDiagramGroups = (diagram: ServiceDiagram): DiagramGroup[] =>
     (group): group is DiagramGroup => group !== undefined,
   );
 
+/** Find a host frame by its `host:<id>` group key. */
+export const findDiagramHostFrame = (
+  diagram: ServiceDiagram,
+  groupKey: string,
+): DiagramHostFrame | undefined => {
+  if (!groupKey.startsWith('host:')) return undefined;
+  return diagram.hostFrames.find((candidate) => `host:${candidate.id}` === groupKey);
+};
+
 /** Find a group by key, including shared storage, checks, and `host:<id>` host frames. */
 export const findDiagramGroup = (
   diagram: ServiceDiagram,
@@ -756,18 +778,16 @@ export const findDiagramGroup = (
   if (direct) return direct;
   if (diagram.sharedStorage?.key === groupKey) return diagram.sharedStorage;
   if (diagram.checks?.key === groupKey) return diagram.checks;
-  if (groupKey.startsWith('host:')) {
-    const frame = diagram.hostFrames.find((candidate) => `host:${candidate.id}` === groupKey);
-    if (frame) {
-      return {
-        key: `host:${frame.id}`,
-        label: frame.host.name,
-        count: frame.allTiles.length,
-        tiles: [...frame.stacks.flatMap((stack) => stack.tiles), ...frame.looseTiles],
-        allTiles: frame.allTiles,
-        attentionCount: frame.attentionCount,
-      };
-    }
+  const frame = findDiagramHostFrame(diagram, groupKey);
+  if (frame) {
+    return {
+      key: `host:${frame.id}`,
+      label: frame.host.name,
+      count: frame.allTiles.length,
+      tiles: [...frame.stacks.flatMap((stack) => stack.tiles), ...frame.looseTiles],
+      allTiles: frame.allTiles,
+      attentionCount: frame.attentionCount,
+    };
   }
   return undefined;
 };
@@ -1254,6 +1274,8 @@ export function buildServiceDiagram(
             typeLabel: item.typeLabel,
             status: item.status,
             health: item.health,
+            ...(item.attentionReasons?.length ? { attentionReasons: item.attentionReasons } : {}),
+            ...(item.attentionPill ? { attentionPill: item.attentionPill } : {}),
             platform: 'checks',
             ...plannedTileNetworks(item.segmentIds, plan),
             address: plan.where(item.address, item.segmentIds),
@@ -1286,8 +1308,11 @@ export function buildServiceDiagram(
       name: host.name,
       caption: services > 0 ? plural(services, 'service', 'services') : host.typeLabel,
       typeLabel: host.typeLabel,
+      ...(host.platformBadge ? { platformBadge: host.platformBadge } : {}),
       status: host.status,
       health: host.health,
+      ...(host.attentionReasons?.length ? { attentionReasons: host.attentionReasons } : {}),
+      ...(host.attentionPill ? { attentionPill: host.attentionPill } : {}),
       platform: host.platform,
       ...plannedTileNetworks(host.ownSegmentIds, plan),
       ...(host.cpuCores !== undefined ? { cpuCores: host.cpuCores } : {}),

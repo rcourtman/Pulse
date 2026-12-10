@@ -102,6 +102,11 @@ export const MAP_GLYPHS: Record<MapGlyphKey, MapGlyph> = {
   proxmox: { d: PROXMOX_ICON_PATH, mode: 'fill' },
   docker: { d: DOCKER_ICON_PATH, mode: 'fill' },
   kubernetes: { d: KUBERNETES_ICON_PATH, mode: 'fill' },
+  // Unraid stepped bars mark in a 24-unit box.
+  unraid: {
+    d: 'M2 10.5h2v3H2zM5.6 7.5h2v6h-2zM9.2 4.5h2v9h-2zM11 10.5h2v3h-2zM12.8 10.5h2v9h-2zM16.4 10.5h2v6h-2zM20 10.5h2v3h-2z',
+    mode: 'fill',
+  },
   truenas: { d: TRUENAS_ICON_PATH, mode: 'fill' },
   vmware: {
     d: 'M6 6h12v12H6zM9.5 9.5h5v5h-5zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4',
