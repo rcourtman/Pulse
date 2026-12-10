@@ -413,7 +413,8 @@ test.describe('Alert operator qualification', () => {
     ).toBeVisible();
     const activity = page.locator('#notification-delivery-activity');
     const deferred = activity.getByText('Deferred', { exact: true });
-    const delivered = activity.getByText('Delivered', { exact: true });
+    const sent = activity.getByText('Sent', { exact: true });
+    await expect(activity.getByText(/not confirmed receipt/)).toBeVisible();
     const heldWarning = activity.getByRole('alert').filter({
       hasText: 'Pulse could not read held or deferred notifications. Refresh to try again.',
     });
@@ -423,7 +424,7 @@ test.describe('Alert operator qualification', () => {
     const refresh = activity.getByRole('button', { name: 'Refresh delivery status' });
     await expect(deferred).toBeVisible();
     await expect(activity.getByText('Quiet hours', { exact: true })).toBeVisible();
-    await expect(delivered).toBeVisible();
+    await expect(sent).toBeVisible();
     await expect(heldLoading).toHaveCount(0);
     await expect(heldWarning).toHaveCount(0);
 
@@ -435,7 +436,7 @@ test.describe('Alert operator qualification', () => {
     await page.keyboard.press('Enter');
     await expect(heldLoading).toBeVisible();
     await expect(deferred).toBeVisible();
-    await expect(delivered).toBeVisible();
+    await expect(sent).toBeVisible();
     await expect(refresh).toBeEnabled();
     releaseHeldEvents!();
     heldEventsBarrier = null;
@@ -445,7 +446,7 @@ test.describe('Alert operator qualification', () => {
     // "deferred notifications". Assert the exact status badge, not useful copy.
     await expect(deferred).toHaveCount(0);
     await expect(activity.getByText('Delivery Node (cpu)', { exact: true })).toHaveCount(0);
-    await expect(delivered).toBeVisible();
+    await expect(sent).toBeVisible();
     await expect(activity.getByText(/could not read the delivery log/i)).toHaveCount(0);
     await expect(activity.getByText(/No alert deliveries were attempted/)).toHaveCount(0);
 
@@ -467,7 +468,7 @@ test.describe('Alert operator qualification', () => {
     await expect(heldLoading).toHaveCount(0);
     await expect(heldWarning).toBeVisible();
     await expect(deferred).toHaveCount(0);
-    await expect(delivered).toBeVisible();
+    await expect(sent).toBeVisible();
 
     // A pending retry keeps the failure visible; only a healthy held read
     // restores that source's rows and clears its warning.
@@ -478,14 +479,14 @@ test.describe('Alert operator qualification', () => {
     await expect(heldLoading).toBeVisible();
     await expect(heldWarning).toBeVisible();
     await expect(deferred).toHaveCount(0);
-    await expect(delivered).toBeVisible();
+    await expect(sent).toBeVisible();
     await expect(refresh).toBeEnabled();
     releaseHeldEvents!();
     heldEventsBarrier = null;
     await expect(deferred).toBeVisible();
     await expect(heldLoading).toHaveCount(0);
     await expect(heldWarning).toHaveCount(0);
-    await expect(delivered).toBeVisible();
+    await expect(sent).toBeVisible();
 
   });
 

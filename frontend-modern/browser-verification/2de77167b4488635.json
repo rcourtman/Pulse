@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "751927b804abd212dc6bec0a8f62b5ae2e35fd78",
+  "verified_at": "2026-12-10T00:43:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "169635cd97f5ed785ee4b7e2f3115777eea9a35ba25211650fe81583822ac1f8"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 with Playwright 1.56.1, light desktop and dark touch phone; sixteen native-reviewed before/after captures with matching inputs",
+    "Delivery needs attention on Overview and Notifications: Sent count stays 14; retries stopped, queued and sending counts, error guidance and controls stay present",
+    "Notifications activity: Sent matches its filter and says receipt is not confirmed. Failure details, the deferred row, timestamps, retention and test-send guidance stay visible"
+  ],
+  "interactions": [
+    "Keyboard on desktop and tap on phone select Sent and restore All; only the sent row remains under Sent, and all three distinct records return under All",
+    "Read-only synthetic notification health, delivery-log and alert-events payloads through the real routes; no page errors, API writes or horizontal overflow"
+  ]
+}
