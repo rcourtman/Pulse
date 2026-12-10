@@ -1972,6 +1972,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "**Some Ceph cluster collections failed.** and **Some replication job collections failed.** banners",
             "so a stale source cannot hide a failed one",
             "labelled with that connection (`(<instance>)`)",
+            "**Proxmox → Mail Gateway** likewise shows a separate **Some Mail Gateway collections failed.** banner",
+            "pointing to the affected Mail Gateway connections in Settings",
+            "labels gateways that share a name with their PMG host (`<name> (<PMG host>)`)",
         ):
             with self.subTest(doc="UNIFIED_RESOURCES.md", phrase=phrase):
                 self.assertIn(phrase, unified)
