@@ -221,7 +221,17 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
       />
     ));
 
-    expect(screen.getByTestId('proxmox-mail-gateway-stale-notice')).toBeVisible();
+    const collection = screen.getByTestId('proxmox-mail-gateway-collection-notice');
+    expect(collection).toBeVisible();
+    expect(collection).toHaveAttribute('role', 'status');
+    expect(collection).toHaveTextContent(
+      'Some Mail Gateway collections failed. Affected uptime, mail-flow, quarantine, and queue figures reflect the last values received before polling failed. Check the affected Mail Gateway connections in Settings.',
+    );
+    expect(screen.getByTestId('proxmox-mail-gateway-collection-notice-detail')).toHaveTextContent(
+      'Last Mail Gateway reading: mail-gateway-error (no report for 11m).',
+    );
+    // A failed poll is not reported as merely stale.
+    expect(screen.queryByTestId('proxmox-mail-gateway-stale-notice')).toBeNull();
     expect(screen.getByText('Readings stale · 11m')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Healthy, 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Degraded, 1' })).toBeInTheDocument();
@@ -273,11 +283,12 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
     fireEvent.input(search, { target: { value: 'mx-agent-01.corp.internal' } });
     expect(screen.getByText('mail-gateway-edge')).toBeInTheDocument();
     expect(screen.queryByText('mail-gateway-core')).toBeNull();
-    expect(screen.getByTestId('proxmox-mail-gateway-stale-notice')).toBeVisible();
+    expect(screen.getByTestId('proxmox-mail-gateway-collection-notice')).toBeVisible();
 
     fireEvent.input(search, { target: { value: 'mx-ident-02.corp.internal' } });
     expect(screen.getByText('mail-gateway-core')).toBeInTheDocument();
     expect(screen.queryByText('mail-gateway-edge')).toBeNull();
+    expect(screen.queryByTestId('proxmox-mail-gateway-collection-notice')).toBeNull();
     expect(screen.queryByTestId('proxmox-mail-gateway-stale-notice')).toBeNull();
 
     fireEvent.input(search, { target: { value: 'stale data' } });
@@ -382,7 +393,13 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
       const detail = screen.getByTestId('proxmox-mail-gateway-stale-notice-detail');
       expect(detail).toHaveAttribute('aria-live', 'off');
       expect(detail).toHaveTextContent(
-        'Last Mail Gateway reading: mail-gateway-eu 3 hours ago, mail-gateway-us 50 mins ago, mail-gateway-ap 20 mins ago and 1 more gateway.',
+        'Last Mail Gateway reading: mail-gateway-eu 3 hours ago, mail-gateway-ap 20 mins ago and mail-gateway-dr (no report for 16m).',
+      );
+      // mail-gateway-us failed its poll, so it is named under its own notice.
+      const collectionDetail = screen.getByTestId('proxmox-mail-gateway-collection-notice-detail');
+      expect(collectionDetail).toHaveAttribute('aria-live', 'off');
+      expect(collectionDetail).toHaveTextContent(
+        'Last Mail Gateway reading: mail-gateway-us 50 mins ago.',
       );
       expect(screen.getByText('Readings stale · 3h')).toBeInTheDocument();
       expect(screen.getByText('Readings stale · 50m')).toBeInTheDocument();
@@ -401,19 +418,107 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
       expect(screen.getByTestId('proxmox-mail-gateway-stale-notice-detail')).toHaveTextContent(
         'Last Mail Gateway reading: mail-gateway-dr (no report for 16m).',
       );
+      expect(screen.queryByTestId('proxmox-mail-gateway-collection-notice')).toBeNull();
       expect(screen.getByText('Readings stale · 16m')).toBeInTheDocument();
 
       // Clear search and advance the shared relative-time clock by 61 minutes.
       fireEvent.input(search, { target: { value: '' } });
       vi.advanceTimersByTime(61 * 60_000);
       expect(screen.getByTestId('proxmox-mail-gateway-stale-notice-detail')).toHaveTextContent(
-        'Last Mail Gateway reading: mail-gateway-eu 4 hours ago, mail-gateway-us 1 hour ago, mail-gateway-ap 1 hour ago and 1 more gateway.',
+        'Last Mail Gateway reading: mail-gateway-eu 4 hours ago, mail-gateway-ap 1 hour ago and mail-gateway-dr (no report for 16m).',
+      );
+      expect(screen.getByTestId('proxmox-mail-gateway-collection-notice-detail')).toHaveTextContent(
+        'Last Mail Gateway reading: mail-gateway-us 1 hour ago.',
       );
       expect(screen.getByText('Readings stale · 4h')).toBeInTheDocument();
       expect(screen.getAllByText('Readings stale · 1h')).toHaveLength(2);
       expect(screen.getByText('Readings stale · 16m')).toBeInTheDocument();
       expect(screen.getByTestId('pmg-drawer-degradation-context')).toHaveTextContent(
         'PMG collection error: 503 Service Unavailable (last report 1h ago).',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('separates failed PMG polls from silent ones, tells same-named gateways apart by host, and clears each notice independently', () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-12-10T12:00:00Z');
+    vi.setSystemTime(now);
+    try {
+      const withHost = (resource: Resource, hostname: string): Resource =>
+        ({ ...resource, pmg: { ...resource.pmg, hostname } }) as Resource;
+      const failedEast = withHost(
+        {
+          ...makeGateway({ id: 'pmg-east', name: 'mx', instanceId: 'pmg-east' }),
+          sourceStatus: {
+            pmg: { status: 'unauthorized', lastSeen: new Date(now - 3 * 3_600_000).toISOString() },
+          },
+        } as Resource,
+        'mx.east.example',
+      );
+      const staleWest = withHost(
+        {
+          ...makeGateway({ id: 'pmg-west', name: 'mx', instanceId: 'pmg-west' }),
+          sourceStatus: {
+            pmg: { status: 'stale', lastSeen: new Date(now - 45 * 60_000).toISOString() },
+          },
+        } as Resource,
+        'mx.west.example',
+      );
+      const live = withHost(
+        {
+          ...makeGateway({ id: 'pmg-live', name: 'mx-live', instanceId: 'pmg-live' }),
+          sourceStatus: {
+            pmg: { status: 'online', lastSeen: new Date(now - 10_000).toISOString() },
+          },
+        } as Resource,
+        'mx.live.example',
+      );
+      const [resources, setResources] = createSignal<Resource[]>([failedEast, staleWest, live]);
+
+      render(() => (
+        <ProxmoxMailGatewayTable
+          resources={resources()}
+          emptyTitle="No gateways"
+          emptyDescription="No gateways"
+        />
+      ));
+
+      expect(screen.getByTestId('proxmox-mail-gateway-collection-notice-detail')).toHaveTextContent(
+        'Last Mail Gateway reading: mx (mx.east.example) 3 hours ago.',
+      );
+      expect(screen.getByTestId('proxmox-mail-gateway-stale-notice-detail')).toHaveTextContent(
+        'Last Mail Gateway reading: mx (mx.west.example) 45 mins ago.',
+      );
+
+      // Filtering to the healthy gateway clears both notices; All restores them.
+      fireEvent.click(screen.getByRole('button', { name: 'Healthy, 1' }));
+      expect(screen.queryByTestId('proxmox-mail-gateway-collection-notice')).toBeNull();
+      expect(screen.queryByTestId('proxmox-mail-gateway-stale-notice')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'All, 3' }));
+
+      // Search for the failed gateway's host keeps only its notice, and with
+      // one namesake displayed the host suffix is no longer needed.
+      const search = screen.getByPlaceholderText('Search Mail Gateways');
+      fireEvent.input(search, { target: { value: 'authentication failed' } });
+      expect(screen.getByTestId('proxmox-mail-gateway-collection-notice-detail')).toHaveTextContent(
+        'Last Mail Gateway reading: mx 3 hours ago.',
+      );
+      expect(screen.queryByTestId('proxmox-mail-gateway-stale-notice')).toBeNull();
+      fireEvent.input(search, { target: { value: '' } });
+
+      // The failed gateway recovering clears only the failure notice.
+      setResources([
+        {
+          ...failedEast,
+          sourceStatus: { pmg: { status: 'online', lastSeen: new Date(now).toISOString() } },
+        } as Resource,
+        staleWest,
+        live,
+      ]);
+      expect(screen.queryByTestId('proxmox-mail-gateway-collection-notice')).toBeNull();
+      expect(screen.getByTestId('proxmox-mail-gateway-stale-notice-detail')).toHaveTextContent(
+        'Last Mail Gateway reading: mx 45 mins ago.',
       );
     } finally {
       vi.useRealTimers();

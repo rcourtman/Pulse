@@ -40,7 +40,7 @@ import {
 import { ensureStaleNoticeSentence } from '@/features/platformPage/resourceStaleness';
 import {
   describeStaleSourceItems,
-  summarizeStaleSourceItems,
+  summarizePartitionedStaleSourceItems,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -252,10 +252,14 @@ export const MAIL_GATEWAY_COLUMN_WEIGHTS: Readonly<Record<MailGatewayColumn, num
 // primitives and surfaces those PMG-native columns.
 
 // Names the affected Mail Gateways and the age of each one's last PMG reading,
-// so operators see at a glance which gateway went quiet without scanning or
-// hovering rows. Ticks on the shared relative clock; aria-live="off" prevents
-// the outer role="status" notice from re-announcing.
-const MailGatewayStaleReadingDetail = (props: { items: readonly StaleSourceItem[] }) => {
+// so operators see at a glance which gateway failed or went quiet without
+// scanning or hovering rows. Ticks on the shared relative clock;
+// aria-live="off" prevents the outer role="status" notice from re-announcing.
+const MailGatewayFreshnessNotice = (props: {
+  items: readonly StaleSourceItem[];
+  'data-testid': string;
+  children: JSX.Element;
+}) => {
   const now = useRelativeTimeNow();
   const detail = () =>
     describeStaleSourceItems(props.items, now(), {
@@ -264,16 +268,21 @@ const MailGatewayStaleReadingDetail = (props: { items: readonly StaleSourceItem[
     });
 
   return (
-    <Show when={detail()}>
-      {(text) => (
-        <p
-          class="mt-1 text-xs font-medium leading-5"
-          aria-live="off"
-          data-testid="proxmox-mail-gateway-stale-notice-detail"
-        >
-          {text()}
-        </p>
-      )}
+    <Show when={props.items.length > 0}>
+      <InlineNotice tone="warning" role="status" data-testid={props['data-testid']}>
+        {props.children}
+        <Show when={detail()}>
+          {(text) => (
+            <p
+              class="mt-1 text-xs font-medium leading-5"
+              aria-live="off"
+              data-testid={`${props['data-testid']}-detail`}
+            >
+              {text()}
+            </p>
+          )}
+        </Show>
+      </InlineNotice>
     </Show>
   );
 };
@@ -350,10 +359,18 @@ export const ProxmoxMailGatewayTable: Component<{
   const readStaleNow = createMemo<() => number | undefined>(() =>
     hasStaleDisplayedInstances() ? useRelativeTimeNow() : () => undefined,
   );
-  const staleDisplayedInstances = createMemo(() =>
+  // Explicit PMG poll failures and silent polls get separate notices: the
+  // first needs the connection checked in Settings, the second does not.
+  // Same-named gateways are told apart by their PMG host.
+  const displayedFreshness = createMemo(() =>
     hasStaleDisplayedInstances()
-      ? summarizeStaleSourceItems(tableState.filtered(), 'pmg', hasStaleMailGatewayReadings)
-      : [],
+      ? summarizePartitionedStaleSourceItems(
+          tableState.filtered(),
+          'pmg',
+          (gateway) => getMailGatewayStaleNotice(gateway)?.kind ?? null,
+          (gateway) => gateway.pmg?.hostname,
+        )
+      : { collectionError: [] as StaleSourceItem[], stale: [] as StaleSourceItem[] },
   );
   const detail = createPlatformResourceDetailState({ idPrefix: 'proxmox-mail-gateway-detail' });
   const observedWidth = useObservedElementWidth();
@@ -432,18 +449,26 @@ export const ProxmoxMailGatewayTable: Component<{
             />
           }
         >
-          <Show when={hasStaleDisplayedInstances()}>
-            <InlineNotice
-              tone="warning"
-              role="status"
-              data-testid="proxmox-mail-gateway-stale-notice"
-            >
+          <MailGatewayFreshnessNotice
+            items={displayedFreshness().collectionError}
+            data-testid="proxmox-mail-gateway-collection-notice"
+          >
+            <span>
+              <strong>Some Mail Gateway collections failed.</strong> Affected uptime, mail-flow,
+              quarantine, and queue figures reflect the last values received before polling failed.
+              Check the affected Mail Gateway connections in Settings.
+            </span>
+          </MailGatewayFreshnessNotice>
+          <MailGatewayFreshnessNotice
+            items={displayedFreshness().stale}
+            data-testid="proxmox-mail-gateway-stale-notice"
+          >
+            <span>
               <strong>Some Mail Gateway readings are stale.</strong> Affected uptime, mail-flow,
               quarantine, and queue figures reflect the last successful Mail Gateway poll, not
               current conditions.
-              <MailGatewayStaleReadingDetail items={staleDisplayedInstances()} />
-            </InlineNotice>
-          </Show>
+            </span>
+          </MailGatewayFreshnessNotice>
           <PlatformTableShell
             tableClass="min-w-0 table-fixed text-xs"
             colgroup={

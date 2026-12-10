@@ -312,6 +312,7 @@ describe('ProxmoxMailGatewayMailFlow', () => {
       },
     } satisfies Resource;
     expect(getMailGatewayStaleNotice(erroredGateway)).toEqual({
+      kind: 'collection-error',
       badge: 'Readings stale · 11m',
       age: '11m',
       detail: 'PMG collection error: PMG API 503 Service Unavailable (last report 11m ago)',
@@ -327,6 +328,7 @@ describe('ProxmoxMailGatewayMailFlow', () => {
       },
     } satisfies Resource;
     expect(getMailGatewayStaleNotice(healthStaleOnly)).toEqual({
+      kind: 'stale',
       badge: 'Readings stale · 11m',
       age: '11m',
       detail: 'No PMG report for 11m',
@@ -375,6 +377,7 @@ describe('ProxmoxMailGatewayMailFlow', () => {
     } satisfies Resource;
 
     expect(getMailGatewayStaleNotice(providerTimedGateway, now)).toEqual({
+      kind: 'collection-error',
       badge: 'Readings stale · 25m',
       age: '25m',
       detail: 'PMG collection error: PMG API 503 Service Unavailable (last report 25m ago)',
@@ -382,6 +385,7 @@ describe('ProxmoxMailGatewayMailFlow', () => {
       lastReadingMs: lastSeen,
     });
     expect(getMailGatewayStaleNotice(providerTimedGateway, now + 60_000)).toEqual({
+      kind: 'collection-error',
       badge: 'Readings stale · 26m',
       age: '26m',
       detail: 'PMG collection error: PMG API 503 Service Unavailable (last report 26m ago)',
@@ -394,10 +398,58 @@ describe('ProxmoxMailGatewayMailFlow', () => {
       sourceStatus: { pmg: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
     } satisfies Resource;
     expect(getMailGatewayStaleNotice(zeroTimeGateway, now)).toEqual({
+      kind: 'stale',
       badge: 'Readings stale',
       age: null,
       detail: 'PMG has not updated this gateway recently',
     });
+  });
+
+  it('reports explicit PMG poll failures as collection errors even without error text, and keeps silent or pending polls apart', () => {
+    const now = Date.UTC(2026, 11, 10, 12, 0, 0);
+    const lastSeen = new Date(now - 3 * 3_600_000).toISOString();
+    const withSource = (pmg: Record<string, unknown>, extra: Partial<Resource> = {}) =>
+      ({ ...gateway, sourceStatus: { pmg }, ...extra }) as Resource;
+
+    expect(
+      getMailGatewayStaleNotice(withSource({ status: 'unauthorized', lastSeen }), now),
+    ).toEqual({
+      kind: 'collection-error',
+      badge: 'Readings stale · 3h',
+      age: '3h',
+      detail: 'PMG API authentication failed (last report 3h ago)',
+      lastReadingMs: now - 3 * 3_600_000,
+    });
+    expect(getMailGatewayStaleNotice(withSource({ status: 'failed' }), now)).toEqual({
+      kind: 'collection-error',
+      badge: 'Readings stale',
+      age: null,
+      detail: 'PMG collection failed',
+    });
+    expect(
+      getMailGatewayStaleNotice(
+        withSource({ status: 'unauthorized', error: 'PMG API 401 permission denied' }),
+        now,
+      ),
+    ).toMatchObject({
+      kind: 'collection-error',
+      detail: 'PMG collection error: PMG API 401 permission denied',
+    });
+    // An error string on a source that never reported a status is a failed
+    // poll; the same string on an explicitly stale source stays stale.
+    expect(
+      getMailGatewayStaleNotice(withSource({ error: 'dial tcp: connection refused' }), now)?.kind,
+    ).toBe('collection-error');
+    expect(
+      getMailGatewayStaleNotice(
+        withSource({ status: 'stale', error: 'last poll timed out', lastSeen }),
+        now,
+      ),
+    ).toMatchObject({
+      kind: 'stale',
+      detail: 'PMG has not updated this gateway recently: last poll timed out (last report 3h ago)',
+    });
+    expect(getMailGatewayStaleNotice(withSource({ status: 'pending' }), now)).toBeNull();
   });
 
   it('classifies numeric spam score ranges truthfully and renders counts visibly above each bar', async () => {
