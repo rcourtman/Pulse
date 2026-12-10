@@ -141,11 +141,13 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 	var clearedIDs []string
 	var historyLogs []alertHistoryWriteDiagnostic
 	var preservationLogs []alertStatePreservationDiagnostic
+	var dispatchLogs notificationPolicyDiagnostics
 	m.mu.Lock()
 	defer func() {
 		m.mu.Unlock()
 		// Keep reconciliation atomic without making peer evaluation wait for
 		// these diagnostics to be written.
+		dispatchLogs.emit()
 		for _, id := range clearedIDs {
 			logClearedAlert(id)
 		}
@@ -342,7 +344,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			}
 			if (newlyIndependent || becameCritical) && !existing.Acknowledged &&
 				m.allowNotificationByRateLimit(storageKey, existing, notificationReason) {
-				m.dispatchAlert(existing, false)
+				m.dispatchAlertLocked(existing, false, &dispatchLogs)
 			}
 			continue
 		}
@@ -356,7 +358,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		m.recentAlerts[canonicalTrackingKeyForAlert(alert)] = alert
 		historyLogs = append(historyLogs, m.historyManager.addAlertWithDeferredLog(*alert, false))
 		m.recordAlertEvent(eventlog.TypeFired, alert, storageKey, "unified-incident", alert.Message, nil)
-		m.dispatchAlert(alert, false)
+		m.dispatchAlertLocked(alert, false, &dispatchLogs)
 	}
 }
 

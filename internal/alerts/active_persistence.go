@@ -721,11 +721,13 @@ func (m *Manager) scheduleRestoredCriticalAlert(alert *Alert, epoch uint64) {
 				Str("resource", a.ResourceName).
 				Msg("Attempting to send notification for restored critical alert")
 
+			var dispatchLogs notificationPolicyDiagnostics
 			m.mu.Lock()
 			if active, ok := m.getActiveAlertNoLock(a.ID); ok && active.StartTime.Equal(a.StartTime) {
-				m.dispatchAlert(active, false)
+				m.dispatchAlertLocked(active, false, &dispatchLogs)
 			}
 			m.mu.Unlock()
+			dispatchLogs.emit()
 		case <-m.escalationStop:
 			log.Debug().
 				Str("alertID", a.ID).

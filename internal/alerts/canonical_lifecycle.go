@@ -325,6 +325,8 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 	defer historyLog.emit()
 	var preservationLog alertStatePreservationDiagnostic
 	defer preservationLog.emit()
+	var dispatchLogs notificationPolicyDiagnostics
+	defer dispatchLogs.emit()
 	m.mu.Lock()
 	migratedAlertIdentity := false
 	defer func() {
@@ -567,7 +569,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 				}
 				if params.NotifyOnSeverityChange {
 					if !params.RateLimit || m.checkRateLimit(trackingKey) {
-						m.dispatchAlert(alert, params.DispatchAsync)
+						m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
 					}
 				}
 			}
@@ -600,7 +602,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 			if params.RateLimit && !m.checkRateLimit(trackingKey) {
 				return result, true
 			}
-			m.dispatchAlert(alert, params.DispatchAsync)
+			m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
 			return result, true
 		}
 
@@ -616,7 +618,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 			return result, true
 		}
 
-		m.dispatchAlert(alert, params.DispatchAsync)
+		m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
 		return result, true
 	}
 
@@ -659,6 +661,8 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 	defer historyLog.emit()
 	var preservationLog alertStatePreservationDiagnostic
 	defer preservationLog.emit()
+	var dispatchLogs notificationPolicyDiagnostics
+	defer dispatchLogs.emit()
 	m.mu.Lock()
 	migratedAlertIdentity := false
 	defer func() {
@@ -855,7 +859,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 				if params.RateLimit && !m.checkRateLimit(trackingKey) {
 					return result, true
 				}
-				m.dispatchAlert(alert, params.DispatchAsync)
+				m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
 				return result, true
 			}
 
@@ -870,7 +874,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 				}
 				return result, true
 			}
-			m.dispatchAlert(alert, params.DispatchAsync)
+			m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
 			return result, true
 		}
 
@@ -891,7 +895,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 				}
 				return result, true
 			}
-			m.dispatchAlert(alert, params.DispatchAsync)
+			m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
 		}
 		m.setActiveAlertNoLock(storageKey, alert)
 		return result, true

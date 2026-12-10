@@ -368,6 +368,8 @@ func metadataBoolValue(metadata map[string]interface{}, key string) bool {
 // NotifyExistingAlert re-dispatches a notification for an existing active alert
 // Used when activation state changes from pending to active
 func (m *Manager) NotifyExistingAlert(alertID string) {
+	var dispatchLogs notificationPolicyDiagnostics
+	defer dispatchLogs.emit()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -376,9 +378,7 @@ func (m *Manager) NotifyExistingAlert(alertID string) {
 		return
 	}
 
-	// Dispatch notification for existing alert while holding lock
-	// dispatchAlert expects caller to hold m.mu for checkFlapping safety
-	m.dispatchAlert(alert, true)
+	m.dispatchAlertLocked(alert, true, &dispatchLogs)
 }
 
 // GetRecentlyResolved returns recently resolved alerts

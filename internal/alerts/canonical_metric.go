@@ -137,12 +137,14 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 	migratedAlertIdentity := false
 	var cooldownDeadline time.Time
 	var historyLog alertHistoryWriteDiagnostic
+	var dispatchLogs notificationPolicyDiagnostics
 	var preservationLog alertStatePreservationDiagnostic
 	defer func() {
 		m.mu.Unlock()
 		if migratedAlertIdentity {
 			m.saveActiveAlertsAsync("canonical guest metric node move")
 		}
+		dispatchLogs.emit()
 		if !cooldownDeadline.IsZero() {
 			// A cooling metric may hit this on every poll. A slow sink must
 			// not keep other resources from evaluating or publishing alerts.
@@ -383,7 +385,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 			if len(m.getAlertCallbacks()) > 0 || len(m.getAlertFiringCallbacks()) > 0 {
 				now := time.Now()
 				alert.LastNotified = &now
-				if !m.dispatchAlert(alert, true) {
+				if !m.dispatchAlertLocked(alert, true, &dispatchLogs) {
 					alert.LastNotified = nil
 				}
 			}
@@ -449,7 +451,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		if shouldRenotify && (len(m.getAlertCallbacks()) > 0 || len(m.getAlertFiringCallbacks()) > 0) {
 			now := time.Now()
 			existingAlert.LastNotified = &now
-			if !m.dispatchAlert(existingAlert, true) {
+			if !m.dispatchAlertLocked(existingAlert, true, &dispatchLogs) {
 				existingAlert.LastNotified = nil
 			}
 		}
