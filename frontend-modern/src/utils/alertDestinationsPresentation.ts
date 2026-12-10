@@ -365,7 +365,7 @@ export function getAlertDestinationsDeliveryQueueMetrics(
       metrics.push({ key: 'sending', label: 'Sending', count: health.sending, tone: 'info' });
     }
     if (health.sent > 0) {
-      metrics.push({ key: 'sent', label: 'Delivered', count: health.sent, tone: 'success' });
+      metrics.push({ key: 'sent', label: 'Sent', count: health.sent, tone: 'success' });
     }
   }
   return metrics;
@@ -539,7 +539,7 @@ export function getAlertDestinationsDeliveryLogDescription(
   completedRetentionDays: number,
   deadLetterRetentionDays: number,
 ) {
-  return `Delivery attempts and held notifications for real alerts. Completed attempts are retained for ${completedRetentionDays} days. Deliveries Pulse has stopped retrying remain available for ${deadLetterRetentionDays} days. Test sends skip the queue and are not listed here.`;
+  return `Delivery attempts and held notifications for real alerts. “Sent” records a successful send by Pulse, not confirmed receipt. Completed attempts are retained for ${completedRetentionDays} days. Deliveries Pulse has stopped retrying remain available for ${deadLetterRetentionDays} days. Test sends skip the queue and are not listed here.`;
 }
 
 export function getAlertDestinationsDeliveryLogEmpty() {
@@ -557,7 +557,7 @@ export type AlertDeliveryLogOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter
 export function getAlertDeliveryLogOutcomeLabel(outcome: AlertDeliveryLogOutcome) {
   switch (outcome) {
     case 'sent':
-      return 'Delivered';
+      return 'Sent';
     case 'retry':
       return 'Retrying';
     case 'dead_letter':

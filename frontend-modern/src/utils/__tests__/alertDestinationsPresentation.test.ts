@@ -315,7 +315,7 @@ describe('alertDestinationsPresentation', () => {
       { key: 'deadLetter', label: 'Retries stopped', count: 2, tone: 'danger' },
       { key: 'pending', label: 'Queued', count: 3, tone: 'warning' },
       { key: 'sending', label: 'Sending', count: 1, tone: 'info' },
-      { key: 'sent', label: 'Delivered', count: 10, tone: 'success' },
+      { key: 'sent', label: 'Sent', count: 10, tone: 'success' },
     ]);
     expect(
       getAlertDestinationsDeliveryQueueMetrics(
@@ -328,7 +328,7 @@ describe('alertDestinationsPresentation', () => {
 
 describe('alert destinations delivery log copy', () => {
   it('labels every delivery outcome in plain language, not queue jargon', () => {
-    expect(getAlertDeliveryLogOutcomeLabel('sent')).toBe('Delivered');
+    expect(getAlertDeliveryLogOutcomeLabel('sent')).toBe('Sent');
     expect(getAlertDeliveryLogOutcomeLabel('retry')).toBe('Retrying');
     expect(getAlertDeliveryLogOutcomeLabel('failed')).toBe('Failed');
     // "Dead letter" is queue vocabulary; a user needs to know retries stopped.
@@ -369,6 +369,7 @@ describe('alert destinations delivery log copy', () => {
     expect(description).toContain('retained for 7 days');
     expect(description).toContain('remain available for 30 days');
     expect(description).toContain('held notifications');
+    expect(description).toContain('not confirmed receipt');
     expect(description).toContain('Test sends skip the queue');
     expect(getAlertDestinationsDeliveryLogEmpty()).toContain('No alert deliveries were attempted');
     // An unreadable log must never present itself as an empty one.

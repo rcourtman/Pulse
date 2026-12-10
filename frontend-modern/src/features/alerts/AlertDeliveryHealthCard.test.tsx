@@ -323,7 +323,7 @@ describe('AlertDeliveryHealthCard', () => {
     expect(queue).toHaveTextContent('Retries stopped2');
     expect(queue).toHaveTextContent('Queued3');
     expect(queue).toHaveTextContent('Sending1');
-    expect(queue).toHaveTextContent('Delivered14');
+    expect(queue).toHaveTextContent('Sent14');
 
     const breakdown = screen.getByTestId('delivery-health-failure-breakdown');
     expect(breakdown).toHaveTextContent('Failure causes (last 7 days)');

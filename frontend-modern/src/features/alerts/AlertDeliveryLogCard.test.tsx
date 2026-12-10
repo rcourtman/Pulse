@@ -68,7 +68,8 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByText('Ops Discord')).toBeInTheDocument();
     expect(screen.getByText('Email')).toBeInTheDocument();
     expect(screen.getByText('Failed, retries stopped')).toBeInTheDocument();
-    expect(screen.getByText('Delivered')).toBeInTheDocument();
+    expect(screen.getByText('Sent')).toBeInTheDocument();
+    expect(screen.getByText(/not confirmed receipt/)).toBeVisible();
     expect(screen.getByText('vm-offline-101 +1 more')).toBeInTheDocument();
     expect(screen.getByText(/Authentication failure/)).toBeInTheDocument();
     expect(screen.getByText(/HTTP 401 Unauthorized/)).toBeInTheDocument();
@@ -210,7 +211,7 @@ describe('AlertDeliveryLogCard', () => {
           webhooks={webhooks}
         />
       ));
-      expect(screen.getByText('Delivered')).toBeInTheDocument();
+      expect(screen.getByText('Sent')).toBeInTheDocument();
 
       setCurrentLog({
         ...log,
@@ -218,7 +219,7 @@ describe('AlertDeliveryLogCard', () => {
       });
 
       expect(screen.getByText(label)).toBeInTheDocument();
-      expect(screen.queryByText('Delivered')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sent')).not.toBeInTheDocument();
       expect(screen.queryByText('disk-critical-1')).not.toBeInTheDocument();
       expect(screen.getByText('Ops Discord')).toBeInTheDocument();
       expect(screen.getAllByRole('listitem')).toHaveLength(1);
@@ -360,13 +361,13 @@ describe('AlertDeliveryLogCard', () => {
     setUnavailable(true);
     expect(screen.getByRole('alert')).toHaveTextContent(/could not read the delivery log/);
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
-    expect(screen.queryByText('Delivered')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sent')).not.toBeInTheDocument();
     expect(screen.queryByText(/No alert deliveries were attempted/)).not.toBeInTheDocument();
 
     setCurrentLog({ ...log, entries: [log.entries[1]] });
     setUnavailable(false);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByText('Delivered')).toBeInTheDocument();
+    expect(screen.getByText('Sent')).toBeInTheDocument();
     expect(screen.queryByText('Ops Discord')).not.toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
 
@@ -459,7 +460,7 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/could not read the delivery log/);
     expect(screen.getByText('held-known')).toBeInTheDocument();
     expect(screen.getByText('Quiet hours')).toBeInTheDocument();
-    expect(screen.queryByText('Delivered')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sent')).not.toBeInTheDocument();
     expect(screen.queryByText(/No alert deliveries were attempted/)).not.toBeInTheDocument();
   });
 
@@ -485,7 +486,7 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       /could not read held or deferred notifications/,
     );
-    expect(screen.getByText('Delivered')).toBeInTheDocument();
+    expect(screen.getByText('Sent')).toBeInTheDocument();
     expect(screen.getByText('Ops Discord')).toBeInTheDocument();
     expect(screen.queryByText('stale-held')).not.toBeInTheDocument();
   });
