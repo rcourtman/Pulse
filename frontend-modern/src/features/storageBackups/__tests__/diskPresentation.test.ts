@@ -833,12 +833,12 @@ describe('diskPresentation', () => {
 
     // A reported verdict outranks standby: a known-good disk stays Healthy,
     // a failed one still says Replace Now.
-    expect(getPhysicalDiskHealthStatus(makeDiskData({ health: 'PASSED', spunDown: true })).label).toBe(
-      'Healthy',
-    );
-    expect(getPhysicalDiskHealthStatus(makeDiskData({ health: 'FAILED', spunDown: true })).label).toBe(
-      'Replace Now',
-    );
+    expect(
+      getPhysicalDiskHealthStatus(makeDiskData({ health: 'PASSED', spunDown: true })).label,
+    ).toBe('Healthy');
+    expect(
+      getPhysicalDiskHealthStatus(makeDiskData({ health: 'FAILED', spunDown: true })).label,
+    ).toBe('Replace Now');
   });
 
   it('keeps Unraid disks with missing SMART data out of attention unless Unraid reports a fault', () => {
