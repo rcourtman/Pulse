@@ -28,7 +28,6 @@ const (
 
 type scheduledTaskEntry struct {
 	task         ScheduledTask // queued task, or the explicit successor of a claim
-	queuedAt     time.Time     // when the current deadline entered the queue
 	index        int           // -1 while a worker owns the entry
 	followup     claimFollowup
 	keepSchedule bool          // queued intent set by an explicit edit or a worker's retry
@@ -184,9 +183,6 @@ func (q *TaskQueue) upsertLocked(task ScheduledTask, fromPlanner bool) {
 			return
 		}
 		previous, hadHead := q.headTimeLocked()
-		if !task.NextRun.Equal(entry.task.NextRun) {
-			entry.queuedAt = time.Now()
-		}
 		entry.task = task
 		entry.keepSchedule = !fromPlanner
 		q.noteQueuedDeadlineLocked(task.NextRun)
@@ -360,7 +356,6 @@ func (q *TaskQueue) forgetEntryLocked(key taskQueueKey) {
 }
 
 func (q *TaskQueue) pushLocked(entry *scheduledTaskEntry) {
-	entry.queuedAt = time.Now()
 	heap.Push(&q.heap, entry)
 	q.updateDispatchHeadLocked()
 	q.noteQueuedDeadlineLocked(entry.task.NextRun)
@@ -398,18 +393,11 @@ func (q *TaskQueue) headTimeLocked() (time.Time, bool) {
 	return q.heap[0].task.NextRun, true
 }
 
-// Keep only the head's eligibility in the watchdog's lock domain. Inserting
-// an already-due task does not make it overdue before it entered this queue.
+// Publish whether the queue has work and its earliest deadline. The watchdog
+// tracks the age of the due backlog, not the age of the current head.
 func (q *TaskQueue) updateDispatchHeadLocked() {
-	var eligibleAt time.Time
-	if len(q.heap) != 0 {
-		head := q.heap[0]
-		eligibleAt = head.queuedAt
-		if head.task.NextRun.After(eligibleAt) {
-			eligibleAt = head.task.NextRun
-		}
-	}
-	q.claimProgress.noteDispatchHead(eligibleAt)
+	next, hasHead := q.headTimeLocked()
+	q.claimProgress.noteDispatchHead(next, hasHead)
 }
 
 // wakeEarlierHeadLocked is called after a queued insertion or replacement.

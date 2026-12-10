@@ -108,6 +108,12 @@ func TestWatchdogDetectsDuePollWithNoWorkerClaim(t *testing.T) {
 		}
 		check("stalled", "monitor_stalled", "/ping/fixture/fail")
 
+		// A newly inserted, backdated deadline moves to the front of the heap,
+		// but the original peer is still due and no worker came back.
+		q.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "backdated", NextRun: peerDue.Add(-time.Hour)})
+		check("reordered", "monitor_stalled", "/ping/fixture/fail")
+		q.Remove(InstanceTypePBS, "backdated")
+
 		unblock()
 		synctest.Wait()
 		if next, ok := q.Get(InstanceTypePVE, scheduleFixtureNode); reads != 1 || !ok || !next.NextRun.After(time.Now()) {
@@ -144,6 +150,7 @@ func TestPollDispatchStallBoundaries(t *testing.T) {
 		q.mu.Unlock()
 
 		q.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "older", NextRun: enqueuedAt.Add(-2 * time.Hour)})
+		check("a new head did not interrupt the due backlog", enqueuedAt)
 		claim, ok := q.WaitNext(ctx)
 		if !ok || claim.InstanceName != "older" {
 			t.Fatalf("expected older claim, got %+v", claim)
@@ -167,7 +174,16 @@ func TestPollDispatchStallBoundaries(t *testing.T) {
 		check("zero due time is new work", time.Time{})
 		time.Sleep(budget)
 		check("zero due time can age", insertedAt)
+		immediate.NextRun = time.Now().Add(-time.Hour)
+		q.Upsert(immediate)
+		check("retiming due work to another past deadline did not reset its age", insertedAt)
 		q.Remove(immediate.InstanceType, immediate.InstanceName)
 		check("removal clears overdue head", time.Time{})
+		immediate.NextRun = time.Now().Add(-time.Hour)
+		newlyDue := time.Now()
+		q.Upsert(immediate)
+		check("new due work started an independent interval", time.Time{})
+		time.Sleep(budget)
+		check("age starts after idle, not at the old deadline", newlyDue)
 	})
 }

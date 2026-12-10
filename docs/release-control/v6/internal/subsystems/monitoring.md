@@ -10165,16 +10165,18 @@ replacement with a wedged sibling through the remote signal, status and local
 stall alert. `TestWatchdogDoesNotCountBreakerDeferralAsPollProgress` exercises the worker
 deferral and retry through the external signal and local stall alert.
 The claim rule cannot see due work before a worker takes it. If there are no
-outstanding claims, the watchdog also checks the head of the queue. It reports
-a stall only after the poll timeout plus grace has elapsed since the latest of
-that task becoming due, its current deadline entering the queue, and the most
-recent dequeue or hand-back. An empty or future-only queue, or a backlog still
-being dispatched, does not qualify. The head's eligibility is published to the
+outstanding claims, the watchdog also checks how long there has continuously
+been due work in the queue. It reports a stall only after the poll timeout plus
+grace has elapsed since the later of that interval's start and the most recent
+dequeue or hand-back. An empty or future-only queue ends the due interval.
+Adding or retiming a head with a backdated deadline does not backdate a new
+interval or erase an ongoing one. The earliest deadline is published to the
 existing watchdog progress lock; checking it never takes the queue mutex or
 scans the heap. `TestWatchdogDetectsDuePollWithNoWorkerClaim` holds fixed-worker
-panic recovery logging after the claim unwinds, then checks the failure signal,
-status and return to healthy polling. `TestPollDispatchStallBoundaries` covers
-new overdue work, queue changes and active claims.
+panic recovery logging after the claim unwinds, then checks that a backdated
+insertion does not clear the failure signal, status or stall alert before the
+worker returns to healthy polling. `TestPollDispatchStallBoundaries` covers
+new overdue work, reordered and retimed work, idle intervals and active claims.
 The watchdog also checks both ordinary poll cycle slots, including planning
 before claims exist and post-plan alert-state projection. If both cycles are
 still in flight after the poll timeout plus grace, the newer cycle's start
