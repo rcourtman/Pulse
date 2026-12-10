@@ -1068,3 +1068,162 @@ func TestCarryPBSJobFailuresIgnoresAnotherServerAndPrunesRemovedConnections(t *t
 		t.Fatalf("a removed connection kept its record: %+v", left)
 	}
 }
+
+func TestPBSUnreadTaskHistoryDoesNotClearObservedFailure(t *testing.T) {
+	const failed = `{"data":[{"upid":"UPID:sync:1","worker-type":"syncjob","worker-id":"copy-offsite","store":"offsite","status":"connection error","endtime":1796900000}]}`
+	const success = `{"data":[{"upid":"UPID:sync:2","worker-type":"syncjob","worker-id":"copy-offsite","store":"offsite","status":"OK","endtime":1796900300}]}`
+	taskReplies := []string{
+		failed,
+		strings.TrimSuffix(success, "}") + `,"errors":{"list":"incomplete listing"}}`,
+		`{"data":null}`,
+		`{"data":null}`,
+		strings.TrimSuffix(success, "]}") + "," + strings.TrimPrefix(failed, `{"data":[`),
+		`{"data":null}`,
+		failed,
+		`{"data":[]}`,
+	}
+	var phase atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body string
+		switch r.URL.Path {
+		case "/api2/json/version":
+			body = `{"data":{"version":"4.2"}}`
+		case "/api2/json/nodes/localhost/status":
+			body = `{"data":{"cpu":0.15,"memory":{"used":4096,"total":8192},"uptime":120}}`
+		case "/api2/json/admin/datastore":
+			body = `{"data":[{"store":"offsite"}]}`
+		case "/api2/json/admin/datastore/offsite/status":
+			body = `{"data":{"total":2199023255552,"used":659706976666,"avail":1539316278886}}`
+		case "/api2/json/admin/datastore/offsite/rrd",
+			"/api2/json/admin/datastore/offsite/namespace", "/api2/json/admin/sync":
+			body = `{"data":[]}`
+		case "/api2/json/admin/datastore/offsite/gc":
+			body = `{"data":{}}`
+		case "/api2/json/admin/verify":
+			body = `{"data":[{"id":"verify-offsite","store":"offsite","last-run-state":"OK"}]}`
+		case "/api2/json/nodes/localhost/tasks":
+			switch r.URL.Query().Get("typefilter") {
+			case "syncjob":
+				body = taskReplies[phase.Load()]
+			case "verificationjob":
+				body = `{"data":[]}`
+			default:
+				t.Errorf("unexpected task query %s", r.URL)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+		default:
+			t.Errorf("unexpected PBS request %s", r.URL)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, body)
+	}))
+	t.Cleanup(server.Close)
+
+	const name = "backup-vault"
+	instance := config.PBSInstance{
+		Name: name, Host: server.URL, MonitorDatastores: true, MonitorSyncJobs: true, MonitorVerifyJobs: true,
+	}
+	client, err := pbs.NewClient(pbs.ClientConfig{
+		Host: server.URL, TokenName: "fixture@pbs!read", TokenValue: "fixture-only", Timeout: 2 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	newMonitor := func() *Monitor {
+		m := newPBSHealthAuthorityMonitor([]config.PBSInstance{instance})
+		m.pbsJobFailureStore = config.NewPBSJobFailureStore(dir, nil)
+		return m
+	}
+	m := newMonitor()
+	registry := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(unifiedresources.NewMemoryStore()))
+	const failure = "critical/last-run-failed"
+	var observed time.Time
+	for i, tc := range []struct {
+		name, want string
+		unread     bool
+	}{
+		{"failed", failure, false},
+		{"unread", failure, true},
+		{"still-unread", failure, true},
+		{"restart-unread", failure, true},
+		{"recovered", "healthy/last-run-success", false},
+		{"unread-after-recovery", "absent", true},
+		{"failed-again", failure, false},
+		{"empty", "absent", false},
+	} {
+		if tc.name == "restart-unread" {
+			m = newMonitor()
+		}
+		phase.Store(int32(i))
+		m.pollPBSInstance(context.Background(), name, client)
+		snapshot := m.state.GetSnapshot()
+		result := pbsInstanceByName(t, snapshot, name)
+		if got := postureOf(result.JobHealthEvidence, "sync", "sync:copy-offsite"); got != tc.want {
+			t.Errorf("%s: sync posture = %s, want %s", tc.name, got, tc.want)
+		}
+		if got := postureOf(result.JobHealthEvidence, "verify", "verify-offsite"); got != "healthy/last-run-success" {
+			t.Errorf("%s: readable verify job = %s", tc.name, got)
+		}
+		var partial bool
+		for _, entry := range result.JobHealthEvidence {
+			if entry.ID == "sync:task-history-partial" {
+				partial = entry.Confidence == pbs.JobEvidenceConfidencePartialError && entry.EvidenceScope == pbs.JobEvidenceScopePartialRead &&
+					!strings.Contains(entry.Error, "incomplete listing")
+			}
+			if entry.ID == "sync:copy-offsite" && entry.Posture == "critical" {
+				if i == 0 {
+					observed = entry.Freshness.ObservedAt
+				}
+				wantObserved := observed
+				if tc.name == "restart-unread" {
+					wantObserved = time.Time{}
+				}
+				if tc.unread && (!entry.Freshness.ObservedAt.Equal(wantObserved) || entry.TaskEndTime != 1796900000 || entry.UPID != "UPID:sync:1") {
+					t.Errorf("%s: retained run was changed or renewed: %+v", tc.name, entry)
+				}
+			}
+		}
+		if partial != tc.unread {
+			t.Errorf("%s: partial error = %t, want %t", tc.name, partial, tc.unread)
+		}
+
+		registry.PopulateFromSnapshot(snapshot)
+		var servers []unifiedresources.Resource
+		var failures int
+		for _, row := range registry.GetAll() {
+			if row.Type == unifiedresources.ResourceTypePBS {
+				servers = append(servers, row)
+			}
+			for _, incident := range row.Incidents {
+				if incident.Code == unifiedresources.PBSJobFailedIncidentCode {
+					failures++
+					if row.Name != "offsite" || incident.StartedAt.Unix() != 1796900000 {
+						t.Errorf("%s: wrong datastore or run time: %+v", tc.name, incident)
+					}
+				}
+			}
+		}
+		wantFailure := tc.want == failure
+		if failures > 1 || (failures == 1) != wantFailure {
+			t.Errorf("%s: canonical failures = %d, want active = %t", tc.name, failures, wantFailure)
+		}
+		persisted := config.NewPBSJobFailureStore(dir, nil).Get(result.ID, instance.Host)
+		if len(persisted) > 1 || (len(persisted) == 1) != wantFailure {
+			t.Errorf("%s: persisted failures = %d, want active = %t", tc.name, len(persisted), wantFailure)
+		}
+		if os.Getenv("PULSE_PBS_TASK_HISTORY_FRAMES") == "1" && i <= 4 {
+			if len(servers) != 1 || servers[0].PBS == nil {
+				t.Fatalf("%s: missing canonical PBS resource", tc.name)
+			}
+			data, err := json.Marshal(servers)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("PBS_HISTORY_FRAME %s %s", tc.name, data)
+		}
+	}
+}

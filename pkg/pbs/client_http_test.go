@@ -1183,6 +1183,10 @@ func backupInventoryReaders() []struct {
 			rows, err := c.listJobConfigMaps(context.Background(), "/admin/sync")
 			return rows == nil, err
 		}},
+		{"task history", func(c *Client) (bool, error) {
+			rows, err := c.listTaskHistoryPage(context.Background(), taskHistoryQuery{}, 0, 200)
+			return rows == nil, err
+		}},
 	}
 }
 
@@ -1639,6 +1643,21 @@ func TestClient_ListBackupGroupsRequiresIdentifiableRows(t *testing.T) {
 			}
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("group identities/order = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestClient_TaskHistoryRequiresEveryRunIdentity(t *testing.T) {
+	for _, row := range []string{`null`, `{}`, `{"id":"sync-remote","type":"syncjob","status":"OK"}`} {
+		t.Run(row, func(t *testing.T) {
+			client, server := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				_, _ = fmt.Fprintf(w, `{"data":[{"upid":"UPID:sync:1","type":"syncjob","id":"sync-remote"},%s]}`, row)
+			})
+			defer server.Close()
+			rows, err := client.listTaskHistoryPage(t.Context(), taskHistoryQuery{}, 0, 2)
+			if rows != nil || !errors.Is(err, errInvalidBackupInventoryResponse) {
+				t.Fatalf("unidentifiable run yielded rows=%v err=%v", rows, err)
 			}
 		})
 	}
