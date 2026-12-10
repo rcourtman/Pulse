@@ -124,6 +124,48 @@ class PMGDocsTest(unittest.TestCase):
         self.assertIn("(#when-readings-are-stale)", self.text)
         self.assertNotRegex(section, r"```|\b(?:curl|wget)\b|upgrade to|fixed in|beta")
 
+    def test_collection_failures_and_silent_polls_get_separate_banners(self):
+        table = frontend("features/proxmox/ProxmoxMailGatewayTable.tsx")
+        drawer = frontend("features/proxmox/ProxmoxMailGatewayDrawer.tsx")
+        self.assertIn("const ERROR_PMG_SOURCE_STATUS = /^(error|failed|unauthorized)$/;", drawer)
+        self.assertIn("export type MailGatewayFreshnessKind = 'stale' | 'collection-error';", drawer)
+        self.assertIn("PMG API authentication failed", drawer)
+        self.assertIn("PMG collection failed", drawer)
+        self.assertIn("summarizePartitionedStaleSourceItems(", table)
+        self.assertIn("(gateway) => gateway.pmg?.hostname", table)
+        collection_heading = "Some Mail Gateway collections failed."
+        collection_body = (
+            "Affected uptime, mail-flow, quarantine, and queue figures reflect the last "
+            "values received before polling failed. Check the affected Mail Gateway "
+            "connections in Settings."
+        )
+        stale_heading = "Some Mail Gateway readings are stale."
+        stale_body = (
+            "Affected uptime, mail-flow, quarantine, and queue figures reflect the last "
+            "successful Mail Gateway poll, not current conditions."
+        )
+        flat_table = " ".join(table.split())
+        for phrase in (collection_heading, collection_body, stale_heading, stale_body):
+            self.assertIn(phrase, flat_table)
+        section = " ".join(
+            self.guide.split("When readings are stale", 1)[1].split("Alerts", 1)[0].split()
+        )
+        for phrase in (
+            f"{collection_heading} `{collection_body}`",
+            f"{stale_heading} `{stale_body}`",
+            "Explicit poll failures and silent polls get separate banners",
+            "reported `error`, `failed` or `unauthorized`, or returned an error before reporting any status",
+            "Both banners can appear together, and each hides on its own once no displayed gateway still matches it",
+            "followed by its PMG host, such as `mx (mx.east.example)`",
+            "`PMG API authentication failed`, `PMG collection failed`",
+        ):
+            self.assertIn(phrase, section)
+        data_flow = " ".join(
+            (ROOT / "docs/monitoring/METRICS_DATA_FLOW.md").read_text(encoding="utf-8").split()
+        )
+        self.assertIn(f"**{collection_heading}** `{collection_body}`", data_flow)
+        self.assertIn("for explicit PMG `error`/`failed`/`unauthorized` collection failures", data_flow)
+
     def test_live_ticking_stale_ages_match_source(self):
         summary = frontend("features/platformPage/staleSourceSummary.ts")
         drawer = frontend("features/proxmox/ProxmoxMailGatewayDrawer.tsx")

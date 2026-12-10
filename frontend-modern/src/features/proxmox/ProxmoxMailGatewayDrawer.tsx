@@ -389,7 +389,14 @@ const readPmgExtendedMeta = (resource: Resource): PMGExtendedMeta | undefined =>
 const CONNECTED_PMG_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
 const ERROR_PMG_SOURCE_STATUS = /^(error|failed|unauthorized)$/;
 
+// Whether a gateway's PMG poll explicitly failed (API error, authentication
+// rejected) or merely went quiet. Each calls for a different response: a
+// failure points at the connection in Settings, silence at the network or
+// the gateway itself.
+export type MailGatewayFreshnessKind = 'stale' | 'collection-error';
+
 export interface MailGatewayStaleNotice {
+  kind: MailGatewayFreshnessKind;
   badge: string;
   age: string | null;
   detail: string;
@@ -420,19 +427,32 @@ export const getMailGatewayStaleNotice = (
   const staleFromHealth = Boolean(healthStale) && !hasUnrelatedImpairedSourceFor(resource, 'pmg');
   if (!impairedSource && !error && !staleFromHealth) return null;
 
+  const explicitFailure = ERROR_PMG_SOURCE_STATUS.test(status);
+  const kind: MailGatewayFreshnessKind =
+    explicitFailure ||
+    (Boolean(error) &&
+      !explicitTopLevelStale &&
+      (status === '' || status === 'unknown') &&
+      !healthStale)
+      ? 'collection-error'
+      : 'stale';
+
   const lastReadingMs = getSourceLastReadingMs(resource, 'pmg');
   const age = resolveStaleSourceAge(lastReadingMs, healthStale?.age ?? null, nowMs);
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
   const prefix =
-    error && ERROR_PMG_SOURCE_STATUS.test(status)
-      ? 'PMG collection error'
-      : 'PMG has not updated this gateway recently';
+    error && explicitFailure ? 'PMG collection error' : 'PMG has not updated this gateway recently';
   const detail = error
     ? `${prefix}: ${error}${ageSuffix}`
-    : age
-      ? `No PMG report for ${age}`
-      : prefix;
+    : status === 'unauthorized'
+      ? `PMG API authentication failed${ageSuffix}`
+      : explicitFailure
+        ? `PMG collection failed${ageSuffix}`
+        : age
+          ? `No PMG report for ${age}`
+          : prefix;
   return {
+    kind,
     badge: age ? `Readings stale · ${age}` : 'Readings stale',
     age,
     detail,

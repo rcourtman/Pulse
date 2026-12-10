@@ -150,17 +150,31 @@ make mail, queue or quarantine counts current.
 When the PMG poll is stale, encounters a collection error (such as `error`,
 `failed` or `unauthorized`), or falls behind backend health staleness,
 **Proxmox → Mail Gateway** (`/proxmox/mail`) shows a filter-aware warning banner
-above the table whenever any displayed gateway has stale PMG readings (**Some
-Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and
-queue figures reflect the last successful Mail Gateway poll, not current
-conditions.`), hiding automatically when active status or search filters narrow
-to current-only gateways or when live readings recover. The banner also names up
-to three affected gateways, longest silence first (ranking gateways that have never delivered a reading since startup first), with the age of each
+above the table whenever any displayed gateway has stale PMG readings, hiding
+automatically when active status or search filters narrow to current-only
+gateways or when live readings recover. Explicit poll failures and silent polls
+get separate banners, because they call for different checks:
+
+- **Some Mail Gateway collections failed.** `Affected uptime, mail-flow,
+  quarantine, and queue figures reflect the last values received before polling
+  failed. Check the affected Mail Gateway connections in Settings.` appears when
+  a displayed gateway's PMG poll reported `error`, `failed` or `unauthorized`,
+  or returned an error before reporting any status. Start with the connection's
+  credentials and reachability in Settings.
+- **Some Mail Gateway readings are stale.** `Affected uptime, mail-flow,
+  quarantine, and queue figures reflect the last successful Mail Gateway poll,
+  not current conditions.` appears when a displayed gateway's PMG poll went
+  quiet or fell behind backend health staleness without reporting a failure.
+
+Both banners can appear together, and each hides on its own once no displayed
+gateway still matches it.
+Each banner also names up to three affected gateways, longest silence first (ranking gateways that have never delivered a reading since startup first), with the age of each
 gateway's own last Mail Gateway reading (`Last Mail Gateway reading: ...`,
 falling back to `(no report for <age>)` when only backend health staleness age
 is available, counting any remaining gateways as `more gateway` /
 `more gateways`, ignoring linked-agent timestamps, and ticking live without
-re-announcing the status region). Initial pending
+re-announcing the status region). When two displayed gateways share a name, each
+is followed by its PMG host, such as `mx (mx.east.example)`. Initial pending
 discovery with no error and unrelated non-PMG source stalls stay quiet. The
 table keeps the retained mail, quarantine and node queue counts visible so you
 do not lose the last known figures, labels the row **Readings stale** (adding
@@ -177,7 +191,8 @@ affected gateways:
   instance name also stays visible alongside **Readings stale**.
 - **Row details separate quiet polls from PMG faults:** Expanding the row shows
   **Readings stale. Showing the last poll.** together with the collection-error
-  or report-age detail (such as `PMG collection error: ...` or `No PMG report
+  or report-age detail (such as `PMG collection error: ...`,
+  `PMG API authentication failed`, `PMG collection failed` or `No PMG report
   for <age>`), ticking live in lockstep with the top banner without
   re-announcing the notice to screen readers, alongside any actual PMG-reported
   degradation reason (such as unhealthy cluster nodes, queue backlog or
