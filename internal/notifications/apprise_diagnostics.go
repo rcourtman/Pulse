@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"os/exec"
-	"strings"
 	"syscall"
 )
 
@@ -83,9 +82,10 @@ func safeAppriseError(operation string, err error) error {
 			"webhook URLs pointing to cloud metadata services are not allowed":
 			reason = cause.Error()
 		}
-		if strings.Contains(cause.Error(), "private networks are not allowed for security (configure allowlist in System Settings)") {
-			reason = "private networks are not allowed for security (configure allowlist in System Settings)"
-		}
+	}
+	var privateAddress privateWebhookAddressError
+	if errors.As(err, &privateAddress) {
+		reason = "private networks are not allowed by default. " + privateWebhookReceiverHelp
 	}
 	return FailWithClass(class, &appriseDiagnosticError{message: operation + ": " + reason, cause: err})
 }
