@@ -224,8 +224,15 @@ backoff. Do not fill absent series with zero. For example, the
 
 | What you see | What it means |
 | :--- | :--- |
+| A result series first appears at `1` | Pulse has recorded one outcome of that kind for these labels by the time of that scrape. There is no earlier sample for this series in the window, so `increase()` may show no result or miss that first outcome. Check the raw series and the connection's recorded result time before calling the window idle or counting it as recovery. |
 | No new success, but the `result="error"` counter rises | Pulse is still recording outcomes for that source. Check why its polls are failing. |
 | No new outcomes across several sources that normally poll in that window, despite fresh scrapes | Check for intentional pauses and normal backoff. If neither explains the gap, note when the last readings advanced and whether the monitored systems were still responding. Flat counters alone do not distinguish slow polls from stopped work. |
+
+For example, a newly visible PBS `result="partial"` at `1` and an unchanged
+`result="success"` can mean PBS answered but a read failed. Do not report that
+polling stopped or that backup collection recovered. Use the affected
+connection's [recorded poll result](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
+to see when the latest result occurred, then check the affected reading itself.
 
 When comparing runs before and after an update, check the same connections and
 nodes in both windows. A new poll timestamp does not prove every guest or
