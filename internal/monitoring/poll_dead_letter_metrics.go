@@ -100,9 +100,15 @@ func (c *pollDeadLetterCollector) Collect(ch chan<- prometheus.Metric) {
 		if !source.active() {
 			continue
 		}
-		labels = source.queue.snapshotLabels(labels)
+		var readable bool
+		labels, readable = source.queue.trySnapshotLabels(labels)
 		if !source.active() {
-			continue // The runtime retired while we waited for the queue.
+			continue // The runtime retired while we read the queue.
+		}
+		if !readable {
+			// Any label could also be in this queue. Do not emit partial
+			// totals or historical zeros, or update retention from them.
+			return
 		}
 		for _, label := range labels {
 			counts[makeMetricKey(string(label.kind), label.name)]++
