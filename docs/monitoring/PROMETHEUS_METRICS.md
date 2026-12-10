@@ -971,16 +971,45 @@ count. Once a worker or dispatcher takes a poll, it leaves this queue even
 if it hasn't completed. While the alert is firing, check
 `pulse_scheduler_claimed_poll_count` on that same target to distinguish
 overdue queued work with no claim observed from overdue queued work alongside
-[claimed polls](#-scheduler-health). Use
-`pulse_scheduler_due_poll_dispatch_idle_seconds` with the same scrape
-guards if you want to alert specifically on a due backlog with no recent
-dequeue or claim return, rather than any wait past a scheduled time.
-A missing series is not a zero count.
+[claimed polls](#-scheduler-health). To alert specifically on a due
+backlog with no recent dequeue or claim return, rather than any wait past a
+scheduled time, use the **Due polls no longer being dispatched** example
+below. A missing series is not a zero count.
 
 Keep the expected-scrape alert above. This queue alert can also clear if the
 scheduler stops or the overdue poll leaves the queue without a new result.
 Check the affected connection's [poll results in Scheduler Health](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
 before treating a cleared alert as recovery.
+
+**Due polls no longer being dispatched.** On builds that expose
+`pulse_scheduler_due_poll_dispatch_idle_seconds`, this example fires when a
+running scheduler has had due polls for more than 240 seconds without taking
+one or getting a claim back. The queue alert above fires for any backlog past
+its scheduled time, including one that workers are still working through. This
+one fires only when that backlog has stopped moving. Replace `job="pulse"` with
+your scrape job and keep both fresh-scrape guards.
+
+```promql
+(pulse_scheduler_due_poll_dispatch_idle_seconds{job="pulse"} > 240)
+and on (job, instance) (up{job="pulse"} == 1)
+and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)
+```
+
+The 240 seconds match the point at which Pulse's own external watchdog treats
+dispatch as stopped with default settings: the poll timeout plus a two-minute
+grace. The poll timeout is twice the connection timeout (60 seconds by
+default, or `CONNECTION_TIMEOUT`), at least 90 seconds and at most
+`MAX_POLL_TIMEOUT` (three minutes by default). If you changed either setting,
+use your poll timeout plus 120 seconds.
+
+A low value means due polls are still being taken. A value of `0` means no
+running scheduler has due polls. Neither shows that a poll succeeded, and a
+missing series on an older build is not zero. The gauge spans all schedulers
+in one Pulse process and has no connection or workspace labels, so use
+[Scheduler Health](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots) to
+find the affected connection. If the alert clears, check for a new successful
+poll before treating it as recovery, because a stopped scheduler also drops
+out of this gauge.
 
 **Circuit breaker open.** Replace `job="pulse"` with your scrape job and keep
 the same fresh-scrape guard so a cached sample does not keep an old breaker
