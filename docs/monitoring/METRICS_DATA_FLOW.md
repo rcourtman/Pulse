@@ -212,10 +212,36 @@ silence ages live in lockstep with the top banners from validated provider
 
 ### Mail Gateway, TrueNAS and Kubernetes
 
-Filter-aware warning banners also appear above **Proxmox → Mail Gateway** (`/proxmox/mail-gateway`: **Some Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`) and **TrueNAS → Storage** (`/truenas/storage`: **Some TrueNAS storage readings are stale.** `Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`), hiding automatically when filters narrow to current-only items or live polling
-recovers, while **Kubernetes** (`/kubernetes/*`) keeps the page-level **Some Kubernetes readings are stale** warning visible across all seven tabs (including direct bookmarks) whenever any Kubernetes
-resource reports stale Kubernetes telemetry, excluding pending or agent-only staleness and clearing
-on live recovery. Those three banners also append a live-ticking detail line ranking sources that have never delivered a reading since startup first, then longest silence first across provider timestamps and backend staleness ages (without re-announcing the status region): `Last Mail Gateway reading: ...` naming up to three quiet gateways (`more gateway` / `more gateways`), `Last TrueNAS reading: ...` naming up to three quiet systems (`more system` / `more systems`), and `Last Kubernetes reading: ...` naming up to three stale or degraded clusters (`more cluster` / `more clusters`).
+- **Proxmox → Mail Gateway** (`/proxmox/mail-gateway`: **Some Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`)
+- **TrueNAS → Storage** (`/truenas/storage`: **Some TrueNAS storage readings are stale.** `Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`)
+
+Those two banners clear when live polling recovers or the filters leave only
+current readings. Their detail lines (`Last Mail Gateway reading: ...` and
+`Last TrueNAS reading: ...`) name up to three affected sources, ranking sources that have never delivered
+a reading since startup first, then longest silence first across provider
+timestamps and backend staleness ages.
+The rest are counted as `more gateway` / `more gateways` or `more system` /
+`more systems`.
+
+**Kubernetes** (`/kubernetes/*`) shows its page-level warning across all seven
+tabs, including direct bookmarks. Check which warning you see:
+
+| Warning | Where to look |
+| --- | --- |
+| **Some Kubernetes readings are stale** | The Kubernetes readings have aged out. Check whether the Pulse agent is still sending Kubernetes reports. |
+| **Some Kubernetes collection sources are degraded** | Pulse recorded a Kubernetes collection problem. Check the agent and its connection to the cluster API, even if the last report was recent. |
+
+Both warnings can appear together. Each clears when its affected sources
+recover, so one clearing does not establish recovery for the other. Neither
+warning is triggered by a pending Kubernetes source or stale readings from
+an unrelated host agent alone. Each warning has its own
+`Last Kubernetes reading: ...` detail for up to three affected clusters
+(`more cluster` / `more clusters` for the rest). Clusters with no reading
+time or age come first, then those with the longest silence. The age is from the
+Kubernetes report, not the linked host agent's last update. When no cluster
+row is affected, look for the affected-resource count instead. See
+[Stale Kubernetes readings](../KUBERNETES.md#stale-kubernetes-readings)
+for how to check the affected rows.
 
 ### Docker
 
