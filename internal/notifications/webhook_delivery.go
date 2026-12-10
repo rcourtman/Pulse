@@ -52,7 +52,7 @@ func (n *NotificationManager) createSecureWebhookClientWithURLDiagnostics(timeou
 					return nil, FailfWithClass(NotificationFailureConfiguration, "blocked unspecified IP: %s", ip)
 				}
 				if isPrivateIP(ip) && !n.isIPInAllowlist(ip) {
-					return nil, FailfWithClass(NotificationFailureConfiguration, "blocked private IP: %s", ip)
+					return nil, blockedPrivateWebhookAddress("blocked private IP: %s", ip)
 				}
 				return pkgsecurityutil.DialPinnedIPs(ctx, network, port, []net.IP{ip}, 10*time.Second)
 			}
@@ -72,7 +72,7 @@ func (n *NotificationManager) createSecureWebhookClientWithURLDiagnostics(timeou
 			}
 
 			if len(permittedIPs) == 0 {
-				return nil, FailfWithClass(NotificationFailureConfiguration, "hostname %s resolves to blocked private IPs", host)
+				return nil, blockedPrivateWebhookAddress("hostname %s resolves to blocked private IPs", host)
 			}
 
 			// Log if we filtered some IPs

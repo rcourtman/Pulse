@@ -11,6 +11,20 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const privateWebhookReceiverHelp = "For a trusted private receiver, see Settings → System → Network → Webhook Security → Allowed Private IP Ranges for Webhooks. Loopback is blocked by default; do not allow cloud metadata."
+
+// privateWebhookAddressError identifies a local validation or dial refusal.
+// Webhooks can name the blocked address; Apprise exposes only fixed guidance.
+type privateWebhookAddressError struct{ detail string }
+
+func (e privateWebhookAddressError) Error() string {
+	return e.detail + ". " + privateWebhookReceiverHelp
+}
+
+func blockedPrivateWebhookAddress(format string, args ...any) error {
+	return FailWithClass(NotificationFailureConfiguration, privateWebhookAddressError{detail: fmt.Sprintf(format, args...)})
+}
+
 // ValidateWebhookURL validates that a webhook URL is safe and properly formed
 func (n *NotificationManager) ValidateWebhookURL(webhookURL string) error {
 	return n.validateWebhookURL(webhookURL, RedactWebhookURLSecrets)
@@ -89,7 +103,7 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 					Str("url", diagnosticURL(webhookURL)).
 					Msg("localhost IPv6 answer is not allowlisted; delivery will use the allowlisted IPv4 loopback answer")
 			} else {
-				return FailfWithClass(NotificationFailureConfiguration, "webhook URL resolves to private IP %s - private networks are not allowed for security (configure allowlist in System Settings)", ip.String())
+				return blockedPrivateWebhookAddress("webhook URL resolves to private IP %s; private networks are not allowed by default", ip)
 			}
 		}
 	}
