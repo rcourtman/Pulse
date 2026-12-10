@@ -636,6 +636,26 @@ A **Pending**, **Stale**, **Stale data**, or **Degraded** badge (or
 unchanged while checking whether ordinary polling still collects data. A
 working connection can have missing telemetry or a stalled collection step.
 
+On **TrueNAS → Overview**, Pulse separates two warnings because they point to
+different checks:
+
+- **TrueNAS collection failed** means the TrueNAS source explicitly reported an
+  `error`, `failed`, or `unauthorized` status for the listed systems or Health
+  Alerts. Check that connection in **Settings → Infrastructure** and compare
+  `poll.lastError` and `poll.consecutiveFailures` below rather than assuming the
+  appliance is simply slow.
+- **Some TrueNAS readings are stale** means the listed readings are no longer
+  current without an explicit collection failure (for example, polling went
+  quiet or backend health marked the reading stale). Elapsed silence alone does
+  not prove an authentication or connection error.
+
+Both warnings can appear together in the same banner when different appliances
+or Health Alerts are affected. Each warning lists its own affected systems or
+alert count, and an online linked Pulse agent does not confirm that TrueNAS API
+polling is updating. Check recovery for each affected connection separately:
+clearing **TrueNAS collection failed** on one appliance does not confirm that
+stale readings on another have resumed, and vice versa.
+
 1. **Record the existing state before testing or restarting.** In your
    signed-in Pulse admin browser session, open `/api/truenas/connections` on
    the same Pulse origin. Inspect only the affected connection. This is a

@@ -854,6 +854,35 @@ class TrueNASDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, prose)
 
+    def test_stale_truenas_data_section_explains_split_overview_warnings(self):
+        text = DOC.read_text(encoding="utf-8")
+        section = " ".join(
+            text.split("### Stale TrueNAS data\n", 1)[1]
+            .split("### Disabling TrueNAS integration\n", 1)[0]
+            .split()
+        )
+        surface_tsx = (
+            ROOT / "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"
+        ).read_text(encoding="utf-8")
+
+        for phrase in (
+            "**TrueNAS collection failed** means the TrueNAS source explicitly reported an `error`, `failed`, or `unauthorized` status",
+            "**Some TrueNAS readings are stale** means the listed readings are no longer current without an explicit collection failure",
+            "Both warnings can appear together in the same banner when different appliances or Health Alerts are affected.",
+            "Check recovery for each affected connection separately",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        for marker in (
+            "if (status === 'error' || status === 'failed' || status === 'unauthorized') return 'collection';",
+            'data-testid="truenas-overview-collection-notice"',
+            'data-testid="truenas-overview-stale-notice"',
+            'href="/docs/TRUENAS#stale-truenas-data"',
+        ):
+            with self.subTest(surface_marker=marker):
+                self.assertIn(marker, surface_tsx)
+
 
 if __name__ == "__main__":
     unittest.main()
