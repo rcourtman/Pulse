@@ -1003,3 +1003,30 @@ sent or that the warning reflects a recent check, and a missing series is not
 zero. Because the gauge has no labels, it does not identify a destination or
 test its delivery. See
 [Check whether the notification-delivery warning can update](#check-whether-the-notification-delivery-warning-can-update).
+
+**Unfinished PBS backup-history scan.** On builds that expose
+`pulse_monitor_pbs_backup_scan_age_seconds`, this example fires when the oldest
+unfinished background PBS backup-history scan has been open for more than 360
+seconds, past its five-minute timeout. Replace `job="pulse"` with your scrape
+job and keep both fresh-scrape guards so a cached sample does not keep the
+alert firing while Pulse is unobserved.
+
+```promql
+(
+  pulse_monitor_pbs_backup_scan_age_seconds{job="pulse"} > 360
+)
+and on (job, instance) (up{job="pulse"} == 1)
+and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)
+```
+
+If this alert disappears during a scrape gap, check the **Expected Pulse scrape
+unavailable** alert above before treating it as recovery. A value of `0` means
+no background PBS backup-history scan is currently active, not that one ran,
+finished successfully, or collected every snapshot, and a missing series on an
+older build is not zero. Because the gauge spans all workspaces in one Pulse
+process and has no connection, datastore or namespace labels, it cannot
+identify which PBS connection or stage is occupied. While it fires, compare
+`pulse_monitor_pbs_backup_scan_active` with foreground PBS polls as described
+in [Check whether a PBS backup-history scan is still running](#check-whether-a-pbs-backup-history-scan-is-still-running),
+and check the [affected connection and expected snapshot](../api/SCHEDULER_HEALTH.md#check-backup-history-separately)
+before treating a cleared alert as recovery.
