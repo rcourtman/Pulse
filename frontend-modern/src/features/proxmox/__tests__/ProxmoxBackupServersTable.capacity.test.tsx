@@ -54,8 +54,32 @@ const expandTank = () => {
 };
 
 const selectedTank = () => screen.getByRole('region', { name: 'Selected PBS datastore' });
+const serverHeader = (container: HTMLElement) =>
+  within(container.querySelector<HTMLElement>('[data-backup-server-group="pbs-capacity"]')!);
 
 describe('PBS datastore capacity evidence', () => {
+  it('warns at the server header when reachable PBS reports unavailable datastore capacity', () => {
+    const resource = server();
+    resource.pbs!.datastores = [
+      datastore({ name: 'archive', status: ' Unavailable ' }),
+      datastore({ name: 'mirror', error: 'PRIVATE_PROVIDER_ERROR_SENTINEL' }),
+      datastore({ name: 'working' }),
+      datastore({ name: 'unknown', status: 'unknown' }),
+    ];
+    const { container } = render(() => (
+      <ProxmoxBackupServersTable servers={[resource]} layoutWidth={() => 360} />
+    ));
+    const header = serverHeader(container);
+    const label = 'Capacity unavailable for 2 datastores';
+    expect(header.getByText('4 datastores')).toBeVisible();
+    expect(header.getByText(label)).toBeVisible();
+    expect(header.getByRole('img', { name: `PBS reachable · ${label}` })).toHaveClass(
+      'bg-amber-500',
+    );
+    expect(header.getByText('Reachable', { exact: true })).toBeVisible();
+    expect(container.innerHTML).not.toContain('PRIVATE_PROVIDER_ERROR_SENTINEL');
+  });
+
   it.each([
     [
       'provider failure zeros',
@@ -88,8 +112,19 @@ describe('PBS datastore capacity evidence', () => {
     );
     expect(container.textContent).not.toContain('2.0×');
     expect(container.innerHTML).not.toContain('PRIVATE_PROVIDER_ERROR_SENTINEL');
-    // Connection health is on the server header, independent of capacity.
-    expect(within(container).getByRole('img', { name: 'Healthy' })).toBeInTheDocument();
+    // Unknown data isn't proof of an explicit read failure. A known unavailable
+    // reading warns in the header without making the connection unreachable.
+    const header = serverHeader(container);
+    if (label === 'Unavailable') {
+      expect(
+        header.getByRole('img', {
+          name: 'PBS reachable · Capacity unavailable for 1 datastore',
+        }),
+      ).toHaveClass('bg-amber-500');
+      expect(header.getByText('Reachable', { exact: true })).toBeVisible();
+    } else {
+      expect(header.getByRole('img', { name: 'Healthy' })).toHaveClass('bg-emerald-500');
+    }
 
     expandTank();
     const detail = selectedTank();
@@ -128,6 +163,8 @@ describe('PBS datastore capacity evidence', () => {
     ));
     expect(usedCell(container).textContent).toBe('Unavailable');
     expect(container.textContent).not.toContain('2.0×');
+    expect(serverHeader(container).getByRole('img', { name: 'Offline' })).toHaveClass('bg-red-500');
+    expect(serverHeader(container).queryByText('Capacity unavailable for 1 datastore')).toBeNull();
   });
 
   it.each([
@@ -150,6 +187,7 @@ describe('PBS datastore capacity evidence', () => {
       <ProxmoxBackupServersTable servers={[server()]} layoutWidth={() => 1200} />
     ));
     expect(usedCell(container).textContent).toBe('No datastore data');
+    expect(serverHeader(container).queryByText(/Capacity unavailable/)).toBeNull();
   });
 
   it('keeps a known failed verification visible when capacity also fails', () => {
@@ -165,7 +203,13 @@ describe('PBS datastore capacity evidence', () => {
         postureReason: 'last-run-failed',
       },
     ];
-    render(() => <ProxmoxBackupServersTable servers={[resource]} layoutWidth={() => 360} />);
+    const { container } = render(() => (
+      <ProxmoxBackupServersTable servers={[resource]} layoutWidth={() => 360} />
+    ));
+    expect(serverHeader(container).getByRole('img', { name: 'Verify failed' })).toHaveClass(
+      'bg-red-500',
+    );
+    expect(serverHeader(container).getByText('Capacity unavailable for 1 datastore')).toBeVisible();
     expandTank();
     const detail = selectedTank();
     expect(within(detail).getByRole('img', { name: 'Verify failed' })).toHaveClass('bg-red-500');
@@ -196,6 +240,11 @@ describe('PBS datastore capacity evidence', () => {
         present(datastore({ total: 0, used: 0, usagePercent: 0, status: 'unavailable' })),
       ]);
       await waitFor(() => expect(cell.textContent).toBe('Unavailable'));
+      expect(
+        serverHeader(container).getByRole('img', {
+          name: 'PBS reachable · Capacity unavailable for 1 datastore',
+        }),
+      ).toHaveClass('bg-amber-500');
       expect(usedCell(container)).toBe(cell);
       expect(selectedTank()).toBe(detail);
       expect(
@@ -203,6 +252,12 @@ describe('PBS datastore capacity evidence', () => {
       ).toHaveClass('bg-amber-500');
       setServers([present(datastore({ used: 0, usagePercent: 0 }))]);
       await waitFor(() => expect(cell.textContent).toContain('0.0%'));
+      expect(serverHeader(container).getByRole('img', { name: 'Healthy' })).toHaveClass(
+        'bg-emerald-500',
+      );
+      expect(
+        serverHeader(container).queryByText('Capacity unavailable for 1 datastore'),
+      ).toBeNull();
       expect(usedCell(container)).toBe(cell);
       expect(selectedTank()).toBe(detail);
       expect(within(detail).getByRole('img', { name: 'Healthy' })).toHaveClass('bg-emerald-500');

@@ -117,7 +117,14 @@ describe('selected PBS datastore inspection', () => {
       expect(field('Capacity')).not.toHaveTextContent('0.0%');
       expect(field('Capacity')).not.toHaveTextContent('0 B');
       expect(field('Backup entries')).toHaveTextContent('0');
-      expect(screen.getAllByRole('img', { name: 'Healthy' }).length).toBeGreaterThan(0);
+      if (label === 'Unavailable') {
+        expect(screen.getByText('Reachable', { exact: true })).toBeVisible();
+        expect(
+          screen.getByRole('img', { name: 'PBS reachable · Capacity unavailable for 1 datastore' }),
+        ).toBeVisible();
+      } else {
+        expect(screen.getByRole('img', { name: 'Healthy' })).toBeVisible();
+      }
     },
   );
 

@@ -355,7 +355,11 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
     const { container } = render(() => (
       <ProxmoxBackupServersTable servers={[resource]} layoutWidth={() => width} />
     ));
-    expect(connection(container)).toHaveClass(toneClass.success);
+    expect(connection(container)).toHaveClass(toneClass.warning);
+    expect(connection(container)).toHaveAccessibleName(
+      'PBS reachable · Capacity unavailable for 1 datastore',
+    );
+    expect(screen.getByText('Reachable', { exact: true })).toBeVisible();
     expect(usedCell(container)).toHaveTextContent('Unavailable');
     expect(usedCell(container)).not.toHaveTextContent('94.0%');
   });
