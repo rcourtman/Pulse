@@ -15,9 +15,11 @@ import (
 // The lock is only ever taken after TaskQueue.mu, and the watchdog read takes
 // this lock alone, so the read never waits for queue or provider work.
 type pollClaimProgress struct {
-	mu         sync.Mutex
-	claimedAt  map[taskQueueKey]time.Time
-	returnedAt map[taskQueueKey]time.Time
+	mu                 sync.Mutex
+	claimedAt          map[taskQueueKey]time.Time
+	returnedAt         map[taskQueueKey]time.Time
+	headEligibleAt     time.Time
+	lastWorkerProgress time.Time // any dequeue or return, including queue-only handoffs
 }
 
 func (p *pollClaimProgress) claim(key taskQueueKey, at time.Time) {
@@ -26,6 +28,7 @@ func (p *pollClaimProgress) claim(key taskQueueKey, at time.Time) {
 		p.claimedAt = make(map[taskQueueKey]time.Time)
 	}
 	p.claimedAt[key] = at
+	p.lastWorkerProgress = at
 	p.mu.Unlock()
 }
 
@@ -35,6 +38,7 @@ func (p *pollClaimProgress) claim(key taskQueueKey, at time.Time) {
 func (p *pollClaimProgress) release(key taskQueueKey, at time.Time, admitted bool) {
 	p.mu.Lock()
 	delete(p.claimedAt, key)
+	p.lastWorkerProgress = at
 	if admitted {
 		if p.returnedAt == nil {
 			p.returnedAt = make(map[taskQueueKey]time.Time)
@@ -103,4 +107,34 @@ func (q *TaskQueue) pollClaimStall(now time.Time, after time.Duration) (time.Tim
 		return time.Time{}, false
 	}
 	return q.claimProgress.stall(now, after)
+}
+
+// pollDispatchStall catches a gap before a claim exists. For example, a fixed
+// worker can be parked in panic recovery after returning its claim. Don't
+// turn an old queue head into a whole-scheduler stall if there is still a
+// worker with a claim; the separate claim check handles that case.
+func (q *TaskQueue) pollDispatchStall(now time.Time, after time.Duration) time.Time {
+	if q == nil {
+		return time.Time{}
+	}
+	p := &q.claimProgress
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.headEligibleAt.IsZero() || len(p.claimedAt) != 0 {
+		return time.Time{}
+	}
+	since := p.headEligibleAt
+	if p.lastWorkerProgress.After(since) {
+		since = p.lastWorkerProgress
+	}
+	if now.Sub(since) < after {
+		return time.Time{}
+	}
+	return since
+}
+
+func (p *pollClaimProgress) noteDispatchHead(eligibleAt time.Time) {
+	p.mu.Lock()
+	p.headEligibleAt = eligibleAt
+	p.mu.Unlock()
 }

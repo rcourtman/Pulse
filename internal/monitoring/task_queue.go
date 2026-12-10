@@ -28,6 +28,7 @@ const (
 
 type scheduledTaskEntry struct {
 	task         ScheduledTask // queued task, or the explicit successor of a claim
+	queuedAt     time.Time     // when the current deadline entered the queue
 	index        int           // -1 while a worker owns the entry
 	followup     claimFollowup
 	keepSchedule bool          // queued intent set by an explicit edit or a worker's retry
@@ -110,8 +111,8 @@ type TaskQueue struct {
 	// It holds neither the queue mutex nor a general poll cycle slot.
 	availabilityPlanSlot sync.Mutex
 
-	// Claim ages and returns for the external watchdog. Updated under mu;
-	// read without it.
+	// Claim ages, returns and dispatch evidence for the external watchdog.
+	// Updated under mu; read without it.
 	claimProgress pollClaimProgress
 
 	// Ordinary cycle ages use a separate lock, never held during a poll.
@@ -183,10 +184,14 @@ func (q *TaskQueue) upsertLocked(task ScheduledTask, fromPlanner bool) {
 			return
 		}
 		previous, hadHead := q.headTimeLocked()
+		if !task.NextRun.Equal(entry.task.NextRun) {
+			entry.queuedAt = time.Now()
+		}
 		entry.task = task
 		entry.keepSchedule = !fromPlanner
 		q.noteQueuedDeadlineLocked(task.NextRun)
 		heap.Fix(&q.heap, entry.index)
+		q.updateDispatchHeadLocked()
 		q.wakeEarlierHeadLocked(previous, hadHead)
 		return
 	}
@@ -341,6 +346,7 @@ func (q *TaskQueue) removeLocked(key taskQueueKey, entry *scheduledTaskEntry) {
 		return
 	}
 	heap.Remove(&q.heap, entry.index)
+	q.updateDispatchHeadLocked()
 	q.uncountLocked(entry.task.InstanceType)
 	q.forgetEntryLocked(key)
 }
@@ -354,7 +360,9 @@ func (q *TaskQueue) forgetEntryLocked(key taskQueueKey) {
 }
 
 func (q *TaskQueue) pushLocked(entry *scheduledTaskEntry) {
+	entry.queuedAt = time.Now()
 	heap.Push(&q.heap, entry)
+	q.updateDispatchHeadLocked()
 	q.noteQueuedDeadlineLocked(entry.task.NextRun)
 	q.queuedByType[string(entry.task.InstanceType)]++
 }
@@ -388,6 +396,20 @@ func (q *TaskQueue) headTimeLocked() (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return q.heap[0].task.NextRun, true
+}
+
+// Keep only the head's eligibility in the watchdog's lock domain. Inserting
+// an already-due task does not make it overdue before it entered this queue.
+func (q *TaskQueue) updateDispatchHeadLocked() {
+	var eligibleAt time.Time
+	if len(q.heap) != 0 {
+		head := q.heap[0]
+		eligibleAt = head.queuedAt
+		if head.task.NextRun.After(eligibleAt) {
+			eligibleAt = head.task.NextRun
+		}
+	}
+	q.claimProgress.noteDispatchHead(eligibleAt)
 }
 
 // wakeEarlierHeadLocked is called after a queued insertion or replacement.
@@ -435,6 +457,7 @@ func (q *TaskQueue) waitNext(ctx context.Context, waiter *taskQueueWaiter) (Sche
 			task := heap.Pop(&q.heap).(*scheduledTaskEntry).task
 			q.uncountLocked(task.InstanceType)
 			q.claimProgress.claim(taskQueueKey{task.InstanceType, task.InstanceName}, time.Now())
+			q.updateDispatchHeadLocked()
 			q.mu.Unlock()
 			return task, true
 		}

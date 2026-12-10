@@ -10164,6 +10164,17 @@ back still counts.
 replacement with a wedged sibling through the remote signal, status and local
 stall alert. `TestWatchdogDoesNotCountBreakerDeferralAsPollProgress` exercises the worker
 deferral and retry through the external signal and local stall alert.
+The claim rule cannot see due work before a worker takes it. If there are no
+outstanding claims, the watchdog also checks the head of the queue. It reports
+a stall only after the poll timeout plus grace has elapsed since the latest of
+that task becoming due, its current deadline entering the queue, and the most
+recent dequeue or hand-back. An empty or future-only queue, or a backlog still
+being dispatched, does not qualify. The head's eligibility is published to the
+existing watchdog progress lock; checking it never takes the queue mutex or
+scans the heap. `TestWatchdogDetectsDuePollWithNoWorkerClaim` holds fixed-worker
+panic recovery logging after the claim unwinds, then checks the failure signal,
+status and return to healthy polling. `TestPollDispatchStallBoundaries` covers
+new overdue work, queue changes and active claims.
 The watchdog also checks both ordinary poll cycle slots, including planning
 before claims exist and post-plan alert-state projection. If both cycles are
 still in flight after the poll timeout plus grace, the newer cycle's start
@@ -10188,7 +10199,7 @@ unlike a scheduled poll,
 report intake has no next scheduled run to wait for, so one older completion
 must not hide an apply that is still stuck. When there is an intake stall,
 `deadManMonitoringProgress` reports the earliest of the loop marker, the
-ordinary cycle, claimed poll and intake stall times. A rejected report is not progress, an
+ordinary cycle, unclaimed dispatch, claimed poll and intake stall times. A rejected report is not progress, an
 apply that panics still leaves the in-flight set, and no apply in flight is
 never a stall. `TestAgentReportApplyProgressStall`,
 `TestDeadManMonitoringProgressReportsWedgedAgentReports` and

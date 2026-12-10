@@ -127,7 +127,7 @@ const deadManPollStallGrace = 2 * time.Minute
 
 // deadManMonitoringProgress is the progress the external watchdog checks. The
 // monitor loop's own ticker does not prove that ordinary poll cycles can run,
-// claims return, or agent reports are applied. Report the earliest progress
+// due work is dispatched, claims return, or agent reports are applied. Report the earliest progress
 // from any stalled path instead of sending a healthy heartbeat.
 func (m *Monitor) deadManMonitoringProgress() time.Time {
 	if m == nil {
@@ -145,6 +145,9 @@ func (m *Monitor) deadManMonitoringProgress() time.Time {
 		}
 	}
 	if stalledAt, stalled := m.taskQueue.pollClaimStall(now, pollBudget); stalled && (progress.IsZero() || stalledAt.Before(progress)) {
+		progress = stalledAt.UTC()
+	}
+	if stalledAt := m.taskQueue.pollDispatchStall(now, pollBudget); !stalledAt.IsZero() && (progress.IsZero() || stalledAt.Before(progress)) {
 		progress = stalledAt.UTC()
 	}
 	if stalledAt, stalled := m.agentReportApplies.stall(now, agentReportApplyStallAfter); stalled && (progress.IsZero() || stalledAt.Before(progress)) {

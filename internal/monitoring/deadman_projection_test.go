@@ -183,7 +183,7 @@ func exerciseDeadManStandingAlert(t *testing.T, settle string) deadManStandingFi
 		<-projected
 	}
 	t.Cleanup(finish)
-	cycle(start.Add(time.Minute), start.Add(-2*time.Minute), "/ping/fixture/fail", "monitoring loop has stopped")
+	cycle(start.Add(time.Minute), start.Add(-2*time.Minute), "/ping/fixture/fail", "monitoring has stopped")
 	// No superseding updates have happened. Since the stall was queued
 	// before the fixture got /fail, its absence proves dequeue, while the
 	// real manager lock prevents any manager-side admission.
