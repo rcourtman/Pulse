@@ -952,8 +952,9 @@ unreadable job reports none, and a failed read lists no jobs. The carried
 failure clears on an observed success or warning, or when a complete read
 drops or disables the job. Jobs are keyed by family plus id, since PBS ids are
 unique only within a family. Only a failed job-list read (the `<family>:partial`
-entry) makes a family unreadable; task-history trouble does not keep a
-removed job's failure. Recovery is judged from the run's own status, so a
+entry) makes configured jobs in a family unreadable; task-history trouble
+does not keep a removed configured job's failure. Failures observed only in
+task history have their own read boundary below. Recovery is judged from the run's own status, so a
 successful run first seen after its next schedule passed still clears the
 carry. A poll that fails before reading jobs keeps the instance's last job
 results in state, so the carry survives a PBS outage. Carried failures also
@@ -990,8 +991,7 @@ datastore incident keep the original run time, including after a Pulse restart.
 An unread poll does not refresh the in-memory observation time or mint one for
 a reopened retained record. A valid empty list still reconciles removal and a
 measured successful run still clears the failed posture. Existing endpoint
-selection, HTTP error classification, task-history and garbage-collection
-reads are unchanged.
+selection, HTTP error classification and garbage-collection reads are unchanged.
 
 `TestClient_GetJobHealthEvidence_RequiresIdentifiableJobInventory` covers the
 admin and fallback paths, explicit identity and independent-job controls.
@@ -1001,6 +1001,25 @@ and genuine empty lists.
 poll into saved failure records, canonical datastore incidents and active
 alerts, with unread, restart, successful-run and removal phases. The same canonical
 resource frames are the input for desktop and narrow Backup Servers proof.
+
+### Explicit PBS task-history reads preserve observed job failures
+
+Each page from `/nodes/localhost/tasks` must pass the whole-response PBS
+inventory check and identify every returned run by UPID. An unread page is
+reported as partial history for its query, not an empty page, and supplies
+no new outcomes for that query. An unread history query can retain the last
+failed run observed only in history for its family (and datastore where
+the query is scoped), including across a monitor restart. It cannot retain
+a removed configured job by itself. When multiple completed history runs
+of the same job are present, a later success or warning prevents an older
+failure from being carried or persisted. An authoritative empty history
+can still retire an observed-only failure. Endpoint fallback and the
+existing history lookback and page caps are unchanged.
+
+`TestPBSUnreadTaskHistoryDoesNotClearObservedFailure` checks the real PBS
+poll, sibling verify results, persisted records and canonical datastore
+incidents from failed through unread, restart, recovery and empty reads.
+The PBS client tests also exercise full-body admission and run identity.
 
 ### PBS job run status comes from the admin endpoints (2 November 2026)
 

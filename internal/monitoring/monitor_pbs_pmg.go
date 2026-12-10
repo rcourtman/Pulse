@@ -211,24 +211,29 @@ func pbsJobKey(entry models.PBSJobHealthEvidence) string {
 // as recovery would clear a failed-job alert and raise it again on the next
 // poll. A carried failure clears only when the job's newest run is observed to
 // succeed or warn, or when a complete read no longer lists the job (removed),
-// or lists it disabled.
+// or lists it disabled. An unread history query cannot retire a failure
+// observed only in that history; it is not authority over configured jobs.
 func carryPBSJobFailures(previous, current []models.PBSJobHealthEvidence, readFailed bool) []models.PBSJobHealthEvidence {
-	failed := make(map[string]models.PBSJobHealthEvidence)
-	for _, entry := range previous {
-		if entry.Posture == "critical" && entry.PostureReason == "last-run-failed" && strings.TrimSpace(entry.ID) != "" {
-			failed[pbsJobKey(entry)] = entry
-		}
-	}
+	failed := latestPBSJobFailures(previous)
 	if len(failed) == 0 {
 		return current
 	}
 
+	type historyScope struct{ family, store string }
 	unreadFamilies := make(map[string]bool)
+	unreadHistory := make(map[historyScope]bool)
 	for _, entry := range current {
+		if strings.TrimSpace(entry.Error) == "" {
+			continue
+		}
 		family := strings.ToLower(strings.TrimSpace(entry.Family))
-		if strings.TrimSpace(entry.Error) != "" && entry.ID == family+":partial" &&
-			entry.EvidenceSource == pbs.JobEvidenceSourcePBSPartialRead {
+		if entry.ID == family+":partial" && entry.EvidenceSource == pbs.JobEvidenceSourcePBSPartialRead {
 			unreadFamilies[family] = true
+		}
+		if entry.EvidenceSource == pbs.JobEvidenceSourcePBSTaskHistory &&
+			entry.EvidenceScope == pbs.JobEvidenceScopePartialRead &&
+			(entry.Confidence == pbs.JobEvidenceConfidencePartialError || entry.Confidence == pbs.JobEvidenceConfidencePartialPermission) {
+			unreadHistory[historyScope{family, strings.TrimSpace(entry.Store)}] = true
 		}
 	}
 
@@ -247,7 +252,10 @@ func carryPBSJobFailures(previous, current []models.PBSJobHealthEvidence, readFa
 		if seen[key] {
 			continue
 		}
-		if readFailed || unreadFamilies[strings.ToLower(strings.TrimSpace(prior.Family))] {
+		family := strings.ToLower(strings.TrimSpace(prior.Family))
+		historyUnread := prior.EvidenceScope == pbs.JobEvidenceScopeObservedTask &&
+			(unreadHistory[historyScope{family, ""}] || unreadHistory[historyScope{family, strings.TrimSpace(prior.Store)}])
+		if readFailed || unreadFamilies[family] || historyUnread {
 			out = append(out, prior)
 		}
 	}
@@ -264,8 +272,15 @@ func (m *Monitor) carryPBSJobFailuresForInstance(instanceID, host string, curren
 		previous = m.pbsJobFailureStore.Get(instanceID, host)
 	}
 	carried := carryPBSJobFailures(previous, current, readFailed)
-	if err := m.pbsJobFailureStore.Set(instanceID, host, carried); err != nil {
-		log.Warn().Err(err).Str("instance", instanceID).Msg("Failed to record PBS job failures")
+	if m.pbsJobFailureStore != nil {
+		latest := latestPBSJobFailures(carried)
+		failures := make([]models.PBSJobHealthEvidence, 0, len(latest))
+		for _, entry := range latest {
+			failures = append(failures, entry)
+		}
+		if err := m.pbsJobFailureStore.Set(instanceID, host, failures); err != nil {
+			log.Warn().Err(err).Str("instance", instanceID).Msg("Failed to record PBS job failures")
+		}
 	}
 	config.Mu.RLock()
 	var configured []string
@@ -282,6 +297,44 @@ func (m *Monitor) carryPBSJobFailuresForInstance(instanceID, host string, curren
 		}
 	}
 	return carried
+}
+
+// History can report several completed runs of the same job in one poll.
+// Never persist or revive an older failure after observing a newer outcome.
+func latestPBSJobFailures(entries []models.PBSJobHealthEvidence) map[string]models.PBSJobHealthEvidence {
+	failures := make(map[string]models.PBSJobHealthEvidence)
+	latestFailedRun := make(map[string]int)
+	for i, entry := range entries {
+		if entry.Posture != "critical" || entry.PostureReason != "last-run-failed" || strings.TrimSpace(entry.ID) == "" {
+			continue
+		}
+		key := pbsJobKey(entry)
+		if entry.EvidenceScope != pbs.JobEvidenceScopeObservedTask {
+			failures[key] = entry
+			continue
+		}
+		if j, exists := latestFailedRun[key]; !exists || !entry.Freshness.LastRunEndTime.Before(entries[j].Freshness.LastRunEndTime) {
+			latestFailedRun[key] = i
+		}
+	}
+	if len(latestFailedRun) != 0 {
+		for i, entry := range entries {
+			if entry.EvidenceScope != pbs.JobEvidenceScopeObservedTask || entry.Posture == "critical" || !pbsJobReportsOutcome(entry) {
+				continue
+			}
+			key := pbsJobKey(entry)
+			if j, exists := latestFailedRun[key]; exists {
+				failedAt, endedAt := entries[j].Freshness.LastRunEndTime, entry.Freshness.LastRunEndTime
+				if endedAt.After(failedAt) || (endedAt.Equal(failedAt) && i > j) {
+					delete(latestFailedRun, key)
+				}
+			}
+		}
+		for key, i := range latestFailedRun {
+			failures[key] = entries[i]
+		}
+	}
+	return failures
 }
 
 // pbsJobReportsOutcome says whether this poll observed how the job's newest

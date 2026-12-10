@@ -1737,17 +1737,15 @@ func (c *Client) listTaskHistoryPage(ctx context.Context, query taskHistoryQuery
 		}
 		return nil, err
 	}
-	defer resp.Body.Close()
-
-	var result struct {
-		Data []map[string]interface{} `json:"data"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	// An unread page must not replace an already observed result or be
+	// mistaken for the end of history. Only admit a whole inventory.
+	rows, err := readBackupInventory[map[string]interface{}](resp)
+	if err != nil {
 		return nil, err
 	}
 
-	tasks := make([]JobHealthEvidence, 0, len(result.Data))
-	for _, raw := range result.Data {
+	tasks := make([]JobHealthEvidence, 0, len(rows))
+	for _, raw := range rows {
 		task := JobHealthEvidence{
 			UPID:           stringJobField(raw, "upid"),
 			WorkerType:     stringJobField(raw, "worker-type", "worker_type", "type"),
@@ -1759,8 +1757,10 @@ func (c *Client) listTaskHistoryPage(ctx context.Context, query taskHistoryQuery
 			EvidenceSource: JobEvidenceSourcePBSTaskHistory,
 			EvidenceScope:  JobEvidenceScopeObservedTask,
 		}
-		if task.UPID == "" && task.WorkerType == "" && task.WorkerID == "" {
-			continue
+		// Publication and deduplication both require the run's identity.
+		// An unidentifiable row can hide a result; it is not an empty page.
+		if task.UPID == "" {
+			return nil, errInvalidBackupInventoryResponse
 		}
 		tasks = append(tasks, task)
 	}
@@ -1831,6 +1831,7 @@ func partialPermissionJobEvidence(family, path string, err error) JobHealthEvide
 func partialTaskHistoryEvidence(family string, query taskHistoryQuery, err error) JobHealthEvidence {
 	partial := partialPermissionJobEvidence(family, taskHistoryQueryPath(query), err)
 	partial.ID = family + ":task-history-partial"
+	partial.Store = query.Store
 	partial.EvidenceSource = JobEvidenceSourcePBSTaskHistory
 	return partial
 }
