@@ -423,6 +423,7 @@ traffic rather than re-enrolling an agent to make a counter move.
 | :--- | :--- | :--- |
 | `pulse_scheduler_queue_due_soon` | Gauge | Tasks still queued that are due now or within 12 seconds, measured at scrape time. |
 | `pulse_scheduler_queued_poll_overdue_seconds` | Gauge | Seconds past the scheduled time of the most overdue timestamped poll still queued across running schedulers; zero if none. |
+| `pulse_scheduler_due_poll_dispatch_idle_seconds` | Gauge | Longest time a running scheduler has had due polls without taking or returning a claim; zero if no scheduler has due work. |
 | `pulse_scheduler_queue_depth` | Gauge | Tasks still queued at scrape time, by `instance_type`. |
 | `pulse_scheduler_queue_wait_seconds` | Histogram | Wait time between task readiness and execution. |
 | `pulse_scheduler_claimed_poll_overdue_seconds` | Gauge | Seconds past one poll task timeout for the most overdue claimed poll, by stage. Zero if no claimed poll is over that budget. |
@@ -454,6 +455,22 @@ or you need to check one workspace, use `queue.oldestOverdueSeconds` in a
 [Scheduler Health snapshot](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
 when available. Neither a zero age nor an empty queue establishes that
 collection ran or recovered.
+
+Use `pulse_scheduler_due_poll_dispatch_idle_seconds` to tell whether the
+overdue backlog is still moving. It uses the watchdog's dispatch clock,
+before the watchdog applies its timeout and grace. It starts when the queue
+first has due work, or from the latest dequeue or claim return if one
+happened later. A backdated poll does not backdate this clock. For example,
+a backlog may be five minutes late while a worker took a poll a second ago.
+A rising dispatch age across fresh scrapes means at least one running
+scheduler has due work and no newer dequeue or claim return, even if
+another scheduler is busy or a worker still owns a claim.
+
+The gauge takes the maximum across running schedulers and has no connection
+or workspace labels. It includes immediately eligible polls with no timestamp,
+which the first gauge excludes. A drop can mean a claim moved, the remaining
+polls were removed or rescheduled, or a scheduler stopped; it does not prove
+that a provider ran. If the series is missing, don't treat it as zero.
 
 Dead-letter depth adds the entries from running schedulers with the same
 labels. After a connection recovers, or after its scheduler is stopped or
@@ -954,7 +971,11 @@ count. Once a worker or dispatcher takes a poll, it leaves this queue even
 if it hasn't completed. While the alert is firing, check
 `pulse_scheduler_claimed_poll_count` on that same target to distinguish
 overdue queued work with no claim observed from overdue queued work alongside
-[claimed polls](#-scheduler-health). A missing series is not a zero count.
+[claimed polls](#-scheduler-health). Use
+`pulse_scheduler_due_poll_dispatch_idle_seconds` with the same scrape
+guards if you want to alert specifically on a due backlog with no recent
+dequeue or claim return, rather than any wait past a scheduled time.
+A missing series is not a zero count.
 
 Keep the expected-scrape alert above. This queue alert can also clear if the
 scheduler stops or the overdue poll leaves the queue without a new result.

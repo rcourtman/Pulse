@@ -68,6 +68,7 @@ func TestSchedulerQueueScrapeSurvivesWorkerExit(t *testing.T) {
 				fmt.Sprintf("pulse_scheduler_queue_due_soon %d", queued),
 				fmt.Sprintf("pulse_scheduler_queue_depth{instance_type=%q} %d", "pbs", queued),
 				fmt.Sprintf("pulse_scheduler_queued_poll_overdue_seconds %d", age),
+				fmt.Sprintf("pulse_scheduler_due_poll_dispatch_idle_seconds %d", age),
 				`pulse_scheduler_claimed_poll_count{budget="overdue",stage="running"} 0`,
 				`pulse_scheduler_claimed_poll_count{budget="within",stage="running"} 0`,
 				`pulse_scheduler_claimed_poll_count{budget="overdue",stage="waiting_for_slot"} 0`,
@@ -144,5 +145,66 @@ pulse_scheduler_queue_depth{instance_type="unknown"} 1
 		scrape(13, 3, 15, 3, 1)
 		cancelLeft() // Its live registration has stopped but its backlog still exists.
 		scrape(2, 2, 0, 1, 0)
+	})
+}
+
+func TestSchedulerDispatchIdleScrapeSeparatesBacklogFromNoProgress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reg := prometheus.NewPedanticRegistry()
+		pm := newPollMetrics(reg)
+		handler := promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+		check := func(phase string, late, idle int) {
+			t.Helper()
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s: scrape returned HTTP %d", phase, rec.Code)
+			}
+			for _, sample := range []string{
+				fmt.Sprintf("pulse_scheduler_queued_poll_overdue_seconds %d", late),
+				fmt.Sprintf("pulse_scheduler_due_poll_dispatch_idle_seconds %d", idle),
+			} {
+				if !strings.Contains(rec.Body.String(), "\n"+sample+"\n") {
+					t.Errorf("%s: missing %q", phase, sample)
+				}
+			}
+		}
+
+		check("before a scheduler starts", 0, 0)
+		q := NewTaskQueue()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		defer pm.trackTaskQueue(ctx, q)()
+		now := time.Now()
+		q.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "future-retry", NextRun: now.Add(time.Hour)})
+		check("future work only", 0, 0)
+		q.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "older", NextRun: now.Add(-time.Minute)})
+		q.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "other", NextRun: now.Add(-30 * time.Second)})
+		check("backdated work just entered", 60, 0)
+		time.Sleep(4 * time.Second)
+		check("no recent dispatch", 64, 4)
+
+		task, ok := q.WaitNext(ctx)
+		if !ok || task.InstanceName != "older" {
+			t.Fatalf("expected worker to claim the oldest task, got %+v", task)
+		}
+		check("worker took work but left an overdue backlog", 34, 0)
+		time.Sleep(3 * time.Second)
+		check("no new dispatch while a claim is owned", 37, 3)
+		q.completeClaim(task, ScheduledTask{}, noPollReschedule)
+		check("worker returned without claiming the rest", 37, 0)
+		time.Sleep(2 * time.Second)
+
+		// An independent scheduler's dispatch must not reset this queue's age.
+		peer := NewTaskQueue()
+		defer pm.trackTaskQueue(t.Context(), peer)()
+		peer.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "immediate"})
+		check("one scheduler just became due while the other is idle", 39, 2)
+		cancel()
+		check("cancelled queue no longer contributes", 0, 0)
+		time.Sleep(2 * time.Second)
+		check("untimestamped work can still go undispatched", 0, 2)
+		peer.Remove(InstanceTypePBS, "immediate")
+		check("drained queue", 0, 0)
 	})
 }
