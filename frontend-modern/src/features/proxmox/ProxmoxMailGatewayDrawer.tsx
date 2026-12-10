@@ -42,7 +42,6 @@ import type {
   PMGMailStats,
   PMGNodeStatus,
   PMGQuarantineTotals,
-  PMGQueueStatus,
   PMGRelayDomain,
   PMGSpamBucket,
 } from '@/types/api';
@@ -89,14 +88,6 @@ function formatAge(seconds: number): string {
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
   if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h`;
   return `${Math.floor(seconds / 86_400)}d`;
-}
-
-function queueCell(queue: PMGQueueStatus | undefined): { count: number; label: string } {
-  if (!queue) return { count: 0, label: '—' };
-  return {
-    count: queue.total,
-    label: `${queue.active}/${queue.deferred}/${queue.hold}/${queue.incoming}`,
-  };
 }
 
 const inOut = (inValue: number | undefined, outValue: number | undefined): string =>
@@ -497,9 +488,12 @@ export function describeMailGatewayDegradation(
     const parts: string[] = [];
     if (deferred > 0) parts.push(`${formatPlatformTableIntegerValue(deferred)} deferred`);
     if (hold > 0) parts.push(`${formatPlatformTableIntegerValue(hold)} on hold`);
+    const partial = rawNodes.some((node) => !node.queueStatus);
     const totalSuffix =
       totalQueued > 0 ? ` (${formatPlatformTableIntegerValue(totalQueued)} total queued)` : '';
-    reasons.push(`Mail queue backlog: ${parts.join(', ')}${totalSuffix}.`);
+    reasons.push(
+      `Mail queue backlog${partial ? ' on reporting nodes' : ''}: ${parts.join(', ')}${totalSuffix}.`,
+    );
   }
 
   if (impairedConnection && unhealthyNodes.length === 0) {
@@ -666,7 +660,6 @@ export const ProxmoxMailGatewayMailFlow: Component<{ resource: Resource }> = (pr
                     <For each={nodes()}>
                       {(node) => {
                         const cls = classifyNode(node, staleReadings());
-                        const queue = queueCell(node.queueStatus);
                         return (
                           <TableRow>
                             <TableCell class={getPlatformTableCellClassForKind('name')}>
@@ -701,18 +694,31 @@ export const ProxmoxMailGatewayMailFlow: Component<{ resource: Resource }> = (pr
                             <TableCell
                               class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                             >
-                              <span class="font-semibold">
-                                <PlatformTableNumberValue
-                                  value={queue.count}
-                                  format={formatPlatformTableIntegerValue}
-                                />
-                              </span>
-                              <span
-                                class="ml-1 text-muted text-[10px] font-mono"
-                                title="active/deferred/hold/incoming"
+                              <Show
+                                when={node.queueStatus}
+                                fallback={
+                                  <span class="block whitespace-normal break-words text-[10px] text-muted">
+                                    Not reported
+                                  </span>
+                                }
                               >
-                                {queue.label}
-                              </span>
+                                {(queue) => (
+                                  <>
+                                    <span class="font-semibold">
+                                      <PlatformTableNumberValue
+                                        value={queue().total}
+                                        format={formatPlatformTableIntegerValue}
+                                      />
+                                    </span>
+                                    <span
+                                      class="ml-1 text-muted text-[10px] font-mono"
+                                      title="active/deferred/hold/incoming"
+                                    >
+                                      {`${queue().active}/${queue().deferred}/${queue().hold}/${queue().incoming}`}
+                                    </span>
+                                  </>
+                                )}
+                              </Show>
                             </TableCell>
                             <TableCell
                               class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-narrow-hidden text-base-content`}

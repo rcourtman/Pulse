@@ -72,6 +72,7 @@ type PMGPayloadLike = {
     countTotal?: number;
   };
   quarantine?: PMGQuarantineLike;
+  nodes?: readonly { queueStatus?: { total: number; deferred: number } }[];
 };
 
 const readPmgPayload = (resource: Resource): PMGPayloadLike | undefined => {
@@ -84,6 +85,41 @@ const readPmgPayload = (resource: Resource): PMGPayloadLike | undefined => {
     ...direct,
     mailStats: direct.mailStats ?? fallback.mailStats,
     quarantine: direct.quarantine ?? fallback.quarantine,
+  };
+};
+
+const getMailGatewayQueue = (resource: Resource) => {
+  const nodes = readPmgPayload(resource)?.nodes;
+  if (!nodes?.length) {
+    // Slim payloads without a node roster do not establish reading coverage.
+    return {
+      total: resource.pmg?.queueTotal ?? resource.pmg?.queueActive,
+      deferred: resource.pmg?.queueDeferred,
+      partial: false,
+      coverageLabel: '',
+    };
+  }
+
+  let count = 0;
+  let total = 0;
+  let deferred = 0;
+  for (const { queueStatus } of nodes) {
+    if (!queueStatus) continue;
+    count++;
+    total += queueStatus.total;
+    deferred += queueStatus.deferred;
+  }
+  const partial = count > 0 && count < nodes.length;
+  return {
+    total: count > 0 ? total : undefined,
+    deferred: count > 0 ? deferred : undefined,
+    partial,
+    coverageLabel:
+      count === 0
+        ? 'Queue not reported'
+        : partial
+          ? `Queue: ${count} of ${nodes.length} nodes reported`
+          : '',
   };
 };
 
@@ -478,6 +514,9 @@ export const ProxmoxMailGatewayTable: Component<{
                 <PlatformWindowedRows items={tableState.filtered} estimatedRowHeight={32}>
                   {(instance) => {
                     const pmg = () => instance.pmg;
+                    const queue = createMemo(() => getMailGatewayQueue(instance));
+                    const formatQueueCount = (value: number) =>
+                      `${queue().partial ? '≥' : ''}${formatPlatformTableIntegerValue(value)}`;
                     const name = () => asTrimmedString(instance.name) || instance.id;
                     const version = () => asTrimmedString(pmg()?.version) || '—';
                     const rowAlerts = createMemo(() => openAlertsFor(instance));
@@ -576,6 +615,13 @@ export const ProxmoxMailGatewayTable: Component<{
                                     </span>
                                   )}
                                 </Show>
+                                <Show when={queue().coverageLabel}>
+                                  {(label) => (
+                                    <span class="block whitespace-normal break-words text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                                      {label()}
+                                    </span>
+                                  )}
+                                </Show>
                               </span>
                               <Show when={rowAlerts().length > 0}>
                                 <span class="sr-only" data-mail-gateway-alert-summary>
@@ -648,16 +694,16 @@ export const ProxmoxMailGatewayTable: Component<{
                           <TableCell class={NUMERIC_CELL_CLASS}>
                             <AlertedMetric alerts={columnAlerts('queue')} column="queue">
                               <PlatformTableNumberValue
-                                value={pmg()?.queueTotal ?? pmg()?.queueActive}
-                                format={formatPlatformTableIntegerValue}
+                                value={queue().total}
+                                format={formatQueueCount}
                               />
                             </AlertedMetric>
                           </TableCell>
                           <TableCell class={NUMERIC_CELL_CLASS}>
                             <AlertedMetric alerts={columnAlerts('deferred')} column="deferred">
                               <PlatformTableNumberValue
-                                value={pmg()?.queueDeferred}
-                                format={formatPlatformTableIntegerValue}
+                                value={queue().deferred}
+                                format={formatQueueCount}
                               />
                             </AlertedMetric>
                           </TableCell>

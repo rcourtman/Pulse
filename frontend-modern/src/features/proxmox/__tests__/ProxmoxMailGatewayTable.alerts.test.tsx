@@ -391,6 +391,57 @@ describe('ProxmoxMailGatewayTable metrics reconciliation and degradation context
     expect(row).toHaveTextContent('67');
   });
 
+  it('qualifies queue subtotals and distinguishes unreported readings from observed zeroes', () => {
+    const base = gateway('pmg-eu', 'mail-east', 'pmg-main');
+    const primary = { name: 'primary', status: 'online' };
+    const replica = { name: 'replica', status: 'online' };
+    const report = { active: 4, deferred: 2, hold: 0, incoming: 0, total: 6 };
+    const empty = { active: 0, deferred: 0, hold: 0, incoming: 0, total: 0 };
+    const projection = (nodes: Array<typeof primary & { queueStatus?: typeof report }>) => ({
+      ...base,
+      pmg: {
+        ...base.pmg,
+        nodes,
+        // The wire projection omits zero aggregate values even for measured zeroes.
+        queueTotal: nodes[0]?.queueStatus?.total || undefined,
+        queueDeferred: nodes[0]?.queueStatus?.deferred || undefined,
+      },
+    });
+    const [resource, setResource] = createSignal<Resource>(
+      projection([{ ...primary, queueStatus: report }, replica]),
+    );
+    render(() => (
+      <ProxmoxMailGatewayTable
+        resources={[resource()]}
+        emptyTitle="No gateways"
+        emptyDescription="No gateways"
+      />
+    ));
+
+    const row = () => within(screen.getByRole('row', { name: /mail-east/ }));
+    const counts = () =>
+      row()
+        .getAllByRole('cell')
+        .slice(-2)
+        .map((cell) => cell.textContent);
+    expect(row().getByText('Queue: 1 of 2 nodes reported')).toBeVisible();
+    expect(row().getByTitle('Online')).toBeVisible();
+    expect(counts()).toEqual(['≥6', '≥2']);
+
+    setResource(projection([primary, replica]));
+    expect(row().getByText('Queue not reported')).toBeVisible();
+    expect(counts()).toEqual(['—', '—']);
+
+    setResource(
+      projection([
+        { ...primary, queueStatus: empty },
+        { ...replica, queueStatus: empty },
+      ]),
+    );
+    expect(row().queryByText(/nodes reported|Queue not reported/)).toBeNull();
+    expect(counts()).toEqual(['0', '0']);
+  });
+
   it('surfaces concrete degradation reasons in the drawer when degraded without active alerts', async () => {
     const degraded = {
       ...gateway('pmg-us', 'mail-gateway-us', 'pmg-edge'),

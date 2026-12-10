@@ -179,6 +179,23 @@ describe('ProxmoxMailGatewayMailFlow', () => {
     expect(screen.queryByTestId('drawer-attention-section')).toBeNull();
   });
 
+  it('does not show zero for a cluster node whose queue did not report', async () => {
+    const partial = {
+      ...instance,
+      status: 'degraded',
+      nodes: [...(instance.nodes ?? []), { name: 'pmg-node-missing', status: 'online' }],
+    };
+    apiFetchMock.mockResolvedValue(respond({ data: [partial], meta: { total: 1 } }));
+    render(() => <ProxmoxMailGatewayMailFlow resource={gateway} />);
+
+    const nodes = within(await screen.findByTestId('pmg-cluster-nodes'));
+    expect(nodes.getByRole('row', { name: /pmg-node-missing/ })).toHaveTextContent('Not reported');
+    expect(nodes.getByRole('row', { name: /pmg-node-1/ })).toHaveTextContent('1/2/0/0');
+    expect(describeMailGatewayDegradation(gateway, partial)).toContain(
+      'Mail queue backlog on reporting nodes: 2 deferred (3 total queued).',
+    );
+  });
+
   it('shows a shared error notice whose retry reads the gateway again', async () => {
     apiFetchMock.mockResolvedValueOnce(respond({ error: 'boom' }, 502));
 
