@@ -19,10 +19,10 @@ type pollQueueCollector struct {
 
 	// The old sampled gauges support the integration harness, which drives
 	// its queue itself. Once a scheduler starts, a sampled value must never
-	// replace a live reading, even when the last worker pool stops.
+	// replace a live reading, even when the last scheduler stops.
 	started atomic.Bool
 	mu      sync.Mutex
-	workers map[pollQueueRuntime]int
+	sources map[*pollQueueRuntime]struct{}
 	seen    map[string]struct{}
 }
 
@@ -48,7 +48,7 @@ func newPollQueueCollector(pm *PollMetrics) *pollQueueCollector {
 		queuedOverdue: prometheus.NewDesc("pulse_scheduler_queued_poll_overdue_seconds",
 			"Seconds past the scheduled time of the most overdue timestamped poll still queued in running schedulers; zero if none.",
 			nil, nil),
-		workers: make(map[pollQueueRuntime]int),
+		sources: make(map[*pollQueueRuntime]struct{}),
 		seen:    make(map[string]struct{}),
 	}
 }
@@ -57,27 +57,32 @@ func (pm *PollMetrics) usesLiveSchedulerQueues() bool {
 	return pm.schedulerQueues != nil && pm.schedulerQueues.started.Load()
 }
 
-// trackTaskQueue keeps one reference per worker, sharing a registration for
-// workers with the same queue and scheduler lifetime.
+// Register from the scheduler owner, not its workers. An active scheduler
+// with no remaining workers is precisely when its unclaimed queue matters.
+func (m *Monitor) trackSchedulerQueues(ctx context.Context) func() {
+	untrackQueue := m.pollMetrics.trackTaskQueue(ctx, m.taskQueue)
+	untrackDeadLetters := m.pollMetrics.trackDeadLetterQueue(ctx, m.deadLetterQueue)
+	return func() {
+		untrackQueue()
+		untrackDeadLetters()
+	}
+}
+
 func (pm *PollMetrics) trackTaskQueue(ctx context.Context, q *TaskQueue) func() {
 	if pm == nil || pm.schedulerQueues == nil || q == nil || ctx.Err() != nil {
 		return func() {}
 	}
 	c := pm.schedulerQueues
-	runtime := pollQueueRuntime{queue: q, done: ctx.Done()}
+	source := &pollQueueRuntime{queue: q, done: ctx.Done()}
 	c.mu.Lock()
-	c.workers[runtime]++
+	c.sources[source] = struct{}{}
 	c.started.Store(true)
 	c.mu.Unlock()
 
 	return func() {
 		c.mu.Lock()
-		defer c.mu.Unlock()
-		if c.workers[runtime] == 1 {
-			delete(c.workers, runtime)
-		} else {
-			c.workers[runtime]--
-		}
+		delete(c.sources, source)
+		c.mu.Unlock()
 	}
 }
 
@@ -99,9 +104,9 @@ func (c *pollQueueCollector) Collect(ch chan<- prometheus.Metric) {
 	}
 
 	c.mu.Lock()
-	runtimes := make([]pollQueueRuntime, 0, len(c.workers))
-	for runtime := range c.workers {
-		runtimes = append(runtimes, runtime)
+	runtimes := make([]*pollQueueRuntime, 0, len(c.sources))
+	for source := range c.sources {
+		runtimes = append(runtimes, source)
 	}
 	c.mu.Unlock()
 

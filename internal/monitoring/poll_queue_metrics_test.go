@@ -3,14 +3,93 @@ package monitoring
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 )
+
+func TestSchedulerQueueScrapeSurvivesWorkerExit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		reg := prometheus.NewPedanticRegistry()
+		m := &Monitor{
+			pollMetrics: newPollMetrics(reg), taskQueue: NewTaskQueue(),
+			pollProviders: map[InstanceType]PollProvider{
+				InstanceTypePVE: testPollProvider{
+					providerType: InstanceTypePVE,
+					buildPollTask: func(string) (PollTask, error) {
+						// Model a lost worker, not a normal poll error or a
+						// scheduler cancellation. Worker defers still run.
+						return PollTask{Run: func(context.Context) { runtime.Goexit() }}, nil
+					},
+				},
+			},
+		}
+		m.executor = newRealExecutor(m)
+		defer m.trackSchedulerQueues(ctx)()
+
+		now := time.Now()
+		m.taskQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "exiting", NextRun: now})
+		m.taskQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "unclaimed", NextRun: now.Add(time.Second)})
+		exited := make(chan struct{})
+		go func() {
+			defer close(exited)
+			m.taskWorker(ctx, 0)
+		}()
+		synctest.Wait()
+		select {
+		case <-exited:
+		default:
+			t.Fatal("fixture worker did not exit")
+		}
+		if ctx.Err() != nil || m.taskQueue.Size() != 1 {
+			t.Fatal("fixture must retain one queued poll in a live scheduler")
+		}
+		handler := promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+		scrape := func(phase string, age, queued int) {
+			t.Helper()
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s: scrape returned HTTP %d", phase, rec.Code)
+			}
+			body := rec.Body.String()
+			for _, sample := range []string{
+				fmt.Sprintf("pulse_monitor_poll_queue_depth %d", queued),
+				fmt.Sprintf("pulse_scheduler_queue_due_soon %d", queued),
+				fmt.Sprintf("pulse_scheduler_queue_depth{instance_type=%q} %d", "pbs", queued),
+				fmt.Sprintf("pulse_scheduler_queued_poll_overdue_seconds %d", age),
+				`pulse_scheduler_claimed_poll_count{budget="overdue",stage="running"} 0`,
+				`pulse_scheduler_claimed_poll_count{budget="within",stage="running"} 0`,
+				`pulse_scheduler_claimed_poll_count{budget="overdue",stage="waiting_for_slot"} 0`,
+				`pulse_scheduler_claimed_poll_count{budget="within",stage="waiting_for_slot"} 0`,
+			} {
+				if !strings.Contains(body, "\n"+sample+"\n") {
+					t.Errorf("%s: missing %q", phase, sample)
+				}
+			}
+			t.Logf("%s: expected depth, due, and PBS count %d; overdue age %ds; no claims", phase, queued, age)
+		}
+		time.Sleep(4 * time.Second)
+		scrape("worker exited", 3, 1)
+		time.Sleep(4 * time.Second)
+		scrape("no new worker or result", 7, 1)
+		cancel()
+		if m.taskQueue.Size() != 1 {
+			t.Fatal("stopping the scheduler must not be confused with draining the queue")
+		}
+		scrape("scheduler cancelled", 0, 0)
+	})
+}
 
 func TestSchedulerQueueScrapeAggregatesLiveTypeCounts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -33,7 +112,7 @@ func TestSchedulerQueueScrapeAggregatesLiveTypeCounts(t *testing.T) {
 		leftCtx, cancelLeft := context.WithCancel(context.Background())
 		defer cancelLeft()
 		defer pm.trackTaskQueue(leftCtx, left)()
-		defer pm.trackTaskQueue(leftCtx, left)() // Multiple workers, one queue.
+		defer pm.trackTaskQueue(leftCtx, left)() // Overlapping registrations, one queue.
 		defer pm.trackTaskQueue(context.Background(), right)()
 
 		scrape := func(depth, due, age, pve, other int) {

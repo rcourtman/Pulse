@@ -51,6 +51,8 @@ func TestSchedulerQueueScrapeCountsEachActiveQueueOnce(t *testing.T) {
 		start := func(m *Monitor, id int) func() {
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
+			untrack := m.trackSchedulerQueues(ctx)
+			t.Cleanup(untrack)
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
@@ -60,6 +62,7 @@ func TestSchedulerQueueScrapeCountsEachActiveQueueOnce(t *testing.T) {
 			return func() {
 				cancel()
 				<-done
+				untrack()
 			}
 		}
 		stopLeftFirst := start(left, 1)
@@ -1469,6 +1472,7 @@ func TestSchedulerQueueScrapeWhileWorkerWaits(t *testing.T) {
 		defer cancel()
 		reg := prometheus.NewRegistry()
 		m := &Monitor{taskQueue: NewTaskQueue(), deadLetterQueue: NewTaskQueue(), pollMetrics: newPollMetrics(reg)}
+		defer m.trackSchedulerQueues(ctx)()
 		limiter := newPollTaskWorkerLimiter(1)
 		if !limiter.acquire(ctx) {
 			t.Fatal("could not reserve the only worker slot")

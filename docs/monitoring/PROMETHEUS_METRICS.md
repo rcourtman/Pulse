@@ -449,7 +449,10 @@ queued with no claim observed at those scrapes. Check worker admission rather
 than treating zero claimed-poll age as a clean bill of health. A zero overdue
 age alone can also mean workers have claims that are still within budget.
 These are process-wide samples: they do not identify the affected workspace
-or explain why a worker did not take the poll. A missing series is not zero.
+or explain why a worker did not take the poll. A running scheduler's queue
+remains visible even if its workers exit; once the scheduler itself stops,
+its backlog no longer contributes to the queue gauges. A missing series is
+not zero.
 
 If expected poll results are not advancing, also check
 `pulse_scheduler_poll_phase_age_seconds` and `pulse_scheduler_poll_phase_active`
