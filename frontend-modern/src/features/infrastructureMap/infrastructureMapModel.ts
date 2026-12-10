@@ -153,6 +153,10 @@ export interface MapItem {
   probeSummary?: string;
   /** Concise TLS certificate warning for an availability check, when unhealthy or expiring. */
   certWarning?: string;
+  /** True when the item itself is directly attached to a Proxmox bridge or vSphere port group. */
+  onBridge?: boolean;
+  /** Parent guest resource ID when a Docker container runs inside a coalesced VM/LXC guest. */
+  parentGuestId?: string;
   /** The address the item answers on, when Pulse knows one. */
   address?: string;
   /** Published ports, for a container. */
@@ -271,6 +275,8 @@ export interface MapHost {
   linkDownCount?: number;
   sections: MapSection[];
   pools: MapPool[];
+  /** True when the host itself is directly attached to a Proxmox bridge or vSphere port group. */
+  onBridge?: boolean;
   /** The address the host itself answers on. */
   address?: string;
   /** Networks the host has an address on. */
@@ -384,6 +390,7 @@ const GROUP_TYPE_LABEL: Partial<Record<MapPlatform, string>> = {
   proxmox: 'Proxmox cluster',
   vmware: 'vSphere cluster',
   docker: 'Swarm',
+  machine: 'XCP-ng pool',
 };
 
 const SYSTEM_CONTAINER_TYPES = new Set<ResourceType>(['system-container', 'oci-container', 'jail']);
@@ -413,13 +420,16 @@ const positiveInt = (value: number | undefined): number | undefined =>
 const positiveFinite = (value: number | undefined): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
 
+const isUnreachableOrOffline = (resource: Resource, health: MapHealth): boolean =>
+  health === 'off' ||
+  resource.status === 'stopped' ||
+  resource.status === 'offline' ||
+  (resource.health?.reasons ?? []).some(
+    (reason) => reason.code === 'unreachable' || reason.code === 'offline',
+  );
+
 const uptimeSecondsOf = (resource: Resource, health: MapHealth): number | undefined => {
-  if (
-    health === 'off' ||
-    health === 'critical' ||
-    resource.status === 'stopped' ||
-    resource.status === 'offline'
-  ) {
+  if (isUnreachableOrOffline(resource, health)) {
     return undefined;
   }
   const raw =
@@ -679,6 +689,9 @@ const isUnraidResource = (resource: Resource): boolean => {
 const hostPlatformBadgeOf = (resource: Resource, platform: MapPlatform): string | undefined => {
   if (platform === 'unraid') return 'Unraid';
   if (platform === 'truenas') return 'TrueNAS';
+  if (platform === 'docker' && clean(resource.docker?.runtime).toLowerCase() === 'podman') {
+    return 'Podman';
+  }
   if (platform !== 'machine') return undefined;
   const candidates = [
     clean(resource.agent?.hostProfile),
@@ -846,10 +859,10 @@ const interfaceTelemetryOf = (
   const downNames = new Set<string>();
   let unnamedDown = 0;
   const countLinkDown =
-    health !== 'off' &&
-    health !== 'critical' &&
+    !isUnreachableOrOffline(resource, health) &&
     (health === 'ok' ||
       health === 'attention' ||
+      health === 'critical' ||
       resource.status === 'online' ||
       resource.status === 'running');
   for (const list of lists) {
@@ -880,7 +893,14 @@ const proxmoxFirewallEnabled = (resource: Resource): boolean =>
   resource.platformType === 'proxmox-pve' &&
   (resource.proxmox?.networkInterfaces ?? []).some((nic) => nic.firewall === true);
 
-const DEFAULT_DOCKER_NETWORKS = new Set(['bridge', 'host', 'none', 'ingress', 'docker_gwbridge']);
+const DEFAULT_DOCKER_NETWORKS = new Set([
+  'bridge',
+  'host',
+  'none',
+  'ingress',
+  'docker_gwbridge',
+  'podman',
+]);
 
 const dockerNetworksOf = (resource: Resource): string[] | undefined => {
   if (resource.type !== 'app-container') return undefined;
@@ -985,9 +1005,21 @@ export const hasStaleMapResourceTelemetry = (resource: Resource | undefined): bo
   return hasStaleMapSourceStatus(resource);
 };
 
+const isExplicitlyPoweredOffWorkload = (resource: Resource): boolean => {
+  const vmState = clean(resource.virtualMachine?.runtimeState).toLowerCase();
+  if (vmState === 'shutoff' || vmState === 'stopped' || vmState === 'halted') return true;
+  const pveState = clean(resource.proxmox?.runtimeStatus).toLowerCase();
+  if (pveState === 'stopped') return true;
+  const rawDockerState = asRecord(resource.docker)?.state ?? asRecord(resource.platformData)?.state;
+  const dockerState = typeof rawDockerState === 'string' ? clean(rawDockerState).toLowerCase() : '';
+  if (dockerState === 'exited' || dockerState === 'created') return true;
+  return false;
+};
+
 export const resolveMapHealth = (resource: Resource): MapHealth => {
   const verdict = resource.health?.verdict;
   if (verdict) {
+    if (verdict === 'off') return 'off';
     if (verdict !== 'critical' && verdict !== 'attention' && hasStaleMapSourceStatus(resource)) {
       return 'stale';
     }
@@ -998,7 +1030,7 @@ export const resolveMapHealth = (resource: Resource): MapHealth => {
     case 'warning':
       return 'attention';
     case 'offline':
-      return 'critical';
+      return isExplicitlyPoweredOffWorkload(resource) ? 'off' : 'critical';
     default:
       break;
   }
@@ -1206,6 +1238,22 @@ const collectResourceAttention = (
   }
   if (resource.agent?.protectionReduced && resource.agent.protectionSummary) {
     add(resource.agent.protectionSummary);
+  }
+
+  // Availability checks that failed probing surface the concrete failure code or probe status.
+  if (resource.type === 'network-endpoint' && resource.availability) {
+    const avail = resource.availability;
+    const failureCode = clean(avail.applicationFailureCode);
+    const probeSummary = probeSummaryOf(resource);
+    if (failureCode) {
+      add(
+        probeSummary
+          ? `Probe failed (${probeSummary}, ${failureCode.replace(/[_-]+/g, ' ')})`
+          : `Probe failed (${failureCode.replace(/[_-]+/g, ' ')})`,
+      );
+    } else if (avail.available === false) {
+      add(probeSummary ? `Probe unreachable (${probeSummary})` : 'Probe unreachable');
+    }
   }
 
   // Child storage pools that are high-usage, degraded, or rebuilding explain host storage warnings,
@@ -1445,6 +1493,8 @@ const toItem = (
   podExposure?: PodExposure,
   activeAlerts?: Record<string, Alert>,
   runtimeKind?: MapWorkloadRuntime,
+  onBridge?: boolean,
+  parentGuestId?: string,
 ): MapItem => {
   const attached = attachments.get(resource.id) ?? [];
   const health = resolveMapHealth(resource);
@@ -1476,7 +1526,7 @@ const toItem = (
         undefined
       : undefined;
   const detail =
-    resource.type === 'app-container'
+    resource.type === 'app-container' || resource.type === 'docker-service'
       ? publishedPorts(resource)
       : resource.type === 'pod'
         ? podExposure?.detail
@@ -1510,6 +1560,8 @@ const toItem = (
     ...(accelerators ? { accelerators } : {}),
     ...(probeSummary ? { probeSummary } : {}),
     ...(certWarning ? { certWarning } : {}),
+    ...(onBridge ? { onBridge: true } : {}),
+    ...(parentGuestId ? { parentGuestId } : {}),
     ...(attached[0]?.address ? { address: attached[0].address } : {}),
     ...(attached.length > 0 ? { segmentIds: attached.map((entry) => entry.segmentId) } : {}),
     ...(detail ? { detail } : {}),
@@ -1561,11 +1613,23 @@ const toService = (
   podExposure?: PodExposure,
   activeAlerts?: Record<string, Alert>,
   runtimeKind?: MapWorkloadRuntime,
+  onBridge?: boolean,
+  parentGuestId?: string,
 ): MapItem => {
   const app = resolveMapApp({ name: displayName(resource), image: resource.docker?.image });
   const mounts = mountsOf(resource);
   return {
-    ...toItem(resource, typeLabel, attachments, nowMs, podExposure, activeAlerts, runtimeKind),
+    ...toItem(
+      resource,
+      typeLabel,
+      attachments,
+      nowMs,
+      podExposure,
+      activeAlerts,
+      runtimeKind,
+      onBridge,
+      parentGuestId,
+    ),
     ...(app ? { app } : {}),
     category: resolveMapCategory(app, resource.tags),
     ...(mounts.length > 0 ? { mounts } : {}),
@@ -1638,11 +1702,13 @@ const placeChild = (
   podExposures: PodExposures,
   nowMs: number,
   activeAlerts?: Record<string, Alert>,
+  onBridge?: boolean,
+  parentGuestId?: string,
 ): 'placed' | 'pool' | 'skipped' => {
   const platform = draft.host.platform;
   if (child.type === 'vm') {
     sectionFor(draft, 'vms', 'VMs').items.push(
-      toService(child, 'VM', attachments, nowMs, undefined, activeAlerts, 'vm'),
+      toService(child, 'VM', attachments, nowMs, undefined, activeAlerts, 'vm', onBridge),
     );
     return 'placed';
   }
@@ -1657,21 +1723,25 @@ const placeChild = (
         undefined,
         activeAlerts,
         'lxc',
+        onBridge,
       ),
     );
     return 'placed';
   }
-  if (child.type === 'app-container') {
-    const app = platform === 'truenas';
+  if (child.type === 'app-container' || child.type === 'docker-service') {
+    const app = platform === 'truenas' && child.type === 'app-container';
+    const label = child.type === 'docker-service' ? 'Swarm service' : app ? 'App' : 'Container';
     sectionFor(draft, 'containers', app ? 'Apps' : 'Containers').items.push(
       toService(
         child,
-        app ? 'App' : 'Container',
+        label,
         attachments,
         nowMs,
         undefined,
         activeAlerts,
         app ? 'app' : 'docker',
+        onBridge,
+        parentGuestId,
       ),
     );
     return 'placed';
@@ -1679,7 +1749,16 @@ const placeChild = (
   if (child.type === 'pod') {
     const namespace = clean(child.kubernetes?.namespace) || 'default';
     sectionFor(draft, `ns:${namespace}`, namespace).items.push(
-      toService(child, 'Pod', attachments, nowMs, podExposures.get(child.id), activeAlerts, 'pod'),
+      toService(
+        child,
+        'Pod',
+        attachments,
+        nowMs,
+        podExposures.get(child.id),
+        activeAlerts,
+        'pod',
+        onBridge,
+      ),
     );
     return 'placed';
   }
@@ -1698,6 +1777,15 @@ const groupKeyFor = (resource: Resource, platform: MapPlatform): string | null =
   }
   if (platform === 'vmware') return `vmware:${cluster}`;
   if (platform === 'docker') return `docker:${cluster}`;
+  if (
+    platform === 'machine' &&
+    (clean(resource.platformType).toLowerCase() === 'xcpng' ||
+      clean(resource.platformType).toLowerCase() === 'xcp-ng' ||
+      clean(resource.agent?.platform).toLowerCase() === 'xcp-ng' ||
+      clean(resource.technology).toLowerCase() === 'xcp-ng')
+  ) {
+    return `xcpng:${cluster}`;
+  }
   return null;
 };
 
@@ -1795,6 +1883,7 @@ export function buildInfrastructureMapModel(
         ...(linkUtilizationPercent !== undefined ? { linkUtilizationPercent } : {}),
         sections: [],
         pools: [],
+        ...(networks.bridgedResourceIds.has(resource.id) ? { onBridge: true } : {}),
         ...(own[0]?.address ? { address: own[0].address } : {}),
         ownSegmentIds: own.map((entry) => entry.segmentId),
         ...(guestInsideOf(resource) ? { insideGuestId: guestInsideOf(resource) } : {}),
@@ -1834,27 +1923,63 @@ export function buildInfrastructureMapModel(
   }
 
   // The host a resource sits on is the parent the registry gives it, with
-  // alias and unique parentName fallback for standalone host VMs.
-  const owningDraft = (resource: Resource): HostDraft | undefined => {
+  // alias, unique parentName, agent-linked K8s node, and coalesced guest fallbacks.
+  const owningDraft = (
+    resource: Resource,
+    depth = 0,
+  ): { draft: HostDraft; parentGuestId?: string } | undefined => {
+    if (depth > 2) return undefined;
     const parentId = clean(resource.parentId);
     if (parentId) {
       const direct = drafts.get(parentId);
-      if (direct) return direct;
+      if (direct) return { draft: direct };
       const aliased = draftsByAlias.get(parentId);
-      if (aliased) return aliased;
+      if (aliased) return { draft: aliased };
+      // Follow through a coalesced VM/LXC guest (hosting Docker containers) or an
+      // agent-linked Kubernetes node whose own parent is the cluster draft.
+      const parentResource = byId.get(parentId);
+      if (parentResource) {
+        if (
+          (resource.type === 'app-container' || resource.type === 'docker-service') &&
+          (parentResource.type === 'vm' || SYSTEM_CONTAINER_TYPES.has(parentResource.type))
+        ) {
+          const ancestor = owningDraft(parentResource, depth + 1);
+          if (ancestor) return { draft: ancestor.draft, parentGuestId: parentResource.id };
+        }
+        if (parentResource.type === 'agent' || parentResource.type === 'k8s-node') {
+          const ancestor = owningDraft(parentResource, depth + 1);
+          if (ancestor) return ancestor;
+        }
+      }
     }
     const parentName = clean(resource.parentName).toLowerCase();
     if (parentName) {
       const named = draftsByName.get(parentName);
-      if (named) return named;
+      if (named) return { draft: named };
+    }
+    // Unparented Docker Swarm services attach to their matching Swarm cluster host
+    // (or the sole Docker host when only one exists).
+    if (resource.type === 'docker-service') {
+      const cluster = clean(resource.clusterId);
+      const dockerDrafts = [...drafts.values()].filter(
+        (candidate) =>
+          candidate.host.platform === 'docker' ||
+          candidate.resource.sources?.includes('docker') ||
+          Boolean(candidate.resource.docker),
+      );
+      if (cluster) {
+        const matched = dockerDrafts.find((c) => clean(c.resource.clusterId) === cluster);
+        if (matched) return { draft: matched };
+      }
+      if (dockerDrafts.length === 1) return { draft: dockerDrafts[0] };
     }
     return undefined;
   };
   const owningDiskDraft = (resource: Resource): HostDraft | undefined => {
     const direct = owningDraft(resource);
-    if (direct) return direct;
+    if (direct) return direct.draft;
     const parent = resource.parentId ? byId.get(resource.parentId) : undefined;
-    return parent && POOL_TYPES.has(parent.type) ? owningDraft(parent) : undefined;
+    return parent && POOL_TYPES.has(parent.type) ? owningDraft(parent)?.draft : undefined;
   };
 
   const sharedPools: Resource[] = [];
@@ -1864,7 +1989,16 @@ export function buildInfrastructureMapModel(
     if (resource.type === 'network-endpoint') {
       const checkKind = normalizeAvailabilityTargetKind(resource.availability?.targetKind);
       checks.push({
-        ...toItem(resource, 'Check', attachments, nowMs, undefined, activeAlerts),
+        ...toItem(
+          resource,
+          'Check',
+          attachments,
+          nowMs,
+          undefined,
+          activeAlerts,
+          undefined,
+          networks.bridgedResourceIds.has(resource.id),
+        ),
         ...(checkKind ? { checkKind } : {}),
       });
       continue;
@@ -1874,9 +2008,18 @@ export function buildInfrastructureMapModel(
       if (diskHost) diskHost.disks.push(resource);
       continue;
     }
-    const draft = owningDraft(resource);
-    if (draft) {
-      placeChild(draft, resource, attachments, podExposures, nowMs, activeAlerts);
+    const owner = owningDraft(resource);
+    if (owner) {
+      placeChild(
+        owner.draft,
+        resource,
+        attachments,
+        podExposures,
+        nowMs,
+        activeAlerts,
+        networks.bridgedResourceIds.has(resource.id),
+        owner.parentGuestId,
+      );
       continue;
     }
     if (!resource.parentId && POOL_TYPES.has(resource.type)) sharedPools.push(resource);
@@ -1941,11 +2084,27 @@ export function buildInfrastructureMapModel(
     const name = clean(draft.resource.name).toLowerCase();
     vmwareHostsByName.set(name, vmwareHostsByName.has(name) ? null : draft.host);
   }
+  const proxmoxGroupByInstance = new Map<string, MapGroup | null>();
+  for (const draft of drafts.values()) {
+    if (draft.host.platform !== 'proxmox') continue;
+    const grp = hostGroup.get(draft.host.id);
+    const inst = clean(draft.resource.proxmox?.instance).toLowerCase();
+    if (!grp || !inst) continue;
+    const prev = proxmoxGroupByInstance.get(inst);
+    proxmoxGroupByInstance.set(inst, prev === undefined || prev === grp ? grp : null);
+  }
   for (const resource of sharedPools) {
     const pool = toPool(resource);
     let target: MapGroup | undefined;
     if (resource.platformType === 'proxmox-pve') {
-      target = groups.get(`proxmox:${clean(resource.proxmox?.instance)}`);
+      const clusterKey = clean(resource.clusterId) || clean(resource.proxmox?.clusterName);
+      const instanceKey = clean(resource.proxmox?.instance);
+      target =
+        (clusterKey ? groups.get(`proxmox:${clusterKey}`) : undefined) ??
+        (instanceKey ? groups.get(`proxmox:${instanceKey}`) : undefined) ??
+        (instanceKey
+          ? (proxmoxGroupByInstance.get(instanceKey.toLowerCase()) ?? undefined)
+          : undefined);
       // Proxmox names the nodes the storage is set up on, by node name. A
       // name two of the cluster's hosts answer to points at neither.
       const byName = new Map<string, MapHost | null>();
@@ -2116,8 +2275,12 @@ function summarize(
     }
     for (const host of blockHosts(block)) {
       if (host.isResource) {
-        add('hosts', 1);
-        if (isProblem(host.health)) attentionCount += 1;
+        // Probed Docker-inside-LXC hosts are merged into their Proxmox guest
+        // tile on the diagram, so do not double-count them in attentionCount.
+        if (!host.insideGuestId) {
+          add('hosts', 1);
+          if (isProblem(host.health)) attentionCount += 1;
+        }
       }
       add('pools', host.pools.length);
       attentionCount += host.pools.filter((pool) => isProblem(pool.health)).length;

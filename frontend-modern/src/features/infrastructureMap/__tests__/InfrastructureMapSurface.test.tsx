@@ -3330,5 +3330,89 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     expect(warningsBox).toHaveTextContent('View alerts');
     expect(screen.getByTestId('infrastructure-map-drawer-list')).toHaveTextContent('ubuntu-vm');
     expect(screen.getByTestId('infrastructure-map-drawer-list')).toHaveTextContent('plex');
+
+    // Host drawer includes local storage pools with usage percentage and routes pool link to host page.
+    const poolsBox = await screen.findByTestId('infrastructure-map-drawer-host-pools');
+    expect(poolsBox).toHaveTextContent('Tower Array');
+    expect(poolsBox).toHaveTextContent('82%');
+    const poolLink = poolsBox.querySelector('a');
+    expect(poolLink?.getAttribute('href')).toBe('/standalone/machines?q=Tower');
+  });
+
+  it('suppresses hrefs under Hide names, handles 0-workload host drawers, and explains high pool usage and WAYS IN host identity', async () => {
+    resourcesMock.value = [
+      resource({
+        id: 'agent:mac',
+        type: 'agent',
+        name: 'RICHARD-MAC-MINI.local',
+        platformType: 'agent',
+        agent: { platform: 'darwin', osName: 'darwin', osVersion: '15.2' },
+      }),
+      resource({
+        id: 'agent:tower',
+        type: 'agent',
+        name: 'Tower',
+        platformType: 'docker',
+        sources: ['agent', 'docker'],
+        agent: { hostProfile: 'unraid', osName: 'Unraid', osVersion: '7.0.1' },
+      }),
+      resource({
+        id: 'docker:tower/traefik',
+        type: 'app-container',
+        name: 'traefik',
+        platformType: 'docker',
+        parentId: 'agent:tower',
+        status: 'running',
+        docker: { image: 'traefik:v3.1' },
+      }),
+      resource({
+        id: 'storage:tower-array',
+        type: 'storage',
+        name: 'Tower Array',
+        parentId: 'agent:tower',
+        status: 'online',
+        disk: {
+          current: 84,
+          total: 30_000_000_000_000,
+          used: 25_200_000_000_000,
+          free: 4_800_000_000_000,
+        },
+      }),
+    ];
+
+    const { container } = render(() => <InfrastructureMapSurface />);
+
+    // Hovering a WAYS IN proxy tile reveals which host it runs on.
+    const traefikHit = container.querySelector(
+      '[data-map-hit][aria-label^="traefik,"]',
+    ) as HTMLElement | null;
+    expect(traefikHit).not.toBeNull();
+    fireEvent.pointerOver(traefikHit!, { pointerType: 'mouse' });
+    expect(await screen.findByTestId('infrastructure-map-inspector')).toHaveTextContent('On Tower');
+
+    // Hovering a high-usage pool with healthy status still explains its 84% storage warning bar.
+    const poolHit = container.querySelector(
+      '[data-map-hit][aria-label^="Tower Array,"]',
+    ) as HTMLElement | null;
+    expect(poolHit).not.toBeNull();
+    fireEvent.pointerOver(poolHit!, { pointerType: 'mouse' });
+    expect(await screen.findByTestId('infrastructure-map-inspector')).toHaveTextContent(
+      'Storage 84% full',
+    );
+
+    // Clicking a 0-workload host shows an honest empty-workload message instead of "No matching resources".
+    const macHit = container.querySelector(
+      '[data-map-hit][aria-label^="RICHARD-MAC-MINI.local,"]',
+    ) as HTMLElement | null;
+    expect(macHit).not.toBeNull();
+    fireEvent.click(macHit!);
+    const drawer = await screen.findByTestId('infrastructure-map-drawer');
+    expect(drawer).toHaveTextContent('No workloads reported on this host.');
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    // Enabling Hide names removes hrefs from all map tiles so raw resource IDs and hostnames are not in the DOM.
+    expect(container.querySelectorAll('svg a[href]').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
+    expect(container.querySelectorAll('svg a[href]').length).toBe(0);
   });
 });

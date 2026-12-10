@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "7bc348845c1cd15675fe1ba756b4826cabccd2b8",
+  "verified_at": "2026-12-10T15:58:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapNetworks.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts",
+    "frontend-modern/src/features/platformNavigation/resourcePagePath.ts",
+    "frontend-modern/src/features/platformPage/RecordOwnerLink.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "7b7e32ac255cae84fae2e9d6ca1c2dd1ce6bddd5c0f7a12b4a0fdc959bd99a40",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "ffa1edbcd7252ee9bc6fb4bbd4e1c90b4a634ed2350d2ce5e46d693a1c7e90f6",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "3fe41d00134c8e3acbabdfd4412e01dccd30b80024035f2ae4a5b9c1b92ab962",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts": "ab81050c69d1591f38714caba682293d586bd7690df7a2f5b6f45086de18e07e",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "f6305e7420f779185a2257be4bcbb0cf2f307089cfbba9331c582b4085ec5ee7",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapNetworks.ts": "c5b4f0534ded388eeb09b2a9625b52ec61deadbb18550be5de292358e0fcafd6",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "fe5ea73d0d6612a695a20abe69eba9f9ae7e240a2d19512f251ff10194818824",
+    "frontend-modern/src/features/platformNavigation/resourcePagePath.ts": "189bac26df85a74ce9494228cc8b7b957044cdf9e11b325942004a6a82b221db",
+    "frontend-modern/src/features/platformPage/RecordOwnerLink.tsx": "bbd34165a5d6cb1ddf235241c1a4b3f0a8754f1ab220746e79245deffc1c9fb9"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop dark Compact and Detailed layouts with Unraid/macOS host badges, VMS/DOCKER sections, and shutoff libvirt VM rendered as Off",
+    "Hover inspector on Tower (no bogus on vmbr0, warning reason visible), WAYS IN proxy (On Tower), and 75% healthy storage pool (Storage 75% full)",
+    "Docked Tower host drawer in dark and light themes with Storage pools section and /standalone/machines?q=Tower link",
+    "Zero-workload host drawer empty-state message on RICHARD-MAC-MINI.local",
+    "Hide names redaction with zero SVG href links remaining",
+    "Mobile 390x844 dark layout"
+  ],
+  "interactions": [
+    "Hover host header, WAYS IN proxy tile, high-usage pool bar, and shutoff VM tile",
+    "Click host headers to open docked host inspector drawers and verify storage pool links",
+    "Toggle Detailed/Compact and Hide names modes"
+  ]
+}

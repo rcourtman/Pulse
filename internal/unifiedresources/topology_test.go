@@ -5723,3 +5723,86 @@ func TestBuildTopology_AstraV33Regressions(t *testing.T) {
 		t.Errorf("labeled-app-v33 expected exposure (%v) and exposed_by (%v) via real-cdp-v33", gotExp, gotEdge)
 	}
 }
+
+func TestBuildTopologyPreservesUnraidPlatformHealthAndParentName(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	resources := []Resource{
+		{
+			ID:       "agent:tower",
+			Type:     ResourceTypeAgent,
+			Name:     "Tower",
+			Status:   StatusWarning,
+			LastSeen: now,
+			Sources:  []DataSource{SourceAgent, SourceDocker},
+			Health: &ResourceHealth{
+				Verdict: HealthAttention,
+				Reasons: []ResourceHealthReason{{Code: "warning_alert", Detail: "Tower Array 82%"}},
+			},
+			Agent: &AgentData{
+				Hostname:    "Tower",
+				HostProfile: "unraid",
+				OSName:      "Unraid",
+			},
+			Docker: &DockerData{DockerVersion: "27.3.1"},
+		},
+		{
+			ID:         "vm:tower-ubuntu",
+			Type:       ResourceTypeVM,
+			Name:       "ubuntu-dev",
+			ParentName: "Tower",
+			Status:     StatusOnline,
+			LastSeen:   now,
+			Sources:    []DataSource{SourceAgent},
+		},
+	}
+
+	snap, ok := BuildTopology(resources, TopologyOptions{Now: now})
+	if !ok {
+		t.Fatal("expected topology")
+	}
+	var gotTower, gotVM *TopologyNode
+	for i := range snap.Nodes {
+		switch snap.Nodes[i].ID {
+		case "agent:tower":
+			gotTower = &snap.Nodes[i]
+		case "vm:tower-ubuntu":
+			gotVM = &snap.Nodes[i]
+		}
+	}
+	if gotTower == nil || gotTower.Platform != "unraid" {
+		t.Fatalf("tower node = %+v, want platform=unraid", gotTower)
+	}
+	if gotTower.Health == nil || gotTower.Health.Verdict != HealthAttention || len(gotTower.Health.Reasons) != 1 {
+		t.Fatalf("tower health = %+v, want attention with 1 reason", gotTower.Health)
+	}
+	if gotVM == nil || gotVM.ParentName != "Tower" {
+		t.Fatalf("vm node = %+v, want ParentName=Tower", gotVM)
+	}
+
+	anon, ok := BuildTopology(resources, TopologyOptions{Now: now, Anonymize: true})
+	if !ok {
+		t.Fatal("expected anonymized topology")
+	}
+	var sawAnonUnraid bool
+	for _, node := range anon.Nodes {
+		if node.Type == string(ResourceTypeAgent) {
+			if node.Platform != "unraid" {
+				t.Fatalf("anonymized unraid host platform = %q, want unraid: %+v", node.Platform, node)
+			}
+			sawAnonUnraid = true
+		}
+		if node.Health != nil {
+			for _, r := range node.Health.Reasons {
+				if r.Detail != "" {
+					t.Fatalf("anonymized health reason detail leaked: %+v", r)
+				}
+			}
+		}
+		if node.ParentName == "Tower" {
+			t.Fatalf("anonymized node leaked ParentName=Tower: %+v", node)
+		}
+	}
+	if !sawAnonUnraid {
+		t.Fatalf("expected anonymized unraid host node in %+v", anon.Nodes)
+	}
+}

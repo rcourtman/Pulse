@@ -46,7 +46,7 @@ import {
   type ServiceDiagram,
 } from './infrastructureMapServices';
 
-type DrawerHealthFilter = 'all' | 'attention' | 'stale' | 'ok' | 'off';
+type DrawerHealthFilter = 'all' | 'attention' | 'stale' | 'ok' | 'off' | 'unknown';
 type DrawerExposedFilter = 'all' | 'proxied' | 'ports';
 type DrawerSortMode = 'attention' | 'traffic';
 
@@ -175,6 +175,12 @@ const tileSubtitle = (entry: DrawerEntry): string =>
   [
     entry.groupLabel,
     entry.tile.typeLabel,
+    entry.tile.hostName &&
+    entry.tile.hostName !== entry.groupLabel &&
+    entry.tile.hostName !== entry.tile.caption &&
+    !entry.tile.caption.includes(entry.tile.hostName)
+      ? `On ${entry.tile.hostName}`
+      : '',
     entry.tile.caption,
     entry.tile.address && !entry.tile.caption.includes(entry.tile.address)
       ? entry.tile.address
@@ -206,6 +212,9 @@ const formatDrawerGpu = (tile: DiagramTile): string => {
 
 const tileMetrics = (tile: DiagramTile, nowMs?: number): string =>
   [
+    tile.usedPercent !== undefined ? `${Math.round(tile.usedPercent)}% used` : '',
+    tile.sizeLabel && !tile.caption.includes(tile.sizeLabel) ? tile.sizeLabel : '',
+    tile.vdevLayout ?? '',
     tile.cpu !== undefined ? `CPU ${Math.round(tile.cpu)}%` : '',
     tile.memory !== undefined ? `Mem ${Math.round(tile.memory)}%` : '',
     tile.temperatureC !== undefined ? `${Math.round(tile.temperatureC)}°C` : '',
@@ -374,13 +383,15 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     let stale = 0;
     let ok = 0;
     let off = 0;
+    let unknown = 0;
     for (const { tile } of entries) {
       if (isDiagramTileAttention(tile.health)) attention += 1;
       else if (tile.health === 'stale') stale += 1;
       else if (tile.health === 'ok') ok += 1;
       else if (tile.health === 'off') off += 1;
+      else if (tile.health === 'unknown') unknown += 1;
     }
-    return { all: entries.length, attention, stale, ok, off };
+    return { all: entries.length, attention, stale, ok, off, unknown };
   });
 
   const hasTrafficEntries = createMemo(() =>
@@ -395,6 +406,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
       if (filter === 'stale' && entry.tile.health !== 'stale') return false;
       if (filter === 'ok' && entry.tile.health !== 'ok') return false;
       if (filter === 'off' && entry.tile.health !== 'off') return false;
+      if (filter === 'unknown' && entry.tile.health !== 'unknown') return false;
       if (!search) return true;
       return matchesDiagramTileQuery(entry.tile, search, entry.groupLabel ?? '');
     });
@@ -471,9 +483,17 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     ];
   });
 
-  const headerAttentionCount = createMemo(() =>
-    props.target?.kind === 'exposed' ? exposedCounts().attention : counts().attention,
-  );
+  const headerAttentionCount = createMemo(() => {
+    if (props.target?.kind === 'exposed') return exposedCounts().attention;
+    const base = counts().attention;
+    const hostFrame = activeHostFrame();
+    if (!hostFrame) return base;
+    const hostProblem = isDiagramTileAttention(hostFrame.host.health) ? 1 : 0;
+    const poolProblems = hostFrame.pools.filter((pool) =>
+      isDiagramTileAttention(pool.health),
+    ).length;
+    return base + hostProblem + poolProblems;
+  });
 
   const filteredNetworks = createMemo(() => {
     const diagram = props.diagram;
@@ -576,6 +596,9 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     }
     if (c.off > 0) {
       opts.push({ value: 'off', label: 'Off', count: c.off });
+    }
+    if (c.unknown > 0) {
+      opts.push({ value: 'unknown', label: 'Unknown', count: c.unknown });
     }
     return opts;
   });
@@ -760,6 +783,84 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
           </div>
         </Show>
 
+        <Show when={(activeHostFrame()?.pools.length ?? 0) > 0}>
+          <div
+            data-testid="infrastructure-map-drawer-host-pools"
+            class="border-b border-border bg-surface-alt/40 px-3 py-2"
+          >
+            <div class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
+              Storage pools
+            </div>
+            <ul class="space-y-1">
+              <For each={activeHostFrame()!.pools}>
+                {(pool) => {
+                  const poolHref = () => props.hrefForResourceId(pool.id);
+                  const pct = () =>
+                    pool.usedPercent !== undefined ? Math.round(pool.usedPercent) : undefined;
+                  const pctTone = () =>
+                    pct() !== undefined && pct()! >= 90
+                      ? 'danger'
+                      : pct() !== undefined && pct()! >= 75
+                        ? 'warning'
+                        : 'neutral';
+                  const inner = () => (
+                    <div class="flex min-w-0 flex-1 items-center justify-between gap-2">
+                      <div class="flex min-w-0 items-center gap-1.5">
+                        <StatusDot variant={healthVariant(pool.health)} size="sm" />
+                        <span class="truncate text-xs font-medium text-base-content">
+                          {pool.name}
+                        </span>
+                        <Show when={pool.sizeLabel}>
+                          {(size) => <span class="text-[11px] text-muted">{size()}</span>}
+                        </Show>
+                      </div>
+                      <div class="flex shrink-0 items-center gap-1">
+                        <Show when={pool.rebuildInProgress}>
+                          <MetadataBadge tone="warning" size="xs" shape="rounded">
+                            Rebuilding
+                          </MetadataBadge>
+                        </Show>
+                        <Show when={!pool.rebuildInProgress ? pool.zfsState : undefined}>
+                          {(state) => (
+                            <MetadataBadge tone={zfsStateTone(state())} size="xs" shape="rounded">
+                              {state()}
+                            </MetadataBadge>
+                          )}
+                        </Show>
+                        <Show when={pct() !== undefined}>
+                          <MetadataBadge tone={pctTone()} size="xs" shape="rounded">
+                            {pct()}%
+                          </MetadataBadge>
+                        </Show>
+                      </div>
+                    </div>
+                  );
+                  return (
+                    <li>
+                      <Show
+                        when={poolHref()}
+                        fallback={
+                          <div class="flex items-center rounded-xs px-1.5 py-1">{inner()}</div>
+                        }
+                      >
+                        {(href) => (
+                          <a
+                            href={href()}
+                            class="flex items-center rounded-xs px-1.5 py-1 transition-colors hover:bg-surface-hover"
+                            onClick={() => props.onClose()}
+                          >
+                            {inner()}
+                          </a>
+                        )}
+                      </Show>
+                    </li>
+                  );
+                }}
+              </For>
+            </ul>
+          </div>
+        </Show>
+
         <div class="flex flex-col gap-1.5 border-b border-border bg-surface px-3 py-2">
           <div class="relative">
             <SearchIcon
@@ -911,7 +1012,16 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                 when={filteredEntries().length > 0}
                 fallback={
                   <div class="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center">
-                    <p class="text-xs text-muted">No matching resources in this view.</p>
+                    <p class="text-xs text-muted">
+                      {activeHostFrame() &&
+                      allEntries().length === 0 &&
+                      query().length === 0 &&
+                      healthFilter() === 'all'
+                        ? (activeHostFrame()?.pools.length ?? 0) > 0
+                          ? 'No workloads reported on this host. Storage pools are listed above.'
+                          : 'No workloads reported on this host.'
+                        : 'No matching resources in this view.'}
+                    </p>
                     <Show when={query().length > 0 || healthFilter() !== 'all'}>
                       <Button
                         variant="secondary"
@@ -1176,6 +1286,34 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                                 {(item) => (
                                   <MetadataBadge tone={item().tone} size="xs" shape="rounded">
                                     {item().label}
+                                  </MetadataBadge>
+                                )}
+                              </Show>
+                              <Show when={(entry.tile.linkDownCount ?? 0) > 0}>
+                                <MetadataBadge tone="warning" size="xs" shape="rounded">
+                                  {entry.tile.linkDownCount === 1
+                                    ? 'Link down'
+                                    : `Link down (${entry.tile.linkDownCount})`}
+                                </MetadataBadge>
+                              </Show>
+                              <Show
+                                when={
+                                  entry.tile.linkUtilizationPercent !== undefined &&
+                                  entry.tile.linkUtilizationPercent >= MAP_LINK_SATURATED_PERCENT
+                                }
+                              >
+                                <MetadataBadge tone="warning" size="xs" shape="rounded">
+                                  Link busy ({entry.tile.linkUtilizationPercent}%)
+                                </MetadataBadge>
+                              </Show>
+                              <Show when={entry.tile.certWarning}>
+                                {(warning) => (
+                                  <MetadataBadge
+                                    tone={certWarningTone(warning())}
+                                    size="xs"
+                                    shape="rounded"
+                                  >
+                                    {warning()}
                                   </MetadataBadge>
                                 )}
                               </Show>

@@ -80,6 +80,8 @@ export interface DiagramTile {
   composeProject?: string;
   hostId?: string;
   hostName?: string;
+  /** Parent guest resource ID when a Docker container runs inside a coalesced VM/LXC guest. */
+  parentGuestId?: string;
   cpuCores?: number;
   memoryTotalBytes?: number;
   versionLabel?: string;
@@ -464,6 +466,7 @@ interface NetworkPlan {
   where: (
     address: string | undefined,
     segmentIds: readonly string[] | undefined,
+    onBridge?: boolean,
   ) => string | undefined;
 }
 
@@ -491,8 +494,8 @@ const planNetworks = (model: InfrastructureMapModel): NetworkPlan => {
       .filter((segment) => segment.kind === 'bridge' || segment.kind === 'portgroup')
       .map((segment) => [segment.id, segment.label]),
   );
-  const where: NetworkPlan['where'] = (address, segmentIds) => {
-    const on = (segmentIds ?? []).flatMap((id) => names.get(id) ?? []);
+  const where: NetworkPlan['where'] = (address, segmentIds, onBridge = true) => {
+    const on = onBridge ? (segmentIds ?? []).flatMap((id) => names.get(id) ?? []) : [];
     return (
       [address, on.length > 0 ? `on ${on.join(' and ')}` : ''].filter(Boolean).join(' ') ||
       undefined
@@ -617,6 +620,7 @@ const serviceTile = (item: MapItem, host: MapHost, plan: NetworkPlan): DiagramTi
     categoryLabel: MAP_CATEGORY_LABEL[item.category ?? 'other'],
     ...(item.vmid !== undefined ? { vmid: item.vmid } : {}),
     ...(item.composeProject ? { composeProject: item.composeProject } : {}),
+    ...(item.parentGuestId ? { parentGuestId: item.parentGuestId } : {}),
     ...(host.isResource ? { hostId: host.id, hostName: host.name } : {}),
     cpu: item.cpu,
     memory: item.memory,
@@ -627,7 +631,7 @@ const serviceTile = (item: MapItem, host: MapHost, plan: NetworkPlan): DiagramTi
     isWorkload: true,
     ...(item.accelerators?.length ? { accelerators: item.accelerators } : {}),
     ...(item.dockerNetworks?.length ? { dockerNetworks: item.dockerNetworks } : {}),
-    address: plan.where(item.address, item.segmentIds),
+    address: plan.where(item.address, item.segmentIds, Boolean(item.onBridge)),
     detail: item.detail,
     ...(ingressHosts ? { links: [`Ingress: ${ingressHosts.join(', ')}`] } : {}),
     navigable: true,
@@ -659,7 +663,7 @@ const gearTile = (
     ...(item.attentionPill ? { attentionPill: item.attentionPill } : {}),
     platform: GEAR_GLYPH[kind],
     ...plannedTileNetworks(item.segmentIds, plan),
-    address: plan.where(item.address, item.segmentIds),
+    address: plan.where(item.address, item.segmentIds, Boolean(item.onBridge)),
     ...tileNetworkTelemetry(item),
     ...(item.probeSummary ? { probeSummary: item.probeSummary } : {}),
     ...(item.certWarning ? { certWarning: item.certWarning } : {}),
@@ -1144,13 +1148,17 @@ export function buildServiceDiagram(
     ];
     if (ids.length > 0) tileNetworkIds.set(tileId, ids);
   };
-  const matchesFilter = (tile: DiagramTile, groupLabel: string): boolean => {
+  const matchesFilter = (
+    tile: DiagramTile,
+    groupLabel: string,
+    inheritHostNetwork = false,
+  ): boolean => {
     if (attentionOnly && !isDiagramTileAttention(tile.health)) return false;
     if (activeTrafficOnly && !isDiagramTileActive(tile)) {
       return false;
     }
     const netIds = tileNetworkIds.get(tile.id) ?? (tile.segmentId ? [tile.segmentId] : []);
-    if (networkId && !netIds.includes(networkId)) {
+    if (networkId && !netIds.includes(networkId) && !(inheritHostNetwork && netIds.length === 0)) {
       return false;
     }
     if (!query) return true;
@@ -1332,7 +1340,7 @@ export function buildServiceDiagram(
       cpu: host.cpu,
       memory: host.memory,
       ...tileNetworkTelemetry(host),
-      address: plan.where(host.address, host.ownSegmentIds),
+      address: plan.where(host.address, host.ownSegmentIds, Boolean(host.onBridge)),
       navigable: true,
     };
     hostTilesById.set(host.id, tile);
@@ -1610,6 +1618,22 @@ export function buildServiceDiagram(
       uses(guest, pool, `Data on ${pool.name}`, 'storage');
     }
   }
+  // Backup targets (e.g. PBS datastores) name the guests they hold backups of,
+  // linked as backups rather than live storage data.
+  for (const { tile: pool, pools: members } of drawnPools(backupPools)) {
+    const consumers = new Set(members.flatMap((member) => member.consumerIds ?? []));
+    const backedUpNames: string[] = [];
+    for (const id of consumers) {
+      const guest = drawn.get(id);
+      if (!guest) continue;
+      say(guest, `Backed up to ${pool.name}`);
+      tie(guest.id, pool.id, 'backups');
+      backedUpNames.push(guest.name);
+    }
+    if (backedUpNames.length > 0) {
+      say(pool, `Holds backups of ${nameList(backedUpNames)}`);
+    }
+  }
   // Each mount is matched on its own: two folders from two pools are two
   // joins, and a mount no pool holds is left for the next step.
   const unplaced: Array<[DiagramTile, MapMount[]]> = [];
@@ -1869,6 +1893,16 @@ export function buildServiceDiagram(
     }
   }
   const countedTrafficIds = new Set<string>();
+  // Avoid double-counting non-absorbed containers inside a probed Proxmox LXC
+  // Docker host when the enclosing Proxmox LXC is already counted under its node.
+  for (const [innerDockerHostId, guestId] of guestOfDockerHost) {
+    const guestTile = allNavigable.get(guestId);
+    if (guestTile && guestTile.netTotalBytes !== undefined && guestTile.netTotalBytes > 0) {
+      for (const { id: innerChildId } of runsOn.get(innerDockerHostId) ?? []) {
+        countedTrafficIds.add(innerChildId);
+      }
+    }
+  }
   let estateTrafficSum = 0;
   for (const hostId of hostIds) {
     const hostTile = allNavigable.get(hostId);
@@ -1935,6 +1969,12 @@ export function buildServiceDiagram(
     );
     // Tile id to the guest it is drawn with: the guest itself and what runs in it.
     const guestOf = new Map<string, string>();
+    for (const { tile } of rawWorkloads) {
+      if (tile.parentGuestId) {
+        guestOf.set(tile.parentGuestId, tile.parentGuestId);
+        guestOf.set(tile.id, tile.parentGuestId);
+      }
+    }
     for (const { guestId, inner } of insideGuests.get(host.id) ?? []) {
       guestOf.set(guestId, guestId);
       for (const entry of hostWorkloads.get(inner.id) ?? []) {
@@ -1946,19 +1986,31 @@ export function buildServiceDiagram(
     const rawPools = host.pools
       .filter((pool) => !pool.backup)
       .map((pool) => localPoolTile(pool, host, drawn, allTilesById));
+    // Backup servers (e.g. PBS) with no workloads or local non-backup pools already
+    // render in the Backups band; skip drawing a redundant empty Layer 3 frame.
+    if (host.platform === 'backup' && rawWorkloads.length === 0 && rawPools.length === 0) {
+      continue;
+    }
 
     let visibleWorkloads: DiagramTile[];
     let visiblePools: DiagramTile[];
     if (hasFilter) {
       const hostContext = clusterName ? `${clusterName} Hardware` : 'Hardware';
       const hostMatches = matchesFilter(hostTile, hostContext);
+      const hostNetIds =
+        tileNetworkIds.get(hostTile.id) ?? (hostTile.segmentId ? [hostTile.segmentId] : []);
+      const hostMatchesNetwork = Boolean(networkId && hostNetIds.includes(networkId));
       visibleWorkloads = rawWorkloads
         .filter(({ tile, category }) =>
-          matchesFilter(tile, `${host.name} ${clusterName ?? ''} ${MAP_CATEGORY_LABEL[category]}`),
+          matchesFilter(
+            tile,
+            `${host.name} ${clusterName ?? ''} ${MAP_CATEGORY_LABEL[category]}`,
+            hostMatchesNetwork,
+          ),
         )
         .map(({ tile }) => tile);
       visiblePools = rawPools.filter((poolTile) =>
-        matchesFilter(poolTile, `${host.name} ${clusterName ?? ''} Storage`),
+        matchesFilter(poolTile, `${host.name} ${clusterName ?? ''} Storage`, hostMatchesNetwork),
       );
       if (!hostMatches && visibleWorkloads.length === 0 && visiblePools.length === 0) continue;
     } else {

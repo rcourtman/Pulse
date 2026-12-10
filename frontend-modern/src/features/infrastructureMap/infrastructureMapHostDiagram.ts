@@ -324,8 +324,16 @@ export const hostCountLabel = (
       return `${count} ${count === 1 ? 'container' : 'containers'}`;
     case 'kubernetes':
       return `${count} ${count === 1 ? 'pod' : 'pods'}`;
-    case 'truenas':
+    case 'truenas': {
+      if (frame && frame.allTiles.length > 0) {
+        const allApps = frame.allTiles.every((tile) => tile.runtimeKind === 'app');
+        if (allApps) return `${count} ${count === 1 ? 'app' : 'apps'}`;
+        const allVms = frame.allTiles.every((tile) => tile.runtimeKind === 'vm');
+        if (allVms) return `${count} ${count === 1 ? 'VM' : 'VMs'}`;
+        return `${count} ${count === 1 ? 'workload' : 'workloads'}`;
+      }
       return `${count} ${count === 1 ? 'app' : 'apps'}`;
+    }
     default: {
       if (frame) {
         const tiles = frame.allTiles;
@@ -563,6 +571,7 @@ const buildHit = (
     dashed?: boolean;
     groupKey?: string;
     inspectTarget?: MapInspectTarget;
+    spiking?: boolean;
   } = {},
 ): MapHit => {
   const real = tile.navigable;
@@ -593,6 +602,8 @@ const buildHit = (
         : `${tile.name.replace('+', '')} ${tile.caption}`,
     health: tile.health,
     ...(tile.platformBadge ? { platformBadge: tile.platformBadge } : {}),
+    ...(tile.hostName ? { hostName: tile.hostName } : {}),
+    ...(options.spiking ? { spiking: true } : {}),
     ...(tile.attentionReasons?.length ? { attentionReasons: tile.attentionReasons } : {}),
     ...(tile.attentionPill ? { attentionPill: tile.attentionPill } : {}),
     cpu: tile.cpu,
@@ -930,6 +941,19 @@ const drawHorizontalTile = (
     subText = fallbackCaption ? fitMapName(fallbackCaption, textMaxW, 10, 400) : '';
   }
 
+  if (
+    options.groupKey === 'access' &&
+    tile.hostName &&
+    subText &&
+    !subText.includes(tile.hostName)
+  ) {
+    const withHost = `${subText} · ${tile.hostName}`;
+    if (textWidth(withHost, 10, subAccent ? 500 : 400) <= textMaxW) {
+      subText = withHost;
+    }
+  } else if (options.groupKey === 'access' && tile.hostName && !subText) {
+    subText = fitMapName(tile.hostName, textMaxW, 10, 400);
+  }
   if (tile.detail && subText && !subText.includes(tile.detail)) {
     const withPort = `${subText} · ${tile.detail}`;
     if (textWidth(withPort, 10, subAccent ? 500 : 400) <= textMaxW) {
@@ -980,7 +1004,11 @@ const drawHorizontalTile = (
     w,
     h: ROW_H,
     r: INNER_RADIUS,
-    hit: buildHit(tile, { dashed, groupKey: options.groupKey }),
+    hit: buildHit(tile, {
+      dashed,
+      groupKey: options.groupKey,
+      spiking: painter.liveTraffic && Boolean(tileActivityTier(tile)) && painter.spiking(tile),
+    }),
   });
 };
 
@@ -1098,7 +1126,11 @@ const drawCompactTile = (
     w: COMPACT_SIZE,
     h: COMPACT_SIZE,
     r: 4,
-    hit: buildHit(tile, { dashed, groupKey: options.groupKey }),
+    hit: buildHit(tile, {
+      dashed,
+      groupKey: options.groupKey,
+      spiking: painter.liveTraffic && Boolean(tileActivityTier(tile)) && painter.spiking(tile),
+    }),
   });
 };
 

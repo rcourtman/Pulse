@@ -46,6 +46,8 @@ export interface MapHit {
   meta: string;
   health: MapHealth;
   platformBadge?: string;
+  hostName?: string;
+  spiking?: boolean;
   attentionReasons?: string[];
   attentionPill?: string;
   cpu?: number;
@@ -446,7 +448,8 @@ const titleCase = (value: string): string =>
 
 /** What a tile says about itself on hover: what it is, then how it is doing. */
 export const mapHitMeta = (typeLabel: string, status: string, health: MapHealth): string => {
-  const state = health === 'ok' || health === 'off' ? titleCase(status) : HEALTH_WORD[health];
+  const state =
+    health === 'off' ? HEALTH_WORD.off : health === 'ok' ? titleCase(status) : HEALTH_WORD[health];
   return [typeLabel, state || HEALTH_WORD[health]].filter(Boolean).join(' · ');
 };
 
