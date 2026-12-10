@@ -807,6 +807,32 @@ the failure or collecting a larger dump.
 ### Disabling TrueNAS integration
 Set `PULSE_ENABLE_TRUENAS=false` and restart Pulse. Existing connection data is preserved but polling stops.
 
+### Agent install stops at the URL check on SCALE
+
+You don't need the Pulse agent to monitor TrueNAS. The API connection in
+[Quick Start](#quick-start) collects everything listed under
+[What Gets Monitored](#what-gets-monitored).
+
+If you do run the Linux install command on TrueNAS SCALE, it can stop with
+`Could not run the downloaded agent to check the Pulse URL.` SCALE keeps
+`/usr/local/bin` read-only, so the installer uses `/data/pulse-agent` instead.
+Since v6.9.0 it also runs its check there when `/tmp` blocks programs from
+starting. On some SCALE releases, reported on 25.10.8, `/data`, `/tmp`, `/run`,
+`/home` and `/mnt` all block programs from starting. The installer then has
+nowhere to run the agent, so it stops before changing anything.
+
+These read-only commands show whether that is what happened:
+
+```sh
+findmnt -n -o TARGET,VFS-OPTIONS --target /tmp
+findmnt -n -o TARGET,VFS-OPTIONS --target /data
+```
+
+If both lines include `noexec`, keep using the API connection. Pulse doesn't
+yet support putting the agent anywhere else on TrueNAS, so don't remount
+system paths or point `--state-dir` at a pool to get around it. Progress is
+tracked in [#4748](https://github.com/rcourtman/Pulse/issues/4748).
+
 ### Pool health without capacity
 
 In **TrueNAS → Storage**, an **ONLINE** pool can still show a dash under
