@@ -95,11 +95,21 @@ snapshots and replication tasks as stale instead of leaving them green
   stale.** `Affected snapshot and replication outcomes reflect the last
   successful TrueNAS poll. Newer runs or failures may be missing.`) appears
   above the table (alongside the refresh-error notice if a protection refresh
-  also failed). The banner also appends a detail line (`Last TrueNAS reading:
-  ...`) naming up to three affected TrueNAS systems, longest silence first
-  (ranking systems that have never delivered a reading since startup first), with each system's last TrueNAS reading age (ignoring online linked agent
-  refreshes) and counting any remaining systems (`more system` / `more
-  systems`), updating with active filters and search.
+  also failed). When an owning TrueNAS system reports an explicit collection
+  failure (`error`, `failed`, or `unauthorized`), **TrueNAS → Protection**
+  shows a separate amber status banner (**Some TrueNAS protection collections
+  failed.** `Affected snapshot and replication outcomes reflect the last
+  successful TrueNAS poll because Pulse could not refresh TrueNAS protection
+  data. Newer runs or failures may be missing. Check the affected TrueNAS
+  connections in Settings.`) so a stale source cannot hide a collection
+  failure. Both banners can appear together for different appliances, each
+  appends its own live-ticking detail line (`Last TrueNAS reading: ...`) naming
+  up to three affected TrueNAS systems, longest silence first (ranking systems
+  that have never delivered a reading since startup first), with each system's
+  last TrueNAS reading age (ignoring online linked agent refreshes) and
+  counting any remaining systems (`more system` / `more systems`), disambiguating
+  identically named appliances across banners and clearing independently with
+  active filters, search, or live recovery.
 - **Owning-system matching:** Pulse matches each event to its TrueNAS system by
   connection ID or provider scope first (keeping appliances that share a
   hostname isolated), then by unambiguous hostname, falling back only when host
@@ -710,16 +720,26 @@ ownership before closing its transport and cancels in-flight RPC work
 timeout or replaying interrupted operations.
 
 When TrueNAS polling goes quiet or hits a collection error, **TrueNAS → Storage**
-(`/truenas/storage`) shows a filter-aware warning banner above the table whenever
-any displayed pool, dataset, or physical disk has stale TrueNAS readings
-(**Some TrueNAS storage readings are stale.** `Affected pool, dataset, and disk
-capacity, health, and temperature figures reflect the last successful TrueNAS
-poll, not current conditions.`), appending a detail line (`Last TrueNAS reading:
-...`) that names up to three affected TrueNAS systems, longest silence first
-(ranking systems that have never delivered a reading since startup first), with each system's last TrueNAS reading age (ignoring online linked agent
-refreshes) and counts any remaining systems (`more system` / `more systems`),
-and hiding automatically when active status, storage type, or search filters
-narrow to current-only items or when live readings recover. Clear ZFS pools in
+(`/truenas/storage`) separates explicit collection failures from silent
+staleness with two independent, filter-aware warning banners above the table.
+Whenever any displayed pool, dataset, or physical disk has stale TrueNAS
+readings, it shows **Some TrueNAS storage readings are stale.** (`Affected pool,
+dataset, and disk capacity, health, and temperature figures reflect the last
+successful TrueNAS poll, not current conditions.`). Whenever any displayed item
+reports an explicit collection failure (`error`, `failed`, or `unauthorized`),
+it shows **Some TrueNAS storage collections failed.** (`Affected pool, dataset,
+and disk capacity, health, and temperature figures reflect the last successful
+TrueNAS poll because Pulse could not refresh TrueNAS storage data. Check the
+affected TrueNAS connections in Settings.`), preserving collection-failure
+precedence when a system has mixed rows. Both banners can appear together for
+different appliances, each appending a live-ticking detail line (`Last TrueNAS
+reading: ...`) that names up to three affected TrueNAS systems, longest silence
+first (ranking systems that have never delivered a reading since startup first),
+with each system's last TrueNAS reading age (ignoring online linked agent
+refreshes) and counting any remaining systems (`more system` / `more systems`),
+disambiguating identically named appliances across banners and hiding
+independently when active status, storage type, or search filters narrow to
+current-only items or when live readings recover. Clear ZFS pools in
 **TrueNAS → Storage** switch to amber **Stale** (leaving **Status: Healthy**,
 joining **Status: Needs attention** and **Status: Warning**, and sorting ahead
 of fresh healthy pools), while **Degraded**, **Faulted**, **Offline**, and open

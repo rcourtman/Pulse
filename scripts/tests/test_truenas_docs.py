@@ -758,7 +758,10 @@ class TrueNASDocsTest(unittest.TestCase):
                     self.assertIn(phrase, prose)
 
         for marker in (
-            'data-testid="truenas-protection-stale-banner-detail"',
+            'testId="truenas-protection-stale-banner-detail"',
+            'testId="truenas-protection-collection-banner-detail"',
+            'data-testid="truenas-protection-collection-banner"',
+            'Some TrueNAS protection collections failed.',
             "sourceLabel: 'TrueNAS'",
             "moreNoun: ['more system', 'more systems']",
         ):
@@ -766,12 +769,22 @@ class TrueNASDocsTest(unittest.TestCase):
                 self.assertIn(marker, protection_tsx)
 
         for marker in (
-            'data-testid="truenas-storage-stale-notice-detail"',
+            'testId="truenas-storage-stale-notice-detail"',
+            'testId="truenas-storage-collection-notice-detail"',
+            'data-testid="truenas-storage-collection-notice"',
+            'Some TrueNAS storage collections failed.',
             "sourceLabel: 'TrueNAS'",
             "moreNoun: ['more system', 'more systems']",
         ):
             with self.subTest(storage_marker=marker):
                 self.assertIn(marker, storage_tsx)
+
+        for section_name, prose, phrase in (
+            ("protection", protection_prose, "**Some TrueNAS protection collections failed.**"),
+            ("storage", storage_prose, "**Some TrueNAS storage collections failed.**"),
+        ):
+            with self.subTest(section=section_name, collection_phrase=phrase):
+                self.assertIn(phrase, prose)
 
     def test_physical_disks_stale_banner_names_stale_hosts(self):
         text = DOC.read_text(encoding="utf-8")

@@ -21,8 +21,10 @@ import {
   filterTrueNASVMs,
   getTrueNASPageTabSpecs,
   getTrueNASResourceDisplayStatus,
+  getTrueNASStaleNotice,
   getTrueNASStorageDotStatus,
   getTrueNASStorageIssue,
+  partitionTrueNASWarningSystems,
   mapTrueNASAppStatus,
   mapTrueNASIncidentSeverity,
   mapTrueNASProtectionKind,
@@ -1484,5 +1486,84 @@ describe('pool identity boundary', () => {
     expect(getTrueNASStorageIssue(staleOffline)?.reasons).toContain(
       'TrueNAS collection error: timeout',
     );
+  });
+
+  it('classifies error/failed/unauthorized statuses without an error string and partitions warning systems with precedence and namesake disambiguation', () => {
+    const now = Date.parse('2026-12-10T10:00:00Z');
+    const unauthorized = makeResource({
+      id: 'pool-unauth',
+      type: 'storage',
+      sourceStatus: { truenas: { status: 'unauthorized', lastSeen: '2026-12-10T08:00:00Z' } },
+    });
+    expect(getTrueNASStaleNotice(unauthorized, now)).toEqual(
+      expect.objectContaining({
+        badge: 'Stale data',
+        kind: 'collection-error',
+        detail: 'TrueNAS authentication failed (last report 2h ago)',
+      }),
+    );
+
+    const failedNoError = makeResource({
+      id: 'pool-failed',
+      type: 'storage',
+      sourceStatus: { truenas: { status: 'failed' } },
+    });
+    expect(getTrueNASStaleNotice(failedNoError, now)).toEqual(
+      expect.objectContaining({
+        badge: 'Stale data',
+        kind: 'collection-error',
+        detail: 'TrueNAS collection error',
+      }),
+    );
+
+    const staleOnly = makeResource({
+      id: 'pool-stale-only',
+      type: 'storage',
+      sourceStatus: { truenas: { status: 'stale' } },
+    });
+    expect(getTrueNASStaleNotice(staleOnly, now)?.kind).toBe('stale');
+
+    const partitioned = partitionTrueNASWarningSystems([
+      {
+        id: 'sys-east',
+        name: 'nas-01',
+        disambiguator: 'site-east',
+        kind: 'stale',
+        lastReadingMs: now - 3 * 3600_000,
+        reportedAge: '3h',
+      },
+      {
+        id: 'sys-east',
+        name: 'nas-01',
+        disambiguator: 'site-east',
+        kind: 'collection-error',
+        lastReadingMs: now - 1 * 3600_000,
+        reportedAge: '1h',
+      },
+      {
+        id: 'sys-west',
+        name: 'nas-01',
+        disambiguator: 'site-west',
+        kind: 'stale',
+        lastReadingMs: now - 40 * 60_000,
+        reportedAge: '40m',
+      },
+    ]);
+    expect(partitioned.collectionFailed).toEqual([
+      {
+        id: 'sys-east',
+        name: 'nas-01 (site-east)',
+        lastReadingMs: now - 3 * 3600_000,
+        reportedAge: '3h',
+      },
+    ]);
+    expect(partitioned.stale).toEqual([
+      {
+        id: 'sys-west',
+        name: 'nas-01 (site-west)',
+        lastReadingMs: now - 40 * 60_000,
+        reportedAge: '40m',
+      },
+    ]);
   });
 });
