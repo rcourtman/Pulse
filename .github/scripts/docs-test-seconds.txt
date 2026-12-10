@@ -1,28 +1,29 @@
-# Scheduling hints from successful Public docs pushes on 3 Dec 2026 UTC.
-# Runs 47011614828 / 47004376253, jobs 143930639694 / 143905380932.
-# Mean unittest elapsed for suites >=1s plus 0.12s for process startup.
-# Other discovered suites use the default. Discovery alone defines coverage.
+# Scheduling hints from three successful Public docs main pushes on 10 Dec 2026 UTC.
+# Runs 48479344019 / 48478827712 / 48475836842 (jobs 148922732180 /
+# 148920989768 / 148911053457). Median unittest elapsed for suites >=1s
+# plus 0.12s startup. Other suites use the default; discovery defines coverage.
 DEFAULT_WEIGHT 0.20
-test_admin_docs.py 8.938
-test_agent_docs.py 2.353
-test_agent_log_docs.py 16.405
-test_api_auth_docs.py 8.649
-test_api_secret_body_docs.py 2.240
-test_authentication_diagnostic_docs.py 14.092
-test_ci_docs_only.py 12.101
-test_docker_troubleshooting_docs.py 15.535
-test_external_agent_docs.py 1.156
-test_http_fixture_docs.py 1.171
-test_icmp_privilege_docs.py 8.286
-test_memory_troubleshooting_docs.py 27.463
-test_pbs_docs.py 1.619
-test_performance_deadline_docs.py 4.000
-test_performance_troubleshooting_docs.py 10.056
-test_public_docs_workflow.py 16.607
-test_scheduler_polling_docs.py 2.958
-test_security_docs.py 2.035
-test_server_update_containment_docs.py 6.713
-test_setup_access_docs.py 1.166
-test_signed_installer_docs.py 4.822
-test_troubleshooting_logs.py 20.192
-test_vm_disk_diagnostics.py 23.973
+test_admin_docs.py 10.352
+test_agent_docs.py 2.858
+test_agent_log_docs.py 8.534
+test_api_auth_docs.py 9.031
+test_api_secret_body_docs.py 2.293
+test_authentication_diagnostic_docs.py 13.966
+test_ci_docs_only.py 21.799
+test_docker_troubleshooting_docs.py 15.521
+test_external_agent_docs.py 1.158
+test_http_fixture_docs.py 1.534
+test_icmp_privilege_docs.py 8.292
+test_memory_troubleshooting_docs.py 18.239
+test_pbs_docs.py 1.680
+test_performance_deadline_docs.py 3.391
+test_performance_troubleshooting_docs.py 10.537
+test_public_docs_workflow.py 18.899
+test_repo_docs_link_drift.py 1.225
+test_scheduler_polling_docs.py 3.401
+test_security_docs.py 2.118
+test_server_update_containment_docs.py 6.846
+test_setup_access_docs.py 1.237
+test_signed_installer_docs.py 6.441
+test_troubleshooting_logs.py 20.229
+test_vm_disk_diagnostics.py 24.734
