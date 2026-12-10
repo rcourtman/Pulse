@@ -10165,6 +10165,14 @@ watchdog. A separate worker emits one success signal per minute, while a
 proves that the polling scheduler itself is still progressing. A stale marker
 causes the worker to send the provider's `/fail` signal and raise a critical
 system alert; the worker's own timer can never count as monitoring progress.
+Each HTTP attempt samples progress and evaluates freshness after the read,
+including after a transient transport failure or retry backoff. An expired
+sample cannot renew a healthy heartbeat, and fresh progress can recover the
+same cycle. Last ping attempt describes the most recent request, while Last
+success advances only on an accepted healthy signal. Retry budgets and
+consecutive delivery failures are still counted by cycle.
+`TestDeadManSignalUsesFreshProgressForEachAttempt` checks delayed reads, retry
+transitions in both directions, and status and checkpoint readback.
 The marker measures the canonical loop, not per-provider success. Poll
 completion is checked separately: `TaskQueue` records when each
 claim leaves the heap and when each target last returned an admitted claim,

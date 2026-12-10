@@ -238,7 +238,6 @@ func (d *deadManRuntime) runCycleWithCheckpoint(
 		return
 	}
 	defer d.finishSignal(generation)
-	now := d.now()
 	endpoint := ""
 	if configURL != nil {
 		endpoint = strings.TrimSpace(configURL())
@@ -247,7 +246,7 @@ func (d *deadManRuntime) runCycleWithCheckpoint(
 		return
 	}
 	if endpoint == "" {
-		d.disable(ctx, now, checkpoint)
+		d.disable(ctx, d.now(), checkpoint)
 		return
 	}
 
@@ -260,42 +259,54 @@ func (d *deadManRuntime) runCycleWithCheckpoint(
 		return
 	}
 
-	progress := time.Time{}
-	if monitorProgress != nil {
-		progress = monitorProgress().UTC()
-	}
-	fresh := !progress.IsZero() && !progress.After(now.Add(5*time.Second)) && now.Sub(progress) <= d.progressFreshness
-	if !d.setMonitoringProgress(ctx, progress) {
-		return
-	}
-	if fresh {
-		if !d.recordHealthyProgress(ctx, progress, checkpoint) {
-			return
-		}
-	} else {
-		if !d.raiseMonitoringStalled(ctx, progress) {
-			return
-		}
-	}
-
-	message := ""
-	signalURL := endpoint
-	if !fresh {
-		signalURL = deadManFailureURL(endpoint)
-		message = "The watchdog is still running. " + deadManMonitoringStalledError + "."
-	} else if gap := d.pendingInterruption(); gap != nil {
-		message = deadManInterruptionMessage(gap)
-	}
-
-	if !d.setAttempt(ctx, d.now()) {
-		return
-	}
-	err := d.sendWithRetry(ctx, signalURL, message)
+	var fresh bool
+	err := d.sendWithRetry(ctx, func() error {
+		var err error
+		fresh, err = d.sendCurrentSignal(ctx, endpoint, monitorProgress, checkpoint)
+		return err
+	})
 	if err != nil {
 		d.recordSignalFailure(ctx, err.Error(), fresh)
 		return
 	}
 	d.recordSignalSuccess(ctx, d.now(), fresh, checkpoint)
+}
+
+// Read progress for each HTTP attempt, including retries. A slow read or
+// transport backoff can cross the freshness limit in either direction; do not
+// replay the previous attempt's healthy or stalled verdict.
+func (d *deadManRuntime) sendCurrentSignal(ctx context.Context, endpoint string, monitorProgress func() time.Time, checkpoint func()) (bool, error) {
+	progress := time.Time{}
+	if monitorProgress != nil {
+		progress = monitorProgress().UTC()
+	}
+	now := d.now()
+	fresh := !progress.IsZero() && !progress.After(now.Add(5*time.Second)) && now.Sub(progress) <= d.progressFreshness
+	if !d.setMonitoringProgress(ctx, progress) {
+		return false, context.Canceled
+	}
+
+	message := ""
+	signalURL := endpoint
+	if fresh {
+		if !d.recordHealthyProgress(ctx, progress, checkpoint) {
+			return false, context.Canceled
+		}
+		if gap := d.pendingInterruption(); gap != nil {
+			message = deadManInterruptionMessage(gap)
+		}
+	} else {
+		if !d.raiseMonitoringStalled(ctx, progress) {
+			return false, context.Canceled
+		}
+		signalURL = deadManFailureURL(endpoint)
+		message = "The watchdog is still running. " + deadManMonitoringStalledError + "."
+	}
+
+	if !d.setAttempt(ctx, d.now()) {
+		return false, context.Canceled
+	}
+	return fresh, d.sendSignal(ctx, signalURL, message)
 }
 
 func (d *deadManRuntime) ensureEndpoint(ctx context.Context, fingerprint string, checkpoint func()) bool {
@@ -776,20 +787,18 @@ func deadManInterruptionAlertMessage(gap *DeadManInterruption) string {
 	)
 }
 
-func (d *deadManRuntime) sendWithRetry(ctx context.Context, endpoint, message string) error {
-	var lastErr error
+func (d *deadManRuntime) sendWithRetry(ctx context.Context, send func() error) error {
 	for attempt := 0; ; attempt++ {
 		if ctx.Err() != nil {
 			return &deadManSignalError{message: "heartbeat cancelled"}
 		}
-		err := d.sendSignal(ctx, endpoint, message)
+		err := send()
 		if err == nil {
 			return nil
 		}
-		lastErr = err
 		signalErr, retryable := err.(*deadManSignalError)
 		if !retryable || !signalErr.retryable || attempt >= len(d.retryDelays) {
-			return lastErr
+			return err
 		}
 		timer := time.NewTimer(d.retryDelays[attempt])
 		select {
