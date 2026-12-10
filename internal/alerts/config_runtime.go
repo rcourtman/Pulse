@@ -60,14 +60,16 @@ func (m *Manager) ApplyConfigUpdate(update []byte) (AlertConfig, error) {
 // Capture only owned fields while reconciling under m.mu. A stalled log
 // writer must not keep a different resource from evaluating an alert.
 type alertConfigDiagnostics struct {
-	report        bool
-	activation    string
-	enabled       bool
-	guestDefaults ThresholdConfig
-	resolutions   []alertConfigResolutionDiagnostic
+	report         bool
+	activation     string
+	enabled        bool
+	guestDefaults  ThresholdConfig
+	resolutions    []alertConfigResolutionDiagnostic
+	recoveryClears []string
 }
 
 func (d alertConfigDiagnostics) emit() {
+	logClearedRecoveryAlerts(d.recoveryClears)
 	if !d.report {
 		return
 	}
@@ -150,17 +152,18 @@ func (m *Manager) updateConfigLocked(config AlertConfig) alertConfigDiagnostics 
 		m.quietHoursLoc = time.Local
 	}
 
+	diagnostics := alertConfigDiagnostics{report: logging.IsLevelEnabled(zerolog.InfoLevel)}
 	if !m.config.SnapshotDefaults.Enabled {
-		m.clearSnapshotAlertsForInstanceLocked("")
+		diagnostics.recoveryClears = m.clearUnretainedRecoveryAlertsLocked("snapshot-age", "", nil)
 	}
 	if !m.config.BackupDefaults.Enabled {
-		m.clearBackupAlertsLocked()
+		diagnostics.recoveryClears = append(diagnostics.recoveryClears,
+			m.clearUnretainedRecoveryAlertsLocked("backup-age", "", nil)...)
 	}
 
 	m.reconcileMutedDockerContainersNoLock()
 	m.applyGlobalOfflineSettingsLocked()
 
-	diagnostics := alertConfigDiagnostics{report: logging.IsLevelEnabled(zerolog.InfoLevel)}
 	if diagnostics.report {
 		diagnostics.activation = activation
 		diagnostics.enabled = config.Enabled
