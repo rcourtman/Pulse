@@ -607,7 +607,7 @@ presenting retained healthy states as current.
   is shown separately as **Some Kubernetes collection sources are degraded**
   (`Readiness and alerts may reflect an older report because Pulse could not
   refresh Kubernetes data. Check the Pulse agent and cluster API connection.`).
-  If both problems are present, the banner shows both warnings; each clears
+  If both problems are present, the banner shows both warnings. Each clears
   when its affected sources recover. Each warning has a detail line naming up to
   three stale or degraded clusters, longest silence first (clusters with neither
   a report time nor an age come first). The age is taken from the Kubernetes source
