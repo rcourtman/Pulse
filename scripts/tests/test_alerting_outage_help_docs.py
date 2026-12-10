@@ -1293,6 +1293,13 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             ROOT / "internal/monitoring/poll_work_progress.go"
         ).read_text(encoding="utf-8")
 
+        deadman_go = (
+            ROOT / "internal/monitoring/deadman.go"
+        ).read_text(encoding="utf-8")
+        deadman_ui = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx"
+        ).read_text(encoding="utf-8")
+
         self.assertIn(
             "const MONITORING_RECOVERY_URL = `${getShippedDocUrl('ALERTING.md')}#detect-an-outage-of-pulse-itself`;",
             alert_card,
@@ -1301,12 +1308,18 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         self.assertIn("Check monitoring progress", alert_card)
         self.assertIn("func (q *TaskQueue) pollDispatchStall(", claim_progress)
         self.assertIn("m.taskQueue.pollDispatchStall(now, pollBudget)", monitor_alerts)
+        self.assertIn("func (d *deadManRuntime) sendCurrentSignal(", deadman_go)
+        self.assertIn("d.sendCurrentSignal(ctx, endpoint, monitorProgress, checkpoint)", deadman_go)
+        self.assertIn("Last ping attempt", deadman_ui)
+        self.assertIn("Last success", deadman_ui)
         self.assertIn('"pulse_monitor_pbs_backup_scan_active"', work_progress)
         self.assertIn('"pulse_monitor_pbs_backup_scan_age_seconds"', work_progress)
 
         for phrase in (
-            "due scheduled polls sit unclaimed in the queue with no worker holding a claim and no worker dequeue or return progress for the same poll time limit plus two minutes",
+            "due scheduled polls sit in the queue with no worker dequeue or return progress for the same poll time limit plus two minutes, even when another worker still holds an older claim",
             "Reordering or backdating due queue entries does not reset that stall timer. An empty or future-only queue resets it.",
+            "Each watchdog HTTP attempt, including retries after a transient delivery failure, re-checks monitoring progress and evaluates freshness after the read so an expired sample cannot renew a healthy heartbeat and fresh progress can recover the same cycle.",
+            "**Last ping attempt** records the most recent request, while **Last success** advances only on an accepted healthy heartbeat.",
             "raises a standing **Monitoring stalled** alert on **Alerts → Overview** linking here (**Check monitoring progress**)",
             "Check the external watchdog separately, because the alert does not confirm the watchdog received Pulse's `/fail` signal",
             "`pulse_monitor_pbs_backup_scan_active` and `pulse_monitor_pbs_backup_scan_age_seconds`",
