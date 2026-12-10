@@ -37,6 +37,11 @@ func TestAgentLookupSnapshotPreservesEveryOtherField(t *testing.T) {
 	s.UpsertHost(Host{ID: "host", Tags: []string{"tag"}, LastSeen: cluster.LastSeen})
 	s.UpsertDockerHost(DockerHost{ID: "docker", Containers: []DockerContainer{{ID: "app", Labels: map[string]string{"app": "web"}}}})
 	s.PVEBackups = PVEBackups{GuestSnapshots: []GuestSnapshot{{VMID: 100}}}
+	s.UpdatePBSBackups("pbs", []PBSBackup{{
+		ID: "archive", Instance: "pbs", Datastore: "daily", BackupType: "vm", VMID: "100",
+		BackupTime: cluster.LastSeen, Verified: true,
+		Files: []string{"index.json.blob", "drive.fidx"}, VerificationRaw: map[string]any{"state": "ok"},
+	}})
 	s.ConnectionHealth["cluster"] = true
 	before := s.GetSnapshot()
 	want := before.Clone()
@@ -45,14 +50,17 @@ func TestAgentLookupSnapshotPreservesEveryOtherField(t *testing.T) {
 		field := wantCluster.FieldByName(name)
 		field.Set(reflect.MakeSlice(field.Type(), 0, 0))
 	}
+	want.PBSBackups[0].Files = []string{}
+	want.PBSBackups[0].VerificationRaw = nil
 	got := s.GetAgentLookupSnapshot()
 	if !reflect.DeepEqual(got, want) {
-		t.Fatal("agent lookup projection changed more than the explicitly omitted metadata collections")
+		t.Fatal("agent lookup projection changed more than the explicitly omitted metadata and artifact details")
 	}
 	got.KubernetesClusters[0].Nodes[0].Roles = append(got.KubernetesClusters[0].Nodes[0].Roles, "changed")
 	got.Hosts[0].Tags[0] = "changed"
 	got.DockerHosts[0].Containers[0].Labels["app"] = "changed"
 	got.ConnectionHealth["cluster"] = false
+	got.PBSBackups[0].Verified = false
 	if !reflect.DeepEqual(before, s.GetSnapshot()) {
 		t.Fatal("lookup projection aliases the full source inventory")
 	}
