@@ -15,6 +15,7 @@ type pbsBackupPoll struct {
 	cancel context.CancelFunc
 	client *pbs.Client
 	done   chan struct{}
+	work   uint64
 }
 
 type pbsBackupPollContextKey struct{}
@@ -43,6 +44,7 @@ func (m *Monitor) beginPBSBackupPoll(instance string, client *pbs.Client, last, 
 	}
 	ctx, cancel := context.WithCancel(parent)
 	owner := &pbsBackupPoll{ctx: ctx, cancel: cancel, client: client, done: make(chan struct{})}
+	owner.work = m.pollWorkProgress().beginPBSBackupScan(time.Now())
 	if m.pbsBackupPollers == nil {
 		m.pbsBackupPollers = make(map[string]*pbsBackupPoll)
 	}
@@ -70,6 +72,9 @@ func (m *Monitor) finishPBSBackupPoll(instance string, owner *pbsBackupPoll) {
 	}
 	m.mu.Unlock()
 	owner.cancel()
+	// Replacement or cancellation fences publication but does not show that
+	// the old worker has drained. Clear only this owner's marker here.
+	m.pollWorkProgress().finishPBSBackupScan(owner.work)
 	close(owner.done)
 }
 

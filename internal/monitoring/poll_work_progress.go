@@ -85,8 +85,8 @@ type pollWorkPhaseEntry struct {
 	startedAt time.Time
 }
 
-// pollWorkProgress tracks active cycle phases, claimed tasks, agent report
-// applies and alert checks, never the scheduled inventory. Its
+// pollWorkProgress tracks active cycle phases, claimed tasks, PBS backup scans,
+// agent report applies and alert checks, never the scheduled inventory. Its
 // lock is not held during queue, provider or state work. A scrape can measure
 // work even when it never returns.
 type pollWorkProgress struct {
@@ -97,6 +97,8 @@ type pollWorkProgress struct {
 	postPlanAge             *prometheus.Desc
 	phaseAge                *prometheus.Desc
 	phaseActive             *prometheus.Desc
+	pbsBackupScanAge        *prometheus.Desc
+	pbsBackupScanActive     *prometheus.Desc
 	reportAge               *prometheus.Desc
 	connectionAlertCheckAge *prometheus.Desc
 	deliveryHealthCheckAge  *prometheus.Desc
@@ -104,6 +106,7 @@ type pollWorkProgress struct {
 	lastID                  uint64
 	active                  map[uint64]pollWorkDeadline
 	phases                  map[uint64]pollWorkPhaseEntry
+	pbsBackupScans          map[uint64]time.Time
 	reports                 map[uint64]time.Time
 	connectionAlertChecks   map[uint64]time.Time
 	deliveryHealthChecks    map[uint64]time.Time
@@ -146,6 +149,16 @@ func newPollWorkProgress() *pollWorkProgress {
 			"Number of active poll cycles or detached Availability plans in each phase.",
 			[]string{"phase"}, nil,
 		),
+		pbsBackupScanAge: prometheus.NewDesc(
+			"pulse_monitor_pbs_backup_scan_age_seconds",
+			"Age in seconds of the oldest unfinished background PBS backup history scan; zero if none.",
+			nil, nil,
+		),
+		pbsBackupScanActive: prometheus.NewDesc(
+			"pulse_monitor_pbs_backup_scan_active",
+			"Number of unfinished background PBS backup history scans.",
+			nil, nil,
+		),
 		reportAge: prometheus.NewDesc(
 			"pulse_monitor_agent_report_apply_age_seconds",
 			"Age in seconds of the oldest active agent report apply; zero if none.",
@@ -163,10 +176,31 @@ func newPollWorkProgress() *pollWorkProgress {
 		),
 		active:                make(map[uint64]pollWorkDeadline),
 		phases:                make(map[uint64]pollWorkPhaseEntry),
+		pbsBackupScans:        make(map[uint64]time.Time),
 		reports:               make(map[uint64]time.Time),
 		connectionAlertChecks: make(map[uint64]time.Time),
 		deliveryHealthChecks:  make(map[uint64]time.Time),
 	}
+}
+
+func (p *pollWorkProgress) beginPBSBackupScan(at time.Time) uint64 {
+	if p == nil {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.lastID++
+	p.pbsBackupScans[p.lastID] = at
+	return p.lastID
+}
+
+func (p *pollWorkProgress) finishPBSBackupScan(id uint64) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	delete(p.pbsBackupScans, id)
+	p.mu.Unlock()
 }
 
 func (p *pollWorkProgress) beginDeliveryHealthCheck(at time.Time) uint64 {
@@ -299,6 +333,8 @@ func (p *pollWorkProgress) Describe(ch chan<- *prometheus.Desc) {
 	ch <- p.postPlanAge
 	ch <- p.phaseAge
 	ch <- p.phaseActive
+	ch <- p.pbsBackupScanAge
+	ch <- p.pbsBackupScanActive
 	ch <- p.reportAge
 	ch <- p.connectionAlertCheckAge
 	ch <- p.deliveryHealthCheckAge
@@ -324,6 +360,8 @@ func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
 		phaseAge[entry.phase] = max(phaseAge[entry.phase], now.Sub(entry.startedAt))
 		phaseActive[entry.phase]++
 	}
+	pbsBackupScanAge := oldestWorkAge(now, p.pbsBackupScans)
+	pbsBackupScanActive := len(p.pbsBackupScans)
 	reportAge := oldestWorkAge(now, p.reports)
 	connectionAlertCheckAge := oldestWorkAge(now, p.connectionAlertChecks)
 	deliveryHealthCheckAge := oldestWorkAge(now, p.deliveryHealthChecks)
@@ -348,6 +386,8 @@ func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(p.phaseAge, prometheus.GaugeValue, age.Seconds(), pollWorkPhaseNames[phase])
 		ch <- prometheus.MustNewConstMetric(p.phaseActive, prometheus.GaugeValue, float64(phaseActive[phase]), pollWorkPhaseNames[phase])
 	}
+	ch <- prometheus.MustNewConstMetric(p.pbsBackupScanAge, prometheus.GaugeValue, pbsBackupScanAge.Seconds())
+	ch <- prometheus.MustNewConstMetric(p.pbsBackupScanActive, prometheus.GaugeValue, float64(pbsBackupScanActive))
 	ch <- prometheus.MustNewConstMetric(p.reportAge, prometheus.GaugeValue, reportAge.Seconds())
 	ch <- prometheus.MustNewConstMetric(p.connectionAlertCheckAge, prometheus.GaugeValue, connectionAlertCheckAge.Seconds())
 	ch <- prometheus.MustNewConstMetric(p.deliveryHealthCheckAge, prometheus.GaugeValue, deliveryHealthCheckAge.Seconds())
