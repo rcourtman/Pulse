@@ -441,7 +441,7 @@ describe('useTrueNASSettingsPanelState', () => {
       'Monitored-system verification is temporarily unavailable',
     );
     expect(result.monitoredSystemPreviewError()).toBe(
-      'Pulse is still settling provider-owned inventory for this platform connection. You can still save the connection and review the impact after the first baseline finishes.',
+      'Pulse cannot verify the current connection inventory yet. Retry the preview after inventory refreshes. If it stays unavailable, check whether your saved connections load.',
     );
 
     await result.saveCurrentForm();

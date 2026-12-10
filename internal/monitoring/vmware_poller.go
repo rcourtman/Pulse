@@ -666,7 +666,10 @@ func (p *VMwarePoller) SupplementalInventoryReadyAt(_ *Monitor, orgID string) (t
 	}
 
 	orgID = normalizeVMwareOrgID(orgID)
-	configs := p.activeConnectionConfigsForOrg(orgID)
+	configs, known := p.activeConnectionConfigsForOrg(orgID)
+	if !known {
+		return time.Time{}, false
+	}
 	if len(configs) == 0 {
 		return time.Time{}, true
 	}
@@ -715,10 +718,10 @@ func (p *VMwarePoller) GetCurrentRecordsForOrg(orgID string) []unifiedresources.
 	return records
 }
 
-func (p *VMwarePoller) activeConnectionConfigsForOrg(orgID string) map[string]config.VMwareVCenterInstance {
+func (p *VMwarePoller) activeConnectionConfigsForOrg(orgID string) (map[string]config.VMwareVCenterInstance, bool) {
 	orgID = normalizeVMwareOrgID(orgID)
 	if p == nil {
-		return nil
+		return nil, true
 	}
 
 	p.mu.Lock()

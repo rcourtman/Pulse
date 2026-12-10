@@ -78,7 +78,7 @@ const MONITORED_SYSTEM_LEDGER_PRESENTATION = {
     unavailableFallbackMessage:
       'Pulse cannot verify monitored-system impact right now. You can still save the connection and review the impact after inventory refreshes.',
     unavailableUnsettledMessage:
-      'Pulse is still settling provider-owned inventory for this platform connection. You can still save the connection and review the impact after the first baseline finishes.',
+      'Pulse cannot verify the current connection inventory yet. Retry the preview after inventory refreshes. If it stays unavailable, check whether your saved connections load.',
     unavailableRebuildPendingMessage:
       'Pulse has settled provider-owned inventory and is rebuilding the canonical monitored-system view. You can still save the connection and review the impact in a moment.',
   },

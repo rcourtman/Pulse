@@ -1354,7 +1354,10 @@ func (p *TrueNASPoller) SupplementalInventoryReadyAt(_ *Monitor, orgID string) (
 	}
 
 	orgID = normalizeTrueNASOrgID(orgID)
-	configs := p.activeConnectionConfigsForOrg(orgID)
+	configs, known := p.activeConnectionConfigsForOrg(orgID)
+	if !known {
+		return time.Time{}, false
+	}
 	if len(configs) == 0 {
 		return time.Time{}, true
 	}
@@ -1428,10 +1431,10 @@ func (p *TrueNASPoller) captureCachedRecordBatches(orgID string) ([]trueNASCache
 	return batches, total
 }
 
-func (p *TrueNASPoller) activeConnectionConfigsForOrg(orgID string) map[string]config.TrueNASInstance {
+func (p *TrueNASPoller) activeConnectionConfigsForOrg(orgID string) (map[string]config.TrueNASInstance, bool) {
 	orgID = normalizeTrueNASOrgID(orgID)
 	if p == nil {
-		return nil
+		return nil, true
 	}
 
 	p.mu.Lock()

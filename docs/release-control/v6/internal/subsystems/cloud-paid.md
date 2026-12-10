@@ -699,6 +699,11 @@ establish Compose mounts, tenant provisioning or installed provider recovery.
    zero-delta and removal-only TrueNAS or VMware previews as non-consuming or
    capacity-freeing changes rather than warning users that a disabled connection
    still grows monitored-system usage.
+   An unsettled TrueNAS or VMware inventory must withhold the impact count,
+   including when a tenant's configuration cannot be read. The preview's
+   shared message must not assume first-time collection or promise a successful
+   save. It should let operators retry and check their saved connections if
+   verification remains unavailable, without implying a commercial limit.
    VMware vSphere network inventory is product navigation and resource context,
    not a separate commercial unit. The `/vmware/networks` route may display
    API-native network rows and those rows may contribute to connection
