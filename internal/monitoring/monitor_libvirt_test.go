@@ -112,3 +112,63 @@ func TestNormalizeAgentLibvirtInventoryPreservesLastSuccessfulSampleOnFailure(t 
 		t.Fatal("preserved inventory aliases previous host state")
 	}
 }
+
+func TestNormalizeAgentLibvirtInventoryDropsStaleBalloonStatsAndFallsBackToRSS(t *testing.T) {
+	t.Parallel()
+	monitor := &Monitor{rateTracker: NewRateTracker()}
+	collectedAt := time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC)
+	staleUpdate := collectedAt.Add(-4 * 24 * time.Hour).Unix()
+	freshUpdate := collectedAt.Add(-15 * time.Second).Unix()
+
+	report := &agentshost.LibvirtInventory{
+		CollectedAt: collectedAt,
+		Domains: []agentshost.LibvirtDomain{
+			{
+				Name:                    "pulse-dev",
+				State:                   "running",
+				VCPUs:                   8,
+				MemoryCurrentBytes:      20 << 30,
+				MemoryMaximumBytes:      20 << 30,
+				MemoryAvailableBytes:    19 << 30,
+				MemoryUsableBytes:       (19 << 30) - (281 << 20),
+				MemoryRSSBytes:          15 << 30,
+				MemoryBalloonLastUpdate: staleUpdate,
+			},
+			{
+				Name:                    "fresh-vm",
+				State:                   "running",
+				VCPUs:                   4,
+				MemoryCurrentBytes:      16 << 30,
+				MemoryMaximumBytes:      16 << 30,
+				MemoryAvailableBytes:    16 << 30,
+				MemoryUsableBytes:       10 << 30,
+				MemoryRSSBytes:          15 << 30,
+				MemoryBalloonLastUpdate: freshUpdate,
+			},
+		},
+	}
+
+	got := monitor.normalizeAgentLibvirtInventory(report, "tower", nil, collectedAt.Add(time.Second), counterSampleTime{})
+	if got == nil || len(got.Domains) != 2 {
+		t.Fatalf("inventory = %+v, want 2 domains", got)
+	}
+	byName := make(map[string]models.HostLibvirtDomain, len(got.Domains))
+	for _, d := range got.Domains {
+		byName[d.Name] = d
+	}
+
+	stale := byName["pulse-dev"]
+	if stale.MemoryAvailableBytes != 0 || stale.MemoryUsableBytes != 0 || stale.MemoryUnusedBytes != 0 {
+		t.Fatalf("stale balloon fields not cleared on server: %+v", stale)
+	}
+	reading := stale.MemoryReadingAt(got.CollectedAt)
+	if !reading.OK || reading.Source != "libvirt-rss" || reading.Used != 15<<30 || reading.Total != 20<<30 {
+		t.Fatalf("stale reading = %+v, want libvirt-rss 15 GiB / 20 GiB", reading)
+	}
+
+	fresh := byName["fresh-vm"]
+	freshReading := fresh.MemoryReadingAt(got.CollectedAt)
+	if !freshReading.OK || freshReading.Source != "libvirt-balloon" || freshReading.Used != 6<<30 || freshReading.Total != 16<<30 {
+		t.Fatalf("fresh reading = %+v, want libvirt-balloon 6 GiB / 16 GiB", freshReading)
+	}
+}

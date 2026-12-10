@@ -2,6 +2,7 @@ import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import type { WorkloadGuest } from '@/types/workloads';
 import {
   getCurrentWorkloadMemoryUsage,
+  getMemoryObservationPresentation,
   getWorkloadMemoryObservationPresentation,
 } from '../memoryObservation';
 
@@ -287,6 +288,40 @@ describe('cache-inclusive Proxmox memory sources', () => {
   it('leaves the selected number unchanged', () => {
     expect(getCurrentWorkloadMemoryUsage(reading('status-mem'))).toBe(25);
     expect(getCurrentWorkloadMemoryUsage(reading('cluster-resources'))).toBe(25);
+  });
+
+  it('treats libvirt-balloon as cache-aware and libvirt-rss/allocation as host-side cache-inclusive', () => {
+    const balloon = getMemoryObservationPresentation(
+      30,
+      { state: 'current', source: 'libvirt-balloon', observedAt },
+      false,
+      { includeCurrent: false, guestKind: 'vm' },
+    );
+    expect(balloon).toBeNull();
+
+    const balloonWithCurrent = getMemoryObservationPresentation(
+      30,
+      { state: 'current', source: 'libvirt-balloon', observedAt },
+      false,
+      { includeCurrent: true, guestKind: 'vm' },
+    )!;
+    expect(balloonWithCurrent.mayIncludeCache).toBe(false);
+    expect(balloonWithCurrent.summary).toContain('Libvirt balloon');
+    expect(balloonWithCurrent.cacheNote).toBeUndefined();
+
+    for (const source of ['libvirt-rss', 'libvirt-allocation'] as const) {
+      const hostSide = getMemoryObservationPresentation(
+        100,
+        { state: 'current', source, observedAt },
+        false,
+        { includeCurrent: false, guestKind: 'vm' },
+      )!;
+      expect(hostSide.state).toBe('current');
+      expect(hostSide.mayIncludeCache).toBe(true);
+      expect(hostSide.cacheNote).toContain('virtio-balloon stats polling');
+      expect(hostSide.cacheNote).toContain('virsh dommemstat');
+      expect(hostSide.cacheNote).not.toContain('Proxmox');
+    }
   });
 });
 

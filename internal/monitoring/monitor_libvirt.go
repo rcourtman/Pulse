@@ -77,23 +77,34 @@ func (m *Monitor) normalizeAgentLibvirtInventory(
 		seen[dedupeKey] = struct{}{}
 
 		domain := models.HostLibvirtDomain{
-			ID:                   agentLibvirtDomainID(name),
-			Name:                 name,
-			State:                normalizeAgentLibvirtState(incoming.State),
-			VCPUs:                max(0, min(incoming.VCPUs, 4096)),
-			CPUTimeNanoseconds:   incoming.CPUTimeNanoseconds,
-			MemoryCurrentBytes:   max(int64(0), incoming.MemoryCurrentBytes),
-			MemoryMaximumBytes:   max(int64(0), incoming.MemoryMaximumBytes),
-			MemoryAvailableBytes: max(int64(0), incoming.MemoryAvailableBytes),
-			MemoryUsableBytes:    max(int64(0), incoming.MemoryUsableBytes),
-			MemoryUnusedBytes:    max(int64(0), incoming.MemoryUnusedBytes),
-			NetworkRXBytes:       incoming.NetworkRXBytes,
-			NetworkTXBytes:       incoming.NetworkTXBytes,
-			DiskReadBytes:        incoming.DiskReadBytes,
-			DiskWriteBytes:       incoming.DiskWriteBytes,
+			ID:                      agentLibvirtDomainID(name),
+			Name:                    name,
+			State:                   normalizeAgentLibvirtState(incoming.State),
+			VCPUs:                   max(0, min(incoming.VCPUs, 4096)),
+			CPUTimeNanoseconds:      incoming.CPUTimeNanoseconds,
+			MemoryCurrentBytes:      max(int64(0), incoming.MemoryCurrentBytes),
+			MemoryMaximumBytes:      max(int64(0), incoming.MemoryMaximumBytes),
+			MemoryAvailableBytes:    max(int64(0), incoming.MemoryAvailableBytes),
+			MemoryUsableBytes:       max(int64(0), incoming.MemoryUsableBytes),
+			MemoryUnusedBytes:       max(int64(0), incoming.MemoryUnusedBytes),
+			MemoryRSSBytes:          max(int64(0), incoming.MemoryRSSBytes),
+			MemoryBalloonLastUpdate: max(int64(0), incoming.MemoryBalloonLastUpdate),
+			NetworkRXBytes:          incoming.NetworkRXBytes,
+			NetworkTXBytes:          incoming.NetworkTXBytes,
+			DiskReadBytes:           incoming.DiskReadBytes,
+			DiskWriteBytes:          incoming.DiskWriteBytes,
 		}
 		if domain.MemoryMaximumBytes > 0 && domain.MemoryCurrentBytes > domain.MemoryMaximumBytes {
 			domain.MemoryCurrentBytes = domain.MemoryMaximumBytes
+		}
+		balloonRef := report.CollectedAt
+		if balloonRef.IsZero() {
+			balloonRef = observedAt
+		}
+		if domain.MemoryBalloonLastUpdate > 0 && !models.LibvirtBalloonStatsFresh(domain.MemoryBalloonLastUpdate, balloonRef) {
+			domain.MemoryAvailableBytes = 0
+			domain.MemoryUsableBytes = 0
+			domain.MemoryUnusedBytes = 0
 		}
 
 		if m != nil && m.rateTracker != nil {
@@ -209,10 +220,10 @@ func (m *Monitor) writeLibvirtDomainMetrics(host models.Host, observedAt time.Ti
 			}
 		}
 		if !strings.EqualFold(strings.TrimSpace(domain.State), "shutoff") {
-			if used, total, ok := domain.MemoryUsage(); ok {
+			if reading := domain.MemoryReadingAt(host.Libvirt.CollectedAt); reading.OK {
 				memoryPercent := math.Max(0, math.Min(
 					100,
-					(float64(used)/float64(total))*100,
+					(float64(reading.Used)/float64(reading.Total))*100,
 				))
 				if m.metricsHistory != nil {
 					m.metricsHistory.AddGuestMetric(metricID, "memory", memoryPercent, observedAt)

@@ -140,4 +140,107 @@ func TestLibvirtMemoryPrefersBalloonUsableAndZerosShutoff(t *testing.T) {
 	if shutoff.Metrics.Memory.Percent != 0 || *shutoff.Metrics.Memory.Used != 0 || *shutoff.Metrics.Memory.Total != 16<<30 {
 		t.Fatalf("shutoff VM memory = %+v, want 0 / 16 GiB (0%%)", shutoff.Metrics.Memory)
 	}
+	if shutoff.Metrics.Memory.Observation.State != "unavailable" || shutoff.Metrics.Memory.Observation.Source != "powered-off" {
+		t.Fatalf("shutoff VM observation = %+v, want unavailable/powered-off", shutoff.Metrics.Memory.Observation)
+	}
+}
+
+func TestLibvirtMemoryFallsBackToRSSWhenBalloonIsStaleAndSetsObservation(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC)
+	host := models.Host{
+		ID:       "host-tower",
+		Hostname: "Tower",
+		Status:   "online",
+		LastSeen: now,
+		Libvirt: &models.HostLibvirtInventory{
+			CollectedAt: now,
+			Domains: []models.HostLibvirtDomain{
+				{
+					ID:                      "domain-stale",
+					Name:                    "pulse-dev",
+					State:                   "running",
+					VCPUs:                   8,
+					MemoryCurrentBytes:      20 << 30,
+					MemoryMaximumBytes:      20 << 30,
+					MemoryAvailableBytes:    19 << 30,
+					MemoryUsableBytes:       (19 << 30) - (281 << 20),
+					MemoryRSSBytes:          (20 << 30) + (7 << 20), // slight QEMU overhead clamped to max
+					MemoryBalloonLastUpdate: now.Add(-4 * 24 * time.Hour).Unix(),
+				},
+				{
+					ID:                      "domain-fresh",
+					Name:                    "live-guest",
+					State:                   "running",
+					VCPUs:                   4,
+					MemoryCurrentBytes:      16 << 30,
+					MemoryMaximumBytes:      16 << 30,
+					MemoryAvailableBytes:    16 << 30,
+					MemoryUsableBytes:       12 << 30,
+					MemoryRSSBytes:          15 << 30,
+					MemoryBalloonLastUpdate: now.Add(-10 * time.Second).Unix(),
+				},
+				{
+					ID:                 "domain-alloc",
+					Name:               "alloc-only",
+					State:              "running",
+					VCPUs:              2,
+					MemoryCurrentBytes: 4 << 30,
+					MemoryMaximumBytes: 8 << 30,
+				},
+			},
+		},
+	}
+
+	registry := NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{Hosts: []models.Host{host}})
+	byName := make(map[string]Resource)
+	for _, vm := range registry.ListByType(ResourceTypeVM) {
+		byName[vm.Name] = vm
+	}
+
+	stale := byName["pulse-dev"]
+	if stale.Metrics == nil || stale.Metrics.Memory == nil {
+		t.Fatalf("stale VM missing memory: %+v", stale)
+	}
+	if *stale.Metrics.Memory.Used != 20<<30 || *stale.Metrics.Memory.Total != 20<<30 || stale.Metrics.Memory.Percent != 100 {
+		t.Fatalf("stale VM memory = %+v, want clamped 20 GiB / 20 GiB (100%%)", stale.Metrics.Memory)
+	}
+	if stale.Metrics.Memory.Observation.State != "current" || stale.Metrics.Memory.Observation.Source != "libvirt-rss" {
+		t.Fatalf("stale VM observation = %+v, want current/libvirt-rss", stale.Metrics.Memory.Observation)
+	}
+	staleEvidence := GuestMemoryEvidenceForResource(&stale, now)
+	if !staleEvidence.MayIncludeCache || staleEvidence.PressureKnown {
+		t.Fatalf("stale VM evidence = %+v, want MayIncludeCache=true, PressureKnown=false", staleEvidence)
+	}
+
+	fresh := byName["live-guest"]
+	if fresh.Metrics == nil || fresh.Metrics.Memory == nil {
+		t.Fatalf("fresh VM missing memory: %+v", fresh)
+	}
+	if *fresh.Metrics.Memory.Used != 4<<30 || *fresh.Metrics.Memory.Total != 16<<30 || fresh.Metrics.Memory.Percent != 25 {
+		t.Fatalf("fresh VM memory = %+v, want 4 GiB / 16 GiB (25%%)", fresh.Metrics.Memory)
+	}
+	if fresh.Metrics.Memory.Observation.State != "current" || fresh.Metrics.Memory.Observation.Source != "libvirt-balloon" {
+		t.Fatalf("fresh VM observation = %+v, want current/libvirt-balloon", fresh.Metrics.Memory.Observation)
+	}
+	freshEvidence := GuestMemoryEvidenceForResource(&fresh, now)
+	if freshEvidence.MayIncludeCache || !freshEvidence.PressureKnown {
+		t.Fatalf("fresh VM evidence = %+v, want MayIncludeCache=false, PressureKnown=true", freshEvidence)
+	}
+
+	alloc := byName["alloc-only"]
+	if alloc.Metrics == nil || alloc.Metrics.Memory == nil {
+		t.Fatalf("alloc VM missing memory: %+v", alloc)
+	}
+	if *alloc.Metrics.Memory.Used != 4<<30 || *alloc.Metrics.Memory.Total != 8<<30 || alloc.Metrics.Memory.Percent != 50 {
+		t.Fatalf("alloc VM memory = %+v, want 4 GiB / 8 GiB (50%%)", alloc.Metrics.Memory)
+	}
+	if alloc.Metrics.Memory.Observation.Source != "libvirt-allocation" {
+		t.Fatalf("alloc VM observation = %+v, want libvirt-allocation", alloc.Metrics.Memory.Observation)
+	}
+	allocEvidence := GuestMemoryEvidenceForResource(&alloc, now)
+	if !allocEvidence.MayIncludeCache || allocEvidence.PressureKnown {
+		t.Fatalf("alloc VM evidence = %+v, want MayIncludeCache=true, PressureKnown=false", allocEvidence)
+	}
 }

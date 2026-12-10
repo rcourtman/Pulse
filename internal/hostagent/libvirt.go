@@ -24,6 +24,7 @@ const (
 	libvirtMaxDomainNameBytes  = 256
 	libvirtMaxListOutputBytes  = 64 * 1024
 	libvirtMaxStatsOutputBytes = 1024 * 1024
+	libvirtBalloonStatsMaxAge  = 5 * time.Minute
 )
 
 var libvirtStatsArgs = []string{
@@ -131,6 +132,7 @@ func (a *Agent) collectLibvirtInventory(ctx context.Context) *agentshost.Libvirt
 		a.logger.Debug().Err(err).Msg("Failed to parse local libvirt domain stats")
 		return nil
 	}
+	clearStaleLibvirtBalloonMemory(domains, inventory.CollectedAt)
 	inventory.Domains = domains
 	return inventory
 }
@@ -191,7 +193,9 @@ func parseLibvirtDomainStats(output string, expectedNames []string) ([]agentshos
 	}
 
 	records := make(map[string]*agentshost.LibvirtDomain, len(expected))
+	zeroLastUpdate := make(map[string]bool, len(expected))
 	var current *agentshost.LibvirtDomain
+	var currentKey string
 	for _, rawLine := range strings.Split(output, "\n") {
 		line := strings.TrimSpace(strings.TrimSuffix(rawLine, "\r"))
 		if strings.HasPrefix(line, "Domain: '") && strings.HasSuffix(line, "'") {
@@ -199,9 +203,11 @@ func parseLibvirtDomainStats(output string, expectedNames []string) ([]agentshos
 			canonical, ok := expected[strings.ToLower(name)]
 			if !ok {
 				current = nil
+				currentKey = ""
 				continue
 			}
 			key := strings.ToLower(canonical)
+			currentKey = key
 			if existing := records[key]; existing != nil {
 				current = existing
 				continue
@@ -222,7 +228,14 @@ func parseLibvirtDomainStats(output string, expectedNames []string) ([]agentshos
 		if !ok {
 			continue
 		}
-		applyLibvirtDomainStat(current, strings.TrimSpace(key), strings.TrimSpace(value))
+		statKey := strings.TrimSpace(key)
+		statVal := strings.TrimSpace(value)
+		if statKey == "balloon.last-update" {
+			if parsed, ok := parseLibvirtUint(statVal); ok && parsed == 0 {
+				zeroLastUpdate[currentKey] = true
+			}
+		}
+		applyLibvirtDomainStat(current, statKey, statVal)
 	}
 
 	result := make([]agentshost.LibvirtDomain, 0, len(expected))
@@ -232,6 +245,11 @@ func parseLibvirtDomainStats(output string, expectedNames []string) ([]agentshos
 		}
 		key := strings.ToLower(name)
 		if domain := records[key]; domain != nil {
+			if zeroLastUpdate[key] && domain.MemoryBalloonLastUpdate == 0 {
+				domain.MemoryAvailableBytes = 0
+				domain.MemoryUsableBytes = 0
+				domain.MemoryUnusedBytes = 0
+			}
 			result = append(result, *domain)
 		} else {
 			result = append(result, agentshost.LibvirtDomain{
@@ -284,6 +302,18 @@ func applyLibvirtDomainStat(domain *agentshost.LibvirtDomain, key, value string)
 		if parsed, ok := parseLibvirtUint(value); ok {
 			domain.MemoryUnusedBytes = libvirtKiBToBytes(parsed)
 		}
+	case "balloon.rss":
+		if parsed, ok := parseLibvirtUint(value); ok {
+			domain.MemoryRSSBytes = libvirtKiBToBytes(parsed)
+		}
+	case "balloon.last-update":
+		if parsed, ok := parseLibvirtUint(value); ok {
+			if parsed > math.MaxInt64 {
+				domain.MemoryBalloonLastUpdate = math.MaxInt64
+			} else {
+				domain.MemoryBalloonLastUpdate = int64(parsed)
+			}
+		}
 	default:
 		parsed, ok := parseLibvirtUint(value)
 		if !ok {
@@ -334,6 +364,30 @@ func libvirtKiBToBytes(value uint64) int64 {
 		return math.MaxInt64
 	}
 	return int64(value * 1024)
+}
+
+// clearStaleLibvirtBalloonMemory drops guest-side balloon counters when QEMU's
+// balloon.last-update timestamp is stale relative to the host's collection
+// clock (for example when <memballoon> has no <stats period='...'/> configured
+// and QEMU freezes a single boot-time snapshot). MemoryBalloonLastUpdate and
+// MemoryRSSBytes are preserved so the server can fall back to live host RSS.
+func clearStaleLibvirtBalloonMemory(domains []agentshost.LibvirtDomain, collectedAt time.Time) {
+	if collectedAt.IsZero() {
+		return
+	}
+	for i := range domains {
+		lastUpdateUnix := domains[i].MemoryBalloonLastUpdate
+		if lastUpdateUnix <= 0 {
+			continue
+		}
+		lastUpdate := time.Unix(lastUpdateUnix, 0).UTC()
+		age := collectedAt.Sub(lastUpdate)
+		if age > libvirtBalloonStatsMaxAge || age < -libvirtBalloonStatsMaxAge {
+			domains[i].MemoryAvailableBytes = 0
+			domains[i].MemoryUsableBytes = 0
+			domains[i].MemoryUnusedBytes = 0
+		}
+	}
 }
 
 func saturatingAddUint64(left, right uint64) uint64 {

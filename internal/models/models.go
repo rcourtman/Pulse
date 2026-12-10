@@ -690,51 +690,126 @@ type HostLibvirtDomain struct {
 	CPUTimeNanoseconds   uint64  `json:"cpuTimeNanoseconds,omitempty"`
 	CPUUsagePercent      float64 `json:"cpuUsagePercent,omitempty"`
 	CPUUsageValid        bool    `json:"-"`
-	MemoryCurrentBytes   int64   `json:"memoryCurrentBytes,omitempty"`
-	MemoryMaximumBytes   int64   `json:"memoryMaximumBytes,omitempty"`
-	MemoryAvailableBytes int64   `json:"memoryAvailableBytes,omitempty"`
-	MemoryUsableBytes    int64   `json:"memoryUsableBytes,omitempty"`
-	MemoryUnusedBytes    int64   `json:"memoryUnusedBytes,omitempty"`
-	NetworkRXBytes       uint64  `json:"networkRxBytes,omitempty"`
-	NetworkTXBytes       uint64  `json:"networkTxBytes,omitempty"`
-	DiskReadBytes        uint64  `json:"diskReadBytes,omitempty"`
-	DiskWriteBytes       uint64  `json:"diskWriteBytes,omitempty"`
-	NetworkInRate        float64 `json:"networkInRate,omitempty"`
-	NetworkOutRate       float64 `json:"networkOutRate,omitempty"`
-	DiskReadRate         float64 `json:"diskReadRate,omitempty"`
-	DiskWriteRate        float64 `json:"diskWriteRate,omitempty"`
-	IORatesValid         bool    `json:"-"`
+	MemoryCurrentBytes      int64   `json:"memoryCurrentBytes,omitempty"`
+	MemoryMaximumBytes      int64   `json:"memoryMaximumBytes,omitempty"`
+	MemoryAvailableBytes    int64   `json:"memoryAvailableBytes,omitempty"`
+	MemoryUsableBytes       int64   `json:"memoryUsableBytes,omitempty"`
+	MemoryUnusedBytes       int64   `json:"memoryUnusedBytes,omitempty"`
+	MemoryRSSBytes          int64   `json:"memoryRssBytes,omitempty"`
+	MemoryBalloonLastUpdate int64   `json:"memoryBalloonLastUpdate,omitempty"`
+	NetworkRXBytes          uint64  `json:"networkRxBytes,omitempty"`
+	NetworkTXBytes          uint64  `json:"networkTxBytes,omitempty"`
+	DiskReadBytes           uint64  `json:"diskReadBytes,omitempty"`
+	DiskWriteBytes          uint64  `json:"diskWriteBytes,omitempty"`
+	NetworkInRate           float64 `json:"networkInRate,omitempty"`
+	NetworkOutRate          float64 `json:"networkOutRate,omitempty"`
+	DiskReadRate            float64 `json:"diskReadRate,omitempty"`
+	DiskWriteRate           float64 `json:"diskWriteRate,omitempty"`
+	IORatesValid            bool    `json:"-"`
 }
 
-// MemoryUsage returns the best available (used, total) byte pair for the domain.
-// When libvirt reports guest-side virtio-balloon statistics (balloon.available
-// paired with balloon.usable or balloon.unused), actual guest memory usage is
-// preferred over host allocation (balloon.current), which otherwise reads 100%
-// whenever balloon.current equals balloon.maximum. Shutoff domains report zero
-// used bytes against their configured maximum.
-func (d HostLibvirtDomain) MemoryUsage() (used int64, total int64, ok bool) {
+// LibvirtBalloonStatsMaxAge is the maximum age of a virtio-balloon
+// balloon.last-update timestamp before guest-side counters are treated as
+// frozen/stale (for example when a VM has no <stats period='...'/> configured).
+const LibvirtBalloonStatsMaxAge = 5 * time.Minute
+
+// LibvirtBalloonStatsFresh reports whether a non-zero balloon.last-update Unix
+// timestamp is fresh relative to referenceTime. A zero timestamp preserves
+// compatibility with older agents that do not report balloon.last-update.
+func LibvirtBalloonStatsFresh(lastUpdateUnix int64, referenceTime time.Time) bool {
+	if lastUpdateUnix <= 0 || referenceTime.IsZero() {
+		return true
+	}
+	lastUpdate := time.Unix(lastUpdateUnix, 0).UTC()
+	age := referenceTime.Sub(lastUpdate)
+	return age <= LibvirtBalloonStatsMaxAge && age >= -LibvirtBalloonStatsMaxAge
+}
+
+// LibvirtMemoryReading describes the selected memory usage and provenance for a
+// libvirt domain.
+type LibvirtMemoryReading struct {
+	Used       int64
+	Total      int64
+	Source     string
+	ObservedAt time.Time
+	OK         bool
+}
+
+// MemoryReadingAt returns the best available memory reading and provenance for
+// the domain relative to referenceTime. Fresh guest-side virtio-balloon
+// statistics (balloon.available paired with balloon.usable or balloon.unused)
+// are preferred. When guest balloon statistics are absent or stale, live host
+// QEMU RSS (balloon.rss) is preferred over static allocation (balloon.current).
+// Shutoff domains report zero used bytes against their configured maximum.
+func (d HostLibvirtDomain) MemoryReadingAt(referenceTime time.Time) LibvirtMemoryReading {
 	if strings.EqualFold(strings.TrimSpace(d.State), "shutoff") {
-		total = d.MemoryMaximumBytes
+		total := d.MemoryMaximumBytes
 		if total <= 0 {
 			total = d.MemoryCurrentBytes
 		}
 		if total <= 0 {
-			return 0, 0, false
+			return LibvirtMemoryReading{}
 		}
-		return 0, total, true
+		return LibvirtMemoryReading{
+			Used:   0,
+			Total:  total,
+			Source: "powered-off",
+			OK:     true,
+		}
 	}
-	if d.MemoryAvailableBytes > 0 {
+	if d.MemoryAvailableBytes > 0 && LibvirtBalloonStatsFresh(d.MemoryBalloonLastUpdate, referenceTime) {
+		observedAt := referenceTime
+		if d.MemoryBalloonLastUpdate > 0 {
+			observedAt = time.Unix(d.MemoryBalloonLastUpdate, 0).UTC()
+		}
 		if d.MemoryUsableBytes > 0 && d.MemoryUsableBytes <= d.MemoryAvailableBytes {
-			return d.MemoryAvailableBytes - d.MemoryUsableBytes, d.MemoryAvailableBytes, true
+			return LibvirtMemoryReading{
+				Used:       d.MemoryAvailableBytes - d.MemoryUsableBytes,
+				Total:      d.MemoryAvailableBytes,
+				Source:     "libvirt-balloon",
+				ObservedAt: observedAt,
+				OK:         true,
+			}
 		}
 		if d.MemoryUnusedBytes > 0 && d.MemoryUnusedBytes <= d.MemoryAvailableBytes {
-			return d.MemoryAvailableBytes - d.MemoryUnusedBytes, d.MemoryAvailableBytes, true
+			return LibvirtMemoryReading{
+				Used:       d.MemoryAvailableBytes - d.MemoryUnusedBytes,
+				Total:      d.MemoryAvailableBytes,
+				Source:     "libvirt-balloon",
+				ObservedAt: observedAt,
+				OK:         true,
+			}
 		}
 	}
-	if d.MemoryMaximumBytes > 0 {
-		return max(int64(0), min(d.MemoryCurrentBytes, d.MemoryMaximumBytes)), d.MemoryMaximumBytes, true
+	total := d.MemoryMaximumBytes
+	if total <= 0 {
+		total = d.MemoryCurrentBytes
 	}
-	return 0, 0, false
+	if total <= 0 {
+		return LibvirtMemoryReading{}
+	}
+	if d.MemoryRSSBytes > 0 {
+		return LibvirtMemoryReading{
+			Used:       min(d.MemoryRSSBytes, total),
+			Total:      total,
+			Source:     "libvirt-rss",
+			ObservedAt: referenceTime,
+			OK:         true,
+		}
+	}
+	return LibvirtMemoryReading{
+		Used:       max(int64(0), min(d.MemoryCurrentBytes, total)),
+		Total:      total,
+		Source:     "libvirt-allocation",
+		ObservedAt: referenceTime,
+		OK:         true,
+	}
+}
+
+// MemoryUsage returns the best available (used, total) byte pair for the domain.
+func (d HostLibvirtDomain) MemoryUsage() (used int64, total int64, ok bool) {
+	reading := d.MemoryReadingAt(time.Time{})
+	return reading.Used, reading.Total, reading.OK
 }
 
 // HostXCPNGInventory is the normalized server-side view of the XCP-ng pool

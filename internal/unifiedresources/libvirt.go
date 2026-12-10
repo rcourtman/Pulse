@@ -31,6 +31,11 @@ func (rr *ResourceRegistry) ingestHostLibvirtDomains(host models.Host) {
 }
 
 func resourceFromHostLibvirtDomain(host models.Host, domain models.HostLibvirtDomain) (Resource, ResourceIdentity) {
+	lastSeen := host.LastSeen
+	if host.Libvirt != nil && !host.Libvirt.CollectedAt.IsZero() {
+		lastSeen = host.Libvirt.CollectedAt
+	}
+
 	metrics := &ResourceMetrics{}
 	if domain.CPUUsageValid {
 		percent := math.Max(0, math.Min(100, domain.CPUUsagePercent))
@@ -41,14 +46,34 @@ func resourceFromHostLibvirtDomain(host models.Host, domain models.HostLibvirtDo
 			Source:  SourceAgent,
 		}
 	}
-	if used, total, ok := domain.MemoryUsage(); ok {
-		metrics.Memory = &MetricValue{
+	if reading := domain.MemoryReadingAt(lastSeen); reading.OK {
+		used := reading.Used
+		total := reading.Total
+		memMetric := &MetricValue{
 			Used:    &used,
 			Total:   &total,
 			Percent: math.Max(0, math.Min(100, (float64(used)/float64(total))*100)),
 			Unit:    "bytes",
 			Source:  SourceAgent,
 		}
+		switch reading.Source {
+		case "libvirt-balloon", "libvirt-rss", "libvirt-allocation":
+			obsAt := reading.ObservedAt
+			if obsAt.IsZero() || (!lastSeen.IsZero() && obsAt.After(lastSeen)) {
+				obsAt = lastSeen
+			}
+			memMetric.Observation = models.MemoryObservation{
+				State:      "current",
+				Source:     reading.Source,
+				ObservedAt: obsAt,
+			}
+		case "powered-off":
+			memMetric.Observation = models.MemoryObservation{
+				State:  "unavailable",
+				Source: "powered-off",
+			}
+		}
+		metrics.Memory = memMetric
 	}
 	if domain.IORatesValid {
 		metrics.NetIn = &MetricValue{Value: max(0, domain.NetworkInRate), Unit: "bytes/s", Source: SourceAgent}
@@ -57,10 +82,6 @@ func resourceFromHostLibvirtDomain(host models.Host, domain models.HostLibvirtDo
 		metrics.DiskWrite = &MetricValue{Value: max(0, domain.DiskWriteRate), Unit: "bytes/s", Source: SourceAgent}
 	}
 
-	lastSeen := host.LastSeen
-	if host.Libvirt != nil && !host.Libvirt.CollectedAt.IsZero() {
-		lastSeen = host.Libvirt.CollectedAt
-	}
 	resource := Resource{
 		Type:       ResourceTypeVM,
 		Technology: "libvirt",
