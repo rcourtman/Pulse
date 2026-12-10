@@ -135,7 +135,7 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
         )
         for doc_name, expected_phrase in (
             ("docs/AVAILABILITY.md", "ranking checks that have never delivered a reading since startup first"),
-            ("docs/KUBERNETES.md", "ranking clusters that have never delivered a reading since startup first"),
+            ("docs/KUBERNETES.md", "longest silence first (clusters with neither a report time nor an age come first)"),
             ("docs/MAIL_GATEWAY.md", "ranking gateways that have never delivered a reading since startup first"),
             ("docs/PBS.md", "ranking sources that have never delivered a reading since startup first"),
             ("docs/RECOVERY.md", "ranking systems that have never delivered a reading since startup first"),
@@ -144,7 +144,7 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
         ):
             with self.subTest(doc=doc_name):
                 text = (ROOT / doc_name).read_text(encoding="utf-8")
-                self.assertIn(expected_phrase, text)
+                self.assertIn(expected_phrase, " ".join(text.split()))
 
     def test_standalone_stale_banners_bind_never_read_first_and_zero_timestamp_handling(self) -> None:
         guide = METRICS_DATA_FLOW_DOC.read_text(encoding="utf-8")
