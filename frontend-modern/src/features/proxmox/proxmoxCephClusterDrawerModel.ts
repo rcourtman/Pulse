@@ -24,7 +24,10 @@ import { asTrimmedString } from '@/utils/stringUtils';
 const ERROR_SOURCE_STATUS = /^(error|failed|unauthorized)$/;
 const CONNECTED_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
 
+export type CephFreshnessKind = 'stale' | 'collection-error';
+
 export type CephStaleNotice = {
+  kind: CephFreshnessKind;
   badge: string;
   detail: string;
   lastReadingMs?: number;
@@ -50,6 +53,11 @@ export const getCephClusterStaleNotice = (
   const impairedSource = Boolean(entry) && status !== 'pending' && status !== 'unknown';
   if (!impairedSource && !error && !healthStale) return null;
 
+  const isCollectionFailure =
+    ERROR_SOURCE_STATUS.test(status) ||
+    (Boolean(error) && (status === '' || status === 'unknown') && !healthStale);
+  const kind: CephFreshnessKind = isCollectionFailure ? 'collection-error' : 'stale';
+
   const lastReadingMs = getSourceLastReadingMs(resource, 'proxmox');
   const age = resolveStaleSourceAge(lastReadingMs, healthStale?.age ?? null, nowMs);
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
@@ -59,17 +67,23 @@ export const getCephClusterStaleNotice = (
       : 'Proxmox has not updated this cluster recently';
   const detail = error
     ? `${prefix}: ${error}${ageSuffix}`
-    : age
-      ? `No Proxmox report for ${age}`
-      : prefix;
+    : status === 'unauthorized'
+      ? `Proxmox API authentication failed${ageSuffix}`
+      : ERROR_SOURCE_STATUS.test(status)
+        ? `Proxmox collection failed${ageSuffix}`
+        : age
+          ? `No Proxmox report for ${age}`
+          : prefix;
   if (age) {
     return {
+      kind,
       badge: `Stale · ${age}`,
       detail,
       ...(lastReadingMs !== null ? { lastReadingMs } : {}),
     };
   }
   return {
+    kind,
     badge: 'Stale data',
     detail,
     ...(lastReadingMs !== null ? { lastReadingMs } : {}),

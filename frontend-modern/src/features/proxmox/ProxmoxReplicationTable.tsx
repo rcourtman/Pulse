@@ -19,7 +19,10 @@ import { apiErrorFromResponse, apiFetch } from '@/utils/apiClient';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { Resource } from '@/types/resource';
-import { resolveProxmoxSourceStaleness } from './proxmoxBackupStaleness';
+import {
+  resolveProxmoxSourceStaleness,
+  type BackupSourceFreshnessKind,
+} from './proxmoxBackupStaleness';
 import {
   PlatformTableToolbar,
   PlatformErrorState,
@@ -103,6 +106,8 @@ interface ResolvedReplicationStaleSource {
   notice: ReplicationStaleNotice;
   source: StaleSourceItem;
   kind: 'node' | 'instance';
+  freshnessKind: BackupSourceFreshnessKind;
+  instance?: string;
 }
 
 const buildProxmoxNodeStaleSource = (
@@ -138,7 +143,11 @@ const buildProxmoxNodeStaleSource = (
     isInstanceFallback && age && age !== stale.age
       ? stale.error
         ? `No Proxmox report from ${name} for ${age} (${stale.error})`
-        : `No Proxmox report from ${name} for ${age}`
+        : stale.kind === 'collection-error'
+          ? stale.age && stale.reason.includes(`(last report ${stale.age} ago)`)
+            ? stale.reason.replace(`(last report ${stale.age} ago)`, `(last report ${age} ago)`)
+            : `${stale.reason} (last report ${age} ago)`
+          : `No Proxmox report from ${name} for ${age}`
       : stale.reason;
   const notice: ReplicationStaleNotice = {
     badge: age ? `Stale · ${age}` : 'Stale data',
@@ -149,6 +158,9 @@ const buildProxmoxNodeStaleSource = (
   const id = isInstanceFallback
     ? `instance:${normalizeReplicationToken(subjectOverride) || node.id}`
     : `node:${node.id}`;
+  const instance = isInstanceFallback
+    ? undefined
+    : asTrimmedString(node.proxmox?.instance) || asTrimmedString(node.platformId) || undefined;
   return {
     notice,
     source: {
@@ -158,6 +170,8 @@ const buildProxmoxNodeStaleSource = (
       reportedAge,
     },
     kind: isInstanceFallback ? 'instance' : 'node',
+    freshnessKind: stale.kind,
+    ...(instance ? { instance } : {}),
   };
 };
 
@@ -210,8 +224,19 @@ const resolveReplicationJobStaleSource = (
     );
     if (resolved.every((entry): entry is ResolvedReplicationStaleSource => entry !== null)) {
       if (instanceNodes.length === 1) return resolved[0];
-      const preferredIndex = resolved.findIndex((entry) => Boolean(entry.notice.error));
-      const representative = instanceNodes[preferredIndex >= 0 ? preferredIndex : 0];
+      const preferredIndex = (() => {
+        const collectionWithError = resolved.findIndex(
+          (entry) => entry.freshnessKind === 'collection-error' && Boolean(entry.notice.error),
+        );
+        if (collectionWithError >= 0) return collectionWithError;
+        const anyCollectionError = resolved.findIndex(
+          (entry) => entry.freshnessKind === 'collection-error',
+        );
+        if (anyCollectionError >= 0) return anyCollectionError;
+        const anyError = resolved.findIndex((entry) => Boolean(entry.notice.error));
+        return anyError >= 0 ? anyError : 0;
+      })();
+      const representative = instanceNodes[preferredIndex];
       return buildProxmoxNodeStaleSource(representative, job.instance, instanceNodes, nowMs);
     }
   }
@@ -839,12 +864,14 @@ export async function fetchReplicationJobs(signal?: AbortSignal): Promise<Replic
 }
 
 // Names the affected Proxmox nodes or connections and the age of each one's
-// last Proxmox reading, so operators see at a glance which source went quiet
-// without expanding individual jobs. Ticks on the shared relative clock;
-// aria-live="off" prevents the outer role="status" notice from re-announcing.
+// last Proxmox reading, so operators see at a glance which source failed or
+// went quiet without expanding individual jobs. Ticks on the shared relative
+// clock; aria-live="off" prevents the outer role="status" notice from
+// re-announcing.
 const ReplicationStaleReadingDetail = (props: {
   items: readonly StaleSourceItem[];
   hasInstanceFallback: boolean;
+  testId?: string;
 }) => {
   const now = useRelativeTimeNow();
   const detail = () =>
@@ -861,7 +888,7 @@ const ReplicationStaleReadingDetail = (props: {
         <p
           class="mt-1 text-xs font-medium leading-5"
           aria-live="off"
-          data-testid="proxmox-replication-stale-notice-detail"
+          data-testid={props.testId ?? 'proxmox-replication-stale-notice-detail'}
         >
           {text()}
         </p>
@@ -975,34 +1002,96 @@ export const ProxmoxReplicationTable: Component<{
   const hasStaleDisplayedJobs = createMemo(() =>
     filtered().some((job) => Boolean(staleNoticeByJobId().get(job.id))),
   );
-  const staleDisplayedSources = createMemo(() => {
+  const displayedFreshnessSources = createMemo(() => {
+    const emptyGroup = { items: [] as StaleSourceItem[], hasInstanceFallback: false };
     if (!hasStaleDisplayedJobs()) {
-      return { items: [] as StaleSourceItem[], hasInstanceFallback: false };
+      return { collectionError: emptyGroup, stale: emptyGroup };
     }
-    const byId = new Map<string, StaleSourceItem>();
-    let hasInstanceFallback = false;
+    type MergedReplicationSource = {
+      source: StaleSourceItem;
+      kind: 'node' | 'instance';
+      freshnessKind: BackupSourceFreshnessKind;
+      instance?: string;
+    };
+    const byId = new Map<string, MergedReplicationSource>();
     for (const job of filtered()) {
       const resolved = staleResolutionByJobId().get(job.id);
       if (!resolved) continue;
-      if (resolved.kind === 'instance') hasInstanceFallback = true;
       const existing = byId.get(resolved.source.id);
       if (!existing) {
-        byId.set(resolved.source.id, { ...resolved.source });
+        byId.set(resolved.source.id, {
+          source: { ...resolved.source },
+          kind: resolved.kind,
+          freshnessKind: resolved.freshnessKind,
+          ...(resolved.instance ? { instance: resolved.instance } : {}),
+        });
         continue;
+      }
+      if (resolved.kind === 'instance') existing.kind = 'instance';
+      if (resolved.freshnessKind === 'collection-error') {
+        existing.freshnessKind = 'collection-error';
+      }
+      if (!existing.instance && resolved.instance) {
+        existing.instance = resolved.instance;
       }
       if (
         resolved.source.lastReadingMs !== null &&
-        (existing.lastReadingMs === null || resolved.source.lastReadingMs < existing.lastReadingMs)
+        (existing.source.lastReadingMs === null ||
+          resolved.source.lastReadingMs < existing.source.lastReadingMs)
       ) {
-        existing.lastReadingMs = resolved.source.lastReadingMs;
+        existing.source.lastReadingMs = resolved.source.lastReadingMs;
       }
-      existing.reportedAge = pickLongerReportedAge(
-        existing.reportedAge,
+      existing.source.reportedAge = pickLongerReportedAge(
+        existing.source.reportedAge,
         resolved.source.reportedAge,
       );
     }
-    const items = Array.from(byId.values()).sort((a, b) => compareStaleSourceItems(a, b));
-    return { items, hasInstanceFallback };
+
+    const merged = Array.from(byId.values());
+    const nameCounts = new Map<string, number>();
+    for (const entry of merged) {
+      const key = normalizeReplicationToken(entry.source.name);
+      nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+    }
+
+    const collectionErrorItems: StaleSourceItem[] = [];
+    let collectionErrorHasInstanceFallback = false;
+    const staleItems: StaleSourceItem[] = [];
+    let staleHasInstanceFallback = false;
+
+    for (const entry of merged) {
+      const key = normalizeReplicationToken(entry.source.name);
+      const displayName =
+        (nameCounts.get(key) ?? 0) > 1 &&
+        entry.instance &&
+        normalizeReplicationToken(entry.instance) !== key
+          ? `${entry.source.name} (${entry.instance})`
+          : entry.source.name;
+      const item: StaleSourceItem = {
+        ...entry.source,
+        name: displayName,
+      };
+      if (entry.freshnessKind === 'collection-error') {
+        collectionErrorItems.push(item);
+        if (entry.kind === 'instance') collectionErrorHasInstanceFallback = true;
+      } else {
+        staleItems.push(item);
+        if (entry.kind === 'instance') staleHasInstanceFallback = true;
+      }
+    }
+
+    collectionErrorItems.sort((a, b) => compareStaleSourceItems(a, b));
+    staleItems.sort((a, b) => compareStaleSourceItems(a, b));
+    return {
+      collectionError: {
+        items: collectionErrorItems,
+        hasInstanceFallback: collectionErrorHasInstanceFallback,
+      },
+      stale: {
+        items: staleItems,
+        hasInstanceFallback: staleHasInstanceFallback,
+      },
+    };
   });
   const countForStatus = (value: ReplicationStatusFilter): number => filterByStatus(value).length;
   const statusFilterOptions = createMemo(() => {
@@ -1138,7 +1227,25 @@ export const ProxmoxReplicationTable: Component<{
                 />
               }
             >
-              <Show when={hasStaleDisplayedJobs()}>
+              <Show when={displayedFreshnessSources().collectionError.items.length > 0}>
+                <InlineNotice
+                  tone="warning"
+                  role="status"
+                  data-testid="proxmox-replication-collection-notice"
+                >
+                  <strong>Some replication job collections failed.</strong> Affected status, sync
+                  times, duration, and failure counts reflect the last values received before
+                  polling failed. Check the affected Proxmox VE connections in Settings.
+                  <ReplicationStaleReadingDetail
+                    items={displayedFreshnessSources().collectionError.items}
+                    hasInstanceFallback={
+                      displayedFreshnessSources().collectionError.hasInstanceFallback
+                    }
+                    testId="proxmox-replication-collection-notice-detail"
+                  />
+                </InlineNotice>
+              </Show>
+              <Show when={displayedFreshnessSources().stale.items.length > 0}>
                 <InlineNotice
                   tone="warning"
                   role="status"
@@ -1148,8 +1255,9 @@ export const ProxmoxReplicationTable: Component<{
                   times, duration, and failure counts reflect the last successful Proxmox poll, not
                   current conditions.
                   <ReplicationStaleReadingDetail
-                    items={staleDisplayedSources().items}
-                    hasInstanceFallback={staleDisplayedSources().hasInstanceFallback}
+                    items={displayedFreshnessSources().stale.items}
+                    hasInstanceFallback={displayedFreshnessSources().stale.hasInstanceFallback}
+                    testId="proxmox-replication-stale-notice-detail"
                   />
                 </InlineNotice>
               </Show>

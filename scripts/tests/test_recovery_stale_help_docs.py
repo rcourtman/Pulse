@@ -60,12 +60,17 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
         self.assertIn("sourceLabel: 'Proxmox'", table)
         self.assertIn("['more node', 'more nodes']", table)
         self.assertIn("['more source', 'more sources']", table)
+        self.assertIn("Some replication job collections failed.", table)
+        self.assertIn('data-testid="proxmox-replication-collection-notice"', table)
         self.assertIn('aria-live="off"', table)
         for phrase in (
+            "Some replication job collections failed.",
+            "Affected status, sync times, duration, and failure counts reflect the last values received before polling failed. Check the affected Proxmox VE connections in Settings.",
             "Some replication job readings are stale.",
             "names up to three affected Proxmox nodes or all-stale connections, longest silence first",
             "Last Proxmox reading: ...",
             "deduplicating multiple jobs on the same node or connection",
+            "disambiguating namesake nodes across instances with `(<instance>)`",
             "(no report for <age>)",
             "more node",
             "more nodes",

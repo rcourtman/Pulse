@@ -44,7 +44,7 @@ import {
 } from './proxmoxCephClusterDrawerModel';
 import {
   describeStaleSourceItems,
-  summarizeStaleSourceItems,
+  summarizePartitionedStaleSourceItems,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { buildPlatformResourceSearchSuggestions } from '@/features/platformPage/platformSearchSuggestions';
@@ -171,6 +171,8 @@ function classify(resource: Resource): CephHealth {
 }
 
 const WARNING_TONE = 'text-amber-700 dark:text-amber-300';
+const DANGER_TONE = 'text-red-600 dark:text-red-300';
+const MUTED_DASH = () => <span class="text-muted">—</span>;
 
 const HEALTH_INDICATORS: Record<
   CephHealth,
@@ -178,7 +180,7 @@ const HEALTH_INDICATORS: Record<
 > = {
   healthy: { variant: 'success', label: 'Healthy', tone: 'text-emerald-700 dark:text-emerald-300' },
   warning: { variant: 'warning', label: 'Warning', tone: WARNING_TONE },
-  critical: { variant: 'danger', label: 'Critical', tone: 'text-red-600 dark:text-red-300' },
+  critical: { variant: 'danger', label: 'Critical', tone: DANGER_TONE },
   unknown: { variant: 'muted', label: 'Unknown', tone: 'text-muted' },
 };
 
@@ -201,7 +203,7 @@ function getClusterIndicator(
 
 function servicesCell(services: ResourceCephServiceMeta[] | undefined): JSX.Element {
   const reported = (services ?? []).filter((svc) => svc.total > 0);
-  if (reported.length === 0) return <span class="text-muted">—</span>;
+  if (reported.length === 0) return MUTED_DASH();
   return (
     <span class="tabular-nums">
       <For each={reported}>
@@ -217,9 +219,9 @@ function servicesCell(services: ResourceCephServiceMeta[] | undefined): JSX.Elem
               <span
                 class={
                   down
-                    ? 'font-semibold text-red-600 dark:text-red-300'
+                    ? `font-semibold ${DANGER_TONE}`
                     : degraded
-                      ? 'font-semibold text-amber-700 dark:text-amber-300'
+                      ? `font-semibold ${WARNING_TONE}`
                       : undefined
                 }
               >
@@ -235,7 +237,7 @@ function servicesCell(services: ResourceCephServiceMeta[] | undefined): JSX.Elem
 
 function poolsLabel(resource: Resource): JSX.Element {
   const pools = resource.ceph?.pools ?? [];
-  if (pools.length === 0) return <span class="text-muted">—</span>;
+  if (pools.length === 0) return MUTED_DASH();
   const stored = pools.reduce((sum, p) => sum + (p.storedBytes ?? 0), 0);
   return (
     <span class="tabular-nums">
@@ -250,18 +252,13 @@ function poolsLabel(resource: Resource): JSX.Element {
 
 function osdLabel(resource: Resource): JSX.Element {
   const meta = resource.ceph;
-  if (!meta) return <span class="text-muted">—</span>;
-  const total = meta.numOsds ?? 0;
-  if (total === 0) return <span class="text-muted">—</span>;
+  const total = meta?.numOsds ?? 0;
+  if (!meta || total === 0) return MUTED_DASH();
   const up = meta.numOsdsUp ?? 0;
   const inService = meta.numOsdsIn ?? 0;
   const allUp = up === total && inService === total;
   return (
-    <span
-      class={
-        allUp ? 'tabular-nums' : 'tabular-nums text-amber-700 dark:text-amber-300 font-semibold'
-      }
-    >
+    <span class={allUp ? 'tabular-nums' : `tabular-nums ${WARNING_TONE} font-semibold`}>
       {up}/{total}
       <span class="platform-table-phone-hidden-inline text-muted text-[10px]">
         {' '}
@@ -285,8 +282,7 @@ function monitorLabel(resource: Resource): JSX.Element {
   );
   if (service) {
     const { running, total } = service;
-    const tone =
-      running === 0 ? 'text-red-600 dark:text-red-300' : running < total ? WARNING_TONE : '';
+    const tone = running === 0 ? DANGER_TONE : running < total ? WARNING_TONE : '';
     return (
       <span
         class={`tabular-nums ${tone ? `font-semibold ${tone}` : ''}`}
@@ -306,7 +302,7 @@ function monitorLabel(resource: Resource): JSX.Element {
 
 function capacityLabel(resource: Resource): JSX.Element {
   const pct = resource.disk?.current;
-  if (typeof pct !== 'number') return <span class="text-muted">—</span>;
+  if (typeof pct !== 'number') return MUTED_DASH();
   const total = resource.disk?.total;
   if (typeof total === 'number' && total > 0) {
     return (
@@ -333,19 +329,24 @@ function healthMessageCell(resource: Resource, staleNotice: CephStaleNotice | nu
   }
   if (staleNotice) {
     return (
-      <span class="block truncate text-amber-700 dark:text-amber-300" title={staleNotice.detail}>
+      <span class={`block truncate ${WARNING_TONE}`} title={staleNotice.detail}>
         {staleNotice.detail}
       </span>
     );
   }
-  return <span class="text-muted">—</span>;
+  return MUTED_DASH();
 }
 
 // Names the affected Ceph clusters and the age of each one's last Proxmox
-// reading, so operators see at a glance which cluster went quiet without
-// scanning or hovering rows. Ticks on the shared relative clock;
+// reading, so operators see at a glance which cluster failed or went quiet
+// without scanning or hovering rows. Ticks on the shared relative clock;
 // aria-live="off" prevents the outer role="status" notice from re-announcing.
-const CephStaleReadingDetail = (props: { items: readonly StaleSourceItem[] }) => {
+const CephFreshnessNotice = (props: {
+  items: readonly StaleSourceItem[];
+  'data-testid': string;
+  heading: string;
+  body: string;
+}) => {
   const now = useRelativeTimeNow();
   const detail = () =>
     describeStaleSourceItems(props.items, now(), {
@@ -354,16 +355,21 @@ const CephStaleReadingDetail = (props: { items: readonly StaleSourceItem[] }) =>
     });
 
   return (
-    <Show when={detail()}>
-      {(text) => (
-        <p
-          class="mt-1 text-xs font-medium leading-5"
-          aria-live="off"
-          data-testid="proxmox-ceph-stale-notice-detail"
-        >
-          {text()}
-        </p>
-      )}
+    <Show when={props.items.length > 0}>
+      <InlineNotice tone="warning" role="status" data-testid={props['data-testid']}>
+        <strong>{props.heading}</strong> {props.body}
+        <Show when={detail()}>
+          {(text) => (
+            <p
+              class="mt-1 text-xs font-medium leading-5"
+              aria-live="off"
+              data-testid={`${props['data-testid']}-detail`}
+            >
+              {text()}
+            </p>
+          )}
+        </Show>
+      </InlineNotice>
     </Show>
   );
 };
@@ -424,12 +430,15 @@ export const ProxmoxCephTable: Component<{
   const readStaleNow = createMemo<() => number | undefined>(() =>
     hasStaleDisplayedClusters() ? useRelativeTimeNow() : () => undefined,
   );
-  const staleDisplayedClusters = createMemo(() =>
+  const displayedCephFreshness = createMemo(() =>
     hasStaleDisplayedClusters()
-      ? summarizeStaleSourceItems(filtered(), 'proxmox', (cluster) =>
-          Boolean(getCephClusterStaleNotice(cluster)),
+      ? summarizePartitionedStaleSourceItems(
+          filtered(),
+          'proxmox',
+          (cluster) => getCephClusterStaleNotice(cluster)?.kind ?? null,
+          (cluster) => cluster.platformId,
         )
-      : [],
+      : { collectionError: [] as StaleSourceItem[], stale: [] as StaleSourceItem[] },
   );
   const countForStatus = (value: CephStatusFilter): number => filterByStatus(value).length;
 
@@ -525,14 +534,18 @@ export const ProxmoxCephTable: Component<{
             />
           }
         >
-          <Show when={hasStaleDisplayedClusters()}>
-            <InlineNotice tone="warning" role="status" data-testid="proxmox-ceph-stale-notice">
-              <strong>Some Ceph cluster readings are stale.</strong> Affected health, monitor, OSD,
-              pool, and capacity figures reflect the last successful Proxmox poll, not current
-              conditions.
-              <CephStaleReadingDetail items={staleDisplayedClusters()} />
-            </InlineNotice>
-          </Show>
+          <CephFreshnessNotice
+            items={displayedCephFreshness().collectionError}
+            data-testid="proxmox-ceph-collection-notice"
+            heading="Some Ceph cluster collections failed."
+            body="Affected health, monitor, OSD, pool, and capacity figures reflect the last values received before polling failed. Check the affected Proxmox VE connections in Settings."
+          />
+          <CephFreshnessNotice
+            items={displayedCephFreshness().stale}
+            data-testid="proxmox-ceph-stale-notice"
+            heading="Some Ceph cluster readings are stale."
+            body="Affected health, monitor, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions."
+          />
           <PlatformTableShell
             tableClass="min-w-0 table-fixed text-xs"
             colgroup={

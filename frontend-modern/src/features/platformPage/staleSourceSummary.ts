@@ -157,6 +157,51 @@ export const summarizeStaleSourceItems = (
     }))
     .sort((a, b) => compareStaleSourceItems(a, b, now));
 
+export type SourceFreshnessKind = 'stale' | 'collection-error';
+
+export const summarizePartitionedStaleSourceItems = (
+  resources: readonly Resource[],
+  source: string,
+  classify: (resource: Resource) => SourceFreshnessKind | null,
+  getScope?: (resource: Resource) => string | undefined,
+  now = Date.now(),
+): { collectionError: StaleSourceItem[]; stale: StaleSourceItem[] } => {
+  const matched: Array<{
+    resource: Resource;
+    kind: SourceFreshnessKind;
+    name: string;
+    key: string;
+  }> = [];
+  const counts = new Map<string, number>();
+  for (const resource of resources) {
+    const kind = classify(resource);
+    if (!kind) continue;
+    const name = asTrimmedString(resource.name) || resource.id;
+    const key = name.toLowerCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    matched.push({ resource, kind, name, key });
+  }
+  const collectionError: StaleSourceItem[] = [];
+  const stale: StaleSourceItem[] = [];
+  for (const entry of matched) {
+    const scope = asTrimmedString(getScope?.(entry.resource));
+    const displayName =
+      (counts.get(entry.key) ?? 0) > 1 && scope && scope.toLowerCase() !== entry.key
+        ? `${entry.name} (${scope})`
+        : entry.name;
+    const item: StaleSourceItem = {
+      id: entry.resource.id,
+      name: displayName,
+      lastReadingMs: getSourceLastReadingMs(entry.resource, source),
+      reportedAge: getResourceStaleness(entry.resource)?.age ?? null,
+    };
+    (entry.kind === 'collection-error' ? collectionError : stale).push(item);
+  }
+  collectionError.sort((a, b) => compareStaleSourceItems(a, b, now));
+  stale.sort((a, b) => compareStaleSourceItems(a, b, now));
+  return { collectionError, stale };
+};
+
 type Noun = readonly [singular: string, plural: string];
 
 const pluralize = (count: number, [singular, plural]: Noun): string =>

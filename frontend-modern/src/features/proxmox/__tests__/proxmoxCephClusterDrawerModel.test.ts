@@ -156,6 +156,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
       },
     };
     expect(getCephClusterStaleNotice(staleCluster)).toEqual({
+      kind: 'collection-error',
       badge: 'Stale data',
       detail: 'Proxmox collection error: Proxmox API request timed out',
     });
@@ -186,8 +187,40 @@ describe('proxmoxCephClusterDrawerModel', () => {
       platformData: { sourceStatus: { proxmox: { status: 'stale' } } },
     };
     expect(getCephClusterStaleNotice(legacyStaleCluster)).toEqual({
+      kind: 'stale',
       badge: 'Stale data',
       detail: 'Proxmox has not updated this cluster recently',
+    });
+
+    // Explicit error/unauthorized statuses without an error string still classify as collection errors.
+    const unauthorizedCluster: Resource = {
+      ...cluster({ services: [] }),
+      sourceStatus: { proxmox: { status: 'unauthorized' } },
+    };
+    expect(getCephClusterStaleNotice(unauthorizedCluster)).toEqual({
+      kind: 'collection-error',
+      badge: 'Stale data',
+      detail: 'Proxmox API authentication failed',
+    });
+
+    const failedCluster: Resource = {
+      ...cluster({ services: [] }),
+      sourceStatus: { proxmox: { status: 'failed' } },
+    };
+    expect(getCephClusterStaleNotice(failedCluster)).toEqual({
+      kind: 'collection-error',
+      badge: 'Stale data',
+      detail: 'Proxmox collection failed',
+    });
+
+    const unpolledErrorCluster: Resource = {
+      ...cluster({ services: [] }),
+      sourceStatus: { proxmox: { status: 'unknown', error: 'dial tcp: i/o timeout' } },
+    };
+    expect(getCephClusterStaleNotice(unpolledErrorCluster)).toEqual({
+      kind: 'collection-error',
+      badge: 'Stale data',
+      detail: 'Proxmox has not updated this cluster recently: dial tcp: i/o timeout',
     });
   });
 
@@ -205,6 +238,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
       },
     };
     expect(getCephClusterStaleNotice(healthStaleCluster)).toEqual({
+      kind: 'stale',
       badge: 'Stale · 14m',
       detail: 'No Proxmox report for 14m',
     });
@@ -224,6 +258,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
       },
     };
     expect(getCephClusterStaleNotice(erroredWithAge)).toEqual({
+      kind: 'collection-error',
       badge: 'Stale · 14m',
       detail: 'Proxmox collection error: Proxmox API request timed out (last report 14m ago)',
     });
@@ -246,6 +281,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
       },
     };
     expect(getCephClusterStaleNotice(providerTimedCluster, now)).toEqual({
+      kind: 'stale',
       badge: 'Stale · 25m',
       detail: 'No Proxmox report for 25m',
       lastReadingMs: lastSeen,
@@ -263,6 +299,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
       sourceStatus: { proxmox: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
     };
     expect(getCephClusterStaleNotice(zeroTimeCluster, now)).toEqual({
+      kind: 'stale',
       badge: 'Stale data',
       detail: 'Proxmox has not updated this cluster recently',
     });
