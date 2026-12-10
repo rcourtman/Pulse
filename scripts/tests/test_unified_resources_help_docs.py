@@ -157,6 +157,36 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
             with self.subTest(proxmox_banner_phrase=phrase):
                 self.assertIn(phrase, banner_text)
 
+    def test_storage_split_collection_failure_banners_match_runtime(self):
+        banner_text = " ".join(
+            doc("docs/UNIFIED_RESOURCES.md")
+            .split("### Platform stale-reading banners\n", 1)[1]
+            .split("\n## ", 1)[0]
+            .split()
+        )
+        storage_tsx = doc("frontend-modern/src/components/Storage/Storage.tsx")
+
+        for marker in (
+            'data-testid="storage-stale-notice"',
+            'data-testid="storage-collection-notice"',
+            "Some storage pool readings are stale.",
+            "Some storage pool collections failed.",
+            "Some physical disk readings are stale.",
+            "Some physical disk collections failed.",
+        ):
+            with self.subTest(storage_marker=marker):
+                self.assertIn(marker, storage_tsx)
+
+        for phrase in (
+            "**Some storage pool collections failed.**",
+            "**Some physical disk collections failed.**",
+            "preserving collection-failure precedence across merged records and Ceph pool consolidation",
+            "so a stale source cannot hide a collection failure",
+            "Both banners can appear together with independent live-ticking detail lines",
+        ):
+            with self.subTest(storage_banner_phrase=phrase):
+                self.assertIn(phrase, banner_text)
+
 
 if __name__ == "__main__":
     unittest.main()
