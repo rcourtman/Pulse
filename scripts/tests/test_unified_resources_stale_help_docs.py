@@ -300,8 +300,8 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
         doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
         for phrase in (
             "**TrueNAS Overview, Storage, Protection, and Drawers**",
-            "hits a collection error (`error`, `failed`, `unauthorized`, `offline`, or `degraded`)",
-            "initial `pending` discovery stays quiet unless backend health explicitly marks the resource stale",
+            "**TrueNAS collection failed** instead identifies an explicit error, failure, or unauthorized source status",
+            "Initial discovery stays quiet unless backend health explicitly marks the reading stale.",
             "Storage search matching stale labels and collection-error text",
             "backend health staleness (`verdict: stale` or `telemetry_stale`) includes report-age detail",
             "positive green status tones are demoted to neutral while last-reported values and warning or danger tones remain visible",
@@ -315,8 +315,8 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
         )
         for marker in (
             'data-testid="truenas-overview-stale-notice"',
-            "isPendingTrueNASSource",
-            "if (isPendingTrueNASSource(resource) && !getResourceStaleness(resource)) return false;",
+            'data-testid="truenas-overview-collection-notice"',
+            "if (status === 'pending' && !getResourceStaleness(resource)) return null;",
         ):
             with self.subTest(surface_marker=marker):
                 self.assertIn(marker, surface_tsx)
