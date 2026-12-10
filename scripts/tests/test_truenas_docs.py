@@ -923,5 +923,31 @@ class TrueNASDocsTest(unittest.TestCase):
                 self.assertIn(marker, surface_tsx)
 
 
+    def test_scale_agent_noexec_section_matches_installer(self):
+        text = DOC.read_text(encoding="utf-8")
+        section = " ".join(
+            text.split("### Agent install stops at the URL check on SCALE\n", 1)[1]
+            .split("### Pool health without capacity\n", 1)[0]
+            .split()
+        )
+        installer = (ROOT / "scripts/install.sh").read_text(encoding="utf-8")
+        # The guide quotes the installer's own failure text and SCALE state
+        # directory, so a change to either must update this guidance.
+        failure = "Could not run the downloaded agent to check the Pulse URL."
+        self.assertIn(failure, installer)
+        self.assertIn(f"`{failure}`", section)
+        self.assertIn('TRUENAS_DEFAULT_STATE_DIR="/data/pulse-agent"', installer)
+        self.assertIn("`/data/pulse-agent`", section)
+        self.assertIn("read-only /usr/local/bin", installer)
+        for phrase in (
+            "You don't need the Pulse agent to monitor TrueNAS.",
+            "findmnt -n -o TARGET,VFS-OPTIONS --target /data",
+            "keep using the API connection",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+        public = ROOT / "frontend-modern/public/docs/TRUENAS.md"
+        self.assertEqual(text, public.read_text(encoding="utf-8"))
+
 if __name__ == "__main__":
     unittest.main()
