@@ -616,7 +616,14 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   banner (**Some physical disk readings are stale.**: `SMART health,
   temperature, and wear for affected disks show the last successful poll, not
   current conditions.`) appears above the table and hides when filters narrow to
-  current-only disks or live readings recover. Separately, when an NVMe drive
+  current-only disks or live readings recover. Visible disks reporting an
+  explicit collection failure (`error`, `failed`, or `unauthorized`) show a
+  separate filter-aware warning banner (**Some physical disk collections
+  failed.**: `SMART health, temperature, and wear for affected disks show the
+  last successful poll because Pulse could not refresh disk data.`), so a stale
+  source cannot hide a collection failure. Both banners can appear together with
+  independent live-ticking detail lines and clear independently when filtered
+  out or when live updates recover. Separately, when an NVMe drive
   reports a 128-bit SMART counter (`media_errors`, `power_on_hours`,
   `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit, the
   agent keeps the drive's health, temperature, wear, and remaining SMART
@@ -645,7 +652,14 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   storage pool readings are stale.**: `Capacity, usage, and health for affected
   pools show the last successful poll, not current conditions.`) appears above
   the table and hides when filters narrow to current-only pools or live readings
-  recover.
+  recover. Visible pools reporting an explicit collection failure (`error`,
+  `failed`, or `unauthorized`) show a separate filter-aware warning banner
+  (**Some storage pool collections failed.**: `Capacity, usage, and health for
+  affected pools show the last successful poll because Pulse could not refresh
+  storage data.`), keeping collection-failure precedence across merged records
+  and Ceph pool consolidation so a stale source cannot hide a collection
+  failure. Both banners can appear together with independent live-ticking detail
+  lines and clear independently when filtered out or when live updates recover.
 
 Use the relevant checks for [stale TrueNAS data](TRUENAS.md#stale-truenas-data),
 [stale Kubernetes readings](KUBERNETES.md#stale-kubernetes-readings),

@@ -791,6 +791,10 @@ class TrueNASDocsTest(unittest.TestCase):
             "live-ticking detail line (`Last disk reading: ...`) naming up to three affected hosts longest silence first",
             "each host's own last reading age",
             "`more host` / `more hosts`",
+            "**Some physical disk collections failed.**",
+            "`SMART health, temperature, and wear for affected disks show the last successful poll because Pulse could not refresh disk data.`",
+            "so a stale source cannot hide a collection failure",
+            "each clears independently when filtered out or when live polling recovers",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, disks_prose)
@@ -798,6 +802,9 @@ class TrueNASDocsTest(unittest.TestCase):
         for marker in (
             "const StorageStaleReadingDetail",
             'data-testid="storage-stale-notice-detail"',
+            'data-testid="storage-collection-notice"',
+            'data-testid="storage-collection-notice-detail"',
+            "Some physical disk collections failed.",
             "sourceLabel: 'disk'",
             "moreNoun: ['more host', 'more hosts']",
         ):

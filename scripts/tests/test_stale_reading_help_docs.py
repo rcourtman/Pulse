@@ -1260,8 +1260,12 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "without labelling a pending or unrelated source stale, and clears automatically when live reporting recovers",
             "**Some physical disk readings are stale.**",
             "`SMART health, temperature, and wear for affected disks show the last successful poll, not current conditions.`",
+            "**Some physical disk collections failed.**",
+            "`SMART health, temperature, and wear for affected disks show the last successful poll because Pulse could not refresh disk data.`",
             "**Some storage pool readings are stale.**",
             "`Capacity, usage, and health for affected pools show the last successful poll, not current conditions.`",
+            "**Some storage pool collections failed.**",
+            "`Capacity, usage, and health for affected pools show the last successful poll because Pulse could not refresh storage data.`",
             "hides when filters narrow to current-only disks or live readings recover",
             "hides when filters narrow to current-only pools or live readings recover",
         ):
@@ -1346,12 +1350,20 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
 
         storage_surface = doc_text("frontend-modern/src/components/Storage/Storage.tsx")
         for marker in (
+            'data-testid="storage-stale-notice"',
+            'data-testid="storage-collection-notice"',
             "Some storage pool readings are stale.",
             "Capacity, usage, and",
             "health for affected pools show the last successful poll, not current conditions.",
+            "Some storage pool collections failed.",
+            "health for affected pools show the last successful poll because Pulse could not",
+            "refresh storage data.",
             "Some physical disk readings are stale.",
             "SMART health, temperature,",
             "and wear for affected disks show the last successful poll, not current conditions.",
+            "Some physical disk collections failed.",
+            "and wear for affected disks show the last successful poll because Pulse could not",
+            "refresh disk data.",
         ):
             with self.subTest(source="Storage.tsx", marker=marker):
                 self.assertIn(marker, storage_surface)
@@ -1692,7 +1704,15 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
                 "frontend-modern/src/components/Storage/Storage.tsx",
             ),
             (
+                "Some storage pool collections failed.",
+                "frontend-modern/src/components/Storage/Storage.tsx",
+            ),
+            (
                 "Some physical disk readings are stale.",
+                "frontend-modern/src/components/Storage/Storage.tsx",
+            ),
+            (
+                "Some physical disk collections failed.",
                 "frontend-modern/src/components/Storage/Storage.tsx",
             ),
             (

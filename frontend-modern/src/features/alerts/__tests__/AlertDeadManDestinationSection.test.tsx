@@ -761,4 +761,27 @@ describe('AlertDeadManDestinationSection', () => {
     );
     expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
   });
+
+  it('explains that /fail also covers overdue undispatched polls behind an older claim', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-27T12:00:30Z') });
+    render(() => (
+      <AlertDeadManDestinationSection
+        pingUrl={() => '***REDACTED***'}
+        setPingUrl={vi.fn()}
+        setHasUnsavedChanges={vi.fn()}
+      />
+    ));
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Heartbeat healthy'));
+    const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
+    const helpId = input.getAttribute('aria-describedby');
+    expect(helpId).toBeTruthy();
+    const help = document.getElementById(helpId!);
+    expect(help).toHaveTextContent(
+      'if a poll has run more than two minutes past the poll time limit with no other poll finishing since it started, or if due polls wait that long without any worker picking up or returning work (even when another worker still holds an older claim).',
+    );
+    expect(help).toHaveTextContent(
+      'One stuck system does not trigger it while Pulse keeps polling the others.',
+    );
+  });
 });
