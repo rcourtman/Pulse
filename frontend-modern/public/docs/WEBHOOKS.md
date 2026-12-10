@@ -423,7 +423,7 @@ actions. Do not cause a production outage or notification storm for this test.
 
 ## 🛡️ Security
 
-- **Private IPs**: By default, webhooks to private IPs are blocked. Allow them in **Settings → System → Network → Webhook Security**.
+- **Private IPs**: By default, webhooks to private IPs are blocked, and the delivery fails as a configuration problem. To allow a receiver on your own network, add its address or range, such as `192.168.1.0/24`, to **Allowed Private IP Ranges for Webhooks** under **Settings → System → Network → Webhook Security**, then save. A URL that uses a link-local address such as `169.254.169.254`, or a cloud metadata hostname, is refused whatever the list contains. Do not add link-local ranges to the list.
 - **A receiver on the Pulse machine itself**: Add `127.0.0.1` under **Webhook Security**, then use `http://localhost:<port>` or `http://127.0.0.1:<port>`. When `localhost` also resolves to the IPv6 address `::1`, Pulse still sends to `127.0.0.1`. A receiver that listens only on `::1` needs `::1` added as well. In Docker, `localhost` is the Pulse container itself, so a receiver running elsewhere on the host needs an address the container can reach.
 - **Headers**: Add custom headers (e.g., `Authorization: Bearer ...`) in the webhook config.
 - **Signing**: Prefer `signingSecret` (above) over bare bearer headers when the receiver supports verification — it authenticates the payload itself, not just the connection.
