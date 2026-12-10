@@ -27,8 +27,9 @@ gated, until measured budgets exist for them.
 The estate file names what was measured. For the agents estate the summary
 also shows each driver's accepted reports and dashboard traffic. For the
 Proxmox estate it shows fixture polling and sightings. A measured Proxmox
-result also carries the same steady-polling and post-sample Backups inventory
-limits as the Markdown report, under proxmox_comparison_limits. Empty lists
+result also carries the same steady-polling, PBS snapshot-listing and
+post-sample Backups inventory limits as the Markdown report, under
+proxmox_comparison_limits. Empty lists
 mean those checks raised no limits, not that the workloads were equivalent.
 An incomplete measurement omits the field but can still retain raw traffic
 observations. Setting PULSE_MEMORY_GATE=0
@@ -389,12 +390,15 @@ def pbs_steady_snapshot_listings(
     return counts
 
 
-def pbs_snapshot_window_lines(baseline: dict | None, candidate: dict | None, window_s: int) -> list[str]:
+def pbs_snapshot_window_report(
+    baseline: dict | None, candidate: dict | None, window_s: int,
+) -> tuple[list[str], list[str]]:
     base = pbs_steady_snapshot_listings(baseline, window_s)
     cand = pbs_steady_snapshot_listings(candidate, window_s)
     lines = ["", f"**PBS snapshot groups served/configured in the {window_s} s RSS window**", ""]
     if not base and not cand:
-        return [*lines, "No same-window snapshot-listing evidence is available."]
+        limit = "No same-window snapshot-listing evidence is available."
+        return [*lines, limit], [limit]
 
     lines += [
         "Each group counts once per datastore after a nonempty fixture response completes. "
@@ -416,13 +420,17 @@ def pbs_snapshot_window_lines(baseline: dict | None, candidate: dict | None, win
         lines.append(f"| {instance}/{store} | {' | '.join(groups + counts)} |")
         groups_differ |= group_counts[0] != group_counts[1]
         responses_differ |= None not in responses and responses[0] != responses[1]
-    if groups_differ:
-        lines += ["", "**PBS snapshot-listing evidence differs between builds.** "
-                  "These observations do not establish equivalent backup-listing work for an RSS comparison."]
-    if responses_differ:
-        lines += ["", "**PBS completed snapshot response counts differ between builds.** "
-                  "Matching group counts do not establish equivalent backup-listing traffic."]
-    return lines
+    limits = []
+    for differs, heading, explanation in (
+        (groups_differ, "PBS snapshot-listing evidence differs between builds.",
+         "These observations do not establish equivalent backup-listing work for an RSS comparison."),
+        (responses_differ, "PBS completed snapshot response counts differ between builds.",
+         "Matching group counts do not establish equivalent backup-listing traffic."),
+    ):
+        if differs:
+            lines += ["", f"**{heading}** {explanation}"]
+            limits.append(f"{heading} {explanation}")
+    return lines, limits
 
 
 def proxmox_polling_limits(label: str, stats: dict | None, window_s: int) -> list[str]:
@@ -467,10 +475,12 @@ def proxmox_polling_limits(label: str, stats: dict | None, window_s: int) -> lis
     return notes
 
 
-def proxmox_lines(baseline: dict | None, candidate: dict | None, window_s: int) -> list[str]:
+def proxmox_report(
+    baseline: dict | None, candidate: dict | None, window_s: int,
+) -> tuple[list[str], list[str]]:
     shape = candidate or baseline
     if shape is None:
-        return ["", "No Proxmox load statistics were written."]
+        return ["", "No Proxmox load statistics were written."], []
     lines = [
         "",
         "### Proxmox traffic",
@@ -519,8 +529,9 @@ def proxmox_lines(baseline: dict | None, candidate: dict | None, window_s: int) 
         lines.append(f"| {label} | {cells[0]} | {cells[1]} |")
     if any(stats and stats["pbs_instances"] > 0 for stats in (baseline, candidate)):
         lines += pbs_status_window_lines(baseline, candidate, window_s)
-        lines += pbs_snapshot_window_lines(baseline, candidate, window_s)
-    return lines
+        snapshot_lines, snapshot_limits = pbs_snapshot_window_report(baseline, candidate, window_s)
+        return lines + snapshot_lines, snapshot_limits
+    return lines, []
 
 
 def agent_lines(baseline: dict | None, candidate: dict | None, window_s: int | None = None) -> list[str]:
@@ -680,6 +691,8 @@ def main(argv: list[str]) -> int:
     candidate_agents = read_agent_stats(out, "candidate") if estate == "agents" else None
     baseline_proxmox = read_proxmox_stats(out, "baseline") if estate == "proxmox" else None
     candidate_proxmox = read_proxmox_stats(out, "candidate") if estate == "proxmox" else None
+    if estate == "proxmox":
+        proxmox_lines, snapshot_limits = proxmox_report(baseline_proxmox, candidate_proxmox, duration - start)
     if incomplete:
         result = {"status": "incomplete", "estate": estate, "sampling": sampling, **source}
         if failed_runs:
@@ -692,7 +705,7 @@ def main(argv: list[str]) -> int:
             result.update(baseline_proxmox=baseline_proxmox, candidate_proxmox=candidate_proxmox)
             load = ["", "**Traffic observations only:** fixture responses and dashboard sightings do not "
                     "establish an RSS comparison.",
-                    *proxmox_lines(baseline_proxmox, candidate_proxmox, duration - start)]
+                    *proxmox_lines]
         write_observation(out, "\n".join([
             *heading, "", f"**Incomplete measurement:** no comparison for the planned {start}–{duration} s window.",
             "", *incomplete, *load, "",
@@ -762,6 +775,7 @@ def main(argv: list[str]) -> int:
         inventory_limits = backup_inventory_limits(baseline_proxmox, candidate_proxmox)
         comparison["proxmox_comparison_limits"] = {
             "steady_polling": polling_limits,
+            "steady_pbs_snapshot_listings": snapshot_limits,
             "post_sample_backups_inventory": inventory_limits,
         }
         if polling_limits:
@@ -802,7 +816,7 @@ def main(argv: list[str]) -> int:
     if estate == "agents":
         lines += agent_lines(baseline_agents, candidate_agents, duration - start)
     elif estate == "proxmox":
-        lines += proxmox_lines(baseline_proxmox, candidate_proxmox, duration - start)
+        lines += proxmox_lines
     growth_file = out / "heap-growth.txt"
     if growth_file.exists() and growth_file.stat().st_size:
         top = growth_file.read_text().splitlines()[:30]
