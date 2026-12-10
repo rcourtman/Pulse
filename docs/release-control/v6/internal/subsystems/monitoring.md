@@ -2775,6 +2775,11 @@ matching labels. A label without any parked entries reads zero for up to
 five minutes after its last positive scrape and is then omitted, so retired
 connection labels do not accumulate for the lifetime of the process.
 Only positive scrapes extend that window, using the time collection began.
+A scrape never waits for an active dead-letter queue's mutex. If any active
+queue cannot be read, the scrape omits the dead-letter depth family without
+updating its retained labels: other queues could share the missing labels, so
+neither partial sums nor retained zeros are trustworthy. Other collectors can
+still report. This does not change Scheduler Health, polling or retry behavior.
 A delayed Health or worker refresh cannot restore retired entries or hide a
 still-active peer. Successful polling needs no metrics scan of the dead-letter
 queue.
@@ -2790,6 +2795,10 @@ scrapes through actual tenant reload, removal and shutdown, keeping a failed
 old queue alive and reusing labels across tenants and replacements.
 `TestSchedulerDeadLettersExcludeCancelledRuntimeBeforeDetach` covers
 cancellation before the registration is removed.
+`TestSchedulerDeadLetterScrapeSurvivesBusyQueue` checks that the Prometheus
+handler answers with the dispatch-idle gauge while one dead-letter queue is
+locked, omits incomplete depths, and returns to exact shared totals and
+recovery zeros when the queue is readable.
 `TestPMGPartialRecoveryRetiresTerminalDeadLetter` exercises the partial-read
 distinction through the provider collector and the scrape.
 
