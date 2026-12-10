@@ -1276,7 +1276,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Some TrueNAS readings are stale**",
             "`An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.`",
-            "without treating a stale linked agent as stale TrueNAS collection",
+            "**TrueNAS collection failed**",
+            "Both warnings can appear together for different readings.",
+            "[compare the last attempt and successful refresh](#stale-truenas-data)",
         ):
             with self.subTest(doc="TRUENAS.md", phrase=phrase):
                 self.assertIn(phrase, truenas_doc)
@@ -1314,7 +1316,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         for marker in (
             "getTrueNASStaleNotice(resource)",
-            "isPendingTrueNASSource(resource) && !getResourceStaleness(resource)",
+            "status === 'pending' && !getResourceStaleness(resource)",
+            "TrueNAS collection failed",
+            'href="/docs/TRUENAS#stale-truenas-data"',
             "Some TrueNAS readings are stale",
             "An online Pulse agent does not confirm that TrueNAS is still updating.",
             "Health alerts may be missing or still reflect an earlier poll.",

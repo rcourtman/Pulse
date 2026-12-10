@@ -78,7 +78,8 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
         self.assertIn("Affected: ${pluralize(affected, options.affectedNoun)}.", helper)
 
         for phrase in (
-            "names up to three stale systems, longest silence first",
+            "names up to three affected systems, longest silence first",
+            "**TrueNAS collection failed**",
             "`Last TrueNAS reading: ...`",
             "`more system` / `more systems`",
             "`Affected: ... alert` / `alerts`",
