@@ -131,12 +131,25 @@ describe('Ceph reported health', () => {
     ]);
     render(() => table(resources));
 
-    // Top-level stale notice qualifies displayed Ceph readings when any visible cluster is stale.
+    // Top-level notices separate explicit collection errors (StaleEast) from silent staleness (StaleWest).
+    const collectionNotice = screen.getByTestId('proxmox-ceph-collection-notice');
+    expect(collectionNotice).toHaveAttribute('role', 'status');
+    expect(collectionNotice).toHaveTextContent('Some Ceph cluster collections failed.');
+    expect(collectionNotice).toHaveTextContent(
+      'Affected health, monitor, OSD, pool, and capacity figures reflect the last values received before polling failed. Check the affected Proxmox VE connections in Settings.',
+    );
+    expect(screen.getByTestId('proxmox-ceph-collection-notice-detail')).toHaveTextContent(
+      'Last Proxmox reading: StaleEast (no reading time reported).',
+    );
+
     const staleNotice = screen.getByTestId('proxmox-ceph-stale-notice');
     expect(staleNotice).toHaveAttribute('role', 'status');
     expect(staleNotice).toHaveTextContent('Some Ceph cluster readings are stale.');
     expect(staleNotice).toHaveTextContent(
       'Affected health, monitor, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions.',
+    );
+    expect(screen.getByTestId('proxmox-ceph-stale-notice-detail')).toHaveTextContent(
+      'Last Proxmox reading: StaleWest (no reading time reported).',
     );
 
     const row = (name: string) =>
@@ -166,12 +179,18 @@ describe('Ceph reported health', () => {
     expect(screen.getByRole('button', { name: 'Critical, 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Unknown, 0' })).toBeInTheDocument();
 
-    // Filtering to current-only Healthy hides the top-level stale notice; Critical keeps it visible.
+    // Filtering to current-only Healthy hides both notices; Warning shows only collection-failure, Critical only stale.
     await fireEvent.click(screen.getByRole('button', { name: 'Healthy, 1' }));
+    expect(screen.queryByTestId('proxmox-ceph-collection-notice')).toBeNull();
+    expect(screen.queryByTestId('proxmox-ceph-stale-notice')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Warning, 1' }));
+    expect(screen.getByTestId('proxmox-ceph-collection-notice')).toBeInTheDocument();
     expect(screen.queryByTestId('proxmox-ceph-stale-notice')).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: 'Critical, 1' }));
+    expect(screen.queryByTestId('proxmox-ceph-collection-notice')).toBeNull();
     expect(screen.getByTestId('proxmox-ceph-stale-notice')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: 'All, 3' }));
+    expect(screen.getByTestId('proxmox-ceph-collection-notice')).toBeInTheDocument();
     expect(screen.getByTestId('proxmox-ceph-stale-notice')).toBeInTheDocument();
 
     // Expand stale cluster drawer: header repeats Stale and Worth checking surfaces Readings error.
@@ -198,7 +217,8 @@ describe('Ceph reported health', () => {
     expect(within(drawer).queryByTestId('ceph-cluster-drawer-exceptions')).toBeNull();
     expect(screen.getByRole('button', { name: 'Healthy, 2' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Warning, 0' })).toBeInTheDocument();
-    // StaleWest is still stale, so the notice stays visible until all displayed clusters recover.
+    // StaleEast recovered so collection-failure clears, while StaleWest keeps the stale notice visible.
+    expect(screen.queryByTestId('proxmox-ceph-collection-notice')).toBeNull();
     expect(screen.getByTestId('proxmox-ceph-stale-notice')).toBeInTheDocument();
 
     setResources([
@@ -260,7 +280,7 @@ describe('Ceph reported health', () => {
       const secondOldest: Resource = {
         ...cluster('ceph-us', 'warning', 'HEALTH_WARN'),
         sourceStatus: {
-          proxmox: { status: 'error', lastSeen: new Date(now - 2 * 3_600_000).toISOString() },
+          proxmox: { status: 'stale', lastSeen: new Date(now - 2 * 3_600_000).toISOString() },
         },
       };
       const thirdOldest: Resource = {
@@ -340,6 +360,55 @@ describe('Ceph reported health', () => {
       expect(screen.getByTestId('ceph-cluster-drawer-exceptions')).toHaveTextContent(
         'No Proxmox report for 5h. Shown figures are last reported values.',
       );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('separates Ceph collection failures from silent staleness, disambiguates namesake clusters, and ticks both banners live', () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-12-06T12:00:00Z');
+    vi.setSystemTime(now);
+    try {
+      const failedEast: Resource = {
+        ...cluster('ceph', 'warning', 'HEALTH_OK'),
+        id: 'ceph-east',
+        platformId: 'pve-east',
+        sourceStatus: {
+          proxmox: {
+            status: 'unauthorized',
+            lastSeen: new Date(now - 2 * 3_600_000).toISOString(),
+          },
+        },
+      };
+      const staleWest: Resource = {
+        ...cluster('ceph', 'warning', 'HEALTH_OK'),
+        id: 'ceph-west',
+        platformId: 'pve-west',
+        sourceStatus: {
+          proxmox: {
+            status: 'stale',
+            lastSeen: new Date(now - 45 * 60_000).toISOString(),
+          },
+        },
+      };
+
+      render(() => table(() => [failedEast, staleWest]));
+
+      const collectionDetail = screen.getByTestId('proxmox-ceph-collection-notice-detail');
+      const staleDetail = screen.getByTestId('proxmox-ceph-stale-notice-detail');
+      expect(collectionDetail).toHaveAttribute('aria-live', 'off');
+      expect(staleDetail).toHaveAttribute('aria-live', 'off');
+      expect(collectionDetail).toHaveTextContent(
+        'Last Proxmox reading: ceph (pve-east) 2 hours ago.',
+      );
+      expect(staleDetail).toHaveTextContent('Last Proxmox reading: ceph (pve-west) 45 mins ago.');
+
+      vi.advanceTimersByTime(61 * 60_000);
+      expect(collectionDetail).toHaveTextContent(
+        'Last Proxmox reading: ceph (pve-east) 3 hours ago.',
+      );
+      expect(staleDetail).toHaveTextContent('Last Proxmox reading: ceph (pve-west) 1 hour ago.');
     } finally {
       vi.useRealTimers();
     }

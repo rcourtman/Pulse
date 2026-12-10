@@ -622,19 +622,29 @@ the owning PVE connection when every node on that connection is stale or
 impaired), using backend Proxmox staleness and poll health rather than a
 fixed browser timer:
 
-- **Table warning banner:** When any displayed replication job has stale
-  Proxmox readings, a filter-aware warning banner appears above the table
-  (**Some replication job readings are stale.**: `Affected status, sync times,
-  duration, and failure counts reflect the last successful Proxmox poll, not
-  current conditions.`), hiding automatically when active filters narrow to
-  current-only jobs or when live polling recovers. The banner also names up to
-  three affected Proxmox nodes or all-stale connections, longest silence first
-  (ranking sources that have never delivered a reading since startup first), with the age of each source's own last Proxmox reading (`Last Proxmox
-  reading: ...`, deduplicating multiple jobs on the same node or connection,
-  falling back to `(no report for <age>)` when only backend health staleness
-  age is available, counting any remaining entries as `more node` /
-  `more nodes` or `more source` / `more sources`, ignoring linked-agent
-  timestamps, and ticking live without re-announcing the status region).
+- **Table warning banners:** **Proxmox → Replication** separates explicit
+  Proxmox collection failures from silent staleness into two independent
+  banners above the table. When any displayed job's owning Proxmox VE source
+  reports a collection error (`error`, `failed`, or `unauthorized`), a
+  filter-aware warning banner appears above the table (**Some replication job
+  collections failed.**: `Affected status, sync times, duration, and failure
+  counts reflect the last values received before polling failed. Check the
+  affected Proxmox VE connections in Settings.`). When a displayed job has
+  stale Proxmox readings without an explicit failure, a filter-aware warning
+  banner appears above the table (**Some replication job readings are stale.**:
+  `Affected status, sync times, duration, and failure counts reflect the last
+  successful Proxmox poll, not current conditions.`), hiding automatically when
+  active filters narrow to current-only jobs or when live polling recovers.
+  Each banner also names up to three affected Proxmox nodes or all-stale
+  connections, longest silence first (ranking sources that have never delivered
+  a reading since startup first), with the age of each source's own last
+  Proxmox reading (`Last Proxmox reading: ...`, deduplicating multiple jobs on
+  the same node or connection, disambiguating namesake nodes across instances
+  with `(<instance>)`, falling back to `(no report for <age>)` when only
+  backend health staleness age is available, counting any remaining entries as
+  `more node` / `more nodes` or `more source` / `more sources`, ignoring
+  linked-agent timestamps, and ticking live without re-announcing the status
+  region).
 - **Healthy jobs when the source goes stale:** Jobs whose last reported sync
   succeeded move out of **Healthy** into the amber **Stale** filter chip and
   display live-ticking **Stale · `<age>`** or **Stale data** (**Stale** on

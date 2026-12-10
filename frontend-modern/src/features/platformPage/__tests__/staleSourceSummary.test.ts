@@ -7,6 +7,7 @@ import {
   parseStaleReportedAgeMs,
   pickLongerReportedAge,
   resolveStaleSourceAge,
+  summarizePartitionedStaleSourceItems,
   summarizeStaleSourceItems,
 } from '../staleSourceSummary';
 
@@ -215,5 +216,41 @@ describe('staleSourceSummary', () => {
     expect(resolveStaleSourceAge(Date.parse('0001-01-01T00:00:00Z'), null, NOW)).toBeNull();
     expect(resolveStaleSourceAge(Date.parse('0001-01-01T00:00:00Z'), '22m', NOW)).toBe('22m');
     expect(resolveStaleSourceAge(null, '  ', NOW)).toBeNull();
+  });
+
+  it('partitions collection errors from stale items and disambiguates cross-group namesakes', () => {
+    const failed = {
+      ...makeResource('ceph', {
+        id: 'ceph-east',
+        platformId: 'pve-east',
+        sourceStatus: { proxmox: { status: 'error', lastSeen: iso(2 * HOUR) } },
+      }),
+    };
+    const stale = {
+      ...makeResource('ceph', {
+        id: 'ceph-west',
+        platformId: 'pve-west',
+        sourceStatus: { proxmox: { status: 'stale', lastSeen: iso(30 * MINUTE) } },
+      }),
+    };
+    const fresh = makeResource('ceph-ok', {
+      sourceStatus: { proxmox: { status: 'online', lastSeen: iso(MINUTE) } },
+    });
+
+    const grouped = summarizePartitionedStaleSourceItems(
+      [failed, stale, fresh],
+      'proxmox',
+      (resource) => {
+        const status = resource.sourceStatus?.proxmox?.status;
+        if (status === 'error') return 'collection-error';
+        if (status === 'stale') return 'stale';
+        return null;
+      },
+      (resource) => resource.platformId,
+      NOW,
+    );
+
+    expect(grouped.collectionError.map((item) => item.name)).toEqual(['ceph (pve-east)']);
+    expect(grouped.stale.map((item) => item.name)).toEqual(['ceph (pve-west)']);
   });
 });

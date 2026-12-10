@@ -670,11 +670,10 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
       const nodeUs = makeNode({
         id: 'pve:pve-us-01',
         name: 'pve-us-01',
-        proxmox: { instance: 'site-us', nodeName: 'pve-us-01', connectionHealth: 'error' },
+        proxmox: { instance: 'site-us', nodeName: 'pve-us-01', connectionHealth: 'stale' },
         sourceStatus: {
           proxmox: {
-            status: 'error',
-            error: 'API timeout',
+            status: 'stale',
             lastSeen: new Date(now - 2 * 3_600_000).toISOString(),
           },
         },
@@ -830,14 +829,18 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
         () => [nodeA, nodeB],
       );
 
-      expect(screen.getByTestId('proxmox-replication-stale-notice-detail')).toHaveTextContent(
+      expect(screen.getByTestId('proxmox-replication-collection-notice')).toHaveTextContent(
+        'Some replication job collections failed.',
+      );
+      expect(screen.getByTestId('proxmox-replication-collection-notice-detail')).toHaveTextContent(
         'Last Proxmox reading: site-dr 3 hours ago.',
       );
+      expect(screen.queryByTestId('proxmox-replication-stale-notice')).toBeNull();
       const row = screen.getByText('900 (dr-core)').closest('tr')!;
       expect(within(row).getByText('Stale · 3h')).toBeInTheDocument();
 
       vi.advanceTimersByTime(61 * 60_000);
-      expect(screen.getByTestId('proxmox-replication-stale-notice-detail')).toHaveTextContent(
+      expect(screen.getByTestId('proxmox-replication-collection-notice-detail')).toHaveTextContent(
         'Last Proxmox reading: site-dr 4 hours ago.',
       );
       expect(within(row).getByText('Stale · 4h')).toBeInTheDocument();
@@ -920,13 +923,137 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
       vi.advanceTimersByTime(60_000);
 
       expect(screen.getByTestId('proxmox-replication-stale-notice-detail')).toHaveTextContent(
-        'Last Proxmox reading: pve-prod-01 26 mins ago and pve-edge-01 19 mins ago.',
+        'Last Proxmox reading: pve-prod-01 26 mins ago.',
+      );
+      expect(screen.getByTestId('proxmox-replication-collection-notice-detail')).toHaveTextContent(
+        'Last Proxmox reading: pve-edge-01 19 mins ago.',
       );
       expect(within(billingRow).getByText('Stale · 26m')).toBeInTheDocument();
       expect(within(edgeRow).getByText('Stale · 19m')).toBeInTheDocument();
       expect(within(drawer).getByRole('img', { name: 'Stale · 26m' })).toBeInTheDocument();
       expect(drawerNotice.querySelector('[aria-live="off"]')).toHaveTextContent(
         'No Proxmox report from pve-prod-01 for 26m — showing the last values received.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('separates replication collection failures from silent staleness, disambiguates namesakes, and clears each banner independently', async () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-12-06T12:00:00Z');
+    vi.setSystemTime(now);
+    try {
+      const failedEast = makeNode({
+        id: 'pve:site-east:pve1',
+        name: 'pve1',
+        proxmox: { instance: 'site-east', nodeName: 'pve1', connectionHealth: 'unauthorized' },
+        sourceStatus: {
+          proxmox: {
+            status: 'unauthorized',
+            lastSeen: new Date(now - 3 * 3_600_000).toISOString(),
+          },
+        },
+      });
+      const staleWest = makeNode({
+        id: 'pve:site-west:pve1',
+        name: 'pve1',
+        proxmox: { instance: 'site-west', nodeName: 'pve1', connectionHealth: 'stale' },
+        sourceStatus: {
+          proxmox: {
+            status: 'stale',
+            lastSeen: new Date(now - 45 * 60_000).toISOString(),
+          },
+        },
+      });
+      const freshLive = makeNode({
+        id: 'pve:site-live:pve2',
+        name: 'pve2',
+        proxmox: { instance: 'site-live', nodeName: 'pve2', connectionHealth: 'healthy' },
+        sourceStatus: {
+          proxmox: {
+            status: 'online',
+            lastSeen: new Date(now - 10_000).toISOString(),
+          },
+        },
+      });
+      const jobs: ReplicationJobWithPoll[] = [
+        makeJob({
+          id: 'east-100-0',
+          instance: 'site-east',
+          jobId: '100-0',
+          guestId: 100,
+          guestName: 'east-db',
+          sourceNode: 'pve1',
+        }),
+        makeJob({
+          id: 'west-200-0',
+          instance: 'site-west',
+          jobId: '200-0',
+          guestId: 200,
+          guestName: 'west-web',
+          sourceNode: 'pve1',
+        }),
+        makeJob({
+          id: 'live-300-0',
+          instance: 'site-live',
+          jobId: '300-0',
+          guestId: 300,
+          guestName: 'live-api',
+          sourceNode: 'pve2',
+        }),
+      ];
+
+      const [nodes, setNodes] = createSignal<Resource[]>([failedEast, staleWest, freshLive]);
+      mount(() => jobs, nodes);
+
+      const collectionBanner = screen.getByTestId('proxmox-replication-collection-notice');
+      expect(collectionBanner).toHaveAttribute('role', 'status');
+      expect(collectionBanner).toHaveTextContent('Some replication job collections failed.');
+      expect(collectionBanner).toHaveTextContent(
+        'Affected status, sync times, duration, and failure counts reflect the last values received before polling failed. Check the affected Proxmox VE connections in Settings.',
+      );
+      expect(screen.getByTestId('proxmox-replication-collection-notice-detail')).toHaveTextContent(
+        'Last Proxmox reading: pve1 (site-east) 3 hours ago.',
+      );
+
+      const staleBanner = screen.getByTestId('proxmox-replication-stale-notice');
+      expect(staleBanner).toHaveAttribute('role', 'status');
+      expect(staleBanner).toHaveTextContent('Some replication job readings are stale.');
+      expect(screen.getByTestId('proxmox-replication-stale-notice-detail')).toHaveTextContent(
+        'Last Proxmox reading: pve1 (site-west) 45 mins ago.',
+      );
+
+      // Search narrowing to east-db hides the stale banner; filtering to Healthy hides both.
+      const search = screen.getByPlaceholderText('Search jobs, guests, nodes');
+      await fireEvent.input(search, { target: { value: 'east-db' } });
+      expect(screen.getByTestId('proxmox-replication-collection-notice')).toBeInTheDocument();
+      expect(screen.queryByTestId('proxmox-replication-stale-notice')).toBeNull();
+
+      await fireEvent.input(search, { target: { value: '' } });
+      await fireEvent.click(screen.getByRole('button', { name: 'Healthy, 1' }));
+      expect(screen.queryByTestId('proxmox-replication-collection-notice')).toBeNull();
+      expect(screen.queryByTestId('proxmox-replication-stale-notice')).toBeNull();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'All, 3' }));
+      expect(screen.getByTestId('proxmox-replication-collection-notice')).toBeInTheDocument();
+      expect(screen.getByTestId('proxmox-replication-stale-notice')).toBeInTheDocument();
+
+      // Live recovery of failedEast clears only the collection-failure banner.
+      setNodes([
+        {
+          ...failedEast,
+          proxmox: { instance: 'site-east', nodeName: 'pve1', connectionHealth: 'healthy' },
+          sourceStatus: {
+            proxmox: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+          },
+        },
+        staleWest,
+        freshLive,
+      ]);
+      expect(screen.queryByTestId('proxmox-replication-collection-notice')).toBeNull();
+      expect(screen.getByTestId('proxmox-replication-stale-notice-detail')).toHaveTextContent(
+        'Last Proxmox reading: pve1 45 mins ago.',
       );
     } finally {
       vi.useRealTimers();
