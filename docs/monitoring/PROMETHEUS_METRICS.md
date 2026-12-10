@@ -406,11 +406,18 @@ Waiting claims have their own budgets; when admitted they get a fresh running
 budget. Without the process-wide limit, the running count spans all local
 worker pools and should not be compared with a process slot limit.
 
-If `pulse_scheduler_queued_poll_overdue_seconds` and
-`pulse_scheduler_claimed_poll_overdue_seconds` for both stages stay at zero
-while expected poll counters stop moving, check
+If `pulse_scheduler_queued_poll_overdue_seconds` keeps rising but the claim
+**counts** stay at zero in both stages and both budgets, overdue work remains
+queued with no claim observed at those scrapes. Check worker admission rather
+than treating zero claimed-poll age as a clean bill of health. A zero overdue
+age alone can also mean workers have claims that are still within budget.
+These are process-wide samples: they do not identify the affected workspace
+or explain why a worker did not take the poll. A missing series is not zero.
+
+If expected poll results are not advancing, also check
 `pulse_scheduler_poll_phase_age_seconds` and `pulse_scheduler_poll_phase_active`
-on successive scrapes:
+on successive scrapes. Planning and claimed work measure different parts of
+the poll path, and slow planning can coexist with an overdue queue:
 
 - `planning`: ordinary cycles reading provider rosters, building a plan or
   queuing tasks.
