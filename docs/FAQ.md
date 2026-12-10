@@ -473,10 +473,20 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   above the table (**Some Mail Gateway readings are stale.**: `Affected uptime,
   mail-flow, quarantine, and queue figures reflect the last successful Mail
   Gateway poll, not current conditions.`) whenever any displayed Mail Gateway
-  instance has stale PMG source readings, hiding automatically when active
-  status or search filters narrow to current-only instances or live polling
-  recovers. Existing columns, row cues, and expanded drawer notices remain
-  intact.
+  instance has stale PMG source readings, and a separate **Some Mail Gateway
+  collections failed.** banner (`Affected uptime, mail-flow, quarantine, and
+  queue figures reflect the last values received before polling failed. Check
+  the affected Mail Gateway connections in Settings.`) when a displayed
+  gateway's PMG poll reported `error`, `failed`, or `unauthorized`, so a quiet
+  gateway cannot hide a failed one. Start with that connection's credentials
+  and reachability in Settings. Both banners can appear together, each hiding
+  automatically when active status or search filters narrow to current-only
+  instances or live polling recovers. Two gateways with the same name are told
+  apart by PMG host, such as `mx (mx.east.example)`, and the expanded drawer
+  says `PMG API authentication failed` or `PMG collection failed` when PMG
+  reported a failure without error text. Existing columns, row cues, and
+  expanded drawer notices remain intact. See
+  [When readings are stale](MAIL_GATEWAY.md#when-readings-are-stale).
 - **TrueNAS Storage** (`/truenas/storage`) shows a filter-aware warning banner
   above the table (**Some TrueNAS storage readings are stale.**: `Affected pool,
   dataset, and disk capacity, health, and temperature figures reflect the last

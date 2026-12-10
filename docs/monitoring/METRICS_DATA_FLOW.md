@@ -233,7 +233,7 @@ silence ages live in lockstep with the top banners from validated provider
 
 ### Mail Gateway, TrueNAS and Kubernetes
 
-- **Proxmox → Mail Gateway** (`/proxmox/mail-gateway`: **Some Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`)
+- **Proxmox → Mail Gateway** (`/proxmox/mail`: **Some Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`)
   for silent gateways, alongside a separate structured warning banner
   (**Some Mail Gateway collections failed.** `Affected uptime, mail-flow, quarantine, and queue figures reflect the last values received before polling failed. Check the affected Mail Gateway connections in Settings.`)
   for explicit PMG `error`/`failed`/`unauthorized` collection failures; each

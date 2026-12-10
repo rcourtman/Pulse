@@ -196,6 +196,11 @@ class FAQDeploymentDocsTest(unittest.TestCase):
             "**Proxmox Mail Gateway** (`/proxmox/mail`)",
             "**Some Mail Gateway readings are stale.**",
             "`Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`",
+            "**Some Mail Gateway collections failed.**",
+            "`Affected uptime, mail-flow, quarantine, and queue figures reflect the last values received before polling failed. Check the affected Mail Gateway connections in Settings.`",
+            "so a quiet gateway cannot hide a failed one",
+            "`PMG API authentication failed` or `PMG collection failed`",
+            "[When readings are stale](MAIL_GATEWAY.md#when-readings-are-stale)",
             "active status or search filters narrow to current-only instances or live polling recovers",
             "**TrueNAS Storage** (`/truenas/storage`)",
             "**Some TrueNAS storage readings are stale.**",
@@ -213,6 +218,16 @@ class FAQDeploymentDocsTest(unittest.TestCase):
             ROOT / "frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx"
         ).read_text(encoding="utf-8")
         self.assertIn("<strong>Some Mail Gateway readings are stale.</strong>", pmg_table)
+        self.assertIn("<strong>Some Mail Gateway collections failed.</strong>", pmg_table)
+        self.assertIn(
+            "Check the affected Mail Gateway connections in Settings.",
+            " ".join(pmg_table.split()),
+        )
+        pmg_drawer = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in ("`PMG API authentication failed${ageSuffix}`", "`PMG collection failed${ageSuffix}`"):
+            self.assertIn(marker, pmg_drawer)
         self.assertIn("Affected uptime, mail-flow,", pmg_table)
         self.assertIn("quarantine, and queue figures reflect the last successful Mail Gateway poll", pmg_table)
 

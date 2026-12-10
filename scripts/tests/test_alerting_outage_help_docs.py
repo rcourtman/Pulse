@@ -974,7 +974,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         self.assertIn("Some TrueNAS storage readings are stale.", truenas_table)
 
         for phrase in (
-            "**Proxmox → Mail Gateway** (`/proxmox/mail-gateway`: **Some Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`)",
+            "**Proxmox → Mail Gateway** (`/proxmox/mail`: **Some Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`)",
             "**TrueNAS → Storage** (`/truenas/storage`: **Some TrueNAS storage readings are stale.** `Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`)",
         ):
             with self.subTest(phrase=phrase):
@@ -988,6 +988,13 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 self.assertIn(heading, k8s_surface)
                 self.assertIn(f"**{heading}**", data_flow)
         self.assertIn("across all seven tabs, including direct bookmarks", data_flow)
+        # The Mail Gateway page lives at /proxmox/mail; the guide must not
+        # send readers to a route the app does not serve.
+        self.assertIn(
+            "{ id: 'mail', label: 'Mail Gateway', path: '/proxmox/mail' }",
+            (ROOT / "frontend-modern/src/features/proxmox/proxmoxPageModel.ts").read_text(encoding="utf-8"),
+        )
+        self.assertNotIn("/proxmox/mail-gateway", data_flow)
         self.assertIn("Both warnings can appear together. Each clears", data_flow)
         self.assertIn("its connection to the cluster API", data_flow)
         self.assertIn("KUBERNETES.md#stale-kubernetes-readings", data_flow)
