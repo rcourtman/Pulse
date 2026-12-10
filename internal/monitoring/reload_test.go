@@ -492,6 +492,8 @@ func TestReloadShutdownReleasesWaitingCallerBeforeRuntimeDrains(t *testing.T) {
 
 	cfg, err := config.LoadWithoutLoggingInit()
 	require.NoError(t, err)
+	before := cfg.DeepCopy()
+	t.Setenv("PULSE_PUBLIC_URL", "https://reload-shutdown.invalid")
 	rm, err := NewReloadableMonitor(cfg, nil, nil)
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -517,12 +519,50 @@ func TestReloadShutdownReleasesWaitingCallerBeforeRuntimeDrains(t *testing.T) {
 		t.Error("the waiting caller did not return when the server shut down")
 		release()
 		require.ErrorIs(t, <-successor, context.Canceled)
-		require.NoError(t, <-first)
+		<-first
 		return
 	}
 	require.Empty(t, first, "the admitted reload still owns the drain")
 	release()
-	require.NoError(t, <-first, "shutdown does not discard an already-admitted handover")
+	err = <-first
+	assert.True(t, old == rm.GetMultiTenantMonitor(), "drain must not publish a fresh manager during shutdown")
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, before.PublicURL, cfg.PublicURL, "shutdown must not publish the saved replacement configuration")
+}
+
+func TestReloadRechecksShutdownBeforePublishingConfiguration(t *testing.T) {
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	synctest.Test(t, func(t *testing.T) {
+		cfg, err := config.LoadWithoutLoggingInit()
+		require.NoError(t, err)
+		before := cfg.DeepCopy()
+		t.Setenv("PULSE_PUBLIC_URL", "https://reload-shutdown.invalid")
+		rm, err := NewReloadableMonitor(cfg, nil, nil)
+		require.NoError(t, err)
+		defer rm.Stop()
+		old := rm.GetMultiTenantMonitor()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		ready, resume := make(chan struct{}), make(chan struct{})
+		release := sync.OnceFunc(func() { close(resume) })
+		SetBeforeReloadTokenReadHookForTest(func() {
+			close(ready)
+			<-resume
+		})
+		defer SetBeforeReloadTokenReadHookForTest(nil)
+		defer release()
+
+		result := make(chan error, 1)
+		go func() { result <- rm.doReload(ctx) }()
+		<-ready
+		require.ErrorIs(t, old.globalCtx.Err(), context.Canceled, "the previous runtime has already drained")
+		cancel()
+		release()
+		err = <-result
+		assert.True(t, old == rm.GetMultiTenantMonitor(), "shutdown must not publish a fresh manager")
+		assert.ErrorIs(t, err, context.Canceled)
+		assert.Equal(t, before.PublicURL, cfg.PublicURL, "shutdown must not publish the saved replacement configuration")
+	})
 }
 
 func TestReloadAbandonsDequeuedRequestCanceledBeforeAdmission(t *testing.T) {

@@ -267,6 +267,11 @@ func (rm *ReloadableMonitor) doReload(ctx context.Context) error {
 			return fmt.Errorf("reloadable monitor stop previous runtime: %w", err)
 		}
 	}
+	// Drain admitted work even on shutdown, but don't refresh settings or
+	// reopen tenant admission if shutdown won during that drain.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	// Authentication middleware and API handlers retain the original runtime
 	// configuration. Refresh that object so the replacement default monitor also
@@ -333,6 +338,13 @@ func (rm *ReloadableMonitor) doReload(ctx context.Context) error {
 	var optOutReload, optInReload bool
 	var drainDir string
 	config.Mu.Lock()
+	// Reads and the configuration lock can outlive cancellation. Admit the
+	// replacement here, before mutating shared configuration; once admitted,
+	// finish publication and its consent barriers together.
+	if err := ctx.Err(); err != nil {
+		config.Mu.Unlock()
+		return err
+	}
 	if rm.config == nil {
 		rm.config = cfg
 	} else {

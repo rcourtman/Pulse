@@ -10422,16 +10422,24 @@ one pending reload under a short admission lock independent of the old
 runtime's drain. A dequeued request whose context is already canceled at
 runtime admission does not retire or replace the current monitor. The reply
 remains buffered so completion of an admitted reload does not block a watcher
-whose caller has left. Ordinary reload success and configuration errors still
-propagate unchanged. This does not cancel an already-admitted reload, bound
-its teardown time, or change monitor replacement and router refresh ordering.
-`Stop` alone is not parent-context cancellation.
+whose caller has left. An admitted drain still finishes and retains the old
+owner on incomplete cleanup. After a successful drain, shutdown prevents the
+reload from reading replacement settings or reopening tenant admission if
+cancellation is already known. The reload rechecks cancellation under the
+configuration lock before admitting publication, in case shutdown began
+while it was preparing the replacement. Once publication is admitted, it
+finishes with its existing consent barriers and replacement ordering. This
+does not change teardown time limits, ordinary success and config errors, or
+router refresh ordering. `Stop` alone is not parent-context cancellation.
 
 `internal/monitoring/reload_test.go` exercises cancellation before submission,
 without a request consumer, and after acceptance, plus late completion and
 success/error propagation. `TestReloadShutdownReleasesWaitingCallerBeforeRuntimeDrains`
 holds the previous runtime's tenant lifetime so the first reload cannot finish;
-the waiting caller receives cancellation before the drain is released.
+the waiting caller receives cancellation before the drain is released, and
+the drained reload does not publish a new config or runtime.
+`TestReloadRechecksShutdownBeforePublishingConfiguration` cancels a reload
+during replacement preparation after the drain and verifies the same fence.
 `TestReloadAbandonsDequeuedRequestCanceledBeforeAdmission` checks that a
 dequeued but unadmitted request makes no runtime change on shutdown. These
 are shutdown and handover tests, not installed notification receipt or full
