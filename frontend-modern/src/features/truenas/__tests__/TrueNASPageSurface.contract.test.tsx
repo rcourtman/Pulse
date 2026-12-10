@@ -51,6 +51,9 @@ vi.mock('@solidjs/router', async () => {
   const actual = await vi.importActual<typeof import('@solidjs/router')>('@solidjs/router');
   return {
     ...actual,
+    A: (props: { href: string; children: import('solid-js').JSX.Element }) => (
+      <a href={props.href}>{props.children}</a>
+    ),
     useLocation: () => ({ pathname: mockPathname() }),
     useSearchParams: () => [mockSearchParams.value, mockSetSearchParams],
   };
@@ -220,9 +223,30 @@ describe('TrueNASPageSurface contract', () => {
     expect(screen.getByTestId('alerts-table')).toHaveAttribute('data-rows', '1');
   });
 
-  it('warns on TrueNAS collection errors and backend health staleness on Overview and clears on recovery', () => {
-    const system = makeResource({ id: 'nas', type: 'agent' });
-    const [resources, setRows] = createSignal([system]);
+  it('shows confirmed collection failure and stale readings independently until each recovers', () => {
+    const healthy = makeResource({ id: 'nas-quiet', type: 'agent' });
+    const stale = {
+      ...healthy,
+      sourceStatus: { truenas: { status: 'online' } },
+      health: {
+        verdict: 'stale' as const,
+        reasons: [{ code: 'telemetry_stale', detail: '19m' }],
+      },
+    };
+    const recovered = makeResource({
+      id: 'nas-failed',
+      type: 'agent',
+      sourceStatus: { truenas: { status: 'online' } },
+      platformData: { sourceStatus: { truenas: { status: 'error' } } },
+    });
+    const failed = {
+      ...recovered,
+      sourceStatus: {
+        agent: { status: 'online' },
+        truenas: { status: 'unauthorized', error: 'API key unauthorized' },
+      },
+    };
+    const [resources, setRows] = createSignal([stale, failed]);
     mockUseUnifiedResources.mockReturnValue({
       resources,
       loading: () => false,
@@ -231,41 +255,25 @@ describe('TrueNASPageSurface contract', () => {
     });
     render(() => <TrueNASPageSurface />);
 
-    const notice = () => screen.queryByTestId('truenas-overview-stale-notice');
-    expect(notice()).not.toBeInTheDocument();
+    const staleNotice = () => screen.queryByTestId('truenas-overview-stale-notice');
+    const collectionNotice = () => screen.queryByTestId('truenas-overview-collection-notice');
+    expect(staleNotice()).toHaveTextContent('nas-quiet (no report for 19m)');
+    expect(staleNotice()).not.toHaveTextContent('nas-failed');
+    expect(collectionNotice()).toHaveTextContent('TrueNAS collection failed');
+    expect(collectionNotice()).toHaveTextContent('nas-failed (no reading time reported)');
+    expect(collectionNotice()).not.toHaveTextContent('nas-quiet');
+    expect(screen.getByRole('link', { name: 'How to check TrueNAS polling' })).toHaveAttribute(
+      'href',
+      '/docs/TRUENAS#stale-truenas-data',
+    );
 
-    setRows([
-      {
-        ...system,
-        sourceStatus: {
-          agent: { status: 'online' },
-          truenas: { status: 'error', error: 'API key unauthorized' },
-        },
-      },
-    ]);
-    expect(notice()).toBeInTheDocument();
-    expect(notice()).toHaveTextContent('Some TrueNAS readings are stale');
+    setRows([healthy, failed]);
+    expect(staleNotice()).not.toBeInTheDocument();
+    expect(collectionNotice()).toBeInTheDocument();
 
-    setRows([
-      {
-        ...system,
-        sourceStatus: { truenas: { status: 'online' } },
-        health: {
-          verdict: 'stale',
-          reasons: [{ code: 'telemetry_stale', detail: '19m' }],
-        },
-      },
-    ]);
-    expect(notice()).toBeInTheDocument();
-
-    setRows([
-      {
-        ...system,
-        sourceStatus: { truenas: { status: 'online' } },
-        health: { verdict: 'ok', reasons: [] },
-      },
-    ]);
-    expect(notice()).not.toBeInTheDocument();
+    setRows([healthy, recovered]);
+    expect(staleNotice()).not.toBeInTheDocument();
+    expect(collectionNotice()).not.toBeInTheDocument();
   });
 
   it('names stale systems with the age of their last TrueNAS reading and keeps it ticking', () => {
@@ -347,7 +355,10 @@ describe('TrueNASPageSurface contract', () => {
       render(() => <TrueNASPageSurface />);
 
       expect(screen.getByTestId('truenas-overview-stale-detail')).toHaveTextContent(
-        'Last TrueNAS reading: nas-auth-failed (no reading time reported), nas-vault 42 mins ago, nas-archive (no report for 25m) and 2 more systems.',
+        'Last TrueNAS reading: nas-vault 42 mins ago, nas-archive (no report for 25m), nas-edge 12 mins ago and 1 more system.',
+      );
+      expect(screen.getByTestId('truenas-overview-collection-detail')).toHaveTextContent(
+        'Last TrueNAS reading: nas-auth-failed (no reading time reported).',
       );
     } finally {
       vi.useRealTimers();

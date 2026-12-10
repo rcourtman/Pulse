@@ -626,8 +626,8 @@ class TrueNASDocsTest(unittest.TestCase):
     def test_truenas_stale_and_drawer_qualification_docs_match_ui(self):
         prose = " ".join(DOC.read_text(encoding="utf-8").split())
         for phrase in (
-            "hits a collection error (`error`, `failed`, `unauthorized`, `offline`, or `degraded`)",
-            "initial `pending` discovery stays quiet unless backend health explicitly marks the resource stale",
+            "**TrueNAS collection failed** instead directs you to check that connection in Settings.",
+            "Initial discovery stays quiet unless backend health explicitly marks the reading stale.",
             "backend health staleness (`verdict: stale` or `telemetry_stale`) is qualified with report-age detail",
             "Storage search matches stale labels and collection-error text",
             "positive green status tones are demoted to neutral while every last-reported value and all warning or danger tones remain visible",
@@ -646,8 +646,8 @@ class TrueNASDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         for marker in (
             'data-testid="truenas-overview-stale-notice"',
-            "isPendingTrueNASSource",
-            "if (isPendingTrueNASSource(resource) && !getResourceStaleness(resource)) return false;",
+            "getTrueNASReadingWarning",
+            "if (status === 'pending' && !getResourceStaleness(resource)) return null;",
         ):
             with self.subTest(surface_marker=marker):
                 self.assertIn(marker, surface_tsx)
@@ -698,7 +698,7 @@ class TrueNASDocsTest(unittest.TestCase):
         self.assertIsNotNone(limit)
         self.assertEqual(limit.group(1), "3")
         for phrase in (
-            "names up to three stale systems, longest silence first",
+            "names up to three affected systems, longest silence first",
             "Last TrueNAS reading: ...",
             "more system",
             "more systems",
@@ -717,7 +717,8 @@ class TrueNASDocsTest(unittest.TestCase):
                 self.assertIn(marker, summary_ts)
 
         for marker in (
-            'data-testid="truenas-overview-stale-detail"',
+            'testId="truenas-overview-stale-detail"',
+            'testId="truenas-overview-collection-detail"',
             "sourceLabel: 'TrueNAS'",
             "moreNoun: ['more system', 'more systems']",
             "affectedNoun: ['alert', 'alerts']",
