@@ -72,6 +72,38 @@ describe('Pulse system-alert overview scope', () => {
     expect(screen.queryByText('Resource monitoring policy')).toBeNull();
   });
 
+  it('offers recovery checks for the monitoring stall without implying watchdog receipt', () => {
+    const alert = makeSystemAlert('deadman-monitoring-stalled', {
+      level: 'critical',
+      message:
+        'The external watchdog is still running. Pulse monitoring has stopped making progress.',
+    });
+    render(() => (
+      <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+    ));
+
+    expect(screen.getByText('(Monitoring stalled)')).toBeVisible();
+    expect(screen.getByText(alert.message)).toBeVisible();
+    const help = screen.getByRole('link', { name: 'Check monitoring progress' });
+    expect(help).toHaveAttribute('href', '/docs/ALERTING#detect-an-outage-of-pulse-itself');
+    expect(help.parentElement).toHaveTextContent('does not confirm it received');
+  });
+
+  it('removes stall guidance when a different system alert or a resource alert is rendered', () => {
+    const stall = makeSystemAlert('deadman-monitoring-stalled');
+    const alerts = [
+      makeSystemAlert('deadman-delivery'),
+      { ...stall, id: 'ordinary-alert', resourceId: 'vm-pulse', metadata: undefined },
+    ];
+    for (const alert of alerts) {
+      const { unmount } = render(() => (
+        <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+      ));
+      expect(screen.queryByRole('link', { name: 'Check monitoring progress' })).toBeNull();
+      unmount();
+    }
+  });
+
   it('preserves the actual link and metric limit for a monitored resource called Pulse', () => {
     const alert = makeSystemAlert('cpu', {
       id: 'resource-cpu',

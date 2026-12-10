@@ -35,6 +35,7 @@ import { ResourceMonitoringPolicyAction } from './ResourceMonitoringPolicyAction
 import { AlertSnoozeAction } from './AlertSnoozeAction';
 import { isAlertSnoozed } from './useAlertSnoozeState';
 import { isPulseSystemAlert } from '@/utils/alertScope';
+import { getShippedDocUrl } from '@/utils/docsLinks';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { formatTemperature } from '@/utils/temperature';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -80,6 +81,7 @@ interface AlertOverviewAlertCardProps {
 // Delivery holds that apply to every alert at once. The overview states them
 // in one banner instead of on each card.
 const GLOBAL_DELIVERY_HOLD_REASONS = new Set(['notifications_inactive', 'notifications_disabled']);
+const MONITORING_RECOVERY_URL = `${getShippedDocUrl('ALERTING.md')}#detect-an-outage-of-pulse-itself`;
 
 // The page that lists each primary platform's resources, keyed by nav id so
 // a new platform page cannot ship without an alert link.
@@ -145,6 +147,8 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
   const alertKey = () => getCanonicalAlertId(props.alert);
   const hasResource = () =>
     !isPulseSystemAlert(props.alert) && Boolean(props.alert.resourceId?.trim());
+  const isMonitoringStall = () =>
+    isPulseSystemAlert(props.alert) && props.alert.type === 'deadman-monitoring-stalled';
   const processing = () =>
     props.state.processingAlerts().has(alertKey()) ||
     props.state.snoozeProcessingAlerts().has(alertKey());
@@ -402,7 +406,13 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                   {props.alert.resourceName}
                 </A>
               </Show>
-              <span class="text-xs text-muted">({alertTypeDisplayLabel(props.alert.type)})</span>
+              <span class="text-xs text-muted">
+                (
+                {isMonitoringStall()
+                  ? 'Monitoring stalled'
+                  : alertTypeDisplayLabel(props.alert.type)}
+                )
+              </span>
               <Show when={props.scopeLabel}>
                 {(scope) => <span class="text-xs text-muted">{scope()}</span>}
               </Show>
@@ -467,6 +477,18 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                   </Show>
                 </>
               )}
+            </Show>
+            <Show when={isMonitoringStall()}>
+              <p class="mt-1 text-xs text-muted">
+                <A
+                  href={MONITORING_RECOVERY_URL}
+                  class="rounded-xs font-medium text-blue-700 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300"
+                >
+                  Check monitoring progress
+                </A>
+                . Check the external watchdog separately: this alert does not confirm it received
+                Pulse’s failure signal.
+              </p>
             </Show>
             <Show when={hasMetaLine()}>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
