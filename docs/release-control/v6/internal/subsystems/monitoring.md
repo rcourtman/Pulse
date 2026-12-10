@@ -136,10 +136,20 @@ accepted check, and cancellation does not hide a pass that still owns alert
 work. The collector reads only its own progress tracker; it does not acquire
 monitor or alert-store locks. The gauge is process-wide and unlabelled; zero
 does not establish that any connection or threshold rule was evaluated.
-The metric does not change the check cadence, ordering, or alert policy.
+Pair it with `pulse_monitor_connection_alert_observations_total` to tell
+whether an enabled platform connection's observed state made it through the
+periodic alert check. The counter increases after the check returns, not when
+a tick wakes the worker or the lister reads rows. Pending, paused, disabled
+connections, blank IDs, and unsupported types do not count. The only
+`instance_type` labels are `pve`, `pbs`, `pmg`, `vmware`, and `truenas`;
+there are no connection or workspace labels. A returned check can suppress
+an alert under policy. Neither metric proves a threshold rule ran, that a
+given connection recovered, or that a notification was delivered. Check
+cadence, ordering, and alert policy are unchanged.
 `TestMonitorConnectionAlertChecksKeepObservationOrder` and
 `TestMonitorConnectionAlertChecksDrainWithoutStartingPendingWork` exercise
-scrapes during a blocked pass, independent provider progress, and cleanup.
+scrapes during a blocked pass, independent provider progress, actual returned
+observations by provider, skipped rows, and cleanup.
 
 ### Unfinished notification delivery-health checks remain visible
 

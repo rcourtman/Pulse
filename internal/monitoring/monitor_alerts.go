@@ -241,7 +241,9 @@ func (m *Monitor) checkConnectionAlerts() {
 	// The lister serves the mock connection ledger while mock mode is on.
 	scope := m.mockModeFence.begin()
 	for _, snap := range lister() {
-		scope.run(func() { m.alertManager.CheckConnection(snap) })
+		if scope.run(func() { m.alertManager.CheckConnection(snap) }) {
+			progress.recordConnectionAlertObservation(snap)
+		}
 	}
 }
 
