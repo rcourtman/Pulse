@@ -972,15 +972,25 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
 
         self.assertIn("Some Mail Gateway readings are stale.", pmg_table)
         self.assertIn("Some TrueNAS storage readings are stale.", truenas_table)
-        self.assertIn("Some Kubernetes readings are stale", k8s_surface)
 
         for phrase in (
             "**Proxmox → Mail Gateway** (`/proxmox/mail-gateway`: **Some Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`)",
             "**TrueNAS → Storage** (`/truenas/storage`: **Some TrueNAS storage readings are stale.** `Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`)",
-            "**Kubernetes** (`/kubernetes/*`) keeps the page-level **Some Kubernetes readings are stale** warning visible across all seven tabs (including direct bookmarks) whenever any Kubernetes resource reports stale Kubernetes telemetry, excluding pending or agent-only staleness and clearing on live recovery.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, data_flow)
+
+        for heading in (
+            "Some Kubernetes readings are stale",
+            "Some Kubernetes collection sources are degraded",
+        ):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, k8s_surface)
+                self.assertIn(f"**{heading}**", data_flow)
+        self.assertIn("across all seven tabs, including direct bookmarks", data_flow)
+        self.assertIn("Both warnings can appear together. Each clears", data_flow)
+        self.assertIn("its connection to the cluster API", data_flow)
+        self.assertIn("KUBERNETES.md#stale-kubernetes-readings", data_flow)
 
     def test_metrics_data_flow_covers_docker_tab_stale_source_banners(self) -> None:
         data_flow = " ".join(

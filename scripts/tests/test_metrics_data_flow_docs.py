@@ -131,7 +131,7 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
 
         self.assertIn(
             "ranking sources that have never delivered a reading since startup first, then longest silence first across provider timestamps and backend staleness ages",
-            guide,
+            " ".join(guide.split()),
         )
         for doc_name, expected_phrase in (
             ("docs/AVAILABILITY.md", "ranking checks that have never delivered a reading since startup first"),
