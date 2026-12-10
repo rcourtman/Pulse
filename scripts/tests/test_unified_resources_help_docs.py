@@ -105,16 +105,25 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
         self.assertIn("sourceLabel: 'Kubernetes'", k8s_surface)
         self.assertIn("moreNoun: ['more cluster', 'more clusters']", k8s_surface)
         self.assertIn("affectedNoun: ['resource', 'resources']", k8s_surface)
+        self.assertIn("<Show when={warnings().stale}>", k8s_surface)
+        self.assertIn("<Show when={warnings().collection}>", k8s_surface)
         self.assertIn("sourceLabel: 'vCenter'", vmware_surface)
         self.assertIn("moreNoun: ['more host', 'more hosts']", vmware_surface)
         self.assertIn("affectedNoun: ['resource', 'resources']", vmware_surface)
+        self.assertIn("<Show when={props.stale}>", vmware_surface)
+        self.assertIn("<Show when={props.degraded}>", vmware_surface)
         self.assertIn("Last ${options.sourceLabel} reading: ${list}.", helper)
         self.assertIn("Affected: ${pluralize(affected, options.affectedNoun)}.", helper)
 
         for phrase in (
+            "**Some Kubernetes readings are stale** and **Some Kubernetes collection sources are degraded** render independently",
+            "both warnings stay visible together when one source is stale and another has a degraded collection source",
+            "clearing each warning independently on live recovery",
             "names up to three stale or degraded clusters, longest silence first",
             "`Last Kubernetes reading: ...`",
             "`more cluster` / `more clusters`",
+            "renders independently whenever vCenter collection sources are errored or impaired so both warnings stay visible together and a stale reading never hides a separate collection failure",
+            "clearing each warning independently on recovery",
             "name up to three stale or degraded ESXi hosts, longest silence first",
             "`Last vCenter reading: ...`",
             "`more host` / `more hosts`",
@@ -122,6 +131,9 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
         ):
             with self.subTest(banner_phrase=phrase):
                 self.assertIn(phrase, banner_text)
+
+        self.assertNotIn("when sources are impaired without staleness", banner_text)
+        self.assertNotIn("errored or impaired without staleness", banner_text)
 
     def test_proxmox_tab_stale_banner_help_matches_runtime(self):
         banner_text = " ".join(
