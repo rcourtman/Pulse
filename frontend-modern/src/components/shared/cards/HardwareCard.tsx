@@ -5,6 +5,15 @@ import { formatBytes } from '@/utils/format';
 
 type HardwareCardProps = { variant: 'node'; node: Node } | { variant: 'agent'; agent: Agent };
 
+// Both sources report logical CPUs (hardware threads), not physical cores:
+// Proxmox nodes carry the node's maxcpu, and host agents and TrueNAS report
+// their logical CPU count. The drawer Overview names the same value
+// "N logical CPUs", so the Hardware card uses the same words.
+const LOGICAL_CPUS_LABEL = 'Logical CPUs';
+
+const logicalCpuValue = (count: number | undefined): string =>
+  typeof count === 'number' && Number.isFinite(count) && count > 0 ? `${count}` : 'Unknown';
+
 export const HardwareCard: Component<HardwareCardProps> = (props) => {
   if (props.variant === 'node') {
     const node = props.node;
@@ -20,7 +29,10 @@ export const HardwareCard: Component<HardwareCardProps> = (props) => {
             valueClass="truncate"
             valueTitle={node.cpuInfo?.model || 'Unknown'}
           />
-          <InfoCardKeyValueRow label="Cores" value={node.cpuInfo?.cores || 0} />
+          <InfoCardKeyValueRow
+            label={LOGICAL_CPUS_LABEL}
+            value={logicalCpuValue(node.cpuInfo?.cores)}
+          />
           <InfoCardKeyValueRow label="Memory" value={formatBytes(node.memory?.total || 0)} />
         </div>
       </InfoCardFrame>
@@ -34,7 +46,7 @@ export const HardwareCard: Component<HardwareCardProps> = (props) => {
         Hardware
       </div>
       <div class="space-y-1.5 text-[11px]">
-        <InfoCardKeyValueRow label="CPU" value={`${agentInfo.cpuCount} Cores`} />
+        <InfoCardKeyValueRow label={LOGICAL_CPUS_LABEL} value={logicalCpuValue(agentInfo.cpuCount)} />
         <InfoCardKeyValueRow label="Memory" value={formatBytes(agentInfo.memory?.total || 0)} />
         <InfoCardKeyValueRow label="Agent" value={agentInfo.agentVersion} />
       </div>
