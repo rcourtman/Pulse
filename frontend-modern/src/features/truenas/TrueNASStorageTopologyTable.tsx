@@ -39,10 +39,8 @@ import {
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import {
-  compareStaleSourceItems,
   describeStaleSourceItems,
   getSourceLastReadingMs,
-  pickLongerReportedAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -60,12 +58,14 @@ import {
   getTrueNASStaleNotice,
   getTrueNASStorageDotStatus,
   getTrueNASStorageIssue,
+  partitionTrueNASWarningSystems,
   type TrueNASDiskTemperatureThresholdResolver,
   type TrueNASStorageIssue,
   type TrueNASStorageStatusFilter,
   type TrueNASStorageKindFilter,
   type TrueNASStorageTopologyKind,
   type TrueNASStorageTopologyRow,
+  type TrueNASWarningSystemInput,
 } from './truenasPageModel';
 
 const TRUENAS_STORAGE_STATUS_OPTIONS: PlatformTableFilterOption<TrueNASStorageStatusFilter>[] = [
@@ -369,7 +369,10 @@ const trueNASSystemDisplayName = (system: Resource): string =>
   asTrimmedString(system.truenas?.hostname) ||
   system.id;
 
-const TrueNASStorageStaleDetail = (props: { items: readonly StaleSourceItem[] }) => {
+const TrueNASStorageStaleDetail = (props: {
+  items: readonly StaleSourceItem[];
+  testId: string;
+}) => {
   const now = useRelativeTimeNow();
   const detail = () =>
     describeStaleSourceItems(props.items, now(), {
@@ -379,11 +382,7 @@ const TrueNASStorageStaleDetail = (props: { items: readonly StaleSourceItem[] })
   return (
     <Show when={detail()}>
       {(text) => (
-        <p
-          class="mt-1 text-xs font-medium leading-5"
-          aria-live="off"
-          data-testid="truenas-storage-stale-notice-detail"
-        >
+        <p class="mt-1 text-xs font-medium leading-5" aria-live="off" data-testid={props.testId}>
           {text()}
         </p>
       )}
@@ -477,7 +476,7 @@ export const TrueNASStorageTopologyTable: Component<{
       getTrueNASDiskTemperatureThresholds,
     ),
   );
-  const hasStaleDisplayedRows = createMemo(() =>
+  const hasImpairedDisplayedRows = createMemo(() =>
     sortedRows().some((row) => Boolean(getTrueNASStaleNotice(row.resource))),
   );
   const hasLiveStaleAge = createMemo(() =>
@@ -488,8 +487,10 @@ export const TrueNASStorageTopologyTable: Component<{
   const readStaleNow = createMemo<() => number | undefined>(() =>
     hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
   );
-  const staleDisplayedSystems = createMemo<StaleSourceItem[]>(() => {
-    if (!hasStaleDisplayedRows()) return [];
+  const displayedFreshness = createMemo(() => {
+    if (!hasImpairedDisplayedRows()) {
+      return { collectionFailed: [] as StaleSourceItem[], stale: [] as StaleSourceItem[] };
+    }
     const resourceById = new Map<string, Resource>();
     const systemsByPlatformId = new Map<string, Resource[]>();
     const addToIndex = (resource: Resource) => {
@@ -508,7 +509,9 @@ export const TrueNASStorageTopologyTable: Component<{
     for (const resource of props.scope) addToIndex(resource);
     for (const resource of props.resources) addToIndex(resource);
 
-    const resolveOwner = (resource: Resource): { id: string; name: string; system?: Resource } => {
+    const resolveOwner = (
+      resource: Resource,
+    ): { id: string; name: string; disambiguator?: string; system?: Resource } => {
       let current: Resource = resource;
       const visited = new Set<string>([resource.id]);
       let parentId = asTrimmedString(resource.parentId);
@@ -516,7 +519,13 @@ export const TrueNASStorageTopologyTable: Component<{
         const parent = resourceById.get(parentId);
         if (!parent) break;
         if (parent.type === 'agent') {
-          return { id: parent.id, name: trueNASSystemDisplayName(parent), system: parent };
+          return {
+            id: parent.id,
+            name: trueNASSystemDisplayName(parent),
+            disambiguator:
+              asTrimmedString(parent.platformId) || asTrimmedString(parent.agent?.agentId),
+            system: parent,
+          };
         }
         current = parent;
         visited.add(parentId);
@@ -528,13 +537,24 @@ export const TrueNASStorageTopologyTable: Component<{
         const matchingSystems = systemsByPlatformId.get(platformId);
         if (matchingSystems && matchingSystems.length === 1) {
           const system = matchingSystems[0];
-          return { id: system.id, name: trueNASSystemDisplayName(system), system };
+          return {
+            id: system.id,
+            name: trueNASSystemDisplayName(system),
+            disambiguator: platformId,
+            system,
+          };
         }
       }
       const hostname =
         asTrimmedString(resource.truenas?.hostname) || asTrimmedString(current.truenas?.hostname);
       if (hostname) {
-        return { id: `hostname:${hostname.toLowerCase()}`, name: hostname };
+        return {
+          id: platformId
+            ? `platform:${platformId.toLowerCase()}`
+            : `hostname:${hostname.toLowerCase()}`,
+          name: hostname,
+          disambiguator: platformId,
+        };
       }
       const isSystemChild =
         current.type === 'pool' ||
@@ -545,14 +565,16 @@ export const TrueNASStorageTopologyTable: Component<{
         return {
           id: asTrimmedString(current.parentId) || `parent:${parentName.toLowerCase()}`,
           name: parentName,
+          disambiguator: platformId,
         };
       }
-      return { id: resource.id, name: resourceName(resource) };
+      return { id: resource.id, name: resourceName(resource), disambiguator: platformId };
     };
 
-    const byOwner = new Map<string, StaleSourceItem>();
+    const entries: TrueNASWarningSystemInput[] = [];
     for (const row of sortedRows()) {
-      if (!getTrueNASStaleNotice(row.resource)) continue;
+      const notice = getTrueNASStaleNotice(row.resource);
+      if (!notice) continue;
       const owner = resolveOwner(row.resource);
       const lastReadingMs =
         getSourceLastReadingMs(row.resource, 'truenas') ??
@@ -561,26 +583,19 @@ export const TrueNASStorageTopologyTable: Component<{
         getResourceStaleness(row.resource)?.age ??
         (owner.system ? getResourceStaleness(owner.system)?.age : null) ??
         null;
-      const existing = byOwner.get(owner.id);
-      if (!existing) {
-        byOwner.set(owner.id, {
-          id: owner.id,
-          name: owner.name,
-          lastReadingMs,
-          reportedAge,
-        });
-      } else {
-        if (
-          lastReadingMs !== null &&
-          (existing.lastReadingMs === null || lastReadingMs < existing.lastReadingMs)
-        ) {
-          existing.lastReadingMs = lastReadingMs;
-        }
-        existing.reportedAge = pickLongerReportedAge(existing.reportedAge, reportedAge);
-      }
+      entries.push({
+        id: owner.id,
+        name: owner.name,
+        disambiguator: owner.disambiguator,
+        kind: notice.kind === 'collection-error' ? 'collection-error' : 'stale',
+        lastReadingMs,
+        reportedAge,
+      });
     }
-    return [...byOwner.values()].sort((a, b) => compareStaleSourceItems(a, b));
+    return partitionTrueNASWarningSystems(entries);
   });
+  const collectionFailedDisplayedSystems = () => displayedFreshness().collectionFailed;
+  const staleDisplayedSystems = () => displayedFreshness().stale;
 
   return (
     <TrueNASTableFrame
@@ -597,14 +612,35 @@ export const TrueNASStorageTopologyTable: Component<{
       hasActiveFilters={hasActiveFilters()}
       onResetFilters={resetFilters}
       notice={
-        <Show when={hasStaleDisplayedRows()}>
-          <InlineNotice tone="warning" role="status" data-testid="truenas-storage-stale-notice">
-            <strong>Some TrueNAS storage readings are stale.</strong> Affected pool, dataset, and
-            disk capacity, health, and temperature figures reflect the last successful TrueNAS poll,
-            not current conditions.
-            <TrueNASStorageStaleDetail items={staleDisplayedSystems()} />
-          </InlineNotice>
-        </Show>
+        <>
+          <Show when={collectionFailedDisplayedSystems().length > 0}>
+            <InlineNotice
+              tone="warning"
+              role="status"
+              data-testid="truenas-storage-collection-notice"
+            >
+              <strong>Some TrueNAS storage collections failed.</strong> Affected pool, dataset, and
+              disk capacity, health, and temperature figures reflect the last successful TrueNAS
+              poll because Pulse could not refresh TrueNAS storage data. Check the affected TrueNAS
+              connections in Settings.
+              <TrueNASStorageStaleDetail
+                items={collectionFailedDisplayedSystems()}
+                testId="truenas-storage-collection-notice-detail"
+              />
+            </InlineNotice>
+          </Show>
+          <Show when={staleDisplayedSystems().length > 0}>
+            <InlineNotice tone="warning" role="status" data-testid="truenas-storage-stale-notice">
+              <strong>Some TrueNAS storage readings are stale.</strong> Affected pool, dataset, and
+              disk capacity, health, and temperature figures reflect the last successful TrueNAS
+              poll, not current conditions.
+              <TrueNASStorageStaleDetail
+                items={staleDisplayedSystems()}
+                testId="truenas-storage-stale-notice-detail"
+              />
+            </InlineNotice>
+          </Show>
+        </>
       }
       title="Storage"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"

@@ -481,14 +481,23 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   above the table (**Some TrueNAS storage readings are stale.**: `Affected pool,
   dataset, and disk capacity, health, and temperature figures reflect the last
   successful TrueNAS poll, not current conditions.`) whenever any displayed
-  pool, dataset, or physical disk has stale TrueNAS readings, hiding
-  automatically when active status, storage type, or search filters narrow to
-  current-only items or live polling recovers. Existing columns, row cues, and
-  expanded drawers remain intact.
+  pool, dataset, or physical disk has stale TrueNAS readings, and a separate
+  filter-aware warning banner (**Some TrueNAS storage collections failed.**:
+  `Affected pool, dataset, and disk capacity, health, and temperature figures
+  reflect the last successful TrueNAS poll because Pulse could not refresh
+  TrueNAS storage data. Check the affected TrueNAS connections in Settings.`)
+  whenever any displayed item reports an explicit collection failure (`error`,
+  `failed`, or `unauthorized`). Both banners can appear together for different
+  appliances, each hiding automatically when active status, storage type, or
+  search filters narrow to current-only items or live polling recovers. Existing
+  columns, row cues, and expanded drawers remain intact.
 - **TrueNAS protection** (`/truenas/protection`) matches cached ZFS snapshots
   and replication tasks to their owning TrueNAS system (by connection ID or
   provider scope first, then unambiguous hostname) when TrueNAS polling hits a
-  collection error, goes stale, or the system goes offline in Pulse. Stale
+  collection error, goes stale, or the system goes offline in Pulse, separating
+  **Some TrueNAS protection collections failed.** (`error`, `failed`, or
+  `unauthorized`) from **Some TrueNAS protection readings are stale.** with
+  independent filter-aware table banners. Stale
   **Healthy** and **Running** events leave those filters, join **Attention**
   and the dynamic amber **Stale** filter chip, and rank above fresh events
   behind **Failed** and **Warning**. Stale **Healthy** rows show an amber

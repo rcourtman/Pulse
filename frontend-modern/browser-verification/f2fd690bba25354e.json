@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "5ff9fa3d443e52c90419761f0af1a550dc998d5e",
+  "verified_at": "2026-12-10T11:17:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts",
+    "frontend-modern/src/utils/truenasDatasetState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx": "eb2857fbdb2cd38556e9043cbbb1f79071024dd9c74312978a9584bb950d6863",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "7b619a85010c432bd8d04d30dc756f3efc054c431cced16c2cf5913590fe4b0c",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "8bf7e08aaf032eaa90f15460f2b8ab1911301d6ea377cc57a75051c06bb218a5",
+    "frontend-modern/src/utils/truenasDatasetState.ts": "d6a13aa65ecb67061de6ac99726b6ebe1b87510c53042e47865fad9e13c92d07"
+  },
+  "routes": [
+    "/truenas/storage",
+    "/truenas/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "TrueNAS -> Storage (/truenas/storage) with concurrent unauthorized TrueNAS appliance (nas-01 / site-east, 3h ago), silently stale TrueNAS appliance (nas-01 / site-west, 45m ago), and healthy appliance (nas-live), before (5ff9fa3d44) and after on desktop light (1440x900) and phone dark (390x844): separates Some TrueNAS storage collections failed. (Last TrueNAS reading: nas-01 (site-east) 3 hours ago.) from Some TrueNAS storage readings are stale. (Last TrueNAS reading: nas-01 (site-west) 45 mins ago.) while preserving all 4 rows, Stale badges, usage bars, and zero horizontal overflow.",
+    "TrueNAS -> Protection (/truenas/protection) with concurrent unauthorized snapshot source (nas-01 / site-east, 3h ago), stale failed replication source (nas-01 / site-west, 45m ago), and healthy snapshot source (nas-live), before and after on desktop light (1440x900) and phone dark (390x844): separates Some TrueNAS protection collections failed. (Last TrueNAS reading: nas-01 (site-east) 3 hours ago.) from Some TrueNAS protection readings are stale. (Last TrueNAS reading: nas-01 (site-west) 45 mins ago.) while preserving Failed, Stale data / Stale, and Healthy badges above the fold with zero horizontal overflow."
+  ],
+  "interactions": [
+    "Loaded /truenas/storage and /truenas/protection against stubbed read-only REST (/api/resources, /api/recovery/points) and WebSocket initialState snapshots at fixed clock 2026-12-10T10:00:00Z via pulse-worker-browser (Playwright 1.56.1 / Chromium 141.0.7390.37) with zero console errors, zero page errors, zero API writes, and zero off-origin requests.",
+    "Exercised keyboard Enter (desktop) and mobile Filters drawer + touch tap (phone) on /truenas/storage (Physical disks, 1 keeps only stale banner and drops namesake disambiguation; Healthy, 1 hides both banners; All, 4 restores both) and /truenas/protection (Failed, 1 keeps only stale banner; Healthy, 1 hides both; All, 3 restores both)."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

@@ -36,10 +36,16 @@ export type ProviderStaleNotice = {
   error?: string;
 };
 
+export type TrueNASStaleNoticeKind = 'collection-error' | 'stale';
+
 export type TrueNASStaleNotice = ProviderStaleNotice & {
+  kind?: TrueNASStaleNoticeKind;
   age?: string;
   lastReadingMs?: number | null;
 };
+
+export const isTrueNASCollectionFailureStatus = (status: unknown): boolean =>
+  typeof status === 'string' && ERROR_STATUS.test(status.trim());
 
 export const formatTrueNASStaleBadge = (
   notice: Pick<TrueNASStaleNotice, 'badge' | 'age'>,
@@ -62,10 +68,11 @@ export const buildProviderStaleNotice = (
   const status = typeof entry?.status === 'string' ? entry.status.trim() : '';
   if (!entry || CONNECTED_STATUS.test(status)) return null;
   const error = asTrimmedString(entry.error);
-  const prefix =
-    error && ERROR_STATUS.test(status)
-      ? `${provider} collection error`
-      : `${provider} has not updated this recently`;
+  const prefix = ERROR_STATUS.test(status)
+    ? !error && status.toLowerCase() === 'unauthorized'
+      ? `${provider} authentication failed`
+      : `${provider} collection error`
+    : `${provider} has not updated this recently`;
   return {
     badge: 'Stale data',
     detail: error ? `${prefix}: ${error}` : prefix,
@@ -87,11 +94,15 @@ const getHealthStaleness = (
 // Prefer top-level sourceStatus written by live WebSocket and REST adaptation,
 // falling back to platformData.sourceStatus for older fixtures so live recovery
 // clears a stale REST copy without waiting for a reload.
-export const getTrueNASProviderSourceNotice = (resource: Resource): TrueNASStaleNotice | null =>
-  buildProviderStaleNotice(
-    resource.sourceStatus?.truenas ?? getResourceSourceStatus(resource, 'truenas'),
-    'TrueNAS',
-  );
+export const getTrueNASProviderSourceNotice = (resource: Resource): TrueNASStaleNotice | null => {
+  const entry = resource.sourceStatus?.truenas ?? getResourceSourceStatus(resource, 'truenas');
+  const notice = buildProviderStaleNotice(entry, 'TrueNAS');
+  if (!notice) return null;
+  return {
+    ...notice,
+    kind: isTrueNASCollectionFailureStatus(entry?.status) ? 'collection-error' : 'stale',
+  };
+};
 
 export const getTrueNASStaleNotice = (
   resource: Resource,
@@ -117,6 +128,7 @@ export const getTrueNASStaleNotice = (
   if (!healthStale) return null;
   return {
     badge: 'Stale data',
+    kind: 'stale',
     detail: age
       ? `No TrueNAS report for ${age} — showing the last values received.`
       : 'TrueNAS has not updated this recently',

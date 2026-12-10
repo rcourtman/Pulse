@@ -6,8 +6,11 @@ import {
   getResourceStaleness,
 } from '@/features/platformPage/resourceStaleness';
 import {
+  compareStaleSourceItems,
   getSourceLastReadingMs,
+  pickLongerReportedAge,
   resolveStaleSourceAge,
+  type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import {
   formatTrueNASStaleBadge,
@@ -17,6 +20,7 @@ import {
   getTrueNASStaleNotice,
   isTrueNASSourceImpaired,
   type TrueNASStaleNotice,
+  type TrueNASStaleNoticeKind,
 } from '@/utils/truenasDatasetState';
 
 export {
@@ -25,6 +29,7 @@ export {
   getTrueNASStaleNotice,
   isTrueNASSourceImpaired,
   type TrueNASStaleNotice,
+  type TrueNASStaleNoticeKind,
 };
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
 import {
@@ -918,9 +923,86 @@ export function getTrueNASStorageIssue(
   return { status, label: TRUENAS_STORAGE_ISSUE_LABELS[status], reasons };
 }
 
+export interface TrueNASWarningSystemInput {
+  id: string;
+  name: string;
+  disambiguator?: string;
+  kind: TrueNASStaleNoticeKind;
+  lastReadingMs: number | null;
+  reportedAge: string | null;
+}
+
+export interface PartitionedTrueNASWarningSystems {
+  collectionFailed: StaleSourceItem[];
+  stale: StaleSourceItem[];
+}
+
+// Group impaired TrueNAS rows by owning system so explicit collection failures
+// (`error`, `failed`, `unauthorized`) stay separate from silent staleness.
+// Collection failures take precedence when a system has mixed rows, and
+// identically named appliances across either bucket are disambiguated so an
+// operator can tell which connection failed versus went quiet.
+export function partitionTrueNASWarningSystems(
+  entries: readonly TrueNASWarningSystemInput[],
+): PartitionedTrueNASWarningSystems {
+  if (entries.length === 0) return { collectionFailed: [], stale: [] };
+
+  const byId = new Map<string, TrueNASWarningSystemInput>();
+  for (const entry of entries) {
+    const existing = byId.get(entry.id);
+    if (!existing) {
+      byId.set(entry.id, { ...entry });
+      continue;
+    }
+    if (entry.kind === 'collection-error') {
+      existing.kind = 'collection-error';
+    }
+    if (!existing.disambiguator && entry.disambiguator) {
+      existing.disambiguator = entry.disambiguator;
+    }
+    if (
+      entry.lastReadingMs !== null &&
+      (existing.lastReadingMs === null || entry.lastReadingMs < existing.lastReadingMs)
+    ) {
+      existing.lastReadingMs = entry.lastReadingMs;
+    }
+    existing.reportedAge = pickLongerReportedAge(existing.reportedAge, entry.reportedAge);
+  }
+
+  const merged = [...byId.values()];
+  const nameCounts = new Map<string, number>();
+  for (const item of merged) {
+    const key = item.name.trim().toLowerCase();
+    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+  }
+
+  const collectionFailed: StaleSourceItem[] = [];
+  const stale: StaleSourceItem[] = [];
+  for (const item of merged) {
+    const duplicate = (nameCounts.get(item.name.trim().toLowerCase()) ?? 0) > 1;
+    const rawSuffix = item.disambiguator?.trim() || item.id.trim();
+    const displayName =
+      duplicate && rawSuffix && rawSuffix.toLowerCase() !== item.name.trim().toLowerCase()
+        ? `${item.name} (${rawSuffix})`
+        : item.name;
+    const target = item.kind === 'collection-error' ? collectionFailed : stale;
+    target.push({
+      id: item.id,
+      name: displayName,
+      lastReadingMs: item.lastReadingMs,
+      reportedAge: item.reportedAge,
+    });
+  }
+
+  collectionFailed.sort((a, b) => compareStaleSourceItems(a, b));
+  stale.sort((a, b) => compareStaleSourceItems(a, b));
+  return { collectionFailed, stale };
+}
+
 export type TrueNASProtectionStaleNotice = TrueNASStaleNotice & {
   systemName: string;
   systemId?: string;
+  systemDisambiguator?: string;
   lastReadingMs?: number | null;
   age?: string;
 };
@@ -949,6 +1031,8 @@ const buildTrueNASSystemStaleNotice = (
     asTrimmedString(system.name) ||
     asTrimmedString(system.truenas?.hostname) ||
     system.id;
+  const systemDisambiguator =
+    asTrimmedString(system.platformId) || asTrimmedString(system.agent?.agentId) || undefined;
   const lastReadingMs = getSourceLastReadingMs(system, 'truenas');
   const baseNotice = getTrueNASProviderSourceNotice(system);
   const staleness = getResourceStaleness(system);
@@ -964,6 +1048,7 @@ const buildTrueNASSystemStaleNotice = (
       detail,
       systemName,
       systemId: system.id,
+      ...(systemDisambiguator ? { systemDisambiguator } : {}),
       lastReadingMs,
       ...(age ? { age } : {}),
     };
@@ -971,11 +1056,13 @@ const buildTrueNASSystemStaleNotice = (
   if (staleness) {
     return {
       badge: 'Stale data',
+      kind: 'stale',
       detail: age
         ? `No TrueNAS report from ${systemName} for ${age}`
         : `TrueNAS has not updated ${systemName} recently`,
       systemName,
       systemId: system.id,
+      ...(systemDisambiguator ? { systemDisambiguator } : {}),
       lastReadingMs,
       ...(age ? { age } : {}),
     };
@@ -983,9 +1070,11 @@ const buildTrueNASSystemStaleNotice = (
   if (!system.sourceStatus?.truenas && normalize(system.status) === 'offline') {
     return {
       badge: 'Stale data',
+      kind: 'stale',
       detail: `TrueNAS system ${systemName} is offline in Pulse`,
       systemName,
       systemId: system.id,
+      ...(systemDisambiguator ? { systemDisambiguator } : {}),
       lastReadingMs,
     };
   }
@@ -1038,7 +1127,11 @@ const resolveStaleNoticeFromCandidates = (
   candidates: readonly IndexedTrueNASSystem[],
 ): TrueNASProtectionStaleNotice | null => {
   if (candidates.length === 0) return null;
-  return candidates.every((entry) => entry.notice !== null) ? candidates[0].notice : null;
+  if (!candidates.every((entry) => entry.notice !== null)) return null;
+  return (
+    candidates.find((entry) => entry.notice?.kind === 'collection-error')?.notice ??
+    candidates[0].notice
+  );
 };
 
 const resolveProtectionStaleNotice = (

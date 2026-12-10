@@ -34,9 +34,7 @@ import {
 } from './TrueNASTableFrame';
 import { getPlatformResourceDetailRowClass } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import {
-  compareStaleSourceItems,
   describeStaleSourceItems,
-  pickLongerReportedAge,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -49,11 +47,13 @@ import {
   formatTrueNASStaleBadge,
   mapTrueNASProtectionKind,
   mapTrueNASProtectionStatus,
+  partitionTrueNASWarningSystems,
   sortTrueNASProtectionPoints,
   type TrueNASProtectionKind,
   type TrueNASProtectionStaleNotice,
   type TrueNASProtectionStatusBucket,
   type TrueNASProtectionStatusFilter,
+  type TrueNASWarningSystemInput,
 } from './truenasPageModel';
 import {
   InlineDetailPanel,
@@ -339,7 +339,10 @@ const buildProtectionDetailSections = (
   ]);
 };
 
-const TrueNASProtectionStaleDetail = (props: { items: readonly StaleSourceItem[] }) => {
+const TrueNASProtectionStaleDetail = (props: {
+  items: readonly StaleSourceItem[];
+  testId: string;
+}) => {
   const now = useRelativeTimeNow();
   const detail = () =>
     describeStaleSourceItems(props.items, now(), {
@@ -349,11 +352,7 @@ const TrueNASProtectionStaleDetail = (props: { items: readonly StaleSourceItem[]
   return (
     <Show when={detail()}>
       {(text) => (
-        <p
-          class="mt-1 text-xs font-medium leading-5"
-          aria-live="off"
-          data-testid="truenas-protection-stale-banner-detail"
-        >
+        <p class="mt-1 text-xs font-medium leading-5" aria-live="off" data-testid={props.testId}>
           {text()}
         </p>
       )}
@@ -413,7 +412,7 @@ export const TrueNASProtectionTable: Component<{
       getTrueNASProtectionSortValue(point, key, staleNoticeByPointId().get(point.id)),
     ),
   );
-  const hasStaleDisplayedRows = createMemo(() =>
+  const hasImpairedDisplayedRows = createMemo(() =>
     sortedRows().some((point) => staleNoticeByPointId().has(point.id)),
   );
   const hasLiveStaleAge = createMemo(() =>
@@ -429,35 +428,27 @@ export const TrueNASProtectionTable: Component<{
       ? buildTrueNASProtectionStaleNoticeMap(props.points, props.systems ?? [], readStaleNow()())
       : staleNoticeByPointId(),
   );
-  const staleDisplayedSystems = createMemo<StaleSourceItem[]>(() => {
-    if (!hasStaleDisplayedRows()) return [];
-    const bySystem = new Map<string, StaleSourceItem>();
+  const displayedFreshness = createMemo(() => {
+    if (!hasImpairedDisplayedRows()) {
+      return { collectionFailed: [] as StaleSourceItem[], stale: [] as StaleSourceItem[] };
+    }
+    const entries: TrueNASWarningSystemInput[] = [];
     for (const point of sortedRows()) {
       const notice = staleNoticeByPointId().get(point.id);
       if (!notice) continue;
-      const id = notice.systemId || notice.systemName;
-      const lastReadingMs = notice.lastReadingMs ?? null;
-      const reportedAge = notice.age ?? null;
-      const existing = bySystem.get(id);
-      if (!existing) {
-        bySystem.set(id, {
-          id,
-          name: notice.systemName,
-          lastReadingMs,
-          reportedAge,
-        });
-      } else {
-        if (
-          lastReadingMs !== null &&
-          (existing.lastReadingMs === null || lastReadingMs < existing.lastReadingMs)
-        ) {
-          existing.lastReadingMs = lastReadingMs;
-        }
-        existing.reportedAge = pickLongerReportedAge(existing.reportedAge, reportedAge);
-      }
+      entries.push({
+        id: notice.systemId || notice.systemName,
+        name: notice.systemName,
+        disambiguator: notice.systemDisambiguator,
+        kind: notice.kind === 'collection-error' ? 'collection-error' : 'stale',
+        lastReadingMs: notice.lastReadingMs ?? null,
+        reportedAge: notice.age ?? null,
+      });
     }
-    return [...bySystem.values()].sort((a, b) => compareStaleSourceItems(a, b));
+    return partitionTrueNASWarningSystems(entries);
   });
+  const collectionFailedDisplayedSystems = () => displayedFreshness().collectionFailed;
+  const staleDisplayedSystems = () => displayedFreshness().stale;
 
   return (
     <Show
@@ -511,7 +502,23 @@ export const TrueNASProtectionTable: Component<{
                   </Show>
                 </InlineNotice>
               </Show>
-              <Show when={hasStaleDisplayedRows()}>
+              <Show when={collectionFailedDisplayedSystems().length > 0}>
+                <InlineNotice
+                  tone="warning"
+                  role="status"
+                  data-testid="truenas-protection-collection-banner"
+                >
+                  <strong>Some TrueNAS protection collections failed.</strong> Affected snapshot and
+                  replication outcomes reflect the last successful TrueNAS poll because Pulse could
+                  not refresh TrueNAS protection data. Newer runs or failures may be missing. Check
+                  the affected TrueNAS connections in Settings.
+                  <TrueNASProtectionStaleDetail
+                    items={collectionFailedDisplayedSystems()}
+                    testId="truenas-protection-collection-banner-detail"
+                  />
+                </InlineNotice>
+              </Show>
+              <Show when={staleDisplayedSystems().length > 0}>
                 <InlineNotice
                   tone="warning"
                   role="status"
@@ -520,7 +527,10 @@ export const TrueNASProtectionTable: Component<{
                   <strong>Some TrueNAS protection readings are stale.</strong> Affected snapshot and
                   replication outcomes reflect the last successful TrueNAS poll. Newer runs or
                   failures may be missing.
-                  <TrueNASProtectionStaleDetail items={staleDisplayedSystems()} />
+                  <TrueNASProtectionStaleDetail
+                    items={staleDisplayedSystems()}
+                    testId="truenas-protection-stale-banner-detail"
+                  />
                 </InlineNotice>
               </Show>
             </>

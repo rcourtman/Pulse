@@ -1634,25 +1634,28 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             .split("### Disabling TrueNAS integration", 1)[0]
         )
         for phrase in (
-            "**TrueNAS → Storage** (`/truenas/storage`) shows a filter-aware warning banner above the table whenever any displayed pool, dataset, or physical disk has stale TrueNAS readings",
+            "**TrueNAS → Storage** (`/truenas/storage`) separates explicit collection failures from silent staleness with two independent, filter-aware warning banners above the table",
             "**Some TrueNAS storage readings are stale.**",
             "`Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`",
-            "hiding automatically when active status, storage type, or search filters narrow to current-only items or when live readings recover",
+            "**Some TrueNAS storage collections failed.**",
+            "`Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS storage data. Check the affected TrueNAS connections in Settings.`",
+            "hiding independently when active status, storage type, or search filters narrow to current-only items or when live readings recover",
         ):
             with self.subTest(doc="TRUENAS.md", phrase=phrase):
                 self.assertIn(phrase, truenas)
 
-        table = doc_text(
-            "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx"
+        table = norm(
+            doc_text("frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx")
         )
         for marker in (
-            "const hasStaleDisplayedRows = createMemo(() =>",
+            "const hasImpairedDisplayedRows = createMemo(() =>",
             "sortedRows().some((row) => Boolean(getTrueNASStaleNotice(row.resource))),",
+            "partitionTrueNASWarningSystems(entries)",
+            'data-testid="truenas-storage-collection-notice"',
+            "Some TrueNAS storage collections failed.",
             'data-testid="truenas-storage-stale-notice"',
             "Some TrueNAS storage readings are stale.",
-            "Affected pool, dataset, and",
-            "disk capacity, health, and temperature figures reflect the last successful TrueNAS poll,",
-            "not current conditions.",
+            "Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.",
         ):
             with self.subTest(source="TrueNASStorageTopologyTable.tsx", marker=marker):
                 self.assertIn(marker, table)

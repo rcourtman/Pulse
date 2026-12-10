@@ -777,6 +777,7 @@ describe('TrueNASStorageTopologyTable', () => {
     ));
 
     expect(screen.getByTestId('truenas-storage-stale-notice')).toBeInTheDocument();
+    expect(screen.getByTestId('truenas-storage-collection-notice')).toBeInTheDocument();
     const stalePoolRow = container.querySelector(
       '[data-truenas-storage-resource="pool-health-stale"]',
     );
@@ -797,6 +798,8 @@ describe('TrueNASStorageTopologyTable', () => {
         container.querySelector('[data-truenas-storage-resource="disk-error"]'),
       ).not.toBeNull();
       expect(container.querySelector('[data-truenas-storage-resource="pool-fresh"]')).toBeNull();
+      expect(screen.getByTestId('truenas-storage-stale-notice')).toBeInTheDocument();
+      expect(screen.getByTestId('truenas-storage-collection-notice')).toBeInTheDocument();
     });
 
     fireEvent.input(searchInput, { target: { value: 'API key unauthorized' } });
@@ -807,6 +810,8 @@ describe('TrueNASStorageTopologyTable', () => {
       expect(
         container.querySelector('[data-truenas-storage-resource="pool-health-stale"]'),
       ).toBeNull();
+      expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
+      expect(screen.getByTestId('truenas-storage-collection-notice')).toBeInTheDocument();
     });
   });
 
@@ -878,6 +883,21 @@ describe('TrueNASStorageTopologyTable', () => {
         health: {
           verdict: 'stale',
           reasons: [{ code: 'telemetry_stale', detail: '27m' }],
+        },
+      };
+      const nasEdge: Resource = {
+        id: 'truenas:agent:system:edge',
+        type: 'agent',
+        name: 'nas-edge',
+        displayName: 'nas-edge',
+        status: 'online',
+        platformId: 'truenas-edge',
+        platformType: 'truenas',
+        platformScopes: ['truenas'],
+        sourceType: 'api',
+        lastSeen: fixedNowMs - 12 * 60_000,
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-05T07:48:00Z' },
         },
       };
       const nasFresh: Resource = {
@@ -969,6 +989,16 @@ describe('TrueNASStorageTopologyTable', () => {
         },
         storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
       });
+      const edgePool = makeStorageResource({
+        id: 'pool-edge',
+        name: 'tank-edge',
+        parentId: nasEdge.id,
+        parentName: 'nas-edge',
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-05T07:48:00Z' },
+        },
+        storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      });
       const freshPool = makeStorageResource({
         id: 'pool-fresh',
         name: 'tank-fresh',
@@ -985,6 +1015,7 @@ describe('TrueNASStorageTopologyTable', () => {
         nasCore,
         nasLab,
         nasVault,
+        nasEdge,
         nasFresh,
         eastPool,
         eastDataset,
@@ -992,6 +1023,7 @@ describe('TrueNASStorageTopologyTable', () => {
         corePool,
         labPool,
         vaultPool,
+        edgePool,
         freshPool,
       ];
 
@@ -1005,29 +1037,46 @@ describe('TrueNASStorageTopologyTable', () => {
         />
       ));
 
+      const collectionBanner = screen.getByTestId('truenas-storage-collection-notice');
+      expect(collectionBanner).toHaveAttribute('role', 'status');
+      expect(collectionBanner).toHaveTextContent('Some TrueNAS storage collections failed.');
+      const collectionDetail = screen.getByTestId('truenas-storage-collection-notice-detail');
+      expect(collectionDetail).toHaveAttribute('aria-live', 'off');
+      expect(collectionDetail).toHaveTextContent('Last TrueNAS reading: nas-core 45 mins ago.');
+
       const detail = screen.getByTestId('truenas-storage-stale-notice-detail');
       expect(detail).toHaveAttribute('aria-live', 'off');
       expect(detail).toHaveTextContent(
-        'Last TrueNAS reading: nas-east 2 hours ago, nas-core 45 mins ago, nas-vault (no report for 27m) and 1 more system.',
+        'Last TrueNAS reading: nas-east 2 hours ago, nas-vault (no report for 27m), nas-lab 18 mins ago and 1 more system.',
       );
 
-      // Switching to Physical disks narrows the named stale sources to nas-east only.
+      // Switching to Physical disks narrows to nas-east only (hiding the collection-failed banner).
       fireEvent.click(screen.getByRole('button', { name: /Physical disks/i }));
+      expect(screen.queryByTestId('truenas-storage-collection-notice')).toBeNull();
       expect(screen.getByTestId('truenas-storage-stale-notice-detail')).toHaveTextContent(
         'Last TrueNAS reading: nas-east 2 hours ago.',
       );
 
       // Returning to All and searching for tank-vault verifies Go zero-time fallback to reportedAge.
-      fireEvent.click(screen.getByRole('button', { name: /^All, 7$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^All, 8$/i }));
       const searchInput = screen.getByPlaceholderText('Search TrueNAS pools, datasets, or disks');
       fireEvent.input(searchInput, { target: { value: 'tank-vault' } });
+      expect(screen.queryByTestId('truenas-storage-collection-notice')).toBeNull();
       expect(screen.getByTestId('truenas-storage-stale-notice-detail')).toHaveTextContent(
         'Last TrueNAS reading: nas-vault (no report for 27m).',
       );
 
-      // Searching for the fresh pool hides the banner completely.
+      // Searching for the errored pool shows only the collection-failed banner.
+      fireEvent.input(searchInput, { target: { value: 'tank-core' } });
+      expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
+      expect(screen.getByTestId('truenas-storage-collection-notice-detail')).toHaveTextContent(
+        'Last TrueNAS reading: nas-core 45 mins ago.',
+      );
+
+      // Searching for the fresh pool hides both banners completely.
       fireEvent.input(searchInput, { target: { value: 'tank-fresh' } });
       expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
+      expect(screen.queryByTestId('truenas-storage-collection-notice')).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -1177,5 +1226,143 @@ describe('TrueNASStorageTopologyTable', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
     expect(screen.getByText('nvme0n1')).toBeInTheDocument();
     expect((search as HTMLInputElement).value).toBe('');
+  });
+
+  it('separates collection-failed and stale systems with namesake disambiguation, precedence, and independent recovery', async () => {
+    const fixedNowMs = Date.parse('2026-12-10T10:00:00Z');
+    vi.useFakeTimers();
+    vi.setSystemTime(fixedNowMs);
+    try {
+      const nasEast: Resource = {
+        id: 'truenas:agent:system:site-east',
+        type: 'agent',
+        name: 'nas-01',
+        displayName: 'nas-01',
+        status: 'online',
+        platformId: 'site-east',
+        platformType: 'truenas',
+        platformScopes: ['truenas'],
+        sourceType: 'api',
+        lastSeen: fixedNowMs - 2 * 3600_000,
+        sourceStatus: {
+          truenas: { status: 'unauthorized', lastSeen: '2026-12-10T08:00:00Z' },
+        },
+      };
+      const nasWest: Resource = {
+        id: 'truenas:agent:system:site-west',
+        type: 'agent',
+        name: 'nas-01',
+        displayName: 'nas-01',
+        status: 'online',
+        platformId: 'site-west',
+        platformType: 'truenas',
+        platformScopes: ['truenas'],
+        sourceType: 'api',
+        lastSeen: fixedNowMs - 40 * 60_000,
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-10T09:20:00Z' },
+        },
+      };
+
+      const eastPool = makeStorageResource({
+        id: 'pool-east-auth',
+        name: 'tank-east',
+        parentId: nasEast.id,
+        parentName: 'nas-01',
+        platformId: 'site-east',
+        sourceStatus: {
+          truenas: { status: 'unauthorized', lastSeen: '2026-12-10T08:00:00Z' },
+        },
+        storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      });
+      const eastDataset = makeStorageResource({
+        id: 'ds-east-mixed',
+        name: 'tank-east/archive',
+        parentId: eastPool.id,
+        parentName: 'tank-east',
+        platformId: 'site-east',
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-10T07:00:00Z' },
+        },
+        storage: { topology: 'dataset', platform: 'truenas', pool: 'tank-east' },
+      });
+      const westPool = makeStorageResource({
+        id: 'pool-west-stale',
+        name: 'tank-west',
+        parentId: nasWest.id,
+        parentName: 'nas-01',
+        platformId: 'site-west',
+        sourceStatus: {
+          truenas: { status: 'stale', lastSeen: '2026-12-10T09:20:00Z' },
+        },
+        storage: { topology: 'pool', platform: 'truenas', zfsPoolState: 'ONLINE' },
+      });
+
+      const [resources, setResources] = createSignal<Resource[]>([
+        nasEast,
+        nasWest,
+        eastPool,
+        eastDataset,
+        westPool,
+      ]);
+
+      render(() => (
+        <TrueNASStorageTopologyTable
+          resources={resources()}
+          scope={resources()}
+          emptyIcon={<span />}
+          emptyTitle="No storage"
+          emptyDescription="No storage"
+        />
+      ));
+
+      // Collection-failure precedence keeps nas-01 (site-east) in the collection-failed banner with its oldest reading (3 hours ago),
+      // while nas-01 (site-west) stays in the stale banner.
+      expect(screen.getByTestId('truenas-storage-collection-notice')).toHaveTextContent(
+        'Some TrueNAS storage collections failed.',
+      );
+      expect(screen.getByTestId('truenas-storage-collection-notice-detail')).toHaveTextContent(
+        'Last TrueNAS reading: nas-01 (site-east) 3 hours ago.',
+      );
+      expect(screen.getByTestId('truenas-storage-stale-notice')).toHaveTextContent(
+        'Some TrueNAS storage readings are stale.',
+      );
+      expect(screen.getByTestId('truenas-storage-stale-notice-detail')).toHaveTextContent(
+        'Last TrueNAS reading: nas-01 (site-west) 40 mins ago.',
+      );
+
+      // Unauthorized without an error string reports authentication failure in the row Health cell.
+      const eastPoolRow = document.querySelector(
+        '[data-truenas-storage-resource="pool-east-auth"]',
+      );
+      expect(
+        eastPoolRow?.querySelector('[data-truenas-storage-health="attention"]'),
+      ).toHaveAttribute('title', 'TrueNAS authentication failed (last report 2h ago)');
+
+      // Recovering site-east clears only the collection-failed banner and drops disambiguation on site-west.
+      setResources([
+        { ...nasEast, sourceStatus: { truenas: { status: 'online' } } },
+        nasWest,
+        { ...eastPool, sourceStatus: { truenas: { status: 'online' } } },
+        { ...eastDataset, sourceStatus: { truenas: { status: 'online' } } },
+        westPool,
+      ]);
+      expect(screen.queryByTestId('truenas-storage-collection-notice')).toBeNull();
+      expect(screen.getByTestId('truenas-storage-stale-notice-detail')).toHaveTextContent(
+        'Last TrueNAS reading: nas-01 40 mins ago.',
+      );
+
+      // Recovering site-west clears the stale banner as well.
+      setResources([
+        { ...nasEast, sourceStatus: { truenas: { status: 'online' } } },
+        { ...nasWest, sourceStatus: { truenas: { status: 'online' } } },
+        { ...eastPool, sourceStatus: { truenas: { status: 'online' } } },
+        { ...eastDataset, sourceStatus: { truenas: { status: 'online' } } },
+        { ...westPool, sourceStatus: { truenas: { status: 'online' } } },
+      ]);
+      expect(screen.queryByTestId('truenas-storage-stale-notice')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
