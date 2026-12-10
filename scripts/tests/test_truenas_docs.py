@@ -317,6 +317,25 @@ class TrueNASDocsTest(unittest.TestCase):
         # suggest one, and absence of the fields must not read as success.
         self.assertIn("Host totals still require every selected member at the same instant", rates_go)
         self.assertIn("It does not add up the disks that answered", host)
+        # That all-members rule and the gap fields belong to legacy REST
+        # reporting. JSON-RPC live totals come from reporting.realtime, where
+        # a flat aggregate (SCALE 27, #6434) wins and per-device rates are
+        # summed, and no gap reason is computed.
+        client_go = (ROOT / "internal/truenas/client.go").read_text()
+        transport_go = (ROOT / "internal/truenas/transport.go").read_text()
+        for mode in ("jsonrpc-websocket", "legacy-rest"):
+            with self.subTest(mode=mode):
+                self.assertIn(f'TransportMode = "{mode}"', transport_go)
+                self.assertIn(f"`{mode}`", host)
+        self.assertIn("func realtimeDiskRate(", client_go)
+        self.assertIn("A measured aggregate (including zero) wins", client_go)
+        self.assertEqual(client_go.count("diskTotalGap(history.diskMembers"), 1)
+        rest = client_go.split("func (c *Client) getSystemTelemetryREST(", 1)[1].split("\nfunc ", 1)[0]
+        self.assertIn("systemInfoFromMetricHistory(history)", rest)
+        self.assertEqual(client_go.count("systemInfoFromMetricHistory("), 2)
+        self.assertIn("The live reading comes from TrueNAS's own realtime feed", host)
+        self.assertIn("The `diskTotalGap` fields below are not reported on this path", host)
+        self.assertIn("On the legacy REST path, to see which case you have", host)
         self.assertIn("their absence does not mean every disk was read", host)
         self.assertIn("Replace them with consistent aliases before sharing", host)
 

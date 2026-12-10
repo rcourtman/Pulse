@@ -538,13 +538,25 @@ time window. Boot and data-pool rates are not interchangeable. Keep any
 reported boot-pool name. Do not rename `freenas-boot` or `boot-pool`,
 recreate the connection or install an agent just to make readings appear.
 
-**Why the host total can be blank while each disk shows activity.** Pulse
-shows a host **Disk I/O** reading only when every disk graph that TrueNAS
-reporting lists has a reading at the same moment. It does not add up the
-disks that answered, because a total that silently left one out would
-understate the appliance's activity. One failed, empty or out-of-step disk
-graph is therefore enough to blank the host total, while the other disks keep
-showing activity in **TrueNAS → Storage**.
+**Why the host total can be blank while each disk shows activity.** Where
+the live host **Disk I/O** reading comes from depends on how Pulse reaches the
+appliance. The connection's `transport.mode` in the
+[polling checks](#stale-truenas-data) tells you which applies.
+
+- **TrueNAS 25.04 and later (`jsonrpc-websocket`).** The live reading comes
+  from TrueNAS's own realtime feed, not from its Reporting graphs. TrueNAS 27
+  sends one read total and one write total, and Pulse shows them as sent,
+  including a measured zero. Earlier releases send a rate per disk, and Pulse
+  adds up the disks that the feed included. A blank live total here means the
+  realtime feed sent no disk rate in that direction. The `diskTotalGap` fields
+  below are not reported on this path.
+- **Legacy REST (`legacy-rest`, recognized CORE, FreeNAS and older SCALE
+  releases).** Pulse shows a host reading only when every disk graph that
+  TrueNAS reporting lists has a reading at the same moment. It does not add up
+  the disks that answered, because a total that silently left one out would
+  understate the appliance's activity. One failed, empty or out-of-step disk graph is
+  therefore enough to blank the host total, while the other disks keep showing
+  activity in **TrueNAS → Storage**.
 
 On **TrueNAS CORE** (and FreeNAS) over the legacy REST reporting path, Pulse
 excludes FreeBSD GPT partition entries (such as `da0p1` or `ada1p2`) when
@@ -554,9 +566,10 @@ or its History series. A missing whole-disk reading still leaves the host
 total unknown, and unpaired partition entries and TrueNAS SCALE graphs are
 unchanged.
 
-To see which case you have, open `/api/truenas/connections` in your signed-in
-Pulse admin browser session, as in the [stale data checks](#stale-truenas-data),
-and look at `observed.telemetry` for the affected connection:
+On the legacy REST path, to see which case you have, open
+`/api/truenas/connections` in your signed-in Pulse admin browser session, as in
+the [stale data checks](#stale-truenas-data), and look at `observed.telemetry`
+for the affected connection:
 
 | `diskTotalGap` | What it means |
 |---|---|
