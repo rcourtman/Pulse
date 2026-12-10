@@ -894,9 +894,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq_section)
 
-        # Keep preview-only standaloneVms out of stable FAQ guidance.
-        self.assertNotIn("/standalone/vms", faq)
-        self.assertNotIn("Machines VMs", faq)
+        # standaloneVms was promoted to Stage 5 released (#5665), so FAQ.md
+        # documents /standalone/vms alongside Machines.
+        self.assertIn("/standalone/vms", faq)
 
         for phrase in (
             "**Machines** (`/standalone/machines`) keep last-known metrics visible when a Pulse Agent stops reporting",
