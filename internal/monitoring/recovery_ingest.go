@@ -369,10 +369,12 @@ func (m *Monitor) ingestCompleteRecoveryInventory(
 	newDigests := make(map[string][16]byte, len(batch.points))
 	subjectKeySet := make(map[string]struct{}, 64)
 	var changedPoints []recovery.RecoveryPoint
+	var blankIDs int
 
 	for _, p := range batch.points {
 		id := strings.TrimSpace(p.ID)
 		if id == "" {
+			blankIDs++
 			continue
 		}
 		digest := digests.point(p)
@@ -380,12 +382,26 @@ func (m *Monitor) ingestCompleteRecoveryInventory(
 		if sk := strings.TrimSpace(recovery.SubjectKeyForPoint(p)); sk != "" {
 			subjectKeySet[sk] = struct{}{}
 		}
-		if prev == nil || p.Outcome == recovery.OutcomeRunning {
-			changedPoints = append(changedPoints, p)
+		if prev == nil {
 			continue
 		}
-		if oldDigest, exists := prev.pointDigests[id]; !exists || oldDigest != digest {
+		if oldDigest, exists := prev.pointDigests[id]; !exists || oldDigest != digest || p.Outcome == recovery.OutcomeRunning {
 			changedPoints = append(changedPoints, p)
+		}
+	}
+
+	if prev == nil {
+		// On a cold cache (including the first complete poll after a partial
+		// read), every valid point is written. UpsertPoints reads its input;
+		// reuse the inventory rather than growing a second full-sized slice.
+		changedPoints = batch.points
+		if blankIDs != 0 {
+			changedPoints = make([]recovery.RecoveryPoint, 0, len(batch.points)-blankIDs)
+			for _, p := range batch.points {
+				if strings.TrimSpace(p.ID) != "" {
+					changedPoints = append(changedPoints, p)
+				}
+			}
 		}
 	}
 
