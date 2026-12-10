@@ -1335,6 +1335,40 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+    def test_configuration_failure_help_names_webhook_allowlist_field_and_loopback(self):
+        alerting_doc = DOC.read_text(encoding="utf-8")
+        self.assertEqual(alerting_doc, SHIPPED.read_text(encoding="utf-8"))
+        bullet = " ".join(
+            alerting_doc.split("- **Configuration problem:**", 1)[1]
+            .split("\n- **", 1)[0]
+            .split()
+        )
+        settings_section = (
+            ROOT
+            / "frontend-modern/src/components/Settings/NetworkBoundarySettingsSection.tsx"
+        ).read_text(encoding="utf-8")
+        webhooks_doc = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
+        ssrf = (ROOT / "internal/notifications/webhook_ssrf.go").read_text(
+            encoding="utf-8"
+        )
+        # The field label and section heading the Help names exist in Settings.
+        for marker in ("Allowed Private IP Ranges for Webhooks", "Webhook Security"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, settings_section)
+        # The loopback advice is the one TestWebhookGuideLocalhostReceiverMatchesValidation
+        # binds to the real validator, and metadata hosts are refused unconditionally.
+        self.assertIn("Add `127.0.0.1` under **Webhook Security**", webhooks_doc)
+        self.assertIn('"169.254.169.254"', ssrf)
+        for phrase in (
+            "**Allowed Private IP Ranges for Webhooks** under **Settings → System → Network → Webhook Security**",
+            "such as `192.168.1.0/24`",
+            "For a receiver on the Pulse machine itself, add `127.0.0.1`.",
+            "[Webhooks guide](WEBHOOKS.md)",
+            "Cloud metadata addresses stay blocked.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, bullet)
+
 
 if __name__ == "__main__":
     unittest.main()

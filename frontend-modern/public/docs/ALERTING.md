@@ -196,7 +196,10 @@ gets the same answer. Fix the cause, then use **Retry retained deliveries**.
   configured, for example a missing field, a malformed URL or a missing Apprise
   CLI. A webhook or Apprise HTTP server on your own network also lands here,
   because Pulse blocks private addresses by default. To allow one, add its
-  range under **Settings → System → Network → Webhook Security**. Cloud metadata
+  address or range, such as `192.168.1.0/24`, to **Allowed Private IP Ranges
+  for Webhooks** under **Settings → System → Network → Webhook Security**, then
+  save. For a receiver on the Pulse machine itself, add `127.0.0.1`. The
+  [Webhooks guide](WEBHOOKS.md) covers `::1` and Docker. Cloud metadata
   addresses stay blocked.
 - **Rejected by destination:** the server answered but refused the message,
   such as an HTTP 400 or 404, or a mail server refusing a recipient. Check the
