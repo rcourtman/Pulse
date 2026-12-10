@@ -112,10 +112,32 @@ class TestPatrolQualificationAndMetricsDocs(unittest.TestCase):
                     r'BuildFQName\(\s*"pulse",\s*"([^"]+)",\s*"([^"]+)"\)', text
                 ):
                     discovered.add(f"pulse_{match.group(1)}_{match.group(2)}")
+                for match in re.finditer(r'Name:\s*"(pulse_[a-z0-9_]+)"', text):
+                    discovered.add(match.group(1))
 
-        self.assertGreaterEqual(len(discovered), 79)
+        self.assertGreaterEqual(len(discovered), 95)
         missing = sorted(name for name in discovered if name not in doc)
         self.assertEqual(missing, [], f"Undocumented Prometheus metrics: {missing}")
+
+    def test_prometheus_metrics_doc_explains_proxmox_registration_check_series(self) -> None:
+        doc = (ROOT / "docs/monitoring/PROMETHEUS_METRICS.md").read_text(encoding="utf-8")
+        section = doc.split("### Check whether Proxmox registration checks finished", 1)[1].split(
+            "\n## ", 1
+        )[0]
+        normalized = " ".join(section.split())
+
+        for required in (
+            "`pulse_monitor_proxmox_registration_check_inflight`",
+            "`pulse_monitor_proxmox_registration_check_responses_total`",
+            '`instance_type="pve"`',
+            '`"pbs"`',
+            "waiting for the registration lock",
+            "`registered: false`",
+            "does not show that the caller received the response",
+            "cannot establish exact overlap",
+            "absent series on an older build means unobserved, not zero",
+        ):
+            self.assertIn(required, normalized)
 
 
 if __name__ == "__main__":
