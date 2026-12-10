@@ -58,15 +58,12 @@ type pbsGuestBackupKey struct {
 }
 
 func pbsGuestBackupsOf(snapshot models.StateSnapshot) []pbsGuestBackup {
-	guests := snapshot.PBSBackupGuests()
-	if len(guests) == 0 {
-		return nil
-	}
-	indexByKey := make(map[pbsGuestBackupKey]int, 32)
-	backups := make([]pbsGuestBackup, 0, 32)
-	for i, guest := range guests {
-		if guest == (models.PBSGuestRef{}) {
-			continue
+	var indexByKey map[pbsGuestBackupKey]int
+	var backups []pbsGuestBackup
+	for i, guest := range snapshot.PBSBackupGuests {
+		if indexByKey == nil {
+			indexByKey = make(map[pbsGuestBackupKey]int, 32)
+			backups = make([]pbsGuestBackup, 0, 32)
 		}
 		key := pbsGuestBackupKey{
 			instance:  snapshot.PBSBackups[i].Instance,

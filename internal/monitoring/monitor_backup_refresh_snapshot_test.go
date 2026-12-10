@@ -125,7 +125,12 @@ func TestSyncGuestBackupTimesAndResourceStore_UsesLightweightPBSRows(t *testing.
 	light.Files = []string{}
 	light.VerificationRaw = nil
 	require.Equal(t, light, store.snapshot.PBSBackups[0])
-	require.Equal(t, []models.PBSGuestRef{{Instance: "lab", BackupType: "vm", VMID: 100}}, store.snapshot.PBSBackupGuests())
+	var guests []models.PBSGuestRef
+	for i, guest := range store.snapshot.PBSBackupGuests {
+		require.Zero(t, i, "only the confirmed snapshot should be attributed")
+		guests = append(guests, guest)
+	}
+	require.Equal(t, []models.PBSGuestRef{{Instance: "lab", BackupType: "vm", VMID: 100}}, guests)
 	require.Equal(t, full.LastUpdate, store.snapshot.LastUpdate)
 	require.Equal(t, full.ActiveAlerts, store.snapshot.ActiveAlerts)
 
