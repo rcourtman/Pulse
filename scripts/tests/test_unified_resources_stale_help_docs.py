@@ -306,9 +306,47 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             "backend health staleness (`verdict: stale` or `telemetry_stale`) includes report-age detail",
             "positive green status tones are demoted to neutral while last-reported values and warning or danger tones remain visible",
             "hybrid appliances with a connected Pulse agent keep live agent host metrics flowing when only the TrueNAS API stalled unless backend health marked the system stale",
+            "**Some TrueNAS storage collections failed.** or **Some TrueNAS protection collections failed.** when an owning system reports an explicit collection failure (`error`, `failed`, or `unauthorized`), ending `Check the affected TrueNAS connections in Settings.`",
+            "**Some TrueNAS storage readings are stale.** or **Some TrueNAS protection readings are stale.** when readings went quiet without a reported failure",
+            "A system with both failed and stale rows is listed only under the failure banner",
+            "identically named appliances are labelled `<name> (<connection ID>)`",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)
+
+        for source, markers in (
+            (
+                "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+                (
+                    'data-testid="truenas-storage-collection-notice"',
+                    "<strong>Some TrueNAS storage collections failed.</strong>",
+                    'data-testid="truenas-storage-stale-notice"',
+                    "<strong>Some TrueNAS storage readings are stale.</strong>",
+                    "Check the affected TrueNAS connections in Settings.",
+                ),
+            ),
+            (
+                "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
+                (
+                    'data-testid="truenas-protection-collection-banner"',
+                    "<strong>Some TrueNAS protection collections failed.</strong>",
+                    'data-testid="truenas-protection-stale-banner"',
+                    "<strong>Some TrueNAS protection readings are stale.</strong>",
+                    "Check the affected TrueNAS connections in Settings.",
+                ),
+            ),
+            (
+                "frontend-modern/src/features/truenas/truenasPageModel.ts",
+                (
+                    "existing.kind = 'collection-error';",
+                    "? `${item.name} (${rawSuffix})`",
+                ),
+            ),
+        ):
+            normalized_source = norm(doc_text(source))
+            for marker in markers:
+                with self.subTest(source=source, marker=marker):
+                    self.assertIn(marker, normalized_source)
 
         surface_tsx = doc_text(
             "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"

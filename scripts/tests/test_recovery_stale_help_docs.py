@@ -51,6 +51,56 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
             self.assertIn(phrase, normalized)
         self.assertIn("KUBERNETES.md#stale-kubernetes-readings", doc)
 
+    def test_recovery_doc_separates_truenas_protection_collection_failures(self) -> None:
+        doc = (ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
+        where_to_look = " ".join(
+            doc.split("## Where to look\n", 1)[1].split("\n## ", 1)[0].split()
+        )
+        table = " ".join(
+            (
+                ROOT / "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx"
+            )
+            .read_text(encoding="utf-8")
+            .split()
+        )
+        model = (
+            ROOT / "frontend-modern/src/features/truenas/truenasPageModel.ts"
+        ).read_text(encoding="utf-8")
+
+        failed_body = (
+            "Affected snapshot and replication outcomes reflect the last successful "
+            "TrueNAS poll because Pulse could not refresh TrueNAS protection data. "
+            "Newer runs or failures may be missing. Check the affected TrueNAS "
+            "connections in Settings."
+        )
+        for marker in (
+            'data-testid="truenas-protection-collection-banner"',
+            "<strong>Some TrueNAS protection collections failed.</strong> " + failed_body,
+            'data-testid="truenas-protection-stale-banner"',
+        ):
+            with self.subTest(source="TrueNASProtectionTable.tsx", marker=marker):
+                self.assertIn(marker, table)
+        for marker in (
+            "if (entry.kind === 'collection-error') {",
+            "existing.kind = 'collection-error';",
+            "? `${item.name} (${rawSuffix})`",
+        ):
+            with self.subTest(source="truenasPageModel.ts", marker=marker):
+                self.assertIn(marker, model)
+
+        for phrase in (
+            "**Some TrueNAS protection collections failed.** (`" + failed_body + "`)",
+            "explicit collection failure (`error`, `failed`, or `unauthorized`)",
+            "**Some TrueNAS protection readings are stale.**",
+            "A system with both failed and stale rows is listed only under the failure banner",
+            "both banners can appear together for different appliances",
+            "Each banner appends its own live-ticking detail line (`Last TrueNAS reading: ...`)",
+            "(`<name> (<connection ID>)`)",
+            "hides on its own when filters narrow to current-only rows or when live polling recovers",
+        ):
+            with self.subTest(doc="RECOVERY.md", phrase=phrase):
+                self.assertIn(phrase, where_to_look)
+
     def test_recovery_doc_covers_named_proxmox_replication_stale_banner(self) -> None:
         doc = (ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
         normalized = " ".join(doc.split())
