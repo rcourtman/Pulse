@@ -741,6 +741,16 @@ polls from retained snapshots and unread datastores:
   evidence do not by themselves make the poll partial. Count `success` and
   `partial` together for reachability. Neither measures the separate background
   backup snapshot scan or proves a backup job passed.
+- **A job failure that stays while task history can't be read:** Some sync,
+  verify, prune and garbage-collection results come only from the PBS task
+  history (**Tasks** in the PBS web interface) rather than from a configured job.
+  If Pulse can't read that history, it treats it as incomplete rather than
+  empty, so a failed run it already saw there stays failed, including after a
+  Pulse restart. The failure clears once a readable history shows a later
+  successful or warning run of the same job, or no run of it at all. Unreadable
+  history alone does not keep a configured job you have removed from PBS in a
+  failed state. If a failure you have fixed in PBS stays in Pulse, check that the
+  Pulse token can still read tasks on that server.
 - **When Scheduler Health advances but PBS data does not:** A newer
   [Scheduler Health](API.md#scheduler-health) `lastSuccess` with no
   `lastError` can mean Pulse reached PBS even though some reads failed.
