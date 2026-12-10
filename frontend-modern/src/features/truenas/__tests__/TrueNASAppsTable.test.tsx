@@ -91,6 +91,10 @@ describe('TrueNASAppsTable', () => {
       .getByText('Crashed · Collection error')
       .closest('[data-truenas-app-state]');
     expect(immichState).toHaveAttribute('data-truenas-app-state', 'danger');
+    // The label stacks under the name at every width: an inline name and
+    // "Crashed · Collection error" share a 17% desktop column and both clip.
+    expect(immichState?.parentElement).not.toHaveClass('sm:flex');
+    expect(immichState?.parentElement?.firstElementChild).toHaveTextContent('immich');
     expect(immichState).toHaveAttribute(
       'title',
       'Last reported Crashed · TrueNAS collection error: WebSocket read timed out',

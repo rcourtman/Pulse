@@ -361,7 +361,7 @@ export const TrueNASAppsTable: Component<{
                         <div
                           class={
                             showAppState()
-                              ? 'min-w-0 flex-1 sm:flex sm:items-center sm:gap-1.5'
+                              ? 'min-w-0 flex-1'
                               : 'flex min-w-0 flex-1 items-center gap-1.5'
                           }
                         >
@@ -379,9 +379,9 @@ export const TrueNASAppsTable: Component<{
                           >
                             {name()}
                           </div>
-                          {/* The app has no State column: a state that needs attention joins
-                                    the name in its dot's colour, stacking on narrow phones so
-                                    neither name nor stale/crashed label clips. */}
+                          {/* The app has no State column: a state that needs attention sits
+                                    under the name in its dot's colour at every width, so neither
+                                    the name nor a "Crashed · Collection error" label clips. */}
                           <div
                             class={`text-[10px] leading-tight sm:text-[11px] ${getPlatformInlineStateClass(showAppState())} ${getPlatformStatusTextToneClass(appState().variant)}`}
                             title={appState().title}
