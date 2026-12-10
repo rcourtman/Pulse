@@ -28,6 +28,8 @@ import {
   getPhysicalDiskFieldStatusMessage,
   getPhysicalDiskHealthCompactLabel,
   getPhysicalDiskHealthStatus,
+  getPhysicalDiskHealthIndicator,
+  isPhysicalDiskCollectionInStandby,
   getPhysicalDiskHealthSummary,
   getPhysicalDiskHostLabel,
   getPhysicalDiskLastKnownTemperatureTitle,
@@ -780,6 +782,63 @@ describe('diskPresentation', () => {
       filterMessages: ['from PVE', 'with role Cache Pool', 'in tank'],
       showRequirements: false,
     });
+  });
+
+  it('reads a disk the agent left asleep as Standby, not as unreported health (#6451)', () => {
+    // smartctl -n standby on a Synology/TrueNAS/Linux agent: no SMART verdict,
+    // serial and temperature marked unavailable because the disk is asleep.
+    const standbyResource = {
+      id: 'nas-sdb',
+      type: 'physical_disk',
+      name: 'sdb',
+      platformType: 'agent',
+      status: 'online',
+      physicalDisk: {
+        devPath: '/dev/sdb',
+        model: 'WDC WD40EFRX',
+        health: '',
+        collection: {
+          serial: { state: 'unavailable', source: 'smartctl', reason: 'disk is in standby' },
+          temperature: { state: 'unavailable', source: 'smartctl', reason: 'disk is in standby' },
+        },
+      },
+    } as unknown as Resource;
+    const standby = extractPhysicalDiskPresentationData(standbyResource);
+
+    expect(isPhysicalDiskCollectionInStandby(standbyResource.physicalDisk?.collection)).toBe(true);
+    expect(standby.spunDown).toBe(true);
+    expect(getPhysicalDiskHealthStatus(standby)).toEqual({
+      label: 'Standby',
+      summary:
+        'Disk is spun down. Pulse does not wake it to read SMART health, so health updates when the disk is next active.',
+      tone: 'text-base-content',
+    });
+    expect(getPhysicalDiskHealthIndicator(standby)).toEqual({ variant: 'muted', label: 'Standby' });
+    // Its health is still not known, so it stays out of both Healthy and Attention.
+    expect(getPhysicalDiskNormalizedHealth(standbyResource, standby)).toBe('unknown');
+
+    // A disk whose probe simply returned nothing keeps the unreported reading.
+    const noData = makeDiskData({
+      health: 'UNKNOWN',
+      collection: {
+        temperature: {
+          state: 'unavailable',
+          source: 'smartctl',
+          reason: 'SMART probe returned no usable temperature data',
+        },
+      },
+    });
+    expect(isPhysicalDiskCollectionInStandby(noData.collection)).toBe(false);
+    expect(getPhysicalDiskHealthStatus(noData).label).toBe('Unknown');
+
+    // A reported verdict outranks standby: a known-good disk stays Healthy,
+    // a failed one still says Replace Now.
+    expect(
+      getPhysicalDiskHealthStatus(makeDiskData({ health: 'PASSED', spunDown: true })).label,
+    ).toBe('Healthy');
+    expect(
+      getPhysicalDiskHealthStatus(makeDiskData({ health: 'FAILED', spunDown: true })).label,
+    ).toBe('Replace Now');
   });
 
   it('keeps Unraid disks with missing SMART data out of attention unless Unraid reports a fault', () => {
