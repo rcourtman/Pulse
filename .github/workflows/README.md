@@ -213,7 +213,10 @@ sample window does not count if a Pulse process exits before the watch can
 request its stop, returns a wait status other than 0 or 143 after that request,
 or its load driver fails. The incomplete summary and `result.json` retain the
 affected side, sample coverage and observed wait statuses. These statuses do
-not identify the cause of a stop or establish a cgroup OOM kill. The optional
+not identify the cause of a stop or establish a cgroup OOM kill. All three
+estate artifacts also retain the two raw `run-*-wait.json` files when they
+exist, even if the summary did not finish. Missing or empty files do not
+establish a worker outcome. A cancelled job may not upload evidence. The optional
 heap profile request is limited to five seconds; partial downloads are not
 uploaded as profiles. A local run must use a new output directory so a missing
 observation cannot be replaced by a prior run's profile or traffic data.
