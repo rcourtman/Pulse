@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "2570ea79f2b369538e49b3650bef64c024a655c2",
+  "verified_at": "2026-12-10T17:11:58Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts": "a5e87dc9bd4bce347be73a5cb3e0e64974aa4217d4a2e4592ddfbee80dab0821",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "ba826af414d9fc58d6c1ef5ebdf01e92bb8e69bcacf88fc67d89ee2645d1253e"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "By role view with inline storage usage bars, elevated heat strips, and Tower warning hover explanation",
+    "Network drawer listing host-networked Docker containers alongside their host on shared subnets",
+    "By host Compact, Detailed, docked host drawer, Hide names (0 SVG hrefs), light theme, and mobile 390x844"
+  ],
+  "interactions": [
+    "Open Network drawer from network pill and verify Docker containers appear under their host network",
+    "Toggle By role view and hover Tower hardware tile to confirm warning explanation",
+    "Toggle Detailed/Compact, host drawers, and Hide names"
+  ]
+}

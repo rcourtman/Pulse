@@ -5806,3 +5806,81 @@ func TestBuildTopologyPreservesUnraidPlatformHealthAndParentName(t *testing.T) {
 		t.Fatalf("expected anonymized unraid host node in %+v", anon.Nodes)
 	}
 }
+
+func TestBuildTopologyDeduplicatesProxmoxLXCDockerHostOntoGuest(t *testing.T) {
+	now := time.Date(2026, 12, 10, 17, 0, 0, 0, time.UTC)
+	pveID := "pve:delly"
+	guestID := "pve:delly:ct:105"
+	dockHostID := "docker:host:proxmox-lxc-docker:homelab:delly:105"
+	resources := []Resource{
+		{
+			ID:       pveID,
+			Type:     ResourceTypeAgent,
+			Name:     "delly",
+			Status:   StatusOnline,
+			LastSeen: now,
+			Proxmox:  &ProxmoxData{NodeName: "delly"},
+		},
+		{
+			ID:       guestID,
+			Type:     ResourceTypeSystemContainer,
+			Name:     "frigate-ct",
+			Status:   StatusOnline,
+			ParentID: &pveID,
+			LastSeen: now,
+			Proxmox:  &ProxmoxData{SourceID: "homelab:delly:105", NodeName: "delly"},
+		},
+		{
+			ID:       dockHostID,
+			Type:     "docker-host",
+			Name:     "frigate-ct",
+			Status:   StatusOnline,
+			LastSeen: now,
+			Docker:   &DockerData{HostSourceID: "proxmox-lxc-docker:homelab:delly:105"},
+		},
+		{
+			ID:       "docker:frigate/app",
+			Type:     ResourceTypeAppContainer,
+			Name:     "frigate",
+			Status:   StatusOnline,
+			ParentID: &dockHostID,
+			LastSeen: now,
+			Docker:   &DockerData{Image: "ghcr.io/blakeblackshear/frigate:stable"},
+		},
+	}
+
+	snap, ok := BuildTopology(resources, TopologyOptions{Now: now})
+	if !ok {
+		t.Fatal("expected topology")
+	}
+	var gotContainer *TopologyNode
+	for i := range snap.Nodes {
+		if snap.Nodes[i].ID == dockHostID {
+			t.Fatalf("expected proxmox-lxc-docker host %q to be deduplicated, got %+v", dockHostID, snap.Nodes[i])
+		}
+		if snap.Nodes[i].ID == "docker:frigate/app" {
+			gotContainer = &snap.Nodes[i]
+		}
+	}
+	if gotContainer == nil {
+		t.Fatalf("expected container node in %+v", snap.Nodes)
+	}
+	if gotContainer.ParentID != guestID || gotContainer.ParentName != "frigate-ct" {
+		t.Fatalf("container parent = (%q, %q), want (%q, %q)", gotContainer.ParentID, gotContainer.ParentName, guestID, "frigate-ct")
+	}
+	var foundRunsOn bool
+	for _, e := range snap.Edges {
+		if e.SourceID == "docker:frigate/app" && e.TargetID == guestID && e.Type == string(RelRunsOn) {
+			foundRunsOn = true
+		}
+	}
+	if !foundRunsOn {
+		t.Fatalf("expected runs_on edge from container to enclosing Proxmox guest, edges=%+v", snap.Edges)
+	}
+
+	// Focusing on the folded docker-host ID resolves cleanly to the enclosing guest neighborhood.
+	focused, ok := BuildTopology(resources, TopologyOptions{Now: now, ResourceID: dockHostID})
+	if !ok || focused.Summary.NodeCount < 2 {
+		t.Fatalf("expected focused topology for folded host ID, ok=%v summary=%+v", ok, focused.Summary)
+	}
+}

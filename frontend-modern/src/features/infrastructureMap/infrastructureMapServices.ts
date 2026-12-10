@@ -810,13 +810,36 @@ export const collectNetworkTiles = (
   networkId: string,
 ): Array<{ tile: DiagramTile; groupLabel: string }> => {
   const seen = new Set<string>();
+  const matchedHostIds = new Set<string>();
   const out: Array<{ tile: DiagramTile; groupLabel: string }> = [];
-  for (const group of collectDiagramGroups(diagram)) {
+  for (const frame of diagram.hostFrames) {
+    if (frame.host.segmentIds?.includes(networkId) || frame.host.segmentId === networkId) {
+      matchedHostIds.add(frame.id);
+    }
+  }
+  const groups = collectDiagramGroups(diagram);
+  for (const group of groups) {
     for (const tile of group.allTiles) {
       if (seen.has(tile.id)) continue;
       if (tile.segmentIds?.includes(networkId) || tile.segmentId === networkId) {
         seen.add(tile.id);
         out.push({ tile, groupLabel: group.label });
+        if (group.key === 'hardware') matchedHostIds.add(tile.id);
+      }
+    }
+  }
+  // Include host-networked workloads (e.g. Docker containers and Kubernetes pods)
+  // that carry no segmentIds of their own when their host is on this network,
+  // matching the map's network filter behavior.
+  if (matchedHostIds.size > 0) {
+    for (const group of groups) {
+      for (const tile of group.allTiles) {
+        if (seen.has(tile.id) || !tile.isWorkload) continue;
+        if (tile.segmentIds?.length || tile.segmentId) continue;
+        if (tile.hostId && matchedHostIds.has(tile.hostId)) {
+          seen.add(tile.id);
+          out.push({ tile, groupLabel: group.label });
+        }
       }
     }
   }

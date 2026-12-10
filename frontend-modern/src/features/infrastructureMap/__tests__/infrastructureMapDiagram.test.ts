@@ -4589,5 +4589,60 @@ describe('layoutServiceDiagram', () => {
         expect(narrow.width).toBeLessThanOrEqual(800);
       });
     });
+
+    it('renders pool usage bars, elevated heat strips, and host warning/identity metadata in By role view', () => {
+      const resources: Resource[] = [
+        resource({
+          id: 'agent:tower',
+          type: 'agent',
+          name: 'Tower',
+          platformType: 'docker',
+          sources: ['agent', 'docker'],
+          status: 'warning',
+          cpu: { current: 82 },
+          health: { verdict: 'attention', reasons: [{ code: 'degraded' }] },
+          agent: {
+            hostProfile: 'unraid',
+            osName: 'Unraid',
+            osVersion: '7.0.1',
+            storageRiskSummary: 'Tower Array usage at 84%',
+          },
+          docker: { dockerVersion: '27.3.1' },
+        }),
+        resource({
+          id: 'storage:array',
+          type: 'storage',
+          name: 'Tower Array',
+          parentId: 'agent:tower',
+          status: 'warning',
+          disk: { current: 84, total: 30_000_000_000_000, used: 25_200_000_000_000 },
+        }),
+        resource({
+          id: 'docker:tower/traefik',
+          type: 'app-container',
+          name: 'traefik',
+          platformType: 'docker',
+          parentId: 'agent:tower',
+          status: 'running',
+          docker: { image: 'traefik:v3.1' },
+        }),
+      ];
+
+      const diagram = buildServiceDiagram(buildInfrastructureMapModel(resources));
+      const scene = layoutServiceDiagram(diagram, { width: 1200, density: 'names' });
+      const towerHit = ofKind(scene, 'hit').find((node) => node.hit.id === 'agent:tower');
+      const traefikHit = ofKind(scene, 'hit').find(
+        (node) => node.hit.id === 'docker:tower/traefik',
+      );
+      expect(towerHit?.hit.platformBadge).toBe('Unraid');
+      expect(towerHit?.hit.attentionReasons).toContain('Tower Array usage at 84%');
+      expect(towerHit?.hit.attentionPill).toBe('DISK 84%');
+      expect(traefikHit?.hit.hostName).toBe('Tower');
+
+      // By role draws a 2.5px attention heat strip on Tower (82% CPU) and a 3px attention pool bar on Tower Array (84%).
+      const rects = ofKind(scene, 'rect');
+      expect(rects.some((r) => r.h === 2.5 && r.fill === 'attention')).toBe(true);
+      expect(rects.some((r) => r.h === 3 && r.fill === 'attention')).toBe(true);
+    });
   });
 });

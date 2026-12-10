@@ -3383,5 +3383,10 @@ describe('buildServiceDiagram audit invariants', () => {
     const filtered = buildServiceDiagram(model, { filter: { networkId: netId } });
     const filteredTower = filtered.hostFrames.find((f) => f.id === 'agent:tower');
     expect(filteredTower?.allTiles.map((t) => t.id)).toEqual(['docker:tower/plex']);
+
+    // Network drawer (collectNetworkTiles) also includes host-networked Docker containers on matching hosts.
+    const networkMembers = collectNetworkTiles(diagram, netId).map(({ tile }) => tile.id);
+    expect(networkMembers).toContain('agent:tower');
+    expect(networkMembers).toContain('docker:tower/plex');
   });
 });
