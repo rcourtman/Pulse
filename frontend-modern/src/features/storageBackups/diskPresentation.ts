@@ -1034,7 +1034,7 @@ export function getPhysicalDiskHealthStatus(
     return {
       label: 'Standby',
       summary:
-        'Disk is spun down. Pulse does not wake it to read SMART health; health updates when the disk is next active.',
+        'Disk is spun down. Pulse does not wake it to read SMART health, so health updates when the disk is next active.',
       tone: 'text-base-content',
     };
   }

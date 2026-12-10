@@ -810,7 +810,7 @@ describe('diskPresentation', () => {
     expect(getPhysicalDiskHealthStatus(standby)).toEqual({
       label: 'Standby',
       summary:
-        'Disk is spun down. Pulse does not wake it to read SMART health; health updates when the disk is next active.',
+        'Disk is spun down. Pulse does not wake it to read SMART health, so health updates when the disk is next active.',
       tone: 'text-base-content',
     });
     expect(getPhysicalDiskHealthIndicator(standby)).toEqual({ variant: 'muted', label: 'Standby' });
