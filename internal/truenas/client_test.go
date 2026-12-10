@@ -38,6 +38,27 @@ func (t *closeTrackingTransport) CloseIdleConnections() {
 	t.closeCalls++
 }
 
+func TestSystemInfoCPUCountPrefersLogicalCores(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		info systemInfoResponse
+		want int
+	}{
+		{"both counts", systemInfoResponse{Cores: 28, PhysicalCores: 14}, 28},
+		{"logical only", systemInfoResponse{Cores: 8}, 8},
+		{"physical fallback", systemInfoResponse{PhysicalCores: 16}, 16},
+		{"invalid logical count", systemInfoResponse{Cores: -1, PhysicalCores: 16}, 16},
+		{"unavailable", systemInfoResponse{Cores: -1}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := systemInfoFromResponse(tc.info).CPUCount; got != tc.want {
+				t.Fatalf("CPUCount = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestClientGetters(t *testing.T) {
 	t.Parallel()
 	server := newMockServer(t, defaultAPIResponses(), nil)

@@ -1729,7 +1729,12 @@ through system merge, provider and canonical resource JSON, including idle,
 nonzero, unavailable and recovery. The fixture is not installed-appliance or
 reporter recovery evidence. REST/CORE collection and CPU history are unchanged.
 
-### TrueNAS SCALE 27 disk and thermal telemetry — issue #6434
+### TrueNAS SCALE 27 CPU count, disk and thermal telemetry — issue #6434
+
+Use the positive logical `system.info.cores` count for the TrueNAS resource's
+`agent.cpuCount` when present; keep the existing `physical_cores` fallback
+when the logical count is unavailable. This does not change which source
+provides CPU inventory on a resource also monitored by a Pulse agent.
 
 `reporting.realtime` may return a flat `disks` aggregate. A valid byte
 rate, including zero, is authoritative for its direction; otherwise sum
@@ -1747,10 +1752,11 @@ step-based freshness and device-frame requirements remain in place.
 
 `TestSCALE27RealtimeAggregateDiskRates` and
 `TestSCALE27TimeColumnKeepsFreshThermalsAndOlderHistory` cover the wire
-variants and freshness controls. `TestTrueNASSCALE27TelemetryDrawerRoundTrip`
+variants and freshness controls. `TestSystemInfoCPUCountPrefersLogicalCores`
+covers selection and fallback. `TestTrueNASSCALE27TelemetryDrawerRoundTrip`
 feeds the reporter's shapes through a synthetic JSON-RPC appliance into
-canonical resources and the stored History HTTP route. No polling cadence,
-CPU count selection or History fetch policy changes.
+canonical resources (including the logical CPU count) and the stored History
+HTTP route. Polling cadence and History fetch policy are unchanged.
 
 ### Failed guest snapshot reads do not establish removal
 

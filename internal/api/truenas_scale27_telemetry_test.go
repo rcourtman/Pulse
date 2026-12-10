@@ -22,8 +22,8 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/pkg/metrics"
 )
 
-// Emulate #6434's two wire shapes, then serve the real resource and History
-// APIs. The appliance/identity, temperatures and non-affected metrics are synthetic.
+// Emulate #6434's CPU counts and telemetry wire shapes, then serve the real
+// resource and History APIs. The appliance and readings are synthetic.
 func TestTrueNASSCALE27TelemetryDrawerRoundTrip(t *testing.T) {
 	previous, multi := truenas.IsFeatureEnabled(), IsMultiTenantEnabled()
 	truenas.SetFeatureEnabled(true)
@@ -167,8 +167,8 @@ func TestTrueNASSCALE27TelemetryDrawerRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(resources, &listing); err != nil {
 		t.Fatal(err)
 	}
-	if len(listing.Data) != 1 || listing.Data[0].Agent == nil || listing.Data[0].Agent.CPUCount != 14 {
-		t.Fatalf("fixture lost independent host identity/count: %+v", listing.Data)
+	if len(listing.Data) != 1 || listing.Data[0].Agent == nil || listing.Data[0].Agent.CPUCount != 28 {
+		t.Fatalf("expected one standalone TrueNAS host with 28 logical CPUs: %+v", listing.Data)
 	}
 	host := listing.Data[0]
 	if host.Metrics == nil || host.Metrics.DiskRead == nil || host.Metrics.DiskRead.Value != 8194 ||

@@ -264,9 +264,11 @@ func systemInfoFromResponse(response systemInfoResponse) *SystemInfo {
 	if build == "" {
 		build = strings.TrimSpace(response.Version)
 	}
-	cpuCount := response.PhysicalCores
+	// The resource drawer presents CPUCount as logical CPUs. Prefer the
+	// appliance's logical count, retaining the fallback for older responses.
+	cpuCount := response.Cores
 	if cpuCount <= 0 {
-		cpuCount = response.Cores
+		cpuCount = max(0, response.PhysicalCores)
 	}
 
 	return &SystemInfo{
