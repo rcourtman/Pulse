@@ -14,7 +14,7 @@ import {
 } from '@/features/platformPage/staleSourceSummary';
 import {
   formatTrueNASStaleBadge,
-  formatTrueNASStaleCompactBadge,
+  getTrueNASStaleCompactLabel,
   getTrueNASDatasetStateSummary,
   getTrueNASProviderSourceNotice,
   getTrueNASStaleNotice,
@@ -25,7 +25,7 @@ import {
 
 export {
   formatTrueNASStaleBadge,
-  formatTrueNASStaleCompactBadge,
+  getTrueNASStaleCompactLabel,
   getTrueNASStaleNotice,
   isTrueNASSourceImpaired,
   type TrueNASStaleNotice,
@@ -1271,6 +1271,12 @@ export function mapTrueNASProtectionKind(point: RecoveryPoint): TrueNASProtectio
   return 'other';
 }
 
+// Every impaired row sits under the Stale filter, so "stale data" still finds a
+// failed collection whose badge now reads "Collection error".
+const trueNASStaleSearchTokens = (
+  staleNotice: Pick<TrueNASStaleNotice, 'badge'> | null | undefined,
+): string[] => (staleNotice ? [staleNotice.badge, 'Stale data'] : []);
+
 const trueNASProtectionSearchTokens = (
   point: RecoveryPoint,
   staleNotice?: TrueNASProtectionStaleNotice,
@@ -1303,7 +1309,7 @@ const trueNASProtectionSearchTokens = (
     details.taskId,
     details.taskName,
     ...sourceDatasets,
-    staleNotice?.badge,
+    ...trueNASStaleSearchTokens(staleNotice),
     staleNotice?.detail,
     staleNotice?.systemName,
   ]);
@@ -1393,7 +1399,7 @@ const matchesTrueNASStorageSearch = (resource: Resource, search: string): boolea
     ...resourceSearchBase(resource),
     resource.status,
     resource.metricsTarget?.resourceId,
-    staleNotice?.badge,
+    ...trueNASStaleSearchTokens(staleNotice),
     staleNotice?.detail,
     storage?.type,
     storage?.topology,

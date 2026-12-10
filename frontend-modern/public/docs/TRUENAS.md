@@ -37,10 +37,10 @@ On your TrueNAS system:
 | Data | Pulse page / tab | Details |
 |---|---|---|
 | System info (hostname, version, uptime) | TrueNAS → Overview | CPU, [memory and ARC cache](#memory-usage-and-arc-cache), health status |
-| ZFS Pools | TrueNAS → Storage | [Total/used/free capacity](#pool-health-without-capacity), pool status (ONLINE/DEGRADED/FAULTED), and stale-source **Stale** / **Stale data** cues when polling is quiet or impaired |
+| ZFS Pools | TrueNAS → Storage | [Total/used/free capacity](#pool-health-without-capacity), pool status (ONLINE/DEGRADED/FAULTED), and stale-source **Stale** / **Stale data** cues when polling is quiet or impaired (**Collection error** when the TrueNAS source reports a failed collection) |
 | ZFS Datasets | TrueNAS → Storage | Used/available space, mount status, read-only flag |
 | Physical Disks | TrueNAS → Storage | Model, serial, size, transport type, rotational flag, temperature, and native SMART failure/counter evidence when TrueNAS reports it |
-| System services | TrueNAS → Services | Service state (SMB, NFS, SSH, SMART, etc.), boot-start warnings (**should be running**), and stale-source **not updated** notices |
+| System services | TrueNAS → Services | Service state (SMB, NFS, SSH, SMART, etc.), boot-start warnings (**should be running**), and stale-source **not updated** notices (**collection error** when the TrueNAS source reports a failed collection) |
 | Apps | TrueNAS → Apps | Native app state, image/version, ports, volumes, networks, and runtime container details |
 | Virtual machines | TrueNAS → VMs | State, CPU, memory, boot mode, devices, and security flags from the TrueNAS VM API |
 | Network shares | TrueNAS → Shares | Protocol, path, access flags, allowed clients, security mapping, and share status |
@@ -130,7 +130,12 @@ snapshots and replication tasks as stale instead of leaving them green
   from the clock). Stale **Failed**, **Warning**, muted non-pulsing
   **Running**, and **Unknown** rows keep their primary outcome badge and add an
   amber **Stale data** cue beneath the dataset name that also ticks live when a
-  validated timestamp is available.
+  validated timestamp is available. When the owning TrueNAS source reports
+  `error`, `failed`, or `unauthorized`, those badges and cues and the expanded
+  **Status** row read **Collection error** instead (`Collection error · <age>`),
+  matching the **Some TrueNAS protection collections failed.** banner. Phones
+  keep the whole **Collection error** label rather than abbreviating it, so a
+  failed collection never reads as ordinary staleness.
 - **Expanded detail and live recovery:** Expanding a stale row shows an amber
   warning notice (`Readings from <system> may be out of date.` / `Showing the
   last reported protection event. Newer snapshots, replication runs, or
@@ -236,7 +241,8 @@ recovers. Clear physical
 disks switch from **Healthy** to amber **Stale** (leaving the **Healthy** filter
 and joining **Attention** and **Warning**), while **Replace Now** and **Needs
 Attention** verdicts stay visible with an inline amber **Stale data** cue
-beneath the disk name. Stale temperatures and SSD **Life remaining** values
+beneath the disk name (**Collection error** when the TrueNAS source reports a
+failed collection). Stale temperatures and SSD **Life remaining** values
 render as muted last-known readings without triggering **Running Hot**, disk
 search matches stale labels and source errors, and expanding the disk shows an
 amber notice (`Stale data. Retained last-known disk readings.`) while deferring
@@ -666,6 +672,9 @@ A **Pending**, **Stale**, **Stale data**, or **Degraded** badge (or
 **not updated** on a service or share row) is not an authentication diagnosis. Keep the connection and key
 unchanged while checking whether ordinary polling still collects data. A
 working connection can have missing telemetry or a stalled collection step.
+A **Collection error** row badge (or **collection error** on a service or share
+row) is different: the TrueNAS source itself reported `error`, `failed`, or
+`unauthorized`, so follow **TrueNAS collection failed** below.
 
 On **TrueNAS → Overview**, Pulse separates two warnings because they point to
 different checks:
@@ -756,7 +765,8 @@ current-only items or when live readings recover. Clear ZFS pools in
 **TrueNAS → Storage** switch to amber **Stale** (leaving **Status: Healthy**,
 joining **Status: Needs attention** and **Status: Warning**, and sorting ahead
 of fresh healthy pools), while **Degraded**, **Faulted**, **Offline**, and open
-alert headlines remain visible with an inline amber **Stale data** cue and
+alert headlines remain visible with an inline amber **Stale data** cue
+(**Collection error** when the TrueNAS source reports a failed collection) and
 retained usage bars. Expanding the pool drawer lists the stale **State** reason
 under **Worth checking**, defers inline Capacity History as a last-known value
 (`Retained last-known storage values, not a current reading.`), and shows total
@@ -768,7 +778,9 @@ and TrueNAS resource detail drawers (systems, pools, datasets, physical disks,
 shares, VMs, and apps), backend health staleness (`verdict: stale` or
 `telemetry_stale`) is qualified with report-age detail that ticks live (such as
 `Stale data · <age>` at desktop widths, compact `Stale · <age>` on phones,
-`No TrueNAS report for <age>`, or `(last report <age> ago)`, derived from
+`Collection error · <age>` at every width when the source reports a failed
+collection, with the age wrapping beneath the label rather than being clipped
+in a narrow phone name column, `No TrueNAS report for <age>`, or `(last report <age> ago)`, derived from
 validated `sourceStatus.truenas.lastSeen` while ignoring fresh linked-agent
 timestamps and unset pre-2000 zero timestamps and keeping healthy tables and
 drawers unsubscribed from the clock), and Storage search matches stale labels

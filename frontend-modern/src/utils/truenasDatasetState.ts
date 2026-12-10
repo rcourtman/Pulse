@@ -47,6 +47,11 @@ export type TrueNASStaleNotice = ProviderStaleNotice & {
 export const isTrueNASCollectionFailureStatus = (status: unknown): boolean =>
   typeof status === 'string' && ERROR_STATUS.test(status.trim());
 
+// A TrueNAS source that explicitly reports error, failed or unauthorized is a
+// failed collection, not a quiet one, so its rows say so, matching the
+// "collections failed" banners above them. Silent staleness keeps "Stale data".
+const TRUENAS_COLLECTION_ERROR_BADGE = 'Collection error';
+
 export const formatTrueNASStaleBadge = (
   notice: Pick<TrueNASStaleNotice, 'badge' | 'age'>,
 ): string => {
@@ -54,12 +59,12 @@ export const formatTrueNASStaleBadge = (
   return age ? `${notice.badge} · ${age}` : notice.badge;
 };
 
-export const formatTrueNASStaleCompactBadge = (
-  notice: Pick<TrueNASStaleNotice, 'badge' | 'age'>,
-): string => {
-  const age = asTrimmedString(notice.age);
-  return age ? `Stale · ${age}` : notice.badge;
-};
+// Phones abbreviate only the quiet-source label. A failed collection keeps its
+// whole label so the failure stays distinguishable from staleness; callers show
+// the reading age beside either form.
+export const getTrueNASStaleCompactLabel = (
+  notice: Pick<TrueNASStaleNotice, 'badge' | 'kind'>,
+): string => (notice.kind === 'collection-error' ? notice.badge : 'Stale');
 
 export const buildProviderStaleNotice = (
   entry: { status?: unknown; error?: unknown } | undefined,
@@ -98,9 +103,11 @@ export const getTrueNASProviderSourceNotice = (resource: Resource): TrueNASStale
   const entry = resource.sourceStatus?.truenas ?? getResourceSourceStatus(resource, 'truenas');
   const notice = buildProviderStaleNotice(entry, 'TrueNAS');
   if (!notice) return null;
+  const collectionError = isTrueNASCollectionFailureStatus(entry?.status);
   return {
     ...notice,
-    kind: isTrueNASCollectionFailureStatus(entry?.status) ? 'collection-error' : 'stale',
+    badge: collectionError ? TRUENAS_COLLECTION_ERROR_BADGE : notice.badge,
+    kind: collectionError ? 'collection-error' : 'stale',
   };
 };
 

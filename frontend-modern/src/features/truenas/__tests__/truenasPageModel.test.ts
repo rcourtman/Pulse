@@ -21,6 +21,7 @@ import {
   filterTrueNASVMs,
   getTrueNASPageTabSpecs,
   getTrueNASResourceDisplayStatus,
+  getTrueNASStaleCompactLabel,
   getTrueNASStaleNotice,
   getTrueNASStorageDotStatus,
   getTrueNASStorageIssue,
@@ -1497,7 +1498,7 @@ describe('pool identity boundary', () => {
     });
     expect(getTrueNASStaleNotice(unauthorized, now)).toEqual(
       expect.objectContaining({
-        badge: 'Stale data',
+        badge: 'Collection error',
         kind: 'collection-error',
         detail: 'TrueNAS authentication failed (last report 2h ago)',
       }),
@@ -1510,7 +1511,7 @@ describe('pool identity boundary', () => {
     });
     expect(getTrueNASStaleNotice(failedNoError, now)).toEqual(
       expect.objectContaining({
-        badge: 'Stale data',
+        badge: 'Collection error',
         kind: 'collection-error',
         detail: 'TrueNAS collection error',
       }),
@@ -1522,6 +1523,14 @@ describe('pool identity boundary', () => {
       sourceStatus: { truenas: { status: 'stale' } },
     });
     expect(getTrueNASStaleNotice(staleOnly, now)?.kind).toBe('stale');
+    expect(getTrueNASStaleNotice(staleOnly, now)?.badge).toBe('Stale data');
+
+    // Phones abbreviate only the quiet-source label; a failed collection keeps
+    // its whole label so it never reads as ordinary staleness.
+    expect(getTrueNASStaleCompactLabel({ badge: 'Stale data', kind: 'stale' })).toBe('Stale');
+    expect(
+      getTrueNASStaleCompactLabel({ badge: 'Collection error', kind: 'collection-error' }),
+    ).toBe('Collection error');
 
     const partitioned = partitionTrueNASWarningSystems([
       {
