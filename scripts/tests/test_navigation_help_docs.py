@@ -380,13 +380,15 @@ class NavigationHelpDocsTest(unittest.TestCase):
 
         # infrastructureMap and standaloneVms are Stage 5 released (#5665);
         # UNIFIED_RESOURCES.md documents both alongside the TrueNAS Protection
-        # stale-reading banner (#5675).
+        # stale-reading (#5675) and collection-failure (#6423) banners.
         feature_releases = (
             ROOT / "frontend-modern/src/utils/featureReleases.json"
         ).read_text(encoding="utf-8")
         self.assertIn('"infrastructureMap"', feature_releases)
         self.assertIn('"standaloneVms"', feature_releases)
-        self.assertIn("Some TrueNAS protection readings are stale.", source("features/truenas/TrueNASProtectionTable.tsx"))
+        protection_table = source("features/truenas/TrueNASProtectionTable.tsx")
+        self.assertIn("Some TrueNAS protection readings are stale.", protection_table)
+        self.assertIn("Some TrueNAS protection collections failed.", protection_table)
 
         staleness_source = source("features/standalone/standaloneStaleness.ts")
         self.assertIn("const QUIET_AGENT_STATUSES = new Set(['pending', 'unknown']);", staleness_source)
@@ -397,7 +399,9 @@ class NavigationHelpDocsTest(unittest.TestCase):
         for phrase in (
             "| **Map** | Interactive infrastructure map across monitored networks, hosts, workloads, storage, and checks (`/map`) |",
             "**Machines → VMs** at `/standalone/vms`",
-            "**Some TrueNAS protection readings are stale.** banner appears on **TrueNAS → Protection** (`/truenas/protection`)",
+            "**TrueNAS → Storage** and **TrueNAS → Protection** (`/truenas/protection`) make the same split",
+            "**Some TrueNAS protection collections failed.**",
+            "**Some TrueNAS protection readings are stale.** when readings went quiet without a reported failure",
             "| `health` | Backend-owned canonical health envelope with a `verdict` (including `stale` and `critical`) and stable `reasons` (`code` such as `telemetry_stale` plus optional detail) |",
             "### Stale Pulse Agent telemetry on Machines",
             "**Machines** (`/standalone/machines`)",
