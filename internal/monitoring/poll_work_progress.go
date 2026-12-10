@@ -1,10 +1,12 @@
 package monitoring
 
 import (
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 )
 
 type pollWorkStage uint8
@@ -80,6 +82,11 @@ const (
 
 var pollWorkPhaseNames = [pollWorkPhaseCount]string{"planning", "post_plan", "availability_planning"}
 
+var connectionAlertObservationTypes = [...]alerts.ConnectionType{
+	alerts.ConnectionTypePVE, alerts.ConnectionTypePBS, alerts.ConnectionTypePMG,
+	alerts.ConnectionTypeVMware, alerts.ConnectionTypeTrueNAS,
+}
+
 type pollWorkPhaseEntry struct {
 	phase     pollWorkPhase
 	startedAt time.Time
@@ -101,6 +108,7 @@ type pollWorkProgress struct {
 	pbsBackupScanActive     *prometheus.Desc
 	reportAge               *prometheus.Desc
 	connectionAlertCheckAge *prometheus.Desc
+	connectionAlertObserved *prometheus.Desc
 	deliveryHealthCheckAge  *prometheus.Desc
 	mu                      sync.Mutex
 	lastID                  uint64
@@ -109,6 +117,7 @@ type pollWorkProgress struct {
 	pbsBackupScans          map[uint64]time.Time
 	reports                 map[uint64]time.Time
 	connectionAlertChecks   map[uint64]time.Time
+	connectionObservations  [len(connectionAlertObservationTypes)]uint64
 	deliveryHealthChecks    map[uint64]time.Time
 }
 
@@ -168,6 +177,11 @@ func newPollWorkProgress() *pollWorkProgress {
 			"pulse_monitor_connection_alert_check_age_seconds",
 			"Age in seconds of the oldest unfinished periodic connection alert check; zero if none.",
 			nil, nil,
+		),
+		connectionAlertObserved: prometheus.NewDesc(
+			"pulse_monitor_connection_alert_observations_total",
+			"Enabled platform connection observations whose periodic alert check returned, by instance type.",
+			[]string{"instance_type"}, nil,
 		),
 		deliveryHealthCheckAge: prometheus.NewDesc(
 			"pulse_monitor_notification_delivery_health_check_age_seconds",
@@ -241,6 +255,29 @@ func (p *pollWorkProgress) finishConnectionAlertCheck(id uint64) {
 	p.mu.Lock()
 	delete(p.connectionAlertChecks, id)
 	p.mu.Unlock()
+}
+
+// Count only returned checks on observed states, not pending or paused rows.
+// Returning can mean policy suppression; this is not a firing or threshold
+// evaluation counter, and no source identifiers enter the series.
+func (p *pollWorkProgress) recordConnectionAlertObservation(snap alerts.ConnectionSnapshot) {
+	if p == nil || !snap.Enabled || strings.TrimSpace(snap.ID) == "" {
+		return
+	}
+	switch snap.State {
+	case alerts.ConnectionStateActive, alerts.ConnectionStateStale, alerts.ConnectionStateDegraded,
+		alerts.ConnectionStateUnreachable, alerts.ConnectionStateUnauthorized:
+	default:
+		return
+	}
+	for i, kind := range connectionAlertObservationTypes {
+		if snap.Type == kind {
+			p.mu.Lock()
+			p.connectionObservations[i]++
+			p.mu.Unlock()
+			return
+		}
+	}
 }
 
 func (p *pollWorkProgress) beginReportApply(at time.Time) uint64 {
@@ -337,6 +374,7 @@ func (p *pollWorkProgress) Describe(ch chan<- *prometheus.Desc) {
 	ch <- p.pbsBackupScanActive
 	ch <- p.reportAge
 	ch <- p.connectionAlertCheckAge
+	ch <- p.connectionAlertObserved
 	ch <- p.deliveryHealthCheckAge
 }
 
@@ -364,6 +402,7 @@ func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
 	pbsBackupScanActive := len(p.pbsBackupScans)
 	reportAge := oldestWorkAge(now, p.reports)
 	connectionAlertCheckAge := oldestWorkAge(now, p.connectionAlertChecks)
+	connectionObservations := p.connectionObservations
 	deliveryHealthCheckAge := oldestWorkAge(now, p.deliveryHealthChecks)
 	p.mu.Unlock()
 
@@ -390,6 +429,9 @@ func (p *pollWorkProgress) Collect(ch chan<- prometheus.Metric) {
 	ch <- prometheus.MustNewConstMetric(p.pbsBackupScanActive, prometheus.GaugeValue, float64(pbsBackupScanActive))
 	ch <- prometheus.MustNewConstMetric(p.reportAge, prometheus.GaugeValue, reportAge.Seconds())
 	ch <- prometheus.MustNewConstMetric(p.connectionAlertCheckAge, prometheus.GaugeValue, connectionAlertCheckAge.Seconds())
+	for i, count := range connectionObservations {
+		ch <- prometheus.MustNewConstMetric(p.connectionAlertObserved, prometheus.CounterValue, float64(count), string(connectionAlertObservationTypes[i]))
+	}
 	ch <- prometheus.MustNewConstMetric(p.deliveryHealthCheckAge, prometheus.GaugeValue, deliveryHealthCheckAge.Seconds())
 }
 

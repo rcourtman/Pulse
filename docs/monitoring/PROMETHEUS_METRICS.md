@@ -60,6 +60,7 @@ a standard HTTP method, or `other` on builds that report registered patterns.
 | `pulse_monitor_proxmox_registration_check_inflight` | Gauge | Authenticated Proxmox registration checks in canonical handling, including those waiting for the registration lock, by `instance_type` (`pve` or `pbs`). Process-wide across all workspaces. |
 | `pulse_monitor_proxmox_registration_check_responses_total` | Counter | Proxmox registration check responses written without an encoding or write error, regardless of the registration result (including `registered: false`), by `instance_type` (`pve` or `pbs`). Process-wide across all workspaces. |
 | `pulse_monitor_connection_alert_check_age_seconds` | Gauge | Seconds since the oldest unfinished periodic connection-alert check started, measured at scrape time. Process-wide, without labels, and zero if none. |
+| `pulse_monitor_connection_alert_observations_total` | Counter | Enabled platform connection observations whose periodic alert check returned, by `instance_type` (`pve`, `pbs`, `pmg`, `vmware`, `truenas`). Process-wide, without connection or workspace labels. |
 | `pulse_monitor_notification_delivery_health_check_age_seconds` | Gauge | Seconds since the oldest unfinished notification delivery-health check started, measured at scrape time. Process-wide, without labels, and zero if none. |
 
 For vSphere, compare the counter lines on the same Pulse scrape target with
@@ -255,6 +256,7 @@ workspace, long enough for each affected source's normal cadence. Check for
 | Proxmox VE or PBS readings | A new result for each affected connection in [Scheduler Health](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots) and a fresh observation for the affected node or datastore. A partial PBS result only proves contact. |
 | PBS backup history, when enabled | Check that the [expected snapshot is listed](../api/SCHEDULER_HEALTH.md#check-backup-history-separately). If you scrape Pulse, [check for an unfinished history scan](#check-whether-a-pbs-backup-history-scan-is-still-running). A new foreground poll timestamp does not show that the separate history scan ran. |
 | Agent readings | Check [completed report requests](#check-whether-agent-requests-finished) and new collection times for the affected agents. A burst of accepted reports may just be older readings catching up. An ordinary Proxmox registration check is a separate request. [Check its dedicated series](#check-whether-proxmox-registration-checks-finished) to separate checks from enrollment traffic. A completion counter alone cannot show that it overlapped an active poll. |
+| Connection-health alerts | Compare [returned observations and unfinished checks](#check-whether-connection-alert-checks-are-waiting) for the provider, then check the affected connection's own alert state. These counters do not cover threshold alerts. |
 | Threshold alerts | Check [the evaluation time of an already-open affected alert](#check-whether-an-open-threshold-alert-was-reevaluated). An alert staying open at the same value can still be evaluated. If there is no eligible alert, this check cannot establish recovery for that path. |
 
 Record which checks advanced, which did not and which could not be observed.
@@ -633,6 +635,16 @@ threshold rules or notification delivery. It does not identify a connection
 or workspace, or say which part of the check is waiting. Zero means no
 unfinished check was measured; it does not prove an eligible connection was
 evaluated. A missing series is not zero.
+
+Compare `pulse_monitor_connection_alert_observations_total` on the same
+fresh scrapes and keep the provider lines separate. This counter advances
+after the check returns for an enabled connection with an active, stale,
+degraded, unreachable, or unauthorized observation. Pending, paused and
+disabled connections do not count. A returned check can suppress an alert
+under policy; it does not show that a rule fired, a resource threshold was
+evaluated, or a notification was delivered. One connection on the same server
+can advance its provider line while another is not observed. Use the affected
+connection's own readings and alert state to verify its recovery.
 
 ### Check whether the notification-delivery warning can update
 
