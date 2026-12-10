@@ -276,8 +276,8 @@ Stale physical disk temperatures and SSD life stay muted as last known without t
 
 ### Proxmox Backups
 
-**Proxmox Backups** (`/proxmox/backups`) shows a structured warning banner (**Some Proxmox backup readings are stale.** `Protection status, job counts, and restore points show the last values received before polling stopped.`) with a live-ticking `Last backup reading: ...` detail line naming
-up to three quiet PVE or PBS sources (never-read sources first, then longest silence first) with
+**Proxmox Backups** (`/proxmox/backups`) shows a structured warning banner (**Some Proxmox backup readings are stale.** `Protection status, job counts, and restore points show the last values received before polling stopped.`) for silent sources alongside a separate structured warning banner (**Some Proxmox backup collections failed.** `Protection status, job counts, and restore points for affected sources show the last values received before polling failed. Check the affected Proxmox VE or PBS connections in Settings.`) for explicit PVE or PBS `error`/`failed`/`unauthorized` collection failures, each clearing independently with a live-ticking `Last backup reading: ...` detail line naming
+up to three quiet or failed PVE or PBS sources (never-read sources first, then longest silence first) with
 namesake disambiguation and overflow counts (`more source` / `more sources`, without re-announcing
 the status region), staying visible while **Backup servers** remain mounted during inventory loading or failure, alongside amber **Stale data** header cues on **Backup health** and **Backup jobs** and
 scoped stale cues and drawer notices on affected **Coverage** rows, **By date** restore points, and **Backup servers** while ignoring optional stale host agents when provider polling itself is

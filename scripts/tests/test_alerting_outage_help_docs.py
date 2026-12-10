@@ -1150,11 +1150,13 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
 
         for token in (
             "Some Proxmox backup readings are stale.",
+            "Some Proxmox backup collections failed.",
             "Protection status, job counts,",
             "sourceLabel: 'backup'",
             "moreNoun: ['more source', 'more sources']",
             'aria-live="off"',
             "data-testid=\"proxmox-backups-stale-banner\"",
+            "data-testid=\"proxmox-backups-collection-banner\"",
         ):
             with self.subTest(backups_token=token):
                 self.assertIn(token, backups_table)
@@ -1175,6 +1177,8 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Some Proxmox backup readings are stale.**",
             "`Protection status, job counts, and restore points show the last values received before polling stopped.`",
+            "**Some Proxmox backup collections failed.**",
+            "`Protection status, job counts, and restore points for affected sources show the last values received before polling failed. Check the affected Proxmox VE or PBS connections in Settings.`",
             "`Last backup reading: ...`",
             "`more source` / `more sources`",
             "staying visible while **Backup servers** remain mounted during inventory loading or failure",

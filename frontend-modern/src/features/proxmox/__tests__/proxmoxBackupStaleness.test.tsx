@@ -369,6 +369,81 @@ describe('proxmoxBackupStaleness pure model', () => {
     ]);
   });
 
+  it('classifies explicit collection failures separately from silent staleness with merge precedence and cross-banner disambiguation', () => {
+    const nowMs = Date.parse('2026-12-05T12:00:00.000Z');
+    const ago = (mins: number) => new Date(nowMs - mins * 60_000).toISOString();
+
+    const unauthorizedPBS: Resource = {
+      ...makePBSServer('pbs-auth', { stale: true }),
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: {
+        pbs: { status: 'unauthorized', lastSeen: ago(15) },
+      },
+      pbs: {
+        connectionHealth: 'unauthorized',
+        datastores: [{ name: 'main', used: 100, total: 1000, status: 'available' }],
+      },
+    };
+    const failedPVENode: Resource = {
+      ...makePVENode('node-1', { stale: true }),
+      id: 'pve-node-1-err',
+      sourceStatus: {
+        proxmox: { status: 'failed', lastSeen: ago(20), error: 'HTTP 502 Bad Gateway' },
+      },
+      proxmox: { nodeName: 'node-1', instance: 'cluster-a', connectionHealth: 'error' },
+    };
+    const stalePVEGuestOnSameNode: Resource = {
+      ...makeGuest('vm-201', 'app-1', 201, 'node-1'),
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '35m' }] },
+      sourceStatus: {
+        proxmox: { status: 'stale', lastSeen: ago(35) },
+      },
+      proxmox: { vmid: 201, nodeName: 'node-1', instance: 'cluster-a', connectionHealth: 'stale' },
+    };
+    const stalePBSSameName: Resource = {
+      ...makePBSServer('node-1', { stale: true }),
+      id: 'pbs-node-1',
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: {
+        pbs: { status: 'stale', lastSeen: ago(12) },
+      },
+    };
+
+    // Merging a stale guest record with a failed node record preserves collection-error
+    // precedence regardless of argument order while keeping the earliest reading timestamp.
+    const merged = collectStaleBackupSources(
+      [unauthorizedPBS, stalePBSSameName, failedPVENode],
+      [stalePVEGuestOnSameNode],
+      nowMs,
+    );
+    const byId = new Map(merged.map((s) => [`${s.provider}:${s.name}`, s]));
+    expect(byId.get('proxmox-pbs:pbs-auth')).toMatchObject({
+      kind: 'collection-error',
+      detail: 'Proxmox Backup Server API authentication failed on pbs-auth (last report 15m ago)',
+    });
+    expect(byId.get('proxmox-pve:node-1')).toMatchObject({
+      kind: 'collection-error',
+      lastReadingMs: nowMs - 35 * 60_000,
+      error: 'HTTP 502 Bad Gateway',
+    });
+    expect(byId.get('proxmox-pbs:node-1')).toMatchObject({
+      kind: 'stale',
+      lastReadingMs: nowMs - 12 * 60_000,
+    });
+
+    // Cross-banner namesake disambiguation keeps (cluster-a) and (PBS) when split by kind.
+    const failedItems = toStaleBackupSourceItems(
+      merged.filter((s) => s.kind === 'collection-error'),
+      merged,
+    );
+    const staleItems = toStaleBackupSourceItems(
+      merged.filter((s) => s.kind === 'stale'),
+      merged,
+    );
+    expect(failedItems.map((i) => i.name)).toEqual(['node-1 (cluster-a)', 'pbs-auth']);
+    expect(staleItems.map((i) => i.name)).toEqual(['node-1 (PBS)']);
+  });
+
   it('matches coverage rows and restore points only to affected stale sources', () => {
     const stalePVE = makePVENode('pve-stale', { stale: true });
     const freshPVE = makePVENode('pve-fresh');
@@ -786,7 +861,7 @@ describe('Proxmox Backups stale telemetry presentation', () => {
     expect(document.querySelector('[data-recoverable-stale-notice]')).toBeNull();
   });
 
-  it('ticks stale backup reading ages live longest-silence-first and keeps the banner visible when inventories fail while Backup servers stay mounted', async () => {
+  it('separates failed backup collections from stale readings, ticks both live while Backup servers stay mounted, and clears each independently on recovery', async () => {
     vi.useFakeTimers();
     const fixedNow = Date.parse('2026-12-05T12:00:00.000Z');
     vi.setSystemTime(fixedNow);
@@ -797,40 +872,57 @@ describe('Proxmox Backups stale telemetry presentation', () => {
       );
       apiFetchJSONMock.mockRejectedValue(new Error('unavailable'));
 
-      const [recovered, setRecovered] = createSignal(false);
-      const staleOldestPBS = (): Resource => ({
-        ...makePBSServer('pbs-offsite', { stale: !recovered() }),
-        health: recovered() ? { verdict: 'ok', reasons: [] } : { verdict: 'ok', reasons: [] },
+      const [staleRecovered, setStaleRecovered] = createSignal(false);
+      const [failedRecovered, setFailedRecovered] = createSignal(false);
+      const failedOldestPBS = (): Resource => ({
+        ...makePBSServer('pbs-offsite', { stale: !failedRecovered() }),
+        health: { verdict: 'ok', reasons: [] },
         sourceStatus: {
-          pbs: recovered()
+          pbs: failedRecovered()
             ? { status: 'online', lastSeen: new Date(fixedNow).toISOString() }
             : { status: 'error', lastSeen: ago(42), error: 'connection timed out' },
         },
       });
+      const failedZeroTsPBS = (): Resource => ({
+        ...makePBSServer('pbs-archive', { stale: !failedRecovered() }),
+        sourceStatus: {
+          pbs: failedRecovered()
+            ? { status: 'online', lastSeen: new Date(fixedNow).toISOString() }
+            : { status: 'error', lastSeen: '0001-01-01T00:00:00Z', error: 'refused' },
+        },
+      });
       const staleMidPVE = (): Resource => ({
-        ...makePVENode('pve-z', { stale: !recovered() }),
+        ...makePVENode('pve-z', { stale: !staleRecovered() }),
         lastSeen: fixedNow - 5_000,
         sourceStatus: {
-          proxmox: recovered()
+          proxmox: staleRecovered()
             ? { status: 'online', lastSeen: new Date(fixedNow).toISOString() }
             : { status: 'stale', lastSeen: ago(18) },
           agent: { status: 'online', lastSeen: new Date(fixedNow - 5_000).toISOString() },
         },
       });
       const staleRecentPVE = (): Resource => ({
-        ...makePVENode('pve-a', { stale: !recovered() }),
+        ...makePVENode('pve-a', { stale: !staleRecovered() }),
         sourceStatus: {
-          proxmox: recovered()
+          proxmox: staleRecovered()
             ? { status: 'online', lastSeen: new Date(fixedNow).toISOString() }
             : { status: 'stale', lastSeen: ago(8) },
         },
       });
-      const staleZeroTsPBS = (): Resource => ({
-        ...makePBSServer('pbs-archive', { stale: !recovered() }),
+      const staleThirdPVE = (): Resource => ({
+        ...makePVENode('pve-b', { stale: !staleRecovered() }),
         sourceStatus: {
-          pbs: recovered()
+          proxmox: staleRecovered()
             ? { status: 'online', lastSeen: new Date(fixedNow).toISOString() }
-            : { status: 'error', lastSeen: '0001-01-01T00:00:00Z', error: 'refused' },
+            : { status: 'stale', lastSeen: ago(6) },
+        },
+      });
+      const staleFourthPVE = (): Resource => ({
+        ...makePVENode('pve-c', { stale: !staleRecovered() }),
+        sourceStatus: {
+          proxmox: staleRecovered()
+            ? { status: 'online', lastSeen: new Date(fixedNow).toISOString() }
+            : { status: 'stale', lastSeen: ago(4) },
         },
       });
 
@@ -838,34 +930,62 @@ describe('Proxmox Backups stale telemetry presentation', () => {
         <ProxmoxBackupsTable
           emptyIcon={<span />}
           workloads={[]}
-          servers={[staleRecentPVE(), staleZeroTsPBS(), staleMidPVE(), staleOldestPBS()]}
+          servers={[
+            staleFourthPVE(),
+            staleRecentPVE(),
+            failedZeroTsPBS(),
+            staleMidPVE(),
+            failedOldestPBS(),
+            staleThirdPVE(),
+          ]}
         />
       ));
 
       await vi.advanceTimersByTimeAsync(50);
 
       // Even while both backup inventories fail, Backup servers stay mounted
-      // and the page-level stale banner names quiet sources longest silence first.
+      // and separate collection-failure and stale-reading banners list their
+      // respective sources longest silence first.
       expect(screen.getByText('Could not load Proxmox backup inventory')).toBeInTheDocument();
       expect(document.querySelector('[data-backup-servers-section]')).not.toBeNull();
-      const banner = screen.getByTestId('proxmox-backups-stale-banner');
-      expect(banner).toHaveAttribute('role', 'status');
-      const detail = screen.getByTestId('proxmox-backups-stale-banner-detail');
-      expect(detail).toHaveAttribute('aria-live', 'off');
-      expect(detail).toHaveTextContent(
-        'Last backup reading: pbs-offsite 42 mins ago, pbs-archive (no report for 22m), pve-z 18 mins ago and 1 more source.',
+
+      const collectionBanner = screen.getByTestId('proxmox-backups-collection-banner');
+      expect(collectionBanner).toHaveAttribute('role', 'status');
+      expect(collectionBanner).toHaveTextContent('Some Proxmox backup collections failed.');
+      const collectionDetail = screen.getByTestId('proxmox-backups-collection-banner-detail');
+      expect(collectionDetail).toHaveAttribute('aria-live', 'off');
+      expect(collectionDetail).toHaveTextContent(
+        'Last backup reading: pbs-offsite 42 mins ago and pbs-archive (no report for 22m).',
       );
 
-      // Advancing the clock ticks every timestamped source live.
+      const staleBanner = screen.getByTestId('proxmox-backups-stale-banner');
+      expect(staleBanner).toHaveAttribute('role', 'status');
+      expect(staleBanner).toHaveTextContent('Some Proxmox backup readings are stale.');
+      const staleDetail = screen.getByTestId('proxmox-backups-stale-banner-detail');
+      expect(staleDetail).toHaveAttribute('aria-live', 'off');
+      expect(staleDetail).toHaveTextContent(
+        'Last backup reading: pve-z 18 mins ago, pve-a 8 mins ago, pve-b 6 mins ago and 1 more source.',
+      );
+
+      // Advancing the clock ticks every timestamped source live in both banners.
       await vi.advanceTimersByTimeAsync(60_000);
-      expect(detail).toHaveTextContent(
-        'Last backup reading: pbs-offsite 43 mins ago, pbs-archive (no report for 22m), pve-z 19 mins ago and 1 more source.',
+      expect(collectionDetail).toHaveTextContent(
+        'Last backup reading: pbs-offsite 43 mins ago and pbs-archive (no report for 22m).',
+      );
+      expect(staleDetail).toHaveTextContent(
+        'Last backup reading: pve-z 19 mins ago, pve-a 9 mins ago, pve-b 7 mins ago and 1 more source.',
       );
 
-      // Recovery clears the banner immediately.
-      setRecovered(true);
+      // Stale recovery clears only the stale banner; the collection-failure banner stays visible.
+      setStaleRecovered(true);
       await vi.advanceTimersByTimeAsync(50);
       expect(screen.queryByTestId('proxmox-backups-stale-banner')).toBeNull();
+      expect(screen.getByTestId('proxmox-backups-collection-banner')).toBeInTheDocument();
+
+      // Collection-failure recovery clears the remaining banner immediately.
+      setFailedRecovered(true);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(screen.queryByTestId('proxmox-backups-collection-banner')).toBeNull();
     } finally {
       vi.useRealTimers();
     }
