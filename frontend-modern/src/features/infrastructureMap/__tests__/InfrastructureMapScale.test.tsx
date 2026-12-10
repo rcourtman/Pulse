@@ -34,7 +34,10 @@ vi.mock('@/hooks/useResources', () => ({
     refetch: resourcesMock.refetch,
   }),
 }));
-vi.mock('@/contexts/appRuntime', () => ({ useDarkMode: () => () => false }));
+vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/appRuntime')>()),
+  useDarkMode: () => () => false,
+}));
 vi.mock('@/hooks/useKioskMode', () => ({ useKioskMode: () => () => false }));
 vi.mock('@/hooks/useObservedElementWidth', () => ({
   useObservedElementWidth: () => ({ setElement: () => undefined, width: () => 1280 }),

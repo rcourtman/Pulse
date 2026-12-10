@@ -404,12 +404,17 @@ const rightTopBadge = (tile: DiagramTile, inStack: boolean): string | undefined 
   if (tile.vmid !== undefined) {
     return `${baseType === 'VM' ? 'VM' : 'CT'} ${tile.vmid}`;
   }
-  if (baseType === 'VM') return 'VM';
-  if (baseType === 'LXC' || baseType === 'Jail') return 'CT';
-  if (baseType === 'Pod') return 'Pod';
-  if (baseType === 'Container' && !inStack && !/^Container\s+\d+$/.test(tile.name)) {
-    return 'App';
+  if (tile.runtimeKind === 'vm' || baseType === 'VM') return 'VM';
+  if (tile.runtimeKind === 'lxc' || baseType === 'LXC' || baseType === 'Jail') return 'CT';
+  if (tile.runtimeKind === 'pod' || baseType === 'Pod') return 'Pod';
+  if (
+    (tile.runtimeKind === 'docker' || baseType === 'Container') &&
+    !inStack &&
+    !/^Container\s+\d+$/.test(tile.name)
+  ) {
+    return tile.runtimeKind === 'app' ? 'App' : 'Docker';
   }
+  if (tile.runtimeKind === 'app' && !inStack) return 'App';
   return undefined;
 };
 
@@ -587,6 +592,9 @@ const buildHit = (
         ? tile.typeLabel
         : `${tile.name.replace('+', '')} ${tile.caption}`,
     health: tile.health,
+    ...(tile.platformBadge ? { platformBadge: tile.platformBadge } : {}),
+    ...(tile.attentionReasons?.length ? { attentionReasons: tile.attentionReasons } : {}),
+    ...(tile.attentionPill ? { attentionPill: tile.attentionPill } : {}),
     cpu: tile.cpu,
     memory: tile.memory,
     ...(tile.vmid !== undefined ? { vmid: tile.vmid } : {}),
@@ -1446,6 +1454,60 @@ interface LooseCategoryGroup {
   tiles: DiagramTile[];
 }
 
+const RUNTIME_SECTION_RANK: Record<string, number> = {
+  vm: 1,
+  lxc: 2,
+  docker: 3,
+  app: 4,
+  pod: 5,
+};
+
+const runtimeSectionLabel = (
+  runtime: NonNullable<DiagramTile['runtimeKind']>,
+  platform: MapGlyphKey | undefined,
+): string => {
+  switch (runtime) {
+    case 'vm':
+      return 'VMs';
+    case 'lxc':
+      return platform === 'proxmox' ? 'LXCs' : 'Containers';
+    case 'docker':
+      return 'Docker';
+    case 'app':
+      return 'Apps';
+    case 'pod':
+      return 'Pods';
+  }
+};
+
+const groupLooseTilesByRuntime = (
+  frame: DiagramHostFrame,
+  looseTiles: DiagramTile[],
+): LooseCategoryGroup[] | null => {
+  if (looseTiles.length === 0) return null;
+  const byRuntime = new Map<NonNullable<DiagramTile['runtimeKind']>, DiagramTile[]>();
+  for (const tile of looseTiles) {
+    const runtime = tile.runtimeKind;
+    if (!runtime) continue;
+    const bucket = byRuntime.get(runtime);
+    if (bucket) bucket.push(tile);
+    else byRuntime.set(runtime, [tile]);
+  }
+  if (byRuntime.size === 0) return null;
+  const isHybridHost =
+    frame.host.platform === 'unraid' ||
+    frame.host.platform === 'machine' ||
+    frame.host.platform === 'truenas';
+  const showSingleRuntimeHeader = isHybridHost && (byRuntime.has('docker') || byRuntime.has('vm'));
+  if (byRuntime.size < 2 && !showSingleRuntimeHeader) return null;
+  return [...byRuntime.entries()]
+    .sort(([a], [b]) => (RUNTIME_SECTION_RANK[a] ?? 9) - (RUNTIME_SECTION_RANK[b] ?? 9))
+    .map(([runtime, tiles]) => ({
+      label: runtimeSectionLabel(runtime, frame.host.platform),
+      tiles,
+    }));
+};
+
 const groupLooseTilesByCategory = (
   looseTiles: DiagramTile[],
   density: MapLayoutOptions['density'],
@@ -1558,16 +1620,30 @@ const sizeHostFrame = (
       : undefined;
   const tempText = tempC !== undefined ? `${tempC}°C` : '';
   const tempHot = tempC !== undefined && tempC >= 75;
+  const attentionPillText =
+    (frame.host.health === 'attention' || frame.host.health === 'critical') &&
+    !busyText &&
+    !downText &&
+    !tempHot
+      ? (frame.host.attentionPill ?? '')
+      : '';
+  const rawHostBadge = !inCluster && !frame.clusterName ? (frame.host.platformBadge ?? '') : '';
+  const hostBadgeText =
+    rawHostBadge && !frame.host.name.toLowerCase().startsWith(rawHostBadge.toLowerCase())
+      ? rawHostBadge
+      : '';
 
   const row1DesiredW =
     42 +
     textWidth(frame.host.name, 13, 600) +
     18 +
+    (hostBadgeText ? textWidth(hostBadgeText, 9.5, 500) + 18 : 0) +
     (!inCluster && frame.clusterName ? textWidth(`· ${frame.clusterName}`, 10.5, 400) + 10 : 0) +
     (countLabel ? Math.max(22, textWidth(countLabel, 10, 500) + 12) + 8 : 0) +
     (rateRaw ? textWidth(rateRaw, 11, 600) + 8 : 0) +
     (busyText ? textWidth(busyText, 9.5, 600) + 18 : 0) +
     (downText ? textWidth(downText, 9.5, 600) + 18 : 0) +
+    (attentionPillText ? textWidth(attentionPillText, 9.5, 600) + 18 : 0) +
     (tempText
       ? textWidth(tempText, tempHot ? 9.5 : 10, tempHot ? 600 : 500) + (tempHot ? 18 : 8)
       : 0);
@@ -1655,6 +1731,7 @@ const sizeHostFrame = (
     });
 
     const stackRows = packIntoRows(placedStacks, actualBodyW, STACK_GAP);
+    const compactLooseSections = groupLooseTilesByRuntime(frame, frame.looseTiles);
     let h = headerH;
     const hasWorkloads = displayedWorkloads > 0 || frame.overflowCount > 0;
     if (hasWorkloads) {
@@ -1665,7 +1742,17 @@ const sizeHostFrame = (
         }
         if (frame.looseTiles.length === 0 && frame.overflowCount === 0) h -= STACK_GAP;
       }
-      if (frame.looseTiles.length > 0) {
+      if (compactLooseSections) {
+        compactLooseSections.forEach((section, idx) => {
+          const sectionRows = Math.ceil(section.tiles.length / actualCols);
+          h +=
+            CATEGORY_SUBHEADER_H +
+            sectionRows * COMPACT_SIZE +
+            Math.max(0, sectionRows - 1) * COMPACT_GAP;
+          if (idx < compactLooseSections.length - 1) h += CATEGORY_GROUP_GAP;
+        });
+        if (frame.overflowCount > 0) h += STACK_GAP;
+      } else if (frame.looseTiles.length > 0) {
         const looseRows = Math.ceil(frame.looseTiles.length / actualCols);
         h += looseRows * COMPACT_SIZE + Math.max(0, looseRows - 1) * COMPACT_GAP;
         if (frame.overflowCount > 0) h += STACK_GAP;
@@ -1691,7 +1778,7 @@ const sizeHostFrame = (
       columns: actualCols,
       colW: COMPACT_SIZE,
       stackRows,
-      looseCategories: null,
+      looseCategories: compactLooseSections,
       poolColumns,
     };
   }
@@ -1722,7 +1809,9 @@ const sizeHostFrame = (
   const cardW = Math.min(inner, Math.max(rawBodyW + CARD_PAD * 2, minWForHeader));
   const bodyW = cardW - CARD_PAD * 2;
   const colW = (bodyW - (columns - 1) * COL_GAP) / columns;
-  const looseCategories = groupLooseTilesByCategory(frame.looseTiles, density);
+  const looseCategories =
+    groupLooseTilesByRuntime(frame, frame.looseTiles) ??
+    groupLooseTilesByCategory(frame.looseTiles, density);
 
   const stackRows: PlacedStack[][] = [];
   if (frame.stacks.length > 0) {
@@ -1938,6 +2027,17 @@ const drawHostFrame = (
     frame.host.linkDownCount !== undefined && frame.host.linkDownCount > 0
       ? `${frame.host.linkDownCount} DOWN`
       : undefined;
+  const hostTempHot =
+    frame.host.temperatureC !== undefined &&
+    Number.isFinite(frame.host.temperatureC) &&
+    Math.round(frame.host.temperatureC) >= 75;
+  const attentionPillText =
+    (frame.host.health === 'attention' || frame.host.health === 'critical') &&
+    !busyText &&
+    !downText &&
+    !hostTempHot
+      ? frame.host.attentionPill
+      : undefined;
   const gpuLabel = frame.host.gpuSummary
     ? frame.host.gpuUtilPercent !== undefined && frame.host.gpuUtilPercent > 0
       ? `GPU ${Math.round(frame.host.gpuUtilPercent)}%`
@@ -1954,6 +2054,7 @@ const drawHostFrame = (
     (liveRate ? textWidth(liveRate, 11, 600) + 6 : 0) +
     (busyText ? textWidth(busyText, 9.5, 600) + 16 : 0) +
     (downText ? textWidth(downText, 9.5, 600) + 16 : 0) +
+    (attentionPillText ? textWidth(attentionPillText, 9.5, 600) + 16 : 0) +
     tempReserveW +
     (gpuLabel ? textWidth(gpuLabel, 9.5, 600) + 16 : 0);
 
@@ -2167,9 +2268,53 @@ const drawHostFrame = (
     }
   }
 
-  // Row 1 left: host name, status dot, and standalone cluster suffix
+  // 3c. Inline amber/red warning pill when host health is degraded without a temp/NIC pill
+  if (attentionPillText) {
+    const warnW = textWidth(attentionPillText, 9.5, 600) + 10;
+    const warnH = 16;
+    if (rightCursor - warnW > leftStart + minNameReserve) {
+      const wx = rightCursor - warnW;
+      const warnTone: MapHealth = frame.host.health === 'critical' ? 'critical' : 'attention';
+      out.nodes.push({
+        kind: 'rect',
+        x: wx,
+        y: row1PillY,
+        w: warnW,
+        h: warnH,
+        r: 4,
+        fill: warnTone,
+        opacity: 0.16,
+        stroke: warnTone,
+      });
+      out.nodes.push({
+        kind: 'text',
+        x: wx + warnW / 2,
+        y: row1PillY + 11.5,
+        text: attentionPillText,
+        size: 9.5,
+        weight: 600,
+        fill: warnTone,
+        anchor: 'middle',
+      });
+      rightCursor = wx - 6;
+    }
+  }
+
+  // Row 1 left: host name, status dot, platform/OS badge, and standalone cluster suffix
   const leftRoom = Math.max(40, rightCursor - leftStart);
-  const fittedHostName = fitMapName(frame.host.name, Math.max(32, leftRoom - 14), 13, 600);
+  const rawHostBadge = !inCluster && !frame.clusterName ? frame.host.platformBadge : undefined;
+  const hostBadgeText =
+    rawHostBadge && !frame.host.name.toLowerCase().startsWith(rawHostBadge.toLowerCase())
+      ? rawHostBadge
+      : undefined;
+  const badgeReserve =
+    hostBadgeText && leftRoom >= 110 ? textWidth(hostBadgeText, 9.5, 500) + 18 : 0;
+  const fittedHostName = fitMapName(
+    frame.host.name,
+    Math.max(32, leftRoom - 14 - badgeReserve),
+    13,
+    600,
+  );
   out.nodes.push({
     kind: 'text',
     x: leftStart,
@@ -2190,6 +2335,34 @@ const drawHostFrame = (
     r: 3.5,
     health: frame.host.health,
   });
+
+  if (hostBadgeText) {
+    const badgeStart = dotX + 9;
+    const badgeW = textWidth(hostBadgeText, 9.5, 500) + 10;
+    const badgeH = 16;
+    if (badgeStart + badgeW <= rightCursor - 4) {
+      out.nodes.push({
+        kind: 'rect',
+        x: badgeStart,
+        y: row1PillY,
+        w: badgeW,
+        h: badgeH,
+        r: 4,
+        fill: 'surface',
+        stroke: 'border',
+      });
+      out.nodes.push({
+        kind: 'text',
+        x: badgeStart + badgeW / 2,
+        y: row1PillY + 11.5,
+        text: hostBadgeText,
+        size: 9.5,
+        weight: 500,
+        fill: 'muted',
+        anchor: 'middle',
+      });
+    }
+  }
 
   if (!inCluster && frame.clusterName) {
     const clusterStart = dotX + 9;
@@ -2310,7 +2483,7 @@ const drawHostFrame = (
 
   tagMapNodesSince(out.nodes, headerStart, frame.host.id);
 
-  // Clickable & hoverable host header hit (excludes right-hand count pill so inspect receives clicks)
+  // Clickable & hoverable host header hit (opens host inspector drawer showing warnings & details)
   out.hits.push({
     kind: 'hit',
     x,
@@ -2318,7 +2491,9 @@ const drawHostFrame = (
     w: hitW,
     h: headerH,
     r: CARD_RADIUS,
-    hit: buildHit(frame.host),
+    hit: buildHit(frame.host, {
+      inspectTarget: { kind: 'group', groupKey: `host:${frame.id}` },
+    }),
   });
 
   const bodyX = x + CARD_PAD;
@@ -2390,7 +2565,34 @@ const drawHostFrame = (
         curY -= STACK_GAP;
       }
 
-      if (frame.looseTiles.length > 0) {
+      if (sized.looseCategories) {
+        sized.looseCategories.forEach((section, secIdx) => {
+          out.nodes.push({
+            kind: 'text',
+            x: bodyX,
+            y: curY + 11,
+            text: fitMapText(section.label.toUpperCase(), bodyW, 10, 600),
+            size: 10,
+            weight: 600,
+            fill: 'muted',
+            caps: true,
+          });
+          curY += CATEGORY_SUBHEADER_H;
+          const sectionRows = Math.ceil(section.tiles.length / sized.columns);
+          section.tiles.forEach((tile, index) => {
+            drawCompactTile(
+              painter,
+              tile,
+              bodyX + (index % sized.columns) * pitch,
+              curY + Math.floor(index / sized.columns) * pitch,
+              { groupKey },
+            );
+          });
+          curY += sectionRows * COMPACT_SIZE + Math.max(0, sectionRows - 1) * COMPACT_GAP;
+          if (secIdx < sized.looseCategories!.length - 1) curY += CATEGORY_GROUP_GAP;
+        });
+        if (frame.overflowCount > 0) curY += STACK_GAP;
+      } else if (frame.looseTiles.length > 0) {
         const looseRows = Math.ceil(frame.looseTiles.length / sized.columns);
         frame.looseTiles.forEach((tile, index) => {
           drawCompactTile(

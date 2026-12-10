@@ -12,9 +12,11 @@ import {
 import { Portal } from 'solid-js/web';
 import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
+import ExternalLinkIcon from 'lucide-solid/icons/external-link';
 import GlobeIcon from 'lucide-solid/icons/globe';
 import NetworkIcon from 'lucide-solid/icons/network';
 import SearchIcon from 'lucide-solid/icons/search';
+import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
 import XIcon from 'lucide-solid/icons/x';
 import { Button } from '@/components/shared/Button';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
@@ -31,6 +33,7 @@ import {
   compareDiagramTilesByAttention,
   compareDiagramTilesByTraffic,
   findDiagramGroup,
+  findDiagramHostFrame,
   formatMapLatency,
   formatMapLinkSpeed,
   isDiagramTileActive,
@@ -261,6 +264,78 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     }
   });
 
+  const activeHostFrame = createMemo(() => {
+    const current = props.target;
+    const diagram = props.diagram;
+    if (!current || current.kind !== 'group' || !diagram) return null;
+    return findDiagramHostFrame(diagram, current.groupKey) ?? null;
+  });
+
+  const activeHostHref = createMemo(() => {
+    const frame = activeHostFrame();
+    return frame ? props.hrefForResourceId(frame.host.id) : null;
+  });
+
+  const activeHostWarnings = createMemo(() => {
+    const frame = activeHostFrame();
+    if (!frame) return [];
+    const reasons: string[] = [];
+    const seen = new Set<string>();
+    const add = (value: string | undefined) => {
+      const text = value?.trim();
+      if (!text) return;
+      const key = text.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      reasons.push(text);
+    };
+    for (const reason of frame.host.attentionReasons ?? []) add(reason);
+    if ((frame.host.linkDownCount ?? 0) > 0) {
+      add(
+        frame.host.linkDownCount === 1
+          ? '1 network interface down'
+          : `${frame.host.linkDownCount} network interfaces down`,
+      );
+    }
+    if (
+      frame.host.linkUtilizationPercent !== undefined &&
+      frame.host.linkUtilizationPercent >= MAP_LINK_SATURATED_PERCENT
+    ) {
+      add(`Network link saturated (${Math.round(frame.host.linkUtilizationPercent)}%)`);
+    }
+    if ((frame.host.unhealthyDiskCount ?? 0) > 0) {
+      add(
+        frame.host.unhealthyDiskCount === 1
+          ? '1 physical disk unhealthy'
+          : `${frame.host.unhealthyDiskCount} physical disks unhealthy`,
+      );
+    }
+    for (const pool of frame.pools) {
+      const poolLower = pool.name.trim().toLowerCase();
+      if (poolLower && reasons.some((existing) => existing.toLowerCase().includes(poolLower))) {
+        continue;
+      }
+      if (pool.rebuildInProgress) add(`${pool.name} rebuilding`);
+      else if (pool.zfsState) add(`${pool.name} ${pool.zfsState.toLowerCase()}`);
+      else if ((pool.zfsErrorCount ?? 0) > 0) {
+        add(
+          `${pool.name}: ${pool.zfsErrorCount} storage ${pool.zfsErrorCount === 1 ? 'error' : 'errors'}`,
+        );
+      } else if (
+        pool.health === 'critical' ||
+        pool.health === 'attention' ||
+        (pool.usedPercent !== undefined && pool.usedPercent >= 80)
+      ) {
+        add(
+          pool.usedPercent !== undefined
+            ? `${pool.name} at ${Math.round(pool.usedPercent)}%`
+            : `${pool.name} needs attention`,
+        );
+      }
+    }
+    return reasons;
+  });
+
   const activeGroup = createMemo(() => {
     const current = props.target;
     const diagram = props.diagram;
@@ -437,8 +512,22 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     const current = props.target;
     if (!current) return '';
     if (current.kind === 'group') {
+      const hostFrame = activeHostFrame();
       const total = counts().all;
-      return `${total.toLocaleString()} ${total === 1 ? 'resource' : 'resources'}`;
+      const resourceText = `${total.toLocaleString()} ${total === 1 ? 'resource' : 'resources'}`;
+      if (hostFrame) {
+        const hostParts = [
+          hostFrame.host.versionLabel || hostFrame.host.typeLabel,
+          hostFrame.host.temperatureC !== undefined
+            ? `${Math.round(hostFrame.host.temperatureC)}°C`
+            : '',
+          hostFrame.host.cpu !== undefined ? `CPU ${Math.round(hostFrame.host.cpu)}%` : '',
+          hostFrame.host.memory !== undefined ? `Mem ${Math.round(hostFrame.host.memory)}%` : '',
+          resourceText,
+        ].filter(Boolean);
+        return hostParts.join(' · ');
+      }
+      return resourceText;
     }
     if (current.kind === 'network') {
       const network = activeNetwork();
@@ -543,6 +632,13 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
               >
                 {title()}
               </h2>
+              <Show when={activeHostFrame()?.host.platformBadge}>
+                {(badge) => (
+                  <MetadataBadge tone="neutral" size="xs" shape="rounded">
+                    {badge()}
+                  </MetadataBadge>
+                )}
+              </Show>
               <Show when={props.target?.kind !== 'all-networks' && headerAttentionCount() > 0}>
                 <MetadataBadge tone="warning" size="xs" shape="rounded">
                   {headerAttentionCount().toLocaleString()} need attention
@@ -561,6 +657,18 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             <p class="mt-0.5 text-[11px] tabular-nums text-muted">{subtitle()}</p>
           </div>
           <div class="flex shrink-0 items-center gap-1.5">
+            <Show when={activeHostHref()}>
+              {(href) => (
+                <a
+                  href={href()}
+                  class="inline-flex h-6 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-base-content transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500"
+                  onClick={() => props.onClose()}
+                >
+                  Open
+                  <ExternalLinkIcon class="h-3 w-3 text-muted" aria-hidden="true" />
+                </a>
+              )}
+            </Show>
             <Show when={props.target?.kind === 'network' && activeNetwork()}>
               {(network) => (
                 <Button
@@ -603,6 +711,54 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             </button>
           </div>
         </header>
+
+        <Show
+          when={
+            activeHostFrame() &&
+            (activeHostWarnings().length > 0 ||
+              activeHostFrame()!.host.health === 'attention' ||
+              activeHostFrame()!.host.health === 'critical')
+          }
+        >
+          <div
+            data-testid="infrastructure-map-drawer-host-warnings"
+            class={`border-b border-border px-3 py-2 text-xs ${
+              activeHostFrame()?.host.health === 'critical'
+                ? 'bg-red-500/10 text-red-700 dark:text-red-300'
+                : 'bg-amber-500/10 text-amber-800 dark:text-amber-300'
+            }`}
+          >
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 font-semibold">
+                <TriangleAlertIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {activeHostFrame()?.host.health === 'critical'
+                    ? 'Host critical'
+                    : 'Why this host needs attention'}
+                </span>
+              </div>
+              <a
+                href="/alerts"
+                class="shrink-0 text-[11px] font-medium underline underline-offset-2 hover:opacity-80"
+                onClick={() => props.onClose()}
+              >
+                View alerts
+              </a>
+            </div>
+            <Show
+              when={activeHostWarnings().length > 0}
+              fallback={
+                <p class="mt-1 text-[11px] opacity-90">
+                  This host is currently reporting a warning or degraded status.
+                </p>
+              }
+            >
+              <ul class="mt-1 list-disc space-y-0.5 pl-4 text-[11px]">
+                <For each={activeHostWarnings()}>{(reason) => <li>{reason}</li>}</For>
+              </ul>
+            </Show>
+          </div>
+        </Show>
 
         <div class="flex flex-col gap-1.5 border-b border-border bg-surface px-3 py-2">
           <div class="relative">
@@ -901,6 +1057,19 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                             <p class="truncate text-[11px] leading-snug text-muted">
                               {tileSubtitle(entry)}
                             </p>
+                            <Show when={entry.tile.attentionReasons?.[0]}>
+                              {(reason) => (
+                                <p
+                                  class={`truncate text-[11px] leading-snug font-medium ${
+                                    entry.tile.health === 'critical'
+                                      ? 'text-red-600 dark:text-red-400'
+                                      : 'text-amber-600 dark:text-amber-400'
+                                  }`}
+                                >
+                                  {reason()}
+                                </p>
+                              )}
+                            </Show>
                             <Show when={metrics()}>
                               <p class="truncate text-[11px] leading-snug tabular-nums text-muted">
                                 {metrics()}

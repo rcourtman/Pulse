@@ -45,6 +45,9 @@ export interface MapHit {
   name: string;
   meta: string;
   health: MapHealth;
+  platformBadge?: string;
+  attentionReasons?: string[];
+  attentionPill?: string;
   cpu?: number;
   memory?: number;
   vmid?: number;

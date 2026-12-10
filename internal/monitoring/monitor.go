@@ -7740,6 +7740,18 @@ func monitorPlatformType(resource *unifiedresources.Resource, resourceType strin
 	}
 	switch resourceType {
 	case "vm", "system-container":
+		if monitorHasSource(resource.Sources, unifiedresources.SourceProxmox) {
+			return "proxmox-pve"
+		}
+		if monitorHasSource(resource.Sources, unifiedresources.SourceVMware) {
+			return "vmware-vsphere"
+		}
+		if monitorHasSource(resource.Sources, unifiedresources.SourceTrueNAS) {
+			return "truenas"
+		}
+		if monitorHasSource(resource.Sources, unifiedresources.SourceAgent) {
+			return "agent"
+		}
 		return "proxmox-pve"
 	case "storage", "pool":
 		if monitorHasSource(resource.Sources, unifiedresources.SourceProxmox) {
