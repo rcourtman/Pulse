@@ -1060,9 +1060,10 @@ func (m *Manager) HandleHostOfflineWithCorrelation(host models.Host, correlation
 
 	// Host is confirmed offline. Clear all host-scoped metrics and storage-health alerts
 	// so the connectivity alert becomes the only active signal for this agent.
+	var clears hostAlertClearDiagnostics
 	m.mu.Lock()
 	for _, mt := range []string{"cpu", "memory"} {
-		m.clearAlertNoLock(canonicalMetricStateID(resourceKey, mt))
+		clears.resolveNoLock(m, canonicalMetricStateID(resourceKey, mt))
 	}
 
 	diskResourcePrefixes := []string{
@@ -1088,9 +1089,10 @@ func (m *Manager) HandleHostOfflineWithCorrelation(host models.Host, correlation
 		}
 	}
 	for _, staleAlertID := range alertsToClear {
-		m.clearAlertNoLock(staleAlertID)
+		clears.resolveNoLock(m, staleAlertID)
 	}
 	m.mu.Unlock()
+	clears.emit()
 	m.clearHostRAIDAlerts(host.ID)
 	m.clearHostUnraidAlerts(host.ID)
 
@@ -1099,6 +1101,22 @@ func (m *Manager) HandleHostOfflineWithCorrelation(host models.Host, correlation
 		Str("hostID", host.ID).
 		Str("hostname", host.Hostname).
 		Msg("CRITICAL: Host agent is offline")
+}
+
+// Keep the identity of each resolved occurrence while holding the alert lock,
+// but let a slow diagnostic sink block only the caller, not other resources.
+type hostAlertClearDiagnostics []string
+
+func (d *hostAlertClearDiagnostics) resolveNoLock(m *Manager, alertID string) {
+	if publicID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
+		*d = append(*d, publicID)
+	}
+}
+
+func (d hostAlertClearDiagnostics) emit() {
+	for _, publicID := range d {
+		logClearedAlert(publicID)
+	}
 }
 
 func (m *Manager) clearHostMetricAlerts(hostID string, metrics ...string) {
@@ -1451,8 +1469,12 @@ func (m *Manager) cleanupHostCustomSensorAlerts(hostID string, seen map[string]s
 		return
 	}
 	prefix := hostResourceID(hostID) + "/custom:"
+	var clears hostAlertClearDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		clears.emit()
+	}()
 	for storageKey, alert := range m.activeAlerts {
 		if alert == nil || !strings.HasPrefix(alert.ResourceID, prefix) {
 			continue
@@ -1462,7 +1484,7 @@ func (m *Manager) cleanupHostCustomSensorAlerts(hostID string, seen map[string]s
 				continue
 			}
 		}
-		m.clearAlertNoLock(storageKey)
+		clears.resolveNoLock(m, storageKey)
 	}
 }
 
@@ -1856,15 +1878,19 @@ func (m *Manager) clearHostRAIDAlerts(hostID string) {
 
 	resourcePrefix := hostResourceID(hostID) + "/raid:"
 
+	var clears hostAlertClearDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		clears.emit()
+	}()
 
 	for storageKey, alert := range m.activeAlerts {
 		if alert == nil || alert.Type != "raid" {
 			continue
 		}
 		if strings.HasPrefix(alert.ResourceID, resourcePrefix) || strings.HasPrefix(alert.CanonicalSpecID, resourcePrefix) {
-			m.clearAlertNoLock(storageKey)
+			clears.resolveNoLock(m, storageKey)
 		}
 	}
 }

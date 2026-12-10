@@ -125,12 +125,12 @@ func (m *Manager) interruptHostNativeSensorRunNoLock(resourceID string) bool {
 
 // clearHostNativeSensorResourceNoLock resolves a native sensor's alert and
 // drops its pending run. Callers must hold m.mu.
-func (m *Manager) clearHostNativeSensorResourceNoLock(resourceID string) bool {
+func (m *Manager) clearHostNativeSensorResourceNoLock(resourceID string, clears *hostAlertClearDiagnostics) bool {
 	changed := m.interruptHostNativeSensorRunNoLock(resourceID)
 	m.core.DropPendingForResource(resourceID)
 	for storageKey, alert := range m.activeAlerts {
 		if alert != nil && alert.ResourceID == resourceID {
-			m.clearAlertNoLock(storageKey)
+			clears.resolveNoLock(m, storageKey)
 			changed = true
 		}
 	}
@@ -144,15 +144,17 @@ func (m *Manager) clearHostNativeSensorAlerts(hostID string) {
 	if strings.TrimSpace(hostID) == "" {
 		return
 	}
+	var clears hostAlertClearDiagnostics
 	m.mu.Lock()
 	changed := false
 	for resourceID := range m.hostNativeSensorTrackedResourcesNoLock(hostID) {
-		changed = m.clearHostNativeSensorResourceNoLock(resourceID) || changed
+		changed = m.clearHostNativeSensorResourceNoLock(resourceID, &clears) || changed
 	}
 	m.mu.Unlock()
 	if changed {
 		m.saveActiveAlertsAsync("host native sensor alerts cleared")
 	}
+	clears.emit()
 }
 
 // interruptHostNativeSensorRuns restarts timing for every native sensor of a
@@ -191,6 +193,7 @@ func (m *Manager) syncHostNativeSensorAlerts(host models.Host, nodeName, instanc
 		}
 	}
 
+	var clears hostAlertClearDiagnostics
 	m.mu.Lock()
 	tracked := m.hostNativeSensorTrackedResourcesNoLock(host.ID)
 	thresholds := make(map[string]*HysteresisThreshold, len(tracked))
@@ -200,12 +203,13 @@ func (m *Manager) syncHostNativeSensorAlerts(host models.Host, nodeName, instanc
 			thresholds[resourceID] = threshold
 			continue
 		}
-		changed = m.clearHostNativeSensorResourceNoLock(resourceID) || changed
+		changed = m.clearHostNativeSensorResourceNoLock(resourceID, &clears) || changed
 	}
 	m.mu.Unlock()
 	if changed {
 		m.saveActiveAlertsAsync("host native sensor threshold removed")
 	}
+	clears.emit()
 
 	resourceIDs := make([]string, 0, len(thresholds))
 	for resourceID := range thresholds {
