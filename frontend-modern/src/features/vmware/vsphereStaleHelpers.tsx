@@ -9,6 +9,14 @@ import { summarizeStaleVmwareSources, type VmwareStaleSourceSummary } from './vm
 export const formatVsphereStaleLabel = (label: string, age?: string): string =>
   age ? `${label} · ${age}` : label;
 
+// Row label for a vCenter connection that reported an explicit collection
+// failure. Rows keep the reading age beside it on every viewport, so the
+// failure distinction never costs the operator how old the values are.
+export const VSPHERE_COLLECTION_ERROR_LABEL = 'Collection error';
+
+export const getVsphereRowStaleLabel = (collectionFailed: boolean | undefined): string =>
+  collectionFailed ? VSPHERE_COLLECTION_ERROR_LABEL : 'Stale data';
+
 export const createLiveStaleClock = (hasLive: Accessor<boolean>) =>
   createMemo<() => number | undefined>(() => (hasLive() ? useRelativeTimeNow() : () => undefined));
 

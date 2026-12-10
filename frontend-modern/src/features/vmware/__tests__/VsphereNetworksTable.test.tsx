@@ -204,7 +204,10 @@ describe('VsphereNetworksTable', () => {
     ));
 
     const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
-    expect(row('Edge Trunk').getByText('Stale data')).toBeInTheDocument();
+    // An explicit vCenter collection failure is named as such on the row,
+    // matching the collections-failed banner above the table.
+    expect(row('Edge Trunk').getByText('Collection error')).toBeInTheDocument();
+    expect(row('Edge Trunk').queryByText('Stale data')).not.toBeInTheDocument();
     const phoneReason = (name: string) =>
       screen
         .getByText(name, { exact: true })
@@ -216,7 +219,7 @@ describe('VsphereNetworksTable', () => {
     expect(phoneReason('Edge Trunk')).toHaveTextContent(
       'vCenter collection error: vCenter session expired',
     );
-    expect(row('Backup VLAN').getByText('Stale data')).toBeInTheDocument();
+    expect(row('Backup VLAN').getByText('Collection error')).toBeInTheDocument();
     expect(row('Backup VLAN').getByTitle('Attention')).toHaveClass('bg-red-500');
     expect(
       screen.getByText('Backup VLAN').closest('tr')?.querySelector('[data-vsphere-health]'),
@@ -246,7 +249,7 @@ describe('VsphereNetworksTable', () => {
       fresh,
     ]);
 
-    expect(row('Edge Trunk').queryByText('Stale data')).not.toBeInTheDocument();
+    expect(row('Edge Trunk').queryByText('Collection error')).not.toBeInTheDocument();
     expect(row('Edge Trunk').getByTitle('Online')).toBeInTheDocument();
     expect(phoneReason('Edge Trunk')).toBeNull();
     expect(screen.getByRole('button', { name: 'Healthy, 2' })).toHaveAttribute(
@@ -355,6 +358,7 @@ describe('VsphereNetworksTable', () => {
     const row = (name: string) => within(screen.getByText(name, { exact: true }).closest('tr')!);
     expect(screen.getByTestId('vsphere-networks-stale-banner')).toBeInTheDocument();
     expect(row('Core VLAN').getByText('Stale data · 11m')).toBeInTheDocument();
+    expect(row('Edge Trunk').getByText('Collection error')).toBeInTheDocument();
     expect(row('Pending VLAN').queryByText('Stale data')).not.toBeInTheDocument();
     expect(row('Pending VLAN').getByTitle('Online')).toBeInTheDocument();
 
@@ -469,14 +473,15 @@ describe('VsphereNetworksTable', () => {
       expect(collectionDetail).not.toHaveTextContent('EU vCenter');
       expect(detail).not.toHaveTextContent('Live vCenter');
       const apRow = within(screen.getByText('AP Edge VLAN', { exact: true }).closest('tr')!);
-      expect(apRow.getByText('Stale data · 35m')).toBeInTheDocument();
+      // The row names the failure like the banner does and keeps the reading age.
+      expect(apRow.getByText('Collection error · 35m')).toBeInTheDocument();
 
       vi.advanceTimersByTime(61 * MIN);
       expect(detail).toHaveTextContent(
         'Last vCenter reading: EU vCenter 5 hours ago, US vCenter 2 hours ago and DR vCenter (no report for 15m).',
       );
       expect(collectionDetail).toHaveTextContent('Last vCenter reading: AP vCenter 1 hour ago.');
-      expect(apRow.getByText('Stale data · 1h')).toBeInTheDocument();
+      expect(apRow.getByText('Collection error · 1h')).toBeInTheDocument();
 
       const search = screen.getByPlaceholderText('Search vSphere networks');
       await fireEvent.input(search, { target: { value: 'DR Backup VLAN' } });

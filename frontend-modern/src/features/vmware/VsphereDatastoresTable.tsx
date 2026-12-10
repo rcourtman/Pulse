@@ -44,6 +44,7 @@ import {
   createLiveStaleValue,
   createVsphereStaleTableState,
   formatVsphereStaleLabel,
+  getVsphereRowStaleLabel,
 } from './vsphereStaleHelpers';
 
 const VSPHERE_DATASTORE_STATUS_OPTIONS: PlatformTableFilterOption<VmwareDatastoreStatusFilter>[] = [
@@ -364,7 +365,10 @@ export const VsphereDatastoresTable: Component<{
                                     class="block text-[10px] font-medium text-amber-800 dark:text-amber-300"
                                     title={issue()?.staleDetail}
                                   >
-                                    {formatVsphereStaleLabel('Stale data', issue()?.staleAge)}
+                                    {formatVsphereStaleLabel(
+                                      getVsphereRowStaleLabel(issue()?.staleCollectionFailed),
+                                      issue()?.staleAge,
+                                    )}
                                   </span>
                                 </Show>
                               </div>

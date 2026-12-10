@@ -61,6 +61,8 @@ import {
   createLiveStaleValue,
   createVsphereStaleTableState,
   formatVsphereStaleLabel,
+  getVsphereRowStaleLabel,
+  isVsphereCollectionFailure,
 } from './vsphereStaleHelpers';
 
 const VSPHERE_ACTIVITY_STATUS_OPTIONS: PlatformTableFilterOption<VmwareActivityStatusFilter>[] = [
@@ -196,7 +198,9 @@ const ActivityDetail: Component<{ activity: VmwareActivityRow; onClose: () => vo
         {(stale) => (
           <div data-testid="vsphere-activity-stale-readings-notice">
             <InlineNotice tone="warning" role="status">
-              <span class="font-medium">{stale().label}.</span>{' '}
+              <span class="font-medium">
+                {`${getVsphereRowStaleLabel(isVsphereCollectionFailure(props.activity.resource))}.`}
+              </span>{' '}
               <span aria-live="off">{ensureStaleNoticeSentence(stale().detail)}</span>{' '}
               {'Activity records reflect the last report '}
               {'received and newer vCenter tasks or events may be missing.'}
@@ -479,7 +483,12 @@ export const VsphereActivityTable: Component<{
                                       title={stale().detail}
                                       data-vsphere-activity-stale="true"
                                     >
-                                      {formatVsphereStaleLabel(stale().label, stale().age)}
+                                      {formatVsphereStaleLabel(
+                                        getVsphereRowStaleLabel(
+                                          isVsphereCollectionFailure(activity.resource),
+                                        ),
+                                        stale().age,
+                                      )}
                                     </span>
                                   )}
                                 </Show>

@@ -312,6 +312,34 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, vmware_display)
 
+    def test_unified_resources_documents_vsphere_table_row_collection_error(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "Datastore, network, and activity rows from that connection show **Collection error** beneath the name with the last reading age (`Collection error · <age>`), matching the ESXi host rows,",
+            "the activity drawer heads its notice **Collection error.**",
+            "while rows whose readings only aged out keep **Stale data · <age>**.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        helpers = doc_text("frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx")
+        for marker in (
+            "export const VSPHERE_COLLECTION_ERROR_LABEL = 'Collection error';",
+            "collectionFailed ? VSPHERE_COLLECTION_ERROR_LABEL : 'Stale data'",
+            "age ? `${label} · ${age}` : label",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, helpers)
+
+        for table, marker in (
+            ("VsphereDatastoresTable.tsx", "getVsphereRowStaleLabel(issue()?.staleCollectionFailed)"),
+            ("VsphereNetworksTable.tsx", "getVsphereRowStaleLabel(issue()?.staleCollectionFailed)"),
+            ("VsphereActivityTable.tsx", "isVsphereCollectionFailure(activity.resource)"),
+            ("VsphereActivityTable.tsx", "getVsphereRowStaleLabel(isVsphereCollectionFailure(props.activity.resource))"),
+        ):
+            with self.subTest(table=table, marker=marker):
+                self.assertIn(marker, doc_text(f"frontend-modern/src/features/vmware/{table}"))
+
     def test_unified_resources_documents_truenas_stale_and_drawer_qualification(self):
         doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
         for phrase in (
