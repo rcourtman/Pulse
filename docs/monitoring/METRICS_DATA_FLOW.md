@@ -73,6 +73,15 @@ post raw API responses or network captures.
   for the last recorded restore points. Keep any known exceptions with
   those counts. A fresh result from another source does not confirm
   recovery for the stale one.
+- **Proxmox → Backups → Backup servers:** **Reachable · Capacity unavailable
+  for …** means Pulse can reach the PBS server but could not read capacity
+  for at least one datastore. Expand the affected datastore row and check
+  **Capacity**. A readable sibling store, a listed restore point, or a
+  recent connection success does not supply that missing capacity reading.
+  Check the same datastore again after its next normal poll. If you are
+  checking for a missing restore point instead, use the
+  [backup scan checks](../PBS.md#pbs-status-and-jobs-work-but-no-backups-are-listed).
+  The capacity warning does not tell you whether that scan completed.
 
 ## Check what is still moving
 
