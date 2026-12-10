@@ -66,9 +66,13 @@ type alertConfigDiagnostics struct {
 	guestDefaults  ThresholdConfig
 	resolutions    []alertConfigResolutionDiagnostic
 	recoveryClears []string
+	policyClears   []string
 }
 
 func (d alertConfigDiagnostics) emit() {
+	for _, id := range d.policyClears {
+		logClearedAlert(id)
+	}
 	logClearedRecoveryAlerts(d.recoveryClears)
 	if !d.report {
 		return
@@ -161,8 +165,8 @@ func (m *Manager) updateConfigLocked(config AlertConfig) alertConfigDiagnostics 
 			m.clearUnretainedRecoveryAlertsLocked("backup-age", "", nil)...)
 	}
 
-	m.reconcileMutedDockerContainersNoLock()
-	m.applyGlobalOfflineSettingsLocked()
+	diagnostics.policyClears = m.reconcileMutedDockerContainersNoLock()
+	diagnostics.policyClears = append(diagnostics.policyClears, m.applyGlobalOfflineSettingsLocked()...)
 
 	if diagnostics.report {
 		diagnostics.activation = activation
@@ -247,8 +251,9 @@ func normalizeOverrides(overrides map[string]ThresholdConfig) {
 }
 
 // applyGlobalOfflineSettingsLocked clears tracking and active alerts for globally disabled offline detectors.
-// Caller must hold m.mu.
-func (m *Manager) applyGlobalOfflineSettingsLocked() {
+// Caller must hold m.mu and emit clear diagnostics after unlocking.
+func (m *Manager) applyGlobalOfflineSettingsLocked() []string {
+	var cleared []string
 	_, nodesOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("node")
 	_, pbsOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("pbs")
 	_, guestsOfflineDisabled := m.alertPolicyTypeSwitchesNoLock("vm")
@@ -272,9 +277,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				nodeAlerts = append(nodeAlerts, storageKey)
 			}
 		}
-		for _, alertID := range nodeAlerts {
-			m.clearAlertNoLock(alertID)
-		}
+		cleared = m.resolveConfigClearsNoLock(cleared, nodeAlerts...)
 	}
 
 	if pbsOfflineDisabled {
@@ -286,9 +289,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				}
 			}
 		}
-		for _, alertID := range pbsAlerts {
-			m.clearAlertNoLock(alertID)
-		}
+		cleared = m.resolveConfigClearsNoLock(cleared, pbsAlerts...)
 	}
 
 	if guestsOfflineDisabled {
@@ -298,9 +299,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				guestAlerts = append(guestAlerts, storageKey)
 			}
 		}
-		for _, alertID := range guestAlerts {
-			m.clearAlertNoLock(alertID)
-		}
+		cleared = m.resolveConfigClearsNoLock(cleared, guestAlerts...)
 	}
 
 	if dockerHostsOfflineDisabled {
@@ -312,9 +311,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				}
 			}
 		}
-		for _, alertID := range hostAlerts {
-			m.clearAlertNoLock(alertID)
-		}
+		cleared = m.resolveConfigClearsNoLock(cleared, hostAlerts...)
 	}
 
 	if containersDisabled {
@@ -325,9 +322,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				containerAlerts = append(containerAlerts, id)
 			}
 		}
-		for _, alertID := range containerAlerts {
-			m.clearAlertNoLock(alertID)
-		}
+		cleared = m.resolveConfigClearsNoLock(cleared, containerAlerts...)
 		m.dockerRestartTracking = make(map[string]*dockerRestartRecord)
 		m.dockerUpdateFirstSeen = make(map[string]time.Time)
 		m.dockerUpdateFirstSeenByIdentity = make(map[string]time.Time)
@@ -335,7 +330,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 		m.dockerUpdateLastObserved = make(map[string]time.Time)
 	}
 	if m.config.DockerDefaults.UpdateAlertDelayHours < 0 && !containersDisabled {
-		m.clearDockerContainerUpdateAlertsLocked()
+		cleared = m.clearDockerContainerUpdateAlertsLocked(cleared)
 		m.dockerUpdateFirstSeen = make(map[string]time.Time)
 		m.dockerUpdateFirstSeenByIdentity = make(map[string]time.Time)
 		clear(m.dockerUpdateIdentityOwner)
@@ -349,9 +344,7 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				serviceAlerts = append(serviceAlerts, id)
 			}
 		}
-		for _, alertID := range serviceAlerts {
-			m.clearAlertNoLock(alertID)
-		}
+		cleared = m.resolveConfigClearsNoLock(cleared, serviceAlerts...)
 	}
 
 	if kubernetesDisabled || truenasDisabled || vmwareDisabled {
@@ -370,10 +363,20 @@ func (m *Manager) applyGlobalOfflineSettingsLocked() {
 				platformAlerts = append(platformAlerts, effectiveAlertID(alert, storageKey))
 			}
 		}
-		for _, alertID := range platformAlerts {
-			m.clearAlertNoLock(alertID)
+		cleared = m.resolveConfigClearsNoLock(cleared, platformAlerts...)
+	}
+	return cleared
+}
+
+// resolveConfigClearsNoLock settles the original alert occurrences while
+// policy is locked, retaining only public IDs for later diagnostics.
+func (m *Manager) resolveConfigClearsNoLock(cleared []string, alertIDs ...string) []string {
+	for _, id := range alertIDs {
+		if publicID, ok := m.resolveActiveAlertNoLock(id); ok {
+			cleared = append(cleared, publicID)
 		}
 	}
+	return cleared
 }
 
 // dockerAlertResourcePath splits the alert's resource ID after the "docker:"
@@ -409,10 +412,11 @@ func (m *Manager) dockerContainerResourceMutedNoLock(resourceID string) bool {
 
 // A mute affects existing and future containers, including pending-only
 // confirmation windows. A subsequent unmute starts a new observation window.
-func (m *Manager) reconcileMutedDockerContainersNoLock() {
+func (m *Manager) reconcileMutedDockerContainersNoLock() []string {
 	if len(m.config.DockerMutedContainerHosts) == 0 {
-		return
+		return nil
 	}
+	var cleared []string
 	changed := false
 	for key, alert := range m.activeAlerts {
 		if alert == nil {
@@ -426,7 +430,7 @@ func (m *Manager) reconcileMutedDockerContainersNoLock() {
 		if muted {
 			alert.Resolution = &AlertResolution{Reason: AlertResolutionContainerRuntimeMuted}
 			m.clearDockerContainerUpdateStateLocked(alert)
-			m.clearAlertNoLock(key)
+			cleared = m.resolveConfigClearsNoLock(cleared, key)
 			changed = true
 		}
 	}
@@ -455,6 +459,7 @@ func (m *Manager) reconcileMutedDockerContainersNoLock() {
 	if changed {
 		m.saveActiveAlertsAsync("Docker container alerts muted on runtime")
 	}
+	return cleared
 }
 
 func isDockerContainerAlert(alert *Alert) bool {

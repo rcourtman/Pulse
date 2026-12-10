@@ -1414,7 +1414,7 @@ func (m *Manager) clearDockerContainerUpdateStateLocked(alert *Alert) {
 	}
 }
 
-func (m *Manager) clearDockerContainerUpdateAlertsLocked() {
+func (m *Manager) clearDockerContainerUpdateAlertsLocked(cleared []string) []string {
 	toClear := make([]string, 0)
 	for storageKey, alert := range m.activeAlerts {
 		if alert == nil {
@@ -1427,9 +1427,7 @@ func (m *Manager) clearDockerContainerUpdateAlertsLocked() {
 		m.clearDockerContainerUpdateStateLocked(alert)
 		toClear = append(toClear, alertID)
 	}
-	for _, alertID := range toClear {
-		m.clearAlertNoLock(alertID)
-	}
+	return m.resolveConfigClearsNoLock(cleared, toClear...)
 }
 
 func (m *Manager) shouldResolveDockerContainerUpdateAlertLocked(alert *Alert) bool {
