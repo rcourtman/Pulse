@@ -233,41 +233,72 @@ const VmwareHealthFreshnessDetail = (props: {
   );
 };
 
-function VmwareHealthFreshnessBanner(props: {
-  stale: boolean;
-  impaired: boolean;
-  hosts: readonly StaleSourceItem[];
+type VmwareHealthFreshnessGroup = {
+  hosts: StaleSourceItem[];
   otherCount: number;
+};
+
+function summarizeVmwareHealthFreshness(
+  resources: Resource[],
+  matches: (resource: Resource) => boolean,
+): VmwareHealthFreshnessGroup | null {
+  const hosts = summarizeStaleSourceItems(
+    resources,
+    VMWARE_PLATFORM_FILTER,
+    (resource) => resource.type === 'agent' && matches(resource),
+  );
+  const otherCount = resources.filter(
+    (resource) => resource.type !== 'agent' && matches(resource),
+  ).length;
+  return hosts.length || otherCount ? { hosts, otherCount } : null;
+}
+
+function VmwareHealthFreshnessBanner(props: {
+  stale: VmwareHealthFreshnessGroup | null;
+  degraded: VmwareHealthFreshnessGroup | null;
 }) {
   return (
-    <Show when={props.stale || props.impaired}>
+    <Show when={props.stale || props.degraded}>
       <div
         role="status"
         data-testid="vmware-health-freshness-banner"
         class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
       >
         <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <div>
-          <Show
-            when={props.stale}
-            fallback={
-              <>
-                <p class="text-sm font-semibold">Some vSphere collection sources are degraded</p>
+        <div class="min-w-0 space-y-2">
+          <Show when={props.stale}>
+            {(group) => (
+              <div>
+                <p class="text-sm font-semibold">Some vSphere health readings are stale</p>
                 <p class="text-xs leading-5">
-                  New alarms may be missing, and older alarms may still be listed because Pulse
-                  could not refresh vSphere data. Check collection status for your vCenter
-                  connections in Settings.
+                  New alarms may be missing, and older alarms may still be listed. Check collection
+                  status for your vCenter connections in Settings.
                 </p>
-              </>
-            }
-          >
-            <p class="text-sm font-semibold">Some vSphere health readings are stale</p>
-            <p class="text-xs leading-5">
-              New alarms may be missing, and older alarms may still be listed. Check collection
-              status for your vCenter connections in Settings.
-            </p>
+                <VmwareHealthFreshnessDetail
+                  hosts={group().hosts}
+                  otherCount={group().otherCount}
+                />
+              </div>
+            )}
           </Show>
-          <VmwareHealthFreshnessDetail hosts={props.hosts} otherCount={props.otherCount} />
+          <Show when={props.degraded}>
+            {(group) => (
+              <div>
+                <p class="text-sm font-semibold">Some vSphere collection sources are degraded</p>
+                <Show when={!props.stale}>
+                  <p class="text-xs leading-5">
+                    New alarms may be missing, and older alarms may still be listed because Pulse
+                    could not refresh vSphere data. Check collection status for your vCenter
+                    connections in Settings.
+                  </p>
+                </Show>
+                <VmwareHealthFreshnessDetail
+                  hosts={group().hosts}
+                  otherCount={group().otherCount}
+                />
+              </div>
+            )}
+          </Show>
         </div>
       </div>
     </Show>
@@ -393,33 +424,19 @@ export function VmwarePageSurface() {
     for (const resource of healthResources.resources()) byId.set(resource.id, resource);
     return Array.from(byId.values());
   });
-  const hasStaleHealthReadings = createMemo(
-    () =>
-      (activeTab() === 'overview' || activeTab() === 'health') &&
-      healthFreshnessResources().some(isVmwareHealthReadingStale),
+  const staleHealthReadings = createMemo(() =>
+    summarizeVmwareHealthFreshness(healthFreshnessResources(), isVmwareHealthReadingStale),
   );
-  const hasImpairedHealthReadings = createMemo(
-    () =>
-      (activeTab() === 'overview' || activeTab() === 'health') &&
-      healthFreshnessResources().some(isVmwareSourceImpaired),
+  // Staleness is one kind of source impairment, not a reason to hide the
+  // other failures elsewhere in the same health snapshot.
+  const degradedHealthReadings = createMemo(() =>
+    summarizeVmwareHealthFreshness(
+      healthFreshnessResources(),
+      (resource) => !isVmwareHealthReadingStale(resource) && isVmwareSourceImpaired(resource),
+    ),
   );
-  const affectedHealthHosts = createMemo(() => {
-    if (!hasStaleHealthReadings() && !hasImpairedHealthReadings()) return [];
-    const isAffected = hasStaleHealthReadings()
-      ? isVmwareHealthReadingStale
-      : isVmwareSourceImpaired;
-    const hosts = healthFreshnessResources().filter((resource) => resource.type === 'agent');
-    return summarizeStaleSourceItems(hosts, VMWARE_PLATFORM_FILTER, isAffected);
-  });
-  const affectedOtherHealthResourceCount = createMemo(() => {
-    if (!hasStaleHealthReadings() && !hasImpairedHealthReadings()) return 0;
-    const isAffected = hasStaleHealthReadings()
-      ? isVmwareHealthReadingStale
-      : isVmwareSourceImpaired;
-    return healthFreshnessResources().filter(
-      (resource) => resource.type !== 'agent' && isAffected(resource),
-    ).length;
-  });
+  const healthReadingsUncertain = () =>
+    Boolean(staleHealthReadings() || degradedHealthReadings() || healthReadFailed());
   const agentUpdateTargetVersion = createMemo(
     () => updateStore.versionInfo()?.agentUpdateTargetVersion,
   );
@@ -496,10 +513,8 @@ export function VmwarePageSurface() {
             </InlineNotice>
           </Show>
           <VmwareHealthFreshnessBanner
-            stale={hasStaleHealthReadings()}
-            impaired={hasImpairedHealthReadings()}
-            hosts={affectedHealthHosts()}
-            otherCount={affectedOtherHealthResourceCount()}
+            stale={staleHealthReadings()}
+            degraded={degradedHealthReadings()}
           />
           <Show
             when={model().resources.length > 0}
@@ -575,12 +590,12 @@ export function VmwarePageSurface() {
                 incidents={model().incidents}
                 emptyIcon={vmwareIcon()}
                 emptyTitle={
-                  hasStaleHealthReadings() || hasImpairedHealthReadings() || healthReadFailed()
+                  healthReadingsUncertain()
                     ? 'No vSphere health signals in the available readings'
                     : 'No active vSphere health signals'
                 }
                 emptyDescription={
-                  hasStaleHealthReadings() || hasImpairedHealthReadings() || healthReadFailed()
+                  healthReadingsUncertain()
                     ? 'Pulse cannot confirm whether there are new alarms.'
                     : 'vSphere triggered alarms and overall health signals appear here when vCenter reports them.'
                 }

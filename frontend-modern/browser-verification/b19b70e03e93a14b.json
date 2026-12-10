@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "fb227b5c30b696724e6be9fbb4529b7a654dd07f",
+  "verified_at": "2026-12-10T03:46:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx": "0901ba41122b570fbe1c7b929af6de5918f5aa9176a033970d14e22eede0fd76"
+  },
+  "routes": [
+    "/vmware/overview",
+    "/vmware/health"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Mixed vCenter fixture on Overview and Health. Parent hides collection degradation and the east host last reading in the banner. Candidate names the 4-hour stale west host and the 15-minute degraded east host separately. No warning for the pending or online peer.",
+    "On Overview, all four host rows remain visible, including the collection-error and last-power qualifiers. On both routes the unrelated critical Host fan alarm remains visible.",
+    "After west recovers, only east remains in the banner. After east also recovers, the banner clears without removing the alarm or navigating away. Visually inspected all 16 matched captures."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Loaded the actual vSphere Overview using local Vite and matched synthetic REST and WebSocket responses; entered Health with focus/Enter at desktop and a tap on the narrow touch viewport.",
+    "Applied two WebSocket resource snapshots without reload while Health stayed active; asserted source-specific clearing, no horizontal overflow and no write requests."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}
