@@ -307,7 +307,7 @@ class SchedulerPollingDocsTest(unittest.TestCase):
             self.assertEqual(results[3], [{"key": "pve::retrying", "state": "half_open"},
                                           {"key": "pve::failed", "state": "open"}])
 
-    def compare(self, before, after, *, expected_key=""):
+    def compare(self, before, after, *, expected_key="", window_start="", window_end=""):
         query = next(block for block in blocks() if "--slurpfile earlier" in block)
         self.assertNotIn("curl", query)
         with tempfile.TemporaryDirectory(prefix="scheduler comparison ") as temporary:
@@ -317,7 +317,9 @@ class SchedulerPollingDocsTest(unittest.TestCase):
                 path.write_bytes(body if isinstance(body, bytes) else json.dumps(body).encode())
                 code = code.replace(f"/absolute/path/to/{name}/health.json", str(path))
             return subprocess.run(["bash", "-eu", "-c", code], capture_output=True,
-                                  env=dict(os.environ, PULSE_EXPECTED_POLL_KEY=expected_key),
+                                  env=dict(os.environ, PULSE_EXPECTED_POLL_KEY=expected_key,
+                                           PULSE_WINDOW_START_UTC=window_start,
+                                           PULSE_WINDOW_END_UTC=window_end),
                                   text=True, timeout=5)
 
     def test_expected_connection_missing_from_both_snapshots_is_not_a_poll_result(self):
@@ -331,6 +333,55 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         missing = rows[key]
         for field in ("before", "after", "resultMovement", "resultTiming", "changes"):
             self.assertIsNone(missing[field])
+
+    def test_shared_window_is_independent_of_snapshot_timing(self):
+        before = dict(snapshot(), instances=[])
+        after = dict(snapshot(), updatedAt="2026-10-03T12:07:00Z", instances=[])
+        cases = {
+            "start": ("2026-10-03T12:01:00Z", "within_window"),
+            "end": ("2026-10-03T13:05:00.000000001+01:00", "within_window"),
+            "later": ("2026-10-03T12:05:00.000000002Z", "after_window"),
+            "earlier": ("2026-10-03T12:00:59.999999999Z", "before_window"),
+            "unreadable": ("not a timestamp", None),
+            "unchanged": ("2026-10-03T12:00:00Z", None),
+        }
+        for key, (stamp, _) in cases.items():
+            before["instances"].append({
+                "key": key, "pollStatus": {"lastSuccess": "2026-10-03T12:00:00Z"},
+            })
+            after["instances"].append({
+                "key": key, "pollStatus": {
+                    "lastSuccess": stamp,
+                    "lastError": {"at": "2026-10-03T12:04:00Z", "category": "partial"},
+                },
+            })
+        after["instances"].append({"key": "new-row", "pollStatus": {"lastSuccess": cases["end"][0]}})
+
+        result = self.compare(before, after, window_start="2026-10-03T12:01:00Z",
+                              window_end="2026-10-03T12:05:00.000000001Z")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = {row["key"]: row for row in json.loads(result.stdout)["polls"]}
+        self.assertEqual(rows["later"]["resultTiming"]["lastSuccess"], "between_starts")
+        self.assertIsNone(rows["new-row"]["resultWindow"])
+        for key, (_, expected) in cases.items():
+            with self.subTest(key=key):
+                self.assertEqual(rows[key]["resultWindow"], {
+                    "lastSuccess": expected, "lastErrorAt": "within_window",
+                })
+
+    def test_shared_window_rejects_incomplete_invalid_or_unordered_bounds(self):
+        start, end = "2026-10-03T12:01:00Z", "2026-10-03T12:05:00Z"
+        before = snapshot()
+        after = dict(snapshot(), updatedAt="2026-10-03T12:07:00Z")
+        self.assertNotIn("resultWindow", self.compare(before, after).stdout)
+        for first, second in (("", end), (start, ""), (end, start),
+                              (start, "2026-10-03T13:01:00+01:00"),
+                              (start, "2026-11-31T12:05:00Z")):
+            with self.subTest(first=first, second=second):
+                result = self.compare(before, after, window_start=first, window_end=second)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("observation window", result.stderr)
+                self.assertEqual(result.stdout, "")
 
     def test_fixed_timing_comparison_joins_reordered_keys_and_keeps_partial_results(self):
         first = "2026-10-03T12:00:00.123456789+01:00"

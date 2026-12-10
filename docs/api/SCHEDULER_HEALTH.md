@@ -265,11 +265,21 @@ to its exact key from an earlier known-good snapshot, for example
 both captures, without filtering out any other connection. Leave it unset
 for a comparison of just the rows returned by the two captures.
 
+If you're checking whether polling, agent reports and alerts recovered together,
+set `PULSE_WINDOW_START_UTC` and `PULSE_WINDOW_END_UTC` to both ends of the
+same [observation window](../monitoring/METRICS_DATA_FLOW.md#check-what-is-still-moving)
+in RFC 3339 format. Replace the example times below. Leave both variables
+unset if the clocks cannot be compared or you are only comparing two requests.
+
 ```bash
 earlier='/absolute/path/to/earlier/health.json'
 later='/absolute/path/to/later/health.json'
+# Optional, for example:
+# PULSE_WINDOW_START_UTC='2026-10-03T12:01:00Z'
+# PULSE_WINDOW_END_UTC='2026-10-03T12:05:00Z'
 jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" \
-  --arg expected "${PULSE_EXPECTED_POLL_KEY:-}" '
+  --arg expected "${PULSE_EXPECTED_POLL_KEY:-}" \
+  --arg start "${PULSE_WINDOW_START_UTC:-}" --arg end "${PULSE_WINDOW_END_UTC:-}" '
   def snapshot:
     if length == 1 and (.[0] | type == "object" and
       (.updatedAt | type == "string" and length > 0) and
@@ -307,6 +317,21 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" \
       elif $when <= $second then "between_starts"
       else "after_second_start" end
     end;
+  def observation_window:
+    if $start == "" and $end == "" then null
+    else (try [($start | instant), ($end | instant)]
+          catch error("Provide both observation window times in RFC 3339 format")) as $bounds |
+      if $bounds[0] >= $bounds[1]
+      then error("The observation window start must be before its end")
+      else $bounds end
+    end;
+  def in_window($movement; $value; $bounds):
+    if $movement != "appeared" and $movement != "advanced" then null
+    else ($value | instant) as $when |
+      if $when < $bounds[0] then "before_window"
+      elif $when > $bounds[1] then "after_window"
+      else "within_window" end
+    end;
   def by_key:
     INDEX(.instances[]; .key) as $rows |
     if ($rows | length) == (.instances | length)
@@ -326,6 +351,7 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" \
   ($a.updatedAt | capture_time) as $first | ($b.updatedAt | capture_time) as $second |
   if $first >= $second
   then error("Use two different capture times, with the earlier one first") else . end |
+  observation_window as $window |
   ($a | by_key) as $old | ($b | by_key) as $new |
   {earlier: ($a | {updatedAt, enabled}), later: ($b | {updatedAt, enabled}),
    oldestQueuedOverdueSeconds: {earlier: $a.queue.oldestOverdueSeconds, later: $b.queue.oldestOverdueSeconds},
@@ -349,7 +375,14 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" \
       end),
       changes: (if $before == null or $after == null then null else
         [$before | keys[] as $field | select(.[$field] != $after[$field]) | $field]
-      end)}]}'
+      end)}
+      + (if $window == null then {} else
+          {resultWindow: (if $movement == null then null else
+            {lastSuccess: in_window($movement.lastSuccess; $after.lastSuccess; $window),
+             lastErrorAt: in_window($movement.lastErrorAt; $after.lastErrorAt; $window)}
+          end)}
+        end)]}
+  + (if $window == null then {} else {observationWindow: {start: $start, end: $end}} end)'
 ```
 
 The query rejects a missing or invalid capture time, the same instant written
@@ -384,6 +417,15 @@ For each `appeared` or `advanced` result, check `resultTiming`:
 
 Other movements have no timing classification. In particular, a disappearing
 error, missing timestamp or unreadable timestamp does not establish progress.
+
+When you supply both window times, `resultWindow` places each newly seen
+success and error timestamp before, within or after that window, including
+both endpoints. For example, a PBS result at 12:06 can be `between_starts`
+if the second request started at 12:07, but `after_window` if the window
+ended at 12:05. Keep the success and error together: newer PBS contact
+within the window is not proof of a complete read if a partial error remains.
+The comparison does not check the other monitoring paths or establish
+that they overlapped.
 
 An increasing `oldestQueuedOverdueSeconds` shows the queue has work further
 past its scheduled time, even if the task counts did not change. It does not
