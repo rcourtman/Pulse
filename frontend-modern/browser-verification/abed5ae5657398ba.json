@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "40eaacd678423e45452b84915da58f135d1eb5cc",
+  "verified_at": "2026-12-10T01:18:05Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "baaf7fbc909dbfe28c2ccf53ef601a94597ba68b3dbe7e8935641d028888a0dd"
+  },
+  "routes": [
+    "/proxmox/backups/coverage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37 / Playwright 1.56.1; matched light desktop and dark compact phone fixtures",
+    "Partial background history: only the affected reader gets a visible header warning; peer, capacity warning, measured usage, verification failure and existing listed counts remain",
+    "Expanded datastore: existing count, history qualification and failed job remain visible",
+    "Complete history on refresh: only the history warnings clear; the selected datastore stays expanded and unrelated capacity and job results remain"
+  ],
+  "interactions": [
+    "Opened the affected datastore with Enter on desktop and a tap on the datastore row on the phone; an updated recovery posture cleared only the history warning",
+    "Inspected 12 matched before/after captures on the Proxmox Backups Coverage route and checked no document overflow or browser writes"
+  ]
+}

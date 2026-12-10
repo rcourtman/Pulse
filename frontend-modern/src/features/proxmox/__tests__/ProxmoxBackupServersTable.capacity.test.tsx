@@ -190,6 +190,21 @@ describe('PBS datastore capacity evidence', () => {
     expect(serverHeader(container).queryByText(/Capacity unavailable/)).toBeNull();
   });
 
+  it('shows a known history gap on a compact server header even without datastore rows', () => {
+    const { container } = render(() => (
+      <ProxmoxBackupServersTable
+        servers={[server(undefined, 'offline')]}
+        incompleteHistoryReaders={new Set(['pbs-capacity'])}
+        layoutWidth={() => 360}
+      />
+    ));
+    const header = serverHeader(container);
+    expect(container.querySelector('col[data-proxmox-backups-column="backups"]')).toBeNull();
+    expect(header.getByText('Backup history incomplete')).toBeVisible();
+    expect(header.getByRole('img', { name: 'Offline' })).toHaveClass('bg-red-500');
+    expect(header.queryByText(/datastores?/)).toBeNull();
+  });
+
   it('keeps a known failed verification visible when capacity also fails', () => {
     const resource = server(datastore({ status: 'unavailable' }));
     resource.pbs!.jobHealthEvidence = [

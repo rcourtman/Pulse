@@ -782,6 +782,7 @@ export function buildBackupServerRows(
 function BackupServerGroupRowView(props: {
   group: BackupServerGroup;
   colSpan: number;
+  historyIncomplete: boolean;
   statusVariant: StatusIndicatorVariant;
   statusLabel: string;
   pollStaleBadge?: string;
@@ -841,14 +842,25 @@ function BackupServerGroupRowView(props: {
             {props.pollStaleBadge ?? PBS_DATA_STALE}
           </span>
         </Show>
+        {/* History is a separate reading from connection, capacity and jobs.
+            Keep it visible even when the layout has no Backups column. */}
+        <Show when={props.historyIncomplete}>
+          <span class={`pl-3.5 ${STALE_NOTE_CLASS}`}>Backup history incomplete</span>
+        </Show>
       </td>
     </tr>
   );
 }
 
+type BackupServerGroupRowProps = {
+  group: BackupServerGroup;
+  colSpan: number;
+  historyIncomplete: boolean;
+};
+
 // Mounted only for stale PBS servers with a valid provider lastSeen timestamp
 // so healthy servers never subscribe to the shared relative-time clock.
-function LiveStaleBackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number }) {
+function LiveStaleBackupServerGroupRow(props: BackupServerGroupRowProps) {
   const now = useRelativeTimeNow();
   const liveStaleness = createMemo(() =>
     resolvePBSServerPollStalenessAt(
@@ -873,6 +885,7 @@ function LiveStaleBackupServerGroupRow(props: { group: BackupServerGroup; colSpa
     <BackupServerGroupRowView
       group={props.group}
       colSpan={props.colSpan}
+      historyIncomplete={props.historyIncomplete}
       statusVariant={liveStatus().variant}
       statusLabel={liveStatus().label}
       pollStaleBadge={liveStaleness().badge}
@@ -881,7 +894,7 @@ function LiveStaleBackupServerGroupRow(props: { group: BackupServerGroup; colSpa
   );
 }
 
-function BackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number }) {
+function BackupServerGroupRow(props: BackupServerGroupRowProps) {
   return (
     <Show
       when={props.group.pollStale && props.group.pollStaleLastReadingMs !== undefined}
@@ -889,6 +902,7 @@ function BackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number
         <BackupServerGroupRowView
           group={props.group}
           colSpan={props.colSpan}
+          historyIncomplete={props.historyIncomplete}
           statusVariant={props.group.statusVariant}
           statusLabel={props.group.statusLabel}
           pollStaleBadge={props.group.pollStaleBadge}
@@ -896,7 +910,11 @@ function BackupServerGroupRow(props: { group: BackupServerGroup; colSpan: number
         />
       }
     >
-      <LiveStaleBackupServerGroupRow group={props.group} colSpan={props.colSpan} />
+      <LiveStaleBackupServerGroupRow
+        group={props.group}
+        colSpan={props.colSpan}
+        historyIncomplete={props.historyIncomplete}
+      />
     </Show>
   );
 }
@@ -930,6 +948,8 @@ export function ProxmoxBackupServersTable(props: {
     visibleColumns().some((candidate) => candidate.id === column);
   const serverCount = () => tableItems().filter((item) => item.kind === 'server').length;
   const pendingInventory = () => inventoryPendingLabel(props.backupInventoryState);
+  const historyIncomplete = (serverName: string) =>
+    props.incompleteHistoryReaders?.has(serverName) === true;
   // Only the phone layout has State, because it has no Jobs column and no
   // room beside the percentage. State answers for the datastore: a fill
   // forecast or a job problem, else its job result. Connection health is the
@@ -1001,7 +1021,11 @@ export function ProxmoxBackupServersTable(props: {
                   // The kind is part of the key, so an item never changes kind.
                   if (item.kind === 'server') {
                     return (
-                      <BackupServerGroupRow group={item.group} colSpan={visibleColumns().length} />
+                      <BackupServerGroupRow
+                        group={item.group}
+                        colSpan={visibleColumns().length}
+                        historyIncomplete={historyIncomplete(item.group.serverName)}
+                      />
                     );
                   }
                   const row = item.row;
@@ -1070,8 +1094,7 @@ export function ProxmoxBackupServersTable(props: {
                     };
                   });
                   const rowIdentity = { id: row.key };
-                  const historyIncomplete = () =>
-                    props.incompleteHistoryReaders?.has(row.serverName) === true;
+                  const rowHistoryIncomplete = () => historyIncomplete(row.serverName);
                   const deduplication = () => {
                     const factor = availableDatastore()?.deduplicationFactor ?? 0;
                     return Number.isFinite(factor) && factor > 0 ? `${factor.toFixed(1)}×` : '—';
@@ -1228,7 +1251,9 @@ export function ProxmoxBackupServersTable(props: {
                                 ? (pendingInventory() ?? formatListedBackupEntries(row.backupCount))
                                 : '—'}
                               <Show
-                                when={row.datastore && !pendingInventory() && historyIncomplete()}
+                                when={
+                                  row.datastore && !pendingInventory() && rowHistoryIncomplete()
+                                }
                               >
                                 {' '}
                                 <span
@@ -1263,7 +1288,7 @@ export function ProxmoxBackupServersTable(props: {
                           <BackupServerDatastoreContext
                             row={row}
                             inventoryState={props.backupInventoryState}
-                            historyIncomplete={historyIncomplete()}
+                            historyIncomplete={rowHistoryIncomplete()}
                             forecast={forecast()}
                             onClose={() => detail.close(rowIdentity)}
                           />

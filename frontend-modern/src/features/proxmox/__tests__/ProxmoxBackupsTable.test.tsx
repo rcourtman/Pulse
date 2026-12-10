@@ -3991,6 +3991,13 @@ describe('PBS inventory state column', () => {
       const archive = screen.getByRole('button', {
         name: 'Expand details for pbs-main · datastore archive',
       });
+      const readerHeader = within(
+        serverTable().querySelector<HTMLElement>('[data-backup-server-group="pbs-main"]')!,
+      );
+      const peerHeader = within(
+        serverTable().querySelector<HTMLElement>('[data-backup-server-group="peer-pbs"]')!,
+      );
+      const headerWarning = 'Backup history incomplete';
       const expectGap = (toggle: HTMLElement, count: number) => {
         const row = toggle.closest('tr')!;
         expect(within(row).getByText(`${count} listed`)).toBeVisible();
@@ -4001,6 +4008,8 @@ describe('PBS inventory state column', () => {
       expect(within(other.closest('tr')!).getByText('0 listed')).toBeVisible();
       expect(within(other.closest('tr')!).queryByText('History gap')).toBeNull();
       expect(within(main.closest('tr')!).getByText('40.0%')).toBeVisible();
+      expect(readerHeader.getByText(headerWarning)).toBeVisible();
+      expect(peerHeader.queryByText(headerWarning)).toBeNull();
 
       fireEvent.click(archive);
       const detail = screen.getByRole('region', { name: 'Selected PBS datastore' });
@@ -4011,6 +4020,7 @@ describe('PBS inventory state column', () => {
       setHistory('unavailable');
       await vi.advanceTimersByTimeAsync(30_000);
       expectGap(main, 1);
+      expect(readerHeader.getByText(headerWarning)).toBeVisible();
       expect(detail).toHaveTextContent(`0 listed · ${gap}`);
 
       setHistory('complete');
@@ -4019,6 +4029,7 @@ describe('PBS inventory state column', () => {
       expect(detail).toHaveTextContent('0 listed');
       expect(detail).not.toHaveTextContent(gap);
       expect(within(main.closest('tr')!).queryByText('History gap')).toBeNull();
+      expect(readerHeader.queryByText(headerWarning)).toBeNull();
       expect(sourceCalls('pbs')).toHaveLength(3);
     } finally {
       vi.useRealTimers();
