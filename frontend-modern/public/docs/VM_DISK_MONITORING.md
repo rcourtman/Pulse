@@ -465,7 +465,14 @@ Disks**, any visible stale disk triggers a filter-aware warning banner above the
 table (**Some physical disk readings are stale.** `SMART health, temperature,
 and wear for affected disks show the last successful poll, not current
 conditions.`), hiding automatically when filters narrow to current-only disks or
-live reporting recovers. Clear stale disks switch
+live reporting recovers. Visible disks with an explicit collection failure
+(`error`, `failed`, or `unauthorized`) trigger a separate filter-aware warning
+banner (**Some physical disk collections failed.** `SMART health, temperature,
+and wear for affected disks show the last successful poll because Pulse could
+not refresh disk data.`), so a stale source cannot hide a collection failure.
+Both banners can appear together with independent live-ticking detail lines and
+clear independently when filtered out or when live updates recover. Clear stale
+disks switch
 from **Healthy** to an amber **Stale** verdict, while **Replace Now** and
 **Needs Attention** disks keep their fault verdict beside an inline amber
 **Stale data** cue. Both rows and linked guest physical disks append a
