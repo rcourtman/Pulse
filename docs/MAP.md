@@ -12,11 +12,11 @@ Open it from the **Map** tab on the left of the navigation bar (or the **Map** b
 | --- | --- |
 | **Ways in** | Reverse proxies, VPNs, DNS, and your router, switches and access points |
 | Network pills | Each network, with how many things are on it, link speed and live throughput when active |
-| **By host** frames (default) | Each host with its CPU, RAM, live CPU/memory meters, link speed and version, automatically grouped inside cluster containers and containing its guests, Compose stacks, category sub-groups and inline storage pool usage bars |
+| **By host** frames (default) | Each host with its platform or OS badge (`Unraid`, `macOS`, `Linux`, `Windows`, `Podman`, `Proxmox`, `TrueNAS`, and so on), CPU, RAM, live CPU/memory meters, link speed and version, automatically grouped inside cluster containers and containing its guests, runtime sections (`VMS`, `LXCS`, `DOCKER`, `PODS`), Compose stacks and inline storage pool usage bars |
 | **By role** boxes | Guests and containers grouped by purpose (**Media**, **Monitoring**, **Security**, and so on), with **Storage**, **Backups** and **Hardware** underneath |
 | **Checks** | Availability checks on websites, services, machines without an agent and other devices |
 
-Switch between **By host** and **By role** in the toolbar at any time. Your layout (**By host** or **By role**), density (**Detailed** or **Compact**) and **Live traffic** preference are saved automatically in your browser (while **Hide names** and temporary filters always reset on reload). In **By host** view, horizontal cards show each guest's VLAN accent stripe, VM or CT ID, last IPv4 octet, published ports and live rate or route, while host headers surface **BUSY** NIC saturation, **DOWN** link warnings and a clickable platform-aware count (`guests`, `containers`, `pods` or `apps`) to open that host's inspector drawer. Inline storage pool bars surface **REBUILD**, **DEGRADED**, **FAULTED** and error-count badges directly on affected pools. Connectors scale with reported NIC speed (`10G`, `2.5G`, `1G`, `100M`), take a single-network host's network colour or turn amber when saturated, and hover arcs label up to six connections directly on the line. **Save image** exports whichever layout you are viewing, including the link-speed key when speeds are collected.
+Switch between **By host** and **By role** in the toolbar at any time. Your layout (**By host** or **By role**), density (**Detailed** or **Compact**) and **Live traffic** preference are saved automatically in your browser (while **Hide names** and temporary filters always reset on reload). In **By host** view, horizontal cards show each guest's VLAN accent stripe, VM or CT ID, last IPv4 octet, published ports and live rate or route. Host headers show platform and OS identity, **BUSY** NIC saturation, **DOWN** link warnings and a platform-aware workload count (`guests`, `containers`, `pods`, `apps`, `VMs` or `workloads`). Clicking any host header opens that host's inspector drawer with its active warning reasons, local storage pools and workloads, plus a direct link to the host page. Inline storage pool bars surface **REBUILD**, **DEGRADED**, **FAULTED** and error-count badges directly on affected pools. Connectors scale with reported NIC speed (`10G`, `2.5G`, `1G`, `100M`), take a single-network host's network colour or turn amber when saturated, and hover arcs label up to six connections directly on the line. **Save image** exports whichever layout you are viewing, including the link-speed key when speeds are collected.
 
 In **By host** view every host hangs off one line from its network. Where a
 short host would leave a gap beside a tall one, the short hosts are stacked in a
@@ -59,16 +59,19 @@ network, a coloured mark beside a tile matches the dot on its network's pill.
   Where the map is taller than the window, the legend and the inspector bar
   stay at the foot of the window as you scroll, so what a tile is reads beside
   it and not screens below. On a phone the legend is at the foot of the page.
-  It places high-priority anomalies (`DEGRADED`, ZFS errors, unhealthy disks,
-  link down or busy, and certificate warnings) ahead of telemetry so warnings
-  stay visible on narrower desktop screens, alongside what the tile is, its
-  address, published ports (Docker, Docker Swarm, TrueNAS apps and Kubernetes
-  Services), Docker user-defined networks, what it is connected to, and
-  collected metrics (CPU, memory, uptime, pending updates, last backup age, host
-  temperature, physical disk summary and health, ZFS pool state and rebuild or
-  error warnings, live network throughput, check protocol and HTTP status with
-  latency, TLS certificate warnings, NIC link speed with full-duplex utilization
-  and **Link busy** warnings, link-down count and Proxmox firewall status).
+  It places high-priority anomalies (active alert reasons, `DEGRADED`, ZFS
+  errors, unhealthy disks, link down or busy, certificate warnings, and
+  elevated CPU, memory, temperature or storage thresholds) ahead of telemetry
+  so warnings stay visible on narrower desktop screens, alongside what the tile
+  is, which host it runs on (`On ...`), its address, published ports (Docker,
+  Docker Swarm, TrueNAS apps and Kubernetes Services), Docker user-defined
+  networks, what it is connected to, and collected metrics (CPU, memory,
+  uptime, pending updates, last backup age, host temperature, physical disk
+  summary and health, ZFS pool state and rebuild or error warnings, live
+  network and disk throughput, **Peak activity** when a tile is pulsing, check
+  protocol and HTTP status with latency, TLS certificate warnings, NIC link
+  speed with full-duplex utilization and **Link busy** warnings, link-down
+  count and Proxmox firewall status).
   Tiles it is connected to are ringed and joined by curved connection arcs with
   relationship labels and a subtle halo (plus gentle animated flow when
   **Live traffic** is on).
@@ -76,11 +79,14 @@ network, a coloured mark beside a tile matches the dot on its network's pill.
   the network's colour and read its subnet or VLAN detail, connected count, live
   aggregate throughput, max link speed and any link-down warnings in the bottom
   inspector bar.
-- **Click** a tile to open it.
+- **Click** a tile to open its page, or click a host header to open that host's
+  inspector drawer (with active warnings, storage pools and a direct link to
+  the host page).
 - **With a keyboard**, press `/` to jump straight to **Search map**, `+` or
   `=` to zoom in, `-` to zoom out and `0` to reset zoom (when no drawer or
   input is focused). Tab reaches the map and the arrow keys move between
-  tiles. Enter opens a tile or the inspector for a **+N** overflow tile.
+  tiles. Enter opens a tile or the inspector for a host header or **+N**
+  overflow tile.
   In the inspector's search field, Escape clears any search text first. Press
   Escape again to close the inspector and return focus to the tile or button
   that opened it. With no search text, one press closes the inspector. On the
@@ -118,12 +124,14 @@ the map stays visible beside it. On smaller screens they slide over the map.
   only critical and degraded resources, and click it again (or choose **Clear
   filters**) to return to the full estate.
 - **Estate live traffic pill** appears beside the title whenever combined
-  network throughput across the estate reaches at least 10 KB/s. Click it to
-  open the **Live traffic** drawer and inspect the busiest talkers across
-  every group, sorted by throughput by default (or switch to **Attention**).
-  Click **Filter map** inside that drawer to narrow the whole map to active
-  talkers (showing a removable **Active traffic** chip in the filter bar), and
-  click **Show all** or clear the chip to return to the full estate.
+  network throughput across the estate reaches at least 10 KB/s or a workload
+  is actively reading or writing disk I/O (highlighting the single busiest
+  workload as `Busiest: ...` when one stands out). Click it to open the
+  **Live traffic** drawer and inspect the busiest talkers across every group,
+  sorted by throughput by default (or switch to **Attention**). Click **Filter
+  map** inside that drawer to narrow the whole map to active talkers (showing a
+  removable **Active traffic** chip in the filter bar), and click **Show all**
+  or clear the chip to return to the full estate.
 - **Published & routed (`N exposed`) pill** appears beside the title whenever
   reverse-proxied hostnames (Traefik, Caddy or Kubernetes Ingress) or published
   ports (Docker, Swarm, TrueNAS apps or Kubernetes Services) exist on the map.
@@ -266,8 +274,8 @@ targets remain ringed):
   hover,
 - a machine's hover counts what it runs by kind, such as "Media 5 ·
   Monitoring 4", and rings every one of them and its storage,
-- a backup target names the hosts it is set up on, and each host names the
-  targets it backs up to,
+- a backup target or PBS backup pool names the hosts and guests it backs up,
+  and each host or guest names the targets it backs up to,
 - a guest is joined to the pool its data is on, and to the pool a share or
   folder it mounts is on, such as a media server that mounts a NAS array,
 - Docker containers sharing a named volume, a non-system host bind mount, a
@@ -335,10 +343,11 @@ The picture is made in your browser. It is not sent to Pulse.
   such as filesystem-size mount matching or same-stack data backend links).
   Unmonitored gateways appear as dashed tiles rather than guessed devices.
 - **Fail-closed anonymisation for sharing.** Turning on **Hide names** in the
-  UI replaces hostnames, addresses, clusters and network names before exporting
-  an image. Requesting `anonymize=true` (API or MCP) or `--anonymize` (CLI)
-  applies strict allowlist redaction to nodes, networks, edges, exposures and
-  error messages, refusing to return output if redaction is not confirmed.
+  UI replaces hostnames, addresses, clusters and network names and suppresses
+  resource links before exporting an image. Requesting `anonymize=true` (API or
+  MCP) or `--anonymize` (CLI) applies strict allowlist redaction to nodes,
+  networks, edges, exposures and error messages, refusing to return output if
+  redaction is not confirmed.
 
 ## API, CLI and MCP access
 

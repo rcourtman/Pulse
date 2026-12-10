@@ -143,6 +143,18 @@ const platformFromResource = (resource: Resource, type: string): PrimaryPlatform
   if (evidence.has('vmware-vsphere')) return 'vmware';
   if ([...evidence].some((scope) => scope.startsWith('proxmox-'))) return 'proxmox';
   if (evidence.has('kubernetes')) return 'kubernetes';
+  // An Unraid appliance or host-agent storage pool that also carries Docker
+  // belongs on Standalone Machines, not the Docker containers table.
+  if (
+    evidence.has('agent') &&
+    ((type === 'agent' &&
+      (resource.agent?.hostProfile?.trim().toLowerCase() === 'unraid' ||
+        Boolean(resource.agent?.unraid))) ||
+      STORAGE_TYPES.has(type) ||
+      DISK_TYPES.has(type))
+  ) {
+    return 'standalone';
+  }
   if (evidence.has('docker')) return 'docker';
   if (evidence.has('agent')) return 'standalone';
   return null;
@@ -268,7 +280,11 @@ export function buildResourcePagePath(subject: ResourcePageSubject): string | nu
       return buildProxmoxPath();
     case 'vmware':
       if (isGuest) return `${buildVmwarePath()}${buildWorkloadsRouteSearch({ resource: id })}`;
-      if (isStorage) return buildVmwarePath('storage');
+      if (isStorage) {
+        return id
+          ? `${buildVmwarePath('storage')}${buildStorageRouteSearch({ resource: id })}`
+          : buildVmwarePath('storage');
+      }
       if (isNetwork) return buildVmwarePath('networks');
       return buildVmwarePath();
     case 'truenas':
@@ -288,6 +304,11 @@ export function buildResourcePagePath(subject: ResourcePageSubject): string | nu
         return withQuery(buildTrueNASPath('shares'), TRUENAS_QUERY_PARAMS.query, name);
       return buildTrueNASPath();
     case 'docker': {
+      if (type === 'docker-host') {
+        return id
+          ? withQuery(buildDockerPath(), DOCKER_QUERY_PARAMS.host, id)
+          : withQuery(buildDockerPath(), DOCKER_QUERY_PARAMS.query, name);
+      }
       const tab = DOCKER_TAB_BY_TYPE[type];
       // Only the containers table on Overview reads the name filter.
       return tab
@@ -295,6 +316,11 @@ export function buildResourcePagePath(subject: ResourcePageSubject): string | nu
         : withQuery(buildDockerPath(), DOCKER_QUERY_PARAMS.query, name);
     }
     case 'kubernetes':
+      if (type === 'k8s-cluster') {
+        return id
+          ? withQuery(buildKubernetesPath(), KUBERNETES_QUERY_PARAMS.cluster, id)
+          : withQuery(buildKubernetesPath(), KUBERNETES_QUERY_PARAMS.query, name);
+      }
       return withQuery(
         buildKubernetesPath(KUBERNETES_TAB_BY_TYPE[type]),
         KUBERNETES_QUERY_PARAMS.query,
@@ -305,6 +331,14 @@ export function buildResourcePagePath(subject: ResourcePageSubject): string | nu
         return isFeatureAvailable('standaloneVms')
           ? withQuery(STANDALONE_VMS_PATH, STANDALONE_QUERY_PARAMS.query, name)
           : null;
+      // Standalone/Unraid storage pools and disks live inside their parent host's
+      // detail view on Machines, not as standalone rows in the machines table.
+      if (isStorage || isDisk) {
+        const hostName = resource?.parentName?.trim();
+        return hostName
+          ? withQuery(buildStandalonePath(), STANDALONE_QUERY_PARAMS.query, hostName)
+          : buildStandalonePath();
+      }
       return withQuery(buildStandalonePath(), STANDALONE_QUERY_PARAMS.query, name);
     default:
       return null;

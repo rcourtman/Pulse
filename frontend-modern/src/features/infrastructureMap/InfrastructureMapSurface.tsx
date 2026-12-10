@@ -243,6 +243,7 @@ const countVisibleStaleResources = (
       visit(frame.host);
       for (const tile of frame.allTiles) visit(tile);
       for (const pool of frame.pools) visit(pool);
+      for (const pool of frame.clusterPools ?? []) visit(pool);
     }
     for (const tile of diagram.sharedStorage?.allTiles ?? []) visit(tile);
     for (const tile of diagram.backups?.allTiles ?? []) visit(tile);
@@ -452,7 +453,8 @@ const buildHitInspectorSummary = (
     pushAnomaly(linkSpeed, 'warning');
   }
   if (hit.certWarning) {
-    pushAnomaly(hit.certWarning, 'warning');
+    const certCritical = /^(expired|invalid|untrusted)/i.test(hit.certWarning);
+    pushAnomaly(hit.certWarning, certCritical ? 'danger' : 'warning');
   }
   if (hit.attentionReasons?.length) {
     const anomalyTone = hit.health === 'critical' ? 'danger' : 'warning';
@@ -464,9 +466,45 @@ const buildHitInspectorSummary = (
       }
     }
   }
+  const hasAnomalyMatching = (pattern: RegExp) =>
+    anomalies.some((entry) => pattern.test(entry.text));
+  if (
+    hit.usedPercent !== undefined &&
+    hit.usedPercent >= 75 &&
+    !hasAnomalyMatching(/storage|pool|disk|full|usage|capacity|space/i)
+  ) {
+    pushAnomaly(
+      `Storage ${Math.round(hit.usedPercent)}% full`,
+      hit.usedPercent >= 90 ? 'danger' : 'warning',
+    );
+  }
+  if (
+    hit.temperatureC !== undefined &&
+    hit.temperatureC >= 75 &&
+    !hasAnomalyMatching(/temp|°c|thermal|hot|overheat/i)
+  ) {
+    pushAnomaly(
+      `Temperature ${Math.round(hit.temperatureC)}°C`,
+      hit.temperatureC >= 85 ? 'danger' : 'warning',
+    );
+  }
+  if (hit.cpu !== undefined && hit.cpu >= 75 && !hasAnomalyMatching(/\bcpu\b/i)) {
+    pushAnomaly(`High CPU (${Math.round(hit.cpu)}%)`, hit.cpu >= 90 ? 'danger' : 'warning');
+  }
+  if (
+    hit.memory !== undefined &&
+    hit.memory >= 75 &&
+    !hasAnomalyMatching(/\bmem(ory)?\b|\bram\b/i)
+  ) {
+    pushAnomaly(
+      `High memory (${Math.round(hit.memory)}%)`,
+      hit.memory >= 90 ? 'danger' : 'warning',
+    );
+  }
 
   // Priority 2: Live utilization, transfer rates, pool usage, and probe latency.
   const metrics = [
+    hit.spiking ? 'Peak activity' : '',
     hit.cpu !== undefined ? `CPU ${Math.round(hit.cpu)}%` : '',
     hit.memory !== undefined ? `Memory ${Math.round(hit.memory)}%` : '',
     hit.temperatureC !== undefined ? `${Math.round(hit.temperatureC)}°C` : '',
@@ -480,6 +518,7 @@ const buildHitInspectorSummary = (
   // Priority 3: Identity, networking, hardware specs, lifecycle, and links.
   const contextParts = [
     formatHitVmid(hit),
+    hit.hostName && !hit.meta.includes(hit.hostName) ? `On ${hit.hostName}` : '',
     hit.composeProject ? `Stack ${hit.composeProject}` : '',
     hit.address && !hit.meta.includes(hit.address) ? hit.address : '',
     hit.detail ? `Published ${hit.detail}` : '',
@@ -1008,7 +1047,7 @@ export function InfrastructureMapSurface() {
     otherCount: number;
     metricText: string;
   } | null>(() => {
-    const diagram = fullDiagram();
+    const diagram = hasActiveFilter() ? activeDiagram() : fullDiagram();
     if (!diagram || model().liveSamplesExpired) return null;
     // Share the exact active-resource ordering used by the Live traffic drawer so
     // the headline workload always appears in the drawer it opens.
@@ -1099,10 +1138,23 @@ export function InfrastructureMapSurface() {
     return out;
   });
   const hrefForResourceId = (id: string): string | null => {
+    if (namesHidden()) return null;
     const resource = resourceById().get(id);
-    return resource ? buildResourcePagePath({ id: resource.id, resource }) : null;
+    if (!resource) return null;
+    const parent = resource.parentId ? resourceById().get(resource.parentId) : undefined;
+    const enriched =
+      parent && (!resource.parentName || (!resource.platformType && !resource.sources?.length))
+        ? {
+            ...resource,
+            parentName: resource.parentName || parent.name,
+            platformType: resource.platformType || parent.platformType,
+            sources: resource.sources?.length ? resource.sources : parent.sources,
+          }
+        : resource;
+    return buildResourcePagePath({ id: enriched.id, resource: enriched });
   };
   const hrefForHit = (index: number): string | null => {
+    if (namesHidden()) return null;
     const hit = hits()[index];
     // A thing nothing monitors has no page. Its tile leads to the form that
     // adds a check for it, which is the one thing there is to do about it.

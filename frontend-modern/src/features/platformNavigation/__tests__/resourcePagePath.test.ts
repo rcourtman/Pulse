@@ -84,6 +84,55 @@ describe('buildResourcePagePath', () => {
         }),
       }),
     ).toBe('/standalone/machines?q=Apollo-114');
+    // Unraid hosts running Docker and their storage pools route to Machines, not empty searches.
+    expect(
+      buildResourcePagePath({
+        id: 'agent:tower',
+        resource: resource({
+          id: 'agent:tower',
+          type: 'agent',
+          name: 'Tower',
+          sources: ['agent', 'docker'],
+          agent: { hostProfile: 'unraid' },
+        }),
+      }),
+    ).toBe('/standalone/machines?q=Tower');
+    expect(
+      buildResourcePagePath({
+        id: 'storage:tower-array',
+        resource: resource({
+          id: 'storage:tower-array',
+          type: 'storage',
+          name: 'Tower Array',
+          parentName: 'Tower',
+          sources: ['agent', 'docker'],
+        }),
+      }),
+    ).toBe('/standalone/machines?q=Tower');
+    // Docker hosts, Kubernetes clusters, and vSphere datastores scope directly by id.
+    expect(
+      buildResourcePagePath({
+        id: 'docker:host-1',
+        resource: resource({ id: 'docker:host-1', type: 'docker-host', name: 'docker-prod' }),
+      }),
+    ).toBe('/docker/overview?host=docker%3Ahost-1');
+    expect(
+      buildResourcePagePath({
+        id: 'k8s:prod',
+        resource: resource({ id: 'k8s:prod', type: 'k8s-cluster', name: 'prod-k8s' }),
+      }),
+    ).toBe('/kubernetes/overview?cluster=k8s%3Aprod');
+    expect(
+      buildResourcePagePath({
+        id: 'ds-vmware-1',
+        resource: resource({
+          id: 'ds-vmware-1',
+          type: 'storage',
+          name: 'datastore1',
+          sources: ['vmware'],
+        }),
+      }),
+    ).toBe('/vmware/storage?resource=ds-vmware-1');
   });
 
   it('offers a standalone VM backlink in both development and release builds once released', () => {

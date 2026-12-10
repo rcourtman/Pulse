@@ -2176,4 +2176,209 @@ describe('live network telemetry extraction', () => {
     expect(anonTower.attentionReasons).toEqual(['Storage warning']);
     expect(JSON.stringify(anonTower.attentionReasons)).not.toContain('Tower Array');
   });
+
+  it('resolves shutoff VMs as off, keeps online critical host telemetry, and surfaces availability probe failures', () => {
+    const host = resource({
+      id: 'agent:critical-host',
+      type: 'agent',
+      name: 'prod-box',
+      platformType: 'agent',
+      status: 'online',
+      health: { verdict: 'critical', reasons: [{ code: 'alert_critical', detail: 'cpu' }] },
+      agent: {
+        osName: 'Ubuntu',
+        uptimeSeconds: 86_400,
+        networkInterfaces: [
+          { name: 'eth0', addresses: ['192.168.10.20/24'], speedMbps: 1000, linkUp: true },
+          { name: 'eth1', addresses: [], speedMbps: 1000, linkUp: false },
+        ],
+      },
+    });
+    const shutoffVm = resource({
+      id: 'vm:shutoff',
+      type: 'vm',
+      name: 'windows-lab',
+      platformType: 'agent',
+      parentId: 'agent:critical-host',
+      status: 'offline',
+      virtualMachine: { hypervisor: 'libvirt', runtimeState: 'shutoff', vcpus: 4 },
+    });
+    const failedCheck = resource({
+      id: 'check:nas',
+      type: 'network-endpoint',
+      name: 'nas:443',
+      platformType: 'availability',
+      status: 'degraded',
+      health: { verdict: 'attention', reasons: [] },
+      availability: {
+        address: '192.168.10.99',
+        protocol: 'https',
+        available: false,
+        applicationFailureCode: 'tls_handshake_failed',
+      },
+    });
+
+    const model = buildInfrastructureMapModel([host, shutoffVm, failedCheck]);
+    const prodHost = hostNamed(model.blocks, 'prod-box');
+    expect(prodHost.health).toBe('critical');
+    expect(prodHost.uptimeSeconds).toBe(86_400);
+    expect(prodHost.linkDownCount).toBe(1);
+
+    const vmItem = prodHost.sections.flatMap((s) => s.items).find((i) => i.id === 'vm:shutoff')!;
+    expect(vmItem.health).toBe('off');
+
+    const checksHost = hostNamed(model.blocks, 'Availability checks');
+    const checkItem = checksHost.sections
+      .flatMap((s) => s.items)
+      .find((c) => c.id === 'check:nas')!;
+    expect(checkItem.attentionReasons).toContain('Probe failed (HTTPS, tls handshake failed)');
+  });
+
+  it('places Swarm services, Podman hosts, XCP-ng pools, coalesced Docker-in-VM containers, and clusterId Proxmox shared storage', () => {
+    const podmanHost = resource({
+      id: 'podman:1',
+      type: 'docker-host',
+      name: 'podman-box',
+      platformType: 'docker',
+      status: 'online',
+      docker: { runtime: 'podman', dockerVersion: '5.1.0' },
+    });
+    const podmanContainer = resource({
+      id: 'podman:1/caddy',
+      type: 'app-container',
+      name: 'caddy',
+      platformType: 'docker',
+      parentId: 'podman:1',
+      status: 'running',
+      docker: {
+        image: 'caddy:2',
+        networks: [{ name: 'podman' }, { name: 'edge_net' }],
+      },
+    });
+    const swarmService = resource({
+      id: 'swarm:1/api',
+      type: 'docker-service',
+      name: 'api-svc',
+      platformType: 'docker',
+      parentId: 'podman:1',
+      status: 'running',
+      docker: {
+        image: 'ghcr.io/example/api:latest',
+        ports: [{ publicPort: 8080, privatePort: 8080 }],
+      },
+    });
+    const xcp1 = resource({
+      id: 'xcp:1',
+      type: 'agent',
+      name: 'xcp-01',
+      platformType: 'agent',
+      agent: { platform: 'xcp-ng' },
+      clusterId: 'homelab-pool',
+      status: 'online',
+    });
+    const xcp2 = resource({
+      id: 'xcp:2',
+      type: 'agent',
+      name: 'xcp-02',
+      platformType: 'agent',
+      agent: { platform: 'xcp-ng' },
+      clusterId: 'homelab-pool',
+      status: 'online',
+    });
+    const pve1 = resource({
+      id: 'pve:1',
+      type: 'agent',
+      name: 'pve-1',
+      platformType: 'proxmox-pve',
+      clusterId: 'homelab',
+      proxmox: { isClusterMember: true, nodeName: 'pve-1' },
+      status: 'online',
+    });
+    const pve2 = resource({
+      id: 'pve:2',
+      type: 'agent',
+      name: 'pve-2',
+      platformType: 'proxmox-pve',
+      clusterId: 'homelab',
+      proxmox: { isClusterMember: true, nodeName: 'pve-2' },
+      status: 'online',
+    });
+    const cephPool = resource({
+      id: 'storage:ceph',
+      type: 'storage',
+      name: 'ceph-vmdata',
+      platformType: 'proxmox-pve',
+      clusterId: 'homelab',
+      storage: { type: 'rbd', shared: true },
+      disk: { current: 54, total: 4_000_000_000_000, used: 2_160_000_000_000 },
+    });
+    const guestVm = resource({
+      id: 'vm:pve1/105',
+      type: 'vm',
+      name: 'docker-vm',
+      platformType: 'proxmox-pve',
+      parentId: 'pve:1',
+      status: 'running',
+      proxmox: { sourceId: 'homelab:pve-1:105' },
+    });
+    const nestedContainer = resource({
+      id: 'docker:vm105/redis',
+      type: 'app-container',
+      name: 'redis',
+      platformType: 'docker',
+      parentId: 'vm:pve1/105',
+      status: 'running',
+      docker: { image: 'redis:7' },
+    });
+    const hiddenDockerHost = resource({
+      id: 'dock:hidden',
+      type: 'docker-host',
+      name: 'docker-vm',
+      platformType: 'docker',
+      status: 'degraded',
+      health: { verdict: 'attention', reasons: [{ code: 'degraded' }] },
+      docker: { hostSourceId: 'proxmox-lxc-docker:homelab:pve-1:105' },
+    });
+
+    const model = buildInfrastructureMapModel([
+      podmanHost,
+      podmanContainer,
+      swarmService,
+      xcp1,
+      xcp2,
+      pve1,
+      pve2,
+      cephPool,
+      guestVm,
+      nestedContainer,
+      hiddenDockerHost,
+    ]);
+
+    const podman = hostNamed(model.blocks, 'podman-box');
+    expect(podman.platformBadge).toBe('Podman');
+    const podmanItems = podman.sections.flatMap((s) => s.items);
+    expect(podmanItems.find((i) => i.id === 'podman:1/caddy')?.dockerNetworks).toEqual([
+      'edge_net',
+    ]);
+    const swarmItem = podmanItems.find((i) => i.id === 'swarm:1/api');
+    expect(swarmItem?.typeLabel).toBe('Swarm service');
+    expect(swarmItem?.detail).toContain('8080');
+
+    const groups = model.blocks.flatMap((b) => (b.kind === 'group' ? [b.group] : []));
+    const xcpGroup = groups.find((g) => g.id === 'map:group:xcpng:homelab-pool');
+    expect(xcpGroup?.typeLabel).toBe('XCP-ng pool');
+    expect(xcpGroup?.hosts.map((h) => h.name)).toEqual(['xcp-01', 'xcp-02']);
+
+    const pveGroup = groups.find((g) => g.id === 'map:group:proxmox:homelab');
+    expect(pveGroup?.pools.map((p) => p.id)).toEqual(['storage:ceph']);
+
+    const pve1Host = hostNamed(model.blocks, 'pve-1');
+    const redisItem = pve1Host.sections
+      .flatMap((s) => s.items)
+      .find((i) => i.id === 'docker:vm105/redis');
+    expect(redisItem?.parentGuestId).toBe('vm:pve1/105');
+
+    // Hidden insideGuestId Docker host must not inflate summary attentionCount.
+    expect(model.attentionCount).toBe(0);
+  });
 });

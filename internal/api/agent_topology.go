@@ -126,7 +126,12 @@ func (h *AgentContextHandler) HandleTopology(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	snapshot, ok := unified.BuildTopology(registry.ListForPresentation(), opts)
+	resources := unified.AttachResourceHealth(
+		registry.ListForPresentation(),
+		h.resources.resourceHealthAlerts(orgID),
+		now,
+	)
+	snapshot, ok := unified.BuildTopology(resources, opts)
 	if !ok {
 		writeJSONError(w, http.StatusNotFound, agentcapabilities.AgentErrCodeResourceNotFound, "Resource not found in live topology")
 		return

@@ -293,6 +293,12 @@ func (h *QueryService) HandleListResources(w http.ResponseWriter, r *http.Reques
 	json.NewEncoder(w).Encode(response.NormalizeCollections())
 }
 
+// ResourceHealthAlerts returns the current org-scoped active alert summaries
+// used to evaluate live unified resource health verdicts.
+func (h *QueryService) ResourceHealthAlerts(orgID string) []unified.ResourceHealthAlert {
+	return h.resourceHealthAlerts(orgID)
+}
+
 func (h *QueryService) resourceHealthAlerts(orgID string) []unified.ResourceHealthAlert {
 	stateProvider, tenantStateProvider, _ := h.currentProviders()
 	if provider, ok := tenantStateProvider.(TenantResourceHealthAlertProvider); ok {

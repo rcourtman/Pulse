@@ -2532,7 +2532,7 @@ describe('Docker native tables', () => {
     // The reporting host is one tap away.
     expect(detail.getByRole('link', { name: 'Open manager-1' })).toHaveAttribute(
       'href',
-      '/docker/overview?q=manager-1',
+      '/docker/overview?host=manager-1',
     );
     // The header closes the drawer and hands focus back to the row's disclosure.
     expect(disclosure).toHaveAttribute('aria-controls', 'docker-service-detail-service-1');

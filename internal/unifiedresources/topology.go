@@ -92,30 +92,31 @@ type TopologyNetwork struct {
 // TopologyNode is one infrastructure, workload, storage, availability, ingress,
 // or unmonitored gateway node in the topology graph.
 type TopologyNode struct {
-	ID             string   `json:"id"`
-	Name           string   `json:"name"`
-	Type           string   `json:"type"`
-	Platform       string   `json:"platform"`
-	Technology     string   `json:"technology,omitempty"`
-	Status         string   `json:"status"`
-	ClusterID      string   `json:"clusterId,omitempty"`
-	ClusterName    string   `json:"clusterName,omitempty"`
-	ParentID       string   `json:"parentId,omitempty"`
-	ParentName     string   `json:"parentName,omitempty"`
-	Addresses      []string `json:"addresses,omitempty"`
-	DefaultGateway string   `json:"defaultGateway,omitempty"`
-	DNSServers     []string `json:"dnsServers,omitempty"`
-	Networks       []string `json:"networks,omitempty"`
-	PublishedPorts []string `json:"publishedPorts,omitempty"`
-	ExposedHosts   []string `json:"exposedHosts,omitempty"`
-	Accelerators   []string `json:"accelerators,omitempty"`
-	ComposeProject string   `json:"composeProject,omitempty"`
-	Namespace      string   `json:"namespace,omitempty"`
-	Unmonitored    bool     `json:"unmonitored,omitempty"`
-	CPUPercent     *float64 `json:"cpuPercent,omitempty"`
-	MemoryPercent  *float64 `json:"memoryPercent,omitempty"`
-	LinkSpeedMbps  int64    `json:"linkSpeedMbps,omitempty"`
-	LinkDownCount  int      `json:"linkDownCount,omitempty"`
+	ID             string          `json:"id"`
+	Name           string          `json:"name"`
+	Type           string          `json:"type"`
+	Platform       string          `json:"platform"`
+	Technology     string          `json:"technology,omitempty"`
+	Status         string          `json:"status"`
+	Health         *ResourceHealth `json:"health,omitempty"`
+	ClusterID      string          `json:"clusterId,omitempty"`
+	ClusterName    string          `json:"clusterName,omitempty"`
+	ParentID       string          `json:"parentId,omitempty"`
+	ParentName     string          `json:"parentName,omitempty"`
+	Addresses      []string        `json:"addresses,omitempty"`
+	DefaultGateway string          `json:"defaultGateway,omitempty"`
+	DNSServers     []string        `json:"dnsServers,omitempty"`
+	Networks       []string        `json:"networks,omitempty"`
+	PublishedPorts []string        `json:"publishedPorts,omitempty"`
+	ExposedHosts   []string        `json:"exposedHosts,omitempty"`
+	Accelerators   []string        `json:"accelerators,omitempty"`
+	ComposeProject string          `json:"composeProject,omitempty"`
+	Namespace      string          `json:"namespace,omitempty"`
+	Unmonitored    bool            `json:"unmonitored,omitempty"`
+	CPUPercent     *float64        `json:"cpuPercent,omitempty"`
+	MemoryPercent  *float64        `json:"memoryPercent,omitempty"`
+	LinkSpeedMbps  int64           `json:"linkSpeedMbps,omitempty"`
+	LinkDownCount  int             `json:"linkDownCount,omitempty"`
 }
 
 // TopologyEdge is one relationship between two topology nodes, with explicit
@@ -205,7 +206,7 @@ var (
 	}
 	knownPlatforms = map[string]bool{
 		"proxmox": true, "docker": true, "kubernetes": true, "truenas": true,
-		"vmware": true, "pbs": true, "pmg": true, "host": true,
+		"vmware": true, "unraid": true, "pbs": true, "pmg": true, "host": true,
 		"availability": true, "network": true, "unknown": true,
 	}
 	knownPortProtocols = map[string]bool{
@@ -458,6 +459,7 @@ func (b *topologyBuilder) buildNodes() {
 			Platform:     topologyPlatform(r),
 			Technology:   strings.TrimSpace(r.Technology),
 			Status:       strings.TrimSpace(string(r.Status)),
+			Health:       cloneResourceHealth(r.Health),
 			Accelerators: extractAccelerators(r),
 		}
 		if node.Status == "" {
@@ -473,6 +475,8 @@ func (b *topologyBuilder) buildNodes() {
 					node.ParentName = strings.TrimSpace(r.ParentName)
 				}
 			}
+		} else if parentName := strings.TrimSpace(r.ParentName); parentName != "" {
+			node.ParentName = parentName
 		}
 		if r.Proxmox != nil {
 			node.ClusterID = strings.TrimSpace(r.Proxmox.ClusterID)
@@ -3182,12 +3186,19 @@ func anonymizeTopologySnapshot(snap TopologySnapshot) TopologySnapshot {
 		n.ID = nodeIDMap[origID]
 		n.Name = nodeNameMap[origID]
 		if n.ParentID != "" {
-			if mapped, ok := nodeIDMap[n.ParentID]; ok {
+			origParent := n.ParentID
+			if mapped, ok := nodeIDMap[origParent]; ok {
 				n.ParentID = mapped
+				n.ParentName = nodeNameMap[origParent]
 			} else {
 				n.ParentID = ""
 				n.ParentName = ""
 			}
+		} else {
+			n.ParentName = ""
+		}
+		if n.Health != nil {
+			n.Health = sanitizeAnonymizedHealth(n.Health)
 		}
 		if n.ClusterID != "" {
 			n.ClusterID = anonCluster(n.ClusterID)
@@ -3534,6 +3545,11 @@ func topologyPlatform(r Resource) string {
 	if r.Kubernetes != nil {
 		return "kubernetes"
 	}
+	if r.Agent != nil && (strings.EqualFold(strings.TrimSpace(r.Agent.HostProfile), "unraid") ||
+		r.Agent.Unraid != nil ||
+		strings.Contains(strings.ToLower(r.Agent.OSName), "unraid")) {
+		return "unraid"
+	}
 	if r.Docker != nil {
 		return "docker"
 	}
@@ -3553,6 +3569,40 @@ func topologyPlatform(r Resource) string {
 		return tech
 	}
 	return "unknown"
+}
+
+func cloneResourceHealth(in *ResourceHealth) *ResourceHealth {
+	if in == nil {
+		return nil
+	}
+	out := &ResourceHealth{
+		Verdict: in.Verdict,
+	}
+	if len(in.Reasons) > 0 {
+		out.Reasons = append([]ResourceHealthReason(nil), in.Reasons...)
+	}
+	return out
+}
+
+func sanitizeAnonymizedHealth(in *ResourceHealth) *ResourceHealth {
+	if in == nil {
+		return nil
+	}
+	out := &ResourceHealth{
+		Verdict: in.Verdict,
+	}
+	if len(in.Reasons) > 0 {
+		out.Reasons = make([]ResourceHealthReason, 0, len(in.Reasons))
+		for _, reason := range in.Reasons {
+			code := strings.TrimSpace(reason.Code)
+			if code == "" {
+				continue
+			}
+			// Keep only bounded safe reason codes under anonymize; strip free-form details.
+			out.Reasons = append(out.Reasons, ResourceHealthReason{Code: code})
+		}
+	}
+	return out
 }
 
 func isHostNodeType(t string) bool {

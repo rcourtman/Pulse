@@ -1116,11 +1116,13 @@ describe('buildServiceDiagram', () => {
         }),
         ...homelab(),
       ]);
-      expect(tileOf(diagram, 'store')?.links).toBeUndefined();
+      // A PBS datastore links to backed-up guests as backups (never live storage),
+      // while the PBS server itself is not labeled as backing up to its own datastore.
+      expect(tileOf(diagram, 'store')?.links).toEqual(['Holds backups of ps4-ctrl']);
       expect(tileOf(diagram, 'pbs')?.links).toBeUndefined();
-      expect(tileOf(diagram, 'ct-ps4-ctrl')?.links).toBeUndefined();
-      // It is still on the server, and rings it.
-      expect(joined(diagram, 'store')).toEqual(['pbs']);
+      expect(tileOf(diagram, 'ct-ps4-ctrl')?.links).toEqual(['Backed up to repo']);
+      // It is still on the server, and rings both the server and backed-up guest.
+      expect(joined(diagram, 'store')).toEqual(['ct-ps4-ctrl', 'pbs']);
     });
 
     it('says which pool a backup target is kept on', () => {
@@ -3260,5 +3262,126 @@ describe('a guest and the one container that is its app', () => {
       'c-inner',
       'ct-105',
     ]);
+  });
+});
+
+describe('buildServiceDiagram audit invariants', () => {
+  it('omits "on vmbr0" for standalone hosts on a shared bridge LAN, links PBS backup pools to consumers, skips empty PBS hosts, and keeps host workloads under network filter', () => {
+    const resources: Resource[] = [
+      resource({
+        id: 'pve-1',
+        type: 'agent',
+        name: 'delly',
+        platformType: 'proxmox-pve',
+        agent: {
+          networkInterfaces: [
+            { name: 'vmbr0', addresses: ['192.168.0.10/24'], speedMbps: 1000, linkUp: true },
+          ],
+        },
+      }),
+      resource({
+        id: 'ct-105',
+        type: 'system-container',
+        name: 'frigate',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-1',
+        status: 'running',
+        network: { rxBytes: 600_000, txBytes: 400_000 },
+        proxmox: {
+          sourceId: 'homelab:delly:105',
+          networkInterfaces: [{ name: 'eth0', bridge: 'vmbr0', addresses: ['192.168.0.50/24'] }],
+        },
+      }),
+      resource({
+        id: 'dock-105',
+        type: 'docker-host',
+        name: 'frigate',
+        platformType: 'docker',
+        docker: { hostSourceId: 'proxmox-lxc-docker:homelab:delly:105' },
+      }),
+      resource({
+        id: 'c-frigate',
+        type: 'app-container',
+        name: 'frigate-app',
+        platformType: 'docker',
+        parentId: 'dock-105',
+        status: 'running',
+        network: { rxBytes: 600_000, txBytes: 400_000 },
+        docker: { image: 'ghcr.io/blakeblackshear/frigate:stable' },
+      }),
+      resource({
+        id: 'agent:tower',
+        type: 'agent',
+        name: 'Tower',
+        platformType: 'docker',
+        sources: ['agent', 'docker'],
+        agent: {
+          hostProfile: 'unraid',
+          osName: 'Unraid',
+          networkInterfaces: [
+            { name: 'br0', addresses: ['192.168.0.40/24'], speedMbps: 1000, linkUp: true },
+          ],
+        },
+      }),
+      resource({
+        id: 'docker:tower/plex',
+        type: 'app-container',
+        name: 'plex',
+        platformType: 'docker',
+        parentId: 'agent:tower',
+        status: 'running',
+        docker: { image: 'lscr.io/linuxserver/plex:latest' },
+      }),
+      resource({
+        id: 'pbs-1',
+        type: 'pbs',
+        name: 'pbs',
+        platformType: 'proxmox-pbs',
+        status: 'online',
+      }),
+      resource({
+        id: 'pbs-pool-1',
+        type: 'storage',
+        name: 'pbs-delly',
+        platformType: 'proxmox-pbs',
+        parentId: 'pbs-1',
+        storage: {
+          type: 'pbs',
+          content: 'backup',
+          topConsumers: [
+            { resourceId: 'ct-105', resourceType: 'system-container', name: 'frigate' },
+          ],
+        },
+      }),
+    ];
+
+    const model = buildInfrastructureMapModel(resources);
+    const diagram = buildServiceDiagram(model);
+
+    // Proxmox host attached to vmbr0 keeps "on vmbr0"; Unraid host on same subnet does not.
+    const dellyFrame = diagram.hostFrames.find((f) => f.id === 'pve-1')!;
+    const towerFrame = diagram.hostFrames.find((f) => f.id === 'agent:tower')!;
+    expect(dellyFrame.host.address).toBe('192.168.0.10 on vmbr0');
+    expect(towerFrame.host.address).toBe('192.168.0.40');
+
+    // Empty Layer 3 PBS host frame is omitted because its backup datastore lives in BACKUPS.
+    expect(diagram.hostFrames.find((f) => f.id === 'pbs-1')).toBeUndefined();
+
+    // PBS backup pool links to its consumer guest.
+    const backupLink = diagram.links.find(
+      (link) =>
+        (link.fromId === 'pbs-pool-1' && link.toId === 'ct-105') ||
+        (link.fromId === 'ct-105' && link.toId === 'pbs-pool-1'),
+    );
+    expect(backupLink?.label).toBe('backups');
+
+    // Docker-in-LXC container traffic is not double-counted with the enclosing LXC.
+    expect(diagram.estateTrafficBytes).toBe(1_000_000);
+
+    // Filtering by network retains Docker containers running on a matching host even when they have no segmentIds of their own.
+    const netId = diagram.networks[0].id;
+    const filtered = buildServiceDiagram(model, { filter: { networkId: netId } });
+    const filteredTower = filtered.hostFrames.find((f) => f.id === 'agent:tower');
+    expect(filteredTower?.allTiles.map((t) => t.id)).toEqual(['docker:tower/plex']);
   });
 });

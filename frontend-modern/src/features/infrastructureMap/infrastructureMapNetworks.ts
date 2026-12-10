@@ -59,6 +59,8 @@ export interface MapAttachment {
 export interface MapNetworks {
   segments: MapSegment[];
   attachments: Map<string, MapAttachment[]>;
+  /** Resources actually plugged into a Proxmox bridge or vSphere port group (as opposed to IP-only LAN peers). */
+  bridgedResourceIds: Set<string>;
 }
 
 export const OTHER_SEGMENT_ID = 'other';
@@ -372,10 +374,20 @@ export function resolveMapNetworks(resources: readonly Resource[]): MapNetworks 
     for (const device of bridge.devices) attach(device.resourceId, segmentId, device.address);
   }
 
+  const bridgedResourceIds = new Set<string>(bridged);
   for (const resource of resources) {
+    if (
+      resource.platformType === 'proxmox-pve' &&
+      (resource.agent?.networkInterfaces ?? []).some((nic) =>
+        /^vmbr\d+/i.test((nic.name ?? '').trim()),
+      )
+    ) {
+      bridgedResourceIds.add(resource.id);
+    }
     const portGroups = vspherePortGroups(resource);
     const addresses = parsedById.get(resource.id) ?? [];
     for (const id of portGroups) {
+      bridgedResourceIds.add(resource.id);
       labels.set(id, { label: id.split(':').slice(2).join(':'), kind: 'portgroup' });
       attach(resource.id, id, addresses[0]?.ip);
     }
@@ -450,5 +462,5 @@ export function resolveMapNetworks(resources: readonly Resource[]): MapNetworks 
       colorIndex: segment.kind === 'other' ? -1 : index % MAP_NETWORK_COLOR_COUNT,
     }));
 
-  return { segments, attachments };
+  return { segments, attachments, bridgedResourceIds };
 }
