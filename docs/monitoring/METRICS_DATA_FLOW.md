@@ -61,14 +61,24 @@ post raw API responses or network captures.
   If you need to know whether the job ran before the list refreshes, check
   the replication task in Proxmox. If the separate stale Proxmox readings
   banner is also present, check the connection's poll results independently.
-- **vSphere → Health:** If Pulse says **Could not refresh vSphere health
-  signals**, select **Retry health read**. That retries the Health read,
-  not the host inventory. The Overview can still show current hosts while
-  the Health read fails. Listed alarms can be from the last successful
-  read. **No vSphere health signals in the available readings** means
-  Pulse cannot confirm whether there are new alarms, not that vCenter
-  reported none. If you already have access, check vCenter directly for a
-  current alarm verdict before the read succeeds.
+- **VMware → Overview or Health:** The two collection warnings can appear
+  together and clear independently. **Some vSphere health readings are
+  stale** means the affected readings are last known. **Some vSphere
+  collection sources are degraded** identifies a separate collection
+  problem, even if those readings are not yet marked stale. Check the
+  affected hosts and their last vCenter reading times, when shown. Check
+  each affected vCenter connection's collection status in Settings and look
+  for a new reading from that source. One warning clearing does not clear
+  the other.
+
+  **Could not refresh vSphere health signals** is a separate failure to read
+  the Health snapshot. Select **Retry health read** to retry that snapshot,
+  not to poll vCenter or refresh the host inventory. The Overview can still
+  show current hosts while the Health read fails. Listed alarms can be from
+  the last successful read. When a warning remains, **No vSphere health
+  signals in the available readings** does not mean vCenter reported no
+  alarms. If you already have access, check vCenter directly for current
+  alarms.
 - **Proxmox → Backups:** **Protected at last read** in **Backup health**
   is a retained total, not proof that scheduled backups are still
   succeeding. Check which PVE or PBS source is stale in the page banner.
