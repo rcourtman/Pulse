@@ -829,7 +829,7 @@ func (m *Manager) ClearAlert(alertID string) bool {
 	}
 	trackingKey := canonicalTrackingKeyForAlert(alert)
 
-	m.clearAlertNoLock(alertID)
+	publicID, cleared := m.resolveActiveAlertNoLock(alertID)
 	delete(m.recentAlerts, alertID)
 	delete(m.suppressedUntil, alertID)
 	delete(m.alertRateLimit, alertID)
@@ -841,6 +841,11 @@ func (m *Manager) ClearAlert(alertID string) bool {
 	m.mu.Unlock()
 
 	m.saveActiveAlertsAsync("manual-clear")
+	// The operator's clear is settled. A slow diagnostic sink must not
+	// prevent unrelated alerts from being evaluated or read.
+	if cleared {
+		logClearedAlert(publicID)
+	}
 	return true
 }
 
