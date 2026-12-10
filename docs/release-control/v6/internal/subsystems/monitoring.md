@@ -440,8 +440,10 @@ an independent peer can still wake the other worker.
 
 The existing total depth, depth by provider type, and number due now or within
 12 seconds are read from active scheduler queues during a scrape. Planning and
-worker completion no longer scan the queue to write these gauges. A queue
-counts once while it has any live worker registration. A cancelled scheduler
+worker completion no longer scan the queue to write these gauges. The
+tenant runtime (or integration harness) registers its queue independently
+of the workers. The queue counts once while the scheduler owns it, even
+when no worker remains to take a claim. A cancelled scheduler
 stops contributing its queued backlog even when a worker has not returned.
 Its claimed work remains visible separately until it actually returns.
 A known provider type with no queued work reads zero. Claimed polls
@@ -473,8 +475,11 @@ boundary, and teardown without a new poll result.
 handler without any completed scheduled poll: a PBS poll enters the exact
 12-second window and then becomes overdue while another claim holds the only
 dispatcher. `TestSchedulerQueueScrapeCountsEachActiveQueueOnce` checks two
-schedulers, partial and final worker teardown, and per-type zeroes. These
-gauges do not measure provider success, applied reports or alert evaluation.
+schedulers, overlapping registrations, runtime teardown, and per-type zeroes.
+`TestSchedulerQueueScrapeSurvivesWorkerExit` checks that an overdue queue
+with zero claims keeps aging after its last worker exits, and that
+cancelling the scheduler removes the queued work from the scrape.
+These gauges do not measure provider success, applied reports or alert evaluation.
 `TestSchedulerQueueScrapeRetiresCanceledSchedulerWithBlockedWorker` checks
 that cancellation retires the stopped scheduler's queued depth and age
 without clearing the overdue claim or hiding a live peer.
@@ -5771,6 +5776,11 @@ cleanup so readers cannot retain orphaned runtime or alert projections.
 63b. `internal/config/guest_metadata.go`
 
 ## Shared Boundaries
+
+Live queue gauges are registered by the scheduler runtime, not by its
+workers. Worker exit cannot hide still-eligible queued work; cancellation
+retires that scheduler's backlog without clearing still-running claims.
+Neither lifecycle changes the labels or the definition of queued work.
 
 The existing Prometheus breaker gauges use one recorded state, failure
 count and retry deadline per connection label set. The retry gauge

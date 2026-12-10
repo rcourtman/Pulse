@@ -17,7 +17,6 @@ func (m *Monitor) pollWorkProgress() *pollWorkProgress {
 
 func (m *Monitor) dispatchTaskWorkers(ctx context.Context, limiter *pollTaskWorkerLimiter) {
 	defer recoverFromPanic("taskWorkerDispatcher")
-	defer m.pollMetrics.trackTaskQueue(ctx, m.taskQueue)()
 	progress := m.pollWorkProgress()
 
 	var waiter taskQueueWaiter
@@ -83,7 +82,6 @@ func (l *pollTaskWorkerLimiter) acquireClaim(ctx context.Context, q *TaskQueue, 
 
 func (m *Monitor) taskWorker(ctx context.Context, id int) {
 	defer recoverFromPanic(fmt.Sprintf("taskWorker-%d", id))
-	defer m.pollMetrics.trackTaskQueue(ctx, m.taskQueue)()
 	progress := m.pollWorkProgress()
 
 	// Do not make worker admission or exit wait for a synchronous Debug

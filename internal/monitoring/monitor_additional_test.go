@@ -2420,6 +2420,7 @@ func TestSchedulerQueuedPollOverdueFollowsActiveQueues(t *testing.T) {
 			// Its other work will stay in the heap without any result writes.
 			m.taskQueue.Upsert(held)
 			ctx, cancel := context.WithCancel(context.Background())
+			untrack := m.trackSchedulerQueues(ctx)
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
@@ -2428,6 +2429,7 @@ func TestSchedulerQueuedPollOverdueFollowsActiveQueues(t *testing.T) {
 			return func() {
 				cancel()
 				<-done
+				untrack()
 			}
 		}
 		stopLeft, stopRight := start(left), start(right)
@@ -2511,6 +2513,8 @@ func TestSchedulerQueueScrapeRetiresCanceledSchedulerWithBlockedWorker(t *testin
 		}
 		runtime.executor = newRealExecutor(runtime)
 		peer := &Monitor{pollMetrics: pm, taskQueue: NewTaskQueue()}
+		defer runtime.trackSchedulerQueues(ctx)()
+		defer peer.trackSchedulerQueues(peerCtx)()
 		now := time.Now()
 		runtime.taskQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "running", NextRun: now})
 		runtime.taskQueue.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "behind-running", NextRun: now.Add(time.Second)})
