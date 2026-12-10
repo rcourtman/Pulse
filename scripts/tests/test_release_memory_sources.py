@@ -105,6 +105,17 @@ class MemoryWatchSources(unittest.TestCase):
                          "${{ always() && " + CANONICAL_MAIN + " && github.event_name == 'schedule' }}")
         self.assertEqual(reporter["permissions"], {"contents": "read", "issues": "write"})
 
+    def test_all_estate_uploads_keep_raw_worker_wait_evidence(self):
+        for job_name, resource in (("compare", "memory"), ("compare-agents", "memory-agents"),
+                                   ("compare-proxmox", "memory-proxmox")):
+            with self.subTest(job=job_name):
+                upload, = [step for step in self.jobs[job_name]["steps"]
+                           if step.get("uses", "").startswith("actions/upload-artifact@")]
+                self.assertEqual(upload["if"], "${{ !cancelled() }}")
+                paths = upload["with"]["path"].splitlines()
+                for side in ("baseline", "candidate"):
+                    self.assertIn(f"${{{{ runner.temp }}}}/{resource}/run-{side}-wait.json", paths)
+
     def test_all_estates_use_the_same_pair_and_require_its_identity(self):
         stable_sha = "${{ needs.resolve-stable.outputs.sha }}"
         stable_tag = "${{ needs.resolve-stable.outputs.tag }}"
