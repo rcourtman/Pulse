@@ -12,6 +12,7 @@ import {
   getPhysicalDiskHostLabel,
 } from '@/features/storageBackups/diskPresentation';
 import { getStorageRecordHostLabel } from '@/features/storageBackups/recordPresentation';
+import type { StorageFreshnessWarningKind } from '@/features/storageBackups/models';
 import {
   compareStaleSourceItems,
   pickLongerReportedAge,
@@ -382,13 +383,20 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     return filteredRecords().some((record) => record.freshness === 'stale') ? 'pools' : null;
   });
 
-  const staleReadingsNotice = createMemo<StorageStaleReadingsNotice | null>(() => {
+  const buildFreshnessNotice = (
+    warning: StorageFreshnessWarningKind,
+  ): StorageStaleReadingsNotice | null => {
     const kind = staleReadingsNoticeKind();
     if (!kind) return null;
     if (kind === 'disks') {
-      const staleEntries = visiblePhysicalDisks().flatMap((disk) => {
+      const diskEntries = visiblePhysicalDisks().flatMap((disk) => {
         const freshness = extractPhysicalDiskFreshness(disk);
-        if (freshness.freshness !== 'stale') return [];
+        if (
+          freshness.freshness !== 'stale' ||
+          (freshness.freshnessWarning ?? 'stale') !== warning
+        ) {
+          return [];
+        }
         const host = resolveDiskPresentation(disk).node?.trim() || '';
         const name =
           host && !GENERIC_STORAGE_HOST_PATTERN.test(host) ? host : disk.name?.trim() || disk.id;
@@ -401,13 +409,16 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
           },
         ];
       });
+      if (diskEntries.length === 0) return null;
       return {
         kind: 'disks',
-        items: groupStaleSourceItems(staleEntries),
+        items: groupStaleSourceItems(diskEntries),
       };
     }
-    const stalePoolEntries = filteredRecords().flatMap((record) => {
-      if (record.freshness !== 'stale') return [];
+    const poolEntries = filteredRecords().flatMap((record) => {
+      if (record.freshness !== 'stale' || (record.freshnessWarning ?? 'stale') !== warning) {
+        return [];
+      }
       const host = getStorageRecordHostLabel(record).trim();
       const name =
         host && !GENERIC_STORAGE_HOST_PATTERN.test(host) ? host : record.name.trim() || record.id;
@@ -424,15 +435,24 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
         },
       ];
     });
+    if (poolEntries.length === 0) return null;
     return {
       kind: 'pools',
-      items: groupStaleSourceItems(stalePoolEntries),
+      items: groupStaleSourceItems(poolEntries),
     };
-  });
+  };
+
+  const staleReadingsNotice = createMemo<StorageStaleReadingsNotice | null>(() =>
+    buildFreshnessNotice('stale'),
+  );
+  const collectionFailureNotice = createMemo<StorageStaleReadingsNotice | null>(() =>
+    buildFreshnessNotice('collection'),
+  );
 
   return {
     activeSummaryStorageResourceId: summaryInteraction.activeSeriesId,
     staleReadingsNotice,
+    collectionFailureNotice,
     staleReadingsNoticeKind,
     clearPinnedSummaryScope,
     clearStorageFilters,

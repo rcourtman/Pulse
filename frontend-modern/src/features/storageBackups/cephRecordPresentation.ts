@@ -81,7 +81,15 @@ export const consolidateCephClusterPoolRecords = (records: StorageRecord[]): Sto
     }
     if (pool.freshness === 'stale') {
       const existingStale = stalePoolBySiblingId.get(sibling.id);
-      if (!existingStale || (!existingStale.freshnessError && pool.freshnessError)) {
+      const poolIsCollectionFailure = pool.freshnessWarning === 'collection';
+      const existingIsCollectionFailure = existingStale?.freshnessWarning === 'collection';
+      if (
+        !existingStale ||
+        (poolIsCollectionFailure && !existingIsCollectionFailure) ||
+        (poolIsCollectionFailure === existingIsCollectionFailure &&
+          !existingStale.freshnessError &&
+          pool.freshnessError)
+      ) {
         stalePoolBySiblingId.set(sibling.id, pool);
       }
     }
@@ -118,7 +126,17 @@ export const consolidateCephClusterPoolRecords = (records: StorageRecord[]): Sto
         ...(stalePool
           ? {
               freshness: 'stale' as const,
-              freshnessError: record.freshnessError || stalePool.freshnessError,
+              freshnessWarning:
+                record.freshnessWarning === 'collection' ||
+                stalePool.freshnessWarning === 'collection'
+                  ? ('collection' as const)
+                  : ('stale' as const),
+              freshnessError:
+                record.freshnessWarning === 'collection'
+                  ? record.freshnessError || stalePool.freshnessError
+                  : stalePool.freshnessWarning === 'collection'
+                    ? stalePool.freshnessError || record.freshnessError
+                    : record.freshnessError || stalePool.freshnessError,
               freshnessObservedAt: staleObservedAt,
               freshnessReportedAge: record.freshnessReportedAge || stalePool.freshnessReportedAge,
               health:

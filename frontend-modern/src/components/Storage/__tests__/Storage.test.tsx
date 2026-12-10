@@ -2314,4 +2314,171 @@ describe('Storage', () => {
     await waitFor(() => expect(screen.getByText('No storage pools found.')).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
   });
+
+  it('shows separate stale-reading and collection-failure banners for pools and physical disks and clears each independently', async () => {
+    vi.useFakeTimers();
+    const baseNow = Date.parse('2026-12-10T08:00:00Z');
+    vi.setSystemTime(baseNow);
+
+    try {
+      const minsAgoIso = (mins: number) => new Date(baseNow - mins * 60_000).toISOString();
+      const liveSource = { proxmox: { status: 'online' as const, lastSeen: minsAgoIso(0) } };
+      const staleSource = { proxmox: { status: 'stale' as const, lastSeen: minsAgoIso(90) } };
+      const failedSource = {
+        proxmox: {
+          status: 'unauthorized' as const,
+          lastSeen: minsAgoIso(15),
+          error: 'API token rejected',
+        },
+      };
+
+      const makeNode = (id: string, name: string): Resource => ({
+        id,
+        type: 'agent',
+        name,
+        displayName: name,
+        platformType: 'proxmox-pve',
+        platformId: id,
+        sourceType: 'api',
+        status: 'online',
+        lastSeen: baseNow,
+      });
+
+      const stalePool: Resource = {
+        ...buildStorageResource('pool-stale', 'tank-archive', 'pve-stale', {
+          status: 'online',
+          current: 52,
+          used: 520,
+          total: 1000,
+        }),
+        lastSeen: baseNow - 90 * 60_000,
+        sourceStatus: staleSource,
+      };
+      const failedPool: Resource = {
+        ...buildStorageResource('pool-failed', 'tank-prod', 'pve-failed', {
+          status: 'online',
+          current: 68,
+          used: 680,
+          total: 1000,
+        }),
+        lastSeen: baseNow - 15 * 60_000,
+        sourceStatus: failedSource,
+      };
+      const livePool: Resource = {
+        ...buildStorageResource('pool-live', 'tank-live', 'pve-live', {
+          status: 'online',
+          current: 30,
+          used: 300,
+          total: 1000,
+        }),
+        lastSeen: baseNow,
+        sourceStatus: liveSource,
+      };
+
+      const staleDisk: Resource = {
+        ...buildPhysicalDiskResource('sda', 'node-stale', 'pve-stale'),
+        lastSeen: baseNow - 90 * 60_000,
+        sourceStatus: staleSource,
+      };
+      const failedDisk: Resource = {
+        ...buildPhysicalDiskResource('nvme0n1', 'node-failed', 'pve-failed'),
+        lastSeen: baseNow - 15 * 60_000,
+        sourceStatus: failedSource,
+      };
+      const liveDisk: Resource = {
+        ...buildPhysicalDiskResource('sdb', 'node-live', 'pve-live'),
+        lastSeen: baseNow,
+        sourceStatus: liveSource,
+      };
+
+      hookResources = [
+        makeNode('node-stale', 'pve-stale'),
+        makeNode('node-failed', 'pve-failed'),
+        makeNode('node-live', 'pve-live'),
+        stalePool,
+        failedPool,
+        livePool,
+        staleDisk,
+        failedDisk,
+        liveDisk,
+      ];
+      setHookResourcesVersion((v) => v + 1);
+
+      render(() => <Storage forcedSourceFilter="proxmox-pve" />);
+
+      const staleBanner = await screen.findByTestId('storage-stale-notice');
+      const collectionBanner = await screen.findByTestId('storage-collection-notice');
+      expect(staleBanner).toHaveAttribute('role', 'status');
+      expect(collectionBanner).toHaveAttribute('role', 'status');
+      expect(staleBanner).toHaveTextContent('Some storage pool readings are stale.');
+      expect(collectionBanner).toHaveTextContent('Some storage pool collections failed.');
+      expect(screen.getByTestId('storage-stale-notice-detail')).toHaveAttribute('aria-live', 'off');
+      expect(screen.getByTestId('storage-stale-notice-detail')).toHaveTextContent(
+        'Last storage reading: pve-stale 1 hour ago.',
+      );
+      expect(screen.getByTestId('storage-collection-notice-detail')).toHaveAttribute(
+        'aria-live',
+        'off',
+      );
+      expect(screen.getByTestId('storage-collection-notice-detail')).toHaveTextContent(
+        'Last storage reading: pve-failed 15 mins ago.',
+      );
+
+      // Filtering to the failed host clears the stale banner while keeping collection failure visible.
+      const searchInput = screen.getByPlaceholderText(/Search storage/i);
+      fireEvent.input(searchInput, { target: { value: 'pve-failed' } });
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+      expect(screen.getByTestId('storage-collection-notice')).toHaveTextContent(
+        'Some storage pool collections failed.',
+      );
+
+      // Switching to Physical Disks shows both banners separately when unfiltered.
+      fireEvent.input(searchInput, { target: { value: '' } });
+      fireEvent.click(screen.getByRole('tab', { name: /Physical Disks/i }));
+      expect(screen.getByTestId('storage-stale-notice')).toHaveTextContent(
+        'Some physical disk readings are stale.',
+      );
+      expect(screen.getByTestId('storage-collection-notice')).toHaveTextContent(
+        'Some physical disk collections failed.',
+      );
+      expect(screen.getByTestId('storage-stale-notice-detail')).toHaveTextContent(
+        'Last disk reading: pve-stale 1 hour ago.',
+      );
+      expect(screen.getByTestId('storage-collection-notice-detail')).toHaveTextContent(
+        'Last disk reading: pve-failed 15 mins ago.',
+      );
+
+      // Recovering only the stale host clears the stale notice while keeping the collection notice.
+      hookResources = hookResources.map((resource) =>
+        resource.id === stalePool.id || resource.id === staleDisk.id
+          ? { ...resource, lastSeen: baseNow, sourceStatus: liveSource }
+          : resource,
+      );
+      setHookResourcesVersion((v) => v + 1);
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+      expect(screen.getByTestId('storage-collection-notice')).toHaveTextContent(
+        'Some physical disk collections failed.',
+      );
+
+      // Live clock advances the remaining collection failure reading age.
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(screen.getByTestId('storage-collection-notice-detail')).toHaveTextContent(
+        'Last disk reading: pve-failed 20 mins ago.',
+      );
+
+      // Recovering the failed host clears the remaining collection notice in both views.
+      hookResources = hookResources.map((resource) => ({
+        ...resource,
+        lastSeen: baseNow + 5 * 60_000,
+        sourceStatus: liveSource,
+      }));
+      setHookResourcesVersion((v) => v + 1);
+      expect(screen.queryByTestId('storage-collection-notice')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: /Storage/i }));
+      expect(screen.queryByTestId('storage-collection-notice')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('storage-stale-notice')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

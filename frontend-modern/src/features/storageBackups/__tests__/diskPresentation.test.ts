@@ -1281,9 +1281,33 @@ describe('physical disk source freshness', () => {
 
     expect(extractPhysicalDiskFreshness(maskedDisk)).toEqual({
       freshness: 'stale',
+      freshnessWarning: 'stale',
       freshnessError: 'SMART poll stalled',
       observedAt: undefined,
       reportedAge: '22m',
     });
+  });
+
+  it('classifies disk collection failure statuses separately from silent staleness', () => {
+    const failedDisk = makeResource({
+      id: 'disk-failed',
+      sourceStatus: {
+        agent: { status: 'stale', lastSeen: '2026-12-05T04:00:00Z' },
+        proxmox: {
+          status: 'failed',
+          lastSeen: '2026-12-05T04:45:00Z',
+          error: 'smartctl permission denied',
+        },
+      },
+    });
+
+    expect(extractPhysicalDiskFreshness(failedDisk)).toEqual({
+      freshness: 'stale',
+      freshnessWarning: 'collection',
+      freshnessError: 'smartctl permission denied',
+      observedAt: Date.parse('2026-12-05T04:45:00Z'),
+      reportedAge: undefined,
+    });
+    expect(extractPhysicalDiskPresentationData(failedDisk).freshnessWarning).toBe('collection');
   });
 });
