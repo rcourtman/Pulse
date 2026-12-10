@@ -210,7 +210,7 @@ Pulse uses platform-shaped top-level pages:
   hosts report virtual machines) keep platform-specific inventory and workflows
   together.
 - **Map** (`/map`) draws your monitored estate, networks, storage, backups, and
-  checks on one interactive topology view; see
+  checks on one interactive topology view. See
   [See everything on one map](MAP.md).
 - **Availability** (`/availability`) provides website, service, device, and TLS
   certificate checks when availability checks are enabled or configured.
