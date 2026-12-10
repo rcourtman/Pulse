@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -237,5 +239,123 @@ func TestIssue1653CommandErrorIncludesStderr(t *testing.T) {
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) {
 		t.Fatalf("wrapped error %T does not preserve exec.ExitError", err)
+	}
+}
+
+func setupIssue6451Smartctl(t *testing.T, mode string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX smartctl test double")
+	}
+	stubLinuxSysfs(t, []string{"sdb"}, map[string]string{
+		"/sys/block/sdb/size":             "3907029168",
+		"/sys/block/sdb/device/model":     "Fixture NAS HDD",
+		"/sys/block/sdb/device/serial":    "FIXTURE-HDD",
+		"/sys/block/sdb/queue/rotational": "1",
+	})
+	dir := t.TempDir()
+	executable := filepath.Join(dir, "smartctl")
+	probeLog := filepath.Join(dir, "probes")
+	t.Setenv("PULSE_SMARTCTL_PATH", executable)
+	t.Setenv("PULSE_TEST_SMARTCTL_PROBE_LOG", probeLog)
+	t.Setenv("PULSE_TEST_SMARTCTL_MODE", mode)
+	if err := os.WriteFile(executable, []byte(`#!/bin/sh
+if [ "$*" = "--scan" ]; then
+  printf '%s\n' '/dev/sdb -d scsi # /dev/sdb, SCSI device'
+  exit 0
+fi
+printf '%s\n' "$*" >> "$PULSE_TEST_SMARTCTL_PROBE_LOG"
+case " $* " in
+  *" -n standby,3 "*) guard=custom ;;
+  *" -n standby "*) guard=plain ;;
+  *) printf '%s\n' 'test double: missing standby guard' >&2; exit 1 ;;
+esac
+reject_custom_guard() {
+  printf '%s\n' '=======> INVALID ARGUMENT TO -n: standby,3' '=======> VALID ARGUMENTS ARE: never, sleep, standby, idle <======='
+  exit 1
+}
+if [ "$PULSE_TEST_SMARTCTL_MODE" = "device-open" ]; then
+  printf '%s\n' 'Smartctl open device: /dev/sdb failed: Permission denied' >&2
+  exit 2
+fi
+if [ "$PULSE_TEST_SMARTCTL_MODE" = "guard-first" ] && [ "$guard" = "custom" ]; then
+  reject_custom_guard >&2
+fi
+case " $* " in
+  *" --json=o "*) printf '%s\n' "smartctl: unrecognized option '--json=o'" >&2; exit 1 ;;
+esac
+if [ "$guard" = "custom" ]; then
+  reject_custom_guard
+fi
+case "$PULSE_TEST_SMARTCTL_MODE" in
+  standby) printf '%s\n' 'Device is in STANDBY mode, exit(2)'; exit 2 ;;
+  legacy-open-failure) exit 2 ;;
+esac
+printf '%s\n' 'Device Model: Fixture NAS HDD' 'Serial Number: FIXTURE-HDD' \
+  'SMART overall-health self-assessment test result: PASSED' \
+  '194 Temperature_Celsius 0x0022 100 100 000 Old_age Always - 31'
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return probeLog
+}
+
+func TestIssue6451LegacySMARTStandbyGuard(t *testing.T) {
+	for _, tc := range []struct {
+		mode          string
+		wantActive    bool
+		wantStandby   bool
+		wantFirstArgs []string
+	}{
+		{"json-first", true, false, []string{"standby,3 -i -A -H --json=o", "standby,3 -i -A -H", "standby -i -A -H"}},
+		{"guard-first", true, false, []string{"standby,3 -i -A -H --json=o", "standby -i -A -H --json=o", "standby -i -A -H"}},
+		{"standby", false, true, []string{"standby,3 -i -A -H --json=o", "standby,3 -i -A -H", "standby -i -A -H"}},
+		{"legacy-open-failure", false, false, nil},
+		{"device-open", false, false, nil},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			probeLog := setupIssue6451Smartctl(t, tc.mode)
+			disks, err := CollectSMARTLocal(context.Background(), nil)
+			if err != nil || len(disks) != 1 {
+				t.Fatalf("CollectSMARTLocal() = %+v, %v; want one disk", disks, err)
+			}
+			disk := disks[0]
+			if tc.wantActive {
+				if disk.Temperature != 31 || disk.Health != "PASSED" || disk.Serial != "FIXTURE-HDD" ||
+					disk.Collection == nil || disk.Collection.Temperature.Source != "smartctl_text" {
+					t.Fatalf("legacy disk lost SMART readings: %+v", disk)
+				}
+			} else if disk.Temperature != 0 || disk.Health == "PASSED" {
+				t.Fatalf("no-data device unexpectedly reports active SMART readings: %+v", disk)
+			}
+			if disk.Standby != tc.wantStandby {
+				t.Fatalf("standby = %v, want %v for %+v", disk.Standby, tc.wantStandby, disk)
+			}
+
+			probes, err := os.ReadFile(probeLog)
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls := strings.Split(strings.TrimSpace(string(probes)), "\n")
+			for _, call := range calls {
+				if !strings.Contains(call, " -n standby ") && !strings.Contains(" "+call, " -n standby,3 ") &&
+					!strings.HasPrefix(call, "-n standby ") {
+					t.Errorf("probe lost the standby guard: %s", call)
+				}
+				if tc.mode == "device-open" &&
+					(!strings.Contains(" "+call, " -n standby,3 ") || !strings.Contains(call, "--json=o")) {
+					t.Errorf("unrelated error changed probe options: %s", call)
+				}
+			}
+			if tc.wantFirstArgs != nil {
+				want := make([]string, 0, len(tc.wantFirstArgs))
+				for _, args := range tc.wantFirstArgs {
+					want = append(want, "-d scsi -n "+args+" /dev/sdb")
+				}
+				if !slices.Equal(calls, want) {
+					t.Fatalf("probe sequence = %q, want %q", calls, want)
+				}
+			}
+		})
 	}
 }
