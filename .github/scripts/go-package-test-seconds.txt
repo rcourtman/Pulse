@@ -6,16 +6,14 @@
 # for the one-worker release queue. Fixed offsets are relative to the lightest
 # monitoring plus installtests lane in each calibrated layout (see their
 # timing tables); modeled task seconds are not an observed latency result.
-# Across those six PR runs, monitoring plus installtests medians on rest-0/1/2
-# were 344.63/442.51/433.09 package-seconds (relative offsets
-# 0.000/97.886/88.463), while stale offsets and ordinary weights left a 1226.5s
-# median peak and 400.3s median spread across rest-0/1/2. Across the two main
-# runs, two-way monitoring plus installtests medians were 569.89/592.88s
-# (relative offsets 0.000/22.990).
+# Fixed offsets updated 10 Dec 2026 to match the recalibrated monitoring and
+# installtests slice tables (48516320513, 48512197538, 48496529710, 48490106590
+# for 3-way PR: 384.97/397.72/391.95s, offsets 0.000/12.750/6.977; 48510681835
+# and 48508312784 for 2-way main: 595.85/583.64s, offsets 12.203/0.000).
 # The source list still defines coverage; unmeasured packages use the default.
 DEFAULT_WEIGHT 1.099
-REST_SHARD_FIXED_SECONDS 0.000 22.990
-REST_SHARD_FIXED_SECONDS_3 0.000 97.886 88.463
+REST_SHARD_FIXED_SECONDS 12.203 0.000
+REST_SHARD_FIXED_SECONDS_3 0.000 12.750 6.977
 github.com/rcourtman/pulse-go-rewrite/cmd/hashpw 14.322
 github.com/rcourtman/pulse-go-rewrite/cmd/pulse-agent 16.479
 github.com/rcourtman/pulse-go-rewrite/cmd/verify-agent-release 14.175
