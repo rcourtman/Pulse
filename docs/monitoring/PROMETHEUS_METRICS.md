@@ -266,7 +266,7 @@ Do not re-register an agent or send a test report to make a counter move.
 ```promql
 pulse_http_requests_total{
   job="pulse", instance="pulse-a.example:9091", method="POST",
-  route=~"/api/auto-register|/api/agents/(agent|host|docker)/report"
+  route=~"/api/auto-register|/api/agents/(agent|host|docker|kubernetes)/report"
 }
 ```
 
@@ -275,14 +275,15 @@ Proxmox registration checks and is not a telemetry report.
 `/api/agents/agent/report` and its older `/api/agents/host/report` alias are
 separate lines. `/api/agents/docker/report` is the Docker and Podman report
 stream, including when the same Pulse Agent also reports machine readings.
-Compare the lines your installation normally produces. New machine reports
-can keep arriving while Docker reports stop, so do not add the routes together.
+`/api/agents/kubernetes/report` is the Kubernetes report stream. Compare the
+lines your installation normally produces. Machine reports can keep arriving
+while Docker or Kubernetes reports stop, so do not add the routes together.
 
 An increasing 2xx counter shows the status Pulse recorded, not that the agent
 received and understood the response. A registration check can return
 HTTP 200 with `registered: false`. The counter also does not identify the agent
 or show whether a reading changed. Check **Last seen** and the readings for
-the same machine or Docker host in Pulse. If you also scrape the sending agent,
+the same machine, Docker host or Kubernetes cluster in Pulse. If you also scrape the sending agent,
 [check the individual destination](#check-report-delivery-from-the-agent-side).
 
 Pulse can return HTTP 200 for an older or duplicate machine or Docker report
