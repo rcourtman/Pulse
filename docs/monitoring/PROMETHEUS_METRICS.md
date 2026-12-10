@@ -863,6 +863,32 @@ with both fresh-scrape guards, and only if the two hosts' clocks agree closely
 enough for your threshold. With that expression a cached timestamp otherwise
 keeps ageing in Prometheus during a scrape gap.
 
+**Scheduled polls still waiting in the queue.** The node-age alert needs a
+recorded success. On a Pulse build that exposes
+`pulse_scheduler_queued_poll_overdue_seconds`, this separate alert can catch a
+scheduled poll waiting to be taken even before its first result. Replace
+`job="pulse"` with your scrape job and choose a threshold that allows for
+ordinary scheduling delays. The example uses five minutes.
+
+```promql
+(pulse_scheduler_queued_poll_overdue_seconds{job="pulse"} > 300)
+and on (job, instance) (up{job="pulse"} == 1)
+and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)
+```
+
+This is one alert per Pulse scrape target, not per connection or workspace.
+The age starts at the scheduled time, so a retry that isn't due yet doesn't
+count. Once a worker or dispatcher takes a poll, it leaves this queue even
+if it hasn't completed. While the alert is firing, check
+`pulse_scheduler_claimed_poll_count` on that same target to distinguish
+overdue queued work with no claim observed from overdue queued work alongside
+[claimed polls](#-scheduler-health). A missing series is not a zero count.
+
+Keep the expected-scrape alert above. This queue alert can also clear if the
+scheduler stops or the overdue poll leaves the queue without a new result.
+Check the affected connection's [poll results in Scheduler Health](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
+before treating a cleared alert as recovery.
+
 **Circuit breaker open.** Replace `job="pulse"` with your scrape job and keep
 the same fresh-scrape guard so a cached sample does not keep an old breaker
 alert firing. A scrape failure or gap can clear the alert without closing the
