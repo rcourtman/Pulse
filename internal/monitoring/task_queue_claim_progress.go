@@ -18,7 +18,7 @@ type pollClaimProgress struct {
 	mu                 sync.Mutex
 	claimedAt          map[taskQueueKey]time.Time
 	returnedAt         map[taskQueueKey]time.Time
-	headEligibleAt     time.Time
+	queueEligibleAt    time.Time // start of the current due backlog, or next deadline if all work is future
 	lastWorkerProgress time.Time // any dequeue or return, including queue-only handoffs
 }
 
@@ -120,10 +120,10 @@ func (q *TaskQueue) pollDispatchStall(now time.Time, after time.Duration) time.T
 	p := &q.claimProgress
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.headEligibleAt.IsZero() || len(p.claimedAt) != 0 {
+	if p.queueEligibleAt.IsZero() || len(p.claimedAt) != 0 {
 		return time.Time{}
 	}
-	since := p.headEligibleAt
+	since := p.queueEligibleAt
 	if p.lastWorkerProgress.After(since) {
 		since = p.lastWorkerProgress
 	}
@@ -133,8 +133,20 @@ func (q *TaskQueue) pollDispatchStall(now time.Time, after time.Duration) time.T
 	return since
 }
 
-func (p *pollClaimProgress) noteDispatchHead(eligibleAt time.Time) {
+func (p *pollClaimProgress) noteDispatchHead(next time.Time, hasHead bool) {
 	p.mu.Lock()
-	p.headEligibleAt = eligibleAt
-	p.mu.Unlock()
+	defer p.mu.Unlock()
+	now := time.Now()
+	switch {
+	case !hasHead:
+		p.queueEligibleAt = time.Time{}
+	case next.After(now):
+		p.queueEligibleAt = next
+	case p.queueEligibleAt.IsZero() || p.queueEligibleAt.After(now):
+		// A first due task may have a backdated or zero deadline. Age it
+		// only from now: the queue did not have eligible work before this.
+		p.queueEligibleAt = now
+	}
+	// If work was already due and still is, changing the heap head is not
+	// dispatch progress. Dequeues and hand-backs have their own timestamp.
 }
