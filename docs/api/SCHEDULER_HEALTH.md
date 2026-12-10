@@ -601,3 +601,19 @@ connections on one Pulse server can contribute to the same series.
   check the timestamp of the affected reading or backup observation directly
   to verify recovery. Do not treat an absent `partial` series as proof of
   complete collection.
+
+### Check backup history separately
+
+On builds that show **Backup history incomplete** on a server header in
+**Proxmox → Backups → Backup servers**, Pulse has evidence that it could not
+list all backup history for that PBS connection. The server can still be
+reachable and report capacity and job results. A clean Scheduler Health poll
+does not clear a gap in the separate background scan.
+
+Treat the backup count as the entries Pulse has listed, not the total on PBS.
+If an expected snapshot is missing from Pulse, check the same datastore and
+namespace on PBS itself. If the snapshot is there, check that the affected Pulse
+connection is set to monitor backups and has read access to that datastore and
+namespace. Once the next backup history scan has run, look for the expected
+snapshot in Pulse. A newer connection timestamp or the absence of the warning
+on its own is not proof that the missing snapshot was collected.
