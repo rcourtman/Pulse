@@ -105,15 +105,24 @@ match.
 - **Pool health disagrees:** compare the same pool's native health and device
   errors with Pulse's reading and last successful collection time. A retained
   value is not proof of a fresh read; missing health is **unknown**, not
-  `ONLINE`. When Proxmox polling goes stale or hits a collection error,
-  **Storage → Pools** shows a filter-aware warning banner above the table
-  (**Some storage pool readings are stale.** `Capacity, usage, and health for
-  affected pools show the last successful poll, not current conditions.`),
-  hiding automatically when filters narrow to current-only pools or live
-  reporting recovers. The banner also shows a live-ticking detail line naming
-  up to three affected storage sources longest silence first (ranking sources that have never delivered a reading since startup first, naming shared
-  cluster pools by pool name instead of `Shared`), showing each source's last
-  reading age, and counting any additional stale sources. Clear
+  `ONLINE`. When Proxmox polling goes stale, **Storage → Pools** shows a
+  filter-aware warning banner above the table (**Some storage pool readings are
+  stale.** `Capacity, usage, and health for affected pools show the last
+  successful poll, not current conditions.`), hiding automatically when filters
+  narrow to current-only pools or live reporting recovers. When storage
+  collection fails explicitly (`error`, `failed`, or `unauthorized`), **Storage
+  → Pools** shows a separate filter-aware warning banner (**Some storage pool
+  collections failed.** `Capacity, usage, and health for affected pools show
+  the last successful poll because Pulse could not refresh storage data.`),
+  keeping collection-failure precedence across merged records and Ceph pool
+  consolidation so a stale source cannot hide a collection failure. Both
+  banners can appear together when different visible pools are affected, each
+  with its own live-ticking detail line naming up to three affected storage
+  sources longest silence first (ranking sources that have never delivered a
+  reading since startup first, naming shared cluster pools by pool name instead
+  of `Shared`), showing each source's last reading age, and counting any
+  additional stale sources, and each clears independently when filtered out or
+  when live updates recover. Clear
   ZFS storage pool rows switch to amber **Stale** (leaving **Status: Healthy**
   and joining **Status: Needs attention** and **Status: Warning**) with a
   compact live-ticking silence age (`Stale · <age>`), while

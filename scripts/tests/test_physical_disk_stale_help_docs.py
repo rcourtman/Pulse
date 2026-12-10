@@ -115,6 +115,49 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="ZFS_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, zfs)
 
+    def test_storage_help_docs_distinguish_collection_failures_from_stale_readings(self) -> None:
+        storage_tsx = (ROOT / "frontend-modern/src/components/Storage/Storage.tsx").read_text(
+            encoding="utf-8"
+        )
+        storage_adapters = (
+            ROOT / "frontend-modern/src/features/storageBackups/storageAdapters.ts"
+        ).read_text(encoding="utf-8")
+        disk_presentation = (
+            ROOT / "frontend-modern/src/features/storageBackups/diskPresentation.ts"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            'data-testid="storage-collection-notice"',
+            'data-testid="storage-collection-notice-detail"',
+            "Some storage pool collections failed.",
+            "Some physical disk collections failed.",
+        ):
+            with self.subTest(storage_tsx_marker=marker):
+                self.assertIn(marker, storage_tsx)
+
+        self.assertIn("COLLECTION_FAILURE_STORAGE_SOURCE_STATUSES", storage_adapters)
+        self.assertIn("COLLECTION_FAILURE_PHYSICAL_DISK_SOURCE_STATUSES", disk_presentation)
+
+        zfs = normalized_text("docs/ZFS_MONITORING.md")
+        for phrase in (
+            "**Some storage pool collections failed.**",
+            "`Capacity, usage, and health for affected pools show the last successful poll because Pulse could not refresh storage data.`",
+            "keeping collection-failure precedence across merged records and Ceph pool consolidation so a stale source cannot hide a collection failure",
+            "each clears independently when filtered out or when live updates recover",
+        ):
+            with self.subTest(doc="ZFS_MONITORING.md", phrase=phrase):
+                self.assertIn(phrase, zfs)
+
+        vm_disk = normalized_text("docs/VM_DISK_MONITORING.md")
+        for phrase in (
+            "**Some physical disk collections failed.**",
+            "`SMART health, temperature, and wear for affected disks show the last successful poll because Pulse could not refresh disk data.`",
+            "so a stale source cannot hide a collection failure",
+            "Both banners can appear together with independent live-ticking detail lines and clear independently when filtered out or when live updates recover.",
+        ):
+            with self.subTest(doc="VM_DISK_MONITORING.md", phrase=phrase):
+                self.assertIn(phrase, vm_disk)
+
 
 if __name__ == "__main__":
     unittest.main()
