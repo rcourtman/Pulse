@@ -331,15 +331,21 @@ still does not prove polls finished, agent reports were applied or alert rules
 ran.
 
 Pulse also withholds a healthy heartbeat and sends `/fail` when due scheduled
-polls sit unclaimed in the queue with no worker holding a claim and no worker
-dequeue or return progress for the same poll time limit plus two minutes.
-Reordering or backdating due queue entries does not reset that stall timer.
-An empty or future-only queue resets it. When Pulse detects a monitoring stall,
-it raises a standing **Monitoring stalled** alert on **Alerts → Overview**
-linking here (**Check monitoring progress**). That local alert only shows that
-Pulse detected the stall. Check the external watchdog separately, because the
-alert does not confirm the watchdog received Pulse's `/fail` signal, and a hung
-or unreachable Pulse server cannot raise or update the local alert.
+polls sit in the queue with no worker dequeue or return progress for the same
+poll time limit plus two minutes, even when another worker still holds an older
+claim. Reordering or backdating due queue entries does not reset that stall
+timer. An empty or future-only queue resets it. Each watchdog HTTP attempt,
+including retries after a transient delivery failure, re-checks monitoring
+progress and evaluates freshness after the read so an expired sample cannot
+renew a healthy heartbeat and fresh progress can recover the same cycle.
+**Last ping attempt** records the most recent request, while **Last success**
+advances only on an accepted healthy heartbeat. When Pulse detects a monitoring
+stall, it raises a standing **Monitoring stalled** alert on
+**Alerts → Overview** linking here (**Check monitoring progress**). That local
+alert only shows that Pulse detected the stall. Check the external watchdog
+separately, because the alert does not confirm the watchdog received Pulse's
+`/fail` signal, and a hung or unreachable Pulse server cannot raise or update
+the local alert.
 
 An open dashboard also says in the page, under the header, when it stops
 receiving live updates, including in kiosk mode where the header is hidden. A
