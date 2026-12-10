@@ -1917,6 +1917,62 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(alerts_marker=marker):
                 self.assertIn(marker, alerts_table)
 
+    def test_faq_and_unified_resources_separate_ceph_and_replication_collection_failures(self):
+        ceph_failed = (
+            "Affected health, monitor, OSD, pool, and capacity figures reflect the last "
+            "values received before polling failed. Check the affected Proxmox VE "
+            "connections in Settings."
+        )
+        replication_failed = (
+            "Affected status, sync times, duration, and failure counts reflect the last "
+            "values received before polling failed. Check the affected Proxmox VE "
+            "connections in Settings."
+        )
+        ceph_table = norm(doc_text("frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx"))
+        replication_table = norm(
+            doc_text("frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx")
+        )
+        model = doc_text("frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts")
+        self.assertIn("Some Ceph cluster collections failed.", ceph_table)
+        self.assertIn(ceph_failed, ceph_table)
+        self.assertIn("Some replication job collections failed.", replication_table)
+        self.assertIn(replication_failed, replication_table)
+        for marker in (
+            "`Proxmox collection failed${ageSuffix}`",
+            "`Proxmox API authentication failed${ageSuffix}`",
+        ):
+            self.assertIn(marker, model)
+
+        faq = doc_text("docs/FAQ.md")
+        ceph_section = norm(faq.split("### Does Pulse monitor Ceph?\n", 1)[1].split("\n### ", 1)[0])
+        no_data = norm(faq.split("### No data showing?\n", 1)[1].split("\n### ", 1)[0])
+        for phrase in ("**Some Ceph cluster collections failed.**", f"`{ceph_failed}`", "Both banners can show at once"):
+            with self.subTest(section="Does Pulse monitor Ceph?", phrase=phrase):
+                self.assertIn(phrase, ceph_section)
+        for phrase in (
+            "**Some Ceph cluster collections failed.**",
+            "so a quiet cluster cannot hide a failed one",
+            "`Proxmox collection failed`",
+            "`Proxmox API authentication failed`",
+            "**Some replication job collections failed.**",
+            f"`{replication_failed}`",
+        ):
+            with self.subTest(section="No data showing?", phrase=phrase):
+                self.assertIn(phrase, no_data)
+        self.assertNotIn(
+            "When Proxmox polling goes quiet or hits a collection error, **Proxmox → Ceph** shows a filter-aware warning banner above the table (**Some Ceph cluster readings are stale.**",
+            ceph_section,
+        )
+
+        unified = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "**Some Ceph cluster collections failed.** and **Some replication job collections failed.** banners",
+            "so a stale source cannot hide a failed one",
+            "labelled with that connection (`(<instance>)`)",
+        ):
+            with self.subTest(doc="UNIFIED_RESOURCES.md", phrase=phrase):
+                self.assertIn(phrase, unified)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
