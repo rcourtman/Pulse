@@ -246,7 +246,7 @@ describe('TrueNASPageSurface contract', () => {
         truenas: { status: 'unauthorized', error: 'API key unauthorized' },
       },
     };
-    const [resources, setRows] = createSignal([stale, failed]);
+    const [resources, setRows] = createSignal<Resource[]>([stale, failed]);
     mockUseUnifiedResources.mockReturnValue({
       resources,
       loading: () => false,
