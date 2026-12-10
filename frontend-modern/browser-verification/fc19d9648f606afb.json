@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "8c9bd8611b0beaac051c8f3b343190e53acd6c8b",
+  "verified_at": "2026-12-10T13:24:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx",
+    "frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VsphereActivityTable.tsx": "3803d1f950856a2d64914938a511f77c85604fec20e01f21392616b43ee51123",
+    "frontend-modern/src/features/vmware/VsphereDatastoresTable.tsx": "2838c3d7e4ff74f3bb0aebdf0264532eef71e5e94541cef547a2922c21972ab9",
+    "frontend-modern/src/features/vmware/VsphereNetworksTable.tsx": "e96bde4d3e825fe7e09ede731fe9d1935ec7ff79d6f125566124140bc77ade52",
+    "frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx": "b3f9fbc8bf1fd7e60b5535373e7643b3d0fae236d7fc00f85804fcf8d1d31a03"
+  },
+  "routes": [
+    "/vmware/storage",
+    "/vmware/networks",
+    "/vmware/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "vSphere -> Datastores (/vmware/storage) with concurrent unauthorized East vCenter (last reading 3h ago), silently stale West vCenter (45m ago), and live Lab vCenter, before (8c9bd8611b) and after on desktop light (1440x900) and phone dark (390x844): base folds both into one Some vSphere datastore readings are stale. banner (Last vCenter reading: East vCenter 3 hours ago and West vCenter 45 mins ago.); after leads with Some vSphere datastore collections failed. (Last vCenter reading: East vCenter 3 hours ago.) above Some vSphere datastore readings are stale. (Last vCenter reading: West vCenter 45 mins ago.), preserving all 3 rows, Stale data badges, capacity bars, row health text, and zero horizontal overflow.",
+    "vSphere -> Networks (/vmware/networks) with the same three vCenters before and after on desktop light and phone dark: separates Some vSphere network collections failed. (East vCenter 3 hours ago) from Some vSphere network readings are stale. (West vCenter 45 mins ago) with all 3 port groups, host and VM attachments, and zero horizontal overflow.",
+    "vSphere -> Activity (/vmware/activity) with tasks and events from the same three vCenters before and after on desktop light and phone dark: separates Some vSphere activity collections failed. (East vCenter 3 hours ago) from Some vSphere activity readings are stale. (West vCenter 45 mins ago) with all 6 activity rows and zero horizontal overflow."
+  ],
+  "interactions": [
+    "Loaded /vmware/storage, /vmware/networks and /vmware/activity against stubbed read-only REST (/api/resources, /api/resources/timeline) and WebSocket initialState snapshots at fixed clock 2026-12-10T12:00:00Z via pulse-worker-browser (Playwright 1.56.1 / Chromium 141.0.7390.37) with zero console errors, zero page errors, zero HTTP >= 400 responses, zero failed requests, zero API writes, and zero off-origin requests in both phases.",
+    "On each tab and viewport (keyboard focus on desktop, touch tap on phone), searched East vCenter (after: only the collections-failed banner remains; base: the stale banner still names it), West vCenter (only the stale banner in both phases), Lab vCenter (both banners hide), then cleared the search (banners restore); asserted the collections-failed banner precedes the stale banner in document order."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

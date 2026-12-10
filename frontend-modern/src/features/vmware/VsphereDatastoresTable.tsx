@@ -173,6 +173,14 @@ export const VsphereDatastoresTable: Component<{
     >
       <div class="space-y-3">
         <VsphereStaleBanner
+          when={staleState.hasCollectionFailed()}
+          summary={staleState.collectionSummary()}
+          testId="vsphere-datastores-collection-banner"
+          detailTestId="vsphere-datastores-collection-banner-detail"
+          title="Some vSphere datastore collections failed."
+          body="Affected capacity, host mounts, VM counts, and health reflect the last successful vCenter poll because Pulse could not refresh vSphere data. Check the affected vCenter connections in Settings."
+        />
+        <VsphereStaleBanner
           when={staleState.hasStale()}
           summary={staleState.summary()}
           testId="vsphere-datastores-stale-banner"

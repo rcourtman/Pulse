@@ -3,6 +3,7 @@ import { InlineNotice } from '@/components/shared/InlineNotice';
 import { describeStaleSourceItems } from '@/features/platformPage/staleSourceSummary';
 import type { Resource } from '@/types/resource';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 import { summarizeStaleVmwareSources, type VmwareStaleSourceSummary } from './vmwarePageModel';
 
 export const formatVsphereStaleLabel = (label: string, age?: string): string =>
@@ -22,20 +23,36 @@ export const createLiveStaleValue = <T,>(
     return hasLiveReading(base) ? readLive(readNow()()) : base;
   });
 
+// A vCenter connection that reports an explicit collection failure (error,
+// failed or unauthorized) needs a different next step from one whose readings
+// merely aged out, so tables keep the two groups in separate banners.
+export const isVsphereCollectionFailure = (resource: Resource): boolean =>
+  getVmwareStaleNotice(resource)?.kind === 'error';
+
 export const createVsphereStaleTableState = (
   resources: Accessor<readonly Resource[]>,
   getNotice: (resource: Resource) => { lastReadingMs?: number } | null,
 ) => {
-  const staleResources = createMemo(() =>
+  const impairedResources = createMemo(() =>
     resources().filter((resource) => getNotice(resource) !== null),
   );
+  const collectionFailedResources = createMemo(() =>
+    impairedResources().filter(isVsphereCollectionFailure),
+  );
+  const staleResources = createMemo(() =>
+    impairedResources().filter((resource) => !isVsphereCollectionFailure(resource)),
+  );
   const hasStale = () => staleResources().length > 0;
+  const hasCollectionFailed = () => collectionFailedResources().length > 0;
   const hasLive = createMemo(() =>
-    staleResources().some((resource) => getNotice(resource)?.lastReadingMs !== undefined),
+    impairedResources().some((resource) => getNotice(resource)?.lastReadingMs !== undefined),
   );
   const readNow = createLiveStaleClock(hasLive);
   const summary = createMemo(() => summarizeStaleVmwareSources(staleResources()));
-  return { hasStale, readNow, summary };
+  const collectionSummary = createMemo(() =>
+    summarizeStaleVmwareSources(collectionFailedResources()),
+  );
+  return { hasStale, hasCollectionFailed, readNow, summary, collectionSummary };
 };
 
 // Names the affected vCenter connections and the age of each one's last vCenter

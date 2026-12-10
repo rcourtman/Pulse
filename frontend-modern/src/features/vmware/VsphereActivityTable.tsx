@@ -293,6 +293,14 @@ export const VsphereActivityTable: Component<{
     >
       <div class="space-y-3">
         <VsphereStaleBanner
+          when={staleState.hasCollectionFailed()}
+          summary={staleState.collectionSummary()}
+          testId="vsphere-activity-collection-banner"
+          detailTestId="vsphere-activity-collection-banner-detail"
+          title="Some vSphere activity collections failed."
+          body="Affected tasks and events reflect the last successful vCenter poll because Pulse could not refresh vSphere data. Newer vCenter activity may be missing. Check the affected vCenter connections in Settings."
+        />
+        <VsphereStaleBanner
           when={staleState.hasStale()}
           summary={staleState.summary()}
           testId="vsphere-activity-stale-banner"
