@@ -624,8 +624,15 @@ does not clear a gap in the separate background scan.
 
 Treat the backup count as the entries Pulse has listed, not the total on PBS.
 If an expected snapshot is missing from Pulse, check the same datastore and
-namespace on PBS itself. If the snapshot is there, check that the affected Pulse
-connection is set to monitor backups and has read access to that datastore and
-namespace. Once the next backup history scan has run, look for the expected
-snapshot in Pulse. A newer connection timestamp or the absence of the warning
-on its own is not proof that the missing snapshot was collected.
+namespace on PBS itself. If PBS shows it but its access log has no group or
+snapshot requests from Pulse, start with the
+[backup collection settings for that connection](../PBS.md#pbs-status-and-jobs-work-but-no-backups-are-listed).
+A connected server can have backup collection switched off without the edit
+dialog showing it. The guide shows how to check the saved setting in a signed-in
+browser and, if needed, turn it on without deleting the connection or replacing
+its token. If Pulse does request snapshots, check read access to the affected
+datastore and namespace.
+
+Once the next backup history scan has run, look for the expected snapshot in
+Pulse. A newer connection timestamp or the absence of the warning on its own
+is not proof that the missing snapshot was collected.
