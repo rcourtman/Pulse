@@ -187,6 +187,11 @@ response arrived, or the clocks cannot be compared, leave the timing unknown.
    `pulse_monitor_notification_delivery_health_check_age_seconds` (measured
    before monitor lock admission so a stalled lock shows up immediately) also
    expose unfinished connection-alert or notification delivery-health checks.
+   A zero age alone can't tell an idle check from a finished one. Compare
+   `pulse_monitor_connection_alert_observations_total` for the affected
+   provider as well. It advances when the periodic connection-alert check
+   returns for an enabled connection, but it doesn't show that a rule fired
+   or a threshold was evaluated.
    If there is no suitable alert, mark this check as unknown rather than
    changing a threshold to create one.
 

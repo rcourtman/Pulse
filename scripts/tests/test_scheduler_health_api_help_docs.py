@@ -311,6 +311,15 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
             '"pulse_monitor_notification_delivery_health_check_age_seconds"',
             work_progress,
         )
+        self.assertIn(
+            '"pulse_monitor_connection_alert_observations_total"', work_progress
+        )
+        observed_body = work_progress.split(
+            "func (p *pollWorkProgress) recordConnectionAlertObservation(", 1
+        )[1].split("\nfunc ", 1)[0]
+        self.assertIn("!snap.Enabled", observed_body)
+        self.assertNotIn("ConnectionStatePending", observed_body)
+        self.assertNotIn("ConnectionStatePaused", observed_body)
         self.assertIn("beginDeliveryHealthCheck(", system_alerts)
         eval_body = system_alerts.split(
             "func (m *Monitor) evaluateNotificationDeliveryAt(", 1
@@ -366,6 +375,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
             "`pulse_monitor_poll_inflight` (`instance_type`, keeping `pbs` and `pmg` polls visible until scheduler accounting, freshness accounting, and PBS publication return rather than reporting a contended finalizer idle, and counting non-empty executing sequential `truenas` and `vmware` platform passes from admission through inventory publication, including TrueNAS recovery ingestion and org-level cache rebuild, without subtracting canceled work until it returns)",
             "`pulse_monitor_agent_report_apply_age_seconds` for unfinished Host, Docker, or Kubernetes agent report applies",
             "`pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic connection-alert checks",
+            "`pulse_monitor_connection_alert_observations_total` (`instance_type`) for enabled connections whose periodic connection-alert check returned (pending, paused and disabled connections do not count, and a returned check does not show that a rule fired or a threshold was evaluated)",
             "`pulse_monitor_notification_delivery_health_check_age_seconds` for unfinished notification delivery-health checks (periodic or immediate after a queue-health change, measured from before monitor-lock admission so a check waiting to read monitor state before its cadence check also raises the age, while a check that skips the queue read on cadence stops being measured when it returns)",
             "`pulse_monitor_poll_errors_total` / `pulse_monitor_node_poll_errors_total` (`error_type=\"timeout\"`, covering poll context deadlines as well as typed socket or DNS transport timeouts even when wrapped as connection or API errors, versus `error_type=\"canceled\"`) to separate genuine poll deadlines from explicit shutdown or replacement cancellations",
         ):

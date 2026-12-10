@@ -494,6 +494,10 @@ subtracting canceled work until it returns),
 unfinished Host, Docker, or Kubernetes agent report applies,
 `pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic
 connection-alert checks,
+`pulse_monitor_connection_alert_observations_total` (`instance_type`) for
+enabled connections whose periodic connection-alert check returned (pending,
+paused and disabled connections do not count, and a returned check does not
+show that a rule fired or a threshold was evaluated),
 `pulse_monitor_notification_delivery_health_check_age_seconds` for unfinished
 notification delivery-health checks (periodic or immediate after a queue-health
 change, measured from before monitor-lock admission so a check waiting to read
