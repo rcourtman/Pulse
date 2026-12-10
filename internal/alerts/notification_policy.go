@@ -134,13 +134,6 @@ func (m *Manager) checkFlappingLocked(trackingKey string) (suppress bool, justTr
 	if len(validHistory) >= m.config.FlappingThreshold {
 		// Mark as flapping
 		if !m.flappingActive[trackingKey] {
-			log.Warn().
-				Str("trackingKey", trackingKey).
-				Int("stateChanges", len(validHistory)).
-				Int("threshold", m.config.FlappingThreshold).
-				Int("windowSeconds", m.config.FlappingWindowSeconds).
-				Msg("Flapping detected - suppressing alert")
-
 			m.flappingActive[trackingKey] = true
 
 			// Set cooldown period
@@ -239,11 +232,12 @@ func (m *Manager) revalidateBackupNotificationNoLock(alert *Alert) bool {
 	return true
 }
 
-// dispatchAlert decides what one alert dispatch reaches. The per-alert rules
-// come first and hold the alert back from everyone. Past them, firing
+// dispatchAlertLocked decides what one alert dispatch reaches. The per-alert
+// rules come first and hold the alert back from everyone. Past them, firing
 // subscribers always hear the alert, and delivery callbacks hear it only when
 // alert delivery is turned on. The return value reports delivery alone.
-func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
+// The caller holds m.mu and emits diagnostics after releasing it.
+func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *notificationPolicyDiagnostics) bool {
 	callbacks := m.getAlertCallbacks()
 	firingCallbacks := m.getAlertFiringCallbacks()
 	if (len(callbacks) == 0 && len(firingCallbacks) == 0) || alert == nil {
@@ -258,10 +252,9 @@ func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
 
 	// Don't dispatch notifications for acknowledged alerts
 	if alert.Acknowledged {
-		log.Debug().
+		diagnostics.add("Alert notification suppressed - already acknowledged", log.Debug().
 			Str("alertID", alert.ID).
-			Str("ackUser", alert.AckUser).
-			Msg("Alert notification suppressed - already acknowledged")
+			Str("ackUser", alert.AckUser))
 		m.recordAlertEvent(eventlog.TypeNotificationSuppressed, alert, "",
 			AlertDeliveryReasonAcknowledged, "Notification suppressed: alert is acknowledged.", nil)
 		return false
@@ -306,10 +299,15 @@ func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
 	// first transition into the flapping state for the current cooldown
 	// window, fire the flapping-detected callback so a postmortem patrol
 	// can be triggered. The callback runs in its own goroutine because
-	// the caller of dispatchAlert holds m.mu and the callback is allowed
+	// the caller of dispatchAlertLocked holds m.mu and the callback is allowed
 	// to take its own locks or re-enter the alerts package.
 	suppress, justTransitioned := m.checkFlappingForDispatchLocked(trackingKey, alert)
 	if justTransitioned {
+		diagnostics.add("Flapping detected - suppressing alert", log.Warn().
+			Str("trackingKey", trackingKey).
+			Int("stateChanges", len(m.flappingHistory[trackingKey])).
+			Int("threshold", m.config.FlappingThreshold).
+			Int("windowSeconds", m.config.FlappingWindowSeconds))
 		m.recordAlertEvent(eventlog.TypeFlappingDetected, alert, "",
 			AlertDeliveryReasonFlapping, "Alert entered flapping suppression.",
 			map[string]string{"trackingKey": trackingKey})
@@ -331,10 +329,9 @@ func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
 		}
 	}
 	if suppress {
-		log.Debug().
+		diagnostics.add("Alert suppressed due to flapping", log.Debug().
 			Str("alertID", alert.ID).
-			Str("trackingKey", trackingKey).
-			Msg("Alert suppressed due to flapping")
+			Str("trackingKey", trackingKey))
 		m.recordAlertEvent(eventlog.TypeNotificationSuppressed, alert, "",
 			AlertDeliveryReasonFlapping, "Notification suppressed: alert is flapping.",
 			map[string]string{"trackingKey": trackingKey})
@@ -349,10 +346,9 @@ func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
 	// Check activation state - only dispatch notifications if active. The
 	// alert still fired, so firing subscribers hear it either way.
 	if m.config.ActivationState != ActivationActive {
-		log.Debug().
+		diagnostics.add("Alert notification suppressed - not activated", log.Debug().
 			Str("alertID", alert.ID).
-			Str("activationState", string(m.config.ActivationState)).
-			Msg("Alert notification suppressed - not activated")
+			Str("activationState", string(m.config.ActivationState)))
 		m.recordAlertEvent(eventlog.TypeNotificationSuppressed, alert, "",
 			AlertDeliveryReasonNotificationsInactive, "Notification suppressed: alert delivery is not turned on.",
 			map[string]string{"activationState": string(m.config.ActivationState)})
@@ -363,13 +359,12 @@ func (m *Manager) dispatchAlert(alert *Alert, async bool) bool {
 	if suppressed, reason := m.shouldSuppressNotification(alert); suppressed {
 		replayAt := m.quietHoursReplayAt()
 		markQuietHoursNotificationReplay(alert, reason, replayAt)
-		log.Debug().
+		diagnostics.add("Alert notification deferred during quiet hours", log.Debug().
 			Str("alertID", alert.ID).
 			Str("type", alert.Type).
 			Str("level", string(alert.Level)).
 			Str("quietHoursRule", reason).
-			Time("replayAt", replayAt).
-			Msg("Alert notification deferred during quiet hours")
+			Time("replayAt", replayAt))
 		deferredReason := AlertDeliveryReasonQuietHours
 		if reason != "" {
 			deferredReason += ":" + reason
@@ -735,6 +730,23 @@ func hasQuietHoursNotificationReplay(alert *Alert) bool {
 type notificationPolicyDiagnostic struct {
 	event   *zerolog.Event
 	message string
+}
+
+// Capture scalar fields while dispatch owns alert state, but leave the hooks
+// and synchronous writer to the caller after unlock. No entries are retained
+// for disabled log levels.
+type notificationPolicyDiagnostics []notificationPolicyDiagnostic
+
+func (d *notificationPolicyDiagnostics) add(message string, event *zerolog.Event) {
+	if event != nil {
+		*d = append(*d, notificationPolicyDiagnostic{event: event, message: message})
+	}
+}
+
+func (d *notificationPolicyDiagnostics) emit() {
+	for _, diagnostic := range *d {
+		diagnostic.event.Msg(diagnostic.message)
+	}
 }
 
 func (m *Manager) finishNotificationPolicyRead(diagnostic *notificationPolicyDiagnostic) {
