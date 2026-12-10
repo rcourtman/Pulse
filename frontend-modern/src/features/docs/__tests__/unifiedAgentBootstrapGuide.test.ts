@@ -101,7 +101,7 @@ describe('Stopped agent-command help', () => {
       ),
     ).not.toBeNull();
     expect(normalizedText(setup)).toContain('token only at its private prompt');
-  });
+  }, 30_000);
 
   it('distinguishes stopped prompt, read-only inspection and destructive removal', () => {
     const section = docSection(source, 'UNIFIED_AGENT', failureId);

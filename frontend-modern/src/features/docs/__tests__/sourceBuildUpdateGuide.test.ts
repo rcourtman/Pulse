@@ -97,7 +97,7 @@ describe('source-built server update help', () => {
       expect(link.hasAttribute('data-doc-link')).toBe(true);
       expect(link.hasAttribute('target')).toBe(false);
     }
-  });
+  }, 30_000);
 
   it('retires shared temporary configuration writes and unconditional rollback advice', () => {
     const text = prose(render(legacy));

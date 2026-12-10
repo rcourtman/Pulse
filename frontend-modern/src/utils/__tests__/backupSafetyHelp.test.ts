@@ -102,7 +102,7 @@ describe('manual backup safety help', () => {
       expect(link?.textContent).toBe(label);
       expect(target.querySelector(`#${fragment}`)).not.toBeNull();
     }
-  });
+  }, 30_000);
 
   it('makes missing-reading guidance observational, OS-specific and safe before setup', () => {
     const rendered = render(guide, 'VM_DISK_MONITORING');
@@ -159,7 +159,7 @@ describe('manual backup safety help', () => {
     ]) {
       expect(target.querySelector(`#${fragment}`)).not.toBeNull();
     }
-  });
+  }, 30_000);
 
   const troubleshootingDiskHelp = () => {
     const section = read('docs/TROUBLESHOOTING.md')

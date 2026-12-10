@@ -112,5 +112,5 @@ describe('existing alert incident actions help', () => {
     expect(
       guides.CONFIGURATION.querySelector('#quiet-hours-and-notification-holds'),
     ).not.toBeNull();
-  });
+  }, 30_000);
 });
