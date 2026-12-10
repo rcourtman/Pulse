@@ -8362,7 +8362,7 @@ func TestClearBackupAlertsLocked(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearBackupAlertsLocked()
+		m.clearUnretainedRecoveryAlertsLocked("backup-age", "", nil)
 		m.mu.Unlock()
 
 		// Should have removed backup-age alerts, keeping cpu alert
@@ -8393,7 +8393,7 @@ func TestClearBackupAlertsLocked(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearBackupAlertsLocked()
+		m.clearUnretainedRecoveryAlertsLocked("backup-age", "", nil)
 		m.mu.Unlock()
 
 		if len(m.activeAlerts) != 1 {
@@ -8409,7 +8409,7 @@ func TestClearBackupAlertsLocked(t *testing.T) {
 		m := newTestManager(t)
 
 		m.mu.Lock()
-		m.clearBackupAlertsLocked()
+		m.clearUnretainedRecoveryAlertsLocked("backup-age", "", nil)
 		m.mu.Unlock()
 
 		if len(m.activeAlerts) != 0 {
@@ -8472,7 +8472,7 @@ func TestClearSnapshotAlertsForInstanceLocked(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearSnapshotAlertsForInstanceLocked("instance1")
+		m.clearUnretainedRecoveryAlertsLocked("snapshot-age", "instance1", nil)
 		m.mu.Unlock()
 
 		// Should keep instance2 snapshot and cpu alert
@@ -8509,7 +8509,7 @@ func TestClearSnapshotAlertsForInstanceLocked(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearSnapshotAlertsForInstanceLocked("")
+		m.clearUnretainedRecoveryAlertsLocked("snapshot-age", "", nil)
 		m.mu.Unlock()
 
 		// Should keep only cpu alert
@@ -8534,7 +8534,7 @@ func TestClearSnapshotAlertsForInstanceLocked(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearSnapshotAlertsForInstanceLocked("inst1")
+		m.clearUnretainedRecoveryAlertsLocked("snapshot-age", "inst1", nil)
 		m.mu.Unlock()
 
 		if len(m.activeAlerts) != 1 {
