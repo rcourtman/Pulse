@@ -48,6 +48,8 @@ a standard HTTP method, or `other` on builds that report registered patterns.
 | `pulse_monitor_poll_staleness_seconds` | Gauge | Seconds since the last successful connection poll, measured at scrape time. |
 | `pulse_monitor_poll_queue_depth` | Gauge | Total tasks still in active scheduler queues at scrape time. |
 | `pulse_monitor_poll_inflight` | Gauge | In-flight polls by `instance_type`. |
+| `pulse_monitor_pbs_backup_scan_active` | Gauge | Number of unfinished background PBS backup-history scans on this Pulse server. |
+| `pulse_monitor_pbs_backup_scan_age_seconds` | Gauge | Seconds since the oldest unfinished background PBS backup-history scan started, or zero if none. |
 | `pulse_monitor_vmware_poll_results_total` | Counter | Completed vSphere connection polls on this Pulse server by `result`: `published`, `timeout`, or `error`. No connection or workspace labels. |
 | `pulse_monitor_node_poll_duration_seconds` | Histogram | Per-node poll latency. |
 | `pulse_monitor_node_poll_total` | Counter | Success/error counts per node (`result` label). |
@@ -249,7 +251,7 @@ workspace, long enough for each affected source's normal cadence. Check for
 | What stopped | What to look for in that window |
 | --- | --- |
 | Proxmox VE or PBS readings | A new result for each affected connection in [Scheduler Health](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots) and a fresh observation for the affected node or datastore. A partial PBS result only proves contact. |
-| PBS backup history, when enabled | Check that the [expected snapshot is listed](../api/SCHEDULER_HEALTH.md#check-backup-history-separately). A new poll timestamp does not show that the separate history scan ran. |
+| PBS backup history, when enabled | Check that the [expected snapshot is listed](../api/SCHEDULER_HEALTH.md#check-backup-history-separately). If you scrape Pulse, [check for an unfinished history scan](#check-whether-a-pbs-backup-history-scan-is-still-running). A new foreground poll timestamp does not show that the separate history scan ran. |
 | Agent readings | Check [completed report requests](#check-whether-agent-requests-finished) and new collection times for the affected agents. A burst of accepted reports may just be older readings catching up. An ordinary Proxmox registration check is a separate request. A completion counter alone cannot show that it overlapped an active poll. |
 | Threshold alerts | Check [the evaluation time of an already-open affected alert](#check-whether-an-open-threshold-alert-was-reevaluated). An alert staying open at the same value can still be evaluated. If there is no eligible alert, this check cannot establish recovery for that path. |
 
@@ -257,6 +259,22 @@ Record which checks advanced, which did not and which could not be observed.
 Do not use a success on one connection, agent or rule to fill a gap on another.
 Use existing activity. There is no need to restart Pulse, re-register an agent,
 change a threshold or send a test notification to collect this evidence.
+
+### Check whether a PBS backup-history scan is still running
+
+On the same scrape target, compare `pulse_monitor_pbs_backup_scan_active` and
+`pulse_monitor_pbs_backup_scan_age_seconds` with the foreground
+`pulse_monitor_poll_total{instance_type="pbs"}`. A rising scan age with fresh
+foreground results means at least one earlier history scan is still occupied.
+That can be a read, local processing, or a worker draining after cancellation
+or connection replacement. It does not identify the stage or the connection.
+
+The two scan gauges span all workspaces in one Pulse process and have no
+connection, datastore or namespace labels. A measured count of zero means
+no scan is currently active, not that one ran, finished successfully, or
+found every snapshot. An absent series on an older build is not zero.
+Check the [affected connection and expected snapshot](../api/SCHEDULER_HEALTH.md#check-backup-history-separately)
+before calling history collection recovered.
 
 ### Check for a restart before interpreting recovery
 

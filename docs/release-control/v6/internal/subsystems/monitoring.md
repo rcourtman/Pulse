@@ -616,6 +616,23 @@ holds each redundant line's sink and checks that cycle slots, provider reads,
 and alert snapshots still advance. `TestPeriodicPollKeepsDockerPruneEvidence`
 checks the prune, the retained resolution, and the explicit-sync diagnostics.
 
+### Prometheus separates background PBS history scan occupancy from foreground polling
+
+`pulse_monitor_pbs_backup_scan_active` counts admitted background PBS backup
+history scans that have not released their ownership;
+`pulse_monitor_pbs_backup_scan_age_seconds` measures the oldest such scan from
+admission. Both start at zero and aggregate across the process without
+connection, datastore, namespace or workspace labels. A rejected admission or
+foreground-only poll does not create a scan marker. Runtime cancellation or
+client replacement can fence off old results without ending the worker: the
+old marker remains until its own cleanup and cannot clear a replacement.
+The scrape reads progress bookkeeping without taking monitor, provider or
+publication locks. These are occupancy signals, not evidence of successful
+inventory, and do not change watchdog, scheduling, or publication decisions.
+`TestPBSBackupScanProgressOnPrometheusScrape` drives foreground PBS polls with
+the history read held, then verifies age growth, overlap after replacement,
+and the old and new workers clearing independently via the real exporter.
+
 ### Prometheus exposes agent report application that has not returned
 
 `pulse_monitor_agent_report_apply_age_seconds` measures the oldest active
