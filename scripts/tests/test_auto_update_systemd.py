@@ -536,8 +536,12 @@ class NativeContracts(unittest.TestCase):
             for name in ("frontend-modern/dist", "internal/api/frontend-modern/dist"):
                 (root / name).mkdir(parents=True); (root / name / "index.html").write_text("real-embed fixture\n")
             trace = root / "trace"
-            fake = '''#!/usr/bin/python3
-import json, os, pathlib, sys
+            # Run the doubles with the contract interpreter the job supplied, not
+            # the platform's /usr/bin/python3. On macOS that path is the Xcode
+            # shim for a different Python; about 20 starts under parallel load
+            # pushed the containing Go check past its deadline (macOS Intel).
+            # -S skips site setup; the doubles use only the standard library.
+            fake = f'#!{sys.executable} -S\n' + '''import json, os, pathlib, sys
 args = sys.argv[1:]; name = pathlib.Path(sys.argv[0]).name
 with pathlib.Path(os.environ["TRACE"]).open("a") as out: out.write(json.dumps([name, *args])+"\\n")
 if name == "git":
