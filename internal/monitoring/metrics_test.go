@@ -1452,9 +1452,9 @@ func TestClaimedPollOverdueMetricKeepsTheOldestOutstandingWork(t *testing.T) {
 		reg := prometheus.NewRegistry()
 		progress := newPollMetrics(reg).workProgress
 		now := time.Now()
-		oldest := progress.begin(pollWorkRunning, now.Add(-30*time.Second))
-		newer := progress.begin(pollWorkRunning, now.Add(-10*time.Second))
-		future := progress.begin(pollWorkWaitingForSlot, now.Add(time.Minute))
+		oldest := progress.begin(InstanceTypePVE, pollWorkRunning, now.Add(-30*time.Second))
+		newer := progress.begin(InstanceTypePVE, pollWorkRunning, now.Add(-10*time.Second))
+		future := progress.begin(InstanceTypePVE, pollWorkWaitingForSlot, now.Add(time.Minute))
 		assertClaimedPollOverdue(t, reg, 0, 30)
 		progress.finish(oldest)
 		assertClaimedPollOverdue(t, reg, 0, 10)
