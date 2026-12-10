@@ -978,14 +978,12 @@ func (m *Manager) checkPMGAnomalies(pmg models.PMGInstance, _ PMGThresholdConfig
 	}
 
 	// Check for timestamp gaps (>90 min indicates data discontinuity)
+	var historyGap time.Duration
 	if !tracker.LastSampleTime.IsZero() {
 		gap := sample.Timestamp.Sub(tracker.LastSampleTime)
 		if gap > 90*time.Minute {
 			// Discard old samples - data gap detected
-			log.Debug().
-				Str("pmg", pmg.Name).
-				Dur("gap", gap).
-				Msg("PMG mail count data gap detected, resetting anomaly history")
+			historyGap = gap
 			tracker.Samples = make([]pmgMailMetricSample, 0, 48)
 			tracker.SampleCount = 0
 		}
@@ -1003,6 +1001,14 @@ func (m *Manager) checkPMGAnomalies(pmg models.PMGInstance, _ PMGThresholdConfig
 
 	sampleCount := len(tracker.Samples)
 	m.mu.Unlock()
+
+	// Do not block other resources' alert evaluation on this diagnostic.
+	if historyGap > 0 {
+		log.Debug().
+			Str("pmg", pmg.Name).
+			Dur("gap", historyGap).
+			Msg("PMG mail count data gap detected, resetting anomaly history")
+	}
 
 	// Need at least 12 samples for baseline warmup
 	if sampleCount < 12 {
