@@ -453,6 +453,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**TrueNAS → Protection** (`/truenas/protection`)",
             "**Stale data** (**Stale** on phones for stale **Healthy** rows)",
+            "or **Collection error** when the TrueNAS source reports a failed collection",
             "excludes stale **Healthy** and **Running** events from those filters",
             "dynamic amber **Stale** filter chip",
             "**Status** and **Last reported**",
@@ -473,6 +474,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "`Readings from <system> may be out of date.`",
             "`Showing the last reported protection event. Newer snapshots, replication runs, or failures may be missing.`",
             "**Status** (`Stale data`) and **Last reported**",
+            "A failed collection (`error`, `failed`, or `unauthorized`) shows **Collection error** in place of **Stale data**, on phones too.",
         ):
             with self.subTest(section="No data showing?", phrase=phrase):
                 self.assertIn(phrase, no_data_section)
@@ -497,7 +499,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for marker in (
             "const TRUENAS_PROTECTION_STALE_OPTION",
             "label: 'Stale'",
-            'compact="Stale"',
+            "compact={staleCompactLabel()}",
+            "return stale ? getTrueNASStaleCompactLabel(stale) : '';",
             "full={staleBadgeLabel()}",
             "detailRow('Status', formatTrueNASStaleBadge(staleNotice), { tone: 'warning' })",
             "detailRow('Last reported', outcomeLabel, { tone: outcomeTone(point) })",

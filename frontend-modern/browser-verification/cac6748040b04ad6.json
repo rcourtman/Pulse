@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "b66d2fecb06159e5135e8cd14a72cc440e9d70ee",
+  "verified_at": "2026-12-10T21:36:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx": "b591b0e470b4d2582a15f0772c9c088783bb79b159646f7a0892d4111167258e"
+  },
+  "routes": [
+    "TrueNAS Systems, Storage, Protection, Apps and Shares tables mounted together on one fixture page in Vite production builds of base bde2001047, candidate tip 1d49ae6274 and this content on b66d2fecb0 (Chromium 141.0.7390.37, Playwright 1.56.1, offline, no backend)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "1440px light Apps row for nas-east (RUNNING app, TrueNAS source unauthorized, 3h-old reading): base read 'nextcloud-nas-east Stale data' inline; tip 1d49ae6274 clipped both to 'nextcloud-nas-e\u2026 Collection er\u2026' in the 17% App column; this content stacks 'Collection error' under the full 'nextcloud-nas-east' and neither clips",
+    "1440px light Apps row for nas-west (stale 45m): 'Stale data' now sits under the name instead of beside it; no clip in base, tip or this content",
+    "Apps row for nas-lab (live, Running): no visible state label, single line, unchanged",
+    "390px dark Apps rows: already stacked below sm in base and tip; unchanged by this content ('Collection error' / 'Stale data' under the truncated name, as in base)",
+    "Systems, Storage, Protection and Shares rows at both widths: identical cues to tip 1d49ae6274; no horizontal overflow; dark class applied on the phone run; no console or page errors; no off-origin requests"
+  ],
+  "interactions": [
+    "loaded the fixture page at each viewport and theme for all three builds, read every visible stale or collection-error cue from the DOM, ran a sub-pixel clip check (text range width > element box width for ellipsis/overflow-hidden elements; scrollWidth rounded the 1px Apps clip away), and compared full-page captures and per-row crops of the Systems, Protection and Apps rows for nas-east and nas-west"
+  ]
+}

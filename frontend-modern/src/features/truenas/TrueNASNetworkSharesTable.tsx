@@ -20,6 +20,7 @@ import {
   TrueNASStateNoteDetails,
   TrueNASTableFrame,
   createTrueNASDetailState,
+  getTrueNASStaleNoteShort,
   type TrueNASStateNote,
 } from './TrueNASTableFrame';
 import {
@@ -337,7 +338,7 @@ export const TrueNASNetworkSharesTable: Component<{
                         note={
                           staleNotice()
                             ? ({
-                                short: 'not updated',
+                                short: getTrueNASStaleNoteShort(staleNotice()!),
                                 full: staleNotice()!.detail,
                                 tone: 'warning',
                               } satisfies TrueNASStateNote)
