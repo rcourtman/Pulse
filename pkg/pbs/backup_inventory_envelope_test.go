@@ -2,8 +2,10 @@ package pbs
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -107,6 +109,49 @@ func TestBackupInventoryDecodesIndependentSnapshotRows(t *testing.T) {
 			got, err := decodeBackupInventory[BackupSnapshot](body)
 			if got != nil || err != errInvalidBackupInventoryResponse {
 				t.Fatalf("unread inventory returned %d rows; err=%v", len(got), err)
+			}
+		})
+	}
+}
+
+func TestBackupGroupInventoryReturnsOnlyCompleteOwnedRows(t *testing.T) {
+	read := func(body string) ([]BackupGroup, error) {
+		return readBackupGroupInventory(&http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(body)),
+		})
+	}
+	const first = `{"backup-type":"vm","backup-id":"101","backup-count":2,"files":["index.json.blob"],"owner":"fixture","last-backup":42}`
+	const second = `{"backup-type":"ct","backup-id":"101","backup-count":0}`
+	// Move the decoder through enough rows to reuse its input buffer, then
+	// verify that the earlier typed rows still own their values.
+	const padding = `{"backup-type":"vm","backup-id":"102","backup-count":1,"future":"`
+	got, err := read(`{"data":[` + first + "," + padding + strings.Repeat("x", 8192) + `"},` + second + `],"errors":null}`)
+	want := []BackupGroup{
+		{BackupType: "vm", BackupID: "101", BackupCount: 2, Files: []string{"index.json.blob"}, Owner: "fixture", LastBackup: 42},
+		{BackupType: "vm", BackupID: "102", BackupCount: 1},
+		{BackupType: "ct", BackupID: "101", BackupCount: 0},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("group values or order changed: got %+v, err=%v", got, err)
+	}
+	got, err = read(`{"data":[]}`)
+	if got == nil || len(got) != 0 || err != nil {
+		t.Fatalf("explicit empty array: got %#v, err=%v", got, err)
+	}
+
+	for _, tc := range []struct{ name, tail, wantError string }{
+		{"missing count", `,{"backup-type":"ct","backup-id":"102"}]}`, "invalid PBS backup group inventory row 1"},
+		{"null count", `,{"backup-type":"ct","backup-id":"102","backup-count":null}]}`, "invalid PBS backup group inventory row 1"},
+		{"duplicate group", "," + first + `]}`, "PBS backup group inventory row 1 repeats a group"},
+		{"reported error", "," + second + `],"errors":{"inventory":"unavailable"}}`, errInvalidBackupInventoryResponse.Error()},
+		{"duplicate data after bad row", `,null],"data":[]}`, errInvalidBackupInventoryResponse.Error()},
+		{"truncation after bad row", `,null,{"backup-type":`, errInvalidBackupInventoryResponse.Error()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := read(`{"data":[` + first + tc.tail)
+			if got != nil || err == nil || err.Error() != tc.wantError {
+				t.Fatalf("invalid inventory: got %#v, err=%v; want no rows and %q", got, err, tc.wantError)
 			}
 		})
 	}
