@@ -127,7 +127,44 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertIn("| Dashboard state updates | 449 | 449 |", text)
         self.assertIn("| Agents with repeated host report acceptance | n/a | n/a |", text)
         self.assertIn("| Agents with repeated host state advances | n/a | n/a |", text)
+        self.assertIn("Host state-advance counts are unavailable", text)
         self.assertNotIn("Mock mode keeps", text)
+
+    def test_equal_repeated_agent_coverage_can_hide_unequal_applied_work(self):
+        def stats(host_total, host_min):
+            return {
+                "agents": 2, "docker_agents": 1, "containers_per_docker_agent": 40, "interval_s": 30,
+                "accepted": {"host": 60, "docker": 30}, "failed": {"host": 0, "docker": 0},
+                "dashboard": {"connects": 1, "messages": 90, "bytes": 1024},
+                "steady_traffic": {
+                    "window_s": 300, "end_reached": True, "complete": True, "dashboard_state_updates": 41,
+                    "reports": {
+                        "host": {"expected": 2, "accepted": 20, "agents_with_repeated_acceptance": 2,
+                                 "agents_with_repeated_state_advances": 2, "observed_state_advances": host_total,
+                                 "min_state_advances_per_agent": host_min},
+                        "docker": {"expected": 1, "accepted": 10, "agents_with_repeated_acceptance": 1,
+                                   "agents_with_repeated_state_advances": 1, "observed_state_advances": 10,
+                                   "min_state_advances_per_agent": 10},
+                    },
+                },
+            }
+
+        for total, fewest in ((10, 2), (20, 2), (20, 10)):
+            differing = (total, fewest) != (20, 10)
+            with self.subTest(total=total, fewest=fewest):
+                code, result, text = self.run_summary(
+                    samples(130000, 25, 0), samples(95000, 25, 0), estate="agents",
+                    agents={"baseline": stats(20, 10), "candidate": stats(total, fewest)}, env={"PULSE_MEMORY_GATE": "0"},
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual(result["status"], "measured")
+                self.assertEqual(bool(result["agent_comparison_limits"]), differing)
+                self.assertIn("| Agents with repeated host state advances | 2/2 | 2/2 |", text)
+                self.assertIn("Reported only: this estate does not gate.", text)
+                if differing:
+                    self.assertIn(f"| Observed host state advances | 20 | {total} |", text)
+                    self.assertIn(f"| Fewest host state advances per agent | 10 | {fewest} |", text)
+                    self.assertIn("does not establish memory use under equivalent agent load", text)
 
     def test_incomplete_agent_measurement_keeps_window_traffic_without_an_rss_verdict(self):
         stats = {

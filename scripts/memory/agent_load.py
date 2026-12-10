@@ -143,6 +143,10 @@ class SteadyTraffic:
                 "agents_with_repeated_state_advances": sum(
                     self.applied[kind].get(index, 0) >= 2 for index in identities.values()
                 ),
+                "observed_state_advances": sum(self.applied[kind].values()),
+                "min_state_advances_per_agent": min(
+                    (self.applied[kind].get(index, 0) for index in identities.values()), default=None,
+                ),
             }
             for kind, identities in self.expected.items()
         }
