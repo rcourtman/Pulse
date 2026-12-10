@@ -583,7 +583,7 @@ describe('TrueNASStorageTopologyTable', () => {
     // An explicit error status names the failed collection instead of "Stale data".
     expect(
       row('pool-offline-stale').querySelector('[data-truenas-storage-stale="true"]'),
-    ).toHaveTextContent(/^Collection errorCollection error$/);
+    ).toHaveTextContent(/^Collection error$/);
     expect(
       row('pool-offline-stale').querySelector('[data-truenas-storage-stale="true"]'),
     ).toHaveAttribute('title', 'TrueNAS collection error: API unreachable');
