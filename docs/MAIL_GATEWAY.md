@@ -89,7 +89,7 @@ similar name in another installation.
 | Reading | Meaning and limits |
 | --- | --- |
 | **Mail**, **Spam**, **Virus** | Collected counts, not a mail-delivery receipt or a configurable spam-rate threshold. The drawer labels its mail-statistics timeframe; compare the same window in PMG. |
-| **Queue**, **Deferred** | Reported backlog across collected nodes. The node details separate active, deferred, held and incoming messages, and show the oldest-message age where available. |
+| **Queue**, **Deferred** | Reported backlog across collected nodes. Check [which nodes reported](#check-which-nodes-reported-queue-data) before treating it as the whole queue. |
 | **Quarantine** | Collected category totals, not a list of messages awaiting your review or permission to release them. |
 | Gateway/node state | Connection and alert context, not proof that all datasets are complete or that intended recipients received mail. Non-healthy rows name their state (such as **Offline** or the active alert or degraded state) as text directly beneath the instance name so offline and alerting gateways remain distinguishable without relying on colour or hover. In the detail drawer, only an explicit `healthy` or `online` state shows green **Healthy**, keeping **Unhealthy** red and distinct from **Offline** and leaving unrecognised or qualified states neutral. Inspect any attention reason and the affected reading separately. |
 | Domain detail | Optional domain statistics; an absent section is not proof of zero traffic. The drawer shows only the top eight reported domains, not the entire domain inventory. |
@@ -121,6 +121,25 @@ poll finished without a recorded read error, whereas an absent
 `result="partial"` series (including on older builds that counted partial polls
 as successes) is not recovery evidence. Include both `success` and `partial`
 when counting PMG polls that reached the gateway.
+
+### Check which nodes reported queue data
+
+On builds with queue coverage labels, `≥6` in **Queue** means at least six
+messages, not exactly six. **Queue: 1 of 2 nodes reported** means one listed
+node contributed a reading. The other may have messages Pulse could not count.
+This applies to **Deferred** too. The fraction covers the nodes Pulse listed,
+not necessarily every node in the native PMG cluster.
+
+If none of the listed nodes reported queue data, the table shows dashes and
+**Queue not reported**. Expand the row and open **Mail** to see which nodes say
+**Not reported**. A node showing `0` instead did report an empty queue. The node
+details separate active, deferred, held and incoming messages and show the
+oldest-message age when available.
+
+If you see a partial count, a missing count, or stale readings, check the
+affected nodes in PMG's own queue view before concluding that the backlog has
+cleared. A reachable gateway, or a queue count without a coverage label on an
+older build, does not establish complete collection.
 
 ### When readings are stale
 
