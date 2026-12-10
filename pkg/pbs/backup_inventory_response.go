@@ -39,13 +39,31 @@ func readBackupInventoryBody(resp *http.Response) ([]byte, error) {
 }
 
 func decodeBackupInventory[T any](body []byte) ([]T, error) {
-	var rows []T
+	rows := []T{}
+	var row, zero T
+	err := visitBackupInventoryRows(body, func(decoder *json.Decoder) error {
+		if err := decoder.Decode(&row); err != nil {
+			return err
+		}
+		rows = append(rows, row)
+		// Do not reuse nested storage that the result already owns.
+		row = zero
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// A visited array is provisional until the complete envelope is accepted.
+func visitBackupInventoryRows(body []byte, readRow func(*json.Decoder) error) error {
+	var hasData bool
 	err := readBackupInventoryFields(body, func(decoder *json.Decoder, name string) error {
 		switch name {
 		case "data":
-			var err error
-			rows, err = decodeBackupInventoryRows[T](decoder, body)
-			return err
+			hasData = true
+			return readBackupInventoryArray(decoder, body, readRow)
 		case "errors":
 			status, err := decoder.Token()
 			if err != nil || status != nil {
@@ -56,53 +74,51 @@ func decodeBackupInventory[T any](body []byte) ([]T, error) {
 			return discardBackupInventoryField(decoder, name)
 		}
 	}, "data", "errors")
-	// A decoded array is provisional until the complete envelope is accepted.
-	if err != nil || rows == nil {
-		return nil, errInvalidBackupInventoryResponse
+	if err != nil || !hasData {
+		return errInvalidBackupInventoryResponse
 	}
-	return rows, nil
+	return nil
 }
 
 // Decode one row at a time rather than buffering a second copy of the
 // complete array in the decoder and a third in a json.RawMessage.
-func decodeBackupInventoryRows[T any](decoder *json.Decoder, body []byte) ([]T, error) {
+func readBackupInventoryArray(decoder *json.Decoder, body []byte, readRow func(*json.Decoder) error) error {
 	start, err := decoder.Token()
 	if err != nil || start != json.Delim('[') {
-		return nil, errInvalidBackupInventoryResponse
+		return errInvalidBackupInventoryResponse
 	}
 	arrayStart := decoder.InputOffset() - 1
-	rows := []T{}
-	var row, zero T
 	for decoder.More() {
-		if err := decoder.Decode(&row); err != nil {
-			return nil, err
+		if err := readRow(decoder); err != nil {
+			return err
 		}
-		rows = append(rows, row)
-		// Do not carry optional values forward or reuse nested storage from
-		// a row that the result already owns.
-		row = zero
 	}
 	end, err := decoder.Token()
 	// Preserve the JSON decoder's nesting limit on the array as a whole,
 	// not just on each decoded row. Check the original bytes without a copy.
 	if err != nil || end != json.Delim(']') || !json.Valid(body[arrayStart:decoder.InputOffset()]) {
-		return nil, errInvalidBackupInventoryResponse
+		return errInvalidBackupInventoryResponse
 	}
-	return rows, nil
+	return nil
 }
 
 // Neither an absent count nor an ambiguous row proves that a group is empty
 // or removed. Validate the complete namespace listing before the poller
 // reuses snapshots, issues new requests, or reconciles history.
 func readBackupGroupInventory(resp *http.Response) ([]BackupGroup, error) {
-	rows, err := readBackupInventory[json.RawMessage](resp)
+	body, err := readBackupInventoryBody(resp)
 	if err != nil {
 		return nil, err
 	}
 	groups := []BackupGroup{}
 	type groupID struct{ kind, id string }
 	seen := make(map[groupID]struct{})
-	for i, row := range rows {
+	var rowErr error
+	readRow := backupInventoryBorrowedRow(func(row []byte) {
+		if rowErr != nil {
+			return
+		}
+		i := len(groups)
 		// Missing and null counts both leave the sentinel untouched; an
 		// explicit zero is the valid evidence of an empty group.
 		group := BackupGroup{BackupCount: -1}
@@ -110,16 +126,37 @@ func readBackupGroupInventory(resp *http.Response) ([]BackupGroup, error) {
 			json.Unmarshal(row, &group) != nil || group.BackupCount < 0 ||
 			group.BackupType == "" || strings.TrimSpace(group.BackupType) != group.BackupType ||
 			group.BackupID == "" || strings.TrimSpace(group.BackupID) != group.BackupID {
-			return nil, fmt.Errorf("invalid PBS backup group inventory row %d", i)
+			rowErr = fmt.Errorf("invalid PBS backup group inventory row %d", i)
+			return
 		}
 		key := groupID{group.BackupType, group.BackupID}
 		if _, duplicate := seen[key]; duplicate {
-			return nil, fmt.Errorf("PBS backup group inventory row %d repeats a group", i)
+			rowErr = fmt.Errorf("PBS backup group inventory row %d repeats a group", i)
+			return
 		}
 		seen[key] = struct{}{}
 		groups = append(groups, group)
+	})
+	// Keep reading JSON even after a semantic row error. A malformed envelope
+	// takes precedence and no provisional group can escape either failure.
+	if err := visitBackupInventoryRows(body, func(decoder *json.Decoder) error {
+		return decoder.Decode(&readRow)
+	}); err != nil {
+		return nil, err
+	}
+	if rowErr != nil {
+		return nil, rowErr
 	}
 	return groups, nil
+}
+
+// Unlike json.RawMessage, this visitor does not copy and retain each row.
+// The callback only uses the decoder's bytes during UnmarshalJSON.
+type backupInventoryBorrowedRow func([]byte)
+
+func (read *backupInventoryBorrowedRow) UnmarshalJSON(row []byte) error {
+	(*read)(row)
+	return nil
 }
 
 // Allow unknown provider metadata but reject duplicate keys and alternate
