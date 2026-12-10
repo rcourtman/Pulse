@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -656,7 +657,9 @@ func TestRound46_LiveReloadOptOutDrainsAdmittedActivityWriter(t *testing.T) {
 }
 
 func TestRound48_M1_SelfUninstallTombstoneFailurePreservesTokenAndHashScopedTombstoneAllowsReplacement(t *testing.T) {
-	t.Parallel()
+	// Strict self-uninstall verifies the process-wide token generation before
+	// writing the tombstone and checks it again before revocation. Token writes
+	// in parallel tests can invalidate it even with separate data directories.
 	// Part A: Continuity write failure during self-uninstall must NOT strand host with token deleted.
 	dirA := t.TempDir()
 	pA := config.NewConfigPersistence(dirA)
@@ -681,13 +684,12 @@ func TestRound48_M1_SelfUninstallTombstoneFailurePreservesTokenAndHashScopedTomb
 		TokenID:   tokA.ID,
 		TokenHash: tokA.Hash,
 	})
-	// Replace host_continuity.json with a directory so UpsertDurable fails deterministically.
-	contPath := dirA + "/host_continuity.json"
-	_ = os.Remove(contPath)
-	if err := os.MkdirAll(contPath, 0700); err != nil {
+	// Obstruct publication after New has loaded the empty journal. An
+	// unexpected pre-existing path is a setup failure, not something to erase.
+	contPath := filepath.Join(dirA, "host_continuity.json")
+	if err := os.Mkdir(contPath, 0700); err != nil {
 		t.Fatalf("mkdir blocking continuity path: %v", err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(contPath) })
 
 	_, err = monA.UninstallHostAgentForCredential("host-r48-m1-a", tokA.ID, UninstallCredentialCheck{
 		ExpectedHash:             tokA.Hash,
@@ -695,11 +697,18 @@ func TestRound48_M1_SelfUninstallTombstoneFailurePreservesTokenAndHashScopedTomb
 		AuthInventories:          monA.APITokenInventories(),
 		RequireStrictInventories: true,
 	})
-	if err == nil {
-		t.Fatal("Part A: expected error when durable tombstone write fails")
+	if err == nil || !strings.HasPrefix(err.Error(), "persist host agent removal tombstone: ") {
+		t.Fatalf("Part A: expected a durable tombstone write error, got %v", err)
 	}
-	if len(cfgA.APITokens) != 1 || cfgA.APITokens[0].ID != tokA.ID {
-		t.Fatalf("Part A: API token must NOT be revoked when tombstone write fails, got %+v", cfgA.APITokens)
+	if live := monA.APITokenSnapshot(); len(live) != 1 || live[0].ID != tokA.ID || live[0].Hash != tokA.Hash {
+		t.Fatal("Part A: failed tombstone write must preserve the live credential")
+	}
+	disk, err := pA.LoadAPITokens()
+	if err != nil {
+		t.Fatalf("Part A: reload persisted credential: %v", err)
+	}
+	if len(disk) != 1 || disk[0].ID != tokA.ID || disk[0].Hash != tokA.Hash {
+		t.Fatal("Part A: failed tombstone write must preserve the persisted credential")
 	}
 
 	// Part B: Successful durable self-uninstall records RemovedTokenHash, blocking the
@@ -720,7 +729,8 @@ func TestRound48_M1_SelfUninstallTombstoneFailurePreservesTokenAndHashScopedTomb
 	if err != nil {
 		t.Fatalf("New monB: %v", err)
 	}
-	t.Cleanup(func() { monB.Stop() })
+	stopB := sync.OnceValue(monB.stop)
+	t.Cleanup(func() { _ = stopB() })
 	monB.state.UpsertHost(models.Host{
 		ID:        "host-r48-m1-b",
 		Hostname:  "host-r48-m1-b",
@@ -735,7 +745,18 @@ func TestRound48_M1_SelfUninstallTombstoneFailurePreservesTokenAndHashScopedTomb
 	}); err != nil {
 		t.Fatalf("Part B uninstall: %v", err)
 	}
+	revoked, err := pB.LoadAPITokens()
+	if err != nil {
+		t.Fatalf("Part B: reload persisted credentials: %v", err)
+	}
+	if len(revoked) != 0 {
+		t.Fatal("Part B: successful tombstone write and uninstall must revoke the persisted credential")
+	}
 
+	// Stop the writer before reopening the same installation, as on restart.
+	if err := stopB(); err != nil {
+		t.Fatalf("Part B: stop original monitor: %v", err)
+	}
 	// Reload fresh monitor from persisted durable tombstone.
 	tokReplacement := config.APITokenRecord{
 		ID:     tokOld.ID,
