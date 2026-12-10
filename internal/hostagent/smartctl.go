@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +31,7 @@ import (
 const smartctlComponent = "smartctl_collector"
 const maxCommandOutputBytes = 1 << 20 // 1 MiB
 const smartctlStandbyExitStatus = 3
+const smartctlCustomStandbyArg = "standby,3"
 
 var (
 	errCommandOutputTooLarge = errors.New("command output exceeds size limit")
@@ -1439,14 +1441,12 @@ func collectSMARTTarget(ctx context.Context, target smartctlTarget) (*DiskSMART,
 	var lastErr error
 
 	for i, args := range attempts {
-		output, err := runSmartctlCompatible(cmdCtx, smartctlPath, args)
+		output, usedArgs, err := runSmartctlCompatible(cmdCtx, smartctlPath, args)
 		if err != nil {
 			var exitErr *exec.ExitError
 			if errors.As(err, &exitErr) {
 				exitCode := exitErr.ExitCode()
-				if exitCode == smartctlStandbyExitStatus &&
-					len(output) == 0 &&
-					smartctlArgsUseStandbyExitStatus(args) {
+				if smartctlGuardedStandby(exitCode, usedArgs, output, err) {
 					standbyResult := &DiskSMART{
 						Device:  filepath.Base(target.Path),
 						Standby: true,
@@ -1490,7 +1490,7 @@ func collectSMARTTarget(ctx context.Context, target smartctlTarget) (*DiskSMART,
 			lastErr = parseErr
 			continue
 		}
-		result = enrichFreeBSDSCTTemperature(cmdCtx, smartctlPath, args, target, result)
+		result = enrichFreeBSDSCTTemperature(cmdCtx, smartctlPath, usedArgs, target, result)
 		if firstParsed == nil {
 			firstParsed = result
 		} else {
@@ -1546,22 +1546,29 @@ func resolveSmartctlPath() (string, error) {
 	return execLookPath("smartctl")
 }
 
-// runSmartctlCompatible keeps JSON output on supported smartmontools releases,
-// but retries in text mode for older vendor builds (notably DSM's 6.5 build)
-// that reject --json=o before examining the device.
-func runSmartctlCompatible(ctx context.Context, smartctlPath string, args []string) ([]byte, error) {
-	output, err := smartRunCommandOutput(ctx, smartctlPath, args...)
-	if err == nil || !smartctlRejectsJSONOption(output, err) {
-		return output, err
-	}
-
-	legacyArgs := make([]string, 0, len(args))
-	for _, arg := range args {
-		if arg != "--json=o" {
-			legacyArgs = append(legacyArgs, arg)
+// Older vendor builds may reject JSON or the custom standby exit code before
+// examining the device. Downgrade only the rejected option, at most once each.
+// In particular, never retry a guarded probe with the guard removed.
+func runSmartctlCompatible(ctx context.Context, smartctlPath string, args []string) ([]byte, []string, error) {
+	for {
+		output, err := smartRunCommandOutput(ctx, smartctlPath, args...)
+		if err == nil {
+			return output, args, nil
 		}
+		if i := slices.Index(args, "--json=o"); i >= 0 && smartctlRejectsJSONOption(output, err) {
+			args = slices.Delete(slices.Clone(args), i, i+1)
+			continue
+		}
+		if i := smartctlPowerGuardIndex(args, smartctlCustomStandbyArg); i >= 0 {
+			message := strings.ToLower(string(output) + " " + err.Error())
+			if strings.Contains(message, "invalid argument to -n: "+smartctlCustomStandbyArg) {
+				args = slices.Clone(args)
+				args[i] = "standby"
+				continue
+			}
+		}
+		return output, args, err
 	}
-	return smartRunCommandOutput(ctx, smartctlPath, legacyArgs...)
 }
 
 func smartctlRejectsJSONOption(output []byte, err error) bool {
@@ -1589,14 +1596,23 @@ func errorString(err error) string {
 	return err.Error()
 }
 
-func smartctlArgsUseStandbyExitStatus(args []string) bool {
-	want := "standby," + strconv.Itoa(smartctlStandbyExitStatus)
+func smartctlPowerGuardIndex(args []string, want string) int {
 	for index := 0; index+1 < len(args); index++ {
 		if args[index] == "-n" && args[index+1] == want {
-			return true
+			return index + 1
 		}
 	}
-	return false
+	return -1
+}
+
+func smartctlGuardedStandby(exitCode int, args []string, output []byte, err error) bool {
+	if exitCode == smartctlStandbyExitStatus && len(output) == 0 {
+		return smartctlPowerGuardIndex(args, smartctlCustomStandbyArg) >= 0
+	}
+	// With plain -n standby, status 2 can also mean a device-open failure.
+	// Require smartctl's explicit power-state message, not just that status.
+	return exitCode == 2 && smartctlPowerGuardIndex(args, "standby") >= 0 &&
+		parseSMARTTextFallback(string(output)+"\n"+err.Error()).Standby
 }
 
 func mergeSMARTAttemptEvidence(base, incoming *DiskSMART) *DiskSMART {
@@ -1803,7 +1819,7 @@ func smartctlArgs(device, deviceType string) []string {
 	// without it. Multiplexed controller members keep the guard: the shared
 	// /dev path's rotational flag describes the array device, not the member.
 	if isMultiplexedDeviceType(deviceType) || !linuxNonRotationalBlockDevice(device) {
-		args = append(args, "-n", "standby,"+strconv.Itoa(smartctlStandbyExitStatus))
+		args = append(args, "-n", smartctlCustomStandbyArg)
 	}
 	args = append(args, "-i", "-A", "-H", "--json=o", device)
 	return args
