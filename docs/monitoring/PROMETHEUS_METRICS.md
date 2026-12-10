@@ -238,6 +238,26 @@ When comparing runs before and after an update, check the same connections and
 nodes in both windows. A new poll timestamp does not prove every guest or
 backup datastore refreshed. [Check agent requests separately](#check-whether-agent-requests-finished).
 
+### Verify recovery after readings and alerts go quiet
+
+A green watchdog, a working Health page, or a fresh scrape is not enough to
+call an outage over. Pick one UTC window on the affected Pulse server and
+workspace, long enough for each affected source's normal cadence. Check for
+[scrape gaps](#check-whether-polling-is-still-running) and
+[restarts](#check-for-a-restart-before-interpreting-recovery) before comparing:
+
+| What stopped | What to look for in that window |
+| --- | --- |
+| Proxmox VE or PBS readings | A new result for each affected connection in [Scheduler Health](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots) and a fresh observation for the affected node or datastore. A partial PBS result only proves contact. |
+| PBS backup history, when enabled | Check that the [expected snapshot is listed](../api/SCHEDULER_HEALTH.md#check-backup-history-separately). A new poll timestamp does not show that the separate history scan ran. |
+| Agent readings | Check [completed report requests](#check-whether-agent-requests-finished) and new collection times for the affected agents. A burst of accepted reports may just be older readings catching up. An ordinary Proxmox registration check is a separate request. A completion counter alone cannot show that it overlapped an active poll. |
+| Threshold alerts | Check [the evaluation time of an already-open affected alert](#check-whether-an-open-threshold-alert-was-reevaluated). An alert staying open at the same value can still be evaluated. If there is no eligible alert, this check cannot establish recovery for that path. |
+
+Record which checks advanced, which did not and which could not be observed.
+Do not use a success on one connection, agent or rule to fill a gap on another.
+Use existing activity. There is no need to restart Pulse, re-register an agent,
+change a threshold or send a test notification to collect this evidence.
+
 ### Check for a restart before interpreting recovery
 
 On Linux, graph these process metrics over the same window as the polls, using
