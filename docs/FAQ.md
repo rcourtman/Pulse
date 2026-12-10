@@ -520,15 +520,19 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   **Last reported**, clearing automatically when live polling recovers.
 - **vSphere datastores** keep their last reported capacity, active alarms,
   maintenance state and **Last reported inaccessible** status visible while
-  marking stale rows **Stale data** beside the name (and noting `vCenter has not
-  updated this datastore recently.` on inline Capacity History). Missing or
+  marking stale rows **Stale data** beside the name, or **Collection error**
+  when their vCenter connection reports a collection error, each with the last
+  reading age (and noting `vCenter has not updated this datastore recently.` on
+  inline Capacity History). Missing or
   unreadable capacity displays as a dash (`—`), not `0%`.
 - **vSphere ESXi hosts and networks** also show **Stale data** beneath stale
   names on desktop and phones (and **Collection error** on affected ESXi host
   rows when vCenter collection fails, while keeping pending or unknown sightings
   without an error quiet) while preserving severe failure states (including
   **Last reported offline** for offline networks with stale vCenter reads) and
-  retained metrics, uptime and counts. vSphere host, datastore, network, and VM
+  retained metrics, uptime and counts. Network rows from a vCenter connection
+  that reports a collection error show **Collection error** with the last
+  reading age instead of **Stale data**. vSphere host, datastore, network, and VM
   search indexes stale labels and recorded vCenter collection-error messages.
   Expanded vSphere drawers surface the stale or collection-error detail under
   **Worth checking** (**Readings**), and inline host History defers live metrics
@@ -539,7 +543,9 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   **Health Alerts** on **TrueNAS → Overview**, and **Active Alerts** on
   **Docker → Overview** and **Kubernetes → Overview**) surface an amber
   **Stale data** cue beneath affected resource names when their provider or
-  agent stops reporting fresh data or hits a collection error, while preserving
+  agent stops reporting fresh data or hits a collection error (vSphere Activity
+  rows from a vCenter connection with a collection error read **Collection
+  error** instead, matching the collection-failure banner), while preserving
   **Critical**, **Warning**, **Info**, **Success**, **Running**, and **Failed**
   severity or state indicators. Expanded alert drawers show an amber inline
   notice (`This alert reflects the last report received and may no longer be

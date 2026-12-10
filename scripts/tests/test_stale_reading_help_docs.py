@@ -162,7 +162,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**vSphere datastores**",
             "**Last reported inaccessible**",
-            "**Stale data** beside the name",
+            "**Stale data** beside the name, or **Collection error** when their vCenter connection reports a collection error",
             "`vCenter has not updated this datastore recently.`",
             "Missing or unreadable capacity displays as a dash (`—`), not `0%`",
         ):
@@ -174,7 +174,12 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         history = doc_text(
             "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts"
         )
-        self.assertIn("Stale data", table)
+        stale_helpers = doc_text("frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx")
+        # The row label comes from the shared vSphere helper, which names
+        # collection failures and keeps "Stale data" for aged-out readings.
+        self.assertIn("getVsphereRowStaleLabel(issue()?.staleCollectionFailed)", table)
+        self.assertIn("VSPHERE_COLLECTION_ERROR_LABEL = 'Collection error'", stale_helpers)
+        self.assertIn("collectionFailed ? VSPHERE_COLLECTION_ERROR_LABEL : 'Stale data'", stale_helpers)
         self.assertIn("PlatformTableMetricFallback", table)
         self.assertIn("'Last reported inaccessible'", model)
         self.assertIn(
@@ -190,6 +195,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**vSphere ESXi hosts and networks**",
             "**Stale data** beneath stale names",
+            "Network rows from a vCenter connection that reports a collection error show **Collection error** with the last reading age instead of **Stale data**",
+            "vSphere Activity rows from a vCenter connection with a collection error read **Collection error** instead",
             "**Last reported offline**",
             "**Worth checking** (**Readings**)",
             "`vCenter has not updated this host recently.`",
@@ -205,7 +212,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         shared_notice = doc_text("frontend-modern/src/utils/truenasDatasetState.ts")
         self.assertIn("getVmwareStaleNotice(host)", hosts_table)
-        self.assertIn("Stale data", networks_table)
+        stale_helpers = doc_text("frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx")
+        self.assertIn("getVsphereRowStaleLabel(issue()?.staleCollectionFailed)", networks_table)
+        self.assertIn("collectionFailed ? VSPHERE_COLLECTION_ERROR_LABEL : 'Stale data'", stale_helpers)
         self.assertIn("'Last reported offline'", model)
         self.assertIn("wrapRow('Readings', staleNotice.detail, { tone: 'warning' })", drawer_model)
         self.assertIn("badge: 'Stale data'", shared_notice)
