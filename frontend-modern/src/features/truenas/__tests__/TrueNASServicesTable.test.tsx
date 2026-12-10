@@ -178,7 +178,7 @@ describe('TrueNASServicesTable', () => {
       .getByText('SMB')
       .closest('tr')
       ?.querySelector('[data-truenas-service-state-note]');
-    expect(smbNote).toHaveTextContent('Runningnot updated');
+    expect(smbNote).toHaveTextContent('Runningcollection error');
     expect(smbNote).toHaveAttribute('title', 'TrueNAS collection error: connection refused');
 
     const nfsNote = screen

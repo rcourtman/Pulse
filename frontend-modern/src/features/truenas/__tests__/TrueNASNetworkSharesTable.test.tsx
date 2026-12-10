@@ -86,12 +86,13 @@ describe('TrueNASNetworkSharesTable', () => {
     expect(phoneState('vault')).not.toHaveClass('sr-only');
 
     expect(desktopState('archive')).toHaveTextContent('Locked');
-    expect(desktopState('archive')).toHaveTextContent('not updated');
+    expect(desktopState('archive')).toHaveTextContent('collection error');
+    expect(desktopState('archive')).not.toHaveTextContent('not updated');
     expect(desktopState('archive')).toHaveAttribute(
       'title',
       'TrueNAS collection error: API timeout',
     );
-    expect(phoneState('archive')).toHaveTextContent('Locked · Stale data');
+    expect(phoneState('archive')).toHaveTextContent('Locked · Collection error');
 
     expect(desktopState('backups')).toHaveTextContent('Active');
     expect(desktopState('backups')).not.toHaveTextContent('not updated');

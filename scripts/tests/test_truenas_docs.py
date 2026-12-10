@@ -364,8 +364,14 @@ class TrueNASDocsTest(unittest.TestCase):
         self.assertIn(": 'degraded';", page_model)
         dataset_state = (ROOT / "frontend-modern/src/utils/truenasDatasetState.ts").read_text()
         self.assertIn("badge: 'Stale data'", dataset_state)
+        self.assertIn("const TRUENAS_COLLECTION_ERROR_BADGE = 'Collection error';", dataset_state)
+        self.assertIn(
+            "badge: collectionError ? TRUENAS_COLLECTION_ERROR_BADGE : notice.badge,", dataset_state
+        )
         table_frame = (ROOT / "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx").read_text()
-        self.assertIn("short: 'not updated'", table_frame)
+        self.assertIn(
+            "stale.kind === 'collection-error' ? 'collection error' : 'not updated'", table_frame
+        )
         services_table = (ROOT / "frontend-modern/src/features/truenas/TrueNASServicesTable.tsx").read_text()
         self.assertIn("resolveTrueNASAttentionNote(", services_table)
         stale_section = " ".join(
@@ -374,6 +380,10 @@ class TrueNASDocsTest(unittest.TestCase):
         self.assertIn("**Stale data**", stale_section)
         self.assertIn("**Degraded**", stale_section)
         self.assertIn("**not updated**", stale_section)
+        self.assertIn(
+            "A **Collection error** row badge (or **collection error** on a service or share row) is different",
+            stale_section,
+        )
 
     def test_protection_stale_guidance_matches_truenas_protection_table(self):
         text = DOC.read_text(encoding="utf-8")
@@ -393,6 +403,8 @@ class TrueNASDocsTest(unittest.TestCase):
             "`Readings from <system> may be out of date.`",
             "`Showing the last reported protection event. Newer snapshots, replication runs, or failures may be missing.`",
             "**Status** (`Stale data`) and **Last reported**",
+            "those badges and cues and the expanded **Status** row read **Collection error** instead (`Collection error · <age>`)",
+            "Phones keep the whole **Collection error** label rather than abbreviating it",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
@@ -403,7 +415,7 @@ class TrueNASDocsTest(unittest.TestCase):
         model = (
             ROOT / "frontend-modern/src/features/truenas/truenasPageModel.ts"
         ).read_text(encoding="utf-8")
-        self.assertIn('compact="Stale"', table)
+        self.assertIn("compact={staleCompactLabel()}", table)
         self.assertIn("full={staleBadgeLabel()}", table)
         self.assertIn(
             "detailRow('Status', formatTrueNASStaleBadge(staleNotice), { tone: 'warning' })",
@@ -877,7 +889,7 @@ class TrueNASDocsTest(unittest.TestCase):
         poller = (ROOT / "internal/monitoring/truenas_poller.go").read_text(encoding="utf-8")
 
         self.assertIn("formatTrueNASStaleBadge", truenas_state)
-        self.assertIn("formatTrueNASStaleCompactBadge", truenas_state)
+        self.assertIn("getTrueNASStaleCompactLabel", truenas_state)
         self.assertIn("staleReadingsRow(resource, nowMs)", drawer_truenas)
         self.assertIn("hasLiveResourceMetricsHistoryStaleAge", drawer_history)
         self.assertIn("published := p.rebuildCachedRecordsForOrg(orgID)", poller)
@@ -886,6 +898,7 @@ class TrueNASDocsTest(unittest.TestCase):
         for phrase in (
             "sourceStatus.truenas.lastSeen",
             "compact `Stale · <age>` on phones",
+            "`Collection error · <age>` at every width when the source reports a failed collection, with the age wrapping beneath the label rather than being clipped",
             "ignoring fresh linked-agent `lastSeen` and unset pre-2000 zero timestamps",
             "drawer **Readings** rows and deferred-metrics **LATEST READINGS** notes advance live in lockstep with the top banners",
             "publishing metrics only for accepted provider batches while preserving the original read timestamp and duration",

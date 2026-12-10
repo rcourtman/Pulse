@@ -539,7 +539,7 @@ describe('TrueNASStorageTopologyTable', () => {
     expect(screen.getByRole('button', { name: /^Offline,\s*0$/i })).toBeInTheDocument();
   });
 
-  it('shows Stale data beside stale storage names and clears it when top-level sourceStatus recovers', () => {
+  it('shows Stale data or Collection error beside impaired storage names and clears it when top-level sourceStatus recovers', () => {
     const stalePool = makeStorageResource({
       id: 'pool-stale',
       name: 'tank',
@@ -580,6 +580,10 @@ describe('TrueNASStorageTopologyTable', () => {
     expect(
       row('pool-stale').querySelector('[data-truenas-storage-stale="true"]'),
     ).toHaveTextContent('Stale data');
+    // An explicit error status names the failed collection instead of "Stale data".
+    expect(
+      row('pool-offline-stale').querySelector('[data-truenas-storage-stale="true"]'),
+    ).toHaveTextContent(/^Collection errorCollection error$/);
     expect(
       row('pool-offline-stale').querySelector('[data-truenas-storage-stale="true"]'),
     ).toHaveAttribute('title', 'TrueNAS collection error: API unreachable');

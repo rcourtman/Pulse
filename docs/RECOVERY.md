@@ -74,7 +74,8 @@ There is no top-level Recovery page. Open the existing platform view:
   active status or search filters, hides on its own when filters narrow to
   current-only rows or when live polling recovers, and coexists with
   refresh-failure alerts. Cached events surface amber **Stale data** indicators
-  (**Stale** on phones for stale **Healthy** rows), appending live-ticking
+  (**Stale** on phones for stale **Healthy** rows), or **Collection error**
+  when the TrueNAS source reports a failed collection, appending live-ticking
   silence ages (**Stale data · `<age>`** at desktop widths, compact **Stale ·
   `<age>`** on phones, or **Stale data** when no timestamp is available, derived
   from validated `sourceStatus.truenas.lastSeen` while ignoring fresh

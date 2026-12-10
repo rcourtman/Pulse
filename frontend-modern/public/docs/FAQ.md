@@ -188,7 +188,8 @@ appear on the dedicated TrueNAS page.
 When a TrueNAS connection hits a collection error, stops reporting fresh
 telemetry, or goes offline in Pulse, **TrueNAS → Protection**
 (`/truenas/protection`) marks cached snapshots and replication tasks
-**Stale data** (**Stale** on phones for stale **Healthy** rows), excludes stale
+**Stale data** (**Stale** on phones for stale **Healthy** rows), or
+**Collection error** when the TrueNAS source reports a failed collection, excludes stale
 **Healthy** and **Running** events from those filters, includes them in
 **Attention** and the dynamic amber **Stale** filter chip, and shows an inline
 warning notice with **Status** and **Last reported** in expanded row details.
@@ -514,7 +515,8 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   **Stale data** badge (**Stale** on phones), while stale **Failed**,
   **Warning**, muted non-pulsing **Running**, and **Unknown** rows keep their
   outcome badge with an amber **Stale data** cue beneath the dataset name.
-  Expanded drawers show `Readings from <system> may be out of date.` and
+  A failed collection (`error`, `failed`, or `unauthorized`) shows **Collection
+  error** in place of **Stale data**, on phones too. Expanded drawers show `Readings from <system> may be out of date.` and
   `Showing the last reported protection event. Newer snapshots, replication
   runs, or failures may be missing.` alongside **Status** (`Stale data`) and
   **Last reported**, clearing automatically when live polling recovers.

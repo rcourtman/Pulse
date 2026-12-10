@@ -102,7 +102,8 @@ describe('TrueNAS protection freshness model', () => {
     const primaryNotice = getTrueNASProtectionStaleNotice(primarySnap, [stalePrimary, healthyDr]);
     expect(primaryNotice).toEqual(
       expect.objectContaining({
-        badge: 'Stale data',
+        badge: 'Collection error',
+        kind: 'collection-error',
         systemName: 'truenas-primary',
         age: '18m',
         detail: 'TrueNAS collection error: websocket read timeout (last report 18m ago)',
@@ -166,6 +167,7 @@ describe('TrueNAS protection freshness model', () => {
     ).toEqual(
       expect.objectContaining({
         badge: 'Stale data',
+        kind: 'stale',
         systemName: 'nas-telemetry',
         age: '24m',
         detail: 'No TrueNAS report from nas-telemetry for 24m',
@@ -370,32 +372,36 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
     expect(screen.getByRole('button', { name: 'Failed, 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Running, 0' })).toBeInTheDocument();
 
-    // Stale healthy row shows amber Stale data badge in Outcome and no redundant cue under Dataset
+    // Stale healthy row on a failed collection shows an amber Collection error badge
+    // in Outcome, keeping the whole label on phones, and no redundant cue under Dataset
     const staleOkRow = document.querySelector('[data-truenas-protection-row="snap-east-ok"]')!;
     expect(staleOkRow).toHaveAttribute('data-truenas-protection-stale', 'true');
-    expect(
-      staleOkRow.querySelector('[data-truenas-protection-stale-badge="true"]'),
-    ).toHaveTextContent('Stale data');
+    const staleOkBadge = staleOkRow.querySelector('[data-truenas-protection-stale-badge="true"]');
+    expect(staleOkBadge).toHaveTextContent('Collection error · 14m');
+    expect(staleOkBadge).not.toHaveTextContent('Stale');
+    expect(staleOkBadge?.querySelector('.platform-table-label-compact')).toHaveTextContent(
+      /^Collection error$/,
+    );
     expect(staleOkRow.querySelector('[data-truenas-protection-stale-cue="true"]')).toBeNull();
 
-    // Stale failed row preserves red Failed badge AND shows amber Stale data cue under Dataset
+    // Stale failed row preserves red Failed badge AND shows amber Collection error cue under Dataset
     const staleFailedRow = document.querySelector(
       '[data-truenas-protection-row="rep-east-failed"]',
     )!;
     expect(staleFailedRow).toHaveAttribute('data-truenas-protection-stale', 'true');
     expect(
       staleFailedRow.querySelector('[data-truenas-protection-stale-cue="true"]'),
-    ).toHaveTextContent('Stale data');
+    ).toHaveTextContent('Collection error · 14m');
     expect(staleFailedRow.querySelectorAll('td')[5]).toHaveTextContent('Failed');
 
-    // Stale running row preserves Running text without pulsing dot and shows amber Stale data cue
+    // Stale running row preserves Running text without pulsing dot and shows amber Collection error cue
     const staleRunningRow = document.querySelector(
       '[data-truenas-protection-row="rep-east-running"]',
     )!;
     expect(staleRunningRow).toHaveAttribute('data-truenas-protection-stale', 'true');
     expect(
       staleRunningRow.querySelector('[data-truenas-protection-stale-cue="true"]'),
-    ).toHaveTextContent('Stale data');
+    ).toHaveTextContent('Collection error · 14m');
     expect(staleRunningRow.querySelector('.animate-pulse')).toBeNull();
 
     // Fresh row stays Healthy without stale cues
@@ -403,7 +409,7 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
     expect(freshRow).not.toHaveAttribute('data-truenas-protection-stale');
     expect(freshRow.querySelectorAll('td')[5]).toHaveTextContent('Healthy');
 
-    // Open stale healthy detail drawer: shows amber InlineNotice, Status: Stale data, Last reported: Healthy
+    // Open stale healthy detail drawer: shows amber InlineNotice, Status: Collection error, Last reported: Healthy
     await fireEvent.click(staleOkRow);
     const detail = within(screen.getByTestId('truenas-protection-detail'));
     const staleNotice = detail.getByTestId('truenas-protection-stale-notice');
@@ -412,7 +418,7 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
       'TrueNAS collection error: API connection refused (last report 14m ago)',
     );
     expect(detail.getByText('Status', { exact: true }).closest('tr')).toHaveTextContent(
-      'Stale data',
+      'Collection error · 14m',
     );
     expect(detail.getByText('Last reported', { exact: true }).closest('tr')).toHaveTextContent(
       'Healthy',
@@ -862,11 +868,11 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
       const okRow = document.querySelector('[data-truenas-protection-row="snap-tick-ok"]')!;
       const failedRow = document.querySelector('[data-truenas-protection-row="rep-tick-failed"]')!;
       expect(okRow.querySelector('[data-truenas-protection-stale-badge="true"]')).toHaveTextContent(
-        'Stale data · 25m',
+        'Collection error · 25m',
       );
       expect(
         failedRow.querySelector('[data-truenas-protection-stale-cue="true"]'),
-      ).toHaveTextContent('Stale data · 25m');
+      ).toHaveTextContent('Collection error · 25m');
 
       await fireEvent.click(okRow);
       const detail = within(screen.getByTestId('truenas-protection-detail'));
@@ -878,22 +884,22 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
         'TrueNAS collection error: API connection refused (last report 25m ago).',
       );
       expect(detail.getByText('Status', { exact: true }).closest('tr')).toHaveTextContent(
-        'Stale data · 25m',
+        'Collection error · 25m',
       );
 
       vi.advanceTimersByTime(60 * 1000);
 
       expect(okRow.querySelector('[data-truenas-protection-stale-badge="true"]')).toHaveTextContent(
-        'Stale data · 26m',
+        'Collection error · 26m',
       );
       expect(
         failedRow.querySelector('[data-truenas-protection-stale-cue="true"]'),
-      ).toHaveTextContent('Stale data · 26m');
+      ).toHaveTextContent('Collection error · 26m');
       expect(drawerNotice.querySelector('p[aria-live="off"]')).toHaveTextContent(
         'TrueNAS collection error: API connection refused (last report 26m ago).',
       );
       expect(detail.getByText('Status', { exact: true }).closest('tr')).toHaveTextContent(
-        'Stale data · 26m',
+        'Collection error · 26m',
       );
     } finally {
       vi.useRealTimers();

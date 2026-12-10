@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe('TrueNASAppsTable', () => {
-  it('labels stale running apps as Stale data instead of amber Running and preserves Crashed state', () => {
+  it('labels stale running apps as Stale data, failed collections as Collection error, and preserves Crashed state', () => {
     const staleRunning = makeApp('nextcloud', 'RUNNING', {
       sourceStatus: { truenas: { status: 'stale' } },
     });
@@ -88,7 +88,7 @@ describe('TrueNASAppsTable', () => {
     expect(nextcloudState).not.toHaveTextContent('Running');
 
     const immichState = row('immich')
-      .getByText('Crashed · Stale data')
+      .getByText('Crashed · Collection error')
       .closest('[data-truenas-app-state]');
     expect(immichState).toHaveAttribute('data-truenas-app-state', 'danger');
     expect(immichState).toHaveAttribute(

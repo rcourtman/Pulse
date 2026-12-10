@@ -45,6 +45,7 @@ import {
   buildTrueNASProtectionStaleNoticeMap,
   filterTrueNASProtectionPoints,
   formatTrueNASStaleBadge,
+  getTrueNASStaleCompactLabel,
   mapTrueNASProtectionKind,
   mapTrueNASProtectionStatus,
   partitionTrueNASWarningSystems,
@@ -607,6 +608,10 @@ export const TrueNASProtectionTable: Component<{
                     const stale = staleNotice();
                     return stale ? formatTrueNASStaleBadge(stale) : '';
                   };
+                  const staleCompactLabel = () => {
+                    const stale = staleNotice();
+                    return stale ? getTrueNASStaleCompactLabel(stale) : '';
+                  };
                   const isStaleHealthy = () => Boolean(staleNotice()) && outcome() === 'success';
                   const rowVariant = (): StatusIndicatorVariant => {
                     const stale = staleNotice();
@@ -731,7 +736,7 @@ export const TrueNASProtectionTable: Component<{
                               fallback={getRecoveryOutcomeLabel(outcome())}
                             >
                               <PlatformResponsiveTableLabel
-                                compact="Stale"
+                                compact={staleCompactLabel()}
                                 full={staleBadgeLabel()}
                               />
                             </Show>

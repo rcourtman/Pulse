@@ -46,6 +46,11 @@ const makeSystem = (overrides: Partial<Resource> & Pick<Resource, 'id'>): Resour
     ...overrides,
   }) as Resource;
 
+const compactLabel = (cue: Element | null | undefined) =>
+  cue?.querySelector('.platform-table-label-compact')?.textContent;
+const fullLabel = (cue: Element | null | undefined) =>
+  cue?.querySelector('.platform-table-label-full')?.textContent;
+
 afterEach(() => {
   cleanup();
   temperatureStore.setUnit('celsius');
@@ -161,8 +166,9 @@ describe('TrueNASSystemsTable', () => {
     const impairedRow = container.querySelector('[data-truenas-system-row="truenas-impaired"]');
     expect(impairedRow).not.toBeNull();
     expect(impairedRow?.querySelector('[title="degraded"]')).not.toBeNull();
+    // An explicit error status is a failed collection, not a quiet source.
     expect(impairedRow?.querySelector('[data-truenas-system-stale="true"]')).toHaveTextContent(
-      'Stale data',
+      'Collection error',
     );
     expect(
       container.querySelector(
@@ -249,7 +255,8 @@ describe('TrueNASSystemsTable', () => {
     const offlineRow = container.querySelector('[data-truenas-system-row="truenas-offline-stale"]');
     expect(offlineRow?.querySelector('[title="offline"]')).not.toBeNull();
     const staleCue = offlineRow?.querySelector('[data-truenas-system-stale="true"]');
-    expect(staleCue).toHaveTextContent('Stale data');
+    expect(staleCue).toHaveTextContent('Collection error');
+    expect(staleCue).not.toHaveTextContent('Stale');
     expect(staleCue).toHaveAttribute('title', 'TrueNAS collection error: dial tcp timeout');
 
     const recoveredRow = container.querySelector('[data-truenas-system-row="truenas-recovered"]');
@@ -305,6 +312,56 @@ describe('TrueNASSystemsTable', () => {
     expect(container.querySelector('[data-truenas-system-row="truenas-fresh"]')).toBeNull();
   });
 
+  it('abbreviates only a quiet source on phones and keeps the age in its own unclipped span', () => {
+    const baseNow = Date.UTC(2026, 11, 6, 12, 0, 0);
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: baseNow });
+    try {
+      const at = (minutes: number) => new Date(baseNow - minutes * 60 * 1000).toISOString();
+      const quiet = makeSystem({
+        id: 'nas-quiet',
+        sourceStatus: { truenas: { status: 'stale', lastSeen: at(45) } },
+      });
+      const failed = makeSystem({
+        id: 'nas-failed',
+        sourceStatus: {
+          truenas: { status: 'unauthorized', error: 'API key rejected', lastSeen: at(180) },
+        },
+      });
+      const { container } = render(() => (
+        <TrueNASSystemsTable
+          systems={[quiet, failed]}
+          scope={[quiet, failed]}
+          emptyIcon={<span />}
+          emptyTitle="No systems"
+          emptyDescription="No systems"
+          showToolbar={false}
+        />
+      ));
+      const cue = (id: string) =>
+        container.querySelector(
+          `[data-truenas-system-row="${id}"] [data-truenas-system-stale="true"]`,
+        );
+
+      expect(compactLabel(cue('nas-quiet'))).toBe('Stale');
+      expect(fullLabel(cue('nas-quiet'))).toBe('Stale data');
+      expect(cue('nas-quiet')).toHaveTextContent('Stale data · 45m');
+      expect(compactLabel(cue('nas-failed'))).toBe('Collection error');
+      expect(fullLabel(cue('nas-failed'))).toBe('Collection error');
+      expect(cue('nas-failed')).toHaveTextContent('Collection error · 3h');
+
+      // The age sits outside the truncating label and never truncates itself,
+      // so a narrow phone name column wraps it rather than clipping it.
+      for (const id of ['nas-quiet', 'nas-failed']) {
+        const age = cue(id)?.querySelector('.whitespace-nowrap');
+        expect(age?.textContent).toMatch(/^· \d+[mh]$/);
+        expect(age).not.toHaveClass('truncate');
+        expect(cue(id)).not.toHaveClass('truncate');
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ticks stale system silence ages live from sourceStatus.truenas.lastSeen and guards Go zero-time and linked-agent lastSeen', () => {
     const baseNow = Date.UTC(2026, 11, 6, 12, 0, 0);
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: baseNow });
@@ -348,8 +405,11 @@ describe('TrueNASSystemsTable', () => {
       const tickingCue = container.querySelector(
         '[data-truenas-system-row="nas-ticking"] [data-truenas-system-stale="true"]',
       );
-      expect(tickingCue).toHaveTextContent('Stale · 25m');
-      expect(tickingCue).toHaveTextContent('Stale data · 25m');
+      // A failed collection keeps its whole label on phones as well as the age.
+      expect(compactLabel(tickingCue)).toBe('Collection error');
+      expect(fullLabel(tickingCue)).toBe('Collection error');
+      expect(tickingCue).toHaveTextContent('Collection error · 25m');
+      expect(tickingCue).not.toHaveTextContent('Stale');
       expect(tickingCue).toHaveAttribute(
         'title',
         'TrueNAS collection error: API timeout (last report 25m ago)',
@@ -363,8 +423,7 @@ describe('TrueNASSystemsTable', () => {
 
       vi.advanceTimersByTime(60 * 1000);
 
-      expect(tickingCue).toHaveTextContent('Stale · 26m');
-      expect(tickingCue).toHaveTextContent('Stale data · 26m');
+      expect(tickingCue).toHaveTextContent('Collection error · 26m');
       expect(tickingCue).toHaveAttribute(
         'title',
         'TrueNAS collection error: API timeout (last report 26m ago)',

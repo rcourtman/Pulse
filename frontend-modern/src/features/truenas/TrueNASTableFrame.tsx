@@ -26,8 +26,7 @@ import type { Resource } from '@/types/resource';
 import { asTrimmedString } from '@/utils/stringUtils';
 import type { StatusIndicator, StatusIndicatorVariant } from '@/utils/status';
 import {
-  formatTrueNASStaleBadge,
-  formatTrueNASStaleCompactBadge,
+  getTrueNASStaleCompactLabel,
   getTrueNASStaleNotice,
   type TrueNASStaleNotice,
 } from './truenasPageModel';
@@ -41,12 +40,23 @@ export type TrueNASStateNote = {
   tone: 'danger' | 'warning';
 };
 
+// The inline state note names a failed collection as such; only a quiet source
+// reads "not updated".
+export const getTrueNASStaleNoteShort = (stale: Pick<TrueNASStaleNotice, 'kind'>): string =>
+  stale.kind === 'collection-error' ? 'collection error' : 'not updated';
+
 export const resolveTrueNASAttentionNote = (
   resource: Resource,
   rawState: string | undefined,
 ): TrueNASStateNote => {
   const stale = getTrueNASStaleNotice(resource);
-  if (stale) return { short: 'not updated', full: stale.detail, tone: 'warning' };
+  if (stale) {
+    return {
+      short: getTrueNASStaleNoteShort(stale),
+      full: stale.detail,
+      tone: 'warning',
+    };
+  }
   const state = asTrimmedString(rawState);
   return {
     short: state ? null : 'not reported',
@@ -122,17 +132,29 @@ export function TrueNASStaleBadge(props: {
     <Show when={props.notice}>
       {(notice) => (
         <span
-          class="block truncate text-[10px] leading-tight font-medium text-amber-800 dark:text-amber-300"
+          class="block text-[10px] leading-tight font-medium text-amber-800 dark:text-amber-300"
           title={notice().detail}
           data-truenas-system-stale={props.attr === 'system' ? 'true' : undefined}
           data-truenas-storage-stale={props.attr === 'storage' ? 'true' : undefined}
           data-truenas-protection-stale-cue={props.attr === 'protection' ? 'true' : undefined}
         >
-          <Show when={notice().age} fallback={notice().badge}>
-            <PlatformResponsiveTableLabel
-              compact={formatTrueNASStaleCompactBadge(notice())}
-              full={formatTrueNASStaleBadge(notice())}
-            />
+          {/* The age wraps below the label rather than being clipped, so a
+              narrow phone name column still shows how old the reading is. */}
+          <Show
+            when={notice().age}
+            fallback={<span class="block truncate">{notice().badge}</span>}
+          >
+            {(age) => (
+              <span class="flex flex-wrap items-baseline gap-x-1">
+                <span class="min-w-0 truncate">
+                  <PlatformResponsiveTableLabel
+                    compact={getTrueNASStaleCompactLabel(notice())}
+                    full={notice().badge}
+                  />
+                </span>{' '}
+                <span class="shrink-0 whitespace-nowrap">· {age()}</span>
+              </span>
+            )}
           </Show>
         </span>
       )}
