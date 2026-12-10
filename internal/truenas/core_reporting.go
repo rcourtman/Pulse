@@ -95,9 +95,22 @@ func finiteReportingValues(values map[string]float64) map[string]float64 {
 	return values
 }
 
-// A native row has exactly one value per legend; its timestamp is external.
-// An explicit-timestamp row has one extra element. Never guess an epoch from a
-// value-only row with missing/invalid timing or accept a misaligned short row.
+func reportingTimeColumn(legends []string) int {
+	column := -1
+	for i, legend := range legends {
+		if strings.EqualFold(strings.TrimSpace(legend), "time") {
+			if column >= 0 {
+				return -1 // ambiguous clock
+			}
+			column = i
+		}
+	}
+	return column
+}
+
+// Rows may carry their own time in a labelled column (SCALE 27) or as a
+// leading element outside the legend. Otherwise timing must come from a
+// valid native start/end/step envelope. Never guess from a metric value.
 func reportingRow(response trueNASReportingGetDataResponse, index int) (time.Time, map[string]float64, bool) {
 	raw := response.Data[index]
 	if row, ok := raw.([]any); ok {
@@ -105,6 +118,19 @@ func reportingRow(response trueNASReportingGetDataResponse, index int) (time.Tim
 			return time.Time{}, nil, false
 		}
 		if len(row) == len(response.Legend) {
+			if response.Step == 0 {
+				column := reportingTimeColumn(response.Legend)
+				if column < 0 {
+					return time.Time{}, nil, false
+				}
+				timestamp, ok := parseReportingTimestampAny(row[column])
+				if !ok || timestamp.Unix() <= 0 {
+					return time.Time{}, nil, false
+				}
+				values := finiteReportingValues(extractReportingLegendFloatValues(row, response.Legend))
+				delete(values, response.Legend[column])
+				return timestamp, values, len(values) > 0
+			}
 			if response.Start <= 0 || response.End < response.Start || response.Step <= 0 ||
 				int64(index) > (response.End-response.Start)/response.Step {
 				return time.Time{}, nil, false
@@ -159,7 +185,7 @@ func liveReportingResponsesWithDiskWindow(responses []trueNASReportingGetDataRes
 				device = identifier
 			}
 		}
-		if response.Step <= 0 {
+		if response.Step <= 0 && (response.Step != 0 || reportingTimeColumn(response.Legend) < 0) {
 			continue // timestamped legacy/modern compatibility payload
 		}
 		var cells coreDiskRateCells
@@ -167,14 +193,15 @@ func liveReportingResponsesWithDiskWindow(responses []trueNASReportingGetDataRes
 		for index := range response.Data {
 			timestamp, values, ok := reportingRow(response, index)
 			gap := end - timestamp.Unix()
-			if device != "" && ok && gap >= 0 && gap <= legacyRESTTelemetryWindowSeconds {
+			if device != "" && response.Step > 0 && ok && gap >= 0 && gap <= legacyRESTTelemetryWindowSeconds {
 				cells.add(end, timestamp, values)
 			}
-			if !ok || timestamp.Unix() > end || gap > legacyRESTTelemetryWindowSeconds || (gap > response.Step && gap-response.Step > response.Step) {
+			if !ok || timestamp.Unix() > end || gap > legacyRESTTelemetryWindowSeconds ||
+				(response.Step > 0 && gap > response.Step && gap-response.Step > response.Step) {
 				live[i].Data[index] = nil
 			}
 		}
-		if device != "" {
+		if device != "" && response.Step > 0 {
 			window[device] = cells
 		}
 	}

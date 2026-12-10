@@ -1714,6 +1714,29 @@ through system merge, provider and canonical resource JSON, including idle,
 nonzero, unavailable and recovery. The fixture is not installed-appliance or
 reporter recovery evidence. REST/CORE collection and CPU history are unchanged.
 
+### TrueNAS SCALE 27 disk and thermal telemetry — issue #6434
+
+`reporting.realtime` may return a flat `disks` aggregate. A valid byte
+rate, including zero, is authoritative for its direction; otherwise sum
+the compatible per-device rates for that direction. Operations counts and
+busy time never become byte rates. Missing directions remain unavailable
+and the flat payload does not provide per-device rates.
+
+`reporting.get_data` rows without a step can carry an explicit `time`
+column in the legend. Require the full row, a valid timestamp and at least
+one measurement. The time column is never a measurement. Live temperatures
+from this format must be within the requested five-minute window, not in
+the future. Retain each reported sensor without backfilling missing samples
+from a mean. Timestamped History can retain older rows; existing CORE
+step-based freshness and device-frame requirements remain in place.
+
+`TestSCALE27RealtimeAggregateDiskRates` and
+`TestSCALE27TimeColumnKeepsFreshThermalsAndOlderHistory` cover the wire
+variants and freshness controls. `TestTrueNASSCALE27TelemetryDrawerRoundTrip`
+feeds the reporter's shapes through a synthetic JSON-RPC appliance into
+canonical resources and the stored History HTTP route. No polling cadence,
+CPU count selection or History fetch policy changes.
+
 ### Failed guest snapshot reads do not establish removal
 
 A snapshot listing is accepted only when its API call succeeds. In particular,

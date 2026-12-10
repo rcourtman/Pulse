@@ -869,3 +869,48 @@ func TestCOREReportingPartitionsDoNotCountAlongsideWholeDisk(t *testing.T) {
 		})
 	}
 }
+
+func TestSCALE27TimeColumnKeepsFreshThermalsAndOlderHistory(t *testing.T) {
+	const end = int64(1796913189)
+	data := []trueNASReportingGetDataResponse{{
+		Name: "cputemp", Start: end - 300, End: end,
+		Legend: []string{"cpu14", "time", "cpu0", "cpu"},
+		Data: []any{
+			[]any{91., end - 301, 92., 93.},
+			[]any{35., end - 2, 36., 38.},
+			[]any{37., end - 1, nil, 39.},
+			[]any{97., end + 1, 98., 99.},
+			[]any{50., nil, 50., 50.}, // no timestamp
+			[]any{60., end - 1, 60.},  // short row
+			[]any{nil, end, nil, nil}, // timestamp alone is not a reading
+		},
+	}}
+	history := parseSystemMetricHistory(data)
+	if history == nil || len(history.TemperatureCelsius) != 3 {
+		t.Fatalf("history lost a series or treated time as a sensor: %+v", history)
+	}
+	assertCOREPoint(t, history.TemperatureCelsius["cpu14"], 0, end-301, 91)
+	assertCOREPoint(t, history.TemperatureCelsius["cpu_package"], 2, end-1, 39)
+	if len(history.TemperatureCelsius["cpu_package"]) != 4 {
+		t.Fatalf("accepted malformed history rows: %+v", history.TemperatureCelsius)
+	}
+
+	live := parseSystemTemperatures(liveReportingResponses(data, end))
+	if len(live) != 2 || live["cpu14"] != 37 || live["cpu_package"] != 39 {
+		t.Fatalf("live thermals selected a stale/future point, time as a sensor, or backfilled null: %v", live)
+	}
+	if stale := parseSystemTemperatures(liveReportingResponses(data, end+302)); stale != nil {
+		t.Fatalf("stale readings appeared current: %v", stale)
+	}
+	if got := parseSystemTemperatures(liveReportingResponses(data, end)); !reflect.DeepEqual(got, live) {
+		t.Fatalf("filter mutated the original reply: %v != %v", got, live)
+	}
+
+	for _, legend := range [][]string{{"cpu0", "cpu1", "cpu2", "cpu"}, {"cpu0", "time", "time", "cpu"}} {
+		reply := data[0]
+		reply.Legend, reply.Data = legend, []any{data[0].Data[1]}
+		if _, _, ok := reportingRow(reply, 0); ok {
+			t.Fatalf("accepted a step-less row without an unambiguous time column: %v", legend)
+		}
+	}
+}

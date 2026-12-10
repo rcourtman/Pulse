@@ -3187,18 +3187,13 @@ func (c *trueNASRPCClient) getSystemMetricHistory(ctx context.Context, duration 
 }
 
 func (c *trueNASRPCClient) getSystemTemperatures(ctx context.Context) (map[string]float64, error) {
-	if c == nil || c.conn == nil {
-		return nil, fmt.Errorf("truenas rpc connection is nil")
-	}
-
-	response, err := c.getReportingData(ctx, []map[string]any{{
-		"name":       "cputemp",
-		"identifier": nil,
-	}})
+	end := time.Now().Unix()
+	response, err := c.getReportingDataWithQuery(ctx, []map[string]any{{"name": "cputemp", "identifier": nil}},
+		reportingRangeQuery(end-legacyRESTTelemetryWindowSeconds, end))
 	if err != nil {
 		return nil, err
 	}
-	return parseSystemTemperatures(response), nil
+	return parseSystemTemperatures(liveReportingResponses(response, end)), nil
 }
 
 func (c *trueNASRPCClient) getDiskTemperatures(ctx context.Context, identifiers []string) (map[string]int, error) {
@@ -3515,20 +3510,37 @@ func parseSystemTelemetry(fields map[string]any, intervalSeconds int, collectedA
 	}
 
 	disks := readMapAny(fields, "disks", "disls")
+	// SCALE 27 can report one aggregate instead of a map of device rates.
+	// A measured aggregate (including zero) wins for that direction; do not
+	// count it again if a future payload also has device records.
+	telemetry.DiskReadRate, telemetry.Telemetry.DiskRead = realtimeDiskRate(disks, "read_bytes", "read_bytes_rate", "bytes_read")
+	telemetry.DiskWriteRate, telemetry.Telemetry.DiskWrite = realtimeDiskRate(disks, "write_bytes", "write_bytes_rate", "bytes_written")
+	return telemetry
+}
+
+func realtimeDiskRate(disks map[string]any, keys ...string) (float64, bool) {
+	valid := func(value float64, present bool) bool {
+		return present && value >= 0 && !math.IsInf(value, 0)
+	}
+	if value, ok := readFloatValueAny(disks, keys...); valid(value, ok) {
+		return value, true
+	}
+	var total float64
+	var observed bool
 	for _, raw := range disks {
 		record, ok := raw.(map[string]any)
 		if !ok {
 			continue
 		}
-		read, hasRead := readFloatValueAny(record, "read_bytes", "read_bytes_rate", "bytes_read")
-		write, hasWrite := readFloatValueAny(record, "write_bytes", "write_bytes_rate", "bytes_written")
-		telemetry.DiskReadRate += read
-		telemetry.DiskWriteRate += write
-		telemetry.Telemetry.DiskRead = telemetry.Telemetry.DiskRead || hasRead
-		telemetry.Telemetry.DiskWrite = telemetry.Telemetry.DiskWrite || hasWrite
+		if value, ok := readFloatValueAny(record, keys...); valid(value, ok) {
+			total += value
+			observed = true
+		}
 	}
-
-	return telemetry
+	if math.IsInf(total, 0) {
+		return 0, false
+	}
+	return total, observed
 }
 
 func parseSystemTemperatures(responses []trueNASReportingGetDataResponse) map[string]float64 {
