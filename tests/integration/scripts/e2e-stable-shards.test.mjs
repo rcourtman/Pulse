@@ -94,8 +94,8 @@ test('8-shard runs balance when all specs fit and fall back uniformly to native 
     quarantinedSpecs: QUARANTINED_SPECS,
   });
 
-  // Live weights currently have 83-product-trust-accessibility.spec.ts (135.3s)
-  // above totalLoad / 8 (~130.1s), so 8-shard main runs fall back uniformly to
+  // Live weights currently have 83-product-trust-accessibility.spec.ts (141.4s)
+  // above totalLoad / 8 (~127.1s), so 8-shard main runs fall back uniformly to
   // Playwright native sharding, which can split multi-project specs across shards.
   for (let i = 1; i <= 8; i += 1) {
     const resolved = await resolveWeightedStableShardArgs(
