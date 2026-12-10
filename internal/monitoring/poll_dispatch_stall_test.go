@@ -16,6 +16,15 @@ import (
 )
 
 func TestWatchdogDetectsDuePollWithNoWorkerClaim(t *testing.T) {
+	testWatchdogDetectsUndispatchedPoll(t, false)
+}
+
+func TestWatchdogDetectsUndispatchedPollBehindWedgedClaim(t *testing.T) {
+	testWatchdogDetectsUndispatchedPoll(t, true)
+}
+
+func testWatchdogDetectsUndispatchedPoll(t *testing.T, holdEarlierClaim bool) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -83,6 +92,25 @@ func TestWatchdogDetectsDuePollWithNoWorkerClaim(t *testing.T) {
 		}
 
 		q := m.taskQueue
+		if holdEarlierClaim {
+			// One worker never returns its claim. Another finishes a read
+			// after that claim starts, so the claim-only rule sees a partial
+			// slowdown even after the second worker is parked below.
+			take := func(name string) ScheduledTask {
+				t.Helper()
+				q.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: name, NextRun: time.Now()})
+				task, ok := q.WaitNext(ctx)
+				if !ok || task.InstanceName != name {
+					t.Fatalf("want claim for %s, got %+v", name, task)
+				}
+				return task
+			}
+			take("hung-sibling")
+			time.Sleep(time.Second)
+			previous := take("previous-return")
+			previous.NextRun = time.Now().Add(time.Hour)
+			q.completeClaim(previous, previous, pollOnCadence)
+		}
 		peerDue := time.Now().Add(2 * budget)
 		q.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: scheduleFixtureNode, NextRun: peerDue, Interval: scheduleFixtureCadence})
 		q.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "fixture-fault", NextRun: time.Now()})
@@ -100,11 +128,11 @@ func TestWatchdogDetectsDuePollWithNoWorkerClaim(t *testing.T) {
 		check("within", "healthy", "/ping/fixture")
 
 		time.Sleep(time.Second)
-		if reads != 0 || q.Size() != 1 {
-			t.Fatalf("expected one due peer with no provider read, got queue=%d reads=%d", q.Size(), reads)
+		if next, ok := q.Get(InstanceTypePVE, scheduleFixtureNode); reads != 0 || !ok || !next.NextRun.Equal(peerDue) {
+			t.Fatalf("expected the peer still queued at %s with no provider read; got %+v queued=%v reads=%d", peerDue, next, ok, reads)
 		}
 		if _, stalled := q.pollClaimStall(time.Now(), budget); stalled {
-			t.Fatal("the queue claim released before recovery logging must not explain the stall")
+			t.Fatal("the unclaimed backlog, not the claim-based check, must explain this stall")
 		}
 		check("stalled", "monitor_stalled", "/ping/fixture/fail")
 
@@ -157,7 +185,7 @@ func TestPollDispatchStallBoundaries(t *testing.T) {
 		}
 		check("old backlog with an active claim", time.Time{})
 		time.Sleep(budget)
-		check("wedged claim handled by the claim rule", time.Time{})
+		check("outstanding claim does not mask a full budget without dispatch", time.Now().Add(-budget))
 		q.completeClaim(claim, ScheduledTask{}, noPollReschedule)
 		returnedAt := time.Now()
 		check("worker just returned", time.Time{})
