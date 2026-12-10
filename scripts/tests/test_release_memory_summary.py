@@ -189,7 +189,8 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
             "pbs2": {"store-fast": {"served_groups": 35, "expected_groups": 35},
                      "store-archive": {"served_groups": 5, "expected_groups": 17}},
         })
-        lines = "\n".join(summary.proxmox_lines(legacy, candidate, 300))
+        report, _ = summary.proxmox_report(legacy, candidate, 300)
+        lines = "\n".join(report)
         self.assertIn("| PVE guests observed in dashboard state | n/a | 35 |", lines)
         self.assertIn("| PVE guests with recent poll sightings at measurement end | n/a | 34/35 (last 60 s) |", lines)
         self.assertIn("| PVE guest poll sightings during steady RSS sampling | n/a | n/a |", lines)
@@ -609,12 +610,13 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
             },
         }
 
-        def compare(snapshot_window):
+        def compare(snapshot_window, baseline_window=baseline["pbs_steady_snapshot_group_coverage"]):
             candidate = dict(baseline, pbs_steady_snapshot_group_coverage=snapshot_window)
             return self.run_summary(
                 samples(131072, 25, 0), samples(98304, 25, 0), estate="proxmox",
-                proxmox={"baseline": baseline, "candidate": candidate},
-                env={"PULSE_MEMORY_GATE": "0"}, wait_statuses=(0, 0),
+                proxmox={"baseline": dict(baseline, pbs_steady_snapshot_group_coverage=baseline_window),
+                         "candidate": candidate},
+                env={"PULSE_MEMORY_GATE": "0"}, wait_statuses=(0, 0, *SOURCE_ARGS),
             )
 
         steady = {"window_s": 300, "datastores": {"pbs1": {
@@ -624,6 +626,10 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(result["status"], "measured")
         self.assertEqual(result["rss_growth_kib"], -32768)
+        self.assertEqual(result["sources"], {
+            "baseline": {"tag": STABLE_TAG, "sha": BASELINE_SHA},
+            "candidate": {"sha": CANDIDATE_SHA},
+        })
         self.assertEqual(result["candidate_proxmox"]["pbs_steady_snapshot_group_coverage"], steady)
         self.assertIn("| pbs1/store-archive | 1/1 | 0/1 |", text)
         self.assertIn("| PBS snapshot groups served/configured (whole run) | 3/3 | 3/3 |", text)
@@ -633,15 +639,27 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertIn("| pbs1/store-fast | 2/2 | 2/2 |", text)
         self.assertIn("PBS snapshot-listing evidence differs", text)
         self.assertIn("not a backup failure", text)
+        limits = result["proxmox_comparison_limits"]
+        self.assertEqual(limits["steady_polling"], [])
+        self.assertEqual(len(limits["steady_pbs_snapshot_listings"]), 1)
+        for limit in limits["steady_pbs_snapshot_listings"]:
+            self.assertIn(limit, text.replace("**", ""))
 
         partial = {"window_s": 300, "datastores": {"pbs1": {"store-fast": whole_run["pbs1"]["store-fast"]}}}
         for unavailable in (None, {**steady, "window_s": 299}, partial):
             with self.subTest(unavailable=unavailable):
-                _, _, text = compare(unavailable)
+                _, result, text = compare(unavailable)
                 self.assertIn("| pbs1/store-archive | 1/1 | n/a |", text)
                 self.assertIn("PBS snapshot-listing evidence differs", text)
-        _, _, text = compare(baseline["pbs_steady_snapshot_group_coverage"])
+                self.assertEqual(result["proxmox_comparison_limits"]["steady_pbs_snapshot_listings"],
+                                 limits["steady_pbs_snapshot_listings"])
+        _, result, text = compare(baseline["pbs_steady_snapshot_group_coverage"])
         self.assertNotIn("PBS snapshot-listing evidence differs", text)
+        self.assertEqual(result["proxmox_comparison_limits"]["steady_pbs_snapshot_listings"], [])
+        _, result, text = compare(None, baseline_window=None)
+        no_evidence = "No same-window snapshot-listing evidence is available."
+        self.assertIn(no_evidence, text)
+        self.assertEqual(result["proxmox_comparison_limits"]["steady_pbs_snapshot_listings"], [no_evidence])
 
     def test_pbs_snapshot_response_counts_disambiguate_equal_group_coverage(self):
         def traffic(fast_count, archive_count):
@@ -676,6 +694,10 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                 self.assertIn("| pbs1/store-archive | 0/1 | 0/1 | 0 | 0 |", text)
                 self.assertNotIn("PBS snapshot-listing evidence differs", text)
                 self.assertEqual("PBS completed snapshot response counts differ" in text, differs)
+                limits = result["proxmox_comparison_limits"]["steady_pbs_snapshot_listings"]
+                self.assertEqual(len(limits), int(differs))
+                for limit in limits:
+                    self.assertIn(limit, text.replace("**", ""))
 
     def test_proxmox_unavailable_traffic_does_not_erase_adverse_rss(self):
         code, result, text = self.run_summary(
