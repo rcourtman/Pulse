@@ -109,10 +109,10 @@ func (q *TaskQueue) pollClaimStall(now time.Time, after time.Duration) (time.Tim
 	return q.claimProgress.stall(now, after)
 }
 
-// pollDispatchStall catches a gap before a claim exists. For example, a fixed
-// worker can be parked in panic recovery after returning its claim. Don't
-// turn an old queue head into a whole-scheduler stall if there is still a
-// worker with a claim; the separate claim check handles that case.
+// pollDispatchStall catches due work nobody is taking. An outstanding claim
+// is not evidence of current dispatch: a wedged worker may still own it while
+// its peers have stopped. A recent dequeue or hand-back buys a full budget,
+// so a backlog being served does not count as a stall.
 func (q *TaskQueue) pollDispatchStall(now time.Time, after time.Duration) time.Time {
 	if q == nil {
 		return time.Time{}
@@ -120,7 +120,7 @@ func (q *TaskQueue) pollDispatchStall(now time.Time, after time.Duration) time.T
 	p := &q.claimProgress
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.queueEligibleAt.IsZero() || len(p.claimedAt) != 0 {
+	if p.queueEligibleAt.IsZero() {
 		return time.Time{}
 	}
 	since := p.queueEligibleAt
