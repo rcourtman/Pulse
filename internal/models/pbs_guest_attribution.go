@@ -86,8 +86,18 @@ func AttributePBSBackups(backups []PBSBackup, guests []PBSGuestCandidate, exclus
 
 func attributePBSBackups(backups []PBSBackup, guests []PBSGuestCandidate, loadConfirmers func() map[PBSSnapshotRef]string) []string {
 	out := make([]string, len(backups))
+	visitPBSBackupAttributions(backups, guests, loadConfirmers, func(i int, instance string) bool {
+		out[i] = instance
+		return true
+	})
+	return out
+}
+
+// visitPBSBackupAttributions emits settled owners in backup row order.
+// Readers that aggregate rather than display rows need not buffer the answers.
+func visitPBSBackupAttributions(backups []PBSBackup, guests []PBSGuestCandidate, loadConfirmers func() map[PBSSnapshotRef]string, yield func(int, string) bool) {
 	if len(backups) == 0 || len(guests) == 0 {
-		return out
+		return
 	}
 
 	if connections := uncontestedPBSGuestConnections(guests); connections != nil {
@@ -95,10 +105,12 @@ func attributePBSBackups(backups []PBSBackup, guests []PBSGuestCandidate, loadCo
 		// Resolve directly instead of buffering one learner input per snapshot.
 		for i, backup := range backups {
 			if subject, ok := subjectOfPBSBackup(backup); ok {
-				out[i] = connections[subject]
+				if instance := connections[subject]; instance != "" && !yield(i, instance) {
+					return
+				}
 			}
 		}
-		return out
+		return
 	}
 
 	exclusiveConfirmers := loadConfirmers()
@@ -159,9 +171,11 @@ func attributePBSBackups(backups []PBSBackup, guests []PBSGuestCandidate, loadCo
 	}
 
 	for _, input := range inputs {
-		out[input.index] = attributePBSBackup(backups[input.index], input.guests, input.confirmer, learner)
+		instance := attributePBSBackup(backups[input.index], input.guests, input.confirmer, learner)
+		if instance != "" && !yield(input.index, instance) {
+			return
+		}
 	}
-	return out
 }
 
 func attributePBSBackup(backup PBSBackup, guests []PBSGuestCandidate, confirmer string, learner *proxmoxidentity.PBSSourceLearner) string {
@@ -334,15 +348,17 @@ func (s StateSnapshot) AttributedPBSBackups() []AttributedPBSBackup {
 	return attributedPBSBackups(s.PBSBackups, pbsGuestInstances(s.PBSBackups, s.VMs, s.Containers, s.pbsGuestConfirmations))
 }
 
-// PBSBackupGuests returns the guest of each snapshot, lined up with s.PBSBackups,
-// without copying the rows. A snapshot the evidence does not settle has a zero ref.
-func (s StateSnapshot) PBSBackupGuests() []PBSGuestRef {
-	guestInstances := pbsGuestInstances(s.PBSBackups, s.VMs, s.Containers, s.pbsGuestConfirmations)
-	guests := make([]PBSGuestRef, len(s.PBSBackups))
-	for i := range s.PBSBackups {
-		guests[i], _ = AttributedPBSBackup{PBSBackup: s.PBSBackups[i], GuestInstance: guestInstances[i]}.Guest()
-	}
-	return guests
+// PBSBackupGuests yields settled guests with their index in s.PBSBackups.
+// It reads the whole snapshot for attribution, but does not copy backup rows
+// or materialize a guest list before the caller can group them.
+func (s StateSnapshot) PBSBackupGuests(yield func(int, PBSGuestRef) bool) {
+	guests := pbsGuestCandidates(s.PBSBackups, s.VMs, s.Containers)
+	visitPBSBackupAttributions(s.PBSBackups, guests, func() map[PBSSnapshotRef]string {
+		return pbsExclusiveConfirmers(s.pbsGuestConfirmations)
+	}, func(i int, instance string) bool {
+		guest, ok := (AttributedPBSBackup{PBSBackup: s.PBSBackups[i], GuestInstance: instance}).Guest()
+		return !ok || yield(i, guest)
+	})
 }
 
 // PBSBackupGuestInstances is the complete-snapshot form of
