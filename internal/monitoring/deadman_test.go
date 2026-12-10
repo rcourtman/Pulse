@@ -132,7 +132,7 @@ func TestDeadManRunCycleSignalsFailureWhenCanonicalMonitorStalls(t *testing.T) {
 		func() time.Time { return now.Add(-2 * time.Minute) },
 	)
 
-	if method != http.MethodPost || path != "/ping/secret-token/fail" || !strings.Contains(body, "monitoring loop has stopped") {
+	if method != http.MethodPost || path != "/ping/secret-token/fail" || !strings.Contains(body, "monitoring has stopped") {
 		t.Fatalf("stalled signal = method %q path %q body %q", method, path, body)
 	}
 	status := runtime.statusSnapshot()
@@ -568,10 +568,10 @@ func TestDeadManSignalsAndRecoversWhileAlertManagerIsBlocked(t *testing.T) {
 			t.Fatalf("external watchdog did not receive %s while the manager lock was held", path)
 		}
 	}
-	expect("/ping/fixture/fail", "monitoring loop has stopped")
+	expect("/ping/fixture/fail", "monitoring has stopped")
 	clock.Store(int64(time.Minute))
 	d.wake <- struct{}{}
-	expect("/ping/fixture/fail", "monitoring loop has stopped")
+	expect("/ping/fixture/fail", "monitoring has stopped")
 	clock.Store(int64(2 * time.Minute))
 	progress.Store(clock.Load())
 	d.wake <- struct{}{}

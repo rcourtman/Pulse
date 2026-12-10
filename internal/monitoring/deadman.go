@@ -33,7 +33,7 @@ const (
 	deadManStateMaxBytes          int64 = 64 << 10
 	deadManStateDirPerm                 = 0o700
 	deadManStateFilePerm                = 0o600
-	deadManMonitoringStalledError       = "Pulse monitoring loop has stopped making progress"
+	deadManMonitoringStalledError       = "Pulse monitoring has stopped making progress"
 )
 
 // DeadManInterruption is the durable, privacy-preserving record of the most
@@ -282,7 +282,7 @@ func (d *deadManRuntime) runCycleWithCheckpoint(
 	signalURL := endpoint
 	if !fresh {
 		signalURL = deadManFailureURL(endpoint)
-		message = "Pulse watchdog is alive, but the monitoring loop has stopped making progress."
+		message = "The watchdog is still running. " + deadManMonitoringStalledError + "."
 	} else if gap := d.pendingInterruption(); gap != nil {
 		message = deadManInterruptionMessage(gap)
 	}
@@ -707,7 +707,7 @@ func (d *deadManRuntime) raiseMonitoringStalled(ctx context.Context, progress ti
 	}
 	d.status.State = "monitor_stalled"
 	d.status.LastError = deadManMonitoringStalledError
-	message := "Pulse's external watchdog is running, but the monitoring loop has stopped making progress."
+	message := "The external watchdog is still running. " + deadManMonitoringStalledError + "."
 	metadata := map[string]interface{}{}
 	if !progress.IsZero() {
 		metadata["lastMonitoringProgress"] = progress
