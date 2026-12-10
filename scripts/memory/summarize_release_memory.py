@@ -252,6 +252,22 @@ def backup_inventory_limits(baseline: dict | None, candidate: dict | None) -> li
                 if changed:
                     notes.append(f"- {label}: served row counts differ across {changed} instance/datastore pairs "
                                  f"despite equal totals ({base} each).")
+                else:
+                    # Matching readbacks can still share the same loss (or
+                    # excess). Compare against each driver's configured
+                    # fixture size, not against the other readback alone.
+                    mismatches = []
+                    for arm, stats in (("baseline", baseline), ("candidate", candidate)):
+                        configured = (stats or {}).get("total_pbs_snapshots")
+                        if type(configured) is int and configured > 0 and configured != base:
+                            mismatches.append((arm, configured))
+                    if len(mismatches) == 2 and mismatches[0][1] == mismatches[1][1]:
+                        notes.append(f"- {label}: both builds served {base} rows, "
+                                     f"but each fixture configured {mismatches[0][1]} snapshots.")
+                    else:
+                        for arm, configured in mismatches:
+                            notes.append(f"- {label}: {arm} served {base} rows from a fixture "
+                                         f"with {configured} configured snapshots.")
     return notes
 
 
