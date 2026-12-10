@@ -154,6 +154,7 @@ jobs:
             ${{ runner.temp }}/memory/heap-growth.txt
             ${{ runner.temp }}/memory/summary.md
             ${{ runner.temp }}/memory/result.json
+            ${{ runner.temp }}/memory/worker-waits.json
             ${{ runner.temp }}/memory/run-baseline-wait.json
             ${{ runner.temp }}/memory/run-candidate-wait.json
             ${{ runner.temp }}/memory/run-*.log
@@ -248,6 +249,7 @@ jobs:
             ${{ runner.temp }}/memory-agents/result.json
             ${{ runner.temp }}/memory-agents/agents-*.json
             ${{ runner.temp }}/memory-agents/agents-*.log
+            ${{ runner.temp }}/memory-agents/worker-waits.json
             ${{ runner.temp }}/memory-agents/run-baseline-wait.json
             ${{ runner.temp }}/memory-agents/run-candidate-wait.json
             ${{ runner.temp }}/memory-agents/run-*.log
@@ -342,6 +344,7 @@ jobs:
             ${{ runner.temp }}/memory-proxmox/result.json
             ${{ runner.temp }}/memory-proxmox/proxmox-*.json
             ${{ runner.temp }}/memory-proxmox/proxmox-*.log
+            ${{ runner.temp }}/memory-proxmox/worker-waits.json
             ${{ runner.temp }}/memory-proxmox/run-baseline-wait.json
             ${{ runner.temp }}/memory-proxmox/run-candidate-wait.json
             ${{ runner.temp }}/memory-proxmox/run-*.log

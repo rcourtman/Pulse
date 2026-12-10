@@ -113,8 +113,52 @@ class MemoryWatchSources(unittest.TestCase):
                            if step.get("uses", "").startswith("actions/upload-artifact@")]
                 self.assertEqual(upload["if"], "${{ !cancelled() }}")
                 paths = upload["with"]["path"].splitlines()
+                self.assertIn(f"${{{{ runner.temp }}}}/{resource}/worker-waits.json", paths)
                 for side in ("baseline", "candidate"):
                     self.assertIn(f"${{{{ runner.temp }}}}/{resource}/run-{side}-wait.json", paths)
+
+    def test_parent_retains_waits_when_worker_and_summary_end_before_reporting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            baseline, candidate, output, tools = (root / name for name in ("baseline", "candidate", "out", "bin"))
+            for directory in (baseline, candidate, tools):
+                directory.mkdir()
+            for name, body in {
+                "git": f'''case "$*" in
+                    *" rev-parse --verify HEAD") case "$2" in
+                        */baseline) echo {SHA} ;; */candidate) echo {TAG_SHA} ;; *) exit 80 ;; esac ;;
+                    *" diff --quiet HEAD --") ;;
+                    *) exit 80 ;;
+                esac''',
+                "go": '''[[ "$1" == build && "$2" == -o ]] || exit 81
+                    printf '#!/bin/bash\nexec sleep 60\n' > "$3"
+                    chmod +x "$3"''',
+                "mkdir": '''[[ "$*" != */data-candidate ]] || exit 17
+                    exec /usr/bin/mkdir "$@"''',
+                "curl": "exit 1",
+                "python3": '''[[ "$1" == */summarize_release_memory.py ]] || exit 82
+                    [[ "$4" == 1 && "$5" == 0 && "$6" == 17 ]] || exit 83
+                    [[ -s "$2/worker-waits.json" ]] || exit 84
+                    exit 23''',
+            }.items():
+                shim = tools / name
+                shim.write_text("#!/bin/bash\n" + body + "\n")
+                shim.chmod(0o700)
+            result = subprocess.run(
+                ["bash", str(ROOT / "scripts/memory/compare_release_memory.sh"),
+                 str(baseline), str(candidate), str(output), TAG, SHA, TAG_SHA],
+                env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}",
+                     "PULSE_FOOTPRINT_ESTATE": "mock", "PULSE_MEMORY_DURATION": "2", "PULSE_MEMORY_INTERVAL": "1"},
+                capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(result.returncode, 23, result.stdout + result.stderr)
+            self.assertFalse((output / "result.json").exists())
+            self.assertEqual((output / "run-candidate-wait.json").read_bytes(), b"")
+            self.assertEqual(json.loads((output / "worker-waits.json").read_text()), {
+                "baseline_worker_wait_status": 0,
+                "candidate_worker_wait_status": 17,
+                "sources": {"baseline": {"tag": TAG, "sha": SHA}, "candidate": {"sha": TAG_SHA}},
+            })
 
     def test_all_estates_use_the_same_pair_and_require_its_identity(self):
         stable_sha = "${{ needs.resolve-stable.outputs.sha }}"
