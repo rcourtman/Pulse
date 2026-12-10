@@ -293,10 +293,12 @@ class AgentSteadyTrafficTests(unittest.TestCase):
         self.assertEqual(partial["reports"]["host"], {
             "expected": 2, "accepted": 4, "agents_with_repeated_acceptance": 1,
             "agents_with_repeated_state_advances": 0,
+            "observed_state_advances": 0, "min_state_advances_per_agent": 0,
         })
         self.assertEqual(partial["reports"]["docker"], {
             "expected": 1, "accepted": 1, "agents_with_repeated_acceptance": 0,
             "agents_with_repeated_state_advances": 0,
+            "observed_state_advances": 0, "min_state_advances_per_agent": 0,
         })
         self.assertFalse(partial["complete"])
 
@@ -352,6 +354,10 @@ class AgentSteadyTrafficTests(unittest.TestCase):
             ]}}, at)
         self.assertFalse(window.report(199.9)["complete"])
         self.assertTrue(window.report(200)["complete"])
+        host = window.report(200)["reports"]["host"]
+        # Duplicate, future and pre-window host clocks did not inflate counts.
+        self.assertEqual(host["observed_state_advances"], 4)
+        self.assertEqual(host["min_state_advances_per_agent"], 2)
 
     def test_discards_removed_or_invalidated_dashboard_identities(self):
         window = self.window()
@@ -381,6 +387,8 @@ class AgentSteadyTrafficTests(unittest.TestCase):
         result = window.report(200)
         self.assertTrue(result["complete"])
         self.assertEqual(result["reports"]["docker"]["expected"], 0)
+        self.assertEqual(result["reports"]["docker"]["observed_state_advances"], 0)
+        self.assertIsNone(result["reports"]["docker"]["min_state_advances_per_agent"])
 
 
 if __name__ == "__main__":

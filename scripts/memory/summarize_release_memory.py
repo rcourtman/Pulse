@@ -602,6 +602,46 @@ def agent_lines(baseline: dict | None, candidate: dict | None, window_s: int | N
     return lines
 
 
+def agent_state_advance_report(
+    baseline: dict | None, candidate: dict | None, window_s: int,
+) -> tuple[list[str], list[str]]:
+    def counts(stats: dict | None, kind: str) -> tuple[int, int, int | None] | None:
+        steady = (stats or {}).get("steady_traffic") or {}
+        if steady.get("window_s") != window_s or steady.get("end_reached") is not True:
+            return None
+        row = steady.get("reports", {}).get(kind, {})
+        expected, total, fewest = (row.get(key) for key in (
+            "expected", "observed_state_advances", "min_state_advances_per_agent",
+        ))
+        if type(expected) is not int or type(total) is not int or min(expected, total) < 0:
+            return None
+        if expected == 0:
+            if total == 0 and "min_state_advances_per_agent" in row and fewest is None:
+                return expected, total, None
+            return None
+        if type(fewest) is not int or fewest < 0 or fewest * expected > total:
+            return None
+        return expected, total, fewest
+
+    lines, limits = [], []
+    for kind in ("host", "docker"):
+        base, cand = counts(baseline, kind), counts(candidate, kind)
+        for index, label in ((1, f"Observed {kind} state advances"), (2, f"Fewest {kind} state advances per agent")):
+            cells = [str(row[index]) if row is not None and row[index] is not None else "n/a"
+                     for row in (base, cand)]
+            lines.append(f"| {label} | {cells[0]} | {cells[1]} |")
+        if base is None or cand is None:
+            limits.append(f"{kind.capitalize()} state-advance counts are unavailable for at least one full RSS window.")
+        elif base != cand:
+            limits.append(f"{kind.capitalize()} stream count, total observed advances or per-agent minimum differed.")
+    lines += ["", "These are dashboard observations, not a count of server applies: "
+              "coalesced dashboard updates may hide intervening advances."]
+    if limits:
+        lines += ["", "**Agent traffic limits the comparison.** The RSS change does not establish memory use "
+                  "under equivalent agent load.", "", *(f"- {limit}" for limit in limits)]
+    return lines, limits
+
+
 def format_rate(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.1f}"
 
@@ -689,6 +729,12 @@ def main(argv: list[str]) -> int:
         heading += ["", f"Baseline: `{tag}` at `{baseline_sha}`. Candidate: `{candidate_sha}`."]
     baseline_agents = read_agent_stats(out, "baseline") if estate == "agents" else None
     candidate_agents = read_agent_stats(out, "candidate") if estate == "agents" else None
+    if estate == "agents":
+        agent_evidence = agent_lines(baseline_agents, candidate_agents, duration - start)
+        advance_lines, agent_limits = agent_state_advance_report(baseline_agents, candidate_agents, duration - start)
+        if baseline_agents is None and candidate_agents is None:
+            agent_evidence += ["", "| | Baseline | Candidate |", "|---|---:|---:|"]
+        agent_evidence += advance_lines
     baseline_proxmox = read_proxmox_stats(out, "baseline") if estate == "proxmox" else None
     candidate_proxmox = read_proxmox_stats(out, "candidate") if estate == "proxmox" else None
     if estate == "proxmox":
@@ -699,8 +745,9 @@ def main(argv: list[str]) -> int:
             result["failed_runs"] = failed_runs
         load = []
         if estate == "agents":
-            result.update(baseline_agents=baseline_agents, candidate_agents=candidate_agents)
-            load = agent_lines(baseline_agents, candidate_agents, duration - start)
+            result.update(baseline_agents=baseline_agents, candidate_agents=candidate_agents,
+                          agent_comparison_limits=agent_limits)
+            load = agent_evidence
         elif estate == "proxmox":
             result.update(baseline_proxmox=baseline_proxmox, candidate_proxmox=candidate_proxmox)
             load = ["", "**Traffic observations only:** fixture responses and dashboard sightings do not "
@@ -744,7 +791,7 @@ def main(argv: list[str]) -> int:
     if any(baseline[column] is None or candidate[column] is None for column in COLUMNS[1:]):
         lines += ["", "Mapping breakdown is unavailable for at least one sample in that run's window. "
                   "The verdict uses the separately measured resident memory."]
-    if estate == "proxmox":
+    if estate == "proxmox" or (estate == "agents" and not gated):
         threshold = "past" if exceeded else "not past"
         verdict = (
             f"**Steady-state process RSS observation:** resident memory changed "
@@ -765,6 +812,8 @@ def main(argv: list[str]) -> int:
         verdict = f"No steady-state RSS regression: resident memory changed {growth / 1024:+.1f} MiB ({growth_pct:+.1f}%)."
     lines += ["", verdict]
     comparison = {}
+    if estate == "agents":
+        comparison["agent_comparison_limits"] = agent_limits
     if estate == "proxmox":
         polling_limits = (proxmox_polling_limits("Baseline", baseline_proxmox, duration - start)
                           + proxmox_polling_limits("Candidate", candidate_proxmox, duration - start))
@@ -814,7 +863,7 @@ def main(argv: list[str]) -> int:
         base, cand = baseline_activity[key], candidate_activity[key]
         lines.append(f"| {label} | {unit} | {format_rate(base)} | {format_rate(cand)} | {format_change(base, cand)} |")
     if estate == "agents":
-        lines += agent_lines(baseline_agents, candidate_agents, duration - start)
+        lines += agent_evidence
     elif estate == "proxmox":
         lines += proxmox_lines
     growth_file = out / "heap-growth.txt"
