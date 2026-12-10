@@ -149,11 +149,27 @@ response arrived, or the clocks cannot be compared, leave the timing unknown.
    look for an ordinary check that got a response during the same window.
    The `/api/auto-register` line in the request graph includes both checks
    and registration requests. Movement there alone cannot tell you which
-   finished. Use an existing check result, if available: HTTP 200 with
+   finished. On builds with the check-specific series, compare these
+   on fresh scrapes of the same Pulse server:
+
+   | Series | What it tells you |
+   | --- | --- |
+   | `pulse_monitor_proxmox_registration_check_inflight` | Checks still in canonical handling, including those waiting for the registration lock. A sustained nonzero count means checks are present at each scrape, not necessarily the same check. |
+   | `pulse_monitor_proxmox_registration_check_responses_total` | Check responses Pulse wrote without a write error, including `registered: false`. A rise separates checks from registration completion traffic; it does not show that the caller received the response. |
+
+   Both series cover all workspaces in that process, split only by
+   `instance_type="pve"` or `"pbs"`. They include installer checks as well as
+   periodic agent checks, not enrollment requests. No series on an older
+   build means unobserved, not zero. A nonzero check count alongside an
+   in-flight poll is a sign to compare their timings; the scrape samples the
+   two readings separately and cannot establish exact overlap or identify the
+   source. A zero count between scrapes does not rule out short checks.
+
+   Use an existing check result, if available: HTTP 200 with
    `registered: false` means the check returned but Pulse did not count the
    source as registered. That can happen even with a saved connection if
    Pulse knows it is disconnected. Neither result proves fresh readings.
-   If no check happened or you only have the route totals, leave check
+   If only process counts are available, leave the affected source's check
    recovery unknown. Don't re-enrol an agent just to get a result.
    If registration and polling stalled together, one completed check proves
    only that the check finished. To see whether both can make progress at
