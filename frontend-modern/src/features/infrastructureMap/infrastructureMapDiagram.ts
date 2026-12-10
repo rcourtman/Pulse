@@ -336,6 +336,59 @@ const drawTile = (
     return;
   }
   if (real) {
+    // Elevated load top heat strip (matching By host thresholds: >=75% CPU/mem or >=75°C).
+    if (!off) {
+      const heatCritical =
+        (tile.cpu !== undefined && tile.cpu >= 90) ||
+        (tile.memory !== undefined && tile.memory >= 90) ||
+        (tile.temperatureC !== undefined && tile.temperatureC >= 85);
+      const heatAttention =
+        !heatCritical &&
+        ((tile.cpu !== undefined && tile.cpu >= 75) ||
+          (tile.memory !== undefined && tile.memory >= 75) ||
+          (tile.temperatureC !== undefined && tile.temperatureC >= 75));
+      if (heatCritical || heatAttention) {
+        const stripW = Math.max(12, metrics.tileW - 16);
+        out.nodes.push({
+          kind: 'rect',
+          x: x + (metrics.tileW - stripW) / 2,
+          y: y + 1.5,
+          w: stripW,
+          h: 2.5,
+          r: 1.25,
+          fill: heatCritical ? 'critical' : 'attention',
+        });
+      }
+    }
+    // Inline storage/backup usage progress bar at the foot of pool tiles.
+    if (tile.usedPercent !== undefined) {
+      const pct = Math.max(0, Math.min(100, tile.usedPercent));
+      const trackW = Math.max(16, metrics.tileW - 12);
+      const barX = x + (metrics.tileW - trackW) / 2;
+      const barY = y + metrics.tileH - 4;
+      const fillTone = pct >= 90 ? 'critical' : pct >= 75 ? 'attention' : 'ok';
+      out.nodes.push({
+        kind: 'rect',
+        x: barX,
+        y: barY,
+        w: trackW,
+        h: 3,
+        r: 1.5,
+        fill: 'border',
+        opacity: 0.6,
+      });
+      if (pct > 0) {
+        out.nodes.push({
+          kind: 'rect',
+          x: barX,
+          y: barY,
+          w: Math.max(3, (trackW * pct) / 100),
+          h: 3,
+          r: 1.5,
+          fill: fillTone,
+        });
+      }
+    }
     // The status dot sits on the icon's corner, ringed in the card's colour,
     // the way a badge sits on an avatar.
     const dotX = cx + metrics.icon / 2 - 1;
@@ -375,6 +428,10 @@ const drawTile = (
           ? tile.typeLabel
           : `${tile.name.replace('+', '')} ${tile.caption}`,
       health: tile.health,
+      ...(tile.platformBadge ? { platformBadge: tile.platformBadge } : {}),
+      ...(tile.hostName ? { hostName: tile.hostName } : {}),
+      ...(tile.attentionReasons?.length ? { attentionReasons: tile.attentionReasons } : {}),
+      ...(tile.attentionPill ? { attentionPill: tile.attentionPill } : {}),
       cpu: tile.cpu,
       memory: tile.memory,
       ...(tile.vmid !== undefined ? { vmid: tile.vmid } : {}),
