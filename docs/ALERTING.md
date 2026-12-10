@@ -516,6 +516,20 @@ is not zero):
   not returned yet, so keep checking
   `pulse_scheduler_claimed_poll_overdue_seconds` for that worker. Zero does not
   prove polling recovered.
+- **Due polls no longer being taken:** on builds that expose it, compare
+  `pulse_scheduler_due_poll_dispatch_idle_seconds` across fresh scrapes. The
+  queued overdue age shows how late the oldest queued poll is. This gauge shows
+  how long a running scheduler has had due polls without taking one or getting
+  a claim back. A backlog can be five minutes late while a worker took a poll a
+  second ago, and then this gauge reads low. A value that keeps rising means
+  dispatch has stopped, even if another scheduler is busy or a worker still
+  holds a claim. `0` means no running scheduler has due polls. Neither value
+  shows that a poll succeeded, a stopped scheduler drops out of the gauge, and a
+  missing series on an older build is not zero. It has no connection or
+  workspace labels. The Prometheus metrics guide
+  (`docs/monitoring/PROMETHEUS_METRICS.md`) has a copyable alert set at 240
+  seconds, where Pulse's own external watchdog treats dispatch as stopped with
+  default settings.
 - **Unfinished poll planning:** if both overdue gauges stay at zero while
   expected poll counters stop moving, check
   `pulse_scheduler_poll_planning_age_seconds` across fresh scrapes. A rising

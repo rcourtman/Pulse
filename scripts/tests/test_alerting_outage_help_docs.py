@@ -92,6 +92,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             ("pulse_monitor_poll_last_success_timestamp", monitoring_metrics),
             ("pulse_scheduler_breaker_retry_seconds", monitoring_metrics),
             ("pulse_scheduler_queued_poll_overdue_seconds", queue_metrics),
+            ("pulse_scheduler_due_poll_dispatch_idle_seconds", queue_metrics),
             ("pulse_scheduler_claimed_poll_overdue_seconds", work_progress),
             ("pulse_scheduler_dead_letter_depth", dead_letter_metrics),
             ("pulse_http_requests_total", http_metrics),
