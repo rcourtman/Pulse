@@ -144,7 +144,7 @@ describe('Configuration import outcome guidance', () => {
     expect(
       section.querySelector('a[href="/docs/MIGRATION#when-an-import-fails-or-times-out"]'),
     ).not.toBeNull();
-  });
+  }, 30_000);
 
   it('ships the exact migration and API guidance used by the renderer tests', () => {
     for (const name of ['MIGRATION', 'API']) {

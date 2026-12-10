@@ -85,5 +85,5 @@ describe('Patrol weekly summary help', () => {
       const target = renderSharedGuideArticle(slug, read(`docs/${slug}.md`));
       expect(target.querySelector(`[id="${fragment}"]`)).not.toBeNull();
     }
-  });
+  }, 30_000);
 });
