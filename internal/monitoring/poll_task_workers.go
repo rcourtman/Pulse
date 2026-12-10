@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
-	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -88,16 +86,13 @@ func (m *Monitor) taskWorker(ctx context.Context, id int) {
 	defer m.pollMetrics.trackTaskQueue(ctx, m.taskQueue)()
 	progress := m.pollWorkProgress()
 
-	if logging.IsLevelEnabled(zerolog.DebugLevel) {
-		log.Debug().Int("worker", id).Msg("task worker started")
-	}
+	// Do not make worker admission or exit wait for a synchronous Debug
+	// write. A slow sink could otherwise park every worker before any
+	// claim is visible to the watchdog.
 	var waiter taskQueueWaiter
 	for {
 		task, ok := m.taskQueue.waitNext(ctx, &waiter)
 		if !ok {
-			if logging.IsLevelEnabled(zerolog.DebugLevel) {
-				log.Debug().Int("worker", id).Msg("task worker stopping")
-			}
 			return
 		}
 
