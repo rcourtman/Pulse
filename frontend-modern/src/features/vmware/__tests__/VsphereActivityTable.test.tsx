@@ -300,15 +300,15 @@ describe('VsphereActivityTable', () => {
 
     const staleRow = screen.getByText('Reconfigure virtual machine').closest('tr')!;
     const freshRow = screen.getByText('Virtual machine billing-worker-01 migrated').closest('tr')!;
-    expect(within(staleRow).getByText('Stale data · 18m')).toHaveAttribute(
+    expect(within(staleRow).getByText('Collection error · 18m')).toHaveAttribute(
       'data-vsphere-activity-stale',
       'true',
     );
-    expect(within(freshRow).queryByText('Stale data')).not.toBeInTheDocument();
+    expect(within(freshRow).queryByText(/Stale data|Collection error/)).not.toBeInTheDocument();
 
     await fireEvent.click(staleRow);
     const notice = screen.getByTestId('vsphere-activity-stale-readings-notice');
-    expect(notice).toHaveTextContent('Stale data.');
+    expect(notice).toHaveTextContent('Collection error.');
     expect(notice).toHaveTextContent('dial tcp 10.0.0.5:443: i/o timeout');
     expect(notice).toHaveTextContent('last report 18m ago');
     expect(notice).toHaveTextContent(
@@ -325,7 +325,7 @@ describe('VsphereActivityTable', () => {
     ]);
 
     await waitFor(() => {
-      expect(screen.queryByText('Stale data')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Collection error/)).not.toBeInTheDocument();
       expect(
         screen.queryByTestId('vsphere-activity-stale-readings-notice'),
       ).not.toBeInTheDocument();
@@ -638,6 +638,14 @@ describe('VsphereActivityTable', () => {
       expect(collectionDetail).toHaveTextContent('Last vCenter reading: AP vCenter 40 mins ago.');
       expect(collectionDetail).not.toHaveTextContent('EU vCenter');
       expect(detail).not.toHaveTextContent('Live vCenter');
+      // Each row names its own condition and keeps the reading age, matching the
+      // banner that lists its vCenter.
+      const rowCue = (vcenter: string) =>
+        [...document.querySelectorAll('[data-vsphere-activity-stale]')].find((el) =>
+          el.closest('tr')?.textContent?.includes(vcenter),
+        );
+      expect(rowCue('AP vCenter')).toHaveTextContent('Collection error · 40m');
+      expect(rowCue('US vCenter')).toHaveTextContent('Stale data · 2h');
 
       vi.advanceTimersByTime(61 * MIN);
       expect(detail).toHaveTextContent(

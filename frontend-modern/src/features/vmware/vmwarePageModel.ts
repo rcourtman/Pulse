@@ -634,6 +634,9 @@ const DATASTORE_ISSUE_LABELS = {
 
 export type VmwareRowIssue = PlatformIssue & {
   stale: boolean;
+  // The vCenter connection reported an explicit collection failure (error,
+  // failed or unauthorized), not just a reading that aged out.
+  staleCollectionFailed?: boolean;
   staleAge?: string;
   staleDetail?: string;
   staleLastReadingMs?: number;
@@ -649,6 +652,7 @@ const buildVmwareRowIssue = (
   label,
   reasons: reasons.length ? reasons : ['vCenter reports a problem'],
   stale: staleNotice !== null,
+  ...(staleNotice?.kind === 'error' ? { staleCollectionFailed: true } : {}),
   ...(staleNotice?.age ? { staleAge: staleNotice.age } : {}),
   ...(staleNotice?.detail ? { staleDetail: staleNotice.detail } : {}),
   ...(staleNotice?.lastReadingMs !== undefined
