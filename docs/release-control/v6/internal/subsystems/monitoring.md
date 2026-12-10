@@ -6443,6 +6443,14 @@ named and default organizations. The custom event envelope stays unchanged.
 
 `internal/monitoring/monitor_host_agents_test.go` and `pkg/agents/host/proxmox_lxc_test.go` must prove JSON wire-report ingestion through `ApplyHostReport`, partial/complete-empty recovery, contradictory IDs, unchanged node/agent/name/TTL protection, and no invalid-list-to-healthy-empty conversion. Omitted telemetry is never zero. Source proofs are distinct from native PVE and released availability.
 
+When the TrueNAS or VMware poller has no cached active roster, an error opening
+the tenant's configuration or reading its roster is unsettled inventory, not
+an empty roster. Connection impact previews and support consumers must withhold
+counts in that case. A successful read with no enabled connections is settled.
+This does not keep an unverifiable provider or its cached records active.
+`TestPlatformInventoryReadinessDistinguishesUnreadableRoster` covers unreadable
+and confirmed-empty rosters, recovery, and isolation from another tenant.
+
 1. Update this contract when monitoring truth ownership changes
 2. Tighten guardrails when `GetState()`-centric paths are removed
 3. Keep network-discovery, host-agent ingest, guest-memory trust, metrics-history, storage-risk, Docker/Podman container collection, Docker report/model payloads, Proxmox Ceph and ZFS compatibility, Docker Swarm collection, mock runtime fixtures, and container bootstrap proof routes explicit in `registry.json`

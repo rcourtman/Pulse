@@ -130,7 +130,7 @@ describe('monitoredSystemPresentation', () => {
       reason: 'supplemental_inventory_unsettled',
       title: 'Monitored-system verification is temporarily unavailable',
       message:
-        'Pulse is still settling provider-owned inventory for this platform connection. You can still save the connection and review the impact after the first baseline finishes.',
+        'Pulse cannot verify the current connection inventory yet. Retry the preview after inventory refreshes. If it stays unavailable, check whether your saved connections load.',
     });
   });
 });

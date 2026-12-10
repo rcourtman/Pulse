@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "04e02356380e33a848f3d104143c40f8aca86c53",
+  "verified_at": "2026-12-10T00:22:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/monitoredSystemPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/monitoredSystemPresentation.ts": "fbc3ca673ae323bd533d1770628d4f3306d1c39d0f096bcfe90150575d4f01d9"
+  },
+  "routes": [
+    "/impact-fixture.html?platform=truenas (real TrueNAS Add Connection credential slot)",
+    "/impact-fixture.html?platform=vmware (real VMware Add Connection credential slot)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Light theme; comparable baseline and candidate in Chromium with the same fixture inputs and result-card scroll anchor",
+    "Unreadable saved roster: baseline impact count; candidate unavailable notice with no count or projection",
+    "Existing unsettled reason: paired copy-only comparison using the same emitted 503 response",
+    "Confirmed empty roster: unchanged HTTP 200 impact preview returns"
+  ],
+  "interactions": [
+    "Filled the validated draft and clicked Preview impact in each actual credential slot on desktop and touch-emulated narrow viewport",
+    "Clicked Preview impact again after the readable-roster response entered the fixture; result count returned without a save",
+    "Inspected all 16 captured images natively: result, guidance, collection choices and retry controls remained legible"
+  ]
+}
