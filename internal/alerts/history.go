@@ -855,14 +855,30 @@ func (hm *HistoryManager) cleanupRoutine() {
 // cleanOldEntries removes entries older than MaxHistoryDays and trims excess
 // evidence envelopes from resolved entries past recentlyResolvedRetention.
 func (hm *HistoryManager) cleanOldEntries() {
+	removed, trimmed, remaining := hm.pruneOldEntries()
+	if removed == 0 {
+		if trimmed > 0 {
+			log.Debug().Int("trimmed", trimmed).Msg("trimmed aged alert history evidence")
+		}
+		return
+	}
+
+	log.Info().
+		Int("removed", removed).
+		Int("trimmed", trimmed).
+		Int("remaining", remaining).
+		Msg("cleaned old alert history entries")
+}
+
+// Publish the maintenance result before logging. Alert evaluation also needs
+// this history lock to record new occurrences.
+func (hm *HistoryManager) pruneOldEntries() (removed, trimmed, remaining int) {
 	hm.mu.Lock()
 	defer hm.mu.Unlock()
 
 	now := time.Now()
 	cutoff := now.AddDate(0, 0, -MaxHistoryDays)
 	resolvedCutoff := now.Add(-recentlyResolvedRetention)
-	removed := 0
-	trimmed := 0
 	for i := range hm.history {
 		if !hm.history[i].Timestamp.After(cutoff) {
 			removed++
@@ -874,10 +890,7 @@ func (hm *HistoryManager) cleanOldEntries() {
 		}
 	}
 	if removed == 0 {
-		if trimmed > 0 {
-			log.Debug().Int("trimmed", trimmed).Msg("trimmed aged alert history evidence")
-		}
-		return
+		return 0, trimmed, len(hm.history)
 	}
 
 	// Allocate for survivors, not the loaded file's original row count. A
@@ -891,11 +904,7 @@ func (hm *HistoryManager) cleanOldEntries() {
 	}
 
 	hm.history = newHistory
-	log.Info().
-		Int("removed", removed).
-		Int("trimmed", trimmed).
-		Int("remaining", len(newHistory)).
-		Msg("cleaned old alert history entries")
+	return removed, trimmed, len(newHistory)
 }
 
 // historyDedupWindow is the maximum gap between consecutive same-alert entries
@@ -908,15 +917,23 @@ const historyDedupWindow = 5 * time.Minute
 // to be recorded many times in quick succession. The surviving entry keeps the
 // earliest timestamp and the latest LastSeen.
 func (hm *HistoryManager) deduplicateHistory() {
+	if removed, remaining := hm.compactDuplicateEntries(); removed > 0 {
+		log.Info().
+			Int("removed", removed).
+			Int("remaining", remaining).
+			Msg("deduplicated alert history entries")
+	}
+}
+
+func (hm *HistoryManager) compactDuplicateEntries() (removed, remaining int) {
 	hm.mu.Lock()
 	defer hm.mu.Unlock()
 
 	if len(hm.history) < 2 {
-		return
+		return 0, len(hm.history)
 	}
 
 	lastTimeByKey := make(map[string]time.Time)
-	removed := 0
 	for _, entry := range hm.history {
 		key := historyIdentityKey(&entry.Alert)
 		if lastTime, ok := lastTimeByKey[key]; ok && entry.Timestamp.Sub(lastTime) <= historyDedupWindow {
@@ -925,7 +942,7 @@ func (hm *HistoryManager) deduplicateHistory() {
 		lastTimeByKey[key] = entry.Timestamp
 	}
 	if removed == 0 {
-		return
+		return 0, len(hm.history)
 	}
 
 	// Count first so the new backing array holds only surviving occurrences.
@@ -953,10 +970,7 @@ func (hm *HistoryManager) deduplicateHistory() {
 	}
 
 	hm.history = deduped
-	log.Info().
-		Int("removed", removed).
-		Int("remaining", len(deduped)).
-		Msg("deduplicated alert history entries")
+	return removed, len(deduped)
 }
 
 // RemoveAlert removes a specific alert from history by ID
