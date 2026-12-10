@@ -358,7 +358,7 @@ describe('KubernetesPageSurface contract', () => {
       renderSurface();
 
       const banner = screen.getByTestId('kubernetes-stale-readings-banner');
-      const detail = screen.getByTestId('kubernetes-stale-readings-detail');
+      const detail = screen.getByTestId('kubernetes-degraded-readings-detail');
       expect(banner).toHaveTextContent('Some Kubernetes collection sources are degraded');
       expect(banner).toHaveTextContent('Pulse could not refresh Kubernetes data');
       expect(banner).toContainElement(detail);
@@ -367,6 +367,59 @@ describe('KubernetesPageSurface contract', () => {
 
       setSourceStatus('kubernetes', 'status', 'online');
       expect(screen.queryByTestId('kubernetes-stale-readings-banner')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps stale and degraded sources separate and clears each as it recovers', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 5, 12, 0, 0));
+    try {
+      mockPathname.mockReturnValue('/kubernetes/nodes');
+      const [staleSource, setStaleSource] = createStore<NonNullable<Resource['sourceStatus']>>({
+        kubernetes: { status: 'stale', lastSeen: '2026-12-05T11:00:00Z' },
+      });
+      const [degradedSource, setDegradedSource] = createStore<
+        NonNullable<Resource['sourceStatus']>
+      >({
+        kubernetes: { status: 'degraded', lastSeen: '2026-12-05T11:50:00Z' },
+      });
+      setResources([
+        makeResource({ id: 'west', type: 'k8s-cluster', sourceStatus: staleSource }),
+        makeResource({ id: 'east', type: 'k8s-cluster', sourceStatus: degradedSource }),
+        makeResource({
+          id: 'pending',
+          type: 'k8s-cluster',
+          sourceStatus: { kubernetes: { status: 'pending' } },
+        }),
+        makeResource({ id: 'west-node', type: 'k8s-node', sourceStatus: staleSource }),
+      ]);
+      renderSurface();
+
+      const banner = () => screen.queryByTestId('kubernetes-stale-readings-banner');
+      const staleHeading = 'Some Kubernetes readings are stale';
+      const degradedHeading = 'Some Kubernetes collection sources are degraded';
+      expect(banner()).toHaveTextContent(staleHeading);
+      expect(banner()).toHaveTextContent(degradedHeading);
+      expect(banner()).toHaveTextContent('Last Kubernetes reading: west 1 hour ago.');
+      expect(banner()).toHaveTextContent('Last Kubernetes reading: east 10 mins ago.');
+      expect(banner()).not.toHaveTextContent('pending');
+
+      setDegradedSource('kubernetes', 'status', 'online');
+      expect(banner()).toHaveTextContent(staleHeading);
+      expect(banner()).not.toHaveTextContent(degradedHeading);
+      expect(banner()).not.toHaveTextContent('east');
+
+      setDegradedSource('kubernetes', 'status', 'error');
+      setStaleSource('kubernetes', 'status', 'online');
+      expect(banner()).toHaveTextContent(degradedHeading);
+      expect(banner()).not.toHaveTextContent(staleHeading);
+      expect(banner()).not.toHaveTextContent('west');
+
+      setDegradedSource('kubernetes', 'status', 'online');
+      expect(banner()).toBeNull();
+      expect(screen.getByTestId('nodes-table')).toHaveAttribute('data-rows', '1');
     } finally {
       vi.useRealTimers();
     }

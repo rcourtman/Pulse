@@ -603,21 +603,20 @@ presenting retained healthy states as current.
   older report. Check that the Pulse agent is still reporting Kubernetes data.`)
   appears above the active tab across **Overview**, **Nodes**, **Workloads**,
   **Services**, **Storage**, **Configuration**, and **Events** (including when
-  opening a bookmarked tab directly). When Kubernetes collection sources report
-  an error or degraded state without a stale reading, the banner instead reads
-  **Some Kubernetes collection sources are degraded** (`Readiness and alerts may
-  reflect an older report because Pulse could not refresh Kubernetes data. Check
-  the Pulse agent and cluster API connection.`). Both banners also include a
-  detail line naming up to three stale or degraded clusters, longest silence
-  first (ranking clusters that have never delivered a reading since startup first), with each cluster's last Kubernetes reading age
-  (`Last Kubernetes reading: ...`, counting additional clusters as
-  `more cluster` / `more clusters`) from the Kubernetes source rather than a
-  linked host agent's refresh time, or counting affected non-cluster resources
-  (`Affected: ... resource` / `resources`) when no cluster row itself is
-  affected. Each banner keeps retained
-  incidents, tab rows, and workload controls visible, without labelling a pending
-  or unrelated (agent-only) source stale, and clears automatically when live
-  reporting recovers.
+  opening a bookmarked tab directly). A collection error or degraded source
+  is shown separately as **Some Kubernetes collection sources are degraded**
+  (`Readiness and alerts may reflect an older report because Pulse could not
+  refresh Kubernetes data. Check the Pulse agent and cluster API connection.`).
+  If both problems are present, the banner shows both warnings. Each clears
+  when its affected sources recover. Each warning has a detail line naming up to
+  three stale or degraded clusters, longest silence first (clusters with neither
+  a report time nor an age come first). The age is taken from the Kubernetes source
+  rather than a linked host agent's refresh time (`Last Kubernetes reading: ...`,
+  counting additional clusters as `more cluster` / `more clusters`). If no
+  cluster row has that problem, the warning counts affected non-cluster resources
+  (`Affected: ... resource` / `resources`). Retained incidents, tab rows and
+  workload controls stay visible. A pending or unrelated (agent-only) source
+  does not trigger the banner.
 - **Worse states stay first.** Failure and attention states such as **Offline**,
   **NotReady**, **Unschedulable**, **Failed**, **CrashLoopBackOff** and replica
   shortfalls remain visible ahead of **Stale data**, **Collection error**, and

@@ -1289,8 +1289,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "across **Overview**, **Nodes**, **Workloads**, **Services**, **Storage**, **Configuration**, and **Events** (including when opening a bookmarked tab directly)",
             "**Some Kubernetes readings are stale**",
             "`Readiness and alerts may reflect an older report. Check that the Pulse agent is still reporting Kubernetes data.`",
-            "without labelling a pending or unrelated (agent-only) source stale",
-            "clears automatically when live reporting recovers",
+            "**Some Kubernetes collection sources are degraded**",
+            "If both problems are present, the banner shows both warnings",
+            "clears when its affected sources recover",
+            "A pending or unrelated (agent-only) source does not trigger the banner.",
         ):
             with self.subTest(doc="KUBERNETES.md", phrase=phrase):
                 self.assertIn(phrase, k8s_doc)
@@ -1320,17 +1322,20 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="TrueNASPageSurface.tsx", marker=marker):
                 self.assertIn(marker, truenas_surface)
 
-        k8s_surface = doc_text(
-            "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx"
+        k8s_surface = norm(
+            doc_text("frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx")
         )
         for marker in (
             "function KubernetesStaleReadingsBanner",
             "activeTab() !== 'overview'",
             "<KubernetesStaleReadingsBanner model={model} />",
-            "props.model().resources.some(hasStaleKubernetesReadings)",
+            "getKubernetesSourceFreshnessKind(resource)",
+            "const group = kind === 'stale' ? stale : collection",
+            "<Show when={warnings().stale}>",
+            "<Show when={warnings().collection}>",
             "Some Kubernetes readings are stale",
-            "Readiness and alerts may reflect an older report. Check that the Pulse agent is still",
-            "reporting Kubernetes data.",
+            "Some Kubernetes collection sources are degraded",
+            "Readiness and alerts may reflect an older report. Check that the Pulse agent is still reporting Kubernetes data.",
         ):
             with self.subTest(source="KubernetesPageSurface.tsx", marker=marker):
                 self.assertIn(marker, k8s_surface)

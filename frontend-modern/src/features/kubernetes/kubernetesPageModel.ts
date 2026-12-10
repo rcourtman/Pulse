@@ -223,13 +223,24 @@ export const hasImpairedKubernetesSource = (resource: Resource): boolean =>
 const getKubernetesSourceError = (resource: Resource): string =>
   asTrimmedString(getResourceSourceStatus(resource, 'kubernetes')?.error);
 
+export const getKubernetesSourceFreshnessKind = (
+  resource: Resource,
+): KubernetesSourceFreshnessNotice['kind'] | null => {
+  if (hasStaleKubernetesReadings(resource)) return 'stale';
+  const status = normalizeKubernetesToken(getResourceSourceStatus(resource, 'kubernetes')?.status);
+  if (KUBERNETES_COLLECTION_ERROR_STATUSES.has(status)) return 'error';
+  if (KUBERNETES_COLLECTION_DEGRADED_STATUSES.has(status)) return 'degraded';
+  return null;
+};
+
 export const getKubernetesSourceFreshnessNotice = (
   resource: Resource,
   nowMs = Date.now(),
 ): KubernetesSourceFreshnessNotice | null => {
-  const stale = hasStaleKubernetesReadings(resource);
+  const kind = getKubernetesSourceFreshnessKind(resource);
+  if (!kind) return null;
   const sourceError = getKubernetesSourceError(resource);
-  if (stale) {
+  if (kind === 'stale') {
     const k8sLastSeen = getResourceSourceStatus(resource, 'kubernetes')?.lastSeen;
     const { age, lastReadingMs } = resolveResourceStaleAge(
       k8sLastSeen,
@@ -250,20 +261,14 @@ export const getKubernetesSourceFreshnessNotice = (
     };
   }
 
-  const normalizedStatus = normalizeKubernetesToken(
-    getResourceSourceStatus(resource, 'kubernetes')?.status,
-  );
-  const isError = KUBERNETES_COLLECTION_ERROR_STATUSES.has(normalizedStatus);
-  const isDegraded = KUBERNETES_COLLECTION_DEGRADED_STATUSES.has(normalizedStatus);
-  if (!isError && !isDegraded) return null;
-
+  const isError = kind === 'error';
   const label = isError ? KUBERNETES_COLLECTION_ERROR_LABEL : KUBERNETES_COLLECTION_DEGRADED_LABEL;
   const base = isError
     ? 'Kubernetes collection error — showing the last report received.'
     : 'Kubernetes collection is degraded — showing the last report received.';
   const detail = sourceError ? `${base} Last error: ${sourceError}` : base;
   return {
-    kind: isError ? 'error' : 'degraded',
+    kind,
     label,
     detail,
     ...(sourceError ? { error: sourceError } : {}),
