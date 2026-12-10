@@ -57,6 +57,8 @@ a standard HTTP method, or `other` on builds that report registered patterns.
 | `pulse_monitor_node_poll_last_success_timestamp` | Gauge | Unix timestamp of last node success. |
 | `pulse_monitor_node_poll_staleness_seconds` | Gauge | Seconds since the last successful node poll, measured at scrape time. |
 | `pulse_monitor_agent_report_apply_age_seconds` | Gauge | Seconds the oldest active Host, Docker (including Podman), or Kubernetes agent report apply has been running, measured at scrape time. Process-wide, without labels, and zero if none. |
+| `pulse_monitor_proxmox_registration_check_inflight` | Gauge | Authenticated Proxmox registration checks in canonical handling, including those waiting for the registration lock, by `instance_type` (`pve` or `pbs`). Process-wide across all workspaces. |
+| `pulse_monitor_proxmox_registration_check_responses_total` | Counter | Proxmox registration check responses written without an encoding or write error, regardless of the registration result (including `registered: false`), by `instance_type` (`pve` or `pbs`). Process-wide across all workspaces. |
 | `pulse_monitor_connection_alert_check_age_seconds` | Gauge | Seconds since the oldest unfinished periodic connection-alert check started, measured at scrape time. Process-wide, without labels, and zero if none. |
 | `pulse_monitor_notification_delivery_health_check_age_seconds` | Gauge | Seconds since the oldest unfinished notification delivery-health check started, measured at scrape time. Process-wide, without labels, and zero if none. |
 
@@ -252,7 +254,7 @@ workspace, long enough for each affected source's normal cadence. Check for
 | --- | --- |
 | Proxmox VE or PBS readings | A new result for each affected connection in [Scheduler Health](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots) and a fresh observation for the affected node or datastore. A partial PBS result only proves contact. |
 | PBS backup history, when enabled | Check that the [expected snapshot is listed](../api/SCHEDULER_HEALTH.md#check-backup-history-separately). If you scrape Pulse, [check for an unfinished history scan](#check-whether-a-pbs-backup-history-scan-is-still-running). A new foreground poll timestamp does not show that the separate history scan ran. |
-| Agent readings | Check [completed report requests](#check-whether-agent-requests-finished) and new collection times for the affected agents. A burst of accepted reports may just be older readings catching up. An ordinary Proxmox registration check is a separate request. A completion counter alone cannot show that it overlapped an active poll. |
+| Agent readings | Check [completed report requests](#check-whether-agent-requests-finished) and new collection times for the affected agents. A burst of accepted reports may just be older readings catching up. An ordinary Proxmox registration check is a separate request. [Check its dedicated series](#check-whether-proxmox-registration-checks-finished) to separate checks from enrollment traffic. A completion counter alone cannot show that it overlapped an active poll. |
 | Threshold alerts | Check [the evaluation time of an already-open affected alert](#check-whether-an-open-threshold-alert-was-reevaluated). An alert staying open at the same value can still be evaluated. If there is no eligible alert, this check cannot establish recovery for that path. |
 
 Record which checks advanced, which did not and which could not be observed.
@@ -367,11 +369,51 @@ The gauge has no labels and spans all workspaces served by that process. It
 does not identify a stuck agent, indicate that *all* applies are stuck, or
 prove that an apply succeeded when its age clears. Use readings from the
 affected agent to verify recovery. Proxmox registration checks are not
-included.
+included. See [Check whether Proxmox registration checks finished](#check-whether-proxmox-registration-checks-finished).
 
 Neither this graph nor a fresh reading proves that alert rules ran. If a
 threshold alert is already open, you can [check its evaluation time](#check-whether-an-open-threshold-alert-was-reevaluated)
 in the same window without changing a rule or sending a test notification.
+
+### Check whether Proxmox registration checks finished
+
+In `pulse_http_requests_total`, `/api/auto-register` combines Proxmox
+registration checks with enrollment completions. On builds that expose the
+check-specific series, graph both on the same Pulse **server** scrape target,
+keeping `instance_type="pve"` and `instance_type="pbs"` separate:
+
+```promql
+pulse_monitor_proxmox_registration_check_inflight{
+  job="pulse", instance="pulse-a.example:9091"
+}
+```
+
+```promql
+pulse_monitor_proxmox_registration_check_responses_total{
+  job="pulse", instance="pulse-a.example:9091"
+}
+```
+
+Both series cover all workspaces in that Pulse process, split only by
+`instance_type="pve"` or `"pbs"`, and publish measured zeroes even before any
+check arrives. An absent series on an older build means unobserved, not zero.
+
+- `pulse_monitor_proxmox_registration_check_inflight` counts authenticated
+  checks still in canonical handling, including those waiting for the
+  registration lock. It includes installer checks as well as periodic agent
+  checks, not enrollment requests. A sustained nonzero gauge across fresh
+  scrapes means checks were present at each scrape, not necessarily the same
+  check. A zero count between scrapes does not rule out short checks.
+- `pulse_monitor_proxmox_registration_check_responses_total` counts check
+  responses Pulse wrote without an encoding or write error, including HTTP 200
+  responses with `registered: false`. A rising counter separates checks from
+  enrollment traffic, but it does not show that the caller received the
+  response, identify which host checked, or prove fresh readings.
+
+A nonzero check gauge alongside an in-flight poll (`pulse_monitor_poll_inflight`)
+is a cue to compare their recorded start and finish times. Separate scrape
+samples cannot establish exact overlap or identify the source. Use existing
+traffic rather than re-enrolling an agent to make a counter move.
 
 ## 🧠 Scheduler Health
 
