@@ -140,10 +140,7 @@ export function TrueNASStaleBadge(props: {
         >
           {/* The age wraps below the label rather than being clipped, so a
               narrow phone name column still shows how old the reading is. */}
-          <Show
-            when={notice().age}
-            fallback={<span class="block truncate">{notice().badge}</span>}
-          >
+          <Show when={notice().age} fallback={<span class="block truncate">{notice().badge}</span>}>
             {(age) => (
               <span class="flex flex-wrap items-baseline gap-x-1">
                 <span class="min-w-0 truncate">
