@@ -86,6 +86,7 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
         for metric in (
             "pulse_monitor_agent_report_apply_age_seconds",
             "pulse_monitor_connection_alert_check_age_seconds",
+            "pulse_monitor_connection_alert_observations_total",
             "pulse_monitor_notification_delivery_health_check_age_seconds",
         ):
             with self.subTest(metric=metric):
@@ -102,6 +103,8 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
             'error_type="timeout"',
             'error_type="canceled"',
             "measured before monitor lock admission",
+            "A zero age alone can't tell an idle check from a finished one.",
+            "It advances when the periodic connection-alert check returns for an enabled connection, but it doesn't show that a rule fired or a threshold was evaluated.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, guide_norm)
