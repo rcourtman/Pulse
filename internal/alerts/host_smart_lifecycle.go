@@ -81,13 +81,19 @@ func (m *Manager) resetHostSMARTDiskAbsences(hostID string) {
 
 func (m *Manager) clearHostSMARTDiskAlerts(hostID string) {
 	prefix := hostResourceID(hostID) + "/disk:"
+	var cleared []string
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.resetHostSMARTDiskAbsencesNoLock(hostID)
 	for storageKey, alert := range m.activeAlerts {
 		if alert != nil && isHostSMARTRiskAlertType(alert.Type) && strings.HasPrefix(alert.ResourceID, prefix) {
-			m.clearAlertNoLock(storageKey)
+			if publicID, ok := m.resolveActiveAlertNoLock(storageKey); ok {
+				cleared = append(cleared, publicID)
+			}
 		}
+	}
+	m.mu.Unlock()
+	for _, publicID := range cleared {
+		logClearedAlert(publicID)
 	}
 }
 
@@ -99,8 +105,16 @@ func (m *Manager) clearHostSMARTDiskAlerts(hostID string) {
 func (m *Manager) cleanupHostSMARTDiskAlerts(hostID string, seen map[string]struct{}, thresholds ThresholdConfig) {
 	prefix := hostResourceID(hostID) + "/disk:"
 	smartThresholds, crcMinimumDelta := hostSMARTRiskThresholds(thresholds)
+	var cleared []string
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		// These resolutions are part of applying host telemetry. A slow
+		// diagnostic must not stop unrelated alert checks or reads.
+		for _, publicID := range cleared {
+			logClearedAlert(publicID)
+		}
+	}()
 	if m.hostSMARTRiskAbsences == nil {
 		m.hostSMARTRiskAbsences = make(map[string]int)
 	}
@@ -110,7 +124,9 @@ func (m *Manager) cleanupHostSMARTDiskAlerts(hostID string, seen map[string]stru
 			continue
 		}
 		if hostSMARTRiskRulesOff(alert, smartThresholds, crcMinimumDelta) {
-			m.clearAlertNoLock(storageKey)
+			if publicID, ok := m.resolveActiveAlertNoLock(storageKey); ok {
+				cleared = append(cleared, publicID)
+			}
 			continue
 		}
 		if _, exists := seen[alert.ResourceID]; !exists {
@@ -135,7 +151,9 @@ func (m *Manager) cleanupHostSMARTDiskAlerts(hostID string, seen map[string]stru
 		}
 		delete(m.hostSMARTRiskAbsences, resourceID)
 		for _, storageKey := range storageKeys {
-			m.clearAlertNoLock(storageKey)
+			if publicID, ok := m.resolveActiveAlertNoLock(storageKey); ok {
+				cleared = append(cleared, publicID)
+			}
 		}
 	}
 }
