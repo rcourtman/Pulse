@@ -918,6 +918,35 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertIn("| Process RSS high-water mark | 160.0 | 256.0 | +96.0 |", text)
         self.assertIn("does not measure cgroup usage", text)
 
+    def test_incomplete_window_keeps_independent_process_peaks_without_comparing_them(self):
+        baseline = samples(131072, 25, 0, rss_hwm=lambda _: 163840)
+        candidate = samples(131072, 25, 0, rss_hwm=lambda _: 262144, end=300)
+        code, result, text = self.run_summary(baseline, candidate, wait_statuses=(0, 1))
+
+        self.assertEqual(code, 1)
+        self.assertEqual(result["status"], "incomplete")
+        self.assertEqual(result["process_rss_high_water_observations"], {
+            "baseline": {"elapsed_s": 900, "rss_high_water_kib": 163840},
+            "candidate": {"elapsed_s": 300, "rss_high_water_kib": 262144},
+        })
+        self.assertNotIn("rss_growth_kib", result)
+        self.assertNotIn("regressed", result)
+        self.assertIn("Candidate: 256.0 MiB through its sample at 300 s", text)
+        self.assertIn("Do not compare them", text)
+
+    def test_incomplete_window_does_not_backfill_unusable_last_process_peak(self):
+        baseline = samples(131072, 25, 0)  # Legacy data without VmHWM.
+        for invalid in ("", "0", "-1", "unavailable", "120000", "262144\textra"):
+            with self.subTest(invalid=invalid):
+                candidate = samples(
+                    131072, 25, 0, rss_hwm=lambda t: 262144 if t < 300 else invalid, end=300,
+                )
+                code, result, text = self.run_summary(baseline, candidate)
+                self.assertEqual(code, 1)
+                self.assertEqual(result["process_rss_high_water_observations"],
+                                 {"baseline": None, "candidate": None})
+                self.assertIn("Candidate: unavailable", text)
+
     def test_legacy_samples_do_not_substitute_current_rss_for_high_water(self):
         code, result, text = self.run_summary(
             samples(131072, 25, 0), samples(131072, 25, 0, rss_hwm=lambda _: 163840)
@@ -1207,6 +1236,10 @@ exec bash "$@"
                         "candidate": {"worker_wait_status": 1, failure_field: 42},
                     })
                     self.assertNotIn("regressed", observation)
+                    self.assertEqual(observation["process_rss_high_water_observations"], {
+                        side: {"elapsed_s": 7, "rss_high_water_kib": 163840}
+                        for side in ("baseline", "candidate")
+                    })
                     self.assertIn("load failed (exit 42)" if failure_field == "driver_wait_status"
                                   else "wait status 42", result.stderr)
                 else:

@@ -19,6 +19,8 @@ breakdown. Class medians are not estimated from a partially observed window.
 
 It also reports Linux's process RSS high-water mark through the last sample,
 when available. The high-water mark is not cgroup usage and does not gate.
+An incomplete run retains each side's last peak reading with its own elapsed
+time and no delta; the sides may have run for different lengths of time.
 
 Over the same final third it also reports CPU (percent of one core) and disk
 writes extrapolated to a day (#2199, #1966). Those rates are reported, not
@@ -82,8 +84,7 @@ def sample_kib(value: str | None) -> int | None:
     return kib if kib >= 0 else None
 
 
-def read_steady_window(path: Path, start: int, end: int, max_gap: int) -> tuple[list[dict[str, str]], dict]:
-    """Require observations across the fixed window, not just anywhere in the run."""
+def read_sample_points(path: Path, end: int) -> list[tuple[int, dict[str, str]]]:
     try:
         with path.open(newline="") as handle:
             rows = [row for row in csv.DictReader(handle, delimiter="\t") if row.get("rss_kib")]
@@ -96,8 +97,13 @@ def read_steady_window(path: Path, start: int, end: int, max_gap: int) -> tuple[
     if elapsed and (elapsed[0] < 0 or elapsed[-1] > end
                     or any(b <= a for a, b in zip(elapsed, elapsed[1:]))):
         raise ValueError("RSS sample timestamps must increase within the planned duration")
+    return list(zip(elapsed, rows))
 
-    points = [(when, row) for when, row in zip(elapsed, rows) if when >= start]
+
+def steady_window(points: list[tuple[int, dict[str, str]]], start: int, end: int,
+                  max_gap: int) -> tuple[list[dict[str, str]], dict]:
+    """Require observations across the fixed window, not just anywhere in the run."""
+    points = [(when, row) for when, row in points if when >= start]
     if any(None in row or None in row.values() for _, row in points):
         raise ValueError("misaligned RSS sample fields in the planned final third")
     if any(sample_kib(row["rss_kib"]) is None for _, row in points):
@@ -121,13 +127,22 @@ def steady_state(rows: list[dict[str, str]]) -> dict[str, float | None]:
     return readings
 
 
-def rss_high_water_kib(rows: list[dict[str, str]]) -> int | None:
-    """Process VmHWM at the last sample, not the maximum sampled VmRSS."""
-    try:
-        peak = int(rows[-1].get("rss_hwm_kib") or "")
-    except ValueError:
+def rss_high_water_kib(row: dict[str, str]) -> int | None:
+    """Process VmHWM from this sample, not the maximum sampled VmRSS."""
+    return sample_kib(row.get("rss_hwm_kib")) or None
+
+
+def last_process_peak(points: list[tuple[int, dict[str, str]]]) -> dict | None:
+    if not points:
         return None
-    return peak if peak > 0 else None
+    when, row = points[-1]
+    if None in row or None in row.values():
+        return None
+    rss = sample_kib(row["rss_kib"])
+    peak = rss_high_water_kib(row)
+    if rss is None or peak is None or peak < rss:
+        return None
+    return {"elapsed_s": when, "rss_high_water_kib": peak}
 
 
 def counter_rate(tail: list[dict[str, str]], column: str) -> float | None:
@@ -706,10 +721,14 @@ def main(argv: list[str]) -> int:
     max_gap = 2 * interval
     sampling = {"duration_s": duration, "interval_s": interval, "window_start_s": start, "max_gap_s": max_gap}
     windows = {}
+    peaks = {}
     incomplete = []
     for label in ("baseline", "candidate"):
+        peaks[label] = None
         try:
-            windows[label], sampling[label] = read_steady_window(out / f"samples-{label}.tsv", start, duration, max_gap)
+            points = read_sample_points(out / f"samples-{label}.tsv", duration)
+            peaks[label] = last_process_peak(points)
+            windows[label], sampling[label] = steady_window(points, start, duration, max_gap)
         except ValueError as exc:
             sampling[label] = {"error": str(exc)}
             incomplete.append(f"- {label.capitalize()}: {exc}.")
@@ -740,7 +759,18 @@ def main(argv: list[str]) -> int:
     if estate == "proxmox":
         proxmox_lines, snapshot_limits = proxmox_report(baseline_proxmox, candidate_proxmox, duration - start)
     if incomplete:
-        result = {"status": "incomplete", "estate": estate, "sampling": sampling, **source}
+        result = {"status": "incomplete", "estate": estate, "sampling": sampling,
+                  "process_rss_high_water_observations": peaks, **source}
+        peak_lines = [
+            "", "**Partial process RSS peak observations (Linux `VmHWM`)**", "",
+            "These are not cgroup peaks or stop causes. Do not compare them: the observation lengths may differ.",
+            "",
+        ]
+        for label, peak in peaks.items():
+            reading = "unavailable"
+            if peak is not None:
+                reading = f"{peak['rss_high_water_kib'] / 1024:.1f} MiB through its sample at {peak['elapsed_s']} s"
+            peak_lines.append(f"- {label.capitalize()}: {reading}.")
         if failed_runs:
             result["failed_runs"] = failed_runs
         load = []
@@ -755,14 +785,14 @@ def main(argv: list[str]) -> int:
                     *proxmox_lines]
         write_observation(out, "\n".join([
             *heading, "", f"**Incomplete measurement:** no comparison for the planned {start}–{duration} s window.",
-            "", *incomplete, *load, "",
+            "", *incomplete, *peak_lines, *load, "",
         ]), result)
         return 1
     baseline_rows, candidate_rows = windows["baseline"], windows["candidate"]
     baseline = steady_state(baseline_rows)
     candidate = steady_state(candidate_rows)
-    baseline_high_water = rss_high_water_kib(baseline_rows)
-    candidate_high_water = rss_high_water_kib(candidate_rows)
+    baseline_high_water = rss_high_water_kib(baseline_rows[-1])
+    candidate_high_water = rss_high_water_kib(candidate_rows[-1])
     baseline_activity = activity(baseline_rows, clk_tck)
     candidate_activity = activity(candidate_rows, clk_tck)
 
