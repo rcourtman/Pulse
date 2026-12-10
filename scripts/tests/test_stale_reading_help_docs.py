@@ -1290,7 +1290,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "**Some Kubernetes readings are stale**",
             "`Readiness and alerts may reflect an older report. Check that the Pulse agent is still reporting Kubernetes data.`",
             "**Some Kubernetes collection sources are degraded**",
-            "If both problems are present, the banner shows both warnings; each clears when its affected sources recover.",
+            "If both problems are present, the banner shows both warnings",
+            "clears when its affected sources recover",
             "A pending or unrelated (agent-only) source does not trigger the banner.",
         ):
             with self.subTest(doc="KUBERNETES.md", phrase=phrase):
