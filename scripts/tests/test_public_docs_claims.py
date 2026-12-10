@@ -998,11 +998,13 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         for phrase in (
             "task preparation, provider calls, rescheduling and recovery logging.",
             "`pulse_scheduler_claimed_poll_count` shows how many claims are still within budget and how many are overdue.",
-            "If `pulse_scheduler_queued_poll_overdue_seconds` and "
-            "`pulse_scheduler_claimed_poll_overdue_seconds` for both stages stay at zero "
-            "while expected poll counters stop moving, check "
+            "If `pulse_scheduler_queued_poll_overdue_seconds` keeps rising but the claim "
+            "**counts** stay at zero in both stages and both budgets, overdue work remains "
+            "queued with no claim observed at those scrapes.",
+            "A zero overdue age alone can also mean workers have claims that are still within budget.",
+            "If expected poll results are not advancing, also check "
             "`pulse_scheduler_poll_phase_age_seconds` and `pulse_scheduler_poll_phase_active` "
-            "on successive scrapes:",
+            "on successive scrapes.",
             "`availability_planning`: separate saved Availability catalog planning; this does not occupy an ordinary slot.",
             "On a multi-monitor server the counts are aggregated, so they cannot show which monitor has both slots occupied.",
             "For existing queries, `pulse_scheduler_poll_planning_age_seconds` still reports the oldest planning pass of either kind.",
