@@ -26,8 +26,12 @@ gated, until measured budgets exist for them.
 
 The estate file names what was measured. For the agents estate the summary
 also shows each driver's accepted reports and dashboard traffic. For the
-Proxmox estate it shows fixture polling and sightings. Those observations can
-be retained even when the RSS comparison is incomplete. Setting PULSE_MEMORY_GATE=0
+Proxmox estate it shows fixture polling and sightings. A measured Proxmox
+result also carries the same steady-polling and post-sample Backups inventory
+limits as the Markdown report, under proxmox_comparison_limits. Empty lists
+mean those checks raised no limits, not that the workloads were equivalent.
+An incomplete measurement omits the field but can still retain raw traffic
+observations. Setting PULSE_MEMORY_GATE=0
 reports memory without failing on growth, for an estate whose noise is not yet
 known.
 """
@@ -236,21 +240,21 @@ def backup_inventory_limits(baseline: dict | None, candidate: dict | None) -> li
         base = observed_backup_count(base_read)
         cand = observed_backup_count(cand_read)
         if base is None or cand is None:
-            notes.append(f"- {label}: no comparable readback "
+            notes.append(f"{label}: no comparable readback "
                          f"(baseline: {backup_rows(baseline, source)}; candidate: {backup_rows(candidate, source)}).")
         elif base != cand:
-            notes.append(f"- {label}: served row counts differ (baseline: {base}; candidate: {cand}).")
+            notes.append(f"{label}: served row counts differ (baseline: {base}; candidate: {cand}).")
         elif base == 0:
-            notes.append(f"- {label}: both reads succeeded but served zero rows from the populated fixture.")
+            notes.append(f"{label}: both reads succeeded but served zero rows from the populated fixture.")
         elif source == "pbs":
             base_stores = observed_pbs_datastores(base_read, base)
             cand_stores = observed_pbs_datastores(cand_read, cand)
             if base_stores is None or cand_stores is None:
-                notes.append(f"- {label}: no comparable per-datastore readback; equal totals are not enough.")
+                notes.append(f"{label}: no comparable per-datastore readback; equal totals are not enough.")
             else:
                 changed = sum(base_stores.get(key) != cand_stores.get(key) for key in base_stores.keys() | cand_stores.keys())
                 if changed:
-                    notes.append(f"- {label}: served row counts differ across {changed} instance/datastore pairs "
+                    notes.append(f"{label}: served row counts differ across {changed} instance/datastore pairs "
                                  f"despite equal totals ({base} each).")
                 else:
                     # Matching readbacks can still share the same loss (or
@@ -262,11 +266,11 @@ def backup_inventory_limits(baseline: dict | None, candidate: dict | None) -> li
                         if type(configured) is int and configured > 0 and configured != base:
                             mismatches.append((arm, configured))
                     if len(mismatches) == 2 and mismatches[0][1] == mismatches[1][1]:
-                        notes.append(f"- {label}: both builds served {base} rows, "
+                        notes.append(f"{label}: both builds served {base} rows, "
                                      f"but each fixture configured {mismatches[0][1]} snapshots.")
                     else:
                         for arm, configured in mismatches:
-                            notes.append(f"- {label}: {arm} served {base} rows from a fixture "
+                            notes.append(f"{label}: {arm} served {base} rows from a fixture "
                                          f"with {configured} configured snapshots.")
     return notes
 
@@ -423,42 +427,42 @@ def pbs_snapshot_window_lines(baseline: dict | None, candidate: dict | None, win
 
 def proxmox_polling_limits(label: str, stats: dict | None, window_s: int) -> list[str]:
     if not stats:
-        return [f"- {label}: PVE/PBS polling evidence is unavailable."]
+        return [f"{label}: PVE/PBS polling evidence is unavailable."]
 
     notes = []
     pve = stats.get("pve_steady_poll_sightings")
     if pve is None or pve["window_s"] != window_s:
-        notes.append(f"- {label}: PVE guest sightings are unavailable for the RSS window.")
+        notes.append(f"{label}: PVE guest sightings are unavailable for the RSS window.")
     elif pve["guests_with_sightings"] != stats["guests"] or pve["guests_over_limit"]:
-        notes.append(f"- {label}: PVE guest sightings were missing or exceeded the {pve['limit_s']} s gap limit.")
+        notes.append(f"{label}: PVE guest sightings were missing or exceeded the {pve['limit_s']} s gap limit.")
 
     archive = stats.get("pve_archive_inventory")
     if archive is None or archive["window_s"] != window_s or not archive["nodes"]:
-        notes.append(f"- {label}: PVE archive response evidence is unavailable for the RSS window.")
+        notes.append(f"{label}: PVE archive response evidence is unavailable for the RSS window.")
     else:
         silent_nodes = [node for node, row in sorted(archive["nodes"].items()) if row["steady_responses"] == 0]
         if silent_nodes:
-            notes.append(f"- {label}: PVE archive inventory had no completed full response in the RSS window on "
+            notes.append(f"{label}: PVE archive inventory had no completed full response in the RSS window on "
                          f"{', '.join(silent_nodes)}.")
 
     if stats["pbs_instances"] > 0:
         stores = pbs_datastore_rows(stats, window_s)
         if not stores:
-            notes.append(f"- {label}: PBS datastore status evidence is unavailable for the RSS window.")
+            notes.append(f"{label}: PBS datastore status evidence is unavailable for the RSS window.")
         else:
             silent = sum(store["responses"] == 0 for store in stores.values())
             if silent:
-                notes.append(f"- {label}: {silent} of {len(stores)} PBS datastores had no status response in the RSS window.")
+                notes.append(f"{label}: {silent} of {len(stores)} PBS datastores had no status response in the RSS window.")
             # A late response or several clustered completions can make all
             # stores look covered even when much of the RSS window was quiet.
             # This is an observation limit, not a PBS poll interval or gate.
             for (instance, store), observation in sorted(stores.items()):
                 count, gap_ms = observation["responses"], observation["longest_gap_ms"]
                 if count == 1:
-                    notes.append(f"- {label}: PBS datastore {instance}/{store} had only one status response "
+                    notes.append(f"{label}: PBS datastore {instance}/{store} had only one status response "
                                  f"in the RSS window (longest gap {gap_ms / 1000:g} s).")
                 elif count > 1 and 2 * gap_ms > window_s * 1000:
-                    notes.append(f"- {label}: PBS datastore {instance}/{store} had no status response for "
+                    notes.append(f"{label}: PBS datastore {instance}/{store} had no status response for "
                                  f"{gap_ms / 1000:g} s, more than half of the {window_s} s RSS window.")
     return notes
 
@@ -747,21 +751,27 @@ def main(argv: list[str]) -> int:
     else:
         verdict = f"No steady-state RSS regression: resident memory changed {growth / 1024:+.1f} MiB ({growth_pct:+.1f}%)."
     lines += ["", verdict]
+    comparison = {}
     if estate == "proxmox":
-        limits = (proxmox_polling_limits("Baseline", baseline_proxmox, duration - start)
-                  + proxmox_polling_limits("Candidate", candidate_proxmox, duration - start))
+        polling_limits = (proxmox_polling_limits("Baseline", baseline_proxmox, duration - start)
+                          + proxmox_polling_limits("Candidate", candidate_proxmox, duration - start))
         base_archive = (baseline_proxmox or {}).get("pve_archive_inventory")
         cand_archive = (candidate_proxmox or {}).get("pve_archive_inventory")
         if base_archive and cand_archive and base_archive["body_sha256"] != cand_archive["body_sha256"]:
-            limits.append("- The two PVE archive fixtures were configured with different response bodies.")
-        if limits:
-            lines += ["", "**Polling evidence limits the comparison.** "
-                      "This RSS change does not establish memory use under equivalent polling.", "", *limits]
+            polling_limits.append("The two PVE archive fixtures were configured with different response bodies.")
         inventory_limits = backup_inventory_limits(baseline_proxmox, candidate_proxmox)
+        comparison["proxmox_comparison_limits"] = {
+            "steady_polling": polling_limits,
+            "post_sample_backups_inventory": inventory_limits,
+        }
+        if polling_limits:
+            lines += ["", "**Polling evidence limits the comparison.** "
+                      "This RSS change does not establish memory use under equivalent polling.", "",
+                      *(f"- {reason}" for reason in polling_limits)]
         if inventory_limits:
             lines += ["", "**Backups inventory limits the comparison.** "
-                      "The RSS observation does not establish memory use with comparable populated Backups inventories.",
-                      "", *inventory_limits]
+                      "The RSS observation does not establish memory use with comparable populated Backups inventories.", "",
+                      *(f"- {reason}" for reason in inventory_limits)]
 
     baseline_peak_mib = baseline_high_water / 1024 if baseline_high_water is not None else None
     candidate_peak_mib = candidate_high_water / 1024 if candidate_high_water is not None else None
@@ -825,6 +835,7 @@ def main(argv: list[str]) -> int:
         "tolerance_pct": tolerance,
         "slack_kib": slack_kib,
         "regressed": regressed,
+        **comparison,
         **source,
     })
     return 1 if regressed else 0

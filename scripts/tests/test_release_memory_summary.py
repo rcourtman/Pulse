@@ -304,12 +304,18 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                 "PBS snapshots: both reads succeeded but served zero rows",
             )),
             (counts(840, 5200), counts(840, 5200), ()),
+            (counts(840, 5199), counts(840, 5199), (
+                "PBS snapshots: both builds served 5199 rows, but each fixture configured 5200 snapshots.",
+            )),
             (counts(840, 5200), redistributed, (
                 "PBS snapshots: served row counts differ across 2 instance/datastore pairs despite equal totals",
             )),
             (counts(840, 5200), legacy, ("PBS snapshots: no comparable per-datastore readback",)),
             (counts(840, 5200), incomplete, ("PBS snapshots: no comparable per-datastore readback",)),
-            (counts(840, 5200), {}, ("PBS snapshots: no comparable readback (baseline: 5200; candidate: n/a).",)),
+            (counts(840, 5200), {}, (
+                "PVE storage backups: no comparable readback (baseline: 840; candidate: n/a).",
+                "PBS snapshots: no comparable readback (baseline: 5200; candidate: n/a).",
+            )),
         ):
             with self.subTest(expected=expected):
                 exit_code, result, report = self.run_summary(
@@ -320,8 +326,13 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                 self.assertEqual(exit_code, 0)
                 self.assertEqual(result["rss_growth_kib"], -30000)
                 self.assertEqual("Backups inventory limits the comparison" in report, bool(expected))
+                reasons = result["proxmox_comparison_limits"]["post_sample_backups_inventory"]
+                self.assertEqual(len(reasons), len(expected))
+                for reason in reasons:
+                    self.assertIn(f"- {reason}\n", report)
                 for note in expected:
                     self.assertIn(note, report)
+                    self.assertTrue(any(note in reason for reason in reasons))
                 self.assertIn("They do not establish backup freshness", report)
 
     def test_incomplete_proxmox_measurement_keeps_traffic_without_an_rss_verdict(self):
@@ -361,6 +372,7 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                 self.assertEqual(result["status"], "incomplete")
                 self.assertEqual(result["failed_runs"]["candidate"], {"worker_wait_status": 1, "driver_wait_status": 1})
                 self.assertNotIn("rss_growth_kib", result)
+                self.assertNotIn("proxmox_comparison_limits", result)
                 self.assertNotIn("Steady-state process RSS observation", text)
                 self.assertEqual(result["baseline_proxmox"], baseline)
                 self.assertEqual(result["candidate_proxmox"], candidate)
@@ -439,6 +451,9 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(result["status"], "measured")
         self.assertIn("Candidate: 1 of 4 PBS datastores had no status response in the RSS window.", text)
+        self.assertEqual(result["proxmox_comparison_limits"]["steady_polling"], [
+            "Candidate: 1 of 4 PBS datastores had no status response in the RSS window.",
+        ])
         self.assertNotIn("- Baseline:", text)
         self.assertNotIn("No steady-state RSS regression", text)
         self.assertIn("| PBS snapshot groups served/configured (whole run) | 104/104 | 104/104 |", text)
@@ -447,11 +462,12 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                       " 3/4 with a response; longest gap 300 s in 300 s |", text)
         self.assertIn("not proof of backup reads or of Pulse accepting the response", text)
 
-        _, _, intact = self.run_summary(
+        _, intact_result, intact = self.run_summary(
             full, full, estate="proxmox", proxmox={"baseline": baseline, "candidate": baseline},
             env={"PULSE_MEMORY_GATE": "0"}, wait_statuses=(0, 0),
         )
         self.assertNotIn("Polling evidence limits the comparison", intact)
+        self.assertEqual(intact_result["proxmox_comparison_limits"]["steady_polling"], [])
         self.assertIn("Steady-state process RSS observation", intact)
         self.assertNotIn("No steady-state RSS regression", intact)
 
@@ -563,8 +579,11 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                 _, _, text = compare(dict(baseline, pve_archive_inventory=unavailable))
                 self.assertIn("Candidate: PVE archive response evidence is unavailable for the RSS window.", text)
 
-        _, _, text = compare(dict(baseline, pve_archive_inventory={**archive_stats(), "body_sha256": "d" * 64}))
+        _, result, text = compare(dict(baseline, pve_archive_inventory={**archive_stats(), "body_sha256": "d" * 64}))
         self.assertIn("The two PVE archive fixtures were configured with different response bodies.", text)
+        self.assertEqual(result["proxmox_comparison_limits"]["steady_polling"], [
+            "The two PVE archive fixtures were configured with different response bodies.",
+        ])
         _, _, text = compare(baseline)
         self.assertNotIn("Polling evidence limits the comparison", text)
 
