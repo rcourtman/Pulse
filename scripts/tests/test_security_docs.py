@@ -362,7 +362,10 @@ class SecurityDocsTest(unittest.TestCase):
         self.assertEqual({key: ("Unset" if not value else f"`{value}`")
                           for key, value in defaults.items()}, rows)
         writer = (ROOT / "internal/logging/logging.go").read_text()
-        self.assertRegex(writer, r'func newRollingFileWriter\(cfg Config\).*?\{\s*'
+        # The configured server calls the shared constructor with its bounded
+        # warning callback; the standalone wrapper passes no callback.
+        self.assertIn("newRollingFileWriterWithWarning(cfg, warnFile)", writer)
+        self.assertRegex(writer, r'func newRollingFileWriterWithWarning\(cfg Config, warn fileWarning\).*?\{\s*'
                                 r'path := strings.TrimSpace\(cfg.FilePath\)\s*'
                                 r'if path == "" \{\s*return nil, nil')
         guide = " ".join(logging.split())
