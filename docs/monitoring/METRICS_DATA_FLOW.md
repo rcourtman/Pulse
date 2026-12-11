@@ -33,17 +33,21 @@ and [what retention keeps](../METRICS_HISTORY.md#retention-and-accessible-range)
 - **Several views stop together.** A visible line or a working Pulse Health
   response cannot settle this. [Check what is still moving](#check-what-is-still-moving)
   before treating a fresh reading as recovery.
-- **The header badge shows Updates stalled.** On standalone installs, the
-  dashboard periodically checks `/api/health` while signed in and switches the
-  header connection badge to amber **Updates stalled** (`Backend is reachable,
-  but live dashboard state updates are stalled.`) whenever
-  `websocketStateStalled: true` is reported while the socket is connected or
-  the backend is healthy, clearing automatically when live updates resume.
-  **Reconnecting...** and **Disconnected** still take precedence if the backend
-  is unreachable or unhealthy while the socket is down. A green **Connected**
-  badge only means live updates are connected, not that source readings are
-  fresh, and hosted or multi-tenant deployments omit `websocketStateStalled`
-  from public `/api/health`.
+- **The dashboard connection status changes.** **Waiting for data** means the
+  live connection is open but the first dashboard snapshot has not arrived.
+  Don't treat the empty view as an empty inventory. On standalone servers,
+  **Updates stalled** means the health response reported
+  `websocketStateStalled: true`. Hosted or multi-tenant deployments omit this
+  field from public `/api/health`. **Reconnecting...** or **Disconnected**
+  can replace the stall badge when the live connection drops and the backend
+  is no longer reachable or healthy. A change of badge isn't recovery.
+  The in-page warning, also visible in kiosk mode, appears immediately for a
+  server-reported stall. Other new interruptions get 30 seconds. Once shown,
+  the warning changes its message without disappearing during the same
+  interruption. Its **last refresh** time, when shown, dates the dashboard
+  refresh, not the affected source reading. Even after the dashboard returns
+  to **Connected**, [check the affected connection or agent](#check-what-is-still-moving)
+  for a newer reading before counting collection as recovered.
 
 Use the readings already available. Do not restart Pulse, clear history or
 change polling or retention just to make the views agree. If you report a
