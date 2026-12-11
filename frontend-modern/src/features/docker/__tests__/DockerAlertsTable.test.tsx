@@ -253,9 +253,10 @@ describe('DockerAlertsTable', () => {
     await waitFor(() => {
       expect(screen.queryByText(/Stale data/)).not.toBeInTheDocument();
       expect(screen.queryByTestId('docker-alert-stale-readings-notice')).not.toBeInTheDocument();
-      expect(
-        within(screen.getByText('Container OOMKilled').closest('tr')!).getByTitle('Critical'),
-      ).toHaveClass('bg-red-500');
+      const recoveredRow = screen
+        .getByRole('button', { name: 'Collapse details for payments-worker' })
+        .closest('tr')!;
+      expect(within(recoveredRow).getByTitle('Critical')).toHaveClass('bg-red-500');
       expect(screen.getByTestId('docker-alert-detail')).toBeInTheDocument();
     });
   });
