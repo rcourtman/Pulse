@@ -139,6 +139,17 @@ response arrived, or the clocks cannot be compared, leave the timing unknown.
    separate `error_type="timeout"` (covering both poll context deadlines and
    typed socket or DNS transport timeouts even when wrapped as connection or
    API errors) from explicit cancellations (`error_type="canceled"`).
+
+   **PBS backup inventory has its own scan.** If backup collection is enabled
+   and you are also checking for missing restore points, note that result
+   separately from the foreground poll. Check for an expected snapshot from
+   the same PBS connection, datastore and namespace in Pulse after the next
+   normal scan. Use the [backup history checks](../api/SCHEDULER_HEALTH.md#check-backup-history-separately)
+   if it is still missing. New capacity or job readings, or a snapshot from a
+   different PBS server, do not show that this scan recovered. If you saw a
+   snapshot appear but cannot place the scan in the observation window, record
+   the visibility separately and leave the scan timing unknown. A snapshot's
+   backup time is not the time Pulse collected it.
 2. **Agent collection:** Check the same machine or Docker host after any
    initial burst of reports. **Last seen** can advance as Pulse works through
    older readings. If you already scrape Pulse, [compare finished requests by route](PROMETHEUS_METRICS.md#check-whether-agent-requests-finished)
