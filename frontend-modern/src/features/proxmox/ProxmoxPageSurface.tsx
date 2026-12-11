@@ -586,59 +586,76 @@ const CONNECTED_PROXMOX_SOURCE_STATUSES = new Set([
   'ok',
 ]);
 
+const FAILED_PROXMOX_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
+
 const IMPAIRED_PROXMOX_SOURCE_STATUSES = new Set([
+  ...FAILED_PROXMOX_SOURCE_STATUSES,
   'stale',
-  'error',
-  'failed',
-  'unauthorized',
   'degraded',
   'offline',
   'unreachable',
   'unhealthy',
 ]);
 
-// An online linked agent can keep the unified row online while the VE poll
-// is stale or errored. Qualify stale, errored, or backend health-stale Proxmox
-// VE observations without letting an unrelated linked-agent stall trigger the
-// Proxmox VE banner or making initial pending discovery look stale.
-export const hasStaleProxmoxVeReadings = (resource: Resource): boolean => {
-  if (resource.sourceStatus?.proxmox?.status === 'stale') return true;
+// A linked agent can keep the row online while its VE poll has stopped.
+// Attribute the warning to VE, not the merged row or an unrelated source.
+const getProxmoxVeReadingIssue = (resource: Resource): 'collection-error' | 'stale' | null => {
   const proxmoxSource = getResourceSourceStatus(resource, 'proxmox');
   const sourceStatus =
     typeof proxmoxSource?.status === 'string' ? proxmoxSource.status.trim().toLowerCase() : '';
   const connHealth = (resource.proxmox?.connectionHealth ?? '').trim().toLowerCase();
   const sourceError = asTrimmedString(proxmoxSource?.error);
 
+  // A retained source can carry its old error after it stops reporting.
+  // Explicit source staleness is not evidence of another failed collection.
+  if (sourceStatus === 'stale') return 'stale';
+  if (
+    FAILED_PROXMOX_SOURCE_STATUSES.has(sourceStatus) ||
+    FAILED_PROXMOX_SOURCE_STATUSES.has(connHealth)
+  ) {
+    return 'collection-error';
+  }
   if (
     CONNECTED_PROXMOX_SOURCE_STATUSES.has(sourceStatus) &&
     !IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth)
   ) {
-    return false;
+    return null;
+  }
+  if (sourceError && (!sourceStatus || sourceStatus === 'pending' || sourceStatus === 'unknown')) {
+    return 'collection-error';
   }
   if (
     sourceStatus === 'pending' &&
     !sourceError &&
     !IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth)
   ) {
-    return false;
+    return null;
   }
   if (
     IMPAIRED_PROXMOX_SOURCE_STATUSES.has(sourceStatus) ||
     IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth) ||
     Boolean(sourceError)
   ) {
-    return true;
+    return 'stale';
   }
-  return (
-    Boolean(getResourceStaleness(resource)) && !hasUnrelatedImpairedSourceFor(resource, 'proxmox')
-  );
+  return getResourceStaleness(resource) && !hasUnrelatedImpairedSourceFor(resource, 'proxmox')
+    ? 'stale'
+    : null;
 };
 
 function ProxmoxOverview(props: ProxmoxOverviewProps) {
   const currentModel = createMemo(() => props.model?.() ?? EMPTY_PROXMOX_PAGE_MODEL);
-  const hasStalePveReadings = createMemo(() => {
+  const pveReadingIssues = createMemo(() => {
     const { pveNodes, guests } = currentModel();
-    return pveNodes.some(hasStaleProxmoxVeReadings) || guests.some(hasStaleProxmoxVeReadings);
+    const issues = new Set<'collection-error' | 'stale'>();
+    for (const rows of [pveNodes, guests]) {
+      for (const resource of rows) {
+        const issue = getProxmoxVeReadingIssue(resource);
+        if (issue) issues.add(issue);
+        if (issues.size === 2) return issues;
+      }
+    }
+    return issues;
   });
   const overviewWidth = useObservedElementWidth();
   const workloadsState = useWorkloadsState({
@@ -716,10 +733,16 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
 
   return (
     <div ref={overviewWidth.setElement} class="pulse-wide-data-surface flex flex-col gap-4">
-      <Show when={hasStalePveReadings()}>
+      <Show when={pveReadingIssues().has('collection-error')}>
+        <InlineNotice tone="warning" role="status" data-testid="pve-overview-collection-notice">
+          <strong>Some Proxmox VE collections failed.</strong> Affected node and guest readings from
+          Proxmox may be missing or out of date.
+        </InlineNotice>
+      </Show>
+      <Show when={pveReadingIssues().has('stale')}>
         <InlineNotice tone="warning" role="status" data-testid="pve-overview-stale-notice">
-          <strong>Some Proxmox VE readings are stale.</strong> Affected node and guest information
-          from Proxmox shows the last successful poll, not current conditions.
+          <strong>Some Proxmox VE readings are stale.</strong> Treat affected node and guest
+          readings from Proxmox as historical, not current.
         </InlineNotice>
       </Show>
       <section>
