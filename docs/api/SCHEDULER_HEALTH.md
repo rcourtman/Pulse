@@ -347,6 +347,14 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" \
        deadLetter: {present: .deadLetter.present, lastAttempt: .deadLetter.lastAttempt,
                     nextRetry: .deadLetter.nextRetry}}
     end;
+  def breaker_transition($before; $after; $window):
+    if $before == null or $after == null then null
+    else $before.breaker.lastTransition as $old |
+      $after.breaker.lastTransition as $new |
+      movement($old; $new) as $movement |
+      {earlier: $old, later: $new, movement: $movement}
+      + (if $window == null then {} else {window: in_window($movement; $new; $window)} end)
+    end;
   ($earlier | snapshot) as $a | ($later | snapshot) as $b |
   ($a.updatedAt | capture_time) as $first | ($b.updatedAt | capture_time) as $second |
   if $first >= $second
@@ -363,6 +371,7 @@ jq -ne --slurpfile earlier "$earlier" --slurpfile later "$later" \
         lastErrorAt: movement($before.lastErrorAt; $after.lastErrorAt)}
      end) as $movement |
      {key: $key, before: $before, after: $after,
+      breakerTransition: breaker_transition($old[$key]; $new[$key]; $window),
       retry: {before: ($old[$key] | retry_context), after: ($new[$key] | retry_context),
               terminalAttemptMovement:
                 (if $old[$key].deadLetter.present == true and $new[$key].deadLetter.present == true
@@ -561,6 +570,19 @@ If no result advanced, read `retry.after` beside the later snapshot's
 `updatedAt`. For an `open` or `half_open` breaker, `retryAt` is the earliest
 time the breaker would permit another attempt, not a scheduled start. After
 that time the breaker may still show the same state until work reaches it.
+Compare the deadline with current UTC before deciding whether it is still
+in the future. The snapshot may have taken time to arrive.
+
+Use `breakerTransition` to tell when Pulse recorded the breaker entering a
+state, separately from completed poll results. For example, a transition
+from `open` to `half_open` inside the window shows the breaker admitted a
+probe, not that the probe returned. If the state stays `half_open` and only
+`retryAt` advances, another probe can have been admitted without a state
+change. An unchanged transition time does not rule out those probes. An
+`appeared` time is newly visible, not necessarily a new transition. A new
+breaker also has an initial state time. If the field is absent or either
+connection row is missing, don't infer a transition from the deadline.
+
 If `deadLetter.present` is true, the scheduler has recorded this connection
 in its dead-letter queue. Older builds may keep the entry after recovery.
 A null `nextRetry` means this snapshot has no recorded retry time for it.
