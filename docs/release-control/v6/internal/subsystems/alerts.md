@@ -4841,6 +4841,17 @@ notification truth: the delivery log card must not resolve, suppress, or
 re-evaluate alerts, and it does not alter the `AlertConfig.enabled` versus
 `activationState` ownership boundary above.
 
+The full delivery health card on this route points its guidance at that
+evidence rather than at a view it cannot show: unclassified failures send the
+operator to the error on each failed entry in Recent delivery activity below,
+and configuration failures name Allowed Private IP Ranges for Webhooks, since
+blocked private webhook and Apprise addresses classify as configuration. Its
+recovery note must not imply that editing a destination repairs retained
+deliveries, because the queue replays the destination settings saved when each
+delivery was queued. It says so, asks for a test after a fix, and limits retry
+to deliveries that should still be sent. It does not call error text safely
+redacted, matching the troubleshooting guide's credential-masking boundary.
+
 ### Overview states paused delivery once and keeps rows scannable
 
 The Alerts overview is where a notification lands, so it answers "what is

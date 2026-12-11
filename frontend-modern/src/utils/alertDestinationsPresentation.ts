@@ -286,15 +286,17 @@ const DELIVERY_FAILURE_CLASS_GUIDANCE: Record<string, string> = {
   rate_limited: 'Check provider rate limits and reduce delivery volume before retrying.',
   connectivity: 'Check DNS, firewall, proxy, and destination reachability.',
   tls: 'Check certificate trust, hostname matching, and TLS settings.',
-  configuration: 'Review the enabled destination configuration and required fields.',
+  configuration:
+    'Review the enabled destination configuration and required fields. For a trusted private receiver, add its range under Allowed Private IP Ranges for Webhooks in Settings → System → Network.',
   rejected: 'Check the destination endpoint and payload requirements.',
   server_error:
     'Check the destination service status and server logs. Retry retained deliveries once the service is available.',
-  unknown: 'Review the local notification audit details for the terminal error.',
+  unknown:
+    'Pulse could not match these errors to a known cause. Read the error on each failed entry in Recent delivery activity below.',
 };
 
 export const ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE =
-  'Review delivery activity in Notifications for timestamps, destinations, alerts, and safely redacted errors. After correcting the destination, retry them. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. Recoverable retry attempts do not trigger this warning.';
+  'Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. Recoverable retry attempts do not trigger this warning.';
 
 export interface AlertDeliveryFailureBreakdownItem {
   failureClass: string;
