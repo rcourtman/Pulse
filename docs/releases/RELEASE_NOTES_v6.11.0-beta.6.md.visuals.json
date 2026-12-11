@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "decision": "Six single-state captures cover the three release highlights, the compact chart drawer, stale storage readings and backup coverage. The Map capture includes the docked inspector. Merged PRs were checked against v6.10.0..HEAD, and routes and locators were checked against HEAD and the deterministic mock fixtures. Playwright rendering remains unverified.",
+  "decision": "Selected six captures from v6.10.0..HEAD. Map and standalone VMs lead the set. The Proxmox chart drawer gets the only before-and-after pair because the comparison shows how much closer the charts moved to the top. Routes and locators were checked against source, mock fixtures, and merged PRs. The release capture runner could not be executed in this workspace.",
   "captures": [
     {
       "id": "infrastructure-map",
       "title": "Map with the docked network inspector",
-      "description": "See hosts, workloads, storage and backup connections with network details beside the diagram.",
+      "description": "See how hosts, workloads, storage, and backups connect, with network details open beside the diagram.",
       "viewport": {
-        "width": 1680,
-        "height": 1050
+        "width": 1440,
+        "height": 960
       },
       "before": null,
       "after": {
@@ -17,8 +17,8 @@
           {
             "action": "wait",
             "locator": {
-              "kind": "label",
-              "value": "Infrastructure map",
+              "kind": "testid",
+              "value": "infrastructure-map-viewport",
               "exact": true,
               "nth": 0
             }
@@ -49,30 +49,20 @@
       "section": "Highlights"
     },
     {
-      "id": "machines-virtual-machines",
-      "title": "Standalone guests in Machines",
-      "description": "The VMs tab shows guest state and resource readings alongside the host. This example shows Libvirt and XCP-ng guests.",
+      "id": "standalone-vms",
+      "title": "Standalone virtual machines",
+      "description": "Machines → VMs brings guests reported by standalone agents into one searchable table with host, hypervisor, and power state.",
       "viewport": {
         "width": 1280,
-        "height": 800
+        "height": 850
       },
       "before": null,
       "after": {
         "route": "/standalone/vms",
-        "steps": [
-          {
-            "action": "wait",
-            "locator": {
-              "kind": "text",
-              "value": "kvm-app-prod-01",
-              "exact": true,
-              "nth": 0
-            }
-          }
-        ],
+        "steps": [],
         "ready": {
           "kind": "text",
-          "value": "xcp-gateway-01",
+          "value": "kvm-app-prod-01",
           "exact": true,
           "nth": 0
         },
@@ -86,43 +76,40 @@
       "section": "Highlights"
     },
     {
-      "id": "pulse-business-plan",
-      "title": "Pulse Business in Plans & Billing",
-      "description": "The Business plan card lists unlimited team seats, custom app and PDF branding, and a next-business-day support target.",
+      "id": "proxmox-drawer-charts",
+      "title": "Charts higher in resource details",
+      "description": "Compare the same Proxmox node drawer across releases. The charts start higher, and the time controls sit beside the tabs.",
       "viewport": {
         "width": 1280,
-        "height": 900
+        "height": 1000
       },
-      "before": null,
-      "after": {
-        "route": "/settings/pulse-intelligence/billing/plan",
-        "steps": [],
+      "before": {
+        "route": "/proxmox/overview",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for pve1",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
         "ready": {
-          "kind": "role",
-          "role": "region",
-          "name": "Pulse Business plan",
+          "kind": "testid",
+          "value": "guest-history-plot",
           "exact": true,
           "nth": 0
         },
         "crop": {
-          "kind": "role",
-          "role": "region",
-          "name": "Pulse Business plan",
+          "kind": "testid",
+          "value": "node-drawer",
           "exact": true,
           "nth": 0
         }
       },
-      "section": "Highlights"
-    },
-    {
-      "id": "proxmox-node-charts",
-      "title": "Charts appear sooner in the Proxmox node drawer",
-      "description": "The node charts sit near the top of the drawer, with time range and custom window controls beside the tabs.",
-      "viewport": {
-        "width": 1440,
-        "height": 1000
-      },
-      "before": null,
       "after": {
         "route": "/proxmox/overview",
         "steps": [
@@ -131,8 +118,8 @@
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Expand details for",
-              "exact": false,
+              "name": "Expand details for pve1",
+              "exact": true,
               "nth": 0
             }
           }
@@ -153,49 +140,23 @@
       "section": "What's improved"
     },
     {
-      "id": "stale-storage-sources",
-      "title": "Storage warnings name sources with stale readings",
-      "description": "The Pools warning names the affected sources and shows the age of their last successful readings.",
+      "id": "workload-view-options",
+      "title": "New Workloads View options",
+      "description": "Colour network and disk I/O by throughput and turn on the QEMU guest-agent version column from View.",
       "viewport": {
-        "width": 1100,
-        "height": 760
+        "width": 1280,
+        "height": 900
       },
       "before": null,
       "after": {
-        "route": "/proxmox/storage",
-        "steps": [],
-        "ready": {
-          "kind": "testid",
-          "value": "storage-stale-notice-detail",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "storage-stale-notice",
-          "exact": true,
-          "nth": 0
-        }
-      },
-      "section": "Disks and storage"
-    },
-    {
-      "id": "backup-coverage-evidence",
-      "title": "Backup Coverage explains why a workload is unprotected",
-      "description": "This workload has only guest snapshots. Its details show the evidence behind the Unprotected status.",
-      "viewport": {
-        "width": 1440,
-        "height": 980
-      },
-      "before": null,
-      "after": {
-        "route": "/proxmox/backups/coverage?q=docs-portal-01&posture=unprotected",
+        "route": "/proxmox/overview",
         "steps": [
           {
-            "action": "wait",
+            "action": "click",
             "locator": {
-              "kind": "text",
-              "value": "Only guest snapshots",
+              "kind": "role",
+              "role": "button",
+              "name": "View",
               "exact": true,
               "nth": 0
             }
@@ -205,21 +166,111 @@
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Expand details for docs-portal-01",
+              "name": "By rate",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Columns",
               "exact": false,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "checkbox",
+              "name": "QEMU agent",
+              "exact": true,
               "nth": 0
             }
           }
         ],
         "ready": {
           "kind": "testid",
-          "value": "proxmox-coverage-detail",
+          "value": "io-rate-legend",
           "exact": true,
           "nth": 0
         },
         "crop": {
-          "kind": "testid",
-          "value": "proxmox-coverage-detail",
+          "kind": "role",
+          "role": "region",
+          "name": "View preferences",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "alert-incident-timeline",
+      "title": "Incident timeline in Alert History",
+      "description": "Open a timeline from History and refresh it while keeping the events already loaded in view.",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "before": null,
+      "after": {
+        "route": "/alerts/history",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Timeline for",
+              "exact": false,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "role",
+          "role": "button",
+          "name": "Refresh",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "dialog",
+          "name": "Incident timeline for",
+          "exact": false,
+          "nth": 0
+        }
+      },
+      "section": "Alerts and notifications"
+    },
+    {
+      "id": "backup-coverage-gap",
+      "title": "Backup Coverage explains protection gaps",
+      "description": "See why a guest is unprotected directly in its row. This example has only guest snapshots.",
+      "viewport": {
+        "width": 1280,
+        "height": 1100
+      },
+      "before": null,
+      "after": {
+        "route": "/proxmox/backups/coverage?q=docs-portal-01&reason=snapshots-only",
+        "steps": [],
+        "ready": {
+          "kind": "role",
+          "role": "row",
+          "name": "docs-portal-01",
+          "exact": false,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "Backup inspection",
           "exact": true,
           "nth": 0
         }
