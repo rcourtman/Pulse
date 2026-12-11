@@ -395,12 +395,13 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   **Stale · API error** (a linked agent is online while the Proxmox connection
   failed), **Stale · Degraded** (the Proxmox provider is degraded), **Stale**
   (Pulse has no recent Proxmox readings), and **Degraded** (a node warning with
-  current Proxmox readings). On **Proxmox → Overview**, when any Proxmox VE node
-  or guest has an explicitly stale Proxmox source (even if a separate linked
-  agent is current), a page-level banner (**Some Proxmox VE readings are
-  stale.**: `Affected node and guest information from Proxmox shows the last
-  successful poll, not current conditions.`) appears above the tables without
-  hiding node or guest details or flagging pending or agent-only staleness.
+  current Proxmox readings). On **Proxmox → Overview**, **Some Proxmox VE
+  collections failed.** means affected node and guest readings may be missing
+  or out of date, even if a separate linked agent is current.
+  **Some Proxmox VE readings are stale.** means affected readings are
+  historical, not current. Both warnings can appear together without hiding
+  node or guest details. Pending discovery without an error and agent-only
+  staleness do not trigger either warning.
 - **Workloads (VMs and containers)** across Proxmox, VMware vSphere, Docker, and
   Kubernetes surface stale primary provider telemetry without falsely flagging
   fresh hypervisor readings when only an optional linked Pulse agent goes quiet.
