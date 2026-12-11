@@ -80,8 +80,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             faq.split("### Does Pulse monitor Ceph?\n", 1)[1].split("\n### ", 1)[0]
         )
         stale_banner = (
-            "Affected health, monitor, OSD, pool, and capacity figures "
-            "reflect the last successful Proxmox poll, not current conditions."
+            "Health, monitors, OSDs, pools and capacity are last known, not current."
         )
         for phrase in (
             "**Proxmox → Ceph**",
@@ -91,7 +90,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "isolate unrecognised-health clusters with the **Unknown** status filter",
             "**Some Ceph cluster readings are stale.**",
             f"`{stale_banner}`",
-            "hiding when active filters narrow to current-only clusters or live readings recover",
+            "They hide when active filters narrow to current-only clusters or live readings recover",
             "**Stale data** beneath the cluster name on both desktop and phones",
             "switches stale **Healthy** or **Unknown** rows to amber **Stale**",
             "out of **Healthy** into **Warning**",
@@ -112,10 +111,11 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "**Stale data** beneath the cluster name on desktop and phones",
             "moving stale **Healthy** or **Unknown** clusters out of **Healthy** into **Warning** with an amber **Stale** indicator",
             "keeping worse **Warning** and **Critical** verdicts ahead of staleness",
-            "`Proxmox collection error`",
-            "`Proxmox has not updated this cluster recently`",
+            "`Ceph collection error`",
+            "`No recent Ceph report`",
             "**Readings** under **Worth checking** (`Shown figures are last reported values.`)",
-            "withholds stale snapshot values as live chart readings until fresh Proxmox updates arrive",
+            "**Last collector** identifies **Proxmox VE** or **Host agent** when known",
+            "withholds stale snapshot values as live chart readings until fresh Ceph readings arrive",
         ):
             with self.subTest(section="No data showing?", phrase=phrase):
                 self.assertIn(phrase, no_data_section)
@@ -124,9 +124,11 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts"
         )
         for marker in (
-            "badge: 'Stale data'",
-            "'Proxmox collection error'",
-            "'Proxmox has not updated this cluster recently'",
+            "`Stale · ${age}` : 'Stale data'",
+            "`Ceph collection error: ${error}${ageSuffix}`",
+            "'No recent Ceph report'",
+            "resource.ceph?.poolHealth?.source",
+            "Last collector: ${collector}",
             "makeDetailRow('Readings', `${staleNotice.detail}. Shown figures are last reported values.`",
         ):
             self.assertIn(marker, model)
@@ -136,8 +138,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for marker in (
             "type CephStatusFilter = 'all' | CephHealth;",
             "value: 'unknown',\n    label: 'Unknown',",
-            "const hasStaleDisplayedClusters = createMemo(() =>",
-            "filtered().some((cluster) => Boolean(getCephClusterStaleNotice(cluster))),",
+            "items={displayedCephFreshness().stale}",
+            "sourceLabel: 'Ceph'",
             'data-testid="proxmox-ceph-stale-notice"',
             "Some Ceph cluster readings are stale.",
             "if (reported === 'critical') return 'critical';",
@@ -1949,9 +1951,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
 
     def test_faq_and_unified_resources_separate_ceph_and_replication_collection_failures(self):
         ceph_failed = (
-            "Affected health, monitor, OSD, pool, and capacity figures reflect the last "
-            "values received before polling failed. Check the affected Proxmox VE "
-            "connections in Settings."
+            "Health, monitors, OSDs, pools and capacity are last known. "
+            "Check the VE connection in Settings or the host agent."
         )
         replication_failed = (
             "Affected status, sync times, duration, and failure counts reflect the last "
@@ -1968,8 +1969,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         self.assertIn("Some replication job collections failed.", replication_table)
         self.assertIn(replication_failed, replication_table)
         for marker in (
-            "`Proxmox collection failed${ageSuffix}`",
-            "`Proxmox API authentication failed${ageSuffix}`",
+            "`Ceph collection failed${ageSuffix}`",
+            "`Ceph authentication failed${ageSuffix}`",
         ):
             self.assertIn(marker, model)
 
@@ -1982,8 +1983,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Some Ceph cluster collections failed.**",
             "so a quiet cluster cannot hide a failed one",
-            "`Proxmox collection failed`",
-            "`Proxmox API authentication failed`",
+            "`Ceph collection failed`",
+            "`Ceph authentication failed`",
             "**Some replication job collections failed.**",
             f"`{replication_failed}`",
         ):

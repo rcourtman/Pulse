@@ -474,7 +474,7 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
         )
         for marker in (
             "if (status === 'pending' && !error) return null;",
-            "badge: `Stale · ${age}`",
+            "`Stale · ${age}` : 'Stale data'",
             "if (service.running >= service.total) return isStale ? 'default' : 'success';",
         ):
             with self.subTest(ceph_marker=marker):
