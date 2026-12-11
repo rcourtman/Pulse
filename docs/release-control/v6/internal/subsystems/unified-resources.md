@@ -3068,23 +3068,21 @@ Nesting comes from `parentId` and cluster frames from `clusterId`. Which
 host, cluster or network a thing is drawn with never depends on its name.
 Health is `resource.health.verdict`, and raw status is read only when a
 resource carries no verdict, so a stopped guest is off, not failed.
-The map is one drawing, the service diagram (`infrastructureMapServices.ts`,
-`infrastructureMapDiagram.ts`): one tile per guest or container, boxed by
-purpose, between the ways in above and storage, backups and hardware below.
-It has no second view. A drawing that re-lays what a platform page already
-lists (hosts with their guests, networks with their members) does not belong
-on it.
-The whole map is on screen at once. `fitServiceDiagram` lays it out for the
-space left under the toolbar, wider than that space when a wider layout is
-shorter, and scales it down to fit, so the page does not scroll to show it.
-When names would be scaled too small to read the page draws icons alone. Do
-not add anything to the map that can only be reached by scrolling it. Two
-windows are the exception and scroll, a phone and a window too short to hold
-the map at a size that can be read, both set out below. The
-saved image is not fitted. It is seen without the page, so it carries what
-the page keeps beside the drawing: every name written out, on a second line
-when it needs one, because nobody can hover an image, and the key to the
-status dots, because the page's legend is not in it. It is laid out at a
+By host and By role share one service diagram and one resource model.
+The attention filter, count and host inspector follow the same health
+verdict. An observed link state alone cannot change it. The inspector
+links to Alerts only for a matching active alert.
+Network link speeds and down counts come from the addressed interfaces
+placed on each segment by `resolveMapNetworks`. Count an interface once
+per displayed network after segments fold together. An unassigned port
+stays on the host. Published ports retain a host-only label when all
+bindings for that number are loopback, including when names are hidden.
+The map makes no claim about external reachability.
+The saved image follows the chosen layout, density and filter. It carries
+the status key, latest sample time when available and any stale warning.
+A filtered image gives the visible and total counts with the kinds of
+filters applied. Search text and network identifiers stay out of the
+caption. It is laid out at a
 poster width of 1480 pixels, and at a wider one of a fixed few only when that
 comes out clearly shorter, which is when it keeps a layer from wrapping.
 Anything the page explains outside the drawing or on hover has to be drawn
@@ -4646,10 +4644,11 @@ What the diagram does with them:
 - On a window too short to hold the map at a size that can be read, the
   map is not held to one screen either (3 December 2026). Where the
   one-screen fit of the detail being drawn comes out below
-  `MAP_READABLE_SCALE`, the page first offers the fit a screen and a half
-  (`MAP_SCROLL_FIRST_SCREENS`). Where that is still too small it calls
-  `fitServiceDiagramToWidth`, which fits the width alone and keeps the
-  shortest page drawn at `MAP_SCROLL_SCALE` (0.8) or more, or the largest
+  `MAP_READABLE_SCALE` (0.9), automatic density tries names within
+  two screens before switching to icons. Compact and an explicit density
+  choice first try a screen and a half (`MAP_SCROLL_FIRST_SCREENS`).
+  Where that is still too small, `fitServiceDiagramToWidth` keeps the
+  shortest page at full scale (`MAP_SCROLL_SCALE`), or the largest
   drawing where no layout reaches it, and the page scrolls. Scrolling has
   to buy a map that can be read within `MAP_SCROLL_MAX_SCREENS` (four): a
   width fit that runs longer gives way to the largest drawing four screens
@@ -4662,22 +4661,9 @@ What the diagram does with them:
   every refresh: the area the one-screen layout would cover at
   `MAP_READABLE_SCALE` is compared with the four screens first, with half
   as much again allowed (`MAP_SCROLL_AREA_SLACK`), and an estate past that
-  costs no more than it did. The order of
-  the choice is unchanged: names that do not fit one screen still give way
-  to icons first, and only icons that do not fit it either scroll, because
-  they are the shorter page. A detail the user chose scrolls as it is.
-  Richard's one-screen rule stands wherever one screen can be read, so a
-  window that clears `MAP_READABLE_SCALE` draws exactly as before. The
-  reason is measured on a real estate of five Proxmox machines and six
-  Docker hosts at 1440 by 780, a laptop with the browser's own bars: one
-  screen drew Compact at 0.54 of full size with 6px text and a chosen
-  Detailed at 0.34 with 3px text. It now draws Compact at 0.81 with 9px
-  text and its last 170px a scroll down, and Detailed at 0.80 over about
-  three screens. At 1280 by 680 Compact goes from 0.49 to 0.63. At 1440 by
-  900 (0.67) and 1908 by 1137 nothing changes. One wart is accepted: a
-  780px window draws the map larger than a 900px one, because the taller
-  one just clears the readable line on one screen and so never scrolls.
-  Richard chose this from a before and after of his own estate.
+  costs no more than it did. A density the user chose is preserved.
+  In Compact, a missing logo can fall back to a short VM or container
+  number. Anonymisation strips that number before either layout runs.
 - A map taller than the window keeps its footer on screen (3 December
   2026). The footer is the legend and, in its place while a tile is
   pointed at or focused, the inspector bar. It was in the flow under the

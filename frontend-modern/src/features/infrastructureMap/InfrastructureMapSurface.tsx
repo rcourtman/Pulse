@@ -169,7 +169,8 @@ const PHONE_WINDOW = 768;
 // screens at most. An estate that would need more stays on one screen, an
 // overview to zoom into: twenty screens of tiles is a list, not a map.
 const MAP_SCROLL_FIRST_SCREENS = 1.5;
-const MAP_SCROLL_SCALE = 0.8;
+const MAP_NAMED_SCREENS = 2;
+const MAP_SCROLL_SCALE = 1;
 const MAP_SCROLL_MAX_SCREENS = 4;
 const MAP_SCROLL_AREA_SLACK = 1.5;
 
@@ -445,10 +446,7 @@ const buildHitInspectorSummary = (
     pushAnomaly(`${hit.unhealthyDiskCount} unhealthy`, 'danger');
   }
   if (hit.linkDownCount && hit.linkDownCount > 0) {
-    pushAnomaly(
-      `${hit.linkDownCount} ${hit.linkDownCount === 1 ? 'link' : 'links'} down`,
-      'danger',
-    );
+    push(`${hit.linkDownCount} ${hit.linkDownCount === 1 ? 'link' : 'links'} down`);
   }
   const linkSpeed = formatHitLinkSpeed(hit.linkSpeedMbps, hit.linkUtilizationPercent);
   const linkBusy =
@@ -877,8 +875,7 @@ export function InfrastructureMapSurface() {
     };
   });
 
-  // The map is fitted to what is left of the window under its toolbar, so
-  // all of it is on screen at once and nothing is read by scrolling.
+  // Fit the available space below the toolbar before allowing a longer page.
   let stageRef: HTMLDivElement | undefined;
   let frameRef: HTMLDivElement | undefined;
   let viewportRef: HTMLDivElement | undefined;
@@ -910,12 +907,17 @@ export function InfrastructureMapSurface() {
         : { width, height, phone },
     );
   };
-  createEffect(on(observed.width, measure));
   createEffect(
-    on(hasActiveFilter, () => {
-      if (typeof requestAnimationFrame !== 'undefined') {
-        requestAnimationFrame(measure);
+    on([observed.width, hasActiveFilter], ([width], previous) => {
+      if (!width) return;
+      // Read the first width immediately. Later widths arrive during resize
+      // delivery, when refitting the diagram would resize its own container.
+      if (!previous?.[0] || typeof requestAnimationFrame === 'undefined') {
+        measure();
+        return;
       }
+      const frame = requestAnimationFrame(measure);
+      onCleanup(() => cancelAnimationFrame(frame));
     }),
   );
   onMount(() => {
@@ -987,23 +989,27 @@ export function InfrastructureMapSurface() {
     // one view, and only when that is not enough is it fitted to the width
     // alone. Scrolling has to buy a map that can be read within a few
     // screens. Where it cannot, the map stays the one-screen overview it was.
-    const readable = (one: ReturnType<typeof fit>): ReturnType<typeof fit> => {
+    const readable = (one: ReturnType<typeof fit>, preferNames = false): ReturnType<typeof fit> => {
       if (room.phone || one.scale >= MAP_READABLE_SCALE) return one;
       // An estate far too large for a few screens is not laid out again to
       // find that out: on a thousand resources each layout is a long wait,
       // and this runs on every refresh. At the readable size the map covers
       // about this much. Half as much again is allowed for a layout that
       // packs better, and past that no page of a few screens can hold it.
-      const longest = room.height * MAP_SCROLL_MAX_SCREENS;
+      const longest = room.height * (preferNames ? MAP_NAMED_SCREENS : MAP_SCROLL_MAX_SCREENS);
       const covers = one.scene.width * one.scene.height * MAP_READABLE_SCALE ** 2;
       if (covers > room.width * longest * MAP_SCROLL_AREA_SLACK) return one;
       const longer = fitServiceDiagram(
         one.diagram,
-        { width: room.width, height: room.height * MAP_SCROLL_FIRST_SCREENS },
+        {
+          width: room.width,
+          height: preferNames ? longest : room.height * MAP_SCROLL_FIRST_SCREENS,
+        },
         one.density,
         drawing,
       );
       if (longer.scale >= MAP_READABLE_SCALE) return { ...one, ...longer };
+      if (preferNames) return one;
       const long = fitServiceDiagramToWidth(
         one.diagram,
         room.width,
@@ -1036,11 +1042,11 @@ export function InfrastructureMapSurface() {
     }
     if (preferred.density === 'marks') return readable(preferred);
     if (preferred.scale >= MAP_READABLE_SCALE) return preferred;
-    const compact = fit('marks');
-    // Names that do not fit one screen give way to icons, and icons that do
-    // not fit it either make the page scroll: they are the shorter page.
-    if (compact.scale < MAP_READABLE_SCALE) return readable(compact);
-    return compact.scale >= preferred.scale ? compact : preferred;
+    // Keep names if a short scroll buys legibility. Leave long inventories
+    // as an overview, with Detailed still available on demand.
+    const named = readable(preferred, true);
+    if (named.scale >= MAP_READABLE_SCALE) return named;
+    return readable(fit('marks'));
   });
   const density = createMemo<MapDensity>(
     () => fitted()?.density ?? densityChoice() ?? resolveDefaultMapDensity(liveModel()),
@@ -1888,6 +1894,7 @@ export function InfrastructureMapSurface() {
     try {
       const format = await downloadMapImage(model(), {
         title: 'Infrastructure map',
+        visibleStaleCount: visibleStaleCount(),
         density: density(),
         layoutMode: layoutMode(),
         palette: resolveMapPalette(palette(), darkMode()),
@@ -1932,7 +1939,10 @@ export function InfrastructureMapSurface() {
             onClick={() => setAttentionOnly((active) => !active)}
           >
             <TriangleAlertIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{liveModel().attentionCount.toLocaleString()} need attention</span>
+            <span>
+              {liveModel().attentionCount.toLocaleString()}{' '}
+              {liveModel().attentionCount === 1 ? 'needs' : 'need'} attention
+            </span>
             <Show when={attentionOnly()}>
               <XIcon class="h-3 w-3 shrink-0" aria-hidden="true" />
             </Show>
@@ -1947,7 +1957,7 @@ export function InfrastructureMapSurface() {
             networkCount() >= 2
           }
         >
-          <div class="flex w-full items-center gap-2 overflow-x-auto md:contents">
+          <div class="flex w-full flex-wrap items-center gap-1.5 md:contents max-sm:[&>button]:px-2">
             <Show
               when={estateTrafficBytes() >= MAP_TRAFFIC_ACTIVE_BYTES || topActiveMover() !== null}
             >
@@ -1967,7 +1977,8 @@ export function InfrastructureMapSurface() {
                 onBlur={() => setPillSpotlightId(null)}
               >
                 <ActivityIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span class="truncate">
+                <span class="md:hidden">Traffic</span>
+                <span class="hidden truncate md:inline">
                   {topActiveMover()
                     ? `Busiest: ${topActiveMover()!.tile.name} · ${topActiveMover()!.metricText}${
                         topActiveMover()!.otherCount > 0
@@ -2006,7 +2017,7 @@ export function InfrastructureMapSurface() {
                 onClick={() => openDrawer({ kind: 'exposed' })}
               >
                 <GlobeIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{exposedCount().toLocaleString()} exposed</span>
+                <span>{exposedCount().toLocaleString()} published &amp; routed</span>
               </button>
             </Show>
             <Show when={networkCount() >= 2}>
@@ -2394,7 +2405,15 @@ export function InfrastructureMapSurface() {
                         aria-label="Infrastructure map"
                         aria-describedby="infrastructure-map-keys"
                         onPointerOver={(event) => {
+                          // Docking the drawer can move another tile under a stationary
+                          // pointer. Wait for actual movement before inspecting a new tile.
+                          if (drawerTarget()) return;
                           if (!isTouch(event)) setByKeys(false);
+                          showFor(event);
+                        }}
+                        onPointerMove={(event) => {
+                          if (!drawerTarget() || isTouch(event)) return;
+                          setByKeys(false);
                           showFor(event);
                         }}
                         onPointerLeave={(event) => {
@@ -2521,13 +2540,14 @@ export function InfrastructureMapSurface() {
                     Link speed
                   </li>
                 </Show>
-                {/* State upfront that the map is passive, and link the guide for details. */}
                 <li class="ml-auto">
-                  Built passively from monitored data (no network scanning).
+                  <span class="hidden md:inline">Hover or focus a tile to see connections.</span>
+                  <span class="md:hidden">Tap a tile for details.</span>
                   <Show when={!kioskMode()}>
                     {' '}
                     <a
                       href={MAP_DOC_URL}
+                      title="Built passively from monitored data (no network scanning)."
                       class="underline underline-offset-2 hover:text-base-content"
                     >
                       How the map works

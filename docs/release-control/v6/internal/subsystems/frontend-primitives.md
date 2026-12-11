@@ -9845,6 +9845,13 @@ Rendered table proof belongs in
 drawer grouping and fallback proof belongs in
 `frontend-modern/src/components/Infrastructure/__tests__/resourceDetailDrawerMetricsHistoryModel.branchcov0712.test.ts`.
 
+### Map summaries and connection hints (11 December 2026)
+
+On narrow screens the summaries wrap and the traffic shortcut uses its
+short label. All summaries still open the same drawers. The legend invites
+hover or keyboard focus on desktop and a tap on touch layouts. The guide
+explains how Pulse collects the data.
+
 ### The map page reports its own use (18 November 2026)
 
 `InfrastructureMapSurface.tsx` records content-free milestones through

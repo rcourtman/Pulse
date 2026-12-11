@@ -12,6 +12,7 @@ import {
   fitMapName,
   fitMapText,
   mapHitMeta,
+  mapTileLetters,
   tagMapNodesSince,
   wrapMapText,
   type MapCursor,
@@ -108,26 +109,11 @@ const LOWER_LABEL: Record<string, string> = {
 const FIT_MAX_STRETCH = 3;
 const FIT_STEPS = 24;
 const FIT_MIN_SCALE = 0.3;
-/** Below this, names are too small to read and icons alone say more. */
-export const MAP_READABLE_SCALE = 0.62;
+/** Keep 12px names near 11px and 11px warnings near 10px before choosing icons. */
+export const MAP_READABLE_SCALE = 0.9;
 
 const labelWidth = (text: string, size: number): number =>
   estimateTextWidth(text, { fontPx: size });
-
-// Two letters that stand for a name with no logo: the initials of its first
-// two words, or its first two letters when it is one word.
-const lettersOf = (name: string): string => {
-  if (name.startsWith('+')) {
-    // `+1047` does not fit an icon, and its first four characters are a
-    // different number.
-    const folded = /^\+\d+$/.test(name) ? Number(name.slice(1)) : 0;
-    return folded >= 1000 ? `+${Math.floor(folded / 1000)}k` : name.slice(0, 4);
-  }
-  const parts = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).replace(/^./, (first) => first.toUpperCase());
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-};
 
 interface Box {
   x: number;
@@ -283,7 +269,7 @@ const drawTile = (
       y: iconY,
       size: metrics.icon,
       ...(tile.icon ? { icon: tile.icon } : {}),
-      letters: lettersOf(tile.name),
+      letters: mapTileLetters(tile.name, metrics.named ? undefined : tile.vmid),
       ...(off ? { dim: true } : {}),
     });
   }

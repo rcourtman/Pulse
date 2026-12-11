@@ -59,6 +59,8 @@ export interface MapAttachment {
 export interface MapNetworks {
   segments: MapSegment[];
   attachments: Map<string, MapAttachment[]>;
+  /** Direct address placements, before multiple addresses on one segment collapse. */
+  segmentsByAddress: Map<string, Map<string, string>>;
   /** Resources actually plugged into a Proxmox bridge or vSphere port group (as opposed to IP-only LAN peers). */
   bridgedResourceIds: Set<string>;
 }
@@ -83,7 +85,7 @@ const ADDRESSED_TYPES = new Set<ResourceType>([
 
 // Interfaces every machine has to itself or carries only as an overlay mesh:
 // loopback, local container/hypervisor bridges, and VPN/CNI tunnel interfaces.
-const HOST_LOCAL_INTERFACE =
+export const HOST_LOCAL_INTERFACE =
   /^(lo|docker\d*|podman\d*|br-[0-9a-f]{12}|veth.*|virbr\d*|cni.*|flannel.*|cali.*|cilium.*|kube-ipvs\d*|tailscale\d*|utun\d*|wg\d*|zt[a-z0-9]*|tun\d*|tap\d*|lxcbr\d*|incusbr\d*)$/i;
 
 // RFC 6598 shared address space (100.64.0.0/10), used by Tailscale/Headscale/NetBird
@@ -277,6 +279,7 @@ export function resolveMapNetworks(resources: readonly Resource[]): MapNetworks 
   const knownByWidth = [...known.values()].sort((a, b) => b.prefix - a.prefix);
 
   const attachments = new Map<string, MapAttachment[]>();
+  const segmentsByAddress = new Map<string, Map<string, string>>();
   const members = new Map<string, Set<string>>();
   const attach = (resourceId: string, segmentId: string, address?: string) => {
     const list = attachments.get(resourceId) ?? [];
@@ -411,6 +414,9 @@ export function resolveMapNetworks(resources: readonly Resource[]): MapNetworks 
       const target = addressSegment(address);
       labels.set(target.id, { label: target.label, kind: target.kind });
       attach(resource.id, target.id, address.ip);
+      const placements = segmentsByAddress.get(resource.id) ?? new Map<string, string>();
+      placements.set(address.ip, target.id);
+      segmentsByAddress.set(resource.id, placements);
     }
   }
 
@@ -475,5 +481,5 @@ export function resolveMapNetworks(resources: readonly Resource[]): MapNetworks 
       colorIndex: segment.kind === 'other' ? -1 : index % MAP_NETWORK_COLOR_COUNT,
     }));
 
-  return { segments, attachments, bridgedResourceIds };
+  return { segments, attachments, segmentsByAddress, bridgedResourceIds };
 }

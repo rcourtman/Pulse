@@ -4,6 +4,7 @@ import { formatMapTotalLabel, type InfrastructureMapModel } from './infrastructu
 import { MAP_PALETTES, renderMapSceneToSvg, type MapPalette } from './infrastructureMapRender';
 import {
   buildServiceDiagram,
+  countDiagramResources,
   DIAGRAM_MAX_TILES_PER_GROUP,
   type ServiceDiagramFilter,
 } from './infrastructureMapServices';
@@ -30,6 +31,7 @@ export interface MapExportOptions {
   palette: MapPalette;
   layoutMode?: MapLayoutMode;
   filter?: ServiceDiagramFilter;
+  visibleStaleCount?: number;
   now?: Date;
 }
 
@@ -75,11 +77,42 @@ export function buildMapExportSvg(
     maxTilesPerGroup: resolveDiagramTileLimit(options.density),
     ...(options.filter ? { filter: options.filter } : {}),
   });
+  // The picture can travel without the page. Never include raw search
+  // strings, resource identifiers or network names in its scope.
+  const filters = [
+    options.filter?.attentionOnly && 'Critical & warning',
+    options.filter?.activeTrafficOnly && 'Active traffic',
+    options.filter?.networkId && 'Network filter',
+    options.filter?.query?.trim() && 'Search results',
+  ].filter(Boolean);
+  const latest = model.latestSampleAtMs && new Date(model.latestSampleAtMs);
+  const facts = [
+    model.liveSamplesExpired
+      ? 'Stale readings'
+      : options.visibleStaleCount
+        ? 'Some readings are stale'
+        : '',
+    latest && Number.isFinite(latest.getTime())
+      ? 'Latest sample ' + latest.toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+      : '',
+  ].filter(Boolean);
+  if (filters.length) {
+    const total = countDiagramResources(buildServiceDiagram(model));
+    const shown = Math.min(countDiagramResources(diagram), total);
+    facts.push(
+      'Filtered (' + filters.join(', ') + ')',
+      'Showing ' + shown.toLocaleString() + ' of ' + total.toLocaleString() + ' resources',
+    );
+  } else {
+    facts.push(
+      ...model.totals.map(
+        (total) => `${total.count.toLocaleString()} ${formatMapTotalLabel(total)}`,
+      ),
+    );
+  }
   const header = {
     title: options.title,
-    facts: model.totals.map(
-      (total) => `${total.count.toLocaleString()} ${formatMapTotalLabel(total)}`,
-    ),
+    facts,
     footer: `Drawn by Pulse · ${date}`,
     ...(diagram.hasLinkSpeeds ? { showLinkSpeedKey: true } : {}),
   };

@@ -5,6 +5,7 @@ import {
   fitMapName,
   fitMapText,
   mapHitMeta,
+  mapTileLetters,
   tagMapNodesSince,
   type MapCursor,
   type MapGlyphKey,
@@ -387,17 +388,6 @@ const textWidth = (text: string, size: number, weight: 400 | 500 | 600 = 600): n
   weight === 400
     ? estimateTextWidth('', { detail: text, fontPx: size })
     : estimateTextWidth(text, { fontPx: size });
-
-const lettersOf = (name: string): string => {
-  if (name.startsWith('+')) {
-    const folded = /^\+\d+$/.test(name) ? Number(name.slice(1)) : 0;
-    return folded >= 1000 ? `+${Math.floor(folded / 1000)}k` : name.slice(0, 4);
-  }
-  const parts = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).replace(/^./, (first) => first.toUpperCase());
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-};
 
 const IPV4_RE = /\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b/;
 
@@ -787,7 +777,7 @@ const drawHorizontalTile = (
       y: iconY,
       size: iconSize,
       ...(tile.icon ? { icon: tile.icon } : {}),
-      letters: lettersOf(tile.name),
+      letters: mapTileLetters(tile.name),
       ...(off ? { dim: true } : {}),
     });
   }
@@ -1087,7 +1077,7 @@ const drawCompactTile = (
       y: iconY,
       size: COMPACT_ICON,
       ...(tile.icon ? { icon: tile.icon } : {}),
-      letters: lettersOf(tile.name),
+      letters: mapTileLetters(tile.name, tile.vmid),
       ...(off ? { dim: true } : {}),
     });
   }
@@ -1672,9 +1662,9 @@ const sizeHostFrame = (
     (!inCluster && frame.clusterName ? textWidth(`· ${frame.clusterName}`, 10.5, 400) + 10 : 0) +
     (countLabel ? Math.max(22, textWidth(countLabel, 10, 500) + 12) + 8 : 0) +
     (rateRaw ? textWidth(rateRaw, 11, 600) + 8 : 0) +
-    (busyText ? textWidth(busyText, 9.5, 600) + 18 : 0) +
-    (downText ? textWidth(downText, 9.5, 600) + 18 : 0) +
-    (attentionPillText ? textWidth(attentionPillText, 9.5, 600) + 18 : 0) +
+    (busyText ? textWidth(busyText, 11, 600) + 18 : 0) +
+    (downText ? textWidth(downText, 11, 600) + 18 : 0) +
+    (attentionPillText ? textWidth(attentionPillText, 11, 600) + 18 : 0) +
     (tempText
       ? textWidth(tempText, tempHot ? 9.5 : 10, tempHot ? 600 : 500) + (tempHot ? 18 : 8)
       : 0);
@@ -2084,9 +2074,9 @@ const drawHostFrame = (
       : 0;
   const priorityRightW =
     (liveRate ? textWidth(liveRate, 11, 600) + 6 : 0) +
-    (busyText ? textWidth(busyText, 9.5, 600) + 16 : 0) +
-    (downText ? textWidth(downText, 9.5, 600) + 16 : 0) +
-    (attentionPillText ? textWidth(attentionPillText, 9.5, 600) + 16 : 0) +
+    (busyText ? textWidth(busyText, 11, 600) + 16 : 0) +
+    (downText ? textWidth(downText, 11, 600) + 16 : 0) +
+    (attentionPillText ? textWidth(attentionPillText, 11, 600) + 16 : 0) +
     tempReserveW +
     (gpuLabel ? textWidth(gpuLabel, 9.5, 600) + 16 : 0);
 
@@ -2139,7 +2129,7 @@ const drawHostFrame = (
   }
 
   // 2. Live throughput readout
-  if (liveRate) {
+  if (liveRate && rightCursor - priorityRightW > leftStart + minNameReserve) {
     const rateW = textWidth(liveRate, 11, 600);
     if (rightCursor - rateW > leftStart + minNameReserve) {
       out.nodes.push({
@@ -2158,7 +2148,7 @@ const drawHostFrame = (
 
   // 3. Inline amber BUSY pill when link utilization >= MAP_LINK_SATURATED_PERCENT
   if (busyText) {
-    const busyW = textWidth(busyText, 9.5, 600) + 10;
+    const busyW = textWidth(busyText, 11, 600) + 10;
     const busyH = 16;
     if (rightCursor - busyW > leftStart + minNameReserve) {
       const bx = rightCursor - busyW;
@@ -2178,7 +2168,7 @@ const drawHostFrame = (
         x: bx + busyW / 2,
         y: row1PillY + 11.5,
         text: busyText,
-        size: 9.5,
+        size: 11,
         weight: 600,
         fill: 'attention',
         anchor: 'middle',
@@ -2189,7 +2179,7 @@ const drawHostFrame = (
 
   // 3b. Inline amber/red warning pill when host health is degraded (prioritized over link-down)
   if (attentionPillText) {
-    const warnW = textWidth(attentionPillText, 9.5, 600) + 10;
+    const warnW = textWidth(attentionPillText, 11, 600) + 10;
     const warnH = 16;
     if (rightCursor - warnW > leftStart + minNameReserve) {
       const wx = rightCursor - warnW;
@@ -2210,7 +2200,7 @@ const drawHostFrame = (
         x: wx + warnW / 2,
         y: row1PillY + 11.5,
         text: attentionPillText,
-        size: 9.5,
+        size: 11,
         weight: 600,
         fill: warnTone,
         anchor: 'middle',
@@ -2219,9 +2209,9 @@ const drawHostFrame = (
     }
   }
 
-  // 4. Inline amber link-down pill when any physical interface is down
+  // 4. Host-wide link state includes spare ports and does not set health.
   if (downText) {
-    const downW = textWidth(downText, 9.5, 600) + 10;
+    const downW = textWidth(downText, 11, 600) + 10;
     const downH = 16;
     if (rightCursor - downW > leftStart + minNameReserve) {
       const dx = rightCursor - downW;
@@ -2232,18 +2222,18 @@ const drawHostFrame = (
         w: downW,
         h: downH,
         r: 4,
-        fill: 'attention',
+        fill: 'muted',
         opacity: 0.18,
-        stroke: 'attention',
+        stroke: 'muted',
       });
       out.nodes.push({
         kind: 'text',
         x: dx + downW / 2,
         y: row1PillY + 11.5,
         text: downText,
-        size: 9.5,
+        size: 11,
         weight: 600,
-        fill: 'attention',
+        fill: 'muted',
         anchor: 'middle',
       });
       rightCursor = dx - 6;

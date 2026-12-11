@@ -310,6 +310,10 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     return frame ? props.hrefForResourceId(frame.host.id) : null;
   });
 
+  const hostNeedsAttention = createMemo(() => {
+    const frame = activeHostFrame();
+    return frame && isDiagramTileAttention(frame.host.health);
+  });
   const activeHostWarnings = createMemo(() => {
     const frame = activeHostFrame();
     if (!frame) return [];
@@ -324,13 +328,6 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
       reasons.push(text);
     };
     for (const reason of frame.host.attentionReasons ?? []) add(reason);
-    if ((frame.host.linkDownCount ?? 0) > 0) {
-      add(
-        frame.host.linkDownCount === 1
-          ? '1 network interface down'
-          : `${frame.host.linkDownCount} network interfaces down`,
-      );
-    }
     if (
       frame.host.linkUtilizationPercent !== undefined &&
       frame.host.linkUtilizationPercent >= MAP_LINK_SATURATED_PERCENT
@@ -571,6 +568,11 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
           hostFrame.host.cpu !== undefined ? `CPU ${Math.round(hostFrame.host.cpu)}%` : '',
           hostFrame.host.memory !== undefined ? `Mem ${Math.round(hostFrame.host.memory)}%` : '',
           resourceText,
+          hostFrame.host.linkDownCount
+            ? hostFrame.host.linkDownCount === 1
+              ? '1 network interface down'
+              : `${hostFrame.host.linkDownCount} network interfaces down`
+            : '',
         ].filter(Boolean);
         return hostParts.join(' · ');
       }
@@ -590,7 +592,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     if (current.kind === 'exposed') {
       const c = exposedCounts();
       if (c.all === 0) return 'No proxied hostnames or published ports reported';
-      const base = `${c.all.toLocaleString()} exposed ${c.all === 1 ? 'service' : 'services'}`;
+      const base = `${c.all.toLocaleString()} ${c.all === 1 ? 'service' : 'services'}`;
       if (c.proxied > 0 && c.ports > 0) {
         return `${base} · ${c.proxied.toLocaleString()} proxied · ${c.ports.toLocaleString()} with published ports`;
       }
@@ -711,7 +713,8 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
               </Show>
               <Show when={props.target?.kind !== 'all-networks' && headerAttentionCount() > 0}>
                 <MetadataBadge tone="warning" size="xs" shape="rounded">
-                  {headerAttentionCount().toLocaleString()} need attention
+                  {headerAttentionCount().toLocaleString()}{' '}
+                  {headerAttentionCount() === 1 ? 'needs' : 'need'} attention
                 </MetadataBadge>
               </Show>
               <Show
@@ -782,32 +785,35 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
           </div>
         </header>
 
-        <Show
-          when={
-            activeHostFrame() &&
-            (activeHostWarnings().length > 0 ||
-              activeHostFrame()!.host.health === 'attention' ||
-              activeHostFrame()!.host.health === 'critical')
-          }
-        >
+        <Show when={activeHostFrame() && (activeHostWarnings().length > 0 || hostNeedsAttention())}>
           <div
             data-testid="infrastructure-map-drawer-host-warnings"
             class={`border-b border-border px-3 py-2 text-xs ${
               activeHostFrame()?.host.health === 'critical'
                 ? 'bg-red-500/10 text-red-700 dark:text-red-300'
-                : 'bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                : hostNeedsAttention()
+                  ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                  : 'bg-surface-alt text-base-content'
             }`}
           >
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 font-semibold">
-                <TriangleAlertIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <Show when={hostNeedsAttention()}>
+                  <TriangleAlertIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                </Show>
                 <span>
                   {activeHostFrame()?.host.health === 'critical'
                     ? 'Host critical'
-                    : 'Why this host needs attention'}
+                    : hostNeedsAttention()
+                      ? 'Host needs attention'
+                      : 'Host details'}
                 </span>
               </div>
-              <Show when={!props.namesHidden && !props.kioskMode}>
+              <Show
+                when={
+                  activeHostFrame()?.host.hasActiveAlert && !props.namesHidden && !props.kioskMode
+                }
+              >
                 <a
                   href="/alerts"
                   class="shrink-0 text-[11px] font-medium underline underline-offset-2 hover:opacity-80"
@@ -944,7 +950,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                 props.target?.kind === 'all-networks'
                   ? 'Search networks'
                   : props.target?.kind === 'exposed'
-                    ? 'Search exposed services'
+                    ? 'Search published and routed services'
                     : 'Search resources in drawer'
               }
               data-testid="infrastructure-map-drawer-search"
@@ -1151,7 +1157,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                                 )}
                               </Show>
                               <Show when={(entry.tile.linkDownCount ?? 0) > 0}>
-                                <MetadataBadge tone="warning" size="xs" shape="rounded">
+                                <MetadataBadge tone="neutral" size="xs" shape="rounded">
                                   {entry.tile.linkDownCount === 1
                                     ? 'Link down'
                                     : `Link down (${entry.tile.linkDownCount})`}
@@ -1305,7 +1311,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                 when={filteredExposedEntries().length > 0}
                 fallback={
                   <div class="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center">
-                    <p class="text-xs text-muted">No matching exposed services in this view.</p>
+                    <p class="text-xs text-muted">No matching published or routed services.</p>
                     <Show when={query().length > 0 || exposedFilter() !== 'all'}>
                       <Button
                         variant="secondary"
@@ -1358,7 +1364,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                                 )}
                               </Show>
                               <Show when={(entry.tile.linkDownCount ?? 0) > 0}>
-                                <MetadataBadge tone="warning" size="xs" shape="rounded">
+                                <MetadataBadge tone="neutral" size="xs" shape="rounded">
                                   {entry.tile.linkDownCount === 1
                                     ? 'Link down'
                                     : `Link down (${entry.tile.linkDownCount})`}

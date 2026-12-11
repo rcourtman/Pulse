@@ -410,6 +410,29 @@ describe('layoutServiceDiagram', () => {
     expect(drawn).toContain('delly');
   });
 
+  it('distinguishes compact guests by VM number unless names are hidden', () => {
+    const model = buildInfrastructureMapModel([
+      resource({ id: 'pve', type: 'agent', name: 'lab', platformType: 'proxmox-pve' }),
+      guest('worker-501', { proxmox: { vmid: 501 } }),
+      guest('worker-502', { proxmox: { vmid: 502 } }),
+    ]);
+    for (const layoutMode of ['hosts', 'roles'] as const) {
+      const labels = (source: typeof model) =>
+        ofKind(
+          layoutServiceDiagram(buildServiceDiagram(source), {
+            width: 1200,
+            density: 'marks',
+            layoutMode,
+          }),
+          'app',
+        ).map((node) => node.letters);
+      expect(labels(model)).toEqual(expect.arrayContaining(['501', '502']));
+      const hidden = labels(anonymizeInfrastructureMapModel(model));
+      expect(hidden).not.toContain('501');
+      expect(hidden).not.toContain('502');
+    }
+  });
+
   it('joins the layers with arrows and says what each one carries', () => {
     const scene = sceneOf(estate(), 1400);
     const drawn = texts(scene);
@@ -2682,13 +2705,13 @@ describe('layoutServiceDiagram', () => {
       expect(meterFills.some((node) => node.fill === 'attention')).toBe(true);
       expect(meterFills.some((node) => node.fill === 'critical')).toBe(true);
 
-      // Row 1 inline amber BUSY 88% and 1 LINK DOWN pills
+      // A spare link is informational. Saturation still gets the amber badge.
       expect(drawn).toContain('BUSY 88%');
-      expect(drawn).toContain('1 LINK DOWN');
+      expect(ofKind(scene, 'text').find((node) => node.text === '1 LINK DOWN')?.fill).toBe('muted');
       const amberPills = ofKind(scene, 'rect').filter(
         (node) => node.fill === 'attention' && node.opacity === 0.18 && node.stroke === 'attention',
       );
-      expect(amberPills).toHaveLength(2);
+      expect(amberPills).toHaveLength(1);
 
       // Non-overlapping host inspect count pill (`host:pve-fast` and `host:pve-busy`)
       const fastHit = ofKind(scene, 'hit').find((node) => node.hit.id === 'pve-fast')!;
@@ -4681,6 +4704,32 @@ describe('layoutServiceDiagram', () => {
       });
       expect(svg).toContain('jellyfin');
       expect(svg).not.toContain('radarr');
+      expect(svg).toContain('Filtered (Search results)');
+      expect(svg).toContain('Showing 1 of 3 resources');
+      const old = buildMapExportSvg(
+        {
+          ...model,
+          liveSamplesExpired: true,
+          latestSampleAtMs: Date.parse('2026-12-10T10:15:00Z'),
+        },
+        {
+          title: 'Infrastructure map',
+          density: 'marks',
+          palette: MAP_PALETTES.dark,
+          filter: { query: 'secret-search-term', attentionOnly: true },
+        },
+      ).svg;
+      expect(old).toContain('Stale readings');
+      expect(old).toContain('Latest sample 2026-12-10 10:15 UTC');
+      expect(old).toContain('Critical &amp; warning');
+      expect(old).not.toContain('secret-search-term');
+      const partial = buildMapExportSvg(model, {
+        title: 'Infrastructure map',
+        density: 'names',
+        palette: MAP_PALETTES.light,
+        visibleStaleCount: 1,
+      }).svg;
+      expect(partial).toContain('Some readings are stale');
 
       const originalGetComputedStyle = window.getComputedStyle;
       vi.spyOn(window, 'getComputedStyle').mockReturnValue({

@@ -500,7 +500,7 @@ describe('InfrastructureMapSurface scale interactions', () => {
     expect(hardwareList.textContent).toContain('10G link');
     expect(hardwareList.textContent).toContain('Link down');
 
-    // Close and inspect the network pill to verify aggregate throughput, link speed, and Link down badge.
+    // The spare port has no address, so the network summary has no outage.
     fireEvent.keyDown(document, { key: 'Escape' });
     const networkPill = container.querySelector(
       `[${MAP_INSPECT_ATTRIBUTE}][aria-label^="Inspect network "]`,
@@ -510,7 +510,7 @@ describe('InfrastructureMapSurface scale interactions', () => {
     const drawer = screen.getByTestId('infrastructure-map-drawer');
     expect(drawer.textContent).toContain('12.3 MB/s');
     expect(drawer.textContent).toContain('10G');
-    expect(drawer.textContent).toContain('Link down');
+    expect(drawer.querySelector('header')?.textContent).not.toContain('Link down');
   });
 
   it('inspects estate-wide Live traffic drawer with default Traffic sort, Docker networks, probe summaries, and cert badges', () => {

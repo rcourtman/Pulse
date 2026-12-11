@@ -14,6 +14,8 @@ import {
 } from './infrastructureMapCatalogue';
 import { resolveMapConnections, type MapConnections } from './infrastructureMapConnections';
 import {
+  HOST_LOCAL_INTERFACE,
+  parseMapAddress,
   resolveMapNetworks,
   type MapAttachment,
   type MapSegment,
@@ -222,6 +224,12 @@ export interface MapPool {
   attentionReasons?: string[];
 }
 
+interface MapNetworkLink {
+  segmentIds: string[];
+  speedMbps?: number;
+  down: boolean;
+}
+
 export interface MapHost {
   id: string;
   /** False for the holders the map composes itself (shared storage, checks). */
@@ -285,6 +293,9 @@ export interface MapHost {
   address?: string;
   /** Networks the host has an address on. */
   ownSegmentIds: string[];
+  /** Keep each interface distinct until the diagram folds related segments. */
+  networkLinks?: MapNetworkLink[];
+  hasActiveAlert?: boolean;
   /**
    * The Proxmox guest this Docker host is, as a resource id. Set only when
    * Pulse found the host by probing that guest, so the host's own id names
@@ -772,9 +783,6 @@ const hostVersionLabelOf = (resource: Resource): string | undefined => {
   return hostOsVersionLabelOf(resource);
 };
 
-const HOST_LOCAL_INTERFACE =
-  /^(lo|docker\d*|podman\d*|br-[0-9a-f]{12}|veth.*|virbr\d*|cni.*|flannel.*|cali.*|cilium.*|kube-ipvs\d*|tailscale\d*|utun\d*|wg\d*|zt[a-z0-9]*|tun\d*|tap\d*|lxcbr\d*|incusbr\d*)$/i;
-
 const isRealEpochMs = (value: number | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= REAL_EPOCH_MS_FLOOR;
 
@@ -854,13 +862,15 @@ const latencyOf = (resource: Resource): number | undefined => {
 const interfaceTelemetryOf = (
   resource: Resource,
   health: MapHealth,
-): { linkSpeedMbps?: number; linkDownCount?: number } => {
+  placements?: ReadonlyMap<string, string>,
+): Pick<MapHost, 'linkSpeedMbps' | 'linkDownCount' | 'networkLinks'> => {
   const lists = [
     resource.agent?.networkInterfaces,
     resource.docker?.networkInterfaces,
     resource.proxmox?.networkInterfaces,
   ];
   let maxSpeed = 0;
+  const links = new Map<string, MapNetworkLink>();
   const downNames = new Set<string>();
   let unnamedDown = 0;
   const countLinkDown =
@@ -881,6 +891,29 @@ const interfaceTelemetryOf = (
       ) {
         maxSpeed = nic.speedMbps;
       }
+      // An unaddressed port is a host observation. It says nothing about
+      // the other interfaces, even on a host with only one known subnet.
+      if (placements && nic.addresses?.length) {
+        const segmentIds = nic.addresses.flatMap((raw) => {
+          const address = parseMapAddress(raw);
+          const id = address && placements.get(address.ip);
+          return id ? [id] : [];
+        });
+        if (segmentIds.length) {
+          const key = name.toLowerCase() || JSON.stringify(nic.addresses);
+          const link: MapNetworkLink = links.get(key) ?? { segmentIds: [], down: false };
+          link.segmentIds = [...new Set([...link.segmentIds, ...segmentIds])];
+          link.down ||= countLinkDown && nic.linkUp === false;
+          if (
+            nic.speedMbps &&
+            Number.isFinite(nic.speedMbps) &&
+            nic.speedMbps > (link.speedMbps ?? 0)
+          ) {
+            link.speedMbps = nic.speedMbps;
+          }
+          links.set(key, link);
+        }
+      }
       if (countLinkDown && nic.linkUp === false) {
         if (name) downNames.add(name.toLowerCase());
         else unnamedDown += 1;
@@ -889,6 +922,7 @@ const interfaceTelemetryOf = (
   }
   const linkDownCount = downNames.size + unnamedDown;
   return {
+    ...(links.size ? { networkLinks: [...links.values()] } : {}),
     ...(maxSpeed > 0 ? { linkSpeedMbps: maxSpeed } : {}),
     ...(linkDownCount > 0 ? { linkDownCount } : {}),
   };
@@ -1234,7 +1268,7 @@ const collectResourceAttention = (
   health: MapHealth,
   activeAlerts?: Record<string, Alert>,
   pools?: readonly MapPool[],
-): { attentionReasons?: string[]; attentionPill?: string } => {
+): { attentionReasons?: string[]; attentionPill?: string; hasActiveAlert?: boolean } => {
   const matchedAlerts =
     activeAlerts && Object.keys(activeAlerts).length > 0
       ? [...getAlertsForUnifiedResource(resource, activeAlerts, true)].sort(
@@ -1336,6 +1370,7 @@ const collectResourceAttention = (
 
   const attentionPill = deriveAttentionPill(health, matchedAlerts, reasons, pools);
   return {
+    ...(matchedAlerts.length ? { hasActiveAlert: true } : {}),
     ...(reasons.length > 0 ? { attentionReasons: reasons } : {}),
     ...(attentionPill ? { attentionPill } : {}),
   };
@@ -1400,33 +1435,35 @@ const formatPortList = (ports: Iterable<number>): string | undefined => {
   return sorted.length > 3 ? `:${shown} +${sorted.length - 3}` : `:${shown}`;
 };
 
+// A published port says nothing about internet reachability. Only label a
+// number host-only if every reported binding for it is loopback.
 const publishedPorts = (resource: Resource): string | undefined => {
-  const ports: number[] = [];
-  for (const port of resource.docker?.ports ?? []) {
-    if (typeof port.publicPort === 'number' && port.publicPort > 0) ports.push(port.publicPort);
+  const bindings = new Map<number, boolean>();
+  const add = (port?: number, address?: string) => {
+    if (!port || !Number.isInteger(port) || port < 1 || port > 65535) return;
+    const ip = address?.trim().toLowerCase() ?? '';
+    const local = /^(?:::1|0:0:0:0:0:0:0:1|(?:::ffff:)?127(?:\.\d{1,3}){3})$/.test(ip);
+    bindings.set(port, local && bindings.get(port) !== false);
+  };
+  for (const port of resource.docker?.ports ?? []) add(port.publicPort, port.ip);
+  for (const port of resource.docker?.endpointPorts ?? []) add(port.publishedPort);
+  const app = resource.truenas?.app;
+  const ports = [
+    ...(app?.usedPorts ?? []),
+    ...(app?.containers ?? []).flatMap((container) => container.portConfig ?? []),
+  ];
+  for (const port of ports) {
+    for (const binding of port.hostPorts ?? []) add(binding.hostPort, binding.hostIp);
   }
-  for (const port of resource.docker?.endpointPorts ?? []) {
-    if (typeof port.publishedPort === 'number' && port.publishedPort > 0) {
-      ports.push(port.publishedPort);
-    }
-  }
-  for (const port of resource.truenas?.app?.usedPorts ?? []) {
-    for (const hostPort of port.hostPorts ?? []) {
-      if (typeof hostPort.hostPort === 'number' && hostPort.hostPort > 0) {
-        ports.push(hostPort.hostPort);
-      }
-    }
-  }
-  for (const container of resource.truenas?.app?.containers ?? []) {
-    for (const port of container.portConfig ?? []) {
-      for (const hostPort of port.hostPorts ?? []) {
-        if (typeof hostPort.hostPort === 'number' && hostPort.hostPort > 0) {
-          ports.push(hostPort.hostPort);
-        }
-      }
-    }
-  }
-  return formatPortList(ports);
+  const local: number[] = [];
+  const other: number[] = [];
+  for (const [port, hostOnly] of bindings) (hostOnly ? local : other).push(port);
+  const localLabel = formatPortList(local);
+  return (
+    [formatPortList(other), localLabel && localLabel + ' (host only)']
+      .filter(Boolean)
+      .join(' · ') || undefined
+  );
 };
 
 interface IndexedK8sService {
@@ -1919,7 +1956,7 @@ export function buildInfrastructureMapModel(
     const own = attachments.get(resource.id) ?? [];
     const health = resolveMapHealth(resource);
     const rates = networkRatesOf(resource, health, nowMs);
-    const nic = interfaceTelemetryOf(resource, health);
+    const nic = interfaceTelemetryOf(resource, health, networks.segmentsByAddress.get(resource.id));
     const linkUtilizationPercent = computeMapLinkUtilizationPercent(
       rates.netRxBytes,
       rates.netTxBytes,
@@ -2129,6 +2166,7 @@ export function buildInfrastructureMapModel(
       activeAlerts,
       host.pools,
     );
+    if (hostAttention.hasActiveAlert) host.hasActiveAlert = true;
     if (hostAttention.attentionReasons) host.attentionReasons = hostAttention.attentionReasons;
     if (hostAttention.attentionPill) host.attentionPill = hostAttention.attentionPill;
     const key = groupKeyFor(draft.resource, host.platform);

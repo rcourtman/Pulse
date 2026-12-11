@@ -16,7 +16,7 @@ Open it from the **Map** tab on the left of the navigation bar (or the **Map** b
 | **By role** boxes | Guests and containers grouped by purpose (**Media**, **Monitoring**, **Security**, and so on), with **Storage**, **Backups** and **Hardware** underneath |
 | **Checks** | Availability checks on websites, services, machines without an agent and other devices |
 
-Switch between **By host** and **By role** in the toolbar at any time. Your layout (**By host** or **By role**), density (**Detailed** or **Compact**) and **Live traffic** preference are saved automatically in your browser (while **Hide names** and temporary filters always reset on reload). In **By host** view, horizontal cards show each guest's VLAN accent stripe, VM or CT ID, last IPv4 octet, published ports and live rate or route. Host headers show platform and OS identity, host temperature (highlighted at 75 °C and above), GPU pills, **BUSY** NIC saturation, **DOWN** link warnings, concise attention summary pills (`DISK`, `CPU`, `MEMORY`, `SMART`, `REBUILD`, alerts) and a platform-aware workload count (`guests`, `containers`, `pods`, `apps`, `VMs` or `workloads`). In **Detailed** mode, hosts with physical disk sensors also show a `DISKS` summary strip at the foot of the card. Clicking any host header opens that host's inspector drawer with its active warning reasons, local storage pools and workloads, plus a direct link to the host page. Inline storage pool bars surface **REBUILD**, **DEGRADED**, **FAULTED** and `<count> ERR` badges directly on affected pools. Connectors scale with reported NIC speed (`10G`, `2.5G`, `1G`, `100M`), take a single-network host's network colour or turn amber when saturated, and hover arcs draw static curved links (showing inline relationship labels when six or fewer arcs are drawn). **Save image** exports whichever layout and active filter you are viewing, including the link-speed key when speeds are collected.
+Switch between **By host** and **By role** in the toolbar at any time. Your layout (**By host** or **By role**), density (**Detailed** or **Compact**) and **Live traffic** preference are saved automatically in your browser (while **Hide names** and temporary filters always reset on reload). In **By host** view, horizontal cards show each guest's VLAN accent stripe, VM or CT ID, last IPv4 octet, published ports and live rate or route. Host headers show platform and OS identity, host temperature (highlighted at 75 °C and above), GPU pills, **BUSY** NIC saturation, **DOWN** link counts, concise attention summary pills (`DISK`, `CPU`, `MEMORY`, `SMART`, `REBUILD`, alerts) and a platform-aware workload count (`guests`, `containers`, `pods`, `apps`, `VMs` or `workloads`). In **Detailed** mode, hosts with physical disk sensors also show a `DISKS` summary strip at the foot of the card. Clicking any host header opens that host's inspector drawer with its active warning reasons, local storage pools and workloads, plus a direct link to the host page. Inline storage pool bars surface **REBUILD**, **DEGRADED**, **FAULTED** and `<count> ERR` badges directly on affected pools. Connectors scale with reported NIC speed (`10G`, `2.5G`, `1G`, `100M`), take a single-network host's network colour or turn amber when saturated, and hover arcs draw static curved links (showing inline relationship labels when six or fewer arcs are drawn). **Save image** exports whichever layout and active filter you are viewing, including the link-speed key when speeds are collected.
 
 In **By host** view every host hangs off one line from its network. Where a
 short host would leave a gap beside a tall one, the short hosts are stacked in a
@@ -100,7 +100,9 @@ The map fits the window. A long name is written out, on a wider tile or
 on two lines, wherever that leaves the map nearly as large. Where it would
 not, the name is cut short, and hovering the tile reads it whole. When there
 is too much to name, the map switches to icons alone. **Detailed** and
-**Compact** let you choose for yourself.
+**Compact** let you choose for yourself. In Compact, a Proxmox guest without
+an app logo shows its VM or container number when it fits. **Hide names**
+removes these numbers.
 
 On a window too short to show the map at a size you can read, such as a
 laptop's, the map is drawn larger and the page scrolls. The page is kept
@@ -109,7 +111,8 @@ few screens stays on one, as an overview to zoom into.
 
 On a phone the map is drawn at full size in one column and the page
 scrolls, so every tile is big enough to tap and every label to read. It
-opens with icons alone. **Detailed** writes every name out.
+opens with icons alone. **Detailed** adds names. Tap **Traffic** for the
+busiest resources. The other summaries wrap onto another line when needed.
 
 ## Search, filter, inspect and zoom
 
@@ -123,7 +126,10 @@ the map stays visible beside it. On smaller screens they slide over the map.
   directly on the map with a count bar above it.
 - **N need attention** beside the title is a filter button. Click it to show
   only critical and degraded resources, and click it again (or choose **Clear
-  filters**) to return to the full estate.
+  filters**) to return to the full estate. The count follows the status dots.
+  A healthy host can still have an unused network port with no link. Open
+  the host to see those details. **View alerts** appears when Pulse has
+  an active alert for that host.
 - **Estate live traffic pill** appears beside the title whenever combined
   network throughput across the estate reaches at least 10 KB/s or a workload
   is actively reading or writing disk I/O (highlighting the single busiest
@@ -135,12 +141,14 @@ the map stays visible beside it. On smaller screens they slide over the map.
   **Filter map** inside that drawer to narrow the whole map to active talkers
   (showing a removable **Active traffic** chip in the filter bar), and click
   **Show all** or clear the chip to return to the full estate.
-- **Published & routed (`N exposed`) pill** appears beside the title whenever
+- **Published & routed** appears beside the title whenever
   reverse-proxied hostnames (Traefik, Caddy or Kubernetes Ingress) or published
   ports (Docker, Swarm, TrueNAS apps or Kubernetes Services) exist on the map.
   Click it to open the **Published & routed** drawer, filter between **Proxied**
   and **Published ports**, search hostnames or ports, and jump straight to any
-  service.
+  service. A port marked **host only** has only loopback bindings reported
+  for that port number. A published port or route alone does not tell you
+  whether the service is reachable from the internet.
 - **Networks summary (`N networks`) pill** appears beside the title whenever
   two or more networks are detected. Click it to open the **All networks**
   drawer with proportional throughput bars and one-click **Filter** buttons to
@@ -203,12 +211,14 @@ Pulse surfaces real network telemetry it already collects across your estate:
   inspector bar and touch cards (such as `HTTPS 200 · 14 ms`), and in drawer
   rows. Expiring, expired, invalid or untrusted certificates also surface as
   warning or danger badges in drawer rows.
-- **NIC link speed, full-duplex utilization and link-down warnings** appear in
+- **NIC link speed, full-duplex utilization and link state** appear in
   the inspector bar, touch cards, drawer rows and network summaries (for
   example `10G link`, `1G link (88%)`, a **Link busy** warning when peak rx or
   tx throughput reaches at least 80% of link speed, and a **Link down**
-  warning badge when an online host has a down interface). Sub-1% utilization
-  is omitted so idle links stay uncluttered.
+  count for disconnected ports on an online host). A network shows
+  the fastest reported link on that network. Pulse uses the interface's
+  address to match it to a network. A spare port with no address stays in
+  the host details. Sub-1% utilization is omitted so idle links stay uncluttered.
 - **Proxmox NIC firewall flag** appears as **NIC firewall flag** in the
   inspector bar and touch cards and as a **NIC firewall** badge in drawer rows
   when a Proxmox guest interface has its firewall flag enabled (it does not
@@ -311,7 +321,10 @@ to replace every name, address and network name with a stand-in such as
 says what you run and nothing about where.
 
 The picture has the detail the page has, rendered as a clean static image
-without traffic animations. A phone opens with icons alone, so choose
+without traffic animations. The header includes the latest sample time in
+UTC when available and warns about stale readings. A filtered picture shows
+the filters and how many resources matched. It leaves out what you typed
+in the search box. A phone opens with icons alone, so choose
 **Detailed** first there for a picture with names in it.
 
 The picture is made in your browser. It is not sent to Pulse.
