@@ -195,7 +195,7 @@ describe('DockerAlertsTable', () => {
         agent: { status: 'stale', lastSeen: minutesAgo(43) },
       },
       health: {
-        verdict: 'warning',
+        verdict: 'attention',
         reasons: [{ code: 'telemetry_stale', detail: '43m' }],
       },
       incidents: [
