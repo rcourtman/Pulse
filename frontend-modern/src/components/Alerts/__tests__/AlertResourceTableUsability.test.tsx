@@ -286,4 +286,63 @@ describe('AlertResourceTable usability and semantic tokens', () => {
     ));
     expect(screen.queryByText('No backup defaults.')).toBeNull();
   });
+
+  it('never saves a typed prefix when the threshold typed is out of range', () => {
+    const [memory, setMemory] = createSignal<number | undefined>(80);
+    const [temperature, setTemperature] = createSignal<number | undefined>(80);
+    const onMemory = vi.fn((value: number | undefined) => setMemory(value));
+    render(() => (
+      <div>
+        <AlertResourceMetricEditor
+          metric="memory"
+          column="Memory %"
+          scope="override"
+          layout="table"
+          value={memory()}
+          inheritedDefault={85}
+          resourceName="c9800"
+          onChange={onMemory}
+        />
+        <AlertResourceMetricEditor
+          metric="temperature"
+          column="Temp °C"
+          scope="default"
+          layout="card"
+          value={temperature()}
+          onChange={setTemperature}
+        />
+      </div>
+    ));
+
+    // Typing 150 into a 1-100 field passes through 1 and 15. The 15 must not
+    // be what is saved while the field reads 150.
+    const memoryInput = screen.getByLabelText('Memory % for c9800') as HTMLInputElement;
+    for (const typed of ['1', '15', '150']) {
+      memoryInput.value = typed;
+      fireEvent.input(memoryInput);
+    }
+    expect(memory()).toBe(100);
+    expect(memoryInput.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.blur(memoryInput);
+    expect(memoryInput.value).toBe('100');
+    expect(memoryInput.hasAttribute('aria-invalid')).toBe(false);
+
+    // Below the minimum nothing is saved, and the field shows what is.
+    memoryInput.value = '0';
+    fireEvent.input(memoryInput);
+    expect(memory()).toBe(100);
+    expect(memoryInput.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.blur(memoryInput);
+    expect(memoryInput.value).toBe('100');
+
+    // A global default gets the same treatment: 200 °C never saves 20.
+    const temperatureInput = screen.getByLabelText('Temp °C default') as HTMLInputElement;
+    for (const typed of ['2', '20', '200']) {
+      temperatureInput.value = typed;
+      fireEvent.input(temperatureInput);
+    }
+    expect(temperature()).toBe(150);
+    fireEvent.blur(temperatureInput);
+    expect(temperatureInput.value).toBe('150');
+  });
 });
