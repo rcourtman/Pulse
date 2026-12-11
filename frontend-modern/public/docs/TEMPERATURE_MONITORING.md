@@ -257,6 +257,8 @@ the exit, relevant redacted error and affected sensor if help is needed.
 ### Troubleshooting
 
 - If temperatures are unavailable, use the [local reading check](#check-existing-linux-readings-safely) before considering setup changes. An empty reading is not a reason for automatic hardware detection.
+- If a physical disk has no temperature and its health shows **Standby**, the disk was asleep when the agent checked. The agent does not wake a sleeping disk, so the temperature and health verdict return the next time the disk is active. Nothing needs changing.
+- If a disk has no temperature and is not in standby, check that `smartctl` is installed and that the agent can run it. Some NAS systems keep `smartctl` outside the service's `PATH`. See [S.M.A.R.T. Disk Health](UNIFIED_AGENT.md#smart-disk-health) for the requirements and the `PULSE_SMARTCTL_PATH` setting.
 - If the unified agent is already reporting temperatures for a Proxmox host, SSH collection is not required for that host.
 - Ensure the SSH key entry is present and restricted to `/usr/local/sbin/pulse-sensors`.
 - SSH temperature reads stop after 10 seconds, or sooner when the Proxmox poll's own time limit is nearer, and are skipped when that poll has already run out of time. A read that ends early leaves the last reading in place for a short while, so one slow read does not blank the temperature. SSH temperature commands also enforce a 1 MiB output limit and strict host-key checks against `~/.ssh/known_hosts_sensors`.
