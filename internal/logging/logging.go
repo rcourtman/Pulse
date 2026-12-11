@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,15 +107,27 @@ type journalLevelWriter struct {
 	writer io.Writer
 }
 
+const journalPriorityPrefixSize = len("<0>")
+
+func journalFrameSize(payloadSize int) (int, bool) {
+	if payloadSize < 0 || payloadSize > math.MaxInt-journalPriorityPrefixSize {
+		return 0, false
+	}
+	return journalPriorityPrefixSize + payloadSize, true
+}
+
 func (w journalLevelWriter) Write(p []byte) (int, error) {
 	return w.WriteLevel(zerolog.InfoLevel, p)
 }
 
 func (w journalLevelWriter) WriteLevel(level zerolog.Level, p []byte) (int, error) {
-	prefix := []byte{'<', byte('0' + journalPriority(level)), '>'}
-	message := make([]byte, 0, len(prefix)+len(p))
-	message = append(message, prefix...)
-	message = append(message, p...)
+	size, ok := journalFrameSize(len(p))
+	if !ok {
+		return 0, errors.New("journal log record is too large to prefix")
+	}
+	message := make([]byte, size)
+	message[0], message[1], message[2] = '<', byte('0'+journalPriority(level)), '>'
+	copy(message[journalPriorityPrefixSize:], p)
 
 	written, err := w.writer.Write(message)
 	if err != nil {
