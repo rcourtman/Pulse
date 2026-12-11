@@ -284,33 +284,22 @@ export const getPlatformResourceStaleNotice = (
   nowMs = Date.now(),
 ): PlatformResourceStaleNotice | null => {
   if (!resource) return null;
-  const healthStale = getResourceStaleness(resource);
-  const reportedAge = healthStale?.age ?? null;
 
   if (platform === 'docker') {
     const dockerSource = getResourceSourceStatus(resource, 'docker');
-    const agentSource = getResourceSourceStatus(resource, 'agent');
     const dockerStatus = normalizeToken(dockerSource?.status);
-    const agentStatus = normalizeToken(agentSource?.status);
-    const isStale = Boolean(healthStale) || dockerStatus === 'stale' || agentStatus === 'stale';
-    const isError =
-      DOCKER_ERROR_SOURCE_STATUSES.has(dockerStatus) ||
-      DOCKER_ERROR_SOURCE_STATUSES.has(agentStatus);
+    // An alert's resource can also have an agent sighting. Neither that
+    // sighting nor the resource-wide health age measures Docker report silence.
+    const isStale = dockerStatus === 'stale';
+    const isError = DOCKER_ERROR_SOURCE_STATUSES.has(dockerStatus);
     if (!isStale && !isError) return null;
-    const sourceLastSeen =
-      dockerStatus === 'stale' || DOCKER_ERROR_SOURCE_STATUSES.has(dockerStatus)
-        ? dockerSource?.lastSeen
-        : agentStatus === 'stale' || DOCKER_ERROR_SOURCE_STATUSES.has(agentStatus)
-          ? agentSource?.lastSeen
-          : (dockerSource?.lastSeen ?? agentSource?.lastSeen);
-    const { age, lastReadingMs } = resolveResourceStaleAge(sourceLastSeen, reportedAge, nowMs);
-    const sourceError = asTrimmedString(dockerSource?.error) || asTrimmedString(agentSource?.error);
-    const base =
-      isError && !isStale
-        ? 'Docker collection error — showing the last report received.'
-        : age
-          ? `No Docker report for ${age} — showing the last values received.`
-          : 'Showing the last Docker report — no fresh update received recently.';
+    const { age, lastReadingMs } = resolveResourceStaleAge(dockerSource?.lastSeen, null, nowMs);
+    const sourceError = asTrimmedString(dockerSource?.error);
+    const base = isError
+      ? 'Docker collection error — showing the last report received.'
+      : age
+        ? `No Docker report for ${age} — showing the last values received.`
+        : 'Showing the last Docker report — no fresh update received recently.';
     return {
       label: 'Stale data',
       detail: sourceError ? `${base} Last error: ${sourceError}` : base,
@@ -349,6 +338,8 @@ export const getPlatformResourceStaleNotice = (
     };
   }
 
+  const healthStale = getResourceStaleness(resource);
+  const reportedAge = healthStale?.age ?? null;
   const providerLabel = platform === 'truenas' ? 'TrueNAS' : 'vCenter';
   const sourceEntry =
     platform === 'truenas'

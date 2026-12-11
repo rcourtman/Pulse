@@ -165,6 +165,7 @@ describe('DockerAlertsTable', () => {
   });
 
   it('surfaces stale-reading cues, search matches, and drawer warning on stale Docker alerts and clears them on recovery', async () => {
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
     const staleContainer = makeResource({
       id: 'ctr-payments',
       type: 'app-container',
@@ -172,11 +173,12 @@ describe('DockerAlertsTable', () => {
       displayName: 'payments-worker',
       docker: { hostname: 'edge-01', runtime: 'docker' },
       sourceStatus: {
-        docker: { status: 'error', error: 'daemon socket timed out' },
+        docker: { status: 'stale', lastSeen: minutesAgo(14) },
+        agent: { status: 'stale', lastSeen: minutesAgo(56) },
       },
       health: {
-        verdict: 'stale',
-        reasons: [{ code: 'telemetry_stale', detail: '14m' }],
+        verdict: 'critical',
+        reasons: [{ code: 'telemetry_stale', detail: '56m' }],
       },
       incidents: [
         { code: 'docker_container_oom', severity: 'critical', summary: 'Container OOMKilled' },
@@ -189,7 +191,12 @@ describe('DockerAlertsTable', () => {
       displayName: 'web-proxy',
       docker: { hostname: 'edge-02', runtime: 'docker' },
       sourceStatus: {
-        docker: { status: 'online' },
+        docker: { status: 'online', lastSeen: minutesAgo(1) },
+        agent: { status: 'stale', lastSeen: minutesAgo(43) },
+      },
+      health: {
+        verdict: 'attention',
+        reasons: [{ code: 'telemetry_stale', detail: '43m' }],
       },
       incidents: [
         { code: 'docker_container_restarting', severity: 'warning', summary: 'Restart loop' },
@@ -198,8 +205,11 @@ describe('DockerAlertsTable', () => {
 
     const [resources, setResources] = createSignal([staleContainer, freshContainer]);
     const allIncidents = buildDockerIncidentRows(resources());
-    expect(filterDockerIncidents(allIncidents, 'daemon socket timed out', 'all')).toHaveLength(1);
-    expect(filterDockerIncidents(allIncidents, 'stale data', 'all')).toHaveLength(1);
+    expect(
+      filterDockerIncidents(allIncidents, 'stale data', 'all').map((row) => row.resourceId),
+    ).toEqual(['ctr-payments']);
+    expect(filterDockerIncidents(allIncidents, 'no docker report', 'all')).toHaveLength(1);
+    expect(filterDockerIncidents(allIncidents, '56m', 'all')).toHaveLength(0);
 
     renderInRouter(() => (
       <DockerAlertsTable
@@ -224,7 +234,7 @@ describe('DockerAlertsTable', () => {
     const notice = screen.getByTestId('docker-alert-stale-readings-notice');
     expect(notice).toHaveTextContent('Stale data.');
     expect(notice).toHaveTextContent('No Docker report for 14m');
-    expect(notice).toHaveTextContent('daemon socket timed out');
+    expect(notice).not.toHaveTextContent('56m');
     expect(notice).toHaveTextContent(
       'This alert reflects the last report received and may no longer be current.',
     );
@@ -232,8 +242,10 @@ describe('DockerAlertsTable', () => {
     setResources([
       makeResource({
         ...staleContainer,
-        sourceStatus: { docker: { status: 'online' } },
-        health: { verdict: 'critical', reasons: [] },
+        sourceStatus: {
+          ...staleContainer.sourceStatus,
+          docker: { status: 'online', lastSeen: minutesAgo(0) },
+        },
       }),
       freshContainer,
     ]);
@@ -241,6 +253,11 @@ describe('DockerAlertsTable', () => {
     await waitFor(() => {
       expect(screen.queryByText(/Stale data/)).not.toBeInTheDocument();
       expect(screen.queryByTestId('docker-alert-stale-readings-notice')).not.toBeInTheDocument();
+      const recoveredRow = screen
+        .getByRole('button', { name: 'Collapse details for payments-worker' })
+        .closest('tr')!;
+      expect(within(recoveredRow).getByTitle('Critical')).toHaveClass('bg-red-500');
+      expect(screen.getByTestId('docker-alert-detail')).toBeInTheDocument();
     });
   });
 

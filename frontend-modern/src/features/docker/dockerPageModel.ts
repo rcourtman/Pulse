@@ -1,4 +1,7 @@
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getPlatformResourceStaleNotice,
+  getResourceStaleness,
+} from '@/features/platformPage/resourceStaleness';
 import {
   compareStaleSourceItems,
   getSourceLastReadingMs,
@@ -1073,7 +1076,7 @@ export function buildDockerIncidentRows(resources: Resource[]): DockerIncidentRo
 }
 
 const dockerIncidentSearchHaystack = (row: DockerIncidentRow): string => {
-  const staleNotice = getDockerStaleNotice(row.resource);
+  const staleNotice = getPlatformResourceStaleNotice('docker', row.resource);
   return [
     row.resourceName,
     row.resourceId,
