@@ -141,7 +141,7 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
             ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
         ).read_text(encoding="utf-8")
 
-        self.assertIn("`PBS data stale · ${age}`", staleness)
+        self.assertIn("'PBS collection failed' : 'PBS data stale'", staleness)
         self.assertIn("resolvePBSServerPollStalenessAt", staleness)
         self.assertIn("resolvePBSServerPollStalenessAt", table)
         self.assertIn("useRelativeTimeNow", table)
@@ -149,7 +149,9 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
 
         for phrase in (
             "sourceStatus.pbs.lastSeen",
-            "ticks server header badges (`PBS data stale · <age>` or `PBS data stale`), status indicators, and expanded datastore drawer **PBS data** notices live in lockstep with the top banner",
+            "**PBS data stale** for quiet polls and **PBS collection failed** for explicit failures",
+            "Server header badges, status indicators, and expanded datastore **PBS data** notices update the age live",
+            "With no PBS reading time, the failure badge has no age and the collection banner says **no reading time reported**.",
         ):
             self.assertIn(phrase, normalized)
 

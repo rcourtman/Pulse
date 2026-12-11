@@ -608,11 +608,13 @@ look like current protection:
   `role="status"`.
 - **Search and Backup servers:** Search in both **Coverage** and **By date**
   matches stale labels, stale details, and recorded source error text. The
-  **Backup servers** table uses the same PBS poll-staleness check
-  (`sourceStatus.pbs.lastSeen`) and ticks server header badges
-  (`PBS data stale · <age>` or `PBS data stale`), status indicators, and
-  expanded datastore drawer **PBS data** notices live in lockstep with the top
-  banner. See
+  **Backup servers** table shows **PBS data stale** for quiet polls and
+  **PBS collection failed** for explicit failures. Server header badges,
+  status indicators, and expanded datastore **PBS data** notices update the
+  age live when it is known. A failed collection takes its age only from
+  `sourceStatus.pbs.lastSeen`, not from a linked agent. With no PBS reading
+  time, the failure badge has no age and the collection banner says
+  **no reading time reported**. See
   [Stale PBS readings and unread datastore capacity](PBS.md#stale-pbs-readings-and-unread-datastore-capacity).
 
 When live PVE or PBS polling recovers, the banner, header cues, row cues, and
