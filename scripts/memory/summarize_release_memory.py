@@ -397,15 +397,19 @@ def pbs_status_window_lines(baseline: dict | None, candidate: dict | None, windo
         lines.append(f"| {instance}/{store} | {' | '.join(counts + gaps)} |")
     lines += [
         "",
-        "Distinct datastore usage readings served by the fixture and observed in Pulse's dashboard state "
-        "during the same RSS window. Repeated frames do not count again; `n/a` means unmeasured.",
+        "Advancing fixture usage values observed in Pulse's dashboard state in the same RSS window. "
+        "Gaps include both window edges. Replayed values do not count again; `n/a` means unmeasured.",
         "",
-        "| PBS datastore | Baseline applied values | Candidate applied values |",
-        "|---|---:|---:|",
+        "| PBS datastore | Baseline applied values | Candidate applied values | Baseline gap | Candidate gap |",
+        "|---|---:|---:|---:|---:|",
     ]
     for key in sorted(base.keys() | cand.keys()):
-        values = [side.get(key, {}).get("applied_used_values", "n/a") for side in (base, cand)]
-        lines.append(f"| {'/'.join(key)} | {values[0]} | {values[1]} |")
+        rows = [side.get(key, {}) for side in (base, cand)]
+        values = [str(row.get("applied_used_values", "n/a")) for row in rows]
+        gaps = [row.get("longest_applied_gap_ms") for row in rows]
+        times = [f"{gap / 1000:g} s" if type(gap) is int and 0 <= gap <= window_s * 1000 else "n/a"
+                 for gap in gaps]
+        lines.append(f"| {'/'.join(key)} | {' | '.join(values + times)} |")
     return lines
 
 
@@ -569,6 +573,13 @@ def pbs_applied_status_limits(baseline: dict | None, candidate: dict | None, win
                 counts[key] = count
                 if count < 2:
                     notes.append(f"{label}: fewer than two applied PBS usage values for {name} ({count}).")
+                    continue
+                gap_ms = row.get("longest_applied_gap_ms")
+                if type(gap_ms) is not int or not 0 <= gap_ms <= window_s * 1000:
+                    notes.append(f"{label}: applied PBS usage timing is unavailable for {name}.")
+                elif 2 * gap_ms > window_s * 1000:
+                    notes.append(f"{label}: no advancing applied PBS usage for {name} for "
+                                 f"{gap_ms / 1000:g} s, more than half of the {window_s} s RSS window.")
     base, cand = observations.get("Baseline", {}), observations.get("Candidate", {})
     if any(base[key] != cand[key] for key in base.keys() & cand.keys()):
         notes.append("Applied PBS usage value counts differ by datastore. A difference alone is not a poll failure.")
@@ -951,7 +962,7 @@ def main(argv: list[str]) -> int:
                       *(f"- {reason}" for reason in inventory_limits)]
         if applied_limits:
             lines += ["", "**Applied PBS status evidence limits the comparison.** "
-                      "Completed responses alone do not establish repeated applied usage readings.", "",
+                      "Completed responses alone do not establish advancing applied usage throughout the RSS window.", "",
                       *(f"- {reason}" for reason in applied_limits)]
 
     baseline_peak_mib = baseline_high_water / 1024 if baseline_high_water is not None else None

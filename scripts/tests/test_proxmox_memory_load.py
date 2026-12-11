@@ -365,16 +365,21 @@ class ProxmoxMemoryLoadTests(unittest.TestCase):
         delta(start + 2, **reading(first))
         delta(start + 3, **reading(first))
         delta(start + 4, lastSeen=(start + 4) * 1000)
+        skipped = status("store-fast", start + 59)
         second = status("store-fast", start + 60)
         delta(start + 61, **reading(second))
         archive = status("store-archive", start + 120)
         delta(start + 121, **reading(archive))  # wrong datastore
+        delta(END - 6, **reading(skipped))  # older but never observed
+        delta(END - 5, **reading(first))  # replay must not refresh coverage
         late = status("store-fast", END - 1)
         delta(END + 1, **reading(late))
 
         report = window.status_report({"pbs1": stores}, END + 1, self.stats.pbs_used)
-        self.assertEqual(report["datastores"]["pbs1"]["store-fast"]["responses"], 3)
+        self.assertEqual(report["datastores"]["pbs1"]["store-fast"]["responses"], 4)
         self.assertEqual(report["datastores"]["pbs1"]["store-fast"]["applied_used_values"], 2)
+        self.assertEqual(report["datastores"]["pbs1"]["store-fast"]["longest_applied_gap_ms"],
+                         (END - start - 61) * 1000)
         self.assertEqual(report["datastores"]["pbs1"]["store-archive"]["responses"], 1)
         self.assertEqual(report["datastores"]["pbs1"]["store-archive"]["applied_used_values"], 0)
 
