@@ -518,11 +518,13 @@ type queuedTypeCount struct {
 	count int
 }
 
-// snapshotWithTypeCounts captures timing and counts under one lock, like
-// Snapshot, but copies counts into caller-owned scratch space rather than
-// cloning the per-type map. The returned QueueSnapshot has no PerType map.
-func (q *TaskQueue) snapshotWithTypeCounts(dst []queuedTypeCount) (QueueSnapshot, []queuedTypeCount) {
-	q.mu.Lock()
+// trySnapshotWithTypeCounts captures timing and counts under one lock without
+// making a scrape wait behind a busy queue. False means unobserved, not empty.
+// Counts use caller-owned scratch space rather than the snapshot's PerType map.
+func (q *TaskQueue) trySnapshotWithTypeCounts(dst []queuedTypeCount) (QueueSnapshot, []queuedTypeCount, bool) {
+	if !q.mu.TryLock() {
+		return QueueSnapshot{}, dst[:0], false
+	}
 	defer q.mu.Unlock()
 
 	snapshot := q.snapshotTimingLocked()
@@ -530,7 +532,7 @@ func (q *TaskQueue) snapshotWithTypeCounts(dst []queuedTypeCount) (QueueSnapshot
 	for kind, count := range q.queuedByType {
 		dst = append(dst, queuedTypeCount{kind: kind, count: count})
 	}
-	return snapshot, dst
+	return snapshot, dst, true
 }
 
 func (q *TaskQueue) snapshotTimingLocked() QueueSnapshot {

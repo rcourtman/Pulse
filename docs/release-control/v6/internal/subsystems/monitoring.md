@@ -6544,6 +6544,15 @@ service-history reads plus denial/recovery without fabricated samples.
 
 ## Completion Obligations
 
+When an active task queue is busy, a scrape does not wait for its heap lock.
+It omits heap-derived depth, due-soon and queued-overdue gauges for that
+scrape rather than exporting partial totals or zero. The dispatch-idle clock
+does not need the heap lock and remains available, as do separate claim and
+dead-letter evidence when those collectors can read their own inputs.
+`TestSchedulerQueueScrapeSurvivesBusyTaskQueue` holds a live queue across
+an HTTP scrape and checks omission, independent signals, and complete counts
+after the lock is released.
+
 CORE 13 live-memory supplements must prove the native DDP/TLS/authentication
 boundary and same-frame Free/ARC/total together in
 `internal/truenas/core_realtime_memory_test.go`. Partial native data must retain
