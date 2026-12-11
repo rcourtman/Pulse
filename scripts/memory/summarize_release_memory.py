@@ -365,17 +365,11 @@ def pbs_status_window_lines(baseline: dict | None, candidate: dict | None, windo
         "| PBS datastore | Baseline responses | Candidate responses | Baseline longest gap | Candidate longest gap |",
         "|---|---:|---:|---:|---:|",
     ]
-    differ = False
     for instance, store in sorted(base.keys() | cand.keys()):
         rows = [side.get((instance, store)) for side in (base, cand)]
         counts = [str(row["responses"]) if row is not None else "n/a" for row in rows]
         gaps = [f"{row['longest_gap_ms'] / 1000:g} s" if row is not None else "n/a" for row in rows]
         lines.append(f"| {instance}/{store} | {' | '.join(counts + gaps)} |")
-        differ |= "n/a" not in counts and counts[0] != counts[1]
-    if differ:
-        lines += ["", "**PBS datastore status response counts differ between builds.** "
-                  "Matching datastore coverage does not establish equal status traffic. "
-                  "A count difference alone is not a poll failure."]
     return lines
 
 
@@ -487,6 +481,35 @@ def proxmox_polling_limits(label: str, stats: dict | None, window_s: int) -> lis
                 elif count > 1 and 2 * gap_ms > window_s * 1000:
                     notes.append(f"{label}: PBS datastore {instance}/{store} had no status response for "
                                  f"{gap_ms / 1000:g} s, more than half of the {window_s} s RSS window.")
+    return notes
+
+
+
+def paired_polling_limits(baseline: dict | None, candidate: dict | None, window_s: int) -> list[str]:
+    """Coverage on both sides does not mean they did the same amount of work."""
+    notes = []
+    base_archive = (baseline or {}).get("pve_archive_inventory")
+    cand_archive = (candidate or {}).get("pve_archive_inventory")
+    if base_archive and cand_archive:
+        if base_archive["body_sha256"] != cand_archive["body_sha256"]:
+            notes.append("The two PVE archive fixtures were configured with different response bodies.")
+        if base_archive["window_s"] == cand_archive["window_s"] == window_s:
+            base_nodes, cand_nodes = base_archive["nodes"], cand_archive["nodes"]
+            if base_nodes and cand_nodes:
+                if base_nodes.keys() != cand_nodes.keys():
+                    notes.append("PVE archive response evidence covers different nodes in the RSS window.")
+                elif any(base_nodes[node]["steady_responses"] != cand_nodes[node]["steady_responses"]
+                         for node in base_nodes):
+                    notes.append("PVE archive response counts differ by node in the RSS window.")
+
+    base_stores = pbs_datastore_rows(baseline, window_s)
+    cand_stores = pbs_datastore_rows(candidate, window_s)
+    if base_stores and cand_stores:
+        if base_stores.keys() != cand_stores.keys():
+            notes.append("PBS datastore status evidence covers different datastores in the RSS window.")
+        elif any(base_stores[key]["responses"] != cand_stores[key]["responses"] for key in base_stores):
+            notes.append("PBS datastore status response counts differ between builds. "
+                         "A count difference alone is not a poll failure.")
     return notes
 
 
@@ -847,10 +870,7 @@ def main(argv: list[str]) -> int:
     if estate == "proxmox":
         polling_limits = (proxmox_polling_limits("Baseline", baseline_proxmox, duration - start)
                           + proxmox_polling_limits("Candidate", candidate_proxmox, duration - start))
-        base_archive = (baseline_proxmox or {}).get("pve_archive_inventory")
-        cand_archive = (candidate_proxmox or {}).get("pve_archive_inventory")
-        if base_archive and cand_archive and base_archive["body_sha256"] != cand_archive["body_sha256"]:
-            polling_limits.append("The two PVE archive fixtures were configured with different response bodies.")
+        polling_limits += paired_polling_limits(baseline_proxmox, candidate_proxmox, duration - start)
         inventory_limits = backup_inventory_limits(baseline_proxmox, candidate_proxmox)
         comparison["proxmox_comparison_limits"] = {
             "steady_polling": polling_limits,
