@@ -1460,7 +1460,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             )[0]
         )
         for phrase in (
-            "retained datastore job results are labelled **Last report** in the desktop **Jobs** column and narrow **State** column",
+            "Retained datastore job results are labelled **Last report** in the desktop **Jobs** and narrow **State** columns",
             "**Service connection health in the detail drawer:**",
             "shows green **Healthy** only for an explicit `healthy` or `online` state",
             "An `unhealthy` connection renders red **Unhealthy** (distinct from **Offline**)",
