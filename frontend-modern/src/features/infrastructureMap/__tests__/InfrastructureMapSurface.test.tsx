@@ -411,8 +411,11 @@ describe('InfrastructureMapSurface connections', () => {
     const tiles = (container: HTMLElement) => [
       ...container.querySelectorAll<SVGElement>('[data-map-hit]'),
     ];
-    const stops = (container: HTMLElement) =>
-      tiles(container).filter((element) => element.getAttribute('tabindex') === '0');
+    const stops = (container: HTMLElement) => [
+      ...container.querySelectorAll<SVGElement>(
+        'svg[aria-label="Infrastructure map"] [tabindex="0"]',
+      ),
+    ];
     // False when the page kept the key for itself.
     const key = (element: Element, name: string, extra: KeyboardEventInit = {}) =>
       fireEvent.keyDown(element, { key: name, ...extra });
@@ -451,7 +454,9 @@ describe('InfrastructureMapSurface connections', () => {
       const before = tiles(container);
       const sonarr = tile(container, 'sonarr');
       const read = sonarr.getAttribute('aria-label');
-      const marks = container.querySelector('svg[aria-label="Infrastructure map"] > rect');
+      const marks = container.querySelector(
+        'svg[aria-label="Infrastructure map"] > g[aria-hidden="true"] > rect',
+      );
       (tile(container, 'qbittorrent') as SVGElement).focus();
 
       // The same estate with one container stopped: a refresh like most.
@@ -1792,6 +1797,35 @@ describe('InfrastructureMapSurface layout toggle, exposed drawer, and enriched t
     saveImage();
     await waitFor(() => expect(showSuccess).toHaveBeenCalledTimes(2));
     expect(vi.mocked(downloadMapImage).mock.calls.at(-1)?.[1]?.layoutMode).toBe('hosts');
+  });
+
+  it('isolates the overlay and returns focus after clearing its search and closing', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    try {
+      const { container } = render(() => <InfrastructureMapSurface />);
+      const trigger = screen.getByTestId('infrastructure-map-exposed-summary');
+      trigger.focus();
+      fireEvent.click(trigger);
+      const dialog = screen.getByRole('dialog', { name: 'Published & routed' });
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+      expect(container).toHaveAttribute('inert');
+      const search = screen.getByTestId('infrastructure-map-drawer-search');
+      search.focus();
+      fireEvent.input(search, { target: { value: 'notes' } });
+      fireEvent.keyDown(search, { key: 'Escape' });
+      expect(search).toHaveValue('');
+      expect(dialog).toBeInTheDocument();
+      fireEvent.keyDown(search, { key: 'Escape' });
+      expect(dialog).not.toBeInTheDocument();
+      expect(container).not.toHaveAttribute('inert');
+      await waitFor(() => expect(trigger).toHaveFocus());
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('opens the Published & routed drawer from the exposed summary pill and filters Proxied vs Published ports', async () => {
@@ -3503,7 +3537,24 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       '[data-map-inspect][aria-label^="Inspect network "]',
     ) as SVGElement | null;
     expect(networkInspect).not.toBeNull();
-    expect(networkInspect?.getAttribute('tabindex')).toBe('0');
+    expect(networkInspect?.getAttribute('tabindex')).toBe('-1');
+    const first = container.querySelector<SVGElement>('[data-map-hit][tabindex="0"]')!;
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowUp' });
+    const headers = [...container.querySelectorAll<SVGElement>('[data-map-inspect]')];
+    for (const header of headers) {
+      expect(header).toHaveFocus();
+      expect(header).toHaveAttribute('tabindex', '0');
+      expect(first).toHaveAttribute('tabindex', '-1');
+      fireEvent.keyDown(header, { key: 'ArrowRight' });
+    }
+    expect(headers[0]).toHaveFocus();
+    fireEvent.keyDown(headers[0], { key: 'ArrowLeft' });
+    expect(headers.at(-1)).toHaveFocus();
+    fireEvent.keyDown(headers.at(-1)!, { key: 'ArrowDown' });
+    expect(first).toHaveFocus();
+    expect(first).toHaveAttribute('tabindex', '0');
+    networkInspect!.focus();
     fireEvent.keyDown(networkInspect!, { key: 'Enter' });
     expect(await screen.findByTestId('infrastructure-map-drawer')).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });

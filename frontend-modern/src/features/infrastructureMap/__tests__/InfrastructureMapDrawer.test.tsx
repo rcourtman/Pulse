@@ -98,7 +98,12 @@ describe('InfrastructureMapDrawer', () => {
     const inspector = () => screen.getByTestId('infrastructure-map-drawer');
     const search = () => screen.getByRole('textbox');
     expect(shell).not.toContainElement(inspector());
-    await waitFor(() => expect(inspector()).toHaveFocus());
+    const close = () => screen.getByRole('button', { name: 'Close drawer' });
+    await waitFor(() => expect(close()).toHaveFocus());
+    fireEvent.keyDown(close(), { key: 'Tab', shiftKey: true });
+    expect(search()).toHaveFocus();
+    fireEvent.keyDown(search(), { key: 'Tab' });
+    expect(close()).toHaveFocus();
     fireEvent.input(search(), { target: { value: 'vmbr0' } });
 
     media.matches = true;

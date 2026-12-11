@@ -87,7 +87,9 @@ network, a coloured mark beside a tile matches the dot on its network's pill.
   `=` to zoom in, `-` to zoom out and `0` to reset zoom (when no drawer or
   input is focused). Tab reaches the map and the arrow keys move between
   tiles. Enter opens a tile or the inspector for a host header or **+N**
-  overflow tile.
+  overflow tile. To browse groups and networks, press Home then Up. Use
+  Left and Right to choose a heading, Enter to inspect it and Down to
+  return to the tiles.
   In the inspector's search field, Escape clears any search text first. Press
   Escape again to close the inspector and return focus to the tile or button
   that opened it. With no search text, one press closes the inspector. On the

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "ebf482629f635eb53af9c6f1eaec89a76b51d780",
+  "verified_at": "2026-12-11T22:29:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/useDialogState.ts",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/useDialogState.ts": "2758282608c2220b86b3ca83c9d075d106890bf54712e8a26beab567ac5d7b1e",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "70a1be01d496333db1e0ae0a6f45da0657163a14989d95005acb6331dc0f09e6",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "4df45816d094fa86cd28e5edc242423db062d2595f9f91bd696a2909968558b5",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "0aea6ccf9f1ef14fc703de43e3fd06bf9bbc006fef226dfc71992289ca50841b"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 740,
+      "height": 840
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 700
+    }
+  ],
+  "states": [
+    "Production Map with mixed resources, system, dark and light themes, and forced colours",
+    "Host and role layouts, detailed and compact, visible and hidden names, attention filter, empty, loading, failure, retry and simulated viewer",
+    "Keyboard focus and hover on the drawing, group and network headings, docked and overlay inspectors, search misses and network details"
+  ],
+  "interactions": [
+    "Playwright Chromium, Firefox and WebKit. Tab from Save image to one resource, then Help and back. Home, Up, Left and Right to inspect a network. Enter, Escape and Down to return. Retain focus on refresh.",
+    "Tap Networks, cycle Tab and Shift+Tab, clear a search with Escape, inspect a network and return to the list. Close with Escape, the close button and an outside tap. Resize across the docking breakpoint.",
+    "Clear both searches, filter attention, hide names, change layout, reload, download an image and retry after an error. Review screenshots and accessible names.",
+    "Native Safari. Confirm named controls without decorative SVG content, open the network drawer and restore heading and resource focus.",
+    "Verify traffic dot positions on desktop and phone, reduced motion and toggling Live traffic. Check first and second tap and drawing bounds on iPhone 12 and Pixel 5 emulation.",
+    "Check Orca speech output for resource links, network search and return focus in Firefox."
+  ]
+}

@@ -21,6 +21,7 @@ import XIcon from 'lucide-solid/icons/x';
 import { Button } from '@/components/shared/Button';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
+import { useDialogState } from '@/components/shared/useDialogState';
 import { formatSpeed } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
@@ -651,15 +652,17 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
   });
 
   let panelRef: HTMLElement | undefined;
+  let searchInputRef: HTMLInputElement | undefined;
 
   createEffect(
-    on([() => props.target, docked], ([target]) => {
+    on([() => props.target, docked], ([target, isDocked]) => {
       if (target === null) return;
       queueMicrotask(() => {
         if (panelRef?.isConnected && !panelRef.contains(document.activeElement)) {
           panelRef.focus({ preventScroll: true });
         }
       });
+      if (!isDocked) return;
       const handleKeyDown = (event: KeyboardEvent) => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
         event.preventDefault();
@@ -672,13 +675,16 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     }),
   );
 
-  const Inspector = () => {
+  const Inspector = (inspector: { setPanelRef?: (panel: HTMLElement) => void }) => {
     return (
       <aside
-        ref={panelRef}
+        ref={(element) => {
+          panelRef = element;
+          inspector.setPanelRef?.(element);
+        }}
         tabIndex={-1}
-        role={docked() ? undefined : 'dialog'}
-        aria-modal={docked() ? undefined : 'true'}
+        role={inspector.setPanelRef ? 'dialog' : undefined}
+        aria-modal={inspector.setPanelRef ? 'true' : undefined}
         aria-labelledby="infrastructure-map-drawer-title"
         data-testid="infrastructure-map-drawer"
         class="fixed inset-y-0 right-0 flex w-full max-w-md flex-col overflow-hidden border-l border-border bg-surface text-base-content shadow-lg outline-hidden lg:sticky lg:top-3 lg:inset-auto lg:h-auto lg:max-h-[calc(100dvh-7rem)] lg:w-[430px] lg:max-w-none lg:shrink-0 lg:rounded-md lg:border lg:shadow-xs xl:w-[460px]"
@@ -928,6 +934,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
               aria-hidden="true"
             />
             <input
+              ref={searchInputRef}
               type="text"
               inputMode="search"
               value={query()}
@@ -959,9 +966,12 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             <Show when={query().length > 0}>
               <button
                 type="button"
-                class="absolute top-1/2 right-1 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm text-muted hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:right-1.5 sm:h-5 sm:w-5"
+                class="absolute top-1/2 right-1 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm text-muted hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:h-6 sm:w-6"
                 aria-label="Clear drawer search"
-                onClick={() => setQuery('')}
+                onClick={() => {
+                  setQuery('');
+                  searchInputRef?.focus();
+                }}
               >
                 <XIcon class="h-3 w-3" aria-hidden="true" />
               </button>
@@ -1573,23 +1583,26 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     );
   };
 
+  const Overlay = () => {
+    const dialog = useDialogState({ isOpen: true, onClose: () => props.onClose() });
+    return (
+      <Portal>
+        <div ref={dialog.setLayerRef} class="fixed inset-0 z-1000" data-dialog-layer>
+          <div
+            class="absolute inset-0 cursor-pointer bg-black/40"
+            aria-hidden="true"
+            data-dialog-backdrop
+            on:click={dialog.handleBackdropClick}
+          />
+          <Inspector setPanelRef={dialog.setPanelRef} />
+        </div>
+      </Portal>
+    );
+  };
+
   return (
     <Show when={props.target !== null}>
-      <Show
-        when={docked()}
-        fallback={
-          <Portal>
-            <div class="fixed inset-0 z-1000">
-              <div
-                class="absolute inset-0 bg-black/40"
-                aria-hidden="true"
-                onClick={() => props.onClose()}
-              />
-              <Inspector />
-            </div>
-          </Portal>
-        }
-      >
+      <Show when={docked()} fallback={<Overlay />}>
         <Inspector />
       </Show>
     </Show>

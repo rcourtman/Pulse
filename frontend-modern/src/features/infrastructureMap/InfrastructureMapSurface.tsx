@@ -140,13 +140,13 @@ const LAYOUT_OPTIONS: Array<{
   {
     value: 'hosts',
     label: 'By host',
-    compactLabel: 'Hosts',
+    compactLabel: 'By host',
     title: 'Group guests, stacks, and storage inside each host',
   },
   {
     value: 'roles',
     label: 'By role',
-    compactLabel: 'Roles',
+    compactLabel: 'By role',
     title: 'Group services by purpose across the estate',
   },
 ];
@@ -1355,11 +1355,34 @@ export function InfrastructureMapSurface() {
   // last had focus, or the first one drawn, and the arrow keys move from
   // there (`handleKey`). Kept by resource, so it survives a redraw.
   let tabStopId: string | undefined;
+  let focusedHeader: MapInspectTarget | undefined;
+  const headerIndex = (target: MapInspectTarget) =>
+    inspectTargets().findIndex(({ target: other }) => {
+      if (target.kind === 'network') {
+        return other.kind === 'network' && other.networkId === target.networkId;
+      }
+      if (target.kind === 'group') {
+        return other.kind === 'group' && other.groupKey === target.groupKey;
+      }
+      return other.kind === target.kind;
+    });
   let redrawingSvg = false;
   let restoringDismissedFocus = false;
+  const lastTileIndex = () => {
+    const index = hits().findIndex((hit) => hit.id === tabStopId);
+    return Math.max(index, 0);
+  };
   const setTabStop = (svg: SVGSVGElement) => {
-    const kept = hits().findIndex((hit) => hit.id === tabStopId);
-    const stop = String(kept >= 0 ? kept : 0);
+    const header = focusedHeader ? headerIndex(focusedHeader) : -1;
+    if (header < 0) focusedHeader = undefined;
+    const stop = String(header >= 0 ? -1 : lastTileIndex());
+    const headerStop = String(header < 0 && hits().length === 0 ? 0 : header);
+    for (const element of svg.querySelectorAll(`[${MAP_INSPECT_ATTRIBUTE}]`)) {
+      element.setAttribute(
+        'tabindex',
+        element.getAttribute(MAP_INSPECT_ATTRIBUTE) === headerStop ? '0' : '-1',
+      );
+    }
     for (const element of svg.querySelectorAll(`[${MAP_HIT_ATTRIBUTE}]`)) {
       element.setAttribute(
         'tabindex',
@@ -1433,6 +1456,7 @@ export function InfrastructureMapSurface() {
       const focused = svg.contains(document.activeElement)
         ? document.activeElement?.closest(`[${MAP_HIT_ATTRIBUTE}]`)
         : null;
+      const headerHadFocus = svg.contains(document.activeElement) && focusedHeader;
       const focusedAt = focused ? Number(focused.getAttribute(MAP_HIT_ATTRIBUTE)) : -1;
       const focusedId = focused ? previousHits?.[focusedAt]?.id : undefined;
       const wasDismissedForFocusedId =
@@ -1455,6 +1479,9 @@ export function InfrastructureMapSurface() {
             ?.focus({ preventScroll: true });
         } else {
           setTabStop(svg);
+          if (headerHadFocus) {
+            svg.querySelector<SVGElement>('[tabindex="0"]')?.focus({ preventScroll: true });
+          }
         }
         // Re-apply link arcs and spotlight classes onto the freshly replaced SVG
         // marks synchronously so a resize or redraw never leaves the SVG dimmed
@@ -1617,6 +1644,7 @@ export function InfrastructureMapSurface() {
   const handleFocusIn = (event: FocusEvent) => {
     const found = hitFromEvent(event);
     const svg = svgElement();
+    focusedHeader = inspectHitFromEvent(event)?.target;
     if (restoringDismissedFocus && found && svg) {
       tabStopId = found.hit.id;
       setFocusedHitId(found.hit.id);
@@ -1627,10 +1655,10 @@ export function InfrastructureMapSurface() {
     if (found && svg) {
       tabStopId = found.hit.id;
       setFocusedHitId(found.hit.id);
-      setTabStop(svg);
     } else {
       setFocusedHitId(null);
     }
+    if (svg) setTabStop(svg);
     setByKeys(keyedLast);
     showFor(event);
   };
@@ -1665,6 +1693,10 @@ export function InfrastructureMapSurface() {
             ?.focus({ preventScroll: true });
           return;
         }
+      }
+      if (returnEl instanceof SVGElement && svg && focusedHeader) {
+        svg.querySelector<SVGElement>('[tabindex="0"]')?.focus({ preventScroll: true });
+        return;
       }
       if (returnEl && document.contains(returnEl)) {
         returnEl.focus({ preventScroll: true });
@@ -1717,10 +1749,34 @@ export function InfrastructureMapSurface() {
     if (!isMapMoveKey(event.key)) return;
     const current = scene();
     const found = hitFromEvent(event);
-    if (!current || !found) return;
-    const from = Number(found.element.getAttribute(MAP_HIT_ATTRIBUTE));
-    const to = nextMapHitIndex(current, from, event.key);
-    if (to === null) return;
+    if (!current) return;
+    // Headers form a row above the resources. Keep the last resource so
+    // ArrowDown can return there without adding a Tab stop per group.
+    const header = inspectHitFromEvent(event);
+    const count = inspectTargets().length;
+    if (header && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      const index = Number(header.element.getAttribute(MAP_INSPECT_ATTRIBUTE));
+      const next = (index + (event.key === 'ArrowRight' ? 1 : -1) + count) % count;
+      event.preventDefault();
+      svgElement()?.querySelector<SVGElement>(`[${MAP_INSPECT_ATTRIBUTE}="${next}"]`)?.focus();
+      return;
+    }
+    if (header && event.key === 'ArrowUp') return;
+    if (!header && !found) return;
+    const from = found ? Number(found.element.getAttribute(MAP_HIT_ATTRIBUTE)) : -1;
+    const to = header
+      ? event.key === 'End'
+        ? hits().length - 1
+        : event.key === 'Home'
+          ? 0
+          : lastTileIndex()
+      : nextMapHitIndex(current, from, event.key);
+    if (found && event.key === 'ArrowUp' && count > 0 && (from === 0 || to === null)) {
+      event.preventDefault();
+      svgElement()?.querySelector<SVGElement>(`[${MAP_INSPECT_ATTRIBUTE}="0"]`)?.focus();
+      return;
+    }
+    if (to === null || !hits()[to]) return;
     event.preventDefault();
     if (event.key.startsWith('Arrow')) setArrowsUsed(true);
     svgElement()?.querySelector<SVGElement>(`[${MAP_HIT_ATTRIBUTE}="${to}"]`)?.focus();
@@ -2061,14 +2117,17 @@ export function InfrastructureMapSurface() {
                 aria-keyshortcuts="/"
                 title="Search across all resources on the map, including grouped overflow items. Press / to focus."
                 data-testid="infrastructure-map-search"
-                class="h-11 w-full rounded-md border border-border bg-surface pr-10 pl-8 text-xs text-base-content placeholder:text-muted focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none sm:h-8 sm:pr-7"
+                class="h-11 w-full rounded-md border border-border bg-surface pr-10 pl-8 text-xs text-base-content placeholder:text-muted focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none sm:h-8 sm:pr-8"
               />
               <Show when={searchQuery().length > 0}>
                 <button
                   type="button"
-                  class="absolute top-1/2 right-1 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:right-1.5 sm:h-5 sm:w-5"
+                  class="absolute top-1/2 right-1 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:h-6 sm:w-6"
                   aria-label="Clear map search"
-                  onClick={() => setSearchQuery('')}
+                  onClick={() => {
+                    setSearchQuery('');
+                    searchInputRef?.focus();
+                  }}
                 >
                   <XIcon class="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
                 </button>
@@ -2442,8 +2501,9 @@ export function InfrastructureMapSurface() {
             </Show>
             <Show when={fitted() && hasVisibleMatches()}>
               <p id="infrastructure-map-keys" class="sr-only">
-                Arrow keys move between tiles. Home and End go to the first and last. Tab leaves the
-                map.
+                Arrow keys move between tiles. Home and End go to the first and last. From the first
+                tile press Up for groups and networks. Use Left and Right to browse, Enter to
+                inspect and Down to return. Tab leaves the map.
               </p>
             </Show>
           </div>

@@ -960,7 +960,9 @@ describe('layoutServiceDiagram', () => {
       expect(link).toContain('[vector-effect:non-scaling-stroke]');
       // No stroke at rest, which would take the pointer past the tile's edge.
       expect(link).not.toContain('stroke-transparent');
-      expect(body.endsWith('<g data-map-rings="" pointer-events="none"></g>')).toBe(true);
+      expect(
+        body.endsWith('<g data-map-rings="" aria-hidden="true" pointer-events="none"></g>'),
+      ).toBe(true);
       // A saved image has no pointer, so it has no rings: the captions say it.
       const saved = renderMapSceneToSvg(scene, MAP_PALETTES.dark);
       expect(saved).not.toContain('data-map-rings');
@@ -4134,6 +4136,14 @@ describe('layoutServiceDiagram', () => {
       const motionTags = (svg.match(/<animateMotion /g) ?? []).length;
       expect(packetGroups).toBeGreaterThan(0);
       expect(motionTags).toBe(packetGroups);
+      const drawing = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      drawing.innerHTML = svg;
+      for (const packet of drawing.querySelectorAll('.pulse-map-packet')) {
+        const offset = packet.parentElement?.getAttribute('transform');
+        expect(offset).toMatch(/^translate\(/);
+        expect(offset).not.toBe('translate(0 0)');
+        expect(packet.querySelector('animateMotion')?.getAttribute('path')).toMatch(/^M0 0L/);
+      }
     });
 
     it('never invents host uplink, Ways in, or By-role directional arrows from guest-only or TX-only traffic', () => {
@@ -4202,6 +4212,31 @@ describe('layoutServiceDiagram', () => {
       const roleSvg = renderMapSceneBody(roleScene, MAP_PAGE_PALETTES.dark, () => null);
       expect(roleSvg).not.toContain('pulse-map-packet');
       expect(roleSvg).not.toContain('pulse-map-flow ');
+    });
+
+    it('exposes named targets without reading the artwork or focus rings a second time', () => {
+      const scene = layoutHostDiagram(
+        buildServiceDiagram(buildInfrastructureMapModel(richEstate())),
+        {
+          width: 1440,
+          density: 'names',
+        },
+      );
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      drawMapSceneBody(
+        svg,
+        renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => '/somewhere'),
+      );
+      const hidden = '[aria-hidden="true"]';
+      const art = svg.querySelectorAll('text, a > rect, [data-map-rings]');
+      expect(art.length).toBeGreaterThan(1);
+      for (const element of art) expect(element.closest(hidden)).not.toBeNull();
+      const targets = svg.querySelectorAll('[data-map-hit], [data-map-inspect]');
+      expect(targets.length).toBeGreaterThan(1);
+      for (const target of targets) {
+        expect(target.closest(hidden)).toBeNull();
+        expect(target.getAttribute('aria-label')).toBeTruthy();
+      }
     });
 
     it('puts a drawing of another shape in whole, reading its markup once', () => {
