@@ -1001,6 +1001,16 @@ func (hm *HistoryManager) RemoveAlert(alertID string) {
 
 // ClearAllHistory clears all alert history
 func (hm *HistoryManager) ClearAllHistory() error {
+	if err := hm.clearAllHistory(); err != nil {
+		return err
+	}
+	// New alerts also take hm.mu to append their history before dispatch.
+	// Clearing is complete; a slow diagnostic must not gate that path.
+	log.Info().Msg("cleared all alert history")
+	return nil
+}
+
+func (hm *HistoryManager) clearAllHistory() error {
 	hm.mu.Lock()
 	defer hm.mu.Unlock()
 
@@ -1018,8 +1028,6 @@ func (hm *HistoryManager) ClearAllHistory() error {
 	if len(removeErrs) > 0 {
 		return fmt.Errorf("clear alert history files: %w", errors.Join(removeErrs...))
 	}
-
-	log.Info().Msg("cleared all alert history")
 	return nil
 }
 
