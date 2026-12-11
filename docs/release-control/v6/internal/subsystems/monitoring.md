@@ -532,9 +532,15 @@ are counted within the ordinary plan, not offset by fixed Availability rows.
 The saved cadence and refresh revision fence still apply: a late read cannot
 re-queue a check superseded by an edit. No parallel Availability probe or
 provider execution slot is added.
+Local Availability planning, dispatch and breaker membership queries read the
+saved catalog without triggering a storage migration. A held catalog read must
+not exclusively lock out saved PVE/PBS configuration readers. Writes can still
+serialize reads, and this does not move breaker cleanup off the monitor tick.
 `TestSavedAvailabilityRosterCannotStarveNewProxmoxPolls` holds a real saved
 catalog read and checks PVE and PBS scheduler progress in fixed and adaptive
 modes, including a provider target that becomes ready after the hold.
+`TestLocalAvailabilityPollReadsAllowSavedNodeRead` checks that a saved PVE/PBS
+read returns while the catalog is held on each of the three read paths.
 `TestCanceledAvailabilityPlanDropsLateRoster` checks that a canceled detached
 read cannot fill the queue or adaptive cache and that the slot can be used
 again once the read returns.

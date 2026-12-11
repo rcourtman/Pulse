@@ -2,13 +2,116 @@ package monitoring
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
+	"github.com/stretchr/testify/require"
 )
+
+func TestLocalAvailabilityPollReadsAllowSavedNodeRead(t *testing.T) {
+	const targetID = "fixture-check"
+	provider := availabilityPollProvider{}
+	for _, tc := range []struct {
+		name string
+		read func(*Monitor) error
+	}{
+		{"planning", func(m *Monitor) error {
+			roster := provider.pollPlanningRoster(m)
+			if len(roster) != 1 || roster[0].name != targetID {
+				return fmt.Errorf("planner roster did not contain %q: %v", targetID, roster)
+			}
+			return nil
+		}},
+		{"breaker membership", func(m *Monitor) error {
+			roster, err := provider.listInstancesForCleanup(m)
+			if err != nil {
+				return err
+			}
+			if len(roster) != 1 || roster[0] != targetID {
+				return fmt.Errorf("cleanup roster did not contain %q: %v", targetID, roster)
+			}
+			return nil
+		}},
+		{"dispatch", func(m *Monitor) error {
+			task, err := provider.BuildPollTask(m, targetID)
+			if err != nil {
+				return err
+			}
+			if task.InstanceName != targetID || task.Run == nil {
+				return fmt.Errorf("dispatch did not construct a poll for %q", targetID)
+			}
+			return nil
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PULSE_LEGACY_KEY_PATH", filepath.Join(t.TempDir(), "no-legacy-key"))
+			p := config.NewConfigPersistence(t.TempDir())
+			require.NoError(t, p.SaveNodesConfig(
+				[]config.PVEInstance{{Name: "fixture-pve"}},
+				[]config.PBSInstance{{Name: "fixture-pbs"}}, nil,
+			))
+			require.NoError(t, p.SaveAvailabilityTargets([]config.AvailabilityTarget{{
+				ID: targetID, Enabled: true, Protocol: config.AvailabilityProbeHTTPS, Address: "https://fixture.invalid",
+			}}))
+
+			entered, release := make(chan struct{}), make(chan struct{})
+			resume := sync.OnceFunc(func() { close(release) })
+			defer resume()
+			p.SetFileSystem(&trackingCleanupCatalog{beforeRead: func() {
+				close(entered)
+				<-release
+			}})
+			m := &Monitor{configPersist: p}
+			availability := make(chan error, 1)
+			go func() { availability <- tc.read(m) }()
+			select {
+			case <-entered:
+			case err := <-availability:
+				t.Fatalf("Availability did not reach the held catalog: %v", err)
+			case <-time.After(3 * time.Second):
+				t.Fatal("Availability did not start reading the catalog")
+			}
+
+			// Use a real deadline rather than synctest: lock contention
+			// across the persistence RWMutex is not durably blocked.
+			nodes := make(chan error, 1)
+			go func() {
+				saved, err := p.LoadNodesConfig()
+				if err == nil && (len(saved.PVEInstances) != 1 || saved.PVEInstances[0].Name != "fixture-pve" ||
+					len(saved.PBSInstances) != 1 || saved.PBSInstances[0].Name != "fixture-pbs") {
+					err = fmt.Errorf("the saved PVE/PBS roster was not read back")
+				}
+				nodes <- err
+			}()
+			select {
+			case err := <-nodes:
+				require.NoError(t, err)
+			case <-time.After(3 * time.Second):
+				t.Error("saved PVE/PBS configuration read was blocked by held Availability catalog")
+				resume()
+				select {
+				case err := <-nodes:
+					require.NoError(t, err, "PVE/PBS read after releasing the catalog")
+				case <-time.After(3 * time.Second):
+					t.Error("PVE/PBS read did not finish after release")
+				}
+			}
+			resume()
+			select {
+			case err := <-availability:
+				require.NoError(t, err)
+			case <-time.After(3 * time.Second):
+				t.Error("Availability read did not finish after release")
+			}
+		})
+	}
+}
 
 func TestSavedAvailabilityRosterCannotStarveNewProxmoxPolls(t *testing.T) {
 	for _, mode := range []string{"fixed", "adaptive"} {

@@ -160,7 +160,9 @@ func (m *Monitor) readLocalAvailabilityTargets() ([]config.AvailabilityTarget, e
 	if m == nil || m.configPersist == nil {
 		return nil, nil
 	}
-	targets, err := m.configPersist.LoadAvailabilityTargets()
+	// Planning and breaker cleanup only need membership. Don't take the
+	// migration write lock and serialize unrelated saved node readers.
+	targets, err := m.configPersist.LoadAvailabilityTargetsReadOnly()
 	if err != nil {
 		return nil, err
 	}
@@ -342,8 +344,9 @@ func (m *Monitor) availabilityTargetByID(id string) (config.AvailabilityTarget, 
 		return config.AvailabilityTarget{}, false
 	}
 	// Persistence already normalizes IDs. Dispatch and rescheduling each need
-	// the current saved target, not a presentation-ordered copy of the catalog.
-	targets, err := m.configPersist.LoadAvailabilityTargets()
+	// the current saved target, not a presentation-ordered copy of the catalog
+	// or a migration of its storage.
+	targets, err := m.configPersist.LoadAvailabilityTargetsReadOnly()
 	if err != nil {
 		return config.AvailabilityTarget{}, false
 	}
