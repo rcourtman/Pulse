@@ -168,7 +168,7 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
 
         for phrase in (
             "names up to three stale sources, longest silence first",
-            "For Ceph, check the VE connection in Settings or the reporting host agent; the row detail names the **Last collector** when known.",
+            "For Ceph, check the VE connection in Settings or the reporting host agent. The row detail names the **Last collector** when known.",
             "lists affected Ceph clusters (`Last Ceph reading: ...`, counting additional clusters as `more cluster` / `more clusters`)",
             "lists affected replication nodes or sources (`Last Proxmox reading: ...`, counting additional entries as `more node` / `more nodes` or `more source` / `more sources` when falling back to an instance name)",
             "lists affected Mail Gateways (`Last Mail Gateway reading: ...`, counting additional gateways as `more gateway` / `more gateways`)",
