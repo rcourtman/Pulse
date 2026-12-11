@@ -423,7 +423,7 @@ traffic rather than re-enrolling an agent to make a counter move.
 | :--- | :--- | :--- |
 | `pulse_scheduler_queue_due_soon` | Gauge | Tasks still queued that are due now or within 12 seconds, measured at scrape time. |
 | `pulse_scheduler_queued_poll_overdue_seconds` | Gauge | Seconds past the scheduled time of the most overdue timestamped poll still queued across running schedulers; zero if none. |
-| `pulse_scheduler_due_poll_dispatch_idle_seconds` | Gauge | Longest time a running scheduler has had due polls without taking or returning a claim; zero if no scheduler has due work. |
+| `pulse_scheduler_due_poll_dispatch_idle_seconds` | Gauge | Longest time a running scheduler has had due polls without taking or returning a claim; zero if no dispatch wait is observed. |
 | `pulse_scheduler_queue_depth` | Gauge | Tasks still queued at scrape time, by `instance_type`. |
 | `pulse_scheduler_queue_wait_seconds` | Histogram | Wait time between task readiness and execution. |
 | `pulse_scheduler_claimed_poll_overdue_seconds` | Gauge | Seconds past one poll task timeout for the most overdue claimed poll, by stage. Zero if no claimed poll is over that budget. |
@@ -1007,10 +1007,12 @@ default, or `CONNECTION_TIMEOUT`), at least 90 seconds and at most
 `MAX_POLL_TIMEOUT` (three minutes by default). If you changed either setting,
 use your poll timeout plus 120 seconds.
 
-A low value means due polls are still being taken. A value of `0` means no
-running scheduler has due polls. Neither shows that a poll succeeded, and a
-missing series on an older build is not zero. The gauge spans all schedulers
-in one Pulse process and has no connection or workspace labels, so use
+A low value at one scrape does not show that workers are keeping up. A value
+of `0` can mean no due work, newly due work, or a just-reset clock. A dequeue
+or claim return can reset the clock while a backlog remains. Compare successive
+fresh scrapes and check poll results before judging progress. A missing series
+on an older build is not zero. The gauge spans all schedulers in one Pulse
+process and has no connection or workspace labels, so use
 [Scheduler Health](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots) to
 find the affected connection. If the alert clears, check for a new successful
 poll before treating it as recovery, because a stopped scheduler also drops
