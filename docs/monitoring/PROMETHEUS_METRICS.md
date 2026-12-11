@@ -203,13 +203,15 @@ an age can stay at zero through a stall. v6.10.0 recalculates the age during
 each scrape.
 
 If you're unsure which behaviour your exporter has, compare raw samples from
-two fresh, successful scrapes of the same connection between normal polls.
-Pick an already successful connection whose
-`pulse_monitor_poll_last_success_timestamp` stays unchanged. Check that Pulse
-didn't restart. The scrape-time age rises between these scrapes, while the
-older gauge only changes on a poll result. An absent series, `-1`, or cached
-sample cannot distinguish the two. There's no need to pause polling to make
-this check.
+fresh, successful scrapes of the same connection between normal polls. Pick
+an already successful connection. Check that Pulse didn't restart and that
+its `pulse_monitor_poll_last_success_timestamp` and matching
+`pulse_monitor_poll_total` counters for all results stayed unchanged.
+If a counter advances or a new result series appears, use another interval:
+a failed poll can raise the older gauge without changing the last-success
+timestamp. With no new result, the scrape-time age keeps rising while the
+older gauge stays flat. An absent age series, `-1`, or cached sample cannot
+distinguish the two. There's no need to pause polling to make this check.
 
 On versions that only update age on a result, if the two hosts' clocks agree
 closely enough for your threshold, subtract the last successful poll time from
