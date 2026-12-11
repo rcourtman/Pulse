@@ -194,6 +194,12 @@ type diagnosticOutput struct {
 	fileTarget   zerolog.LevelWriter
 }
 
+func (w diagnosticOutput) warnStderr(message string) {
+	if message != "" && w.stderr != nil {
+		w.stderr.enqueue(w.stderrTarget, zerolog.WarnLevel, diagnosticWarning(message, 0))
+	}
+}
+
 func (w diagnosticOutput) Write(p []byte) (int, error) {
 	return w.WriteLevel(zerolog.NoLevel, p)
 }

@@ -244,7 +244,8 @@ func Init(cfg Config) zerolog.Logger {
 	lifecycleMu.Lock()
 	defer lifecycleMu.Unlock()
 
-	writer := selectWriter(cfg.Format)
+	writer, formatWarning := selectWriter(cfg.Format)
+	level, levelWarning := parseLevel(cfg.Level)
 	if strings.EqualFold(strings.TrimSpace(os.Getenv(journalLevelPrefixEnv)), "true") {
 		writer = journalLevelWriter{writer: writer}
 	}
@@ -262,7 +263,6 @@ func Init(cfg Config) zerolog.Logger {
 	}
 	// Keep using the same stderr worker across reconfiguration, so a stalled
 	// stream never creates competing writers or delays file output.
-	level := parseLevel(cfg.Level)
 	mu.Lock()
 	zerolog.SetGlobalLevel(level)
 	baseComponent = strings.TrimSpace(cfg.Component)
@@ -271,11 +271,11 @@ func Init(cfg Config) zerolog.Logger {
 
 	// File diagnostics go to the same bounded stderr queue as regular
 	// stderr records, never through the file sink or live-log broadcaster.
-	warnFile := func(message string) {
-		if output.stderr != nil {
-			output.stderr.enqueue(target, zerolog.WarnLevel, diagnosticWarning(message, 0))
-		}
-	}
+	warnFile := output.warnStderr
+	// Configuration fallbacks use the same stderr-only queue as rolling
+	// warnings. Neither a blocked sink nor its formatting can delay Init.
+	output.warnStderr(formatWarning)
+	output.warnStderr(levelWarning)
 	reportFileFailure := func(err error) {
 		warnFile("Diagnostic log file unavailable: " + err.Error())
 	}
@@ -358,48 +358,44 @@ func WithRequestID(ctx context.Context, requestID string) (context.Context, stri
 	return context.WithValue(ctx, requestIDKey, requestID), requestID
 }
 
-func parseLevel(level string) zerolog.Level {
+func parseLevel(level string) (zerolog.Level, string) {
 	normalized := strings.ToLower(strings.TrimSpace(level))
 	switch normalized {
 	case "", "info":
-		return zerolog.InfoLevel
+		return zerolog.InfoLevel, ""
 	case "debug":
-		return zerolog.DebugLevel
+		return zerolog.DebugLevel, ""
 	case "trace":
-		return zerolog.TraceLevel
-	case "warn":
-		return zerolog.WarnLevel
-	case "warning":
-		return zerolog.WarnLevel
+		return zerolog.TraceLevel, ""
+	case "warn", "warning":
+		return zerolog.WarnLevel, ""
 	case "error":
-		return zerolog.ErrorLevel
+		return zerolog.ErrorLevel, ""
 	case "fatal":
-		return zerolog.FatalLevel
+		return zerolog.FatalLevel, ""
 	case "panic":
-		return zerolog.PanicLevel
+		return zerolog.PanicLevel, ""
 	case "disabled":
-		return zerolog.Disabled
+		return zerolog.Disabled, ""
 	default:
-		fmt.Fprintf(os.Stderr, "logging: invalid level %q; using %q\n", normalized, "info")
-		return zerolog.InfoLevel
+		return zerolog.InfoLevel, fmt.Sprintf("logging: invalid level %q; using %q", normalized, "info")
 	}
 }
 
-func selectWriter(format string) io.Writer {
+func selectWriter(format string) (io.Writer, string) {
 	format = strings.ToLower(strings.TrimSpace(format))
 	switch format {
 	case "console":
-		return newConsoleWriter(os.Stderr)
+		return newConsoleWriter(os.Stderr), ""
 	case "json":
-		return os.Stderr
+		return os.Stderr, ""
 	case "auto", "":
 		if isTerminal(os.Stderr) {
-			return newConsoleWriter(os.Stderr)
+			return newConsoleWriter(os.Stderr), ""
 		}
-		return os.Stderr
+		return os.Stderr, ""
 	default:
-		fmt.Fprintf(os.Stderr, "logging: invalid format %q; using %q\n", format, "json")
-		return os.Stderr
+		return os.Stderr, fmt.Sprintf("logging: invalid format %q; using %q", format, "json")
 	}
 }
 
