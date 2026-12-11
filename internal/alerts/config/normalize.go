@@ -8,6 +8,10 @@ import (
 )
 
 func EnsureValidHysteresis(threshold *HysteresisThreshold, metricName string) {
+	normalizationLog(nil).ensureValidHysteresis(threshold, metricName)
+}
+
+func (report normalizationLog) ensureValidHysteresis(threshold *HysteresisThreshold, metricName string) {
 	if threshold == nil {
 		return
 	}
@@ -16,11 +20,11 @@ func EnsureValidHysteresis(threshold *HysteresisThreshold, metricName string) {
 		return
 	}
 	if threshold.Clear >= threshold.Trigger {
-		log.Warn().
+		report.record(log.Warn().
 			Str("metric", metricName).
 			Float64("trigger", threshold.Trigger).
-			Float64("clear", threshold.Clear).
-			Msg("Invalid hysteresis: clear >= trigger, auto-fixing")
+			Float64("clear", threshold.Clear),
+			"Invalid hysteresis: clear >= trigger, auto-fixing")
 		threshold.Clear = threshold.Trigger - 5
 		if threshold.Clear < 0 {
 			threshold.Clear = 0
@@ -43,6 +47,10 @@ func NormalizeStorageDefaults(config *AlertConfig) {
 }
 
 func NormalizeDockerThreshold(th HysteresisThreshold, defaultTrigger float64, metricName string) HysteresisThreshold {
+	return normalizationLog(nil).normalizeDockerThreshold(th, defaultTrigger, metricName)
+}
+
+func (report normalizationLog) normalizeDockerThreshold(th HysteresisThreshold, defaultTrigger float64, metricName string) HysteresisThreshold {
 	normalized := th
 
 	if normalized.Trigger < 0 {
@@ -63,7 +71,7 @@ func NormalizeDockerThreshold(th HysteresisThreshold, defaultTrigger float64, me
 		}
 	}
 
-	EnsureValidHysteresis(&normalized, metricName)
+	report.ensureValidHysteresis(&normalized, metricName)
 	return normalized
 }
 
@@ -83,9 +91,13 @@ func normalizeThresholdCount(value, factory int) int {
 }
 
 func NormalizeDockerDefaults(config *AlertConfig) {
-	config.DockerDefaults.CPU = NormalizeDockerThreshold(config.DockerDefaults.CPU, 80, "docker.cpu")
-	config.DockerDefaults.Memory = NormalizeDockerThreshold(config.DockerDefaults.Memory, 85, "docker.memory")
-	config.DockerDefaults.Disk = NormalizeDockerThreshold(config.DockerDefaults.Disk, 85, "docker.disk")
+	normalizationLog(nil).normalizeDockerDefaults(config)
+}
+
+func (report normalizationLog) normalizeDockerDefaults(config *AlertConfig) {
+	config.DockerDefaults.CPU = report.normalizeDockerThreshold(config.DockerDefaults.CPU, 80, "docker.cpu")
+	config.DockerDefaults.Memory = report.normalizeDockerThreshold(config.DockerDefaults.Memory, 85, "docker.memory")
+	config.DockerDefaults.Disk = report.normalizeDockerThreshold(config.DockerDefaults.Disk, 85, "docker.disk")
 
 	config.DockerDefaults.RestartCount = normalizeThresholdCount(config.DockerDefaults.RestartCount, 3)
 	config.DockerDefaults.RestartWindow = normalizeThresholdCount(config.DockerDefaults.RestartWindow, 300)
@@ -99,10 +111,10 @@ func NormalizeDockerDefaults(config *AlertConfig) {
 	}
 	if config.DockerDefaults.ServiceCritGapPct > 0 &&
 		config.DockerDefaults.ServiceCritGapPct < config.DockerDefaults.ServiceWarnGapPct {
-		log.Warn().
+		report.record(log.Warn().
 			Int("warnGapPercent", config.DockerDefaults.ServiceWarnGapPct).
-			Int("criticalGapPercent", config.DockerDefaults.ServiceCritGapPct).
-			Msg("Adjusting Docker service critical gap to match warning gap")
+			Int("criticalGapPercent", config.DockerDefaults.ServiceCritGapPct),
+			"Adjusting Docker service critical gap to match warning gap")
 		config.DockerDefaults.ServiceCritGapPct = config.DockerDefaults.ServiceWarnGapPct
 	}
 	if config.DockerDefaults.StatePoweredOffSeverity == "" {
@@ -139,8 +151,12 @@ func NormalizePMGDefaults(config *AlertConfig) {
 // NormalizePBSDefaults ensures PBS server threshold defaults exist.
 // Trigger=0 is allowed and means "disable alerting for this metric".
 func NormalizePBSDefaults(config *AlertConfig) {
-	config.PBSDefaults.CPU = normalizeThresholdPointer(config.PBSDefaults.CPU, 80, 75, "pbs.cpu")
-	config.PBSDefaults.Memory = normalizeThresholdPointer(config.PBSDefaults.Memory, 85, 80, "pbs.memory")
+	normalizationLog(nil).normalizePBSDefaults(config)
+}
+
+func (report normalizationLog) normalizePBSDefaults(config *AlertConfig) {
+	config.PBSDefaults.CPU = report.normalizeThresholdPointer(config.PBSDefaults.CPU, 80, 75, "pbs.cpu")
+	config.PBSDefaults.Memory = report.normalizeThresholdPointer(config.PBSDefaults.Memory, 85, 80, "pbs.memory")
 }
 
 // NormalizeSnapshotDefaults preserves 0 as Off for each age level, matching
@@ -248,14 +264,22 @@ func NormalizeBackupDefaults(config *AlertConfig) {
 }
 
 func NormalizeNodeDefaults(config *AlertConfig) {
-	config.NodeDefaults.Temperature = normalizeThresholdPointer(config.NodeDefaults.Temperature, 80, 75, "node.temperature")
+	normalizationLog(nil).normalizeNodeDefaults(config)
+}
+
+func (report normalizationLog) normalizeNodeDefaults(config *AlertConfig) {
+	config.NodeDefaults.Temperature = report.normalizeThresholdPointer(config.NodeDefaults.Temperature, 80, 75, "node.temperature")
 }
 
 func NormalizeAgentDefaults(config *AlertConfig) {
-	config.AgentDefaults.CPU = normalizeThresholdPointer(config.AgentDefaults.CPU, 80, 75, "agent.cpu")
-	config.AgentDefaults.Memory = normalizeThresholdPointer(config.AgentDefaults.Memory, 85, 80, "agent.memory")
-	config.AgentDefaults.Disk = normalizeThresholdPointer(config.AgentDefaults.Disk, 90, 85, "agent.disk")
-	config.AgentDefaults.DiskTemperature = normalizeThresholdPointer(config.AgentDefaults.DiskTemperature, 55, 50, "agent.diskTemperature")
+	normalizationLog(nil).normalizeAgentDefaults(config)
+}
+
+func (report normalizationLog) normalizeAgentDefaults(config *AlertConfig) {
+	config.AgentDefaults.CPU = report.normalizeThresholdPointer(config.AgentDefaults.CPU, 80, 75, "agent.cpu")
+	config.AgentDefaults.Memory = report.normalizeThresholdPointer(config.AgentDefaults.Memory, 85, 80, "agent.memory")
+	config.AgentDefaults.Disk = report.normalizeThresholdPointer(config.AgentDefaults.Disk, 90, 85, "agent.disk")
+	config.AgentDefaults.DiskTemperature = report.normalizeThresholdPointer(config.AgentDefaults.DiskTemperature, 55, 50, "agent.diskTemperature")
 	normalizeSMARTDefaults(&config.AgentDefaults)
 
 	NormalizeDiskFillByType(config)
@@ -313,7 +337,7 @@ func smartInt64Ptr(value int64) *int64 { return &value }
 // 5 points under the trigger, floored at 0 for triggers of 5 or less, never
 // the factory clear (which would sit above a low trigger), and a clear at or
 // above the trigger is repaired.
-func normalizeThresholdPointer(
+func (report normalizationLog) normalizeThresholdPointer(
 	current *HysteresisThreshold,
 	defaultTrigger float64,
 	defaultClear float64,
@@ -333,39 +357,47 @@ func normalizeThresholdPointer(
 			normalized.Clear = 0
 		}
 	}
-	EnsureValidHysteresis(&normalized, metricName)
+	report.ensureValidHysteresis(&normalized, metricName)
 	return &normalized
 }
 
 // NormalizeHysteresisThreshold exposes normalizeThresholdPointer for other
 // packages (e.g., config persistence).
 func NormalizeHysteresisThreshold(current *HysteresisThreshold, defaultTrigger, defaultClear float64, metricName string) *HysteresisThreshold {
-	return normalizeThresholdPointer(current, defaultTrigger, defaultClear, metricName)
+	return normalizationLog(nil).normalizeThresholdPointer(current, defaultTrigger, defaultClear, metricName)
 }
 
 func NormalizeKubernetesDefaults(config *AlertConfig) {
-	config.KubernetesDefaults.CPU = normalizeThresholdPointer(config.KubernetesDefaults.CPU, 80, 75, "kubernetes.cpu")
-	config.KubernetesDefaults.Memory = normalizeThresholdPointer(config.KubernetesDefaults.Memory, 85, 80, "kubernetes.memory")
-	config.KubernetesDefaults.Disk = normalizeThresholdPointer(config.KubernetesDefaults.Disk, 90, 85, "kubernetes.disk")
+	normalizationLog(nil).normalizeKubernetesDefaults(config)
+}
 
-	config.KubernetesDefaults.DiskRead = normalizeThresholdPointer(config.KubernetesDefaults.DiskRead, 0, 0, "kubernetes.diskRead")
-	config.KubernetesDefaults.DiskWrite = normalizeThresholdPointer(config.KubernetesDefaults.DiskWrite, 0, 0, "kubernetes.diskWrite")
-	config.KubernetesDefaults.NetworkIn = normalizeThresholdPointer(config.KubernetesDefaults.NetworkIn, 0, 0, "kubernetes.networkIn")
-	config.KubernetesDefaults.NetworkOut = normalizeThresholdPointer(config.KubernetesDefaults.NetworkOut, 0, 0, "kubernetes.networkOut")
+func (report normalizationLog) normalizeKubernetesDefaults(config *AlertConfig) {
+	config.KubernetesDefaults.CPU = report.normalizeThresholdPointer(config.KubernetesDefaults.CPU, 80, 75, "kubernetes.cpu")
+	config.KubernetesDefaults.Memory = report.normalizeThresholdPointer(config.KubernetesDefaults.Memory, 85, 80, "kubernetes.memory")
+	config.KubernetesDefaults.Disk = report.normalizeThresholdPointer(config.KubernetesDefaults.Disk, 90, 85, "kubernetes.disk")
+
+	config.KubernetesDefaults.DiskRead = report.normalizeThresholdPointer(config.KubernetesDefaults.DiskRead, 0, 0, "kubernetes.diskRead")
+	config.KubernetesDefaults.DiskWrite = report.normalizeThresholdPointer(config.KubernetesDefaults.DiskWrite, 0, 0, "kubernetes.diskWrite")
+	config.KubernetesDefaults.NetworkIn = report.normalizeThresholdPointer(config.KubernetesDefaults.NetworkIn, 0, 0, "kubernetes.networkIn")
+	config.KubernetesDefaults.NetworkOut = report.normalizeThresholdPointer(config.KubernetesDefaults.NetworkOut, 0, 0, "kubernetes.networkOut")
 }
 
 func NormalizeTrueNASDefaults(config *AlertConfig) {
-	config.TrueNASDefaults.CPU = normalizeThresholdPointer(config.TrueNASDefaults.CPU, 80, 75, "truenas.cpu")
-	config.TrueNASDefaults.Memory = normalizeThresholdPointer(config.TrueNASDefaults.Memory, 85, 80, "truenas.memory")
-	config.TrueNASDefaults.Disk = normalizeThresholdPointer(config.TrueNASDefaults.Disk, 85, 80, "truenas.disk")
-	config.TrueNASDefaults.Usage = normalizeThresholdPointer(config.TrueNASDefaults.Usage, 85, 80, "truenas.usage")
-	config.TrueNASDefaults.Temperature = normalizeThresholdPointer(config.TrueNASDefaults.Temperature, 80, 75, "truenas.temperature")
-	config.TrueNASDefaults.DiskRead = normalizeThresholdPointer(config.TrueNASDefaults.DiskRead, 0, 0, "truenas.diskRead")
-	config.TrueNASDefaults.DiskWrite = normalizeThresholdPointer(config.TrueNASDefaults.DiskWrite, 0, 0, "truenas.diskWrite")
-	config.TrueNASDefaults.NetworkIn = normalizeThresholdPointer(config.TrueNASDefaults.NetworkIn, 0, 0, "truenas.networkIn")
-	config.TrueNASDefaults.NetworkOut = normalizeThresholdPointer(config.TrueNASDefaults.NetworkOut, 0, 0, "truenas.networkOut")
+	normalizationLog(nil).normalizeTrueNASDefaults(config)
+}
 
-	config.TrueNASDiskDefaults.Temperature = normalizeTrueNASDiskTemperature(config.TrueNASDiskDefaults.Temperature, config.TrueNASDiskTemperatureByType)
+func (report normalizationLog) normalizeTrueNASDefaults(config *AlertConfig) {
+	config.TrueNASDefaults.CPU = report.normalizeThresholdPointer(config.TrueNASDefaults.CPU, 80, 75, "truenas.cpu")
+	config.TrueNASDefaults.Memory = report.normalizeThresholdPointer(config.TrueNASDefaults.Memory, 85, 80, "truenas.memory")
+	config.TrueNASDefaults.Disk = report.normalizeThresholdPointer(config.TrueNASDefaults.Disk, 85, 80, "truenas.disk")
+	config.TrueNASDefaults.Usage = report.normalizeThresholdPointer(config.TrueNASDefaults.Usage, 85, 80, "truenas.usage")
+	config.TrueNASDefaults.Temperature = report.normalizeThresholdPointer(config.TrueNASDefaults.Temperature, 80, 75, "truenas.temperature")
+	config.TrueNASDefaults.DiskRead = report.normalizeThresholdPointer(config.TrueNASDefaults.DiskRead, 0, 0, "truenas.diskRead")
+	config.TrueNASDefaults.DiskWrite = report.normalizeThresholdPointer(config.TrueNASDefaults.DiskWrite, 0, 0, "truenas.diskWrite")
+	config.TrueNASDefaults.NetworkIn = report.normalizeThresholdPointer(config.TrueNASDefaults.NetworkIn, 0, 0, "truenas.networkIn")
+	config.TrueNASDefaults.NetworkOut = report.normalizeThresholdPointer(config.TrueNASDefaults.NetworkOut, 0, 0, "truenas.networkOut")
+
+	config.TrueNASDiskDefaults.Temperature = report.normalizeTrueNASDiskTemperature(config.TrueNASDiskDefaults.Temperature, config.TrueNASDiskTemperatureByType)
 	config.TrueNASDiskTemperatureByType = true
 }
 
@@ -376,7 +408,7 @@ func NormalizeTrueNASDefaults(config *AlertConfig) {
 // config written before (byType false) a stored 55/50 marks a value nobody
 // chose and is migrated to unset. Any other value is the user's TrueNAS-wide
 // choice and is kept, 0 meaning off. Once byType is set, 55 is a choice too.
-func normalizeTrueNASDiskTemperature(current *HysteresisThreshold, byType bool) *HysteresisThreshold {
+func (report normalizationLog) normalizeTrueNASDiskTemperature(current *HysteresisThreshold, byType bool) *HysteresisThreshold {
 	if current == nil || current.Trigger < 0 {
 		return nil
 	}
@@ -384,7 +416,7 @@ func normalizeTrueNASDiskTemperature(current *HysteresisThreshold, byType bool) 
 		(current.Clear == legacyTrueNASDiskTemperatureClear || current.Clear <= 0) {
 		return nil
 	}
-	return normalizeThresholdPointer(current, 0, 0, "truenas.disk.temperature")
+	return report.normalizeThresholdPointer(current, 0, 0, "truenas.disk.temperature")
 }
 
 // The flat TrueNAS disk temperature factory default before TrueNAS disks
@@ -395,14 +427,18 @@ const (
 )
 
 func NormalizeVMwareDefaults(config *AlertConfig) {
-	config.VMwareDefaults.CPU = normalizeThresholdPointer(config.VMwareDefaults.CPU, 80, 75, "vmware.cpu")
-	config.VMwareDefaults.Memory = normalizeThresholdPointer(config.VMwareDefaults.Memory, 85, 80, "vmware.memory")
-	config.VMwareDefaults.Disk = normalizeThresholdPointer(config.VMwareDefaults.Disk, 90, 85, "vmware.disk")
-	config.VMwareDefaults.Usage = normalizeThresholdPointer(config.VMwareDefaults.Usage, 85, 80, "vmware.usage")
-	config.VMwareDefaults.DiskRead = normalizeThresholdPointer(config.VMwareDefaults.DiskRead, 0, 0, "vmware.diskRead")
-	config.VMwareDefaults.DiskWrite = normalizeThresholdPointer(config.VMwareDefaults.DiskWrite, 0, 0, "vmware.diskWrite")
-	config.VMwareDefaults.NetworkIn = normalizeThresholdPointer(config.VMwareDefaults.NetworkIn, 0, 0, "vmware.networkIn")
-	config.VMwareDefaults.NetworkOut = normalizeThresholdPointer(config.VMwareDefaults.NetworkOut, 0, 0, "vmware.networkOut")
+	normalizationLog(nil).normalizeVMwareDefaults(config)
+}
+
+func (report normalizationLog) normalizeVMwareDefaults(config *AlertConfig) {
+	config.VMwareDefaults.CPU = report.normalizeThresholdPointer(config.VMwareDefaults.CPU, 80, 75, "vmware.cpu")
+	config.VMwareDefaults.Memory = report.normalizeThresholdPointer(config.VMwareDefaults.Memory, 85, 80, "vmware.memory")
+	config.VMwareDefaults.Disk = report.normalizeThresholdPointer(config.VMwareDefaults.Disk, 90, 85, "vmware.disk")
+	config.VMwareDefaults.Usage = report.normalizeThresholdPointer(config.VMwareDefaults.Usage, 85, 80, "vmware.usage")
+	config.VMwareDefaults.DiskRead = report.normalizeThresholdPointer(config.VMwareDefaults.DiskRead, 0, 0, "vmware.diskRead")
+	config.VMwareDefaults.DiskWrite = report.normalizeThresholdPointer(config.VMwareDefaults.DiskWrite, 0, 0, "vmware.diskWrite")
+	config.VMwareDefaults.NetworkIn = report.normalizeThresholdPointer(config.VMwareDefaults.NetworkIn, 0, 0, "vmware.networkIn")
+	config.VMwareDefaults.NetworkOut = report.normalizeThresholdPointer(config.VMwareDefaults.NetworkOut, 0, 0, "vmware.networkOut")
 }
 
 // diskFillByTypeDefaults returns the canonical per-type fill-% defaults.
@@ -452,7 +488,7 @@ func NormalizeDiskFillByType(config *AlertConfig) {
 			config.DiskFillByType[key] = defaultVal
 			continue
 		}
-		config.DiskFillByType[key] = *normalizeThresholdPointer(&current, defaultVal.Trigger, defaultVal.Clear, "diskFillByType."+key)
+		config.DiskFillByType[key] = *normalizationLog(nil).normalizeThresholdPointer(&current, defaultVal.Trigger, defaultVal.Clear, "diskFillByType."+key)
 	}
 }
 
@@ -501,7 +537,7 @@ func NormalizeDiskTempByType(config *AlertConfig) {
 			config.DiskTempByType[key] = defaultVal
 			continue
 		}
-		config.DiskTempByType[key] = *normalizeThresholdPointer(&current, defaultVal.Trigger, defaultVal.Clear, "diskTempByType."+key)
+		config.DiskTempByType[key] = *normalizationLog(nil).normalizeThresholdPointer(&current, defaultVal.Trigger, defaultVal.Clear, "diskTempByType."+key)
 	}
 }
 
@@ -571,45 +607,55 @@ func NormalizeTimeThresholds(config *AlertConfig) {
 }
 
 func ValidateHysteresisThresholds(config *AlertConfig) {
-	EnsureValidHysteresis(config.GuestDefaults.CPU, "guest.cpu")
-	EnsureValidHysteresis(config.GuestDefaults.Memory, "guest.memory")
-	EnsureValidHysteresis(config.GuestDefaults.Disk, "guest.disk")
-	EnsureValidHysteresis(config.NodeDefaults.CPU, "node.cpu")
-	EnsureValidHysteresis(config.NodeDefaults.Memory, "node.memory")
-	EnsureValidHysteresis(config.NodeDefaults.Temperature, "node.temperature")
-	EnsureValidHysteresis(config.PBSDefaults.CPU, "pbs.cpu")
-	EnsureValidHysteresis(config.PBSDefaults.Memory, "pbs.memory")
-	EnsureValidHysteresis(&config.StorageDefault, "storage")
-	EnsureValidHysteresis(config.KubernetesDefaults.CPU, "kubernetes.cpu")
-	EnsureValidHysteresis(config.KubernetesDefaults.Memory, "kubernetes.memory")
-	EnsureValidHysteresis(config.KubernetesDefaults.Disk, "kubernetes.disk")
-	EnsureValidHysteresis(config.TrueNASDefaults.CPU, "truenas.cpu")
-	EnsureValidHysteresis(config.TrueNASDefaults.Memory, "truenas.memory")
-	EnsureValidHysteresis(config.TrueNASDefaults.Disk, "truenas.disk")
-	EnsureValidHysteresis(config.TrueNASDefaults.Usage, "truenas.usage")
-	EnsureValidHysteresis(config.TrueNASDefaults.Temperature, "truenas.temperature")
-	EnsureValidHysteresis(config.TrueNASDiskDefaults.Temperature, "truenas.disk.temperature")
-	EnsureValidHysteresis(config.VMwareDefaults.CPU, "vmware.cpu")
-	EnsureValidHysteresis(config.VMwareDefaults.Memory, "vmware.memory")
-	EnsureValidHysteresis(config.VMwareDefaults.Disk, "vmware.disk")
-	EnsureValidHysteresis(config.VMwareDefaults.Usage, "vmware.usage")
-	EnsureValidHysteresis(config.AgentDefaults.CPU, "agent.cpu")
-	EnsureValidHysteresis(config.AgentDefaults.Memory, "agent.memory")
-	EnsureValidHysteresis(config.AgentDefaults.Disk, "agent.disk")
-	EnsureValidHysteresis(config.AgentDefaults.DiskTemperature, "agent.diskTemperature")
+	normalizationLog(nil).validateHysteresisThresholds(config)
+}
+
+func (report normalizationLog) validateHysteresisThresholds(config *AlertConfig) {
+	report.ensureValidHysteresis(config.GuestDefaults.CPU, "guest.cpu")
+	report.ensureValidHysteresis(config.GuestDefaults.Memory, "guest.memory")
+	report.ensureValidHysteresis(config.GuestDefaults.Disk, "guest.disk")
+	report.ensureValidHysteresis(config.NodeDefaults.CPU, "node.cpu")
+	report.ensureValidHysteresis(config.NodeDefaults.Memory, "node.memory")
+	report.ensureValidHysteresis(config.NodeDefaults.Temperature, "node.temperature")
+	report.ensureValidHysteresis(config.PBSDefaults.CPU, "pbs.cpu")
+	report.ensureValidHysteresis(config.PBSDefaults.Memory, "pbs.memory")
+	report.ensureValidHysteresis(&config.StorageDefault, "storage")
+	report.ensureValidHysteresis(config.KubernetesDefaults.CPU, "kubernetes.cpu")
+	report.ensureValidHysteresis(config.KubernetesDefaults.Memory, "kubernetes.memory")
+	report.ensureValidHysteresis(config.KubernetesDefaults.Disk, "kubernetes.disk")
+	report.ensureValidHysteresis(config.TrueNASDefaults.CPU, "truenas.cpu")
+	report.ensureValidHysteresis(config.TrueNASDefaults.Memory, "truenas.memory")
+	report.ensureValidHysteresis(config.TrueNASDefaults.Disk, "truenas.disk")
+	report.ensureValidHysteresis(config.TrueNASDefaults.Usage, "truenas.usage")
+	report.ensureValidHysteresis(config.TrueNASDefaults.Temperature, "truenas.temperature")
+	report.ensureValidHysteresis(config.TrueNASDiskDefaults.Temperature, "truenas.disk.temperature")
+	report.ensureValidHysteresis(config.VMwareDefaults.CPU, "vmware.cpu")
+	report.ensureValidHysteresis(config.VMwareDefaults.Memory, "vmware.memory")
+	report.ensureValidHysteresis(config.VMwareDefaults.Disk, "vmware.disk")
+	report.ensureValidHysteresis(config.VMwareDefaults.Usage, "vmware.usage")
+	report.ensureValidHysteresis(config.AgentDefaults.CPU, "agent.cpu")
+	report.ensureValidHysteresis(config.AgentDefaults.Memory, "agent.memory")
+	report.ensureValidHysteresis(config.AgentDefaults.Disk, "agent.disk")
+	report.ensureValidHysteresis(config.AgentDefaults.DiskTemperature, "agent.diskTemperature")
 }
 
 func ValidateQuietHoursTimezone(config *AlertConfig) {
-	if config.Schedule.QuietHours.Enabled && config.Schedule.QuietHours.Timezone != "" {
-		_, err := time.LoadLocation(config.Schedule.QuietHours.Timezone)
-		if err != nil {
-			log.Error().
-				Err(err).
-				Str("timezone", config.Schedule.QuietHours.Timezone).
-				Msg("Invalid timezone in quiet hours config, disabling quiet hours")
-			config.Schedule.QuietHours.Enabled = false
-		}
+	normalizationLog(nil).validateQuietHoursTimezone(config)
+}
+
+func (report normalizationLog) validateQuietHoursTimezone(config *AlertConfig) *time.Location {
+	quiet := &config.Schedule.QuietHours
+	if !quiet.Enabled || quiet.Timezone == "" {
+		return time.Local
 	}
+	loc, err := time.LoadLocation(quiet.Timezone)
+	if err != nil {
+		report.record(log.Error().Err(err).Str("timezone", quiet.Timezone),
+			"Invalid timezone in quiet hours config, disabling quiet hours")
+		quiet.Enabled = false
+		return time.Local
+	}
+	return loc
 }
 
 func normalizeMetricTimeThresholds(input map[string]map[string]int) map[string]map[string]int {
