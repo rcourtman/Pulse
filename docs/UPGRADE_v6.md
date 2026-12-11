@@ -485,11 +485,19 @@ reinstalled or reconfigured with a valid token.
 
 ### Where do I check installed agent versions in v6?
 
-After an agent reports to v6, check the relevant platform page or **Machines**
-view for the agent-backed host and version/status details. Version and outdated
-agent notices appear only after the agent has successfully reported; they are
-not an offline inventory of every v5 service that existed before the server
-upgrade. On the host itself, confirm the local binary with:
+On **Machines**, check the **Agent** column for the version Pulse last received.
+A circled up arrow beside the version marks a reporting agent that is older
+than the target version. Open **Which hosts?** in the older-agent notice for
+the list, or follow [the agent fleet troubleshooting steps](TROUBLESHOOTING.md#agent-fleet-update-or-identity-issue)
+if an update is needed.
+
+**(stale)** means the displayed version is last known and the agent has stopped
+reporting. Check why it stopped reporting before treating the version as
+current. No arrow does not prove an agent is up to date: Pulse can only compare
+versions it knows, and read-only views hide the older-agent cue. The list is not
+an inventory of every v5 service that existed before the server upgrade.
+
+On the host itself, confirm the local binary with:
 
 ```bash
 pulse-agent --version
