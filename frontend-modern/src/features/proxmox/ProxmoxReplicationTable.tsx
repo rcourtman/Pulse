@@ -116,11 +116,16 @@ const buildProxmoxNodeStaleSource = (
   instanceNodes?: readonly Resource[],
   nowMs?: number,
 ): ResolvedReplicationStaleSource | null => {
-  const stale = resolveProxmoxSourceStaleness(node, 'proxmox', subjectOverride, nowMs);
+  const stale = resolveProxmoxSourceStaleness(node, 'proxmox', subjectOverride, nowMs, {
+    collectionFailureAge: 'source-only',
+  });
   if (!stale) return null;
   const isInstanceFallback = Boolean(subjectOverride && instanceNodes && instanceNodes.length > 1);
-  let lastReadingMs = getSourceLastReadingMs(node, 'proxmox');
-  let reportedAge = getResourceStaleness(node)?.age ?? null;
+  const collectionFailed = stale.kind === 'collection-error';
+  let lastReadingMs = stale.lastReadingMs;
+  // Resource-wide telemetry age may describe a different source (e.g. a
+  // linked agent). Never use it as a successful VE-reading age after a failure.
+  let reportedAge = collectionFailed ? null : (getResourceStaleness(node)?.age ?? null);
   if (isInstanceFallback && instanceNodes) {
     lastReadingMs = null;
     for (const candidate of instanceNodes) {
@@ -128,14 +133,16 @@ const buildProxmoxNodeStaleSource = (
       if (candidateMs !== null && (lastReadingMs === null || candidateMs < lastReadingMs)) {
         lastReadingMs = candidateMs;
       }
-      reportedAge = pickLongerReportedAge(
-        reportedAge,
-        getResourceStaleness(candidate)?.age ?? null,
-      );
+      if (!collectionFailed) {
+        reportedAge = pickLongerReportedAge(
+          reportedAge,
+          getResourceStaleness(candidate)?.age ?? null,
+        );
+      }
     }
   }
   const age =
-    nowMs === undefined
+    nowMs === undefined && !collectionFailed
       ? reportedAge?.trim() || null
       : resolveStaleSourceAge(lastReadingMs, reportedAge, nowMs);
   const name = isInstanceFallback ? asTrimmedString(subjectOverride) || stale.name : stale.name;
