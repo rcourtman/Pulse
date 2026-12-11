@@ -342,6 +342,12 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                 "PBS snapshots: both reads succeeded but served zero rows",
             )),
             (counts(840, 5200), counts(840, 5200), ()),
+            (counts(839, 5200), counts(839, 5200), (
+                "PVE storage backups: both builds served 839 rows, but each shared archive contains 840 backup rows.",
+            )),
+            (counts(888, 5200), counts(888, 5200), (
+                "PVE storage backups: both builds served 888 rows, but each shared archive contains 840 backup rows.",
+            )),
             (counts(840, 5199), counts(840, 5199), (
                 "PBS snapshots: both builds served 5199 rows, but each fixture configured 5200 snapshots.",
             )),
@@ -358,7 +364,7 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 exit_code, result, report = self.run_summary(
                     samples(130000, 10, 0), samples(100000, 10, 0), estate="proxmox",
-                    proxmox=dict.fromkeys(("baseline", "candidate"), traffic),
+                    proxmox=dict.fromkeys(("baseline", "candidate"), {**traffic, "pve_archive_inventory": archive_stats()}),
                     backups={"baseline": base, "candidate": cand}, env={"PULSE_MEMORY_GATE": "0"},
                 )
                 self.assertEqual(exit_code, 0)
@@ -372,6 +378,22 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                     self.assertIn(note, report)
                     self.assertTrue(any(note in reason for reason in reasons))
                 self.assertIn("They do not establish backup freshness", report)
+
+    def test_pve_archive_readback_uses_each_arms_fixture_and_reports_missing_evidence(self):
+        inventories = (
+            {"pve_archive_inventory": archive_stats()},
+            {"pve_archive_inventory": {"rows_by_content": {"backup": 900}}},
+            {"pve_archive_inventory": {"rows_by_content": {"backup": True}}},
+            {},
+        )
+        for candidate, expected in zip(inventories, (
+            [],
+            ["PVE storage backups: candidate served 840 rows from a shared archive with 900 backup rows."],
+            ["PVE storage backups: candidate has no positive shared-archive backup count to verify its readback."],
+            ["PVE storage backups: candidate has no positive shared-archive backup count to verify its readback."],
+        ), strict=True):
+            with self.subTest(candidate=candidate):
+                self.assertEqual(summary.pve_archive_readback_limits(inventories[0], candidate, 840), expected)
 
     def test_incomplete_proxmox_measurement_keeps_traffic_without_an_rss_verdict(self):
         baseline = {

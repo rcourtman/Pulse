@@ -248,6 +248,29 @@ def backup_rows(stats: dict | None, source: str) -> str:
     return "n/a"
 
 
+def pve_archive_readback_limits(baseline: dict | None, candidate: dict | None, served: int) -> list[str]:
+    # Every node serves the same shared archive. Expect its backup entries
+    # once, not once per response or node, and exclude ISOs and templates.
+    notes = []
+    mismatches = []
+    for arm, stats in (("baseline", baseline), ("candidate", candidate)):
+        archive = (stats or {}).get("pve_archive_inventory")
+        by_content = archive.get("rows_by_content") if isinstance(archive, dict) else None
+        expected = by_content.get("backup") if isinstance(by_content, dict) else None
+        if type(expected) is not int or expected <= 0:
+            notes.append(f"PVE storage backups: {arm} has no positive shared-archive backup count to verify its readback.")
+        elif served != expected:
+            mismatches.append((arm, expected))
+    if len(mismatches) == 2 and mismatches[0][1] == mismatches[1][1]:
+        notes.append(f"PVE storage backups: both builds served {served} rows, "
+                     f"but each shared archive contains {mismatches[0][1]} backup rows.")
+    else:
+        for arm, expected in mismatches:
+            notes.append(f"PVE storage backups: {arm} served {served} rows from a shared archive "
+                         f"with {expected} backup rows.")
+    return notes
+
+
 def backup_inventory_limits(baseline: dict | None, candidate: dict | None) -> list[str]:
     notes = []
     for source, label in (("pve", "PVE storage backups"), ("pbs", "PBS snapshots")):
@@ -262,7 +285,9 @@ def backup_inventory_limits(baseline: dict | None, candidate: dict | None) -> li
             notes.append(f"{label}: served row counts differ (baseline: {base}; candidate: {cand}).")
         elif base == 0:
             notes.append(f"{label}: both reads succeeded but served zero rows from the populated fixture.")
-        elif source == "pbs":
+        elif source == "pve":
+            notes.extend(pve_archive_readback_limits(baseline, candidate, base))
+        else:
             base_stores = observed_pbs_datastores(base_read, base)
             cand_stores = observed_pbs_datastores(cand_read, cand)
             if base_stores is None or cand_stores is None:

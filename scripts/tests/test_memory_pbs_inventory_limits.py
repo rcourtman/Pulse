@@ -10,6 +10,7 @@ from summarize_release_memory import backup_inventory_limits
 
 def evidence(configured, fast=80, archive=70):
     return {
+        "pve_archive_inventory": {"rows_by_content": {"backup": 36}},
         "total_pbs_snapshots": configured,
         "backups_readback": {
             "pve": {"status": "observed", "rows": 36},
