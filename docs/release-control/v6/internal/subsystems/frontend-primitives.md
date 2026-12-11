@@ -9845,6 +9845,17 @@ Rendered table proof belongs in
 drawer grouping and fallback proof belongs in
 `frontend-modern/src/components/Infrastructure/__tests__/resourceDetailDrawerMetricsHistoryModel.branchcov0712.test.ts`.
 
+### Map keyboard navigation and screen readers (11 December 2026)
+
+The on-page SVG exposes the named resource and inspector targets. Its artwork
+and connection rings stay out of the accessibility tree. A refresh replaces
+the artwork while retaining focus on unchanged targets. There is one Tab
+stop across tiles, groups and networks. Home then Up reaches the headings.
+Left and Right move between them and Down returns to the tile. The Map inspector
+uses the shared dialog stack below 1024px. Tab stays inside the overlay and
+Escape clears the active search before it closes the drawer. At wider sizes
+the inspector remains a complementary panel alongside the map.
+
 ### Map summaries and connection hints (11 December 2026)
 
 On narrow screens the summaries wrap and the traffic shortcut uses its

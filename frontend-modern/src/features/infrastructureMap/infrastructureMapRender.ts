@@ -353,13 +353,18 @@ export const flowDurationClassForSeconds = (seconds: number): string => {
   return `pulse-map-flow-dur-${bestIndex}`;
 };
 
+const linePath = (points: Array<[number, number]>, originX = 0, originY = 0) =>
+  points
+    .map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${n(x - originX)} ${n(y - originY)}`)
+    .join('');
+
 const renderTravelingPackets = (
-  d: string,
-  pathLength: number,
+  points: Array<[number, number]>,
   colour: string,
   coreColour: string,
   profile: MapFlowVisualProfile,
 ): string => {
+  const pathLength = polylineLength(points);
   if (profile.packetCount <= 0 || profile.packetSpeedPxPerSec <= 0 || pathLength < 24) {
     return '';
   }
@@ -370,6 +375,11 @@ const renderTravelingPackets = (
   const r = profile.packetRadius;
   const haloR = r + 1.8;
   const coreR = Math.max(1.1, r * 0.46);
+  // WebKit can paint a frame before animateMotion takes effect. Put the
+  // origin at the connection's start so the dots stay on their own line
+  // even on the first frame after a redraw.
+  const [x, y] = points[0];
+  const d = linePath(points, x, y);
   const parts: string[] = [];
   for (let i = 0; i < count; i += 1) {
     const begin = -((i / count) * dur);
@@ -382,7 +392,7 @@ const renderTravelingPackets = (
         `</g>`,
     );
   }
-  return parts.join('');
+  return `<g transform="translate(${n(x)} ${n(y)})">${parts.join('')}</g>`;
 };
 
 const polylineLength = (points: Array<[number, number]>): number => {
@@ -412,9 +422,7 @@ const lineToSvg = (
 ): string => {
   if (node.points.length < 2) return '';
   const colour = palette[node.tone];
-  const d = node.points
-    .map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${n(x)} ${n(y)}`)
-    .join('');
+  const d = linePath(node.points);
   const strokeWidth = node.strokeWidth ?? 1.5;
   const profile =
     live && node.activity && !node.dashed
@@ -440,7 +448,7 @@ const lineToSvg = (
       : '';
   const packets =
     profile && !node.bidirectional
-      ? renderTravelingPackets(d, polylineLength(node.points), colour, palette.surface, profile)
+      ? renderTravelingPackets(node.points, colour, palette.surface, profile)
       : '';
   if (!node.arrow) return glow + path + flow + packets;
   const [tipX, tipY] = node.points[node.points.length - 1];
@@ -550,34 +558,53 @@ export function renderMapSceneBody(
   const anonymizeTileIds = options?.anonymizeTileIds ?? false;
   let hitIndex = 0;
   let inspectIndex = 0;
-  return scene.nodes
-    .map((node) => {
-      if (node.kind === 'inspect') {
-        const index = inspectIndex;
-        inspectIndex += 1;
-        const label = escapeXml(node.label);
-        return `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${INSPECT_CLASS}" ${MAP_INSPECT_ATTRIBUTE}="${index}" tabindex="0" role="button" aria-label="${label}"/>`;
-      }
-      if (node.kind !== 'hit') return nodeToSvg(node, palette, true, anonymizeTileIds);
-      const index = hitIndex;
-      hitIndex += 1;
-      const href = node.hit.navigable || node.hit.checkAddress ? hrefFor(index) : null;
-      // Said only where the tile does lead to the form that adds one.
-      const adds = Boolean(node.hit.checkAddress) && href !== null;
-      const label = escapeXml(
-        [node.hit.name, node.hit.meta, adds ? 'add a check' : ''].filter(Boolean).join(', '),
+  // The named targets describe the drawing. Exposing its individual paths and
+  // text fragments as well makes readers traverse the entire map twice.
+  const marks: string[] = [];
+  const targets: string[] = [];
+  for (const node of scene.nodes) {
+    if (node.kind === 'inspect') {
+      const index = inspectIndex;
+      inspectIndex += 1;
+      const label = escapeXml(node.label);
+      targets.push(
+        `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${INSPECT_CLASS}" ${MAP_INSPECT_ATTRIBUTE}="${index}" tabindex="-1" role="button" aria-label="${label}"/>`,
       );
-      const interactive = Boolean(href || node.hit.inspectTarget);
-      const rect = `x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${interactive ? HIT_CLASS : HIT_STATIC_CLASS}"`;
-      const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.hit.id, anonymizeTileIds))}"`;
-      if (href) {
-        return `<a href="${escapeXml(href)}" class="${LINK_CLASS}" ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} aria-label="${label}"><rect ${rect}/></a>`;
-      }
-      const role = node.hit.inspectTarget ? 'button' : 'img';
-      return `<rect ${rect} ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} tabindex="0" role="${role}" aria-label="${label}"/>`;
-    })
-    .concat(`<g ${MAP_RINGS_ATTRIBUTE}="" pointer-events="none"></g>`)
-    .join('');
+      continue;
+    }
+    if (node.kind !== 'hit') {
+      marks.push(nodeToSvg(node, palette, true, anonymizeTileIds));
+      continue;
+    }
+    const index = hitIndex;
+    hitIndex += 1;
+    const href = node.hit.navigable || node.hit.checkAddress ? hrefFor(index) : null;
+    // Said only where the tile does lead to the form that adds one.
+    const adds = Boolean(node.hit.checkAddress) && href !== null;
+    const label = escapeXml(
+      [node.hit.name, node.hit.meta, adds ? 'add a check' : ''].filter(Boolean).join(', '),
+    );
+    const interactive = Boolean(href || node.hit.inspectTarget);
+    const rect = `x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${interactive ? HIT_CLASS : HIT_STATIC_CLASS}"`;
+    const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.hit.id, anonymizeTileIds))}"`;
+    if (href) {
+      targets.push(
+        `<a href="${escapeXml(href)}" class="${LINK_CLASS}" ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} aria-label="${label}"><rect ${rect} aria-hidden="true"/></a>`,
+      );
+      continue;
+    }
+    const role = node.hit.inspectTarget ? 'button' : 'img';
+    targets.push(
+      `<rect ${rect} ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} tabindex="0" role="${role}" aria-label="${label}"/>`,
+    );
+  }
+  return [
+    '<g aria-hidden="true">',
+    ...marks,
+    '</g>',
+    ...targets,
+    `<g ${MAP_RINGS_ATTRIBUTE}="" aria-hidden="true" pointer-events="none"></g>`,
+  ].join('');
 }
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';

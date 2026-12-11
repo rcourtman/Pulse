@@ -101,10 +101,10 @@ export function useDialogState(options: DialogStateOptions): {
   handleBackdropClick: () => void;
   layout: Accessor<DialogLayout>;
   setLayerRef: (el: HTMLDivElement) => void;
-  setPanelRef: (el: HTMLDivElement) => void;
+  setPanelRef: (el: HTMLElement) => void;
 } {
   let layerRef: HTMLDivElement | undefined;
-  let panelRef: HTMLDivElement | undefined;
+  let panelRef: HTMLElement | undefined;
   const dialogId = Symbol('dialog');
 
   createEffect(() => {

@@ -4860,9 +4860,16 @@ What the diagram does with them:
   (`setTabStop` in `InfrastructureMapSurface.tsx`). When the resource with
   the focus is gone after a redraw, the focus and the stop go to the tile
   now in its place, so a live update never drops a keyboard user off the
-  map to the top of the page. The renderer is unchanged: it still marks
-  every tile focusable, so the roving stop is the page's and no saved or
-  embedded drawing depends on it. An arrow goes to the nearest tile in
+  map to the top of the page. Group and network headers share that same
+  stop. Home then Up reaches the first header. Left and Right cycle
+  through the headers, Enter opens the inspector and Down returns to
+  the previous tile. Across a redraw the page identifies a header by its
+  network ID or group key, so changing counts do not change the selection.
+  Only named targets enter the accessibility tree. Saved images are
+  independent of the keyboard state. Live traffic dots start at their
+  connection and travel along a relative path so a redraw cannot briefly
+  place them at the top left of the drawing before motion starts.
+  An arrow goes to the nearest tile in
   line that way on the drawing (`nextMapHitIndex` in
   `infrastructureMapLayout.ts`, worked out from the scene, not the DOM).
   Up and down with none in line, it is the nearest off to the side; left
