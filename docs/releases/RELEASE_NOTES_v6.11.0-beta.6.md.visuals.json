@@ -1,19 +1,28 @@
 {
   "schema_version": 1,
-  "decision": "Selected five single-state captures from v6.10.0..HEAD. They cover the stable Map and VM inventory, plus changes to chart layout, alert thresholds, and backup coverage. Routes and locators were checked against current source and demo fixtures. Docker access was unavailable for a fresh browser run.",
+  "decision": "Lead with Map and Machines VMs on stable, then show the compact chart drawer, Workloads I/O controls, backup coverage reasons, and Docker application health. The routes and locators were checked against current source and deterministic demo fixtures. Live capture could not be run because Docker access was denied.",
   "captures": [
     {
       "id": "infrastructure-map",
-      "title": "Infrastructure Map with the docked inspector",
-      "description": "Explore hosts and workloads on the stable channel. The Networks inspector shows connections and traffic beside the map.",
+      "title": "Infrastructure Map with the Networks inspector",
+      "description": "See how hosts, workloads, storage and backups fit together. The Networks inspector stays beside the diagram while you browse.",
       "viewport": {
-        "width": 1440,
-        "height": 900
+        "width": 1600,
+        "height": 1000
       },
       "before": null,
       "after": {
         "route": "/map",
         "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "infrastructure-map-viewport",
+              "exact": true,
+              "nth": 0
+            }
+          },
           {
             "action": "click",
             "locator": {
@@ -29,6 +38,12 @@
           "value": "infrastructure-map-network-list",
           "exact": true,
           "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "infrastructure-map",
+          "exact": true,
+          "nth": 0
         }
       },
       "section": "Highlights"
@@ -36,7 +51,7 @@
     {
       "id": "machines-vm-inventory",
       "title": "Standalone VMs in Machines",
-      "description": "See Libvirt/KVM and XCP-ng guests reported by standalone agents, with host, power state, and resource readings in one inventory.",
+      "description": "See Libvirt/KVM and XCP-ng guests in one inventory, with their host, state and resource readings.",
       "viewport": {
         "width": 1280,
         "height": 800
@@ -44,7 +59,17 @@
       "before": null,
       "after": {
         "route": "/standalone/vms",
-        "steps": [],
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "text",
+              "value": "kvm-app-prod-01",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
         "ready": {
           "kind": "text",
           "value": "xcp-gateway-01",
@@ -53,7 +78,7 @@
         },
         "crop": {
           "kind": "testid",
-          "value": "standalone-vms-table",
+          "value": "standalone-page",
           "exact": true,
           "nth": 0
         }
@@ -61,12 +86,12 @@
       "section": "Highlights"
     },
     {
-      "id": "proxmox-node-charts",
-      "title": "Charts at the top of the Proxmox node drawer",
-      "description": "Open a node to see its charts sooner, with the history range and custom time window beside the drawer tabs.",
+      "id": "proxmox-resource-charts",
+      "title": "Charts at the top of resource details",
+      "description": "Open a Proxmox node to see its charts near the top, with the history range and custom time window beside the tabs.",
       "viewport": {
-        "width": 1280,
-        "height": 900
+        "width": 1440,
+        "height": 960
       },
       "before": null,
       "after": {
@@ -77,8 +102,8 @@
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Expand details for West Production A",
-              "exact": true,
+              "name": "Expand details for",
+              "exact": false,
               "nth": 0
             }
           },
@@ -94,7 +119,7 @@
         ],
         "ready": {
           "kind": "testid",
-          "value": "guest-history-group-chart",
+          "value": "guest-history-plot",
           "exact": true,
           "nth": 0
         },
@@ -108,33 +133,23 @@
       "section": "What's improved"
     },
     {
-      "id": "alert-threshold-bulk-edit",
-      "title": "Staged changes in Bulk Edit Settings",
-      "description": "Review which threshold changes are staged and how many selected hosts they will affect before applying them.",
+      "id": "workloads-io-view",
+      "title": "Colour Workloads I/O by throughput",
+      "description": "Choose By rate under View to make high network and disk throughput stand out while keeping the exact values visible.",
       "viewport": {
         "width": 1280,
         "height": 900
       },
       "before": null,
       "after": {
-        "route": "/alerts/thresholds/proxmox",
+        "route": "/proxmox/overview",
         "steps": [
           {
             "action": "click",
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Virtualization Hosts",
-              "exact": false,
-              "nth": 0
-            }
-          },
-          {
-            "action": "click",
-            "locator": {
-              "kind": "role",
-              "role": "checkbox",
-              "name": "Select all resources",
+              "name": "View",
               "exact": true,
               "nth": 0
             }
@@ -144,17 +159,45 @@
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Bulk Edit Settings",
+              "name": "By rate",
               "exact": true,
               "nth": 0
             }
-          },
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "io-rate-legend",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "View preferences",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "backup-coverage-reasons",
+      "title": "Backup Coverage explains unprotected workloads",
+      "description": "Read the reason directly under each workload, including when it has only guest snapshots or no successful backup.",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/proxmox/backups/coverage?q=portal-01&posture=unprotected",
+        "steps": [
           {
-            "action": "click",
+            "action": "wait",
             "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "CPU % alerts: On",
+              "kind": "text",
+              "value": "No successful backup",
               "exact": true,
               "nth": 0
             }
@@ -162,66 +205,47 @@
         ],
         "ready": {
           "kind": "text",
-          "value": "1 threshold change staged.",
+          "value": "Only guest snapshots",
           "exact": true,
           "nth": 0
         },
         "crop": {
           "kind": "role",
-          "role": "dialog",
-          "name": "Bulk Edit Settings",
-          "exact": true,
-          "nth": 0
-        }
-      },
-      "section": "Alerts and notifications"
-    },
-    {
-      "id": "backup-coverage-evidence",
-      "title": "Why Backup Coverage marks a workload unprotected",
-      "description": "Inspect the evidence behind an unprotected workload. This example has guest snapshots without a completed backup.",
-      "viewport": {
-        "width": 1280,
-        "height": 900
-      },
-      "before": null,
-      "after": {
-        "route": "/proxmox/backups/coverage?q=docs-portal-01",
-        "steps": [
-          {
-            "action": "wait",
-            "locator": {
-              "kind": "text",
-              "value": "Only guest snapshots",
-              "exact": true,
-              "nth": 0
-            }
-          },
-          {
-            "action": "click",
-            "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "Expand details for docs-portal-01",
-              "exact": false,
-              "nth": 0
-            }
-          }
-        ],
-        "ready": {
-          "kind": "testid",
-          "value": "proxmox-coverage-detail",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "proxmox-coverage-detail",
+          "role": "region",
+          "name": "Backup inspection",
           "exact": true,
           "nth": 0
         }
       },
       "section": "Proxmox, PBS and backups"
+    },
+    {
+      "id": "docker-application-health",
+      "title": "Health status for Docker Compose applications",
+      "description": "See when an application is running, when its containers pass health checks, and when a container needs attention.",
+      "viewport": {
+        "width": 1200,
+        "height": 800
+      },
+      "before": null,
+      "after": {
+        "route": "/docker/applications",
+        "steps": [],
+        "ready": {
+          "kind": "role",
+          "role": "link",
+          "name": "document-ingest",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "docker-page",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "TrueNAS, vSphere and Docker"
     }
   ]
 }
