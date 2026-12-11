@@ -29,6 +29,9 @@ function section(id: string): HTMLElement {
 const prose = (element: HTMLElement): string =>
   (element.textContent ?? '').replace(/\s+/g, ' ').trim();
 
+const dashboardChecks =
+  'a[href="/docs/TROUBLESHOOTING#health-is-green-but-the-dashboard-is-stalled"]';
+
 describe('shipped missing-data FAQ', { timeout: 15_000 }, () => {
   it('separates missing navigation, current readings and stored History', () => {
     const rows = section('no-data-showing').querySelectorAll('tbody tr');
@@ -49,6 +52,16 @@ describe('shipped missing-data FAQ', { timeout: 15_000 }, () => {
     expect(text).toContain('access error, not on a missing chart alone');
   });
 
+  it('routes a first-snapshot wait affecting both browsers to dashboard delivery checks', () => {
+    const element = section('no-data-showing');
+    const waiting = [...element.querySelectorAll('p')].find((paragraph) =>
+      prose(paragraph).startsWith('Waiting for data?'),
+    );
+    expect(waiting).toBeDefined();
+    expect(prose(waiting!)).toContain('If both are waiting');
+    expect(waiting!.querySelector(dashboardChecks)).not.toBeNull();
+  });
+
   it('routes a shared collection gap before asking readers to check individual sources', () => {
     const element = section('no-data-showing');
     const text = prose(element);
@@ -57,13 +70,12 @@ describe('shipped missing-data FAQ', { timeout: 15_000 }, () => {
     expect(text).toContain('their usual poll and report intervals and any retry delays');
     expect(text).toContain('does not tell you whether alert rules ran');
 
-    const links = [
-      ...element.querySelectorAll(
-        'a[href="/docs/TROUBLESHOOTING#health-is-green-but-the-dashboard-is-stalled"]',
-      ),
-    ];
-    const link = links.find((candidate) => candidate.textContent === 'stalled-dashboard checks');
-    expect(link).toBeDefined();
+    const sharedGap = [...element.querySelectorAll('p')].find((paragraph) =>
+      prose(paragraph).startsWith('If neither time advances'),
+    );
+    expect(sharedGap).toBeDefined();
+    const link = sharedGap!.querySelector(dashboardChecks);
+    expect(link?.textContent).toBe('stalled-dashboard checks');
     expect(link!.compareDocumentPosition(element.querySelector('table')!)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
