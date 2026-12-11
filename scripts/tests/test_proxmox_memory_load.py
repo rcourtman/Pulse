@@ -274,6 +274,54 @@ class ProxmoxMemoryLoadTests(unittest.TestCase):
             },
         })
 
+    def test_pbs_status_window_uses_write_time_before_waiting_for_accounting(self):
+        start = END - 300
+        window = load.PBSObservationWindow(start, END)
+        now_ms = END * 1000 - 1
+        body_written = False
+
+        class DelayedAccounting:
+            def __enter__(self):
+                nonlocal now_ms
+                if body_written:
+                    now_ms += 2  # The accounting lock becomes available outside the window.
+
+            def __exit__(self, *_):
+                pass
+
+        def write_body(_):
+            nonlocal body_written
+            body_written = True
+
+        handler_type, _, stores = load.make_pbs_handler(
+            "pbs1", [], 3, Counter(), DelayedAccounting(), window, archive_as_of=END,
+        )
+        handler = object.__new__(handler_type)
+        handler.path = "/api2/json/admin/datastore/store-fast/status"
+        handler.send_json = Mock(side_effect=write_body)
+        with patch.object(load.time, "time_ns", side_effect=lambda: now_ms * 1_000_000):
+            handler.do_GET()
+
+        self.assertGreater(now_ms, END * 1000)
+        row = window.status_report({"pbs1": stores}, END)["datastores"]["pbs1"]["store-fast"]
+        self.assertEqual(row, {"responses": 1, "longest_gap_ms": 299_999})
+
+    def test_pbs_status_window_counts_writes_accounted_in_reverse_order(self):
+        start = END - 300
+        window = load.PBSObservationWindow(start, END)
+        completion_times = [(start + offset) * 1000 for offset in (100, 200)]
+        for i in (1, 0):
+            window.observe_status("pbs1", "store-fast", completion_times[i], i + 1)
+
+        report = window.status_report(
+            {"pbs1": {"store-fast": load.SnapshotCoverage(0)}}, END,
+            {("pbs1", "store-fast"): {i + 1: ms + 1 for i, ms in enumerate(completion_times)}},
+        )
+        self.assertEqual(report["datastores"]["pbs1"]["store-fast"], {
+            "responses": 2, "longest_gap_ms": 100_000,
+            "applied_used_values": 2, "longest_applied_gap_ms": 100_001,
+        })
+
     def test_pbs_snapshot_window_distinguishes_warmup_and_completed_listings(self):
         start = END - 300
         window = load.PBSObservationWindow(start, END)
