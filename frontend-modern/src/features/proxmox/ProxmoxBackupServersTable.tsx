@@ -62,6 +62,7 @@ import {
 import {
   getPBSServerPollStaleness,
   resolvePBSServerPollStalenessAt,
+  type BackupSourceFreshnessKind,
 } from './proxmoxBackupStaleness';
 
 // "Backup servers" answers the two questions the coverage table can't: is my
@@ -87,6 +88,7 @@ interface BackupServerRow {
   online: boolean;
   connectionStale: boolean;
   pollStale: boolean;
+  pollStaleKind?: BackupSourceFreshnessKind;
   pollStaleBadge?: string;
   pollStaleDetail?: string;
   pollStaleLastReadingMs?: number;
@@ -109,6 +111,7 @@ interface BackupServerGroup {
   online: boolean;
   connectionStale: boolean;
   pollStale: boolean;
+  pollStaleKind?: BackupSourceFreshnessKind;
   pollStaleBadge?: string;
   pollStaleDetail?: string;
   pollStaleLastReadingMs?: number;
@@ -216,6 +219,7 @@ export function groupBackupServerRows(rows: readonly BackupServerRow[]): BackupS
         online: row.online,
         connectionStale: row.connectionStale,
         pollStale: row.pollStale,
+        pollStaleKind: row.pollStaleKind,
         pollStaleBadge: row.pollStaleBadge,
         pollStaleDetail: row.pollStaleDetail,
         pollStaleLastReadingMs: row.pollStaleLastReadingMs,
@@ -401,6 +405,7 @@ function BackupServerDatastoreContext(props: {
     }
     return resolvePBSServerPollStalenessAt(
       {
+        kind: props.row.pollStaleKind ?? 'stale',
         lastReadingMs: props.row.pollStaleLastReadingMs,
         reportedAge: props.row.pollStaleReportedAge,
         error: props.row.pollStaleError,
@@ -738,6 +743,7 @@ export function buildBackupServerRows(
       // Use the registry's PBS cadence, not aggregate status or lastSeen
       // (which can still advance from a linked host agent).
       pollStale: Boolean(pollStaleness),
+      pollStaleKind: pollStaleness?.kind,
       pollStaleBadge: pollStaleness?.badge,
       pollStaleDetail: pollStaleness?.detail,
       pollStaleLastReadingMs: pollStaleness?.lastReadingMs,
@@ -865,6 +871,7 @@ function LiveStaleBackupServerGroupRow(props: BackupServerGroupRowProps) {
   const liveStaleness = createMemo(() =>
     resolvePBSServerPollStalenessAt(
       {
+        kind: props.group.pollStaleKind ?? 'stale',
         lastReadingMs: props.group.pollStaleLastReadingMs,
         reportedAge: props.group.pollStaleReportedAge,
         error: props.group.pollStaleError,

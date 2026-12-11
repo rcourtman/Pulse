@@ -400,10 +400,10 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
         <ProxmoxBackupServersTable servers={[snapshot()]} layoutWidth={() => width} />
       ));
 
-      expect(screen.getByText('PBS data stale · 14m')).toBeVisible();
+      expect(screen.getByText('PBS collection failed · 14m')).toBeVisible();
       expect(connection(container)).toHaveClass(toneClass.warning);
       expect(connection(container)).toHaveAccessibleName(
-        'PBS data stale · 14m · Last status: Healthy',
+        'PBS collection failed · 14m · Last status: Healthy',
       );
       expect(usedCell(container)).toHaveTextContent('40.0%');
       expect(usedCell(container)).toHaveTextContent('Last reading');
@@ -414,12 +414,16 @@ describe.each([390, 1200])('PBS connection rendering at %ipx', (width) => {
       const selected = screen.getByRole('region', { name: 'Selected PBS datastore' });
       expect(within(selected).getByRole('img')).toHaveClass(toneClass.warning);
       expect(selected).toHaveTextContent(
-        'Stale (14m). Capacity, forecasts and jobs are last reported values. Last error: HTTP 503 Service Unavailable.',
+        'The last PBS collection failed. Last PBS reading: 14m ago. Capacity, forecasts and jobs are last reported values. Last error: HTTP 503 Service Unavailable.',
       );
+
+      await vi.advanceTimersByTimeAsync(RELATIVE_TIME_TICK_MS * 2);
+      expect(screen.getByText('PBS collection failed · 15m')).toBeVisible();
+      expect(selected).toHaveTextContent('Last PBS reading: 15m ago.');
 
       setSnapshot(withReadings(base, 'online'));
       await vi.advanceTimersByTimeAsync(0);
-      expect(screen.queryByText('PBS data stale · 14m')).toBeNull();
+      expect(screen.queryByText(/PBS collection failed/)).toBeNull();
       expect(connection(container)).toHaveClass(toneClass.success);
       expect(screen.queryByText('Last report')).toBeNull();
     } finally {
