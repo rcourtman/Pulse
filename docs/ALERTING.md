@@ -29,6 +29,22 @@ delays can also apply. See [thresholds and inheritance](CONFIGURATION.md#metric-
 for the exact semantics. Do not lower a threshold or interrupt a workload just
 to make a test alert fire.
 
+### Wait before a CPU or memory alert fires
+
+To filter short bursts on one Proxmox node, VM or container, open **Alerts →
+Thresholds → Alert intent & grace** and choose **Configure policies**. Under
+**Per-resource override and preview**, select the resource named in the alert.
+Choose **CPU threshold** or **Memory threshold**, enter `900` in **Grace override
+(seconds)** for 15 minutes, then choose **Save override**. Save each signal
+separately. Use **Preview current policy** to check the saved grace. If the
+alert names a linked machine rather than its Proxmox node, select that machine.
+
+The override sets how long the evaluated reading must stay at or above the
+trigger before a new alert can fire. It replaces the inherited delay for that
+resource and signal, not the trigger percentage. **CPU averaging** changes
+the reading Pulse compares with the threshold. It does not set a 15-minute
+wait. Leave the grace field blank and save to inherit the delay again.
+
 ### Built-in provider health alerts
 
 Some provider health conditions raise alerts automatically while alerting is
