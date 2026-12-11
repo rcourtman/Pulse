@@ -138,6 +138,12 @@ response arrived, or the clocks cannot be compared, leave the timing unknown.
    for the counters and [what counts as in-flight work](ADAPTIVE_POLLING.md#-metrics)
    for when Pulse starts and stops counting each provider's work.
 
+   If poll results are not moving, [compare queued work and claimed poll
+   stages](PROMETHEUS_METRICS.md#check-where-polls-are-waiting) on the same
+   fresh scrapes. A poll that left the queue may still be waiting for a
+   worker slot. An overdue running claim shows unfinished worker work, not
+   necessarily a request stuck at the provider.
+
    **PBS backup inventory has its own scan.** If backup collection is enabled
    and you are also checking for missing restore points, note that result
    separately from the foreground poll. Check for an expected snapshot from

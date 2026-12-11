@@ -519,13 +519,37 @@ Waiting claims have their own budgets; when admitted they get a fresh running
 budget. Without the process-wide limit, the running count spans all local
 worker pools and should not be compared with a process slot limit.
 
-Use `pulse_scheduler_claimed_poll_count_by_type{budget="overdue"} > 0` to see
-which scheduler task types are over budget. Keep `stage` visible: a PBS claim
-waiting for a slot does not mean a PBS request has started. The fixed type
-labels are `pve`, `pbs`, `pmg`, `availability`, and `unknown`. There are no
-connection or workspace labels. These counts describe worker activity, not
-provider success. Poll freshness and result counters still depend on a
-returned result.
+### Check where polls are waiting
+
+If you already scrape Pulse, graph the claimed poll counts during the same
+window as the stopped readings. Match your Pulse scrape job and target.
+This example selects PBS work. Remove the `instance_type` filter to compare
+providers. Keep the `stage` and `budget` lines separate, including counts
+that are still within budget:
+
+```promql
+pulse_scheduler_claimed_poll_count_by_type{
+  job="pulse", instance="pulse-a.example:9091", instance_type="pbs"
+}
+and on (job, instance) (up{job="pulse"} == 1)
+and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)
+```
+
+This assumes default scrape labels (`honor_labels: false`). The 90-second
+guard suits the [30-second scrape example](#-alerting-examples). Adjust it to
+your scrape interval. Compare with `pulse_scheduler_queued_poll_overdue_seconds`
+on the same target and only where scrapes are fresh.
+
+| What you see | What you can conclude |
+| --- | --- |
+| Overdue queued work grows, with no claims of any type observed | Check whether work is being dispatched. The queue alone cannot identify the provider, and a scrape can miss short claims. |
+| Overdue PBS claims in `waiting_for_slot` | PBS work left the queue but hasn't started. Check `running` counts for **all** types before judging worker occupancy. |
+| Overdue PBS claims in `running` | A worker hasn't returned. The provider call, preparation and work after the call aren't separated by this count. |
+
+The fixed type labels are `pve`, `pbs`, `pmg`, `availability`, and `unknown`.
+The counts cannot name a connection or workspace. To check the affected
+connection, compare its recorded poll result and reading. A missing line or
+scrape gap is unobserved, and a count returning to zero isn't a fresh reading.
 
 If `pulse_scheduler_queued_poll_overdue_seconds` keeps rising but the claim
 **counts** stay at zero in both stages and both budgets, overdue work remains
@@ -1006,7 +1030,8 @@ before treating a cleared alert as recovery.
 running scheduler has had due polls for more than 240 seconds without taking
 one or getting a claim back. The queue alert above fires for any backlog past
 its scheduled time, including one that workers are still working through. This
-one fires only when that backlog has stopped moving. Replace `job="pulse"` with
+one fires when at least one scheduler's due backlog has stopped moving,
+even if others are still making progress. Replace `job="pulse"` with
 your scrape job and keep both fresh-scrape guards.
 
 ```promql
@@ -1049,7 +1074,7 @@ and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)
 Keep `stage` in the alert labels. `waiting_for_slot` means the dispatcher has
 taken a due poll but it has not started. `running` means a worker took it but has
 not returned, even if its deadline expired. Compare the
-[counts by stage and provider](#-scheduler-health) on the same target.
+[counts by stage and provider](#check-where-polls-are-waiting) on the same target.
 The age is the oldest overrun in that stage across the Pulse process, not the
 duration of every claim or evidence that a specific connection failed.
 
