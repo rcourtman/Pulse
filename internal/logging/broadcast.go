@@ -130,9 +130,10 @@ func ringHistorySnapshot(buffer *ring.Ring) []string {
 
 // SetGlobalLevel updates the global zerolog level at runtime.
 func SetGlobalLevel(level string) {
+	parsed := parseLevel(level)
 	mu.Lock()
 	defer mu.Unlock()
-	zerolog.SetGlobalLevel(parseLevel(level))
+	zerolog.SetGlobalLevel(parsed)
 }
 
 // GetGlobalLevel returns the current global level string.
