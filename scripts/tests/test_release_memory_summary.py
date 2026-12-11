@@ -1092,6 +1092,57 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
 
 
 class ReleaseMemoryLauncherTests(unittest.TestCase):
+    def test_finished_load_drivers_stop_sampling_and_keep_their_actual_wait_status(self):
+        # Both drivers exit long before the requested window. One exits zero:
+        # it is still missing the workload that the RSS window is meant to measure.
+        for estate in ("agents", "proxmox"):
+            with self.subTest(estate=estate), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                baseline, candidate, output = (root / name for name in ("stable", "main", "out"))
+                baseline.mkdir()
+                candidate.mkdir()
+                shims = r'''go() {
+  [[ "$1" == build && "$2" == -o ]] || return 80
+  printf '#!/bin/bash\nexec sleep 8\n' > "$3"
+  chmod +x "$3"
+}
+curl() { : > "$PULSE_TEST_OUT/unexpected-profile"; return 80; }
+python3() {
+  case "$1" in
+    */agent_load.py|*/proxmox_load.py)
+      if [[ "$label" == baseline ]]; then exit 0; else exit 42; fi ;;
+    */read_backups_inventory.py) : > "$PULSE_TEST_OUT/unexpected-inventory"; return 81 ;;
+    *) command python3 "$@" ;;
+  esac
+}
+export -f go curl python3
+exec bash "$@"
+'''
+                result = subprocess.run(
+                    ["bash", "-c", SOURCE_GIT_SHIM + shims, "memory-fixture",
+                     str(ROOT / "scripts/memory/compare_release_memory.sh"),
+                     str(baseline), str(candidate), str(output), *SOURCE_ARGS],
+                    env={**os.environ, **source_env(), "PULSE_TEST_OUT": str(output),
+                         "PULSE_FOOTPRINT_ESTATE": estate,
+                         "PULSE_MEMORY_DURATION": "30", "PULSE_MEMORY_INTERVAL": "1"},
+                    text=True, capture_output=True, timeout=15,
+                )
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                observation = json.loads((output / "result.json").read_text())
+                self.assertEqual(observation["status"], "incomplete")
+                self.assertEqual(observation["failed_runs"], {
+                    side: {"worker_wait_status": 1, "driver_wait_status_before_stop": status}
+                    for side, status in (("baseline", 0), ("candidate", 42))
+                })
+                self.assertNotIn("regressed", observation)
+                self.assertFalse((output / "unexpected-profile").exists())
+                self.assertFalse((output / "unexpected-inventory").exists())
+                for side, status in (("baseline", 0), ("candidate", 42)):
+                    self.assertIn(f"{side} load driver exited before the watch stopped it (wait status {status})",
+                                  result.stderr)
+                    self.assertIn(f"load driver wait status before the watch's stop {status}",
+                                  (output / "summary.md").read_text())
+
     def test_existing_output_directory_is_not_reused(self):
         with tempfile.TemporaryDirectory() as tmp:
             stable, main, output = [Path(tmp) / name for name in ("stable", "main", "out")]

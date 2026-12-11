@@ -208,6 +208,7 @@ run_tree() {
   local pid=$!
   local driver=""
   local driver_log=""
+  local driver_ended_early=0
   local start now rss rss_hwm mappings boundary remaining
   start=$(date +%s)
   if [[ "${ESTATE}" == agents ]]; then
@@ -233,6 +234,12 @@ run_tree() {
   printf 'elapsed_s\trss_kib\tgo_heap_kib\tgo_other_kib\tanon_other_kib\tfile_kib\tcpu_ticks\twrite_bytes\twchar_bytes\trss_hwm_kib\n' > "${samples}"
   while kill -0 "${pid}" 2>/dev/null; do
     now=$(( $(date +%s) - start ))
+    # An exited driver cannot supply the rest of the planned workload, even
+    # if it exited zero. End this side's sample, not the independent peer.
+    if [[ -n "${driver}" ]] && ! kill -0 "${driver}" 2>/dev/null; then
+      driver_ended_early=1
+      break
+    fi
     if (( now >= DURATION )); then
       # Keep this separate from the steady-state samples: a delayed wake must
       # not extend that window or change its median. Retain the observed time.
@@ -255,9 +262,9 @@ run_tree() {
     remaining=$(( DURATION - now ))
     sleep "$(( remaining < INTERVAL ? remaining : INTERVAL ))"
   done
-  local driver_status=null backups_readback=""
+  local driver_status=null driver_before_stop=null backups_readback=""
   local heap="${OUT_DIR}/heap-${label}.pb.gz"
-  if [[ "${ESTATE}" == proxmox ]]; then
+  if [[ "${ESTATE}" == proxmox ]] && (( ! driver_ended_early )); then
     capture_heap "${pid}" "${port}" "${heap}"
     # Keep the synthetic PVE/PBS servers alive for the post-sample API read.
     # Tearing them down first can turn a healthy watch into a read of the
@@ -268,11 +275,17 @@ run_tree() {
     fi
   fi
   if [[ -n "${driver}" ]]; then
-    kill -TERM "${driver}" 2>/dev/null || true
+    if (( ! driver_ended_early )); then
+      kill -TERM "${driver}" 2>/dev/null || driver_ended_early=1
+    fi
     driver_status=0
     wait "${driver}" || driver_status=$?
+    if (( driver_ended_early )); then
+      driver_before_stop="${driver_status}"
+      driver_status=null
+    fi
   fi
-  if [[ "${ESTATE}" != proxmox ]]; then
+  if [[ "${ESTATE}" != proxmox ]] && (( ! driver_ended_early )); then
     capture_heap "${pid}" "${port}" "${heap}"
   elif [[ "${driver_status}" == 0 && -n "${backups_readback}" ]]; then
     printf '%s\n' "${backups_readback}" > "${OUT_DIR}/proxmox-backups-${label}.json" || true
@@ -292,8 +305,12 @@ run_tree() {
 
   # This is the only stdout from each measurement worker. The parent binds
   # this observation to the corresponding worker's wait status.
-  printf '{"pulse_wait_status_before_stop":%s,"pulse_wait_status_after_stop_request":%s,"driver_wait_status":%s}\n' \
-    "${before_stop}" "${after_stop_request}" "${driver_status}"
+  printf '{"pulse_wait_status_before_stop":%s,"pulse_wait_status_after_stop_request":%s,"driver_wait_status_before_stop":%s,"driver_wait_status":%s}\n' \
+    "${before_stop}" "${after_stop_request}" "${driver_before_stop}" "${driver_status}"
+  if (( driver_ended_early )); then
+    echo "${label} load driver exited before the watch stopped it (wait status ${driver_before_stop}); see ${driver_log}" >&2
+    return 1
+  fi
   if [[ "${driver_status}" != null && "${driver_status}" != 0 ]]; then
     echo "${label} ${ESTATE} load failed (exit ${driver_status}); see ${driver_log}" >&2
     return 1
