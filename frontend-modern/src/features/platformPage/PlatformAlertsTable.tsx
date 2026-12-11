@@ -233,7 +233,7 @@ export function PlatformAlertsTable<T extends PlatformAlertIncidentBase, S exten
                                 <Show when={staleNotice()}>
                                   {(stale) => (
                                     <span
-                                      class="block truncate text-[10px] font-medium text-amber-800 dark:text-amber-300"
+                                      class={`block text-[10px] font-medium text-amber-800 dark:text-amber-300 ${props.platform === 'kubernetes' ? 'whitespace-normal' : 'truncate'}`}
                                       title={stale().detail}
                                       data-platform-alert-stale={props.attrPrefix}
                                     >

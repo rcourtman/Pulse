@@ -12,12 +12,23 @@ import {
 } from '@/utils/status';
 import { getUnifiedResourceAlertStyles } from '@/utils/alerts';
 import {
-  getResourceStaleness,
-  resolveResourceStaleAge,
+  getKubernetesSourceError,
+  getKubernetesSourceFreshnessNotice,
+  hasStaleKubernetesReadings,
+  KUBERNETES_STALE_READINGS_LABEL,
 } from '@/features/platformPage/resourceStaleness';
-import { getResourceSourceStatus, hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
+import { hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
+
+export {
+  getKubernetesSourceFreshnessKind,
+  getKubernetesSourceFreshnessNotice,
+  hasStaleKubernetesReadings,
+  KUBERNETES_COLLECTION_DEGRADED_LABEL,
+  KUBERNETES_COLLECTION_ERROR_LABEL,
+  KUBERNETES_STALE_READINGS_LABEL,
+} from '@/features/platformPage/resourceStaleness';
 
 export type KubernetesPageTabId =
   'overview' | 'nodes' | 'workloads' | 'services' | 'storage' | 'configuration' | 'events';
@@ -167,113 +178,8 @@ export const kubernetesScopeDisplayLabel = (resource: Resource, singleCluster: b
     ? asTrimmedString(resource.kubernetes?.namespace) || 'Cluster'
     : kubernetesScopeLabel(resource);
 
-export const KUBERNETES_STALE_READINGS_LABEL = 'Stale data';
-export const KUBERNETES_COLLECTION_ERROR_LABEL = 'Collection error';
-export const KUBERNETES_COLLECTION_DEGRADED_LABEL = 'Collection degraded';
-
-export type KubernetesSourceFreshnessKind = 'stale' | 'error' | 'degraded';
-
-export type KubernetesSourceFreshnessNotice = {
-  kind: KubernetesSourceFreshnessKind;
-  label: string;
-  detail: string;
-  age?: string;
-  lastReadingMs?: number;
-  error?: string;
-};
-
-const KUBERNETES_COLLECTION_ERROR_STATUSES = new Set([
-  'error',
-  'failed',
-  'unauthorized',
-  'offline',
-  'unreachable',
-  'disconnected',
-]);
-
-const KUBERNETES_COLLECTION_DEGRADED_STATUSES = new Set(['degraded', 'warning']);
-
-const hasOtherImpairedSourceStatus = (resource: Resource): boolean => {
-  const sources = new Set<string>([
-    ...(resource.sourceStatus ? Object.keys(resource.sourceStatus) : []),
-    ...(resource.platformData?.sourceStatus &&
-    typeof resource.platformData.sourceStatus === 'object'
-      ? Object.keys(resource.platformData.sourceStatus as Record<string, unknown>)
-      : []),
-  ]);
-  for (const source of sources) {
-    if (normalizeKubernetesToken(source) === 'kubernetes') continue;
-    if (hasImpairedResourceSource(resource, source)) return true;
-  }
-  return false;
-};
-
-export const hasStaleKubernetesReadings = (resource: Resource): boolean => {
-  const k8sSource = getResourceSourceStatus(resource, 'kubernetes');
-  if (k8sSource) {
-    return normalizeKubernetesToken(k8sSource.status) === 'stale';
-  }
-  if (hasOtherImpairedSourceStatus(resource)) return false;
-  return Boolean(getResourceStaleness(resource));
-};
-
 export const hasImpairedKubernetesSource = (resource: Resource): boolean =>
   hasImpairedResourceSource(resource, 'kubernetes');
-
-const getKubernetesSourceError = (resource: Resource): string =>
-  asTrimmedString(getResourceSourceStatus(resource, 'kubernetes')?.error);
-
-export const getKubernetesSourceFreshnessKind = (
-  resource: Resource,
-): KubernetesSourceFreshnessNotice['kind'] | null => {
-  if (hasStaleKubernetesReadings(resource)) return 'stale';
-  const status = normalizeKubernetesToken(getResourceSourceStatus(resource, 'kubernetes')?.status);
-  if (KUBERNETES_COLLECTION_ERROR_STATUSES.has(status)) return 'error';
-  if (KUBERNETES_COLLECTION_DEGRADED_STATUSES.has(status)) return 'degraded';
-  return null;
-};
-
-export const getKubernetesSourceFreshnessNotice = (
-  resource: Resource,
-  nowMs = Date.now(),
-): KubernetesSourceFreshnessNotice | null => {
-  const kind = getKubernetesSourceFreshnessKind(resource);
-  if (!kind) return null;
-  const sourceError = getKubernetesSourceError(resource);
-  if (kind === 'stale') {
-    const k8sLastSeen = getResourceSourceStatus(resource, 'kubernetes')?.lastSeen;
-    const { age, lastReadingMs } = resolveResourceStaleAge(
-      k8sLastSeen,
-      getResourceStaleness(resource)?.age ?? null,
-      nowMs,
-    );
-    const base = age
-      ? `No Kubernetes report for ${age} — showing the last values received.`
-      : 'Showing the last Kubernetes report — no fresh update received recently.';
-    const detail = sourceError ? `${base} Last error: ${sourceError}` : base;
-    return {
-      kind: 'stale',
-      label: KUBERNETES_STALE_READINGS_LABEL,
-      detail,
-      ...(age ? { age } : {}),
-      ...(lastReadingMs !== null ? { lastReadingMs } : {}),
-      ...(sourceError ? { error: sourceError } : {}),
-    };
-  }
-
-  const isError = kind === 'error';
-  const label = isError ? KUBERNETES_COLLECTION_ERROR_LABEL : KUBERNETES_COLLECTION_DEGRADED_LABEL;
-  const base = isError
-    ? 'Kubernetes collection error — showing the last report received.'
-    : 'Kubernetes collection is degraded — showing the last report received.';
-  const detail = sourceError ? `${base} Last error: ${sourceError}` : base;
-  return {
-    kind,
-    label,
-    detail,
-    ...(sourceError ? { error: sourceError } : {}),
-  };
-};
 
 export const describeKubernetesStaleReadings = (resource: Resource): string =>
   getKubernetesSourceFreshnessNotice(resource)?.detail ?? '';

@@ -631,9 +631,10 @@ presenting retained healthy states as current.
   **Stale data** status label. On **Events**, rows keep their **Warning** and
   **Normal** severity dots and add an amber **Stale data** cue beneath the event
   name. On **Active Alerts**, rows keep their **Critical**, **Warning** and
-  **Info** severity indicators and add a live-ticking amber **Stale data** cue
-  (`Stale data · <age>` when report age is known) beneath the affected resource
-  name.
+  **Info** severity indicators. Beneath the resource name, **Stale data**
+  means the report has aged out, **Collection error** means collection failed,
+  and **Collection degraded** means collection reported a warning. Each cue shows
+  the live age of the last Kubernetes report when Pulse knows it.
 - **Filters, search and overview placement.** Stale and collection-errored
   Kubernetes resources leave **Healthy** and appear under **Degraded**. Stale
   and collection-errored nodes also appear in **Nodes needing attention** on

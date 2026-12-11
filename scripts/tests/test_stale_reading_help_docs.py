@@ -251,10 +251,14 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         k8s_model = doc_text("frontend-modern/src/features/kubernetes/kubernetesPageModel.ts")
         k8s_detail = doc_text("frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx")
         k8s_surface = doc_text("frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx")
+        freshness = doc_text("frontend-modern/src/features/platformPage/resourceStaleness.ts")
         for marker in (
             "export const KUBERNETES_STALE_READINGS_LABEL = 'Stale data';",
             "'Showing the last Kubernetes report — no fresh update received recently.'",
             "Last error: ${sourceError}",
+        ):
+            self.assertIn(marker, freshness)
+        for marker in (
             "if (hasStaleKubernetesReadings(resource) || hasImpairedKubernetesSource(resource)) {",
             "return 'degraded';",
         ):
@@ -1906,7 +1910,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         k8s_section = norm(k8s_doc.split("### Stale Kubernetes readings\n", 1)[1])
         for phrase in (
             "append the silence age (`Stale data · <age>`, `Collection error · <age>`, or `Collection degraded · <age>`) and tick live in lockstep with the top banner",
-            "live-ticking amber **Stale data** cue (`Stale data · <age>` when report age is known)",
+            "Each cue shows the live age of the last Kubernetes report when Pulse knows it.",
             "whose silence age ticks live while the drawer stays open",
         ):
             with self.subTest(phrase=phrase):
