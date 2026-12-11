@@ -207,13 +207,17 @@ func (rm *ReloadableMonitor) watchReload(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case done := <-rm.reloadChan:
-			log.Info().Msg("reloading monitor configuration")
-			if err := rm.doReload(ctx); err != nil {
+			// Keep routine log writes outside the runtime lock. The current
+			// monitor is still serving while this start diagnostic is written.
+			log.Info().Msg("performing full monitor reload")
+			err := rm.doReload(ctx)
+			// Release the callers waiting on the handover before writing its
+			// terminal diagnostic. The reply is buffered, including on shutdown.
+			done <- err
+			if err != nil {
 				log.Error().Err(err).Msg("failed to reload monitor")
-				done <- err
 			} else {
 				log.Info().Msg("monitor reloaded successfully")
-				done <- nil
 			}
 		}
 	}
@@ -247,9 +251,6 @@ func (rm *ReloadableMonitor) doReload(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("reloadable monitor reload config: %w", err)
 	}
-
-	// Polling interval changes and other settings require a full reload
-	log.Info().Msg("performing full monitor reload")
 
 	// Cancel current monitor
 	if rm.cancel != nil {
