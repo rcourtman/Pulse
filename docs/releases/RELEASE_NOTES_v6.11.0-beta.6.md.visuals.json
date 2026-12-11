@@ -1,22 +1,41 @@
 {
   "schema_version": 1,
-  "decision": "Six single-state captures cover all three release highlights, earlier Proxmox charts, stale storage readings, and backup coverage. Routes and locators were checked against HEAD and the deterministic mock fixtures. The plan passed release-note validation. Playwright execution remains unverified.",
+  "decision": "Six single-state captures cover the three release highlights, the compact chart drawer, stale storage readings and backup coverage. The Map capture includes the docked inspector. Merged PRs were checked against v6.10.0..HEAD, and routes and locators were checked against HEAD and the deterministic mock fixtures. Playwright rendering remains unverified.",
   "captures": [
     {
       "id": "infrastructure-map",
-      "title": "Map shows how your infrastructure fits together",
-      "description": "See hosts, their workloads, and the connections between them in the Map now available on stable installs.",
+      "title": "Map with the docked network inspector",
+      "description": "See hosts, workloads, storage and backup connections with network details beside the diagram.",
       "viewport": {
-        "width": 1600,
+        "width": 1680,
         "height": 1050
       },
       "before": null,
       "after": {
         "route": "/map",
-        "steps": [],
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "label",
+              "value": "Infrastructure map",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "testid",
+              "value": "infrastructure-map-networks-summary",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
         "ready": {
-          "kind": "label",
-          "value": "Infrastructure map",
+          "kind": "testid",
+          "value": "infrastructure-map-network-list",
           "exact": true,
           "nth": 0
         },
@@ -31,8 +50,8 @@
     },
     {
       "id": "machines-virtual-machines",
-      "title": "Libvirt and XCP-ng guests in Machines",
-      "description": "The VMs tab brings guests reported by standalone agents into one table with their host, state, and resource readings.",
+      "title": "Standalone guests in Machines",
+      "description": "The VMs tab shows guest state and resource readings alongside the host. This example shows Libvirt and XCP-ng guests.",
       "viewport": {
         "width": 1280,
         "height": 800
@@ -69,7 +88,7 @@
     {
       "id": "pulse-business-plan",
       "title": "Pulse Business in Plans & Billing",
-      "description": "The Business plan card shows unlimited seats, custom app and PDF branding, and a next-business-day support target.",
+      "description": "The Business plan card lists unlimited team seats, custom app and PDF branding, and a next-business-day support target.",
       "viewport": {
         "width": 1280,
         "height": 900
@@ -98,7 +117,7 @@
     {
       "id": "proxmox-node-charts",
       "title": "Charts appear sooner in the Proxmox node drawer",
-      "description": "Open a node row to see charts near the top, with the time range and custom window controls beside the drawer tabs.",
+      "description": "The node charts sit near the top of the drawer, with time range and custom window controls beside the tabs.",
       "viewport": {
         "width": 1440,
         "height": 1000
@@ -136,7 +155,7 @@
     {
       "id": "stale-storage-sources",
       "title": "Storage warnings name sources with stale readings",
-      "description": "The Pools warning identifies affected sources and shows how long ago their last readings arrived.",
+      "description": "The Pools warning names the affected sources and shows the age of their last successful readings.",
       "viewport": {
         "width": 1100,
         "height": 760
@@ -163,7 +182,7 @@
     {
       "id": "backup-coverage-evidence",
       "title": "Backup Coverage explains why a workload is unprotected",
-      "description": "The selected workload has only guest snapshots. Its details show the evidence behind the Unprotected status.",
+      "description": "This workload has only guest snapshots. Its details show the evidence behind the Unprotected status.",
       "viewport": {
         "width": 1440,
         "height": 980

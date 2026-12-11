@@ -4,6 +4,20 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Keep server monitoring independent of diagnostic output stalls (#6521)
+- Attribute Docker alert staleness to Docker report receipts (#6520)
+- Separate dashboard refresh from source recovery in the metrics guide (#6519)
+- Show how to alert on overdue claimed polls (#6518)
+- Measure gaps between applied PBS readings in the memory watch (#6517)
+- Distinguish failed vSphere collections in health warnings (#6516)
+- Make the stalled-poll recovery check readable during an outage (#6515)
+- Reject silent gaps in agent memory-watch evidence (#6512)
+- Keep dashboard warnings visible until live updates recover (#6511)
+- Show how to check a threshold alert without sharing credentials (#6513)
+- Fix map backup dedup, attention pills, privacy parity, and docs (#6478)
+- Match stalled-dashboard checks link in missing-data FAQ test (#6510)
+- Explain when zero dispatch idle can still hide queued polls (#6508)
+- Release v6.11.0-beta.6 (#6504)
 - Release v6.11.0-beta.6 (#6503)
 - Let saved node reads proceed during Availability poll lookups (#6501)
 - Separate PBS backup inventory from poll recovery in the metrics guide (#6502)
