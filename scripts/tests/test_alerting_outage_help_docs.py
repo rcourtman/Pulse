@@ -640,16 +640,21 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq_norm)
 
-        flow_norm = " ".join(
+        flow_section = (
             (ROOT / "docs/monitoring/METRICS_DATA_FLOW.md")
             .read_text(encoding="utf-8")
-            .split()
+            .split("## If the views disagree\n", 1)[1]
+            .split("\n### ", 1)[0]
         )
+        flow_norm = " ".join(flow_section.split())
         for phrase in (
-            "**The header badge shows Updates stalled.**",
-            "amber **Updates stalled** (`Backend is reachable, but live dashboard state updates are stalled.`) whenever `websocketStateStalled: true` is reported while the socket is connected or the backend is healthy, clearing automatically when live updates resume",
-            "**Reconnecting...** and **Disconnected** still take precedence if the backend is unreachable or unhealthy while the socket is down",
-            "hosted or multi-tenant deployments omit `websocketStateStalled` from public `/api/health`",
+            "**Waiting for data** means the live connection is open but the first dashboard snapshot has not arrived",
+            "**Updates stalled** means the health response reported `websocketStateStalled: true`",
+            "Hosted or multi-tenant deployments omit this field from public `/api/health`",
+            "**Reconnecting...** or **Disconnected** can replace the stall badge",
+            "the warning changes its message without disappearing during the same interruption",
+            "dates the dashboard refresh, not the affected source reading",
+            "[check the affected connection or agent](#check-what-is-still-moving) for a newer reading",
         ):
             with self.subTest(doc="METRICS_DATA_FLOW.md", phrase=phrase):
                 self.assertIn(phrase, flow_norm)
