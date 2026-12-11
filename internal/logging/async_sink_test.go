@@ -5,7 +5,9 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -140,3 +142,64 @@ func TestDiagnosticSinkAccountsForUnderlyingWriteFailure(t *testing.T) {
 		t.Fatal("write failure was not counted and reported after recovery")
 	}
 }
+
+func TestDiagnosticSinkReportsLossWithoutAnotherLog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sink := newDiagnosticSink(nil, nil)
+		defer sink.stop()
+		var attempts atomic.Int32
+		output := make(chan string, 1)
+		target := journalLevelWriter{writer: diagnosticWriterFunc(func(p []byte) (int, error) {
+			if attempts.Add(1) <= 2 {
+				return 0, io.ErrClosedPipe
+			}
+			select {
+			case output <- string(p):
+			default:
+				t.Error("wrote multiple successful loss summaries")
+			}
+			return len(p), nil
+		})}
+		sink.enqueue(target, zerolog.ErrorLevel, []byte("unavailable\n"))
+		synctest.Wait()
+		if attempts.Load() != 1 || sink.lost.Load() != 1 {
+			t.Fatalf("after the underlying write failed: attempts=%d lost=%d", attempts.Load(), sink.lost.Load())
+		}
+
+		// The first loss summary also fails. No producer or shutdown wakes
+		// the worker again; only its bounded reporting timer may do so.
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if attempts.Load() != 2 || sink.lost.Load() != 1 {
+			t.Fatalf("after the first loss notice failed: attempts=%d lost=%d", attempts.Load(), sink.lost.Load())
+		}
+		time.Sleep(30*time.Second - time.Nanosecond)
+		synctest.Wait()
+		if attempts.Load() != 2 {
+			t.Fatalf("repeated writes while the sink is unavailable: attempts=%d", attempts.Load())
+		}
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		var out string
+		select {
+		case out = <-output:
+		default:
+			t.Fatal("no loss summary reached the recovered sink")
+		}
+		if attempts.Load() != 3 || !strings.HasPrefix(out, "<4>") ||
+			!strings.Contains(out, "Diagnostic log sink lost records") ||
+			!strings.Contains(out, `"dropped":1`) ||
+			strings.Contains(out, "unavailable") || sink.lost.Load() != 0 {
+			t.Fatalf("after recovery: attempts=%d output=%q lost=%d", attempts.Load(), out, sink.lost.Load())
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if attempts.Load() != 3 {
+			t.Fatalf("continued attempting writes after reporting the loss: attempts=%d", attempts.Load())
+		}
+	})
+}
+
+type diagnosticWriterFunc func([]byte) (int, error)
+
+func (f diagnosticWriterFunc) Write(p []byte) (int, error) { return f(p) }

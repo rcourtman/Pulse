@@ -17,6 +17,8 @@ const (
 	diagnosticQueueBytes   = 512 * 1024
 	diagnosticMaxRecord    = 64 * 1024
 	diagnosticDrainGrace   = time.Second
+	diagnosticReportDelay  = time.Second
+	diagnosticReportRetry  = 30 * time.Second
 )
 
 type diagnosticRecord struct {
@@ -76,55 +78,50 @@ func (s *diagnosticSink) run(closer io.Closer, fail func(error)) {
 	defer close(s.done)
 	var failed bool
 	var last zerolog.LevelWriter
-	var nextReport time.Time
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
 	defer timer.Stop()
 	var report <-chan time.Time
 	for {
-		var record diagnosticRecord
+		delay := diagnosticReportDelay
 		select {
 		case <-report:
-			s.reportLoss(last)
-			nextReport = time.Now().Add(time.Second)
 			report = nil
-			continue
-		case r, ok := <-s.queue:
+			if !s.reportLoss(last) {
+				delay = diagnosticReportRetry
+			}
+		case record, ok := <-s.queue:
 			if !ok {
 				goto drained
 			}
-			record = r
-		}
-		s.mu.Lock()
-		s.bytes -= len(record.data)
-		s.mu.Unlock()
-		last = record.target
-		if !record.notice {
-			n, err := last.WriteLevel(record.level, record.data)
-			if record.done != nil {
-				close(record.done)
-			}
-			if err != nil || n != len(record.data) {
-				if err == nil {
-					err = io.ErrShortWrite
+			s.mu.Lock()
+			s.bytes -= len(record.data)
+			s.mu.Unlock()
+			last = record.target
+			if !record.notice {
+				n, err := last.WriteLevel(record.level, record.data)
+				if record.done != nil {
+					close(record.done)
 				}
-				s.lost.Add(1)
-				if !failed && fail != nil {
-					fail(err)
+				writeFailed := err != nil || n != len(record.data)
+				if writeFailed {
+					if err == nil {
+						err = io.ErrShortWrite
+					}
+					s.lost.Add(1)
+					if !failed && fail != nil {
+						fail(err)
+					}
 				}
-				failed = true
-				continue
+				failed = writeFailed
 			}
-			failed = false
 		}
+		// A failed write can be the final log during an outage. Report it
+		// without needing a fresh producer write, and back off if even the
+		// summary cannot be written. Never resend the dropped record itself.
 		if s.lost.Load() > 0 && report == nil {
-			if delay := time.Until(nextReport); delay > 0 {
-				timer.Reset(delay)
-				report = timer.C
-			} else {
-				s.reportLoss(last)
-				nextReport = time.Now().Add(time.Second)
-			}
+			timer.Reset(delay)
+			report = timer.C
 		}
 	}
 drained:
@@ -138,13 +135,15 @@ drained:
 	}
 }
 
-func (s *diagnosticSink) reportLoss(target zerolog.LevelWriter) {
+func (s *diagnosticSink) reportLoss(target zerolog.LevelWriter) bool {
 	if count := s.lost.Swap(0); count > 0 {
 		message := diagnosticWarning("Diagnostic log sink lost records", count)
 		if n, err := target.WriteLevel(zerolog.WarnLevel, message); err != nil || n != len(message) {
 			s.lost.Add(count)
+			return false
 		}
 	}
+	return true
 }
 
 func diagnosticWarning(message string, lost uint64) []byte {
