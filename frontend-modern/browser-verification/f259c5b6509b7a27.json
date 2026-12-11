@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "5b6215c375c17a1f51c7e72d3244d2176fe660ac",
+  "verified_at": "2026-12-11T14:13:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "e44820dae53bcdabc326cf22a64fd4258fafd107db60228f7d02f23f070edf30",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "8ba7689f09b7602c4247ba508b377c2eefabaac3ed35995144270d4c75bca457"
+  },
+  "routes": [
+    "/proxmox/backups/coverage (production Backups table and Servers disclosure through the canonical resource adapter; offline fixture)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "input": "touch"
+    }
+  ],
+  "states": [
+    "An explicit PBS 503 with a 14-minute PBS receipt and a linked agent with a two-hour age. The server and expanded datastore show the PBS age only.",
+    "An explicit PBS authorization rejection with an unset receipt. No invented age in the header, datastore, or collection banner.",
+    "A quiet PBS source still shows 22m as stale; a fresh PBS source with a stale agent shows no PBS warning. Capacity and last job values remain visible.",
+    "Only the recovered server loses its failure cue when a fresh PBS snapshot arrives."
+  ],
+  "interactions": [
+    "Opened datastore details with keyboard Enter at desktop and the native row tap on phone; compared the banner, headers and open details in all eight captures.",
+    "Checked retained capacity and error detail, no horizontal document overflow, and isolated warning removal on the replacement resource snapshot."
+  ],
+  "evidence": "Paired Chromium 141.0.7390.37 / Playwright 1.56.1 at UTC fixture time 2026-12-05 12:00; before c24357011b5fef17f17586925591055e81aea58a, after 5b6215c375c17a1f51c7e72d3244d2176fe660ac. All eight before/after screenshots inspected. No live PBS, account, or installation used."
+}
