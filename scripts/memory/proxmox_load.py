@@ -23,6 +23,8 @@ at the end of sampling. It also reports gaps between observed guest poll
 sightings and between completed PBS datastore status responses during the
 same final third used for the RSS comparison. PVE archive evidence counts
 completed full responses per member, not rows Pulse accepted or retained.
+For PBS status, distinct fixture values echoed by Pulse's dashboard state
+distinguish applied readings from completed HTTP responses alone.
 """
 
 from __future__ import annotations
@@ -57,6 +59,8 @@ GUEST_FRESHNESS_SECONDS = 60
 ARCHIVE_STORE = "nfs-backups"
 ARCHIVE_CONTENT = "backup,iso,vztmpl"
 ARCHIVE_POINTS_PER_GUEST = 24
+PBS_DATASTORES = ("store-fast", "store-archive")
+GIB = 1024**3
 
 
 class ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
@@ -117,8 +121,10 @@ class DashboardStats:
     ws_state_bytes: int = 0
     ws_errors: list[str] = field(default_factory=list)
     resources: dict[str, tuple[str | None, str | None, int | None]] = field(default_factory=dict)
+    expected_pbs: dict[str, str] = field(default_factory=dict)
+    pbs_used: dict[tuple[str, str], set[int]] = field(default_factory=dict)
 
-    def update_guests(self, data: dict) -> None:
+    def update_resources(self, data: dict) -> None:
         # Existing resource upserts are merge patches. A metrics-only update
         # neither erases identity nor proves a new guest poll. In this
         # PVE-only guest estate lastSeen is the collector's sighting, not
@@ -157,6 +163,15 @@ class DashboardStats:
             technology = technology if isinstance(technology, str) else None
             name = name if isinstance(name, str) else None
             self.resources[resource_id] = (technology, name, last_seen_ms)
+            if (name in self.expected_pbs and poll_window is not None
+                    and poll_window.start_s * 1000 <= observed_ms <= poll_window.end_s * 1000):
+                pbs = row.get("pbs")
+                stores = pbs.get("datastores") if isinstance(pbs, dict) else None
+                for store in stores if isinstance(stores, list) else ():
+                    if (isinstance(store, dict) and store.get("name") in PBS_DATASTORES
+                            and type(store.get("used")) is int):
+                        key = (self.expected_pbs[name], store["name"])
+                        self.pbs_used.setdefault(key, set()).add(store["used"])
             if (poll_window is not None and "lastSeen" in row
                     and last_seen_ms is not None and technology is not None and name is not None
                     and (technology, name) in self.expected_guests):
@@ -205,26 +220,33 @@ class PBSObservationWindow:
     # (count, last completion, longest gap so far), keyed by instance and
     # datastore. Accessed under the same lock as snapshot coverage.
     responses: dict[tuple[str, str], tuple[int, int, int]] = field(default_factory=dict)
+    served_used: dict[tuple[str, str], set[int]] = field(default_factory=dict)
 
     def includes(self, completed_ms: int) -> bool:
         return self.start_s * 1000 <= completed_ms <= self.end_s * 1000
 
-    def observe_status(self, instance: str, store: str, completed_ms: int) -> None:
+    def observe_status(self, instance: str, store: str, completed_ms: int, used: int) -> None:
         if not self.includes(completed_ms):
             return
         key = (instance, store)
+        self.served_used.setdefault(key, set()).add(used)
         count, latest, longest = self.responses.get(key, (0, self.start_s * 1000, 0))
         if completed_ms >= latest:
             self.responses[key] = (count + 1, completed_ms, max(longest, completed_ms - latest))
 
-    def status_report(self, expected: dict[str, dict[str, SnapshotCoverage]], finished: float) -> dict | None:
+    def status_report(self, expected: dict[str, dict[str, SnapshotCoverage]], finished: float,
+                      dashboard_used: dict[tuple[str, str], set[int]] | None = None) -> dict | None:
         if finished < self.end_s or not expected:
             return None
         start_ms, end_ms = self.start_s * 1000, self.end_s * 1000
 
         def store_result(instance: str, store: str) -> dict[str, int]:
-            count, latest, longest = self.responses.get((instance, store), (0, start_ms, 0))
-            return {"responses": count, "longest_gap_ms": max(longest, end_ms - latest)}
+            key = (instance, store)
+            count, latest, longest = self.responses.get(key, (0, start_ms, 0))
+            result = {"responses": count, "longest_gap_ms": max(longest, end_ms - latest)}
+            if dashboard_used is not None:
+                result["applied_used_values"] = len(self.served_used.get(key, set()) & dashboard_used.get(key, set()))
+            return result
 
         return {
             "window_s": self.end_s - self.start_s,
@@ -598,12 +620,13 @@ def make_pbs_handler(
     *,
     archive_as_of: int,
 ):
-    datastores = ["store-fast", "store-archive"]
+    datastores = PBS_DATASTORES
     base_time = archive_as_of - snapshots_per_group * 86400
 
     groups_by_store: dict[str, list[dict]] = {}
     snaps_by_key: dict[tuple[str, str, str], list[dict]] = {}
     coverage: dict[str, SnapshotCoverage] = {}
+    status_sequence: Counter = Counter()
     total_snapshots = 0
     for ds_idx, ds in enumerate(datastores):
         groups = []
@@ -698,17 +721,25 @@ def make_pbs_handler(
                     ds = parts[3]
                     ep = parts[4]
                     if ep == "status":
+                        # Give successive polls distinguishable values without changing
+                        # snapshot inventory or materially changing utilization. The
+                        # configured stores and instances have separate counters
+                        # in disjoint ranges, so one cannot vouch for another.
+                        base = 3200 + 2 * int(name.removeprefix("pbs")) + (ds == "store-archive")
+                        with lock:
+                            status_sequence[ds] += 1
+                            used = base * GIB + status_sequence[ds]
                         self.send_json({
-                            "total": 8000 * 1024**3,
-                            "used": 3200 * 1024**3,
-                            "avail": 4800 * 1024**3,
+                            "total": 8000 * GIB,
+                            "used": used,
+                            "avail": 8000 * GIB - used,
                             "gc-status": {"upid": ""},
                         })
                         # Discovery, an attempted write, and a sibling store
                         # must not stand in for this status response.
                         if observation_window is not None and len(parts) == 5 and ds in coverage:
                             with lock:
-                                observation_window.observe_status(name, ds, time.time_ns() // 1_000_000)
+                                observation_window.observe_status(name, ds, time.time_ns() // 1_000_000, used)
                         return
                     if ep == "gc":
                         return self.send_json({"upid": "", "last-run-state": "OK", "last-run-endtime": now - 86400})
@@ -794,7 +825,7 @@ def record_ws_message(opcode: int, payload: bytes, stats: DashboardStats, has_in
             stats.ws_state_updates += 1
         else:
             return has_initial_state
-        stats.update_guests(data)
+        stats.update_resources(data)
         stats.ws_state_bytes += len(payload)
     return has_initial_state
 
@@ -986,6 +1017,7 @@ def main(argv: list[str]) -> int:
     dash_stats = DashboardStats(
         expected_guests={("qemu" if kind == "vm" else "lxc", guest_name) for _, kind, _, guest_name in guest_refs},
         poll_window=poll_window,
+        expected_pbs={f"footprint-{name}": name for name, _ in pbs_servers},
     )
     started = time.time()
     deadline = started + args.duration
@@ -1017,7 +1049,6 @@ def main(argv: list[str]) -> int:
             name: {store: row.counts() for store, row in stores.items()}
             for name, stores in snapshot_coverage.items()
         }
-        status_coverage = pbs_window.status_report(snapshot_coverage, finished)
         steady_snapshot_counts = pbs_window.snapshot_report(snapshot_coverage, finished)
         archive_coverage = archive.report(node_names, finished)
     pbs_requests = sum(v for k, v in req_counts.items() if k != "pve_requests")
@@ -1026,6 +1057,7 @@ def main(argv: list[str]) -> int:
         missing_pve_guests = dash_stats.missing_guests()
         missing_recent_guests = dash_stats.missing_recent_guests(started, finished)
         poll_coverage = poll_window.report(dash_stats.expected_guests, finished)
+        status_coverage = pbs_window.status_report(snapshot_coverage, finished, dash_stats.pbs_used)
 
     result = {
         "pve_nodes": args.nodes,
