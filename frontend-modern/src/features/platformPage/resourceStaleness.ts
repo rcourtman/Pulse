@@ -222,7 +222,7 @@ export const hasStaleKubernetesReadings = (resource: Resource): boolean => {
 };
 
 export const getKubernetesSourceError = (resource: Resource): string =>
-  asTrimmedString(getResourceSourceStatus(resource, 'kubernetes')?.error);
+  asTrimmedString(getResourceSourceStatus(resource, 'kubernetes')?.error) ?? '';
 
 export const getKubernetesSourceFreshnessKind = (
   resource: Resource,
