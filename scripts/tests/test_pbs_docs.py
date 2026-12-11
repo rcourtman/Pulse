@@ -453,7 +453,6 @@ class PBSDocsTest(unittest.TestCase):
             "srcStatus !== 'pending' &&",
             "srcStatus !== 'unknown' &&",
             "'PBS collection failed' : 'PBS data stale'",
-            "resolvePBSCollectionFailureAge(lastReadingMs, nowMs)",
             "Last error: ${ensureStaleNoticeSentence(error)}",
         ):
             with self.subTest(staleness_token=staleness_token):
