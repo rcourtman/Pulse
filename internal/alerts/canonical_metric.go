@@ -104,8 +104,9 @@ func (m *Manager) releaseCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec,
 	}
 	// A guest that moved nodes may hold this alert under its old node-scoped
 	// identity; re-home it first so the clear below can resolve it.
-	m.rehomeStrandedGuestAlert(storageKey, spec.ID, string(spec.Kind), spec.ResourceID, resourceName, node, instance, resourceType)
+	migrationLog := m.rehomeStrandedGuestAlert(storageKey, spec.ID, string(spec.Kind), spec.ResourceID, resourceName, node, instance, resourceType)
 	m.clearAlertWithResolution(storageKey, resolution)
+	migrationLog.emit()
 }
 
 // evaluateCanonicalMetricAlert reports whether this observation was usable:
@@ -135,6 +136,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 
 	m.mu.Lock()
 	migratedAlertIdentity := false
+	var migrationLog guestAlertMigrationDiagnostic
 	var cooldownDeadline time.Time
 	var historyLog alertHistoryWriteDiagnostic
 	var dispatchLogs notificationPolicyDiagnostics
@@ -144,6 +146,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		if migratedAlertIdentity {
 			m.saveActiveAlertsAsync("canonical guest metric node move")
 		}
+		migrationLog.emit()
 		dispatchLogs.emit()
 		if !cooldownDeadline.IsZero() {
 			// A cooling metric may hit this on every poll. A slow sink must
@@ -163,7 +166,7 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 
 	existingAlert, exists := m.getActiveAlertNoLock(storageKey)
 	if !exists {
-		if migrated := m.migrateGuestAlertNoLock(storageKey, spec.ID, string(spec.Kind), spec.ResourceID, resourceName, node, instance, resourceType); migrated != nil {
+		if migrated := m.migrateGuestAlertNoLock(storageKey, spec.ID, string(spec.Kind), spec.ResourceID, resourceName, node, instance, resourceType, &migrationLog); migrated != nil {
 			existingAlert = migrated
 			exists = true
 			migratedAlertIdentity = true

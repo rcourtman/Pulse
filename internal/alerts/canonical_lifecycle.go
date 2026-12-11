@@ -329,12 +329,14 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 	defer dispatchLogs.emit()
 	m.mu.Lock()
 	migratedAlertIdentity := false
+	var migrationLog guestAlertMigrationDiagnostic
 	defer func() {
+		m.mu.Unlock()
 		if migratedAlertIdentity {
 			m.saveActiveAlertsAsync("guest lifecycle alert node move")
 		}
+		migrationLog.emit()
 	}()
-	defer m.mu.Unlock()
 	if m.dockerContainerResourceMutedNoLock(params.Spec.ResourceID) {
 		return alertspecs.EvaluationResult{}, false
 	}
@@ -364,7 +366,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 	var existing *Alert
 	if current, ok := m.getActiveAlertNoLock(storageKey); ok {
 		existing = current
-	} else if migrated := m.migrateGuestAlertNoLock(storageKey, params.Spec.ID, string(params.Spec.Kind), params.Spec.ResourceID, params.ResourceName, params.Node, params.Instance, string(params.Spec.ResourceType)); migrated != nil {
+	} else if migrated := m.migrateGuestAlertNoLock(storageKey, params.Spec.ID, string(params.Spec.Kind), params.Spec.ResourceID, params.ResourceName, params.Node, params.Instance, string(params.Spec.ResourceType), &migrationLog); migrated != nil {
 		existing = migrated
 		migratedAlertIdentity = true
 	}
@@ -665,12 +667,14 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 	defer dispatchLogs.emit()
 	m.mu.Lock()
 	migratedAlertIdentity := false
+	var migrationLog guestAlertMigrationDiagnostic
 	defer func() {
+		m.mu.Unlock()
 		if migratedAlertIdentity {
 			m.saveActiveAlertsAsync("guest stateful alert node move")
 		}
+		migrationLog.emit()
 	}()
-	defer m.mu.Unlock()
 	if m.dockerContainerResourceMutedNoLock(params.Spec.ResourceID) {
 		return alertspecs.EvaluationResult{}, false
 	}
@@ -681,7 +685,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 	var existing *Alert
 	if current, ok := m.getActiveAlertNoLock(storageKey); ok {
 		existing = current
-	} else if migrated := m.migrateGuestAlertNoLock(storageKey, params.Spec.ID, string(params.Spec.Kind), params.Spec.ResourceID, params.ResourceName, params.Node, params.Instance, string(params.Spec.ResourceType)); migrated != nil {
+	} else if migrated := m.migrateGuestAlertNoLock(storageKey, params.Spec.ID, string(params.Spec.Kind), params.Spec.ResourceID, params.ResourceName, params.Node, params.Instance, string(params.Spec.ResourceType), &migrationLog); migrated != nil {
 		existing = migrated
 		migratedAlertIdentity = true
 	}
