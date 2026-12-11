@@ -439,10 +439,11 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
     def test_unified_resources_documents_proxmox_ceph_pmg_and_disk_stale_qualification(self):
         doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
         for phrase in (
-            "**Proxmox VE Overview** (`/proxmox/overview`): **Some Proxmox VE readings are stale.**",
-            "hits a collection error (`error`, `failed`, `unauthorized`, `degraded`, `offline`, `unreachable`, or `unhealthy`)",
-            "reports impaired `connectionHealth`",
-            "keeping initial `pending` discovery and linked-agent-only stalls quiet",
+            "**Proxmox VE Overview** (`/proxmox/overview`): **Some Proxmox VE collections failed.**",
+            "an explicit failure (`error`, `failed`, or `unauthorized`)",
+            "**Some Proxmox VE readings are stale.** qualifies retained values",
+            "Both warnings can appear together for different readings and clear independently as VE recovers.",
+            "Pending discovery without an error and linked-agent-only stalls do not trigger a VE warning.",
             "Physical disk freshness also honours backend health staleness (`verdict: stale` or `telemetry_stale`), while ignoring availability-only staleness when the disk's primary telemetry source is online.",
             "On **Proxmox → Ceph**, backend health-stale clusters show report age (`Stale · <age>`), initial `pending` clusters stay out of **Stale**, Ceph search matches `stale data`, and all-running MON/MGR **Services** rows demote from bright green to neutral inside stale Ceph drawers while keeping last-reported values visible.",
             "On **Proxmox → Mail Gateway**, collection errors and backend health staleness show report age and error detail across the table and drawer, match in search, keep pending or unrelated stalls quiet, and demote stale cluster node dots from green to neutral.",
@@ -454,7 +455,9 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx"
         )
         for marker in (
-            "export const hasStaleProxmoxVeReadings = (resource: Resource): boolean =>",
+            "FAILED_PROXMOX_SOURCE_STATUSES.has(sourceStatus)",
+            "FAILED_PROXMOX_SOURCE_STATUSES.has(connHealth)",
+            "if (sourceStatus === 'stale') return 'stale';",
             "!hasUnrelatedImpairedSourceFor(resource, 'proxmox')",
             "IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth)",
         ):

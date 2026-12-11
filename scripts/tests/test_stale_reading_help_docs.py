@@ -1268,10 +1268,13 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             .split("\n### ", 1)[0]
         )
         for phrase in (
+            "**Some Proxmox VE collections failed.**",
+            "affected node and guest readings may be missing or out of date",
             "**Some Proxmox VE readings are stale.**",
-            "`Affected node and guest information from Proxmox shows the last successful poll, not current conditions.`",
+            "affected readings are historical, not current",
             "even if a separate linked agent is current",
-            "without hiding node or guest details or flagging pending or agent-only staleness",
+            "Both warnings can appear together without hiding node or guest details.",
+            "Pending discovery without an error and agent-only staleness do not trigger either warning.",
             "**Some TrueNAS readings are stale**",
             "`An online Pulse agent does not confirm that TrueNAS is still updating. Health alerts may be missing or still reflect an earlier poll.`",
             "without treating a stale linked agent as stale TrueNAS collection",
@@ -1324,14 +1327,16 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="KUBERNETES.md", phrase=phrase):
                 self.assertIn(phrase, k8s_doc)
 
-        pve_surface = doc_text(
-            "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx"
+        pve_surface = norm(
+            doc_text("frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx")
         )
         for marker in (
-            "resource.sourceStatus?.proxmox?.status === 'stale'",
+            'data-testid="pve-overview-collection-notice"',
+            "Some Proxmox VE collections failed.",
+            "Affected node and guest readings from Proxmox may be missing or out of date.",
+            'data-testid="pve-overview-stale-notice"',
             "Some Proxmox VE readings are stale.",
-            "Affected node and guest information",
-            "from Proxmox shows the last successful poll, not current conditions.",
+            "Treat affected node and guest readings from Proxmox as historical, not current.",
         ):
             with self.subTest(source="ProxmoxPageSurface.tsx", marker=marker):
                 self.assertIn(marker, pve_surface)
@@ -1716,6 +1721,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             )[0]
         )
         banners = (
+            (
+                "Some Proxmox VE collections failed.",
+                "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+            ),
             (
                 "Some Proxmox VE readings are stale.",
                 "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",

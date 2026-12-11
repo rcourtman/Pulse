@@ -351,7 +351,7 @@ describe('ProxmoxPageSurface contract', () => {
     },
   );
 
-  it('shows the Overview stale notice on Proxmox collection errors and backend health staleness without false positives on pending or linked-agent-only stalls', () => {
+  it('keeps VE collection failures and stale readings separate as sources recover', () => {
     const node = makeResource({
       id: 'pve-node-1',
       type: 'agent',
@@ -367,21 +367,50 @@ describe('ProxmoxPageSurface contract', () => {
     renderSurface();
 
     const notice = () => screen.queryByTestId('pve-overview-stale-notice');
+    const failure = () => screen.queryByTestId('pve-overview-collection-notice');
+    expect(notice()).not.toBeInTheDocument();
+    expect(failure()).not.toBeInTheDocument();
+
+    const failed = {
+      ...node,
+      sourceStatus: {
+        proxmox: { status: 'unauthorized', error: 'Proxmox API token rejected' },
+        agent: { status: 'online' },
+      },
+    };
+    setSnapshot([failed]);
+    expect(failure()).toHaveTextContent('Some Proxmox VE collections failed.');
+    expect(failure()).toHaveTextContent('may be missing or out of date');
     expect(notice()).not.toBeInTheDocument();
 
-    // Proxmox collection error triggers the banner even while linked agent is online.
+    const quietGuest = makeResource({
+      id: 'quiet-guest',
+      type: 'vm',
+      sourceStatus: {
+        proxmox: { status: 'stale', error: 'Older poll timed out' },
+        agent: { status: 'online' },
+      },
+    });
+    setSnapshot([failed, quietGuest]);
+    expect(failure()).toBeVisible();
+    expect(notice()).toHaveTextContent('Some Proxmox VE readings are stale.');
+
+    // VE is now online on the node. Linked agent staleness cannot keep the failure up.
     setSnapshot([
       {
         ...node,
-        sourceStatus: {
-          proxmox: { status: 'error', error: 'Proxmox API timed out' },
-          agent: { status: 'online' },
+        sourceStatus: { proxmox: { status: 'online' }, agent: { status: 'stale' } },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: '14m' }],
         },
       },
+      quietGuest,
     ]);
-    expect(notice()).toHaveTextContent('Some Proxmox VE readings are stale.');
+    expect(failure()).not.toBeInTheDocument();
+    expect(notice()).toBeVisible();
 
-    // Backend health staleness triggers the banner when no connected proxmox source refutes it.
+    // Backend health still qualifies readings when no connected or unrelated source refutes it.
     setSnapshot([
       {
         ...node,
@@ -391,31 +420,28 @@ describe('ProxmoxPageSurface contract', () => {
         },
       },
     ]);
-    expect(notice()).toHaveTextContent('Some Proxmox VE readings are stale.');
+    expect(notice()).toBeVisible();
+    expect(failure()).not.toBeInTheDocument();
 
-    // Unrelated linked-agent staleness with connected Proxmox stays quiet even with health.verdict='stale'.
-    setSnapshot([
-      {
-        ...node,
-        sourceStatus: {
-          proxmox: { status: 'online' },
-          agent: { status: 'stale' },
-        },
-        health: {
-          verdict: 'stale',
-          reasons: [{ code: 'telemetry_stale', detail: '14m' }],
-        },
-      },
-    ]);
-    expect(notice()).not.toBeInTheDocument();
-
-    // Pending initial discovery stays quiet.
+    // Pending with no error isn't a failure, even while another source has never reported.
     setSnapshot([
       {
         ...node,
         sourceStatus: { proxmox: { status: 'pending' } },
       },
     ]);
+    expect(notice()).not.toBeInTheDocument();
+    expect(failure()).not.toBeInTheDocument();
+
+    setSnapshot([
+      { ...node, sourceStatus: { proxmox: { status: 'pending', error: 'Initial read failed' } } },
+    ]);
+    expect(failure()).toBeVisible();
+    expect(notice()).not.toBeInTheDocument();
+
+    // Older snapshots can report an explicit failure through connection health alone.
+    setSnapshot([{ ...node, proxmox: { ...node.proxmox, connectionHealth: 'error' } }]);
+    expect(failure()).toBeVisible();
     expect(notice()).not.toBeInTheDocument();
   });
 
