@@ -289,7 +289,20 @@ On the same scrape target, compare `pulse_monitor_pbs_backup_scan_active` and
 `pulse_monitor_poll_total{instance_type="pbs"}`. A rising scan age with fresh
 foreground results means at least one earlier history scan is still occupied.
 That can be a read, local processing, or a worker draining after cancellation
-or connection replacement. It does not identify the stage or the connection.
+or connection replacement. On builds that track panic recovery, a scan can
+also stay counted until its recovery log write returns. The five-minute scan
+deadline requests cancellation. It does not make an unfinished worker exit
+at that instant. Neither gauge identifies the stage or connection.
+
+If the expected backup still isn't listed, check Pulse's existing logs for
+the affected connection in that window. A skip reason of
+`a backup scan is already in progress` means that connection's worker still
+held its scan slot when the next scan tried to start. `next run scheduled for`
+means Pulse had not reached the next eligible time. A process-wide age above
+the deadline alone cannot tell those cases apart for your connection. See the
+[PBS scan checks](../PBS.md#pbs-status-and-jobs-work-but-no-backups-are-listed)
+for the log filter and saved backup settings. Don't change PBS permissions
+or replace a token solely because the age keeps rising.
 
 The two scan gauges span all workspaces in one Pulse process and have no
 connection, datastore or namespace labels. A measured count of zero means
@@ -1220,8 +1233,8 @@ test its delivery. See
 **Unfinished PBS backup-history scan.** On builds that expose
 `pulse_monitor_pbs_backup_scan_age_seconds`, this example fires when the oldest
 unfinished background PBS backup-history scan has been open for more than 360
-seconds, past its five-minute timeout. Replace `job="pulse"` with your scrape
-job and keep both fresh-scrape guards so a cached sample does not keep the
+seconds, past its five-minute scan deadline. Replace `job="pulse"` with your
+scrape job and keep both fresh-scrape guards so a cached sample does not keep the
 alert firing while Pulse is unobserved.
 
 ```promql
