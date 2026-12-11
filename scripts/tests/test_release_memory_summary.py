@@ -476,8 +476,8 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertIn("a gap does not identify where observation stopped", text)
 
     def test_steady_pbs_datastore_gap_is_visible_even_when_snapshot_coverage_matches(self):
-        primary = {"store-fast": {"responses": 10, "longest_gap_ms": 30000},
-                   "store-archive": {"responses": 10, "longest_gap_ms": 31000}}
+        primary = {"store-fast": {"responses": 10, "longest_gap_ms": 30000, "applied_used_values": 10},
+                   "store-archive": {"responses": 10, "longest_gap_ms": 31000, "applied_used_values": 10}}
         baseline = {
             "pve_nodes": 3, "guests": 35, "pbs_instances": 2, "total_pbs_snapshots": 5200,
             "snapshots_per_group": 50, "pve_requests": 914, "pbs_requests": 210,
@@ -500,7 +500,7 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
             "window_s": 300,
             "datastores": {
                 "pbs1": primary,
-                "pbs2": {**primary, "store-archive": {"responses": 0, "longest_gap_ms": 300000}},
+                "pbs2": {**primary, "store-archive": {"responses": 0, "longest_gap_ms": 300000, "applied_used_values": 0}},
             },
         })
         full = samples(131072, 25, 0)
@@ -532,6 +532,28 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertEqual(intact_result["proxmox_comparison_limits"]["steady_polling"], [])
         self.assertIn("Steady-state process RSS observation", intact)
         self.assertNotIn("No steady-state RSS regression", intact)
+        self.assertEqual(intact_result["proxmox_comparison_limits"]["steady_pbs_applied_status"], [])
+
+        not_applied = dict(baseline, pbs_steady_datastore_status={
+            "window_s": 300, "datastores": {
+                "pbs1": primary,
+                "pbs2": {**primary, "store-archive": {**primary["store-archive"], "applied_used_values": 1}},
+            },
+        })
+        rc, observed, missing = self.run_summary(
+            full, samples(100000, 25, 0), estate="proxmox",
+            proxmox={"baseline": baseline, "candidate": not_applied},
+            env={"PULSE_MEMORY_GATE": "0"}, wait_statuses=(0, 0),
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(observed["proxmox_comparison_limits"]["steady_polling"], [])
+        self.assertEqual(observed["proxmox_comparison_limits"]["steady_pbs_applied_status"], [
+            "Candidate: fewer than two applied PBS usage values for pbs2/store-archive (1).",
+            "Applied PBS usage value counts differ by datastore. A difference alone is not a poll failure.",
+        ])
+        self.assertIn("| pbs2/store-archive | 10 | 1 |", missing)
+        self.assertIn("Applied PBS status evidence limits the comparison.", missing)
+        self.assertEqual(observed["rss_growth_kib"], 100000 - 131072)
 
         older_window = dict(baseline, pbs_steady_datastore_status={
             **candidate["pbs_steady_datastore_status"], "window_s": 299,

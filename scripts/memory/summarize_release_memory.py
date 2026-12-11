@@ -29,7 +29,7 @@ gated, until measured budgets exist for them.
 The estate file names what was measured. For the agents estate the summary
 also shows each driver's accepted reports and dashboard traffic. For the
 Proxmox estate it shows fixture polling and sightings. A measured Proxmox
-result also carries the same steady-polling, PBS snapshot-listing and
+result also carries the same steady-polling, applied PBS usage, PBS snapshot-listing and
 post-sample Backups inventory limits as the Markdown report, under
 proxmox_comparison_limits. Empty lists
 mean those checks raised no limits, not that the workloads were equivalent.
@@ -395,6 +395,17 @@ def pbs_status_window_lines(baseline: dict | None, candidate: dict | None, windo
         counts = [str(row["responses"]) if row is not None else "n/a" for row in rows]
         gaps = [f"{row['longest_gap_ms'] / 1000:g} s" if row is not None else "n/a" for row in rows]
         lines.append(f"| {instance}/{store} | {' | '.join(counts + gaps)} |")
+    lines += [
+        "",
+        "Distinct datastore usage readings served by the fixture and observed in Pulse's dashboard state "
+        "during the same RSS window. Repeated frames do not count again; `n/a` means unmeasured.",
+        "",
+        "| PBS datastore | Baseline applied values | Candidate applied values |",
+        "|---|---:|---:|",
+    ]
+    for key in sorted(base.keys() | cand.keys()):
+        values = [side.get(key, {}).get("applied_used_values", "n/a") for side in (base, cand)]
+        lines.append(f"| {'/'.join(key)} | {values[0]} | {values[1]} |")
     return lines
 
 
@@ -535,6 +546,32 @@ def paired_polling_limits(baseline: dict | None, candidate: dict | None, window_
         elif any(base_stores[key]["responses"] != cand_stores[key]["responses"] for key in base_stores):
             notes.append("PBS datastore status response counts differ between builds. "
                          "A count difference alone is not a poll failure.")
+    return notes
+
+
+def pbs_applied_status_limits(baseline: dict | None, candidate: dict | None, window_s: int) -> list[str]:
+    notes = []
+    observations = {}
+    for label, stats in (("Baseline", baseline), ("Candidate", candidate)):
+        if not stats or not stats["pbs_instances"]:
+            continue
+        stores = pbs_datastore_rows(stats, window_s)
+        if not stores:
+            notes.append(f"{label}: no same-window PBS datastore status evidence.")
+            continue
+        counts = observations[label] = {}
+        for key, row in sorted(stores.items()):
+            count = row.get("applied_used_values")
+            name = "/".join(key)
+            if type(count) is not int or not 0 <= count <= row["responses"]:
+                notes.append(f"{label}: applied PBS usage evidence is unavailable for {name}.")
+            else:
+                counts[key] = count
+                if count < 2:
+                    notes.append(f"{label}: fewer than two applied PBS usage values for {name} ({count}).")
+    base, cand = observations.get("Baseline", {}), observations.get("Candidate", {})
+    if any(base[key] != cand[key] for key in base.keys() & cand.keys()):
+        notes.append("Applied PBS usage value counts differ by datastore. A difference alone is not a poll failure.")
     return notes
 
 
@@ -897,10 +934,12 @@ def main(argv: list[str]) -> int:
                           + proxmox_polling_limits("Candidate", candidate_proxmox, duration - start))
         polling_limits += paired_polling_limits(baseline_proxmox, candidate_proxmox, duration - start)
         inventory_limits = backup_inventory_limits(baseline_proxmox, candidate_proxmox)
+        applied_limits = pbs_applied_status_limits(baseline_proxmox, candidate_proxmox, duration - start)
         comparison["proxmox_comparison_limits"] = {
             "steady_polling": polling_limits,
             "steady_pbs_snapshot_listings": snapshot_limits,
             "post_sample_backups_inventory": inventory_limits,
+            "steady_pbs_applied_status": applied_limits,
         }
         if polling_limits:
             lines += ["", "**Polling evidence limits the comparison.** "
@@ -910,6 +949,10 @@ def main(argv: list[str]) -> int:
             lines += ["", "**Backups inventory limits the comparison.** "
                       "The RSS observation does not establish memory use with comparable populated Backups inventories.", "",
                       *(f"- {reason}" for reason in inventory_limits)]
+        if applied_limits:
+            lines += ["", "**Applied PBS status evidence limits the comparison.** "
+                      "Completed responses alone do not establish repeated applied usage readings.", "",
+                      *(f"- {reason}" for reason in applied_limits)]
 
     baseline_peak_mib = baseline_high_water / 1024 if baseline_high_water is not None else None
     candidate_peak_mib = candidate_high_water / 1024 if candidate_high_water is not None else None

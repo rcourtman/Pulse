@@ -332,6 +332,52 @@ class ProxmoxMemoryLoadTests(unittest.TestCase):
         with patch.object(load.time, "time_ns", return_value=timestamp_s * 1_000_000_000):
             self.frame(message_type, **data)
 
+    def test_matched_pbs_usage_readings_require_fixture_and_dashboard_evidence_in_window(self):
+        start = END - 300
+        window = load.PBSObservationWindow(start, END)
+        self.stats.poll_window = load.GuestPollWindow(start, END)
+        self.stats.expected_pbs = {"footprint-pbs1": "pbs1"}
+        handler_type, _, stores = load.make_pbs_handler(
+            "pbs1", [], 3, Counter(), threading.Lock(), window, archive_as_of=END,
+        )
+        handler = object.__new__(handler_type)
+        handler.send_json = Mock()
+
+        def status(name, stamp):
+            handler.path = f"/api2/json/admin/datastore/{name}/status"
+            with patch.object(load.time, "time_ns", return_value=stamp * 1_000_000_000):
+                handler.do_GET()
+            return handler.send_json.call_args.args[0]["used"]
+
+        def reading(value, name="store-fast"):
+            return {"pbs": {"datastores": [{"name": name, "used": value}]}}
+
+        def delta(stamp, **fields):
+            self.frame_at(stamp, "rawData", resourceDelta={
+                "upserts": [{"id": "pbs-row", **fields}],
+            })
+
+        warmup = status("store-fast", start - 1)
+        self.frame_at(start, "initialState", resources=[
+            {"id": "pbs-row", "name": "footprint-pbs1", **reading(warmup)},
+        ])
+        first = status("store-fast", start + 1)
+        delta(start + 2, **reading(first))
+        delta(start + 3, **reading(first))
+        delta(start + 4, lastSeen=(start + 4) * 1000)
+        second = status("store-fast", start + 60)
+        delta(start + 61, **reading(second))
+        archive = status("store-archive", start + 120)
+        delta(start + 121, **reading(archive))  # wrong datastore
+        late = status("store-fast", END - 1)
+        delta(END + 1, **reading(late))
+
+        report = window.status_report({"pbs1": stores}, END + 1, self.stats.pbs_used)
+        self.assertEqual(report["datastores"]["pbs1"]["store-fast"]["responses"], 3)
+        self.assertEqual(report["datastores"]["pbs1"]["store-fast"]["applied_used_values"], 2)
+        self.assertEqual(report["datastores"]["pbs1"]["store-archive"]["responses"], 1)
+        self.assertEqual(report["datastores"]["pbs1"]["store-archive"]["applied_used_values"], 0)
+
     def test_state_traffic_without_guest_rows_does_not_establish_coverage(self):
         self.frame("initialState", resources=[])
         self.frame("rawData", lastUpdate=200)
