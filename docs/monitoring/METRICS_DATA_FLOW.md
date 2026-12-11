@@ -119,26 +119,20 @@ response arrived, or the clocks cannot be compared, leave the timing unknown.
    do not record partial PBS errors in Scheduler Health.
    The snapshot comparison's timing labels refer to the two request starts,
    not the shared window. Use the actual `lastSuccess` or error timestamp to
-   place each result. If you already scrape Pulse, `pulse_monitor_poll_inflight`
-   (`instance_type`, keeping `pbs` and `pmg` polls visible until scheduler
-   accounting, freshness accounting, and PBS publication return rather than
-   reporting a contended finalizer idle, and counting non-empty executing
-   sequential `truenas` and `vmware` platform passes from admission through
-   inventory publication, including TrueNAS recovery ingestion and org-level
-   cache rebuild, without subtracting canceled work until it returns) shows
-   whether a poll is still running (and TrueNAS poll-success and freshness
-   metrics publish only after accepted provider batches pass inventory
-   publication, preserving the original read timestamp and duration, while
-   vSphere pairs `pulse_monitor_poll_inflight{instance_type="vmware"}` with
-   process-wide `pulse_monitor_vmware_poll_results_total` by
-   `result="published"`, `"timeout"`, or `"error"` — counting accepted cache
-   publications even with optional reads missing, excluding manual connection
-   tests and canceled or provider-replaced passes, and leaving per-vCenter
-   freshness to each connection's own status and readings),
-   and `pulse_monitor_poll_errors_total` / `pulse_monitor_node_poll_errors_total`
-   separate `error_type="timeout"` (covering both poll context deadlines and
-   typed socket or DNS transport timeouts even when wrapped as connection or
-   API errors) from explicit cancellations (`error_type="canceled"`).
+   place each result.
+
+   If Scheduler Health or the readings still look stuck, compare
+   `pulse_monitor_poll_inflight` on fresh scrapes of the same Pulse server.
+   Keep the affected `instance_type` separate. A nonzero value means some
+   work is still in progress, not that a particular connection is recovering.
+   Zero does not show that a poll completed. If the series is absent, leave
+   this check unobserved. Look for a new poll result and a new reading from
+   the affected source before counting recovery.
+   When the error counters rise, keep `error_type="timeout"` separate from
+   `error_type="canceled"` so a shutdown or replacement does not look like a
+   transport timeout. See [polling metrics](PROMETHEUS_METRICS.md#-polling--nodes)
+   for the counters and [what counts as in-flight work](ADAPTIVE_POLLING.md#-metrics)
+   for when Pulse starts and stops counting each provider's work.
 
    **PBS backup inventory has its own scan.** If backup collection is enabled
    and you are also checking for missing restore points, note that result

@@ -96,10 +96,12 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
         guide_norm = " ".join(guide.split())
         for phrase in (
             "pulse_monitor_poll_inflight",
-            "keeping `pbs` and `pmg` polls visible until scheduler",
-            "counting non-empty executing sequential `truenas` and `vmware` platform passes from admission through inventory publication, including TrueNAS recovery ingestion and org-level cache rebuild, without subtracting canceled work until it returns",
-            "pulse_monitor_poll_errors_total",
-            "pulse_monitor_node_poll_errors_total",
+            "Keep the affected `instance_type` separate.",
+            "Zero does not show that a poll completed.",
+            "If the series is absent, leave this check unobserved.",
+            "Look for a new poll result and a new reading from the affected source before counting recovery.",
+            "PROMETHEUS_METRICS.md#-polling--nodes",
+            "ADAPTIVE_POLLING.md#-metrics",
             'error_type="timeout"',
             'error_type="canceled"',
             "measured before monitor lock admission",
@@ -255,8 +257,6 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
             "ignoring fresh linked-agent timestamps and unset pre-2000 zero timestamps",
             "keeping healthy rows unsubscribed from the clock",
             'aria-live="off"',
-            "TrueNAS poll-success and freshness metrics publish only after accepted provider batches pass inventory publication, preserving the original read timestamp and duration",
-            'vSphere pairs `pulse_monitor_poll_inflight{instance_type="vmware"}` with process-wide `pulse_monitor_vmware_poll_results_total` by `result="published"`, `"timeout"`, or `"error"` — counting accepted cache publications even with optional reads missing, excluding manual connection tests and canceled or provider-replaced passes, and leaving per-vCenter freshness to each connection\'s own status and readings',
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, guide_norm)
