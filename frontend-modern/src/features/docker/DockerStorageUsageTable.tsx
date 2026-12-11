@@ -36,7 +36,7 @@ import type { DockerStorageUsageMeta, Resource } from '@/types/resource';
 import {
   applyDockerSourceFreshness,
   filterDockerStorageResources,
-  getDockerStaleNotice,
+  getDockerStorageStaleNotice,
   hasDockerEngineStorageUsage,
   hasDockerStorageUsageBucket,
   type DockerStorageFilter,
@@ -122,9 +122,13 @@ const storageSummary = (host: Resource): string => {
 
 const StorageUsageDetail: Component<{ host: Resource; onClose: () => void }> = (props) => {
   const hostIdentities = useDockerHostIdentities();
-  const staleNotice = () => getDockerStaleNotice(props.host);
+  const staleNotice = createMemo(() => getDockerStorageStaleNotice(props.host));
   const indicator = () =>
-    applyDockerSourceFreshness(props.host, getSimpleStatusIndicator(props.host.status));
+    applyDockerSourceFreshness(
+      props.host,
+      getSimpleStatusIndicator(props.host.status),
+      staleNotice,
+    );
   const hostname = () =>
     asTrimmedString(props.host.docker?.hostname)
       ? hostIdentities().labelFor(props.host)
@@ -280,9 +284,13 @@ export const DockerStorageUsageTable: Component<{
                 <PlatformWindowedRows items={tableState.filtered} estimatedRowHeight={32}>
                   {(host) => {
                     const name = () => asTrimmedString(host.name) || host.id;
-                    const staleNotice = () => getDockerStaleNotice(host);
+                    const staleNotice = createMemo(() => getDockerStorageStaleNotice(host));
                     const indicator = () =>
-                      applyDockerSourceFreshness(host, getSimpleStatusIndicator(host.status));
+                      applyDockerSourceFreshness(
+                        host,
+                        getSimpleStatusIndicator(host.status),
+                        staleNotice,
+                      );
                     const detailRowId = () => drawer.detailRowId(host);
                     const isExpanded = () => drawer.isExpanded(host);
                     return (
