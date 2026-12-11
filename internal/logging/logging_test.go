@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -143,6 +144,67 @@ func TestJournalLevelWriterMapsZerologLevelsToSystemdPriorities(t *testing.T) {
 			}
 			if got, want := output.String(), tt.priority+string(payload); got != want {
 				t.Fatalf("output = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestJournalFrameSizeBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		payload int
+		want    int
+		ok      bool
+	}{
+		{payload: -1},
+		{payload: 0, want: 3, ok: true},
+		{payload: math.MaxInt - 3, want: math.MaxInt, ok: true},
+		{payload: math.MaxInt - 2},
+		{payload: math.MaxInt},
+	} {
+		got, ok := journalFrameSize(tc.payload)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("journalFrameSize(%d) = (%d, %t), want (%d, %t)", tc.payload, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+type journalTestWriter func([]byte) (int, error)
+
+func (w journalTestWriter) Write(p []byte) (int, error) { return w(p) }
+
+func TestJournalLevelWriterWriteResult(t *testing.T) {
+	sinkErr := errors.New("sink write failed")
+	for _, tc := range []struct {
+		name    string
+		payload string
+		partial bool
+		sinkErr error
+		wantErr error
+	}{
+		{name: "framed payload", payload: "record\n"},
+		{name: "empty payload"},
+		{name: "short write", payload: "record\n", partial: true, wantErr: io.ErrShortWrite},
+		{name: "sink error", payload: "record\n", partial: true, sinkErr: sinkErr, wantErr: sinkErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			writer := journalLevelWriter{writer: journalTestWriter(func(p []byte) (int, error) {
+				calls++
+				if got, want := string(p), "<6>"+tc.payload; got != want {
+					t.Errorf("sink write = %q, want %q", got, want)
+				}
+				if tc.partial {
+					return len(p) - 1, tc.sinkErr
+				}
+				return len(p), tc.sinkErr
+			})}
+			wantN := len(tc.payload)
+			if tc.wantErr != nil {
+				wantN = 0
+			}
+			n, err := writer.Write([]byte(tc.payload))
+			if calls != 1 || n != wantN || err != tc.wantErr {
+				t.Fatalf("Write = (%d calls, %d, %v), want (1 call, %d, %v)", calls, n, err, wantN, tc.wantErr)
 			}
 		})
 	}
