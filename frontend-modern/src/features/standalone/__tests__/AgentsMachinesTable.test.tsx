@@ -919,8 +919,8 @@ describe('AgentsMachinesTable', () => {
 
     const cues = screen.getAllByTestId('agent-machine-older-agent');
     expect(cues).toHaveLength(1);
-    expect(cues[0]).toHaveTextContent('(older)');
-    expect(cues[0].parentElement).toHaveTextContent('6.10.0(older)');
+    expect(cues[0]).toHaveTextContent('older agent');
+    expect(cues[0].parentElement).toHaveTextContent('6.10.0older agent');
     expect(cues[0].parentElement).toHaveAttribute(
       'title',
       'This agent (v6.10.0) is older than v6.11.0-beta.6. Update it for the latest fixes and machine details.',

@@ -1,3 +1,4 @@
+import CircleArrowUpIcon from 'lucide-solid/icons/circle-arrow-up';
 import Loader2Icon from 'lucide-solid/icons/loader-2';
 import MoreHorizontalIcon from 'lucide-solid/icons/more-horizontal';
 import Trash2Icon from 'lucide-solid/icons/trash-2';
@@ -2037,26 +2038,32 @@ export const AgentsMachinesTable: Component<{
                               class={`${getPlatformTableCellClassForKind('text')} ${machineColumnWidthClass('agent')} font-mono text-[11px] text-base-content`}
                             >
                               <span
-                                class="truncate"
-                                classList={{
-                                  'text-amber-800 dark:text-amber-300': agentStale(),
-                                }}
+                                class="flex min-w-0 items-center gap-1"
                                 title={
                                   agentStale()
                                     ? agentStaleTitle()
                                     : (olderAgentTitle() ?? agentVersion())
                                 }
                               >
-                                {agentVersion()}
-                                <Show when={agentStale()}>
-                                  <span class="ml-1">(stale)</span>
-                                </Show>
+                                <span
+                                  class="truncate"
+                                  classList={{
+                                    'text-amber-800 dark:text-amber-300': agentStale(),
+                                  }}
+                                >
+                                  {agentVersion()}
+                                  <Show when={agentStale()}>
+                                    <span class="ml-1">(stale)</span>
+                                  </Show>
+                                </span>
+                                {/* Never truncated: a long version gives way first. */}
                                 <Show when={olderAgentTitle()}>
                                   <span
-                                    class="ml-1 text-blue-700 dark:text-blue-300"
+                                    class="inline-flex shrink-0 text-blue-600 dark:text-blue-400"
                                     data-testid="agent-machine-older-agent"
                                   >
-                                    (older)
+                                    <CircleArrowUpIcon aria-hidden="true" class="h-3 w-3" />
+                                    <span class="sr-only">older agent</span>
                                   </span>
                                 </Show>
                               </span>
