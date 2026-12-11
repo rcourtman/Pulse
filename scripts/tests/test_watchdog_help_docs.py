@@ -75,6 +75,24 @@ class WatchdogHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.guide)
 
+    def test_claimed_poll_alert_keeps_stage_and_requires_a_fresh_scrape(self) -> None:
+        guide = (ROOT / "docs/monitoring/PROMETHEUS_METRICS.md").read_text(
+            encoding="utf-8"
+        )
+        alert = guide.split("**Claimed polls still waiting or running.**", 1)[1]
+        alert = alert.split("**Circuit breaker open.**", 1)[0]
+        query = alert.split("```promql\n", 1)[1].split("\n```", 1)[0]
+        self.assertEqual(
+            query.splitlines(),
+            [
+                '(pulse_scheduler_claimed_poll_overdue_seconds{job="pulse"} > 120)',
+                'and on (job, instance) (up{job="pulse"} == 1)',
+                'and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)',
+            ],
+        )
+        self.assertIn("#-scheduler-health", alert)
+        self.assertIn("before counting recovery", alert)
+
     def test_availability_lifecycle_truthfulness_matches_poller_source(self) -> None:
         poller = (ROOT / "internal/monitoring/availability_poller.go").read_text(encoding="utf-8")
         probe_agent = (ROOT / "internal/monitoring/availability_probe_agent.go").read_text(
