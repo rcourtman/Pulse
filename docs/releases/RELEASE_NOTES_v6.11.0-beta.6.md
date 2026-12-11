@@ -2,7 +2,7 @@
 
 This beta follows `v6.11.0-beta.5` on the way to stable `v6.11.0`. Stable `v6.10.0` remains the rollback target.
 
-Pulse v6.11.0 brings the infrastructure map and standalone VM inventory to stable builds. Across the dashboard, you can see which readings are old, which collections failed and what Pulse last received.
+Pulse brings Map and standalone VM monitoring to the stable channel. Across the dashboard, you can see which systems stopped reporting, how old their last readings are and what went wrong with a backup, notification or Docker update.
 
 ## Highlights
 
@@ -12,99 +12,100 @@ Pulse v6.11.0 brings the infrastructure map and standalone VM inventory to stabl
 
 ## What's improved
 
-- **Map explains host warnings.** The side panel stays beside the diagram and shows storage pools and Docker workloads grouped under the Proxmox guest that runs them.
-- **Map sharing follows your view.** Saved images respect active filters, and turning on Hide names clears open tooltips and removes resource links.
-- **Charts are easier to reach.** Open a Proxmox, Docker or Storage row to find charts near the top, with time controls beside the tabs.
-- **Workloads adds two View options.** Colour network and disk I/O by throughput or add a sortable, searchable QEMU guest-agent version column.
-- **Action Review checks for late results.** If the connection drops after an action starts, the open dialog checks for the outcome without running it again.
+- **Old readings show their age.** Dashboard banners name affected sources, put those that have never reported first and update ages while you watch.
+- **Map shows where Docker apps run.** Apps appear under the Proxmox guests that host them, with stopped or unhealthy containers still visible.
+- **Map exports follow your view.** Saved images respect active filters, and Hide names also clears open tooltips and removes resource links.
+- **Charts are closer to the top.** Open a Proxmox, Docker or Storage row to find charts sooner, with time controls beside the tabs.
+- **Workloads adds two View options.** Colour network and disk I/O by throughput or show a sortable, searchable QEMU guest-agent version column.
+- **Action Review checks for late results.** If the connection drops after an action starts, the open dialog keeps checking for its outcome without running it again.
 
 ## Alerts and notifications
 
-- **Threshold drafts survive refreshes.** Bulk edits stay staged as you move between alert settings tabs, and invalid warning and critical values are flagged before saving.
-- **Alert investigations keep their context.** Incident timelines stay visible during refresh, the last breach appears inline and ongoing durations update in History.
-- **Delivery Activity explains missed notifications.** See what Pulse sent, held or failed to send, and test destination fixes before retrying entries that keep their original settings.
-- **Manual SMTP catches common setup errors.** Email setup defaults to STARTTLS on port 587 and suggests fixes for server, port and recipient settings.
-- **Webhook and Apprise forms catch missing settings.** Webhooks check templates and required secrets before saving, and PagerDuty has a dedicated routing-key field.
-- **More destinations are ready to configure.** Telegram accepts public channel and supergroup usernames, and Webhooks adds HaloPSA and ConnectWise presets.
+- Bulk threshold edits stay staged across refreshes and tabs, and invalid warning or critical values are flagged before saving.
+- Incident timelines stay visible during refresh, the last breach appears inline and ongoing durations update in Alert History.
+- Delivery Activity lets you filter by outcome, expand grouped alerts and see why a notification was held, retried or failed.
+- Manual SMTP setup defaults to STARTTLS on port 587 and suggests fixes for common server, port and recipient errors.
+- Webhook and Apprise forms catch invalid settings before saving, and PagerDuty has a dedicated routing-key field.
+- Telegram accepts public channel and supergroup usernames, and Webhooks adds presets for HaloPSA and ConnectWise Manage.
 
 ## Disks and storage
 
-- **Storage separates collection failures from old readings.** Pools and Physical Disks retain the last reported health, and pool details flag member disks with old readings.
-- **Sleeping disks show Standby.** Physical Disks explains why SMART health is unavailable when the agent leaves a drive asleep.
-- **Matching sensor labels stay separate.** Update the host agent to keep separate readings and history for drives, memory modules and fans that share a label.
-- **Large NVMe counters preserve SMART readings.** The updated agent still reports health, temperature and wear when a lifetime counter reaches the reporting limit.
-- **Older Synology HDDs report SMART again.** Update the host agent to restore health readings on older DSM systems while leaving sleeping drives asleep.
+- Storage Pools and Physical Disks keep last-known health visible during collection failures, and pool details flag member disks with old readings.
+- Physical Disks shows Standby when the agent skips a SMART check to leave a sleeping drive asleep.
+- Update the host agent to keep separate readings and history for drives, memory modules and fans that share a sensor label.
+- Large NVMe lifetime counters no longer hide SMART health, temperature or wear, and Disk Details flags counters at the reporting limit.
+- The updated host agent restores SMART readings on older Synology DSM systems while leaving sleeping drives asleep.
 
 ## Proxmox, PBS and backups
 
-- **Proxmox Overview names affected clusters and nodes.** Failed polls leave the last readings visible, and fresh API readings stay current when a linked agent falls behind.
-- **Ceph and Mail Gateway explain gaps in health data.** Ceph marks unknown quorum, and Mail Gateway distinguishes failed polls from incomplete queue counts.
-- **Backup Servers explains gaps in PBS data.** Server headers distinguish unavailable capacity from incomplete history, and known job failures stay visible when history cannot be read.
-- **Backup Coverage explains why a guest is unprotected.** It flags incomplete history and applies each guest’s freshness thresholds when showing backup status.
-- **Replication keeps jobs visible after a failed refresh.** The table distinguishes late runs from older schedules whose completion Pulse cannot verify.
-- **Backup settings survive scans and connection edits.** Changes queue a follow-up scan, and editing a PBS connection keeps disabled collectors off.
+- Proxmox Overview names affected clusters and nodes, and fresh API readings stay current if only the linked agent falls behind.
+- Ceph marks unconfirmed quorum, and Mail Gateway distinguishes failed polls from incomplete queue counts.
+- Backup Servers distinguishes unavailable PBS capacity from incomplete history and keeps known job failures visible when history cannot be read.
+- Backup Coverage explains why a guest is unprotected, and Workloads uses each guest’s own backup freshness thresholds when colouring its status.
+- Replication keeps jobs visible after failed refreshes and distinguishes late runs from old schedules whose completion Pulse cannot verify.
+- Saving backup scan settings during a scan queues a follow-up, and editing a PBS connection preserves disabled collectors.
 
 ## TrueNAS, vSphere and Docker
 
-- **TrueNAS SCALE 27 shows Disk I/O and Thermals again.** API connections restore live readings and history, and Hardware uses the reported logical CPU count.
-- **TrueNAS CORE counts whole disks once.** Live Disk I/O and History skip partitions when the parent disk is present, so empty partition readings leave the host total intact.
-- **TrueNAS names failed collections.** Overview, Storage and Protection keep the last reported faults visible, and completed replication tasks leave the Running list.
-- **vSphere keeps the last readable alarms.** Health offers Retry, and Datastores, Networks and Activity flag collection failures separately from old readings.
-- **Docker shows container health and alerts together.** Applications distinguishes running containers from those passing health checks, and Containers can filter to active alerts.
-- **Docker checks in-place updates before changing containers.** Pulse blocks unsafe setups, keeps the original until its replacement passes checks and shows failure logs and recovery status.
+- TrueNAS SCALE 27 API connections show live and historical Disk I/O and Thermals again, and Hardware uses the logical CPU count reported by TrueNAS.
+- TrueNAS CORE skips partition entries when their parent disk is present, so empty partition readings no longer blank whole-host Disk I/O.
+- TrueNAS Overview, Storage and Protection name failed collections while keeping known faults visible, and completed replication tasks leave the Running list.
+- vSphere Health keeps the last readable alarms and offers Retry, while Datastores, Networks and Activity distinguish failed collection from old readings.
+- Docker Applications shows which containers are running and which pass health checks, and Containers can filter to rows with active alerts.
+- Docker blocks unsafe in-place updates before changing containers, keeps the original until its replacement passes checks and shows failure logs and recovery status.
 
 ## Install, updates and agents
 
-- **Manual v5 server upgrades work again.** On systemd or Proxmox LXC, use the installer from the v6 release you want because the old v5 update helper ignores version pins.
-- **v5 agent upgrades preserve enrollment.** Use the installer served by this release to upgrade without the previous hang and keep the agent’s saved token and ID.
-- **The update dialog shows where progress stopped.** It keeps the last step and elapsed time visible and points low-memory hosts to manual update steps before starting.
-- **Host agents report sooner.** Slow package checks run in the background, and the Agent column on Machines marks agents with an older version.
-- **Remote Proxmox VE and PBS monitoring can work without a VPN.** When Pulse cannot reach those APIs directly, a monitoring-only agent carries read-only requests over its outbound connection.
+- Manual v5 server upgrades work again on systemd and Proxmox LXC when you run the installer from the v6 release you want.
+- The installer served by this release can upgrade a v5 agent without hanging and keeps its saved token and agent ID.
+- The update dialog shows the last step and elapsed time when progress stalls, and points low-memory hosts to manual update steps before starting.
+- Host agents send their first report without waiting for slow package checks, and the Machines Agent column marks older versions.
 
 ## Pulse Pro, AI and hosted
 
-- **Paid controls are easier to find.** Community Settings previews reports and access controls, and licensed users can open Switch to Pulse Pro from Patrol or Audit.
-- **Pro shows and enforces its three named seats.** Settings → Security → Users shows seats in use and lets admins free one by clearing a user’s roles.
-- **Cloud Companion is available in Preview builds.** Pro and Business can set up off-site outage webhooks and optional browser access with revocable links under Settings → System.
-- **Hosted MSP offers self-serve plans.** Pulse Account shows trial or renewal dates and client workspace usage, and eligible workspace owners can save their own branding.
-- **Patrol setup works with scheduled scans off.** Check model readiness during setup, then use the Inbox to see what the latest run covered or why it failed.
-- **Compatible AI servers can list their own models.** OpenAI-compatible providers can use their own model IDs and report the context limits Pulse should use.
+- Community Settings previews paid controls such as reports and roles, and licensed users can open Switch to Pulse Pro from Patrol or Audit.
+- Settings → Security → Users shows usage for Pro’s three named seats and lets admins free a seat by clearing a user’s roles.
+- Cloud Companion in Preview builds lets Pro and Business set up off-site outage webhooks and optional browser access under Settings → System.
+- Hosted MSP adds self-serve plans in Pulse Account with trial or renewal dates and client workspace usage, plus branding for eligible workspace owners.
+- Hosted Pulse can monitor Proxmox VE and PBS without a VPN by sending read-only API requests through a monitoring agent’s outbound connection.
+- Patrol lets you check model readiness with scheduled scans off, and its Inbox shows what the latest run covered or why it failed.
+- OpenAI-compatible servers can list their own model IDs and tell Pulse how much context each model supports.
 
 ## Monitoring and service health
 
-- **The dashboard explains missing live data.** It tells you when the first readings have yet to arrive or updates have stopped, with troubleshooting available while the workspace loads.
-- **The external watchdog detects more stalls.** It can warn when due polls stop starting or agent reports get stuck, and settings show the last heartbeat attempt.
-- **Stalled metrics writes raise an alert.** Diagnostics shows database write health, and time limits keep stuck writes from blocking other work indefinitely.
-- **Availability keeps the last check result visible.** Table and Fleet show the last latency or failure alongside its age, and failed history loads offer Retry.
-- **Kubernetes identifies collection failures.** Tabs and active alerts name affected clusters, and Nodes and Quotas explain missing readiness or usage data.
-- **Prometheus shows where monitoring is stuck.** Metrics expose overdue polls, partial results and unfinished PBS scans, with a ready-to-use rule for polls that stop starting.
+- The dashboard says when the first readings have yet to arrive or live updates have stopped, with Troubleshooting available while the workspace loads.
+- The external watchdog can warn when due polls stop starting or agent reports get stuck, and its settings show the last heartbeat attempt.
+- Stalled metrics writes raise an alert, and Diagnostics shows database write health so you can spot problems before relying on charts.
+- Availability Table and Fleet keep the last latency or failure visible alongside its age, and failed history loads offer Retry.
+- Kubernetes names affected clusters in tabs and active alerts, and Nodes and Quotas explain missing readiness or usage data.
+- Prometheus shows overdue polls, partial results and unfinished PBS backup scans, with an example alert for polls that stop starting.
 
 ## Security
 
-- **The security banner recognises trusted reverse proxies.** It accounts for HTTPS through the proxy and shows which checks contribute to the security score.
-- **Agent access stays tied to the right host and workspace.** Revoked or replaced tokens lose access to probe secrets and can no longer authorise agent removal.
-- **Telemetry opt-out applies to pending reports.** Turning it off stops queued reports, and opted-in Map telemetry counts days of use without sending your layout.
-- **Update errors hide temporary download credentials.** Update history, browser messages and logs show download addresses with those credentials removed.
+- The security banner accounts for HTTPS through a trusted reverse proxy and shows which checks contribute to your security score.
+- Revoked or replaced agent tokens lose access to probe secrets and can no longer authorise agent removal.
+- Turning telemetry off stops queued reports, and opted-in Map telemetry counts days of API, CLI or MCP use without sending your topology.
+- Update errors remove temporary download credentials from browser messages, update history and logs.
 
 ## Other improvements
 
-- **What’s New can open the page it shows.** When screenshots are available, browse thumbnails, compare Before and Now and jump to the featured page.
-- **Empty filtered views offer a reset.** Clear filters directly from Workloads, Machines, Availability and platform tables when nothing matches.
-- **Machines brings guest controls into the host drawer.** Open the host’s guest list with View VMs or review a confirmation before removing an agent.
+- What’s New lets you browse available screenshots, compare Before and Now, and jump directly to the featured page.
+- Workloads, Machines, Availability and platform tables let you clear filters directly when nothing matches.
+- Platform headings, refresh controls and access settings are easier to navigate by keyboard or screen reader.
 
 ## Known issues
 
-- **Guest freezes and unexpected Windows guest restarts remain unresolved.** If you stopped monitoring after either happened, leave it stopped and do not restart it solely to test this release or a beta.
-- **Pause Pulse before freeze-enabled backups on affected setups.** Confirm polling stopped and resume only after independently verifying thaw, fresh writes on every backed-up filesystem and normal workload operation, even after an OK backup.
-- **Restore only previously active services and timers.** Avoid hooks that ignore failed stops or failed or unanswered thaw checks, and prevent replacement pods on Kubernetes while keeping Pulse storage.
+- **Guest freezes and unexpected Windows guest restarts remain unresolved.** If you stopped monitoring after either happened, leave it stopped. Do not restart monitoring solely to test this release or a beta.
+- **Stop Pulse before freeze-enabled backups on affected setups.** Confirm polling stopped, then resume only after independently verifying thaw, fresh writes on every backed-up filesystem and normal workload operation, even after an OK backup.
+- **Resume only previously active services and timers.** Avoid hooks that ignore failed stops or failed or unanswered thaw checks, and prevent replacement pods on Kubernetes while preserving Pulse storage.
 - **Guests can freeze without a VM lock.** Avoid manual guest-agent probes during backups, replication, live cloning, disk imports, freeze or thaw.
-- **Some Windows guests still lack Proxmox disk readings.** Check Machines or Windows itself, keep existing agents in place and avoid restarts or forced probes just to recover a reading.
+- **Some Windows guests still lack Proxmox disk readings.** Check Machines or Windows itself, keep existing agents in place and avoid guest restarts or forced probes just to recover a reading.
 - **High memory use and out-of-memory stops are still reported.** Stage upgrades on affected installs and compare LXC memory and swap at similar uptime, workload and limits, keeping samples separate across restarts.
 - **Use existing logs after memory stops or host lockups.** Keep host kernel and Pulse logs private, leave paused agents or Patrol off and avoid restarts, heap dumps or GPU load changes solely to reproduce the problem.
 - **LXC updates can still stall during extraction.** Save the updater output, check free disk space and whether `/tmp` is RAM-backed, and back up and stop Pulse before a manual update.
-- **Windows agent updates can fail with an access error on a `.tmp` file.** If an update is needed, use Agent Doctor with a Pulse HTTPS address Windows trusts and keep endpoint protection enabled.
-- **Some agents still need manual maintenance.** Use the installer for a needed privileged helper fix, or manually install the ARMv6 build if an older ARMv6 agent offers ARMv7, keeping its ID and enrollment.
-- **Some TrueNAS installs still need a workaround.** Check missing CORE capacity or Disk I/O in TrueNAS itself, and use the API connection if SCALE blocks the agent installer from running.
+- **Windows agent updates can fail with Access is denied on a `.tmp` file.** If an update is needed, use Agent Doctor with a Pulse HTTPS address Windows trusts and keep endpoint protection enabled.
+- **Some agents still need installer maintenance.** Use the installer for a needed privileged helper fix, or manually install the ARMv6 build if an older ARMv6 agent offers ARMv7, keeping its ID and enrollment.
+- **Some TrueNAS installs still need a workaround.** Check missing CORE capacity or host Disk I/O in TrueNAS itself, and use the API connection if SCALE blocks the agent installer.
 - **The dashboard can stall while the server still answers.** Use Troubleshooting to check polls, agent reports and alert evaluations separately before relying on live readings again.
 
 ## Before you upgrade

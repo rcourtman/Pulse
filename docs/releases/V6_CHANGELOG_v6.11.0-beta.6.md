@@ -4,6 +4,7 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Release v6.11.0-beta.6 (#6503)
 - Let saved node reads proceed during Availability poll lookups (#6501)
 - Separate PBS backup inventory from poll recovery in the metrics guide (#6502)
 - Distinguish served PBS status from applied readings in the memory watch (#6499)
