@@ -125,6 +125,12 @@ response arrived, or the clocks cannot be compared, leave the timing unknown.
    not the shared window. Use the actual `lastSuccess` or error timestamp to
    place each result.
 
+   For Proxmox VE, use the [Overview warning](#proxmox-ve-overview) to find
+   the affected node, then check that node's reading as well as its
+   connection's poll result. A newer result for another node with the same
+   name, or a fresh report from the linked Pulse agent, does not show that
+   this node's Proxmox VE readings advanced.
+
    If Scheduler Health or the readings still look stuck, compare
    `pulse_monitor_poll_inflight` on fresh scrapes of the same Pulse server.
    Keep the affected `instance_type` separate. A nonzero value means some
@@ -245,6 +251,23 @@ platform Active Alerts tables, stale row cues (such as `Stale data · <age>`, or
 silence ages live in lockstep with the top banners from validated provider
 `sourceStatus.<provider>.lastSeen` timestamps (ignoring fresh linked-agent timestamps and unset pre-2000 zero timestamps, keeping healthy rows unsubscribed from the clock, and using
 `aria-live="off"` on ticking drawer notices so screen readers are not re-announced).
+
+### Proxmox VE Overview
+
+On builds with the **Last Proxmox VE reading** detail, **Proxmox → Overview**
+names up to three stale nodes and counts the rest. The age is the time since
+the node's last reading from Proxmox VE, not the age of a linked Pulse
+agent's report. If two nodes share a name, use the connection or cluster shown
+in brackets to find the right node. Pulse shows the node ID if those labels
+do not distinguish it. **No reading time reported** means Pulse has no usable
+timestamp for that node. If only guest readings are stale, the notice counts
+the affected guests instead.
+
+**Some Proxmox VE collections failed** means Pulse recorded a collection
+error, not just that a reading got old. Both warnings can appear together.
+Use the matching connection in [Scheduler Health](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
+to check the recorded result. A missing warning is not a substitute for
+checking that [the affected readings advanced](#check-what-is-still-moving).
 
 ### Mail Gateway, TrueNAS and Kubernetes
 
