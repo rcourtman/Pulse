@@ -869,18 +869,26 @@ func (m *Monitor) pollPBSBackupsAsyncWithLogger(instanceName string, client *pbs
 		return
 	}
 
-	datastoreSnapshot := append([]models.PBSDatastore(nil), datastores...)
-	for i := range datastoreSnapshot {
-		datastoreSnapshot[i].Namespaces = append([]models.PBSNamespace(nil), datastores[i].Namespaces...)
-	}
-	namespaceErrorSnapshot := make(map[string]error, len(namespaceErrors))
-	for name, err := range namespaceErrors {
-		namespaceErrorSnapshot[name] = err
-	}
 	owner, reason := m.beginPBSBackupPoll(instanceName, client, lastPoll, newLast)
 	if owner == nil {
 		logSkip(reason)
 		return
+	}
+
+	// Copy the caller-owned inventory only when an admitted worker will
+	// consume it. A slow scan can keep the slot after the next run is due;
+	// foreground polls must not pay for another snapshot on each refusal.
+	var datastoreSnapshot []models.PBSDatastore
+	var namespaceErrorSnapshot map[string]error
+	if discoveryErr == nil {
+		datastoreSnapshot = append([]models.PBSDatastore(nil), datastores...)
+		for i := range datastoreSnapshot {
+			datastoreSnapshot[i].Namespaces = append([]models.PBSNamespace(nil), datastores[i].Namespaces...)
+		}
+		namespaceErrorSnapshot = make(map[string]error, len(namespaceErrors))
+		for name, err := range namespaceErrors {
+			namespaceErrorSnapshot[name] = err
+		}
 	}
 
 	go func() {
