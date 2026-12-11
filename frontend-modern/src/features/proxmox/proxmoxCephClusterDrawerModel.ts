@@ -35,7 +35,7 @@ export type CephStaleNotice = {
 
 // Prefer live WebSocket/REST top-level sourceStatus (with platformData
 // fallback inside getResourceSourceStatus) and backend health staleness so
-// stale or collection-errored Proxmox polling never leaves a Ceph cluster
+// stale or collection-errored Ceph telemetry never leaves a cluster
 // showing a fresh green HEALTH_OK verdict, while keeping initial pending
 // discovery quiet.
 export const getCephClusterStaleNotice = (
@@ -61,31 +61,26 @@ export const getCephClusterStaleNotice = (
   const lastReadingMs = getSourceLastReadingMs(resource, 'proxmox');
   const age = resolveStaleSourceAge(lastReadingMs, healthStale?.age ?? null, nowMs);
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
-  const prefix =
-    error && ERROR_SOURCE_STATUS.test(status)
-      ? 'Proxmox collection error'
-      : 'Proxmox has not updated this cluster recently';
-  const detail = error
-    ? `${prefix}: ${error}${ageSuffix}`
+  // The registry keys all Ceph sightings under "proxmox", including reports
+  // from host agents. The stored observation names the collector that supplied
+  // the displayed values; the registry key cannot tell us which route to check.
+  const source = resource.ceph?.poolHealth?.source;
+  const collector =
+    source === 'proxmox-api' ? 'Proxmox VE' : source === 'host-agent' ? 'Host agent' : '';
+  const quietDetail = age ? `No Ceph report for ${age}` : 'No recent Ceph report';
+  const statusDetail = error
+    ? isCollectionFailure
+      ? `Ceph collection error: ${error}${ageSuffix}`
+      : `${quietDetail}: ${error}`
     : status === 'unauthorized'
-      ? `Proxmox API authentication failed${ageSuffix}`
-      : ERROR_SOURCE_STATUS.test(status)
-        ? `Proxmox collection failed${ageSuffix}`
-        : age
-          ? `No Proxmox report for ${age}`
-          : prefix;
-  if (age) {
-    return {
-      kind,
-      badge: `Stale · ${age}`,
-      detail,
-      ...(lastReadingMs !== null ? { lastReadingMs } : {}),
-    };
-  }
+      ? `Ceph authentication failed${ageSuffix}`
+      : isCollectionFailure
+        ? `Ceph collection failed${ageSuffix}`
+        : quietDetail;
   return {
     kind,
-    badge: 'Stale data',
-    detail,
+    badge: age ? `Stale · ${age}` : 'Stale data',
+    detail: collector ? `${statusDetail} · Last collector: ${collector}` : statusDetail,
     ...(lastReadingMs !== null ? { lastReadingMs } : {}),
   };
 };

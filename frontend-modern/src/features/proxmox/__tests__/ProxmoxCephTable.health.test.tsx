@@ -92,6 +92,48 @@ describe('Ceph reported health', () => {
     expect(screen.queryByText('Alder', { exact: true })).not.toBeInTheDocument();
   });
 
+  it('attributes retained Ceph readings to the actual collector, not the registry source key', async () => {
+    const collectorFixture = (
+      name: string,
+      source: string,
+      status: 'error' | 'stale',
+    ): Resource => {
+      const resource = cluster(name, 'online', 'HEALTH_OK');
+      return {
+        ...resource,
+        ceph: {
+          ...resource.ceph!,
+          poolHealth: {
+            scope: 'cluster',
+            provider: 'ceph',
+            source,
+            canonicalState: 'ONLINE',
+            severity: 'healthy',
+          },
+        },
+        sourceStatus: { proxmox: { status } },
+      };
+    };
+    render(() =>
+      table(() => [
+        collectorFixture('agent-cluster', 'host-agent', 'stale'),
+        collectorFixture('api-cluster', 'proxmox-api', 'error'),
+      ]),
+    );
+
+    const stale = screen.getByTestId('proxmox-ceph-stale-notice');
+    expect(stale).toHaveTextContent('Last Ceph reading: agent-cluster');
+    expect(stale).not.toHaveTextContent('Proxmox');
+    const failure = screen.getByTestId('proxmox-ceph-collection-notice');
+    expect(failure).toHaveTextContent('Last Ceph reading: api-cluster');
+    expect(failure).toHaveTextContent('VE connection in Settings or the host agent');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Expand details for agent-cluster' }));
+    expect(screen.getByTestId('ceph-cluster-drawer-exceptions')).toHaveTextContent(
+      'No recent Ceph report · Last collector: Host agent',
+    );
+  });
+
   it('updates the same open drawer when a recognized verdict arrives', () => {
     const [resources, setResources] = createSignal([cluster('Alder', 'unknown', ' ')]);
     render(() => table(resources));
@@ -136,20 +178,20 @@ describe('Ceph reported health', () => {
     expect(collectionNotice).toHaveAttribute('role', 'status');
     expect(collectionNotice).toHaveTextContent('Some Ceph cluster collections failed.');
     expect(collectionNotice).toHaveTextContent(
-      'Affected health, monitor, OSD, pool, and capacity figures reflect the last values received before polling failed. Check the affected Proxmox VE connections in Settings.',
+      'Health, monitors, OSDs, pools and capacity are last known. Check the VE connection in Settings or the host agent.',
     );
     expect(screen.getByTestId('proxmox-ceph-collection-notice-detail')).toHaveTextContent(
-      'Last Proxmox reading: StaleEast (no reading time reported).',
+      'Last Ceph reading: StaleEast (no reading time reported).',
     );
 
     const staleNotice = screen.getByTestId('proxmox-ceph-stale-notice');
     expect(staleNotice).toHaveAttribute('role', 'status');
     expect(staleNotice).toHaveTextContent('Some Ceph cluster readings are stale.');
     expect(staleNotice).toHaveTextContent(
-      'Affected health, monitor, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions.',
+      'Health, monitors, OSDs, pools and capacity are last known, not current.',
     );
     expect(screen.getByTestId('proxmox-ceph-stale-notice-detail')).toHaveTextContent(
-      'Last Proxmox reading: StaleWest (no reading time reported).',
+      'Last Ceph reading: StaleWest (no reading time reported).',
     );
 
     const row = (name: string) =>
@@ -161,10 +203,10 @@ describe('Ceph reported health', () => {
     expect(row('StaleEast').getByText('Stale data')).toBeInTheDocument();
     expect(row('StaleEast').getByRole('cell', { name: 'Stale' })).toHaveAttribute(
       'title',
-      'Stale · Last reported HEALTH_OK · Proxmox collection error: Proxmox API session expired (401)',
+      'Stale · Last reported HEALTH_OK · Ceph collection error: Proxmox API session expired (401)',
     );
     expect(
-      row('StaleEast').getByText('Proxmox collection error: Proxmox API session expired (401)'),
+      row('StaleEast').getByText('Ceph collection error: Proxmox API session expired (401)'),
     ).toBeInTheDocument();
     expect(row('StaleEast').getByText('40.0%')).toBeInTheDocument();
 
@@ -198,7 +240,7 @@ describe('Ceph reported health', () => {
     const drawer = screen.getByTestId('ceph-cluster-drawer');
     expect(within(drawer).getByRole('img', { name: 'Stale' })).toBeInTheDocument();
     expect(within(drawer).getByTestId('ceph-cluster-drawer-exceptions')).toHaveTextContent(
-      'Proxmox collection error: Proxmox API session expired (401)',
+      'Ceph collection error: Proxmox API session expired (401)',
     );
 
     // Live recovery clears Stale data and restores Healthy on both row and open drawer.
@@ -319,7 +361,7 @@ describe('Ceph reported health', () => {
       const detail = screen.getByTestId('proxmox-ceph-stale-notice-detail');
       expect(detail).toHaveAttribute('aria-live', 'off');
       expect(detail).toHaveTextContent(
-        'Last Proxmox reading: ceph-eu 4 hours ago, ceph-us 2 hours ago, ceph-ap 45 mins ago and 1 more cluster.',
+        'Last Ceph reading: ceph-eu 4 hours ago, ceph-us 2 hours ago, ceph-ap 45 mins ago and 1 more cluster.',
       );
 
       const row = (name: string) =>
@@ -327,7 +369,7 @@ describe('Ceph reported health', () => {
           screen.getByRole('button', { name: new RegExp(`details for ${name}$`) }).closest('tr')!,
         );
       expect(row('ceph-eu').getByText('Stale · 4h')).toBeInTheDocument();
-      expect(row('ceph-eu').getByText('No Proxmox report for 4h')).toBeInTheDocument();
+      expect(row('ceph-eu').getByText('No Ceph report for 4h')).toBeInTheDocument();
       expect(row('ceph-us').getByText('Stale · 2h')).toBeInTheDocument();
       expect(row('ceph-ap').getByText('Stale · 45m')).toBeInTheDocument();
       expect(row('ceph-dr').getByText('Stale · 22m')).toBeInTheDocument();
@@ -335,14 +377,14 @@ describe('Ceph reported health', () => {
       // Expand ceph-eu drawer to verify its Readings exception row ticks live with the table.
       await fireEvent.click(screen.getByRole('button', { name: 'Expand details for ceph-eu' }));
       expect(screen.getByTestId('ceph-cluster-drawer-exceptions')).toHaveTextContent(
-        'No Proxmox report for 4h. Shown figures are last reported values.',
+        'No Ceph report for 4h. Shown figures are last reported values.',
       );
 
       // Search narrowing to ceph-dr shows its reportedAge fallback and ignores the Go zero-time.
       const search = screen.getByPlaceholderText('Search clusters, pools, FSID');
       await fireEvent.input(search, { target: { value: 'ceph-dr' } });
       expect(screen.getByTestId('proxmox-ceph-stale-notice-detail')).toHaveTextContent(
-        'Last Proxmox reading: ceph-dr (no report for 22m).',
+        'Last Ceph reading: ceph-dr (no report for 22m).',
       );
       expect(row('ceph-dr').getByText('Stale · 22m')).toBeInTheDocument();
 
@@ -350,15 +392,15 @@ describe('Ceph reported health', () => {
       await fireEvent.input(search, { target: { value: '' } });
       vi.advanceTimersByTime(61 * 60_000);
       expect(screen.getByTestId('proxmox-ceph-stale-notice-detail')).toHaveTextContent(
-        'Last Proxmox reading: ceph-eu 5 hours ago, ceph-us 3 hours ago, ceph-ap 1 hour ago and 1 more cluster.',
+        'Last Ceph reading: ceph-eu 5 hours ago, ceph-us 3 hours ago, ceph-ap 1 hour ago and 1 more cluster.',
       );
       expect(row('ceph-eu').getByText('Stale · 5h')).toBeInTheDocument();
-      expect(row('ceph-eu').getByText('No Proxmox report for 5h')).toBeInTheDocument();
+      expect(row('ceph-eu').getByText('No Ceph report for 5h')).toBeInTheDocument();
       expect(row('ceph-us').getByText('Stale · 3h')).toBeInTheDocument();
       expect(row('ceph-ap').getByText('Stale · 1h')).toBeInTheDocument();
       expect(row('ceph-dr').getByText('Stale · 22m')).toBeInTheDocument();
       expect(screen.getByTestId('ceph-cluster-drawer-exceptions')).toHaveTextContent(
-        'No Proxmox report for 5h. Shown figures are last reported values.',
+        'No Ceph report for 5h. Shown figures are last reported values.',
       );
     } finally {
       vi.useRealTimers();
@@ -399,16 +441,12 @@ describe('Ceph reported health', () => {
       const staleDetail = screen.getByTestId('proxmox-ceph-stale-notice-detail');
       expect(collectionDetail).toHaveAttribute('aria-live', 'off');
       expect(staleDetail).toHaveAttribute('aria-live', 'off');
-      expect(collectionDetail).toHaveTextContent(
-        'Last Proxmox reading: ceph (pve-east) 2 hours ago.',
-      );
-      expect(staleDetail).toHaveTextContent('Last Proxmox reading: ceph (pve-west) 45 mins ago.');
+      expect(collectionDetail).toHaveTextContent('Last Ceph reading: ceph (pve-east) 2 hours ago.');
+      expect(staleDetail).toHaveTextContent('Last Ceph reading: ceph (pve-west) 45 mins ago.');
 
       vi.advanceTimersByTime(61 * 60_000);
-      expect(collectionDetail).toHaveTextContent(
-        'Last Proxmox reading: ceph (pve-east) 3 hours ago.',
-      );
-      expect(staleDetail).toHaveTextContent('Last Proxmox reading: ceph (pve-west) 1 hour ago.');
+      expect(collectionDetail).toHaveTextContent('Last Ceph reading: ceph (pve-east) 3 hours ago.');
+      expect(staleDetail).toHaveTextContent('Last Ceph reading: ceph (pve-west) 1 hour ago.');
     } finally {
       vi.useRealTimers();
     }

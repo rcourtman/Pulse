@@ -158,7 +158,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     expect(getCephClusterStaleNotice(staleCluster)).toEqual({
       kind: 'collection-error',
       badge: 'Stale data',
-      detail: 'Proxmox collection error: Proxmox API request timed out',
+      detail: 'Ceph collection error: Proxmox API request timed out',
     });
 
     const rows = getCephClusterExceptionRows(staleCluster);
@@ -166,7 +166,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
       expect.objectContaining({
         label: 'Readings',
         value:
-          'Proxmox collection error: Proxmox API request timed out. Shown figures are last reported values.',
+          'Ceph collection error: Proxmox API request timed out. Shown figures are last reported values.',
         tone: 'warning',
         wrap: true,
       }),
@@ -189,7 +189,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     expect(getCephClusterStaleNotice(legacyStaleCluster)).toEqual({
       kind: 'stale',
       badge: 'Stale data',
-      detail: 'Proxmox has not updated this cluster recently',
+      detail: 'No recent Ceph report',
     });
 
     // Explicit error/unauthorized statuses without an error string still classify as collection errors.
@@ -200,7 +200,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     expect(getCephClusterStaleNotice(unauthorizedCluster)).toEqual({
       kind: 'collection-error',
       badge: 'Stale data',
-      detail: 'Proxmox API authentication failed',
+      detail: 'Ceph authentication failed',
     });
 
     const failedCluster: Resource = {
@@ -210,7 +210,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     expect(getCephClusterStaleNotice(failedCluster)).toEqual({
       kind: 'collection-error',
       badge: 'Stale data',
-      detail: 'Proxmox collection failed',
+      detail: 'Ceph collection failed',
     });
 
     const unpolledErrorCluster: Resource = {
@@ -220,7 +220,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     expect(getCephClusterStaleNotice(unpolledErrorCluster)).toEqual({
       kind: 'collection-error',
       badge: 'Stale data',
-      detail: 'Proxmox has not updated this cluster recently: dial tcp: i/o timeout',
+      detail: 'Ceph collection error: dial tcp: i/o timeout',
     });
   });
 
@@ -240,7 +240,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     expect(getCephClusterStaleNotice(healthStaleCluster)).toEqual({
       kind: 'stale',
       badge: 'Stale · 14m',
-      detail: 'No Proxmox report for 14m',
+      detail: 'No Ceph report for 14m',
     });
 
     const serviceRows = buildCephClusterContentSections(healthStaleCluster).find(
@@ -260,7 +260,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     expect(getCephClusterStaleNotice(erroredWithAge)).toEqual({
       kind: 'collection-error',
       badge: 'Stale · 14m',
-      detail: 'Proxmox collection error: Proxmox API request timed out (last report 14m ago)',
+      detail: 'Ceph collection error: Proxmox API request timed out (last report 14m ago)',
     });
 
     const pendingCluster: Resource = {
@@ -283,13 +283,13 @@ describe('proxmoxCephClusterDrawerModel', () => {
     expect(getCephClusterStaleNotice(providerTimedCluster, now)).toEqual({
       kind: 'stale',
       badge: 'Stale · 25m',
-      detail: 'No Proxmox report for 25m',
+      detail: 'No Ceph report for 25m',
       lastReadingMs: lastSeen,
     });
     expect(getCephClusterExceptionRows(providerTimedCluster, [], now + 60_000)).toEqual([
       expect.objectContaining({
         label: 'Readings',
-        value: 'No Proxmox report for 26m. Shown figures are last reported values.',
+        value: 'No Ceph report for 26m. Shown figures are last reported values.',
         tone: 'warning',
       }),
     ]);
@@ -301,7 +301,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     expect(getCephClusterStaleNotice(zeroTimeCluster, now)).toEqual({
       kind: 'stale',
       badge: 'Stale data',
-      detail: 'Proxmox has not updated this cluster recently',
+      detail: 'No recent Ceph report',
     });
   });
 });

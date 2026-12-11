@@ -337,7 +337,7 @@ function healthMessageCell(resource: Resource, staleNotice: CephStaleNotice | nu
   return MUTED_DASH();
 }
 
-// Names the affected Ceph clusters and the age of each one's last Proxmox
+// Names the affected Ceph clusters and the age of each one's last Ceph
 // reading, so operators see at a glance which cluster failed or went quiet
 // without scanning or hovering rows. Ticks on the shared relative clock;
 // aria-live="off" prevents the outer role="status" notice from re-announcing.
@@ -350,7 +350,7 @@ const CephFreshnessNotice = (props: {
   const now = useRelativeTimeNow();
   const detail = () =>
     describeStaleSourceItems(props.items, now(), {
-      sourceLabel: 'Proxmox',
+      sourceLabel: 'Ceph',
       moreNoun: ['more cluster', 'more clusters'],
     });
 
@@ -424,22 +424,18 @@ export const ProxmoxCephTable: Component<{
     });
   };
   const filtered = createMemo(() => filterByStatus(status()));
-  const hasStaleDisplayedClusters = createMemo(() =>
-    filtered().some((cluster) => Boolean(getCephClusterStaleNotice(cluster))),
-  );
-  const readStaleNow = createMemo<() => number | undefined>(() =>
-    hasStaleDisplayedClusters() ? useRelativeTimeNow() : () => undefined,
-  );
   const displayedCephFreshness = createMemo(() =>
-    hasStaleDisplayedClusters()
-      ? summarizePartitionedStaleSourceItems(
-          filtered(),
-          'proxmox',
-          (cluster) => getCephClusterStaleNotice(cluster)?.kind ?? null,
-          (cluster) => cluster.platformId,
-        )
-      : { collectionError: [] as StaleSourceItem[], stale: [] as StaleSourceItem[] },
+    summarizePartitionedStaleSourceItems(
+      filtered(),
+      'proxmox',
+      (cluster) => getCephClusterStaleNotice(cluster)?.kind ?? null,
+      (cluster) => cluster.platformId,
+    ),
   );
+  const readStaleNow = createMemo<() => number | undefined>(() => {
+    const { collectionError, stale } = displayedCephFreshness();
+    return collectionError.length || stale.length ? useRelativeTimeNow() : () => undefined;
+  });
   const countForStatus = (value: CephStatusFilter): number => filterByStatus(value).length;
 
   const total = createMemo(() => props.resources.length);
@@ -538,13 +534,13 @@ export const ProxmoxCephTable: Component<{
             items={displayedCephFreshness().collectionError}
             data-testid="proxmox-ceph-collection-notice"
             heading="Some Ceph cluster collections failed."
-            body="Affected health, monitor, OSD, pool, and capacity figures reflect the last values received before polling failed. Check the affected Proxmox VE connections in Settings."
+            body="Health, monitors, OSDs, pools and capacity are last known. Check the VE connection in Settings or the host agent."
           />
           <CephFreshnessNotice
             items={displayedCephFreshness().stale}
             data-testid="proxmox-ceph-stale-notice"
             heading="Some Ceph cluster readings are stale."
-            body="Affected health, monitor, OSD, pool, and capacity figures reflect the last successful Proxmox poll, not current conditions."
+            body="Health, monitors, OSDs, pools and capacity are last known, not current."
           />
           <PlatformTableShell
             tableClass="min-w-0 table-fixed text-xs"
