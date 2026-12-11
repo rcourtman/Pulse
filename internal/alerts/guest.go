@@ -15,8 +15,32 @@ import (
 // ReevaluateGuestAlert reevaluates a specific guest's alerts with full threshold resolution including custom rules.
 // This should be called by the monitor with the current guest state.
 func (m *Manager) ReevaluateGuestAlert(guest any, guestID string) {
+	type diagnostic struct {
+		alertID, metric       string
+		publicID              string
+		cleared               bool
+		disabled              bool
+		value, trigger, clear float64
+	}
+	var diagnostics []diagnostic
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		for _, entry := range diagnostics {
+			if entry.cleared {
+				logClearedAlert(entry.publicID)
+			}
+			event := log.Info().Str("alertID", entry.alertID).Str("metric", entry.metric)
+			if entry.disabled {
+				event.Msg("Cleared alert - threshold disabled")
+				continue
+			}
+			event.Float64("value", entry.value).
+				Float64("trigger", entry.trigger).
+				Float64("clear", entry.clear).
+				Msg("Cleared alert - value now below threshold after config change")
+		}
+	}()
 
 	// Get the correct thresholds for this guest (includes custom rules evaluation)
 	thresholds := m.getGuestThresholds(guest, guestID)
@@ -59,11 +83,10 @@ func (m *Manager) ReevaluateGuestAlert(guest any, guestID string) {
 
 		// If threshold is disabled or doesn't exist, clear the alert
 		if threshold == nil || threshold.Trigger <= 0 {
-			m.clearAlertNoLock(trackingKey)
-			log.Info().
-				Str("alertID", alertID).
-				Str("metric", metricType).
-				Msg("Cleared alert - threshold disabled")
+			publicID, cleared := m.resolveActiveAlertNoLock(trackingKey)
+			diagnostics = append(diagnostics, diagnostic{
+				alertID: alertID, metric: metricType, publicID: publicID, cleared: cleared, disabled: true,
+			})
 			continue
 		}
 
@@ -74,14 +97,12 @@ func (m *Manager) ReevaluateGuestAlert(guest any, guestID string) {
 		}
 
 		if alert.Value <= clearThreshold || alert.Value < threshold.Trigger {
-			m.clearAlertNoLock(trackingKey)
-			log.Info().
-				Str("alertID", alertID).
-				Str("metric", metricType).
-				Float64("value", alert.Value).
-				Float64("trigger", threshold.Trigger).
-				Float64("clear", clearThreshold).
-				Msg("Cleared alert - value now below threshold after config change")
+			value := alert.Value
+			publicID, cleared := m.resolveActiveAlertNoLock(trackingKey)
+			diagnostics = append(diagnostics, diagnostic{
+				alertID: alertID, metric: metricType, publicID: publicID, cleared: cleared,
+				value: value, trigger: threshold.Trigger, clear: clearThreshold,
+			})
 		}
 	}
 }
@@ -727,8 +748,12 @@ func applyRelaxedGuestThresholds(cfg ThresholdConfig) ThresholdConfig {
 }
 
 func (m *Manager) suppressGuestAlerts(guestID string) bool {
+	var clears alertClearDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		clears.emit()
+	}()
 
 	cleared := false
 
@@ -740,7 +765,7 @@ func (m *Manager) suppressGuestAlerts(guestID string) bool {
 		}
 		if alert.ResourceID == guestID || strings.HasPrefix(alert.ResourceID, guestID+"/") || strings.HasPrefix(alertID, guestID) ||
 			guestAlertBelongsToGuest(alert.ResourceID, guestID) {
-			m.clearAlertNoLock(alertID)
+			clears.resolveNoLock(m, alertID)
 			delete(m.recentAlerts, trackingKey)
 			delete(m.suppressedUntil, trackingKey)
 			delete(m.alertRateLimit, trackingKey)

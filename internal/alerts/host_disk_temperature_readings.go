@@ -12,8 +12,12 @@ func (m *Manager) clearHostDiskTemperatureResources(resourceIDs map[string]struc
 		return
 	}
 
+	var clears alertClearDiagnostics
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer func() {
+		m.mu.Unlock()
+		clears.emit()
+	}()
 
 	var storageKeys []string
 	for storageKey, alert := range m.activeAlerts {
@@ -28,7 +32,7 @@ func (m *Manager) clearHostDiskTemperatureResources(resourceIDs map[string]struc
 		m.core.DropPendingForResource(resourceID)
 	}
 	for _, storageKey := range storageKeys {
-		m.clearAlertNoLock(storageKey)
+		clears.resolveNoLock(m, storageKey)
 	}
 }
 
