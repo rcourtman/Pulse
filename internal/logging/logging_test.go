@@ -54,35 +54,6 @@ func resetLoggingState() {
 	GetBroadcaster().Shutdown()
 }
 
-func captureStderr(t *testing.T, fn func()) string {
-	t.Helper()
-
-	originalStderr := os.Stderr
-	readPipe, writePipe, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("failed to create stderr pipe: %v", err)
-	}
-
-	os.Stderr = writePipe
-	defer func() {
-		os.Stderr = originalStderr
-		_ = readPipe.Close()
-		_ = writePipe.Close()
-	}()
-
-	fn()
-
-	if err := writePipe.Close(); err != nil {
-		t.Fatalf("failed to close write pipe: %v", err)
-	}
-	output, err := io.ReadAll(readPipe)
-	if err != nil {
-		t.Fatalf("failed to read stderr output: %v", err)
-	}
-
-	return string(output)
-}
-
 func TestInitJSONFormatSetsLevelAndComponent(t *testing.T) {
 	t.Cleanup(resetLoggingState)
 
@@ -636,24 +607,20 @@ func TestParseLevelDefaults(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		got := parseLevel(tc.input)
+		got, warning := parseLevel(tc.input)
 		if got != tc.want {
 			t.Errorf("parseLevel(%q) = %v, want %v", tc.input, got, tc.want)
+		}
+		if tc.input != "unknown" && warning != "" {
+			t.Errorf("parseLevel(%q) warned for a valid level: %q", tc.input, warning)
 		}
 	}
 }
 
-func TestParseLevelWarnsOnInvalidValue(t *testing.T) {
-	t.Cleanup(resetLoggingState)
-
-	stderr := captureStderr(t, func() {
-		if got := parseLevel(" VERBOSE "); got != zerolog.InfoLevel {
-			t.Fatalf("expected info fallback for invalid level, got %s", got)
-		}
-	})
-
-	if !strings.Contains(stderr, `logging: invalid level "verbose"; using "info"`) {
-		t.Fatalf("expected invalid level warning, got %q", stderr)
+func TestParseLevelReportsInvalidValue(t *testing.T) {
+	level, warning := parseLevel(" VERBOSE ")
+	if level != zerolog.InfoLevel || warning != `logging: invalid level "verbose"; using "info"` {
+		t.Fatalf("expected info fallback with invalid level warning, got %s, %q", level, warning)
 	}
 }
 
@@ -669,9 +636,9 @@ func TestSelectWriter(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		w := selectWriter(tc.format)
-		if w == nil {
-			t.Errorf("selectWriter(%q) returned nil", tc.format)
+		w, warning := selectWriter(tc.format)
+		if w == nil || warning != "" {
+			t.Errorf("selectWriter(%q) = %v, %q; want usable writer without warning", tc.format, w, warning)
 		}
 	}
 }
@@ -680,33 +647,16 @@ func TestSelectWriterAutoTerminal(t *testing.T) {
 	t.Cleanup(resetLoggingState)
 	isTerminalFn = func(int) bool { return true }
 
-	w := selectWriter("auto")
-	if _, ok := w.(zerolog.ConsoleWriter); !ok {
-		t.Fatalf("expected console writer, got %#v", w)
+	w, warning := selectWriter("auto")
+	if _, ok := w.(zerolog.ConsoleWriter); !ok || warning != "" {
+		t.Fatalf("expected console writer without warning, got %#v, %q", w, warning)
 	}
 }
 
-func TestSelectWriterDefault(t *testing.T) {
-	t.Cleanup(resetLoggingState)
-
-	w := selectWriter("unknown")
-	if w != os.Stderr {
-		t.Fatalf("expected default writer to be os.Stderr, got %#v", w)
-	}
-}
-
-func TestSelectWriterWarnsOnInvalidFormat(t *testing.T) {
-	t.Cleanup(resetLoggingState)
-
-	stderr := captureStderr(t, func() {
-		w := selectWriter("pretty")
-		if w != os.Stderr {
-			t.Fatalf("expected invalid format fallback to os.Stderr, got %#v", w)
-		}
-	})
-
-	if !strings.Contains(stderr, `logging: invalid format "pretty"; using "json"`) {
-		t.Fatalf("expected invalid format warning, got %q", stderr)
+func TestSelectWriterReportsInvalidFormat(t *testing.T) {
+	w, warning := selectWriter("pretty")
+	if w != os.Stderr || warning != `logging: invalid format "pretty"; using "json"` {
+		t.Fatalf("expected stderr fallback with invalid format warning, got %#v, %q", w, warning)
 	}
 }
 

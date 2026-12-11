@@ -2,6 +2,8 @@ package logging
 
 import (
 	"container/ring"
+	"fmt"
+	"os"
 	"sync"
 
 	"github.com/google/uuid"
@@ -130,10 +132,18 @@ func ringHistorySnapshot(buffer *ring.Ring) []string {
 
 // SetGlobalLevel updates the global zerolog level at runtime.
 func SetGlobalLevel(level string) {
-	parsed := parseLevel(level)
+	parsed, warning := parseLevel(level)
 	mu.Lock()
-	defer mu.Unlock()
 	zerolog.SetGlobalLevel(parsed)
+	writer := baseWriter
+	mu.Unlock()
+	if warning != "" {
+		if output, ok := writer.(diagnosticOutput); ok {
+			output.warnStderr(warning)
+		} else {
+			fmt.Fprintln(os.Stderr, warning)
+		}
+	}
 }
 
 // GetGlobalLevel returns the current global level string.
