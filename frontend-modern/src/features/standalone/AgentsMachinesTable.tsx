@@ -1,3 +1,4 @@
+import CircleArrowUpIcon from 'lucide-solid/icons/circle-arrow-up';
 import Loader2Icon from 'lucide-solid/icons/loader-2';
 import MoreHorizontalIcon from 'lucide-solid/icons/more-horizontal';
 import Trash2Icon from 'lucide-solid/icons/trash-2';
@@ -33,6 +34,7 @@ import { useMenuButton } from '@/components/shared/useMenuButton';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import {
+  collectOutdatedAgentHosts,
   compareAgentVersions,
   formatAgentVersionDisplay,
   hostAgentVersion,
@@ -1164,6 +1166,24 @@ const outdatedAgentTelemetryFallbackFor = (
   };
 };
 
+// Marks, in the Agent column, the machines the page's older-agent notice
+// counts, so the reader can see which ones to update without matching names
+// from "Which hosts?". It uses the notice's own collector, so a row is never
+// marked older unless the notice counts it, and it stays hidden wherever the
+// notice is hidden (read-only sessions, including the public demo). A row
+// whose agent is stale keeps its "(stale)" verdict instead: an update cannot
+// help until that agent reports again.
+const olderAgentTitleFor = (
+  machine: Resource,
+  targetAgentVersion: string | null | undefined,
+): string | undefined => {
+  if (isAgentlessMachine(machine) || presentationPolicyIsReadOnly()) return undefined;
+  const [outdated] = collectOutdatedAgentHosts([machine], targetAgentVersion);
+  if (!outdated) return undefined;
+  const target = formatAgentVersionDisplay(targetAgentVersion) || targetAgentVersion;
+  return `This agent (${outdated.version}) is older than ${target}. Update it for the latest fixes and machine details.`;
+};
+
 const filterAgentMachineResources = (
   resources: Resource[],
   search: string,
@@ -1728,6 +1748,10 @@ export const AgentsMachinesTable: Component<{
                         : getStandaloneMachineStaleness(machine, now());
                     const agentStale = () => Boolean(staleNotice());
                     const agentStaleTitle = () => staleNotice()?.detail ?? '';
+                    const olderAgentTitle = () =>
+                      agentStale()
+                        ? undefined
+                        : olderAgentTitleFor(machine, props.targetAgentVersion);
                     const indicator = () => getStandaloneMachineStatusIndicator(machine, now());
                     const awaitingReport = () => getAgentFirstReportStatusIndicator(machine);
                     const canRenderMetrics = () =>
@@ -2014,15 +2038,33 @@ export const AgentsMachinesTable: Component<{
                               class={`${getPlatformTableCellClassForKind('text')} ${machineColumnWidthClass('agent')} font-mono text-[11px] text-base-content`}
                             >
                               <span
-                                class="truncate"
-                                classList={{
-                                  'text-amber-800 dark:text-amber-300': agentStale(),
-                                }}
-                                title={agentStale() ? agentStaleTitle() : agentVersion()}
+                                class="flex min-w-0 items-center gap-1"
+                                title={
+                                  agentStale()
+                                    ? agentStaleTitle()
+                                    : (olderAgentTitle() ?? agentVersion())
+                                }
                               >
-                                {agentVersion()}
-                                <Show when={agentStale()}>
-                                  <span class="ml-1">(stale)</span>
+                                <span
+                                  class="truncate"
+                                  classList={{
+                                    'text-amber-800 dark:text-amber-300': agentStale(),
+                                  }}
+                                >
+                                  {agentVersion()}
+                                  <Show when={agentStale()}>
+                                    <span class="ml-1">(stale)</span>
+                                  </Show>
+                                </span>
+                                {/* Never truncated: a long version gives way first. */}
+                                <Show when={olderAgentTitle()}>
+                                  <span
+                                    class="inline-flex shrink-0 text-blue-600 dark:text-blue-400"
+                                    data-testid="agent-machine-older-agent"
+                                  >
+                                    <CircleArrowUpIcon aria-hidden="true" class="h-3 w-3" />
+                                    <span class="sr-only">older agent</span>
+                                  </span>
                                 </Show>
                               </span>
                             </TableCell>

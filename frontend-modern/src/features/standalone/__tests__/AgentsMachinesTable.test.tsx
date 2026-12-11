@@ -886,6 +886,70 @@ describe('AgentsMachinesTable', () => {
     expect(screen.getByTitle(/Agent has stopped reporting/)).toBeInTheDocument();
   });
 
+  it('marks in the Agent column which reporting agents the older-agent notice counts', () => {
+    const machines = [
+      resource({
+        id: 'behind',
+        name: 'Behind',
+        lastSeen: Date.now(),
+        agent: { agentVersion: '6.10.0' },
+      }),
+      resource({
+        id: 'current',
+        name: 'Current',
+        lastSeen: Date.now(),
+        agent: { agentVersion: 'v6.11.0-beta.6' },
+      }),
+      resource({
+        id: 'silent',
+        name: 'Silent',
+        status: 'online',
+        agent: { agentVersion: '6.9.0', stale: true, lastReportAt: '2026-07-08T09:00:00Z' },
+      }),
+    ];
+    const { unmount } = render(() => (
+      <AgentsMachinesTable
+        resources={machines}
+        targetAgentVersion="6.11.0-beta.6"
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+
+    const cues = screen.getAllByTestId('agent-machine-older-agent');
+    expect(cues).toHaveLength(1);
+    expect(cues[0]).toHaveTextContent('older agent');
+    expect(cues[0].parentElement).toHaveTextContent('6.10.0older agent');
+    expect(cues[0].parentElement).toHaveAttribute(
+      'title',
+      'This agent (v6.10.0) is older than v6.11.0-beta.6. Update it for the latest fixes and machine details.',
+    );
+    // A non-reporting agent keeps its stale verdict instead of an update cue.
+    expect(screen.getByText('(stale)')).toBeInTheDocument();
+    unmount();
+
+    // Read-only sessions hide the notice, so they hide its row cue too.
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: true,
+        readOnly: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+    render(() => (
+      <AgentsMachinesTable
+        resources={machines}
+        targetAgentVersion="6.11.0-beta.6"
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+    expect(screen.queryByTestId('agent-machine-older-agent')).not.toBeInTheDocument();
+  });
+
   it('renders multi-disk machine usage as vertical mini-bars', () => {
     const { container } = render(() => (
       <AgentsMachinesTable
