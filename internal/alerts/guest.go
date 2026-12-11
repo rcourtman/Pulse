@@ -183,8 +183,9 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 				if intentCleared {
 					m.saveActiveAlertsAsync("guest offline intent disabled")
 				}
-				m.rehomeStrandedGuestAlert(canonicalPoweredStateStateID(guestID), canonicalPoweredStateSpecID(guestID), string(alertspecs.AlertSpecKindPoweredState), guestID, name, node, instanceName, "guest")
+				migrationLog := m.rehomeStrandedGuestAlert(canonicalPoweredStateStateID(guestID), canonicalPoweredStateSpecID(guestID), string(alertspecs.AlertSpecKindPoweredState), guestID, name, node, instanceName, "guest")
 				m.clearAlert(canonicalPoweredStateStateID(guestID))
+				migrationLog.emit()
 			} else if snapshot.OnBoot != nil && !*snapshot.OnBoot {
 				// Guest is explicitly not configured to autostart (onboot=0).
 				// Being stopped is the expected state — suppress the alert.
@@ -585,12 +586,14 @@ func (m *Manager) resolveGuestPoweredOffAlert(guestID, name string) (time.Durati
 
 	m.mu.Lock()
 	migratedAlertIdentity := false
+	var migrationLog guestAlertMigrationDiagnostic
 	defer func() {
+		m.mu.Unlock()
 		if migratedAlertIdentity {
 			m.saveActiveAlertsAsync("guest powered-off node move resolve")
 		}
+		migrationLog.emit()
 	}()
-	defer m.mu.Unlock()
 	// Healthy and intentionally stopped observations end the shadow's run as
 	// well, even when the live alert is only pending (and the lookup below
 	// returns early). Otherwise a later stopped run can inherit old grace or
@@ -616,7 +619,7 @@ func (m *Manager) resolveGuestPoweredOffAlert(guestID, name string) (time.Durati
 	// resolves instead of stranding.
 	alert, exists := m.getActiveAlertNoLock(alertID)
 	if !exists {
-		alert = m.migrateGuestAlertNoLock(alertID, canonicalPoweredStateSpecID(guestID), string(alertspecs.AlertSpecKindPoweredState), guestID, name, "", "", "guest")
+		alert = m.migrateGuestAlertNoLock(alertID, canonicalPoweredStateSpecID(guestID), string(alertspecs.AlertSpecKindPoweredState), guestID, name, "", "", "guest", &migrationLog)
 		if alert == nil {
 			return 0, false
 		}
