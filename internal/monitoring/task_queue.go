@@ -318,10 +318,12 @@ func (q *TaskQueue) Get(instanceType InstanceType, instance string) (ScheduledTa
 
 // Remove deletes a queued task or cancels the successor of a claimed task.
 func (q *TaskQueue) Remove(instanceType InstanceType, instance string) {
-	key := taskQueueKey{instanceType, instance}
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	q.removeByKeyLocked(taskQueueKey{instanceType, instance})
+}
 
+func (q *TaskQueue) removeByKeyLocked(key taskQueueKey) {
 	if entry, ok := q.entries[key]; ok {
 		q.removeLocked(key, entry)
 	}

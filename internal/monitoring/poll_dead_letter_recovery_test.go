@@ -95,6 +95,104 @@ func TestPollSuccessorDoesNotTakeWriteLockWithoutRecovery(t *testing.T) {
 	}
 }
 
+func TestRecoveringPollDoesNotHoldMonitorWhileDeadLetterQueueBusy(t *testing.T) {
+	t.Parallel()
+	for _, newerFailure := range []bool{false, true} {
+		name := "retire-recovered"
+		if newerFailure {
+			name = "keep-newer-dead-letter"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			m := newScheduleFixture(ctx, false, func(context.Context) ([]proxmox.Node, error) {
+				return []proxmox.Node{{Node: scheduleFixtureNode, Status: "online", CPU: 0.42, Uptime: 36000}}, nil
+			})
+			now := time.Now()
+			target := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "recovering", Interval: time.Minute}
+			key := schedulerKey(target.InstanceType, target.InstanceName)
+			m.lastOutcome[key] = taskOutcome{success: true, recordedAt: now}
+			m.deadLetterQueue = NewTaskQueue()
+			m.deadLetterQueue.Upsert(target)
+			m.dlqInsightMap = map[string]*dlqInsight{key: {LastAttempt: now.Add(-time.Second)}}
+
+			peer := ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: scheduleFixtureNode, Interval: time.Minute}
+			m.taskQueue.Upsert(peer)
+			peer, ok := m.taskQueue.WaitNext(ctx)
+			if !ok {
+				t.Fatal("could not claim the healthy peer")
+			}
+
+			m.deadLetterQueue.mu.Lock()
+			unlock := sync.OnceFunc(m.deadLetterQueue.mu.Unlock)
+			defer unlock()
+			started := make(chan struct{})
+			done := make(chan pollReschedule, 1)
+			go func() {
+				close(started)
+				_, mode := m.nextScheduledPoll(target)
+				done <- mode
+			}()
+			<-started
+
+			// Give recovery a scheduling window to reach the held queue.
+			// In the old lock order a pending or active monitor writer
+			// prevents a new reader while the queue remains locked.
+			probe := time.NewTicker(time.Millisecond)
+			defer probe.Stop()
+			window := time.NewTimer(150 * time.Millisecond)
+			defer window.Stop()
+		observe:
+			for {
+				select {
+				case <-probe.C:
+					if !m.mu.TryRLock() {
+						unlock()
+						<-done
+						t.Fatal("dead-letter recovery blocked the monitor while waiting for the queue")
+					}
+					m.mu.RUnlock()
+				case <-window.C:
+					break observe
+				}
+			}
+
+			peerDone := make(chan struct{})
+			go func() {
+				m.executeAndRescheduleTask(ctx, peer, nil, 0)
+				close(peerDone)
+			}()
+			select {
+			case <-peerDone:
+			case <-time.After(2 * time.Second):
+				unlock()
+				<-done
+				<-peerDone
+				t.Fatal("the healthy peer could not poll and reschedule while the dead-letter queue was busy")
+			}
+			if node, found := breakerFixtureNode(m, scheduleFixtureNode); !found || node.CPU != 0.42 {
+				t.Errorf("the healthy peer did not publish its reading: %+v, found=%v", node, found)
+			}
+			if _, queued := m.taskQueue.Get(peer.InstanceType, peer.InstanceName); !queued {
+				t.Error("the healthy peer did not queue its next poll")
+			}
+			if newerFailure {
+				m.mu.Lock()
+				m.dlqInsightMap[key].LastAttempt = now.Add(time.Second)
+				m.mu.Unlock()
+			}
+			unlock()
+			if mode := <-done; mode != pollOnCadence {
+				t.Errorf("recovering poll successor = %v, want normal cadence", mode)
+			}
+			_, queued := m.deadLetterQueue.Get(target.InstanceType, target.InstanceName)
+			_, hasInsight := m.dlqInsightMap[key]
+			if queued != newerFailure || hasInsight != newerFailure {
+				t.Errorf("dead letter queued=%v, insight retained=%v, want both %v", queued, hasInsight, newerFailure)
+			}
+		})
+	}
+}
+
 func TestScheduledPollDeadLetterTracksLatestOutcome(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
