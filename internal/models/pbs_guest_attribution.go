@@ -252,9 +252,9 @@ func pbsGuestCandidates(backups []PBSBackup, vms []VM, containers []Container) [
 	if len(backups) == 0 || len(vms)+len(containers) == 0 {
 		return nil
 	}
-	// Each guest can have many snapshots. Use the smaller input as a size
-	// hint rather than reserving one entry per snapshot for a set of IDs.
-	subjects := make(map[pbsBackupSubject]struct{}, min(len(backups), len(vms)+len(containers)))
+	// Size this set by the distinct subjects we actually encounter. Neither
+	// repeated snapshots nor unrelated live guests should reserve space.
+	subjects := make(map[pbsBackupSubject]struct{})
 	for _, backup := range backups {
 		if subject, ok := subjectOfPBSBackup(backup); ok {
 			subjects[subject] = struct{}{}
