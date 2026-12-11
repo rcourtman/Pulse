@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "1a6baa995854d3f0fc9fa6ecfd40ccc308951bce",
+  "verified_at": "2026-12-11T04:12:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/ConnectionStatusNotice.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/ConnectionStatusNotice.tsx": "d6389132505b3d0656a7a6f760aaf797b8e29e9c57e6265785faddb67e00ad10"
+  },
+  "routes": [
+    "/standalone",
+    "/standalone?kiosk=1",
+    "/docs/TROUBLESHOOTING#health-is-green-but-the-dashboard-is-stalled"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Compared the production frontend from ff5a7db9598391912581a06b0c0c84198a9b0ee8 and 1a6baa995854d3f0fc9fa6ecfd40ccc308951bce, using the same base-source local backend and a fresh, empty estate for each case. Playwright 1.56.1; Chromium 141.0.7390.37, light 1440 × 900 in kiosk mode; WebKit 26.0, dark 390 × 844 with touch.",
+    "An open WebSocket with no first resource snapshot stays quiet during normal startup. After 35 simulated seconds the base still looks like an empty estate (and kiosk has no visible badge); the candidate shows the warning and existing Help link in the page. Actual /api/health remains HTTP 200 with no reported server stall. The phone notice wraps without clipping; existing empty-state actions remain available and neither viewport has horizontal overflow.",
+    "A valid empty initialState frame clears the warning on the same document and socket. The paired recovery screens retain the same empty state; the independent phone footer version lookup and refresh timestamp vary with timing. No uncaught page errors or off-origin browser requests in the passing cases. Native pixel review covered all eight paired captures."
+  ],
+  "interactions": [
+    "Sign in through the real local form, reload Machines, let the intercepted socket open but withhold its first frame, advance the browser clock, then deliver an empty first snapshot on that socket. Assert both recovery and absence of a warning during ordinary startup.",
+    "Ctrl-click the desktop What to check link and verify the anchor in the opened Help tab. On narrow, verify the in-viewport target and open the same Help URL to check its rendered heading."
+  ]
+}

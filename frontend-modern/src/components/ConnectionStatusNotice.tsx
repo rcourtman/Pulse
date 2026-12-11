@@ -10,19 +10,21 @@ import type { AppConnectionStatus } from '@/useAppRuntimeState';
 // screen had stopped advancing. This notice says so in the page.
 //
 // A server-reported stall is shown at once: the server only reports it after
-// a state build has held the slot for 30 seconds. Lost streams and missing
-// health answers are shown once they have lasted this long, so an ordinary
-// reconnect does not flash a warning.
+// a state build has held the slot for 30 seconds. Other conditions, including
+// an open stream with no first snapshot, get a grace period so ordinary
+// startup and reconnects do not flash a warning.
 export const CONNECTION_NOTICE_GRACE_MS = 30_000;
 
 export const CONNECTION_NOTICE_HELP_URL = `${TROUBLESHOOTING_DOC_URL}#health-is-green-but-the-dashboard-is-stalled`;
 
-type ConnectionNoticeCase = 'stalled' | 'stream-lost' | 'unreachable';
+type ConnectionNoticeCase = 'stalled' | 'waiting-for-data' | 'stream-lost' | 'unreachable';
 
 const noticeCaseFor = (status: AppConnectionStatus): ConnectionNoticeCase | null => {
   switch (status.kind) {
     case 'state-stalled':
       return 'stalled';
+    case 'waiting-for-data':
+      return 'waiting-for-data';
     case 'backend-healthy':
     case 'sync-reconnecting':
       return 'stream-lost';
@@ -30,7 +32,6 @@ const noticeCaseFor = (status: AppConnectionStatus): ConnectionNoticeCase | null
     case 'disconnected':
       return 'unreachable';
     default:
-      // Connected, or connected and waiting for the first snapshot.
       return null;
   }
 };
@@ -38,6 +39,8 @@ const noticeCaseFor = (status: AppConnectionStatus): ConnectionNoticeCase | null
 const NOTICE_MESSAGES: Record<ConnectionNoticeCase, string> = {
   stalled:
     'Live updates have stalled. The Pulse server is responding, but preparing new dashboard data has been stuck for at least 30 seconds.',
+  'waiting-for-data':
+    'Live updates are connected, but Pulse is still waiting for the first dashboard snapshot. Missing readings do not mean there is nothing to monitor.',
   'stream-lost':
     'Live updates are disconnected. The Pulse server answers its health check, but this page is not receiving new data.',
   unreachable:
@@ -57,9 +60,8 @@ export function ConnectionStatusNotice(props: {
     if (graceTimer !== undefined) window.clearTimeout(graceTimer);
     graceTimer = undefined;
   };
-  // Moving between degraded states (reconnecting, then backend healthy, then
-  // stalled) keeps the original start; only a return to a live connection
-  // resets the grace period.
+  // Moving between not-ready states keeps the original start; only a live
+  // connection with data resets the grace period.
   createEffect(
     on(degraded, (isDegraded) => {
       clearGraceTimer();
@@ -102,7 +104,8 @@ export function ConnectionStatusNotice(props: {
             actionHref={current() === 'unreachable' ? undefined : CONNECTION_NOTICE_HELP_URL}
             actionLabel={current() === 'unreachable' ? undefined : 'What to check'}
           >
-            {NOTICE_MESSAGES[current()]} {refreshSentence()}
+            {NOTICE_MESSAGES[current()]}
+            {current() !== 'waiting-for-data' && ` ${refreshSentence()}`}
           </InlineNotice>
         )}
       </Show>
