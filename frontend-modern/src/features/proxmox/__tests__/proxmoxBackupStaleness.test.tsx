@@ -338,20 +338,20 @@ describe('proxmoxBackupStaleness pure model', () => {
     );
     expect(sources.map((s) => s.name)).toEqual([
       'pbs-never',
+      'pbs-zero',
       'pve-z',
       'pbs-offsite',
-      'pbs-zero',
       'pve-a',
     ]);
     expect(sources[0]?.lastReadingMs).toBeNull();
     expect(sources[0]?.age).toBeNull();
-    expect(sources[1]?.lastReadingMs).toBe(nowMs - 95 * 60_000);
-    expect(sources[1]?.age).toBe('1h');
-    expect(sources[3]?.lastReadingMs).toBeNull();
-    expect(sources[3]?.age).toBe('22m');
+    expect(sources[1]?.lastReadingMs).toBeNull();
+    expect(sources[1]?.age).toBeNull();
+    expect(sources[2]?.lastReadingMs).toBe(nowMs - 95 * 60_000);
+    expect(sources[2]?.age).toBe('1h');
 
     expect(describeStaleBackupSources(sources, nowMs)).toBe(
-      'Backup telemetry is stale for pbs-never, pve-z (1h), pbs-offsite (32m) and 2 more. Protection status, job counts, and restore points show the last values received before polling stopped.',
+      'Backup telemetry is stale for pbs-never, pbs-zero, pve-z (1h) and 2 more. Protection status, job counts, and restore points show the last values received before polling stopped.',
     );
 
     // Duplicate names across clusters/providers are disambiguated.
@@ -970,7 +970,7 @@ describe('Proxmox Backups stale telemetry presentation', () => {
       const collectionDetail = screen.getByTestId('proxmox-backups-collection-banner-detail');
       expect(collectionDetail).toHaveAttribute('aria-live', 'off');
       expect(collectionDetail).toHaveTextContent(
-        'Last backup reading: pbs-offsite 42 mins ago and pbs-archive (no report for 22m).',
+        'Last backup reading: pbs-archive (no reading time reported) and pbs-offsite 42 mins ago.',
       );
 
       const staleBanner = screen.getByTestId('proxmox-backups-stale-banner');
@@ -985,7 +985,7 @@ describe('Proxmox Backups stale telemetry presentation', () => {
       // Advancing the clock ticks every timestamped source live in both banners.
       await vi.advanceTimersByTimeAsync(60_000);
       expect(collectionDetail).toHaveTextContent(
-        'Last backup reading: pbs-offsite 43 mins ago and pbs-archive (no report for 22m).',
+        'Last backup reading: pbs-archive (no reading time reported) and pbs-offsite 43 mins ago.',
       );
       expect(staleDetail).toHaveTextContent(
         'Last backup reading: pve-z 19 mins ago, pve-a 9 mins ago, pve-b 7 mins ago and 1 more source.',
