@@ -365,18 +365,68 @@ class ProxmoxMemoryLoadTests(unittest.TestCase):
         delta(start + 2, **reading(first))
         delta(start + 3, **reading(first))
         delta(start + 4, lastSeen=(start + 4) * 1000)
+        skipped = status("store-fast", start + 59)
         second = status("store-fast", start + 60)
         delta(start + 61, **reading(second))
         archive = status("store-archive", start + 120)
         delta(start + 121, **reading(archive))  # wrong datastore
+        delta(END - 6, **reading(skipped))  # older but never observed
+        delta(END - 5, **reading(first))  # replay must not refresh coverage
         late = status("store-fast", END - 1)
         delta(END + 1, **reading(late))
 
         report = window.status_report({"pbs1": stores}, END + 1, self.stats.pbs_used)
-        self.assertEqual(report["datastores"]["pbs1"]["store-fast"]["responses"], 3)
+        self.assertEqual(report["datastores"]["pbs1"]["store-fast"]["responses"], 4)
         self.assertEqual(report["datastores"]["pbs1"]["store-fast"]["applied_used_values"], 2)
+        self.assertEqual(report["datastores"]["pbs1"]["store-fast"]["longest_applied_gap_ms"],
+                         (END - start - 61) * 1000)
         self.assertEqual(report["datastores"]["pbs1"]["store-archive"]["responses"], 1)
         self.assertEqual(report["datastores"]["pbs1"]["store-archive"]["applied_used_values"], 0)
+
+    def test_pbs_dashboard_can_see_body_before_fixture_accounts_for_response(self):
+        start = END - 300
+        window = load.PBSObservationWindow(start, END)
+        self.stats.poll_window = load.GuestPollWindow(start, END)
+        self.stats.expected_pbs = {"footprint-pbs1": "pbs1"}
+        handler_type, _, stores = load.make_pbs_handler(
+            "pbs1", [], 3, Counter(), threading.Lock(), window, archive_as_of=END,
+        )
+        handler = object.__new__(handler_type)
+        handler.path = "/api2/json/admin/datastore/store-fast/status"
+
+        self.frame_at(start, "initialState", resources=[])
+
+        def respond(offset_ms, *, account_later=False):
+            observed_ms = start * 1_000 + offset_ms
+            accounted_ms = observed_ms + (1 if account_later else -1)
+
+            def observe_body(payload):
+                with patch.object(load.time, "time_ns", return_value=observed_ms * 1_000_000):
+                    self.frame("rawData", resourceDelta={"upserts": [{
+                        "id": "pbs-row",
+                        "name": "footprint-pbs1",
+                        "pbs": {"datastores": [{"name": "store-fast", "used": payload["used"]}]},
+                    }]})
+
+            # During the middle response the body is already visible before
+            # the fixture can account for the successful write.
+            handler.send_json = Mock(side_effect=observe_body if account_later else None)
+            with patch.object(load.time, "time_ns", return_value=accounted_ms * 1_000_000):
+                handler.do_GET()
+            if not account_later:
+                observe_body(handler.send_json.call_args.args[0])
+
+        respond(2_500)
+        respond(150_000, account_later=True)
+        respond(299_500)
+
+        result = window.status_report({"pbs1": stores}, END, self.stats.pbs_used)
+        self.assertEqual(result["datastores"]["pbs1"]["store-fast"], {
+            "responses": 3,
+            "longest_gap_ms": 149_498,
+            "applied_used_values": 3,
+            "longest_applied_gap_ms": 149_500,
+        })
 
     def test_state_traffic_without_guest_rows_does_not_establish_coverage(self):
         self.frame("initialState", resources=[])
