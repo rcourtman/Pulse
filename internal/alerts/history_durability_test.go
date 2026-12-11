@@ -751,6 +751,7 @@ func TestHistoryJournalPartialFirstBaselineRecoversAllReadableFacts(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
+			t.Cleanup(store.Close)
 			canonicalID := "pruned-first-baseline"
 			if scenario.canonical {
 				now := time.Now().UTC()
@@ -780,7 +781,13 @@ func TestHistoryJournalPartialFirstBaselineRecoversAllReadableFacts(t *testing.T
 						t.Fatal(err)
 					}
 				}
-				db, err := sql.Open("sqlite", filepath.Join(alertsDir, "events.db"))
+			}
+			// Drain startup pruning and journal writes before editing history
+			// through a separate connection. There is no active checkpoint yet.
+			store.Close()
+			target := filepath.Join(alertsDir, "events.db")
+			if scenario.canonical {
+				db, err := sql.Open("sqlite", target)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -788,13 +795,18 @@ func TestHistoryJournalPartialFirstBaselineRecoversAllReadableFacts(t *testing.T
 				if scenario.controlHistory {
 					statement += ` WHERE event_type = 'unacknowledged'`
 				}
-				if _, err := db.Exec(statement); err != nil {
-					t.Fatal(err)
+				result, execErr := db.Exec(statement)
+				closeErr := db.Close()
+				if execErr != nil {
+					t.Fatal(execErr)
 				}
-				db.Close()
+				if closeErr != nil {
+					t.Fatal(closeErr)
+				}
+				if rows, err := result.RowsAffected(); err != nil || rows != 1 {
+					t.Fatalf("expected to prune one history row, got %d (error=%v)", rows, err)
+				}
 			}
-			store.Close() // No complete active checkpoint has ever been established.
-			target := filepath.Join(alertsDir, "events.db")
 			if err := os.Rename(target, target+".saved"); err != nil {
 				t.Fatal(err)
 			}
