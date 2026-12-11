@@ -249,7 +249,7 @@ func attributePBSBackup(backup PBSBackup, guests []PBSGuestCandidate, confirmer 
 // pbsGuestCandidates copies only the guests these snapshots could belong to, so a
 // backup read does not grow with the unrelated estate.
 func pbsGuestCandidates(backups []PBSBackup, vms []VM, containers []Container) []PBSGuestCandidate {
-	if len(backups) == 0 || len(vms)+len(containers) == 0 {
+	if len(backups) == 0 {
 		return nil
 	}
 	// Size this set by the distinct subjects we actually encounter. Neither
@@ -289,6 +289,11 @@ func attributedPBSBackups(backups []PBSBackup, guestInstances []string) []Attrib
 }
 
 func pbsGuestInstancesByID(backups []PBSBackup, vms []VM, containers []Container, confirmations map[string]map[PBSGuestConfirmation]struct{}) map[string]string {
+	// This lookup needs only settled owners. With no live guests it cannot
+	// have any, so skip even scanning the history for subjects.
+	if len(vms) == 0 && len(containers) == 0 {
+		return map[string]string{}
+	}
 	guests := pbsGuestCandidates(backups, vms, containers)
 	if len(guests) == 0 {
 		return map[string]string{}
