@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, fireEvent, screen, cleanup, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 
+import { AlertResourceMetricEditor } from '../AlertResourceMetricEditor';
 import { ThresholdsTable } from '../ThresholdsTable';
 import { normalizeDockerIgnoredInput } from '@/features/alerts/thresholds/helpers';
 import type { PMGThresholdDefaults, SnapshotAlertConfig, BackupAlertConfig } from '@/types/alerts';
@@ -1814,5 +1815,73 @@ describe('ThresholdsTable V6 ID compatibility', () => {
     expect(screen.getByTestId('thresholds-filter-empty-state')).toHaveTextContent(
       'No Proxmox alert targets match the current filters.',
     );
+  });
+});
+
+describe('AlertResourceMetricEditor range entry', () => {
+  afterEach(() => cleanup());
+
+  it('never saves a typed prefix when the threshold typed is out of range', () => {
+    const [memory, setMemory] = createSignal<number | undefined>(80);
+    const [temperature, setTemperature] = createSignal<number | undefined>(80);
+    const onMemory = vi.fn((value: number | undefined) => setMemory(value));
+    render(() => (
+      <div>
+        <AlertResourceMetricEditor
+          metric="memory"
+          column="Memory %"
+          scope="override"
+          layout="table"
+          value={memory()}
+          inheritedDefault={85}
+          resourceName="c9800"
+          onChange={onMemory}
+        />
+        <AlertResourceMetricEditor
+          metric="temperature"
+          column="Temp °C"
+          scope="default"
+          layout="card"
+          value={temperature()}
+          onChange={setTemperature}
+        />
+      </div>
+    ));
+
+    // Typing 150 into a 1-100 field passes through 1 and 15. The 15 must not
+    // be what is saved while the field reads 150; the field shows the cap.
+    const memoryInput = screen.getByLabelText('Memory % for c9800') as HTMLInputElement;
+    for (const typed of ['1', '15', '150']) {
+      memoryInput.value = typed;
+      fireEvent.input(memoryInput);
+    }
+    expect(memory()).toBe(100);
+    expect(memoryInput.value).toBe('100');
+    expect(memoryInput.hasAttribute('aria-invalid')).toBe(false);
+
+    // Already at the cap, a longer entry still reads as the cap.
+    memoryInput.value = '1000';
+    fireEvent.input(memoryInput);
+    expect(memory()).toBe(100);
+    expect(memoryInput.value).toBe('100');
+
+    // Below the minimum nothing is saved; the field is invalid until it
+    // loses focus, then shows the threshold it keeps.
+    memoryInput.value = '0';
+    fireEvent.input(memoryInput);
+    expect(memory()).toBe(100);
+    expect(memoryInput.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.blur(memoryInput);
+    expect(memoryInput.value).toBe('100');
+    expect(memoryInput.hasAttribute('aria-invalid')).toBe(false);
+
+    // A global default gets the same treatment: 200 °C never saves 20.
+    const temperatureInput = screen.getByLabelText('Temp °C default') as HTMLInputElement;
+    for (const typed of ['2', '20', '200']) {
+      temperatureInput.value = typed;
+      fireEvent.input(temperatureInput);
+    }
+    expect(temperature()).toBe(150);
+    expect(temperatureInput.value).toBe('150');
   });
 });

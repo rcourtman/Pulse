@@ -1,4 +1,4 @@
-import { Show } from 'solid-js';
+import { Show, createSignal } from 'solid-js';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import {
   getAlertResourceTableMetricInputTitle,
@@ -54,16 +54,28 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
       ? defaultCell().enableValue
       : resolveAlertResourceMetricEnableValue(props.inheritedDefault, props.metric);
 
+  // A number field takes one keystroke at a time, so typing 150 into a 1-100
+  // threshold passes through 1 and 15. Above the range the field saves and
+  // shows its maximum at once. Below it nothing is saved, so the field is
+  // marked invalid until it loses focus, then shows the threshold it keeps.
+  const [outOfRange, setOutOfRange] = createSignal(false);
+  const shownValue = () => (isOff() || follows() ? '' : (props.value ?? ''));
+
+  // Enabled fields share one tone; an entry below the range swaps the neutral
+  // border and blue focus ring for red ones.
+  const enabledTone = () =>
+    outOfRange()
+      ? 'border-red-500 bg-surface text-base-content focus:outline-hidden focus:border-red-500 focus:ring-1 focus:ring-red-500'
+      : 'border-border bg-surface text-base-content focus:outline-hidden focus:border-blue-500 focus:ring-1 focus:ring-blue-500';
+
   const inputClass = () => {
     if (props.layout === 'card') {
       return isDefault()
-        ? `min-h-11 w-full rounded-sm border p-1 text-center text-sm sm:min-h-0 border-border ${isOff() ? 'bg-surface-hover text-muted' : 'bg-surface text-base-content focus:outline-hidden focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`
-        : 'min-h-11 w-16 text-right text-xs p-1 rounded-sm border border-border bg-surface text-base-content focus:outline-hidden focus:border-blue-500 focus:ring-1 focus:ring-blue-500';
+        ? `min-h-11 w-full rounded-sm border p-1 text-center text-sm sm:min-h-0 ${isOff() ? 'border-border bg-surface-hover text-muted' : enabledTone()}`
+        : `min-h-11 w-16 text-right text-xs p-1 rounded-sm border ${enabledTone()}`;
     }
-    return `${follows() && !isOff() ? 'w-20' : 'w-16'} px-2 py-0.5 text-sm text-center border border-border rounded ${
-      isOff()
-        ? 'bg-surface-alt text-muted'
-        : 'bg-surface text-base-content focus:outline-hidden focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+    return `${follows() && !isOff() ? 'w-20' : 'w-16'} px-2 py-0.5 text-sm text-center border rounded ${
+      isOff() ? 'border-border bg-surface-alt text-muted' : enabledTone()
     }`;
   };
 
@@ -84,30 +96,46 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
           }}
           type="number"
           aria-label={controlName()}
+          aria-invalid={outOfRange() ? 'true' : undefined}
           onFocus={props.onFocus}
           min={bounds().min}
           max={bounds().max}
           step={getAlertResourceMetricStep(props.metric)}
-          value={isOff() || follows() ? '' : (props.value ?? '')}
+          value={shownValue()}
           placeholder={
             follows() && !isOff()
               ? props.fallback?.label
               : getAlertResourceTableMetricPlaceholder(isOff())
           }
-          title={follows() ? props.fallback?.title : getAlertResourceTableMetricInputTitle(isOff())}
+          title={
+            outOfRange()
+              ? `Enter ${bounds().min} to ${bounds().max}`
+              : follows()
+                ? props.fallback?.title
+                : getAlertResourceTableMetricInputTitle(isOff())
+          }
           disabled={isDefault() && isOff()}
           class={inputClass()}
           onInput={(event) => {
             const raw = event.currentTarget.value;
             // Clearing an override inherits. A blank global default is mid-edit.
             if (raw === '') {
+              setOutOfRange(false);
               if (!isDefault()) props.onChange(undefined);
               return;
             }
             const value = parseFloat(raw);
-            if (Number.isFinite(value) && value >= bounds().min && value <= bounds().max) {
-              props.onChange(value);
-            }
+            if (!Number.isFinite(value)) return;
+            const { min, max } = bounds();
+            setOutOfRange(value < min);
+            if (value < min) return;
+            if (value > max) event.currentTarget.value = String(max);
+            props.onChange(Math.min(value, max));
+          }}
+          onBlur={(event) => {
+            if (!outOfRange()) return;
+            setOutOfRange(false);
+            event.currentTarget.value = String(shownValue());
           }}
         />
         <Show when={isDefault() && isOff()}>
