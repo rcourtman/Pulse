@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "b1d85eeb51b9e0df21ed0ac9e78fce90ab988229",
+  "verified_at": "2026-12-11T01:20:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "963b0be84bfa2069b8216922cbb46768bd3b32f1b4b6d074b8e0d33ae0fea434"
+  },
+  "routes": [
+    "/alerts/notifications (production DestinationsTab mounted by the committed browser-tests/notification-evidence.html fixture)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Vite production builds of the committed notification-evidence fixture from base 259161cb89 (before) and from the change (after, built at unshared commit 7a948c89ff, whose alertDestinationsPresentation.ts is byte-identical to this parent's; the commits were rebuilt only to put the alerts contract update in the source commit). The only src difference from base is alertDestinationsPresentation.ts and its test",
+    "Synthetic degraded queue: 3 failed and 2 dead-lettered deliveries, 7-day failure classes unknown 4 and configuration 1; delivery log with two unclassified webhook failures, one private-address configuration failure and one sent email",
+    "Before: Unclassified failure guidance names 'local notification audit details' (no such view); recovery note says 'Review delivery activity in Notifications' on the Notifications tab, promises 'safely redacted errors' and says to retry after correcting the destination",
+    "After: Unclassified failure guidance points to the error on each failed entry in Recent delivery activity below; configuration guidance names Allowed Private IP Ranges for Webhooks in Settings \u2192 System \u2192 Network; recovery note says retained deliveries keep their queued destination settings and to send a test before retrying",
+    "Both sides: Recent delivery activity renders directly below the card (24-32px gap) and shows each failed entry's class and error text",
+    "1440x900 light and 390x844 dark: no horizontal page overflow, no page errors, no off-origin requests, no API writes",
+    "Console: one identical error on both sides from the fixture's [] stub for /api/alerts/deadman/status (external watchdog card), unrelated to the change"
+  ],
+  "interactions": [
+    "Loaded the fixture at each viewport and theme for both builds and waited for the delivery card and the synthetic log entries",
+    "Read the failure-cause guidance, recovery note and log error rows from the DOM and measured card-to-log order and page overflow",
+    "Captured full-page, delivery card and Recent delivery activity screenshots for each side and viewport"
+  ]
+}
