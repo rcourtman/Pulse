@@ -12,7 +12,6 @@ import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell } from '@/components/shared/Table';
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import {
   compareStaleSourceItems,
   describeStaleSourceItems,
@@ -43,8 +42,8 @@ import {
 import {
   applyDockerSourceFreshness,
   formatDockerStaleCueLabel,
-  getDockerResourceLastReadingMs,
   getDockerStaleNotice,
+  getDockerStorageStaleNotice,
   resolveDockerStaleNoticeAt,
   type DockerResourceStatusFilter,
   type DockerStaleNotice,
@@ -158,12 +157,13 @@ export interface DockerStaleSourceSummary {
 export const summarizeStaleDockerSources = (
   resources: readonly Resource[],
   hostIdentities: DockerHostIdentities,
+  getNotice: (resource: Resource) => DockerStaleNotice | null = getDockerStaleNotice,
 ): DockerStaleSourceSummary => {
   const byHost = new Map<string, StaleSourceItem>();
   let staleCount = 0;
 
   for (const resource of resources) {
-    const notice = getDockerStaleNotice(resource);
+    const notice = getNotice(resource);
     if (!notice) continue;
     staleCount += 1;
 
@@ -188,8 +188,8 @@ export const summarizeStaleDockerSources = (
             asTrimmedString(resource.docker?.hostSourceId) ||
             (isHostRow ? resource.id : asTrimmedString(resource.parentId) || name)
           ).toLowerCase();
-    const lastReadingMs = getDockerResourceLastReadingMs(resource);
-    const reportedAge = notice.age ?? getResourceStaleness(resource)?.age ?? null;
+    const lastReadingMs = notice.lastReadingMs ?? null;
+    const reportedAge = notice.age;
 
     const existing = byHost.get(hostKey);
     if (!existing) {
@@ -242,9 +242,12 @@ export const DockerStaleSourcesBanner: Component<{
   body: string;
   affectedNoun: readonly [singular: string, plural: string];
   testId: string;
+  getNotice?: (resource: Resource) => DockerStaleNotice | null;
 }> = (props) => {
   const hostIdentities = useDockerHostIdentities();
-  const summary = createMemo(() => summarizeStaleDockerSources(props.resources, hostIdentities()));
+  const summary = createMemo(() =>
+    summarizeStaleDockerSources(props.resources, hostIdentities(), props.getNotice),
+  );
 
   return (
     <Show when={summary().staleCount > 0}>
@@ -265,6 +268,7 @@ export const DockerStorageStaleSourcesBanner: Component<{
 }> = (props) => (
   <DockerStaleSourcesBanner
     resources={props.resources}
+    getNotice={getDockerStorageStaleNotice}
     heading="Some Docker storage readings are stale."
     body="Disk usage, reclaimable space, and volume figures reflect the last successful Docker report, not current conditions."
     affectedNoun={['storage row', 'storage rows']}

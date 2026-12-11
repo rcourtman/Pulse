@@ -330,15 +330,19 @@ export const resolveDockerStaleNoticeAt = (
 // Backend owns staleness via `health` (`verdict === 'stale'` or `telemetry_stale`)
 // and per-source freshness (`sourceStatus.docker` / `sourceStatus.agent`). Keep
 // last-reported values visible while preventing stale snapshots from reading green.
-export const getDockerStaleNotice = (
+const resolveDockerStaleNotice = (
   resource: Resource | undefined | null,
-  nowMs?: number,
+  nowMs: number | undefined,
+  scope: 'inventory' | 'storage-usage',
 ): DockerStaleNotice | null => {
   if (!resource) return null;
-  const healthStale = getResourceStaleness(resource);
   const dockerSource = getResourceSourceStatus(resource, 'docker');
-  const agentSource = getResourceSourceStatus(resource, 'agent');
   const dockerStatus = normalizeDockerToken(dockerSource?.status);
+  // Engine storage figures come from Docker, not the linked machine agent.
+  // Older inventory without a Docker verdict keeps its existing fallback.
+  const dockerOnly = scope === 'storage-usage' && Boolean(dockerStatus);
+  const healthStale = dockerOnly ? null : getResourceStaleness(resource);
+  const agentSource = dockerOnly ? undefined : getResourceSourceStatus(resource, 'agent');
   const agentStatus = normalizeDockerToken(agentSource?.status);
   const isStale = Boolean(healthStale) || dockerStatus === 'stale' || agentStatus === 'stale';
   const isError =
@@ -347,7 +351,9 @@ export const getDockerStaleNotice = (
 
   const sourceError = asTrimmedString(dockerSource?.error) || asTrimmedString(agentSource?.error);
   const isErrorOnly = isError && !isStale;
-  const lastReadingMs = getDockerResourceLastReadingMs(resource);
+  const lastReadingMs = dockerOnly
+    ? getSourceLastReadingMs(resource, 'docker')
+    : getDockerResourceLastReadingMs(resource);
   const reportedAge = healthStale?.age ?? null;
   const age =
     nowMs !== undefined ? resolveDockerStaleAge(lastReadingMs, reportedAge, nowMs) : reportedAge;
@@ -360,6 +366,22 @@ export const getDockerStaleNotice = (
     ...(sourceError ? { sourceError } : {}),
   };
 };
+
+export const getDockerStaleNotice = (
+  resource: Resource | undefined | null,
+  nowMs?: number,
+): DockerStaleNotice | null => resolveDockerStaleNotice(resource, nowMs, 'inventory');
+
+// The Storage tab combines engine usage and volumes. Only engine-usage host
+// rows opt in; keep the volume warning behavior unchanged.
+export const getDockerStorageStaleNotice = (resource: Resource): DockerStaleNotice | null =>
+  resolveDockerStaleNotice(
+    resource,
+    undefined,
+    resource.type === 'docker-volume' ? 'inventory' : 'storage-usage',
+  );
+
+type DockerStaleNoticeReader = (resource: Resource) => DockerStaleNotice | null;
 
 const isImpairedDockerSourceStatus = (status: unknown): boolean => {
   const normalized = normalizeDockerToken(status);
@@ -446,9 +468,10 @@ export const summarizeStaleDockerApplicationHosts = (
 export const applyDockerSourceFreshness = (
   resource: Resource,
   base: StatusIndicator,
+  getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
 ): StatusIndicator => {
   if (base.variant === 'danger' || base.variant === 'warning') return base;
-  if (getDockerStaleNotice(resource)) {
+  if (getNotice(resource)) {
     return { variant: 'warning', label: DOCKER_STALE_READINGS_LABEL };
   }
   return base;
@@ -801,7 +824,11 @@ export function dockerComposeMembership(docker?: Resource['docker']) {
 // filtering rows. The shared platformPage helper carries only generic Resource
 // fields; docker.* lookups live here so the cross-platform helper does not
 // have to know which platforms exist.
-export function dockerResourceSearchHaystack(resource: Resource): string {
+export function dockerResourceSearchHaystack(
+  resource: Resource,
+  getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
+): string {
+  const notice = getNotice(resource);
   const docker = resource.docker;
   const { project, service } = dockerComposeMembership(docker);
   return [
@@ -892,8 +919,8 @@ export function dockerResourceSearchHaystack(resource: Resource): string {
       ? Object.entries(docker.labels).flatMap(([key, value]) => [key, value])
       : []),
     dockerServiceStack(resource),
-    getDockerStaleNotice(resource)?.label,
-    getDockerStaleNotice(resource)?.detail,
+    notice?.label,
+    notice?.detail,
     ...(resource.tags ?? []),
   ]
     .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
@@ -905,6 +932,7 @@ export function filterDockerResources(
   resources: Resource[],
   search: string,
   status: DockerResourceStatusFilter,
+  getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
 ): Resource[] {
   const split = splitSearchExclusions(search);
   const hasSearch = split.needle.length > 0 || split.excludes.length > 0;
@@ -917,7 +945,7 @@ export function filterDockerResources(
       result.push(resource);
       continue;
     }
-    if (matchesSearchTermSplit(dockerResourceSearchHaystack(resource), split)) {
+    if (matchesSearchTermSplit(dockerResourceSearchHaystack(resource, getNotice), split)) {
       result.push(resource);
     }
   }
@@ -1306,7 +1334,12 @@ export function filterDockerStorageResources(
   search: string,
   filter: DockerStorageFilter,
 ): Resource[] {
-  const matchingSearch = filterDockerResources(resources, search, 'all');
+  const matchingSearch = filterDockerResources(
+    resources,
+    search,
+    'all',
+    getDockerStorageStaleNotice,
+  );
   if (filter === 'all') return matchingSearch;
   return matchingSearch.filter((resource) => {
     const reclaimable = isDockerStorageReclaimable(resource);

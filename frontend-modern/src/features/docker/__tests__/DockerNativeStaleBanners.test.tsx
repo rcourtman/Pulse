@@ -597,6 +597,66 @@ describe('Docker native table stale banners', () => {
     );
   });
 
+  it('attributes engine usage warnings and search to Docker receipts, not linked machine health', () => {
+    const agent = { status: 'stale', lastSeen: '2026-12-05T10:00:00.000Z' };
+    const health: Resource['health'] = {
+      verdict: 'stale',
+      reasons: [{ code: 'telemetry_stale', detail: '2h' }],
+    };
+    const host = (name: string, docker?: { status: string; lastSeen?: string; error?: string }) => {
+      const row = makeDockerHost({
+        id: `docker:${name}`,
+        name,
+        health,
+        sourceStatus: { agent, ...(docker ? { docker } : {}) },
+      });
+      return { ...row, docker: { ...row.docker, hostname: name, hostSourceId: name } };
+    };
+    render(() => (
+      <DockerStorageUsageTable
+        hosts={[
+          host('edge-01', { status: 'online', lastSeen: '2026-12-05T11:59:55.000Z' }),
+          host('store-02', { status: 'stale', lastSeen: '2026-12-05T11:42:00.000Z' }),
+          host('unknown-03', { status: 'failed', error: 'Docker socket unavailable' }),
+          host('legacy-04'),
+        ]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No storage"
+        emptyDescription="None"
+      />
+    ));
+
+    const banner = screen.getByTestId('docker-storage-stale-banner-detail');
+    expect(banner).not.toHaveTextContent('edge-01');
+    expect(banner).toHaveTextContent('store-02 18 mins ago');
+    expect(banner).toHaveTextContent('unknown-03 (no reading time reported)');
+    expect(banner).toHaveTextContent('legacy-04 2 hours ago');
+    const open = (name: string) =>
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`details for ${name}`, 'i') }));
+
+    open('edge-01');
+    expect(screen.queryByTestId('docker-stale-readings-notice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('docker-storage-detail')).toHaveTextContent('477 MB reclaimable');
+
+    open('store-02');
+    expect(screen.getByTestId('docker-stale-readings-notice')).toHaveTextContent(
+      'No Docker report for 18m',
+    );
+
+    open('unknown-03');
+    const failed = screen.getByTestId('docker-stale-readings-notice');
+    expect(failed).toHaveTextContent('Docker collection error');
+    expect(failed).toHaveTextContent('Docker socket unavailable');
+    expect(failed).not.toHaveTextContent('2h');
+
+    const search = screen.getByPlaceholderText('Search storage usage');
+    fireEvent.input(search, { target: { value: 'stale data' } });
+    expect(document.querySelector('[data-docker-storage-row="docker:edge-01"]')).toBeNull();
+    expect(document.querySelector('[data-docker-storage-row="docker:store-02"]')).not.toBeNull();
+    fireEvent.input(search, { target: { value: 'edge-01' } });
+    expect(screen.queryByTestId('docker-storage-stale-banner')).not.toBeInTheDocument();
+  });
+
   it('renders the Storage banner on DockerVolumesTable when no Engine Storage Usage table is mounted, with unnamed row fallback', () => {
     const staleNamedVolume = makeDockerVolume({
       id: 'vol-named',
