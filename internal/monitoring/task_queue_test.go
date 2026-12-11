@@ -109,7 +109,10 @@ func TestTaskQueueReadinessAcrossDeadlineChanges(t *testing.T) {
 		check := func(phase string, depth, ready int, overdue time.Duration) {
 			t.Helper()
 			public := q.Snapshot()
-			metrics, counts := q.snapshotWithTypeCounts(nil)
+			metrics, counts, readable := q.trySnapshotWithTypeCounts(nil)
+			if !readable {
+				t.Fatalf("%s: idle test queue could not be read", phase)
+			}
 			for _, sample := range []QueueSnapshot{public, metrics} {
 				if sample.Depth != depth || sample.DueWithinSeconds != ready || sample.OldestOverdueSeconds != overdue.Seconds() {
 					t.Errorf("%s: got depth=%d ready=%d overdue=%v, want %d/%d/%v",

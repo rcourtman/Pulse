@@ -451,6 +451,12 @@ returned yet; check the claimed-poll gauges for that worker. Older builds
 publish the last recorded queue sample: a flat due-soon gauge on those builds
 does not show that nothing has become due.
 
+If an active task queue is busy, the scrape omits total depth
+(`pulse_monitor_poll_queue_depth`), per-type depth, due-soon and queued-overdue
+age rather than waiting or reporting partial totals. A missing sample is not
+zero; check the next fresh scrape. The dispatch-idle clock and claimed-poll
+gauges are separate and can still tell you whether work is moving.
+
 The overdue age can grow while the due-soon count stays flat. Check it
 on successive fresh scrapes: it measures delay **before a worker claims
 the poll**, from the scheduled time, not from the worker's timeout budget.

@@ -208,3 +208,85 @@ func TestSchedulerDispatchIdleScrapeSeparatesBacklogFromNoProgress(t *testing.T)
 		check("drained queue", 0, 0)
 	})
 }
+
+func TestSchedulerQueueScrapeSurvivesBusyTaskQueue(t *testing.T) {
+	t.Parallel()
+	reg := prometheus.NewPedanticRegistry()
+	pm := newPollMetrics(reg)
+	busy, peer, dead := NewTaskQueue(), NewTaskQueue(), NewTaskQueue()
+	defer pm.trackTaskQueue(t.Context(), busy)()
+	defer pm.trackTaskQueue(t.Context(), peer)()
+	defer pm.trackDeadLetterQueue(t.Context(), dead)()
+	busy.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "busy", NextRun: time.Now().Add(-time.Minute)})
+	peer.Upsert(ScheduledTask{InstanceType: InstanceTypePBS, InstanceName: "peer", NextRun: time.Now().Add(time.Hour)})
+	dead.Upsert(ScheduledTask{InstanceType: InstanceTypePVE, InstanceName: "parked"})
+
+	handler := promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+	scrape := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		return rec
+	}
+	assertComplete := func(rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if rec.Code != http.StatusOK {
+			t.Fatalf("complete scrape returned HTTP %d", rec.Code)
+		}
+		for _, sample := range []string{
+			"pulse_monitor_poll_queue_depth 2",
+			"pulse_scheduler_queue_due_soon 1",
+			`pulse_scheduler_queue_depth{instance_type="pve"} 1`,
+			`pulse_scheduler_queue_depth{instance_type="pbs"} 1`,
+		} {
+			if !strings.Contains(rec.Body.String(), "\n"+sample+"\n") {
+				t.Errorf("complete scrape missing %q", sample)
+			}
+		}
+	}
+	assertComplete(scrape())
+
+	// Hold the queue through the response: a scrape must not wait for the
+	// lock, turn a busy queue into a zero, or publish totals from only one peer.
+	result := make(chan *httptest.ResponseRecorder, 1)
+	busy.mu.Lock()
+	go func() { result <- scrape() }()
+	var rec *httptest.ResponseRecorder
+	select {
+	case rec = <-result:
+	case <-time.After(2 * time.Second):
+	}
+	busy.mu.Unlock()
+	if rec == nil {
+		select {
+		case <-result:
+			t.Fatal("scrape only answered after releasing the task queue lock")
+		case <-time.After(5 * time.Second):
+			t.Fatal("scrape still did not answer after releasing the task queue lock")
+		}
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("scrape while task queue busy returned HTTP %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, prefix := range []string{
+		"pulse_monitor_poll_queue_depth ",
+		"pulse_scheduler_queue_due_soon ",
+		"pulse_scheduler_queue_depth{",
+		"pulse_scheduler_queued_poll_overdue_seconds ",
+	} {
+		if strings.Contains(body, "\n"+prefix) {
+			t.Errorf("busy scrape exposed incomplete heap data: %s", prefix)
+		}
+	}
+	for _, prefix := range []string{
+		"pulse_scheduler_due_poll_dispatch_idle_seconds ",
+		`pulse_scheduler_dead_letter_depth{instance="parked",instance_type="pve"} 1`,
+		"pulse_scheduler_claimed_poll_count{",
+	} {
+		if !strings.Contains(body, "\n"+prefix) {
+			t.Errorf("busy scrape lost unrelated evidence: %s", prefix)
+		}
+	}
+	t.Log("busy task queue: HTTP 200, heap data absent, dispatch/claim/dead-letter evidence still served")
+	assertComplete(scrape())
+}

@@ -118,6 +118,7 @@ func (c *pollQueueCollector) Collect(ch chan<- prometheus.Metric) {
 	c.mu.Unlock()
 
 	depth, due := 0, 0
+	complete := true
 	var oldestOverdue float64
 	var longestDispatchIdle time.Duration
 	byType := make(map[string]int)
@@ -132,23 +133,34 @@ func (c *pollQueueCollector) Collect(ch chan<- prometheus.Metric) {
 		}
 		// Snapshot counts only heap entries, at the time of the read.
 		// Do not hold the registry lock while acquiring a queue lock.
-		var snapshot QueueSnapshot
-		snapshot, typeCounts = runtime.queue.snapshotWithTypeCounts(typeCounts)
+		snapshot, counts, readable := runtime.queue.trySnapshotWithTypeCounts(typeCounts)
+		typeCounts = counts
 		idleSince := runtime.queue.claimProgress.dispatchIdleSince()
 		if !runtime.active() {
 			continue // The scheduler stopped while we read its queue.
 		}
 		counted[runtime.queue] = struct{}{}
-		depth += snapshot.Depth
-		due += snapshot.DueWithinSeconds
-		oldestOverdue = max(oldestOverdue, snapshot.OldestOverdueSeconds)
 		if !idleSince.IsZero() {
 			// Future deadlines cannot add dispatch age.
 			longestDispatchIdle = max(longestDispatchIdle, time.Since(idleSince))
 		}
+		if !readable {
+			complete = false
+			continue
+		}
+		depth += snapshot.Depth
+		due += snapshot.DueWithinSeconds
+		oldestOverdue = max(oldestOverdue, snapshot.OldestOverdueSeconds)
 		for _, sample := range typeCounts {
 			byType[normalizeLabel(sample.kind)] += sample.count
 		}
+	}
+
+	// Dispatch uses the watchdog's separate clock; it remains observable
+	// without a heap snapshot. Never publish partial heap totals as live data.
+	ch <- prometheus.MustNewConstMetric(c.dispatchIdle, prometheus.GaugeValue, longestDispatchIdle.Seconds())
+	if !complete {
+		return
 	}
 
 	c.mu.Lock()
@@ -165,7 +177,6 @@ func (c *pollQueueCollector) Collect(ch chan<- prometheus.Metric) {
 	ch <- prometheus.MustNewConstMetric(c.metrics.queueDepth.Desc(), prometheus.GaugeValue, float64(depth))
 	ch <- prometheus.MustNewConstMetric(c.metrics.schedulerQueueReady.Desc(), prometheus.GaugeValue, float64(due))
 	ch <- prometheus.MustNewConstMetric(c.queuedOverdue, prometheus.GaugeValue, oldestOverdue)
-	ch <- prometheus.MustNewConstMetric(c.dispatchIdle, prometheus.GaugeValue, longestDispatchIdle.Seconds())
 	for name, count := range byType {
 		ch <- prometheus.MustNewConstMetric(c.depthByType, prometheus.GaugeValue, float64(count), name)
 	}
