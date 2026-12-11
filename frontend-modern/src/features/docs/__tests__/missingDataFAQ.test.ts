@@ -74,8 +74,9 @@ describe('shipped missing-data FAQ', { timeout: 15_000 }, () => {
       prose(paragraph).startsWith('If neither time advances'),
     );
     expect(sharedGap).toBeDefined();
-    expect(sharedGap!.querySelector(dashboardChecks)).not.toBeNull();
-    expect(sharedGap!.compareDocumentPosition(element.querySelector('table')!)).toBe(
+    const link = sharedGap!.querySelector(dashboardChecks);
+    expect(link?.textContent).toBe('stalled-dashboard checks');
+    expect(link!.compareDocumentPosition(element.querySelector('table')!)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
   });
