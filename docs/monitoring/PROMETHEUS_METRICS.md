@@ -190,7 +190,10 @@ stop finishing. They show `-1` after an observed failure before the first
 success; the corresponding last-success timestamp is absent until a success.
 The age and timestamp for each label set on a scrape use the same successful
 completion. A delayed older result still counts as a poll but does not move
-that completion backwards. Prefer the age gauge when your Pulse version
+that completion backwards. When result bookkeeping is busy, a scrape can
+still read each recorded result. The age of a recorded success keeps growing
+until a newer success is recorded; the scrape does not substitute a fresh
+value or drop a recorded series. Prefer the age gauge when your Pulse version
 recalculates it on each scrape. It measures elapsed time on the Pulse server,
 without comparing Pulse's clock with Prometheus's clock.
 

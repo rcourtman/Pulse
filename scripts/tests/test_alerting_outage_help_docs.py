@@ -281,7 +281,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             encoding="utf-8"
         )
 
-        for token in ("func rememberPollSuccess[", "func emitPollFreshness(", "completedAt.After("):
+        for token in ("rememberSuccess(key K, completedAt time.Time)", "func emitPollFreshness(", "completedAt.After("):
             self.assertIn(token, monitoring_metrics)
         for token in ("func (r pollQueueRuntime) active() bool", "if !runtime.active() {"):
             self.assertIn(token, queue_metrics)
