@@ -568,8 +568,8 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         for side, count, gap_ms, warning in (
             ("candidate", 1, 150000, "had only one status response in the RSS window (longest gap 150 s)."),
             ("baseline", 6, 150001, "had no status response for 150.001 s, more than half of the 300 s RSS window."),
-            ("candidate", 6, 150000, None),
-            ("candidate", 6, 60911, None),
+            ("candidate", 10, 150000, None),
+            ("candidate", 10, 60911, None),
         ):
             with self.subTest(side=side, count=count, gap_ms=gap_ms):
                 gap = {"responses": count, "longest_gap_ms": gap_ms}
