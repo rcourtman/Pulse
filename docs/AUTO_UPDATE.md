@@ -561,14 +561,23 @@ memory and swap, especially if staging or extraction lands on a RAM-backed
 
    Substitute your effective `PULSE_DATA_DIR` if customised. Confirm free disk
    space and note whether `/tmp` is mounted as `tmpfs`.
-3. **Stop Pulse before updating manually.** Rather than retrying the in-app
-   button while Pulse is live, take a consistent backup first, stop Pulse
-   (`sudo systemctl stop pulse`) so the server frees its memory, and complete
-   the update through [ProxmoxVE LXC (Manual)](#proxmoxve-lxc-manual) or
-   [Systemd Service (Manual)](#systemd-service-manual). Keep private Pro
-   installations on their private runtime rather than substituting the public
-   Community installer.
-4. **Verify monitoring after restart.** Once the service is running again,
+3. **Get the manual update ready before stopping Pulse.** For a Community
+   installation, read the [ProxmoxVE LXC (Manual)](#proxmoxve-lxc-manual) or
+   [Systemd Service (Manual)](#systemd-service-manual) instructions and check
+   which update helper you have. Keep private Pro installations on their private runtime.
+   For those, use [Private Downloads](https://pulserelay.pro/download.html).
+   Check free space on disk in the download folder, the install directory and
+   its `bin` directory, which may be on a separate filesystem. Keep the private
+   archive and its signature together on disk, not in a RAM-backed `/tmp`.
+   Run the Downloads page's SHA-256 checks for both the installer and archive
+   while Pulse is still running. If the files or checks are missing, or a
+   check fails, leave your current installation running and do not install.
+4. **Stop Pulse only when you're ready to install.** Take a consistent backup
+   first. Stop the installed Pulse service (for the default unit,
+   `sudo systemctl stop pulse`) to free its memory, then follow the matching
+   manual update instructions. Do not retry the in-app update just because
+   the manual files aren't ready.
+5. **Verify monitoring after restart.** Once the service is running again,
    [check that monitoring resumed](#check-that-monitoring-resumed).
 
 ### Pause further unattended attempts without stopping Pulse
