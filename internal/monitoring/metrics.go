@@ -36,8 +36,8 @@ type PollMetrics struct {
 	mu sync.RWMutex
 	// Missing keys have no result. A stored zero time is a first failure
 	// without a success; it is exposed as -1 only in the age series.
-	lastSuccessByKey     map[metricKey]time.Time
-	nodeLastSuccessByKey map[nodeMetricKey]time.Time
+	lastSuccessByKey     pollSuccessTimes[metricKey]
+	nodeLastSuccessByKey pollSuccessTimes[nodeMetricKey]
 	lastQueueTypeKeys    map[string]struct{}
 	lastDLQKeys          map[string]struct{}
 	pending              int
@@ -196,11 +196,9 @@ func newPollMetrics(reg prometheus.Registerer) *PollMetrics {
 			},
 			[]string{"instance_type", "instance"},
 		),
-		schedulerBreakers:    newPollBreakerCollector(),
-		lastSuccessByKey:     make(map[metricKey]time.Time),
-		nodeLastSuccessByKey: make(map[nodeMetricKey]time.Time),
-		lastQueueTypeKeys:    make(map[string]struct{}),
-		lastDLQKeys:          make(map[string]struct{}),
+		schedulerBreakers: newPollBreakerCollector(),
+		lastQueueTypeKeys: make(map[string]struct{}),
+		lastDLQKeys:       make(map[string]struct{}),
 	}
 	for _, result := range []string{"published", "timeout", "error"} {
 		pm.vmwarePollResults.WithLabelValues(result)
@@ -247,8 +245,8 @@ func (pm *PollMetrics) recordAvailabilityRosterRead(targets int, err error) {
 	pm.availabilityRosterReads.WithLabelValues(result).Inc()
 }
 
-// pollFreshnessCollector exports timestamps and ages from the same snapshot,
-// even when no new result arrives. It takes no provider or monitor lock.
+// pollFreshnessCollector exports each timestamp and age from the same
+// recorded value, even when bookkeeping for new results is blocked.
 type pollFreshnessCollector struct {
 	metrics                       *PollMetrics
 	connectionAge, connectionTime *prometheus.Desc
@@ -279,10 +277,8 @@ func (c *pollFreshnessCollector) Describe(ch chan<- *prometheus.Desc) {
 }
 
 func (c *pollFreshnessCollector) Collect(ch chan<- prometheus.Metric) {
-	c.metrics.mu.RLock()
-	connections := copyPollMetricSamples(c.metrics.lastSuccessByKey)
-	nodes := copyPollMetricSamples(c.metrics.nodeLastSuccessByKey)
-	c.metrics.mu.RUnlock()
+	connections := c.metrics.lastSuccessByKey.samples()
+	nodes := c.metrics.nodeLastSuccessByKey.samples()
 
 	now := time.Now()
 	for _, sample := range connections {
@@ -322,16 +318,41 @@ func pollAgeSeconds(now, last time.Time) float64 {
 	return max(now.Sub(last).Seconds(), 0)
 }
 
-// Recorders may arrive out of order after capturing their completion times.
-func rememberPollSuccess[K comparable](lastSuccess map[K]time.Time, key K, completedAt time.Time) {
-	if completedAt.After(lastSuccess[key]) {
-		lastSuccess[key] = completedAt
+// pollSuccessTimes keeps committed results readable without the result writer
+// lock. Keys are never removed, and each scrape uses one value per key for the
+// age and timestamp. Different keys need not represent one instant.
+type pollSuccessTimes[K comparable] struct {
+	entries sync.Map // K -> time.Time
+}
+
+func (s *pollSuccessTimes[K]) load(key K) (time.Time, bool) {
+	value, ok := s.entries.Load(key)
+	if !ok {
+		return time.Time{}, false
+	}
+	return value.(time.Time), true
+}
+
+func (s *pollSuccessTimes[K]) samples() []pollMetricSample[K, time.Time] {
+	var samples []pollMetricSample[K, time.Time]
+	s.entries.Range(func(key, value any) bool {
+		samples = append(samples, pollMetricSample[K, time.Time]{key: key.(K), value: value.(time.Time)})
+		return true
+	})
+	return samples
+}
+
+// Writes are serialized by PollMetrics.mu. Recorders may arrive out of order
+// after capturing their completion times.
+func (s *pollSuccessTimes[K]) rememberSuccess(key K, completedAt time.Time) {
+	if last, _ := s.load(key); completedAt.After(last) {
+		s.entries.Store(key, completedAt)
 	}
 }
 
-func rememberFirstPollFailure[K comparable](lastSuccess map[K]time.Time, key K) {
-	if _, ok := lastSuccess[key]; !ok {
-		lastSuccess[key] = time.Time{}
+func (s *pollSuccessTimes[K]) rememberFirstFailure(key K) {
+	if _, ok := s.load(key); !ok {
+		s.entries.Store(key, time.Time{})
 	}
 }
 
@@ -440,7 +461,7 @@ func (pm *PollMetrics) RecordNodeResult(result NodePollResult) {
 	pm.nodePollErrors.WithLabelValues(instType, inst, nodeLabel, errType).Inc()
 
 	pm.mu.Lock()
-	rememberFirstPollFailure(pm.nodeLastSuccessByKey, makeNodeMetricKey(instType, inst, nodeLabel))
+	pm.nodeLastSuccessByKey.rememberFirstFailure(makeNodeMetricKey(instType, inst, nodeLabel))
 	pm.mu.Unlock()
 }
 
@@ -572,7 +593,7 @@ func (pm *PollMetrics) RecordResult(result PollResult) {
 		errType := pm.classifyError(result.Error)
 		pm.pollErrors.WithLabelValues(instType, inst, errType).Inc()
 		pm.mu.Lock()
-		rememberFirstPollFailure(pm.lastSuccessByKey, makeMetricKey(instType, inst))
+		pm.lastSuccessByKey.rememberFirstFailure(makeMetricKey(instType, inst))
 		pm.mu.Unlock()
 	}
 
@@ -638,27 +659,23 @@ func (pm *PollMetrics) decrementPending() {
 
 func (pm *PollMetrics) storeLastSuccess(instanceType, instance string, ts time.Time) {
 	pm.mu.Lock()
-	rememberPollSuccess(pm.lastSuccessByKey, makeMetricKey(instanceType, instance), ts)
+	pm.lastSuccessByKey.rememberSuccess(makeMetricKey(instanceType, instance), ts)
 	pm.mu.Unlock()
 }
 
 func (pm *PollMetrics) lastSuccessFor(instanceType, instance string) (time.Time, bool) {
-	pm.mu.RLock()
-	ts, ok := pm.lastSuccessByKey[makeMetricKey(instanceType, instance)]
-	pm.mu.RUnlock()
+	ts, ok := pm.lastSuccessByKey.load(makeMetricKey(instanceType, instance))
 	return ts, ok && !ts.IsZero()
 }
 
 func (pm *PollMetrics) storeNodeLastSuccess(instanceType, instance, node string, ts time.Time) {
 	pm.mu.Lock()
-	rememberPollSuccess(pm.nodeLastSuccessByKey, makeNodeMetricKey(instanceType, instance, node), ts)
+	pm.nodeLastSuccessByKey.rememberSuccess(makeNodeMetricKey(instanceType, instance, node), ts)
 	pm.mu.Unlock()
 }
 
 func (pm *PollMetrics) lastNodeSuccessFor(instanceType, instance, node string) (time.Time, bool) {
-	pm.mu.RLock()
-	ts, ok := pm.nodeLastSuccessByKey[makeNodeMetricKey(instanceType, instance, node)]
-	pm.mu.RUnlock()
+	ts, ok := pm.nodeLastSuccessByKey.load(makeNodeMetricKey(instanceType, instance, node))
 	return ts, ok && !ts.IsZero()
 }
 

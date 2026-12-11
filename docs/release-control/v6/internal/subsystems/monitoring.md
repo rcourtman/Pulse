@@ -184,13 +184,21 @@ absent before a successful completion, and a future success timestamp yields
 age zero until time catches up. Metric names, labels, result counters,
 scheduler decisions and access are unchanged. This is
 not proof that a connection is down, nor do the metrics remove historical
-series for paused or removed connections. The collector copies only the
-existing timestamps and first-failure markers and releases the metrics lock
-before emitting series. It does not take a provider or monitor lock.
+series for paused or removed connections. The collector reads the last
+recorded timestamp or first-failure marker for each key without waiting on
+the result writer lock. It copies observations before emitting and does not
+take a provider or monitor lock. Separate sources can record results at
+different points during a scrape; the age and timestamp for one series
+always use the same recorded value. No series is dropped because a writer
+is holding the result lock.
 `TestPollStalenessGaugesAgeWithoutNewResults` checks the exported connection
 and node gauges against quiet, failure and recovery scrapes.
 `TestPollFreshnessScrapeKeepsLatestCompletion` checks both freshness views
 and result counters through out-of-order observation and subsequent recovery.
+`TestPollFreshnessScrapeSurvivesBusyResultStore` exercises the HTTP exporter
+during brief and sustained result-lock holds, checks the independent poll
+counters and dispatch clock, and distinguishes a growing overdue age, a
+recorded first failure, a missing result and a newly recorded success.
 
 TrueNAS records successful scheduled results in Prometheus only after the
 matching provider's inventory batch reaches the cache. While a sibling read,

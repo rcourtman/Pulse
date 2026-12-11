@@ -488,10 +488,7 @@ func TestStalenessTracker_StalenessScore_FutureLastSuccess(t *testing.T) {
 
 func TestStalenessTracker_PeerMetricsCannotSupplyFirstSuccess(t *testing.T) {
 	t.Parallel()
-	// Create a minimal PollMetrics with lastSuccessByKey support
-	pm := &PollMetrics{
-		lastSuccessByKey: make(map[metricKey]time.Time),
-	}
+	pm := &PollMetrics{}
 
 	tracker := NewStalenessTracker(pm)
 

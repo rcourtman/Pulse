@@ -1,11 +1,17 @@
 package monitoring
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	dto "github.com/prometheus/client_model/go"
 )
 
@@ -139,4 +145,130 @@ func TestPollFreshnessScrapeKeepsLatestCompletion(t *testing.T) {
 		record(recovered)
 		scrape("fresh completion after the quiet interval", recovered, 0, 4)
 	})
+}
+
+func TestPollFreshnessScrapeSurvivesBusyResultStore(t *testing.T) {
+	t.Parallel()
+	reg := prometheus.NewPedanticRegistry()
+	pm := newPollMetrics(reg)
+	handler := promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+	start := time.Now()
+	record := func(name string, at time.Time, success bool) {
+		pm.RecordResult(PollResult{
+			InstanceType: "pve", InstanceName: name, Success: success, StartTime: at, EndTime: at,
+		})
+		pm.RecordNodeResult(NodePollResult{
+			InstanceType: "pve", InstanceName: name, NodeName: "node", Success: success, StartTime: at, EndTime: at,
+		})
+	}
+	old := start.Add(-310 * time.Second)
+	record("overdue", old, true)
+	record("healthy", start.Add(-time.Minute), true)
+	record("first-failure", start, false)
+
+	checkScrape := func(phase string, lastOverdue, lastFirstFailure time.Time) {
+		t.Helper()
+		scrapeStart := time.Now()
+		reply := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+			reply <- rec
+		}()
+		var rec *httptest.ResponseRecorder
+		select {
+		case rec = <-reply:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%s: scrape did not finish while result bookkeeping was held", phase)
+		}
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: HTTP %d: %s", phase, rec.Code, rec.Body.String())
+		}
+		scrapeEnd := time.Now()
+		body := rec.Body.String()
+		var connectionAges []float64
+		for _, family := range []struct {
+			prefix, nodeLabel string
+		}{
+			{"pulse_monitor_poll", ""},
+			{"pulse_monitor_node_poll", `,node="node"`},
+		} {
+			for _, source := range []struct {
+				name string
+				last time.Time
+			}{
+				{"overdue", lastOverdue},
+				{"healthy", start.Add(-time.Minute)},
+				{"first-failure", lastFirstFailure},
+				{"no-result", time.Time{}},
+			} {
+				labels := fmt.Sprintf(`{instance="%s",instance_type="pve"%s}`, source.name, family.nodeLabel)
+				sample := func(suffix string) (float64, bool) {
+					t.Helper()
+					series := "\n" + family.prefix + suffix + labels + " "
+					_, tail, ok := strings.Cut(body, series)
+					if !ok {
+						return 0, false
+					}
+					value, _, _ := strings.Cut(tail, "\n")
+					number, err := strconv.ParseFloat(value, 64)
+					if err != nil {
+						t.Fatalf("%s: parse %s: %v", phase, series, err)
+					}
+					return number, true
+				}
+				age, present := sample("_staleness_seconds")
+				switch {
+				case source.name == "no-result":
+					if present {
+						t.Errorf("%s: no-result exposed age %g", phase, age)
+					}
+				case source.last.IsZero():
+					if !present || age != -1 {
+						t.Errorf("%s: first failure has age %g, present=%v", phase, age, present)
+					}
+				default:
+					if !present || age < scrapeStart.Sub(source.last).Seconds() || age > scrapeEnd.Sub(source.last).Seconds() {
+						t.Errorf("%s: %s %s age %g does not match recorded success at %v", phase, family.prefix, source.name, age, source.last)
+					}
+				}
+				stamp, present := sample("_last_success_timestamp")
+				wantTimestamp := !source.last.IsZero()
+				if present != wantTimestamp || (present && stamp != float64(source.last.Unix())) {
+					t.Errorf("%s: %s %s timestamp %g, present=%v; last success %v", phase, family.prefix, source.name, stamp, present, source.last)
+				}
+				if family.nodeLabel == "" && source.name != "no-result" {
+					connectionAges = append(connectionAges, age)
+				}
+			}
+		}
+		for _, sample := range []string{
+			`pulse_monitor_poll_total{instance="healthy",instance_type="pve",result="success"} 1`,
+			`pulse_monitor_node_poll_total{instance="first-failure",instance_type="pve",node="node",result="error"} 1`,
+			"pulse_scheduler_due_poll_dispatch_idle_seconds 0",
+		} {
+			if !strings.Contains(body, "\n"+sample+"\n") {
+				t.Errorf("%s: lost independent sample %q", phase, sample)
+			}
+		}
+		t.Logf("%s: HTTP 200; connection ages (overdue, healthy, first-failure): %v; no-result absent", phase, connectionAges)
+	}
+
+	checkScrape("uncontended", old, time.Time{})
+	func() {
+		pm.mu.Lock()
+		defer pm.mu.Unlock()
+		checkScrape("brief writer overlap", old, time.Time{})
+	}()
+	func() {
+		pm.mu.Lock()
+		defer pm.mu.Unlock()
+		checkScrape("sustained writer contention, first scrape", old, time.Time{})
+		checkScrape("sustained writer contention, second scrape", old, time.Time{})
+	}()
+	checkScrape("writer released without new result", old, time.Time{})
+	recovered := time.Now()
+	record("overdue", recovered, true)
+	record("first-failure", recovered, true)
+	checkScrape("actual recovery and first success", recovered, recovered)
 }

@@ -383,15 +383,13 @@ func TestMakeNodeMetricKey(t *testing.T) {
 func TestStoreNodeLastSuccess(t *testing.T) {
 	t.Parallel()
 	t.Run("stores timestamp correctly", func(t *testing.T) {
-		pm := &PollMetrics{
-			nodeLastSuccessByKey: make(map[nodeMetricKey]time.Time),
-		}
+		pm := &PollMetrics{}
 		ts := time.Date(2025, 1, 15, 10, 30, 0, 0, time.UTC)
 
 		pm.storeNodeLastSuccess("proxmox", "server1", "node1", ts)
 
 		key := makeNodeMetricKey("proxmox", "server1", "node1")
-		got, ok := pm.nodeLastSuccessByKey[key]
+		got, ok := pm.nodeLastSuccessByKey.load(key)
 		if !ok {
 			t.Fatal("expected key to exist in map")
 		}
@@ -401,9 +399,7 @@ func TestStoreNodeLastSuccess(t *testing.T) {
 	})
 
 	t.Run("overwrites existing value", func(t *testing.T) {
-		pm := &PollMetrics{
-			nodeLastSuccessByKey: make(map[nodeMetricKey]time.Time),
-		}
+		pm := &PollMetrics{}
 		ts1 := time.Date(2025, 1, 15, 10, 30, 0, 0, time.UTC)
 		ts2 := time.Date(2025, 1, 15, 11, 45, 0, 0, time.UTC)
 
@@ -411,16 +407,14 @@ func TestStoreNodeLastSuccess(t *testing.T) {
 		pm.storeNodeLastSuccess("proxmox", "server1", "node1", ts2)
 
 		key := makeNodeMetricKey("proxmox", "server1", "node1")
-		got := pm.nodeLastSuccessByKey[key]
+		got, _ := pm.nodeLastSuccessByKey.load(key)
 		if !got.Equal(ts2) {
 			t.Errorf("stored timestamp = %v, want %v", got, ts2)
 		}
 	})
 
 	t.Run("multiple distinct keys stored independently", func(t *testing.T) {
-		pm := &PollMetrics{
-			nodeLastSuccessByKey: make(map[nodeMetricKey]time.Time),
-		}
+		pm := &PollMetrics{}
 		ts1 := time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)
 		ts2 := time.Date(2025, 1, 15, 11, 0, 0, 0, time.UTC)
 		ts3 := time.Date(2025, 1, 15, 12, 0, 0, 0, time.UTC)
@@ -433,13 +427,13 @@ func TestStoreNodeLastSuccess(t *testing.T) {
 		key2 := makeNodeMetricKey("proxmox", "server1", "node2")
 		key3 := makeNodeMetricKey("docker", "prod", "host1")
 
-		if got := pm.nodeLastSuccessByKey[key1]; !got.Equal(ts1) {
+		if got, _ := pm.nodeLastSuccessByKey.load(key1); !got.Equal(ts1) {
 			t.Errorf("key1 timestamp = %v, want %v", got, ts1)
 		}
-		if got := pm.nodeLastSuccessByKey[key2]; !got.Equal(ts2) {
+		if got, _ := pm.nodeLastSuccessByKey.load(key2); !got.Equal(ts2) {
 			t.Errorf("key2 timestamp = %v, want %v", got, ts2)
 		}
-		if got := pm.nodeLastSuccessByKey[key3]; !got.Equal(ts3) {
+		if got, _ := pm.nodeLastSuccessByKey.load(key3); !got.Equal(ts3) {
 			t.Errorf("key3 timestamp = %v, want %v", got, ts3)
 		}
 	})
@@ -448,12 +442,9 @@ func TestStoreNodeLastSuccess(t *testing.T) {
 func TestLastNodeSuccessFor(t *testing.T) {
 	t.Parallel()
 	t.Run("returns time and true for existing key", func(t *testing.T) {
-		pm := &PollMetrics{
-			nodeLastSuccessByKey: make(map[nodeMetricKey]time.Time),
-		}
+		pm := &PollMetrics{}
 		ts := time.Date(2025, 1, 15, 10, 30, 0, 0, time.UTC)
-		key := makeNodeMetricKey("proxmox", "server1", "node1")
-		pm.nodeLastSuccessByKey[key] = ts
+		pm.storeNodeLastSuccess("proxmox", "server1", "node1", ts)
 
 		got, ok := pm.lastNodeSuccessFor("proxmox", "server1", "node1")
 		if !ok {
@@ -465,9 +456,7 @@ func TestLastNodeSuccessFor(t *testing.T) {
 	})
 
 	t.Run("returns zero time and false for non-existent key", func(t *testing.T) {
-		pm := &PollMetrics{
-			nodeLastSuccessByKey: make(map[nodeMetricKey]time.Time),
-		}
+		pm := &PollMetrics{}
 
 		got, ok := pm.lastNodeSuccessFor("proxmox", "server1", "nonexistent")
 		if ok {
@@ -479,9 +468,7 @@ func TestLastNodeSuccessFor(t *testing.T) {
 	})
 
 	t.Run("retrieves correct value after store", func(t *testing.T) {
-		pm := &PollMetrics{
-			nodeLastSuccessByKey: make(map[nodeMetricKey]time.Time),
-		}
+		pm := &PollMetrics{}
 		ts := time.Date(2025, 1, 15, 14, 0, 0, 0, time.UTC)
 
 		pm.storeNodeLastSuccess("docker", "prod", "worker1", ts)
