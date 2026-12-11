@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "65450c1d3a8463ac4f886a0be6643316b77516c2",
+  "verified_at": "2026-12-11T11:41:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx": "3867c783f7b188739d59aa21266b4a50ade3c73be83208bfb5711e76de521897"
+  },
+  "routes": [
+    "/vmware/overview",
+    "/vmware/health"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired production Vite builds with the same synthetic vSphere resource snapshots and clock. The page notice now lists the failed east host (16 mins), degraded datastore (4 mins), and silent west host (31 mins) separately; the critical alarm, its Started time, and the note about retained or missing alarms remain available.",
+    "All eight paired viewport captures inspected with the native image tool. At 390 px the three readings and the critical alarm remain visible without horizontal page overflow or clipping in the notice."
+  ],
+  "interactions": [
+    "Entered the original critical alarm detail with keyboard Enter on desktop and a signal-row tap on mobile. Severity and the vCenter session-expired reason remained visible.",
+    "Delivered a new WebSocket snapshot with the failed source recovered; only its warning cleared. A fully fresh snapshot then cleared the entire notice without removing the alarm or reloading the page."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

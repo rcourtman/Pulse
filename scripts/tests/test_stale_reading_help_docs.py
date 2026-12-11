@@ -1416,15 +1416,12 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq)
 
-        vmware_surface = doc_text(
-            "frontend-modern/src/features/vmware/VmwarePageSurface.tsx"
+        vmware_surface = norm(
+            doc_text("frontend-modern/src/features/vmware/VmwarePageSurface.tsx")
         )
         for marker in (
-            "(activeTab() === 'overview' || activeTab() === 'health')",
-            "getResourceSourceStatus(resource, VMWARE_PLATFORM_FILTER)?.status === 'stale'",
             "Some vSphere health readings are stale",
-            "New alarms may be missing, and older alarms may still be listed. Check collection",
-            "status for your vCenter connections in Settings.",
+            "New alarms may be missing, and older alarms may still be listed. Check collection status for your vCenter connections in Settings.",
         ):
             with self.subTest(source="VmwarePageSurface.tsx", marker=marker):
                 self.assertIn(marker, vmware_surface)
