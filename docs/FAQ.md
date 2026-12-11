@@ -575,18 +575,17 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   the last report received and newer vCenter tasks or events may be missing.`,
   search matches stale labels and collection errors on vSphere, TrueNAS and
   Docker alert/activity tables, and stale notices clear automatically when live
-  updates resume. On **VMware → Overview** and **VMware → Health**, when any
-  vCenter sighting is confirmed stale (without treating unknown or pending
-  sightings as stale), a page-level banner (**Some vSphere health readings are
-  stale**: `New alarms may be missing, and older alarms may still be listed.
-  Check collection status for your vCenter connections in Settings.`) appears
-  above the tables while preserving existing alarm severity, age, and detail.
-  When vCenter collection sources are impaired (error, failed, unauthorized,
-  degraded, or offline) without an aged-out reading, the banner instead reads
-  **Some vSphere collection sources are degraded** (`New alarms may be missing,
-  and older alarms may still be listed because Pulse could not refresh vSphere
-  data. Check collection status for your vCenter connections in Settings.`), and
-  an empty Health list is qualified rather than claiming no active issues.
+  updates resume. On **VMware → Overview** and **VMware → Health**, the banner
+  distinguishes **Some vSphere collections failed** (a collection error, failed
+  poll, or rejected authorization), **Some vSphere collection sources are
+  degraded**, and **Some vSphere health readings are stale**, without treating
+  unknown or pending sightings as stale. Different warnings can appear
+  together, each naming affected resources and their last vCenter reading age
+  when known. `New alarms may be missing, and older alarms may still be listed.
+  Check collection status for your vCenter connections in Settings.` The
+  warnings clear independently as reporting recovers, preserving existing alarm
+  severity, age, and detail. While readings are uncertain, an empty Health list
+  is qualified rather than claiming no active issues.
   On **TrueNAS → Overview**, when TrueNAS has stopped updating
   readings used by the visible **Systems** or **Health Alerts** tables, a
   page-level banner (**Some TrueNAS readings are stale**: `An online Pulse

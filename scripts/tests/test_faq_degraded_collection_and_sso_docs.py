@@ -26,8 +26,9 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
         for phrase in (
             "**Collection error** on affected ESXi host rows when vCenter collection fails",
             "vSphere host, datastore, network, and VM search indexes stale labels and recorded vCenter collection-error messages",
+            "**Some vSphere collections failed**",
             "**Some vSphere collection sources are degraded**",
-            "`New alarms may be missing, and older alarms may still be listed because Pulse could not refresh vSphere data. Check collection status for your vCenter connections in Settings.`",
+            "`New alarms may be missing, and older alarms may still be listed. Check collection status for your vCenter connections in Settings.`",
             "an empty Health list is qualified rather than claiming no active issues",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
@@ -39,8 +40,9 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
             )
         )
         for marker in (
+            "Some vSphere collections failed",
             "Some vSphere collection sources are degraded",
-            "New alarms may be missing, and older alarms may still be listed because Pulse could not refresh vSphere data. Check collection status for your vCenter connections in Settings.",
+            "New alarms may be missing, and older alarms may still be listed. Check collection status for your vCenter connections in Settings.",
         ):
             with self.subTest(source="VmwarePageSurface.tsx", marker=marker):
                 self.assertIn(marker, surface)

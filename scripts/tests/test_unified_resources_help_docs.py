@@ -107,11 +107,16 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
         self.assertIn("affectedNoun: ['resource', 'resources']", k8s_surface)
         self.assertIn("<Show when={warnings().stale}>", k8s_surface)
         self.assertIn("<Show when={warnings().collection}>", k8s_surface)
-        self.assertIn("sourceLabel: 'vCenter'", vmware_surface)
-        self.assertIn("moreNoun: ['more host', 'more hosts']", vmware_surface)
-        self.assertIn("affectedNoun: ['resource', 'resources']", vmware_surface)
-        self.assertIn("<Show when={props.stale}>", vmware_surface)
-        self.assertIn("<Show when={props.degraded}>", vmware_surface)
+        for marker in (
+            "sourceLabel: 'vCenter'",
+            "['more host', 'more hosts']",
+            "['more resource', 'more resources']",
+            "Some vSphere collections failed",
+            "Some vSphere collection sources are degraded",
+            "Some vSphere health readings are stale",
+        ):
+            with self.subTest(vmware_label=marker):
+                self.assertIn(marker, vmware_surface)
         self.assertIn("Last ${options.sourceLabel} reading: ${list}.", helper)
         self.assertIn("Affected: ${pluralize(affected, options.affectedNoun)}.", helper)
 
@@ -122,12 +127,13 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
             "names up to three stale or degraded clusters, longest silence first",
             "`Last Kubernetes reading: ...`",
             "`more cluster` / `more clusters`",
-            "renders independently whenever vCenter collection sources are errored or impaired so both warnings stay visible together and a stale reading never hides a separate collection failure",
-            "clearing each warning independently on recovery",
-            "name up to three stale or degraded ESXi hosts, longest silence first",
+            "**Some vSphere collections failed** identifies explicit vCenter collection errors",
+            "The warnings can appear together and clear independently on recovery.",
+            "Each warning names up to three affected ESXi hosts, longest silence first",
+            "or names affected VMs, datastores, or networks when no ESXi host is affected in that group",
             "`Last vCenter reading: ...`",
             "`more host` / `more hosts`",
-            "`Affected: ... resource` / `resources`",
+            "`more resource` / `more resources`",
         ):
             with self.subTest(banner_phrase=phrase):
                 self.assertIn(phrase, banner_text)
