@@ -225,6 +225,21 @@ export const tagMapNodesSince = (nodes: SceneNode[], startIndex: number, tileId:
   }
 };
 
+// Compact guests often share initials. Prefer a complete ID that fits the icon.
+export const mapTileLetters = (name: string, vmid?: number): string => {
+  if (vmid !== undefined && Number.isInteger(vmid) && vmid > 0 && vmid < 10000) return String(vmid);
+  if (name.startsWith('+')) {
+    // `+1047` does not fit an icon, and its first four characters are a
+    // different number.
+    const folded = /^\+\d+$/.test(name) ? Number(name.slice(1)) : 0;
+    return folded >= 1000 ? `+${Math.floor(folded / 1000)}k` : name.slice(0, 4);
+  }
+  const parts = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).replace(/^./, (first) => first.toUpperCase());
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+};
+
 /** Estates up to this many guests and containers read best with every name drawn. */
 export const MAP_NAMES_ITEM_LIMIT = 220;
 

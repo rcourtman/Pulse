@@ -2703,6 +2703,17 @@ describe('live network telemetry extraction', () => {
     expect(nvme.attentionReasons).toContain('SMART wear warning on nvme0');
     const bare = hostNamed(model.blocks, 'bare-warn');
     expect(bare.attentionPill).toBe('WARN');
+    expect(bare.hasActiveAlert).toBeUndefined();
+    const withAlert = buildInfrastructureMapModel([bareWarnHost], {
+      activeAlerts: {
+        incident: {
+          ...alerts['alert:nvme0'],
+          resourceId: bareWarnHost.id,
+          resourceName: bareWarnHost.name,
+        },
+      },
+    });
+    expect(hostNamed(withAlert.blocks, 'bare-warn').hasActiveAlert).toBe(true);
 
     const anon = anonymizeInfrastructureMapModel(model);
     const anonNas = anon.blocks

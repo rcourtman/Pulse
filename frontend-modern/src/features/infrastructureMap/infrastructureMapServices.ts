@@ -62,6 +62,7 @@ export interface DiagramTile {
   health: MapHealth;
   attentionReasons?: string[];
   attentionPill?: string;
+  hasActiveAlert?: boolean;
   /** A logo key for an app the catalogue knows. */
   icon?: string;
   /** An outline glyph, for hardware, storage and the Internet. */
@@ -421,11 +422,12 @@ const annotateNetworkMetrics = (
           stats.hasHostNet = true;
           stats.hostNetSum += hostTotal;
         }
-        if (host.linkSpeedMbps !== undefined && host.linkSpeedMbps > stats.maxLinkSpeed) {
-          stats.maxLinkSpeed = host.linkSpeedMbps;
-        }
-        if (host.linkDownCount !== undefined && host.linkDownCount > 0) {
-          stats.linkDownCount += host.linkDownCount;
+      }
+      for (const link of host.networkLinks ?? []) {
+        for (const id of plannedIds(link.segmentIds)) {
+          const stats = statsFor(id);
+          stats.maxLinkSpeed = Math.max(stats.maxLinkSpeed, link.speedMbps ?? 0);
+          if (link.down) stats.linkDownCount += 1;
         }
       }
     }
@@ -1365,6 +1367,7 @@ export function buildServiceDiagram(
       ...(host.platformBadge ? { platformBadge: host.platformBadge } : {}),
       status: host.status,
       health: host.health,
+      ...(host.hasActiveAlert ? { hasActiveAlert: true } : {}),
       ...(host.attentionReasons?.length ? { attentionReasons: host.attentionReasons } : {}),
       ...(host.attentionPill ? { attentionPill: host.attentionPill } : {}),
       platform: host.platform,

@@ -620,9 +620,7 @@ describe('InfrastructureMapSurface connections', () => {
   it('says how a thing gets onto the map, and links the guide that explains it', () => {
     draw();
 
-    expect(
-      screen.getByText(/Built passively from monitored data \(no network scanning\)\./),
-    ).toBeTruthy();
+    expect(screen.getByText('Hover or focus a tile to see connections.')).toBeTruthy();
     const guide = screen.getByRole('link', { name: 'How the map works' });
     expect(guide.getAttribute('href')).toBe('/docs/MAP');
   });
@@ -1142,8 +1140,8 @@ describe('InfrastructureMapSurface on a window too short for a readable map', ()
       const fitted = real(...args);
       const oneScreen = vi.mocked(fitServiceDiagram).mock.calls[0][1].height;
       return {
-        scale: 0.8,
-        scene: { ...fitted.scene, height: (oneScreen * screens) / 0.8 },
+        scale: 1,
+        scene: { ...fitted.scene, height: oneScreen * screens },
       };
     });
     return () => vi.mocked(fitServiceDiagramToWidth).mockImplementation(real);
@@ -1183,8 +1181,17 @@ describe('InfrastructureMapSurface on a window too short for a readable map', ()
     expect(fitServiceDiagramToWidth).not.toHaveBeenCalled();
   });
 
-  it('offers half a screen more before anything longer, and keeps it when the map reads there', () => {
-    fitsAt((screens) => (screens > 1 ? 0.7 : 0.5));
+  it('keeps names when a short scroll brings them up to a readable size', () => {
+    fitsAt((screens) => (screens > 1 ? 0.95 : 0.5));
+    render(() => <InfrastructureMapSurface />);
+
+    expect(pressed()).toBe('Detailed');
+    expect(drawnAt()).toBeCloseTo(0.95, 2);
+    expect(fitServiceDiagramToWidth).not.toHaveBeenCalled();
+  });
+
+  it('offers compact half a screen more when names would take over two screens', () => {
+    fitsAt((screens) => (screens === 1.5 ? 0.95 : 0.5));
     render(() => <InfrastructureMapSurface />);
 
     const heights = heightsOffered();
@@ -1199,7 +1206,7 @@ describe('InfrastructureMapSurface on a window too short for a readable map', ()
     render(() => <InfrastructureMapSurface />);
 
     const [, width, density, minScale] = vi.mocked(fitServiceDiagramToWidth).mock.calls.at(-1)!;
-    expect([width, density, minScale]).toEqual([1200, 'marks', 0.8]);
+    expect([width, density, minScale]).toEqual([1200, 'marks', 1]);
     // The drawing on the page is that one, larger than one screen made it.
     expect(drawnAt()).toBeGreaterThan(0.5);
     expect(pressed()).toBe('Compact');
@@ -1218,11 +1225,11 @@ describe('InfrastructureMapSurface on a window too short for a readable map', ()
   });
 
   it('draws that estate on four screens when it reads there', () => {
-    fitsAt((screens) => (screens === 4 ? 0.65 : 0.5));
+    fitsAt((screens) => (screens === 4 ? 0.95 : 0.5));
     const restore = widthFitRunsTo(11);
     render(() => <InfrastructureMapSurface />);
 
-    expect(drawnAt()).toBeCloseTo(0.65, 2);
+    expect(drawnAt()).toBeCloseTo(0.95, 2);
     restore();
   });
 
@@ -1545,7 +1552,7 @@ describe('InfrastructureMapSurface live traffic and network telemetry', () => {
     expect(await screen.findByText('Click to inspect or filter')).toBeInTheDocument();
     expect(screen.getByText(/Traffic 12\.0 MB\/s/)).toBeInTheDocument();
     expect(screen.getByText(/10G link/)).toBeInTheDocument();
-    expect(screen.getByText(/1 link down/)).toBeInTheDocument();
+    expect(screen.queryByText(/1 link down/)).not.toBeInTheDocument();
 
     // Hovering a tile clears network rings and switches cleanly to the tile tooltip.
     fireEvent.pointerOver(tile(container, 'busy-guest'));
@@ -1791,7 +1798,7 @@ describe('InfrastructureMapSurface layout toggle, exposed drawer, and enriched t
     render(() => <InfrastructureMapSurface />);
 
     const exposedPill = screen.getByTestId('infrastructure-map-exposed-summary');
-    expect(exposedPill).toHaveTextContent('2 exposed');
+    expect(exposedPill).toHaveAccessibleName('2 published & routed');
 
     fireEvent.click(exposedPill);
     expect(screen.getByTestId('infrastructure-map-drawer')).toBeInTheDocument();
@@ -1886,6 +1893,13 @@ describe('InfrastructureMapSurface layout toggle, exposed drawer, and enriched t
     expect(list).toHaveTextContent('app-vm');
     expect(list).toHaveTextContent('dns-ct');
     expect(list).not.toHaveTextContent('notes');
+
+    // A layout change can fire pointerover without any pointer movement.
+    const guest = tile(container, 'app-vm');
+    fireEvent.pointerOver(guest, { pointerType: 'mouse' });
+    expect(screen.queryByTestId('infrastructure-map-inspector')).toBeNull();
+    fireEvent.pointerMove(guest, { pointerType: 'mouse' });
+    expect(screen.getByTestId('infrastructure-map-inspector')).toHaveTextContent('app-vm');
   });
 
   it('renders factual relationship pills on hover arcs and strips route hostnames under Hide names', () => {
@@ -3081,7 +3095,8 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     const trafficPill = screen.getByTestId('infrastructure-map-traffic-summary');
     expect(trafficPill.className).toContain('max-w-full');
     expect(trafficPill.className).toContain('min-w-0');
-    expect(trafficPill.querySelector('span')?.className).toContain('truncate');
+    expect(trafficPill.querySelector('span.truncate')).not.toBeNull();
+    expect(trafficPill.querySelector('.md\\:hidden')).toHaveTextContent('Traffic');
 
     // Activating the attention filter uses WCAG AA amber-700 in light mode and renders a dismissible chip.
     const attentionPill = screen.getByTestId('infrastructure-map-attention-filter');
@@ -3248,6 +3263,27 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     }
   });
 
+  it('keeps a spare interface in host details without claiming an incident', async () => {
+    resourcesMock.value = [
+      resource({
+        id: 'agent:spare',
+        type: 'agent',
+        name: 'Lab',
+        platformType: 'agent',
+        health: { verdict: 'ok', reasons: [] },
+        agent: { networkInterfaces: [{ name: 'eno2', linkUp: false }] },
+      }),
+    ];
+    const { container } = render(() => <InfrastructureMapSurface />);
+    expect(screen.queryByTestId('infrastructure-map-attention-filter')).toBeNull();
+    fireEvent.click(container.querySelector('[data-map-hit][aria-label^="Lab,"]')!);
+    const drawer = await screen.findByTestId('infrastructure-map-drawer');
+    expect(screen.queryByTestId('infrastructure-map-drawer-host-warnings')).toBeNull();
+    expect(drawer).toHaveTextContent('1 network interface down');
+    expect(drawer).not.toHaveTextContent('needs attention');
+    expect(drawer.querySelector('a[href="/alerts"]')).toBeNull();
+  });
+
   it('surfaces Unraid identity, runtime sections, warning pill, hover explanation, and host warning drawer on click', async () => {
     resourcesMock.value = [
       resource({
@@ -3327,7 +3363,7 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     expect(drawer).toHaveTextContent('Unraid');
     const warningsBox = await screen.findByTestId('infrastructure-map-drawer-host-warnings');
     expect(warningsBox).toHaveTextContent('Tower Array usage at 82%');
-    expect(warningsBox).toHaveTextContent('View alerts');
+    expect(warningsBox).not.toHaveTextContent('View alerts');
     expect(screen.getByTestId('infrastructure-map-drawer-list')).toHaveTextContent('ubuntu-vm');
     expect(screen.getByTestId('infrastructure-map-drawer-list')).toHaveTextContent('plex');
 

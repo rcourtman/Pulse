@@ -1306,6 +1306,68 @@ describe('buildServiceDiagram', () => {
       });
     });
 
+    it('keeps speed and outages on the addressed interface, including after redaction', () => {
+      const host = resource({
+        id: 'host',
+        name: 'lab',
+        type: 'agent',
+        platformType: 'agent',
+        agent: {
+          networkInterfaces: [
+            {
+              name: 'eth0',
+              addresses: ['10.30.0.10/24', '10.30.0.11/24'],
+              speedMbps: 1000,
+              linkUp: false,
+            },
+            { name: 'eth1', addresses: ['10.20.0.10/24'], speedMbps: 10000, linkUp: true },
+            { name: 'eth2', addresses: [], speedMbps: 2500, linkUp: false },
+          ],
+        },
+      });
+      const model = buildInfrastructureMapModel([host]);
+      for (const source of [model, anonymizeInfrastructureMapModel(model)]) {
+        const diagram = buildServiceDiagram(source);
+        expect(diagram.networks).toHaveLength(2);
+        const lan = diagram.networks.find((n) => n.id === 'net:10.20.0.0/24');
+        expect(lan?.linkSpeedMbps).toBe(10000);
+        expect(lan?.linkDownCount).toBeUndefined();
+        expect(diagram.networks.find((n) => n.id === 'net:10.30.0.0/24')).toMatchObject({
+          linkSpeedMbps: 1000,
+          linkDownCount: 1,
+        });
+        expect(diagram.hostFrames[0].host.linkDownCount).toBe(2);
+      }
+    });
+
+    it('labels only exclusively loopback port bindings without disclosing addresses', () => {
+      const model = buildInfrastructureMapModel([
+        resource({ type: 'docker-host', id: 'host', name: 'lab', platformType: 'docker' }),
+        resource({
+          type: 'app-container',
+          id: 'service',
+          name: 'web',
+          parentId: 'host',
+          platformType: 'docker',
+          status: 'running',
+          docker: {
+            ports: [
+              { publicPort: 9696, ip: '127.0.0.1' },
+              { publicPort: 6000, ip: '::1' },
+              { publicPort: 80, ip: '127.0.0.1' },
+              { publicPort: 80, ip: '0.0.0.0' },
+              { publicPort: 443 },
+            ],
+          },
+        }),
+      ]);
+      for (const source of [model, anonymizeInfrastructureMapModel(model)]) {
+        expect(buildServiceDiagram(source).exposed[0].ports).toBe(
+          ':80, 443 · :6000, 9696 (host only)',
+        );
+      }
+    });
+
     it('aggregates network traffic without double-counting Proxmox hosts and guests, and falls back to hosts when workloads report none', () => {
       const diagram = diagramOf([
         // Network A: Proxmox host + two guests with rates -> sum guests only (no double-count).
@@ -1358,8 +1420,8 @@ describe('buildServiceDiagram', () => {
         netTotalBytes: 4_000_000,
         trafficTier: 'medium',
         linkSpeedMbps: 10000,
-        linkDownCount: 1,
       });
+      expect(lan?.linkDownCount).toBeUndefined();
 
       const dockerNet = diagram.networks.find((network) => network.id === 'net:10.0.50.0/24');
       expect(dockerNet).toMatchObject({
