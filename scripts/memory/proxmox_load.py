@@ -122,7 +122,7 @@ class DashboardStats:
     ws_errors: list[str] = field(default_factory=list)
     resources: dict[str, tuple[str | None, str | None, int | None]] = field(default_factory=dict)
     expected_pbs: dict[str, str] = field(default_factory=dict)
-    pbs_used: dict[tuple[str, str], set[int]] = field(default_factory=dict)
+    pbs_used: dict[tuple[str, str], dict[int, int]] = field(default_factory=dict)
 
     def update_resources(self, data: dict) -> None:
         # Existing resource upserts are merge patches. A metrics-only update
@@ -171,7 +171,7 @@ class DashboardStats:
                     if (isinstance(store, dict) and store.get("name") in PBS_DATASTORES
                             and type(store.get("used")) is int):
                         key = (self.expected_pbs[name], store["name"])
-                        self.pbs_used.setdefault(key, set()).add(store["used"])
+                        self.pbs_used.setdefault(key, {}).setdefault(store["used"], observed_ms)
             if (poll_window is not None and "lastSeen" in row
                     and last_seen_ms is not None and technology is not None and name is not None
                     and (technology, name) in self.expected_guests):
@@ -235,7 +235,7 @@ class PBSObservationWindow:
             self.responses[key] = (count + 1, completed_ms, max(longest, completed_ms - latest))
 
     def status_report(self, expected: dict[str, dict[str, SnapshotCoverage]], finished: float,
-                      dashboard_used: dict[tuple[str, str], set[int]] | None = None) -> dict | None:
+                      dashboard_used: dict[tuple[str, str], dict[int, int]] | None = None) -> dict | None:
         if finished < self.end_s or not expected:
             return None
         start_ms, end_ms = self.start_s * 1000, self.end_s * 1000
@@ -245,7 +245,22 @@ class PBSObservationWindow:
             count, latest, longest = self.responses.get(key, (0, start_ms, 0))
             result = {"responses": count, "longest_gap_ms": max(longest, end_ms - latest)}
             if dashboard_used is not None:
-                result["applied_used_values"] = len(self.served_used.get(key, set()) & dashboard_used.get(key, set()))
+                served = self.served_used.get(key, set())
+                # Match the unique value to a successful in-window write, not
+                # to its accounting time: the dashboard can see the bytes
+                # before the fixture takes the lock to record the write.
+                # A replay or older sequence value cannot advance coverage.
+                last_used = -1
+                last_seen_ms = start_ms
+                advances = longest_applied_gap_ms = 0
+                for used, observed_ms in sorted(dashboard_used.get(key, {}).items(), key=lambda item: item[1]):
+                    if used <= last_used or used not in served or not start_ms <= observed_ms <= end_ms:
+                        continue
+                    advances += 1
+                    longest_applied_gap_ms = max(longest_applied_gap_ms, observed_ms - last_seen_ms)
+                    last_used, last_seen_ms = used, observed_ms
+                result["applied_used_values"] = advances
+                result["longest_applied_gap_ms"] = max(longest_applied_gap_ms, end_ms - last_seen_ms)
             return result
 
         return {

@@ -476,8 +476,8 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertIn("a gap does not identify where observation stopped", text)
 
     def test_steady_pbs_datastore_gap_is_visible_even_when_snapshot_coverage_matches(self):
-        primary = {"store-fast": {"responses": 10, "longest_gap_ms": 30000, "applied_used_values": 10},
-                   "store-archive": {"responses": 10, "longest_gap_ms": 31000, "applied_used_values": 10}}
+        primary = {"store-fast": {"responses": 10, "longest_gap_ms": 30000, "applied_used_values": 10, "longest_applied_gap_ms": 40000},
+                   "store-archive": {"responses": 10, "longest_gap_ms": 31000, "applied_used_values": 10, "longest_applied_gap_ms": 40000}}
         baseline = {
             "pve_nodes": 3, "guests": 35, "pbs_instances": 2, "total_pbs_snapshots": 5200,
             "snapshots_per_group": 50, "pve_requests": 914, "pbs_requests": 210,
@@ -554,6 +554,37 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertIn("| pbs2/store-archive | 10 | 1 |", missing)
         self.assertIn("Applied PBS status evidence limits the comparison.", missing)
         self.assertEqual(observed["rss_growth_kib"], 100000 - 131072)
+
+        silent_candidate = dict(baseline, pbs_steady_datastore_status={
+            "window_s": 300, "datastores": {
+                "pbs1": primary,
+                "pbs2": {**primary, "store-archive": {
+                    **primary["store-archive"], "longest_applied_gap_ms": 180000,
+                }},
+            },
+        })
+        rc, observed, report = self.run_summary(
+            full, samples(100000, 25, 0), estate="proxmox",
+            proxmox={"baseline": baseline, "candidate": silent_candidate},
+            env={"PULSE_MEMORY_GATE": "0"}, wait_statuses=(0, 0),
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(observed["proxmox_comparison_limits"]["steady_polling"], [])
+        warning = ("Candidate: no advancing applied PBS usage for pbs2/store-archive for "
+                   "180 s, more than half of the 300 s RSS window.")
+        self.assertEqual(observed["proxmox_comparison_limits"]["steady_pbs_applied_status"], [warning])
+        self.assertIn(warning, report)
+
+        legacy = {key: value for key, value in primary["store-archive"].items()
+                  if key != "longest_applied_gap_ms"}
+        silent_candidate["pbs_steady_datastore_status"]["datastores"]["pbs2"]["store-archive"] = legacy
+        _, observed, _ = self.run_summary(
+            full, full, estate="proxmox", proxmox={"baseline": baseline, "candidate": silent_candidate},
+            env={"PULSE_MEMORY_GATE": "0"}, wait_statuses=(0, 0),
+        )
+        self.assertEqual(observed["proxmox_comparison_limits"]["steady_pbs_applied_status"], [
+            "Candidate: applied PBS usage timing is unavailable for pbs2/store-archive.",
+        ])
 
         older_window = dict(baseline, pbs_steady_datastore_status={
             **candidate["pbs_steady_datastore_status"], "window_s": 299,
