@@ -4,6 +4,16 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Keep unchanged PBS failure records off the JSON encoder (#6556)
+- Use Proxmox reading times for replication collection failures (#6555)
+- Name the collector of retained Ceph readings (#6552)
+- Skip PBS roster copies when backup scan admission is refused (#6551)
+- Keep watchdog reads off the live poll-return inventory (#6547)
+- Explain which Proxmox VE reading is stale during recovery (#6550)
+- Prepare low-memory manual updates before stopping Pulse (#6548)
+- Release v6.11.0-beta.6 (#6546)
+- Name stale Proxmox VE nodes and their last reading age on Overview (#6545)
+- Keep invalid log settings from blocking server startup (#6542)
 - Show how to delay CPU and memory alerts in Help (#6544)
 - Stop memory sampling when the fixture driver exits (#6543)
 - Keep peer polling independent of dead-letter recovery waits (#6539)

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "decision": "Selected six captures from v6.10.0..HEAD. Map and standalone VMs lead the set. The Proxmox chart drawer gets the only before-and-after pair because the comparison shows how much closer the charts moved to the top. Routes and locators were checked against source, mock fixtures, and merged PRs. The release capture runner could not be executed in this workspace.",
+  "decision": "Selected six captures from v6.10.0..HEAD. Map and standalone VMs lead the set. The Proxmox drawer is the only before-and-after pair because it shows how much higher the charts start. I checked the routes and locators against source, mock fixtures, and merged PRs. Docker access was denied, so the capture runner could not verify the screenshots in this workspace.",
   "captures": [
     {
       "id": "infrastructure-map",
-      "title": "Map with the docked network inspector",
+      "title": "Infrastructure Map with the network inspector",
       "description": "See how hosts, workloads, storage, and backups connect, with network details open beside the diagram.",
       "viewport": {
         "width": 1440,
@@ -51,7 +51,7 @@
     {
       "id": "standalone-vms",
       "title": "Standalone virtual machines",
-      "description": "Machines → VMs brings guests reported by standalone agents into one searchable table with host, hypervisor, and power state.",
+      "description": "Machines → VMs brings guests reported by Pulse Agents into one searchable table with host, hypervisor, and power state.",
       "viewport": {
         "width": 1280,
         "height": 850
@@ -61,9 +61,10 @@
         "route": "/standalone/vms",
         "steps": [],
         "ready": {
-          "kind": "text",
-          "value": "kvm-app-prod-01",
-          "exact": true,
+          "kind": "role",
+          "role": "row",
+          "name": "kvm-app-prod-01",
+          "exact": false,
           "nth": 0
         },
         "crop": {
@@ -77,10 +78,10 @@
     },
     {
       "id": "proxmox-drawer-charts",
-      "title": "Charts higher in resource details",
-      "description": "Compare the same Proxmox node drawer across releases. The charts start higher, and the time controls sit beside the tabs.",
+      "title": "Charts higher in Proxmox node details",
+      "description": "Compare the same node drawer across releases. The charts start higher, with the time controls beside the tabs.",
       "viewport": {
-        "width": 1280,
+        "width": 1440,
         "height": 1000
       },
       "before": {
@@ -91,7 +92,17 @@
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Expand details for pve1",
+              "name": "Show all",
+              "exact": false,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for West Production A",
               "exact": true,
               "nth": 0
             }
@@ -118,7 +129,17 @@
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Expand details for pve1",
+              "name": "Show all",
+              "exact": false,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for West Production A",
               "exact": true,
               "nth": 0
             }
@@ -140,9 +161,9 @@
       "section": "What's improved"
     },
     {
-      "id": "workload-view-options",
-      "title": "New Workloads View options",
-      "description": "Colour network and disk I/O by throughput and turn on the QEMU guest-agent version column from View.",
+      "id": "workload-io-by-rate",
+      "title": "Workload I/O colours by throughput",
+      "description": "Choose By rate in View to colour disk and network I/O by throughput. The legend explains each colour.",
       "viewport": {
         "width": 1280,
         "height": 900
@@ -170,26 +191,6 @@
               "exact": true,
               "nth": 0
             }
-          },
-          {
-            "action": "click",
-            "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "Columns",
-              "exact": false,
-              "nth": 0
-            }
-          },
-          {
-            "action": "click",
-            "locator": {
-              "kind": "role",
-              "role": "checkbox",
-              "name": "QEMU agent",
-              "exact": true,
-              "nth": 0
-            }
           }
         ],
         "ready": {
@@ -211,7 +212,7 @@
     {
       "id": "alert-incident-timeline",
       "title": "Incident timeline in Alert History",
-      "description": "Open a timeline from History and refresh it while keeping the events already loaded in view.",
+      "description": "Review the events from alert to resolution and refresh the timeline while keeping loaded events in view.",
       "viewport": {
         "width": 390,
         "height": 844
@@ -232,9 +233,8 @@
           }
         ],
         "ready": {
-          "kind": "role",
-          "role": "button",
-          "name": "Refresh",
+          "kind": "text",
+          "value": "Alert resolved",
           "exact": true,
           "nth": 0
         },
@@ -251,7 +251,7 @@
     {
       "id": "backup-coverage-gap",
       "title": "Backup Coverage explains protection gaps",
-      "description": "See why a guest is unprotected directly in its row. This example has only guest snapshots.",
+      "description": "See why a guest is unprotected directly in its row. This workload has only local guest snapshots.",
       "viewport": {
         "width": 1280,
         "height": 1100
@@ -259,12 +259,22 @@
       "before": null,
       "after": {
         "route": "/proxmox/backups/coverage?q=docs-portal-01&reason=snapshots-only",
-        "steps": [],
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "role",
+              "role": "row",
+              "name": "docs-portal-01",
+              "exact": false,
+              "nth": 0
+            }
+          }
+        ],
         "ready": {
-          "kind": "role",
-          "role": "row",
-          "name": "docs-portal-01",
-          "exact": false,
+          "kind": "text",
+          "value": "Only guest snapshots",
+          "exact": true,
           "nth": 0
         },
         "crop": {
