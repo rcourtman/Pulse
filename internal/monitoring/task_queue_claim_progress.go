@@ -18,6 +18,8 @@ type pollClaimProgress struct {
 	mu                 sync.Mutex
 	claimedAt          map[taskQueueKey]time.Time
 	returnedAt         map[taskQueueKey]time.Time
+	latestReturn       time.Time
+	latestReturnDirty  bool      // latestReturn is an upper bound until rebuilt
 	queueEligibleAt    time.Time // start of the current due backlog, or next deadline if all work is future
 	lastWorkerProgress time.Time // any dequeue or return, including queue-only handoffs
 }
@@ -45,6 +47,12 @@ func (p *pollClaimProgress) release(key taskQueueKey, at time.Time, admitted boo
 		}
 		if at.After(p.returnedAt[key]) {
 			p.returnedAt[key] = at
+			if !at.Before(p.latestReturn) {
+				// A return at or beyond the old maximum makes it exact
+				// again even after a target removal.
+				p.latestReturn = at
+				p.latestReturnDirty = false
+			}
 		}
 	}
 	p.mu.Unlock()
@@ -54,8 +62,30 @@ func (p *pollClaimProgress) release(key taskQueueKey, at time.Time, admitted boo
 // longer show that the scheduler is serving the targets that remain.
 func (p *pollClaimProgress) forget(key taskQueueKey) {
 	p.mu.Lock()
-	delete(p.returnedAt, key)
+	if at, ok := p.returnedAt[key]; ok {
+		delete(p.returnedAt, key)
+		if at.Equal(p.latestReturn) {
+			p.latestReturnDirty = true
+		}
+	}
 	p.mu.Unlock()
+}
+
+// Most watchdog reads need only the current maximum. Scan once after removing
+// a target that held it, not on every check while a claim remains overdue.
+// Delay the scan until a check actually needs return evidence, so removal and
+// completion don't scan the inventory under the worker queue lock.
+func (p *pollClaimProgress) latestReturnLocked() time.Time {
+	if p.latestReturnDirty {
+		p.latestReturn = time.Time{}
+		for _, at := range p.returnedAt {
+			if at.After(p.latestReturn) {
+				p.latestReturn = at
+			}
+		}
+		p.latestReturnDirty = false
+	}
+	return p.latestReturn
 }
 
 // stall reports whether polling has stopped. A claim out for at least after
@@ -86,12 +116,7 @@ func (p *pollClaimProgress) stall(now time.Time, after time.Duration) (time.Time
 	if !wedged {
 		return time.Time{}, false
 	}
-	var lastReturn time.Time
-	for _, at := range p.returnedAt {
-		if at.After(lastReturn) {
-			lastReturn = at
-		}
-	}
+	lastReturn := p.latestReturnLocked()
 	if !lastReturn.IsZero() && !lastReturn.Before(newestWedged) {
 		return time.Time{}, false
 	}

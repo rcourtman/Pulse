@@ -127,6 +127,44 @@ func TestPollClaimProgressStall(t *testing.T) {
 		}
 	})
 
+	t.Run("latest return follows live targets across retirement", func(t *testing.T) {
+		var p pollClaimProgress
+		p.claim(pve, now.Add(-20*time.Minute))
+		p.claim(pbs, now.Add(-10*time.Minute))
+		a := taskQueueKey{InstanceTypeAvailability, "a"}
+		b := taskQueueKey{InstanceTypeAvailability, "b"}
+		peer := taskQueueKey{InstanceTypePMG, "peer"}
+		returnAt := func(key taskQueueKey, at time.Time) {
+			p.claim(key, at.Add(-time.Second))
+			p.release(key, at, true)
+		}
+		expect := func(want time.Time, wantStalled bool) {
+			t.Helper()
+			got, stalled := p.stall(now, after)
+			if !got.Equal(want) || stalled != wantStalled {
+				t.Fatalf("progress = %v, stalled = %t; want %v, %t", got, stalled, want, wantStalled)
+			}
+		}
+
+		top := now.Add(-time.Minute)
+		returnAt(a, top)
+		returnAt(b, top)
+		p.forget(a)
+		expect(time.Time{}, false) // The equal return on b is still live.
+
+		p.forget(b)
+		earlier := now.Add(-15 * time.Minute)
+		returnAt(peer, earlier)
+		expect(earlier, true) // The removed maximum is not evidence of progress.
+		expect(earlier, true) // A second read must give the same evidence.
+
+		p.forget(peer)
+		returnAt(a, now.Add(-time.Second))
+		expect(time.Time{}, false) // New evidence supersedes an invalid maximum.
+		p.forget(a)
+		expect(now.Add(-20*time.Minute), true)
+	})
+
 	t.Run("a new claim neither causes nor clears a wedge", func(t *testing.T) {
 		var p pollClaimProgress
 		p.claim(pve, now.Add(-10*time.Minute))
