@@ -2944,7 +2944,31 @@ type PackedUnit = SizedLayoutUnit | SizedColumnUnit;
  * the hosts stay on one bus, and the drawing stays larger. Order is kept, and
  * nothing is stacked while everything fits on one row as it is.
  */
-const stackShortUnits = (units: SizedLayoutUnit[], inner: number): PackedUnit[] => {
+const widenSizedHostFrame = (
+  sized: SizedHostFrame,
+  cardW: number,
+  density: MapLayoutOptions['density'],
+): SizedHostFrame => {
+  if (sized.w >= cardW) return sized;
+  if (density !== 'names') {
+    return { ...sized, w: cardW };
+  }
+  const bodyW = cardW - CARD_PAD * 2;
+  const colW = (bodyW - (sized.columns - 1) * COL_GAP) / sized.columns;
+  const stackRows = sized.stackRows.map((row) =>
+    row.map((entry) => ({
+      ...entry,
+      w: entry.span * colW + (entry.span - 1) * COL_GAP,
+    })),
+  );
+  return { ...sized, w: cardW, colW, stackRows };
+};
+
+const stackShortUnits = (
+  units: SizedLayoutUnit[],
+  inner: number,
+  density: MapLayoutOptions['density'],
+): PackedUnit[] => {
   const totalW = units.reduce((sum, unit) => sum + unit.w, 0) + GROUP_GAP * (units.length - 1);
   if (units.length < 3 || totalW <= inner) return units;
   const tallest = Math.max(...units.map((unit) => unit.h));
@@ -2958,7 +2982,7 @@ const stackShortUnits = (units: SizedLayoutUnit[], inner: number): PackedUnit[] 
       const cardW = Math.max(...column.map((unit) => unit.w));
       packed.push({
         kind: 'column',
-        children: column.map((unit) => ({ ...unit.sized, w: cardW })),
+        children: column.map((unit) => widenSizedHostFrame(unit.sized, cardW, density)),
         w: cardW + COLUMN_RAIL_W,
         h: columnH,
       });
@@ -3967,7 +3991,7 @@ function placeHostDiagram(
       sizeLayoutUnit(unit, options.density, inner, liveTraffic, maxColumns),
     );
     const plainRows: PackedUnit[][] = packIntoRows(plainUnits, inner, GROUP_GAP);
-    const stackedUnits = stackShortUnits(plainUnits, inner);
+    const stackedUnits = stackShortUnits(plainUnits, inner, options.density);
     const stackedRows =
       stackedUnits === plainUnits ? plainRows : packIntoRows(stackedUnits, inner, GROUP_GAP);
     // Columns are kept only where they make the hosts shorter on the page.

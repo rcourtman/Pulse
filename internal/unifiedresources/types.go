@@ -1974,6 +1974,7 @@ type K8sData struct {
 	NumberUnavailable            int32                  `json:"numberUnavailable,omitempty"`
 	NumberMisscheduled           int32                  `json:"numberMisscheduled,omitempty"`
 	ServiceName                  string                 `json:"serviceName,omitempty"`
+	ServiceNames                 []string               `json:"serviceNames,omitempty"`
 	ServiceType                  string                 `json:"serviceType,omitempty"`
 	ClusterIP                    string                 `json:"clusterIp,omitempty"`
 	ExternalIPs                  []string               `json:"externalIps,omitempty"`

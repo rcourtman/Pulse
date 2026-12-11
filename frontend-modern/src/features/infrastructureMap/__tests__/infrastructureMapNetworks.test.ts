@@ -428,8 +428,9 @@ describe('Proxmox bridges and VLANs', () => {
 
   it('reads a flat homelab as one bridge on one LAN', () => {
     // The shapes a real single-node estate sends: the node's own bridge with a
-    // prefix and a VPN address without a usable one, containers that report an
-    // address with no prefix, and VMs with no guest agent that report nothing.
+    // prefix plus a Tailscale overlay interface (ignored when a LAN IP exists),
+    // containers that report an address with no prefix, and VMs with no guest
+    // agent that report nothing.
     const { segments, attachments } = resolveMapNetworks([
       resource({
         id: 'node',
@@ -452,7 +453,6 @@ describe('Proxmox bridges and VLANs', () => {
     ]);
     expect(segments.map((segment) => [segment.label, segment.kind, segment.detail])).toEqual([
       ['vmbr0', 'bridge', '192.168.0.0/24'],
-      ['Other addresses', 'other', undefined],
     ]);
     expect(segments[0].memberCount).toBe(4);
     expect(attachments.get('docker')).toEqual([
@@ -572,5 +572,39 @@ describe('Proxmox bridges and VLANs', () => {
       expect(text).not.toContain(secret);
     }
     expect(anonymous.segments.every((segment) => segment.detail === undefined)).toBe(true);
+  });
+
+  it('ignores Tailscale, WireGuard, Cilium, and CGNAT 100.64.0.0/10 overlay IPs when a host has a LAN address', () => {
+    const { segments, attachments } = resolveMapNetworks([
+      resource({
+        id: 'agent-tower',
+        type: 'agent',
+        name: 'Tower',
+        platformType: 'agent',
+        identity: { ips: ['100.88.14.2', '192.168.10.20'] },
+        agent: {
+          networkInterfaces: [
+            { name: 'tailscale0', addresses: ['100.88.14.2/32'] },
+            { name: 'wg0', addresses: ['10.200.0.1/24'] },
+            { name: 'cilium_host', addresses: ['10.244.0.1/32'] },
+            { name: 'eth0', addresses: ['192.168.10.20/24'] },
+          ],
+        },
+      }),
+      resource({
+        id: 'agent-vps',
+        type: 'agent',
+        name: 'remote-vps',
+        platformType: 'agent',
+        identity: { ips: ['100.88.14.9'] },
+      }),
+    ]);
+
+    expect(attachments.get('agent-tower')).toEqual([
+      { segmentId: 'net:192.168.10.0/24', address: '192.168.10.20' },
+    ]);
+    // A host with only a 100.64.0.0/10 IP still keeps it.
+    expect(attachments.get('agent-vps')).toEqual([{ segmentId: 'other', address: '100.88.14.9' }]);
+    expect(segments.map((s) => s.id)).toEqual(['net:192.168.10.0/24', 'other']);
   });
 });

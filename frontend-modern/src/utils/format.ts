@@ -600,6 +600,7 @@ export type NormalizedDisk = Disk & {
   used: number;
   free: number;
   usage: number;
+  filesystem?: string;
 };
 
 /**
@@ -624,6 +625,7 @@ export function normalizeDiskArray(disks?: DiskInput[]): NormalizedDisk[] | unde
       usage,
       mountpoint: d.mountpoint,
       type: d.filesystem ?? d.type,
+      ...(d.filesystem ? { filesystem: d.filesystem } : {}),
       device: d.device,
     };
   });

@@ -901,6 +901,7 @@ func cloneKubernetesIngresses(src []KubernetesIngress) []KubernetesIngress {
 	for i, ingress := range src {
 		copy := ingress
 		copy.Hosts = append([]string(nil), ingress.Hosts...)
+		copy.ServiceNames = append([]string(nil), ingress.ServiceNames...)
 		copy.Addresses = append([]string(nil), ingress.Addresses...)
 		copy.Labels = cloneStringMap(ingress.Labels)
 		dest[i] = copy.NormalizeCollections()

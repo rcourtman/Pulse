@@ -72,6 +72,7 @@ func resourceFromProxmoxNode(node models.Node, linkedHost *models.Host) (Resourc
 		PVEVersion:                   node.PVEVersion,
 		KernelVersion:                node.KernelVersion,
 		Uptime:                       node.Uptime,
+		CPUs:                         node.CPUInfo.Cores,
 		CPUInfo:                      &CPUInfo{Model: node.CPUInfo.Model, Cores: node.CPUInfo.Cores, Sockets: node.CPUInfo.Sockets},
 		LoadAverage:                  append([]float64(nil), node.LoadAverage...),
 		NetworkInterfaces:            convertInterfaces(node.NetworkInterfaces),
@@ -3514,6 +3515,10 @@ func resourceFromKubernetesIngress(cluster models.KubernetesCluster, ingress mod
 	data.Namespace = ingress.Namespace
 	data.ClassName = ingress.ClassName
 	data.Hosts = append([]string(nil), ingress.Hosts...)
+	data.ServiceNames = append([]string(nil), ingress.ServiceNames...)
+	if len(ingress.ServiceNames) > 0 {
+		data.ServiceName = ingress.ServiceNames[0]
+	}
 	data.Addresses = append([]string(nil), ingress.Addresses...)
 	data.Labels = labels
 	data.CreatedAt = zeroTimeToPtr(ingress.CreatedAt)

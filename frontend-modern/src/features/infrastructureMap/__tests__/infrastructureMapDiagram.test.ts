@@ -9,7 +9,7 @@ import {
   layoutServiceDiagram,
   measureServiceDiagram,
 } from '../infrastructureMapDiagram';
-import { buildMapExportSvg } from '../infrastructureMapExport';
+import { buildMapExportSvg, resolveMapPalette } from '../infrastructureMapExport';
 import {
   busiestSpikingTileIds,
   elevatedLoadTone,
@@ -4643,6 +4643,70 @@ describe('layoutServiceDiagram', () => {
       const rects = ofKind(scene, 'rect');
       expect(rects.some((r) => r.h === 2.5 && r.fill === 'attention')).toBe(true);
       expect(rects.some((r) => r.h === 3 && r.fill === 'attention')).toBe(true);
+    });
+
+    it('forwards active filters in buildMapExportSvg and unwraps chained CSS variables in resolveMapPalette', () => {
+      const model = buildInfrastructureMapModel([
+        resource({
+          id: 'agent:alpha',
+          type: 'agent',
+          name: 'alpha-box',
+          platformType: 'agent',
+          status: 'online',
+        }),
+        resource({
+          id: 'docker:alpha/jellyfin',
+          type: 'app-container',
+          name: 'jellyfin',
+          parentId: 'agent:alpha',
+          platformType: 'docker',
+          status: 'running',
+        }),
+        resource({
+          id: 'docker:alpha/radarr',
+          type: 'app-container',
+          name: 'radarr',
+          parentId: 'agent:alpha',
+          platformType: 'docker',
+          status: 'running',
+        }),
+      ]);
+
+      const { svg } = buildMapExportSvg(model, {
+        title: 'Filtered map',
+        density: 'names',
+        palette: MAP_PALETTES.dark,
+        filter: { query: 'jellyfin' },
+        now: new Date('2026-12-10T00:00:00Z'),
+      });
+      expect(svg).toContain('jellyfin');
+      expect(svg).not.toContain('radarr');
+
+      const originalGetComputedStyle = window.getComputedStyle;
+      vi.spyOn(window, 'getComputedStyle').mockReturnValue({
+        getPropertyValue: (prop: string) => {
+          if (prop === '--map-surface') return 'var(--theme-bg)';
+          if (prop === '--theme-bg') return '#101820';
+          if (prop === '--map-broken') return 'var(--missing-var)';
+          return '';
+        },
+      } as unknown as CSSStyleDeclaration);
+      try {
+        const resolved = resolveMapPalette(
+          {
+            ...MAP_PALETTES.dark,
+            surface: 'var(--map-surface)',
+            border: 'var(--map-broken)',
+          },
+          true,
+        );
+        expect(resolved.surface).toBe('#101820');
+        // Unresolved variable falls back to concrete palette color, never leaving raw var(...).
+        expect(resolved.border).toBe(MAP_PALETTES.dark.border);
+        expect(resolved.border).not.toContain('var(');
+      } finally {
+        window.getComputedStyle = originalGetComputedStyle;
+      }
     });
   });
 });

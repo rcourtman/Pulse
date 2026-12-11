@@ -103,6 +103,7 @@ func (rr *ResourceRegistry) refreshStorageConsumersLocked() {
 		addProxmoxStorageConsumers(consumersByStorage, rr.resources, proxmoxIndex)
 	}
 
+	addVMwareStorageConsumers(consumersByStorage, rr.resources)
 	rr.addPBSStorageConsumersLocked(consumersByStorage)
 	applyStorageConsumers(rr.resources, consumersByStorage)
 	applySourceOwnedStorageConsumers(rr.resources, sourceOwned)
@@ -154,6 +155,61 @@ func addProxmoxStorageConsumers(consumersByStorage map[string]map[string]*storag
 		matches := matchStorageConsumers(resource, index)
 		for storageID, diskCount := range matches {
 			addStorageConsumerSummary(consumersByStorage, storageID, resource, diskCount)
+		}
+	}
+}
+
+func addVMwareStorageConsumers(consumersByStorage map[string]map[string]*storageConsumerSummary, resources map[string]*Resource) {
+	type vmwareDatastoreKey struct {
+		connectionID string
+		key          string
+	}
+	byObjectID := make(map[vmwareDatastoreKey]*Resource)
+	byName := make(map[vmwareDatastoreKey][]*Resource)
+	for _, resource := range resources {
+		if resource == nil || resource.Type != ResourceTypeStorage || resource.Storage == nil || resource.VMware == nil {
+			continue
+		}
+		connID := strings.TrimSpace(resource.VMware.ConnectionID)
+		if moID := strings.TrimSpace(resource.VMware.ManagedObjectID); moID != "" {
+			byObjectID[vmwareDatastoreKey{connectionID: connID, key: moID}] = resource
+		}
+		if name := strings.ToLower(strings.TrimSpace(resource.Name)); name != "" {
+			k := vmwareDatastoreKey{connectionID: connID, key: name}
+			byName[k] = append(byName[k], resource)
+		}
+	}
+	if len(byObjectID) == 0 && len(byName) == 0 {
+		return
+	}
+	for _, resource := range resources {
+		if resource == nil || resource.Type != ResourceTypeVM || resource.VMware == nil {
+			continue
+		}
+		connID := strings.TrimSpace(resource.VMware.ConnectionID)
+		matched := make(map[string]struct{})
+		for _, dsID := range resource.VMware.DatastoreIDs {
+			dsID = strings.TrimSpace(dsID)
+			if dsID == "" {
+				continue
+			}
+			if ds := byObjectID[vmwareDatastoreKey{connectionID: connID, key: dsID}]; ds != nil {
+				matched[ds.ID] = struct{}{}
+			}
+		}
+		if len(matched) == 0 {
+			for _, dsName := range resource.VMware.DatastoreNames {
+				dsName = strings.ToLower(strings.TrimSpace(dsName))
+				if dsName == "" {
+					continue
+				}
+				if matches := byName[vmwareDatastoreKey{connectionID: connID, key: dsName}]; len(matches) == 1 {
+					matched[matches[0].ID] = struct{}{}
+				}
+			}
+		}
+		for storageID := range matched {
+			addStorageConsumerSummary(consumersByStorage, storageID, resource, 1)
 		}
 	}
 }

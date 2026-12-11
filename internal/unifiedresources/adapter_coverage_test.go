@@ -1251,3 +1251,38 @@ func TestUnraidInventoryRowDoesNotMaskTheSMARTRowState(t *testing.T) {
 		t.Fatalf("merged disk presents the SMART row's uncollected reading under another state: temperature=%d collection=%+v", got.Temperature, got.Collection)
 	}
 }
+
+func TestResourceFromProxmoxNodePopulatesCPUCores(t *testing.T) {
+	t.Parallel()
+	res, _ := resourceFromProxmoxNode(models.Node{
+		ID:       "pve-node-1",
+		Name:     "delly",
+		Instance: "homelab",
+		Status:   "online",
+		CPUInfo:  models.CPUInfo{Cores: 16, Sockets: 1, Model: "Intel Xeon"},
+	}, nil)
+	if res.Proxmox == nil || res.Proxmox.CPUs != 16 {
+		t.Fatalf("Proxmox.CPUs = %+v, want 16", res.Proxmox)
+	}
+}
+
+func TestResourceFromKubernetesIngressPopulatesServiceNames(t *testing.T) {
+	t.Parallel()
+	cluster := models.KubernetesCluster{ID: "k8s-main", Name: "main"}
+	res, _ := resourceFromKubernetesIngress(cluster, models.KubernetesIngress{
+		UID:          "ing-1",
+		Name:         "apps",
+		Namespace:    "media",
+		Hosts:        []string{"jellyfin.lab.example", "sonarr.lab.example"},
+		ServiceNames: []string{"jellyfin-svc", "sonarr-svc"},
+	}, nil)
+	if res.Kubernetes == nil {
+		t.Fatalf("expected Kubernetes metadata on ingress resource")
+	}
+	if res.Kubernetes.ServiceName != "jellyfin-svc" {
+		t.Fatalf("ServiceName = %q, want jellyfin-svc", res.Kubernetes.ServiceName)
+	}
+	if len(res.Kubernetes.ServiceNames) != 2 || res.Kubernetes.ServiceNames[0] != "jellyfin-svc" || res.Kubernetes.ServiceNames[1] != "sonarr-svc" {
+		t.Fatalf("ServiceNames = %v, want [jellyfin-svc sonarr-svc]", res.Kubernetes.ServiceNames)
+	}
+}

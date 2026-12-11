@@ -2381,4 +2381,200 @@ describe('live network telemetry extraction', () => {
     // Hidden insideGuestId Docker host must not inflate summary attentionCount.
     expect(model.attentionCount).toBe(0);
   });
+
+  it('covers second-audit wire, workload state, template, K8s multi-service ingress, and gateway ownership invariants', () => {
+    const pve = resource({
+      id: 'pve-node-1',
+      type: 'agent',
+      name: 'pve-agentless',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      proxmox: { cpuInfo: { cores: 16 } },
+    });
+    const lxcWithTypeMount = resource({
+      id: 'lxc-media',
+      type: 'system-container',
+      name: 'media-lxc',
+      parentId: 'pve-node-1',
+      platformType: 'proxmox-pve',
+      status: 'running',
+      proxmox: {
+        vmid: 101,
+        disks: [
+          {
+            device: '/mnt/media',
+            mountpoint: '/media',
+            type: 'mp0',
+            total: 2_000_000_000,
+            used: 800_000_000,
+            free: 1_200_000_000,
+            usage: 40,
+          },
+        ],
+      },
+    });
+    const templateVm = resource({
+      id: 'vm-template',
+      type: 'vm',
+      name: 'ubuntu-24-template',
+      parentId: 'pve-node-1',
+      platformType: 'proxmox-pve',
+      status: 'stopped',
+      proxmox: { vmid: 9000, template: true },
+    });
+    const stoppedDocker = resource({
+      id: 'c-exited',
+      type: 'app-container',
+      name: 'backup-runner',
+      parentId: 'pve-node-1',
+      platformType: 'docker',
+      status: 'offline',
+      docker: { containerState: 'exited' },
+    });
+    const poweredOffVmware = resource({
+      id: 'vmware-off',
+      type: 'vm',
+      name: 'win-test',
+      parentId: 'pve-node-1',
+      platformType: 'vmware-vsphere',
+      status: 'offline',
+      vmware: { powerState: 'poweredOff' },
+    });
+
+    // K8s cluster with node-parented pod + multi-service ingress + succeeded job pod
+    const k8sCluster = resource({
+      id: 'k8s-cluster-1',
+      type: 'k8s-cluster',
+      name: 'k3s-prod',
+      platformType: 'kubernetes',
+      status: 'online',
+    });
+    const k8sNode = resource({
+      id: 'k8s-node-1',
+      type: 'k8s-node',
+      name: 'k3s-worker-1',
+      parentId: 'k8s-cluster-1',
+      platformType: 'kubernetes',
+      status: 'online',
+    });
+    const k8sService = resource({
+      id: 'k8s-svc-api',
+      type: 'k8s-service',
+      name: 'api-svc',
+      parentId: 'k8s-cluster-1',
+      platformType: 'kubernetes',
+      status: 'online',
+      kubernetes: {
+        namespace: 'prod',
+        serviceName: 'api-svc',
+        serviceType: 'ClusterIP',
+        selector: { app: 'api' },
+      },
+    });
+    const k8sIngress = resource({
+      id: 'k8s-ing-shared',
+      type: 'k8s-ingress',
+      name: 'shared-ingress',
+      parentId: 'k8s-cluster-1',
+      platformType: 'kubernetes',
+      status: 'online',
+      kubernetes: {
+        namespace: 'prod',
+        serviceName: 'web-svc',
+        serviceNames: ['web-svc', 'api-svc'],
+        hosts: ['api.lab.example'],
+      },
+    });
+    const k8sPod = resource({
+      id: 'k8s-pod-api',
+      type: 'pod',
+      name: 'api-0',
+      parentId: 'k8s-node-1',
+      platformType: 'kubernetes',
+      status: 'running',
+      kubernetes: {
+        namespace: 'prod',
+        podPhase: 'Running',
+        labels: { app: 'api' },
+      },
+    });
+    const k8sJobPod = resource({
+      id: 'k8s-pod-job',
+      type: 'pod',
+      name: 'db-migrate-1',
+      parentId: 'k8s-node-1',
+      platformType: 'kubernetes',
+      status: 'offline',
+      kubernetes: {
+        namespace: 'prod',
+        podPhase: 'Succeeded',
+      },
+    });
+
+    // Gateway IP answered by both a monitored router VM and an availability check on that IP
+    const routerVm = resource({
+      id: 'vm-opnsense',
+      type: 'vm',
+      name: 'opnsense',
+      parentId: 'pve-node-1',
+      platformType: 'proxmox-pve',
+      status: 'running',
+      identity: { ips: ['192.168.10.1'] },
+    });
+    const routerCheck = resource({
+      id: 'check-router',
+      type: 'network-endpoint',
+      name: 'Gateway ICMP',
+      platformType: 'availability',
+      status: 'online',
+      availability: { targetKind: 'router', address: '192.168.10.1', available: true },
+    });
+    const clientHost = resource({
+      id: 'agent-client',
+      type: 'agent',
+      name: 'workstation',
+      platformType: 'agent',
+      status: 'online',
+      agent: {
+        networkInterfaces: [{ name: 'eth0', addresses: ['192.168.10.50/24'] }],
+        defaultGateways: [{ address: '192.168.10.1', interface: 'eth0' }],
+      },
+    });
+
+    const model = buildInfrastructureMapModel([
+      pve,
+      lxcWithTypeMount,
+      templateVm,
+      stoppedDocker,
+      poweredOffVmware,
+      k8sCluster,
+      k8sNode,
+      k8sService,
+      k8sIngress,
+      k8sPod,
+      k8sJobPod,
+      routerVm,
+      routerCheck,
+      clientHost,
+    ]);
+
+    const pveHost = hostNamed(model.blocks, 'pve-agentless');
+    expect(pveHost.cpuCores).toBe(16);
+    const pveItems = pveHost.sections.flatMap((s) => s.items);
+    expect(pveItems.find((i) => i.id === 'lxc-media')?.mounts).toEqual([
+      { total: 2_000_000_000, used: 800_000_000 },
+    ]);
+    expect(pveItems.find((i) => i.id === 'vm-template')).toBeUndefined();
+    expect(pveItems.find((i) => i.id === 'c-exited')?.health).toBe('off');
+    expect(pveItems.find((i) => i.id === 'vmware-off')?.health).toBe('off');
+
+    const k8sHost = hostNamed(model.blocks, 'k3s-prod');
+    const k8sItems = k8sHost.sections.flatMap((s) => s.items);
+    expect(k8sItems.find((i) => i.id === 'k8s-pod-api')?.ingressHosts).toEqual(['api.lab.example']);
+    expect(k8sItems.find((i) => i.id === 'k8s-pod-job')).toBeUndefined();
+
+    expect(model.connections.gateways).toEqual([
+      expect.objectContaining({ address: '192.168.10.1', resourceId: 'vm-opnsense' }),
+    ]);
+  });
 });

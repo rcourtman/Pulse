@@ -8,6 +8,7 @@ import {
   on,
   onCleanup,
   onMount,
+  untrack,
   useContext,
 } from 'solid-js';
 import ActivityIcon from 'lucide-solid/icons/activity';
@@ -33,7 +34,7 @@ import { FeaturePreviewTag } from '@/components/FeatureRelease';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusDot } from '@/components/shared/StatusDot';
-import { showPressedTooltip } from '@/components/shared/Tooltip';
+import { hideTooltip, showPressedTooltip } from '@/components/shared/Tooltip';
 import { buildAvailabilityTargetAddPath } from '@/components/Settings/availabilitySettingsModel';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { useDarkMode, WebSocketContext } from '@/contexts/appRuntime';
@@ -828,8 +829,9 @@ export function InfrastructureMapSurface() {
     batch(() => {
       setNamesHidden(next);
       if (next) {
-        // Clear search terms and active network filters so hostnames or folded
+        // Clear search terms, open tooltips, and active network filters so hostnames or folded
         // bridge IDs cannot remain visible after redaction.
+        hideTooltip();
         setSearchQuery('');
         setNetworkFilter(null);
         setHoveredNetwork(null);
@@ -1067,7 +1069,11 @@ export function InfrastructureMapSurface() {
   const networkCount = createMemo(() => fullDiagram()?.networks.length ?? 0);
   const matchedResourceCount = createMemo(() => {
     const diagram = activeDiagram();
-    return diagram ? countDiagramResources(diagram) : 0;
+    if (!diagram) return 0;
+    const count = countDiagramResources(diagram);
+    if (!hasActiveFilter()) return count;
+    const total = totalResourceCount();
+    return total > 0 ? Math.min(count, total) : count;
   });
   const totalResourceCount = createMemo(() => {
     const diagram = fullDiagram();
@@ -1170,7 +1176,9 @@ export function InfrastructureMapSurface() {
   };
   const body = createMemo(() => {
     const current = scene();
-    return current ? renderMapSceneBody(current, palette(), hrefForHit) : '';
+    return current
+      ? renderMapSceneBody(current, palette(), hrefForHit, { anonymizeTileIds: namesHidden() })
+      : '';
   });
 
   const hoveredHit = createMemo<MapHit | null>(() => {
@@ -1266,7 +1274,13 @@ export function InfrastructureMapSurface() {
   onCleanup(clearSuppressedClick);
   const handleViewportPointerDown = (event: PointerEvent) => {
     clearSuppressedClick();
-    if (zoom() <= MIN_ZOOM || event.button !== 0 || event.pointerType === 'touch') return;
+    if (
+      zoom() <= MIN_ZOOM ||
+      event.button !== 0 ||
+      (event.pointerType === 'touch' && space()?.phone)
+    ) {
+      return;
+    }
     dragStart = {
       x: event.clientX,
       y: event.clientY,
@@ -1330,6 +1344,59 @@ export function InfrastructureMapSurface() {
       );
     }
   };
+  const syncSvgOverlay = (svg: SVGSVGElement | undefined) => {
+    const current = scene();
+    const shown = hoveredHit();
+    const hoveredNet = hoveredNetworkInfo();
+    const pillId = pillSpotlightId();
+    const spotlightOptions = { anonymizeTileIds: namesHidden() };
+    const layer = svg?.querySelector(`[${MAP_RINGS_ATTRIBUTE}]`);
+    if (!layer) {
+      applyMapSpotlight(svg, null, spotlightOptions);
+      return;
+    }
+    if (!current) {
+      layer.innerHTML = '';
+      applyMapSpotlight(svg, null, spotlightOptions);
+      return;
+    }
+    if (shown) {
+      // A tapped tile is marked as well: no pointer rests on it to show which
+      // tile the card is about.
+      layer.innerHTML =
+        (armed() === null ? '' : renderMapTappedTile(current, shown, palette())) +
+        renderMapLinkRings(current, shown, palette());
+      if (shown.linked?.length) {
+        applyMapSpotlight(svg, new Set([shown.id, ...shown.linked]), spotlightOptions);
+      } else {
+        applyMapSpotlight(svg, null, spotlightOptions);
+      }
+      return;
+    }
+    if (hoveredNet) {
+      const color = palette()[networkTone(hoveredNet.colorIndex)];
+      layer.innerHTML = renderMapNetworkRings(current, hoveredNet.id, color);
+      const highlighted = new Set<string>();
+      for (const hit of hits()) {
+        if (hit.segmentIds?.includes(hoveredNet.id)) {
+          highlighted.add(hit.id);
+        }
+      }
+      applyMapSpotlight(svg, highlighted.size > 0 ? highlighted : null, spotlightOptions);
+      return;
+    }
+    if (pillId) {
+      const pillHit = hits().find((hit) => hit.id === pillId);
+      if (pillHit) {
+        layer.innerHTML = renderMapLinkRings(current, pillHit, palette());
+        applyMapSpotlight(svg, new Set([pillHit.id, ...(pillHit.linked ?? [])]), spotlightOptions);
+        return;
+      }
+    }
+    layer.innerHTML = '';
+    applyMapSpotlight(svg, null, spotlightOptions);
+  };
+
   // The drawing is put in again on every refresh. A tile's target stays the
   // element it was where the same resource is still drawn in the same place
   // (`drawMapSceneBody`), and is a new one where the map has changed shape.
@@ -1366,6 +1433,10 @@ export function InfrastructureMapSurface() {
         } else {
           setTabStop(svg);
         }
+        // Re-apply link arcs and spotlight classes onto the freshly replaced SVG
+        // marks synchronously so a resize or redraw never leaves the SVG dimmed
+        // with empty rings when the spotlight effect ran earlier in the flush.
+        untrack(() => syncSvgOverlay(svg));
       } finally {
         restoringDismissedFocus = false;
         redrawingSvg = false;
@@ -1378,60 +1449,10 @@ export function InfrastructureMapSurface() {
   // focused, the tiles its connections join it to are ringed with curved
   // connection arcs, and its card says what each connection is. While a network
   // pill is pointed at or focused, every member tile on that network is ringed
-  // in the network's own colour. Declared after the effect above, so it runs
-  // once the drawing it adds to has been replaced.
+  // in the network's own colour.
   createEffect(() => {
     body();
-    const current = scene();
-    const shown = hoveredHit();
-    const hoveredNet = hoveredNetworkInfo();
-    const pillId = pillSpotlightId();
-    const svg = svgElement();
-    const layer = svg?.querySelector(`[${MAP_RINGS_ATTRIBUTE}]`);
-    if (!layer) {
-      applyMapSpotlight(svg, null);
-      return;
-    }
-    if (!current) {
-      layer.innerHTML = '';
-      applyMapSpotlight(svg, null);
-      return;
-    }
-    if (shown) {
-      // A tapped tile is marked as well: no pointer rests on it to show which
-      // tile the card is about.
-      layer.innerHTML =
-        (armed() === null ? '' : renderMapTappedTile(current, shown, palette())) +
-        renderMapLinkRings(current, shown, palette());
-      if (shown.linked?.length) {
-        applyMapSpotlight(svg, new Set([shown.id, ...shown.linked]));
-      } else {
-        applyMapSpotlight(svg, null);
-      }
-      return;
-    }
-    if (hoveredNet) {
-      const color = palette()[networkTone(hoveredNet.colorIndex)];
-      layer.innerHTML = renderMapNetworkRings(current, hoveredNet.id, color);
-      const highlighted = new Set<string>();
-      for (const hit of hits()) {
-        if (hit.segmentIds?.includes(hoveredNet.id)) {
-          highlighted.add(hit.id);
-        }
-      }
-      applyMapSpotlight(svg, highlighted.size > 0 ? highlighted : null);
-      return;
-    }
-    if (pillId) {
-      const pillHit = hits().find((hit) => hit.id === pillId);
-      if (pillHit) {
-        layer.innerHTML = renderMapLinkRings(current, pillHit, palette());
-        applyMapSpotlight(svg, new Set([pillHit.id, ...(pillHit.linked ?? [])]));
-        return;
-      }
-    }
-    layer.innerHTML = '';
-    applyMapSpotlight(svg, null);
+    syncSvgOverlay(svgElement());
   });
 
   // Keep aria-describedby in sync on the focused map tile while the bottom
@@ -1657,6 +1678,12 @@ export function InfrastructureMapSurface() {
       return;
     }
     if (event.key === 'Enter' || event.key === ' ') {
+      const inspected = inspectHitFromEvent(event);
+      if (inspected) {
+        event.preventDefault();
+        openDrawer(inspected.target);
+        return;
+      }
       const found = hitFromEvent(event);
       if (found?.hit.inspectTarget) {
         event.preventDefault();
@@ -1690,6 +1717,7 @@ export function InfrastructureMapSurface() {
   const disarm = () => {
     if (armed() === null) return;
     setArmed(null);
+    hideTooltip();
     clearInspection();
   };
   onMount(() => {
@@ -1846,6 +1874,7 @@ export function InfrastructureMapSurface() {
         density: density(),
         layoutMode: layoutMode(),
         palette: resolveMapPalette(palette(), darkMode()),
+        ...(activeFilter() ? { filter: activeFilter() } : {}),
       });
       recordInfrastructureMapExport(saved);
       showSuccess(
@@ -2293,8 +2322,8 @@ export function InfrastructureMapSurface() {
                     class={
                       zoom() > MIN_ZOOM
                         ? `relative overflow-hidden rounded-lg border border-border/70 bg-surface/40 ${
-                            dragging() ? 'cursor-grabbing' : 'cursor-grab'
-                          }`
+                            space()?.phone ? '' : 'touch-none '
+                          }${dragging() ? 'cursor-grabbing' : 'cursor-grab'}`
                         : 'relative'
                     }
                     style={
@@ -2590,6 +2619,7 @@ export function InfrastructureMapSurface() {
           diagram={drawerDiagram()}
           activeNetworkId={networkFilter()}
           activeTrafficOnly={activeTrafficOnly()}
+          namesHidden={namesHidden()}
           hrefForResourceId={hrefForResourceId}
           onSelectTarget={(next) => setDrawerTarget(next)}
           onFilterByNetwork={(next) => setNetworkFilter(next)}

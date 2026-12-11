@@ -611,14 +611,15 @@ func convertKubernetesIngresses(ingresses []agentsk8s.Ingress) []models.Kubernet
 	out := make([]models.KubernetesIngress, 0, len(ingresses))
 	for _, ingress := range ingresses {
 		out = append(out, models.KubernetesIngress{
-			UID:       strings.TrimSpace(ingress.UID),
-			Name:      strings.TrimSpace(ingress.Name),
-			Namespace: strings.TrimSpace(ingress.Namespace),
-			ClassName: strings.TrimSpace(ingress.ClassName),
-			Hosts:     append([]string(nil), ingress.Hosts...),
-			Addresses: append([]string(nil), ingress.Addresses...),
-			CreatedAt: ingress.CreatedAt,
-			Labels:    cloneStringMap(ingress.Labels),
+			UID:          strings.TrimSpace(ingress.UID),
+			Name:         strings.TrimSpace(ingress.Name),
+			Namespace:    strings.TrimSpace(ingress.Namespace),
+			ClassName:    strings.TrimSpace(ingress.ClassName),
+			Hosts:        append([]string(nil), ingress.Hosts...),
+			ServiceNames: append([]string(nil), ingress.ServiceNames...),
+			Addresses:    append([]string(nil), ingress.Addresses...),
+			CreatedAt:    ingress.CreatedAt,
+			Labels:       cloneStringMap(ingress.Labels),
 		}.NormalizeCollections())
 	}
 	return out

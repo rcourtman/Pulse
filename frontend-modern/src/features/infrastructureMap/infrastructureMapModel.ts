@@ -650,6 +650,7 @@ const extractMajorMinor = (raw: string | undefined): string | undefined => {
 
 const hostCpuCoresOf = (resource: Resource): number | undefined =>
   positiveInt(resource.proxmox?.cpus) ??
+  positiveInt(resource.proxmox?.cpuInfo?.cores) ??
   positiveInt(resource.agent?.cpuCount) ??
   positiveInt(resource.docker?.cpus) ??
   positiveInt(resource.vmware?.cpuCount);
@@ -768,7 +769,7 @@ const hostVersionLabelOf = (resource: Resource): string | undefined => {
 };
 
 const HOST_LOCAL_INTERFACE =
-  /^(lo|docker\d*|podman\d*|br-[0-9a-f]{12}|veth.*|virbr\d*|cni.*|flannel.*|cali.*|kube-ipvs\d*)$/i;
+  /^(lo|docker\d*|podman\d*|br-[0-9a-f]{12}|veth.*|virbr\d*|cni.*|flannel.*|cali.*|cilium.*|kube-ipvs\d*|tailscale\d*|utun\d*|wg\d*|zt[a-z0-9]*|tun\d*|tap\d*|lxcbr\d*|incusbr\d*)$/i;
 
 const isRealEpochMs = (value: number | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= REAL_EPOCH_MS_FLOOR;
@@ -1007,12 +1008,40 @@ export const hasStaleMapResourceTelemetry = (resource: Resource | undefined): bo
 
 const isExplicitlyPoweredOffWorkload = (resource: Resource): boolean => {
   const vmState = clean(resource.virtualMachine?.runtimeState).toLowerCase();
-  if (vmState === 'shutoff' || vmState === 'stopped' || vmState === 'halted') return true;
+  if (
+    vmState === 'shutoff' ||
+    vmState === 'stopped' ||
+    vmState === 'halted' ||
+    vmState === 'paused' ||
+    vmState === 'suspended'
+  ) {
+    return true;
+  }
   const pveState = clean(resource.proxmox?.runtimeStatus).toLowerCase();
-  if (pveState === 'stopped') return true;
-  const rawDockerState = asRecord(resource.docker)?.state ?? asRecord(resource.platformData)?.state;
+  if (pveState === 'stopped' || pveState === 'paused' || pveState === 'suspended') return true;
+  const rawDockerState =
+    resource.docker?.containerState ??
+    asRecord(resource.docker)?.state ??
+    asRecord(resource.platformData)?.state;
   const dockerState = typeof rawDockerState === 'string' ? clean(rawDockerState).toLowerCase() : '';
-  if (dockerState === 'exited' || dockerState === 'created') return true;
+  if (
+    dockerState === 'exited' ||
+    dockerState === 'created' ||
+    dockerState === 'dead' ||
+    dockerState === 'paused'
+  ) {
+    return true;
+  }
+  const vmwareState = clean(resource.vmware?.powerState).toLowerCase();
+  if (
+    vmwareState === 'poweredoff' ||
+    vmwareState === 'powered_off' ||
+    vmwareState === 'suspended'
+  ) {
+    return true;
+  }
+  const podPhase = clean(resource.kubernetes?.podPhase).toLowerCase();
+  if (podPhase === 'succeeded') return true;
   return false;
 };
 
@@ -1398,8 +1427,21 @@ const resolveKubernetesPodExposures = (resources: readonly Resource[]): PodExpos
   const servicesByScope = new Map<string, IndexedK8sService[]>();
   const ingressHostsByService = new Map<string, Set<string>>();
 
+  const byId = new Map(resources.map((resource) => [resource.id, resource] as const));
+  const resolveClusterScopeId = (resource: Resource): string => {
+    let parentId = clean(resource.parentId);
+    for (let depth = 0; depth < 2 && parentId; depth += 1) {
+      const parent = byId.get(parentId);
+      if (!parent || (parent.type !== 'k8s-node' && parent.type !== 'agent')) break;
+      const next = clean(parent.parentId);
+      if (!next) break;
+      parentId = next;
+    }
+    return parentId;
+  };
+
   for (const resource of resources) {
-    const parentId = clean(resource.parentId);
+    const parentId = resolveClusterScopeId(resource);
     if (!parentId) continue;
     const namespace = clean(resource.kubernetes?.namespace) || 'default';
     if (resource.type === 'k8s-service') {
@@ -1437,16 +1479,24 @@ const resolveKubernetesPodExposures = (resources: readonly Resource[]): PodExpos
       list.push({ selectorEntries, names, exposedPorts });
       servicesByScope.set(scopeKey, list);
     } else if (resource.type === 'k8s-ingress') {
-      const serviceName = clean(resource.kubernetes?.serviceName).toLowerCase();
-      if (!serviceName) continue;
+      const serviceNames = [
+        ...new Set(
+          [...(resource.kubernetes?.serviceNames ?? []), resource.kubernetes?.serviceName]
+            .map((name) => clean(name).toLowerCase())
+            .filter(Boolean),
+        ),
+      ];
+      if (serviceNames.length === 0) continue;
       const hosts = (resource.kubernetes?.hosts ?? [])
         .map((host) => clean(host).toLowerCase())
         .filter((host) => Boolean(host) && host !== '*');
       if (hosts.length === 0) continue;
-      const key = `${parentId}\0${namespace}\0${serviceName}`;
-      const set = ingressHostsByService.get(key) ?? new Set<string>();
-      for (const host of hosts) set.add(host);
-      ingressHostsByService.set(key, set);
+      for (const serviceName of serviceNames) {
+        const key = `${parentId}\0${namespace}\0${serviceName}`;
+        const set = ingressHostsByService.get(key) ?? new Set<string>();
+        for (const host of hosts) set.add(host);
+        ingressHostsByService.set(key, set);
+      }
     }
   }
 
@@ -1455,7 +1505,7 @@ const resolveKubernetesPodExposures = (resources: readonly Resource[]): PodExpos
 
   for (const resource of resources) {
     if (resource.type !== 'pod') continue;
-    const parentId = clean(resource.parentId);
+    const parentId = resolveClusterScopeId(resource);
     const labels = resource.kubernetes?.labels;
     if (!parentId || !labels) continue;
     const namespace = clean(resource.kubernetes?.namespace) || 'default';
@@ -1596,7 +1646,8 @@ const mountsOf = (resource: Resource): MapMount[] => {
   for (const disk of resource.proxmox?.disks ?? []) {
     const { total, used } = disk;
     if (clean(disk.mountpoint) === '/') continue;
-    if (!isOutsideMount(clean(disk.device), clean(disk.filesystem).toLowerCase())) continue;
+    const filesystem = clean(disk.filesystem || (disk as { type?: string }).type).toLowerCase();
+    if (!isOutsideMount(clean(disk.device), filesystem)) continue;
     if (typeof total !== 'number' || typeof used !== 'number' || !(total > 0) || used < 0) continue;
     mounts.push({ total, used });
   }
@@ -1705,6 +1756,10 @@ const placeChild = (
   onBridge?: boolean,
   parentGuestId?: string,
 ): 'placed' | 'pool' | 'skipped' => {
+  if (child.proxmox?.template === true) return 'skipped';
+  if (child.type === 'pod' && clean(child.kubernetes?.podPhase).toLowerCase() === 'succeeded') {
+    return 'skipped';
+  }
   const platform = draft.host.platform;
   if (child.type === 'vm') {
     sectionFor(draft, 'vms', 'VMs').items.push(
@@ -2215,6 +2270,7 @@ function ownedConnections(
   attachments: Attachments,
 ): MapConnections {
   const connections = resolveMapConnections(resources);
+  const byId = new Map(resources.map((resource) => [resource.id, resource] as const));
   const owners = new Map<string, Set<string>>();
   for (const [id, attached] of attachments) {
     for (const { address } of attached) {
@@ -2224,18 +2280,43 @@ function ownedConnections(
       owners.set(address, ids);
     }
   }
-  const own = <T extends { address: string }>(entry: T): T & { resourceId?: string } => {
-    const ids = owners.get(entry.address);
-    return ids?.size === 1 ? { ...entry, resourceId: [...ids][0] } : entry;
+  const resolveOwnerId = (
+    address: string,
+    preferredCheckKind: 'router' | 'dns',
+  ): string | undefined => {
+    const ids = owners.get(address);
+    if (!ids || ids.size === 0) return undefined;
+    if (ids.size === 1) return [...ids][0];
+    const all = [...ids];
+    const nonChecks = all.filter((id) => byId.get(id)?.type !== 'network-endpoint');
+    if (nonChecks.length === 1) return nonChecks[0];
+    if (nonChecks.length === 0) {
+      const preferredChecks = all.filter(
+        (id) => clean(byId.get(id)?.availability?.targetKind).toLowerCase() === preferredCheckKind,
+      );
+      if (preferredChecks.length === 1) return preferredChecks[0];
+    }
+    return undefined;
+  };
+  const own = <T extends { address: string }>(
+    entry: T,
+    preferredCheckKind: 'router' | 'dns',
+  ): T & { resourceId?: string } => {
+    const resourceId = resolveOwnerId(entry.address, preferredCheckKind);
+    return resourceId ? { ...entry, resourceId } : entry;
   };
   return {
     links: connections.links,
-    gateways: connections.gateways.map(own),
+    gateways: connections.gateways.map((entry) => own(entry, 'router')),
     // A router is often the resolver too. The same address is the same box.
-    resolvers: connections.resolvers.map(own).map((resolver) => {
-      const gateway = connections.gateways.findIndex((entry) => entry.address === resolver.address);
-      return gateway >= 0 ? { ...resolver, gateway } : resolver;
-    }),
+    resolvers: connections.resolvers
+      .map((entry) => own(entry, 'dns'))
+      .map((resolver) => {
+        const gateway = connections.gateways.findIndex(
+          (entry) => entry.address === resolver.address,
+        );
+        return gateway >= 0 ? { ...resolver, gateway } : resolver;
+      }),
   };
 }
 

@@ -179,9 +179,25 @@ export const MAP_TILE_NODE_ATTRIBUTE = 'data-map-tile';
 export const MAP_SPOTLIGHT_CLASS = 'pulse-map-spotlight';
 export const MAP_SPOTLIGHT_LIT_CLASS = 'pulse-map-spotlight-lit';
 
-const tileAttr = (node: SceneNode, live: boolean): string =>
+/**
+ * Deterministic opaque DOM token for `data-map-tile` when Hide names is on,
+ * keeping spotlight highlighting working without exposing raw resource IDs.
+ */
+export const anonymizeMapTileId = (id: string): string => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < id.length; i += 1) {
+    hash ^= id.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `tile-${(hash >>> 0).toString(36)}`;
+};
+
+const resolveTileAttrId = (id: string, anonymizeTileIds?: boolean): string =>
+  anonymizeTileIds ? anonymizeMapTileId(id) : id;
+
+const tileAttr = (node: SceneNode, live: boolean, anonymizeTileIds?: boolean): string =>
   live && 'tileId' in node && node.tileId
-    ? ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(node.tileId)}"`
+    ? ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.tileId, anonymizeTileIds))}"`
     : '';
 
 // A known app is its logo on its brand colour. Anything else is its initials
@@ -190,6 +206,7 @@ const appToSvg = (
   node: Extract<SceneNode, { kind: 'app' }>,
   palette: MapPalette,
   live: boolean,
+  anonymizeTileIds?: boolean,
 ): string => {
   const logo = resolveMapAppLogo(node.icon);
   const corner = n(node.size * 0.2);
@@ -198,7 +215,7 @@ const appToSvg = (
   const mark = logo
     ? `<path transform="translate(${n(node.x + inset)} ${n(node.y + inset)}) scale(${n((node.size - inset * 2) / 24)})" d="${logo.d}" fill="${readsDarkOn(logo.hex) ? '#0f172a' : '#ffffff'}"/>`
     : `<text x="${n(node.x + node.size / 2)}" y="${n(node.y + node.size * 0.65)}" font-size="${n(monogramFontSize(node.size, node.letters))}" font-weight="700" text-anchor="middle" fill="${MONOGRAM_LETTERS}">${escapeXml(node.letters)}</text>`;
-  const attr = tileAttr(node, live);
+  const attr = tileAttr(node, live, anonymizeTileIds);
   if (node.dim && attr) return `<g${attr}><g opacity="0.45">${square}${mark}</g></g>`;
   if (node.dim) return `<g opacity="0.45">${square}${mark}</g>`;
   if (attr) return `<g${attr}>${square}${mark}</g>`;
@@ -437,8 +454,13 @@ const lineToSvg = (
   return glow + path + flow + packets + head;
 };
 
-const nodeToSvg = (node: SceneNode, palette: MapPalette, live: boolean): string => {
-  const attr = tileAttr(node, live);
+const nodeToSvg = (
+  node: SceneNode,
+  palette: MapPalette,
+  live: boolean,
+  anonymizeTileIds?: boolean,
+): string => {
+  const attr = tileAttr(node, live, anonymizeTileIds);
   switch (node.kind) {
     case 'rect':
       if (node.activity) {
@@ -471,7 +493,7 @@ const nodeToSvg = (node: SceneNode, palette: MapPalette, live: boolean): string 
             : ''
       }${node.caps ? ' letter-spacing="0.6"' : ''}${node.dim ? ' opacity="0.6"' : ''}${attr}>${escapeXml(node.text)}</text>`;
     case 'app':
-      return appToSvg(node, palette, live);
+      return appToSvg(node, palette, live, anonymizeTileIds);
     case 'line':
       return lineToSvg(node, palette, live);
     case 'dot':
@@ -510,7 +532,7 @@ const HIT_BASE_CLASS =
 const HIT_CLASS = `cursor-pointer ${HIT_BASE_CLASS}`;
 const HIT_STATIC_CLASS = `cursor-default ${HIT_BASE_CLASS}`;
 const INSPECT_CLASS =
-  'cursor-pointer fill-transparent outline-none transition-colors hover:fill-slate-400/12';
+  'cursor-pointer fill-transparent stroke-2 [vector-effect:non-scaling-stroke] outline-none transition-colors hover:fill-slate-400/12 focus-visible:fill-slate-400/15 focus-visible:stroke-blue-500';
 const LINK_CLASS = 'group outline-none';
 
 /**
@@ -523,7 +545,9 @@ export function renderMapSceneBody(
   scene: MapScene,
   palette: MapPalette,
   hrefFor: (hitIndex: number) => string | null,
+  options?: { anonymizeTileIds?: boolean },
 ): string {
+  const anonymizeTileIds = options?.anonymizeTileIds ?? false;
   let hitIndex = 0;
   let inspectIndex = 0;
   return scene.nodes
@@ -532,9 +556,9 @@ export function renderMapSceneBody(
         const index = inspectIndex;
         inspectIndex += 1;
         const label = escapeXml(node.label);
-        return `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${INSPECT_CLASS}" ${MAP_INSPECT_ATTRIBUTE}="${index}" role="button" aria-label="${label}"/>`;
+        return `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${INSPECT_CLASS}" ${MAP_INSPECT_ATTRIBUTE}="${index}" tabindex="0" role="button" aria-label="${label}"/>`;
       }
-      if (node.kind !== 'hit') return nodeToSvg(node, palette, true);
+      if (node.kind !== 'hit') return nodeToSvg(node, palette, true, anonymizeTileIds);
       const index = hitIndex;
       hitIndex += 1;
       const href = node.hit.navigable || node.hit.checkAddress ? hrefFor(index) : null;
@@ -543,7 +567,7 @@ export function renderMapSceneBody(
       const label = escapeXml(`${node.hit.name}, ${node.hit.meta}${adds ? ', add a check' : ''}`);
       const interactive = Boolean(href || node.hit.inspectTarget);
       const rect = `x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${interactive ? HIT_CLASS : HIT_STATIC_CLASS}"`;
-      const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(node.hit.id)}"`;
+      const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.hit.id, anonymizeTileIds))}"`;
       if (href) {
         return `<a href="${escapeXml(href)}" class="${LINK_CLASS}" ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} aria-label="${label}"><rect ${rect}/></a>`;
       }
@@ -650,14 +674,20 @@ export function drawMapSceneBody(svg: SVGSVGElement, markup: string): void {
 export function applyMapSpotlight(
   svg: SVGSVGElement | undefined,
   highlightedIds: ReadonlySet<string> | null,
+  options?: { anonymizeTileIds?: boolean },
 ): void {
   if (!svg) return;
   const active = highlightedIds !== null && highlightedIds.size > 0;
+  const anonymizeTileIds = options?.anonymizeTileIds ?? false;
+  const keys =
+    active && anonymizeTileIds
+      ? new Set([...highlightedIds].map((id) => anonymizeMapTileId(id)))
+      : highlightedIds;
   svg.classList.toggle(MAP_SPOTLIGHT_CLASS, active);
   const tagged = svg.querySelectorAll(`[${MAP_TILE_NODE_ATTRIBUTE}]`);
   for (const el of tagged) {
     const id = el.getAttribute(MAP_TILE_NODE_ATTRIBUTE);
-    el.classList.toggle(MAP_SPOTLIGHT_LIT_CLASS, Boolean(active && id && highlightedIds.has(id)));
+    el.classList.toggle(MAP_SPOTLIGHT_LIT_CLASS, Boolean(active && id && keys?.has(id)));
   }
 }
 

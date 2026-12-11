@@ -119,7 +119,7 @@ const CATALOGUE: Record<MapCategoryId, Entry[]> = {
       'nginxproxymanager npmplus',
       { role: 'reverse proxy' },
     ],
-    ['nginx', 'Nginx', 'nginx swag', { role: 'reverse proxy' }],
+    ['nginx', 'Nginx', 'nginx swag', { role: 'reverse proxy', plainWord: true }],
     ['haproxy', 'HAProxy', 'haproxy', { role: 'reverse proxy' }],
     ['pihole', 'Pi-hole', 'pihole', { role: 'DNS' }],
     ['adguard', 'AdGuard Home', 'adguard adguardhome', { role: 'DNS' }],
@@ -390,12 +390,45 @@ const bestMatch = (value: string): MapApp | undefined => {
   return best?.app;
 };
 
+// Generic final path segments where the image's real app name sits in the
+// preceding publisher/project segment (`vaultwarden/server`, `immich/app`).
+// Specific sub-images (`traefik/whoami`, `paperless-ngx/gotenberg`) stay on
+// their leaf name so helper containers are never misclassified as their parent.
+const GENERIC_IMAGE_LEAVES = new Set([
+  'server',
+  'app',
+  'web',
+  'ui',
+  'api',
+  'core',
+  'daemon',
+  'service',
+  'client',
+  'agent',
+  'docker',
+  'container',
+  'image',
+  'ce',
+  'ee',
+  'oss',
+  'community',
+  'enterprise',
+  'stable',
+  'latest',
+]);
+
 // `lscr.io/linuxserver/sonarr:latest` names its app in the last path part;
 // `vaultwarden/server` names it in the part before.
 const imageNames = (image: string): string[] => {
   const path = image.split('@')[0].replace(/:[^/:]*$/, '');
   const parts = path.split('/').filter(Boolean);
-  return parts.slice(-2).reverse();
+  if (parts.length === 0) return [];
+  const leaf = parts[parts.length - 1];
+  const parent = parts.length >= 2 ? parts[parts.length - 2] : undefined;
+  if (parent && GENERIC_IMAGE_LEAVES.has(strip(leaf))) {
+    return [leaf, parent];
+  }
+  return [leaf];
 };
 
 export interface MapAppSubject {

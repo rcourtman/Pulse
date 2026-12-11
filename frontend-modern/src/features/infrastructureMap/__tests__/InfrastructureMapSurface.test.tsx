@@ -3410,9 +3410,110 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     expect(drawer).toHaveTextContent('No workloads reported on this host.');
     fireEvent.keyDown(document, { key: 'Escape' });
 
-    // Enabling Hide names removes hrefs from all map tiles so raw resource IDs and hostnames are not in the DOM.
+    // Enabling Hide names removes hrefs from all map tiles and obfuscates data-map-tile IDs.
     expect(container.querySelectorAll('svg a[href]').length).toBeGreaterThan(0);
+    expect(container.querySelector('[data-map-tile="agent:tower"]')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
     expect(container.querySelectorAll('svg a[href]').length).toBe(0);
+    expect(container.querySelector('[data-map-tile="agent:tower"]')).toBeNull();
+    expect(container.querySelector('[data-map-tile="docker:tower/traefik"]')).toBeNull();
+    const tileTokens = [...container.querySelectorAll('[data-map-tile]')].map((el) =>
+      el.getAttribute('data-map-tile'),
+    );
+    expect(tileTokens.length).toBeGreaterThan(0);
+    expect(tileTokens.every((token) => token?.startsWith('tile-'))).toBe(true);
+  });
+
+  it('clears drawer search on Hide names, resets stale drawer health filters, and supports keyboard inspect targets', async () => {
+    const [resources, setResources] = createSignal<Resource[]>([
+      resource({
+        id: 'agent:tower',
+        type: 'agent',
+        name: 'Tower',
+        platformType: 'docker',
+        sources: ['agent', 'docker'],
+        agent: {
+          hostProfile: 'unraid',
+          osName: 'Unraid',
+          networkInterfaces: [{ name: 'eth0', addresses: ['192.168.10.20/24'] }],
+        },
+      }),
+      resource({
+        id: 'docker:tower/radarr',
+        type: 'app-container',
+        name: 'radarr',
+        platformType: 'docker',
+        parentId: 'agent:tower',
+        status: 'degraded',
+        health: { verdict: 'attention', reasons: [{ code: 'unhealthy' }] },
+        docker: { image: 'lscr.io/linuxserver/radarr:latest' },
+      }),
+      resource({
+        id: 'docker:tower/sonarr',
+        type: 'app-container',
+        name: 'sonarr',
+        platformType: 'docker',
+        parentId: 'agent:tower',
+        status: 'running',
+        docker: { image: 'lscr.io/linuxserver/sonarr:latest' },
+      }),
+    ]);
+    resourcesMock.read = resources;
+
+    const { container } = render(() => <InfrastructureMapSurface />);
+
+    // Keyboard Enter on a [data-map-inspect] network pill opens the drawer.
+    const networkInspect = container.querySelector(
+      '[data-map-inspect][aria-label^="Inspect network "]',
+    ) as SVGElement | null;
+    expect(networkInspect).not.toBeNull();
+    expect(networkInspect?.getAttribute('tabindex')).toBe('0');
+    fireEvent.keyDown(networkInspect!, { key: 'Enter' });
+    expect(await screen.findByTestId('infrastructure-map-drawer')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    // Open Tower host drawer, filter to "Needs attention", then heal radarr live:
+    // the stale "Needs attention" filter resets automatically to "All" instead of showing an empty list.
+    const towerHit = container.querySelector(
+      '[data-map-hit][aria-label^="Tower,"]',
+    ) as HTMLElement | null;
+    expect(towerHit).not.toBeNull();
+    fireEvent.click(towerHit!);
+    const drawer = await screen.findByTestId('infrastructure-map-drawer');
+    const attentionBtn = Array.from(drawer.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Needs attention'),
+    );
+    expect(attentionBtn).toBeTruthy();
+    fireEvent.click(attentionBtn!);
+    expect(drawer).toHaveTextContent('radarr');
+    expect(drawer).not.toHaveTextContent('sonarr');
+
+    // Type a hostname/service in the drawer search box, then toggle Hide names: drawer search clears.
+    const drawerSearch = drawer.querySelector(
+      'input[inputmode="search"]',
+    ) as HTMLInputElement | null;
+    expect(drawerSearch).not.toBeNull();
+    fireEvent.input(drawerSearch!, { target: { value: 'radarr' } });
+    expect(drawerSearch!.value).toBe('radarr');
+
+    // Live-heal radarr while drawer is open with attention filter selected.
+    setResources((prev) =>
+      prev.map((item) =>
+        item.id === 'docker:tower/radarr'
+          ? { ...item, status: 'running', health: { verdict: 'ok', reasons: [] } }
+          : item,
+      ),
+    );
+    await Promise.resolve();
+    expect(drawer).toHaveTextContent('radarr');
+    // Clear search and verify sonarr is visible because attention filter auto-reset to All.
+    fireEvent.input(drawerSearch!, { target: { value: '' } });
+    expect(drawer).toHaveTextContent('sonarr');
+
+    // Toggle Hide names while drawer search has text: query clears immediately.
+    fireEvent.input(drawerSearch!, { target: { value: 'secret-host' } });
+    expect(drawerSearch!.value).toBe('secret-host');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
+    expect(drawerSearch!.value).toBe('');
   });
 });
