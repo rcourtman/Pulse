@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "7c8d43b0405c4a4b6a4f8caeb296ae0ac34a875c",
+  "verified_at": "2026-12-11T17:13:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "f844161209154e6112824ed2670518d31f909b7ed04da25416b6616d2fe5acdd",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "dd4fc0a1e2406c7baac3670e6685f98fbb86092807178fdf36e6889dc7883a0d"
+  },
+  "routes": [
+    "/proxmox/replication"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Mixed collection failures: ve-east authorization rejection with no VE reading time and an unrelated 10h telemetry age; ve-west timeout with an 18-minute VE reading and unrelated 8h telemetry age. Before: the banner and east row imply 10h; west row and details say 8h despite 18m in the banner. After: east has no reading time reported and west shows the 18m VE reading consistently.",
+    "Silent-staleness control remains separate at 45 minutes; the healthy job, counts, schedule, retained readings, job route and error evidence remain available.",
+    "Compared all 12 captured pixels for the table and two open details at both viewports. On phone the warnings wrap within the page and the compact status column remains intact."
+  ],
+  "interactions": [
+    "Compared production-mode app previews from f5d57f22e38aaf720870d8e7161fad57d1754314 and 7c8d43b0405c4a4b6a4f8caeb296ae0ac34a875c with identical synthetic resource and replication inventory REST fixtures and resource WebSocket updates.",
+    "Expanded both job detail rows using keyboard Enter on desktop and touch on the phone. Used the live clock to advance the VE age and verified that simulated recovery clears only the relevant failure warning.",
+    "No page-level horizontal overflow, console errors or page errors; only synthetic GET reads and WebSocket frames."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser",
+  "console_errors": 0,
+  "page_errors": 0
+}
