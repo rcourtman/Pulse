@@ -440,13 +440,18 @@ compare the [claimed-poll stages and poll planning age](../monitoring/PROMETHEUS
 `pulse_scheduler_claimed_poll_count` split by `budget="within"` and
 `budget="overdue"` to separate a few late polls from exhausted worker slots.
 
-**Overdue work with no worker claim.** A rising queue age and zero claimed
-polls on fresh scrapes can point to work waiting for a worker, rather than a
-slow provider call. If Pulse's build includes poll dispatch stall detection,
-the [external watchdog](../AVAILABILITY.md#detect-when-pulse-cannot-alert)
-can flag a monitoring stall when work stays due with no claim and no worker
-progress for the poll timeout plus grace. An empty queue, work scheduled
-for later, or a worker briefly between polls does not by itself trigger it.
+**Due work with no recent dispatch.** If you already scrape Pulse, compare
+[`pulse_scheduler_due_poll_dispatch_idle_seconds`](../monitoring/PROMETHEUS_METRICS.md#-scheduler-health)
+on fresh scrapes. A rising age means at least one running scheduler has
+due work without a newer dequeue or claim return. This can happen even when
+another scheduler is making progress or a worker still holds a claim. The
+gauge is process-wide and can fall when due work is removed or rescheduled,
+not just when a worker takes it.
+
+On builds with dispatch stall detection, the
+[external watchdog](../AVAILABILITY.md#detect-when-pulse-cannot-alert)
+uses that dispatch clock with the poll timeout plus grace. A single scrape
+does not establish that the watchdog detected a stall.
 The watchdog badge does not identify the cause or confirm the remote service
 received the failure signal. Check the remote watchdog's history separately.
 After dispatch resumes, confirm a new poll result and a fresh reading for
