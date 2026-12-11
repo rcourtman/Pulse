@@ -686,11 +686,23 @@ zero. This metric does not identify a destination or test its delivery.
 ### Check whether an open threshold alert was reevaluated
 
 An alert can be evaluated again without firing or clearing. The lifecycle
-metrics above do not count each evaluation. For a threshold alert that is
-already open, read `/api/alerts/active` in your signed-in Pulse browser. Take
-two readings on the same Pulse server and workspace, allowing for the normal
-interval of that rule's polls or agent reports. Match the alert by both `id`
-and `startTime`, since another firing of the same rule can reuse the ID.
+metrics above do not count each evaluation. This check uses an already-open
+threshold alert and does not require a Prometheus scrape.
+
+1. On a standalone server, open `/api/alerts/active` on your own Pulse
+   address in a new tab in the browser where you are already signed in. For
+   example, if you open Pulse at `https://pulse.example.net`, use
+   `https://pulse.example.net/api/alerts/active`. Keep any base path your
+   proxy uses to serve Pulse. Use your existing session. If the endpoint
+   refuses the request or shows a sign-in page instead of JSON, leave the
+   check unobserved. Do not add a token to the URL or change access settings.
+2. In the JSON list, find the affected alert. Privately note its `id`,
+   `startTime` and `metricStatus.observedAt`. Also note when you received
+   the response in UTC.
+3. After allowing for the normal interval of that rule's polls or agent
+   reports, reload the tab and note the same fields. Compare readings only
+   from the same Pulse server and workspace. Match both `id` and
+   `startTime`, since another firing of the same rule can reuse the ID.
 
 Compare `metricStatus.observedAt` for that alert. If it moves forward during
 your observation window, Pulse evaluated that threshold again. Record when
@@ -712,8 +724,11 @@ the last breach, even when the live `observedAt` advances.
 If the time does not advance, the alert is missing, or there is no live
 `metricStatus` (for example, just after a restart), this check does not
 establish progress. It does not prove a stall either. A failed request is not
-an empty alert list. This only checks the selected rule, not all alerts or
-whether a destination accepted a notification. Keep the full response private.
+an empty alert list. This only checks the selected rule. A newer evaluation
+does not date the agent or provider reading it used, verify other rules,
+or show that a destination accepted a notification. If reporting the result,
+share the times and whether they advanced under a private alias, not the
+alert IDs, full JSON response or browser network export.
 Do not change thresholds or cause an alert just to run this check.
 
 ## Operational Trust
