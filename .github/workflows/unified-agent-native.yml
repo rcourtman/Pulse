@@ -400,6 +400,11 @@ jobs:
       - name: Supply GNU timeout for macOS guidance checks
         if: runner.os == 'macOS'
         shell: bash
+        # Acquire missing tools, not newer revisions of tools the runner
+        # already has. On Intel, formula upgrades can fall back to source
+        # builds and consume the time reserved for native verification.
+        env:
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
         run: |
           set -euo pipefail
           brew install coreutils
@@ -424,6 +429,8 @@ jobs:
       - name: Supply Linux server installer fixture tools on macOS
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
         run: |
           set -euo pipefail
           brew install bash gnu-tar gawk flock gnu-sed
