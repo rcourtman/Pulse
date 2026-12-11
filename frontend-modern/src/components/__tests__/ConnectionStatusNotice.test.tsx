@@ -112,6 +112,27 @@ describe('ConnectionStatusNotice', () => {
     expect(notice()).toHaveTextContent('Pulse is not answering.');
   });
 
+  it('keeps warning when a confirmed stall becomes a connection failure before the grace ends', () => {
+    const { setKind } = renderNotice('waiting-for-data');
+    vi.advanceTimersByTime(5_000);
+    expect(notice()).toBeNull();
+    setKind('state-stalled');
+    expect(notice()).toHaveTextContent('Live updates have stalled.');
+    setKind('reconnecting');
+    expect(notice()).toHaveTextContent('Pulse is not answering.');
+    expect(screen.queryByRole('link')).toBeNull();
+    setKind('sync-reconnecting');
+    expect(notice()).toHaveTextContent('Live updates are disconnected.');
+    expect(screen.getByRole('link', { name: 'What to check' })).toBeInTheDocument();
+    setKind('connected');
+    expect(notice()).toBeNull();
+    setKind('disconnected');
+    vi.advanceTimersByTime(CONNECTION_NOTICE_GRACE_MS - 1);
+    expect(notice()).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(notice()).toHaveTextContent('Pulse is not answering.');
+  });
+
   it('clears on recovery and starts a fresh grace period after the next drop', () => {
     const { setKind } = renderNotice('reconnecting');
     vi.advanceTimersByTime(CONNECTION_NOTICE_GRACE_MS);
