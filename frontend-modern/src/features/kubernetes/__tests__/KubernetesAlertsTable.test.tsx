@@ -201,6 +201,62 @@ describe('KubernetesAlertsTable', () => {
     });
   });
 
+  it('distinguishes failure, degraded collection and silence without blaming a fresh source', async () => {
+    const now = Date.now();
+    const lastSeen = new Date(now - 25 * 60_000).toISOString();
+    const health = {
+      verdict: 'stale' as const,
+      reasons: [{ code: 'telemetry_stale', detail: '7h' }],
+    };
+    const incidents = buildKubernetesIncidentRows(
+      (
+        [
+          ['failed-pod', { kubernetes: { status: 'unauthorized', error: 'Forbidden', lastSeen } }],
+          ['degraded-pod', { kubernetes: { status: 'warning' }, agent: { status: 'stale' } }],
+          ['silent-pod', { kubernetes: { status: 'stale', lastSeen } }],
+          ['fresh-pod', { kubernetes: { status: 'online' }, agent: { status: 'stale' } }],
+          ['agent-only-pod', { agent: { status: 'stale' } }],
+        ] as const
+      ).map(([id, sourceStatus]) =>
+        makeResource({
+          id,
+          sourceStatus,
+          ...(id === 'silent-pod' ? {} : { health }),
+          incidents: [
+            { code: 'k8s_pod_crashloop', severity: 'critical', summary: 'CrashLoopBackOff' },
+          ],
+        }),
+      ),
+    );
+    renderInRouter(() => (
+      <KubernetesAlertsTable
+        incidents={incidents}
+        emptyIcon={<span />}
+        emptyTitle="No K8s alerts"
+        emptyDescription="Active alerts appear here."
+        showToolbar={false}
+      />
+    ));
+
+    const row = (id: string) => screen.getByText(id).closest('tr')!;
+    const cue = (id: string) => row(id).querySelector('[data-platform-alert-stale]');
+    expect(cue('failed-pod')).toHaveTextContent('Collection error · 25m');
+    expect(cue('degraded-pod')).toHaveTextContent(/^Collection degraded$/);
+    expect(cue('silent-pod')).toHaveTextContent('Stale data · 25m');
+    expect(cue('fresh-pod')).toBeNull();
+    expect(cue('agent-only-pod')).toBeNull();
+    expect(within(row('failed-pod')).getByTitle('Critical')).toHaveClass('bg-red-500');
+
+    await fireEvent.click(
+      within(row('failed-pod')).getByRole('button', { name: /Expand details/ }),
+    );
+    const notice = screen.getByTestId('kubernetes-alert-stale-readings-notice');
+    expect(notice).toHaveTextContent('Kubernetes collection error');
+    expect(notice).toHaveTextContent('Last error: Forbidden.');
+    expect(notice).toHaveTextContent('Last Kubernetes report: 25m ago.');
+    expect(notice).not.toHaveTextContent('7h');
+  });
+
   it('ticks Kubernetes alert stale cues and open drawer notices live from sourceStatus.kubernetes.lastSeen', async () => {
     vi.useFakeTimers();
     try {
