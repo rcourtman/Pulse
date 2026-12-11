@@ -268,6 +268,12 @@ func (m *Monitor) nextScheduledPoll(task ScheduledTask) (ScheduledTask, pollResc
 	// as success by the scheduler ends the terminal failure episode. A partial
 	// read can do so too. Only actual recovery needs the monitor write lock.
 	if mayRetireDeadLetter {
+		deadLetters := m.deadLetterQueue
+		// Take the dead-letter queue before the monitor write lock. A
+		// busy queue may delay this cleanup, but must not stall unrelated
+		// polls that need the monitor. Keep the queue and its insight
+		// change together once both locks are held.
+		deadLetters.mu.Lock()
 		m.mu.Lock()
 		// Re-read both records before mutating: a result or retirement may
 		// have changed since the shared read.
@@ -275,10 +281,11 @@ func (m *Monitor) nextScheduledPoll(task ScheduledTask) (ScheduledTask, pollResc
 		failureCount = m.failureCounts[key]
 		retiredDeadLetter := hasOutcome && m.canRetirePollDeadLetterLocked(key, outcome)
 		if retiredDeadLetter {
-			m.deadLetterQueue.Remove(task.InstanceType, task.InstanceName)
+			deadLetters.removeByKeyLocked(taskQueueKey{task.InstanceType, task.InstanceName})
 			delete(m.dlqInsightMap, key)
 		}
 		m.mu.Unlock()
+		deadLetters.mu.Unlock()
 		if retiredDeadLetter {
 			m.pollMetrics.clearDeadLetterCount(string(task.InstanceType), task.InstanceName)
 		}

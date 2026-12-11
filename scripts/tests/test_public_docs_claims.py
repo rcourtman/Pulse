@@ -659,11 +659,8 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
             temp_norm,
         )
 
-        sched_src = (ROOT / "internal/monitoring/monitor_polling_schedule.go").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("m.deadLetterQueue.Remove(task.InstanceType, task.InstanceName)", sched_src)
-
+        # TestScheduledPollDeadLetterTracksLatestOutcome in the monitoring
+        # suite verifies what a later success clears, not how it removes it.
         rollout = (ROOT / "docs/operations/ADAPTIVE_POLLING_ROLLOUT.md").read_text(
             encoding="utf-8"
         )
