@@ -14,9 +14,12 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 )
 
@@ -136,6 +139,100 @@ func TestPBSBackupScanProgressOnPrometheusScrape(t *testing.T) {
 		synctest.Wait()
 		requireChannelClosed(t, current.done, "replacement scan cleanup")
 		scrape("drained", 0, 0, 3)
+	})
+}
+
+func TestPBSBackupScanPanicKeepsOwnershipUntilRecoveryReturns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const name = "fixture-panic"
+		cfg := config.PBSInstance{Name: name, MonitorDatastores: true, MonitorBackups: true}
+		m := newPBSHealthAuthorityMonitor([]config.PBSInstance{cfg})
+		m.config.EnableBackupPolling = true
+		reg := prometheus.NewPedanticRegistry()
+		m.pollMetrics = newPollMetrics(reg)
+		handler := promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+
+		read, panicNow := make(chan struct{}), make(chan struct{})
+		panicRead := sync.OnceFunc(func() { close(panicNow) })
+		client, err := pbs.NewClientWithTransport(t.Context(), pbs.ClientConfig{
+			// The fake clock advance below also drains net/http's timer
+			// for the synthetic RoundTripper that never returned.
+			Host: "https://fixture.invalid", Timeout: time.Second,
+		}, proxyRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if strings.HasSuffix(r.URL.Path, "/groups") {
+				close(read)
+				<-panicNow
+				panic("fixture PBS backup read")
+			}
+			return nil, fmt.Errorf("unexpected PBS route: %s", r.URL.Path)
+		}))
+		require.NoError(t, err)
+		m.replacePBSClient(name, client)
+
+		logEntered, logRelease := make(chan struct{}), make(chan struct{})
+		unblockLog := sync.OnceFunc(func() { close(logRelease) })
+		defer setPackageTestLogOutput(t, stalledNodeOfflineLog{
+			message: `"goroutine":"pollPBSBackups-fixture-panic"`, entered: logEntered, release: logRelease,
+		}, zerolog.ErrorLevel)()
+		defer unblockLog()
+		defer panicRead()
+
+		m.pollPBSBackupsAsync(name, client, &cfg, []models.PBSDatastore{{Name: "archive"}}, nil, nil)
+		synctest.Wait()
+		requireChannelClosed(t, read, "backup history read")
+		m.mu.RLock()
+		owner := m.pbsBackupPollers[name]
+		m.mu.RUnlock()
+		require.NotNil(t, owner)
+
+		panicRead()
+		synctest.Wait()
+		requireChannelClosed(t, logEntered, "panic recovery diagnostic")
+		time.Sleep(7 * time.Second)
+
+		scrape := func(phase string, active, age int) {
+			t.Helper()
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+			require.Equal(t, http.StatusOK, w.Code)
+			var samples []string
+			for line := range strings.SplitSeq(w.Body.String(), "\n") {
+				if strings.HasPrefix(line, "pulse_monitor_pbs_backup_scan_") {
+					samples = append(samples, line)
+				}
+			}
+			t.Logf("%s: %v", phase, samples)
+			assert.ElementsMatch(t, []string{
+				fmt.Sprintf("pulse_monitor_pbs_backup_scan_active %d", active),
+				fmt.Sprintf("pulse_monitor_pbs_backup_scan_age_seconds %d", age),
+			}, samples)
+		}
+		scrape("panic diagnostic held", 1, 7)
+		select {
+		case <-owner.done:
+			t.Error("old worker signaled completion before recovery returned")
+		default:
+		}
+		tryAdmission := func() (*pbsBackupPoll, string) {
+			m.mu.RLock()
+			last := m.lastPBSBackupPoll[name]
+			m.mu.RUnlock()
+			return m.beginPBSBackupPoll(name, client, last, time.Now())
+		}
+		if extra, reason := tryAdmission(); extra != nil {
+			m.finishPBSBackupPoll(name, extra)
+			t.Error("same client admitted another scan while recovery was held")
+		} else {
+			require.Equal(t, "a backup scan is already in progress", reason)
+		}
+
+		unblockLog()
+		synctest.Wait()
+		requireChannelClosed(t, owner.done, "backup worker cleanup")
+		scrape("recovery returned", 0, 0)
+		next, reason := tryAdmission()
+		require.NotNil(t, next, "admission after cleanup: %s", reason)
+		m.finishPBSBackupPoll(name, next)
 	})
 }
 
