@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "325e47043338d9a8895c8c469d84195fd30e1e31",
+  "verified_at": "2026-12-11T02:08:21Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx": "5036302f81b760edca6332f97ba222e6c2888964955302d417963b848daa857c"
+  },
+  "routes": [
+    "/browser-tests/threshold-range-entry.html?variant=base",
+    "/browser-tests/threshold-range-entry.html?variant=candidate"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Same uncommitted fixture for both variants: the production AlertResourceMetricEditor as a table-layout per-resource Memory % override and a card-layout Temp \u00b0C global default, each with a readout of the value it stages. The base variant mounts a verbatim copy of the editor at 0221b72ebc. Desktop Chromium 141.0.7390.37 light at 1440x900 and phone WebKit 26.0 dark at 390x844, Playwright 1.56.1. All 16 captures taken, and 6 viewed.",
+    "Base (adverse): typing 150 into the Memory override leaves the field at 150 while 15 is staged, and typing 200 into the temperature default leaves 200 while 20 is staged. Both persist after blur, in both engines.",
+    "Candidate: 150 shows and stages 100, and 200 shows and stages 150, immediately and without aria-invalid. Typing 0 stages nothing, keeps 100, shows a red border with aria-invalid=true, and shows 100 again after blur.",
+    "No page errors, off-origin requests or API calls in any case, and no horizontal overflow. Not covered: the full Alerts page with ResourceTable row save, real backend persistence, touch keyboards on a physical phone, and installed acceptance."
+  ],
+  "interactions": [
+    "A real click focuses each field, ControlOrMeta+A selects it, and pressSequentially types one digit at a time, so each prefix fires its own input event. A click on a separate button blurs the field.",
+    "A fresh context per variant and engine. The Vite server, browsers and contexts are closed after the run."
+  ]
+}
