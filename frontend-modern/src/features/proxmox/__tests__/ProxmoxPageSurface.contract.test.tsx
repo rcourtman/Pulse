@@ -351,6 +351,40 @@ describe('ProxmoxPageSurface contract', () => {
     },
   );
 
+  it('identifies same-named VE nodes across installations even with online linked agents', () => {
+    const node = (instance: string, staleHours?: number) =>
+      makeResource({
+        id: `agent:${instance}-pve1`,
+        name: 'pve1',
+        type: 'agent',
+        proxmox: { nodeName: 'pve1', instance },
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date().toISOString() },
+          proxmox: {
+            status: staleHours ? 'stale' : 'online',
+            lastSeen: new Date(Date.now() - (staleHours ?? 0) * 3_600_000).toISOString(),
+          },
+        },
+      });
+    const [resources, setSnapshot] = createSignal([node('east', 10), node('west')]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+    renderSurface();
+
+    const detail = () => screen.getByTestId('pve-overview-stale-detail');
+    expect(detail().textContent).toBe('Last Proxmox VE reading: pve1 (east) 10 hours ago.');
+    expect(screen.queryByTestId('pve-overview-collection-notice')).not.toBeInTheDocument();
+
+    setSnapshot([node('west', 3), node('east', 10)]);
+    expect(detail().textContent).toBe(
+      'Last Proxmox VE reading: pve1 (east) 10 hours ago and pve1 (west) 3 hours ago.',
+    );
+  });
+
   it('keeps VE collection failures and stale readings separate as sources recover', () => {
     const node = makeResource({
       id: 'pve-node-1',
@@ -383,6 +417,41 @@ describe('ProxmoxPageSurface contract', () => {
     expect(failure()).toHaveTextContent('may be missing or out of date');
     expect(notice()).not.toBeInTheDocument();
 
+    const dateAgo = (hours: number) =>
+      new Date(Date.now() - (hours + 0.1) * 3_600_000).toISOString();
+    const quietNode = (name: string, lastSeen?: string) =>
+      makeResource({
+        id: `agent:${name}`,
+        name,
+        type: 'agent',
+        proxmox: { nodeName: name, instance: 'lab' },
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen },
+          agent: { status: 'online', lastSeen: dateAgo(0) },
+        },
+      });
+    const detail = () => screen.getByTestId('pve-overview-stale-detail');
+    setSnapshot([
+      failed,
+      quietNode('pve2', dateAgo(2)),
+      quietNode('pve3', dateAgo(10)),
+      quietNode('pve4'),
+    ]);
+    expect(failure()).toBeVisible();
+    expect(detail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve3 10 hours ago, pve2 2 hours ago and pve4 (no reading time reported).',
+    );
+    // The visible ticking detail is not part of the live status region.
+    expect(detail().closest('[role="status"]')).toBeNull();
+    expect(notice()?.querySelector('[role="status"]')).toHaveTextContent(
+      'Some Proxmox VE readings are stale.',
+    );
+
+    setSnapshot([failed, ...[2, 3, 4, 5, 6].map((n) => quietNode(`pve${n}`, dateAgo(n)))]);
+    expect(detail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve6 6 hours ago, pve5 5 hours ago, pve4 4 hours ago and 2 more nodes.',
+    );
+
     const quietGuest = makeResource({
       id: 'quiet-guest',
       type: 'vm',
@@ -394,6 +463,7 @@ describe('ProxmoxPageSurface contract', () => {
     setSnapshot([failed, quietGuest]);
     expect(failure()).toBeVisible();
     expect(notice()).toHaveTextContent('Some Proxmox VE readings are stale.');
+    expect(detail()).toHaveTextContent('Affected: 1 guest.');
 
     // VE is now online on the node. Linked agent staleness cannot keep the failure up.
     setSnapshot([
@@ -422,6 +492,10 @@ describe('ProxmoxPageSurface contract', () => {
     ]);
     expect(notice()).toBeVisible();
     expect(failure()).not.toBeInTheDocument();
+
+    expect(detail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve-node-1 (no reading time reported).',
+    );
 
     // Pending with no error isn't a failure, even while another source has never reported.
     setSnapshot([

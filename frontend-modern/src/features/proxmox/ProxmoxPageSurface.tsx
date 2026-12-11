@@ -78,6 +78,12 @@ import {
 } from '@/features/platformPage/resourceStaleness';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import {
+  describeStaleProxmoxVeReadings,
+  summarizeProxmoxVeReadings,
+  type ProxmoxVeReadingIssue,
+} from './proxmoxVeStaleSummary';
 import {
   PROXMOX_TAB_SPECS,
   buildProxmoxPageModel,
@@ -599,7 +605,7 @@ const IMPAIRED_PROXMOX_SOURCE_STATUSES = new Set([
 
 // A linked agent can keep the row online while its VE poll has stopped.
 // Attribute the warning to VE, not the merged row or an unrelated source.
-const getProxmoxVeReadingIssue = (resource: Resource): 'collection-error' | 'stale' | null => {
+const getProxmoxVeReadingIssue = (resource: Resource): ProxmoxVeReadingIssue | null => {
   const proxmoxSource = getResourceSourceStatus(resource, 'proxmox');
   const sourceStatus =
     typeof proxmoxSource?.status === 'string' ? proxmoxSource.status.trim().toLowerCase() : '';
@@ -645,17 +651,16 @@ const getProxmoxVeReadingIssue = (resource: Resource): 'collection-error' | 'sta
 
 function ProxmoxOverview(props: ProxmoxOverviewProps) {
   const currentModel = createMemo(() => props.model?.() ?? EMPTY_PROXMOX_PAGE_MODEL);
-  const pveReadingIssues = createMemo(() => {
+  const pveReadings = createMemo(() => {
     const { pveNodes, guests } = currentModel();
-    const issues = new Set<'collection-error' | 'stale'>();
-    for (const rows of [pveNodes, guests]) {
-      for (const resource of rows) {
-        const issue = getProxmoxVeReadingIssue(resource);
-        if (issue) issues.add(issue);
-        if (issues.size === 2) return issues;
-      }
-    }
-    return issues;
+    return summarizeProxmoxVeReadings(pveNodes, guests, getProxmoxVeReadingIssue);
+  });
+  const relativeTimeNow = useRelativeTimeNow();
+  const stalePveDetail = createMemo(() => {
+    const summary = pveReadings();
+    return summary.nodes.length || summary.guestCount
+      ? describeStaleProxmoxVeReadings(summary, relativeTimeNow())
+      : null;
   });
   const overviewWidth = useObservedElementWidth();
   const workloadsState = useWorkloadsState({
@@ -733,17 +738,24 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
 
   return (
     <div ref={overviewWidth.setElement} class="pulse-wide-data-surface flex flex-col gap-4">
-      <Show when={pveReadingIssues().has('collection-error')}>
+      <Show when={pveReadings().hasCollectionError}>
         <InlineNotice tone="warning" role="status" data-testid="pve-overview-collection-notice">
           <strong>Some Proxmox VE collections failed.</strong> Affected node and guest readings from
           Proxmox may be missing or out of date.
         </InlineNotice>
       </Show>
-      <Show when={pveReadingIssues().has('stale')}>
-        <InlineNotice tone="warning" role="status" data-testid="pve-overview-stale-notice">
-          <strong>Some Proxmox VE readings are stale.</strong> Treat affected node and guest
-          readings from Proxmox as historical, not current.
-        </InlineNotice>
+      <Show when={stalePveDetail()}>
+        {(detail) => (
+          <InlineNotice tone="warning" data-testid="pve-overview-stale-notice">
+            <p role="status">
+              <strong>Some Proxmox VE readings are stale.</strong> Treat affected node and guest
+              readings from Proxmox as historical, not current.
+            </p>
+            <p class="mt-1 wrap-anywhere" data-testid="pve-overview-stale-detail">
+              {detail()}
+            </p>
+          </InlineNotice>
+        )}
       </Show>
       <section>
         <ProxmoxNodesTable
