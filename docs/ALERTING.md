@@ -359,10 +359,11 @@ the local alert.
 
 An open dashboard also says in the page, under the header, when it stops
 receiving live updates, including in kiosk mode where the header is hidden. A
-server-reported stall shows at once. A lost live connection, or a server that
-stops answering, shows after 30 seconds so an ordinary reconnect does not flash
-a warning. The notice gives the time of the last refresh, so you can tell how
-old the readings on screen are. It reports only this browser's view: it does
+server-reported stall shows at once. Otherwise, a new interruption gets 30
+seconds to recover, so an ordinary reconnect does not flash a warning. Once
+shown, the warning stays visible and updates as the reason changes. The notice
+gives the time of the last refresh, so you can tell how old the readings on
+screen are. It reports only this browser's view: it does
 not tell you whether Pulse is still polling or sending alerts, and it cannot
 alert you when nobody is looking, which is what the external watchdog is for.
 

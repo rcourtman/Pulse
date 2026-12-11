@@ -1194,13 +1194,14 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "case 'state-stalled':\n      return 'stalled';",
             "case 'backend-healthy':\n    case 'sync-reconnecting':\n      return 'stream-lost';",
             "case 'reconnecting':\n    case 'disconnected':\n      return 'unreachable';",
-            "return current === 'stalled' || graceElapsed() ? current : null;",
             "`Readings on this page are from the last refresh at ${lastUpdate}.`",
             "actionLabel={current() === 'unreachable' ? undefined : 'What to check'}",
             '<div role="status"',
         ):
             with self.subTest(source="ConnectionStatusNotice.tsx", marker=marker):
                 self.assertIn(marker, notice)
+        # The component tests exercise grace and the transitions between warning states.
+        # This Help check binds operator-visible wording, not the component timer logic.
         notice_text = norm(notice)
         for message in (stalled, stream_lost, unreachable):
             with self.subTest(source="ConnectionStatusNotice.tsx", message=message):
@@ -1213,7 +1214,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         for phrase in (
             f"A server-reported stall shows at once: `{stalled}`",
-            "Other states show only after 30 seconds without recovery.",
+            "A new interruption otherwise gets 30 seconds to recover before a warning appears.",
+            "Once shown, the warning stays visible and updates as the reason changes.",
             f"**Backend healthy** or **Sync reconnecting** shows `{stream_lost}`",
             f"**Reconnecting...** or **Disconnected** shows `{unreachable}`",
             "Each adds the time of the last refresh.",
@@ -1228,7 +1230,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "An open dashboard also says in the page, under the header, when it stops receiving live updates, including in kiosk mode where the header is hidden.",
             "A server-reported stall shows at once.",
-            "shows after 30 seconds so an ordinary reconnect does not flash a warning.",
+            "a new interruption gets 30 seconds to recover, so an ordinary reconnect does not flash a warning.",
+            "Once shown, the warning stays visible and updates as the reason changes.",
             "it cannot alert you when nobody is looking, which is what the external watchdog is for.",
         ):
             with self.subTest(doc="ALERTING.md", phrase=phrase):
@@ -1238,7 +1241,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             doc_text("docs/REVERSE_PROXY.md").split("### Other Issues\n", 1)[1]
         )
         for phrase in (
-            "Once the dashboard is open, a notice under the header makes the same distinction after 30 seconds.",
+            "Once the dashboard is open, a notice under the header shows a server-reported stall at once.",
+            "Other new interruptions get 30 seconds to recover before the warning appears.",
+            "Once shown, the warning stays visible and updates as the reason changes.",
             f"`{stream_lost}` means the server answers but this page's live connection has not recovered.",
             "`Live updates have stalled.` is a server-side state stall that proxy changes do not fix.",
         ):
