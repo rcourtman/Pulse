@@ -648,4 +648,22 @@ describe('default gateways and resolvers', () => {
     });
     expect(links.filter((l) => l.kind === 'stack')).toEqual([]);
   });
+
+  it('prefers IPv4 default gateway over a preceding IPv6 route on dual-stack hosts', () => {
+    const dualStack: Resource = {
+      id: 'agent-dual',
+      type: 'agent',
+      name: 'dual-box',
+      status: 'online',
+      agent: {
+        defaultGateways: [
+          { address: 'fe80::1', interface: 'eth0' },
+          { address: '192.168.10.1', interface: 'eth0' },
+        ],
+      },
+    } as Resource;
+
+    const { gateways } = resolveMapConnections([dualStack]);
+    expect(gateways).toEqual([{ address: '192.168.10.1', machineIds: ['agent-dual'] }]);
+  });
 });

@@ -7921,3 +7921,51 @@ func TestRound48_M9_UpdateAuthEnvFileRejectsOversizedTransformedOutput(t *testin
 		t.Fatal("expected original .env preserved untouched after oversized transform rejection")
 	}
 }
+
+func TestHandleInfrastructureMapActivitySkipsMockMode(t *testing.T) {
+	dir := t.TempDir()
+	// Seed a base64-encoded 32-byte key so tests never probe /etc/pulse/.encryption.key.
+	if err := os.WriteFile(filepath.Join(dir, ".encryption.key"), []byte("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="), 0600); err != nil {
+		t.Fatalf("seed encryption key: %v", err)
+	}
+	p := config.NewConfigPersistence(dir)
+	enabled := true
+	if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &enabled}); err != nil {
+		t.Fatalf("save system settings: %v", err)
+	}
+	cfg := &config.Config{
+		DataPath:         dir,
+		ConfigPath:       dir,
+		TelemetryEnabled: true,
+		EnvOverrides:     make(map[string]bool),
+	}
+	router := &Router{
+		config:      cfg,
+		persistence: p,
+	}
+
+	prevMock := mock.IsMockEnabled()
+	if err := mock.SetEnabled(true); err != nil {
+		t.Fatalf("enable mock mode: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := mock.SetEnabled(prevMock); err != nil {
+			t.Errorf("restore mock mode: %v", err)
+		}
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/api/usage/infrastructure-map", strings.NewReader(`{"activity":"open"}`))
+	rec := httptest.NewRecorder()
+	router.HandleInfrastructureMapActivity(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected 204 in mock mode, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	tally, err := p.LoadInfrastructureMapActivityTally()
+	if err != nil {
+		t.Fatalf("load tally: %v", err)
+	}
+	if tally != nil && len(tally.Daily) > 0 {
+		t.Fatalf("expected mock mode map activity not to persist tally entries, got %+v", tally.Daily)
+	}
+}

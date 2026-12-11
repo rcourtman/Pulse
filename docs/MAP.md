@@ -12,17 +12,18 @@ Open it from the **Map** tab on the left of the navigation bar (or the **Map** b
 | --- | --- |
 | **Ways in** | Reverse proxies, VPNs, DNS, and your router, switches and access points |
 | Network pills | Each network, with how many things are on it, link speed and live throughput when active |
-| **By host** frames (default) | Each host with its platform or OS badge (`Unraid`, `macOS`, `Linux`, `Windows`, `Podman`, `Proxmox`, `TrueNAS`, and so on), CPU, RAM, live CPU/memory meters, link speed and version, automatically grouped inside cluster containers and containing its guests, runtime sections (`VMS`, `LXCS`, `DOCKER`, `PODS`), Compose stacks and inline storage pool usage bars |
+| **By host** frames (default) | Each host with its platform or OS badge (`Unraid`, `TrueNAS`, `Podman`, `macOS`, `Linux`, `Windows`, and so on) or version (`PVE`, `PBS`, `TrueNAS`, `K8s`, `Docker`), CPU, RAM, live CPU/memory meters (or link speed when meters are absent), automatically grouped inside cluster containers and containing its guests, runtime sections (`VMS`, `LXCS` / `CONTAINERS`, `DOCKER`, `APPS`, `PODS`), Compose stacks, inline storage pool usage bars and physical `DISKS` summary strip |
 | **By role** boxes | Guests and containers grouped by purpose (**Media**, **Monitoring**, **Security**, and so on), with **Storage**, **Backups** and **Hardware** underneath |
 | **Checks** | Availability checks on websites, services, machines without an agent and other devices |
 
-Switch between **By host** and **By role** in the toolbar at any time. Your layout (**By host** or **By role**), density (**Detailed** or **Compact**) and **Live traffic** preference are saved automatically in your browser (while **Hide names** and temporary filters always reset on reload). In **By host** view, horizontal cards show each guest's VLAN accent stripe, VM or CT ID, last IPv4 octet, published ports and live rate or route. Host headers show platform and OS identity, **BUSY** NIC saturation, **DOWN** link warnings and a platform-aware workload count (`guests`, `containers`, `pods`, `apps`, `VMs` or `workloads`). Clicking any host header opens that host's inspector drawer with its active warning reasons, local storage pools and workloads, plus a direct link to the host page. Inline storage pool bars surface **REBUILD**, **DEGRADED**, **FAULTED** and error-count badges directly on affected pools. Connectors scale with reported NIC speed (`10G`, `2.5G`, `1G`, `100M`), take a single-network host's network colour or turn amber when saturated, and hover arcs label up to six connections directly on the line. **Save image** exports whichever layout you are viewing, including the link-speed key when speeds are collected.
+Switch between **By host** and **By role** in the toolbar at any time. Your layout (**By host** or **By role**), density (**Detailed** or **Compact**) and **Live traffic** preference are saved automatically in your browser (while **Hide names** and temporary filters always reset on reload). In **By host** view, horizontal cards show each guest's VLAN accent stripe, VM or CT ID, last IPv4 octet, published ports and live rate or route. Host headers show platform and OS identity, host temperature (highlighted at 75 °C and above), GPU pills, **BUSY** NIC saturation, **DOWN** link warnings, concise attention summary pills (`DISK`, `CPU`, `MEMORY`, `SMART`, `REBUILD`, alerts) and a platform-aware workload count (`guests`, `containers`, `pods`, `apps`, `VMs` or `workloads`). In **Detailed** mode, hosts with physical disk sensors also show a `DISKS` summary strip at the foot of the card. Clicking any host header opens that host's inspector drawer with its active warning reasons, local storage pools and workloads, plus a direct link to the host page. Inline storage pool bars surface **REBUILD**, **DEGRADED**, **FAULTED** and `<count> ERR` badges directly on affected pools. Connectors scale with reported NIC speed (`10G`, `2.5G`, `1G`, `100M`), take a single-network host's network colour or turn amber when saturated, and hover arcs draw static curved links (showing inline relationship labels when six or fewer arcs are drawn). **Save image** exports whichever layout and active filter you are viewing, including the link-speed key when speeds are collected.
 
 In **By host** view every host hangs off one line from its network. Where a
 short host would leave a gap beside a tall one, the short hosts are stacked in a
-column so the map stays on one screen. **Backups** and **Checks** sit underneath
-with no line to them, because they cover the whole estate and not one host. A
-handful of checks are written out by name even in **Compact**.
+column so the map stays on one screen. **Shared storage**, **Backups** and
+**Checks** sit underneath with no line to them, because they cover the whole
+estate and not one host. A handful of checks are written out by name even in
+**Compact**.
 
 A Docker host that Pulse found by looking inside a Proxmox container is that
 container, so the map draws it once: the guest and what runs inside it share
@@ -72,9 +73,9 @@ network, a coloured mark beside a tile matches the dot on its network's pill.
   protocol and HTTP status with latency, TLS certificate warnings, NIC link
   speed with full-duplex utilization and **Link busy** warnings, link-down
   count and Proxmox firewall status).
-  Tiles it is connected to are ringed and joined by curved connection arcs with
-  relationship labels and a subtle halo (plus gentle animated flow when
-  **Live traffic** is on).
+  Tiles it is connected to are ringed and joined by static curved connection
+  arcs with a subtle halo (and inline relationship labels when six or fewer
+  arcs are drawn).
 - **Hover or focus a network pill** to spotlight every tile on that network in
   the network's colour and read its subnet or VLAN detail, connected count, live
   aggregate throughput, max link speed and any link-down warnings in the bottom
@@ -126,12 +127,14 @@ the map stays visible beside it. On smaller screens they slide over the map.
 - **Estate live traffic pill** appears beside the title whenever combined
   network throughput across the estate reaches at least 10 KB/s or a workload
   is actively reading or writing disk I/O (highlighting the single busiest
-  workload as `Busiest: ...` when one stands out). Click it to open the
-  **Live traffic** drawer and inspect the busiest talkers across every group,
-  sorted by throughput by default (or switch to **Attention**). Click **Filter
-  map** inside that drawer to narrow the whole map to active talkers (showing a
-  removable **Active traffic** chip in the filter bar), and click **Show all**
-  or clear the chip to return to the full estate.
+  workload as `Busiest: ...` when one stands out, or `Network: <speed>` for
+  aggregate network traffic). When no fresh samples have arrived recently, a
+  `Last sample <age>` pill replaces live traffic. Click the traffic pill to open
+  the **Live traffic** drawer and inspect the busiest talkers across every
+  group, sorted by throughput by default (or switch to **Attention**). Click
+  **Filter map** inside that drawer to narrow the whole map to active talkers
+  (showing a removable **Active traffic** chip in the filter bar), and click
+  **Show all** or clear the chip to return to the full estate.
 - **Published & routed (`N exposed`) pill** appears beside the title whenever
   reverse-proxied hostnames (Traefik, Caddy or Kubernetes Ingress) or published
   ports (Docker, Swarm, TrueNAS apps or Kubernetes Services) exist on the map.
@@ -149,8 +152,9 @@ the map stays visible beside it. On smaller screens they slide over the map.
   and filter by status, opens any item directly, and lets you filter the whole
   map to one network.
 - **Zoom and pan** controls (`-`, percentage reset, `+`, or Ctrl/Cmd with the
-  scroll wheel) zoom into dense maps up to 400%. While zoomed in, drag the
-  map to pan around and click **Fit** (or the zoom percentage) to reset.
+  scroll wheel) appear on tablet and desktop screens and zoom into dense maps
+  up to 400%. While zoomed in, drag the map to pan around and click **Fit** (or
+  the zoom percentage) to reset.
 
 ## Live traffic and network details
 
@@ -160,10 +164,9 @@ Pulse surfaces real network telemetry it already collects across your estate:
   and network pills carrying at least 10 KB/s get a subtle accent highlight, a
   2px proportional bottom traffic bar, and a live throughput readout. Active
   connectors scale their flow speed smoothly with real throughput (with a soft
-  glow above 5 MB/s), spiking services pulse gently so bursts stand out without
-  hovering, and hover connection arcs carry a subtle animated flow overlay.
-  On an estate where many services are busy at once, only the twelve busiest
-  pulse: marking them all would point at nothing.
+  glow above 5 MB/s), and spiking services pulse gently so bursts stand out
+  without hovering. On an estate where many services are busy at once, only the
+  twelve busiest pulse: marking them all would point at nothing.
   Click **Live traffic** to turn highlights and motion off at any time.
 - **Elevated load cues and proportional storage bars** stay quiet when
   resources are calm and add a thin top heat strip only when a host or workload
@@ -212,10 +215,10 @@ Pulse surfaces real network telemetry it already collects across your estate:
   claim active firewall rules).
 
 Live traffic motion only appears where Pulse actually collects traffic. Idle
-resources, unmonitored hops, and the Internet connector never display
-fabricated motion. If your operating system requests reduced motion, connector
-and connection-arc animations stop automatically while static traffic
-highlights and arcs remain visible.
+resources, unmonitored hops, configured relationship arcs, and the Internet
+connector never display fabricated motion. If your operating system requests
+reduced motion, connector and pulse animations stop automatically while static
+traffic highlights and hover arcs remain visible.
 
 ## How Pulse recognises an app
 
@@ -293,11 +296,11 @@ networks come from the Pulse agent, so keep agents on the same release as the
 server.
 
 A mount has no name that says where it comes from, so Pulse matches it by
-size: it is joined to a pool only when they are the same size and as full,
-to within a twentieth of a percent, and only one pool fits. Two copies of
-the same data on identical disks look the same to it. When guests mount the
-same filesystem and no pool Pulse monitors holds it, each says which others
-share it. A backup target found the same way on a monitored pool says it
+size: it is joined to a pool only when they are at least 1% full, the same size
+and as full to within a twentieth of a percent, and only one pool fits. Two
+copies of the same data on identical disks look the same to it. When guests
+mount the same filesystem and no pool Pulse monitors holds it, each says which
+others share it. A backup target found the same way on a monitored pool says it
 is stored there.
 
 ## Share a picture

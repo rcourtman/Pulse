@@ -1179,7 +1179,7 @@ const drawOverflowBar = (
     hit: {
       id: overflowId,
       name: `+${count}`,
-      meta: `${count.toLocaleString()} more`,
+      meta: `${count.toLocaleString()} more, click to inspect`,
       health: 'off',
       navigable: false,
       inspectTarget: { kind: 'group', groupKey },
@@ -1638,7 +1638,9 @@ const sizeHostFrame = (
   const busyText = saturated ? `BUSY ${Math.round(frame.host.linkUtilizationPercent!)}%` : '';
   const downText =
     frame.host.linkDownCount !== undefined && frame.host.linkDownCount > 0
-      ? `${frame.host.linkDownCount} DOWN`
+      ? frame.host.linkDownCount === 1
+        ? '1 LINK DOWN'
+        : `${frame.host.linkDownCount} LINKS DOWN`
       : '';
   const countLabel =
     frame.totalCount > 0
@@ -1653,10 +1655,7 @@ const sizeHostFrame = (
   const tempText = tempC !== undefined ? `${tempC}°C` : '';
   const tempHot = tempC !== undefined && tempC >= 75;
   const attentionPillText =
-    (frame.host.health === 'attention' || frame.host.health === 'critical') &&
-    !busyText &&
-    !downText &&
-    !tempHot
+    (frame.host.health === 'attention' || frame.host.health === 'critical') && !busyText && !tempHot
       ? (frame.host.attentionPill ?? '')
       : '';
   const rawHostBadge = !inCluster && !frame.clusterName ? (frame.host.platformBadge ?? '') : '';
@@ -2057,7 +2056,9 @@ const drawHostFrame = (
       : undefined;
   const downText =
     frame.host.linkDownCount !== undefined && frame.host.linkDownCount > 0
-      ? `${frame.host.linkDownCount} DOWN`
+      ? frame.host.linkDownCount === 1
+        ? '1 LINK DOWN'
+        : `${frame.host.linkDownCount} LINKS DOWN`
       : undefined;
   const hostTempHot =
     frame.host.temperatureC !== undefined &&
@@ -2066,7 +2067,6 @@ const drawHostFrame = (
   const attentionPillText =
     (frame.host.health === 'attention' || frame.host.health === 'critical') &&
     !busyText &&
-    !downText &&
     !hostTempHot
       ? frame.host.attentionPill
       : undefined;
@@ -2187,6 +2187,38 @@ const drawHostFrame = (
     }
   }
 
+  // 3b. Inline amber/red warning pill when host health is degraded (prioritized over link-down)
+  if (attentionPillText) {
+    const warnW = textWidth(attentionPillText, 9.5, 600) + 10;
+    const warnH = 16;
+    if (rightCursor - warnW > leftStart + minNameReserve) {
+      const wx = rightCursor - warnW;
+      const warnTone: MapHealth = frame.host.health === 'critical' ? 'critical' : 'attention';
+      out.nodes.push({
+        kind: 'rect',
+        x: wx,
+        y: row1PillY,
+        w: warnW,
+        h: warnH,
+        r: 4,
+        fill: warnTone,
+        opacity: 0.16,
+        stroke: warnTone,
+      });
+      out.nodes.push({
+        kind: 'text',
+        x: wx + warnW / 2,
+        y: row1PillY + 11.5,
+        text: attentionPillText,
+        size: 9.5,
+        weight: 600,
+        fill: warnTone,
+        anchor: 'middle',
+      });
+      rightCursor = wx - 6;
+    }
+  }
+
   // 4. Inline amber link-down pill when any physical interface is down
   if (downText) {
     const downW = textWidth(downText, 9.5, 600) + 10;
@@ -2297,38 +2329,6 @@ const drawHostFrame = (
         anchor: 'middle',
       });
       rightCursor = gx - 6;
-    }
-  }
-
-  // 3c. Inline amber/red warning pill when host health is degraded without a temp/NIC pill
-  if (attentionPillText) {
-    const warnW = textWidth(attentionPillText, 9.5, 600) + 10;
-    const warnH = 16;
-    if (rightCursor - warnW > leftStart + minNameReserve) {
-      const wx = rightCursor - warnW;
-      const warnTone: MapHealth = frame.host.health === 'critical' ? 'critical' : 'attention';
-      out.nodes.push({
-        kind: 'rect',
-        x: wx,
-        y: row1PillY,
-        w: warnW,
-        h: warnH,
-        r: 4,
-        fill: warnTone,
-        opacity: 0.16,
-        stroke: warnTone,
-      });
-      out.nodes.push({
-        kind: 'text',
-        x: wx + warnW / 2,
-        y: row1PillY + 11.5,
-        text: attentionPillText,
-        size: 9.5,
-        weight: 600,
-        fill: warnTone,
-        anchor: 'middle',
-      });
-      rightCursor = wx - 6;
     }
   }
 

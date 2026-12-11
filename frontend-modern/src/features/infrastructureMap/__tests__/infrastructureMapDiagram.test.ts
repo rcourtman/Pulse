@@ -2682,9 +2682,9 @@ describe('layoutServiceDiagram', () => {
       expect(meterFills.some((node) => node.fill === 'attention')).toBe(true);
       expect(meterFills.some((node) => node.fill === 'critical')).toBe(true);
 
-      // Row 1 inline amber BUSY 88% and 1 DOWN pills
+      // Row 1 inline amber BUSY 88% and 1 LINK DOWN pills
       expect(drawn).toContain('BUSY 88%');
-      expect(drawn).toContain('1 DOWN');
+      expect(drawn).toContain('1 LINK DOWN');
       const amberPills = ofKind(scene, 'rect').filter(
         (node) => node.fill === 'attention' && node.opacity === 0.18 && node.stroke === 'attention',
       );

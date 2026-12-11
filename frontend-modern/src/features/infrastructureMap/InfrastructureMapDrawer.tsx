@@ -61,6 +61,7 @@ export interface InfrastructureMapDrawerProps {
   activeNetworkId: string | null;
   activeTrafficOnly?: boolean;
   namesHidden?: boolean;
+  kioskMode?: boolean;
   hrefForResourceId: (id: string) => string | null;
   onSelectTarget: (target: MapInspectTarget) => void;
   onFilterByNetwork: (networkId: string | null) => void;
@@ -287,6 +288,23 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     return findDiagramHostFrame(diagram, current.groupKey) ?? null;
   });
 
+  const activeHostPools = createMemo(() => {
+    const frame = activeHostFrame();
+    if (!frame) return [];
+    const seen = new Set<string>();
+    const out: Array<{ pool: DiagramTile; shared: boolean }> = [];
+    for (const pool of frame.pools) {
+      seen.add(pool.id);
+      out.push({ pool, shared: false });
+    }
+    for (const pool of frame.clusterPools ?? []) {
+      if (seen.has(pool.id)) continue;
+      seen.add(pool.id);
+      out.push({ pool, shared: true });
+    }
+    return out;
+  });
+
   const activeHostHref = createMemo(() => {
     const frame = activeHostFrame();
     return frame ? props.hrefForResourceId(frame.host.id) : null;
@@ -337,13 +355,15 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
         add(
           `${pool.name}: ${pool.zfsErrorCount} storage ${pool.zfsErrorCount === 1 ? 'error' : 'errors'}`,
         );
+      } else if (pool.attentionReasons?.length) {
+        for (const reason of pool.attentionReasons) add(reason);
       } else if (
         pool.health === 'critical' ||
         pool.health === 'attention' ||
         (pool.usedPercent !== undefined && pool.usedPercent >= 80)
       ) {
         add(
-          pool.usedPercent !== undefined
+          pool.usedPercent !== undefined && pool.usedPercent >= 80
             ? `${pool.name} at ${Math.round(pool.usedPercent)}%`
             : `${pool.name} needs attention`,
         );
@@ -787,13 +807,15 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                     : 'Why this host needs attention'}
                 </span>
               </div>
-              <a
-                href="/alerts"
-                class="shrink-0 text-[11px] font-medium underline underline-offset-2 hover:opacity-80"
-                onClick={() => props.onClose()}
-              >
-                View alerts
-              </a>
+              <Show when={!props.namesHidden && !props.kioskMode}>
+                <a
+                  href="/alerts"
+                  class="shrink-0 text-[11px] font-medium underline underline-offset-2 hover:opacity-80"
+                  onClick={() => props.onClose()}
+                >
+                  View alerts
+                </a>
+              </Show>
             </div>
             <Show
               when={activeHostWarnings().length > 0}
@@ -810,7 +832,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
           </div>
         </Show>
 
-        <Show when={(activeHostFrame()?.pools.length ?? 0) > 0}>
+        <Show when={activeHostPools().length > 0}>
           <div
             data-testid="infrastructure-map-drawer-host-pools"
             class="border-b border-border bg-surface-alt/40 px-3 py-2"
@@ -818,9 +840,9 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             <div class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
               Storage pools
             </div>
-            <ul class="space-y-1">
-              <For each={activeHostFrame()!.pools}>
-                {(pool) => {
+            <ul class="max-h-40 space-y-1 overflow-y-auto">
+              <For each={activeHostPools()}>
+                {({ pool, shared }) => {
                   const poolHref = () => props.hrefForResourceId(pool.id);
                   const pct = () =>
                     pool.usedPercent !== undefined ? Math.round(pool.usedPercent) : undefined;
@@ -837,6 +859,11 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                         <span class="truncate text-xs font-medium text-base-content">
                           {pool.name}
                         </span>
+                        <Show when={shared}>
+                          <MetadataBadge tone="neutral" size="xs" shape="rounded">
+                            Shared
+                          </MetadataBadge>
+                        </Show>
                         <Show when={pool.sizeLabel}>
                           {(size) => <span class="text-[11px] text-muted">{size()}</span>}
                         </Show>
@@ -1040,15 +1067,29 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                 fallback={
                   <div class="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center">
                     <p class="text-xs text-muted">
-                      {activeHostFrame() &&
-                      allEntries().length === 0 &&
-                      query().length === 0 &&
-                      healthFilter() === 'all'
-                        ? (activeHostFrame()?.pools.length ?? 0) > 0
-                          ? 'No workloads reported on this host. Storage pools are listed above.'
-                          : 'No workloads reported on this host.'
-                        : 'No matching resources in this view.'}
+                      {props.target?.kind === 'group' && !activeGroup()
+                        ? 'This group is no longer visible in the current view.'
+                        : props.target?.kind === 'network' && !activeNetwork()
+                          ? 'This network is no longer visible in the current view.'
+                          : activeHostFrame() &&
+                              allEntries().length === 0 &&
+                              query().length === 0 &&
+                              healthFilter() === 'all'
+                            ? activeHostPools().length > 0
+                              ? 'No workloads reported on this host. Storage pools are listed above.'
+                              : 'No workloads reported on this host.'
+                            : 'No matching resources in this view.'}
                     </p>
+                    <Show
+                      when={
+                        (props.target?.kind === 'group' && !activeGroup()) ||
+                        (props.target?.kind === 'network' && !activeNetwork())
+                      }
+                    >
+                      <Button variant="secondary" size="xs" onClick={() => props.onClose()}>
+                        Close drawer
+                      </Button>
+                    </Show>
                     <Show when={query().length > 0 || healthFilter() !== 'all'}>
                       <Button
                         variant="secondary"
@@ -1199,8 +1240,8 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                                 <p
                                   class={`truncate text-[11px] leading-snug font-medium ${
                                     entry.tile.health === 'critical'
-                                      ? 'text-red-600 dark:text-red-400'
-                                      : 'text-amber-600 dark:text-amber-400'
+                                      ? 'text-red-700 dark:text-red-400'
+                                      : 'text-amber-800 dark:text-amber-300'
                                   }`}
                                 >
                                   {reason()}

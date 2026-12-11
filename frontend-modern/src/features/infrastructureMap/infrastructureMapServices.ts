@@ -80,6 +80,8 @@ export interface DiagramTile {
   composeProject?: string;
   hostId?: string;
   hostName?: string;
+  /** Cluster name (when the host or workload belongs to a cluster) for search parity across views. */
+  clusterName?: string;
   /** Parent guest resource ID when a Docker container runs inside a coalesced VM/LXC guest. */
   parentGuestId?: string;
   cpuCores?: number;
@@ -297,10 +299,15 @@ const nameList = (names: string[]): string => {
 const hostsOf = (model: InfrastructureMapModel): MapHost[] =>
   model.blocks.flatMap((block) => (block.kind === 'group' ? block.group.hosts : [block.host]));
 
-export const formatMapLinkSpeed = (speedMbps: number): string =>
-  speedMbps >= 1000 ? `${Number((speedMbps / 1000).toFixed(1))}G` : `${Math.round(speedMbps)}M`;
+export const formatMapLinkSpeed = (speedMbps: number): string => {
+  if (!Number.isFinite(speedMbps) || speedMbps <= 0) return '';
+  return speedMbps >= 1000
+    ? `${Number((speedMbps / 1000).toFixed(1))}G`
+    : `${Math.round(speedMbps)}M`;
+};
 
 export const formatMapLatency = (latencyMs: number): string => {
+  if (!Number.isFinite(latencyMs) || latencyMs < 0) return '';
   if (latencyMs < 1) return '<1 ms';
   if (latencyMs < 10) return `${Math.round(latencyMs * 10) / 10} ms`;
   return `${Math.round(latencyMs)} ms`;
@@ -678,6 +685,7 @@ const serviceItemsOf = (host: MapHost): MapItem[] =>
 // decides where it knows both. Where it knows neither, the same name does.
 const isGuestsOwnApp = (guest: MapItem, container: MapItem): boolean => {
   if (guest.app || container.app) return guest.app?.id === container.app?.id;
+  if (container.matchesGuestName) return true;
   return guest.name.trim().toLowerCase() === container.name.trim().toLowerCase();
 };
 
@@ -736,6 +744,7 @@ export const matchesDiagramTileQuery = (
     tile.vmid !== undefined ? String(tile.vmid) : undefined,
     tile.composeProject,
     tile.hostName,
+    tile.clusterName,
     tile.versionLabel,
     tile.gpuSummary,
     ...(tile.accelerators ?? []),
@@ -974,6 +983,16 @@ const poolTiles = (
         )?.zfsState ?? members.find((member) => member.zfsState)?.zfsState;
       const rebuildInProgress = members.some((member) => member.rebuildInProgress === true);
       const zfsErrorTotal = members.reduce((sum, member) => sum + (member.zfsErrorCount ?? 0), 0);
+      const attentionReasons: string[] = [];
+      const seenReasons = new Set<string>();
+      for (const member of members) {
+        for (const reason of member.attentionReasons ?? []) {
+          const key = reason.trim().toLowerCase();
+          if (!key || seenReasons.has(key) || attentionReasons.length >= 3) continue;
+          seenReasons.add(key);
+          attentionReasons.push(reason.trim());
+        }
+      }
       return {
         tile: {
           id: pool.id,
@@ -984,6 +1003,7 @@ const poolTiles = (
             .join(' · '),
           status: usedPercent === undefined ? '' : `${Math.round(usedPercent)}% used`,
           health,
+          ...(attentionReasons.length > 0 ? { attentionReasons } : {}),
           platform,
           ...(usedPercent !== undefined ? { usedPercent } : {}),
           ...(totalBytes !== undefined ? { totalBytes } : {}),
@@ -1027,6 +1047,7 @@ const localPoolTile = (
     typeLabel: ['Storage', pool.sizeLabel].filter(Boolean).join(' · '),
     status: pool.usedPercent === undefined ? '' : `${Math.round(pool.usedPercent)}% used`,
     health: pool.health,
+    ...(pool.attentionReasons?.length ? { attentionReasons: pool.attentionReasons } : {}),
     platform: 'storage',
     hostId: host.id,
     hostName: host.name,
@@ -1243,6 +1264,7 @@ export function buildServiceDiagram(
   const shownAs = (id: string): string => standsFor.get(id) ?? id;
 
   for (const host of hostsOf(model)) {
+    const hostClusterName = hostClusterById.get(host.id)?.name;
     let services = 0;
     const runs: Array<{ id: string; category: MapCategoryId }> = [];
     const workloadsForHost: Array<{ tile: DiagramTile; category: MapCategoryId }> = [];
@@ -1254,6 +1276,7 @@ export function buildServiceDiagram(
         const category = item.category ?? 'other';
         runs.push({ id: item.id, category });
         const tile = serviceTile(item, host, plan);
+        if (hostClusterName) tile.clusterName = hostClusterName;
         allTilesById.set(tile.id, tile);
         if (item.ingressHosts?.length) ingressHostsById.set(tile.id, item.ingressHosts);
         workloadsForHost.push({ tile, category });
@@ -1368,7 +1391,13 @@ export function buildServiceDiagram(
     };
     hostTilesById.set(host.id, tile);
     allTilesById.set(tile.id, tile);
-    (host.platform === 'backup' ? backupServers : hardware).push(tile);
+    const backupHostRendersFrame =
+      host.platform === 'backup' &&
+      ((hostWorkloads.get(host.id) ?? []).some(
+        ({ category }) => category !== 'access' && category !== 'backup',
+      ) ||
+        host.pools.some((pool) => !pool.backup));
+    (host.platform === 'backup' && !backupHostRendersFrame ? backupServers : hardware).push(tile);
   }
 
   // A Docker host Pulse found by probing a Proxmox guest is that guest, so the
@@ -1987,8 +2016,9 @@ export function buildServiceDiagram(
     if (!hostTile || guestOfDockerHost.has(host.id)) continue;
     const clusterMeta = hostClusterById.get(host.id);
     const clusterName = clusterMeta?.name;
+    if (clusterName) hostTile.clusterName = clusterName;
     const rawWorkloads = (hostWorkloads.get(host.id) ?? []).filter(
-      ({ category }) => category !== 'access',
+      ({ category }) => category !== 'access' && category !== 'backup',
     );
     // Tile id to the guest it is drawn with: the guest itself and what runs in it.
     const guestOf = new Map<string, string>();
@@ -2001,7 +2031,7 @@ export function buildServiceDiagram(
     for (const { guestId, inner } of insideGuests.get(host.id) ?? []) {
       guestOf.set(guestId, guestId);
       for (const entry of hostWorkloads.get(inner.id) ?? []) {
-        if (entry.category === 'access') continue;
+        if (entry.category === 'access' || entry.category === 'backup') continue;
         rawWorkloads.push(entry);
         guestOf.set(entry.tile.id, guestId);
       }

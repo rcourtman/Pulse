@@ -178,6 +178,8 @@ export interface MapItem {
    * share or a directory of its host, never a disk of its own.
    */
   mounts?: MapMount[];
+  /** True when an uncatalogued container's pre-anonymization name matched its enclosing guest. */
+  matchesGuestName?: boolean;
 }
 
 /** A filesystem as the guest that mounts it reports it, in bytes. */
@@ -216,6 +218,8 @@ export interface MapPool {
   hostIds?: string[];
   /** The guests the platform reports with a disk on this pool. */
   consumerIds?: string[];
+  /** Human-readable reasons why this pool needs attention (alerts, degraded state). */
+  attentionReasons?: string[];
 }
 
 export interface MapHost {
@@ -1199,23 +1203,29 @@ const deriveAttentionPill = (
     if (type === 'offline' || type === 'poweredoff') return 'OFFLINE';
     return '1 ALERT';
   }
-  const joined = reasons.join(' ').toLowerCase();
-  if (/\b(array|pool|disk|storage|parity|zfs|raid|smart|rebuild|resilver)\b/.test(joined)) {
-    const hotPool = pools?.find(
-      (pool) =>
-        pool.health === 'critical' ||
-        pool.health === 'attention' ||
-        (pool.usedPercent !== undefined && pool.usedPercent >= 80),
-    );
-    if (hotPool?.rebuildInProgress) return 'REBUILD';
-    if (hotPool?.zfsState) return hotPool.zfsState.slice(0, 10);
-    if (hotPool?.usedPercent !== undefined && hotPool.usedPercent >= 80) {
+  const hotPool = pools?.find(
+    (pool) =>
+      pool.rebuildInProgress ||
+      Boolean(pool.zfsState) ||
+      (pool.zfsErrorCount ?? 0) > 0 ||
+      pool.health === 'critical' ||
+      pool.health === 'attention' ||
+      (pool.usedPercent !== undefined && pool.usedPercent >= 80),
+  );
+  if (hotPool) {
+    if (hotPool.rebuildInProgress) return 'REBUILD';
+    if (hotPool.zfsState) return hotPool.zfsState.slice(0, 10);
+    if (hotPool.usedPercent !== undefined && hotPool.usedPercent >= 80) {
       return `DISK ${Math.round(hotPool.usedPercent)}%`;
     }
     return 'STORAGE';
   }
+  const joined = reasons.join(' ').toLowerCase();
+  if (/\b(array|pool|disk|storage|parity|zfs|raid|smart|rebuild|resilver)\b/.test(joined)) {
+    return 'STORAGE';
+  }
   if (health === 'critical' || /\boffline\b/.test(joined)) return 'OFFLINE';
-  if (reasons.length > 0) return 'WARN';
+  if (reasons.length > 0 || health === 'attention') return 'WARN';
   return undefined;
 };
 
@@ -1301,13 +1311,15 @@ const collectResourceAttention = (
         add(
           `${pool.name}: ${pool.zfsErrorCount} storage ${pool.zfsErrorCount === 1 ? 'error' : 'errors'}`,
         );
+      } else if (pool.attentionReasons?.length) {
+        for (const reason of pool.attentionReasons) add(reason);
       } else if (
         pool.health === 'critical' ||
         pool.health === 'attention' ||
         (pool.usedPercent !== undefined && pool.usedPercent >= 80)
       ) {
         add(
-          pool.usedPercent !== undefined
+          pool.usedPercent !== undefined && pool.usedPercent >= 80
             ? `${pool.name} at ${Math.round(pool.usedPercent)}%`
             : `${pool.name} needs attention`,
         );
@@ -1687,14 +1699,21 @@ const toService = (
   };
 };
 
-const isBackupTarget = (resource: Resource): boolean =>
-  resource.type === 'datastore' ||
-  resource.platformType === 'proxmox-pbs' ||
-  clean(resource.storage?.type).toLowerCase() === 'pbs';
+const isBackupTarget = (resource: Resource): boolean => {
+  if (resource.type === 'datastore' || resource.platformType === 'proxmox-pbs') return true;
+  const storageType = clean(resource.storage?.type).toLowerCase();
+  if (storageType === 'pbs' || storageType === 'pbs-datastore') return true;
+  const content = clean(resource.storage?.content).toLowerCase();
+  if (content === 'backup') return true;
+  const contentTypes = (resource.storage?.contentTypes ?? [])
+    .map((entry) => clean(entry).toLowerCase())
+    .filter(Boolean);
+  return contentTypes.length > 0 && contentTypes.every((entry) => entry === 'backup');
+};
 
-const toPool = (resource: Resource): MapPool => {
-  const total = resource.disk?.total;
-  const used = resource.disk?.used;
+const toPool = (resource: Resource, activeAlerts?: Record<string, Alert>): MapPool => {
+  const total = positiveFinite(resource.disk?.total);
+  const used = finiteNonNegative(resource.disk?.used);
   const vdevLayout = clean(resource.storage?.vdevLayout) || undefined;
   const storageType = clean(resource.storage?.type) || undefined;
   const zfsState = poolZfsStateOf(resource);
@@ -1703,22 +1722,23 @@ const toPool = (resource: Resource): MapPool => {
   const consumerIds = (resource.storage?.topConsumers ?? [])
     .map((consumer) => clean(consumer.resourceId))
     .filter(Boolean);
+  const health = resolveMapHealth(resource);
+  const { attentionReasons } = collectResourceAttention(resource, health, activeAlerts);
   return {
     id: resource.id,
     name: displayName(resource),
-    health: resolveMapHealth(resource),
+    health,
     usedPercent: finitePercent(getDiskPercent(resource)),
-    sizeLabel: typeof total === 'number' && total > 0 ? formatBytes(total, 0) : undefined,
+    sizeLabel: total !== undefined ? formatBytes(total, 0) : undefined,
     ...(vdevLayout ? { vdevLayout } : {}),
     ...(storageType ? { storageType } : {}),
     ...(zfsState ? { zfsState } : {}),
     ...(rebuildInProgress ? { rebuildInProgress: true } : {}),
     ...(zfsErrorCount !== undefined ? { zfsErrorCount } : {}),
     ...(isBackupTarget(resource) ? { backup: true } : {}),
-    ...(typeof total === 'number' && total > 0 && typeof used === 'number' && used >= 0
-      ? { totalBytes: total, usedBytes: used }
-      : {}),
+    ...(total !== undefined && used !== undefined ? { totalBytes: total, usedBytes: used } : {}),
     ...(consumerIds.length > 0 ? { consumerIds } : {}),
+    ...(attentionReasons?.length ? { attentionReasons } : {}),
   };
 };
 
@@ -1818,7 +1838,7 @@ const placeChild = (
     return 'placed';
   }
   if (POOL_TYPES.has(child.type)) {
-    draft.host.pools.push(toPool(child));
+    draft.host.pools.push(toPool(child, activeAlerts));
     return 'pool';
   }
   return 'skipped';
@@ -1832,6 +1852,9 @@ const groupKeyFor = (resource: Resource, platform: MapPlatform): string | null =
   }
   if (platform === 'vmware') return `vmware:${cluster}`;
   if (platform === 'docker') return `docker:${cluster}`;
+  if (platform === 'machine' && resource.docker?.swarm) {
+    return `docker:${cluster}`;
+  }
   if (
     platform === 'machine' &&
     (clean(resource.platformType).toLowerCase() === 'xcpng' ||
@@ -2149,7 +2172,7 @@ export function buildInfrastructureMapModel(
     proxmoxGroupByInstance.set(inst, prev === undefined || prev === grp ? grp : null);
   }
   for (const resource of sharedPools) {
-    const pool = toPool(resource);
+    const pool = toPool(resource, activeAlerts);
     let target: MapGroup | undefined;
     if (resource.platformType === 'proxmox-pve') {
       const clusterKey = clean(resource.clusterId) || clean(resource.proxmox?.clusterName);
@@ -2273,6 +2296,7 @@ function ownedConnections(
   const byId = new Map(resources.map((resource) => [resource.id, resource] as const));
   const owners = new Map<string, Set<string>>();
   for (const [id, attached] of attachments) {
+    if (byId.get(id)?.type === 'k8s-node') continue;
     for (const { address } of attached) {
       if (!address) continue;
       const ids = owners.get(address) ?? new Set<string>();
@@ -2425,12 +2449,47 @@ export function anonymizeInfrastructureMapModel(
     }
     return name;
   };
+  // Preserve same-name absorption for uncatalogued Docker-in-guest containers
+  // across Hide names so anonymization never alters the map's topology.
+  const originalGuestNameById = new Map<string, string>();
+  for (const block of model.blocks) {
+    const hosts = block.kind === 'host' ? [block.host] : block.group.hosts;
+    for (const host of hosts) {
+      if (!host.isResource) continue;
+      for (const section of host.sections) {
+        for (const item of section.items) {
+          originalGuestNameById.set(item.id, item.name.trim().toLowerCase());
+        }
+      }
+    }
+  }
   // Pools that share a name share a stand-in. The map draws a cluster's
   // `local` on every node as one tile, and it has to stay one tile with the
   // names hidden, or the image shows a different estate from the page.
   const anonymizePools = (pools: MapPool[]): MapPool[] =>
-    pools.map((pool) => ({ ...pool, name: nameFor(`pool-name:${pool.name}`, 'Pool') }));
-  const anonymizeItems = (items: MapItem[]): MapItem[] =>
+    pools.map(({ attentionReasons, ...pool }) => {
+      const sanitized = anonymizeAttentionSummary(pool.health, attentionReasons, undefined);
+      return {
+        ...pool,
+        ...(sanitized.attentionReasons?.length
+          ? { attentionReasons: sanitized.attentionReasons }
+          : {}),
+        name: nameFor(`pool-name:${pool.name}`, 'Pool'),
+      };
+    });
+  const anonymizeAcceleratorToken = (token: string): string => {
+    const lower = clean(token).toLowerCase();
+    if (!lower) return 'GPU';
+    if (lower.includes('tpu') || lower.includes('coral') || lower.includes('hailo')) return 'TPU';
+    if (lower.includes('npu')) return 'NPU';
+    if (lower.includes('igpu') || lower.includes('quicksync') || lower.includes('qsv'))
+      return 'iGPU';
+    if (lower.includes('pcie') || lower.includes('usb') || lower.includes('passthrough')) {
+      return 'PCIe';
+    }
+    return 'GPU';
+  };
+  const anonymizeItems = (items: MapItem[], enclosingGuestName?: string): MapItem[] =>
     items.map(
       ({
         address: _address,
@@ -2438,41 +2497,59 @@ export function anonymizeInfrastructureMapModel(
         ingressHosts: _ingressHosts,
         composeProject: _composeProject,
         vmid: _vmid,
+        accelerators,
         attentionReasons,
         attentionPill,
         ...item
-      }) => ({
-        ...item,
-        ...anonymizeAttentionSummary(item.health, attentionReasons, attentionPill),
-        // A well-known app keeps its own name: it says what runs here and
-        // gives nothing away about the estate.
-        name: item.app
-          ? item.app.label
-          : nameFor(
-              item.id,
-              (item.checkKind && CHECK_STAND_IN[item.checkKind]) || itemStandIn(item.typeLabel),
-            ),
-      }),
+      }) => {
+        const redactedAccelerators = accelerators?.length
+          ? [...new Set(accelerators.map(anonymizeAcceleratorToken))]
+          : undefined;
+        const matchesGuestName =
+          item.matchesGuestName ||
+          (!item.app &&
+            Boolean(enclosingGuestName) &&
+            item.name.trim().toLowerCase() === enclosingGuestName);
+        return {
+          ...item,
+          ...(matchesGuestName ? { matchesGuestName: true } : {}),
+          ...(redactedAccelerators ? { accelerators: redactedAccelerators } : {}),
+          ...anonymizeAttentionSummary(item.health, attentionReasons, attentionPill),
+          // A well-known app keeps its own name: it says what runs here and
+          // gives nothing away about the estate.
+          name: item.app
+            ? item.app.label
+            : nameFor(
+                item.id,
+                (item.checkKind && CHECK_STAND_IN[item.checkKind]) || itemStandIn(item.typeLabel),
+              ),
+        };
+      },
     );
   const anonymizeHost = ({
     address: _address,
     attentionReasons,
     attentionPill,
     ...host
-  }: MapHost): MapHost => ({
-    ...host,
-    ...anonymizeAttentionSummary(host.health, attentionReasons, attentionPill),
-    ...(host.gpuSummary
-      ? { gpuSummary: /^\d+×\s+GPU$/i.test(host.gpuSummary) ? host.gpuSummary : 'GPU' }
-      : {}),
-    name: host.isResource ? nameFor(host.id, HOST_STAND_IN[host.platform]) : host.name,
-    pools: anonymizePools(host.pools),
-    sections: host.sections.map((section) => ({
-      ...section,
-      label: section.key.startsWith('ns:') ? next('Namespace') : section.label,
-      items: anonymizeItems(section.items),
-    })),
-  });
+  }: MapHost): MapHost => {
+    const enclosingGuestName = host.insideGuestId
+      ? originalGuestNameById.get(host.insideGuestId)
+      : undefined;
+    return {
+      ...host,
+      ...anonymizeAttentionSummary(host.health, attentionReasons, attentionPill),
+      ...(host.gpuSummary
+        ? { gpuSummary: /^\d+×\s+GPU$/i.test(host.gpuSummary) ? host.gpuSummary : 'GPU' }
+        : {}),
+      name: host.isResource ? nameFor(host.id, HOST_STAND_IN[host.platform]) : host.name,
+      pools: anonymizePools(host.pools),
+      sections: host.sections.map((section) => ({
+        ...section,
+        label: section.key.startsWith('ns:') ? next('Namespace') : section.label,
+        items: anonymizeItems(section.items, enclosingGuestName),
+      })),
+    };
+  };
 
   return {
     ...model,

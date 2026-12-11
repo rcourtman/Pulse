@@ -42,6 +42,7 @@ import { useKioskMode } from '@/hooks/useKioskMode';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
 import { useResources } from '@/hooks/useResources';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
   sessionCanReadAvailabilitySettings,
   sessionCanReadInfrastructureSettings,
@@ -444,7 +445,10 @@ const buildHitInspectorSummary = (
     pushAnomaly(`${hit.unhealthyDiskCount} unhealthy`, 'danger');
   }
   if (hit.linkDownCount && hit.linkDownCount > 0) {
-    pushAnomaly(`${hit.linkDownCount} link down`, 'danger');
+    pushAnomaly(
+      `${hit.linkDownCount} ${hit.linkDownCount === 1 ? 'link' : 'links'} down`,
+      'danger',
+    );
   }
   const linkSpeed = formatHitLinkSpeed(hit.linkSpeedMbps, hit.linkUtilizationPercent);
   const linkBusy =
@@ -581,7 +585,10 @@ const buildNetworkInspectorSummary = (
   const anomalies: MapInspectorField[] = [];
   const fields: MapInspectorField[] = [];
   if (network.linkDownCount && network.linkDownCount > 0) {
-    anomalies.push({ text: `${network.linkDownCount} link down`, tone: 'danger' });
+    anomalies.push({
+      text: `${network.linkDownCount} ${network.linkDownCount === 1 ? 'link' : 'links'} down`,
+      tone: 'danger',
+    });
   }
   if (network.netTotalBytes !== undefined && network.netTotalBytes >= 1024) {
     fields.push({ text: `Traffic ${formatSpeed(network.netTotalBytes)}`, tone: 'metric' });
@@ -629,7 +636,9 @@ const hitLines = (hit: MapHit, density?: MapDensity): string[] =>
       hit.detail ? `Published ${hit.detail}` : '',
       formatDockerNetworks(hit.dockerNetworks),
       formatHitLinkSpeed(hit.linkSpeedMbps, hit.linkUtilizationPercent),
-      hit.linkDownCount && hit.linkDownCount > 0 ? `${hit.linkDownCount} link down` : '',
+      hit.linkDownCount && hit.linkDownCount > 0
+        ? `${hit.linkDownCount} ${hit.linkDownCount === 1 ? 'link' : 'links'} down`
+        : '',
       hit.firewallEnabled ? 'NIC firewall flag' : '',
     ]
       .filter(Boolean)
@@ -676,9 +685,11 @@ export function InfrastructureMapSurface() {
   const kioskMode = useKioskMode();
   const observed = useObservedElementWidth();
   // The page offers no Settings destination this session cannot open, and
-  // none at all in kiosk mode, where the shell turns Settings away.
-  const canAddCheck = () => !kioskMode() && sessionCanReadAvailabilitySettings();
-  const canAddSystem = () => !kioskMode() && sessionCanReadInfrastructureSettings();
+  // none at all in kiosk mode or read-only presentation mode.
+  const canAddCheck = () =>
+    !kioskMode() && !presentationPolicyIsReadOnly() && sessionCanReadAvailabilitySettings();
+  const canAddSystem = () =>
+    !kioskMode() && !presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings();
 
   const initialPrefs = readInitialMapPrefs();
   const [densityChoice, setDensityChoice] = createSignal<MapDensity | null>(
@@ -1094,6 +1105,12 @@ export function InfrastructureMapSurface() {
   const hasVisibleMatches = createMemo(() => {
     const diagram = activeDiagram();
     if (!diagram) return false;
+    if (
+      layoutMode() === 'hosts' &&
+      (diagram.hostFrames.length > 0 || (diagram.sharedStorage?.allTiles.length ?? 0) > 0)
+    ) {
+      return true;
+    }
     return matchedResourceCount() > 0 || diagram.gateways.length > 0;
   });
   const visibleStaleCount = createMemo(() =>
@@ -1144,7 +1161,7 @@ export function InfrastructureMapSurface() {
     return out;
   });
   const hrefForResourceId = (id: string): string | null => {
-    if (namesHidden()) return null;
+    if (namesHidden() || kioskMode()) return null;
     const resource = resourceById().get(id);
     if (!resource) return null;
     const parent = resource.parentId ? resourceById().get(resource.parentId) : undefined;
@@ -1160,7 +1177,7 @@ export function InfrastructureMapSurface() {
     return buildResourcePagePath({ id: enriched.id, resource: enriched });
   };
   const hrefForHit = (index: number): string | null => {
-    if (namesHidden()) return null;
+    if (namesHidden() || kioskMode()) return null;
     const hit = hits()[index];
     // A thing nothing monitors has no page. Its tile leads to the form that
     // adds a check for it, which is the one thing there is to do about it.
@@ -2114,12 +2131,16 @@ export function InfrastructureMapSurface() {
               </Button>
             </Show>
             <Button
-              variant={liveTraffic() ? 'primaryFlat' : 'secondary'}
+              variant={liveTraffic() && !isEstateStale() ? 'primaryFlat' : 'secondary'}
               size="sm"
               class="gap-1.5"
               aria-pressed={liveTraffic()}
               data-testid="infrastructure-map-live-traffic"
-              title="Show live network and disk activity on active workloads and network connectors."
+              title={
+                isEstateStale()
+                  ? 'Live traffic motion is paused while map readings are stale.'
+                  : 'Show live network and disk activity on active workloads and network connectors.'
+              }
               onClick={() => setLiveTraffic((active) => !active)}
             >
               <ActivityIcon class="h-3.5 w-3.5" aria-hidden="true" />
@@ -2252,12 +2273,17 @@ export function InfrastructureMapSurface() {
               fallback={
                 <Show
                   when={!loading() && liveModel().isEmpty}
-                  fallback={<div class="p-6 text-sm text-muted">Drawing the map...</div>}
+                  fallback={
+                    <div role="status" class="p-6 text-sm text-muted">
+                      Drawing the map...
+                    </div>
+                  }
                 >
                   <Show
                     when={Boolean(loadError())}
                     fallback={
                       <EmptyState
+                        headingLevel={2}
                         icon={<MapIcon class="h-6 w-6" aria-hidden="true" />}
                         title="Nothing to draw yet"
                         description={
@@ -2280,6 +2306,7 @@ export function InfrastructureMapSurface() {
                     }
                   >
                     <EmptyState
+                      headingLevel={2}
                       icon={
                         <TriangleAlertIcon
                           class="h-6 w-6 text-amber-700 dark:text-amber-300"
@@ -2303,6 +2330,7 @@ export function InfrastructureMapSurface() {
                   when={hasVisibleMatches()}
                   fallback={
                     <EmptyState
+                      headingLevel={2}
                       icon={<SearchIcon class="h-6 w-6" aria-hidden="true" />}
                       title="No matching resources"
                       description="No resources on the map match the active search or filter criteria."
@@ -2495,13 +2523,16 @@ export function InfrastructureMapSurface() {
                 </Show>
                 {/* State upfront that the map is passive, and link the guide for details. */}
                 <li class="ml-auto">
-                  Built passively from monitored data (no network scanning).{' '}
-                  <a
-                    href={MAP_DOC_URL}
-                    class="underline underline-offset-2 hover:text-base-content"
-                  >
-                    How the map works
-                  </a>
+                  Built passively from monitored data (no network scanning).
+                  <Show when={!kioskMode()}>
+                    {' '}
+                    <a
+                      href={MAP_DOC_URL}
+                      class="underline underline-offset-2 hover:text-base-content"
+                    >
+                      How the map works
+                    </a>
+                  </Show>
                 </li>
               </ul>
               <Show when={showHoverInspector() ? inspectorSummary() : null}>
@@ -2567,7 +2598,7 @@ export function InfrastructureMapSurface() {
                                   class={`shrink-0 font-semibold ${
                                     anomaly.tone === 'danger'
                                       ? 'text-red-700 dark:text-red-300'
-                                      : 'text-amber-700 dark:text-amber-300'
+                                      : 'text-amber-800 dark:text-amber-300'
                                   }`}
                                 >
                                   {anomaly.text}
@@ -2620,6 +2651,7 @@ export function InfrastructureMapSurface() {
           activeNetworkId={networkFilter()}
           activeTrafficOnly={activeTrafficOnly()}
           namesHidden={namesHidden()}
+          kioskMode={kioskMode()}
           hrefForResourceId={hrefForResourceId}
           onSelectTarget={(next) => setDrawerTarget(next)}
           onFilterByNetwork={(next) => setNetworkFilter(next)}

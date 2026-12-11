@@ -61,11 +61,16 @@ export const resolveMapPalette = (palette: MapPalette, dark: boolean): MapPalett
   return resolved;
 };
 
+const resolveExportDate = (now?: Date): string => {
+  const candidate = now && Number.isFinite(now.getTime()) ? now : new Date();
+  return candidate.toISOString().slice(0, 10);
+};
+
 export function buildMapExportSvg(
   model: InfrastructureMapModel,
   options: MapExportOptions,
 ): { svg: string; width: number; height: number } {
-  const date = (options.now ?? new Date()).toISOString().slice(0, 10);
+  const date = resolveExportDate(options.now);
   const diagram = buildServiceDiagram(model, {
     maxTilesPerGroup: resolveDiagramTileLimit(options.density),
     ...(options.filter ? { filter: options.filter } : {}),
@@ -148,7 +153,7 @@ export async function downloadMapImage(
   options: MapExportOptions,
 ): Promise<MapExportFormat> {
   const { svg, width, height } = buildMapExportSvg(model, options);
-  const date = (options.now ?? new Date()).toISOString().slice(0, 10);
+  const date = resolveExportDate(options.now);
   const basename = `pulse-map-${date}`;
   const fits = width * EXPORT_SCALE <= MAX_CANVAS_SIDE && height * EXPORT_SCALE <= MAX_CANVAS_SIDE;
   if (fits) {

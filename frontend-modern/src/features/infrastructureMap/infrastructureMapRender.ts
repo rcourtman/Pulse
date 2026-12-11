@@ -33,13 +33,13 @@ export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
     net3: '#0891b2',
     net4: '#4f46e5',
     net5: '#c026d3',
-    netOther: '#94a3b8',
-    ok: '#10b981',
-    attention: '#f59e0b',
-    critical: '#ef4444',
-    off: '#94a3b8',
-    stale: '#94a3b8',
-    unknown: '#94a3b8',
+    netOther: '#64748b',
+    ok: '#059669',
+    attention: '#b45309',
+    critical: '#b91c1c',
+    off: '#64748b',
+    stale: '#64748b',
+    unknown: '#64748b',
   },
   dark: {
     none: 'none',
@@ -564,7 +564,9 @@ export function renderMapSceneBody(
       const href = node.hit.navigable || node.hit.checkAddress ? hrefFor(index) : null;
       // Said only where the tile does lead to the form that adds one.
       const adds = Boolean(node.hit.checkAddress) && href !== null;
-      const label = escapeXml(`${node.hit.name}, ${node.hit.meta}${adds ? ', add a check' : ''}`);
+      const label = escapeXml(
+        [node.hit.name, node.hit.meta, adds ? 'add a check' : ''].filter(Boolean).join(', '),
+      );
       const interactive = Boolean(href || node.hit.inspectTarget);
       const rect = `x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${interactive ? HIT_CLASS : HIT_STATIC_CLASS}"`;
       const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.hit.id, anonymizeTileIds))}"`;

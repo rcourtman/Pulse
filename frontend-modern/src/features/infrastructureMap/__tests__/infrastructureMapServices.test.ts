@@ -3400,4 +3400,143 @@ describe('buildServiceDiagram audit invariants', () => {
     expect(networkMembers).toContain('agent:tower');
     expect(networkMembers).toContain('docker:tower/plex');
   });
+
+  it('avoids duplicating backup apps across hostFrames and backups, and supports cluster-name search in both views', () => {
+    const resources: Resource[] = [
+      resource({
+        id: 'pve-1',
+        type: 'agent',
+        name: 'delly',
+        platformType: 'proxmox-pve',
+        clusterId: 'HOMELAB',
+        status: 'online',
+        proxmox: { clusterName: 'HOMELAB', isClusterMember: true },
+      }),
+      resource({
+        id: 'pve-2',
+        type: 'agent',
+        name: 'delly2',
+        platformType: 'proxmox-pve',
+        clusterId: 'HOMELAB',
+        status: 'online',
+        proxmox: { clusterName: 'HOMELAB', isClusterMember: true },
+      }),
+      resource({
+        id: 'docker:delly/duplicati',
+        type: 'app-container',
+        name: 'duplicati',
+        parentId: 'pve-1',
+        platformType: 'docker',
+        status: 'running',
+        docker: { image: 'lscr.io/linuxserver/duplicati:latest' },
+      }),
+      resource({
+        id: 'vm:delly/plex',
+        type: 'vm',
+        name: 'plex',
+        parentId: 'pve-1',
+        platformType: 'proxmox-pve',
+        status: 'running',
+      }),
+    ];
+
+    const model = buildInfrastructureMapModel(resources);
+    const diagram = buildServiceDiagram(model);
+
+    // Duplicati lives in Backups and is not duplicated on the host frame in By host mode.
+    expect(diagram.backups?.tiles.map((t) => t.id)).toContain('docker:delly/duplicati');
+    const dellyFrame = diagram.hostFrames.find((f) => f.id === 'pve-1')!;
+    expect(dellyFrame.allTiles.map((t) => t.id)).not.toContain('docker:delly/duplicati');
+
+    // Searching by cluster name matches in By role groups as well as By host frames.
+    const clusterFiltered = buildServiceDiagram(model, { filter: { query: 'HOMELAB' } });
+    expect(clusterFiltered.hostFrames.length).toBe(2);
+    expect(clusterFiltered.groups.flatMap((g) => g.tiles).map((t) => t.id)).toContain(
+      'vm:delly/plex',
+    );
+  });
+
+  it('avoids duplicating a backup host in Backups when it renders a host frame and keeps Hide names absorption stable', () => {
+    const pbsHost = resource({
+      id: 'pbs:main',
+      type: 'pbs',
+      name: 'pbs-main',
+      platformType: 'proxmox-pbs',
+      status: 'online',
+    });
+    const localPool = resource({
+      id: 'storage:pbs-root',
+      type: 'storage',
+      name: 'local-root',
+      parentId: 'pbs:main',
+      platformType: 'agent',
+      status: 'online',
+      disk: { current: 40, total: 500, used: 200 },
+    });
+    const pbsDatastore = resource({
+      id: 'datastore:pbs-main/backups',
+      type: 'datastore',
+      name: 'backups',
+      parentId: 'pbs:main',
+      platformType: 'proxmox-pbs',
+      status: 'online',
+      disk: { current: 55, total: 2000, used: 1100 },
+    });
+    const pve = resource({
+      id: 'pve:node1',
+      type: 'agent',
+      name: 'pve1',
+      platformType: 'proxmox-pve',
+      status: 'online',
+    });
+    const customLxc = resource({
+      id: 'pve:node1/lxc/120',
+      proxmox: { sourceId: 'pve1:120' },
+      type: 'system-container',
+      name: 'my-custom-tool',
+      parentId: 'pve:node1',
+      platformType: 'proxmox-pve',
+      status: 'running',
+      identity: { ips: ['10.0.0.120'] },
+    });
+    const innerDockerHost = resource({
+      id: 'docker:lxc120',
+      type: 'docker-host',
+      name: 'my-custom-tool',
+      platformType: 'docker',
+      status: 'online',
+      identity: { ips: ['10.0.0.120'] },
+      docker: { hostSourceId: 'proxmox-lxc-docker:pve1:120' },
+    });
+    const innerContainer = resource({
+      id: 'docker:lxc120/c1',
+      type: 'app-container',
+      name: 'my-custom-tool',
+      parentId: 'docker:lxc120',
+      platformType: 'docker',
+      status: 'running',
+    });
+
+    const liveModel = buildInfrastructureMapModel([
+      pbsHost,
+      localPool,
+      pbsDatastore,
+      pve,
+      customLxc,
+      innerDockerHost,
+      innerContainer,
+    ]);
+    const liveDiagram = buildServiceDiagram(liveModel);
+    expect(liveDiagram.hostFrames.some((f) => f.host.id === 'pbs:main')).toBe(true);
+    expect(liveDiagram.backups?.tiles.some((t) => t.id === 'pbs:main')).toBe(false);
+    expect(liveDiagram.backups?.tiles.some((t) => t.id === 'datastore:pbs-main/backups')).toBe(
+      true,
+    );
+
+    const anonModel = anonymizeInfrastructureMapModel(liveModel);
+    const anonDiagram = buildServiceDiagram(anonModel);
+    const livePveFrame = liveDiagram.hostFrames.find((f) => f.host.id === 'pve:node1')!;
+    const anonPveFrame = anonDiagram.hostFrames.find((f) => f.host.id === 'pve:node1')!;
+    expect(anonPveFrame.totalCount).toBe(livePveFrame.totalCount);
+  });
 });
