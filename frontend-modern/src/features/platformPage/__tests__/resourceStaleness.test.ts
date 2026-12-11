@@ -20,6 +20,26 @@ const makeResource = (overrides: Partial<Resource> = {}): Resource => ({
 });
 
 describe('getPlatformResourceStaleNotice', () => {
+  it('does not infer Docker report silence from resource health without a Docker sighting', () => {
+    const resource = makeResource({
+      platformType: 'docker',
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '43m' }] },
+    });
+    expect(getPlatformResourceStaleNotice('docker', resource)).toBeNull();
+  });
+
+  it('shows unaged Docker silence when the Docker sighting has no usable receipt time', () => {
+    const resource = makeResource({
+      platformType: 'docker',
+      sourceStatus: { docker: { status: 'stale', lastSeen: '0001-01-01T00:00:00Z' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '43m' }] },
+    });
+    expect(getPlatformResourceStaleNotice('docker', resource)).toEqual({
+      label: 'Stale data',
+      detail: 'Showing the last Docker report — no fresh update received recently.',
+    });
+  });
+
   it('preserves TrueNAS Stale data fallback when sourceStatus.truenas is online and health is telemetry_stale', () => {
     const onlineHealthStale = makeResource({
       sourceStatus: {
