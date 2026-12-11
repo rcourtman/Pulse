@@ -731,6 +731,11 @@ export interface ResourceProxmoxMeta {
   connectionHealth?: string;
   containerType?: string;
   cpus?: number;
+  cpuInfo?: {
+    cores?: number;
+    sockets?: number;
+    model?: string;
+  };
   template?: boolean;
   temperature?: number;
   uptime?: number;
@@ -1269,6 +1274,7 @@ export interface ResourceKubernetesMeta {
   numberUnavailable?: number;
   numberMisscheduled?: number;
   serviceName?: string;
+  serviceNames?: string[];
   serviceType?: string;
   clusterIp?: string;
   externalIps?: string[];

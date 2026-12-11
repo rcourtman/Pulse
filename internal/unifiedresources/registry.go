@@ -4720,6 +4720,51 @@ func mergeProxmoxData(existing *ProxmoxData, incoming *ProxmoxData) *ProxmoxData
 	if len(incoming.Disks) > 0 {
 		merged.Disks = append([]DiskInfo(nil), incoming.Disks...)
 	}
+	if len(incoming.NetworkInterfaces) > 0 {
+		merged.NetworkInterfaces = cloneNetworkInterfaces(incoming.NetworkInterfaces)
+	}
+	if len(incoming.Accelerators) > 0 {
+		merged.Accelerators = append([]string(nil), incoming.Accelerators...)
+	}
+	if incoming.GuestURL != "" {
+		merged.GuestURL = incoming.GuestURL
+	}
+	if incoming.ConnectionHealth != "" {
+		merged.ConnectionHealth = incoming.ConnectionHealth
+	}
+	if incoming.ContainerType != "" {
+		merged.ContainerType = incoming.ContainerType
+	}
+	if incoming.IsOCI {
+		merged.IsOCI = true
+	}
+	if incoming.OSName != "" {
+		merged.OSName = incoming.OSName
+	}
+	if incoming.OSVersion != "" {
+		merged.OSVersion = incoming.OSVersion
+	}
+	if incoming.AgentVersion != "" {
+		merged.AgentVersion = incoming.AgentVersion
+	}
+	if incoming.OSTemplate != "" {
+		merged.OSTemplate = incoming.OSTemplate
+	}
+	if incoming.HasDocker {
+		merged.HasDocker = true
+	}
+	if incoming.DockerCheckedAt != nil {
+		merged.DockerCheckedAt = cloneTimePtr(incoming.DockerCheckedAt)
+	}
+	if incoming.TemperatureDetails != nil {
+		merged.TemperatureDetails = cloneTemperature(incoming.TemperatureDetails)
+	}
+	if incoming.TemperatureMonitoringEnabled != nil {
+		merged.TemperatureMonitoringEnabled = cloneBoolPtr(incoming.TemperatureMonitoringEnabled)
+	}
+	if incoming.SensorSetupOutdated != nil {
+		merged.SensorSetupOutdated = cloneBoolPtr(incoming.SensorSetupOutdated)
+	}
 	if incoming.SwapUsed != 0 {
 		merged.SwapUsed = incoming.SwapUsed
 	}

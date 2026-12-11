@@ -11153,3 +11153,36 @@ func TestRegistryProjectsHostSocketPeersAndAccelerators(t *testing.T) {
 		t.Fatalf("expected communicates_with edge from web to tsdb, got %+v", web.Relationships)
 	}
 }
+
+func TestMergeProxmoxDataPreservesNetworkInterfacesAndAccelerators(t *testing.T) {
+	t.Parallel()
+	dst := &ProxmoxData{
+		SourceID: "pve:node1:105",
+		NodeName: "node1",
+		VMID:     105,
+	}
+	src := &ProxmoxData{
+		NetworkInterfaces: []NetworkInterface{
+			{Name: "eth0", Bridge: "vmbr0", VLAN: 30, Firewall: true, Addresses: []string{"10.30.0.15"}},
+		},
+		Accelerators: []string{"iGPU", "Coral TPU"},
+		GuestURL:     "https://frigate.lab.example",
+	}
+
+	merged := mergeProxmoxData(dst, src)
+
+	if len(merged.NetworkInterfaces) != 1 || merged.NetworkInterfaces[0].Bridge != "vmbr0" || merged.NetworkInterfaces[0].VLAN != 30 || !merged.NetworkInterfaces[0].Firewall {
+		t.Fatalf("merged NetworkInterfaces = %+v, want vmbr0 VLAN 30 firewall=true", merged.NetworkInterfaces)
+	}
+	// Mutating src must not mutate merged.
+	src.NetworkInterfaces[0].Addresses[0] = "mutated"
+	if merged.NetworkInterfaces[0].Addresses[0] != "10.30.0.15" {
+		t.Fatalf("merged NetworkInterfaces shared slice backing with src: %+v", merged.NetworkInterfaces)
+	}
+	if !reflect.DeepEqual(merged.Accelerators, []string{"iGPU", "Coral TPU"}) {
+		t.Fatalf("merged Accelerators = %v, want [iGPU Coral TPU]", merged.Accelerators)
+	}
+	if merged.GuestURL != "https://frigate.lab.example" {
+		t.Fatalf("merged GuestURL = %q, want https://frigate.lab.example", merged.GuestURL)
+	}
+}

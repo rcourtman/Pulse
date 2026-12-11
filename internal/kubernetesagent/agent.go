@@ -2426,6 +2426,36 @@ func ingressHosts(ingress networkingv1.Ingress) []string {
 	return hosts
 }
 
+func ingressServiceNames(ingress networkingv1.Ingress) []string {
+	var services []string
+	seen := make(map[string]struct{})
+	add := func(name string) {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			return
+		}
+		if _, ok := seen[name]; ok {
+			return
+		}
+		seen[name] = struct{}{}
+		services = append(services, name)
+	}
+	if ingress.Spec.DefaultBackend != nil && ingress.Spec.DefaultBackend.Service != nil {
+		add(ingress.Spec.DefaultBackend.Service.Name)
+	}
+	for _, rule := range ingress.Spec.Rules {
+		if rule.HTTP == nil {
+			continue
+		}
+		for _, path := range rule.HTTP.Paths {
+			if path.Backend.Service != nil {
+				add(path.Backend.Service.Name)
+			}
+		}
+	}
+	return services
+}
+
 func ingressAddresses(ingress networkingv1.Ingress) []string {
 	addresses := make([]string, 0, len(ingress.Status.LoadBalancer.Ingress))
 	seen := make(map[string]struct{}, len(ingress.Status.LoadBalancer.Ingress))
@@ -2819,14 +2849,15 @@ func (a *Agent) collectIngresses(ctx context.Context) ([]agentsk8s.Ingress, erro
 					continue
 				}
 				items = append(items, agentsk8s.Ingress{
-					UID:       string(ingress.UID),
-					Name:      ingress.Name,
-					Namespace: ingress.Namespace,
-					ClassName: ingressClassName(ingress),
-					Hosts:     ingressHosts(ingress),
-					Addresses: ingressAddresses(ingress),
-					CreatedAt: ingress.CreationTimestamp.Time,
-					Labels:    copyKubernetesStringMap(ingress.Labels),
+					UID:          string(ingress.UID),
+					Name:         ingress.Name,
+					Namespace:    ingress.Namespace,
+					ClassName:    ingressClassName(ingress),
+					Hosts:        ingressHosts(ingress),
+					ServiceNames: ingressServiceNames(ingress),
+					Addresses:    ingressAddresses(ingress),
+					CreatedAt:    ingress.CreationTimestamp.Time,
+					Labels:       copyKubernetesStringMap(ingress.Labels),
 				})
 				if len(items) >= maxInventoryItems {
 					return items, nil

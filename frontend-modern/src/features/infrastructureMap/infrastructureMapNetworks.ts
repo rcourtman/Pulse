@@ -81,10 +81,19 @@ const ADDRESSED_TYPES = new Set<ResourceType>([
   'network-endpoint',
 ]);
 
-// Interfaces every machine has to itself: loopback, and the bridges and
-// virtual pairs a container runtime or hypervisor creates locally.
+// Interfaces every machine has to itself or carries only as an overlay mesh:
+// loopback, local container/hypervisor bridges, and VPN/CNI tunnel interfaces.
 const HOST_LOCAL_INTERFACE =
-  /^(lo|docker\d*|podman\d*|br-[0-9a-f]{12}|veth.*|virbr\d*|cni.*|flannel.*|cali.*|kube-ipvs\d*)$/i;
+  /^(lo|docker\d*|podman\d*|br-[0-9a-f]{12}|veth.*|virbr\d*|cni.*|flannel.*|cali.*|cilium.*|kube-ipvs\d*|tailscale\d*|utun\d*|wg\d*|zt[a-z0-9]*|tun\d*|tap\d*|lxcbr\d*|incusbr\d*)$/i;
+
+// RFC 6598 shared address space (100.64.0.0/10), used by Tailscale/Headscale/NetBird
+// overlays. Ignored when the resource already reports a real LAN address so an overlay
+// IP in `identity.ips` does not split a single-LAN host across a bogus overlay segment.
+const isOverlayCgnatAddress = (address: ParsedAddress): boolean => {
+  const first = address.value >>> 24;
+  const second = (address.value >>> 16) & 255;
+  return first === 100 && second >= 64 && second <= 127;
+};
 
 // macvlan and ipvlan put containers straight onto the network the host itself
 // is on, so their subnet is a real network and not a range private to one host.
@@ -252,7 +261,11 @@ export function resolveMapNetworks(resources: readonly Resource[]): MapNetworks 
         byIp.set(parsed.ip, parsed);
       }
     }
-    const addresses = [...byIp.values()];
+    const rawAddresses = [...byIp.values()];
+    const hasNonOverlay = rawAddresses.some((address) => !isOverlayCgnatAddress(address));
+    const addresses = hasNonOverlay
+      ? rawAddresses.filter((address) => !isOverlayCgnatAddress(address))
+      : rawAddresses;
     parsedById.set(resource.id, addresses);
     for (const address of addresses) {
       if (address.prefix === undefined) continue;

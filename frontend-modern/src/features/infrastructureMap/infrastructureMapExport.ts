@@ -2,7 +2,11 @@ import { layoutServiceDiagram } from './infrastructureMapDiagram';
 import type { MapDensity, MapLayoutMode, MapScene } from './infrastructureMapLayout';
 import { formatMapTotalLabel, type InfrastructureMapModel } from './infrastructureMapModel';
 import { MAP_PALETTES, renderMapSceneToSvg, type MapPalette } from './infrastructureMapRender';
-import { buildServiceDiagram, DIAGRAM_MAX_TILES_PER_GROUP } from './infrastructureMapServices';
+import {
+  buildServiceDiagram,
+  DIAGRAM_MAX_TILES_PER_GROUP,
+  type ServiceDiagramFilter,
+} from './infrastructureMapServices';
 
 /**
  * The shareable image: the same model the page draws, laid out at a poster
@@ -25,6 +29,7 @@ export interface MapExportOptions {
   density: MapDensity;
   palette: MapPalette;
   layoutMode?: MapLayoutMode;
+  filter?: ServiceDiagramFilter;
   now?: Date;
 }
 
@@ -43,9 +48,15 @@ export const resolveMapPalette = (palette: MapPalette, dark: boolean): MapPalett
   const style = getComputedStyle(document.documentElement);
   const resolved = { ...fallback };
   for (const key of Object.keys(palette) as Array<keyof MapPalette>) {
-    const name = /^var\((--[\w-]+)\)$/.exec(palette[key])?.[1];
-    const value = name ? style.getPropertyValue(name).trim() : '';
-    if (value) resolved[key] = value;
+    let candidate = palette[key].trim();
+    for (let depth = 0; depth < 4; depth += 1) {
+      const match = /^var\(\s*(--[\w-]+)(?:\s*,\s*([^)]+))?\s*\)$/.exec(candidate);
+      if (!match) break;
+      const next = style.getPropertyValue(match[1]).trim();
+      candidate = next || (match[2]?.trim() ?? '');
+      if (!candidate) break;
+    }
+    if (candidate && !candidate.includes('var(')) resolved[key] = candidate;
   }
   return resolved;
 };
@@ -57,6 +68,7 @@ export function buildMapExportSvg(
   const date = (options.now ?? new Date()).toISOString().slice(0, 10);
   const diagram = buildServiceDiagram(model, {
     maxTilesPerGroup: resolveDiagramTileLimit(options.density),
+    ...(options.filter ? { filter: options.filter } : {}),
   });
   const header = {
     title: options.title,

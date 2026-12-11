@@ -103,13 +103,13 @@ describe('a container that uses another container network', () => {
     expect(resolveMapConnections([vpn, twin, dependent]).links).toEqual([]);
   });
 
-  it('ignores host, none and named network modes', () => {
+  it('ignores host, none, named networks, and unresolved container references', () => {
     const { links } = resolveMapConnections([
       vpn,
       container('exporter', { networkMode: 'host' }),
       container('job', { networkMode: 'none' }),
       container('app', { networkMode: 'media_net' }),
-      container('odd', { networkMode: 'container:gluetun' }),
+      container('odd', { networkMode: 'container:nonexistent' }),
     ]);
     expect(links).toEqual([]);
   });
@@ -606,5 +606,46 @@ describe('default gateways and resolvers', () => {
       hosts: [],
       detail: ':5432',
     });
+  });
+
+  it('resolves service:<name> and container:<name> network modes and ignores default podman network for stack links', () => {
+    const gluetun = container('gluetun', {
+      composeProject: 'downloads',
+      composeService: 'vpn',
+      networks: [{ name: 'podman' }],
+    });
+    const qbit = container('qbittorrent', {
+      composeProject: 'downloads',
+      composeService: 'qbittorrent',
+      networkMode: 'service:vpn',
+    });
+    const sab = container('sabnzbd', {
+      composeProject: 'downloads',
+      composeService: 'sabnzbd',
+      networkMode: 'container:gluetun',
+    });
+    const pg = container('unrelated-db', {
+      image: 'postgres:16',
+      networks: [{ name: 'podman' }],
+    });
+    const app = container('unrelated-app', {
+      image: 'custom/app:1',
+      networks: [{ name: 'podman' }],
+    });
+
+    const { links } = resolveMapConnections([gluetun, qbit, sab, pg, app]);
+    expect(links).toContainEqual({
+      kind: 'network',
+      fromId: qbit.id,
+      toId: gluetun.id,
+      hosts: [],
+    });
+    expect(links).toContainEqual({
+      kind: 'network',
+      fromId: sab.id,
+      toId: gluetun.id,
+      hosts: [],
+    });
+    expect(links.filter((l) => l.kind === 'stack')).toEqual([]);
   });
 });

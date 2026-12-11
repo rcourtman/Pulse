@@ -248,14 +248,15 @@ type CronJob struct {
 
 // Ingress represents a Kubernetes ingress at report time.
 type Ingress struct {
-	UID       string            `json:"uid"`
-	Name      string            `json:"name"`
-	Namespace string            `json:"namespace"`
-	ClassName string            `json:"className,omitempty"`
-	Hosts     []string          `json:"hosts,omitempty"`
-	Addresses []string          `json:"addresses,omitempty"`
-	CreatedAt time.Time         `json:"createdAt,omitempty"`
-	Labels    map[string]string `json:"labels,omitempty"`
+	UID          string            `json:"uid"`
+	Name         string            `json:"name"`
+	Namespace    string            `json:"namespace"`
+	ClassName    string            `json:"className,omitempty"`
+	Hosts        []string          `json:"hosts,omitempty"`
+	ServiceNames []string          `json:"serviceNames,omitempty"`
+	Addresses    []string          `json:"addresses,omitempty"`
+	CreatedAt    time.Time         `json:"createdAt,omitempty"`
+	Labels       map[string]string `json:"labels,omitempty"`
 }
 
 // EndpointSlice represents a Kubernetes discovery EndpointSlice at report time.

@@ -72,7 +72,9 @@ export const EMPTY_MAP_CONNECTIONS: MapConnections = { links: [], gateways: [], 
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-const CONTAINER_MODE = /^container:([0-9a-f]{12,64})$/i;
+const CONTAINER_MODE = /^container:([^\s/]+)$/i;
+const SERVICE_MODE = /^service:([^\s/]+)$/i;
+const CONTAINER_HEX_ID = /^[0-9a-f]{12,64}$/i;
 const ROUTER_RULE = /^traefik\.(?:http|tcp)\.routers\.[^.]+\.rule$/i;
 const CADDY_ADDRESS_LABEL = /^caddy(?:_\d+)?$/i;
 const VALID_HOSTNAME =
@@ -198,7 +200,14 @@ const isLoopback = (address: string): boolean => address === '::1' || address.st
 const SHARED_CONTAINER_MAX_PEERS = 6;
 const ANONYMOUS_DOCKER_VOLUME = /^[0-9a-f]{64}$/i;
 const DOCKER_VOLUME_PATH = /^\/var\/lib\/docker\/volumes\/([^/]+)(?:\/_data)?\/?$/i;
-const DEFAULT_DOCKER_NETWORKS = new Set(['bridge', 'host', 'none', 'ingress', 'docker_gwbridge']);
+const DEFAULT_DOCKER_NETWORKS = new Set([
+  'bridge',
+  'host',
+  'none',
+  'ingress',
+  'docker_gwbridge',
+  'podman',
+]);
 
 const SYSTEM_BIND_EXACT = new Set([
   '/',
@@ -382,14 +391,58 @@ export function resolveMapConnections(resources: readonly Resource[]): MapConnec
     // Whose network each container uses, when its mode names one of these.
     const owner = new Map<string, Resource>();
     for (const container of siblings) {
-      const mode = CONTAINER_MODE.exec((container.docker?.networkMode ?? '').trim());
-      if (!mode) continue;
-      const reference = mode[1].toLowerCase();
-      const owners = siblings.filter(
-        (other) =>
-          other.id !== container.id &&
-          (other.docker?.containerId ?? '').toLowerCase().startsWith(reference),
-      );
+      const rawMode = (container.docker?.networkMode ?? '').trim();
+      const containerMode = CONTAINER_MODE.exec(rawMode);
+      const serviceMode = containerMode ? null : SERVICE_MODE.exec(rawMode);
+      if (!containerMode && !serviceMode) continue;
+      const reference = (containerMode?.[1] ?? serviceMode?.[1] ?? '').toLowerCase();
+      if (!reference) continue;
+      const project = (
+        container.docker?.composeProject ??
+        container.docker?.podman?.composeProject ??
+        ''
+      )
+        .trim()
+        .toLowerCase();
+      const sameProject = (other: Resource): boolean => {
+        if (!project) return true;
+        const otherProject = (
+          other.docker?.composeProject ??
+          other.docker?.podman?.composeProject ??
+          ''
+        )
+          .trim()
+          .toLowerCase();
+        return otherProject === project;
+      };
+      let owners: Resource[] = [];
+      if (containerMode) {
+        if (CONTAINER_HEX_ID.test(reference)) {
+          owners = siblings.filter(
+            (other) =>
+              other.id !== container.id &&
+              (other.docker?.containerId ?? '').toLowerCase().startsWith(reference),
+          );
+        }
+        if (owners.length === 0) {
+          owners = siblings.filter(
+            (other) =>
+              other.id !== container.id &&
+              ((other.name ?? '').trim().toLowerCase() === reference ||
+                (other.docker?.composeService ?? '').trim().toLowerCase() === reference),
+          );
+          if (owners.length > 1 && project) {
+            owners = owners.filter(sameProject);
+          }
+        }
+      } else if (serviceMode) {
+        owners = siblings.filter(
+          (other) =>
+            other.id !== container.id &&
+            sameProject(other) &&
+            (other.docker?.composeService ?? '').trim().toLowerCase() === reference,
+        );
+      }
       if (owners.length !== 1) continue;
       owner.set(container.id, owners[0]);
       pushUniqueLink({ kind: 'network', fromId: container.id, toId: owners[0].id, hosts: [] });

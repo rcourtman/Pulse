@@ -60,6 +60,7 @@ export interface InfrastructureMapDrawerProps {
   diagram: ServiceDiagram | null;
   activeNetworkId: string | null;
   activeTrafficOnly?: boolean;
+  namesHidden?: boolean;
   hrefForResourceId: (id: string) => string | null;
   onSelectTarget: (target: MapInspectTarget) => void;
   onFilterByNetwork: (networkId: string | null) => void;
@@ -260,6 +261,12 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
   const readNow = createMemo<() => number | undefined>(() =>
     props.target !== null ? useRelativeTimeNow() : () => undefined,
   );
+
+  createEffect(() => {
+    if (props.namesHidden) {
+      setQuery('');
+    }
+  });
 
   createEffect(() => {
     const current = props.target;
@@ -603,6 +610,24 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     return opts;
   });
 
+  createEffect(() => {
+    const current = healthFilter();
+    if (current !== 'all' && !filterOptions().some((option) => option.value === current)) {
+      setHealthFilter('all');
+    }
+  });
+
+  createEffect(() => {
+    const current = exposedFilter();
+    const options = exposedFilterOptions();
+    if (
+      current !== 'all' &&
+      (options.length === 0 || !options.some((option) => option.value === current))
+    ) {
+      setExposedFilter('all');
+    }
+  });
+
   let panelRef: HTMLElement | undefined;
 
   createEffect(
@@ -630,6 +655,8 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
       <aside
         ref={panelRef}
         tabIndex={-1}
+        role={docked() ? undefined : 'dialog'}
+        aria-modal={docked() ? undefined : 'true'}
         aria-labelledby="infrastructure-map-drawer-title"
         data-testid="infrastructure-map-drawer"
         class="fixed inset-y-0 right-0 flex w-full max-w-md flex-col overflow-hidden border-l border-border bg-surface text-base-content shadow-lg outline-hidden lg:sticky lg:top-3 lg:inset-auto lg:h-auto lg:max-h-[calc(100dvh-7rem)] lg:w-[430px] lg:max-w-none lg:shrink-0 lg:rounded-md lg:border lg:shadow-xs xl:w-[460px]"

@@ -120,6 +120,17 @@ describe('resolveMapApp', () => {
     expect(resolveMapApp({ name: 'x', image: 'registry.lan:5000/library/grafana' })?.label).toBe(
       'Grafana',
     );
+    // Specific sub-images do not fall back to publisher names, and embedded app-nginx sidecars stay out of WAYS IN.
+    expect(resolveMapApp({ name: 'whoami', image: 'traefik/whoami:latest' })).toBeUndefined();
+    expect(
+      resolveMapApp({ name: 'paperless-gotenberg', image: 'ghcr.io/paperless-ngx/gotenberg:8' })
+        ?.id,
+    ).toBe('paperless');
+    expect(
+      resolveMapApp({ name: 'doc-converter', image: 'ghcr.io/paperless-ngx/gotenberg:8' }),
+    ).toBeUndefined();
+    expect(resolveMapApp({ name: 'docs-nginx' })).toBeUndefined();
+    expect(resolveMapApp({ name: 'nginx-prod' })?.label).toBe('Nginx');
   });
 
   it('takes the longest spelling a name matches, on whole words only', () => {

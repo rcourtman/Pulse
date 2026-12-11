@@ -237,3 +237,47 @@ func TestIsStorageConsumerResource_Nil(t *testing.T) {
 		t.Error("nil should not be a storage consumer")
 	}
 }
+
+func TestRegistryRefreshStorageConsumers_VMwareDatastoreLinksVMs(t *testing.T) {
+	t.Parallel()
+	rr := NewRegistry(nil)
+	rr.IngestResources([]Resource{
+		{
+			ID:      "vsphere-ds-nvme",
+			Type:    ResourceTypeStorage,
+			Name:    "nvme-datastore",
+			Status:  StatusOnline,
+			Sources: []DataSource{SourceVMware},
+			VMware: &VMwareData{
+				ConnectionID:    "vc-1",
+				ManagedObjectID: "datastore-42",
+			},
+			Storage: &StorageMeta{
+				Type: "vmfs",
+			},
+		},
+		{
+			ID:      "vsphere-vm-app",
+			Type:    ResourceTypeVM,
+			Name:    "app-server",
+			Status:  StatusOnline,
+			Sources: []DataSource{SourceVMware},
+			VMware: &VMwareData{
+				ConnectionID:   "vc-1",
+				DatastoreIDs:   []string{"datastore-42"},
+				DatastoreNames: []string{"nvme-datastore"},
+			},
+		},
+	})
+
+	ds, ok := rr.Get("vsphere-ds-nvme")
+	if !ok {
+		t.Fatalf("expected datastore vsphere-ds-nvme in registry")
+	}
+	if ds.Storage == nil || len(ds.Storage.TopConsumers) != 1 {
+		t.Fatalf("TopConsumers = %+v, want 1 consumer", ds.Storage)
+	}
+	if ds.Storage.TopConsumers[0].ResourceID != "vsphere-vm-app" {
+		t.Fatalf("TopConsumers[0].ResourceID = %q, want vsphere-vm-app", ds.Storage.TopConsumers[0].ResourceID)
+	}
+}
