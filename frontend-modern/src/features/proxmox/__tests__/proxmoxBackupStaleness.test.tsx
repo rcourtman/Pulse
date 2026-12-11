@@ -168,9 +168,13 @@ describe('proxmoxBackupStaleness pure model', () => {
   it('qualifies collection-errored PBS sources with age and error while ignoring pending or agent-only stalls', () => {
     const erroredPBS: Resource = {
       ...makePBSServer('pbs-error'),
-      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '2h' }] },
       sourceStatus: {
-        pbs: { status: 'error', error: 'HTTP 503 Service Unavailable' },
+        pbs: {
+          status: 'error',
+          error: 'HTTP 503 Service Unavailable',
+          lastSeen: '2026-12-05T11:46:00Z',
+        },
       },
       pbs: {
         connectionHealth: 'healthy',
@@ -210,12 +214,15 @@ describe('proxmoxBackupStaleness pure model', () => {
       },
     };
 
-    expect(getPBSServerPollStaleness(erroredPBS)).toEqual({
+    const nowMs = Date.parse('2026-12-05T12:00:00.000Z');
+    expect(getPBSServerPollStaleness(erroredPBS, nowMs)).toEqual({
       age: '14m',
       error: 'HTTP 503 Service Unavailable',
-      badge: 'PBS data stale · 14m',
+      kind: 'collection-error',
+      lastReadingMs: Date.parse('2026-12-05T11:46:00Z'),
+      badge: 'PBS collection failed · 14m',
       detail:
-        'Stale (14m). Capacity, forecasts and jobs are last reported values. Last error: HTTP 503 Service Unavailable.',
+        'The last PBS collection failed. Last PBS reading: 14m ago. Capacity, forecasts and jobs are last reported values. Last error: HTTP 503 Service Unavailable.',
     });
     expect(isPBSServerPollStale(erroredPBS)).toBe(true);
     expect(getPBSServerPollStaleness(pendingPBS)).toBeNull();
@@ -225,9 +232,10 @@ describe('proxmoxBackupStaleness pure model', () => {
     expect(getPBSServerPollStaleness(unknownWithErrorPBS)).toEqual({
       age: null,
       error: 'TLS handshake timeout',
-      badge: 'PBS data stale',
+      kind: 'collection-error',
+      badge: 'PBS collection failed',
       detail:
-        'Stale. Capacity, forecasts and jobs are last reported values. Last error: TLS handshake timeout.',
+        'The last PBS collection failed. Capacity, forecasts and jobs are last reported values. Last error: TLS handshake timeout.',
     });
     expect(collectStaleBackupSources([unknownWithErrorPBS])).toMatchObject([
       {
@@ -239,7 +247,6 @@ describe('proxmoxBackupStaleness pure model', () => {
     expect(getPBSServerPollStaleness(agentOnlyStaleWithoutPBSSource)).toBeNull();
     expect(collectStaleBackupSources([agentOnlyStaleWithoutPBSSource])).toEqual([]);
 
-    const nowMs = Date.parse('2026-12-05T12:00:00.000Z');
     const lastSeen19m = new Date(nowMs - 19 * 60_000).toISOString();
     const lastSeenOnlyPBS: Resource = {
       ...makePBSServer('pbs-edge'),
@@ -250,19 +257,22 @@ describe('proxmoxBackupStaleness pure model', () => {
     };
     const zeroTimePBS: Resource = {
       ...makePBSServer('pbs-zero'),
-      health: { verdict: 'ok', reasons: [] },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '2h' }] },
       sourceStatus: {
         pbs: { status: 'error', lastSeen: '0001-01-01T00:00:00Z', error: 'TLS handshake timeout' },
+        agent: { status: 'stale', lastSeen: '2026-12-05T10:00:00Z' },
       },
     };
     expect(getPBSServerPollStaleness(lastSeenOnlyPBS, nowMs)).toEqual({
       age: '19m',
+      kind: 'stale',
       badge: 'PBS data stale · 19m',
       detail: 'Stale (19m). Capacity, forecasts and jobs are last reported values.',
       lastReadingMs: Date.parse(lastSeen19m),
     });
     expect(getPBSServerPollStaleness(lastSeenOnlyPBS, nowMs + 60_000)).toEqual({
       age: '20m',
+      kind: 'stale',
       badge: 'PBS data stale · 20m',
       detail: 'Stale (20m). Capacity, forecasts and jobs are last reported values.',
       lastReadingMs: Date.parse(lastSeen19m),
@@ -270,10 +280,15 @@ describe('proxmoxBackupStaleness pure model', () => {
     expect(getPBSServerPollStaleness(zeroTimePBS, nowMs)).toEqual({
       age: null,
       error: 'TLS handshake timeout',
-      badge: 'PBS data stale',
+      kind: 'collection-error',
+      badge: 'PBS collection failed',
       detail:
-        'Stale. Capacity, forecasts and jobs are last reported values. Last error: TLS handshake timeout.',
+        'The last PBS collection failed. Capacity, forecasts and jobs are last reported values. Last error: TLS handshake timeout.',
     });
+    expect(collectStaleBackupSources([erroredPBS, zeroTimePBS], [], nowMs)).toMatchObject([
+      { name: 'pbs-zero', kind: 'collection-error', age: null },
+      { name: 'pbs-error', kind: 'collection-error', age: '14m' },
+    ]);
   });
 
   it('orders stale backup sources longest silence first using provider lastSeen, disambiguates namesakes, and ignores linked-agent lastSeen', () => {
@@ -323,20 +338,20 @@ describe('proxmoxBackupStaleness pure model', () => {
     );
     expect(sources.map((s) => s.name)).toEqual([
       'pbs-never',
+      'pbs-zero',
       'pve-z',
       'pbs-offsite',
-      'pbs-zero',
       'pve-a',
     ]);
     expect(sources[0]?.lastReadingMs).toBeNull();
     expect(sources[0]?.age).toBeNull();
-    expect(sources[1]?.lastReadingMs).toBe(nowMs - 95 * 60_000);
-    expect(sources[1]?.age).toBe('1h');
-    expect(sources[3]?.lastReadingMs).toBeNull();
-    expect(sources[3]?.age).toBe('22m');
+    expect(sources[1]?.lastReadingMs).toBeNull();
+    expect(sources[1]?.age).toBeNull();
+    expect(sources[2]?.lastReadingMs).toBe(nowMs - 95 * 60_000);
+    expect(sources[2]?.age).toBe('1h');
 
     expect(describeStaleBackupSources(sources, nowMs)).toBe(
-      'Backup telemetry is stale for pbs-never, pve-z (1h), pbs-offsite (32m) and 2 more. Protection status, job counts, and restore points show the last values received before polling stopped.',
+      'Backup telemetry is stale for pbs-never, pbs-zero, pve-z (1h) and 2 more. Protection status, job counts, and restore points show the last values received before polling stopped.',
     );
 
     // Duplicate names across clusters/providers are disambiguated.
@@ -955,7 +970,7 @@ describe('Proxmox Backups stale telemetry presentation', () => {
       const collectionDetail = screen.getByTestId('proxmox-backups-collection-banner-detail');
       expect(collectionDetail).toHaveAttribute('aria-live', 'off');
       expect(collectionDetail).toHaveTextContent(
-        'Last backup reading: pbs-offsite 42 mins ago and pbs-archive (no report for 22m).',
+        'Last backup reading: pbs-archive (no reading time reported) and pbs-offsite 42 mins ago.',
       );
 
       const staleBanner = screen.getByTestId('proxmox-backups-stale-banner');
@@ -970,7 +985,7 @@ describe('Proxmox Backups stale telemetry presentation', () => {
       // Advancing the clock ticks every timestamped source live in both banners.
       await vi.advanceTimersByTimeAsync(60_000);
       expect(collectionDetail).toHaveTextContent(
-        'Last backup reading: pbs-offsite 43 mins ago and pbs-archive (no report for 22m).',
+        'Last backup reading: pbs-archive (no reading time reported) and pbs-offsite 43 mins ago.',
       );
       expect(staleDetail).toHaveTextContent(
         'Last backup reading: pve-z 19 mins ago, pve-a 9 mins ago, pve-b 7 mins ago and 1 more source.',

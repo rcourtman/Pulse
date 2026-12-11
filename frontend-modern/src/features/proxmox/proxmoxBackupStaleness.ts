@@ -39,6 +39,7 @@ export interface BackupStaleNotice {
 }
 
 export interface PBSServerPollStaleness {
+  kind: BackupSourceFreshnessKind;
   age: string | null;
   error?: string;
   badge: string;
@@ -63,6 +64,16 @@ const IMPAIRED_HEALTH = new Set([
 const norm = (value: unknown): string =>
   typeof value === 'string' ? value.trim().toLowerCase() : '';
 
+const isBackupCollectionFailure = (
+  sourceStatus: string,
+  connectionHealth: string,
+  hasSourceError: boolean,
+  hasStaleness: boolean,
+): boolean =>
+  COLLECTION_FAILURE_STATUSES.has(sourceStatus) ||
+  (sourceStatus !== 'stale' && COLLECTION_FAILURE_STATUSES.has(connectionHealth)) ||
+  (hasSourceError && (sourceStatus === '' || sourceStatus === 'unknown') && !hasStaleness);
+
 const resolveBackupStaleAge = (
   lastReadingMs: number | null,
   reportedAge: string | null,
@@ -71,6 +82,11 @@ const resolveBackupStaleAge = (
   nowMs === undefined
     ? reportedAge?.trim() || null
     : resolveStaleSourceAge(lastReadingMs, reportedAge, nowMs);
+
+// A PBS failure can coexist with an unrelated stale source on the same
+// resource. Only PBS's own receipt can date its last successful reading.
+const resolvePBSCollectionFailureAge = (lastReadingMs: number | null, nowMs?: number) =>
+  resolveStaleSourceAge(lastReadingMs, null, nowMs);
 
 export const resolveProxmoxSourceStaleness = (
   resource: Resource,
@@ -113,10 +129,12 @@ export const resolveProxmoxSourceStaleness = (
   // Distinguish explicit collection failures (error/failed/unauthorized or an
   // unpolled source error) from silent staleness so operators can tell an
   // active poll/auth failure apart from a quiet source.
-  const isCollectionFailure =
-    COLLECTION_FAILURE_STATUSES.has(srcStatus) ||
-    (srcStatus !== 'stale' && COLLECTION_FAILURE_STATUSES.has(connHealth)) ||
-    (Boolean(error) && (srcStatus === '' || srcStatus === 'unknown') && !staleness);
+  const isCollectionFailure = isBackupCollectionFailure(
+    srcStatus,
+    connHealth,
+    Boolean(error),
+    Boolean(staleness),
+  );
   const freshnessKind: BackupSourceFreshnessKind = isCollectionFailure
     ? 'collection-error'
     : 'stale';
@@ -135,7 +153,10 @@ export const resolveProxmoxSourceStaleness = (
         asTrimmedString(resource.name) ||
         'Proxmox');
   const lastReadingMs = getSourceLastReadingMs(resource, kind);
-  const age = resolveBackupStaleAge(lastReadingMs, staleness?.age ?? null, nowMs);
+  const age =
+    kind === 'pbs' && isCollectionFailure
+      ? resolvePBSCollectionFailureAge(lastReadingMs, nowMs)
+      : resolveBackupStaleAge(lastReadingMs, staleness?.age ?? null, nowMs);
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
   const reason =
     error && age
@@ -163,12 +184,19 @@ export const resolveProxmoxSourceStaleness = (
   return { kind: freshnessKind, name, age, lastReadingMs, ...(error ? { error } : {}), reason };
 };
 
-export const formatPBSServerPollStaleness = (
+const formatPBSServerPollStaleness = (
+  kind: BackupSourceFreshnessKind,
   age: string | null,
   error?: string,
 ): Pick<PBSServerPollStaleness, 'badge' | 'detail'> => {
-  const badge = age ? `PBS data stale · ${age}` : 'PBS data stale';
-  const prefix = age ? `Stale (${age}).` : 'Stale.';
+  const label = kind === 'collection-error' ? 'PBS collection failed' : 'PBS data stale';
+  const badge = age ? `${label} · ${age}` : label;
+  const prefix =
+    kind === 'collection-error'
+      ? `The last PBS collection failed.${age ? ` Last PBS reading: ${age} ago.` : ''}`
+      : age
+        ? `Stale (${age}).`
+        : 'Stale.';
   const baseDetail = `${prefix} Capacity, forecasts and jobs are last reported values.`;
   const detail = error
     ? `${baseDetail} Last error: ${ensureStaleNoticeSentence(error)}`
@@ -178,6 +206,7 @@ export const formatPBSServerPollStaleness = (
 
 export const resolvePBSServerPollStalenessAt = (
   input: {
+    kind: BackupSourceFreshnessKind;
     lastReadingMs?: number;
     reportedAge?: string | null;
     error?: string;
@@ -192,12 +221,12 @@ export const resolvePBSServerPollStalenessAt = (
     nowMs,
   );
   if (liveAge !== null) {
-    return formatPBSServerPollStaleness(liveAge, input.error);
+    return formatPBSServerPollStaleness(input.kind, liveAge, input.error);
   }
   if (input.badge && input.detail) {
     return { badge: input.badge, detail: input.detail };
   }
-  return formatPBSServerPollStaleness(null, input.error);
+  return formatPBSServerPollStaleness(input.kind, null, input.error);
 };
 
 export const getPBSServerPollStaleness = (
@@ -214,6 +243,9 @@ export const getPBSServerPollStaleness = (
 
   const staleness = getResourceStaleness(server);
   const error = asTrimmedString(source?.error);
+  const kind = isBackupCollectionFailure(srcStatus, connHealth, Boolean(error), Boolean(staleness))
+    ? 'collection-error'
+    : 'stale';
   const srcImpaired =
     Boolean(error) ||
     (srcStatus !== '' &&
@@ -224,10 +256,14 @@ export const getPBSServerPollStaleness = (
   if (!srcImpaired && !connStale && !staleness) return null;
 
   const lastReadingMs = getSourceLastReadingMs(server, 'pbs');
-  const age = resolveBackupStaleAge(lastReadingMs, staleness?.age ?? null, nowMs);
-  const { badge, detail } = formatPBSServerPollStaleness(age, error);
+  const age =
+    kind === 'collection-error'
+      ? resolvePBSCollectionFailureAge(lastReadingMs, nowMs)
+      : resolveBackupStaleAge(lastReadingMs, staleness?.age ?? null, nowMs);
+  const { badge, detail } = formatPBSServerPollStaleness(kind, age, error);
 
   return {
+    kind,
     age,
     ...(error ? { error } : {}),
     badge,

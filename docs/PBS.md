@@ -689,25 +689,26 @@ Return the log level to its previous setting once you have the reason.
 In **Proxmox → Backups**, the **Backup servers** table separates fresh PBS
 polls from retained snapshots and unread datastores:
 
-- **PBS data stale:** When direct PBS polling goes quiet or records a collection
-  error (even if a linked host agent still updates the host's last-seen time,
-  while never-polled `pending` or `unknown` PBS sources without an error stay
-  quiet), the server header and expanded datastore header show **PBS data stale**
-  (or `PBS data stale · <age>` when report age is known, ticking live in
-  lockstep with the page-level stale banner from the PBS source's own last
-  reading time while preserving any non-stale connection error or failed job
-  status as `PBS data stale · Last status: ...` without repeating
-  `Last status: Stale`).
+- **PBS data stale** means direct PBS polling went quiet. **PBS collection
+  failed** means Pulse recorded a collection failure. Both can appear even
+  if a linked host agent still updates the host's last-seen time. Never-polled
+  `pending` or `unknown` PBS sources without an error stay quiet.
+  The server header and expanded datastore header append the age when known,
+  for example `PBS data stale · <age>` or `PBS collection failed · <age>`.
+  For a failed collection, only PBS's own last reading supplies the age. If
+  that time is missing, the badge has no age and the collection banner says
+  **no reading time reported**. The age ticks live in the header and open
+  details. Other connection or job outcomes remain in the status indicator
+  as **Last status** without repeating **Stale**.
   Datastore capacity cells label retained figures as **Last reading** (or **Last
-  reading & forecast**, and **Last forecast** in compact narrow layouts),
-  retained datastore job results are labelled **Last report** in the desktop
-  **Jobs** column and narrow **State** column (keeping the recorded result and
-  severity until fresh polls resume), and the expanded datastore details note
-  **Stale. Capacity, forecasts and jobs are last reported values.** (including
-  a live-ticking report age and `Last error: ...` when recorded). Existing
-  capacity figures, deduplication ratios, fill forecasts, job findings, backup
-  counts, and connection errors stay visible rather than being hidden or
-  replaced with zeros when PBS polling goes stale.
+  reading & forecast**, and **Last forecast** in compact narrow layouts).
+  Retained datastore job results are labelled **Last report** in the desktop
+  **Jobs** and narrow **State** columns, keeping the recorded result and
+  severity until fresh polls resume. The expanded datastore details say that
+  capacity, forecasts and jobs are last reported values, with `Last error: ...`
+  when recorded. Existing capacity figures, deduplication ratios, fill
+  forecasts, job findings, backup counts, and connection errors stay visible
+  rather than being hidden or replaced with zeros.
 - **Service connection health in the detail drawer:** The PBS detail drawer
   shows green **Healthy** only for an explicit `healthy` or `online` state. An
   `unhealthy` connection renders red **Unhealthy** (distinct from **Offline**),
