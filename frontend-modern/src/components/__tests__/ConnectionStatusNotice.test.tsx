@@ -39,14 +39,30 @@ describe('ConnectionStatusNotice', () => {
     vi.useRealTimers();
   });
 
-  it('stays empty while live updates are connected or waiting for the first snapshot', () => {
-    const { setKind } = renderNotice('connected');
-    vi.advanceTimersByTime(CONNECTION_NOTICE_GRACE_MS * 2);
-    expect(notice()).toBeNull();
-    setKind('waiting-for-data');
+  it('stays empty while live updates are connected and have data', () => {
+    renderNotice('connected');
     vi.advanceTimersByTime(CONNECTION_NOTICE_GRACE_MS * 2);
     expect(notice()).toBeNull();
     // The live region stays mounted so the notice is announced when it appears.
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('explains a prolonged wait for the first snapshot without reporting a stall or stale readings', () => {
+    const { setKind } = renderNotice('waiting-for-data', '');
+    vi.advanceTimersByTime(CONNECTION_NOTICE_GRACE_MS - 1);
+    expect(notice()).toBeNull();
+    vi.advanceTimersByTime(1);
+
+    const shown = notice();
+    expect(screen.getByRole('status')).toContainElement(shown);
+    expect(shown).toHaveTextContent('Pulse is still waiting for the first dashboard snapshot.');
+    expect(shown).not.toHaveTextContent(/stalled|out of date|last refresh/);
+    expect(screen.getByRole('link', { name: 'What to check' })).toHaveAttribute(
+      'href',
+      CONNECTION_NOTICE_HELP_URL,
+    );
+
+    setKind('connected');
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
@@ -86,9 +102,11 @@ describe('ConnectionStatusNotice', () => {
     vi.advanceTimersByTime(CONNECTION_NOTICE_GRACE_MS - 5_000);
     setKind('backend-healthy');
     vi.advanceTimersByTime(4_000);
-    setKind('sync-reconnecting');
+    setKind('waiting-for-data');
     expect(notice()).toBeNull();
     vi.advanceTimersByTime(1_000);
+    expect(notice()).toHaveTextContent('still waiting for the first dashboard snapshot');
+    setKind('sync-reconnecting');
     expect(notice()).toHaveTextContent('Live updates are disconnected.');
     setKind('reconnecting');
     expect(notice()).toHaveTextContent('Pulse is not answering.');
