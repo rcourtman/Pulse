@@ -1033,6 +1033,31 @@ find the affected connection. If the alert clears, check for a new successful
 poll before treating it as recovery, because a stopped scheduler also drops
 out of this gauge.
 
+**Claimed polls still waiting or running.** A poll can leave the queue and
+remain unfinished even if dispatch continues and there has never been a
+successful result. On builds that expose the claimed-poll age, alert when
+a claim has stayed beyond its own time budget. Replace `job="pulse"` with
+your scrape job. The example allows an additional 120 seconds **after**
+the budget expires, not 120 seconds from the start of the poll.
+
+```promql
+(pulse_scheduler_claimed_poll_overdue_seconds{job="pulse"} > 120)
+and on (job, instance) (up{job="pulse"} == 1)
+and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)
+```
+
+Keep `stage` in the alert labels. `waiting_for_slot` means the dispatcher has
+taken a due poll but it has not started. `running` means a worker took it but has
+not returned, even if its deadline expired. Compare the
+[counts by stage and provider](#-scheduler-health) on the same target.
+The age is the oldest overrun in that stage across the Pulse process, not the
+duration of every claim or evidence that a specific connection failed.
+
+If the alert clears, check **Expected Pulse scrape unavailable** first. A
+fresh scrape with no overdue claim can mean work returned, moved to another
+stage, or was abandoned. Check for a new poll result and a fresh reading from
+the affected connection before counting recovery. A missing series is not zero.
+
 **Circuit breaker open.** Replace `job="pulse"` with your scrape job and keep
 the same fresh-scrape guard so a cached sample does not keep an old breaker
 alert firing. A scrape failure or gap can clear the alert without closing the
