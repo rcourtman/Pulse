@@ -60,6 +60,7 @@ func (m *Manager) ApplyConfigUpdate(update []byte) (AlertConfig, error) {
 // Capture only owned fields while reconciling under m.mu. A stalled log
 // writer must not keep a different resource from evaluating an alert.
 type alertConfigDiagnostics struct {
+	normalization  func()
 	report         bool
 	activation     string
 	enabled        bool
@@ -70,6 +71,9 @@ type alertConfigDiagnostics struct {
 }
 
 func (d alertConfigDiagnostics) emit() {
+	if d.normalization != nil {
+		d.normalization()
+	}
 	for _, id := range d.policyClears {
 		logClearedAlert(id)
 	}
@@ -107,56 +111,22 @@ func (m *Manager) updateConfigLocked(config AlertConfig) alertConfigDiagnostics 
 		}
 	}
 
-	// Normalize all config sections
-	alertconfig.NormalizeAlertConfigAliases(&config)
-	alertconfig.NormalizeStorageDefaults(&config)
-	alertconfig.NormalizeDockerDefaults(&config)
-	alertconfig.NormalizePMGDefaults(&config)
-	alertconfig.NormalizePBSDefaults(&config)
-	alertconfig.NormalizeSnapshotDefaults(&config)
-	alertconfig.NormalizeBackupDefaults(&config)
-	alertconfig.NormalizeRecoveryOverrides(&config)
-	alertconfig.NormalizeNodeDefaults(&config)
-	alertconfig.NormalizeAgentDefaults(&config)
-	alertconfig.NormalizeKubernetesDefaults(&config)
-	alertconfig.NormalizeTrueNASDefaults(&config)
-	alertconfig.NormalizeVMwareDefaults(&config)
-	alertconfig.NormalizeGeneralSettings(&config)
-	alertconfig.NormalizeTimeThresholds(&config)
-	config.MetricEvaluationWindows = alertconfig.NormalizeMetricEvaluationWindows(config.MetricEvaluationWindows)
-
-	config.GuestDefaults.PoweredOffSeverity = alertconfig.NormalizePoweredOffSeverity(config.GuestDefaults.PoweredOffSeverity)
-	config.NodeDefaults.PoweredOffSeverity = alertconfig.NormalizePoweredOffSeverity(config.NodeDefaults.PoweredOffSeverity)
-	config.DockerIgnoredContainerPrefixes = alertconfig.NormalizeDockerIgnoredPrefixes(config.DockerIgnoredContainerPrefixes)
-	config.Schedule.InitialNotify = alertconfig.NormalizeNotificationDeliveryTarget(config.Schedule.InitialNotify)
-	alertconfig.NormalizeEscalationConfig(&config.Schedule.Escalation)
+	// Normalize and capture diagnostics without writing under m.mu. Keep
+	// merging partial edits and publishing the repaired policy atomic.
+	quietHoursLoc, logNormalization := alertconfig.NormalizeForRuntime(&config)
 
 	// Migration logic for activation state (backward compatibility)
 	activation := m.migrateActivationState(&config)
 
-	// Validate hysteresis thresholds to prevent stuck alerts
-	alertconfig.ValidateHysteresisThresholds(&config)
-
-	// Validate timezone if quiet hours are enabled
-	alertconfig.ValidateQuietHoursTimezone(&config)
-
 	m.config = config
+	m.quietHoursLoc = quietHoursLoc
 	normalizeOverrides(m.config.Overrides)
 	m.reconcileHostAgentNodeLinksNoLock()
 
-	// Update cached quiet hours location
-	if m.config.Schedule.QuietHours.Enabled && m.config.Schedule.QuietHours.Timezone != "" {
-		loc, err := time.LoadLocation(m.config.Schedule.QuietHours.Timezone)
-		if err == nil {
-			m.quietHoursLoc = loc
-		} else {
-			m.quietHoursLoc = time.Local
-		}
-	} else {
-		m.quietHoursLoc = time.Local
+	diagnostics := alertConfigDiagnostics{
+		normalization: logNormalization,
+		report:        logging.IsLevelEnabled(zerolog.InfoLevel),
 	}
-
-	diagnostics := alertConfigDiagnostics{report: logging.IsLevelEnabled(zerolog.InfoLevel)}
 	if !m.config.SnapshotDefaults.Enabled {
 		diagnostics.recoveryClears = m.clearUnretainedRecoveryAlertsLocked("snapshot-age", "", nil)
 	}
