@@ -217,10 +217,10 @@ def missing_snapshot_coverage(coverage: dict[str, dict[str, dict[str, int]]]) ->
 class PBSObservationWindow:
     start_s: int
     end_s: int
-    # (count, last completion, longest gap so far), keyed by instance and
-    # datastore. Accessed under the same lock as snapshot coverage.
-    responses: dict[tuple[str, str], tuple[int, int, int]] = field(default_factory=dict)
-    served_used: dict[tuple[str, str], set[int]] = field(default_factory=dict)
+    # Bounded to successful in-window writes. Keep completion time and
+    # value together even if request threads take the accounting lock out
+    # of order. Accessed under the same lock as snapshot coverage.
+    responses: dict[tuple[str, str], list[tuple[int, int]]] = field(default_factory=dict)
 
     def includes(self, completed_ms: int) -> bool:
         return self.start_s * 1000 <= completed_ms <= self.end_s * 1000
@@ -228,11 +228,7 @@ class PBSObservationWindow:
     def observe_status(self, instance: str, store: str, completed_ms: int, used: int) -> None:
         if not self.includes(completed_ms):
             return
-        key = (instance, store)
-        self.served_used.setdefault(key, set()).add(used)
-        count, latest, longest = self.responses.get(key, (0, self.start_s * 1000, 0))
-        if completed_ms >= latest:
-            self.responses[key] = (count + 1, completed_ms, max(longest, completed_ms - latest))
+        self.responses.setdefault((instance, store), []).append((completed_ms, used))
 
     def status_report(self, expected: dict[str, dict[str, SnapshotCoverage]], finished: float,
                       dashboard_used: dict[tuple[str, str], dict[int, int]] | None = None) -> dict | None:
@@ -242,10 +238,14 @@ class PBSObservationWindow:
 
         def store_result(instance: str, store: str) -> dict[str, int]:
             key = (instance, store)
-            count, latest, longest = self.responses.get(key, (0, start_ms, 0))
-            result = {"responses": count, "longest_gap_ms": max(longest, end_ms - latest)}
+            writes = sorted(self.responses.get(key, ()))
+            edges = [start_ms, *(ms for ms, _ in writes), end_ms]
+            result = {
+                "responses": len(writes),
+                "longest_gap_ms": max(y - x for x, y in zip(edges, edges[1:])),
+            }
             if dashboard_used is not None:
-                served = self.served_used.get(key, set())
+                served = {used for _, used in writes}
                 # Match the unique value to a successful in-window write, not
                 # to its accounting time: the dashboard can see the bytes
                 # before the fixture takes the lock to record the write.
@@ -753,8 +753,9 @@ def make_pbs_handler(
                         # Discovery, an attempted write, and a sibling store
                         # must not stand in for this status response.
                         if observation_window is not None and len(parts) == 5 and ds in coverage:
+                            completed_ms = time.time_ns() // 1_000_000
                             with lock:
-                                observation_window.observe_status(name, ds, time.time_ns() // 1_000_000, used)
+                                observation_window.observe_status(name, ds, completed_ms, used)
                         return
                     if ep == "gc":
                         return self.send_json({"upid": "", "last-run-state": "OK", "last-run-endtime": now - 86400})
@@ -1066,13 +1067,14 @@ def main(argv: list[str]) -> int:
         }
         steady_snapshot_counts = pbs_window.snapshot_report(snapshot_coverage, finished)
         archive_coverage = archive.report(node_names, finished)
+        with dash_stats.lock:
+            status_coverage = pbs_window.status_report(snapshot_coverage, finished, dash_stats.pbs_used)
     pbs_requests = sum(v for k, v in req_counts.items() if k != "pve_requests")
     pve_requests = req_counts.get("pve_requests", 0)
     with dash_stats.lock:
         missing_pve_guests = dash_stats.missing_guests()
         missing_recent_guests = dash_stats.missing_recent_guests(started, finished)
         poll_coverage = poll_window.report(dash_stats.expected_guests, finished)
-        status_coverage = pbs_window.status_report(snapshot_coverage, finished, dash_stats.pbs_used)
 
     result = {
         "pve_nodes": args.nodes,
