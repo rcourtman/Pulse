@@ -55,10 +55,13 @@ type Config struct {
 
 var (
 	mu            sync.RWMutex
+	lifecycleMu   sync.Mutex
 	baseLogger    zerolog.Logger
 	baseWriter    io.Writer = os.Stderr
 	baseComponent string
-	fileCloser    io.Closer
+	stderrSink    *diagnosticSink
+	stderrRetired bool
+	fileSink      *diagnosticSink
 	globalSink    = &dynamicWriter{writer: os.Stderr}
 
 	defaultTimeFmt = time.RFC3339
@@ -80,26 +83,20 @@ func (w *dynamicWriter) SetWriter(writer io.Writer) {
 }
 
 func (w *dynamicWriter) Write(p []byte) (int, error) {
-	w.mu.RLock()
-	defer w.mu.RUnlock()
-
-	if w.writer == nil {
-		return len(p), nil
-	}
-	return w.writer.Write(p)
+	return w.WriteLevel(zerolog.NoLevel, p)
 }
 
 func (w *dynamicWriter) WriteLevel(level zerolog.Level, p []byte) (int, error) {
 	w.mu.RLock()
-	defer w.mu.RUnlock()
-
-	if w.writer == nil {
+	writer := w.writer
+	w.mu.RUnlock()
+	if writer == nil {
 		return len(p), nil
 	}
-	if levelWriter, ok := w.writer.(zerolog.LevelWriter); ok {
+	if levelWriter, ok := writer.(zerolog.LevelWriter); ok {
 		return levelWriter.WriteLevel(level, p)
 	}
-	return w.writer.Write(p)
+	return writer.Write(p)
 }
 
 // journalLevelWriter emits the syslog priority prefix understood by systemd
@@ -228,64 +225,106 @@ func NewStandaloneLogger(cfg Config, output io.Writer) (zerolog.Logger, io.Close
 	return context.Logger(), closer, nil
 }
 
-// Init configures zerolog globals and refreshes the package logger output.
+// Init configures server diagnostics. Only the lifecycle caller waits for
+// file setup/replacement; concurrent producers never wait for sink I/O.
 func Init(cfg Config) zerolog.Logger {
-	mu.Lock()
-	defer mu.Unlock()
-
-	previousFileCloser := fileCloser
-	fileCloser = nil
-
-	zerolog.SetGlobalLevel(parseLevel(cfg.Level))
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
 
 	writer := selectWriter(cfg.Format)
 	if strings.EqualFold(strings.TrimSpace(os.Getenv(journalLevelPrefixEnv)), "true") {
 		writer = journalLevelWriter{writer: writer}
 	}
+	target, ok := writer.(zerolog.LevelWriter)
+	if !ok {
+		target = zerolog.LevelWriterAdapter{Writer: writer}
+	}
+	if diagnosticStopped(stderrSink) {
+		stderrSink = newDiagnosticSink(nil, nil)
+		stderrRetired = false
+	}
+	output := diagnosticOutput{stderrTarget: target}
+	if !stderrRetired {
+		output.stderr = stderrSink
+	}
+	// Keep using the same stderr worker across reconfiguration, so a stalled
+	// stream never creates competing writers or delays file output.
+	level := parseLevel(cfg.Level)
+	mu.Lock()
+	zerolog.SetGlobalLevel(level)
+	baseComponent = strings.TrimSpace(cfg.Component)
+	setBaseWriter(output)
+	mu.Unlock()
 
-	// Hook in the in-memory broadcaster for live UI streaming
-	broadcaster := GetBroadcaster()
-	writer = zerolog.MultiLevelWriter(writer, broadcaster)
-
-	if fileWriter, err := newRollingFileWriter(cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "logging: unable to configure file output: %v\n", err)
+	// File diagnostics go to the same bounded stderr queue as regular
+	// stderr records, never through the file sink or live-log broadcaster.
+	warnFile := func(message string) {
+		if output.stderr != nil {
+			output.stderr.enqueue(target, zerolog.WarnLevel, diagnosticWarning(message, 0))
+		}
+	}
+	reportFileFailure := func(err error) {
+		warnFile("Diagnostic log file unavailable: " + err.Error())
+	}
+	if fileSink != nil {
+		fileSink.stop()
+		waitForDiagnosticDrain(fileSink.done)
+	}
+	if !diagnosticStopped(fileSink) {
+		// Never open a competing writer while the previous one may still
+		// be accessing the same path.
+		reportFileFailure(errors.New("previous writer did not drain"))
+		return baseLogger
+	}
+	fileSink = nil
+	if fileWriter, err := newRollingFileWriterWithWarning(cfg, warnFile); err != nil {
+		reportFileFailure(err)
 	} else if fileWriter != nil {
-		writer = zerolog.MultiLevelWriter(writer, fileWriter)
-		if closer, ok := fileWriter.(io.Closer); ok {
-			fileCloser = closer
-		}
+		closer, _ := fileWriter.(io.Closer)
+		fileSink = newDiagnosticSink(closer, reportFileFailure)
+		configured := output
+		configured.file = fileSink
+		configured.fileTarget = zerolog.LevelWriterAdapter{Writer: fileWriter}
+		mu.Lock()
+		setBaseWriter(configured)
+		mu.Unlock()
 	}
-	component := strings.TrimSpace(cfg.Component)
-
-	baseWriter = writer
-	baseComponent = component
-	globalSink.SetWriter(writer)
-
-	if previousFileCloser != nil {
-		if err := previousFileCloser.Close(); err != nil {
-			fmt.Fprintf(os.Stderr, "logging: unable to close previous log file writer: %v\n", err)
-		}
-	}
-
 	return baseLogger
 }
 
-// Shutdown closes logging resources that outlive a single request lifecycle.
+func setBaseWriter(writer io.Writer) {
+	baseWriter = writer
+	globalSink.SetWriter(writer)
+}
+
+// Shutdown drains accepted records and closes file output when possible.
+// A permanently blocked writer cannot prevent server shutdown; only its one
+// worker can remain behind, and it retains ownership until the write returns.
 func Shutdown() {
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+
 	mu.Lock()
-	defer mu.Unlock()
+	setBaseWriter(io.MultiWriter(os.Stderr, GetBroadcaster()))
+	mu.Unlock()
 
-	previousFileCloser := fileCloser
-	fileCloser = nil
-	baseWriter = io.MultiWriter(os.Stderr, GetBroadcaster())
-	globalSink.SetWriter(baseWriter)
-
-	if previousFileCloser != nil {
-		if err := previousFileCloser.Close(); err != nil {
-			fmt.Fprintf(os.Stderr, "logging: unable to close log file writer: %v\n", err)
-		}
+	var stderrDone, fileDone <-chan struct{}
+	if fileSink != nil {
+		fileSink.stop()
+		fileDone = fileSink.done
 	}
-
+	if stderrSink != nil {
+		stderrSink.stop()
+		stderrRetired = true
+		stderrDone = stderrSink.done
+	}
+	waitForDiagnosticDrain(stderrDone, fileDone)
+	if diagnosticStopped(fileSink) {
+		fileSink = nil
+	}
+	if diagnosticStopped(stderrSink) {
+		stderrSink = nil
+	}
 	GetBroadcaster().Shutdown()
 }
 
@@ -365,6 +404,18 @@ func isTerminal(file *os.File) bool {
 	return isTerminalFn(int(file.Fd()))
 }
 
+// A nil warning callback retains the standalone writer's synchronous stderr
+// diagnostics. A configured writer supplies a bounded, nonrecursive callback.
+type fileWarning func(string)
+
+func (warn fileWarning) printf(format string, args ...any) {
+	if warn == nil {
+		fmt.Fprintf(os.Stderr, format+"\n", args...)
+		return
+	}
+	warn(fmt.Sprintf(format, args...))
+}
+
 type rollingFileWriter struct {
 	mu          sync.Mutex
 	path        string
@@ -373,9 +424,14 @@ type rollingFileWriter struct {
 	maxBytes    int64
 	maxAge      time.Duration
 	compress    bool
+	warn        fileWarning
 }
 
 func newRollingFileWriter(cfg Config) (io.Writer, error) {
+	return newRollingFileWriterWithWarning(cfg, nil)
+}
+
+func newRollingFileWriterWithWarning(cfg Config, warn fileWarning) (io.Writer, error) {
 	path := strings.TrimSpace(cfg.FilePath)
 	if path == "" {
 		return nil, nil
@@ -392,9 +448,10 @@ func newRollingFileWriter(cfg Config) (io.Writer, error) {
 
 	writer := &rollingFileWriter{
 		path:     path,
-		maxBytes: normalizeMaxBytes(cfg.MaxSizeMB),
-		maxAge:   normalizeMaxAge(cfg.MaxAgeDays),
+		maxBytes: normalizeMaxBytes(cfg.MaxSizeMB, warn),
+		maxAge:   normalizeMaxAge(cfg.MaxAgeDays, warn),
 		compress: cfg.Compress,
+		warn:     warn,
 	}
 
 	if err := writer.openOrCreateLocked(); err != nil {
@@ -404,28 +461,28 @@ func newRollingFileWriter(cfg Config) (io.Writer, error) {
 	return writer, nil
 }
 
-func normalizeMaxBytes(sizeMB int) int64 {
+func normalizeMaxBytes(sizeMB int, warn fileWarning) int64 {
 	if sizeMB <= 0 {
-		fmt.Fprintf(os.Stderr, "logging: invalid max size %dMB; using default %dMB\n", sizeMB, defaultMaxSizeMB)
+		warn.printf("logging: invalid max size %dMB; using default %dMB", sizeMB, defaultMaxSizeMB)
 		return int64(defaultMaxSizeMB) * bytesPerMB
 	}
 	if int64(sizeMB) > maxSafeSizeMB {
-		fmt.Fprintf(os.Stderr, "logging: max size %dMB exceeds supported limit; using default %dMB\n", sizeMB, defaultMaxSizeMB)
+		warn.printf("logging: max size %dMB exceeds supported limit; using default %dMB", sizeMB, defaultMaxSizeMB)
 		return int64(defaultMaxSizeMB) * bytesPerMB
 	}
 	return int64(sizeMB) * bytesPerMB
 }
 
-func normalizeMaxAge(days int) time.Duration {
+func normalizeMaxAge(days int, warn fileWarning) time.Duration {
 	switch {
 	case days < 0:
-		fmt.Fprintf(os.Stderr, "logging: invalid max age %dd; using default %dd\n", days, defaultMaxAgeDays)
+		warn.printf("logging: invalid max age %dd; using default %dd", days, defaultMaxAgeDays)
 		days = defaultMaxAgeDays
 	case days == 0:
 		return 0
 	}
 	if days > maxDurationDays {
-		fmt.Fprintf(os.Stderr, "logging: max age %dd exceeds supported limit; clamping to %dd\n", days, maxDurationDays)
+		warn.printf("logging: max age %dd exceeds supported limit; clamping to %dd", days, maxDurationDays)
 		days = maxDurationDays
 	}
 	return time.Duration(days) * 24 * time.Hour
@@ -476,7 +533,7 @@ func (w *rollingFileWriter) openOrCreateLocked() error {
 	info, err := statFileFn(file)
 	if err != nil {
 		w.currentSize = 0
-		fmt.Fprintf(os.Stderr, "logging: stat %s failed; continuing with size=0: %v\n", w.path, err)
+		w.warn.printf("logging: stat %s failed; continuing with size=0: %v", w.path, err)
 		return nil
 	}
 	w.currentSize = info.Size()
@@ -491,12 +548,12 @@ func (w *rollingFileWriter) rotateLocked() error {
 	if _, err := statFn(w.path); err == nil {
 		rotated := fmt.Sprintf("%s.%s", w.path, nowFn().Format("20060102-150405"))
 		if err := renameFn(w.path, rotated); err != nil {
-			fmt.Fprintf(os.Stderr, "log rotation: rename %s -> %s failed: %v\n", w.path, rotated, err)
+			w.warn.printf("log rotation: rename %s -> %s failed: %v", w.path, rotated, err)
 		} else if w.compress {
-			go compressFn(rotated)
+			go compressFn(rotated, w.warn)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		fmt.Fprintf(os.Stderr, "log rotation: stat %s failed: %v\n", w.path, err)
+		w.warn.printf("log rotation: stat %s failed: %v", w.path, err)
 	}
 
 	w.cleanupOldFiles()
@@ -538,7 +595,7 @@ func (w *rollingFileWriter) cleanupOldFiles() {
 
 	entries, err := readDirFn(dir)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "logging: read rotated log directory %s failed: %v\n", dir, err)
+		w.warn.printf("logging: read rotated log directory %s failed: %v", dir, err)
 		return
 	}
 
@@ -549,30 +606,30 @@ func (w *rollingFileWriter) cleanupOldFiles() {
 		}
 		info, err := entry.Info()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "logging: read metadata for rotated log %s failed: %v\n", filepath.Join(dir, name), err)
+			w.warn.printf("logging: read metadata for rotated log %s failed: %v", filepath.Join(dir, name), err)
 			continue
 		}
 		if info.ModTime().Before(cutoff) {
 			fullPath := filepath.Join(dir, name)
 			if err := removeFn(fullPath); err != nil {
-				fmt.Fprintf(os.Stderr, "logging: remove old rotated log %s failed: %v\n", fullPath, err)
+				w.warn.printf("logging: remove old rotated log %s failed: %v", fullPath, err)
 			}
 		}
 	}
 }
 
-func compressAndRemove(path string) {
+func compressAndRemove(path string, warn fileWarning) {
 	if err := validateExistingRegularFile(path); err != nil {
 		return
 	}
 	in, err := openFn(path)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "logging: open rotated log %s for compression failed: %v\n", path, err)
+		warn.printf("logging: open rotated log %s for compression failed: %v", path, err)
 		return
 	}
 	defer func() {
 		if err := in.Close(); err != nil {
-			fmt.Fprintf(os.Stderr, "logging: close rotated log reader %s failed: %v\n", path, err)
+			warn.printf("logging: close rotated log reader %s failed: %v", path, err)
 		}
 	}()
 
@@ -584,34 +641,34 @@ func compressAndRemove(path string) {
 	}
 	out, err := openFileFn(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "logging: open gzip output %s failed: %v\n", outPath, err)
+		warn.printf("logging: open gzip output %s failed: %v", outPath, err)
 		return
 	}
 
 	gw := gzipNewWriterFn(out)
 	if _, err = copyFn(gw, in); err != nil {
 		if closeErr := gw.Close(); closeErr != nil {
-			fmt.Fprintf(os.Stderr, "logging: close gzip writer %s after copy failure failed: %v\n", outPath, closeErr)
+			warn.printf("logging: close gzip writer %s after copy failure failed: %v", outPath, closeErr)
 		}
 		if closeErr := out.Close(); closeErr != nil {
-			fmt.Fprintf(os.Stderr, "logging: close gzip output %s after copy failure failed: %v\n", outPath, closeErr)
+			warn.printf("logging: close gzip output %s after copy failure failed: %v", outPath, closeErr)
 		}
-		fmt.Fprintf(os.Stderr, "logging: compress rotated log %s failed: %v\n", path, err)
+		warn.printf("logging: compress rotated log %s failed: %v", path, err)
 		return
 	}
 	if err := gw.Close(); err != nil {
 		if closeErr := out.Close(); closeErr != nil {
-			fmt.Fprintf(os.Stderr, "logging: close gzip output %s after gzip close failure failed: %v\n", outPath, closeErr)
+			warn.printf("logging: close gzip output %s after gzip close failure failed: %v", outPath, closeErr)
 		}
-		fmt.Fprintf(os.Stderr, "logging: finalize gzip stream %s failed: %v\n", outPath, err)
+		warn.printf("logging: finalize gzip stream %s failed: %v", outPath, err)
 		return
 	}
 	if err := out.Close(); err != nil {
-		fmt.Fprintf(os.Stderr, "logging: close gzip output %s failed: %v\n", outPath, err)
+		warn.printf("logging: close gzip output %s failed: %v", outPath, err)
 		return
 	}
 	if err := removeFn(path); err != nil {
-		fmt.Fprintf(os.Stderr, "logging: remove uncompressed rotated log %s failed: %v\n", path, err)
+		warn.printf("logging: remove uncompressed rotated log %s failed: %v", path, err)
 	}
 }
 
