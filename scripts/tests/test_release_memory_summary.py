@@ -491,6 +491,8 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertIn("Candidate: 1 of 4 PBS datastores had no status response in the RSS window.", text)
         self.assertEqual(result["proxmox_comparison_limits"]["steady_polling"], [
             "Candidate: 1 of 4 PBS datastores had no status response in the RSS window.",
+            "PBS datastore status response counts differ between builds. "
+            "A count difference alone is not a poll failure.",
         ])
         self.assertNotIn("- Baseline:", text)
         self.assertNotIn("No steady-state RSS regression", text)
@@ -544,6 +546,20 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertIn("| pbs2/store-archive | 6 | 5 | 60.901 s | 60.877 s |", unequal)
         self.assertIn("PBS datastore status response counts differ", unequal)
         self.assertIn("not a poll failure", unequal)
+        self.assertEqual(result["proxmox_comparison_limits"]["steady_polling"], [
+            "PBS datastore status response counts differ between builds. "
+            "A count difference alone is not a poll failure.",
+        ])
+        different_store = dict(baseline, pbs_steady_datastore_status={
+            "window_s": 300, "datastores": {"pbs1": primary, "pbs3": primary},
+        })
+        _, result, mismatched_stores = self.run_summary(
+            full, full, estate="proxmox", proxmox={"baseline": baseline, "candidate": different_store},
+            env={"PULSE_MEMORY_GATE": "0"},
+        )
+        store_limit = "PBS datastore status evidence covers different datastores in the RSS window."
+        self.assertEqual(result["proxmox_comparison_limits"]["steady_polling"], [store_limit])
+        self.assertIn(store_limit, mismatched_stores)
         self.assertIn("| pbs2/store-archive | 10 | 10 | 31 s | 31 s |", intact)
         self.assertNotIn("PBS datastore status response counts differ", intact)
 
@@ -552,8 +568,8 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         for side, count, gap_ms, warning in (
             ("candidate", 1, 150000, "had only one status response in the RSS window (longest gap 150 s)."),
             ("baseline", 6, 150001, "had no status response for 150.001 s, more than half of the 300 s RSS window."),
-            ("candidate", 6, 150000, None),
-            ("candidate", 6, 60911, None),
+            ("candidate", 10, 150000, None),
+            ("candidate", 10, 60911, None),
         ):
             with self.subTest(side=side, count=count, gap_ms=gap_ms):
                 gap = {"responses": count, "longest_gap_ms": gap_ms}
@@ -622,6 +638,17 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertEqual(result["proxmox_comparison_limits"]["steady_polling"], [
             "The two PVE archive fixtures were configured with different response bodies.",
         ])
+        for node, count, limit in (
+            ("pve1", 5, "PVE archive response counts differ by node in the RSS window."),
+            ("pve2", 6, "PVE archive response evidence covers different nodes in the RSS window."),
+        ):
+            with self.subTest(node=node, count=count):
+                changed = {**archive_stats(), "nodes": {node: {"responses": 10, "steady_responses": count}}}
+                code, result, text = compare(dict(baseline, pve_archive_inventory=changed))
+                self.assertEqual(code, 0)
+                self.assertEqual(result["rss_growth_kib"], -32768)
+                self.assertEqual(result["proxmox_comparison_limits"]["steady_polling"], [limit])
+                self.assertIn(limit, text)
         _, _, text = compare(baseline)
         self.assertNotIn("Polling evidence limits the comparison", text)
 
