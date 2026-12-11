@@ -32,6 +32,7 @@ class VerifyReleaseContainerImagesTests(unittest.TestCase):
         refusal_message: str = "insufficient_scope: authorization failed",
         attempts: str = "4",
         diagnostic: Path | None = None,
+        scope: str | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], str, list[str]]:
         with tempfile.TemporaryDirectory() as temp:
             temp_path = Path(temp)
@@ -112,6 +113,9 @@ class VerifyReleaseContainerImagesTests(unittest.TestCase):
 
             env = os.environ.copy()
             env.pop("VERIFY_CONTAINER_RESULT_FILE", None)
+            env.pop("CONTAINER_REGISTRY_SCOPE", None)
+            if scope is not None:
+                env["CONTAINER_REGISTRY_SCOPE"] = scope
             if diagnostic is not None:
                 env["VERIFY_CONTAINER_RESULT_FILE"] = str(diagnostic)
             env.update(
@@ -186,6 +190,74 @@ class VerifyReleaseContainerImagesTests(unittest.TestCase):
                 ["attestation", "verify", invocation[2], *expected_policy],
                 f"incomplete attestation policy for {invocation[2]}",
             )
+
+    def test_public_scope_reads_only_anonymously_pullable_images(self) -> None:
+        # The scheduled audit runs without registry credentials, like a customer
+        # pull. Docker Hub refuses anonymous reads of the control-plane image, so
+        # the public scope verifies it on GHCR only and keeps the same proof.
+        refused = "docker.io/rcourtman/pulse-control-plane:v6.4.1"
+        result, calls, docker_calls = self.run_verifier(
+            scope="public", docker_refusal=refused
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [f"server_digest={DIGEST}", f"control_plane_digest={DIGEST}"],
+        )
+        self.assertEqual(
+            docker_calls,
+            [
+                "docker.io/rcourtman/pulse:v6.4.1",
+                "docker.io/rcourtman/pulse:6.4.1",
+                "ghcr.io/rcourtman/pulse:v6.4.1",
+                "ghcr.io/rcourtman/pulse:6.4.1",
+                "ghcr.io/rcourtman/pulse-control-plane:v6.4.1",
+                "ghcr.io/rcourtman/pulse-control-plane:6.4.1",
+            ],
+        )
+        subjects = [shlex.split(call)[2] for call in calls.splitlines()]
+        self.assertEqual(
+            subjects,
+            [
+                f"oci://docker.io/rcourtman/pulse@{DIGEST}",
+                f"oci://ghcr.io/rcourtman/pulse@{DIGEST}",
+                f"oci://ghcr.io/rcourtman/pulse-control-plane@{DIGEST}",
+            ],
+        )
+
+    def test_public_scope_still_rejects_a_moved_ghcr_control_plane_tag(self) -> None:
+        changed = "sha256:" + "c" * 64
+        result, _, _ = self.run_verifier(
+            scope="public",
+            overrides={"ghcr.io/rcourtman/pulse-control-plane:6.4.1": changed},
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("do not resolve to one digest", result.stderr)
+
+    def test_release_scope_is_the_default_and_still_reads_docker_hub_control_plane(self) -> None:
+        refused = "docker.io/rcourtman/pulse-control-plane:v6.4.1"
+        for scope in (None, "release"):
+            with self.subTest(scope=scope):
+                result, _, docker_calls = self.run_verifier(
+                    scope=scope, docker_refusal=refused
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(refused, docker_calls)
+
+    def test_rejects_an_unknown_registry_scope_without_registry_calls(self) -> None:
+        for scope in ("", "all", "PUBLIC"):
+            with self.subTest(scope=scope):
+                result, calls, docker_calls = self.run_verifier(scope=scope)
+                if scope == "":
+                    # An empty value falls back to the default release scope.
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    continue
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("CONTAINER_REGISTRY_SCOPE must be", result.stderr)
+                self.assertEqual(calls, "")
+                self.assertEqual(docker_calls, [])
 
     def test_rejects_a_moved_exact_version_tag_before_attestation(self) -> None:
         changed = "sha256:" + "c" * 64
