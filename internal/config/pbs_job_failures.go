@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -255,6 +256,13 @@ func samePBSJobFailureRecord(left, right pbsJobFailureRecord) bool {
 	if left.Host != right.Host || len(left.Failures) != len(right.Failures) {
 		return false
 	}
+	// Unchanged, normalized evidence is the steady state during an outage.
+	// Avoid encoding both copies while every PBS poll shares the store lock.
+	if slices.Equal(left.Failures, right.Failures) {
+		return true
+	}
+	// Different Go values can have the same JSON representation (for
+	// example, times in differently named zones with the same offset).
 	a, errA := json.Marshal(left.Failures)
 	b, errB := json.Marshal(right.Failures)
 	return errA == nil && errB == nil && bytes.Equal(a, b)
