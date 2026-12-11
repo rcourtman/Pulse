@@ -351,6 +351,40 @@ describe('ProxmoxPageSurface contract', () => {
     },
   );
 
+  it('identifies same-named VE nodes across installations even with online linked agents', () => {
+    const node = (instance: string, staleHours?: number) =>
+      makeResource({
+        id: `agent:${instance}-pve1`,
+        name: 'pve1',
+        type: 'agent',
+        proxmox: { nodeName: 'pve1', instance },
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date().toISOString() },
+          proxmox: {
+            status: staleHours ? 'stale' : 'online',
+            lastSeen: new Date(Date.now() - (staleHours ?? 0) * 3_600_000).toISOString(),
+          },
+        },
+      });
+    const [resources, setSnapshot] = createSignal([node('east', 10), node('west')]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+    renderSurface();
+
+    const detail = () => screen.getByTestId('pve-overview-stale-detail');
+    expect(detail().textContent).toBe('Last Proxmox VE reading: pve1 (east) 10 hours ago.');
+    expect(screen.queryByTestId('pve-overview-collection-notice')).not.toBeInTheDocument();
+
+    setSnapshot([node('west', 3), node('east', 10)]);
+    expect(detail().textContent).toBe(
+      'Last Proxmox VE reading: pve1 (east) 10 hours ago and pve1 (west) 3 hours ago.',
+    );
+  });
+
   it('keeps VE collection failures and stale readings separate as sources recover', () => {
     const node = makeResource({
       id: 'pve-node-1',

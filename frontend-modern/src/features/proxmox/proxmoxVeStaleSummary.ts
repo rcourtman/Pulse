@@ -27,6 +27,16 @@ interface ProxmoxVeReadingSummary {
 // cluster losing its poll does not push the page's tables down the screen.
 export const PROXMOX_VE_STALE_NODES_NAMED = 3;
 
+const nodeName = (node: Resource): string => asTrimmedString(node.name) || node.id;
+
+// Prefer the same connection name shown by the node table for namesakes.
+// A cluster can still distinguish nodes if a connection name is shared.
+const nodeContexts = (node: Resource): string[] =>
+  [
+    asTrimmedString(node.proxmox?.instance),
+    asTrimmedString(node.proxmox?.clusterName) || asTrimmedString(node.identity?.clusterName),
+  ].filter((label): label is string => Boolean(label));
+
 // The Proxmox VE source's own last delivery for a resource. The resource's
 // overall last-seen time is not used: a linked agent keeps that current
 // while the Proxmox poll is silent.
@@ -47,12 +57,35 @@ export const summarizeProxmoxVeReadings = (
   let hasCollectionError = false;
   const staleNodes: StaleProxmoxVeNode[] = [];
   let guestCount = 0;
+
+  // Count every VE node: a current or failed namesake can already make a
+  // stale node's bare name ambiguous. Count each context only once per row.
+  const names = new Map<string, { count: number; contexts: Map<string, number> }>();
+  for (const node of nodes) {
+    const key = nodeName(node).toLowerCase();
+    let entry = names.get(key);
+    if (!entry) {
+      entry = { count: 0, contexts: new Map() };
+      names.set(key, entry);
+    }
+    entry.count += 1;
+    for (const context of new Set(nodeContexts(node).map((label) => label.toLowerCase()))) {
+      entry.contexts.set(context, (entry.contexts.get(context) ?? 0) + 1);
+    }
+  }
   for (const node of nodes) {
     const issue = getIssue(node);
     if (issue === 'collection-error') hasCollectionError = true;
     if (issue === 'stale') {
+      const name = nodeName(node);
+      const entry = names.get(name.toLowerCase());
+      const context =
+        entry && entry.count > 1
+          ? nodeContexts(node).find((label) => entry.contexts.get(label.toLowerCase()) === 1) ||
+            `ID: ${node.id}`
+          : null;
       staleNodes.push({
-        name: asTrimmedString(node.name) || node.id,
+        name: context ? `${name} (${context})` : name,
         lastReadingMs: getProxmoxVeLastReadingMs(node),
       });
     }

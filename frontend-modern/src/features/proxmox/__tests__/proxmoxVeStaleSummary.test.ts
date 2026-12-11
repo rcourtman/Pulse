@@ -103,6 +103,25 @@ describe('describeStaleProxmoxVeReadings', () => {
     );
   });
 
+  it('uses a distinct cluster or falls back to the ID when connection names collide', () => {
+    const duplicate = (id: string, clusterName?: string, name = 'pve1'): Resource => ({
+      ...resource(id, { status: 'stale' }, name),
+      proxmox: { instance: 'lab', clusterName },
+    });
+    const summary = summarizeProxmoxVeReadings(
+      [
+        duplicate('pve-east', 'East'),
+        duplicate('pve-west', undefined, ' PVE1 '),
+        duplicate('pve-remote'),
+      ],
+      [],
+      getIssue,
+    );
+    expect(summary.nodes.map((n) => n.name)).toEqual(
+      expect.arrayContaining(['pve1 (East)', 'PVE1 (ID: pve-west)', 'pve1 (ID: pve-remote)']),
+    );
+  });
+
   it('falls back to the id when a node has no name and counts guest-only staleness', () => {
     const unnamed = summarizeProxmoxVeReadings(
       [resource('node-id', { status: 'stale', lastSeen: hoursAgo(0.25) }, '  ')],
