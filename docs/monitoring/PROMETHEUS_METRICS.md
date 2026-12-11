@@ -197,10 +197,23 @@ value or drop a recorded series. Prefer the age gauge when your Pulse version
 recalculates it on each scrape. It measures elapsed time on the Pulse server,
 without comparing Pulse's clock with Prometheus's clock.
 
-An older exporter may update the age gauges only when a result is recorded,
-so its gauges can stay at zero during a stall. On those versions, if the two
-hosts' clocks agree closely enough for your threshold, subtract the last
-successful poll time from query time:
+Choose the alert expression for the Pulse server you actually scrape.
+For example, v6.9.0 updates the age gauges only when it records a result, so
+an age can stay at zero through a stall. v6.10.0 recalculates the age during
+each scrape.
+
+If you're unsure which behaviour your exporter has, compare raw samples from
+two fresh, successful scrapes of the same connection between normal polls.
+Pick an already successful connection whose
+`pulse_monitor_poll_last_success_timestamp` stays unchanged. Check that Pulse
+didn't restart. The scrape-time age rises between these scrapes, while the
+older gauge only changes on a poll result. An absent series, `-1`, or cached
+sample cannot distinguish the two. There's no need to pause polling to make
+this check.
+
+On versions that only update age on a result, if the two hosts' clocks agree
+closely enough for your threshold, subtract the last successful poll time from
+query time:
 
 - **Per connection:** `time() - pulse_monitor_poll_last_success_timestamp`
 - **Per node:** `time() - pulse_monitor_node_poll_last_success_timestamp`
