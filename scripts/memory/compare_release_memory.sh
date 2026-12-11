@@ -15,7 +15,8 @@
 # comparison and exits 1 when the candidate grew past the tolerance.
 # The mapping breakdown is optional; VmRSS is read separately for the verdict.
 # Each sample also retains Linux's process RSS high-water mark (VmHWM), which
-# can include peaks between samples. This is not cgroup memory usage.
+# can include peaks between samples. Read it again at the end of sampling
+# before profiling or backup readback can change it. This is not cgroup usage.
 #
 # Each sample also records the process's CPU ticks (/proc/<pid>/stat) and its
 # storage and write-syscall byte counters (/proc/<pid>/io), so the summary can
@@ -207,7 +208,7 @@ run_tree() {
   local pid=$!
   local driver=""
   local driver_log=""
-  local start now rss rss_hwm mappings
+  local start now rss rss_hwm mappings boundary remaining
   start=$(date +%s)
   if [[ "${ESTATE}" == agents ]]; then
     # The sampling loop ends the driver with SIGTERM. A driver deadline equal
@@ -232,7 +233,14 @@ run_tree() {
   printf 'elapsed_s\trss_kib\tgo_heap_kib\tgo_other_kib\tanon_other_kib\tfile_kib\tcpu_ticks\twrite_bytes\twchar_bytes\trss_hwm_kib\n' > "${samples}"
   while kill -0 "${pid}" 2>/dev/null; do
     now=$(( $(date +%s) - start ))
-    (( now >= DURATION )) && break
+    if (( now >= DURATION )); then
+      # Keep this separate from the steady-state samples: a delayed wake must
+      # not extend that window or change its median. Retain the observed time.
+      if boundary=$(read_memory_status "/proc/${pid}/status" 2>/dev/null) && [[ -n "$boundary" ]]; then
+        printf '%s\t%s\n' "$now" "$boundary" > "${OUT_DIR}/end-peak-${label}.tsv" || true
+      fi
+      break
+    fi
     IFS=$'\t' read -r rss rss_hwm < <(read_memory_status "/proc/${pid}/status" 2>/dev/null) || true
     if [[ -n "${rss}" ]]; then
       if ! mappings="$(classify_smaps "/proc/${pid}/smaps" 2>/dev/null)"; then
@@ -244,7 +252,8 @@ run_tree() {
         "$(cpu_ticks "/proc/${pid}/stat" 2>/dev/null || true)" \
         "$(io_bytes "/proc/${pid}/io" 2>/dev/null || printf '\t')" "${rss_hwm}" >> "${samples}"
     fi
-    sleep "${INTERVAL}"
+    remaining=$(( DURATION - now ))
+    sleep "$(( remaining < INTERVAL ? remaining : INTERVAL ))"
   done
   local driver_status=null backups_readback=""
   local heap="${OUT_DIR}/heap-${label}.pb.gz"

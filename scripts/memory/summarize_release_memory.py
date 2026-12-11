@@ -17,8 +17,9 @@ comparison incomplete even if its sample timestamps cover the window.
 The verdict uses resident memory independently of the optional mapping
 breakdown. Class medians are not estimated from a partially observed window.
 
-It also reports Linux's process RSS high-water mark through the last sample,
-when available. The high-water mark is not cgroup usage and does not gate.
+It reports Linux's process RSS high-water mark through the last regular sample
+and separately at the end of sampling before profiling. Neither is cgroup
+usage or affects the verdict.
 An incomplete run retains each side's last peak reading with its own elapsed
 time and no delta; the sides may have run for different lengths of time.
 
@@ -143,6 +144,21 @@ def last_process_peak(points: list[tuple[int, dict[str, str]]]) -> dict | None:
     if rss is None or peak is None or peak < rss:
         return None
     return {"elapsed_s": when, "rss_high_water_kib": peak}
+
+
+def end_process_peak(out: Path, label: str, duration: int, interval: int, last: dict | None) -> dict | None:
+    """Read the separately timed pre-profile observation, not a steady sample."""
+    try:
+        elapsed, rss, peak = (out / f"end-peak-{label}.tsv").read_text().rstrip("\n").split("\t")
+        when = int(elapsed)
+    except (OSError, ValueError):
+        return None
+    if not duration <= when <= duration + interval:
+        return None
+    observed = last_process_peak([(when, {"rss_kib": rss, "rss_hwm_kib": peak})])
+    if last and observed and observed["rss_high_water_kib"] < last["rss_high_water_kib"]:
+        return None
+    return observed
 
 
 def counter_rate(tail: list[dict[str, str]], column: str) -> float | None:
@@ -818,6 +834,7 @@ def main(argv: list[str]) -> int:
     sampling = {"duration_s": duration, "interval_s": interval, "window_start_s": start, "max_gap_s": max_gap}
     windows = {}
     peaks = {}
+    end_peaks = {}
     incomplete = []
     for label in ("baseline", "candidate"):
         peaks[label] = None
@@ -828,6 +845,7 @@ def main(argv: list[str]) -> int:
         except ValueError as exc:
             sampling[label] = {"error": str(exc)}
             incomplete.append(f"- {label.capitalize()}: {exc}.")
+        end_peaks[label] = end_process_peak(out, label, duration, interval, peaks[label])
     failed_runs = {}
     for label, status in zip(("baseline", "candidate"), wait_statuses):
         if status == 0:
@@ -856,7 +874,8 @@ def main(argv: list[str]) -> int:
         proxmox_lines, snapshot_limits = proxmox_report(baseline_proxmox, candidate_proxmox, duration - start)
     if incomplete:
         result = {"status": "incomplete", "estate": estate, "sampling": sampling,
-                  "process_rss_high_water_observations": peaks, **source}
+                  "process_rss_high_water_observations": peaks,
+                  "process_rss_end_observations": end_peaks, **source}
         peak_lines = [
             "", "**Partial process RSS peak observations (Linux `VmHWM`)**", "",
             "These are not cgroup peaks or stop causes. Do not compare them: the observation lengths may differ.",
@@ -867,6 +886,12 @@ def main(argv: list[str]) -> int:
             if peak is not None:
                 reading = f"{peak['rss_high_water_kib'] / 1024:.1f} MiB through its sample at {peak['elapsed_s']} s"
             peak_lines.append(f"- {label.capitalize()}: {reading}.")
+            boundary = end_peaks[label]
+            if boundary:
+                peak_lines.append(
+                    f"  Pre-profile end read: {boundary['rss_high_water_kib'] / 1024:.1f} MiB at "
+                    f"{boundary['elapsed_s']} s."
+                )
         if failed_runs:
             result["failed_runs"] = failed_runs
         load = []
@@ -979,6 +1004,13 @@ def main(argv: list[str]) -> int:
         f"| Process RSS high-water mark | {format_rate(baseline_peak_mib)} | "
         f"{format_rate(candidate_peak_mib)} | {format_change(baseline_peak_mib, candidate_peak_mib)} |",
     ]
+    lines += ["", "**Pre-profile end read (separate from the regular sampling window):**",
+              "", "| Build | Observed peak |", "|---|---:|"]
+    for label, peak in end_peaks.items():
+        reading = "unavailable" if peak is None else (
+            f"{peak['rss_high_water_kib'] / 1024:.1f} MiB at {peak['elapsed_s']} s"
+        )
+        lines.append(f"| {label.capitalize()} | {reading} |")
     lines += [
         "",
         "### CPU and disk writes",
@@ -1012,6 +1044,7 @@ def main(argv: list[str]) -> int:
         "candidate": candidate,
         "baseline_rss_high_water_kib": baseline_high_water,
         "candidate_rss_high_water_kib": candidate_high_water,
+        "process_rss_end_observations": end_peaks,
         "baseline_activity": baseline_activity,
         "candidate_activity": candidate_activity,
         "clk_tck": clk_tck,

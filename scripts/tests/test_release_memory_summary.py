@@ -1068,6 +1068,23 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                 self.assertIsNone(result["baseline_rss_high_water_kib"])
                 self.assertIn("| Process RSS high-water mark | n/a | 160.0 | n/a |", text)
 
+    def test_end_peak_accepts_only_plausible_timed_observations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            boundary = out / "end-peak-baseline.tsv"
+            last = {"elapsed_s": 886, "rss_high_water_kib": 170000}
+            self.assertIsNone(summary.end_process_peak(out, "baseline", 900, 15, last))
+            for row in ("900\t120000\t200000\n", "901\t120000\t200000\n"):
+                boundary.write_text(row)
+                self.assertEqual(summary.end_process_peak(out, "baseline", 900, 15, last),
+                                 {"elapsed_s": int(row[:3]), "rss_high_water_kib": 200000})
+            for row in ("899\t120000\t200000\n", "916\t120000\t200000\n",
+                        "900\t210000\t200000\n", "900\t120000\t165000\n",
+                        "900\t120000\t\n", "900\t120000\t200000\textra\n"):
+                with self.subTest(row=row):
+                    boundary.write_text(row)
+                    self.assertIsNone(summary.end_process_peak(out, "baseline", 900, 15, last))
+
     def test_memory_regression_still_fails(self):
         code, result, _ = self.run_summary(samples(130000, 25, 0), samples(170000, 25, 0))
         self.assertEqual(code, 1)
@@ -1249,7 +1266,16 @@ date() {
 }
 awk() {
   case "${2-}" in
-    /proc/*/status) printf '131072\t163840\n' ;;
+    /proc/*/status)
+      local tick
+      read -r tick < "$data/clock"
+      if [[ "$tick" == 109 && "$label" == candidate ]]; then
+        [[ ! -e "$PULSE_TEST_OUT/profile-$label" && ! -e "$data/inventory-read" ]] || return 2
+        printf '131072\t262144\n'
+      else
+        printf '131072\t163840\n'
+      fi
+      ;;
     /proc/*/smaps)
       if [[ "$label" == candidate ]]; then
         case "$PULSE_TEST_MODE" in
@@ -1332,6 +1358,11 @@ exec bash "$@"
                               (output / "summary.md").read_text())
                 for side in ("baseline", "candidate"):
                     self.assertEqual(observation["sampling"][side], {"first_s": 5, "last_s": 7, "count": 3})
+                self.assertEqual(observation["process_rss_end_observations"], {
+                    "baseline": {"elapsed_s": 8, "rss_high_water_kib": 163840},
+                    "candidate": {"elapsed_s": 8, "rss_high_water_kib": 262144},
+                })
+                self.assertIn("256.0 MiB at 8 s", (output / "summary.md").read_text())
                 if failure_field is not None:
                     self.assertEqual(observation["status"], "incomplete")
                     self.assertEqual(observation["failed_runs"], {
