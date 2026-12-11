@@ -587,6 +587,24 @@ export function getPhysicalDiskStaleDetail(
   return `Retained last-known disk readings.${age}${error}`.trim();
 }
 
+// The collection reasons an agent gives for a field it left unread because the
+// disk was asleep: smartctl's `-n standby` probe (internal/hostagent/smartctl.go)
+// and Unraid's spun-down inventory. Only the Unraid path sets `spunDown` on the
+// disk itself, so a sleeping disk behind any other agent (Synology, TrueNAS,
+// plain Linux) is known to be asleep only through these reasons.
+const PHYSICAL_DISK_STANDBY_REASONS = new Set(['disk is in standby', 'disk is reported spun down']);
+
+export function isPhysicalDiskCollectionInStandby(
+  collection: PhysicalDiskCollectionStatus | null | undefined,
+): boolean {
+  if (!collection) return false;
+  return Object.values(collection).some(
+    (field) =>
+      field?.state === 'unavailable' &&
+      PHYSICAL_DISK_STANDBY_REASONS.has((field.reason || '').trim().toLowerCase()),
+  );
+}
+
 export function extractPhysicalDiskPresentationData(
   resource: Resource,
   resolveTemperatureThresholds: PhysicalDiskTemperatureThresholdResolver = resolveFactoryDiskTemperatureThresholds,
@@ -640,7 +658,7 @@ export function extractPhysicalDiskPresentationData(
     storageRole: pd.storageRole,
     storageGroup: pd.storageGroup,
     storageState: pd.storageState,
-    spunDown: pd.spunDown,
+    spunDown: pd.spunDown === true || isPhysicalDiskCollectionInStandby(pd.collection),
     readCount: pd.readCount,
     writeCount: pd.writeCount,
     errorCount: pd.errorCount,
@@ -1010,6 +1028,16 @@ export function getPhysicalDiskHealthStatus(
   }
 
   const isHealthy = PHYSICAL_DISK_HEALTHY_STATES.has(normalizePhysicalDiskHealth(disk.health));
+  // A sleeping disk has no fresh SMART verdict because the agent declines to
+  // wake it, not because health reporting is missing.
+  if (!isHealthy && disk.spunDown) {
+    return {
+      label: 'Standby',
+      summary:
+        'Disk is spun down. Pulse does not wake it to read SMART health, so health updates when the disk is next active.',
+      tone: 'text-base-content',
+    };
+  }
   return {
     label: isHealthy ? 'Healthy' : 'Unknown',
     summary: isHealthy ? 'No active disk-health issues.' : 'Health state is not reported.',

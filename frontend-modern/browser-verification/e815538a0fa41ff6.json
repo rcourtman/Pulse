@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "355bb295d0a570f33c1c7522814522c471afcec0",
+  "verified_at": "2026-12-10T23:34:15Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts": "728e2c1f517834f02498fe2577d12a3582526bf21dedc486ce30ef3c6d278aff"
+  },
+  "routes": [
+    "/storage (Physical disks list with expanded disk drawer; production DiskList/DiskDrawer mounted in a synthetic fixture)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production Vite builds of base ea1303d337 (before) and 355bb295d0 (after) on one synthetic fixture: three agent-reported disks on host nas-lab, verified via pulse-worker-browser Chromium 141 at 1440x900 light and 390x844 dark with 0 page errors, 0 console errors, 0 off-origin requests and no horizontal overflow before or after opening Details",
+    "Disk asleep under smartctl -n standby (no SMART verdict, serial and temperature unavailable with reason 'disk is in standby'): Health cell reads Standby instead of Unknown, its title and the drawer SMART Health row read 'Standby: Disk is spun down. Pulse does not wake it to read SMART health, so health updates when the disk is next active.' instead of 'Unknown: Health state is not reported.', and the drawer Details gains an Activity section with 'Spun down: Yes'",
+    "Healthy disk (PASSED, 34C) still reads Healthy; identity-only disk whose probe returned no usable data still reads 'Unknown' with 'Health state is not reported.'",
+    "390px phone: Standby fits the Health column without truncation; the existing model and host ellipsis is unchanged from the base build"
+  ],
+  "interactions": [
+    "Loaded the fixture with the standby disk's drawer expanded, read every row's Health cell text and title, then clicked the drawer's Details summary and read the Activity section, in both builds and both viewports"
+  ]
+}
