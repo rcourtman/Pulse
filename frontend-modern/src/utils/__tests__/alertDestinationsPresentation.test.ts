@@ -5,6 +5,7 @@ import {
   ALERT_DESTINATION_CRITICAL_ONLY_LABEL,
   ALERT_DESTINATION_MINIMUM_SEVERITY_HELP,
   ALERT_DESTINATION_MINIMUM_SEVERITY_LABEL,
+  ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE,
   getAlertDestinationsDeliveryConfirmCancelLabel,
   getAlertDestinationsDeliveryDismissConfirmLabel,
   getAlertDestinationsDeliveryPausedActionLabel,
@@ -197,7 +198,7 @@ describe('alertDestinationsPresentation', () => {
         failureClassesAvailable: true,
       }),
     ).toBe(
-      '1 failed delivery retained for 7 days and 2 dead-lettered deliveries retained for 30 days. These notifications were not delivered. Most common terminal failure (7d): Authentication failure (3). Check destination credentials, tokens, and account permissions. Review delivery activity in Notifications for timestamps, destinations, alerts, and safely redacted errors. After correcting the destination, retry them. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. Recoverable retry attempts do not trigger this warning.',
+      '1 failed delivery retained for 7 days and 2 dead-lettered deliveries retained for 30 days. These notifications were not delivered. Most common terminal failure (7d): Authentication failure (3). Check destination credentials, tokens, and account permissions. Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. Recoverable retry attempts do not trigger this warning.',
     );
     expect(
       getAlertDestinationsDeliveryHealthDescription({
@@ -361,6 +362,44 @@ describe('alert destinations delivery log copy', () => {
     );
     expect(description).not.toContain('Review the local notification audit details');
     expect(description).toContain('Recoverable retry attempts do not trigger this warning');
+  });
+
+  it('points unclassified failures at the per-entry errors shown below the card', () => {
+    const [unknown] = getAlertDestinationsDeliveryFailureBreakdown({ unknown: 4 }, true);
+    expect(unknown.label).toBe('Unclassified failure');
+    expect(unknown.guidance).toBe(
+      'Pulse could not match these errors to a known cause. Read the error on each failed entry in Recent delivery activity below.',
+    );
+    // The card renders on the Notifications tab directly above the log, and
+    // no separate "audit details" view exists for the guidance to name.
+    expect(unknown.guidance).not.toContain('audit details');
+    const [unrecognised] = getAlertDestinationsDeliveryFailureBreakdown({ 'made-up': 1 }, true);
+    expect(unrecognised.guidance).toBe(unknown.guidance);
+  });
+
+  it('names the private receiver allowlist for configuration failures', () => {
+    const [configuration] = getAlertDestinationsDeliveryFailureBreakdown(
+      { configuration: 2 },
+      true,
+    );
+    // Blocked private webhook and Apprise addresses classify as configuration.
+    expect(configuration.guidance).toContain(
+      'Allowed Private IP Ranges for Webhooks in Settings → System → Network',
+    );
+  });
+
+  it('does not promise that editing a destination repairs retained deliveries', () => {
+    // Queued deliveries replay their snapshotted destination config, so the
+    // note must steer users to a test rather than an immediate retry.
+    expect(ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE).toContain(
+      'keep the destination settings saved when they were queued',
+    );
+    expect(ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE).toContain('send a test');
+    expect(ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE).not.toContain(
+      'After correcting the destination',
+    );
+    expect(ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE).not.toContain('safely redacted');
+    expect(ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE).not.toContain('in Notifications');
   });
 
   it('names the retention window and the test-send caveat so absence is not read as failure', () => {
