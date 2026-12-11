@@ -260,7 +260,9 @@ class AgentLoadTests(unittest.TestCase):
 class AgentSteadyTrafficTests(unittest.TestCase):
     @staticmethod
     def window():
-        return agent_load.SteadyTraffic(100, 200, {"host": {"machine-0": 0, "machine-1": 1}, "docker": {"ctr-0": 0}})
+        return agent_load.SteadyTraffic(
+            100, 200, {"host": {"machine-0": 0, "machine-1": 1}, "docker": {"ctr-0": 0}}, 30,
+        )
 
     @staticmethod
     def receive(stats, data, at, *, kind="rawData", connected=True):
@@ -294,11 +296,13 @@ class AgentSteadyTrafficTests(unittest.TestCase):
             "expected": 2, "accepted": 4, "agents_with_repeated_acceptance": 1,
             "agents_with_repeated_state_advances": 0,
             "observed_state_advances": 0, "min_state_advances_per_agent": 0,
+            "max_state_report_gap_ms": 100_000,
         })
         self.assertEqual(partial["reports"]["docker"], {
             "expected": 1, "accepted": 1, "agents_with_repeated_acceptance": 0,
             "agents_with_repeated_state_advances": 0,
             "observed_state_advances": 0, "min_state_advances_per_agent": 0,
+            "max_state_report_gap_ms": 100_000,
         })
         self.assertFalse(partial["complete"])
 
@@ -381,14 +385,46 @@ class AgentSteadyTrafficTests(unittest.TestCase):
 
     def test_no_docker_stream_is_not_a_missing_docker_stream(self):
         window = agent_load.SteadyTraffic(
-            100, 200, {"host": {"machine-0": 0}, "docker": {}}, accepted={"host": {0: 2}, "docker": {}},
-            dashboard_updates=2, applied={"host": {0: 2}, "docker": {}},
+            100, 200, {"host": {"machine-0": 0}, "docker": {}}, 30,
+            accepted={"host": {0: 2}, "docker": {}}, dashboard_updates=2,
+            applied={"host": {0: 2}, "docker": {}}, last_report_ms={"host": {0: 175_000}, "docker": {}},
         )
         result = window.report(200)
         self.assertTrue(result["complete"])
         self.assertEqual(result["reports"]["docker"]["expected"], 0)
         self.assertEqual(result["reports"]["docker"]["observed_state_advances"], 0)
         self.assertIsNone(result["reports"]["docker"]["min_state_advances_per_agent"])
+        self.assertIsNone(result["reports"]["docker"]["max_state_report_gap_ms"])
+
+    def test_equal_counts_cannot_hide_a_silent_tail_or_mid_window_gap(self):
+        for clocks, observed, expected_gap, complete in (
+            ((110, 120, 130), (111, 121, 199), 70_000, False),
+            ((110, 120, 185), (111, 121, 186), 65_000, False),
+            ((120, 150, 180), (121, 151, 181), 30_000, True),
+        ):
+            with self.subTest(clocks=clocks):
+                window = agent_load.SteadyTraffic(
+                    100, 200, {"host": {"machine-0": 0}, "docker": {}}, 10,
+                )
+                stats = agent_load.Stats(steady=window)
+                for at in range(105, 200, 10):
+                    stats.record("host", 202, agent_index=0, observed_at=at)
+                for clock, at in zip(clocks, observed):
+                    self.receive(stats, {"resources": [{
+                        "id": "live", "agent": {
+                            "machineId": "machine-0",
+                            "lastReportAt": agent_load.datetime.fromtimestamp(
+                                clock, agent_load.timezone.utc,
+                            ).isoformat(),
+                        },
+                    }]}, at)
+                result = window.report(200)
+                host = result["reports"]["host"]
+                self.assertEqual(host["agents_with_repeated_acceptance"], 1)
+                self.assertEqual(host["observed_state_advances"], 3)
+                self.assertEqual(host["max_state_report_gap_ms"], expected_gap)
+                self.assertEqual(result["state_report_gap_limit_ms"], 30_000)
+                self.assertIs(result["complete"], complete)
 
 
 if __name__ == "__main__":

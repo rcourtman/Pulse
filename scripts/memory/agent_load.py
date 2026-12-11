@@ -22,7 +22,8 @@ dashboard never received an initial state followed by a nonempty state update.
 A handshake, welcome or heartbeat alone cannot pass as broadcast workload.
 When the memory sampler supplies a window, every configured agent report
 stream must also receive repeated HTTP acceptance and show an advancing
-source-specific report time on the connected dashboard inside that window.
+source-specific report time on the connected dashboard inside that window,
+without going more than three fixture report intervals between advances.
 """
 
 from __future__ import annotations
@@ -58,11 +59,13 @@ class SteadyTraffic:
     since: int
     until: int
     expected: dict[str, dict[str, int]]
+    interval: int
     accepted: dict[str, dict[int, int]] = field(default_factory=lambda: {"host": {}, "docker": {}})
     dashboard_updates: int = 0
     resource_identities: dict[str, dict[str, int]] = field(default_factory=dict)
     applied: dict[str, dict[int, int]] = field(default_factory=lambda: {"host": {}, "docker": {}})
     last_report_ms: dict[str, dict[int, int]] = field(default_factory=lambda: {"host": {}, "docker": {}})
+    largest_report_gap_ms: dict[str, dict[int, int]] = field(default_factory=lambda: {"host": {}, "docker": {}})
 
     def contains(self, observed_at: float) -> bool:
         return self.since <= observed_at < self.until
@@ -126,6 +129,9 @@ class SteadyTraffic:
                     and self.since * 1000 <= timestamp < self.until * 1000
                     and timestamp <= int(observed_at * 1000)
                 ):
+                    gaps = self.largest_report_gap_ms[kind]
+                    gap = timestamp - last.get(index, self.since * 1000)
+                    gaps[index] = max(gaps.get(index, 0), gap)
                     last[index] = timestamp
                     applied = self.applied[kind]
                     applied[index] = applied.get(index, 0) + 1
@@ -133,6 +139,19 @@ class SteadyTraffic:
                 self.resource_identities[key] = identities
 
     def report(self, observed_at: float) -> dict:
+        # Two advances near the beginning of sampling don't prove sustained
+        # work. Include both window edges and use the source clock, so a
+        # late broadcast of an old reading can't mask an idle tail.
+        edge_ms = int(max(self.since, min(observed_at, self.until)) * 1000)
+        gap_limit_ms = 3 * self.interval * 1000
+        largest_gaps = {
+            kind: max((
+                max(self.largest_report_gap_ms[kind].get(index, 0),
+                    edge_ms - self.last_report_ms[kind].get(index, self.since * 1000))
+                for index in identities.values()
+            ), default=None)
+            for kind, identities in self.expected.items()
+        }
         reports = {
             kind: {
                 "expected": len(identities),
@@ -147,6 +166,7 @@ class SteadyTraffic:
                 "min_state_advances_per_agent": min(
                     (self.applied[kind].get(index, 0) for index in identities.values()), default=None,
                 ),
+                "max_state_report_gap_ms": largest_gaps[kind],
             }
             for kind, identities in self.expected.items()
         }
@@ -156,8 +176,10 @@ class SteadyTraffic:
             "end_reached": end_reached,
             "reports": reports,
             "dashboard_state_updates": self.dashboard_updates,
+            "state_report_gap_limit_ms": gap_limit_ms,
             "complete": end_reached and self.dashboard_updates > 0 and all(
                 row["agents_with_repeated_acceptance"] == row["agents_with_repeated_state_advances"] == row["expected"]
+                and (row["max_state_report_gap_ms"] is None or row["max_state_report_gap_ms"] <= gap_limit_ms)
                 for row in reports.values()
             ),
         }
@@ -517,6 +539,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--steady-since", type=int, help="epoch seconds at the start of steady RSS sampling")
     parser.add_argument("--sample-until", type=int, help="epoch seconds at the end of RSS sampling")
     args = parser.parse_args(argv)
+    if args.interval <= 0:
+        parser.error("--interval must be positive")
     if args.steady_since is not None or args.sample_until is not None:
         if args.steady_since is None or args.sample_until is None or not 0 <= args.steady_since < args.sample_until:
             parser.error("--steady-since and --sample-until must specify an ordered pair")
@@ -535,7 +559,7 @@ def main(argv: list[str]) -> int:
         steady = SteadyTraffic(args.steady_since, args.sample_until, {
             "host": {agent.machine_id: agent.index for agent in agents},
             "docker": {agent.containers[0]["id"]: agent.index for agent in agents if agent.containers},
-        })
+        }, args.interval)
     stats = Stats(steady=steady)
     started = time.time()
     deadline = started + args.duration
@@ -581,8 +605,9 @@ def main(argv: list[str]) -> int:
               f"{stats.ws_initial_states} initial states, {stats.ws_state_updates} state updates", file=sys.stderr)
         return 1
     if steady is not None and not result["steady_traffic"]["complete"]:
-        print("agent load did not complete the steady RSS window with repeated report acceptance "
-              "and matching agent state advances; see steady_traffic in the stats", file=sys.stderr)
+        print("agent load did not sustain repeated report acceptance and matching agent state advances "
+              "through the steady RSS window; see steady_traffic (including report gaps) in the stats",
+              file=sys.stderr)
         return 1
     return 0
 
