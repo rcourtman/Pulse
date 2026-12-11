@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "216bbfa842ca4a684b6d0b7e00da03ea3bb7d3c3",
+  "verified_at": "2026-12-04T22:19:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "c5bda1530424a06f88996cc13ec31df8de79b5248024b3173769ea170f403a67",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts": "99fa4e4bbadcad2346bea8b05056d73b2a97159d5509df304f23d8bf0c034aa2"
+  },
+  "routes": [
+    "fixture /proxmox/overview?scenario=one (real ProxmoxPageSurface Overview and ProxmoxNodesTable; one node's Proxmox VE source stale for 10 hours while its linked agent is current)",
+    "fixture /proxmox/overview?scenario=many (five nodes: four stale at 10 h, 3 h, 42 min and 14 min, one Proxmox source in error with no reading time)",
+    "fixture /proxmox/overview?scenario=guests (every node current; two guests' Proxmox VE source stale)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Paired Vite production builds, base 2bf5b2f4ed (ProxmoxPageSurface.tsx from main) vs candidate 216bbfa842, built in the offline source-proof VM (receipt source-a6c1ymmb: prettier, eslint, tsc and 2051 vitest tests in 106 files passed) and loaded in pulse-worker-browser Chromium at 1440x1000 and 390x900, light and dark; 24 page loads, 0px horizontal overflow in all; only the unified-resource hook and the guests table are stubbed; the only console errors are fixture 404s for API calls with no backend",
+    "Base: the notice reads only 'Some Proxmox VE readings are stale. Affected node and guest information from Proxmox shows the last successful poll, not current conditions.' In scenario one the stale node pve1 still shows a green Online row (its online agent keeps the row status online), so nothing on screen says which node or for how long",
+    "Candidate scenario one: notice adds 'Last Proxmox VE reading: pve1 10 hours ago.' Scenario many: 'Last Proxmox VE reading: pve2 10 hours ago, pve3 3 hours ago, pve5 42 mins ago and 2 more nodes.' (longest silence first, three named, the error node with no time counted). Scenario guests: 'Affected: 2 guests.'",
+    "Cost: notice grows one line, 38 -> 62px at 1440 and 78 -> 102px (one/guests) or 122px (many) at 390; the nodes table moves down by the same amount. Detail text amber-800 rgb(146,64,14) light, amber-200 rgb(253,230,138) dark, on the app's own slate-100 / slate-900 page background",
+    "The detail line carries aria-live=off inside the role=status notice in every candidate capture"
+  ],
+  "interactions": [
+    "Loaded each scenario, waited for the nodes table and the notice, read the notice text, detail colour and aria-live, measured notice height, table offset and horizontal overflow, captured the notice and the full page",
+    "Scenario many at 1440 light: installed a fake clock before load, then advanced it 31 minutes with no new data; the detail changed from 'pve5 42 mins ago' to 'pve5 1 hour ago' with the same order, showing the age advances while the page stays open"
+  ]
+}

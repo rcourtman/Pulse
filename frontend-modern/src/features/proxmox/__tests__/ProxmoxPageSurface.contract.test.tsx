@@ -383,6 +383,41 @@ describe('ProxmoxPageSurface contract', () => {
     expect(failure()).toHaveTextContent('may be missing or out of date');
     expect(notice()).not.toBeInTheDocument();
 
+    const dateAgo = (hours: number) =>
+      new Date(Date.now() - (hours + 0.1) * 3_600_000).toISOString();
+    const quietNode = (name: string, lastSeen?: string) =>
+      makeResource({
+        id: `agent:${name}`,
+        name,
+        type: 'agent',
+        proxmox: { nodeName: name, instance: 'lab' },
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen },
+          agent: { status: 'online', lastSeen: dateAgo(0) },
+        },
+      });
+    const detail = () => screen.getByTestId('pve-overview-stale-detail');
+    setSnapshot([
+      failed,
+      quietNode('pve2', dateAgo(2)),
+      quietNode('pve3', dateAgo(10)),
+      quietNode('pve4'),
+    ]);
+    expect(failure()).toBeVisible();
+    expect(detail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve3 10 hours ago, pve2 2 hours ago and pve4 (no reading time reported).',
+    );
+    // The visible ticking detail is not part of the live status region.
+    expect(detail().closest('[role="status"]')).toBeNull();
+    expect(notice()?.querySelector('[role="status"]')).toHaveTextContent(
+      'Some Proxmox VE readings are stale.',
+    );
+
+    setSnapshot([failed, ...[2, 3, 4, 5, 6].map((n) => quietNode(`pve${n}`, dateAgo(n)))]);
+    expect(detail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve6 6 hours ago, pve5 5 hours ago, pve4 4 hours ago and 2 more nodes.',
+    );
+
     const quietGuest = makeResource({
       id: 'quiet-guest',
       type: 'vm',
@@ -394,6 +429,7 @@ describe('ProxmoxPageSurface contract', () => {
     setSnapshot([failed, quietGuest]);
     expect(failure()).toBeVisible();
     expect(notice()).toHaveTextContent('Some Proxmox VE readings are stale.');
+    expect(detail()).toHaveTextContent('Affected: 1 guest.');
 
     // VE is now online on the node. Linked agent staleness cannot keep the failure up.
     setSnapshot([
@@ -422,6 +458,10 @@ describe('ProxmoxPageSurface contract', () => {
     ]);
     expect(notice()).toBeVisible();
     expect(failure()).not.toBeInTheDocument();
+
+    expect(detail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve-node-1 (no reading time reported).',
+    );
 
     // Pending with no error isn't a failure, even while another source has never reported.
     setSnapshot([
