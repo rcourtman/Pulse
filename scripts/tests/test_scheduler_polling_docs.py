@@ -331,7 +331,7 @@ class SchedulerPollingDocsTest(unittest.TestCase):
         rows = {row["key"]: row for row in json.loads(result.stdout)["polls"]}
         self.assertEqual(set(rows), {row["key"] for row in before["instances"]} | {key})
         missing = rows[key]
-        for field in ("before", "after", "resultMovement", "resultTiming", "changes"):
+        for field in ("before", "after", "breakerTransition", "resultMovement", "resultTiming", "changes"):
             self.assertIsNone(missing[field])
 
     def test_shared_window_is_independent_of_snapshot_timing(self):
@@ -546,6 +546,34 @@ class SchedulerPollingDocsTest(unittest.TestCase):
             "breaker": {"state": "closed", "retryAt": None},
             "deadLetter": {"present": False, "lastAttempt": None, "nextRetry": None},
         })
+
+    def test_breaker_transition_is_separate_from_retry_deadline_and_poll_completion(self):
+        before = snapshot()
+        for row in before["instances"][1:]:
+            row["breaker"]["lastTransition"] = "2026-10-03T11:59:59Z"
+        after = json.loads(json.dumps(before))
+        after["updatedAt"] = "2026-10-03T12:03:00Z"
+        after["instances"][1]["breaker"]["retryAt"] = "2026-10-03T12:03:15Z"
+        after["instances"][2]["breaker"] = {
+            "state": "half_open", "lastTransition": "2026-10-03T12:01:40Z",
+            "retryAt": "2026-10-03T12:02:10Z",
+        }
+        result = self.compare(before, after, window_start="2026-10-03T12:01:00Z",
+                              window_end="2026-10-03T12:02:00Z")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = {row["key"]: row for row in json.loads(result.stdout)["polls"]}
+        self.assertEqual(rows["pve::healthy"]["breakerTransition"], {
+            "earlier": None, "later": None, "movement": "not_recorded", "window": None,
+        })
+        self.assertEqual(rows["pve::retrying"]["breakerTransition"]["movement"], "unchanged")
+        self.assertIsNone(rows["pve::retrying"]["breakerTransition"]["window"])
+        self.assertEqual(rows["pve::failed"]["breakerTransition"], {
+            "earlier": "2026-10-03T11:59:59Z", "later": "2026-10-03T12:01:40Z",
+            "movement": "advanced", "window": "within_window",
+        })
+        for row in rows.values():
+            self.assertEqual(row["resultMovement"]["lastSuccess"], "unchanged")
+            self.assertIsNone(row["resultWindow"]["lastSuccess"])
 
     def test_comparison_distinguishes_retained_dead_letter_from_new_terminal_failure(self):
         old = "2026-10-03T11:59:50Z"
