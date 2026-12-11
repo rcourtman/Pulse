@@ -493,6 +493,15 @@ connection. An increasing `pulse_monitor_poll_total` series with
 successful completion, so a delayed older result still counts in
 `pulse_monitor_poll_total` without moving that completion backwards.
 
+**For PBS, treat this as a contact alert.** On builds that report partial
+polls, the age can drop and the warning can clear when PBS answers but a
+reading fails. Check `pulse_monitor_poll_total` for the same connection with
+`result="partial"`. If that series first appears at `1`, check the raw samples:
+a graph of `increase()` can miss the first recorded result. No partial series
+does not prove a clean poll. Confirm that the affected reading advanced. If
+backup history stopped, check for the expected snapshot in **Proxmox → Backups**
+as well. That history is collected separately from the connection poll.
+
 If scrapes keep succeeding with no new poll outcomes, check the scheduler and
 agent series already on that scrape target (an absent series on an older build
 is not zero):
