@@ -290,7 +290,7 @@ describe('VmwarePageSurface contract', () => {
     render(() => <VmwarePageSurface />);
 
     expect(screen.getByTestId('vmware-health-freshness-banner')).toHaveTextContent(
-      'Some vSphere collection sources are degraded',
+      'Some vSphere collections failed',
     );
     expect(await screen.findByTestId('alerts-table')).toHaveTextContent(
       'No vSphere health signals in the available readings',
@@ -315,7 +315,7 @@ describe('VmwarePageSurface contract', () => {
   });
 
   it.each(['overview', 'health'])(
-    'keeps stale and degraded vCenter readings visible independently on %s',
+    'distinguishes failed, degraded and stale vCenter readings until each recovers on %s',
     (tab) => {
       mockPathname.mockReturnValue(`/vmware/${tab}`);
       const stale = makeResource({
@@ -323,10 +323,15 @@ describe('VmwarePageSurface contract', () => {
         type: 'agent',
         sourceStatus: { vmware: { status: 'stale' } },
       });
-      const degraded = makeResource({
+      const failed = makeResource({
         id: 'esxi-east',
         type: 'agent',
-        sourceStatus: { vmware: { status: 'error' } },
+        sourceStatus: { vmware: { status: 'unauthorized' } },
+      });
+      const degraded = makeResource({
+        id: 'store-south',
+        type: 'storage',
+        sourceStatus: { vmware: { status: 'degraded' } },
       });
       const pending = makeResource({
         id: 'esxi-pending',
@@ -345,6 +350,7 @@ describe('VmwarePageSurface contract', () => {
       });
       const [healthSnapshot, setHealthSnapshot] = createSignal([
         stale,
+        failed,
         degraded,
         pending,
         alarmHost,
@@ -361,30 +367,34 @@ describe('VmwarePageSurface contract', () => {
       expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute('data-active', tab);
       const banner = () => screen.getByTestId('vmware-health-freshness-banner');
       const staleHeading = 'Some vSphere health readings are stale';
+      const failedHeading = 'Some vSphere collections failed';
       const degradedHeading = 'Some vSphere collection sources are degraded';
 
       expect(banner()).toHaveTextContent(staleHeading);
+      expect(banner()).toHaveTextContent(failedHeading);
       expect(banner()).toHaveTextContent(degradedHeading);
       expect(
         within(banner())
           .getAllByTestId('vmware-health-freshness-detail')
           .map((detail) => detail.textContent),
       ).toEqual([
-        'Last vCenter reading: esxi-west (no reading time reported).',
         'Last vCenter reading: esxi-east (no reading time reported).',
+        'Last vCenter reading: store-south (no reading time reported).',
+        'Last vCenter reading: esxi-west (no reading time reported).',
       ]);
 
-      setHealthSnapshot([stale, recover(degraded), pending, alarmHost]);
+      setHealthSnapshot([stale, recover(failed), degraded, pending, alarmHost]);
       expect(banner()).toHaveTextContent(staleHeading);
-      expect(banner()).not.toHaveTextContent(degradedHeading);
+      expect(banner()).not.toHaveTextContent(failedHeading);
+      expect(banner()).toHaveTextContent(degradedHeading);
       expect(banner()).not.toHaveTextContent('esxi-east');
 
-      setHealthSnapshot([recover(stale), degraded, pending, alarmHost]);
+      setHealthSnapshot([recover(stale), failed, degraded, pending, alarmHost]);
       expect(banner()).toHaveTextContent(degradedHeading);
       expect(banner()).not.toHaveTextContent(staleHeading);
       expect(banner()).not.toHaveTextContent('esxi-west');
 
-      setHealthSnapshot([recover(stale), recover(degraded), pending, alarmHost]);
+      setHealthSnapshot([recover(stale), recover(failed), recover(degraded), pending, alarmHost]);
       expect(screen.queryByTestId('vmware-health-freshness-banner')).not.toBeInTheDocument();
       expect(screen.getByTestId('alerts-table')).toHaveTextContent('Host fan alarm');
     },
@@ -963,7 +973,7 @@ describe('VmwarePageSurface contract', () => {
     }
   });
 
-  it('names degraded hosts on the Health tab and falls back cleanly on missing or zero timestamps', async () => {
+  it('names failed and degraded hosts independently on the Health tab and falls back cleanly on missing or zero timestamps', async () => {
     vi.useFakeTimers();
     try {
       const now = Date.UTC(2026, 11, 5, 12, 0, 0);
@@ -1020,9 +1030,15 @@ describe('VmwarePageSurface contract', () => {
       expect(screen.getByTestId('vmware-health-freshness-banner')).toHaveTextContent(
         'Some vSphere collection sources are degraded',
       );
-      expect(screen.getByTestId('vmware-health-freshness-detail')).toHaveTextContent(
-        'Last vCenter reading: esxi-err 25 mins ago and esxi-zero (no report for 14m).',
+      expect(screen.getByTestId('vmware-health-freshness-banner')).toHaveTextContent(
+        'Some vSphere collections failed',
       );
+      expect(
+        screen.getAllByTestId('vmware-health-freshness-detail').map((el) => el.textContent),
+      ).toEqual([
+        'Last vCenter reading: esxi-err 25 mins ago.',
+        'Last vCenter reading: esxi-zero (no report for 14m).',
+      ]);
 
       setHealthSnapshot([
         alarmHost,
@@ -1042,7 +1058,7 @@ describe('VmwarePageSurface contract', () => {
     }
   });
 
-  it('counts affected non-host vSphere resources when all ESXi hosts are fresh', () => {
+  it('names affected non-host vSphere resources when all ESXi hosts are fresh', () => {
     const host = makeResource({
       id: 'esxi-01',
       name: 'esxi-01',
@@ -1074,12 +1090,12 @@ describe('VmwarePageSurface contract', () => {
     render(() => <VmwarePageSurface />);
 
     expect(screen.getByTestId('vmware-health-freshness-detail')).toHaveTextContent(
-      'Affected: 1 resource.',
+      'Last vCenter reading: store-01 (no reading time reported).',
     );
 
     setHealthSnapshot([host, staleDatastore, staleVm]);
     expect(screen.getByTestId('vmware-health-freshness-detail')).toHaveTextContent(
-      'Affected: 2 resources.',
+      'Last vCenter reading: store-01 (no reading time reported) and vm-app-01 (no reading time reported).',
     );
   });
 });
