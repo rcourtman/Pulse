@@ -149,13 +149,18 @@ enabled destinations:
   **Recent delivery activity** directly below the banner above the destination
   forms. On **Alerts → Overview**, the summary card links to **Review delivery
   activity** and adds compact **Failure causes (7d)** pills when more than one
-  failure class is present. After fixing the destination, use **Retry retained
-  deliveries** to re-queue retained failures with a fresh retry budget (a
-  destination that accepted an earlier attempt may receive a duplicate), or
-  **Dismiss retained failures** to clear the warning without deleting delivery
-  history (otherwise Pulse removes expired records hourly after their retention
-  limit). Because the notification queue is shared across the instance, retrying
-  or dismissing retained failures (`/api/notifications/terminal-failures/*`) and
+  failure class is present. Read the error in **Recent delivery activity**.
+  If you edit a destination, save it, send one **Test**, and check that it
+  arrives at the intended destination. The test uses your current settings.
+  Retained deliveries still use the settings saved when they were queued.
+  **Retry retained deliveries** re-queues all retained failures with a fresh
+  retry budget. Use it only if the original destinations and settings are
+  still appropriate, such as after a temporary outage. A destination that
+  already accepted a delivery may receive it twice. To clear the warning
+  without resending or deleting delivery history, use **Dismiss retained
+  failures** (Pulse otherwise removes expired records hourly after their
+  retention limit). Because the notification queue is shared across the
+  instance, retrying or dismissing retained failures (`/api/notifications/terminal-failures/*`) and
   reading or managing the dead-letter queue (`/api/notifications/dlq*`,
   `/api/notifications/queue/stats`) require an instance administrator (or an
   instance-wide API token with `settings:write`, or `settings:read` for queue
@@ -188,7 +193,9 @@ enabled destinations:
 Pulse retries **Connectivity failure**, **Rate limited**, **Destination server
 error** and **Unclassified failure** on its own. The other four causes stop
 retrying as soon as they are recognised, because sending the same thing again
-gets the same answer. Fix the cause, then use **Retry retained deliveries**.
+gets the same answer. Fix the cause, then follow the
+[retained-failure recovery steps](TROUBLESHOOTING.md#recover-retained-delivery-failures)
+before deciding whether to retry.
 
 - **Authentication failure:** the destination refused the credentials, token or
   SMTP login. Check them in the destination form.
