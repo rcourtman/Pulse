@@ -117,6 +117,73 @@ class MemoryWatchSources(unittest.TestCase):
                 for side in ("baseline", "candidate"):
                     self.assertIn(f"${{{{ runner.temp }}}}/{resource}/run-{side}-wait.json", paths)
 
+    def test_all_estates_retain_binary_compilers_even_without_a_measurement_summary(self):
+        for job_name, resource in (("compare", "memory"), ("compare-agents", "memory-agents"),
+                                   ("compare-proxmox", "memory-proxmox")):
+            with self.subTest(job=job_name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "candidate").symlink_to(ROOT, target_is_directory=True)
+                fixture = root / "go"
+                fixture.write_text(
+                    '#!/bin/bash\nset -eu\n'
+                    '[[ "$GOTOOLCHAIN" == local && "$1" == version && $# == 2 && -f "$2" ]]\n'
+                    'case "$2" in\n'
+                    '  */pulse-baseline) printf "%s: go1.26.11\\n" "$2";;\n'
+                    '  */pulse-candidate) printf "%s: go1.26.12\\n" "$2";;\n'
+                    '  *) exit 80;;\n'
+                    'esac\n'
+                )
+                fixture.chmod(0o700)
+                publish, = [step for step in self.jobs[job_name]["steps"]
+                            if step["name"] == "Publish the comparison"]
+                self.assertEqual(publish["if"], "${{ !cancelled() }}")
+                upload, = [step for step in self.jobs[job_name]["steps"]
+                           if step.get("uses", "").startswith("actions/upload-artifact@")]
+                self.assertIn(f"${{{{ runner.temp }}}}/{resource}/build-toolchains.md",
+                              upload["with"]["path"].splitlines())
+
+                work = root / resource
+                work.mkdir()
+                (work / "pulse-baseline").touch()
+                summary = root / "job-summary"
+                env = {**os.environ, "PATH": f"{root}:{os.environ['PATH']}", "GOTOOLCHAIN": "auto",
+                       "RUNNER_TEMP": tmp, "GITHUB_STEP_SUMMARY": str(summary)}
+                for observed in ("unavailable", "go1.26.12"):
+                    if observed != "unavailable":
+                        (work / "pulse-candidate").touch()
+                    summary.write_text("")
+                    result = subprocess.run(["bash", "-e", "-c", publish["run"]], cwd=root,
+                                            env=env, text=True, capture_output=True, timeout=5)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    artifact = (work / "build-toolchains.md").read_text()
+                    self.assertIn("- baseline: go1.26.11\n", artifact)
+                    self.assertIn(f"- candidate: {observed}\n", artifact)
+                    self.assertIn("did not finish", summary.read_text())
+                    self.assertTrue(summary.read_text().endswith(artifact))
+
+    def test_report_does_not_treat_non_binary_or_unexpected_output_as_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "pulse-baseline").touch()
+            (root / "pulse-candidate").touch()
+            fixture = root / "go"
+            fixture.write_text(
+                '#!/bin/bash\n'
+                'case "$2" in\n'
+                '  */pulse-baseline) printf "%s: not a Go executable\\n" "$2";;\n'
+                '  */pulse-candidate) printf "%s: go1.26.12\\nnot-a-version\\n" "$2";;\n'
+                'esac\n'
+            )
+            fixture.chmod(0o700)
+            result = subprocess.run(
+                ["bash", str(ROOT / "scripts/memory/report_build_toolchains.sh"), tmp],
+                env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}"},
+                text=True, capture_output=True, timeout=5,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("- baseline: unavailable\n- candidate: unavailable\n", result.stdout)
+            self.assertNotIn("go1.26.12", result.stdout)
+
     def test_parent_retains_waits_when_worker_and_summary_end_before_reporting(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

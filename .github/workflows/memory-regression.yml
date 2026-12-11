@@ -125,7 +125,7 @@ jobs:
 
       - name: Measure both builds
         env:
-          # Each tree builds with the toolchain its own go.mod names.
+          # Go may select a newer compiler than a tree suggests; read back each binary.
           GOTOOLCHAIN: auto
           PULSE_MEMORY_DURATION: '900'
           BASELINE_TAG: ${{ needs.resolve-stable.outputs.tag }}
@@ -142,6 +142,11 @@ jobs:
           else
             echo "The measurement did not finish; see the run logs." >> "$GITHUB_STEP_SUMMARY"
           fi
+          evidence_dir="$RUNNER_TEMP/memory"
+          mkdir -p "$evidence_dir"
+          bash candidate/scripts/memory/report_build_toolchains.sh "$evidence_dir" \
+            > "$evidence_dir/build-toolchains.md"
+          cat "$evidence_dir/build-toolchains.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload memory evidence
         if: ${{ !cancelled() }}
@@ -154,6 +159,7 @@ jobs:
             ${{ runner.temp }}/memory/heap-growth.txt
             ${{ runner.temp }}/memory/summary.md
             ${{ runner.temp }}/memory/result.json
+            ${{ runner.temp }}/memory/build-toolchains.md
             ${{ runner.temp }}/memory/worker-waits.json
             ${{ runner.temp }}/memory/run-baseline-wait.json
             ${{ runner.temp }}/memory/run-candidate-wait.json
@@ -235,6 +241,11 @@ jobs:
           else
             echo "The agent estate measurement did not finish; see the run logs." >> "$GITHUB_STEP_SUMMARY"
           fi
+          evidence_dir="$RUNNER_TEMP/memory-agents"
+          mkdir -p "$evidence_dir"
+          bash candidate/scripts/memory/report_build_toolchains.sh "$evidence_dir" \
+            > "$evidence_dir/build-toolchains.md"
+          cat "$evidence_dir/build-toolchains.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload agent estate evidence
         if: ${{ !cancelled() }}
@@ -247,6 +258,7 @@ jobs:
             ${{ runner.temp }}/memory-agents/heap-growth.txt
             ${{ runner.temp }}/memory-agents/summary.md
             ${{ runner.temp }}/memory-agents/result.json
+            ${{ runner.temp }}/memory-agents/build-toolchains.md
             ${{ runner.temp }}/memory-agents/agents-*.json
             ${{ runner.temp }}/memory-agents/agents-*.log
             ${{ runner.temp }}/memory-agents/worker-waits.json
@@ -330,6 +342,11 @@ jobs:
           else
             echo "The Proxmox estate measurement did not finish; see the run logs." >> "$GITHUB_STEP_SUMMARY"
           fi
+          evidence_dir="$RUNNER_TEMP/memory-proxmox"
+          mkdir -p "$evidence_dir"
+          bash candidate/scripts/memory/report_build_toolchains.sh "$evidence_dir" \
+            > "$evidence_dir/build-toolchains.md"
+          cat "$evidence_dir/build-toolchains.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Proxmox estate evidence
         if: ${{ !cancelled() }}
@@ -342,6 +359,7 @@ jobs:
             ${{ runner.temp }}/memory-proxmox/heap-growth.txt
             ${{ runner.temp }}/memory-proxmox/summary.md
             ${{ runner.temp }}/memory-proxmox/result.json
+            ${{ runner.temp }}/memory-proxmox/build-toolchains.md
             ${{ runner.temp }}/memory-proxmox/proxmox-*.json
             ${{ runner.temp }}/memory-proxmox/proxmox-*.log
             ${{ runner.temp }}/memory-proxmox/worker-waits.json
