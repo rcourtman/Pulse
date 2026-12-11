@@ -1184,6 +1184,14 @@ Clearing an override shows the inherited metric state. When that default is
 Off, the badge remains Off and the table slider stays disabled. Enabling
 from that state stages the factory value in one toggle and leaves the group
 default unchanged. Existing Off/inherit serialization remains compatible.
+A number field changes one keystroke at a time, so an out-of-range entry passes
+through in-range prefixes: typing 150 into a 1-100 field passes 1 and 15. The
+editor must never leave such a prefix as the staged threshold while the field
+shows another number. An entry above the metric's bound stages that maximum,
+and an entry below it stages nothing. The field is `aria-invalid` with a red
+border and an "Enter <min> to <max>" title until it loses focus, then shows
+the staged value. `__tests__/ThresholdsTable.test.tsx` pins this for an
+override and a global default.
 Table sliders sit above the numeric control so editing does not widen the table
 and hide the resource identity. Backup, snapshot and offline controls keep their
 separate configuration contracts. Global default cells never route backup or
