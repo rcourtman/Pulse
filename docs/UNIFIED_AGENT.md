@@ -1191,7 +1191,16 @@ The agent exposes HTTP endpoints for health checks and Prometheus metrics on `12
 | `pulse_agent_module_enabled` | Gauge | `1` when a module is configured to run, `0` when disabled (`module` label) |
 | `pulse_agent_module_ready` | Gauge | `1` when a configured module initialized successfully, `0` when not ready (`module` label) |
 | `pulse_agent_destination_configured` | Gauge | `1` for each configured primary or observer report destination (`module`, `destination`, `role` labels) |
-| `pulse_agent_destination_delivery_up` | Gauge | `1` when the latest report delivery to a destination succeeded, `0` otherwise (`module`, `destination`, `role` labels) |
+| `pulse_agent_destination_delivery_up` | Gauge | `1` if the last completed delivery attempt succeeded, `0` if it failed. No series for that module and destination until an attempt records a result (`module`, `destination`, `role` labels) |
+
+**If readings look frozen:** A green `/readyz` tells you the agent initialised,
+not that reports are still arriving. A delivery gauge of `1` has no age and
+can stay green if no later attempt finishes. Compare the affected module and
+destination with the readings on that Pulse server over the normal report
+interval. Check **Machines** for host readings and **Docker** or **Kubernetes**
+for their own reports. A recent **Last seen** after an outage can come from a
+queued report. If platform polls or alert rules also seem stuck, use
+[the monitoring progress checks](ALERTING.md#detect-an-outage-of-pulse-itself).
 
 ### Kubernetes Probes
 
