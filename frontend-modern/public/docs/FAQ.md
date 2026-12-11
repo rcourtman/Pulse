@@ -186,21 +186,32 @@ datasets, disks, ZFS snapshots, replication tasks, and alerts. Those resources
 appear on the dedicated TrueNAS page.
 
 When a TrueNAS connection hits a collection error, stops reporting fresh
-telemetry, or goes offline in Pulse, **TrueNAS → Protection**
-(`/truenas/protection`) marks cached snapshots and replication tasks
-**Stale data** (**Stale** on phones for stale **Healthy** rows), or
-**Collection error** when the TrueNAS source reports a failed collection, excludes stale
-**Healthy** and **Running** events from those filters, includes them in
-**Attention** and the dynamic amber **Stale** filter chip, and shows an inline
-warning notice with **Status** and **Last reported** in expanded row details.
-See [No data showing?](#no-data-showing) and
+telemetry, or goes offline in Pulse, **TrueNAS → Storage** (`/truenas/storage`)
+shows a filter-aware warning banner whenever any displayed pool, dataset, or
+physical disk is affected: **Some TrueNAS storage collections failed.** when the
+TrueNAS source reports a failed collection, or **Some TrueNAS storage readings
+are stale.** when its readings have stopped updating. Both say that capacity,
+health, and temperature figures reflect the last successful TrueNAS poll, and
+each hides when active filters narrow to current-only items or live polling
+recovers. **TrueNAS → Protection** (`/truenas/protection`) marks cached
+snapshots and replication tasks **Stale data** (**Stale** on phones for stale
+**Healthy** rows), or **Collection error** when the TrueNAS source reports a
+failed collection, excludes stale **Healthy** and **Running** events from those
+filters, includes them in **Attention** and the dynamic amber **Stale** filter
+chip, and shows an inline warning notice with **Status** and **Last reported**
+in expanded row details. See [No data showing?](#no-data-showing) and
 [Read TrueNAS protection evidence](TRUENAS.md#read-truenas-protection-evidence).
 
 ### How is navigation organised in Pulse v6?
 Pulse uses platform-shaped top-level pages:
 
 - **Proxmox**, **Docker**, **Kubernetes**, **TrueNAS**, **vSphere**, and
-  **Machines** keep platform-specific inventory and workflows together.
+  **Machines** (including a **VMs** tab at `/standalone/vms` when standalone
+  hosts report virtual machines) keep platform-specific inventory and workflows
+  together.
+- **Map** (`/map`) draws your monitored estate, networks, storage, backups, and
+  checks on one interactive topology view. See
+  [See everything on one map](MAP.md).
 - **Availability** (`/availability`) provides website, service, device, and TLS
   certificate checks when availability checks are enabled or configured.
 - Storage, snapshots, backups, and replication appear inside the platform page

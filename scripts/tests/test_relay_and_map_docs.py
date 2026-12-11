@@ -11,7 +11,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class RelayAndMapDocsTest(unittest.TestCase):
     def test_shipped_mirrors_match_repo_docs(self) -> None:
-        for name in ("RELAY.md", "MAP.md", "README.md", "AVAILABILITY.md", "API.md"):
+        for name in (
+            "RELAY.md",
+            "MAP.md",
+            "README.md",
+            "AVAILABILITY.md",
+            "API.md",
+            "FAQ.md",
+            "MIGRATION_UNIFIED_NAV.md",
+        ):
             with self.subTest(doc=name):
                 self.assertEqual(
                     (ROOT / "docs" / name).read_bytes(),
@@ -72,11 +80,14 @@ class RelayAndMapDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         docs_readme = (ROOT / "docs/README.md").read_text(encoding="utf-8")
         availability_doc = (ROOT / "docs/AVAILABILITY.md").read_text(encoding="utf-8")
+        faq_doc = (ROOT / "docs/FAQ.md").read_text(encoding="utf-8")
+        nav_doc = (ROOT / "docs/MIGRATION_UNIFIED_NAV.md").read_text(encoding="utf-8")
         releases = json.loads(
             (ROOT / "frontend-modern/src/utils/featureReleases.json").read_text(encoding="utf-8")
         )
 
         self.assertEqual(releases["infrastructureMap"]["stage"], "released")
+        self.assertEqual(releases["standaloneVms"]["stage"], "released")
         self.assertIn("data-testid=\"infrastructure-map-inspector\"", surface)
         self.assertIn("data-map-inspector-anomaly=", surface)
         self.assertIn("bottom inspector bar", map_doc)
@@ -88,6 +99,10 @@ class RelayAndMapDocsTest(unittest.TestCase):
         self.assertNotIn("check tooltips", map_doc.lower())
         self.assertIn("MAP.md", docs_readme)
         self.assertIn("MAP.md#add-your-router-switch-or-access-point", availability_doc)
+        self.assertIn("[See everything on one map](MAP.md)", faq_doc)
+        self.assertIn("`/standalone/vms`", faq_doc)
+        self.assertIn("Some TrueNAS storage readings are stale.", faq_doc)
+        self.assertIn("(Map, Proxmox, Docker, Kubernetes, TrueNAS, vSphere, Machines,", nav_doc)
 
     def test_docs_index_links_stalled_dashboard_and_stale_reading_banners(self) -> None:
         docs_readme = (ROOT / "docs/README.md").read_text(encoding="utf-8")
