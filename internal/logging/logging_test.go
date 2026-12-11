@@ -1010,7 +1010,7 @@ func TestRollingFileWriter_RotateCompress(t *testing.T) {
 	}
 
 	ch := make(chan string, 1)
-	compressFn = func(p string) { ch <- p }
+	compressFn = func(p string, _ fileWarning) { ch <- p }
 
 	if err := w.rotateLocked(); err != nil {
 		t.Fatalf("rotateLocked error: %v", err)
@@ -1045,7 +1045,7 @@ func TestRollingFileWriter_RotateRenameError(t *testing.T) {
 	}
 
 	compressCalled := make(chan struct{}, 1)
-	compressFn = func(string) {
+	compressFn = func(string, fileWarning) {
 		compressCalled <- struct{}{}
 	}
 
@@ -1203,7 +1203,7 @@ func TestCompressAndRemove(t *testing.T) {
 		openFn = func(string) (*os.File, error) {
 			return nil, errors.New("open failed")
 		}
-		compressAndRemove("/does/not/exist")
+		compressAndRemove("/does/not/exist", nil)
 	})
 
 	t.Run("OpenFileError", func(t *testing.T) {
@@ -1216,7 +1216,7 @@ func TestCompressAndRemove(t *testing.T) {
 		openFileFn = func(string, int, os.FileMode) (*os.File, error) {
 			return nil, errors.New("open file failed")
 		}
-		compressAndRemove(path)
+		compressAndRemove(path, nil)
 	})
 
 	t.Run("CopyError", func(t *testing.T) {
@@ -1229,7 +1229,7 @@ func TestCompressAndRemove(t *testing.T) {
 		copyFn = func(io.Writer, io.Reader) (int64, error) {
 			return 0, errors.New("copy failed")
 		}
-		compressAndRemove(path)
+		compressAndRemove(path, nil)
 	})
 
 	t.Run("CloseError", func(t *testing.T) {
@@ -1246,7 +1246,7 @@ func TestCompressAndRemove(t *testing.T) {
 		copyFn = func(io.Writer, io.Reader) (int64, error) {
 			return 0, nil
 		}
-		compressAndRemove(path)
+		compressAndRemove(path, nil)
 	})
 
 	t.Run("Success", func(t *testing.T) {
@@ -1256,7 +1256,7 @@ func TestCompressAndRemove(t *testing.T) {
 		if err := os.WriteFile(path, []byte("data"), 0600); err != nil {
 			t.Fatalf("failed to write file: %v", err)
 		}
-		compressAndRemove(path)
+		compressAndRemove(path, nil)
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatal("expected original file to be removed")
 		}
@@ -1275,7 +1275,7 @@ func TestCompressAndRemove(t *testing.T) {
 		symlinkPath := filepath.Join(dir, "app.log")
 		requireSymlinkOrSkip(t, target, symlinkPath)
 
-		compressAndRemove(symlinkPath)
+		compressAndRemove(symlinkPath, nil)
 
 		if _, err := os.Stat(symlinkPath + ".gz"); err == nil {
 			t.Fatal("expected no gzip output for symlink source path")
@@ -1295,7 +1295,7 @@ func TestCompressAndRemove(t *testing.T) {
 		}
 		requireSymlinkOrSkip(t, target, path+".gz")
 
-		compressAndRemove(path)
+		compressAndRemove(path, nil)
 
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("expected source file to remain when destination path is unsafe: %v", err)
