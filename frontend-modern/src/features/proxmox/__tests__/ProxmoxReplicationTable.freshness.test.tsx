@@ -92,6 +92,53 @@ describe('getReplicationJobStaleNotice', () => {
     expect(getReplicationJobStaleNotice(makeJob(), [makeNode()])).toBeNull();
   });
 
+  it('uses only VE reading timestamps for a failed collection, including connection fallback', () => {
+    const now = Date.parse('2026-12-06T12:00:00Z');
+    const failedNode = makeNode({
+      sources: ['agent', 'proxmox'],
+      sourceStatus: {
+        agent: { status: 'stale', lastSeen: '2026-12-06T02:00:00Z' },
+        proxmox: { status: 'unauthorized', lastSeen: '0001-01-01T00:00:00Z' },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '10h' }] },
+    });
+    const previousReading = makeNode({
+      ...failedNode,
+      sourceStatus: {
+        ...failedNode.sourceStatus,
+        proxmox: { status: 'unauthorized', lastSeen: '2026-12-06T11:42:00Z' },
+      },
+    });
+    const quietPeer = makeNode({
+      ...failedNode,
+      id: 'pve:pve-b',
+      name: 'pve-b',
+      proxmox: { instance: 'site-a', nodeName: 'pve-b', connectionHealth: 'stale' },
+      sourceStatus: {
+        agent: { status: 'stale' },
+        proxmox: { status: 'stale' },
+      },
+    });
+
+    expect(getReplicationJobStaleNotice(makeJob(), [failedNode], now)).toEqual({
+      badge: 'Stale data',
+      compactBadge: 'Stale',
+      detail: 'Proxmox API authentication failed on pve-a — showing the last values received.',
+    });
+    expect(getReplicationJobStaleNotice(makeJob(), [previousReading], now)).toMatchObject({
+      badge: 'Stale · 18m',
+      detail:
+        'Proxmox API authentication failed on pve-a (last report 18m ago) — showing the last values received.',
+    });
+    expect(
+      getReplicationJobStaleNotice(
+        makeJob({ sourceNode: 'missing' }),
+        [previousReading, quietPeer],
+        now,
+      ),
+    ).toMatchObject({ badge: 'Stale · 18m' });
+  });
+
   it('surfaces telemetry_stale age and Proxmox source errors for the source node', () => {
     const staleNode = makeNode({
       status: 'warning',
@@ -947,13 +994,16 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
       const failedEast = makeNode({
         id: 'pve:site-east:pve1',
         name: 'pve1',
+        sources: ['proxmox', 'agent'],
         proxmox: { instance: 'site-east', nodeName: 'pve1', connectionHealth: 'unauthorized' },
         sourceStatus: {
           proxmox: {
             status: 'unauthorized',
-            lastSeen: new Date(now - 3 * 3_600_000).toISOString(),
+            lastSeen: '0001-01-01T00:00:00Z',
           },
+          agent: { status: 'stale', lastSeen: new Date(now - 3 * 3_600_000).toISOString() },
         },
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '3h' }] },
       });
       const staleWest = makeNode({
         id: 'pve:site-west:pve1',
@@ -1014,7 +1064,7 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
         'Affected status, sync times, duration, and failure counts reflect the last values received before polling failed. Check the affected Proxmox VE connections in Settings.',
       );
       expect(screen.getByTestId('proxmox-replication-collection-notice-detail')).toHaveTextContent(
-        'Last Proxmox reading: pve1 (site-east) 3 hours ago.',
+        'Last Proxmox reading: pve1 (site-east) (no reading time reported).',
       );
 
       const staleBanner = screen.getByTestId('proxmox-replication-stale-notice');

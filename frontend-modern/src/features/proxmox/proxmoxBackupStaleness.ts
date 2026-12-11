@@ -83,9 +83,9 @@ const resolveBackupStaleAge = (
     ? reportedAge?.trim() || null
     : resolveStaleSourceAge(lastReadingMs, reportedAge, nowMs);
 
-// A PBS failure can coexist with an unrelated stale source on the same
-// resource. Only PBS's own receipt can date its last successful reading.
-const resolvePBSCollectionFailureAge = (lastReadingMs: number | null, nowMs?: number) =>
+// A collector failure can coexist with an unrelated stale source on the same
+// resource. Only the collector's own receipt can date its last successful reading.
+const resolveCollectionFailureAge = (lastReadingMs: number | null, nowMs?: number) =>
   resolveStaleSourceAge(lastReadingMs, null, nowMs);
 
 export const resolveProxmoxSourceStaleness = (
@@ -93,6 +93,7 @@ export const resolveProxmoxSourceStaleness = (
   kind: 'proxmox' | 'pbs',
   subjectOverride?: string,
   nowMs?: number,
+  options?: { collectionFailureAge: 'source-only' },
 ): {
   kind: BackupSourceFreshnessKind;
   name: string;
@@ -154,8 +155,8 @@ export const resolveProxmoxSourceStaleness = (
         'Proxmox');
   const lastReadingMs = getSourceLastReadingMs(resource, kind);
   const age =
-    kind === 'pbs' && isCollectionFailure
-      ? resolvePBSCollectionFailureAge(lastReadingMs, nowMs)
+    isCollectionFailure && (kind === 'pbs' || options?.collectionFailureAge === 'source-only')
+      ? resolveCollectionFailureAge(lastReadingMs, nowMs)
       : resolveBackupStaleAge(lastReadingMs, staleness?.age ?? null, nowMs);
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
   const reason =
@@ -258,7 +259,7 @@ export const getPBSServerPollStaleness = (
   const lastReadingMs = getSourceLastReadingMs(server, 'pbs');
   const age =
     kind === 'collection-error'
-      ? resolvePBSCollectionFailureAge(lastReadingMs, nowMs)
+      ? resolveCollectionFailureAge(lastReadingMs, nowMs)
       : resolveBackupStaleAge(lastReadingMs, staleness?.age ?? null, nowMs);
   const { badge, detail } = formatPBSServerPollStaleness(kind, age, error);
 
