@@ -157,7 +157,7 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
         )
         helper = doc("frontend-modern/src/features/platformPage/staleSourceSummary.ts")
 
-        self.assertIn("sourceLabel: 'Proxmox'", ceph_table)
+        self.assertIn("sourceLabel: 'Ceph'", ceph_table)
         self.assertIn("moreNoun: ['more cluster', 'more clusters']", ceph_table)
         self.assertIn("sourceLabel: 'Proxmox'", repl_table)
         self.assertIn("['more source', 'more sources']", repl_table)
@@ -168,7 +168,8 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
 
         for phrase in (
             "names up to three stale sources, longest silence first",
-            "lists affected Ceph clusters (`Last Proxmox reading: ...`, counting additional clusters as `more cluster` / `more clusters`)",
+            "For Ceph, check the VE connection in Settings or the reporting host agent. The row detail names the **Last collector** when known.",
+            "lists affected Ceph clusters (`Last Ceph reading: ...`, counting additional clusters as `more cluster` / `more clusters`)",
             "lists affected replication nodes or sources (`Last Proxmox reading: ...`, counting additional entries as `more node` / `more nodes` or `more source` / `more sources` when falling back to an instance name)",
             "lists affected Mail Gateways (`Last Mail Gateway reading: ...`, counting additional gateways as `more gateway` / `more gateways`)",
         ):

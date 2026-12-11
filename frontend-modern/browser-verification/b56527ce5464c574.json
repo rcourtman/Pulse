@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "9a247bb33728a0d24d7e8668976e23976778cdb7",
+  "verified_at": "2026-12-11T17:39:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "e491728f3e2d8a2c270b73bfaefe8902b6424e3d5e9c83429944985f982d4832",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts": "c4ff9b04bc18d4d8a3bd4fdb8bf118dee0246267931232412735ae1e7f97d1f1"
+  },
+  "routes": [
+    "/proxmox/ceph"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Compared the Ceph table and two open drawers with a quiet host-agent cluster, a failed Proxmox VE collection, a quiet cluster with no recorded collector, and a current host-agent cluster.",
+    "The baseline attributes the agent observations to Proxmox. The candidate names Ceph readings in the banners, preserves both warnings and the reading ages, and shows Host agent or Proxmox VE as the last collector in the drawer when known.",
+    "Native inspection of all 12 matched captures: the compact health, OSD, pool and capacity columns remain intact. Both warnings are readable on the phone, and the API drawer preserves the authentication error."
+  ],
+  "interactions": [
+    "Built and compared 57eebd15a236469e3b389bada11707b80d2f90a3 and 9a247bb33728a0d24d7e8668976e23976778cdb7 with identical synthetic REST and WebSocket payloads through the actual Ceph route.",
+    "Opened details by keyboard Enter on desktop and by touching the cluster row on phone. Advanced the shared clock and sent newer observations over WebSocket; recovery cleared the applicable warnings, but the quiet legacy cluster stayed qualified.",
+    "No page-level horizontal overflow, page errors or console errors."
+  ],
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser",
+  "console_errors": 0,
+  "page_errors": 0
+}

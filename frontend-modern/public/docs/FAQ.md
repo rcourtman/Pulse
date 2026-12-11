@@ -160,17 +160,15 @@ in both the table and cluster drawer, keeps that row out of the **Healthy**
 filter (visible under **All**), and lets you isolate unrecognised-health clusters
 with the **Unknown** status filter.
 
-When Proxmox polling goes quiet, **Proxmox → Ceph** shows a filter-aware
-warning banner above the table (**Some Ceph cluster readings are stale.**:
-`Affected health, monitor, OSD, pool, and capacity figures reflect the last
-successful Proxmox poll, not current conditions.`) whenever any displayed
-cluster is stale. When Proxmox reports a collection error (`error`, `failed` or
-`unauthorized`), a separate banner appears instead for that cluster (**Some Ceph
-cluster collections failed.**: `Affected health, monitor, OSD, pool, and
-capacity figures reflect the last values received before polling failed. Check
-the affected Proxmox VE connections in Settings.`). Both banners can show at
-once, each naming its own affected clusters, hiding when active filters narrow
-to current-only clusters or live readings recover. Either way, Pulse marks affected clusters **Stale data**
+When Ceph readings stop updating, **Proxmox → Ceph** shows **Some Ceph cluster
+readings are stale.** (`Health, monitors, OSDs, pools and capacity are last
+known, not current.`). A reported collection error gets a separate **Some Ceph
+cluster collections failed.** banner: `Health, monitors, OSDs, pools and
+capacity are last known. Check the VE connection in Settings or the host agent.`
+Both banners can show at once. Each names the affected clusters and shows
+**Last Ceph reading** ages without assuming they came from the Proxmox VE API.
+They hide when active filters narrow to current-only clusters or live readings recover.
+Either way, Pulse marks affected clusters **Stale data**
 beneath the cluster name on both desktop and phones, switches stale **Healthy**
 or **Unknown** rows to amber **Stale** and moves them out of **Healthy** into
 **Warning** while keeping worse **Warning** and **Critical** verdicts visible.
@@ -440,26 +438,28 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   warning notice (`Agent has stopped reporting.`, `Showing last known
   readings.`, and `Last error:` when recorded).
 - **Proxmox Ceph clusters** (`/proxmox/ceph`) show a filter-aware warning banner
-  above the table (**Some Ceph cluster readings are stale.**: `Affected health,
-  monitor, OSD, pool, and capacity figures reflect the last successful Proxmox
-  poll, not current conditions.`) when any displayed cluster has stale Proxmox
-  readings, and a separate **Some Ceph cluster collections failed.** banner
-  (`... reflect the last values received before polling failed. Check the
-  affected Proxmox VE connections in Settings.`) when Proxmox reports a
-  collection error, so a quiet cluster cannot hide a failed one. Both banners
-  appear independently, hiding when filters narrow to current-only clusters or
-  live readings recover. Affected rows also show **Stale data** beneath the cluster name on
-  desktop and phones when Proxmox polling goes quiet or hits a collection error,
-  moving stale **Healthy** or **Unknown** clusters out of **Healthy** into
-  **Warning** with an amber **Stale** indicator while keeping worse **Warning**
-  and **Critical** verdicts ahead of staleness. Retained monitor, OSD, pool and
-  capacity figures remain visible, **Detail** surfaces
-  `Proxmox collection error` or `Proxmox has not updated this cluster recently`
-  (or `Proxmox collection failed` and `Proxmox API authentication failed` when
-  Proxmox gave no error text) when no Ceph health message is present, the cluster drawer lists **Readings**
-  under **Worth checking** (`Shown figures are last reported values.`), and
-  inline History withholds stale snapshot values as live chart readings until
-  fresh Proxmox updates arrive.
+  above the table (**Some Ceph cluster readings are stale.**: `Health, monitors,
+  OSDs, pools and capacity are last known, not current.`) when any displayed
+  cluster has stopped reporting. A separate **Some Ceph cluster collections
+  failed.** banner flags collection errors, so a quiet cluster cannot hide a
+  failed one. Each banner lists affected clusters and their **Last Ceph
+  reading**, when known. Both banners appear independently, hiding when
+  filters narrow to current-only clusters or live readings recover.
+  Affected rows show **Stale data** beneath the cluster name on desktop and
+  phones, moving stale **Healthy** or **Unknown** clusters out of **Healthy**
+  into **Warning** with an amber **Stale** indicator while keeping worse
+  **Warning** and **Critical** verdicts ahead of staleness. Retained monitor,
+  OSD, pool and capacity figures remain visible. When there is no Ceph health
+  message, **Detail** shows the readings warning, such as `Ceph collection
+  error` or `No recent Ceph report`. An error without supplied detail shows
+  `Ceph collection failed` or `Ceph authentication failed`.
+  Open the cluster and look for **Readings** under **Worth checking**
+  (`Shown figures are last reported values.`). **Last collector** identifies
+  **Proxmox VE** or **Host agent** when known: check that VE connection in
+  Settings or check that the reporting agent is running. That label names the
+  source of the retained readings, not necessarily the cause of a failure.
+  Inline History withholds stale snapshot values as live chart readings until
+  fresh Ceph readings arrive.
 - **Proxmox Backups** (`/proxmox/backups`) surfaces backend PVE and PBS poll
   staleness without hiding retained protection records or treating an optional
   stale host agent as a backup failure when provider polling is healthy. A
