@@ -24,6 +24,7 @@ class VerifyStableContainerAliasesTests(unittest.TestCase):
         tag: str = "v6.4.1",
         owner: str = "rcourtman",
         refused_reference: str = "",
+        scope: str | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
         with tempfile.TemporaryDirectory() as temp:
             temp_path = Path(temp)
@@ -66,6 +67,9 @@ class VerifyStableContainerAliasesTests(unittest.TestCase):
             (bin_path / "docker").chmod(0o755)
 
             env = os.environ.copy()
+            env.pop("CONTAINER_REGISTRY_SCOPE", None)
+            if scope is not None:
+                env["CONTAINER_REGISTRY_SCOPE"] = scope
             env.update(
                 {
                     "PATH": f"{bin_path}:{env['PATH']}",
@@ -98,6 +102,36 @@ class VerifyStableContainerAliasesTests(unittest.TestCase):
         self.assertEqual(len(calls), 12)
         self.assertIn("docker.io/rcourtman/pulse:latest", calls)
         self.assertIn("ghcr.io/rcourtman/pulse-control-plane:6.4", calls)
+
+    def test_public_scope_skips_only_the_docker_hub_control_plane(self) -> None:
+        # Docker Hub refuses anonymous reads of the control-plane image; the
+        # unauthenticated audit checks its aliases on GHCR, where customers pull.
+        reference = "docker.io/rcourtman/pulse-control-plane:6.4"
+        result, calls = self.run_verifier(scope="public", refused_reference=reference)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 9)
+        self.assertFalse([call for call in calls if call.startswith("docker.io/rcourtman/pulse-control-plane:")])
+        self.assertIn("docker.io/rcourtman/pulse:latest", calls)
+        self.assertIn("ghcr.io/rcourtman/pulse:latest", calls)
+        self.assertIn("ghcr.io/rcourtman/pulse-control-plane:latest", calls)
+
+    def test_public_scope_still_rejects_a_moved_ghcr_control_plane_alias(self) -> None:
+        moved = "sha256:" + "c" * 64
+        result, _ = self.run_verifier(
+            scope="public",
+            overrides={"ghcr.io/rcourtman/pulse-control-plane:6": moved},
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("resolved to", result.stderr)
+
+    def test_rejects_an_unknown_registry_scope_without_registry_calls(self) -> None:
+        result, calls = self.run_verifier(scope="all")
+
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("CONTAINER_REGISTRY_SCOPE must be", result.stderr)
+        self.assertEqual(calls, [])
 
     def test_rejects_a_moved_alias(self) -> None:
         moved = "sha256:" + "c" * 64

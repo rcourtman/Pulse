@@ -125,7 +125,8 @@ jobs:
           done
           # The server image is public on both registries. The control-plane
           # image is publicly enumerable only on GHCR, so an unauthenticated
-          # continuity audit must not depend on Docker Hub credentials.
+          # continuity audit must not depend on Docker Hub credentials. The
+          # container identity and alias steps below use the same public scope.
           fetch_registry_tags \
             docker.io \
             "https://auth.docker.io/token?service=registry.docker.io&scope=repository:rcourtman/pulse:pull" \
@@ -221,7 +222,7 @@ jobs:
             diagnostics="$(mktemp)" || echo "Could not create container diagnostics file." >&2
           fi
           verifier_status=0
-          proof="$(VERIFY_CONTAINER_RESULT_FILE="${diagnostics}" ./scripts/verify-release-container-images.sh "${TAG}" "${SOURCE_SHA}" "${REPOSITORY}")" || verifier_status=$?
+          proof="$(CONTAINER_REGISTRY_SCOPE=public VERIFY_CONTAINER_RESULT_FILE="${diagnostics}" ./scripts/verify-release-container-images.sh "${TAG}" "${SOURCE_SHA}" "${REPOSITORY}")" || verifier_status=$?
           if [ -n "${diagnostics}" ]; then
             while IFS='=' read -r key value; do
               case "${key}" in
@@ -261,6 +262,8 @@ jobs:
           EXPECTED_SERVER_DIGEST: ${{ steps.activation.outputs.server_image_digest }}
           EXPECTED_CONTROL_PLANE_DIGEST: ${{ steps.activation.outputs.control_plane_image_digest }}
           REGISTRY_OWNER: ${{ github.repository_owner }}
+          # This audit is unauthenticated, like a customer pull.
+          CONTAINER_REGISTRY_SCOPE: public
         run: >-
           ./scripts/verify-stable-container-aliases.sh
           "${TAG}" "${EXPECTED_SERVER_DIGEST}" "${EXPECTED_CONTROL_PLANE_DIGEST}"
