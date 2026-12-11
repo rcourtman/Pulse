@@ -554,6 +554,10 @@ available, leave that distinction unknown and compare the connection's
 | Overdue PBS claims in `running` | A worker hasn't returned. The provider call, preparation and work after the call aren't separated by this count. |
 
 The fixed type labels are `pve`, `pbs`, `pmg`, `availability`, and `unknown`.
+On builds with the per-type metric, use
+`pulse_scheduler_claimed_poll_count_by_type{budget="overdue"} > 0` to see
+which scheduler task types are over budget. Keep the fresh-scrape checks
+above when using this filter.
 The counts cannot name a connection or workspace. To check the affected
 connection, compare its recorded poll result and reading. A missing line or
 scrape gap is unobserved, and a count returning to zero isn't a fresh reading.
@@ -1081,7 +1085,9 @@ and on (job, instance) (time() - timestamp(up{job="pulse"}) < 90)
 Keep `stage` in the alert labels. `waiting_for_slot` means the dispatcher has
 taken a due poll but it has not started. `running` means a worker took it but has
 not returned, even if its deadline expired. Compare the
-[counts by stage and provider](#check-where-polls-are-waiting) on the same target.
+[counts by stage and provider](#-scheduler-health) on the same target.
+Use [the claimed-poll graph](#check-where-polls-are-waiting) to compare those
+stages during an incident.
 The age is the oldest overrun in that stage across the Pulse process, not the
 duration of every claim or evidence that a specific connection failed.
 
