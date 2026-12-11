@@ -57,10 +57,13 @@ describe('shipped missing-data FAQ', { timeout: 15_000 }, () => {
     expect(text).toContain('their usual poll and report intervals and any retry delays');
     expect(text).toContain('does not tell you whether alert rules ran');
 
-    const link = element.querySelector(
-      'a[href="/docs/TROUBLESHOOTING#health-is-green-but-the-dashboard-is-stalled"]',
-    );
-    expect(link?.textContent).toBe('stalled-dashboard checks');
+    const links = [
+      ...element.querySelectorAll(
+        'a[href="/docs/TROUBLESHOOTING#health-is-green-but-the-dashboard-is-stalled"]',
+      ),
+    ];
+    const link = links.find((candidate) => candidate.textContent === 'stalled-dashboard checks');
+    expect(link).toBeDefined();
     expect(link!.compareDocumentPosition(element.querySelector('table')!)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
