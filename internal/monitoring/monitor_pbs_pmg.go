@@ -884,8 +884,10 @@ func (m *Monitor) pollPBSBackupsAsyncWithLogger(instanceName string, client *pbs
 	}
 
 	go func() {
-		defer recoverFromPanic(fmt.Sprintf("pollPBSBackups-%s", instanceName))
+		// Keep the claim and its progress marker until panic recovery returns,
+		// just as for the ordinary completion diagnostic below.
 		defer m.finishPBSBackupPoll(instanceName, owner)
+		defer recoverFromPanic(fmt.Sprintf("pollPBSBackups-%s", instanceName))
 
 		// The main polling loop cancels its per-cycle context after returning.
 		// Backup work keeps the existing independent, runtime-scoped deadline.
