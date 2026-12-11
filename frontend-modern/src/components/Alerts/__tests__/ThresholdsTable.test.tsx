@@ -1849,25 +1849,31 @@ describe('AlertResourceMetricEditor range entry', () => {
     ));
 
     // Typing 150 into a 1-100 field passes through 1 and 15. The 15 must not
-    // be what is saved while the field reads 150.
+    // be what is saved while the field reads 150; the field shows the cap.
     const memoryInput = screen.getByLabelText('Memory % for c9800') as HTMLInputElement;
     for (const typed of ['1', '15', '150']) {
       memoryInput.value = typed;
       fireEvent.input(memoryInput);
     }
     expect(memory()).toBe(100);
-    expect(memoryInput.getAttribute('aria-invalid')).toBe('true');
-    fireEvent.blur(memoryInput);
     expect(memoryInput.value).toBe('100');
     expect(memoryInput.hasAttribute('aria-invalid')).toBe(false);
 
-    // Below the minimum nothing is saved, and the field shows what is.
+    // Already at the cap, a longer entry still reads as the cap.
+    memoryInput.value = '1000';
+    fireEvent.input(memoryInput);
+    expect(memory()).toBe(100);
+    expect(memoryInput.value).toBe('100');
+
+    // Below the minimum nothing is saved; the field is invalid until it
+    // loses focus, then shows the threshold it keeps.
     memoryInput.value = '0';
     fireEvent.input(memoryInput);
     expect(memory()).toBe(100);
     expect(memoryInput.getAttribute('aria-invalid')).toBe('true');
     fireEvent.blur(memoryInput);
     expect(memoryInput.value).toBe('100');
+    expect(memoryInput.hasAttribute('aria-invalid')).toBe(false);
 
     // A global default gets the same treatment: 200 °C never saves 20.
     const temperatureInput = screen.getByLabelText('Temp °C default') as HTMLInputElement;
@@ -1876,7 +1882,6 @@ describe('AlertResourceMetricEditor range entry', () => {
       fireEvent.input(temperatureInput);
     }
     expect(temperature()).toBe(150);
-    fireEvent.blur(temperatureInput);
     expect(temperatureInput.value).toBe('150');
   });
 });

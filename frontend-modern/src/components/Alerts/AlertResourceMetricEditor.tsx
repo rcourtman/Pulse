@@ -55,13 +55,13 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
       : resolveAlertResourceMetricEnableValue(props.inheritedDefault, props.metric);
 
   // A number field takes one keystroke at a time, so typing 150 into a 1-100
-  // threshold passes through 1 and 15. Above the range the field saves its
-  // maximum; below it nothing is saved. Either way the field is marked invalid
-  // until it loses focus, then shows the threshold that will be saved.
+  // threshold passes through 1 and 15. Above the range the field saves and
+  // shows its maximum at once. Below it nothing is saved, so the field is
+  // marked invalid until it loses focus, then shows the threshold it keeps.
   const [outOfRange, setOutOfRange] = createSignal(false);
   const shownValue = () => (isOff() || follows() ? '' : (props.value ?? ''));
 
-  // Enabled fields share one tone; an out-of-range entry swaps the neutral
+  // Enabled fields share one tone; an entry below the range swaps the neutral
   // border and blue focus ring for red ones.
   const enabledTone = () =>
     outOfRange()
@@ -127,8 +127,10 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
             const value = parseFloat(raw);
             if (!Number.isFinite(value)) return;
             const { min, max } = bounds();
-            setOutOfRange(value < min || value > max);
-            if (value >= min) props.onChange(Math.min(value, max));
+            setOutOfRange(value < min);
+            if (value < min) return;
+            if (value > max) event.currentTarget.value = String(max);
+            props.onChange(Math.min(value, max));
           }}
           onBlur={(event) => {
             if (!outOfRange()) return;
