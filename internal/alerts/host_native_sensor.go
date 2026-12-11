@@ -125,7 +125,7 @@ func (m *Manager) interruptHostNativeSensorRunNoLock(resourceID string) bool {
 
 // clearHostNativeSensorResourceNoLock resolves a native sensor's alert and
 // drops its pending run. Callers must hold m.mu.
-func (m *Manager) clearHostNativeSensorResourceNoLock(resourceID string, clears *hostAlertClearDiagnostics) bool {
+func (m *Manager) clearHostNativeSensorResourceNoLock(resourceID string, clears *alertClearDiagnostics) bool {
 	changed := m.interruptHostNativeSensorRunNoLock(resourceID)
 	m.core.DropPendingForResource(resourceID)
 	for storageKey, alert := range m.activeAlerts {
@@ -144,7 +144,7 @@ func (m *Manager) clearHostNativeSensorAlerts(hostID string) {
 	if strings.TrimSpace(hostID) == "" {
 		return
 	}
-	var clears hostAlertClearDiagnostics
+	var clears alertClearDiagnostics
 	m.mu.Lock()
 	changed := false
 	for resourceID := range m.hostNativeSensorTrackedResourcesNoLock(hostID) {
@@ -193,7 +193,7 @@ func (m *Manager) syncHostNativeSensorAlerts(host models.Host, nodeName, instanc
 		}
 	}
 
-	var clears hostAlertClearDiagnostics
+	var clears alertClearDiagnostics
 	m.mu.Lock()
 	tracked := m.hostNativeSensorTrackedResourcesNoLock(host.ID)
 	thresholds := make(map[string]*HysteresisThreshold, len(tracked))

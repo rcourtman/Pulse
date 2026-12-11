@@ -38,7 +38,7 @@ func TestClearAlertNoLockConcurrentRecentlyResolved(t *testing.T) {
 				Level:     AlertLevelWarning,
 				StartTime: time.Now(),
 			}
-			manager.clearAlertNoLock(alertID)
+			manager.resolveActiveAlertNoLock(alertID)
 			manager.mu.Unlock()
 		}
 	}()

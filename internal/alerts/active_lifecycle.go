@@ -849,9 +849,18 @@ func (m *Manager) ClearAlert(alertID string) bool {
 	return true
 }
 
-// clearAlertNoLock clears an alert without locking. Caller must hold m.mu.
-func (m *Manager) clearAlertNoLock(alertID string) {
+// Keep the identity of each resolved occurrence while holding the alert lock,
+// but let a slow diagnostic sink block only the caller, not other resources.
+type alertClearDiagnostics []string
+
+func (d *alertClearDiagnostics) resolveNoLock(m *Manager, alertID string) {
 	if publicID, cleared := m.resolveActiveAlertNoLock(alertID); cleared {
+		*d = append(*d, publicID)
+	}
+}
+
+func (d alertClearDiagnostics) emit() {
+	for _, publicID := range d {
 		logClearedAlert(publicID)
 	}
 }

@@ -12,6 +12,7 @@ import (
 // A non-empty inventory still retires absent rows through cleanupHostDiskAlerts.
 func (m *Manager) reconcileHostFilesystemObservationGaps(host models.Host, seen map[string]struct{}) {
 	prefix := hostResourceID(host.ID) + "/disk:"
+	var clears alertClearDiagnostics
 	m.mu.Lock()
 	resources := make(map[string]struct{})
 	for _, state := range m.mirrorStatesNoLock() {
@@ -35,7 +36,7 @@ func (m *Manager) reconcileHostFilesystemObservationGaps(host models.Host, seen 
 		if len(host.Disks) == 0 {
 			threshold, disabled := m.hostDiskUsageThresholdNoLock(alert.ResourceID, metadataStringValue(alert.Metadata, "device"), thresholds.Disk, exists && override.Disk != nil)
 			if disabled || !liveHysteresisThreshold(threshold) {
-				m.clearAlertNoLock(storageKey)
+				clears.resolveNoLock(m, storageKey)
 			}
 		}
 	}
@@ -53,4 +54,5 @@ func (m *Manager) reconcileHostFilesystemObservationGaps(host models.Host, seen 
 	if intentChanged {
 		m.saveActiveAlertsAsync("host filesystem observation gap")
 	}
+	clears.emit()
 }

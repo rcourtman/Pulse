@@ -151,7 +151,7 @@ func TestStatefulAlertReFireCooldown(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearAlertNoLock(alertID)
+		m.resolveActiveAlertNoLock(alertID)
 		m.mu.Unlock()
 
 		if testHasActiveAlert(t, m, alertID) {
@@ -205,7 +205,7 @@ func TestStatefulAlertReFireCooldown(t *testing.T) {
 		}
 
 		m.mu.Lock()
-		m.clearAlertNoLock(alertID)
+		m.resolveActiveAlertNoLock(alertID)
 		m.mu.Unlock()
 
 		m.resolvedMutex.Lock()
