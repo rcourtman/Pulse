@@ -540,6 +540,13 @@ guard suits the [30-second scrape example](#-alerting-examples). Adjust it to
 your scrape interval. Compare with `pulse_scheduler_queued_poll_overdue_seconds`
 on the same target and only where scrapes are fresh.
 
+If the per-type metric is missing on your build, use
+`pulse_scheduler_claimed_poll_count` in the query and remove the
+`instance_type` filter. You can still see whether work is waiting for a
+slot or running, but not which kind of poll it is. If neither metric is
+available, leave that distinction unknown and compare the connection's
+[Scheduler Health results](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots).
+
 | What you see | What you can conclude |
 | --- | --- |
 | Overdue queued work grows, with no claims of any type observed | Check whether work is being dispatched. The queue alone cannot identify the provider, and a scrape can miss short claims. |
