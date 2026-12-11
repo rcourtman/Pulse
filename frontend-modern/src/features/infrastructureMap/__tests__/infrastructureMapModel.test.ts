@@ -2577,4 +2577,138 @@ describe('live network telemetry extraction', () => {
       expect.objectContaining({ address: '192.168.10.1', resourceId: 'vm-opnsense' }),
     ]);
   });
+
+  it('redacts item accelerators, classifies backup-only storage, groups agent Swarm nodes, and guards non-finite pool bytes', () => {
+    const swarm1 = resource({
+      id: 'agent:swarm-1',
+      type: 'agent',
+      name: 'swarm-node-1',
+      platformType: 'agent',
+      clusterId: 'prod-swarm',
+      status: 'online',
+      docker: { swarm: { nodeId: 'node-1', clusterId: 'prod-swarm' }, dockerVersion: '27.3.1' },
+    });
+    const swarm2 = resource({
+      id: 'agent:swarm-2',
+      type: 'agent',
+      name: 'swarm-node-2',
+      platformType: 'agent',
+      clusterId: 'prod-swarm',
+      status: 'online',
+      docker: { swarm: { nodeId: 'node-2', clusterId: 'prod-swarm' }, dockerVersion: '27.3.1' },
+    });
+    const aiContainer = resource({
+      id: 'docker:swarm-1/frigate',
+      type: 'app-container',
+      name: 'frigate',
+      parentId: 'agent:swarm-1',
+      platformType: 'docker',
+      status: 'running',
+      docker: { accelerators: ['NVIDIA RTX 4090 (secret-lab)', 'Coral USB TPU'] },
+    });
+    const backupDir = resource({
+      id: 'storage:swarm-1:backups',
+      type: 'storage',
+      name: 'nfs-backups',
+      parentId: 'agent:swarm-1',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      storage: { type: 'nfs', content: 'backup' },
+      disk: { current: 50, total: Number.POSITIVE_INFINITY, used: Number.NaN },
+    });
+
+    const model = buildInfrastructureMapModel([swarm1, swarm2, aiContainer, backupDir]);
+    const groups = model.blocks.flatMap((b) => (b.kind === 'group' ? [b.group] : []));
+    const swarmGroup = groups.find((g) => g.id === 'map:group:docker:prod-swarm');
+    expect(swarmGroup?.hosts.map((h) => h.name)).toEqual(['swarm-node-1', 'swarm-node-2']);
+
+    const pool = swarmGroup?.hosts[0].pools.find((p) => p.id === 'storage:swarm-1:backups');
+    expect(pool?.backup).toBe(true);
+    expect(pool?.sizeLabel).toBeUndefined();
+    expect(pool?.totalBytes).toBeUndefined();
+
+    const anon = anonymizeInfrastructureMapModel(model);
+    const anonText = JSON.stringify(anon);
+    expect(anonText).not.toContain('RTX 4090');
+    expect(anonText).not.toContain('secret-lab');
+    const anonGroup = anon.blocks.find((b) => b.kind === 'group');
+    const anonItems =
+      anonGroup?.kind === 'group'
+        ? anonGroup.group.hosts.flatMap((h) => h.sections.flatMap((s) => s.items))
+        : [];
+    expect(anonItems.find((i) => i.id === 'docker:swarm-1/frigate')?.accelerators).toEqual([
+      'TPU',
+      'GPU',
+    ]);
+  });
+
+  it('derives DISK pill for non-keyword pool names, WARN fallback for bare attention, and pool attentionReasons', () => {
+    const host = resource({
+      id: 'agent:cache-node',
+      type: 'agent',
+      name: 'nas-box',
+      platformType: 'agent',
+      status: 'degraded',
+      health: { verdict: 'attention', reasons: [] },
+    });
+    const hotPool = resource({
+      id: 'storage:cachepool',
+      type: 'storage',
+      name: 'cachepool',
+      parentId: 'agent:cache-node',
+      platformType: 'agent',
+      status: 'online',
+      disk: { current: 83, total: 1000, used: 830 },
+    });
+    const alertPool = resource({
+      id: 'storage:nvme0',
+      type: 'storage',
+      name: 'nvme0',
+      parentId: 'agent:cache-node',
+      platformType: 'agent',
+      status: 'degraded',
+      health: { verdict: 'attention', reasons: [] },
+      disk: { current: 45, total: 1000, used: 450 },
+    });
+    const bareWarnHost = resource({
+      id: 'agent:bare-warn',
+      type: 'agent',
+      name: 'bare-warn',
+      platformType: 'agent',
+      status: 'degraded',
+      health: { verdict: 'attention', reasons: [] },
+    });
+    const alerts = {
+      'alert:nvme0': {
+        id: 'alert:nvme0',
+        type: 'smart',
+        level: 'warning' as const,
+        resourceId: 'storage:nvme0',
+        resourceName: 'nvme0',
+        node: 'nas-box',
+        instance: 'nas-box',
+        message: 'SMART wear warning on nvme0',
+        value: 80,
+        threshold: 75,
+        startTime: new Date().toISOString(),
+        acknowledged: false,
+      },
+    };
+    const model = buildInfrastructureMapModel([host, hotPool, alertPool, bareWarnHost], {
+      activeAlerts: alerts,
+    });
+    const nas = hostNamed(model.blocks, 'nas-box');
+    expect(nas.attentionPill).toBe('DISK 83%');
+    const nvme = nas.pools.find((p) => p.id === 'storage:nvme0')!;
+    expect(nvme.attentionReasons).toContain('SMART wear warning on nvme0');
+    const bare = hostNamed(model.blocks, 'bare-warn');
+    expect(bare.attentionPill).toBe('WARN');
+
+    const anon = anonymizeInfrastructureMapModel(model);
+    const anonNas = anon.blocks
+      .flatMap((b) => (b.kind === 'host' ? [b.host] : b.group.hosts))
+      .find((h) => h.id === 'agent:cache-node')!;
+    const anonNvme = anonNas.pools.find((p) => p.id === 'storage:nvme0')!;
+    expect(JSON.stringify(anonNvme.attentionReasons ?? [])).not.toContain('nvme0');
+  });
 });

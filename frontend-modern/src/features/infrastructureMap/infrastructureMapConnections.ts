@@ -652,13 +652,17 @@ export function resolveMapConnections(resources: readonly Resource[]): MapConnec
       collator.compare(a.fromId, b.fromId),
   );
 
+  const isIPv4 = (value: string): boolean => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(value);
   const gateways: Array<{ address: string; machineId: string }> = [];
   const resolvers: Array<{ address: string; machineId: string }> = [];
   for (const resource of resources) {
-    // The first default route is the one with the lowest metric: the one the
-    // machine uses. A second is a standby and carries nothing while the
-    // first is up.
-    const gateway = resource.agent?.defaultGateways?.[0]?.address?.trim();
+    // Prefer the first non-loopback IPv4 default route (so dual-stack hosts with an IPv6
+    // route listed first still resolve their LAN IPv4 gateway), falling back to the first
+    // non-loopback route when only IPv6 is present.
+    const defaultRoutes = (resource.agent?.defaultGateways ?? [])
+      .map((entry) => (entry.address ?? '').trim())
+      .filter((address) => Boolean(address) && !isLoopback(address));
+    const gateway = defaultRoutes.find(isIPv4) ?? defaultRoutes[0];
     if (gateway) gateways.push({ address: gateway, machineId: resource.id });
     for (const raw of resource.agent?.dnsServers ?? []) {
       const address = raw.trim();

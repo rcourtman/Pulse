@@ -42,11 +42,11 @@ function shouldDisplayDisk(disk: DiskInput): boolean {
  *   - Values >= 100: 0 decimals (e.g., "256 GB")
  */
 export function formatBytes(bytes: number, decimals: number | 'auto' = 'auto'): string {
-  if (!bytes || bytes < 0) return '0 B';
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
 
   const k = 1024;
   const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  const i = Math.min(Math.max(0, Math.floor(Math.log(bytes) / Math.log(k))), sizes.length - 1);
   const value = bytes / Math.pow(k, i);
 
   // Determine precision

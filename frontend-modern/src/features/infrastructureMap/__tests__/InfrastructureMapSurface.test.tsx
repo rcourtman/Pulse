@@ -3516,4 +3516,66 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
     expect(drawerSearch!.value).toBe('');
   });
+
+  it('suppresses navigation links and View alerts in kioskMode and Hide names, and keeps cluster search matches visible', async () => {
+    resourcesMock.value = [
+      resource({
+        id: 'pve:delly',
+        type: 'agent',
+        name: 'delly',
+        platformType: 'proxmox-pve',
+        clusterId: 'HOMELAB',
+        status: 'warning',
+        health: { verdict: 'attention', reasons: [{ code: 'degraded' }] },
+        proxmox: { clusterName: 'HOMELAB', isClusterMember: true },
+      }),
+      resource({
+        id: 'pve:delly2',
+        type: 'agent',
+        name: 'delly2',
+        platformType: 'proxmox-pve',
+        clusterId: 'HOMELAB',
+        status: 'online',
+        proxmox: { clusterName: 'HOMELAB', isClusterMember: true },
+      }),
+    ];
+
+    // Searching a cluster name in By host shows matches instead of "No matching resources".
+    const { container, unmount } = render(() => <InfrastructureMapSurface />);
+    const searchInput = screen.getByTestId('infrastructure-map-search') as HTMLInputElement;
+    fireEvent.input(searchInput, { target: { value: 'HOMELAB' } });
+    expect(screen.queryByText('No matching resources')).toBeNull();
+    expect(container.querySelector('svg[aria-label="Infrastructure map"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    // Open delly host drawer under Hide names -> View alerts link is hidden.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
+    const proxmoxHit = container.querySelector(
+      '[data-map-hit][aria-label^="Proxmox 1,"]',
+    ) as HTMLElement | null;
+    expect(proxmoxHit).not.toBeNull();
+    fireEvent.click(proxmoxHit!);
+    const hiddenDrawer = await screen.findByTestId('infrastructure-map-drawer');
+    expect(hiddenDrawer.querySelector('a[href="/alerts"]')).toBeNull();
+    unmount();
+
+    // In kioskMode, SVG links, drawer View alerts, and footer How the map works are all hidden.
+    kiosk.on = true;
+    try {
+      const kioskView = render(() => <InfrastructureMapSurface />);
+      expect(kioskView.container.querySelectorAll('svg a[href]').length).toBe(0);
+      expect(kioskView.container.querySelector('a[href*="/docs/"]')).toBeNull();
+      const dellyHit = kioskView.container.querySelector(
+        '[data-map-hit][aria-label^="delly,"]',
+      ) as HTMLElement | null;
+      expect(dellyHit).not.toBeNull();
+      fireEvent.click(dellyHit!);
+      const kioskDrawer = await screen.findByTestId('infrastructure-map-drawer');
+      expect(kioskDrawer.querySelector('a[href="/alerts"]')).toBeNull();
+      expect(kioskDrawer.querySelector('a[href]')).toBeNull();
+      kioskView.unmount();
+    } finally {
+      kiosk.on = false;
+    }
+  });
 });

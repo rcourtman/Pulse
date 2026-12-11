@@ -152,6 +152,16 @@ const headerText = (group: DiagramGroup): { title: string; count: string } => ({
 
 const sizeGroup = (group: DiagramGroup, metrics: Metrics, maxWidth: number): Sized => {
   const count = group.tiles.length;
+  const { title, count: total } = headerText(group);
+  const titleWidth = Math.min(maxWidth, labelWidth(title, 11) + labelWidth(total, 11) + 36);
+  if (count === 0) {
+    return {
+      group,
+      columns: 1,
+      w: titleWidth,
+      h: HEADER + metrics.pad * 2,
+    };
+  }
   const pitch = metrics.tileW + metrics.gap;
   const fit = Math.max(1, Math.floor((maxWidth - metrics.pad * 2 + metrics.gap) / pitch));
   // A handful sits in one line. More than that makes a block several times
@@ -164,8 +174,6 @@ const sizeGroup = (group: DiagramGroup, metrics: Metrics, maxWidth: number): Siz
   // row is not left with one tile.
   const columns = Math.ceil(count / rows);
   const tilesWidth = columns * pitch - metrics.gap;
-  const { title, count: total } = headerText(group);
-  const titleWidth = Math.min(maxWidth, labelWidth(title, 11) + labelWidth(total, 11) + 36);
   return {
     group,
     columns,

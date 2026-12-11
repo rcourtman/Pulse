@@ -1080,6 +1080,8 @@ func generateNode(name string, highLoad bool, config MockConfig) models.Node {
 	// Generate temperature data
 	temp := generateNodeTemperature(cores)
 
+	linkSpeed10G := int64(10000)
+	linkUp := true
 	return models.Node{
 		Name:          name,
 		DisplayName:   name,
@@ -1113,7 +1115,7 @@ func generateNode(name string, highLoad bool, config MockConfig) models.Node {
 		},
 		Temperature: temp,
 		NetworkInterfaces: []models.HostNetworkInterface{
-			{Name: "eno1", Addresses: []string{}},
+			{Name: "eno1", Addresses: []string{}, SpeedMbps: &linkSpeed10G, LinkUp: &linkUp},
 			{Name: "vmbr0", Addresses: mockNodeBridgeAddresses(name)},
 		},
 		Host: fmt.Sprintf("https://%s.local:8006", name),
@@ -1839,14 +1841,15 @@ func generateKubernetesNetworkingInventory(
 	}
 	ingresses := []models.KubernetesIngress{
 		{
-			UID:       clusterID + "-ing-checkout-api",
-			Name:      "checkout-api",
-			Namespace: "services",
-			ClassName: "nginx",
-			Hosts:     []string{"checkout.example.test"},
-			Addresses: []string{"198.51.100.24"},
-			CreatedAt: createdAt.Add(10 * time.Minute),
-			Labels:    cloneStringMap(apiLabels),
+			UID:          clusterID + "-ing-checkout-api",
+			Name:         "checkout-api",
+			Namespace:    "services",
+			ClassName:    "nginx",
+			Hosts:        []string{"checkout.example.test"},
+			ServiceNames: []string{"checkout-api"},
+			Addresses:    []string{"198.51.100.24"},
+			CreatedAt:    createdAt.Add(10 * time.Minute),
+			Labels:       cloneStringMap(apiLabels),
 		},
 	}
 	endpointSlices := []models.KubernetesEndpointSlice{
@@ -4259,8 +4262,10 @@ func buildMockLinkedHostFromKubernetesNode(
 		},
 		NetworkInterfaces: []models.HostNetworkInterface{
 			{
-				Name: "eth0",
-				MAC:  fmt.Sprintf("02:6f:%02x:%02x:%02x:%02x", hostIndex%255, (hostIndex*17)%255, (hostIndex*31)%255, (hostIndex*41)%255),
+				Name:      "eth0",
+				MAC:       fmt.Sprintf("02:6f:%02x:%02x:%02x:%02x", hostIndex%255, (hostIndex*17)%255, (hostIndex*31)%255, (hostIndex*41)%255),
+				SpeedMbps: func() *int64 { v := int64(1000); return &v }(),
+				LinkUp:    func() *bool { v := true; return &v }(),
 				// The nodes of one cluster sit on one subnet, behind one
 				// router, as they do in a real cluster.
 				Addresses: []string{

@@ -5884,3 +5884,104 @@ func TestBuildTopologyDeduplicatesProxmoxLXCDockerHostOntoGuest(t *testing.T) {
 		t.Fatalf("expected focused topology for folded host ID, ok=%v summary=%+v", ok, focused.Summary)
 	}
 }
+
+func TestBuildTopology_PBSDatastoreTypeAndSwarmPorts(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	hostID := "pve:node:pve1"
+	vmID := "pve:qemu:101"
+	pbsID := "pbs:datastore:offsite"
+	swarmHostID := "docker:host:swarm-mgr"
+	swarmSvcID := "docker:service:api"
+
+	resources := []Resource{
+		{
+			ID:         hostID,
+			Type:       ResourceTypeAgent,
+			Technology: "proxmox",
+			Name:       "pve1",
+			Status:     StatusOnline,
+			LastSeen:   now,
+			Proxmox:    &ProxmoxData{NodeName: "pve1"},
+		},
+		{
+			ID:         vmID,
+			Type:       ResourceTypeVM,
+			Technology: "proxmox",
+			Name:       "app-vm",
+			Status:     StatusOnline,
+			ParentID:   &hostID,
+			LastSeen:   now,
+			Proxmox:    &ProxmoxData{NodeName: "pve1", VMID: 101},
+		},
+		{
+			ID:         pbsID,
+			Type:       ResourceTypeStorage,
+			Technology: "pbs",
+			Name:       "offsite",
+			Status:     StatusOnline,
+			LastSeen:   now,
+			Storage: &StorageMeta{
+				Type: "pbs-datastore",
+				TopConsumers: []StorageConsumerMeta{
+					{ResourceID: vmID, ResourceType: ResourceTypeVM, Name: "app-vm", DiskCount: 1},
+				},
+			},
+		},
+		{
+			ID:       swarmHostID,
+			Type:     ResourceTypeAgent,
+			Name:     "swarm-mgr",
+			Status:   StatusOnline,
+			LastSeen: now,
+			Docker:   &DockerData{Hostname: "swarm-mgr"},
+		},
+		{
+			ID:       swarmSvcID,
+			Type:     ResourceTypeDockerService,
+			Name:     "api",
+			Status:   StatusOnline,
+			ParentID: &swarmHostID,
+			LastSeen: now,
+			Docker: &DockerData{
+				ServiceName: "api",
+				EndpointPorts: []DockerServicePortMeta{
+					{PublishedPort: 8443, TargetPort: 8080, Protocol: "tcp"},
+					{PublishedPort: 51820, TargetPort: 51820, Protocol: "udp"},
+				},
+			},
+		},
+	}
+
+	snap, ok := BuildTopology(resources, TopologyOptions{Now: now})
+	if !ok {
+		t.Fatal("expected topology snapshot")
+	}
+
+	var foundProtectedBy bool
+	for _, e := range snap.Edges {
+		if e.SourceID == vmID && e.TargetID == pbsID && e.Type == string(RelProtectedBy) {
+			foundProtectedBy = true
+		}
+		if e.SourceID == vmID && e.TargetID == pbsID && e.Type == string(RelStoresOn) {
+			t.Fatalf("native pbs-datastore emitted stores_on instead of protected_by: %+v", e)
+		}
+	}
+	if !foundProtectedBy {
+		t.Fatalf("expected protected_by edge from %q to %q, edges=%+v", vmID, pbsID, snap.Edges)
+	}
+
+	var svcNode *TopologyNode
+	for i := range snap.Nodes {
+		if snap.Nodes[i].ID == swarmSvcID {
+			svcNode = &snap.Nodes[i]
+			break
+		}
+	}
+	if svcNode == nil {
+		t.Fatalf("expected Swarm service node %q in topology", swarmSvcID)
+	}
+	if len(svcNode.PublishedPorts) != 2 || svcNode.PublishedPorts[0] != "51820/udp" || svcNode.PublishedPorts[1] != "8443" {
+		t.Fatalf("Swarm PublishedPorts = %v, want [51820/udp 8443]", svcNode.PublishedPorts)
+	}
+}

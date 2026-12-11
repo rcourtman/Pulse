@@ -3463,7 +3463,11 @@ func proxmoxScopes(r Resource) []string {
 }
 
 func isPBSDatastore(r Resource) bool {
-	return r.Storage != nil && strings.EqualFold(strings.TrimSpace(r.Storage.Type), "pbs")
+	if r.Storage == nil {
+		return false
+	}
+	storageType := strings.TrimSpace(r.Storage.Type)
+	return strings.EqualFold(storageType, "pbs") || strings.EqualFold(storageType, "pbs-datastore")
 }
 
 func isInferredAvailabilityCorrelation(rel ResourceRelationship) bool {
@@ -3829,6 +3833,16 @@ func extractPublishedPorts(r Resource) []string {
 					out = appendUnique(out, fmt.Sprintf("%d/%s", p.PublicPort, proto))
 				} else {
 					out = appendUnique(out, strconv.Itoa(p.PublicPort))
+				}
+			}
+		}
+		for _, ep := range r.Docker.EndpointPorts {
+			if ep.PublishedPort > 0 {
+				proto := strings.ToLower(strings.TrimSpace(ep.Protocol))
+				if proto != "" && proto != "tcp" {
+					out = appendUnique(out, fmt.Sprintf("%d/%s", ep.PublishedPort, proto))
+				} else {
+					out = appendUnique(out, strconv.FormatUint(uint64(ep.PublishedPort), 10))
 				}
 			}
 		}

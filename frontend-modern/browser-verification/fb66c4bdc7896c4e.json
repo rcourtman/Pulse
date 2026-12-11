@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "base_sha": "95434c3bafb8298a7697e276c4f1e34628ab9986",
+  "verified_at": "2026-12-11T10:59:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapConnections.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapExport.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts",
+    "frontend-modern/src/utils/format.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "e8db18c3dcd42251172c1c973050b031d63266a8d0f079ea78a3ded20c57ef2f",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "71fc7c7e650b147434965ccecf0652a3c5666be0ab512cbf9f22b0afacdc2331",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapConnections.ts": "7bbed8287980c0522c97fef76d1ec2d0dacbfe71d4280cb4b25acbda949db09c",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts": "b331613f9ed38265a9b42af26ba1accf43a06df7b6b7dd009f0df5f134ee348d",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapExport.ts": "941d497a3eeebf0bf1b7d88290e3a43f90ae218da39e5fa9a3ab1fc5b18c20a4",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "a3c954e105559f8c27b0ae43fe631e622616f8947faf19641b76952107a94557",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "be6488cdb2f87cb77ef6f17fcb76a96aade6df248d69e55aed4fad690513d9f6",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "1c774f90f372754bdd36a6eecf08a09acd8d6c36d15d763dfceaac8c67f86780",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "e0d0bb53f026c99075772101e1647efd0647028bb958bfce884badd6ad4b7bce",
+    "frontend-modern/src/utils/format.ts": "8892f261693b74807e14ea141ee4ce0563a1ef070c2cae3e83987c5670d2d21f"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "By host detailed dark mode with Tower Unraid card showing 2 LINKS DOWN and DISK 83% side by side",
+    "By host detailed light mode with WCAG AA amber/red/green palette",
+    "Tower host drawer showing cachepool at 83%, SMART wear warning on nvme0 without bogus 45% warning, and 2 network interfaces down",
+    "Hide names toggle preserving identical 11-hit topology for custom LXC absorption with zero leaked names",
+    "By role view with pbs-main in Hardware and pbs-offsite in Backups (zero duplicate pbs:main hit)",
+    "Mobile 390x844 layout prioritizing DISK 83% pill cleanly without header overlap"
+  ],
+  "interactions": [
+    "Switched to Detailed view and verified Tower header pills, VMS and DOCKER sections, and storage bars",
+    "Clicked Tower host header to open drawer and verified active warnings and inspector bar text",
+    "Toggled Hide names on and off and verified hit counts stayed 11 vs 11",
+    "Switched between By host and By role views in light and dark themes"
+  ],
+  "notes": "Verified via headless Chromium Playwright against fresh production Vite build on pulse-dev with zero console errors, zero page errors, and visual inspection of all screenshots."
+}

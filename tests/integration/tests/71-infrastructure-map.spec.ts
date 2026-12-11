@@ -341,6 +341,15 @@ test.describe("Infrastructure map", () => {
     await hide.click();
     await expect(hide).toHaveAttribute("aria-pressed", "true");
     await expect.poll(addresses).toHaveLength(0);
+    await expect(page.locator(`${MAP} a[href]`)).toHaveCount(0);
+    const nonObfuscatedTiles = await page
+      .locator(`${MAP} [data-map-tile]`)
+      .evaluateAll((els) =>
+        els
+          .map((el) => el.getAttribute("data-map-tile") ?? "")
+          .filter((token) => !token.startsWith("tile-")),
+      );
+    expect(nonObfuscatedTiles).toEqual([]);
     const labelled = await page
       .locator(TILE)
       .evaluateAll((tiles) =>
@@ -710,6 +719,27 @@ test.describe("Infrastructure map", () => {
     await expect(
       page.getByTestId("infrastructure-map-legend-traffic"),
     ).toBeVisible();
+
+    // Layout switcher toggles cleanly between By host and By role.
+    const layoutToggle = page.getByTestId("infrastructure-map-layout");
+    await expect(layoutToggle).toBeVisible();
+    await layoutToggle.getByRole("button", { name: "By role" }).click();
+    await expect(page.locator(MAP)).toBeVisible();
+    await layoutToggle.getByRole("button", { name: "By host" }).click();
+    await expect(page.locator(MAP)).toBeVisible();
+
+    // If Published & routed pill is visible, it opens the searchable drawer.
+    const exposedPill = page.getByTestId("infrastructure-map-exposed-summary");
+    if (await exposedPill.isVisible()) {
+      await exposedPill.click();
+      const exposedDrawer = page.getByTestId("infrastructure-map-drawer");
+      await expect(exposedDrawer).toBeVisible();
+      await expect(
+        exposedDrawer.getByRole("heading", { name: "Published & routed" }),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(exposedDrawer).toBeHidden();
+    }
 
     // Zoom controls step cleanly and Fit resets to 100%.
     const zoomReset = page.getByTestId("infrastructure-map-zoom-reset");
