@@ -115,6 +115,11 @@
       "incomplete_commit": "e790d00979e67f3eb5391d7f2d20efa1c53ff339",
       "completion_commit": "3b874776d92a797e01ffb80882ddb307b015621c",
       "reason": "Evaluate the reviewed manual installer edition guard and its retained regression tests together with the follow-up deployment-installability contract. A version pin does not establish an installed edition. No contract or proof requirement is waived."
+    },
+    {
+      "incomplete_commit": "abff4dda64a21c0d8968d666fce7706e5f79ca3f",
+      "completion_commit": "bc7e05fa9b2a789de80937fe2bcd10777e033f88",
+      "reason": "Evaluate the published Docker registry proxy transport change and its regression test together with the follow-up monitoring and agent-lifecycle contracts. The combined files are checked against the original parent."
     }
   ]
 }
