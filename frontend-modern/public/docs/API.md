@@ -318,10 +318,12 @@ reports, or alert evaluation.
 The page also shows a warning notice under the header, in a status live region,
 whenever the dashboard is not live. A server-reported stall shows at once:
 `Live updates have stalled. The Pulse server is responding, but preparing new
-dashboard data has been stuck for at least 30 seconds.` Other states show only
-after 30 seconds without recovery. **Backend healthy** or **Sync reconnecting**
-shows `Live updates are disconnected. The Pulse server answers its health
-check, but this page is not receiving new data.` **Reconnecting...** or
+dashboard data has been stuck for at least 30 seconds.` A new interruption
+otherwise gets 30 seconds to recover before a warning appears. Once shown, the
+warning stays visible and updates as the reason changes. **Backend healthy** or
+**Sync reconnecting** shows `Live updates are disconnected. The Pulse server
+answers its health check, but this page is not receiving new data.`
+**Reconnecting...** or
 **Disconnected** shows `Pulse is not answering. The server may be stopped,
 restarting or unreachable from this browser.` Each adds the time of the last
 refresh. The first two link **What to check** to the stalled-dashboard section

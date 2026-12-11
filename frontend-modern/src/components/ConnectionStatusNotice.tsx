@@ -53,23 +53,26 @@ export function ConnectionStatusNotice(props: {
   class?: string;
 }) {
   const noticeCase = createMemo(() => noticeCaseFor(props.connectionStatus()));
-  const degraded = createMemo(() => noticeCase() !== null);
-  const [graceElapsed, setGraceElapsed] = createSignal(false);
+  const [revealed, setRevealed] = createSignal(false);
   let graceTimer: number | undefined;
   const clearGraceTimer = () => {
     if (graceTimer !== undefined) window.clearTimeout(graceTimer);
     graceTimer = undefined;
   };
-  // Moving between not-ready states keeps the original start; only a live
-  // connection with data resets the grace period.
+  // Grace delays the first warning of an interruption. Once shown (including
+  // an immediate server-reported stall), keep it visible with the current
+  // reason until live updates with data return.
   createEffect(
-    on(degraded, (isDegraded) => {
-      clearGraceTimer();
-      setGraceElapsed(false);
-      if (!isDegraded) return;
+    on(noticeCase, (current, previous) => {
+      if (!current || current === 'stalled') {
+        clearGraceTimer();
+        setRevealed(current === 'stalled');
+        return;
+      }
+      if (previous) return;
       graceTimer = window.setTimeout(() => {
         graceTimer = undefined;
-        setGraceElapsed(true);
+        setRevealed(true);
       }, CONNECTION_NOTICE_GRACE_MS);
     }),
   );
@@ -78,7 +81,7 @@ export function ConnectionStatusNotice(props: {
   const visibleCase = createMemo<ConnectionNoticeCase | null>(() => {
     const current = noticeCase();
     if (!current) return null;
-    return current === 'stalled' || graceElapsed() ? current : null;
+    return current === 'stalled' || revealed() ? current : null;
   });
 
   const refreshSentence = () => {
