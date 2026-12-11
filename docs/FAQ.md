@@ -343,7 +343,16 @@ server-side SSO requests and only follows same-origin redirects.
 
 ### No data showing?
 
-First distinguish what is missing; Pulse monitors more than Proxmox.
+Start with whether the dashboard has received any readings in this session.
+
+**Waiting for data?** The live connection is open, but the first dashboard
+snapshot has not arrived. After about 30 seconds the page itself warns about
+the wait, even when the header is hidden. A blank table at this point does not
+mean there are no monitored systems, and the wait alone does not mean Pulse
+detected a stall. If it persists, compare with another signed-in browser on
+the same Pulse server. If that browser has current readings, start with the
+affected session. If both are waiting, use the [dashboard delivery checks](TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled)
+before changing source connections.
 
 **Several independent sources stopped together?** Note the latest stored time
 in **History** for a resource Pulse polls through its platform API and the
