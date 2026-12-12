@@ -2671,6 +2671,11 @@ schema v26 fields.
 
 ## Shared Boundaries
 
+Provider evaluation receipts follow successful token binding and storage.
+Issuing an agent token, registering its command channel, rejecting an old
+report or acknowledging a mock report must never mark a client connected.
+Agents do not send an onboarding flag or supply the clock for this metric.
+
 Assigned checks count toward `windowReadings` at server receipt time.
 The device clock and an extended validity period cannot add readings.
 

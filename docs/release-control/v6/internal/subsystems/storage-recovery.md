@@ -2611,6 +2611,11 @@ The security-privacy contract owns the tally and the schema v26 fields.
 
 ## Shared Boundaries
 
+The MSP evaluation window and receipt live in the provider control plane.
+A restart preserves both and must not reopen the window. Missing or invalid
+activity files cannot establish a successful report. Restoring a schedule
+or reading report history must never create a new generation event.
+
 A check result valid across the backup does not prove a reading occurred
 during it. Require current-revision readings inside the recorded guest
 window for both successful and failed results. Context cannot supply them.
