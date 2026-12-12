@@ -1,32 +1,22 @@
 {
   "schema_version": 1,
-  "decision": "Five single-state captures cover the three highlights, earlier charts in Proxmox drawers, and the reasons shown in Backup Coverage. Routes and locators were checked against HEAD, deterministic mock fixtures, and browser test evidence. The screenshots have yet to be rendered.",
+  "decision": "Select three focused screenshots covering the new infrastructure Map, standalone VM inventory and workload I/O colouring. Each uses the released UI and a single state. Routes and locators were checked against source and tests, but captures were not run in a browser.",
   "captures": [
     {
-      "id": "map-network-inspector",
-      "title": "Map with the network inspector open",
-      "description": "See how hosts and workloads connect while browsing networks, link speeds, and traffic in the docked inspector.",
+      "id": "infrastructure-map",
+      "title": "Explore your infrastructure on Map",
+      "description": "See hosts, workloads and their network, storage and backup connections in one diagram.",
       "viewport": {
         "width": 1440,
-        "height": 1000
+        "height": 900
       },
       "before": null,
       "after": {
         "route": "/map",
-        "steps": [
-          {
-            "action": "click",
-            "locator": {
-              "kind": "testid",
-              "value": "infrastructure-map-networks-summary",
-              "exact": true,
-              "nth": 0
-            }
-          }
-        ],
+        "steps": [],
         "ready": {
-          "kind": "testid",
-          "value": "infrastructure-map-network-list",
+          "kind": "label",
+          "value": "Infrastructure map",
           "exact": true,
           "nth": 0
         },
@@ -40,12 +30,12 @@
       "section": "Highlights"
     },
     {
-      "id": "machines-vm-inventory",
-      "title": "Virtual machines reported by Pulse agents",
-      "description": "The VMs tab shows guest state, host, hypervisor, and available readings. This example includes Libvirt/KVM and XCP-ng guests.",
+      "id": "machines-vms",
+      "title": "See agent-discovered virtual machines",
+      "description": "Machines now brings Unraid, Libvirt/KVM and XCP-ng guests together with their status and resource usage.",
       "viewport": {
-        "width": 1280,
-        "height": 900
+        "width": 1360,
+        "height": 850
       },
       "before": null,
       "after": {
@@ -53,7 +43,7 @@
         "steps": [],
         "ready": {
           "kind": "text",
-          "value": "xcp-gateway-01",
+          "value": "kvm-app-prod-01",
           "exact": true,
           "nth": 0
         },
@@ -67,89 +57,23 @@
       "section": "Highlights"
     },
     {
-      "id": "pulse-business-plan",
-      "title": "Pulse Business in Plans & Billing",
-      "description": "The plan card lists unlimited seats, app and PDF report branding, and the next-business-day support target.",
+      "id": "workloads-io-colouring",
+      "title": "Colour workload I/O by throughput",
+      "description": "Choose By rate in View preferences to make busy disk and network connections easier to spot.",
       "viewport": {
         "width": 1280,
         "height": 900
       },
       "before": null,
       "after": {
-        "route": "/settings/pulse-intelligence/billing/plan",
-        "steps": [],
-        "ready": {
-          "kind": "role",
-          "role": "region",
-          "name": "Pulse Business plan",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "role",
-          "role": "region",
-          "name": "Pulse Business plan",
-          "exact": true,
-          "nth": 0
-        }
-      },
-      "section": "Highlights"
-    },
-    {
-      "id": "proxmox-node-charts",
-      "title": "Charts in the Proxmox node drawer",
-      "description": "Open a node to see charts higher in the drawer, with the time range and custom window controls beside the tabs.",
-      "viewport": {
-        "width": 1280,
-        "height": 960
-      },
-      "before": null,
-      "after": {
-        "route": "/proxmox/overview",
+        "route": "/proxmox/workloads",
         "steps": [
           {
             "action": "click",
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Expand details for West Production A",
-              "exact": true,
-              "nth": 0
-            }
-          }
-        ],
-        "ready": {
-          "kind": "testid",
-          "value": "guest-history-plot",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "node-drawer",
-          "exact": true,
-          "nth": 0
-        }
-      },
-      "section": "What's improved"
-    },
-    {
-      "id": "backup-coverage-reasons",
-      "title": "Why workloads are unprotected",
-      "description": "Backup Coverage explains the gaps inline, including workloads with no successful backup and those with only guest snapshots.",
-      "viewport": {
-        "width": 1280,
-        "height": 800
-      },
-      "before": null,
-      "after": {
-        "route": "/proxmox/backups/coverage?q=portal-01&posture=unprotected",
-        "steps": [
-          {
-            "action": "wait",
-            "locator": {
-              "kind": "text",
-              "value": "No successful backup",
+              "name": "View",
               "exact": true,
               "nth": 0
             }
@@ -159,20 +83,37 @@
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Sort by Workload",
+              "name": "Bars",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "By rate",
               "exact": true,
               "nth": 0
             }
           }
         ],
         "ready": {
-          "kind": "text",
-          "value": "Only guest snapshots",
+          "kind": "testid",
+          "value": "io-rate-legend",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "View preferences",
           "exact": true,
           "nth": 0
         }
       },
-      "section": "Proxmox, PBS and backups"
+      "section": "What's improved"
     }
   ]
 }
