@@ -4,6 +4,17 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Measure first client monitoring in opt-in MSP evaluations (#6611)
+- Identify failed polls on Proxmox Replication rows and drawers (#6610)
+- Keep config watcher password hashing and retry backoff off shared locks (#6609)
+- Parallelize isolated internal/actionlifecycle unit tests (#6608)
+- Show which guests use each Proxmox node’s RAM (#6602)
+- ci(backend): recalibrate rest shard and slice weights from 12 Dec runs (#6606)
+- Align Proxmox Backups and Ceph staleness Help with main (#6605)
+- ci(api): rebalance internal/api shards from 12 Dec hosted timings (#6604)
+- Tag not-retried delivery failure causes and explain once (#6603)
+- Keep notification queue and delivery diagnostics off shared locks (#6600)
+- Release v6.11.0-beta.6 (#6601)
 - ci(e2e): recalibrate stable Playwright shard weights from 12 Dec runs (#6599)
 - Keep alert persistence, policy, and event-log diagnostics off locks (#6598)
 - Explain the type-wide alert delay in Help (#6597)

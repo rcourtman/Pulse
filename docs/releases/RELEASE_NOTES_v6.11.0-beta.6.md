@@ -2,28 +2,28 @@
 
 This beta follows `v6.11.0-beta.5` on the way to stable `v6.11.0`. Stable `v6.10.0` remains the rollback target.
 
-Pulse now maps your infrastructure and makes it easier to spot gaps in monitoring and backup coverage. You can see when readings went stale, trace missed notifications and check whether a service went down during a backup.
+Pulse now maps your infrastructure, shows which guests use the most RAM on each Proxmox node and helps you check whether a backup coincided with an outage. Across the dashboard, clearer warnings tell you when readings are out of date or a check has failed.
 
 ## Highlights
 
 - Map now shows how hosts, workloads, networks, storage and backups connect, without enabling preview features.
-- Machines → VMs now lists Unraid, Libvirt/KVM and XCP-ng guests discovered by Pulse agents on the stable channel.
-- Backup Coverage now compares a guest’s recorded backup times with availability checks before, during and after the backup.
+- Proxmox Overview now lets you select a node’s memory bar to see which guests use the most RAM.
+- Backup Coverage now compares a guest’s backup times with availability checks before, during and after the backup.
 
 ## What's improved
 
+- **More virtual machines appear in Machines.** The VMs tab now lists Unraid, Libvirt/KVM and XCP-ng guests discovered by agents on the stable channel.
 - **Map remembers your place.** Inspect a host alongside the diagram and use Back to restore your search, filters and scroll position.
 - **Docker containers appear under their hosts.** Map shows containers inside Proxmox guests, including stopped and unhealthy containers.
-- **Shared maps protect identifying details.** Exported images respect your filters and conceal identifying details when Hide names is on.
+- **Shared maps keep names private.** Exported images respect your filters and conceal identifying details when Hide names is on.
 - **Charts are easier to find.** Proxmox, Docker and Storage details put charts near the top, with time controls beside the tabs.
 - **Workloads has new display options.** Open View to colour disk and network I/O by throughput or add a searchable, sortable QEMU guest agent version column.
-- **Interrupted actions are easier to track.** After a disconnect, Action Review checks whether an action finished without running it again.
 
 ## Alerts and notifications
 
-- Alert Thresholds preserves bulk edits across refreshes, flags invalid values and explains which delay applies when you leave a field blank.
+- Alert Thresholds keeps bulk edits across refreshes, flags invalid values and explains which delay applies when you leave a field blank.
 - Incident timelines stay visible during refresh, show the last threshold breach and keep active alert durations current in History.
-- Delivery Activity lets you filter by outcome, expand grouped notifications and distinguish retries and sent messages from confirmed receipts.
+- Delivery Activity lets you filter by outcome, expand grouped notifications and tell retries and sent messages apart from confirmed receipts.
 - Alert schedules show quiet days and escalation order, and flag missing or disabled destinations before you save.
 - Email, Webhook and Apprise settings catch configuration errors earlier, and blocked local webhooks point you to the allowlist in Webhook Security.
 - Telegram accepts public channel and supergroup usernames, while Webhooks adds HaloPSA and ConnectWise presets and a PagerDuty routing key field.
@@ -42,7 +42,7 @@ Pulse now maps your infrastructure and makes it easier to spot gaps in monitorin
 - Mail Gateway distinguishes connection failures from old readings and flags incomplete queue counts so you can spot gaps in the totals.
 - Backup Servers flags missing PBS capacity and incomplete job history while keeping previously reported job failures visible.
 - Backup Coverage explains why each workload is unprotected, and Workloads uses each guest’s own thresholds to colour its backup status.
-- Replication keeps jobs visible after a failed refresh and distinguishes overdue runs from old schedules whose outcome is unknown.
+- Replication keeps jobs visible after a failed refresh and identifies failed polls separately from failed jobs and overdue runs.
 
 ## TrueNAS, vSphere and Docker
 
@@ -87,7 +87,7 @@ Pulse now maps your infrastructure and makes it easier to spot gaps in monitorin
 
 ## Known issues
 
-- Guest freezes and unexpected Windows guest restarts remain unresolved, so leave monitoring paused after either event and do not restart it solely to test this release or a beta.
+- Guest freezes and unexpected Windows guest restarts remain unresolved, so leave monitoring paused after either event and do not restart it solely to test this beta or release.
 - On affected installs, stop Pulse before freeze-enabled backups and confirm polling has stopped, allowing for the loss of monitoring and alerts during the pause.
 - Even after a successful backup, keep Pulse stopped until independent checks confirm the guest has thawed, fresh writes work on every backed-up filesystem and workloads run normally.
 - Restore only previously active services and timers, avoid automatic restarts after failed stops or inconclusive thaw checks, and prevent replacement Kubernetes pods while preserving Pulse storage.
