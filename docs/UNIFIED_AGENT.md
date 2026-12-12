@@ -4,18 +4,23 @@ The unified agent (`pulse-agent`) is the single host-installed Pulse infrastruct
 Install it on standalone hosts and on machines where Pulse needs full node-local telemetry.
 For API-backed platforms, start with the platform connection first and add the agent only where local telemetry is needed.
 
-For remote Proxmox sites, plan for two separate connections:
+For remote Proxmox sites, keep PVE and PBS APIs off the public internet and
+choose one of two connection models:
 
-- **Pulse server → PVE or PBS API:** Pulse polls for platform data such as
-  guest inventory or backup history. The agent does not forward those API
-  reads, even if it helped register the connection.
-- **Host agent → Pulse server:** The agent sends host-local readings. A
-  connected agent does not mean Pulse can reach the APIs.
-
-Keep PVE and PBS off the public internet. A VPN can connect out from the
-remote site without a public port forward, but Pulse still needs access to the
-private API endpoints over the VPN. If you can't allow those API requests,
-run Pulse on the same private network as the APIs for that site's monitoring.
+- **Direct API over LAN or VPN (preferred when reachable):** Pulse polls the
+  PVE or PBS API directly for platform data such as guest inventory or backup
+  history. A host-only agent without `--enable-proxmox` and `proxyAgentId`
+  sends only host-local readings. A connected agent does not mean Pulse can
+  reach the APIs directly.
+- **Zero-VPN read-only outbound agent proxy (NAT or hosted Pulse Cloud):** When
+  Pulse cannot reach PVE or PBS directly over a LAN or VPN, a monitoring-only
+  agent installed on the PVE or PBS host with `--enable-proxmox` (and
+  `--proxmox-type pve` or `--proxmox-type pbs`, or auto-detected) can bind
+  `proxyAgentId` on the node and proxy strictly read-only `GET /api2/json/...`
+  API queries over `/api/agent/proxmox-proxy/ws`. This does not require
+  `--enable-commands`, `agent:exec`, inbound firewall ports, or a VPN. See
+  [Read-Only Outbound Proxmox and PBS API Proxy](AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy)
+  for token scope, local TLS pinning, and split-port routing limits.
 
 For Proxmox, install the agent only where you need telemetry that the Proxmox
 API cannot provide, such as host SMART and temperature data, local

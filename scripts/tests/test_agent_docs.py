@@ -599,6 +599,40 @@ Path(os.environ['HOME'], '.config/pulse/agent-install.sh').write_text('other sav
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_unified_agent_remote_proxmox_proxy_matches_runtime(self):
+        commands_go = (ROOT / "internal/hostagent/commands.go").read_text(encoding="utf-8")
+        self.assertIn('wsEndpoint = "/api/agent/proxmox-proxy/ws"', commands_go)
+
+        agent_main_go = (ROOT / "cmd/pulse-agent/main.go").read_text(encoding="utf-8")
+        self.assertIn('"proxmox-type"', agent_main_go)
+
+        proxmox_setup_go = (ROOT / "internal/hostagent/proxmox_setup.go").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('json:"proxyAgentId,omitempty"', proxmox_setup_go)
+
+        src_bytes = (ROOT / "docs/UNIFIED_AGENT.md").read_bytes()
+        self.assertEqual(
+            src_bytes,
+            (ROOT / "frontend-modern/public/docs/UNIFIED_AGENT.md").read_bytes(),
+        )
+        normalized = " ".join(src_bytes.decode("utf-8").split())
+        self.assertNotIn("The agent does not forward those API reads", normalized)
+        for phrase in (
+            "Direct API over LAN or VPN (preferred when reachable)",
+            "without `--enable-proxmox` and `proxyAgentId`",
+            "Zero-VPN read-only outbound agent proxy",
+            "`--enable-proxmox`",
+            "`--proxmox-type pve` or `--proxmox-type pbs`",
+            "`proxyAgentId`",
+            "`GET /api2/json/...`",
+            "`/api/agent/proxmox-proxy/ws`",
+            "`--enable-commands`, `agent:exec`, inbound firewall ports, or a VPN",
+            "AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()
