@@ -41,8 +41,19 @@ func (a *Agent) mergeNVIDIATemperatures(ctx context.Context, result *agentshost.
 func (a *Agent) mergeNVIDIASMIStats(ctx context.Context, result *agentshost.Sensors) {
 	gpus, err := a.queryNVIDIASMIStats(ctx)
 	if err != nil {
+		if errors.Is(err, errCommandWaitAbandoned) || errors.Is(err, errCommandWedged) {
+			if a.nvidiaSMIWedgedWarned.CompareAndSwap(false, true) {
+				a.logger.Warn().Err(err).Msg("Skipping NVIDIA GPU stats while a timed-out nvidia-smi process remains stuck")
+			} else {
+				a.logger.Debug().Err(err).Msg("Skipping NVIDIA GPU stats while nvidia-smi remains stuck")
+			}
+			return
+		}
 		a.logger.Debug().Err(err).Msg("Failed to collect NVIDIA GPU stats")
 		return
+	}
+	if a.nvidiaSMIWedgedWarned.Swap(false) {
+		a.logger.Info().Msg("NVIDIA GPU stats collection recovered")
 	}
 	if len(gpus) == 0 {
 		return

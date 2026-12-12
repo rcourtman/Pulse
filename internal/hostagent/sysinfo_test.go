@@ -2,7 +2,9 @@ package hostagent
 
 import (
 	"context"
+	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -93,5 +95,74 @@ func TestLimitedCombinedBufferCapsCapturedOutput(t *testing.T) {
 	}
 	if !buffer.Exceeded() {
 		t.Fatal("expected buffer to record the output limit was exceeded")
+	}
+}
+
+func TestDefaultCollectorCommandAbandonsWedgedWaitAndRecovers(t *testing.T) {
+	c := &defaultCollector{cancelReapGrace: 20 * time.Millisecond}
+
+	release := make(chan struct{})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	err := c.waitCommandWithGrace(ctx, "/usr/bin/nvidia-smi", 20*time.Millisecond, func() error {
+		<-release
+		return nil
+	})
+	elapsed := time.Since(start)
+	if !errors.Is(err, errCommandWaitAbandoned) {
+		t.Fatalf("err = %v, want errCommandWaitAbandoned", err)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+	}
+	if elapsed > 500*time.Millisecond {
+		t.Fatalf("waitCommandWithGrace took %v, want bounded return after cancellation", elapsed)
+	}
+
+	// Subsequent calls for the same wedged binary must fail fast without spawning another process.
+	_, err = c.CommandCombinedOutput(context.Background(), "/usr/bin/nvidia-smi", "--version")
+	if !errors.Is(err, errCommandWedged) {
+		t.Fatalf("second call err = %v, want errCommandWedged", err)
+	}
+	_, err = c.CommandCombinedOutputLimited(context.Background(), 1024, "/usr/bin/nvidia-smi", "--version")
+	if !errors.Is(err, errCommandWedged) {
+		t.Fatalf("limited call err = %v, want errCommandWedged", err)
+	}
+
+	// Unrelated binaries stay usable while nvidia-smi is wedged.
+	out, err := c.CommandCombinedOutput(context.Background(), "echo", "still-alive")
+	if err != nil || strings.TrimSpace(out) != "still-alive" {
+		t.Fatalf("echo = (%q, %v), want (%q, nil)", out, err, "still-alive")
+	}
+
+	// Once the hung child finally exits, the binary is unblocked.
+	close(release)
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for c.isCommandWedged("/usr/bin/nvidia-smi") {
+		if time.Now().After(deadline) {
+			t.Fatal("expected wedged command state to clear after wait returned")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestDefaultCollectorCommandTimeoutKillsSlowSubprocess(t *testing.T) {
+	c := &defaultCollector{cancelReapGrace: 200 * time.Millisecond}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	_, err := c.CommandCombinedOutput(ctx, "sleep", "10")
+	if err == nil {
+		t.Fatal("expected timeout error from slow subprocess")
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("CommandCombinedOutput took %v, expected prompt cancellation", elapsed)
+	}
+	if c.isCommandWedged("sleep") {
+		t.Fatal("killed subprocess that exited cleanly must not stay marked wedged")
 	}
 }
