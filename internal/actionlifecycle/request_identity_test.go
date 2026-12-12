@@ -10,6 +10,7 @@ import (
 )
 
 func TestPlanRequestReplayRetainsAcceptedPlanWithoutLiveRegistry(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	service := serviceForStore(t, store, testResource(time.Now().UTC(), unified.ApprovalAdmin), &stubExecutor{})
 	actor := testActionActor("requester", "default")
@@ -30,6 +31,7 @@ func TestPlanRequestReplayRetainsAcceptedPlanWithoutLiveRegistry(t *testing.T) {
 }
 
 func TestPlanRequestConflictCannotCreateAnotherAction(t *testing.T) {
+	t.Parallel()
 	store := unified.NewMemoryStore()
 	service := serviceForStore(t, store, testResource(time.Now().UTC(), unified.ApprovalAdmin), &stubExecutor{})
 	actor := testActionActor("requester", "default")

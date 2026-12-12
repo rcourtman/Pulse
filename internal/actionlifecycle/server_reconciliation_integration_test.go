@@ -39,6 +39,7 @@ func (e *serverQueryReconciler) ReconcileActionDispatch(ctx context.Context, _ u
 }
 
 func TestAuthenticatedServerNotFoundRecoveryStaysQueryOnlyAndReceiptPending(t *testing.T) {
+	t.Parallel()
 	server := agentexec.NewServer(func(token, agent, host string) bool { return token == "ok" })
 	httpServer := httptest.NewServer(http.HandlerFunc(server.HandleWebSocket))
 	defer httpServer.Close()
