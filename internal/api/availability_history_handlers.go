@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"strings"
@@ -29,9 +30,15 @@ var availabilityHistoryRanges = map[string]time.Duration{
 	"365d": 365 * 24 * time.Hour,
 }
 
+type availabilityHistoryWindow struct {
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end"`
+}
+
 type availabilityHistoryRequest struct {
-	TargetIDs []string `json:"targetIds"`
-	Range     string   `json:"range,omitempty"`
+	Window    *availabilityHistoryWindow `json:"window,omitempty"`
+	TargetIDs []string                   `json:"targetIds"`
+	Range     string                     `json:"range,omitempty"`
 }
 
 type availabilityHistoryTargetError struct {
@@ -40,6 +47,8 @@ type availabilityHistoryTargetError struct {
 }
 
 type availabilityHistoryTargetResponse struct {
+	Intervals          []pkgmetrics.AvailabilityInterval         `json:"intervals,omitempty"`
+	CurrentRevision    int64                                     `json:"currentRevision,omitempty"`
 	TargetID           string                                    `json:"targetId"`
 	Summary            *pkgmetrics.AvailabilityHistorySummary    `json:"summary,omitempty"`
 	Buckets            []pkgmetrics.AvailabilityHistoryBucket    `json:"buckets,omitempty"`
@@ -79,6 +88,13 @@ func (r *Router) handleAvailabilityHistory(w http.ResponseWriter, req *http.Requ
 	}
 
 	rangeName := strings.ToLower(strings.TrimSpace(body.Range))
+	now := time.Now().UTC()
+	if window := body.Window; window != nil {
+		if len(body.TargetIDs) != 1 || rangeName != "" || !window.End.After(window.Start) || window.End.After(now) || window.End.Sub(window.Start) > 24*time.Hour {
+			writeErrorResponse(w, http.StatusBadRequest, "invalid_window", "Choose one check and a completed interval of up to 24 hours", nil)
+			return
+		}
+	}
 	if rangeName == "" {
 		rangeName = "24h"
 	}
@@ -110,6 +126,11 @@ func (r *Router) handleAvailabilityHistory(w http.ResponseWriter, req *http.Requ
 		}
 	}
 
+	if body.Window != nil {
+		id := body.TargetIDs[0]
+		r.writeAvailabilityWindow(w, req, id, configured[id], *body.Window, now)
+		return
+	}
 	queryIDs := make([]string, 0, len(body.TargetIDs))
 	for _, targetID := range body.TargetIDs {
 		if _, exists := configured[targetID]; exists {
@@ -240,4 +261,47 @@ func normalizeAvailabilityHistoryIDs(targetIDs []string) []string {
 		ids = append(ids, targetID)
 	}
 	return ids
+}
+
+// An explicit window uses raw, half-open intervals. A whole rollup bucket
+// straddling an endpoint cannot establish which side saw a failure.
+func (r *Router) writeAvailabilityWindow(w http.ResponseWriter, req *http.Request, id string, target config.AvailabilityTarget, window availabilityHistoryWindow, now time.Time) {
+	start, end := window.Start.UTC(), window.End.UTC()
+	earliest := pkgmetrics.AvailabilityDetailStart(now)
+	result := availabilityHistoryTargetResponse{TargetID: id}
+	if target.ID == "" {
+		result.Error = &availabilityHistoryTargetError{Code: "not_found", Message: "Availability target not found"}
+	} else if start.Before(earliest) {
+		result.Error = &availabilityHistoryTargetError{Code: "expired", Message: "Detailed readings are kept for 48 hours"}
+	} else {
+		// A little context on either side distinguishes an adjacent failure.
+		start = start.Add(-5 * time.Minute)
+		if start.Before(earliest) {
+			start = earliest
+		}
+		end = end.Add(5 * time.Minute)
+		if end.After(now) {
+			end = now
+		}
+		result.CurrentRevision = target.ConfigRevision
+		if mock.IsMockEnabled() {
+			result.Intervals = []pkgmetrics.AvailabilityInterval{{Start: start, End: end, Revision: target.ConfigRevision, Outcome: pkgmetrics.AvailabilityReachable}}
+		} else {
+			monitor := r.getTenantMonitor(req.Context())
+			if monitor == nil || monitor.GetMetricsStore() == nil {
+				writeErrorResponse(w, http.StatusServiceUnavailable, "availability_history_unavailable", "Availability history is unavailable", nil)
+				return
+			}
+			intervals, err := monitor.GetMetricsStore().QueryAvailabilityIntervals(req.Context(), id, start, end)
+			if errors.Is(err, pkgmetrics.ErrAvailabilityDetailLimit) {
+				result.Error = &availabilityHistoryTargetError{Code: "detail_limit", Message: "Too many changes to display this interval"}
+			} else if err != nil {
+				writeErrorResponse(w, http.StatusInternalServerError, "availability_history_failed", "Failed to load availability history", nil)
+				return
+			} else {
+				result.Intervals = intervals
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, availabilityHistoryResponse{Start: start, End: end, Targets: []availabilityHistoryTargetResponse{result}})
 }

@@ -41,7 +41,16 @@ export interface AvailabilityHistoryTargetError {
   message: string;
 }
 
+export interface AvailabilityInterval {
+  start: string;
+  end: string;
+  outcome: 'reachable' | 'unreachable' | 'indeterminate';
+  revision: number;
+}
+
 export interface AvailabilityHistoryTarget {
+  currentRevision?: number;
+  intervals?: AvailabilityInterval[];
   targetId: string;
   summary?: AvailabilityHistorySummary;
   buckets?: AvailabilityHistoryBucket[];
@@ -60,6 +69,17 @@ const uniqueTargetIds = (targetIds: readonly string[]): string[] => [
 ];
 
 export class AvailabilityHistoryAPI {
+  static window(targetId: string, start: number, end: number, signal: AbortSignal) {
+    return apiFetchJSON<AvailabilityHistoryResponse>(AVAILABILITY_HISTORY_PATH, {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({
+        targetIds: [targetId],
+        window: { start: new Date(start).toISOString(), end: new Date(end).toISOString() },
+      }),
+    });
+  }
+
   static async batch(
     targetIds: readonly string[],
     range = '24h',

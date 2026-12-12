@@ -52,7 +52,7 @@ class ExternalAgentDocsTest(unittest.TestCase):
         # Don't deny that collection or advertise it as a raw MCP log reader.
         collector = (ROOT / "internal/monitoring/monitor_backups.go").read_text()
         self.assertIn("client.GetTaskLog(ctx, jobTask.Node, upid)", collector)
-        self.assertIn("parseVzdumpJobLog(jobTask, upid, logLines)", collector)
+        self.assertIn("parseVzdumpGuestSections(jobTask, upid, logLines)", collector)
         for fact in ("multi-guest `vzdump` backup jobs", "per-guest backup results",
                      "not a general task-log archive", "`list_recent_changes`",
                      "don't return raw Proxmox task logs, system journals or container logs",

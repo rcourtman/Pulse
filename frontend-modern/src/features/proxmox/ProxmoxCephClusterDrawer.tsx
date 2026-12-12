@@ -1,4 +1,4 @@
-import { For, Show, Suspense, createMemo, createSignal, lazy, type Component } from 'solid-js';
+import { For, Show, Suspense, createMemo, createSignal, type Component } from 'solid-js';
 import type { HistoryTimeRange } from '@/api/charts';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { ResourceOperatorStateSection } from '@/components/Infrastructure/ResourceOperatorStateSection';
@@ -17,6 +17,7 @@ import {
   TechnicalDetailsDisclosure,
   TechnicalDetailsSection,
 } from '@/components/shared/TechnicalDetailsDisclosure';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
 import { DrawerExceptionList } from '@/components/Workloads/DrawerExceptionList';
 import { getDrawerChartAlerts } from '@/components/Workloads/drawerOverviewModel';
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from '@/components/Workloads/guestDrawerModel';
@@ -40,12 +41,6 @@ import {
   getCephClusterFacts,
   getCephClusterStaleNotice,
 } from './proxmoxCephClusterDrawerModel';
-
-const GuestDrawerHistory = lazy(() =>
-  import('@/components/Workloads/GuestDrawerHistory').then(({ GuestDrawerHistory }) => ({
-    default: GuestDrawerHistory,
-  })),
-);
 
 // The inline drawer under a Ceph cluster row, in the shape of every object
 // drawer: the row's own dot and name, Overview and Manage tabs, alerts first,
@@ -135,7 +130,7 @@ const CephClusterOverview: Component<{
       <Show when={historyTarget()}>
         {(target) => (
           <Suspense fallback={<div class="h-48" aria-hidden="true" />}>
-            <GuestDrawerHistory
+            <LazyGuestDrawerHistory
               target={target()}
               range={props.historyRange}
               windowControl={props.historyWindow}

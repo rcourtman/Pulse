@@ -5890,6 +5890,15 @@ cleanup so readers cannot retain orphaned runtime or alert projections.
 
 ## Shared Boundaries
 
+A positive VMID and ordered native endpoints establish `guestTimingRecorded`.
+A scheduled child needs a complete log and unique guest start and terminal
+markers with explicit local clock lines. Interpret them in the node's zone,
+inside its parent task (at most 48 hours). A successful duration must agree.
+A failed section needs its own failure time. Never qualify a reconstruction.
+Read a node's zone at most once per poll within a shared two-second allowance.
+If unavailable, retain only the clock pairs with the accepted cache entry.
+Retry without refetching an immutable log. Keep the original verdict.
+
 Live queue gauges are registered by the scheduler runtime, not by its
 workers. Worker exit cannot hide still-eligible queued work; cancellation
 retires that scheduler's backlog without clearing still-running claims.

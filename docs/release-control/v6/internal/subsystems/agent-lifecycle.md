@@ -2664,6 +2664,12 @@ schema v26 fields.
 
 ## Shared Boundaries
 
+The shared BackupTask field `guestTimingRecorded` is provider evidence.
+A direct guest task or an unambiguous pair of guest timestamps from a
+complete scheduled PVE log can set it. Never use the agent's zone to
+interpret a provider clock. An assigned probe's own clock cannot extend
+the comparison. Check coverage uses the server's accepted timeline.
+
 The connected-infrastructure view retains real agent identities across a server
 restart using the canonical read view, without advancing their last sighting.
 A native TrueNAS connection's shared host metrics shape is not a registration

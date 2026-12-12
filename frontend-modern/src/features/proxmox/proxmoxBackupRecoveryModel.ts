@@ -63,6 +63,8 @@ export interface CoverageTask {
   label: string;
   startedAt: string;
   startedMs?: number;
+  /** Only a guest task with recorded timing can anchor an independent check. */
+  recordedEndMs?: number;
   durationSeconds?: number;
   /** Reported timing/status cannot establish a completed duration; not missing data or zero. */
   durationUnknown?: boolean;
@@ -608,7 +610,7 @@ function taskLabel(
 function taskDuration(
   task: BackupTask,
   nowMs: number,
-): Pick<CoverageTask, 'durationSeconds' | 'durationUnknown'> {
+): Pick<CoverageTask, 'durationSeconds' | 'durationUnknown' | 'recordedEndMs'> {
   if (!task.endTime) return {};
   const start = parseBackupTimestampMs(task.startTime);
   const end = parseBackupTimestampMs(task.endTime);
@@ -625,7 +627,10 @@ function taskDuration(
   ) {
     return { durationUnknown: true };
   }
-  return { durationSeconds: Math.round((end - start) / 1000) };
+  return {
+    durationSeconds: Math.round((end - start) / 1000),
+    ...(task.guestTimingRecorded === true ? { recordedEndMs: end } : {}),
+  };
 }
 
 function selectLatestTask(

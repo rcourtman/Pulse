@@ -2016,6 +2016,15 @@ isolation and replacement of a failed outcome by a newly accepted success.
 
 ## Shared Boundaries
 
+Compare a task only with the latest completed backup resolved to the
+same Coverage workload. No current guest placement, check link or equal
+VMID on another connection can fill a missing task.
+
+The Coverage comparison chooses network endpoints through the monitoring
+resource projection. The availability target ID owns the history read and
+the resource ID opens the Availability detail. A current resource link
+does not establish historical guest ownership or preselect a check.
+
 ### REST facets and container table projection
 
 The unified-resource REST mapper carries PMG metadata, per-source status,

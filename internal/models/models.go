@@ -3673,6 +3673,8 @@ type BackupTask struct {
 	ObservedAt time.Time `json:"observedAt,omitempty"`
 	Size       int64     `json:"size,omitempty"`
 	Error      string    `json:"error,omitempty"`
+	// GuestTimingRecorded distinguishes provider timestamps from guest windows reconstructed from job logs.
+	GuestTimingRecorded bool `json:"guestTimingRecorded,omitempty"`
 	// Synthetic guest tasks may use the whole job's end for report
 	// attribution. It is not a measured end for the guest.
 	EndTimeFromParent bool `json:"-"`

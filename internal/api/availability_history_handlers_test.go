@@ -97,3 +97,57 @@ func TestHandleAvailabilityHistoryEnforcesMethodRangeAndUniqueTargetBound(t *tes
 		t.Fatalf("201 target status = %d, body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestAvailabilityHistoryWindow(t *testing.T) {
+	monitor, _, _ := newTestMonitor(t)
+	store, err := metrics.NewStore(metrics.DefaultConfig(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	setUnexportedField(t, monitor, "metricsStore", store)
+	persistence := config.NewConfigPersistence(t.TempDir())
+	target := config.NormalizeAvailabilityTarget(config.AvailabilityTarget{ID: "one", Name: "Service", Address: "service.local", Protocol: config.AvailabilityProbeHTTPS, Enabled: true})
+	if err := persistence.SaveAvailabilityTargets([]config.AvailabilityTarget{target}); err != nil {
+		t.Fatal(err)
+	}
+	router := &Router{monitor: monitor, persistence: persistence}
+	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Minute).Add(7 * time.Second)
+	if err := store.WriteAvailabilityObservationSync(metrics.AvailabilityObservation{ObservationID: "fail", TargetID: target.ID, ConfigRevision: target.ConfigRevision, Outcome: metrics.AvailabilityUnreachable, TimelineAt: at, IngestedAt: at, ValidFor: 3 * time.Second, ExecutionSource: metrics.AvailabilitySourceLocal}); err != nil {
+		t.Fatal(err)
+	}
+	query := func(ids []string, start, end time.Time, r string, status int) availabilityHistoryTargetResponse {
+		t.Helper()
+		body, _ := json.Marshal(availabilityHistoryRequest{TargetIDs: ids, Window: &availabilityHistoryWindow{start, end}, Range: r})
+		rec := httptest.NewRecorder()
+		router.handleAvailabilityHistory(rec, httptest.NewRequest(http.MethodPost, "/api/availability-history", bytes.NewReader(body)))
+		if rec.Code != status {
+			t.Fatalf("unexpected status %d: %s", rec.Code, rec.Body.String())
+		}
+		var response availabilityHistoryResponse
+		if status != http.StatusOK {
+			return availabilityHistoryTargetResponse{}
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil || len(response.Targets) != 1 {
+			t.Fatalf("window: %s", rec.Body.String())
+		}
+		return response.Targets[0]
+	}
+	ids := []string{target.ID}
+	end := at.Add(time.Minute)
+	got := query(ids, at, end, "", 200)
+	if len(got.Intervals) != 1 || !got.Intervals[0].Start.Equal(at) || !got.Intervals[0].End.Equal(at.Add(3*time.Second)) || got.CurrentRevision != target.ConfigRevision || got.Summary != nil {
+		t.Fatalf("detail: %+v", got)
+	}
+	if got := query([]string{"missing"}, at, end, "", 200); got.Error == nil || got.Error.Code != "not_found" {
+		t.Fatal(got)
+	}
+	if got := query(ids, at.Add(-48*time.Hour), end.Add(-48*time.Hour), "", 200); got.Error == nil || got.Error.Code != "expired" {
+		t.Fatal(got)
+	}
+	query(ids, at, end, "1h", 400)
+	query(ids, end, at, "", 400)
+	query(ids, at.Add(-24*time.Hour), end, "", 400)
+	query(ids, at, end.Add(2*time.Hour), "", 400)
+	query([]string{"one", "two"}, at, end, "", 400)
+}

@@ -2813,6 +2813,16 @@ removal/failure retention and containing publication remain separate evidence.
 
 ## Shared Boundaries
 
+A newer backup than the selected guest task leaves the comparison inline
+with an explanation and no picker. Ceph and storage pool details share
+the lazy chart entry while each drawer retains its own history range,
+loading boundary and chart state.
+
+Coverage opens the optional comparison inline in the existing detail row.
+Use the shared labelled select, keep the interval list available without
+colour or hover, and return focus to the disclosure on Escape. The release
+switch guards the entire entry point, including its unavailable state.
+
 ### Transport-independent operator rows
 
 Proxmox/Storage and Docker presenters retain the shared table/detail, responsive

@@ -1,4 +1,9 @@
 {
+  "backupAvailability": {
+    "name": "Backup availability comparison",
+    "stage": "build",
+    "guides": []
+  },
   "infrastructureMap": {
     "name": "Map",
     "stage": "released",

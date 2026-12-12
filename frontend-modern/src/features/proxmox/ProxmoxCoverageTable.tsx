@@ -3,12 +3,14 @@ import {
   Show,
   createEffect,
   createMemo,
+  lazy,
   createSignal,
   on,
   type Accessor,
   type JSX,
 } from 'solid-js';
 
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import { Button } from '@/components/shared/Button';
 import {
   InlineDetailPanel,
@@ -570,6 +572,8 @@ const buildCoverageDetailSections = (row: WorkloadCoverageRow): DetailSection[] 
     },
   ]);
 
+const BackupAvailabilityComparison = lazy(() => import('./BackupAvailabilityComparison'));
+
 // Several points can share a reader, location and rounded age. Tapping a point
 // shows what tells it apart, in the same shape as its By date record.
 function coverageRestorePointDetails(artifact: RecoverableArtifact) {
@@ -1057,7 +1061,7 @@ export function ProxmoxCoverageTable(props: {
                                   compact={layoutMode() === 'compact'}
                                 />
                                 <Show when={backupAgeIsListedOnly()}>
-                                  <span class="block text-[10px] leading-tight text-muted">
+                                  <span class="block text-[10px] leading-tight whitespace-normal text-muted">
                                     <span aria-hidden="true">Listed only</span>
                                     <span class="sr-only">from the available list only</span>
                                   </span>
@@ -1172,6 +1176,20 @@ export function ProxmoxCoverageTable(props: {
                                 Last backup job failed:{' '}
                                 {row.latestTask?.error?.trim() || 'no error reported'}
                               </InlineNotice>
+                            </Show>
+                            <Show
+                              when={
+                                isFeatureAvailable('backupAvailability') &&
+                                row.latestTask?.label !== 'Running' &&
+                                row.latestTask
+                              }
+                            >
+                              {(task) => (
+                                <BackupAvailabilityComparison
+                                  task={task()}
+                                  newestBackupMs={row.latestBackup?.createdMs}
+                                />
+                              )}
                             </Show>
                             <Show when={row.latestBackup}>
                               {(backup) => (

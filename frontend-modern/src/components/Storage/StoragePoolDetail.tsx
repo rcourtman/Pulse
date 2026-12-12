@@ -1,4 +1,4 @@
-import { Component, For, Show, Suspense, createMemo, lazy } from 'solid-js';
+import { Component, For, Show, Suspense, createMemo } from 'solid-js';
 import type { HistoryTimeRange } from '@/api/charts';
 import {
   compactDetailRows,
@@ -12,6 +12,7 @@ import {
   TechnicalDetailsDisclosure,
   TechnicalDetailsSection,
 } from '@/components/shared/TechnicalDetailsDisclosure';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
 import { DrawerExceptionList } from '@/components/Workloads/DrawerExceptionList';
 import { getDrawerChartAlerts } from '@/components/Workloads/drawerOverviewModel';
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from '@/components/Workloads/guestDrawerModel';
@@ -46,13 +47,6 @@ import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { formatTemperature } from '@/utils/temperature';
 import type { HistoryWindowControl } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
 import { useStoragePoolDetailModel } from './useStoragePoolDetailModel';
-
-// Loaded once a pool drawer opens, so the Storage table chunk does not carry it.
-const GuestDrawerHistory = lazy(() =>
-  import('@/components/Workloads/GuestDrawerHistory').then(({ GuestDrawerHistory }) => ({
-    default: GuestDrawerHistory,
-  })),
-);
 
 interface StoragePoolDetailProps {
   record: StorageRecord;
@@ -200,7 +194,7 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
       />
 
       <Suspense fallback={<div class="h-48" aria-hidden="true" />}>
-        <GuestDrawerHistory
+        <LazyGuestDrawerHistory
           target={historyTarget()}
           range={props.historyRange ?? GUEST_DRAWER_HISTORY_DEFAULT_RANGE}
           onRangeChange={props.onHistoryRangeChange}

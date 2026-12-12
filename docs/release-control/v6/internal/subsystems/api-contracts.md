@@ -2065,6 +2065,15 @@ show `message`.
 
 ## Shared Boundaries
 
+The monitoring read at `POST /api/availability-history` accepts a
+single-target `window` instead of a named range. The precise mode returns
+bounded intervals and the current revision as specified in
+`docs/AVAILABILITY_HISTORY_CONTRACT.md`. The fleet response stays unchanged.
+PVE inventory admits the optional `guestTimingRecorded` flag for direct
+tasks and for explicit guest clock pairs validated against a scheduled
+parent. An omitted flag still leaves timing unverified. No raw provider
+log or node time zone is added to the response.
+
 ### CLI API redirects retain their configured authority
 
 The existing authenticated `pulse fleet connections` and `pulse actions`
