@@ -87,6 +87,7 @@ type ReplicationJobRecord = ReplicationJob & {
 };
 
 export interface ReplicationStaleNotice {
+  kind: BackupSourceFreshnessKind;
   badge: string;
   compactBadge: string;
   detail: string;
@@ -94,6 +95,7 @@ export interface ReplicationStaleNotice {
 }
 
 const RETAINED_REPLICATION_NOTICE: ReplicationStaleNotice = {
+  kind: 'stale',
   badge: 'Stale data',
   compactBadge: 'Stale',
   detail: 'Pulse could not refresh replication jobs. This job is shown as last reported.',
@@ -155,8 +157,15 @@ const buildProxmoxNodeStaleSource = (
           : `No Proxmox report from ${name} for ${age}`
       : stale.reason;
   const notice: ReplicationStaleNotice = {
-    badge: age ? `Stale · ${age}` : 'Stale data',
-    compactBadge: 'Stale',
+    kind: stale.kind,
+    badge: collectionFailed
+      ? age
+        ? `Poll failed · ${age}`
+        : 'Poll failed'
+      : age
+        ? `Stale · ${age}`
+        : 'Stale data',
+    compactBadge: collectionFailed ? 'Poll failed' : 'Stale',
     detail: `${reason} — showing the last values received.`,
     ...(stale.error ? { error: stale.error } : {}),
   };
@@ -306,48 +315,48 @@ const REPLICATION_COLUMN_WIDTH_CLASS: Record<
     error: 'w-0',
   },
   basic: {
-    status: 'w-[13%]',
+    status: 'w-[16%]',
     job: 'w-[9%]',
-    guest: 'w-[31%]',
+    guest: 'w-[29%]',
     route: 'w-[16%]',
     schedule: 'w-0',
     lastSync: 'w-[14%]',
-    nextSync: 'w-[17%]',
+    nextSync: 'w-[16%]',
     duration: 'w-0',
     fails: 'w-0',
     error: 'w-0',
   },
   operational: {
-    status: 'w-[11%]',
+    status: 'w-[13%]',
     job: 'w-[8%]',
-    guest: 'w-[25%]',
+    guest: 'w-[24%]',
     route: 'w-[14%]',
     schedule: 'w-0',
     lastSync: 'w-[11%]',
-    nextSync: 'w-[14%]',
+    nextSync: 'w-[13%]',
     duration: 'w-[11%]',
     fails: 'w-[6%]',
     error: 'w-0',
   },
   expanded: {
-    status: 'w-[9%]',
+    status: 'w-[12%]',
     job: 'w-[6%]',
-    guest: 'w-[20%]',
+    guest: 'w-[18%]',
     route: 'w-[11%]',
     schedule: 'w-[8%]',
     lastSync: 'w-[8%]',
     nextSync: 'w-[11%]',
     duration: 'w-[8%]',
     fails: 'w-[5%]',
-    error: 'w-[14%]',
+    error: 'w-[13%]',
   },
   full: {
-    status: 'w-[9%]',
-    job: 'w-[7%]',
+    status: 'w-[11%]',
+    job: 'w-[6%]',
     guest: 'w-[20%]',
     route: 'w-[11%]',
     schedule: 'w-[8%]',
-    lastSync: 'w-[9%]',
+    lastSync: 'w-[8%]',
     nextSync: 'w-[11%]',
     duration: 'w-[8%]',
     fails: 'w-[4%]',
@@ -846,7 +855,9 @@ const ReplicationJobDetail: Component<{
       <Show when={props.staleNotice}>
         {(notice) => (
           <InlineNotice tone="warning" role="status" data-testid="replication-job-stale-notice">
-            <span class="font-semibold">Stale data.</span>{' '}
+            <span class="font-semibold">
+              {notice().kind === 'collection-error' ? 'Poll failed.' : 'Stale data.'}
+            </span>{' '}
             <span aria-live="off">{notice().detail}</span>
           </InlineNotice>
         )}
@@ -983,7 +994,9 @@ export const ProxmoxReplicationTable: Component<{
         job.error,
         job.comment,
         replicationJobSearchLabel(job),
-        staleNotice ? `${staleNotice.badge} ${staleNotice.detail}` : '',
+        staleNotice
+          ? `${staleNotice.badge} ${staleNotice.detail}${staleNotice.kind === 'collection-error' ? ' stale data' : ''}`
+          : '',
       ]
         .filter(Boolean)
         .join(' ')
@@ -1426,7 +1439,9 @@ export const ProxmoxReplicationTable: Component<{
                                       class={`block truncate ${isCompact() ? 'text-[10px] leading-tight' : 'text-[11px]'} font-medium ${ind().tone}`}
                                     >
                                       {isCompact()
-                                        ? (ind().compactLabel ?? ind().label)
+                                        ? classification() === 'stale' && staleNotice()
+                                          ? staleNotice()!.compactBadge
+                                          : (ind().compactLabel ?? ind().label)
                                         : classification() === 'stale' && staleNotice()
                                           ? staleNotice()!.badge
                                           : ind().label}

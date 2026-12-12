@@ -121,12 +121,15 @@ describe('getReplicationJobStaleNotice', () => {
     });
 
     expect(getReplicationJobStaleNotice(makeJob(), [failedNode], now)).toEqual({
-      badge: 'Stale data',
-      compactBadge: 'Stale',
+      kind: 'collection-error',
+      badge: 'Poll failed',
+      compactBadge: 'Poll failed',
       detail: 'Proxmox API authentication failed on pve-a — showing the last values received.',
     });
     expect(getReplicationJobStaleNotice(makeJob(), [previousReading], now)).toMatchObject({
-      badge: 'Stale · 18m',
+      kind: 'collection-error',
+      badge: 'Poll failed · 18m',
+      compactBadge: 'Poll failed',
       detail:
         'Proxmox API authentication failed on pve-a (last report 18m ago) — showing the last values received.',
     });
@@ -136,7 +139,11 @@ describe('getReplicationJobStaleNotice', () => {
         [previousReading, quietPeer],
         now,
       ),
-    ).toMatchObject({ badge: 'Stale · 18m' });
+    ).toMatchObject({
+      kind: 'collection-error',
+      badge: 'Poll failed · 18m',
+      compactBadge: 'Poll failed',
+    });
   });
 
   it('surfaces telemetry_stale age and Proxmox source errors for the source node', () => {
@@ -156,6 +163,7 @@ describe('getReplicationJobStaleNotice', () => {
     });
     const notice = getReplicationJobStaleNotice(makeJob(), [staleNode]);
     expect(notice).toEqual({
+      kind: 'stale',
       badge: 'Stale · 18m',
       compactBadge: 'Stale',
       detail:
@@ -178,11 +186,13 @@ describe('getReplicationJobStaleNotice', () => {
       health: { verdict: 'ok', reasons: [] },
     });
     expect(getReplicationJobStaleNotice(makeJob(), [lastSeenOnlyNode], now)).toEqual({
+      kind: 'stale',
       badge: 'Stale · 25m',
       compactBadge: 'Stale',
       detail: 'No Proxmox report from pve-a for 25m — showing the last values received.',
     });
     expect(getReplicationJobStaleNotice(makeJob(), [lastSeenOnlyNode], now + 60_000)).toEqual({
+      kind: 'stale',
       badge: 'Stale · 26m',
       compactBadge: 'Stale',
       detail: 'No Proxmox report from pve-a for 26m — showing the last values received.',
@@ -196,6 +206,7 @@ describe('getReplicationJobStaleNotice', () => {
       health: { verdict: 'ok', reasons: [] },
     });
     expect(getReplicationJobStaleNotice(makeJob(), [zeroTimeNode], now)).toEqual({
+      kind: 'stale',
       badge: 'Stale data',
       compactBadge: 'Stale',
       detail: 'No recent Proxmox report from pve-a — showing the last values received.',
@@ -228,8 +239,9 @@ describe('getReplicationJobStaleNotice', () => {
         now,
       ),
     ).toEqual({
-      badge: 'Stale · 3h',
-      compactBadge: 'Stale',
+      kind: 'collection-error',
+      badge: 'Poll failed · 3h',
+      compactBadge: 'Poll failed',
       detail:
         'No Proxmox report from site-a for 3h (502 Bad Gateway) — showing the last values received.',
       error: '502 Bad Gateway',
@@ -884,13 +896,13 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
       );
       expect(screen.queryByTestId('proxmox-replication-stale-notice')).toBeNull();
       const row = screen.getByText('900 (dr-core)').closest('tr')!;
-      expect(within(row).getByText('Stale · 3h')).toBeInTheDocument();
+      expect(within(row).getByText('Poll failed · 3h')).toBeInTheDocument();
 
       vi.advanceTimersByTime(61 * 60_000);
       expect(screen.getByTestId('proxmox-replication-collection-notice-detail')).toHaveTextContent(
         'Last Proxmox reading: site-dr 4 hours ago.',
       );
-      expect(within(row).getByText('Stale · 4h')).toBeInTheDocument();
+      expect(within(row).getByText('Poll failed · 4h')).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -955,7 +967,7 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
       const edgeRow = screen.getByText('102 (edge-gateway)').closest('tr')!;
       expect(within(billingRow).getByText('Stale · 25m')).toBeInTheDocument();
       expect(within(edgeRow).getByText('Failed')).toBeInTheDocument();
-      expect(within(edgeRow).getByText('Stale · 18m')).toBeInTheDocument();
+      expect(within(edgeRow).getByText('Poll failed · 18m')).toBeInTheDocument();
 
       await fireEvent.click(
         screen.getByRole('button', { name: 'Expand details for replication job 101-0' }),
@@ -976,7 +988,7 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
         'Last Proxmox reading: pve-edge-01 19 mins ago.',
       );
       expect(within(billingRow).getByText('Stale · 26m')).toBeInTheDocument();
-      expect(within(edgeRow).getByText('Stale · 19m')).toBeInTheDocument();
+      expect(within(edgeRow).getByText('Poll failed · 19m')).toBeInTheDocument();
       expect(within(drawer).getByRole('img', { name: 'Stale · 26m' })).toBeInTheDocument();
       expect(drawerNotice.querySelector('[aria-live="off"]')).toHaveTextContent(
         'No Proxmox report from pve-prod-01 for 26m — showing the last values received.',
@@ -1108,5 +1120,144 @@ describe('ProxmoxReplicationTable stale-reading presentation', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('shows Poll failed on failed-poll rows, drawers, phone layouts, and search without hiding quiet stale controls', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(nowMs);
+    const failedNode = makeNode({
+      id: 'pve:pve-fail',
+      name: 'pve-fail',
+      proxmox: { instance: 'site-a', nodeName: 'pve-fail', connectionHealth: 'error' },
+      sourceStatus: {
+        proxmox: {
+          status: 'error',
+          error: 'API token rejected',
+          lastSeen: new Date(nowMs - 15 * 60_000).toISOString(),
+        },
+      },
+    });
+    const failedNoTimeNode = makeNode({
+      id: 'pve:pve-auth',
+      name: 'pve-auth',
+      proxmox: { instance: 'site-a', nodeName: 'pve-auth', connectionHealth: 'unauthorized' },
+      sourceStatus: {
+        proxmox: {
+          status: 'unauthorized',
+          lastSeen: '0001-01-01T00:00:00Z',
+        },
+      },
+    });
+    const staleNode = makeNode({
+      id: 'pve:pve-stale',
+      name: 'pve-stale',
+      proxmox: { instance: 'site-a', nodeName: 'pve-stale', connectionHealth: 'stale' },
+      sourceStatus: {
+        proxmox: {
+          status: 'stale',
+          lastSeen: new Date(nowMs - 25 * 60_000).toISOString(),
+        },
+      },
+    });
+    const jobs: ReplicationJobWithPoll[] = [
+      makeJob({
+        id: 'site-a-200-0',
+        jobId: '200-0',
+        guestId: 200,
+        guestName: 'poll-fail-db',
+        sourceNode: 'pve-fail',
+        lastSyncStatus: 'ok',
+        failCount: 0,
+      }),
+      makeJob({
+        id: 'site-a-201-0',
+        jobId: '201-0',
+        guestId: 201,
+        guestName: 'poll-fail-broken',
+        sourceNode: 'pve-auth',
+        lastSyncStatus: 'error',
+        failCount: 3,
+        error: 'target dataset busy',
+      }),
+      makeJob({
+        id: 'site-a-202-0',
+        jobId: '202-0',
+        guestId: 202,
+        guestName: 'quiet-stale-web',
+        sourceNode: 'pve-stale',
+        lastSyncStatus: 'ok',
+        failCount: 0,
+      }),
+    ];
+
+    mount(
+      () => jobs,
+      () => [failedNode, failedNoTimeNode, staleNode],
+    );
+
+    const pollFailRow = screen.getByText('200 (poll-fail-db)').closest('tr')!;
+    expect(within(pollFailRow).getByText('Poll failed · 15m')).toBeInTheDocument();
+    expect(within(pollFailRow).queryByText(/Stale/)).not.toBeInTheDocument();
+
+    const failedJobRow = screen.getByText('201 (poll-fail-broken)').closest('tr')!;
+    expect(within(failedJobRow).getByText('Failed')).toBeInTheDocument();
+    expect(within(failedJobRow).getByText('Poll failed')).toBeInTheDocument();
+
+    const quietStaleRow = screen.getByText('202 (quiet-stale-web)').closest('tr')!;
+    expect(within(quietStaleRow).getByText('Stale · 25m')).toBeInTheDocument();
+    expect(within(quietStaleRow).queryByText(/Poll failed/)).not.toBeInTheDocument();
+
+    // Expanding the poll-failed job leads the drawer status and warning with Poll failed.
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Expand details for replication job 200-0' }),
+    );
+    const drawer = screen.getByTestId('replication-job-detail');
+    expect(within(drawer).getByRole('img', { name: 'Poll failed · 15m' })).toBeInTheDocument();
+    expect(within(drawer).getByTestId('replication-job-stale-notice')).toHaveTextContent(
+      'Poll failed. No Proxmox report from pve-fail for 15m (API token rejected) — showing the last values received.',
+    );
+
+    // Expanding the Failed job on an auth-failed source keeps Failed header and Poll failed. notice.
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Expand details for replication job 201-0' }),
+    );
+    const failedDrawer = screen.getByTestId('replication-job-detail');
+    expect(within(failedDrawer).getByRole('img', { name: 'Failed' })).toBeInTheDocument();
+    expect(within(failedDrawer).getByTestId('replication-job-stale-notice')).toHaveTextContent(
+      'Poll failed. Proxmox API authentication failed on pve-auth — showing the last values received.',
+    );
+
+    // Searching "poll failed" narrows to collection-failed jobs only; "stale" matches all three.
+    const search = screen.getByPlaceholderText('Search jobs, guests, nodes');
+    fireEvent.input(search, { target: { value: 'poll failed' } });
+    expect(screen.getByRole('button', { name: 'All, 2' })).toBeInTheDocument();
+    expect(screen.getByText('200 (poll-fail-db)')).toBeInTheDocument();
+    expect(screen.getAllByText('201 (poll-fail-broken)').length).toBeGreaterThan(0);
+    expect(screen.queryByText('202 (quiet-stale-web)')).not.toBeInTheDocument();
+
+    fireEvent.input(search, { target: { value: 'stale' } });
+    expect(screen.getByRole('button', { name: 'All, 3' })).toBeInTheDocument();
+    expect(screen.getByText('200 (poll-fail-db)')).toBeInTheDocument();
+    expect(screen.getAllByText('201 (poll-fail-broken)').length).toBeGreaterThan(0);
+    expect(screen.getByText('202 (quiet-stale-web)')).toBeInTheDocument();
+
+    // Compact phone layout shows Poll failed for failed polls and Stale for quiet staleness.
+    cleanup();
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(360);
+    mount(
+      () => jobs,
+      () => [failedNode, failedNoTimeNode, staleNode],
+    );
+
+    const phonePollFailRow = screen.getByText('200 poll-fail-db').closest('tr')!;
+    expect(within(phonePollFailRow).getByText('Poll failed')).toBeInTheDocument();
+    expect(within(phonePollFailRow).queryByText('Stale')).not.toBeInTheDocument();
+
+    const phoneFailedJobRow = screen.getByText('201 poll-fail-broken').closest('tr')!;
+    expect(within(phoneFailedJobRow).getByText('Failed')).toBeInTheDocument();
+    expect(within(phoneFailedJobRow).getByText('Poll failed')).toBeInTheDocument();
+
+    const phoneStaleRow = screen.getByText('202 quiet-stale-web').closest('tr')!;
+    expect(within(phoneStaleRow).getByText('Stale')).toBeInTheDocument();
+    expect(within(phoneStaleRow).queryByText('Poll failed')).not.toBeInTheDocument();
   });
 });
