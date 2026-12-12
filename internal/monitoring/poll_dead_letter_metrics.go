@@ -125,16 +125,25 @@ func (c *pollDeadLetterCollector) Collect(ch chan<- prometheus.Metric) {
 			c.recent[key] = expires
 		}
 	}
+	// Keep recovered labels separate: growing the live counts map here
+	// would rehash historical zeros under the runtime registration lock.
+	var zeros []metricKey
 	for key, expires := range c.recent {
 		if !expires.After(now) {
 			delete(c.recent, key)
 		} else if _, ok := counts[key]; !ok {
-			counts[key] = 0
+			if zeros == nil {
+				zeros = make([]metricKey, 0, max(0, len(c.recent)-len(counts)))
+			}
+			zeros = append(zeros, key)
 		}
 	}
 	c.mu.Unlock()
 
 	for key, count := range counts {
 		ch <- prometheus.MustNewConstMetric(c.depth, prometheus.GaugeValue, float64(count), key.instanceType, key.instance)
+	}
+	for _, key := range zeros {
+		ch <- prometheus.MustNewConstMetric(c.depth, prometheus.GaugeValue, 0, key.instanceType, key.instance)
 	}
 }
