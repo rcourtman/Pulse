@@ -52,6 +52,7 @@ import type { Resource } from '@/types/resource';
 import { formatBytes, formatSpeed } from '@/utils/format';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { showError, showSuccess } from '@/utils/toast';
+import type { MapNavigation } from './useMapNavigation';
 import './infrastructureMap.css';
 import {
   formatBackupAge,
@@ -676,7 +677,10 @@ const formatSampleAge = (sampleAtMs: number, nowMs: number): string => {
 // component so coming back to the map does not search for its layout again.
 const fitChoices: FitMemory['choices'] = new Map();
 
-export function InfrastructureMapSurface() {
+export function InfrastructureMapSurface(props: { navigation?: MapNavigation } = {}) {
+  const navigation = props.navigation;
+  const visit = navigation?.visit();
+  const saved = visit?.filters;
   const { resources, loading, error, refetch } = useResources();
   const loadError = () => error?.();
   const darkMode = useDarkMode();
@@ -695,13 +699,28 @@ export function InfrastructureMapSurface() {
   );
   const [layoutMode, setLayoutMode] = createSignal<MapLayoutMode>(initialPrefs.layoutMode);
   const [liveTraffic, setLiveTraffic] = createSignal(initialPrefs.liveTraffic);
-  const [namesHidden, setNamesHidden] = createSignal(false);
+  const [namesHidden, setNamesHidden] = createSignal(saved?.namesHidden ?? false);
   const [exporting, setExporting] = createSignal(false);
-  const [attentionOnly, setAttentionOnly] = createSignal(false);
-  const [activeTrafficOnly, setActiveTrafficOnly] = createSignal(false);
-  const [searchQuery, setSearchQuery] = createSignal('');
-  const [networkFilter, setNetworkFilter] = createSignal<string | null>(null);
-  const [drawerTarget, setDrawerTarget] = createSignal<MapInspectTarget | null>(null);
+  const [attentionOnly, setAttentionOnly] = createSignal(saved?.attentionOnly ?? false);
+  const [activeTrafficOnly, setActiveTrafficOnly] = createSignal(saved?.activeTrafficOnly ?? false);
+  const [searchQuery, setSearchQuery] = createSignal(saved?.searchQuery ?? '');
+  const [networkFilter, setNetworkFilter] = createSignal<string | null>(
+    saved?.networkFilter ?? null,
+  );
+  const [dockedTarget, setDockedTarget] = createSignal<MapInspectTarget | null>(null);
+  const drawerTarget = () => navigation?.panel()?.target ?? dockedTarget();
+
+  if (visit) {
+    createEffect(() => {
+      visit.filters = {
+        attentionOnly: attentionOnly(),
+        activeTrafficOnly: activeTrafficOnly(),
+        searchQuery: searchQuery(),
+        networkFilter: networkFilter(),
+        namesHidden: namesHidden(),
+      };
+    });
+  }
   const [zoom, setZoom] = createSignal(MIN_ZOOM);
   const [pan, setPan] = createSignal({ x: 0, y: 0 });
   const [dragging, setDragging] = createSignal(false);
@@ -848,7 +867,7 @@ export function InfrastructureMapSurface() {
         setHover(null);
         setArmed(null);
         if (drawerTarget()?.kind === 'network') {
-          setDrawerTarget(null);
+          closeDrawer();
         }
       }
     });
@@ -1350,6 +1369,26 @@ export function InfrastructureMapSurface() {
   };
 
   const [svgElement, setSvgElement] = createSignal<SVGSVGElement>();
+  // The shell outlives the page. Capture while it still contains the map,
+  // and restore once the drawing has given it its full scrollable height.
+  if (visit && navigation?.shell) {
+    const shell = navigation.shell;
+    const top = visit.scrollTop;
+    let restored = false;
+    createEffect(() => {
+      if (restored || !svgElement()) return;
+      const frame = requestAnimationFrame(() => {
+        shell.scrollTop = top;
+        restored = true;
+      });
+      onCleanup(() => cancelAnimationFrame(frame));
+    });
+    const remember = () => {
+      if (restored) visit.scrollTop = shell.scrollTop;
+    };
+    shell.addEventListener('scroll', remember);
+    onCleanup(() => shell.removeEventListener('scroll', remember));
+  }
   // The map is one stop for the Tab key, not one for every tile: with 190
   // tiles that was 190 presses to get past it. The stop is the tile that
   // last had focus, or the first one drawn, and the arrow keys move from
@@ -1672,14 +1711,14 @@ export function InfrastructureMapSurface() {
     drawerReturnElement =
       active instanceof HTMLElement || active instanceof SVGElement ? active : null;
     clearInspection();
-    setDrawerTarget(target);
+    if (!navigation?.inspect(target)) setDockedTarget(target);
   };
-  const closeDrawer = () => {
+  const dismissDrawer = () => {
     const returnHitId = drawerReturnHitId;
     const returnEl = drawerReturnElement;
     drawerReturnHitId = null;
     drawerReturnElement = null;
-    setDrawerTarget(null);
+    setDockedTarget(null);
     if (typeof requestAnimationFrame === 'undefined') return;
     requestAnimationFrame(() => {
       const svg = svgElement();
@@ -1703,6 +1742,18 @@ export function InfrastructureMapSurface() {
       }
     });
   };
+
+  const closeDrawer = () => {
+    if (navigation?.panel()) navigation.close();
+    else dismissDrawer();
+  };
+  if (navigation) {
+    createEffect(
+      on(navigation.panel, (panel, previous) => {
+        if (!panel && previous) dismissDrawer();
+      }),
+    );
+  }
 
   // An arrow key, Home or End moves the focus to another tile. Enter/Space on
   // an overflow tile opens the group drawer. Escape dismisses an open tooltip.
@@ -2733,7 +2784,10 @@ export function InfrastructureMapSurface() {
           namesHidden={namesHidden()}
           kioskMode={kioskMode()}
           hrefForResourceId={hrefForResourceId}
-          onSelectTarget={(next) => setDrawerTarget(next)}
+          panel={navigation?.panel()}
+          onSelectTarget={(next) => {
+            if (!navigation?.inspect(next)) setDockedTarget(next);
+          }}
           onFilterByNetwork={(next) => setNetworkFilter(next)}
           onFilterByActiveTraffic={(active) => setActiveTrafficOnly(active)}
           onClose={closeDrawer}

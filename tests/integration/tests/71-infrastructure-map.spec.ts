@@ -609,8 +609,83 @@ test.describe("Infrastructure map", () => {
     await expect(page.getByText(name).first()).toBeVisible();
     await expect(page).toHaveURL(/\/map$/);
 
+    const shell = page.locator(".app-scroll-shell");
+    const offset = await shell.evaluate((element) => element.scrollTop);
+    expect(offset).toBeGreaterThan(0);
     await guest.tap();
     await expect.poll(() => pathOf(page), { timeout: 30_000 }).toBe(href);
+    await page.goBack();
+    // WebKit can report an intersection ratio of zero for a visible SVG
+    // anchor. Check what a tap at the centre of the tile would actually hit.
+    await expect
+      .poll(() =>
+        guest.evaluate((anchor) => {
+          const box = anchor.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          );
+          return hit !== null && anchor.contains(hit);
+        }),
+      )
+      .toBe(true);
+    await expect
+      .poll(async () => Math.abs((await shell.evaluate((el) => el.scrollTop)) - offset))
+      .toBeLessThanOrEqual(2);
+
+    const search = page.getByTestId("infrastructure-map-search");
+    await search.fill(name);
+    await guest.tap();
+    await expect(page.getByText("Tap again to open")).toBeVisible();
+    await guest.tap();
+    await expect.poll(() => pathOf(page)).toBe(href);
+    await page.goBack();
+    await expect(search).toHaveValue(name);
+    await expect(page).toHaveURL(/\/map$/);
+    expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(name);
+
+    await page.goForward();
+    await expect.poll(() => pathOf(page)).toBe(href);
+    await mapEntryForViewport(page).visibleEntry.tap();
+    await expect(search).toHaveValue("");
+  });
+
+  test("Back retraces phone inspectors and an explicit close leaves no extra step", async ({
+    page,
+  }, testInfo) => {
+    test.skip(!isPhoneProject(testInfo.project.name), "Requires the narrow overlay");
+    await asDevelopmentBuild(page);
+    await page.goto("/proxmox/overview", { waitUntil: "domcontentloaded" });
+    const entry = mapEntryForViewport(page).visibleEntry;
+    await expect(entry).toBeVisible({ timeout: 60_000 });
+    const previous = pathOf(page);
+    await entry.tap();
+    const networks = page.getByTestId("infrastructure-map-networks-summary");
+    await networks.tap();
+    const drawer = page.getByTestId("infrastructure-map-drawer");
+    const list = page.getByTestId("infrastructure-map-network-list");
+    const detail = list.getByRole("button").first();
+    const drawerSearch = page.getByTestId("infrastructure-map-drawer-search");
+    const query = (await detail.innerText()).trim().split(/\s+/)[0];
+    await drawerSearch.fill(query);
+    await detail.tap();
+    await expect(drawerSearch).toHaveValue("");
+    await expect(list).toBeHidden();
+    await expect(drawer).toBeVisible();
+    await page.goBack();
+    await expect(list).toBeVisible();
+    await expect(drawerSearch).toHaveValue(query);
+    await page.goBack();
+    await expect(drawer).toBeHidden();
+    await expect(networks).toBeFocused();
+    await page.goForward();
+    await expect(list).toBeVisible();
+    await detail.tap();
+    await drawer.getByRole("button", { name: "Filter map", exact: true }).tap();
+    await expect(drawer).toBeHidden();
+    await expect(page.getByTestId("infrastructure-map-filter-bar")).toBeVisible();
+    await page.goBack();
+    await expect.poll(() => pathOf(page)).toBe(previous);
   });
 
   test("search, attention filter, group drawer, and zoom controls work together", async ({

@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "f49dada6b1d2b0d7350b7203196c3806491d92b4",
+  "verified_at": "2026-12-11T23:58:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/useMapNavigation.ts",
+    "frontend-modern/src/pages/InfrastructureMap.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "13356302bea9e5fe7c016c7d78e825d0bc6995322865ce0d4d8c19d9aae68bb2",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "a1bb47aecc3e82ef57b7991f2bb2ed5947b08952b7d0edeed17958845492c002",
+    "frontend-modern/src/features/infrastructureMap/useMapNavigation.ts": "7bacabd329bab2d5ee1d9d7a1f57b168bcceac8ca6d5225b8463ea0de1e6a770",
+    "frontend-modern/src/pages/InfrastructureMap.tsx": "a12b94590a8ca1a082f6633775c573d1ad10d5bcaef476b22728e94e1f73bd8a"
+  },
+  "routes": [
+    "/map",
+    "/proxmox/overview",
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 740,
+      "height": 840
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 385,
+      "height": 656
+    }
+  ],
+  "states": [
+    "Production frontend in Playwright Chromium and WebKit with a mixed test estate. Light and dark views, narrow overlays, docked inspectors, empty inventory, loading, API failure and recovery.",
+    "Filtered and unfiltered map, attention and traffic filters, hidden names, search miss, fresh visit and reload. Network list, nested details, direct network inspection and scrolled traffic list."
+  ],
+  "interactions": [
+    "Tap a VM twice and use Back. Check the same resource and scroll offset at 390 pixels, or 350 with a network filter. Search for Plex, open the result and verify the search on return. Reopen Map from navigation and check the fresh view.",
+    "Search the network list, open details and use Back twice, then Forward twice. Apply a filter, open a VM from a separate detail search, return to that search, choose All networks and close. Follow a Docker link and verify the traffic drawer returns at 210 pixels.",
+    "Inspect direct network navigation, hover and keyboard activation, Escape to clear then close, outside tap and focus return. Resize across the docking breakpoint and inspect placement, scroll, tap targets and overflow in screenshots. Retry the simulated outage."
+  ]
+}
