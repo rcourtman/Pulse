@@ -39,6 +39,7 @@ import type { Resource, ResourceCephServiceMeta } from '@/types/resource';
 import { ProxmoxCephClusterDrawer } from './ProxmoxCephClusterDrawer';
 import {
   getCephClusterStaleNotice,
+  getCephReadingTime,
   getCephMonitorCount,
   type CephStaleNotice,
 } from './proxmoxCephClusterDrawerModel';
@@ -427,7 +428,7 @@ export const ProxmoxCephTable: Component<{
   const displayedCephFreshness = createMemo(() =>
     summarizePartitionedStaleSourceItems(
       filtered(),
-      'proxmox',
+      getCephReadingTime,
       (cluster) => getCephClusterStaleNotice(cluster)?.kind ?? null,
       (cluster) => cluster.platformId,
     ),

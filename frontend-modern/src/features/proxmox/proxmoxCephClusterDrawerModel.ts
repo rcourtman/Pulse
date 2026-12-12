@@ -10,7 +10,10 @@ import {
   formatPlatformTableIntegerValue,
   formatPlatformTablePercentValue,
 } from '@/features/platformPage/sharedPlatformPage';
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getResourceStaleness,
+  parseValidStaleTimestampMs,
+} from '@/features/platformPage/resourceStaleness';
 import {
   getSourceLastReadingMs,
   resolveStaleSourceAge,
@@ -31,6 +34,16 @@ export type CephStaleNotice = {
   badge: string;
   detail: string;
   lastReadingMs?: number;
+};
+
+export const getCephReadingTime = (resource: Resource) => {
+  // The producer dates the displayed pool-health observation itself. A shared
+  // Proxmox source receipt or overall resource health can refer to other data.
+  const observedAt = parseValidStaleTimestampMs(resource.ceph?.poolHealth?.observedAt);
+  return {
+    lastReadingMs: observedAt ?? getSourceLastReadingMs(resource, 'proxmox'),
+    reportedAge: observedAt === null ? (getResourceStaleness(resource)?.age ?? null) : null,
+  };
 };
 
 // Prefer live WebSocket/REST top-level sourceStatus (with platformData
@@ -58,8 +71,8 @@ export const getCephClusterStaleNotice = (
     (Boolean(error) && (status === '' || status === 'unknown') && !healthStale);
   const kind: CephFreshnessKind = isCollectionFailure ? 'collection-error' : 'stale';
 
-  const lastReadingMs = getSourceLastReadingMs(resource, 'proxmox');
-  const age = resolveStaleSourceAge(lastReadingMs, healthStale?.age ?? null, nowMs);
+  const { lastReadingMs, reportedAge } = getCephReadingTime(resource);
+  const age = resolveStaleSourceAge(lastReadingMs, reportedAge, nowMs);
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
   // The registry keys all Ceph sightings under "proxmox", including reports
   // from host agents. The stored observation names the collector that supplied
