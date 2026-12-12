@@ -161,7 +161,7 @@ export type SourceFreshnessKind = 'stale' | 'collection-error';
 
 export const summarizePartitionedStaleSourceItems = (
   resources: readonly Resource[],
-  source: string,
+  source: string | ((resource: Resource) => Pick<StaleSourceItem, 'lastReadingMs' | 'reportedAge'>),
   classify: (resource: Resource) => SourceFreshnessKind | null,
   getScope?: (resource: Resource) => string | undefined,
   now = Date.now(),
@@ -192,8 +192,12 @@ export const summarizePartitionedStaleSourceItems = (
     const item: StaleSourceItem = {
       id: entry.resource.id,
       name: displayName,
-      lastReadingMs: getSourceLastReadingMs(entry.resource, source),
-      reportedAge: getResourceStaleness(entry.resource)?.age ?? null,
+      ...(typeof source === 'string'
+        ? {
+            lastReadingMs: getSourceLastReadingMs(entry.resource, source),
+            reportedAge: getResourceStaleness(entry.resource)?.age ?? null,
+          }
+        : source(entry.resource)),
     };
     (entry.kind === 'collection-error' ? collectionError : stale).push(item);
   }

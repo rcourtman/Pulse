@@ -146,6 +146,53 @@ describe('Ceph reported health', () => {
     expect(screen.getByRole('cell', { name: 'Healthy' })).toBeInTheDocument();
   });
 
+  it('dates the retained Ceph observations consistently in the banner, row and drawer', async () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    vi.setSystemTime(now);
+    try {
+      const measured = cluster('MeasuredCeph', 'warning', 'HEALTH_OK');
+      const health = {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '10h' }],
+      } satisfies Resource['health'];
+      const failed: Resource = {
+        ...measured,
+        health,
+        sourceStatus: {
+          proxmox: {
+            status: 'error',
+            error: 'Poll timed out',
+            lastSeen: new Date(now - 3_600_000).toISOString(),
+          },
+        },
+        ceph: {
+          ...measured.ceph!,
+          poolHealth: {
+            scope: 'cluster',
+            provider: 'ceph',
+            source: 'host-agent',
+            canonicalState: 'ONLINE',
+            severity: 'healthy',
+            observedAt: new Date(now - 20 * 60_000).toISOString(),
+          },
+        },
+      };
+      render(() => table(() => [failed]));
+      const banner = screen.getByTestId('proxmox-ceph-collection-notice-detail');
+      expect(banner).toHaveTextContent('Last Ceph reading: MeasuredCeph 20 mins ago.');
+      expect(screen.getByText('Stale · 20m')).toBeInTheDocument();
+      await fireEvent.click(
+        screen.getByRole('button', { name: 'Expand details for MeasuredCeph' }),
+      );
+      expect(screen.getByTestId('ceph-cluster-drawer-exceptions')).toHaveTextContent(
+        'Ceph collection error: Poll timed out (last report 20m ago) · Last collector: Host agent',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('marks stale HEALTH_OK clusters as Stale out of Healthy, preserves Critical, and recovers live', async () => {
     const staleHealthy: Resource = {
       ...cluster('StaleEast', 'warning', 'HEALTH_OK'),
