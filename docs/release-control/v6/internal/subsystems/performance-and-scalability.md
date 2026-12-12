@@ -1149,17 +1149,6 @@ change may globally weaken the Task 03 lifecycle-state idempotency invariant.
 
 ## Extension Points
 
-The Proxmox overview groups guest memory readings by parent ID from
-the existing guest and alert snapshots. Sample expiry shares the relative
-time clock. There is no per-node polling, timer or expansion request.
-The shared workload table looks up current host shares by canonical guest
-ID in one page-owned index. Hover changes the highlighted segment without
-rebuilding the index. Memory sorting consumes the same current share as
-the bar, even when a VM cannot report its own memory.
-`resourceStateAdapters.ts` retains a reading across thin updates only for
-its original lease. A full guest observation without it clears the reading.
-The Proxmox memory breakdown tests exercise both merge paths and expiry.
-
 1. Add performance budgets through SLO or contract tests
 2. Add query-plan guardrails for DB-backed hot paths
 3. Optimize hot paths only when backed by benchmarks or proven query issues

@@ -1903,7 +1903,6 @@ func resourceFromVM(vm models.VM) (Resource, ResourceIdentity) {
 		Balloon:            vm.Memory.Balloon,
 		MemoryCache:        vm.Memory.Cache,
 		Memory:             &vm.Memory,
-		HostMemory:         vm.HostMemory,
 		Lock:               vm.Lock,
 	}
 	resource := Resource{
@@ -1977,8 +1976,6 @@ func resourceFromContainer(ct models.Container) (Resource, ResourceIdentity) {
 		Balloon:           ct.Memory.Balloon,
 		MemoryCache:       ct.Memory.Cache,
 		Memory:            &ct.Memory,
-		LXCMemory:         ct.LXCMemory,
-		HostMemory:        ct.HostMemory,
 		Lock:              ct.Lock,
 	}
 	resource := Resource{

@@ -337,18 +337,8 @@ func (n Node) NormalizeCollections() Node {
 	return n
 }
 
-// GuestHostMemory is the provider's host-side accounting for a guest. It
-// survives in-guest metric selection and never supplies the alert percentage.
-type GuestHostMemory struct {
-	UsedBytes  int64     `json:"usedBytes"`
-	ObservedAt time.Time `json:"observedAt"`
-	ExpiresAt  time.Time `json:"expiresAt"`
-}
-
 // VM represents a virtual machine
 type VM struct {
-	HostMemory GuestHostMemory `json:"hostMemory,omitzero"`
-
 	ID                 string                  `json:"id"`
 	VMID               int                     `json:"vmid"`
 	GuestUID           string                  `json:"guestUid,omitempty"`
@@ -412,23 +402,8 @@ func (v VM) NormalizeCollections() VM {
 	return v
 }
 
-// LXCMemoryReading records the host's cgroup charge separately from the
-// guest's ordinary usage metric. A later API poll cannot renew this reading.
-type LXCMemoryReading struct {
-	UsedBytes      int64     `json:"usedBytes"`
-	LimitBytes     int64     `json:"limitBytes"`
-	SwapBytes      int64     `json:"swapBytes"`
-	SwapLimitBytes int64     `json:"swapLimitBytes"`
-	OOMKills       int64     `json:"oomKills"`
-	ObservedAt     time.Time `json:"observedAt"`
-	ExpiresAt      time.Time `json:"expiresAt"`
-}
-
-// Container represents an LXC container.
+// Container represents an LXC container
 type Container struct {
-	HostMemory GuestHostMemory  `json:"hostMemory,omitzero"`
-	LXCMemory  LXCMemoryReading `json:"lxcMemory,omitzero"`
-
 	ID             string         `json:"id"`
 	VMID           int            `json:"vmid"`
 	GuestUID       string         `json:"guestUid,omitempty"`

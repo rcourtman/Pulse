@@ -1,11 +1,10 @@
-import { For, createMemo, useContext, type JSX } from 'solid-js';
+import { For, type JSX } from 'solid-js';
 
 import { ComponentErrorBoundary } from '@/components/ErrorBoundary';
 import { Table } from '@/components/shared/Table';
 import { TableCard } from '@/components/shared/TableCard';
 import { TableCardHeader } from '@/components/shared/TableCardHeader';
 
-import { WorkloadHostMemoryContext, memoryComparisonWidths } from './WorkloadHostMemory';
 import { getGuestColumnWidthStyle } from './guestRowModel';
 import type { WorkloadsState } from './useWorkloadsState';
 import { WorkloadPanel } from './WorkloadPanel';
@@ -71,27 +70,6 @@ type WorkloadsTableProps = Pick<
 };
 
 export function WorkloadsTable(props: WorkloadsTableProps) {
-  const attribution = useContext(WorkloadHostMemoryContext);
-  const nativeWidth = (id: string) =>
-    getGuestColumnWidthStyle(
-      id,
-      props.isMobile(),
-      props.workloadTableLayoutMode(),
-      props.workloadTableVisibleColumnIds(),
-      props.workloadColumnWidths(),
-    )?.width;
-  const comparison = createMemo(() =>
-    attribution &&
-    props.workloadMemoryDisplayBasis() === 'host' &&
-    props.workloadMetricDisplayMode() === 'bars' &&
-    !props.workloadManualColumnSizing()
-      ? memoryComparisonWidths(
-          attribution.width(),
-          props.workloadTableVisibleColumns().map((c) => c.id),
-          nativeWidth,
-        )
-      : undefined,
-  );
   return (
     <ComponentErrorBoundary name="Guest Table">
       <TableCard
@@ -115,13 +93,18 @@ export function WorkloadsTable(props: WorkloadsTableProps) {
               {(column) => (
                 <col
                   data-workload-col={column.id}
-                  style={{ width: comparison()?.get(column.id) ?? nativeWidth(column.id) }}
+                  style={getGuestColumnWidthStyle(
+                    column.id,
+                    props.isMobile(),
+                    props.workloadTableLayoutMode(),
+                    props.workloadTableVisibleColumnIds(),
+                    props.workloadColumnWidths(),
+                  )}
                 />
               )}
             </For>
           </colgroup>
           <WorkloadTableHeader
-            comparisonWidths={comparison}
             handleSort={props.handleSort}
             isMobile={props.isMobile}
             sortDirection={props.sortDirection}

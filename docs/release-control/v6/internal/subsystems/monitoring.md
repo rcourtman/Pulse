@@ -4781,21 +4781,6 @@ the cadence-derived cache lease. Missing, expired, renamed, stopped, or
 migrated observations fall back to the Proxmox API disk view; a fresh accepted
 rootfs reading also replaces the row's primary disk summary before alerts and
 history are evaluated.
-Both cluster and node polls preserve the original host measurement before
-guest memory selection. For QEMU, use explicit `memhost` from the listing
-or a newer status response, even if it exceeds configured RAM. An absent
-counter cannot be reconstructed from guest usage or the configured limit.
-For LXC, the listing's `mem` is already measured on the host. These samples
-expire from the provider observation time within the guest carry window.
-
-The same local inventory can carry a separate LXC memory reading. Admission
-requires the running guest's name, VMID, node, connection and RAM limit to
-match. A guest restart, an operator split or an expired agent reporting
-lease invalidates the reading. The sample clock is bounded by server receipt
-time. Later API polls cannot renew it. Subtract ordinary file cache from the
-charge and retain shared memory. Out-of-memory kills are cumulative context
-and cannot establish current pressure on their own.
-
 The Proxmox API disk view must itself enumerate every configured mount point.
 Stock PVE reports no per-mount LXC usage through the status API, so mounts
 known only from the container config (`rootfs`/`mpX` keys with

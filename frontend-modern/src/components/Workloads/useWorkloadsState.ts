@@ -1,4 +1,3 @@
-import type { WorkloadHostMemory } from './WorkloadHostMemory';
 import { createEffect, createMemo, onCleanup, type Accessor } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import {
@@ -105,7 +104,6 @@ export interface WorkloadsStateOptions {
   // Proxmox can compare guest memory use with either the allocation assigned
   // to that guest or the total memory of its resolved parent node.
   memoryDisplayBasis?: Accessor<WorkloadsMemoryDisplayBasis>;
-  hostMemory?: WorkloadHostMemory;
   // Platform pages can scope column preferences when a shared workload type
   // needs different defaults or labels on that platform-owned page.
   columnVisibilityStorageScope?: string;
@@ -336,7 +334,6 @@ export function useWorkloadsState(props: WorkloadsStateOptions) {
     setWorkloadMetricHoverMode,
     setWorkloadMetricHistoryRange,
   } = useWorkloadsControlsState({
-    defaultMemorySort: !!props.hostMemory && props.memoryDisplayBasis?.() === 'host',
     forcedGroupingMode: props.forcedGroupingMode,
     statusModeStorageScope: props.statusModeStorageScope,
     metricDisplayMode: props.metricDisplayMode,
@@ -423,15 +420,6 @@ export function useWorkloadsState(props: WorkloadsStateOptions) {
 
   const guestSortComparator = createMemo(() =>
     createWorkloadSortComparator(sortKey() || '', sortDirection(), {
-      hostMemoryShare:
-        props.hostMemory &&
-        workloadMemoryDisplayBasis() === 'host' &&
-        workloadMetricDisplayMode() === 'bars'
-          ? (guest) => {
-              const share = props.hostMemory!.shares().get(getCanonicalWorkloadId(guest));
-              return share ? (share.bytes / share.capacity) * 100 : undefined;
-            }
-          : undefined,
       memoryValue: (guest) => {
         if (workloadMemoryDisplayBasis() !== 'host') {
           return guest.memory?.usage;

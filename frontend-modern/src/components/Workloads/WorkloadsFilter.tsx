@@ -178,9 +178,8 @@ export const WorkloadsFilter: Component<WorkloadsFilterProps> = (props) => {
 
   const handleClearAll = () => {
     props.setSearch('');
-    const byHost = isProxmoxScope() && props.memoryDisplayBasis?.() === 'host';
-    props.setSortKey(byHost ? 'memory' : DEFAULT_WORKLOADS_SORT_KEY);
-    props.setSortDirection(byHost ? 'desc' : DEFAULT_WORKLOADS_SORT_DIRECTION);
+    props.setSortKey(DEFAULT_WORKLOADS_SORT_KEY);
+    props.setSortDirection(DEFAULT_WORKLOADS_SORT_DIRECTION);
     if (!props.suppressTypeFilter) {
       props.setViewMode(DEFAULT_WORKLOADS_VIEW_MODE);
     }
@@ -309,7 +308,6 @@ export const WorkloadsFilter: Component<WorkloadsFilterProps> = (props) => {
   return (
     <FilterBar
       role="group"
-      compactDesktop={isProxmoxScope()}
       ariaLabel={props.ariaLabel ?? 'Workloads filters'}
       isMobile={isMobile}
       search={{
@@ -502,7 +500,7 @@ export const WorkloadsFilter: Component<WorkloadsFilterProps> = (props) => {
           <div class="flex items-center gap-2">
             <Show when={historyHintSlotReserved()}>
               <span
-                class={`hidden whitespace-nowrap text-[11px] text-muted ${isProxmoxScope() ? '2xl:inline' : 'lg:inline'} ${
+                class={`hidden whitespace-nowrap text-[11px] text-muted lg:inline ${
                   props.metricHistoryHintVisible?.() ? '' : 'invisible'
                 }`.trim()}
                 data-testid="workload-history-hover-hint"

@@ -871,16 +871,11 @@ func TestReportXCPNGInventoryJSONRoundTrip(t *testing.T) {
 
 func TestReportProxmoxLXCInventoryJSONRoundTrip(t *testing.T) {
 	collectedAt := time.Date(2026, 7, 30, 20, 30, 0, 0, time.UTC)
-	sample := LXCMemory{
-		CurrentBytes: 7800, FileCacheBytes: 100, LimitBytes: 8192,
-		SwapBytes: 1023, SwapLimitBytes: 1024, OOMKills: 3, ObservedAt: collectedAt,
-	}
 	report := Report{ProxmoxLXC: &ProxmoxLXCInventory{
 		CollectedAt: collectedAt,
 		Containers: []ProxmoxLXCContainer{{
-			VMID:   200,
-			Name:   "app",
-			Memory: &sample,
+			VMID: 200,
+			Name: "app",
 			Disks: []Disk{{
 				Device:     "local:subvol-200-disk-0",
 				Mountpoint: "/",
@@ -904,8 +899,6 @@ func TestReportProxmoxLXCInventoryJSONRoundTrip(t *testing.T) {
 		!decoded.ProxmoxLXC.CollectedAt.Equal(collectedAt) ||
 		len(decoded.ProxmoxLXC.Containers) != 1 ||
 		decoded.ProxmoxLXC.Containers[0].VMID != 200 ||
-		decoded.ProxmoxLXC.Containers[0].Memory == nil ||
-		*decoded.ProxmoxLXC.Containers[0].Memory != sample ||
 		decoded.ProxmoxLXC.Containers[0].Disks[0].Mountpoint != "/" {
 		t.Fatalf("Proxmox LXC inventory = %+v", decoded.ProxmoxLXC)
 	}
