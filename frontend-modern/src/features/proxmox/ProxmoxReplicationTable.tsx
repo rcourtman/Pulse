@@ -116,9 +116,7 @@ const buildProxmoxNodeStaleSource = (
   instanceNodes?: readonly Resource[],
   nowMs?: number,
 ): ResolvedReplicationStaleSource | null => {
-  const stale = resolveProxmoxSourceStaleness(node, 'proxmox', subjectOverride, nowMs, {
-    collectionFailureAge: 'source-only',
-  });
+  const stale = resolveProxmoxSourceStaleness(node, 'proxmox', subjectOverride, nowMs);
   if (!stale) return null;
   const isInstanceFallback = Boolean(subjectOverride && instanceNodes && instanceNodes.length > 1);
   const collectionFailed = stale.kind === 'collection-error';
