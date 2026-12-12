@@ -3,20 +3,126 @@ package agentupdate
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime/debug"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity/identitytest"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
+
+func TestWindowsIdentityProbeRetriesOnlyLaunchContention(t *testing.T) {
+	executable := identitytest.Build(t, identitytest.Options{Version: "v6.2.1"})
+	for _, tc := range []struct {
+		name       string
+		goos       goOS
+		errno      syscall.Errno
+		flag       string
+		failLaunch int
+		failExit   bool
+		cancelWait bool
+		wantCalls  int
+		wantError  bool
+	}{
+		{"access denied clears", goOSWindows, 5, "--version", 1, false, false, 2, false},
+		{"sharing violation clears", goOSWindows, 32, "--release-identity", 2, false, false, 3, false},
+		{"lock violation persists", goOSWindows, 33, "--version", 3, false, false, 3, true},
+		{"invalid executable", goOSWindows, 193, "--version", 1, false, false, 1, true},
+		{"application blocked by policy", goOSWindows, 1260, "--version", 1, false, false, 1, true},
+		{"not Windows", goOSLinux, 5, "--version", 1, false, false, 1, true},
+		{"cancel while waiting", goOSWindows, 5, "--version", 1, false, true, 1, true},
+		{"failed process exit", goOSWindows, 0, "--version", 0, true, false, 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			oldOS, oldCommand, oldSleep := runtimeGOOS, execCommandContextFn, retrySleepFn
+			t.Cleanup(func() { runtimeGOOS, execCommandContextFn, retrySleepFn = oldOS, oldCommand, oldSleep })
+			runtimeGOOS = tc.goos
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var launchDeadline time.Time
+			var delays []time.Duration
+			calls := 0
+			execCommandContextFn = func(ctx context.Context, path string, args ...string) *exec.Cmd {
+				calls++
+				if path != executable || !reflect.DeepEqual(args, []string{tc.flag}) {
+					t.Fatalf("probe identity changed: %s %v", path, args)
+				}
+				deadline, ok := ctx.Deadline()
+				if !ok || (calls > 1 && deadline != launchDeadline) {
+					t.Fatal("retries must share the initial probe deadline")
+				}
+				launchDeadline = deadline
+				if tc.failExit {
+					return selfTestHelperCommand("1")
+				}
+				cmd := exec.CommandContext(ctx, path, args...)
+				if calls <= tc.failLaunch {
+					cmd.Err = &os.PathError{Op: "fork/exec", Path: path, Err: tc.errno}
+				}
+				return cmd
+			}
+			retrySleepFn = func(ctx context.Context, delay time.Duration) error {
+				delays = append(delays, delay)
+				if tc.cancelWait {
+					cancel()
+					return sleepWithContext(ctx, delay)
+				}
+				return nil
+			}
+
+			output, err := New(Config{}).runIdentityProbe(ctx, executable, tc.flag)
+			if calls != tc.wantCalls || (err != nil) != tc.wantError {
+				t.Fatalf("got %d attempts, output %q, error %v; want %d attempts, error=%v", calls, output, err, tc.wantCalls, tc.wantError)
+			}
+			wantWaits := tc.wantCalls - 1
+			if tc.cancelWait {
+				wantWaits++
+			}
+			if len(delays) != wantWaits {
+				t.Fatalf("retry waits = %v, want %d waits", delays, wantWaits)
+			}
+			for i, delay := range delays {
+				if delay != time.Duration(i+1)*250*time.Millisecond {
+					t.Fatalf("unexpected retry wait: %v", delays)
+				}
+			}
+			switch {
+			case tc.cancelWait:
+				if !errors.Is(err, context.Canceled) || !errors.Is(err, tc.errno) {
+					t.Fatalf("lost cancellation or launch failure: %v", err)
+				}
+			case tc.failExit:
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) || exit.ExitCode() != 3 {
+					t.Fatalf("lost executable exit result: %v", err)
+				}
+			case tc.wantError:
+				if !errors.Is(err, tc.errno) {
+					t.Fatalf("lost launch failure: %v", err)
+				}
+			default:
+				want := "v6.2.1"
+				if tc.flag == "--release-identity" {
+					want = "[[pulse-agent-release:v1:v6.2.1]]"
+				}
+				if output != want {
+					t.Fatalf("probe output = %q, want %q", output, want)
+				}
+			}
+		})
+	}
+}
 
 func TestDownloadedIdentityVersionOutput(t *testing.T) {
 	t.Parallel()

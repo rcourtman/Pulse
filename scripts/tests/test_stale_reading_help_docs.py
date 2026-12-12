@@ -1433,14 +1433,19 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="VmwarePageSurface.tsx", marker=marker):
                 self.assertIn(marker, vmware_surface)
 
-    def test_unified_agent_documents_windows_tmp_probe_access_denied_recovery(self):
+    def test_unified_agent_documents_windows_probe_access_denied_recovery(self):
         agent_doc = norm(
             doc_text("docs/UNIFIED_AGENT.md")
             .split("### Agent Not Updating\n", 1)[1]
             .split("\n### ", 1)[0]
         )
         for phrase in (
-            "`downloaded executable --version failed` with `Access is denied` on a `pulse-agent-*.tmp` path",
+            "`downloaded executable --version failed` with `Access is denied`",
+            "before the updater replaced the service executable",
+            "Older agents can report a `pulse-agent-*.tmp` path.",
+            "Agents that stage a `pulse-agent-*.exe` file retry some launch failures briefly",
+            "persistent denial still stops the update",
+            "The message does not identify the process or policy responsible.",
             "Keep endpoint protection and TLS verification enabled.",
             "**Settings → Infrastructure → Agent Doctor**",
             "`install.ps1` to prepare a `.exe` binary before replacing the service",
@@ -1449,9 +1454,6 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         ):
             with self.subTest(doc="UNIFIED_AGENT.md", phrase=phrase):
                 self.assertIn(phrase, agent_doc)
-
-        update_go = doc_text("internal/agentupdate/update.go")
-        self.assertIn('createTempFn(targetDir, agentName+"-*.tmp")', update_go)
 
         identity_go = doc_text("internal/agentupdate/identity.go")
         self.assertIn('downloaded executable %s failed: %w', identity_go)

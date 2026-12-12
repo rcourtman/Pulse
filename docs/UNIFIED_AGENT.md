@@ -1629,12 +1629,14 @@ or repeat an update to fill the gap.
    for write after identity and self-tests, while still refusing replacement if
    flushing fails.
    On Windows, `downloaded executable --version failed` with `Access is denied`
-   on a `pulse-agent-*.tmp` path means the updater verified the download and
-   then tried to run `--version` on the temporary `.tmp` file in the install
-   directory, which endpoint protection or execution policy blocked. Keep
-   endpoint protection and TLS verification enabled. To update that host in
-   place while keeping its saved agent ID and hostname, run the Windows update
-   command from **Settings → Infrastructure → Agent Doctor** (which uses
+   means Windows refused to launch the downloaded binary for the version
+   check, before the updater replaced the service executable. Older agents
+   can report a `pulse-agent-*.tmp` path. Agents that stage a
+   `pulse-agent-*.exe` file retry some launch failures briefly. A persistent
+   denial still stops the update. The message does not identify the process
+   or policy responsible. Keep endpoint protection and TLS verification
+   enabled. To update that host in place while keeping its saved agent ID and
+   hostname, run the Windows update command from **Settings → Infrastructure → Agent Doctor** (which uses
    `install.ps1` to prepare a `.exe` binary before replacing the service). The
    command carries the token Agent Doctor provides rather than the saved one,
    so generate one first if Agent Doctor asks for it. If
