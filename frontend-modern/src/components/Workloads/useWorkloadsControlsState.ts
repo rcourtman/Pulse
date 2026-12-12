@@ -61,6 +61,7 @@ import {
 } from './workloadColumnWidths';
 
 interface WorkloadsControlsStateOptions {
+  defaultMemorySort?: boolean;
   layoutWidth?: Accessor<number | null | undefined>;
   forcedGroupingMode?: WorkloadsGroupingMode;
   statusModeStorageScope?: string;
@@ -273,10 +274,10 @@ export function useWorkloadsControlsState(options: WorkloadsControlsStateOptions
     setInternalMetricHistoryRange(value);
   };
 
-  const [sortKey, setSortKey] = createSignal<WorkloadsSortKey | null>(DEFAULT_WORKLOADS_SORT_KEY);
-  const [sortDirection, setSortDirection] = createSignal<'asc' | 'desc'>(
-    DEFAULT_WORKLOADS_SORT_DIRECTION,
-  );
+  const initialKey = options.defaultMemorySort ? 'memory' : DEFAULT_WORKLOADS_SORT_KEY;
+  const initialDirection = options.defaultMemorySort ? 'desc' : DEFAULT_WORKLOADS_SORT_DIRECTION;
+  const [sortKey, setSortKey] = createSignal<WorkloadsSortKey | null>(initialKey);
+  const [sortDirection, setSortDirection] = createSignal<'asc' | 'desc'>(initialDirection);
 
   // The Availability cell renders nothing at all until an availability check
   // is linked to that workload, so a table where no row has one shows an empty
@@ -522,8 +523,8 @@ export function useWorkloadsControlsState(options: WorkloadsControlsStateOptions
   const resetWorkloadsControls = () => {
     setSearch('');
     setIsSearchLocked(false);
-    setSortKey(DEFAULT_WORKLOADS_SORT_KEY);
-    setSortDirection(DEFAULT_WORKLOADS_SORT_DIRECTION);
+    setSortKey(initialKey);
+    setSortDirection(initialDirection);
     setStatusMode(DEFAULT_WORKLOADS_STATUS_MODE);
     blurFocusedTypeToSearch();
   };

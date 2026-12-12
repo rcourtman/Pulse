@@ -25,7 +25,32 @@ type agentLXCFilesystemCacheEntry struct {
 	agentID   string
 	name      string
 	disks     []models.Disk
+	memory    models.LXCMemoryReading
 	expiresAt time.Time
+}
+
+// Keep the original sample clock. A delayed report or a fresh filesystem
+// poll must not extend the memory observation past the host reporting lease.
+func agentLXCMemory(sample *agentshost.LXCMemory, received time.Time, interval int) models.LXCMemoryReading {
+	if sample == nil || sample.LimitBytes <= 0 || sample.FileCacheBytes < 0 ||
+		sample.CurrentBytes < sample.FileCacheBytes || sample.CurrentBytes > sample.LimitBytes ||
+		sample.SwapBytes < 0 || sample.SwapBytes > sample.SwapLimitBytes || sample.OOMKills < 0 ||
+		sample.ObservedAt.IsZero() || sample.ObservedAt.After(received.Add(time.Minute)) {
+		return models.LXCMemoryReading{}
+	}
+	at := sample.ObservedAt
+	if at.After(received) {
+		at = received
+	}
+	expires := at.Add(hostAgentHealthWindow(interval))
+	if !received.Before(expires) {
+		return models.LXCMemoryReading{}
+	}
+	return models.LXCMemoryReading{
+		UsedBytes: sample.CurrentBytes - sample.FileCacheBytes, LimitBytes: sample.LimitBytes,
+		SwapBytes: sample.SwapBytes, SwapLimitBytes: sample.SwapLimitBytes, OOMKills: sample.OOMKills,
+		ObservedAt: at, ExpiresAt: expires,
+	}
 }
 
 func agentLXCFilesystemCacheKey(instance, node string, vmid int) string {
@@ -50,7 +75,7 @@ func agentLXCFilesystemTTL(intervalSeconds int) time.Duration {
 
 // applyAgentLXCFilesystems admits node-local pct df data only when the
 // reporting host agent is already linked to exactly one current Proxmox node.
-// Receipt time, rather than the agent clock, controls freshness.
+// Receipt time controls disk freshness. Memory has a separate sample lease.
 func (m *Monitor) applyAgentLXCFilesystems(
 	linkedNodeID string,
 	agentID string,
@@ -108,6 +133,7 @@ func (m *Monitor) applyAgentLXCFilesystems(
 				agentID:   agentID,
 				name:      name,
 				disks:     disks,
+				memory:    agentLXCMemory(container.Memory, receivedAt, intervalSeconds),
 				expiresAt: expiresAt,
 			}
 	}
@@ -231,6 +257,12 @@ func (m *Monitor) enrichContainerWithAgentLXCFilesystems(
 		return
 	}
 
+	// Configuration changes and guest restarts invalidate a prior charge even
+	// when the VMID and display name were reused.
+	if now.Before(entry.memory.ExpiresAt) && container.Memory.Total == entry.memory.LimitBytes &&
+		container.Uptime > 0 && now.Sub(entry.memory.ObservedAt) <= time.Duration(container.Uptime)*time.Second {
+		container.LXCMemory = entry.memory
+	}
 	container.Disks = append([]models.Disk(nil), entry.disks...)
 	for _, disk := range container.Disks {
 		if disk.Mountpoint == "/" {

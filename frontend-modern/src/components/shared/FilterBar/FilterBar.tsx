@@ -184,6 +184,7 @@ const FilterBarToolbar: Component<FilterBarProps> = (props) => {
   };
   const hasAuxiliaryControls = () =>
     Boolean(props.leadingControls || props.viewOptions || props.trailingControls);
+  const compact = () => props.compactDesktop && !props.isMobile();
   const showDesktopControlsRow = () =>
     !props.isMobile() &&
     (inlineFilters().length > 0 ||
@@ -229,77 +230,86 @@ const FilterBarToolbar: Component<FilterBarProps> = (props) => {
       aria-label={props.ariaLabel}
     >
       <div class="flex flex-col gap-2">
-        <div class="flex w-full items-center gap-2">
-          <div class="min-w-0 flex-1">
-            <SearchInput
-              value={searchDraft}
-              onChange={(value) => {
-                setSearchDraft(value);
-                applySearch(searchTerms(), value);
-              }}
-              placeholder={props.search.placeholder}
-              class="w-full"
-              typeToSearch
-              clearOnEscape={props.search.clearOnEscape}
-              onBeforeAutoFocus={props.search.onBeforeAutoFocus}
-              history={searchHistory()}
-              tips={props.search.tips}
-              suggestions={{
-                items: searchSuggestions,
-                onCommitQuery: commitRecognizedSearchQuery,
-              }}
-            />
+        <div class={compact() ? 'flex flex-wrap items-center gap-2' : 'contents'}>
+          <div
+            class={
+              compact()
+                ? 'flex min-w-0 flex-[1_1_16rem] items-center gap-2'
+                : 'flex w-full items-center gap-2'
+            }
+          >
+            <div class="min-w-0 flex-1">
+              <SearchInput
+                value={searchDraft}
+                onChange={(value) => {
+                  setSearchDraft(value);
+                  applySearch(searchTerms(), value);
+                }}
+                placeholder={props.search.placeholder}
+                class="w-full"
+                typeToSearch
+                clearOnEscape={props.search.clearOnEscape}
+                onBeforeAutoFocus={props.search.onBeforeAutoFocus}
+                history={searchHistory()}
+                tips={props.search.tips}
+                suggestions={{
+                  items: searchSuggestions,
+                  onCommitQuery: commitRecognizedSearchQuery,
+                }}
+              />
+            </div>
+            {props.searchTrailing}
+            <Show when={props.isMobile()}>
+              <FilterMobileToggleButton onClick={toggleMobileExpanded} count={activeCount()} />
+            </Show>
           </div>
-          {props.searchTrailing}
-          <Show when={props.isMobile()}>
-            <FilterMobileToggleButton onClick={toggleMobileExpanded} count={activeCount()} />
+
+          <Show when={props.isMobile() && !mobileExpanded() && props.leadingControls}>
+            <div class="flex min-w-0 flex-wrap items-center gap-2 pt-1">
+              {props.leadingControls}
+            </div>
+          </Show>
+
+          <Show when={showDesktopControlsRow()}>
+            <div class="flex max-w-full flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              <Show when={inlineFilters().length > 0}>
+                <div class="flex min-w-0 flex-wrap items-center gap-2">
+                  <For each={inlineFilters()}>
+                    {(filter, index) => (
+                      <>
+                        <InlineFilterControl filter={filter} />
+                        <Show when={index() < inlineFilters().length - 1}>
+                          <FilterBarRailDivider />
+                        </Show>
+                      </>
+                    )}
+                  </For>
+                </div>
+              </Show>
+              <Show when={hasAddableMenuFilters() || hasClearableState() || hasAuxiliaryControls()}>
+                <div
+                  class="inline-flex max-w-full shrink-0 flex-wrap items-center justify-start gap-2"
+                  data-filter-action-cluster
+                >
+                  <Show when={hasAddableMenuFilters()}>
+                    <AddFilterMenu
+                      filters={menuFilters()}
+                      showLabel={props.showAddFilterLabel === true}
+                    />
+                  </Show>
+                  <Show when={hasClearableState()}>
+                    <FilterBarClearAllButton onClick={clearAll} />
+                  </Show>
+                  {props.leadingControls}
+                  <Show when={props.viewOptions}>
+                    <ViewOptionsDisclosureTrigger state={viewOptionsDisclosure} />
+                  </Show>
+                  {props.trailingControls}
+                </div>
+              </Show>
+            </div>
           </Show>
         </div>
-
-        <Show when={props.isMobile() && !mobileExpanded() && props.leadingControls}>
-          <div class="flex min-w-0 flex-wrap items-center gap-2 pt-1">{props.leadingControls}</div>
-        </Show>
-
-        <Show when={showDesktopControlsRow()}>
-          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <Show when={inlineFilters().length > 0}>
-              <div class="flex min-w-0 flex-wrap items-center gap-2">
-                <For each={inlineFilters()}>
-                  {(filter, index) => (
-                    <>
-                      <InlineFilterControl filter={filter} />
-                      <Show when={index() < inlineFilters().length - 1}>
-                        <FilterBarRailDivider />
-                      </Show>
-                    </>
-                  )}
-                </For>
-              </div>
-            </Show>
-            <Show when={hasAddableMenuFilters() || hasClearableState() || hasAuxiliaryControls()}>
-              <div
-                class="inline-flex max-w-full shrink-0 flex-wrap items-center justify-start gap-2"
-                data-filter-action-cluster
-              >
-                <Show when={hasAddableMenuFilters()}>
-                  <AddFilterMenu
-                    filters={menuFilters()}
-                    showLabel={props.showAddFilterLabel === true}
-                  />
-                </Show>
-                <Show when={hasClearableState()}>
-                  <FilterBarClearAllButton onClick={clearAll} />
-                </Show>
-                {props.leadingControls}
-                <Show when={props.viewOptions}>
-                  <ViewOptionsDisclosureTrigger state={viewOptionsDisclosure} />
-                </Show>
-                {props.trailingControls}
-              </div>
-            </Show>
-          </div>
-        </Show>
-
         <Show when={showInlineRow()}>
           <div class="flex flex-wrap items-center gap-2">
             <For each={inlineFilters()}>{(filter) => <InlineFilterControl filter={filter} />}</For>

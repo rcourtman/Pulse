@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "base_sha": "00359309884470b7ce24697ff66709f9b626d1b3",
+  "verified_at": "2026-12-12T20:12:12Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadHostMemory.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadTableHeader.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadsFilter.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadsTable.tsx",
+    "frontend-modern/src/components/Workloads/useWorkloadsControlsState.ts",
+    "frontend-modern/src/components/Workloads/useWorkloadsState.ts",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts",
+    "frontend-modern/src/components/shared/FilterBar/FilterBar.tsx",
+    "frontend-modern/src/components/shared/FilterBar/ViewOptionsDisclosure.tsx",
+    "frontend-modern/src/components/shared/FilterBar/filterCatalog.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxMemoryBreakdown.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxHostTableModel.ts",
+    "frontend-modern/src/features/proxmox/proxmoxMemoryBreakdownModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "830899358cd25dcd9d0205428e17ede4ea4969b3650049ce7f5319a885357783",
+    "frontend-modern/src/components/Workloads/WorkloadHostMemory.tsx": "bb2342610e9c49a5fac005619e5b4b9add701dcaa51d8b33727cfe37d290e924",
+    "frontend-modern/src/components/Workloads/WorkloadTableHeader.tsx": "5c460fd1a2b8be08b038b591a0d46a24e463a4d168044e140d86d4e80d7162fc",
+    "frontend-modern/src/components/Workloads/WorkloadsFilter.tsx": "bb7c5581f3a341063b75e519a819c68a88cfa2cf72fce3099c80c66d6422cf52",
+    "frontend-modern/src/components/Workloads/WorkloadsTable.tsx": "a0c111eb0a45cb50320042f932081709f0ce9ea1be2043b4579728ec882403c3",
+    "frontend-modern/src/components/Workloads/useWorkloadsControlsState.ts": "c948e02d0abe7b071e2b2b3b344b2b1ba1b0daa9aad1fe1872c3366935f123a4",
+    "frontend-modern/src/components/Workloads/useWorkloadsState.ts": "75504ed45ed25f41f35e92519fb4777cce3d65252c5c57cd039e579e23b4a85e",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts": "d78c7ed7d85f4dddb154a8df9d4ba3db1cf7489fd77884490504654ca9d658d6",
+    "frontend-modern/src/components/shared/FilterBar/FilterBar.tsx": "3bff78c40587cbf12c171d78aecbc7570b8ebf6708690ee5b043de3aeecfe5d9",
+    "frontend-modern/src/components/shared/FilterBar/ViewOptionsDisclosure.tsx": "da0d4c5281a582d3f86138574bcd8c1ab8ee6bb8ab84d8e0d89edffbca455784",
+    "frontend-modern/src/components/shared/FilterBar/filterCatalog.ts": "1a32353e7dcf5262832aaa9769d302709ce0afdfd42c5e368b31a66227e8f4db",
+    "frontend-modern/src/features/proxmox/ProxmoxMemoryBreakdown.tsx": "77aa82c8fc16d6eb719a940462cc39fce6ed081aa382ca6f087a481b1d24f744",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "b070843a0a51d72a48717889114f38d46757696aa639a7d9b0f8b38d1c8841dc",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "88a580771cdd5678100fb13082b5ada31b6a5c8a4b4949c04259569a353a4f25",
+    "frontend-modern/src/features/proxmox/proxmoxHostTableModel.ts": "1c7cbc70d4dd95669c35997d8b167e68035abcd9905f209874c5585d267bfa9b",
+    "frontend-modern/src/features/proxmox/proxmoxMemoryBreakdownModel.ts": "d6e97658f672b18a8f72467d87af4ce6415be0c639f08b5488e49ac4ef2386d6"
+  },
+  "routes": [
+    "/browser-tests/proxmox-memory-breakdown.html"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Proxmox Overview with matching synthetic GETs in Chromium, dark desktop, light tablet and dark touch phone",
+    "High host usage with and without a guest warning, quiet node, overlapping and missing readings, stale samples, multiple warnings, recovery, empty and failed inventory",
+    "Host and Guest settings, full and node-filtered tables, compact and wrapped toolbar"
+  ],
+  "interactions": [
+    "Compared node and guest memory geometry and threshold colours. Hovered a guest to isolate its segment.",
+    "Opened and closed warning and RAM details by keyboard, click and touch. Checked focus after Escape and compared host RAM with the reading inside the VM.",
+    "Filtered by node and search, cleared scope, sorted both ways, opened a guest, changed memory basis, closed View and checked persistence on reload."
+  ]
+}

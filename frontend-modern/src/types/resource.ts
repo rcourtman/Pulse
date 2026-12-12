@@ -705,7 +705,23 @@ export interface ResourceAgentMeta {
   };
 }
 
+/** Host cgroup charge excluding file cache, independent of guest RAM usage. */
+export interface GuestHostMemory {
+  usedBytes: number;
+  observedAt: string;
+  expiresAt: string;
+}
+
+export interface LXCMemoryReading extends GuestHostMemory {
+  limitBytes: number;
+  swapBytes: number;
+  swapLimitBytes: number;
+  oomKills: number;
+}
+
 export interface ResourceProxmoxMeta {
+  hostMemory?: GuestHostMemory;
+  lxcMemory?: LXCMemoryReading;
   /** Raw provider identity used for stable metadata lookup. */
   sourceId?: string;
   /** Proxmox-authored VM/LXC power state, kept separate from collection freshness. */

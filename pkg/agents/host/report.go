@@ -147,9 +147,22 @@ type ProxmoxLXCInventory struct {
 // container. VMID and name are both carried so the server can fail closed
 // when correlating the node-local observation with API inventory.
 type ProxmoxLXCContainer struct {
-	VMID  int    `json:"vmid"`
-	Name  string `json:"name"`
-	Disks []Disk `json:"disks"`
+	VMID   int        `json:"vmid"`
+	Name   string     `json:"name"`
+	Disks  []Disk     `json:"disks"`
+	Memory *LXCMemory `json:"memory,omitempty"`
+}
+
+// LXCMemory is a node-local cgroup v2 sample. The charge includes shared
+// memory. FileCacheBytes excludes shmem, which competes for RAM and swap.
+type LXCMemory struct {
+	CurrentBytes   int64     `json:"currentBytes"`
+	FileCacheBytes int64     `json:"fileCacheBytes"`
+	LimitBytes     int64     `json:"limitBytes"`
+	SwapBytes      int64     `json:"swapBytes"`
+	SwapLimitBytes int64     `json:"swapLimitBytes"`
+	OOMKills       int64     `json:"oomKills"`
+	ObservedAt     time.Time `json:"observedAt"`
 }
 
 // AvailabilityProbeResult is one completed availability check reported by a

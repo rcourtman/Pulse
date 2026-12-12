@@ -145,15 +145,17 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 					cpuUsage = 0
 				}
 
-				memTotal, memUsed, memorySource, guestRaw := m.calculateLXCMemory(proxmox.ClusterResource{
-					Type:   "lxc",
-					Node:   n.Node,
-					Name:   container.Name,
-					Status: container.Status,
-					VMID:   int(container.VMID),
-					MaxMem: container.MaxMem,
-					Mem:    container.Mem,
-				})
+				listing := proxmox.ClusterResource{
+					Type:       "lxc",
+					Node:       n.Node,
+					Name:       container.Name,
+					Status:     container.Status,
+					VMID:       int(container.VMID),
+					MaxMem:     container.MaxMem,
+					Mem:        container.Mem,
+					ObservedAt: container.ObservedAt,
+				}
+				memTotal, memUsed, memorySource, guestRaw := m.calculateLXCMemory(listing)
 				agentHost, hasAgent := prevGuests.hostAgentsByVMID[guestID]
 				memTotal, memUsed, memorySource = preferLinkedAgentLXCMemory(
 					container.Status,
@@ -215,19 +217,20 @@ func (m *Monitor) collectContainersWithNodes(ctx context.Context, instanceName s
 
 				// Create container model
 				modelContainer := models.Container{
+					HostMemory: guestHostMemory(listing, nil, sampleTime),
 					ID:         guestID,
 					VMID:       int(container.VMID),
 					GuestUID:   strings.TrimSpace(container.UID),
 					GuestRTime: container.RTime,
 					Name:       container.Name,
-					Node:     n.Node,
-					Pool:     strings.TrimSpace(container.Pool),
-					Instance: instanceName,
-					Status:   container.Status,
-					Type:     "lxc",
-					CPU:      cpuUsage,
-					CPUs:     int(container.CPUs),
-					Memory:   memory,
+					Node:       n.Node,
+					Pool:       strings.TrimSpace(container.Pool),
+					Instance:   instanceName,
+					Status:     container.Status,
+					Type:       "lxc",
+					CPU:        cpuUsage,
+					CPUs:       int(container.CPUs),
+					Memory:     memory,
 					Disk: models.Disk{
 						Total: diskTotalBytes,
 						Used:  diskUsedBytes,

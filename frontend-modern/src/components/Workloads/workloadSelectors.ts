@@ -313,6 +313,7 @@ export const createWorkloadSortComparator = (
   sortKey: string,
   sortDirection: SortDirection,
   options: {
+    hostMemoryShare?: (guest: WorkloadGuest) => number | undefined;
     memoryValue?: (guest: WorkloadGuest) => number | null | undefined;
   } = {},
 ): ((a: WorkloadGuest, b: WorkloadGuest) => number) | null => {
@@ -331,6 +332,12 @@ export const createWorkloadSortComparator = (
     sensitivity: 'base',
   });
   const memorySortValue = (guest: WorkloadGuest): number | null => {
+    if (options.hostMemoryShare) {
+      const share = options.hostMemoryShare(guest);
+      return share !== undefined && Number.isFinite(share) && share >= 0 && share <= 100
+        ? share
+        : null;
+    }
     const usage = getCurrentWorkloadMemoryUsage(guest);
     if (usage === null) return null;
     const value = options.memoryValue ? options.memoryValue(guest) : usage;

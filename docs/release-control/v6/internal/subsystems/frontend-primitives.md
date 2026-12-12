@@ -73,6 +73,27 @@ drawer an `AlertNodeScope` rather than a name. The rows and drawer keep their
 existing presentation; only which alerts they admit changes (#2681). The alerts
 contract holds the matching rules.
 
+Proxmox overview shows who uses host RAM on quiet and busy nodes alike.
+Group running guests under their canonical parent ID, rank by current host
+bytes and divide the existing node bar by total host capacity. Use length
+alone to show consumption, with equal bar heights and a shared memory column
+on standard desktop layouts. Keep the configured threshold colours for
+the node and each guest against its own limit. Reserve an extra row for a
+current warning.
+Keep the unassigned balance distinct from free memory. Omit the split when
+readings exceed the node total and explain the mismatch in the disclosure.
+The memory button lists all running guests independently of the node filter
+and drawer. The compact filter bar wraps when search and controls cannot fit.
+Escape returns focus to the current View button even if a change to the
+memory basis replaced the toolbar while the panel was open.
+
+Flag a guest only for its own current, unacknowledged memory breach or a
+current host reading showing scarce container capacity. With bounded swap,
+at least 90% of RAM and 99% of swap must be in use. With swap disabled the
+RAM floor is 95%. These conditions never create or edit an alert. High node
+use, allocation size and previous kills alone cannot flag a guest. On
+recovery only the warning disappears.
+
 ### Healthy drawers omit the empty alerts band (23 November 2026)
 
 Overview drawers no longer render a standalone "No active alerts" row when healthy (`DrawerNoAlertsLine` was removed). Passing availability checks are summarised on the drawer's facts strip (alongside healthy backup status) and kept in full under Details, while failing checks and active alerts remain at the front. The history range selector (`GuestDrawerHistoryRangeSelect`, split out so `GuestDrawerHistory` stays lazy-loaded) sits in `Subtabs`'s `trailing` slot on Overview, leaving only tabless inline disk expansions (`GuestPhysicalDisks`) to render the fallback picker inside `GuestDrawerHistory`. `GuestDrawerHistory` collapses its toolbar out of layout when neither the fallback picker nor a refresh error is shown.
@@ -2177,7 +2198,10 @@ nested absolute panels that can clip or create competing overlay stacks. The
 Proxmox page owns and persists the `Guest` / `Host` memory basis;
 the workload state, table, panel, and row contracts carry the selected basis
 and resolved parent-node data to the canonical memory bar, and the memory
-column header must expose the non-default Host basis after the control closes.
+column header must expose the Host basis after the control closes. Proxmox
+starts in Host mode, with the largest shares first. Keep existing saved
+preferences and manual column widths. The Guest option shows the original
+guest reading against its allocation.
 The shared `ColumnPicker` may also expose `Reset widths` when an owning table
 has active manual column sizing. That action is separate from restoring column
 visibility defaults: feature state owns the width reset callback and active

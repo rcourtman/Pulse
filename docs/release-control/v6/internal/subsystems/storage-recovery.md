@@ -2817,6 +2817,12 @@ runtime, not the configuration response.
 
 ## Extension Points
 
+The Proxmox guest facet in `internal/unifiedresources/types.go` can carry
+optional LXC memory counters alongside the existing filesystem inventory.
+The disk list and root mount remain independent of controller availability
+and memory sample expiry. Missing counters never invalidate mount readings.
+The agent LXC projection tests cover this boundary.
+
 Diagnostic source-build identity is not a recovery checkpoint or a schema
 transition. A build-injected test version retains the current data and config
 while the version API disables release-update and agent-target suggestions.
@@ -3343,8 +3349,9 @@ storage and PBS evidence; the Proxmox Backups tab is the drilldown for
 coverage, restore-point, and source-detail evidence, not the first place users
 must visit to learn whether a guest is backed up.
 The adjacent Proxmox overview memory-basis control is operational workload
-presentation only. Comparing a VM or LXC's used bytes with its parent-node
-memory total may change the memory bar and memory sort order, but it must not
+presentation only. The default Host bars compare a VM or LXC's current
+host measurement with its parent node's capacity. The Guest option keeps
+the in-guest measurement. Neither the sort order nor the layout may
 change Backup-column freshness, protection coverage, restore-point
 correlation, storage-health state, or recovery authority.
 The adjacent Proxmox overview guest-totals strip is likewise presentation-only

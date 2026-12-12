@@ -1,4 +1,7 @@
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
+import { ProxmoxMemoryBreakdown, NodeMemoryBar } from './ProxmoxMemoryBreakdown';
+import { hostGuestsByNode, hostBreakdown } from './proxmoxMemoryBreakdownModel';
 import {
   For,
   Show,
@@ -20,6 +23,7 @@ import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfa
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { ResponsiveMetricCell } from '@/components/shared/responsive';
 import { NodeDrawer } from '@/components/Workloads/NodeDrawer';
+import { memoryComparisonWidths } from '@/components/Workloads/WorkloadHostMemory';
 import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
 import { MetricMiniSparkline } from '@/components/Workloads/MetricMiniSparkline';
@@ -301,6 +305,9 @@ export const ProxmoxNodesTable: Component<{
   topology?: ProxmoxEstateTopology;
   inventoryCountsVisible?: Accessor<boolean>;
   onShowGuests?: (node: Resource) => void;
+  memoryEntries?: Accessor<ReturnType<typeof hostGuestsByNode>>;
+  alignMemory?: Accessor<boolean>;
+  highlightedGuest?: Accessor<string | null>;
   guestFilterNodeId?: Accessor<string | null>;
 }> = (props) => {
   const breakpoint = useBreakpoint();
@@ -309,6 +316,11 @@ export const ProxmoxNodesTable: Component<{
   const alertsActivation = useAlertsActivation();
   const alertsEnabled = alertsActivation.detectionEnabled;
   const now = useRelativeTimeNow();
+  const hostGuests = createMemo(
+    () =>
+      props.memoryEntries?.() ??
+      hostGuestsByNode(props.guests, activeAlerts, alertsEnabled(), now()),
+  );
   const [selectedNodeId, setSelectedNodeId] = createSignal<string | null>(null);
   const layoutMode = createMemo(() => {
     const measuredWidth = props.layoutWidth?.();
@@ -335,6 +347,13 @@ export const ProxmoxNodesTable: Component<{
     }),
   );
   const visibleColumnIds = createMemo(() => visibleColumns().map((column) => column.id));
+  const nativeWidth = (id: ProxmoxHostTableColumnId) =>
+    getProxmoxHostColumnWidthStyle(id, layoutMode(), visibleColumnIds()).width;
+  const comparison = createMemo(() =>
+    props.alignMemory?.()
+      ? memoryComparisonWidths(props.layoutWidth?.(), visibleColumnIds(), nativeWidth)
+      : undefined,
+  );
   const displayMode = () => props.metricDisplayMode?.() ?? 'bars';
   const isSparklineMode = () => displayMode() === 'sparklines';
   // Row hover follows the guest table's setting: in History mode a hovered
@@ -468,13 +487,7 @@ export const ProxmoxNodesTable: Component<{
             <colgroup>
               <For each={visibleColumns()}>
                 {(column) => (
-                  <col
-                    style={getProxmoxHostColumnWidthStyle(
-                      column.id,
-                      layoutMode(),
-                      visibleColumnIds(),
-                    )}
-                  />
+                  <col style={{ width: comparison()?.get(column.id) ?? nativeWidth(column.id) }} />
                 )}
               </For>
             </colgroup>
@@ -655,6 +668,62 @@ export const ProxmoxNodesTable: Component<{
                   onCursorRatioChange: setHistoryCursorRatio,
                   showTooltip: true,
                 });
+                const [memoryExpanded, toggleMemory] = createSignal(false);
+                const [localHighlight, highlight] = createSignal<string | null>(null);
+                const entries = createMemo(() => hostGuests().get(node.id) ?? []);
+                const hasBreakdown = () =>
+                  showReadings() &&
+                  !hasImpairedResourceSource(node, 'proxmox') &&
+                  entries().length > 0 &&
+                  (memoryTotal() > 0 || memoryPercentOnly() != null);
+                const used = () =>
+                  drawerNode()?.memory?.usageUnavailable
+                    ? undefined
+                    : (getPlatformTableFiniteMetric(node.memory?.used) ?? undefined);
+                const breakdown = createMemo(() => hostBreakdown(entries(), used()));
+                const overview = {
+                  nodeId: node.id,
+                  get thresholds() {
+                    return memoryThresholds();
+                  },
+                  get name() {
+                    return visibleNodeLabel();
+                  },
+                  get total() {
+                    return memoryTotal();
+                  },
+                  get used() {
+                    return used();
+                  },
+                  get entries() {
+                    return entries();
+                  },
+                  get breakdown() {
+                    return breakdown();
+                  },
+                  get expanded() {
+                    return memoryExpanded();
+                  },
+                  toggle: () => toggleMemory((open) => !open),
+                  get highlighted() {
+                    return localHighlight() ?? props.highlightedGuest?.();
+                  },
+                  highlight,
+                };
+                const composition = () => (
+                  <StackedMemoryBar
+                    used={memoryUsed()}
+                    total={memoryTotal()}
+                    unavailable={drawerNode()?.memory?.usageUnavailable === true}
+                    percentOnly={memoryPercentOnly()}
+                    formatUtilizationPercent={formatNodeBarPercent}
+                    cache={drawerNode()?.memory?.cache || 0}
+                    cacheInclusiveLabel="Shown in Proxmox"
+                    swapUsed={drawerNode()?.memory?.swapUsed || 0}
+                    swapTotal={drawerNode()?.memory?.swapTotal || 0}
+                    thresholds={memoryThresholds()}
+                  />
+                );
                 const renderColumnCell = (column: ProxmoxHostTableColumn): JSX.Element => {
                   switch (column.id) {
                     case 'node':
@@ -787,20 +856,11 @@ export const ProxmoxNodesTable: Component<{
                             fallback={<PlatformTableMetricFallback />}
                           >
                             <Show
-                              when={showsHistory()}
+                              when={hasBreakdown() ? isSparklineMode() : showsHistory()}
                               fallback={
-                                <StackedMemoryBar
-                                  used={memoryUsed()}
-                                  total={memoryTotal()}
-                                  unavailable={drawerNode()?.memory?.usageUnavailable === true}
-                                  percentOnly={memoryPercentOnly()}
-                                  formatUtilizationPercent={formatNodeBarPercent}
-                                  cache={drawerNode()?.memory?.cache || 0}
-                                  cacheInclusiveLabel="Shown in Proxmox"
-                                  swapUsed={drawerNode()?.memory?.swapUsed || 0}
-                                  swapTotal={drawerNode()?.memory?.swapTotal || 0}
-                                  thresholds={memoryThresholds()}
-                                />
+                                <Show when={hasBreakdown()} fallback={composition()}>
+                                  <NodeMemoryBar {...overview} fallback={composition()} />
+                                </Show>
                               }
                             >
                               <MetricMiniSparkline
@@ -952,6 +1012,17 @@ export const ProxmoxNodesTable: Component<{
                     >
                       <For each={visibleColumns()}>{(column) => renderColumnCell(column)}</For>
                     </TableRow>
+                    <Show when={hasBreakdown()}>
+                      <ProxmoxMemoryBreakdown
+                        {...overview}
+                        columns={visibleColumns().length}
+                        composition={
+                          drawerNode()?.memory?.cache || drawerNode()?.memory?.swapTotal
+                            ? composition()
+                            : undefined
+                        }
+                      />
+                    </Show>
                     <Show when={isSelected() && drawerNode()}>
                       {(selectedNode) => (
                         <InlineDetailTableRow

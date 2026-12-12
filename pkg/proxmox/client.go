@@ -1146,6 +1146,7 @@ type VM struct {
 	CPU        float64           `json:"cpu"`
 	CPUs       int               `json:"cpus"`
 	Mem        uint64            `json:"mem"`
+	MemHost    uint64            `json:"memhost,omitempty"`
 	MaxMem     uint64            `json:"maxmem"`
 	Disk       uint64            `json:"disk"`
 	MaxDisk    uint64            `json:"maxdisk"`
@@ -2567,6 +2568,7 @@ type ClusterResource struct {
 	CPU        float64           `json:"cpu,omitempty"`
 	MaxCPU     int               `json:"maxcpu,omitempty"`
 	Mem        uint64            `json:"mem,omitempty"`
+	MemHost    uint64            `json:"memhost,omitempty"`
 	MaxMem     uint64            `json:"maxmem,omitempty"`
 	Disk       uint64            `json:"disk,omitempty"`
 	MaxDisk    uint64            `json:"maxdisk,omitempty"`
@@ -2890,6 +2892,7 @@ type VMStatus struct {
 	CPU         float64           `json:"cpu"`
 	CPUs        int               `json:"cpus"`
 	Mem         uint64            `json:"mem"`
+	MemHost     uint64            `json:"memhost,omitempty"`
 	MaxMem      uint64            `json:"maxmem"`
 	Balloon     uint64            `json:"balloon"`
 	BalloonMin  uint64            `json:"balloon_min"`

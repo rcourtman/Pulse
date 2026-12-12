@@ -70,6 +70,22 @@ describe('FilterBar', () => {
     expect(within(filterSelect).getByRole('option', { name: 'Node: pve1' })).toBeInTheDocument();
   });
 
+  it('keeps search, filters and the view disclosure accessible on a compact row', () => {
+    render(() => (
+      <FilterBar
+        compactDesktop
+        search={search}
+        filters={[inlineTypeFilter(), menuNodeFilter()]}
+        isMobile={() => false}
+        viewOptions={<span>Column settings</span>}
+      />
+    ));
+    expect(screen.getByPlaceholderText('Search')).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Type' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+    expect(screen.getByText('Column settings')).toBeVisible();
+  });
+
   it('hides the add-filter trigger when every filter is inline', () => {
     render(() => (
       <FilterBar search={search} filters={[inlineTypeFilter()]} isMobile={() => false} />

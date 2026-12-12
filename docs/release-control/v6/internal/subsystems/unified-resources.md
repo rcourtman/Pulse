@@ -23,6 +23,13 @@ and sort the complete canonical change table while startup and ingestion wait.
 
 ## Purpose
 
+The Proxmox overview projects the same current host observation into the
+node bar and its guest row. Join by the unified guest ID and exact parent
+ID. A missing or expired observation contributes no measured bytes and
+sorts after measured rows. Never copy the VM's internal usage or assigned
+capacity into an absent host observation. The remaining node usage can
+include unmeasured guests and must stay unattributed.
+
 Source-aware Docker update capabilities describe a local source edit or a Git
 proposal, including the current image and exact replacement. Approval is
 always explicit. Docker workload rows, app details and the container drawer
@@ -888,6 +895,17 @@ ownership through loading, single/both failures and valid response recovery.
 This consumes existing resources; it adds no producer or native recovery claim.
 
 ### Shared interpretation of selected guest memory
+
+The guest facet's optional `proxmox.hostMemory` reports Proxmox host bytes
+with the original observation and expiry times. It is distinct from the
+guest metric. When available, the linked agent's current LXC reading takes
+precedence for attribution. Never sum both readings for one guest.
+An LXC's optional `proxmox.lxcMemory` holds its host-measured RAM and swap
+against the container limits, cumulative kills and the original observation
+and expiry times. This evidence stays on the container and leaves the
+selected guest metric, history and alert evaluation unchanged. A full
+Proxmox runtime observation that omits this field withdraws it. A thin
+update cannot extend its lifetime.
 
 `GuestMemoryEvidenceForResource` and the VM/container `MemoryEvidence` accessors
 qualify only the selected numeric metric through `QualifyGuestMemory`. Presence

@@ -37,6 +37,7 @@ func (m *Monitor) pollNodeVMsWithClusterResourceBuilder(
 			CPU:        vm.CPU,
 			MaxCPU:     vm.CPUs,
 			Mem:        vm.Mem,
+			MemHost:    vm.MemHost,
 			MaxMem:     vm.MaxMem,
 			Disk:       vm.Disk,
 			MaxDisk:    vm.MaxDisk,

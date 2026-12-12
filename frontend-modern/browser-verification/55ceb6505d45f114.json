@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "a6f0037b00eb4fc79361b9a5eed61ce70cbdc687",
+  "verified_at": "2026-12-12T18:54:04Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxMemoryBreakdown.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxMemoryBreakdownModel.ts",
+    "frontend-modern/src/types/resource.ts",
+    "frontend-modern/src/utils/resourceStateAdapters.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxMemoryBreakdown.tsx": "0994699c9e3b271a1f62ccfd862cf7d32093e27b5ed1b1e871df16fc880b1017",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "97c1f1e96b2ddf6f9314ff3cf99b3e080a5b26bd7ce0eae1e0753a095a6c0f51",
+    "frontend-modern/src/features/proxmox/proxmoxMemoryBreakdownModel.ts": "42eb00a00ceb68388f5d0a60c3c9c416d986234ef7a530ecd2e6e660e56fb917",
+    "frontend-modern/src/types/resource.ts": "e99ecf9539ae9476df19e701b7fd423e23860422500e9f6ab3fe73130be99625",
+    "frontend-modern/src/utils/resourceStateAdapters.ts": "5020d1552651d60ec7adc6105bf82000c47fd46b8a24aa1b482354cd9ae9c09a"
+  },
+  "routes": [
+    "/browser-tests/proxmox-memory-breakdown.html"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Proxmox nodes table with synthetic unified resources in dark and light themes",
+    "Quiet node, container near its RAM and swap limits, and separate host and guest VM readings",
+    "Multiple guests, long names, totals exceeding the node reading, recovery, missing data and expired samples"
+  ],
+  "interactions": [
+    "Inspected colour segments and labels in the collapsed and expanded table at all three sizes",
+    "Hovered, focused and pressed Enter and Escape with focus retained, then verified touch toggling on the phone layout",
+    "Toggled the node guest filter separately and compared host RAM with current in-guest usage",
+    "Refreshed readings, checked warning removal and verified a reload starts collapsed"
+  ]
+}
