@@ -48,6 +48,7 @@ async function setup(page: Page, development: boolean) {
       uptime: 3600,
     },
   };
+  let newer = false;
   let recorded = true;
   let checks = true;
   const resources = ["during", "after", "gap", "revised", "error", "slow"].map(
@@ -101,7 +102,7 @@ async function setup(page: Page, development: boolean) {
               instance: guest.instance,
               vmid: 104,
               type: "vm",
-              time: at(600),
+              time: at(newer ? 900 : 600),
               storage: "local",
               format: "zst",
               size: 1048576,
@@ -214,6 +215,10 @@ async function setup(page: Page, development: boolean) {
     reads: () => reads,
     clear: () => {
       checks = false;
+    },
+    newerBackup: () => {
+      newer = true;
+      recorded = true;
     },
     estimate: () => {
       recorded = false;
@@ -335,6 +340,13 @@ test.describe("Guest backup availability", () => {
             page.getByText(/recorded start and finish/),
           ).toBeVisible();
           await expect(picker).toHaveCount(0);
+          const previousReads = fixture.reads();
+          fixture.newerBackup();
+          await fixture.open();
+          await toggle.click();
+          await expect(page.getByText(/lists a newer backup/)).toBeVisible();
+          await expect(picker).toHaveCount(0);
+          expect(fixture.reads()).toBe(previousReads);
         }
       },
     );

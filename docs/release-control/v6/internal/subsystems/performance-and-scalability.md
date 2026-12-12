@@ -908,6 +908,10 @@ parity and consuming browser evidence remain separate acceptance obligations.
 
 ## Shared Boundaries
 
+Ceph and storage pool drawers share one lazy history import to avoid
+duplicating its dynamic dependency list in both route bundles. Keep the
+chart demand-loaded and preserve existing per-chunk and total budgets.
+
 A precise availability window is an on-demand read for one selected
 target. Use the target and timeline index to include the immediately
 preceding observation in the same snapshot. Coalesce adjacent equal

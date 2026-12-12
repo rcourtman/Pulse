@@ -56,6 +56,9 @@ describe('backup availability', () => {
       durationSeconds: 10,
     };
     expect(typeof backupWindow(task)).toBe('string');
-    expect(backupWindow({ ...task, recordedEndMs: 20250 })).toEqual({ start: 10000, end: 20250 });
+    const recorded = { ...task, recordedEndMs: 20250 };
+    expect(backupWindow(recorded)).toEqual({ start: 10000, end: 20250 });
+    expect(backupWindow(recorded, 20250)).toEqual({ start: 10000, end: 20250 });
+    expect(backupWindow(recorded, 20251)).toContain('newer backup');
   });
 });

@@ -2604,6 +2604,12 @@ The security-privacy contract owns the tally and the schema v26 fields.
 
 ## Shared Boundaries
 
+Coverage must withhold a comparison when the newest completed backup for
+the workload is later than the recorded task end. An online source can
+return an incomplete task list while its backup repository still lists
+new points. Keep both records and direct the operator to task history.
+Scheduled guest clocks follow `docs/BACKUP_TASK_TIMELINE_CONTRACT.md`.
+
 For an unambiguous latest guest task, Coverage can compare recorded
 endpoints with an independently selected check. Keep the backup outcome
 separate. An estimated guest interval, gap, earlier check definition or

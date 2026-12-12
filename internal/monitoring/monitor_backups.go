@@ -2915,6 +2915,7 @@ func (m *Monitor) pollBackupTasks(ctx context.Context, instanceName string, clie
 // vzdumpJobTaskCacheEntry caches the per-guest results and accepted prefix
 // length of one vzdump job log. Complete final logs need no further fetch.
 type vzdumpJobTaskCacheEntry struct {
+	pendingClocks   map[int]guestClock
 	tasks           []models.BackupTask
 	final           bool
 	historyComplete bool
@@ -2942,6 +2943,7 @@ func (m *Monitor) synthesizeVzdumpJobGuestTasks(ctx context.Context, instanceNam
 	now := time.Now().UTC()
 	selected := m.selectVzdumpJobLogReads(instanceName, jobTasks, jobUPIDs)
 	byJob := make([][]models.BackupTask, len(jobTasks))
+	location := backupNodeLocations(ctx, client)
 
 	readJob := func(index int, selected bool) {
 		jobTask := jobTasks[index]
@@ -2951,7 +2953,19 @@ func (m *Monitor) synthesizeVzdumpJobGuestTasks(ctx context.Context, instanceNam
 		m.mu.RUnlock()
 
 		if cached && entry.final {
-			byJob[index] = refreshObservedAt(entry.tasks, now)
+			tasks := refreshObservedAt(entry.tasks, now)
+			if len(entry.pendingClocks) > 0 && qualifyGuestTiming(jobTask, entry.pendingClocks, tasks, location) == nil {
+				unlock, current := m.beginPVEBackupPublication(ctx, instanceName)
+				if !current {
+					return
+				}
+				m.mu.Lock()
+				entry.tasks, entry.pendingClocks = tasks, nil
+				m.vzdumpJobTaskCache[instanceName+"|"+upid] = entry
+				m.mu.Unlock()
+				unlock()
+			}
+			byJob[index] = tasks
 			return
 		}
 
@@ -3014,6 +3028,14 @@ func (m *Monitor) synthesizeVzdumpJobGuestTasks(ctx context.Context, instanceNam
 			return
 		}
 
+		parsed, clocks := parseVzdumpGuestSections(jobTask, upid, logLines)
+		guestTasks := refreshObservedAt(parsed, now)
+		historyComplete := backupGuestLogComplete(jobTask, logLines, guestTasks)
+		var pending map[int]guestClock
+		if historyComplete {
+			pending = qualifyGuestTiming(jobTask, clocks, guestTasks, location)
+		}
+
 		unlock, current = m.beginPVEBackupPublication(ctx, instanceName)
 		if !current {
 			if cached {
@@ -3021,14 +3043,13 @@ func (m *Monitor) synthesizeVzdumpJobGuestTasks(ctx context.Context, instanceNam
 			}
 			return
 		}
-		guestTasks := refreshObservedAt(parseVzdumpJobLog(jobTask, upid, logLines), now)
-		historyComplete := backupGuestLogComplete(jobTask, logLines, guestTasks)
 		m.mu.Lock()
 		if m.vzdumpJobTaskCache == nil {
 			m.vzdumpJobTaskCache = make(map[string]vzdumpJobTaskCacheEntry)
 		}
 		m.vzdumpJobTaskCache[key] = vzdumpJobTaskCacheEntry{
 			tasks:           guestTasks,
+			pendingClocks:   pending,
 			final:           historyComplete,
 			historyComplete: historyComplete,
 			lineCount:       len(logLines),
@@ -3217,18 +3238,17 @@ var (
 	vzdumpLogGuestFailRe   = regexp.MustCompile("^" + vzdumpLogGuestFailPrefix + `(\d+) failed -\s*(.*)$`)
 )
 
-// parseVzdumpJobLog turns a multi-guest vzdump job run into synthetic
-// per-guest BackupTask entries. Log lines carry no timestamps, so per-guest
-// times are reconstructed from the job start plus the durations vzdump prints
-// on each "Finished Backup" line. Task IDs embed the parent UPID, keeping them
-// stable across polls and distinct from individually-run guest backups.
-func parseVzdumpJobLog(jobTask models.BackupTask, upid string, logLines []proxmox.TaskLogLine) []models.BackupTask {
+// parseVzdumpGuestSections keeps wall-clock evidence separate from fallback
+// times reconstructed from the job start and the printed guest durations.
+func parseVzdumpGuestSections(jobTask models.BackupTask, upid string, logLines []proxmox.TaskLogLine) ([]models.BackupTask, map[int]guestClock) {
 	type guestSection struct {
-		vmid   int
-		start  time.Time
-		end    time.Time
-		status string
-		errMsg string
+		clock              guestClock
+		seenStart, seenEnd bool
+		vmid               int
+		start              time.Time
+		end                time.Time
+		status             string
+		errMsg             string
 	}
 
 	var order []int
@@ -3245,7 +3265,7 @@ func parseVzdumpJobLog(jobTask models.BackupTask, upid string, logLines []proxmo
 		return sec
 	}
 
-	for _, line := range logLines {
+	for i, line := range logLines {
 		text := strings.TrimSpace(line.Text)
 		// Long logs can contain thousands of progress lines. Only lines that
 		// could affect a guest verdict need the existing grammar checks.
@@ -3269,6 +3289,19 @@ func parseVzdumpJobLog(jobTask models.BackupTask, upid string, logLines []proxmo
 			continue
 		}
 		sec := ensureSection(vmid)
+		if pattern == vzdumpLogGuestStartRe {
+			sec.clock.invalid = sec.seenStart || sec.seenEnd
+			sec.seenStart = true
+			sec.clock.start = guestClockLine(logLines, i, "INFO: Backup started at ")
+		} else {
+			sec.clock.invalid = sec.clock.invalid || !sec.seenStart || sec.seenEnd
+			sec.seenEnd = true
+			prefix := "INFO: Backup finished at "
+			if pattern == vzdumpLogGuestFailRe {
+				prefix = "INFO: Failed at "
+			}
+			sec.clock.end = guestClockLine(logLines, i, prefix)
+		}
 		switch pattern {
 		case vzdumpLogGuestStartRe:
 			sec.start = cursor
@@ -3293,13 +3326,20 @@ func parseVzdumpJobLog(jobTask models.BackupTask, upid string, logLines []proxmo
 	}
 
 	if len(order) == 0 {
-		return nil
+		return nil, nil
 	}
 
+	var clocks map[int]guestClock
 	jobFinished := !jobTask.EndTime.IsZero()
 	tasks := make([]models.BackupTask, 0, len(order))
 	for _, vmid := range order {
 		sec := sections[vmid]
+		if !sec.clock.invalid && sec.clock.start != "" && sec.clock.end != "" {
+			if clocks == nil {
+				clocks = make(map[int]guestClock)
+			}
+			clocks[vmid] = sec.clock
+		}
 		endFromParent := jobFinished && sec.end.IsZero()
 		if jobFinished {
 			if sec.status == "running" {
@@ -3329,7 +3369,7 @@ func parseVzdumpJobLog(jobTask models.BackupTask, upid string, logLines []proxmo
 		})
 	}
 
-	return tasks
+	return tasks, clocks
 }
 
 func (m *Monitor) pollPVEBackupsAsync(

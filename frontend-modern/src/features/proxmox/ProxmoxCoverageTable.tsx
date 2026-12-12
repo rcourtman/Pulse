@@ -1184,7 +1184,12 @@ export function ProxmoxCoverageTable(props: {
                                 row.latestTask
                               }
                             >
-                              {(task) => <BackupAvailabilityComparison task={task()} />}
+                              {(task) => (
+                                <BackupAvailabilityComparison
+                                  task={task()}
+                                  newestBackupMs={row.latestBackup?.createdMs}
+                                />
+                              )}
                             </Show>
                             <Show when={row.latestBackup}>
                               {(backup) => (

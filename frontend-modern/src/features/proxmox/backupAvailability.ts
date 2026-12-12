@@ -7,10 +7,13 @@ export interface BackupWindow {
   end: number;
 }
 
-export function backupWindow(task: CoverageTask): BackupWindow | string {
+export function backupWindow(task: CoverageTask, newestBackupMs?: number): BackupWindow | string {
   const { startedMs: start, recordedEndMs: end } = task;
   if (start === undefined || end === undefined || end <= start) {
     return 'Pulse needs a recorded start and finish for this guest. A job estimate cannot establish overlap.';
+  }
+  if (newestBackupMs !== undefined && newestBackupMs > end) {
+    return 'Pulse lists a newer backup than this task. Check the guest’s task history in Proxmox before comparing availability.';
   }
   if (end - start > 86400000) return 'Detailed comparisons cover backups up to 24 hours long.';
   return { start, end };

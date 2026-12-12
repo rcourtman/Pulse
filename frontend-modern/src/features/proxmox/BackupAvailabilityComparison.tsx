@@ -250,9 +250,12 @@ function CheckPicker(props: { task: BackupWindow }) {
   );
 }
 
-export default function BackupAvailabilityComparison(props: { task: CoverageTask }) {
+export default function BackupAvailabilityComparison(props: {
+  task: CoverageTask;
+  newestBackupMs?: number;
+}) {
   const [open, setOpen] = createSignal(false);
-  const timing = createMemo(() => backupWindow(props.task));
+  const timing = createMemo(() => backupWindow(props.task, props.newestBackupMs));
   const span = createMemo(() => {
     const value = timing();
     return typeof value === 'string' ? undefined : value;
