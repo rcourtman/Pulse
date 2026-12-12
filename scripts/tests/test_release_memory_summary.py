@@ -75,7 +75,7 @@ def archive_stats(window_s=300):
 
 class ReleaseMemorySummaryTests(unittest.TestCase):
     def run_summary(self, baseline, candidate, estate=None, agents=None, env=None, duration=900, interval=15,
-                    wait_statuses=(), child_wait_statuses=None, proxmox=None, backups=None):
+                    wait_statuses=(), child_wait_statuses=None, proxmox=None, backups=None, profiles=None):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             (out / "samples-baseline.tsv").write_text(baseline)
@@ -91,6 +91,8 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                 (out / f"proxmox-backups-{label}.json").write_text(json.dumps(inventory))
             for label, status in (child_wait_statuses or {}).items():
                 (out / f"run-{label}-wait.json").write_text(json.dumps(status))
+            for name, data in (profiles or {}).items():
+                (out / name).write_text(data)
             saved = {key: os.environ.get(key) for key in (env or {})}
             os.environ.update(env or {})
             try:
@@ -114,7 +116,11 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         code, result, text = self.run_summary(
             samples(130000, 25, 0), samples(170000, 25, 0), estate="agents",
             agents={"baseline": stats, "candidate": stats}, env={"PULSE_MEMORY_GATE": "0"},
+            profiles={"collected-inuse_space.txt": "live fixture", "collected-alloc_space.txt.partial": "unfinished"},
         )
+        self.assertIn("Surviving bytes:\n\n```\nlive fixture", text)
+        self.assertIn("Lifetime allocations: unavailable.", text)
+        self.assertNotIn("unfinished", text)
         self.assertEqual(code, 0)
         self.assertTrue(result["exceeded"])
         self.assertFalse(result["regressed"])
