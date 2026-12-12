@@ -242,9 +242,9 @@ func carryPBSJobFailures(previous, current []models.PBSJobHealthEvidence, readFa
 	// Most polls already contain authoritative results. Copy the roster
 	// only when replacing a row or appending an unobserved failure.
 	var out []models.PBSJobHealthEvidence
-	ensureCopy := func() {
+	copyPrefix := func(n int) {
 		if out == nil {
-			out = make([]models.PBSJobHealthEvidence, len(current), len(current)+len(failed))
+			out = make([]models.PBSJobHealthEvidence, n, len(current)+len(failed))
 			copy(out, current)
 		}
 	}
@@ -256,9 +256,12 @@ func carryPBSJobFailures(previous, current []models.PBSJobHealthEvidence, readFa
 		if prior, ok := failed[key]; ok {
 			seen[key] = true
 			if entry.Enabled && !pbsJobReportsOutcome(entry) {
-				ensureCopy()
-				out[i] = prior
+				copyPrefix(i)
+				entry = prior
 			}
+		}
+		if out != nil {
+			out = append(out, entry)
 		}
 	}
 	for key, prior := range failed {
@@ -269,7 +272,7 @@ func carryPBSJobFailures(previous, current []models.PBSJobHealthEvidence, readFa
 		historyUnread := prior.EvidenceScope == pbs.JobEvidenceScopeObservedTask &&
 			(unreadHistory[historyScope{family, ""}] || unreadHistory[historyScope{family, strings.TrimSpace(prior.Store)}])
 		if readFailed || unreadFamilies[family] || historyUnread {
-			ensureCopy()
+			copyPrefix(len(current))
 			out = append(out, prior)
 		}
 	}
