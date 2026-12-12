@@ -76,6 +76,7 @@ import {
   getPhysicalDiskEmptyStatePresentation,
   getPhysicalDiskHealthCompactLabel,
   getPhysicalDiskHealthStatus,
+  getPhysicalDiskInlineStaleLabel,
   getPhysicalDiskTemperatureThresholds,
   getPhysicalDiskHealthSummary,
   getPhysicalDiskLifeLabel,
@@ -87,6 +88,7 @@ import {
   getPhysicalDiskTableLayoutModeForContainer,
   getPhysicalDiskTemperaturePresentation,
   isPhysicalDiskColumnVisible,
+  isPhysicalDiskFreshnessVerdictLabel,
   type PhysicalDiskAlertResourceIdResolver,
   type PhysicalDiskTableColumnId,
 } from '@/features/storageBackups/diskPresentation';
@@ -381,7 +383,8 @@ export const DiskList: Component<DiskListProps> = (props) => {
                 const status = createMemo(() =>
                   getPhysicalDiskHealthStatus(data(), staleClock()?.()),
                 );
-                const showInlineStaleCue = () => isStale() && status().label !== 'Stale';
+                const showInlineStaleCue = () =>
+                  isStale() && !isPhysicalDiskFreshnessVerdictLabel(status().label);
                 const hostLabel = createMemo(() => model.getDiskHostLabel(disk));
                 const hostTitle = createMemo(() => model.getDiskHostTitle(disk));
                 const healthSummary = createMemo(() => getPhysicalDiskHealthSummary(status()));
@@ -452,7 +455,10 @@ export const DiskList: Component<DiskListProps> = (props) => {
                                 title={staleDetail()}
                                 data-disk-stale-cue
                               >
-                                {formatStorageStaleLabel('Stale data', staleAge())}
+                                {formatStorageStaleLabel(
+                                  getPhysicalDiskInlineStaleLabel(data()),
+                                  staleAge(),
+                                )}
                               </span>
                             </Show>
                           </div>
@@ -532,7 +538,11 @@ export const DiskList: Component<DiskListProps> = (props) => {
                               shorter word; the tone stays on each span so the rendered
                               label is the styled element in either projection. */}
                           <Show
-                            when={isStale() && status().label === 'Stale' && Boolean(staleAge())}
+                            when={
+                              isStale() &&
+                              isPhysicalDiskFreshnessVerdictLabel(status().label) &&
+                              Boolean(staleAge())
+                            }
                             fallback={
                               <Show
                                 when={healthCompactLabel() !== status().label}
@@ -564,7 +574,7 @@ export const DiskList: Component<DiskListProps> = (props) => {
                               class={`${healthLabelClass()} platform-table-label-compact leading-tight`}
                               title={healthSummary() || undefined}
                             >
-                              <span class="block">Stale</span>
+                              <span class="block">{status().label}</span>
                               <span class="block text-[10px] font-medium opacity-85">
                                 {staleAge()}
                               </span>
@@ -573,7 +583,7 @@ export const DiskList: Component<DiskListProps> = (props) => {
                               class={`${healthLabelClass()} platform-table-label-full`}
                               title={healthSummary() || undefined}
                             >
-                              {formatStorageStaleLabel('Stale', staleAge())}
+                              {formatStorageStaleLabel(status().label, staleAge())}
                             </span>
                           </Show>
                         </div>

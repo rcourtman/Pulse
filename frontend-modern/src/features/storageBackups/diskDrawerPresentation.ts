@@ -28,6 +28,7 @@ import {
   getPhysicalDiskStaleDetail,
   getPhysicalDiskTemperaturePresentation,
   getPhysicalDiskTemperatureThresholds,
+  isPhysicalDiskFreshnessVerdictLabel,
   isPhysicalDiskWearoutReported,
   type PhysicalDiskPresentationData,
 } from '@/features/storageBackups/diskPresentation';
@@ -203,7 +204,7 @@ export function buildDiskDrawerHealthSection(
   const temperature = getPhysicalDiskTemperaturePresentation(
     isStale ? { ...disk, freshnessReason: staleDetail } : disk,
   );
-  const staleVerdictOnly = isStale && status.label === 'Stale';
+  const staleVerdictOnly = isStale && isPhysicalDiskFreshnessVerdictLabel(status.label);
   return {
     label: 'SMART health',
     testId: 'disk-drawer-health',

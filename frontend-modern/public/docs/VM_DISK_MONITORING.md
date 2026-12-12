@@ -485,6 +485,11 @@ values without triggering live **Running Hot**, and opening the disk drawer
 displays an inline stale-readings warning and defers temperature and SMART
 history charts until live reporting recovers. Inside the open disk drawer, the
 stale refresh age ticks live inside `aria-live="off"` within the status notice.
+When a disk reports an explicit collection failure, the affected disk row and
+linked guest physical disk show **Poll failed** instead of **Stale** or
+**Stale data** (with the last reading age when known and without hiding
+**Replace Now** or **Needs Attention**), and the expanded disk drawer leads with
+**Poll failed.** and the reported poll error.
 
 Use normally collected observations and the guest's established filesystem
 view for capacity decisions. Do not run Diagnostics, guest-agent probes,

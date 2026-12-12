@@ -242,4 +242,46 @@ describe('disk drawer presentation', () => {
       tone: 'muted',
     });
   });
+
+  it('labels a collection failure Poll failed in the drawer health card and deferred charts', () => {
+    const failedDisk = disk({
+      type: 'nvme',
+      wearout: 92,
+      temperature: 44,
+      freshness: 'stale',
+      freshnessWarning: 'collection',
+      freshnessError: 'smartctl permission denied',
+      observedAt: Date.parse('2026-12-05T04:45:00Z'),
+      smartAttributes: { percentageUsed: 8, availableSpare: 99 },
+    });
+    const nowMs = Date.parse('2026-12-05T05:00:00Z');
+
+    expect(getPhysicalDiskHealthIndicator(failedDisk)).toEqual({
+      variant: 'warning',
+      label: 'Poll failed',
+    });
+    expect(getDiskDrawerCurrentMetrics(failedDisk)).toEqual({});
+    expect(getDiskDrawerDeferredMetrics(failedDisk, nowMs)).toEqual({
+      smart_temp: {
+        lastKnownValue: 44,
+        message:
+          'Last known reading, not current: Poll failed. Retained last-known disk readings. Last successful refresh 15 mins ago. smartctl permission denied.',
+      },
+      smart_percentage_used: {
+        lastKnownValue: 8,
+        message:
+          'Poll failed. Retained last-known disk readings. Last successful refresh 15 mins ago. smartctl permission denied.',
+      },
+      smart_available_spare: {
+        lastKnownValue: 99,
+        message:
+          'Poll failed. Retained last-known disk readings. Last successful refresh 15 mins ago. smartctl permission denied.',
+      },
+    });
+    const health = buildDiskDrawerHealthSection(failedDisk, nowMs);
+    expect(health.rows.find((row) => row.label === 'Health')).toMatchObject({
+      value: 'Poll failed',
+      tone: 'default',
+    });
+  });
 });

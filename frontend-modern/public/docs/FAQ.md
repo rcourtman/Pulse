@@ -685,7 +685,11 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   last successful poll because Pulse could not refresh disk data.`), so a stale
   source cannot hide a collection failure. Both banners can appear together with
   independent live-ticking detail lines and clear independently when filtered
-  out or when live updates recover. Separately, when an NVMe drive
+  out or when live updates recover. For an explicit collection failure, the
+  affected disk row shows **Poll failed** instead of **Stale** or **Stale data**
+  (alongside any worse verdict such as **Replace Now** or **Needs Attention**
+  and the last reading age when known), and the expanded disk drawer leads with
+  **Poll failed.** and the reported poll error. Separately, when an NVMe drive
   reports a 128-bit SMART counter (`media_errors`, `power_on_hours`,
   `power_cycles`, or `unsafe_shutdowns`) above the 64-bit reporting limit, the
   agent keeps the drive's health, temperature, wear, and remaining SMART

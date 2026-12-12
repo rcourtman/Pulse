@@ -31,7 +31,9 @@ import {
   isDiskDrawerIOAvailable,
 } from '@/features/storageBackups/diskDrawerPresentation';
 import {
+  PHYSICAL_DISK_POLL_FAILED,
   getPhysicalDiskStaleDetail,
+  hasPhysicalDiskCollectionFailure,
   type PhysicalDiskPresentationData,
 } from '@/features/storageBackups/diskPresentation';
 import type { Alert } from '@/types/api';
@@ -108,8 +110,11 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
   );
   const notices = createMemo(() => getDiskDrawerNotices(props.diskData));
   const facts = createMemo(() => getDiskDrawerFacts(props.diskData, props.disk));
+  const isCollectionFailure = () => hasPhysicalDiskCollectionFailure(props.diskData);
   const staleDetail = createMemo(() => {
-    const detail = getPhysicalDiskStaleDetail(props.diskData, staleNow());
+    const raw = getPhysicalDiskStaleDetail(props.diskData, staleNow());
+    const prefix = `${PHYSICAL_DISK_POLL_FAILED}. `;
+    const detail = isCollectionFailure() && raw.startsWith(prefix) ? raw.slice(prefix.length) : raw;
     return detail && !/[.!?]$/.test(detail) ? `${detail}.` : detail;
   });
 
@@ -134,7 +139,9 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
       <Show when={props.diskData.freshness === 'stale'}>
         <div data-testid="disk-drawer-stale-notice">
           <InlineNotice tone="warning" role="status">
-            <span class="font-medium">Stale data.</span>{' '}
+            <span class="font-medium">
+              {isCollectionFailure() ? `${PHYSICAL_DISK_POLL_FAILED}.` : 'Stale data.'}
+            </span>{' '}
             <span aria-live="off">{staleDetail()}</span> Health, temperature, and{' '}
             <span>
               SMART readings reflect the last report received and may no longer be current.

@@ -21,8 +21,10 @@ import { useUnifiedResources } from '@/hooks/useUnifiedResources';
 import {
   extractPhysicalDiskPresentationData,
   getPhysicalDiskHealthStatus,
+  getPhysicalDiskInlineStaleLabel,
   getPhysicalDiskStaleAge,
   getPhysicalDiskStaleDetail,
+  isPhysicalDiskFreshnessVerdictLabel,
 } from '@/features/storageBackups/diskPresentation';
 import {
   PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS,
@@ -107,17 +109,21 @@ const GuestPhysicalDiskRow: Component<{
           <span class="font-mono text-muted">{data().devPath}</span>
         </Show>
         <span class={health().tone} title={health().summary}>
-          {isStale() && health().label === 'Stale'
-            ? formatStorageStaleLabel('Stale', staleAge())
+          {isStale() && isPhysicalDiskFreshnessVerdictLabel(health().label)
+            ? formatStorageStaleLabel(health().label, staleAge())
             : health().label}
         </span>
-        <Show when={data().freshness === 'stale' && health().label !== 'Stale'}>
+        <Show
+          when={
+            data().freshness === 'stale' && !isPhysicalDiskFreshnessVerdictLabel(health().label)
+          }
+        >
           <span
             class="font-medium text-amber-800 dark:text-amber-300"
             title={staleDetail()}
             data-disk-stale-cue
           >
-            {formatStorageStaleLabel('Stale data', staleAge())}
+            {formatStorageStaleLabel(getPhysicalDiskInlineStaleLabel(data()), staleAge())}
           </span>
         </Show>
         <Show when={temperature()}>

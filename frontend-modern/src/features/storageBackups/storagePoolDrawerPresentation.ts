@@ -11,6 +11,7 @@ import type {
   GuestDrawerHistoryGroupConfig,
 } from '@/components/Workloads/guestDrawerModel';
 import type { StorageRecord } from '@/features/storageBackups/models';
+import { PHYSICAL_DISK_POLL_FAILED } from '@/features/storageBackups/diskPresentation';
 import {
   getStorageRecordContent,
   getStorageRecordHostLabel,
@@ -147,6 +148,10 @@ export function buildStoragePoolDrawerZfsSections(
   ]);
 }
 
+const POLL_FAILED_DETAIL_PREFIX = `${PHYSICAL_DISK_POLL_FAILED}.`;
+const GENERIC_STALE_DISK_DETAIL = 'Retained last-known disk readings.';
+const GENERIC_POLL_FAILED_DISK_DETAIL = `${PHYSICAL_DISK_POLL_FAILED}. ${GENERIC_STALE_DISK_DETAIL}`;
+
 /** A linked disk's facts in one line, for its row's value and hover text. */
 export function getStoragePoolLinkedDiskSummary(disk: StoragePoolDetailLinkedDisk): string {
   return [
@@ -158,7 +163,11 @@ export function getStoragePoolLinkedDiskSummary(disk: StoragePoolDetailLinkedDis
     disk.spunDown ? 'spun down' : '',
     disk.errorCount > 0 ? `${disk.errorCount.toLocaleString()} errors` : '',
     disk.temperature > 0 ? formatTemperature(disk.temperature) : '',
-    disk.staleDetail ? `Stale data: ${disk.staleDetail}` : '',
+    disk.staleDetail
+      ? disk.staleDetail.startsWith(POLL_FAILED_DETAIL_PREFIX)
+        ? disk.staleDetail
+        : `Stale data: ${disk.staleDetail}`
+      : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -171,8 +180,6 @@ export interface StoragePoolDrawerExceptionInput {
   getDiskHeat: (disk: StoragePoolDetailLinkedDisk) => StoragePoolLinkedDiskHeat;
   nowMs?: number;
 }
-
-const GENERIC_STALE_DISK_DETAIL = 'Retained last-known disk readings.';
 
 /**
  * Linked disks whose source stopped refreshing while the pool itself is still
@@ -188,8 +195,13 @@ const buildStaleLinkedDiskRow = (
   const stale = linkedDisks.filter((disk) => Boolean(disk.staleDetail));
   if (stale.length === 0) return null;
   const details = new Set(stale.map((disk) => disk.staleDetail?.trim() || ''));
-  const detail =
-    details.size === 1 ? [...details][0] || GENERIC_STALE_DISK_DETAIL : GENERIC_STALE_DISK_DETAIL;
+  const allPollFailed = stale.every((disk) =>
+    (disk.staleDetail?.trim() || '').startsWith(POLL_FAILED_DETAIL_PREFIX),
+  );
+  const fallbackDetail = allPollFailed
+    ? GENERIC_POLL_FAILED_DISK_DETAIL
+    : GENERIC_STALE_DISK_DETAIL;
+  const detail = details.size === 1 ? [...details][0] || fallbackDetail : fallbackDetail;
   const who =
     stale.length === 1
       ? stale[0].devPath

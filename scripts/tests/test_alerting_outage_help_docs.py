@@ -494,7 +494,11 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         self.assertIn("extractPhysicalDiskFreshness", pool_detail_src)
         self.assertIn("getPhysicalDiskStaleDetail", pool_detail_src)
         self.assertIn('data-testid="disk-drawer-stale-notice"', disk_drawer_src)
-        self.assertIn("label: 'Stale'", disk_pres_src)
+        self.assertIn("PHYSICAL_DISK_POLL_FAILED = 'Poll failed'", disk_pres_src)
+        self.assertIn(
+            "label: hasPhysicalDiskCollectionFailure(disk) ? PHYSICAL_DISK_POLL_FAILED : 'Stale',",
+            disk_pres_src,
+        )
         self.assertIn("Replace Now", disk_pres_src)
         self.assertIn("Needs Attention", disk_pres_src)
 

@@ -1367,6 +1367,20 @@ describe('physical disk source freshness', () => {
       observedAt: Date.parse('2026-12-05T04:45:00Z'),
       reportedAge: undefined,
     });
-    expect(extractPhysicalDiskPresentationData(failedDisk).freshnessWarning).toBe('collection');
+    const failedData = extractPhysicalDiskPresentationData(failedDisk);
+    expect(failedData.freshnessWarning).toBe('collection');
+    expect(getPhysicalDiskHealthStatus(failedData, Date.parse('2026-12-05T05:00:00Z'))).toEqual({
+      label: 'Poll failed',
+      summary:
+        'Poll failed. Retained last-known disk readings. Last successful refresh 15 mins ago. smartctl permission denied',
+      tone: 'text-amber-700 dark:text-amber-300',
+    });
+    expect(getPhysicalDiskHealthIndicator(failedData)).toEqual({
+      variant: 'warning',
+      label: 'Poll failed',
+    });
+    expect(matchesPhysicalDiskSearch(failedDisk, failedData, 'poll failed')).toBe(true);
+    expect(matchesPhysicalDiskSearch(failedDisk, failedData, 'collection failed')).toBe(true);
+    expect(matchesPhysicalDiskSearch(failedDisk, failedData, 'stale')).toBe(true);
   });
 });
