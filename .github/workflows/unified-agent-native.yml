@@ -322,7 +322,8 @@ jobs:
             runner: windows-2025
             unix: false
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    # Intel Homebrew provisioning took 28 minutes before native tests on PR 6554.
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
