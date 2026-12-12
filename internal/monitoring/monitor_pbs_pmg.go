@@ -198,10 +198,12 @@ func pbsTaskStatusOutcome(status string) string {
 	}
 }
 
-// pbsJobKey identifies one job across polls. PBS job ids are only unique
+// pbsJobIdentity identifies one job across polls. PBS job ids are only unique
 // within a family, so a sync and a verify job may share one.
-func pbsJobKey(entry models.PBSJobHealthEvidence) string {
-	return strings.ToLower(strings.TrimSpace(entry.Family)) + "\x00" + strings.TrimSpace(entry.ID)
+type pbsJobIdentity struct{ family, id string }
+
+func pbsJobKey(entry models.PBSJobHealthEvidence) pbsJobIdentity {
+	return pbsJobIdentity{strings.ToLower(strings.TrimSpace(entry.Family)), strings.TrimSpace(entry.ID)}
 }
 
 // carryPBSJobFailures keeps a job's last completed failure known while PBS
@@ -240,7 +242,7 @@ func carryPBSJobFailures(previous, current []models.PBSJobHealthEvidence, readFa
 	out := make([]models.PBSJobHealthEvidence, 0, len(current)+len(failed))
 	// Only prior failures can be carried. Keep them available for repeated
 	// observations of the same job without indexing unrelated history.
-	seen := make(map[string]bool, min(len(current), len(failed)))
+	seen := make(map[pbsJobIdentity]bool, min(len(current), len(failed)))
 	for _, entry := range current {
 		key := pbsJobKey(entry)
 		if prior, ok := failed[key]; ok {
@@ -304,9 +306,9 @@ func (m *Monitor) carryPBSJobFailuresForInstance(instanceID, host string, curren
 
 // History can report several completed runs of the same job in one poll.
 // Never persist or revive an older failure after observing a newer outcome.
-func latestPBSJobFailures(entries []models.PBSJobHealthEvidence) map[string]models.PBSJobHealthEvidence {
-	failures := make(map[string]models.PBSJobHealthEvidence)
-	latestFailedRun := make(map[string]int)
+func latestPBSJobFailures(entries []models.PBSJobHealthEvidence) map[pbsJobIdentity]models.PBSJobHealthEvidence {
+	failures := make(map[pbsJobIdentity]models.PBSJobHealthEvidence)
+	latestFailedRun := make(map[pbsJobIdentity]int)
 	for i, entry := range entries {
 		if entry.Posture != "critical" || entry.PostureReason != "last-run-failed" || strings.TrimSpace(entry.ID) == "" {
 			continue
