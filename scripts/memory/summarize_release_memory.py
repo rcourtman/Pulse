@@ -60,8 +60,8 @@ LABELS = {
 }
 ACTIVITY_LABELS = {
     "cpu_pct": ("CPU", "% of one core"),
-    "write_mib_per_day": ("Disk writes", "MiB/day"),
-    "wchar_mib_per_day": ("Write calls", "MiB/day"),
+    "write_mib_per_day": ("Disk writes (write_bytes)", "MiB/day"),
+    "wchar_mib_per_day": ("Bytes passed to write-like calls (wchar)", "MiB/day"),
 }
 ESTATES = {
     "mock": "the fixed small mock estate (2 nodes, 24 guests, a Docker host with 10 containers)",
@@ -1014,7 +1014,7 @@ def main(argv: list[str]) -> int:
         lines.append(f"| {label.capitalize()} | {reading} |")
     lines += [
         "",
-        "### CPU and disk writes",
+        "### CPU and process writes",
         "",
         "Rates over the same final third; writes are extrapolated to a day. Reported, not gated.",
         "",
