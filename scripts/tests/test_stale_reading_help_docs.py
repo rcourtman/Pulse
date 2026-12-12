@@ -1507,10 +1507,17 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "indicator().variant !== 'success' &&",
             "indicator().label !== STALE_READINGS",
             "{indicator().label}",
-            "{STALE_READINGS}",
+            'data-proxmox-pmg-stale="gateway"',
+            "{notice().badge}",
         ):
             with self.subTest(source="ProxmoxMailGatewayTable.tsx", marker=marker):
                 self.assertIn(marker, pmg_table)
+
+        pmg_notice = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx"
+        )
+        self.assertIn("badge: age ? `Readings stale · ${age}` : 'Readings stale',", pmg_notice)
+        self.assertIn("badge: 'Poll failed',", pmg_notice)
 
         service_health = doc_text(
             "frontend-modern/src/utils/serviceHealthPresentation.ts"

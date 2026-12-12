@@ -468,8 +468,8 @@ export const ProxmoxMailGatewayTable: Component<{
           >
             <span>
               <strong>Some Mail Gateway collections failed.</strong> Affected uptime, mail-flow,
-              quarantine, and queue figures may be missing or out of date.
-              Check the affected Mail Gateway connections in Settings.
+              quarantine, and queue figures may be missing or out of date. Check the affected Mail
+              Gateway connections in Settings.
             </span>
           </MailGatewayFreshnessNotice>
           <MailGatewayFreshnessNotice
