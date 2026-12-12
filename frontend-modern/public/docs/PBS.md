@@ -783,9 +783,17 @@ polls from retained snapshots and unread datastores:
   stale PVE nodes or PBS servers longest silence first (or up to three failed
   sources on the collection-failure banner, ranking sources that have never
   delivered a reading since startup first, disambiguating namesakes with their
-  instance name or `(PBS)`/`(PVE)`, falling back to `(no report for <age>)` or
-  `(no reading time reported)` when a source has no delivery timestamp, and
-  summarising any remainder as `and <N> more source` / `and <N> more sources`).
+  instance name or `(PBS)`/`(PVE)`, and summarising any remainder as
+  `and <N> more source` / `and <N> more sources`). On the collection-failure
+  banner, each source takes its age only from the provider's own `lastSeen`
+  timestamp, never from a linked host agent, and shows
+  `(no reading time reported)` when no provider timestamp is present. On the
+  stale-readings banner, a source without a provider delivery timestamp falls
+  back to `(no report for <age>)` or `(no reading time reported)`, and a stale
+  source with a longer reported telemetry gap than its recent provider reading
+  keeps `(reported stale age: <age>)` visible alongside the provider reading
+  (and can name one extra source when its longer gap would otherwise be hidden)
+  until the provider clock catches up.
   The page also keeps `· Stale data` header cues on **Backup health** and
   **Backup jobs** whose tooltips tick live in lockstep with the banner, and
   scoped live-ticking stale cues (`Stale · <age>`, `Stale data`, or compact

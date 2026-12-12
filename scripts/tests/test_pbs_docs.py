@@ -751,6 +751,46 @@ class PBSDocsTest(unittest.TestCase):
         self.assertIn("PBS connected via agent proxy", node_handlers)
         self.assertIn('Host:    "https://127.0.0.1:8007"', node_handlers)
 
+    def test_pbs_guide_documents_failed_collection_ages_and_longer_telemetry_gaps(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/PBS.md").read_bytes(),
+        )
+        section = " ".join(
+            DOC.read_text(encoding="utf-8")
+            .split("### Stale PBS readings and unread datastore capacity\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "On the collection-failure banner, each source takes its age only from the provider's own `lastSeen` timestamp, never from a linked host agent, and shows `(no reading time reported)` when no provider timestamp is present.",
+            "On the stale-readings banner, a source without a provider delivery timestamp falls back to `(no report for <age>)` or `(no reading time reported)`",
+            "keeps `(reported stale age: <age>)` visible alongside the provider reading (and can name one extra source when its longer gap would otherwise be hidden) until the provider clock catches up.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        staleness = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "const resolveCollectionFailureAge = (lastReadingMs: number | null, nowMs?: number) =>",
+            staleness,
+        )
+        self.assertIn("resolveStaleSourceAge(lastReadingMs, null, nowMs)", staleness)
+
+        summary = (
+            ROOT / "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "const longerReportedGap = (item: StaleSourceItem, now: number): number =>",
+            "${reading} (reported stale age: ${item.reportedAge})",
+            "if (extra && !visible.includes(extra)) visible.push(extra);",
+            "return `${item.name} (no reading time reported)`;",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, summary)
+
 
 if __name__ == "__main__":
     unittest.main()
