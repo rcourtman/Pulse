@@ -6,6 +6,7 @@ import (
 )
 
 func TestAsyncLoggerPreservesPersistentReadAndVerificationContracts(t *testing.T) {
+	t.Parallel()
 	backend, err := NewSQLiteLogger(SQLiteLoggerConfig{
 		DataDir:   t.TempDir(),
 		CryptoMgr: newMockCryptoManager(),

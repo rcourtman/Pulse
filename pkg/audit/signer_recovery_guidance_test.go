@@ -16,6 +16,7 @@ import (
 // the real signer and encryption manager. They use only synthetic, private
 // temporary directories: no SQLite store, installed instance or external call.
 func TestSignerRecoveryGuidance(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	writeEncryptionKey := func(dir string, value byte) *crypto.CryptoManager {
 		t.Helper()

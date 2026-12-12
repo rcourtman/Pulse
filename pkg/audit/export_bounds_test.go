@@ -72,6 +72,7 @@ func assertExportBoundsQuery(t *testing.T, logger *exportBoundsLogger, filter Qu
 }
 
 func TestExporterRejectsOversizedSelections(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"json", "csv", "summary"} {
 		for _, ignoreLimit := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/ignore-limit-%t", mode, ignoreLimit), func(t *testing.T) {
@@ -99,6 +100,7 @@ func TestExporterRejectsOversizedSelections(t *testing.T) {
 }
 
 func TestExporterBoundedCompleteSelections(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"json", "csv", "summary"} {
 		for _, count := range []int{0, 2, exportTestMaxEvents} {
 			for _, verify := range []bool{false, true} {
@@ -189,6 +191,7 @@ func TestExporterBoundedCompleteSelections(t *testing.T) {
 }
 
 func TestExporterBoundedReadFailureReturnsNoResult(t *testing.T) {
+	t.Parallel()
 	readErr := errors.New("synthetic partial read failure")
 	for _, mode := range []string{"json", "csv", "summary"} {
 		t.Run(mode, func(t *testing.T) {

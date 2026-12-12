@@ -29,6 +29,7 @@ func securityTestEvent() Event {
 }
 
 func TestSignerV2RejectsEquivalentLegacyBoundaryShifts(t *testing.T) {
+	t.Parallel()
 	signer := securityTestSigner(t)
 
 	tests := []struct {
@@ -80,6 +81,7 @@ func TestSignerV2RejectsEquivalentLegacyBoundaryShifts(t *testing.T) {
 }
 
 func TestSignerV2AuthenticatesEveryPersistedField(t *testing.T) {
+	t.Parallel()
 	signer := securityTestSigner(t)
 	original := securityTestEvent()
 	original.Signature = signer.Sign(original)
@@ -111,6 +113,7 @@ func TestSignerV2AuthenticatesEveryPersistedField(t *testing.T) {
 }
 
 func TestSignerV2PreservesArbitraryStringContent(t *testing.T) {
+	t.Parallel()
 	signer := securityTestSigner(t)
 	tests := []struct {
 		name  string
@@ -145,6 +148,7 @@ func TestSignerV2PreservesArbitraryStringContent(t *testing.T) {
 }
 
 func TestSignerV2CanonicalRepresentationFixture(t *testing.T) {
+	t.Parallel()
 	signer := securityTestSigner(t)
 	event := Event{
 		ID:        "id|1",
@@ -171,6 +175,7 @@ func TestSignerV2CanonicalRepresentationFixture(t *testing.T) {
 }
 
 func TestSignerVersionDispatchFailsClosedWithoutDowngrade(t *testing.T) {
+	t.Parallel()
 	signer := securityTestSigner(t)
 	event := securityTestEvent()
 	v2Signature := signer.Sign(event)
@@ -208,6 +213,7 @@ func TestSignerVersionDispatchFailsClosedWithoutDowngrade(t *testing.T) {
 }
 
 func TestSignerLegacyCompatibilityIsExplicitlyBoundaryAmbiguous(t *testing.T) {
+	t.Parallel()
 	signer := securityTestSigner(t)
 	original := securityTestEvent()
 	original.EventType, original.User = "security", "alert|system"

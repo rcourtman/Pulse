@@ -9,6 +9,7 @@ import (
 )
 
 func TestSQLiteV2AndLegacySignaturesSurviveRestartQueryAndExport(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	signingKey := []byte("0123456789abcdef0123456789abcdef")
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{DataDir: dataDir, SigningKey: signingKey})
@@ -137,6 +138,7 @@ func TestSQLiteV2AndLegacySignaturesSurviveRestartQueryAndExport(t *testing.T) {
 }
 
 func TestTenantSQLiteFactoryWritesV2Signatures(t *testing.T) {
+	t.Parallel()
 	manager := NewTenantLoggerManager(t.TempDir(), &SQLiteLoggerFactory{
 		CryptoMgr: newMockCryptoManager(),
 	})

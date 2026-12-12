@@ -46,6 +46,7 @@ func (decryptOnlyCrypto) Decrypt(b []byte) ([]byte, error) {
 // arm by feeding a key file that neither decrypts nor matches the legacy
 // 32-/64-byte plaintext shapes.
 func TestBranchcov0724pmNewSigner_LoadKeyError(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	keyPath := filepath.Join(dir, ".audit-signing.key")
 	// 12 bytes: not decryptable by taggedMockCryptoManager (no "enc:" prefix),
@@ -70,6 +71,7 @@ func TestBranchcov0724pmNewSigner_LoadKeyError(t *testing.T) {
 // "invalid audit signing key length" arm: the file decrypts successfully but
 // yields fewer than 32 bytes.
 func TestBranchcov0724pmNewSigner_ShortDecryptedKey(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	keyPath := filepath.Join(dir, ".audit-signing.key")
 	// "enc:" + "short" decrypts (via taggedMockCryptoManager) to a 5-byte key.
@@ -93,6 +95,7 @@ func TestBranchcov0724pmNewSigner_ShortDecryptedKey(t *testing.T) {
 // "failed to encrypt migrated audit signing key" arm: a plaintext 32-byte key
 // triggers migration, but Encrypt then fails.
 func TestBranchcov0724pmNewSigner_MigrationEncryptError(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	keyPath := filepath.Join(dir, ".audit-signing.key")
 	plaintext := []byte("0123456789abcdef0123456789abcdef") // exactly 32 bytes
@@ -123,6 +126,7 @@ func TestBranchcov0724pmNewSigner_MigrationEncryptError(t *testing.T) {
 // "failed to rewrite audit signing key" arm by making an otherwise-migratable
 // key file unwritable. Skipped when running as root (root bypasses file mode).
 func TestBranchcov0724pmNewSigner_MigrationWriteError(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("migration WriteFile failure cannot be triggered as root")
 	}
@@ -151,6 +155,7 @@ func TestBranchcov0724pmNewSigner_MigrationWriteError(t *testing.T) {
 // "failed to encrypt audit signing key" arm on the generate-new-key path
 // (no existing key file present).
 func TestBranchcov0724pmNewSigner_GenerateEncryptError(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	// No key file present -> generate path; failingEncryptCrypto.Encrypt fails.
 	_, err := NewSigner(dir, failingEncryptCrypto{})
@@ -171,6 +176,7 @@ func TestBranchcov0724pmNewSigner_GenerateEncryptError(t *testing.T) {
 // "failed to create directory for audit signing key" arm by pointing dataDir
 // at a regular file, so MkdirAll(parent) fails with "not a directory".
 func TestBranchcov0724pmNewSigner_MkdirAllError(t *testing.T) {
+	t.Parallel()
 	// dataDir is a regular file: ReadFile(file/.audit-signing.key) fails
 	// (ENOTDIR) -> skip load -> generate -> MkdirAll(file) fails.
 	file, err := os.CreateTemp("", "audit-data-is-file")
@@ -195,6 +201,7 @@ func TestBranchcov0724pmNewSigner_MkdirAllError(t *testing.T) {
 // "failed to save audit signing key" arm by pre-creating the key path as a
 // directory, so the final WriteFile fails with EISDIR.
 func TestBranchcov0724pmNewSigner_GenerateWriteError(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	// Pre-create the destination path as a directory. ReadFile on a directory
 	// fails ("is a directory") -> skip load -> generate -> MkdirAll(dir) ok ->
@@ -217,6 +224,7 @@ func TestBranchcov0724pmNewSigner_GenerateWriteError(t *testing.T) {
 // cryptoMgr==nil fast path explicitly and asserts the resulting signer signs
 // nothing ("empty key") and verifies nothing.
 func TestBranchcov0724pmNewSigner_NilCryptoYieldsDisabledSigner(t *testing.T) {
+	t.Parallel()
 	signer, err := NewSigner(t.TempDir(), nil)
 	if err != nil {
 		t.Fatalf("NewSigner(nil crypto): %v", err)
@@ -243,6 +251,7 @@ func TestBranchcov0724pmNewSigner_NilCryptoYieldsDisabledSigner(t *testing.T) {
 // TestBranchcov0724pmNewSigner_WrongKeyDoesNotCrossVerify pins the "wrong key"
 // behaviour: a signature produced under one key must not verify under another.
 func TestBranchcov0724pmNewSigner_WrongKeyDoesNotCrossVerify(t *testing.T) {
+	t.Parallel()
 	a, err := NewSignerWithKey([]byte("0123456789abcdef0123456789abcdef"))
 	if err != nil {
 		t.Fatalf("NewSignerWithKey A: %v", err)
@@ -271,6 +280,7 @@ func TestBranchcov0724pmNewSigner_WrongKeyDoesNotCrossVerify(t *testing.T) {
 // implement VerifySignature (ConsoleLogger). It also re-confirms the happy
 // delegation path with a real signed event and a tampered payload.
 func TestBranchcov0724pmAsyncLogger_VerifySignatureArms(t *testing.T) {
+	t.Parallel()
 	// Arm 1: nil receiver must return false without panicking.
 	var nilLogger *AsyncLogger
 	if nilLogger.VerifySignature(Event{}) {
@@ -330,6 +340,7 @@ func TestBranchcov0724pmAsyncLogger_VerifySignatureArms(t *testing.T) {
 // TestBranchcov0724pmAsyncLogger_IsPersistentAuditLoggerArms covers both
 // verdicts plus the nil receiver, which the existing suite never exercises.
 func TestBranchcov0724pmAsyncLogger_IsPersistentAuditLoggerArms(t *testing.T) {
+	t.Parallel()
 	// Nil receiver -> false.
 	var nilLogger *AsyncLogger
 	if nilLogger.IsPersistentAuditLogger() {
@@ -373,6 +384,7 @@ func (stubBareLogger) Close() error                       { return nil }
 // TestBranchcov0724pmIsPersistentLogger_AllArms covers the nil fast path and
 // the fall-through isConsole branch (both verdicts).
 func TestBranchcov0724pmIsPersistentLogger_AllArms(t *testing.T) {
+	t.Parallel()
 	// Arm 1: nil logger -> false.
 	if IsPersistentLogger(nil) {
 		t.Fatal("IsPersistentLogger(nil) must be false")
