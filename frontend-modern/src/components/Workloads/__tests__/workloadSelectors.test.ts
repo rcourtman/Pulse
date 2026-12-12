@@ -1241,18 +1241,6 @@ describe('memory selection preserves displayed observation provenance', () => {
     },
   );
 
-  it('ranks independent host samples even when the guest reading is missing', () => {
-    const hostMemoryShare = (row: WorkloadGuest) =>
-      row.id === 'missing' ? 72 : row.id === 'current-zero' ? 0 : undefined;
-    const compare = createWorkloadSortComparator('memory', 'desc', { hostMemoryShare })!;
-    expect(
-      inventory()
-        .sort(compare)
-        .slice(0, 2)
-        .map((g) => g.id),
-    ).toEqual(['missing', 'current-zero']);
-  });
-
   it('qualifies host-share values before invoking the page-owned comparison', () => {
     const memoryValue = vi.fn((row: WorkloadGuest) => (row.id === 'current-high' ? 5 : 50));
     const compare = createWorkloadSortComparator('memory', 'desc', { memoryValue })!;

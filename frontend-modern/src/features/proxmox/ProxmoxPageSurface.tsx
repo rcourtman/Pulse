@@ -12,8 +12,6 @@ import {
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import StorageSurface from '@/components/Storage/Storage';
 import { WorkloadsFilter } from '@/components/Workloads/WorkloadsFilter';
-import { WorkloadHostMemoryContext } from '@/components/Workloads/WorkloadHostMemory';
-import { hostGuestsByNode, hostMemoryShares } from './proxmoxMemoryBreakdownModel';
 import { WorkloadsSurface } from '@/components/Workloads/WorkloadsSurface';
 import { useWorkloadsState } from '@/components/Workloads/useWorkloadsState';
 import { workloadNodeScopeId } from '@/components/Workloads/workloadTopology';
@@ -419,9 +417,9 @@ export function ProxmoxPageSurface() {
   const [memoryDisplayBasis, setMemoryDisplayBasis] =
     usePersistentSignal<WorkloadsMemoryDisplayBasis>(
       STORAGE_KEYS.WORKLOADS_MEMORY_DISPLAY_BASIS,
-      'host',
+      'guest',
       {
-        deserialize: (raw) => (raw === 'guest' ? 'guest' : 'host'),
+        deserialize: (raw) => (raw === 'host' ? 'host' : 'guest'),
       },
     );
   const [inventoryCountsVisible, setInventoryCountsVisible] = usePersistentSignal(
@@ -665,26 +663,7 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
       : null;
   });
   const overviewWidth = useObservedElementWidth();
-  const { activeAlerts } = useWebSocket();
-  const activation = useAlertsActivation();
-  const memoryEntries = createMemo(() =>
-    hostGuestsByNode(
-      currentModel().guests,
-      activeAlerts,
-      activation.detectionEnabled(),
-      relativeTimeNow(),
-    ),
-  );
-  const [highlighted, highlight] = createSignal<string | null>(null);
-  const hostMemory = {
-    width: overviewWidth.width,
-    shares: createMemo(() => hostMemoryShares(currentModel().pveNodes, memoryEntries())),
-    highlighted,
-    highlight,
-  };
   const workloadsState = useWorkloadsState({
-    hostMemory,
-    additionalDefaultHiddenColumnIds: ['netIo', 'diskIo', 'tags'],
     layoutWidth: overviewWidth.width,
     resourceSnapshot: props.resourceSnapshot,
     resourceSnapshotChange: props.resourceSnapshotChange,
@@ -782,11 +761,6 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
         <ProxmoxNodesTable
           nodes={currentModel().pveNodes}
           guests={currentModel().guests}
-          memoryEntries={memoryEntries}
-          highlightedGuest={highlighted}
-          alignMemory={() =>
-            props.memoryDisplayBasis() === 'host' && props.metricDisplayMode() === 'bars'
-          }
           search={workloadsState.search}
           metricDisplayMode={props.metricDisplayMode}
           metricHoverMode={workloadsState.workloadMetricHoverMode}
@@ -822,7 +796,7 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
               setSortDirection={workloadsState.setSortDirection}
               onBeforeAutoFocus={workloadsState.handleBeforeAutoFocus}
               ariaLabel="Proxmox workload filters"
-              searchPlaceholder="Search guests"
+              searchPlaceholder="Search VMs and LXCs by name, VMID, node, or status"
               searchEmptyMessage="Recent Proxmox workload searches appear here."
               searchSuggestionWorkloads={workloadsState.allGuests}
               statusOptions={PROXMOX_WORKLOAD_STATUS_OPTIONS}
@@ -843,25 +817,23 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
             />
           </div>
         </Show>
-        <WorkloadHostMemoryContext.Provider value={hostMemory}>
-          <WorkloadsSurface
-            state={workloadsState}
-            forcedPlatform={PROXMOX_PLATFORM_FILTER}
-            emptyStateTitle="No Proxmox workloads"
-            emptyStateDescription="Proxmox VMs and LXCs appear here when inventory is available."
-            tableTitle={
-              <PlatformHostScopedTableTitle
-                noun="Guests"
-                hostLabel={selectedNodeLabel()}
-                count={showSharedFilterToolbar() ? workloadsState.filteredGuests().length : null}
-                clearLabel="Show all nodes"
-                onClear={clearNodeFilter}
-                headingId="proxmox-guests-heading"
-                headingRef={guestsFocus.setHeading}
-              />
-            }
-          />
-        </WorkloadHostMemoryContext.Provider>
+        <WorkloadsSurface
+          state={workloadsState}
+          forcedPlatform={PROXMOX_PLATFORM_FILTER}
+          emptyStateTitle="No Proxmox workloads"
+          emptyStateDescription="Proxmox VMs and LXCs appear here when inventory is available."
+          tableTitle={
+            <PlatformHostScopedTableTitle
+              noun="Guests"
+              hostLabel={selectedNodeLabel()}
+              count={showSharedFilterToolbar() ? workloadsState.filteredGuests().length : null}
+              clearLabel="Show all nodes"
+              onClear={clearNodeFilter}
+              headingId="proxmox-guests-heading"
+              headingRef={guestsFocus.setHeading}
+            />
+          }
+        />
       </section>
     </div>
   );

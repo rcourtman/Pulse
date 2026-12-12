@@ -157,7 +157,6 @@ func (m *Monitor) buildContainerFromClusterResource(
 
 	lastSeen := time.Now()
 	container := models.Container{
-		HostMemory: guestHostMemory(res, nil, lastSeen),
 		ID:         guestID,
 		VMID:       res.VMID,
 		GuestUID:   guestUID,

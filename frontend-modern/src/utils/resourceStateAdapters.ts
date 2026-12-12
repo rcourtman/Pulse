@@ -139,10 +139,6 @@ const mergeProxmoxFacet = <T extends JsonRecord>(incoming?: T, existing?: T): T 
   if (!Object.prototype.hasOwnProperty.call(incoming, 'backupInProgress')) {
     delete next.backupInProgress;
   }
-  // A full guest poll withdraws a missing host sample. A thin delta above
-  // keeps it only until the original reporting lease runs out.
-  if (!Object.prototype.hasOwnProperty.call(incoming, 'lxcMemory')) delete next.lxcMemory;
-  if (!Object.prototype.hasOwnProperty.call(incoming, 'hostMemory')) delete next.hostMemory;
   if (typeof incoming.guestAgentStatus !== 'string' || !incoming.guestAgentStatus.trim()) {
     return next;
   }

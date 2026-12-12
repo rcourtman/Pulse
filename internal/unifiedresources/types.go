@@ -400,10 +400,8 @@ type ProxmoxData struct {
 	SwapTotal                    int64               `json:"swapTotal,omitempty"`
 	Balloon                      int64               `json:"balloon,omitempty"`
 	// Reclaimable buff/cache split out of the memory metric's free bytes.
-	MemoryCache int64                   `json:"memoryCache,omitempty"`
-	Memory      *models.Memory          `json:"memory,omitempty"`
-	LXCMemory   models.LXCMemoryReading `json:"lxcMemory,omitzero"`
-	HostMemory  models.GuestHostMemory  `json:"hostMemory,omitzero"`
+	MemoryCache int64          `json:"memoryCache,omitempty"`
+	Memory      *models.Memory `json:"memory,omitempty"`
 
 	// Original QGA filesystem evidence survives internal clone/merge/previous
 	// state, never JSON. Source identity or UpdatedAt cannot renew it.

@@ -1374,7 +1374,6 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	// Proxmox VE exposes per-mount LXC usage only through the node-local pct
 	// CLI. Query running containers on an independent bounded deadline.
 	proxmoxLXCData := a.collectProxmoxLXCFilesystemsForReport(ctx)
-	a.collectLXCMemory(ctx, proxmoxLXCData)
 
 	// Collect S.M.A.R.T. disk data after topology owners. Enumeration and each
 	// device probe have their own deadlines; a single shared 10-second budget

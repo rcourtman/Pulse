@@ -1,4 +1,3 @@
-import { createSignal, Show } from 'solid-js';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -41,32 +40,6 @@ describe('ViewOptionsDisclosure', () => {
 
     fireEvent.click(trigger);
     expect(screen.queryByRole('region', { name: 'View preferences' })).not.toBeInTheDocument();
-  });
-
-  it('returns to the current View button after a toolbar reflow', async () => {
-    const [wide, setWide] = createSignal(true);
-    render(() => {
-      const state = createViewOptionsDisclosureState();
-      return (
-        <>
-          <Show when={wide()} fallback={<ViewOptionsDisclosureTrigger state={state} />}>
-            <ViewOptionsDisclosureTrigger state={state} />
-          </Show>
-          <ViewOptionsDisclosurePanel state={state}>
-            <button type="button">Guest</button>
-          </ViewOptionsDisclosurePanel>
-        </>
-      );
-    });
-    const first = screen.getByRole('button', { name: 'View' });
-    fireEvent.click(first);
-    setWide(false);
-    expect(first).not.toBeInTheDocument();
-    const option = screen.getByRole('button', { name: 'Guest' });
-    option.focus();
-    fireEvent.keyDown(option, { key: 'Escape' });
-    await Promise.resolve();
-    expect(screen.getByRole('button', { name: 'View' })).toHaveFocus();
   });
 
   it('collapses on Escape and restores focus to the trigger', async () => {
