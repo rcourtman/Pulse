@@ -16,7 +16,8 @@ import (
 // MonitorAdapter exposes a ResourceRegistry through the monitoring
 // package's legacy resource-store contract.
 type MonitorAdapter struct {
-	registry *ResourceRegistry
+	continuity *nodeContinuityIndex
+	registry   *ResourceRegistry
 
 	// mutationMu serializes complete registry generations with incremental
 	// supplemental updates. Registry construction intentionally happens while
@@ -145,6 +146,7 @@ func NewMonitorAdapterWithStaleThresholds(registry *ResourceRegistry, staleThres
 
 	return &MonitorAdapter{
 		registry:                registry,
+		continuity:              newNodeContinuityIndex(registry),
 		staleThresholds:         cloneStaleThresholds(staleThresholds),
 		registryStaleThresholds: cloneStaleThresholds(staleThresholds),
 	}
@@ -457,27 +459,60 @@ func (a *MonitorAdapter) GetResourceOperatorState(canonicalID string) (ResourceO
 // ResolveCanonicalResourceID bridges source-native alert identifiers to the
 // canonical resource identity used by durable operator state and policy UI.
 func (a *MonitorAdapter) ResolveCanonicalResourceID(ref string) (string, bool) {
-	registry := a.currentRegistry()
+	registry, continuity := a.intentRegistry()
 	if registry == nil {
 		return "", false
 	}
-	return registry.ResolveReferenceID(ref)
+	canonicalID, ok := resolveCanonicalAlertResourceID(registry, ref)
+	if !ok {
+		return "", false
+	}
+	if linkedID := continuity.resolveContinuityLinkedAgentForProxmoxNode(registry, canonicalID); linkedID != "" {
+		return linkedID, true
+	}
+	return canonicalID, true
 }
 
 // ResolveCanonicalResourceAncestors returns the live canonical parent chain,
 // nearest parent first. It is used by policy consumers that deliberately opt
 // into inherited intent; ordinary per-resource state remains exact-match.
 func (a *MonitorAdapter) ResolveCanonicalResourceAncestors(ref string) []string {
-	registry := a.currentRegistry()
+	registry, continuity := a.intentRegistry()
 	if registry == nil {
 		return nil
 	}
-	canonicalID, ok := registry.ResolveReferenceID(ref)
-	if !ok {
-		canonicalID = CanonicalResourceID(ref)
-	}
-	seen := map[string]struct{}{canonicalID: {}}
+	seen := make(map[string]struct{}, 4)
 	ancestors := make([]string, 0, 4)
+	appendAncestor := func(id string) bool {
+		if id == "" {
+			return false
+		}
+		if _, cycle := seen[id]; cycle {
+			return false
+		}
+		seen[id] = struct{}{}
+		ancestors = append(ancestors, id)
+		return true
+	}
+
+	canonicalID, ok := resolveCanonicalAlertResourceID(registry, ref)
+	if ok {
+		seen[canonicalID] = struct{}{}
+	} else {
+		parentID, hasParent := resolveUnpublishedAlertParentID(registry, ref)
+		if !hasParent {
+			canonicalID = CanonicalResourceID(ref)
+			seen[canonicalID] = struct{}{}
+		} else {
+			if appendAncestor(parentID) {
+				if linkedID := continuity.resolveContinuityLinkedAgentForProxmoxNode(registry, parentID); linkedID != "" {
+					appendAncestor(linkedID)
+				}
+			}
+			canonicalID = parentID
+		}
+	}
+
 	for canonicalID != "" {
 		resource, found := registry.Get(canonicalID)
 		if !found || resource.ParentID == nil {
@@ -488,17 +523,248 @@ func (a *MonitorAdapter) ResolveCanonicalResourceAncestors(ref string) []string 
 		if resolvedParentID, resolved := registry.ResolveReferenceID(parentRef); resolved {
 			parentID = resolvedParentID
 		}
-		if parentID == "" {
+		if !appendAncestor(parentID) {
 			break
 		}
-		if _, cycle := seen[parentID]; cycle {
-			break
+		if linkedID := continuity.resolveContinuityLinkedAgentForProxmoxNode(registry, parentID); linkedID != "" {
+			appendAncestor(linkedID)
 		}
-		seen[parentID] = struct{}{}
-		ancestors = append(ancestors, parentID)
 		canonicalID = parentID
 	}
 	return ancestors
+}
+
+func resolveCanonicalAlertResourceID(registry *ResourceRegistry, ref string) (string, bool) {
+	if registry == nil {
+		return "", false
+	}
+	if canonicalID, ok := registry.ResolveReferenceID(ref); ok {
+		return canonicalID, true
+	}
+	trimmed := CanonicalResourceID(ref)
+	if trimmed == "" {
+		return "", false
+	}
+	if hostID, childKind, childID, ok := parseDockerAlertReference(trimmed); ok {
+		switch childKind {
+		case "":
+			return resolveDockerHostCanonicalID(registry, hostID)
+		case "container":
+			return resolveDockerContainerCanonicalID(registry, hostID, childID)
+		case "service":
+			if binding, _ := registry.ResolveAlertResourceReference(trimmed); binding.ResourceID != "" {
+				return resolveLinkHoldTarget(registry, binding.ResourceID), true
+			}
+			return "", false
+		}
+	}
+	if _, _, ok := historySubResourceOwner(trimmed); ok {
+		if binding, _ := registry.ResolveAlertResourceReference(trimmed); binding.ResourceID != "" {
+			return resolveLinkHoldTarget(registry, binding.ResourceID), true
+		}
+	}
+	return "", false
+}
+
+// resolveUnpublishedAlertParentID resolves the durable parent resource encoded
+// in an alert reference when the child itself has not been published into the
+// registry yet (for example, Docker container alerts raised during a startup
+// report before the container is published, or Proxmox guest alerts raised
+// before the first guest publication). It never resolves the child itself, so
+// resource-only windows on the parent cannot leak to descendants.
+func resolveUnpublishedAlertParentID(registry *ResourceRegistry, ref string) (string, bool) {
+	trimmed := CanonicalResourceID(ref)
+	if registry == nil || trimmed == "" {
+		return "", false
+	}
+	if hostID, childKind, _, ok := parseDockerAlertReference(trimmed); ok {
+		if (childKind == "container" || childKind == "service") && hostID != "container" {
+			return resolveDockerHostCanonicalID(registry, hostID)
+		}
+		return "", false
+	}
+	guestRef := trimmed
+	if ownerRef, ok := proxmoxGuestFilesystemOwner(trimmed); ok {
+		guestRef = ownerRef
+	}
+	if instance, node, _, ok := ParseProxmoxGuestSourceID(guestRef); ok && instance != "" && node != "" {
+		if parentID := registry.proxmoxGuestNodeParentID(instance, "", node); parentID != "" {
+			return resolveLinkHoldTarget(registry, parentID), true
+		}
+	}
+	return "", false
+}
+
+func parseDockerAlertReference(ref string) (hostID, childKind, childID string, ok bool) {
+	rest, found := strings.CutPrefix(strings.TrimSpace(ref), "docker:")
+	if !found || rest == "" {
+		return "", "", "", false
+	}
+	if !strings.Contains(rest, "/") {
+		if rest == "unknown" || strings.TrimSpace(rest) != rest {
+			return "", "", "", false
+		}
+		return rest, "", "", true
+	}
+	if host, service, isService := strings.Cut(rest, "/service/"); isService {
+		if host == "" || host == "unknown" || strings.TrimSpace(host) != host || strings.Contains(host, "/") {
+			return "", "", "", false
+		}
+		if service == "" || strings.TrimSpace(service) != service || strings.Contains(service, "/") {
+			return "", "", "", false
+		}
+		return host, "service", service, true
+	}
+	host, container, found := strings.Cut(rest, "/")
+	if !found || host == "" || host == "unknown" || strings.TrimSpace(host) != host {
+		return "", "", "", false
+	}
+	if container == "" || strings.TrimSpace(container) != container || strings.Contains(container, "/") {
+		return "", "", "", false
+	}
+	return host, "container", container, true
+}
+
+func resolveDockerHostCanonicalID(registry *ResourceRegistry, hostID string) (string, bool) {
+	if registry == nil {
+		return "", false
+	}
+	key := normalizeSourceID(hostID)
+	if key == "" {
+		return "", false
+	}
+	registry.mu.RLock()
+	if id := registry.bySource[SourceDocker][key]; id != "" {
+		if res := registry.resources[id]; res != nil && (CanonicalResourceType(res.Type) == ResourceTypeAgent || res.Docker != nil) {
+			target := registry.linkHoldTargetLocked(id)
+			registry.mu.RUnlock()
+			return target, true
+		}
+	}
+	if id := registry.bySource[SourceAgent][key]; id != "" {
+		if res := registry.resources[id]; res != nil {
+			target := registry.linkHoldTargetLocked(id)
+			registry.mu.RUnlock()
+			return target, true
+		}
+	}
+	registry.mu.RUnlock()
+	if lxcRef, isLXC := strings.CutPrefix(hostID, proxmoxLXCDockerHostSourcePrefix); isLXC && strings.TrimSpace(lxcRef) != "" {
+		return registry.ResolveReferenceID(lxcRef)
+	}
+	return "", false
+}
+
+func resolveDockerContainerCanonicalID(registry *ResourceRegistry, hostID, containerRef string) (string, bool) {
+	if registry == nil {
+		return "", false
+	}
+	sourceKey := normalizeSourceID(hostID + "/container/" + containerRef)
+	if hostID == "container" {
+		sourceKey = normalizeSourceID(containerRef)
+	}
+	if sourceKey == "" {
+		return "", false
+	}
+	registry.mu.RLock()
+	defer registry.mu.RUnlock()
+	id := registry.bySource[SourceDocker][sourceKey]
+	if id == "" {
+		return "", false
+	}
+	res := registry.resources[id]
+	if res == nil || CanonicalResourceType(res.Type) != ResourceTypeAppContainer {
+		return "", false
+	}
+	return registry.linkHoldTargetLocked(id), true
+}
+
+func resolveLinkHoldTarget(registry *ResourceRegistry, id string) string {
+	if registry == nil || id == "" {
+		return id
+	}
+	registry.mu.RLock()
+	defer registry.mu.RUnlock()
+	return registry.linkHoldTargetLocked(id)
+}
+
+// Index candidates, not decisions: exclusions and manual links are checked
+// against the live registry. An agentless node is a constant-time miss.
+type nodeContinuityIndex struct {
+	mu     sync.RWMutex
+	byNode map[string][]string
+}
+
+func newNodeContinuityIndex(r *ResourceRegistry) *nodeContinuityIndex {
+	idx := &nodeContinuityIndex{}
+	idx.rebuild(r)
+	return idx
+}
+
+func (idx *nodeContinuityIndex) rebuild(r *ResourceRegistry) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	idx.byNode = make(map[string][]string)
+	for id, row := range r.resources {
+		if row != nil && row.Agent != nil && row.Proxmox == nil {
+			if key := strings.ToLower(strings.TrimSpace(row.Agent.LinkedNodeID)); key != "" {
+				idx.byNode[key] = append(idx.byNode[key], id)
+			}
+		}
+	}
+}
+
+func (a *MonitorAdapter) intentRegistry() (*ResourceRegistry, *nodeContinuityIndex) {
+	if a == nil {
+		return nil, nil
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.registry, a.continuity
+}
+
+// resolveContinuityLinkedAgentForProxmoxNode bridges a Proxmox-only node row to
+// its unique, non-excluded saved host-agent row while the node's live agent has
+// not reported since restart. Once the live agent checks in, both sources merge
+// into that same canonical ID directly.
+func (idx *nodeContinuityIndex) resolveContinuityLinkedAgentForProxmoxNode(registry *ResourceRegistry, nodeID string) string {
+	if idx == nil || registry == nil || nodeID == "" {
+		return ""
+	}
+	idx.mu.RLock()
+	defer idx.mu.RUnlock()
+	registry.mu.RLock()
+	defer registry.mu.RUnlock()
+	node := registry.resources[nodeID]
+	if node == nil || CanonicalResourceType(node.Type) != ResourceTypeAgent || node.Proxmox == nil || node.Agent != nil {
+		return ""
+	}
+	nodeSourceID := strings.TrimSpace(node.Proxmox.SourceID)
+	if nodeSourceID == "" {
+		return ""
+	}
+	matchedID := ""
+	for _, candidateID := range idx.byNode[strings.ToLower(nodeSourceID)] {
+		candidate := registry.resources[candidateID]
+		if candidate == nil || candidateID == nodeID || candidate.Agent == nil || candidate.Proxmox != nil {
+			continue
+		}
+		if !strings.EqualFold(strings.TrimSpace(candidate.Agent.LinkedNodeID), nodeSourceID) {
+			continue
+		}
+		if registry.isExcluded(nodeID, candidateID) {
+			continue
+		}
+		target := registry.linkHoldTargetLocked(candidateID)
+		if target == "" || target == nodeID {
+			continue
+		}
+		if matchedID != "" && matchedID != target {
+			return ""
+		}
+		matchedID = target
+	}
+	return matchedID
 }
 
 // LastRebuiltAt returns when the registry last published a generation. Zero
@@ -645,7 +911,9 @@ func (a *MonitorAdapter) replaceRegistryLocked(snapshot models.StateSnapshot, re
 	recorded := recordRegistryChangesBetweenGenerationsSkipping(registry, rebuilt, rebuiltAt, occurredAt, SourcePulseDiff, "", a.restartRediscoveryFilterLocked(registry.store))
 	rebuilt.PersistIdentityPins()
 
+	continuity := newNodeContinuityIndex(rebuilt)
 	a.mu.Lock()
+	a.continuity = continuity
 	a.registry = rebuilt
 	a.registryStaleThresholds = staleThresholds
 	a.activeAlerts = append([]models.Alert(nil), snapshot.ActiveAlerts...)
@@ -908,7 +1176,12 @@ func (a *MonitorAdapter) PopulateSupplementalRecords(source DataSource, records 
 		return
 	}
 	before := registry.List()
+	// Supplemental ingest mutates this generation in place. Keep bridge
+	// readers from seeing a new agent with an old (possibly unique) bucket.
+	a.continuity.mu.Lock()
 	registry.IngestRecordsWithStaleThresholds(source, records, thresholds)
+	a.continuity.rebuild(registry)
+	a.continuity.mu.Unlock()
 	rebuiltAt := time.Now().UTC()
 	recorded := recordRegistryChangesSkipping(registry.store, before, registry.List(), rebuiltAt, nil, SourcePlatformEvent, changeSourceAdapterForDataSource(source), a.restartRediscoveryFilterLocked(registry.store))
 	registry.PersistIdentityPins()

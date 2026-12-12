@@ -108,6 +108,9 @@ func (m *Monitor) publishPVEGuests(ctx context.Context, instance string, vms []m
 	effects := owner.effects
 	owner.effects = nil
 	owner.mu.Unlock()
+	if len(effects) > 0 {
+		m.ensurePVEGuestsPublishedForAlerts(instance, vms, containers)
+	}
 	for _, effect := range effects {
 		effect()
 	}

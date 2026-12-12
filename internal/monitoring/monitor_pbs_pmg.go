@@ -1037,6 +1037,7 @@ func (m *Monitor) publishPBSConnectionOutcome(instance models.PBSInstance, pollE
 		Msg("PBS instance updated in state")
 
 	if m.alertManager != nil {
+		m.ensurePBSInstancePublishedForAlerts(instance)
 		m.alertManager.CheckPBS(instance)
 	}
 }
