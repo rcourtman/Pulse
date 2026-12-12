@@ -194,6 +194,17 @@ export function isHostCommandsDisabledUpdateRefusal(input: {
 }
 
 /**
+ * Commands are enabled on the host's agent, but its command connection is
+ * down. Help has the checks for this case, so the locked pill links there.
+ */
+export function isCommandChannelOfflineUpdateRefusal(input: {
+  reasonCode?: string;
+  hostCommandsEnabled?: boolean;
+}): boolean {
+  return input.reasonCode === 'command_agent_disconnected' && input.hostCommandsEnabled === true;
+}
+
+/**
  * Concise hover/accessible explanation for a locked "Update" pill.
  * When command access is off on the host, clicking the pill opens the inline
  * setup dialog directly, so the tooltip stays a single scannable line instead
@@ -213,8 +224,8 @@ export function getUpdateUnavailableExplanation(input: {
     }
     return `Update available. Remote commands are off on ${host}.`;
   }
-  if (input.reasonCode === 'command_agent_disconnected' && input.hostCommandsEnabled === true) {
-    return `Update available. Command channel to ${host} is offline.`;
+  if (isCommandChannelOfflineUpdateRefusal(input)) {
+    return `Update available. Command channel to ${host} is offline. Open Help for the connection checks.`;
   }
   const trimmedReason = input.reason.trim();
   if (!trimmedReason) {

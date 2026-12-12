@@ -3,6 +3,7 @@ import {
   getContainerUpdateUncheckableLabel,
   getUpdateUnavailableExplanation,
   hasContainerUpdateError,
+  isCommandChannelOfflineUpdateRefusal,
   isContainerUpdateUncheckable,
   isHostCommandsDisabledUpdateRefusal,
 } from '@/components/shared/containerUpdateBadgeModel';
@@ -56,8 +57,27 @@ describe('locked update explanation', () => {
 
   it('tells a lost command channel apart from missing access', () => {
     const text = getUpdateUnavailableExplanation({ ...disconnected, hostCommandsEnabled: true });
-    expect(text).toBe('Update available. Command channel to Tower is offline.');
+    expect(text).toBe(
+      'Update available. Command channel to Tower is offline. Open Help for the connection checks.',
+    );
     expect(text).not.toContain('Remote commands');
+  });
+
+  it('sends only a confirmed lost command channel to the Help connection checks', () => {
+    const code = 'command_agent_disconnected';
+    expect(
+      isCommandChannelOfflineUpdateRefusal({ reasonCode: code, hostCommandsEnabled: true }),
+    ).toBe(true);
+    expect(
+      isCommandChannelOfflineUpdateRefusal({ reasonCode: code, hostCommandsEnabled: false }),
+    ).toBe(false);
+    expect(isCommandChannelOfflineUpdateRefusal({ reasonCode: code })).toBe(false);
+    expect(
+      isCommandChannelOfflineUpdateRefusal({
+        reasonCode: 'host_commands_disabled',
+        hostCommandsEnabled: true,
+      }),
+    ).toBe(false);
   });
 
   it("falls back to a single concise line using the server's reason when command access is unknown", () => {

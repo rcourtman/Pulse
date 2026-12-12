@@ -22,6 +22,7 @@ import {
 } from './containerUpdateBadgeModel';
 import { useContainerUpdateButtonState } from './useContainerUpdateButtonState';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { DOCKER_COMMAND_CHANNEL_OFFLINE_DOC_URL } from '@/utils/docsLinks';
 
 export type {
   ContainerUpdateBadgeProps,
@@ -33,6 +34,18 @@ export type {
 const PASSIVE_BADGE_FOCUS_CLASS =
   'focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500';
 const UPDATE_TOUCH_TARGET_CLASS = ' max-sm:min-h-11 max-sm:px-3';
+// The phone Docker table compacts a span or button update badge in its cell
+// (index.css, .docker-container-update-cell). Give the Help link the same
+// treatment there, so both locked badges read alike.
+const DOCKER_PHONE_CELL_LINK_CLASS =
+  ' @max-[34rem]:[.docker-container-update-cell>&]:max-w-full ' +
+  '@max-[34rem]:[.docker-container-update-cell>&]:whitespace-normal ' +
+  '@max-[34rem]:[.docker-container-update-cell>&]:[overflow-wrap:anywhere] ' +
+  '@max-[34rem]:[.docker-container-update-cell>&]:flex-wrap ' +
+  '@max-[34rem]:[.docker-container-update-cell>&]:justify-center ' +
+  '@max-[34rem]:[.docker-container-update-cell>&]:gap-0.5 ' +
+  '@max-[34rem]:[.docker-container-update-cell>&]:px-0.5 ' +
+  '@max-[34rem]:[.docker-container-update-cell>&]:text-[10px]';
 
 const showCenteredTooltip = (content: string, target: Element) => {
   if (!content) return;
@@ -354,14 +367,51 @@ export const UpdateButton: Component<UpdateButtonProps> = (props) => {
             <Show
               when={state.canEnableRemoteCommands()}
               fallback={
-                <PassiveUpdateBadge
-                  class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/25 dark:text-amber-200 cursor-help"
-                  tooltip={readOnlyUpdateExplanation}
-                  touchTarget={props.touchTarget}
+                <Show
+                  when={state.isCommandChannelOffline()}
+                  fallback={
+                    <PassiveUpdateBadge
+                      class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/25 dark:text-amber-200 cursor-help"
+                      tooltip={readOnlyUpdateExplanation}
+                      touchTarget={props.touchTarget}
+                    >
+                      <LockIcon class="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Update</span>
+                    </PassiveUpdateBadge>
+                  }
                 >
-                  <LockIcon class="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>Update</span>
-                </PassiveUpdateBadge>
+                  {/* Commands are on but the connection is down. Help has the
+                      checks, and says not to reinstall or retry (#1891). */}
+                  <a
+                    href={DOCKER_COMMAND_CHANNEL_OFFLINE_DOC_URL}
+                    class={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-200/80 dark:bg-amber-900/25 dark:text-amber-200 dark:hover:bg-amber-900/45 ${PASSIVE_BADGE_FOCUS_CLASS}${DOCKER_PHONE_CELL_LINK_CLASS}${
+                      props.touchTarget ? UPDATE_TOUCH_TARGET_CLASS : ''
+                    }`}
+                    aria-label={readOnlyUpdateExplanation()}
+                    data-prevent-toggle
+                    data-command-channel-help="update"
+                    onMouseDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      // Keep the row closed; the router still handles navigation.
+                      event.stopPropagation();
+                      hideTooltip();
+                    }}
+                    onMouseEnter={(event) =>
+                      showCenteredTooltip(readOnlyUpdateExplanation(), event.currentTarget)
+                    }
+                    onMouseLeave={() => hideTooltip()}
+                    onFocus={(event) =>
+                      showCenteredTooltip(readOnlyUpdateExplanation(), event.currentTarget)
+                    }
+                    onBlur={() => hideTooltip()}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') hideTooltip();
+                    }}
+                  >
+                    <LockIcon class="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Update</span>
+                  </a>
+                </Show>
               }
             >
               <button

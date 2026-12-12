@@ -27,3 +27,7 @@ export const MAP_DOC_URL = getShippedDocUrl('MAP.md');
 // and small hosts (#5422). The update confirmation and progress windows both
 // link it.
 export const LOW_MEMORY_UPDATE_DOC_URL = `${getShippedDocUrl('AUTO_UPDATE.md')}#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host`;
+
+// Help for a container update refused because the host's command connection
+// is down while commands are enabled (#1891). The locked Update pill links it.
+export const DOCKER_COMMAND_CHANNEL_OFFLINE_DOC_URL = `${getShippedDocUrl('DOCKER.md')}#command-agent-is-not-connected`;

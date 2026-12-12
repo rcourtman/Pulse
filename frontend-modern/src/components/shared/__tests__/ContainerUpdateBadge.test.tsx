@@ -536,6 +536,79 @@ describe('ContainerUpdateBadge', () => {
     ).toBeInTheDocument();
   });
 
+  it('links a locked update to the connection checks in Help when the command channel is down', () => {
+    const rowClick = vi.fn();
+    render(() => (
+      <div onClick={rowClick}>
+        <UpdateButton
+          agentId="agent-1"
+          containerId="container-1"
+          containerName="jellyfin"
+          resourceId="resource-1"
+          actionReadiness={[
+            {
+              name: 'update',
+              available: false,
+              reasonCode: 'command_agent_disconnected',
+              reason: 'Docker / Podman command agent is not connected.',
+            },
+          ]}
+          hostName="omvfox"
+          hostCommandsEnabled={true}
+          touchTarget
+          updateStatus={{
+            updateAvailable: true,
+            currentDigest: 'sha256:current',
+            latestDigest: 'sha256:latest',
+            lastChecked: 0,
+          }}
+        />
+      </div>
+    ));
+
+    const link = screen.getByRole('link', {
+      name: 'Update available. Command channel to omvfox is offline. Open Help for the connection checks.',
+    });
+    expect(link).toHaveAttribute('href', '/docs/DOCKER#command-agent-is-not-connected');
+    expect(link).toHaveClass('max-sm:min-h-11');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    // jsdom cannot navigate; the browser proof covers the routed navigation.
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link);
+    expect(rowClick).not.toHaveBeenCalled();
+    expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+  });
+
+  it('keeps other locked updates as a passive badge without a Help link', () => {
+    render(() => (
+      <UpdateButton
+        agentId="agent-1"
+        containerId="container-1"
+        containerName="web"
+        resourceId="resource-1"
+        actionReadiness={[
+          {
+            name: 'update',
+            available: false,
+            reasonCode: 'command_agent_disconnected',
+            reason: 'Docker / Podman command agent is not connected.',
+          },
+        ]}
+        updateStatus={{
+          updateAvailable: true,
+          currentDigest: 'sha256:current',
+          latestDigest: 'sha256:latest',
+          lastChecked: 0,
+        }}
+      />
+    ));
+
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(
+      screen.getByLabelText('Update available. Docker / Podman command agent is not connected.'),
+    ).toHaveAttribute('tabindex', '0');
+  });
+
   it('keeps the button enabled when the update readiness entry is available', () => {
     render(() => (
       <UpdateButton
