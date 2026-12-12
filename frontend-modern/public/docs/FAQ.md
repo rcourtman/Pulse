@@ -720,8 +720,12 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   affected pools show the last successful poll because Pulse could not refresh
   storage data.`), keeping collection-failure precedence across merged records
   and Ceph pool consolidation so a stale source cannot hide a collection
-  failure. Both banners can appear together with independent live-ticking detail
-  lines and clear independently when filtered out or when live updates recover.
+  failure. The affected row shows **Poll failed** instead of **Stale** or
+  **Stale data**, alongside any pool fault or alert and the last reading age
+  when known. **Worth checking** in the expanded row shows the poll error when
+  one was reported. Both banners can appear together, with independent
+  live-ticking detail lines. Each clears when filtered out or when live updates
+  recover.
 
 Use the relevant checks for [stale TrueNAS data](TRUENAS.md#stale-truenas-data),
 [stale Kubernetes readings](KUBERNETES.md#stale-kubernetes-readings),

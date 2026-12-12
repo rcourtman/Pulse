@@ -943,7 +943,9 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn("shouldShowStoragePoolInlineStaleCue", pool_row)
-        self.assertIn("Stale data", pool_row)
+        self.assertIn("formatStorageStaleLabel(row().staleCueLabel", pool_row)
+        self.assertIn("getStoragePoolInlineStaleLabel", row_pres)
+        self.assertIn("'Stale data'", row_pres)
         self.assertIn("return 'Stale';", row_pres)
         self.assertIn("Retained last-known storage values.", row_pres)
         self.assertIn("record.freshness === 'stale' ? 'stale stale data' : ''", model_core)
@@ -969,6 +971,9 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
             ):
                 with self.subTest(doc=rel, phrase=phrase):
                     self.assertIn(phrase, norm)
+
+            if rel in ("docs/FAQ.md", "docs/ZFS_MONITORING.md"):
+                self.assertIn("**Poll failed**", norm)
 
     def test_scheduler_poll_planning_and_recovery_help_matches_monitoring_source(
         self,

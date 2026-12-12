@@ -539,11 +539,13 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "const WARNING_STATE_LABELS = new Set(['warning', 'warn', 'degraded']);",
             "return 'Stale';",
             "export function shouldShowStoragePoolInlineStaleCue(",
+            "export function getStoragePoolInlineStaleLabel(",
+            "'Stale data'",
         ):
             self.assertIn(marker, row_pres)
         for marker in (
             'data-storage-pool-stale="true"',
-            "Stale data",
+            "formatStorageStaleLabel(row().staleCueLabel",
         ):
             self.assertIn(marker, pool_row)
 

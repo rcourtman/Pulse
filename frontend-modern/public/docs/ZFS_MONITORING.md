@@ -128,7 +128,10 @@ match.
   compact live-ticking silence age (`Stale · <age>`), while
   **Degraded**, **Faulted**, **Offline**, and open alert headlines stay visible
   with an inline amber **Stale data** cue (`Stale data · <age>` when an age is
-  known) and retained usage bars. Pool silence ages use validated provider
+  known) and retained usage bars. For an explicit collection failure, the
+  affected row instead shows **Poll failed** with the last reading age when
+  known, without hiding the pool state or an open alert. The expanded row keeps
+  the poll error when one was reported. Pool silence ages use validated provider
   timestamps (rejecting pre-2000 zero timestamps and honouring backend
   `telemetry_stale` age when no timestamp is present), while healthy pool rows
   stay unsubscribed from the clock. Expanding the
