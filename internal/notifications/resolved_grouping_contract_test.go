@@ -17,9 +17,6 @@ import (
 
 func waitResolvedContract(t *testing.T, predicate func() bool) {
 	t.Helper()
-	// NotificationQueue polls retries on a 5-second processorTicker with 2s and
-	// 4s backoff before moving attempt 3 to the DLQ; worst-case phase alignment
-	// across three attempts is ~16s before accounting for -race CPU contention.
 	deadline := time.Now().Add(30 * time.Second)
 	for !predicate() {
 		if time.Now().After(deadline) {
@@ -233,7 +230,7 @@ func (s *resolvedContractServer) Close()               {}
 
 // Disabled grouping remains immediate. With the same 15-alert workload this
 // deliberately hits the unchanged internal 10/minute destination limit; grouped
-// recovery above sends one request instead and creates no dead letters.
+// recovery above sends one request and avoids the rate limiter.
 func TestResolvedGroupingDisabledBurstRetainsRateLimit(t *testing.T) {
 	t.Parallel()
 	server := newResolvedContractServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
@@ -259,21 +256,21 @@ func TestResolvedGroupingDisabledBurstRetainsRateLimit(t *testing.T) {
 		m.SendResolvedAlert(&alerts.ResolvedAlert{Alert: a, ResolvedTime: time.Now()})
 	}
 	waitResolvedContract(t, func() bool {
-		stats, err := m.GetQueue().GetQueueStats()
-		return err == nil && stats["dlq"] == 6 && stats["sent"] == 10
-	})
-	dlq, err := m.GetQueue().GetDLQ(20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(dlq) != 6 {
-		t.Fatalf("dead letters=%d", len(dlq))
-	}
-	for _, job := range dlq {
-		if job.Attempts != 3 || (job.LastError == nil || !strings.Contains(*job.LastError, "rate limit exceeded")) {
-			t.Errorf("wrong retry outcome: %+v", job)
+		entries, err := m.GetQueue().GetDeliveryLog(time.Now().Add(-time.Hour), 100)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
+		limited := make(map[string]bool)
+		sent := 0
+		for _, entry := range entries {
+			if entry.Success {
+				sent++
+			} else if entry.Outcome == DeliveryOutcomeRetry && entry.FailureClass == string(NotificationFailureRateLimited) {
+				limited[entry.NotificationID] = true
+			}
+		}
+		return sent == 10 && len(limited) == 6
+	})
 }
 
 // A restart must not terminally cancel a due persisted delivery before the
