@@ -1,4 +1,6 @@
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { batch } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { TrueNASVirtualMachinesTable } from '@/features/truenas/TrueNASVirtualMachinesTable';
@@ -113,5 +115,85 @@ describe('TrueNASVirtualMachinesTable', () => {
       .closest('tr')
       ?.querySelector('[data-truenas-vm-state-note]');
     expect(recoveredNote).toBeNull();
+  });
+
+  it('shows a filter-aware stale-readings banner for stale VMs and clears on live recovery', async () => {
+    const staleVm = makeVM(
+      'stale-vm',
+      { state: 'RUNNING', vcpus: 4 },
+      { sourceStatus: { truenas: { status: 'error', error: 'API timeout' } } },
+    );
+    const freshVm = makeVM(
+      'fresh-vm',
+      { state: 'RUNNING', vcpus: 2 },
+      { sourceStatus: { truenas: { status: 'online' } } },
+    );
+    const [store, setStore] = createStore<{ vms: Resource[] }>({
+      vms: [staleVm, freshVm],
+    });
+
+    render(() => (
+      <TrueNASVirtualMachinesTable
+        vms={store.vms}
+        scope={store.vms}
+        emptyIcon={<span />}
+        emptyTitle="No VMs"
+        emptyDescription="No VMs"
+      />
+    ));
+
+    const notice = screen.getByTestId('truenas-vms-stale-notice');
+    expect(notice).toHaveAttribute('role', 'status');
+    expect(notice).toHaveTextContent(
+      'Some TrueNAS VM readings are stale. Affected VM states and configuration details reflect the last successful TrueNAS poll, not current conditions.',
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Running/i }));
+    expect(screen.queryByTestId('truenas-vms-stale-notice')).not.toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Attention/i }));
+    expect(screen.getByTestId('truenas-vms-stale-notice')).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^All/i }));
+    const searchInput = screen.getByPlaceholderText('Search TrueNAS VMs');
+    await fireEvent.input(searchInput, { target: { value: 'fresh-vm' } });
+    expect(screen.queryByTestId('truenas-vms-stale-notice')).not.toBeInTheDocument();
+    await fireEvent.input(searchInput, { target: { value: 'missing-vm' } });
+    expect(screen.queryByTestId('truenas-vms-stale-notice')).not.toBeInTheDocument();
+    await fireEvent.input(searchInput, { target: { value: '' } });
+    expect(screen.getByTestId('truenas-vms-stale-notice')).toBeInTheDocument();
+
+    batch(() => {
+      setStore(
+        'vms',
+        reconcile([
+          makeVM(
+            'stale-vm',
+            { state: 'RUNNING', vcpus: 4 },
+            { sourceStatus: { truenas: { status: 'online' } } },
+          ),
+          freshVm,
+        ]),
+      );
+    });
+    expect(screen.queryByTestId('truenas-vms-stale-notice')).not.toBeInTheDocument();
+  });
+
+  it('omits the stale-readings banner when all TrueNAS VMs are current', () => {
+    const vms = [
+      makeVM('fresh-vm', { state: 'RUNNING' }, { sourceStatus: { truenas: { status: 'online' } } }),
+    ];
+
+    render(() => (
+      <TrueNASVirtualMachinesTable
+        vms={vms}
+        scope={vms}
+        emptyIcon={<span />}
+        emptyTitle="No VMs"
+        emptyDescription="No VMs"
+      />
+    ));
+
+    expect(screen.queryByTestId('truenas-vms-stale-notice')).not.toBeInTheDocument();
   });
 });

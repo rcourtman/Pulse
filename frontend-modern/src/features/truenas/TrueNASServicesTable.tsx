@@ -1,5 +1,6 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { asTrimmedString } from '@/utils/stringUtils';
 import {
@@ -24,6 +25,7 @@ import {
 import { getPlatformResourceDetailRowClass } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import {
   filterTrueNASServices,
+  getTrueNASStaleNotice,
   mapTrueNASServiceStatus,
   type TrueNASServiceRow,
   type TrueNASServiceStatusFilter,
@@ -204,6 +206,13 @@ export const TrueNASServicesTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getTrueNASServiceSortValue),
   );
+  const hasStaleDisplayedRows = createMemo(() =>
+    sortedRows().some((row) => Boolean(getTrueNASStaleNotice(row.system))),
+  );
+  // Shallow-copy plain wrapper rows before passing them into PlatformWindowedRows
+  // so store unwrapping does not strip live reactive proxies from row.system on
+  // the caller's TrueNASServiceRow objects across filter toggles.
+  const windowedRows = createMemo(() => sortedRows().map((row) => ({ ...row })));
 
   return (
     <TrueNASTableFrame
@@ -213,6 +222,15 @@ export const TrueNASServicesTable: Component<{
       searchPlaceholder="Search TrueNAS services"
       statusOptions={TRUENAS_SERVICE_STATUS_OPTIONS}
       rowNoun="services"
+      notice={
+        <Show when={hasStaleDisplayedRows()}>
+          <InlineNotice tone="warning" role="status" data-testid="truenas-services-stale-notice">
+            <strong>Some TrueNAS service readings are stale.</strong> Affected service states, boot
+            settings, and process details reflect the last successful TrueNAS poll, not current
+            conditions.
+          </InlineNotice>
+        </Show>
+      }
       title="Services"
       tableClass="min-w-full table-fixed text-xs md:min-w-[900px]"
       header={
@@ -253,7 +271,7 @@ export const TrueNASServicesTable: Component<{
       }
       body={
         <>
-          <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
+          <PlatformWindowedRows items={windowedRows} estimatedRowHeight={32}>
             {(row) => {
               const status = () => mapTrueNASServiceStatus(row);
               const note = () => serviceStateNote(row, status());

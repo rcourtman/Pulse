@@ -1,4 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -32,6 +33,7 @@ import type { Resource, ResourceTrueNASVMMeta } from '@/types/resource';
 import {
   filterTrueNASVMs,
   getTrueNASResourceDisplayStatus,
+  getTrueNASStaleNotice,
   mapTrueNASVMStatus,
   type TrueNASVMStatusFilter,
 } from './truenasPageModel';
@@ -168,6 +170,9 @@ export const TrueNASVirtualMachinesTable: Component<{
     descendingFirst: ['cpu', 'memory'],
   });
   const sortedRows = createMemo(() => sort.sortRows(tableState.filtered(), getTrueNASVMSortValue));
+  const hasStaleDisplayedRows = createMemo(() =>
+    sortedRows().some((resource) => Boolean(getTrueNASStaleNotice(resource))),
+  );
 
   return (
     <TrueNASTableFrame
@@ -177,6 +182,14 @@ export const TrueNASVirtualMachinesTable: Component<{
       searchPlaceholder="Search TrueNAS VMs"
       statusOptions={TRUENAS_VM_STATUS_OPTIONS}
       rowNoun="VMs"
+      notice={
+        <Show when={hasStaleDisplayedRows()}>
+          <InlineNotice tone="warning" role="status" data-testid="truenas-vms-stale-notice">
+            <strong>Some TrueNAS VM readings are stale.</strong> Affected VM states and
+            configuration details reflect the last successful TrueNAS poll, not current conditions.
+          </InlineNotice>
+        </Show>
+      }
       title="Virtual Machines"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
       header={

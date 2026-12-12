@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
+import { batch, createMemo } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { TrueNASServicesTable } from '@/features/truenas/TrueNASServicesTable';
@@ -186,5 +188,108 @@ describe('TrueNASServicesTable', () => {
       .closest('tr')
       ?.querySelector('[data-truenas-service-state-note]');
     expect(nfsNote).toBeNull();
+  });
+
+  it('shows a filter-aware stale-readings banner and clears it after filter toggles and live store recovery', async () => {
+    const staleSystem = makeSystem({
+      id: 'sys-stale',
+      name: 'nas-stale',
+      displayName: 'nas-stale',
+      sourceStatus: { truenas: { status: 'stale' } },
+      truenas: {
+        hostname: 'nas-stale',
+        services: [{ id: '1', service: 'smb', enabled: true, state: 'RUNNING' }],
+      },
+    });
+    const freshSystem = makeSystem({
+      id: 'sys-fresh',
+      name: 'nas-fresh',
+      displayName: 'nas-fresh',
+      sourceStatus: { truenas: { status: 'online' } },
+      truenas: {
+        hostname: 'nas-fresh',
+        services: [{ id: '2', service: 'nfs', enabled: true, state: 'RUNNING' }],
+      },
+    });
+    const [store, setStore] = createStore<{ systems: Resource[] }>({
+      systems: [staleSystem, freshSystem],
+    });
+    const rows = createMemo(() => buildTrueNASServiceRows(store.systems));
+
+    render(() => (
+      <TrueNASServicesTable
+        services={rows()}
+        emptyIcon={<span />}
+        emptyTitle="No services"
+        emptyDescription="No services"
+      />
+    ));
+
+    const notice = screen.getByTestId('truenas-services-stale-notice');
+    expect(notice).toHaveAttribute('role', 'status');
+    expect(notice).toHaveTextContent(
+      'Some TrueNAS service readings are stale. Affected service states, boot settings, and process details reflect the last successful TrueNAS poll, not current conditions.',
+    );
+
+    // Narrowing to current-only Running services hides the stale notice.
+    await fireEvent.click(screen.getByRole('button', { name: /^Running/i }));
+    expect(screen.queryByTestId('truenas-services-stale-notice')).not.toBeInTheDocument();
+
+    // Returning to Attention or All restores the stale notice.
+    await fireEvent.click(screen.getByRole('button', { name: /^Attention/i }));
+    expect(screen.getByTestId('truenas-services-stale-notice')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: /^All/i }));
+    expect(screen.getByTestId('truenas-services-stale-notice')).toBeInTheDocument();
+
+    // Search narrowing to current-only or zero rows hides the stale notice.
+    const searchInput = screen.getByPlaceholderText('Search TrueNAS services');
+    await fireEvent.input(searchInput, { target: { value: 'nfs' } });
+    expect(screen.queryByTestId('truenas-services-stale-notice')).not.toBeInTheDocument();
+    await fireEvent.input(searchInput, { target: { value: 'no-such-service' } });
+    expect(screen.queryByTestId('truenas-services-stale-notice')).not.toBeInTheDocument();
+    await fireEvent.input(searchInput, { target: { value: '' } });
+    expect(screen.getByTestId('truenas-services-stale-notice')).toBeInTheDocument();
+
+    // Fine-grained store reconciliation after filter toggles clears the banner and row cue.
+    batch(() => {
+      setStore(
+        'systems',
+        reconcile([
+          makeSystem({
+            id: 'sys-stale',
+            name: 'nas-stale',
+            displayName: 'nas-stale',
+            sourceStatus: { truenas: { status: 'online' } },
+            truenas: {
+              hostname: 'nas-stale',
+              services: [{ id: '1', service: 'smb', enabled: true, state: 'RUNNING' }],
+            },
+          }),
+          freshSystem,
+        ]),
+      );
+    });
+
+    expect(screen.queryByTestId('truenas-services-stale-notice')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('SMB').closest('tr')?.querySelector('[data-truenas-service-state-note]'),
+    ).toBeNull();
+  });
+
+  it('omits the stale-readings banner when all TrueNAS services are current', () => {
+    const rows = buildTrueNASServiceRows([
+      makeSystem({ sourceStatus: { truenas: { status: 'online' } } }),
+    ]);
+
+    render(() => (
+      <TrueNASServicesTable
+        services={rows}
+        emptyIcon={<span />}
+        emptyTitle="No services"
+        emptyDescription="No services"
+      />
+    ));
+
+    expect(screen.queryByTestId('truenas-services-stale-notice')).not.toBeInTheDocument();
   });
 });

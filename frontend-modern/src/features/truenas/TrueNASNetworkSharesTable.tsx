@@ -1,4 +1,5 @@
-import { createMemo, type Component, type JSX } from 'solid-js';
+import { Show, createMemo, type Component, type JSX } from 'solid-js';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -173,6 +174,9 @@ export const TrueNASNetworkSharesTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getTrueNASShareSortValue),
   );
+  const hasStaleDisplayedRows = createMemo(() =>
+    sortedRows().some((resource) => Boolean(getTrueNASStaleNotice(resource))),
+  );
 
   return (
     <TrueNASTableFrame
@@ -182,6 +186,15 @@ export const TrueNASNetworkSharesTable: Component<{
       searchPlaceholder="Search TrueNAS shares"
       statusOptions={TRUENAS_SHARE_STATUS_OPTIONS}
       rowNoun="shares"
+      notice={
+        <Show when={hasStaleDisplayedRows()}>
+          <InlineNotice tone="warning" role="status" data-testid="truenas-shares-stale-notice">
+            <strong>Some TrueNAS share readings are stale.</strong> Affected share states, lock
+            status, and access settings reflect the last successful TrueNAS poll, not current
+            conditions.
+          </InlineNotice>
+        </Show>
+      }
       title="Network Shares"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
       header={
