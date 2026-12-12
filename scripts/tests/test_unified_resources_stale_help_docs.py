@@ -446,7 +446,9 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             "Pending discovery without an error and linked-agent-only stalls do not trigger a VE warning.",
             "Physical disk freshness also honours backend health staleness (`verdict: stale` or `telemetry_stale`), while ignoring availability-only staleness when the disk's primary telemetry source is online.",
             "On **Proxmox → Ceph**, backend health-stale clusters show report age (`Stale · <age>`), initial `pending` clusters stay out of **Stale**, Ceph search matches `stale data`, and all-running MON/MGR **Services** rows demote from bright green to neutral inside stale Ceph drawers while keeping last-reported values visible.",
-            "On **Proxmox → Mail Gateway**, collection errors and backend health staleness show report age and error detail across the table and drawer, match in search, keep pending or unrelated stalls quiet, and demote stale cluster node dots from green to neutral.",
+            "On **Proxmox → Mail Gateway**, failed connections show **Poll failed** without using the attempt time as a reading.",
+            "For other collection errors and backend health staleness, the table and drawer show the report age when known.",
+            "The view keeps error details searchable, keeps pending or unrelated stalls quiet, and demotes stale cluster node dots from green to neutral.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)
