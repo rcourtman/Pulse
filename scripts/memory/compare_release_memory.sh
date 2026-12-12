@@ -180,11 +180,11 @@ read_memory_status() {
 }
 
 capture_heap() {
-  local pid=$1 port=$2 heap=$3
+  local pid=$1 port=$2 heap=$3 query=${4:-}
   if kill -0 "${pid}" 2>/dev/null; then
     # Profiles are optional. An unresponsive endpoint must not prevent
     # checking the process outcome or expose a partial profile as evidence.
-    if curl -fsS --max-time 5 -o "${heap}.partial" "http://127.0.0.1:${port}/debug/pprof/heap"; then
+    if curl -fsS --max-time 5 -o "${heap}.partial" "http://127.0.0.1:${port}/debug/pprof/heap${query}"; then
       mv "${heap}.partial" "${heap}" || true
     fi
   fi
@@ -287,6 +287,11 @@ run_tree() {
   fi
   if [[ "${ESTATE}" != proxmox ]] && (( ! driver_ended_early )); then
     capture_heap "${pid}" "${port}" "${heap}"
+    # Profile only after sampling and driver shutdown. Keep the ordinary
+    # endpoint snapshot for continuity; compare survivors separately.
+    if [[ "${ESTATE}" == agents && "${driver_status}" == 0 ]]; then
+      capture_heap "${pid}" "${port}" "${OUT_DIR}/collected-${label}.pb.gz" '?gc=1'
+    fi
   elif [[ "${driver_status}" == 0 && -n "${backups_readback}" ]]; then
     printf '%s\n' "${backups_readback}" > "${OUT_DIR}/proxmox-backups-${label}.json" || true
   fi
@@ -353,6 +358,19 @@ if (( baseline_status == 0 && candidate_status == 0 )) &&
   (cd "${CANDIDATE_DIR}" && go tool pprof -sample_index=inuse_space -top -nodecount=25 \
     -base "${OUT_DIR}/heap-baseline.pb.gz" "${OUT_DIR}/heap-candidate.pb.gz") \
     > "${OUT_DIR}/heap-growth.txt" 2>/dev/null || true
+fi
+
+if [[ "${ESTATE}" == agents && -s "${OUT_DIR}/collected-baseline.pb.gz" &&
+      -s "${OUT_DIR}/collected-candidate.pb.gz" ]] &&
+   (( baseline_status == 0 && candidate_status == 0 )); then
+  for index in inuse_space alloc_space; do
+    report="${OUT_DIR}/collected-${index}.txt"
+    if (cd "${CANDIDATE_DIR}" && go tool pprof -sample_index="${index}" -top -nodecount=25 \
+        -base "${OUT_DIR}/collected-baseline.pb.gz" "${OUT_DIR}/collected-candidate.pb.gz") \
+        > "${report}.partial" 2>/dev/null; then
+      mv "${report}.partial" "${report}" || true
+    fi
+  done
 fi
 
 python3 "${SCRIPT_DIR}/summarize_release_memory.py" "${OUT_DIR}" "${DURATION}" "${INTERVAL}" \

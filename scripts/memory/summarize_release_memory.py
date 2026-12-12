@@ -1032,6 +1032,19 @@ def main(argv: list[str]) -> int:
     if growth_file.exists() and growth_file.stat().st_size:
         top = growth_file.read_text().splitlines()[:30]
         lines += ["", "Heap growth by function (candidate minus baseline, in-use space):", "", "```", *top, "```"]
+    if estate == "agents":
+        lines += [
+            "",
+            "Agent profiles after driver shutdown and forced GC (candidate minus baseline).",
+            "Compare surviving bytes with lifetime allocations, including startup and profiling.",
+            "Both are sampled estimates, not RSS or proof of a leak.",
+        ]
+        for index, title in (("inuse_space", "Surviving bytes"), ("alloc_space", "Lifetime allocations")):
+            report = out / f"collected-{index}.txt"
+            if report.exists() and report.stat().st_size:
+                lines += ["", title + ":", "", "```", *report.read_text().splitlines(), "```"]
+            else:
+                lines += ["", title + ": unavailable."]
     if estate == "mock":
         lines += [
             "",
