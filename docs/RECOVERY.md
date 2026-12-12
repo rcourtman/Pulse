@@ -674,13 +674,21 @@ fixed browser timer:
   compact phone layouts), derived from validated provider `sourceStatus.proxmox.lastSeen`
   timestamps (including all-stale instance fallbacks using the oldest reading
   across instance nodes, while keeping healthy tables unsubscribed from the
-  clock), instead of remaining green while polling is impaired.
+  clock), instead of remaining green while polling is impaired. When the owning
+  Proxmox VE source reports an explicit collection failure (`error`, `failed`,
+  or `unauthorized`), those rows display live-ticking **Poll failed · `<age>`**
+  or **Poll failed** (and **Poll failed** on compact phone layouts) instead,
+  omitting the age when no Proxmox reading timestamp is available.
 - **Impaired or non-healthy jobs:** **Failed**, **Pending**, **Unknown** and
   **Disabled** jobs keep their primary status and add a compact inline amber
   **Stale** cue (or stacked live-ticking `Stale · <age>` cue on desktop) beside
-  it so existing failures are never masked by staleness.
+  it so existing failures are never masked by staleness. For explicit
+  collection failures, that cue reads **Poll failed · `<age>`** or **Poll
+  failed** (and **Poll failed** on compact phone layouts).
 - **Finding affected jobs:** Select the **Stale** filter chip (shown whenever
-  at least one job is stale) or search for `stale` to list stale jobs.
+  at least one job is stale) or search for `stale` to list stale jobs, or
+  search for `poll failed` to list only jobs affected by a Proxmox collection
+  failure.
 - **Stale schedule times:** When a job's readings are stale, **Next sync** does
   not raise a red overdue warning after the last reported schedule passes or an
   amber imminent highlight before it. A past schedule displays a neutral
@@ -689,8 +697,9 @@ fixed browser timer:
   in expanded details. Valid overdue and imminent warnings stay active for
   fresh sibling jobs and return automatically when live polling recovers.
 - **Inspecting an affected job:** Expand the row to read the amber **Stale
-  data.** warning banner (whose silence age ticks live with `aria-live="off"`
-  inside `role="status"`), **Last reported** (**Healthy** for stale jobs whose
+  data.** (or **Poll failed.** when the owning Proxmox poll failed) warning
+  banner (whose silence age ticks live with `aria-live="off"` inside
+  `role="status"`), **Last reported** (**Healthy** for stale jobs whose
   last sync succeeded), **Failures**, **Route**, **Last sync**, **Next sync**
   (or **Last scheduled sync** once a stale schedule has passed) and **Last
   polled** (when supplied by `/api/replication/jobs`). A changing relative

@@ -190,6 +190,32 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_recovery_doc_covers_replication_poll_failed_row_and_drawer_cues(self) -> None:
+        doc = (ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
+        normalized = " ".join(doc.split())
+        table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "`Poll failed · ${age}`",
+            ": 'Poll failed'",
+            "compactBadge: collectionFailed ? 'Poll failed' : 'Stale'",
+            "notice().kind === 'collection-error' ? 'Poll failed.' : 'Stale data.'",
+            "staleNotice.kind === 'collection-error' ? ' stale data' : ''",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, table)
+
+        for phrase in (
+            "live-ticking **Poll failed · `<age>`** or **Poll failed** (and **Poll failed** on compact phone layouts) instead, omitting the age when no Proxmox reading timestamp is available",
+            "For explicit collection failures, that cue reads **Poll failed · `<age>`** or **Poll failed** (and **Poll failed** on compact phone layouts).",
+            "search for `poll failed` to list only jobs affected by a Proxmox collection failure",
+            "(or **Poll failed.** when the owning Proxmox poll failed) warning banner",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()
