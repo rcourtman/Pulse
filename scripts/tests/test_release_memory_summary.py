@@ -994,6 +994,8 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertAlmostEqual(result["baseline_activity"]["write_mib_per_day"], 1350.0)
         self.assertAlmostEqual(result["candidate_activity"]["wchar_mib_per_day"], 5400.0)
         self.assertIn("| CPU | % of one core | 25.0 | 50.0 | +25.0 |", text)
+        self.assertIn("| Disk writes (write_bytes) | MiB/day | 1350.0 | 2700.0 | +1350.0 |", text)
+        self.assertIn("| Bytes passed to write-like calls (wchar) | MiB/day | 2700.0 | 5400.0 | +2700.0 |", text)
         self.assertIn("Reported, not gated.", text)
 
     def test_cpu_and_write_growth_do_not_fail_the_run(self):
@@ -1010,7 +1012,7 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         )
         self.assertEqual(code, 0)
         self.assertIsNone(result["candidate_activity"]["write_mib_per_day"])
-        self.assertIn("| Disk writes | MiB/day | n/a | n/a | n/a |", text)
+        self.assertIn("| Disk writes (write_bytes) | MiB/day | n/a | n/a | n/a |", text)
 
     def test_process_peak_separate_from_unchanged_sampled_rss_and_gate(self):
         code, result, text = self.run_summary(
