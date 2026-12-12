@@ -2817,6 +2817,12 @@ runtime, not the configuration response.
 
 ## Extension Points
 
+The Proxmox guest facet in `internal/unifiedresources/types.go` can carry
+optional LXC memory counters alongside the existing filesystem inventory.
+The disk list and root mount remain independent of controller availability
+and memory sample expiry. Missing counters never invalidate mount readings.
+The agent LXC projection tests cover this boundary.
+
 Diagnostic source-build identity is not a recovery checkpoint or a schema
 transition. A build-injected test version retains the current data and config
 while the version API disables release-update and agent-target suggestions.

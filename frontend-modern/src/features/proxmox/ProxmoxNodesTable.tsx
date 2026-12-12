@@ -1,4 +1,7 @@
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
+import { ProxmoxMemoryBreakdown } from './ProxmoxMemoryBreakdown';
+import { hostGuestsByNode } from './proxmoxMemoryBreakdownModel';
 import {
   For,
   Show,
@@ -309,6 +312,9 @@ export const ProxmoxNodesTable: Component<{
   const alertsActivation = useAlertsActivation();
   const alertsEnabled = alertsActivation.detectionEnabled;
   const now = useRelativeTimeNow();
+  const hostGuests = createMemo(() =>
+    hostGuestsByNode(props.guests, activeAlerts, alertsEnabled(), now()),
+  );
   const [selectedNodeId, setSelectedNodeId] = createSignal<string | null>(null);
   const layoutMode = createMemo(() => {
     const measuredWidth = props.layoutWidth?.();
@@ -952,6 +958,27 @@ export const ProxmoxNodesTable: Component<{
                     >
                       <For each={visibleColumns()}>{(column) => renderColumnCell(column)}</For>
                     </TableRow>
+                    <Show
+                      when={
+                        showReadings() &&
+                        !hasImpairedResourceSource(node, 'proxmox') &&
+                        hostGuests().get(node.id)
+                      }
+                    >
+                      {(entries) => (
+                        <ProxmoxMemoryBreakdown
+                          nodeId={node.id}
+                          name={visibleNodeLabel()}
+                          used={
+                            drawerNode()?.memory?.usageUnavailable
+                              ? undefined
+                              : (getPlatformTableFiniteMetric(node.memory?.used) ?? undefined)
+                          }
+                          columns={visibleColumns().length}
+                          entries={entries()}
+                        />
+                      )}
+                    </Show>
                     <Show when={isSelected() && drawerNode()}>
                       {(selectedNode) => (
                         <InlineDetailTableRow

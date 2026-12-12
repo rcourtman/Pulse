@@ -14,6 +14,36 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// A QEMU listing's mem can be guest-relative. Only explicit memhost
+// describes its footprint, which can exceed configured RAM. For LXC,
+// Proxmox computes mem on the node from the container's cgroup.
+func guestHostMemory(res proxmox.ClusterResource, status *proxmox.VMStatus, now time.Time) models.GuestHostMemory {
+	if res.Status != "running" || res.Template != 0 {
+		return models.GuestHostMemory{}
+	}
+	used, at := res.MemHost, res.ObservedAt
+	switch res.Type {
+	case "lxc":
+		used = res.Mem
+	case "qemu":
+		if status != nil {
+			if status.Status != "" && status.Status != "running" {
+				return models.GuestHostMemory{}
+			}
+			if status.MemHost > 0 && (used == 0 || !status.ObservedAt.Before(at)) {
+				used, at = status.MemHost, status.ObservedAt
+			}
+		}
+	default:
+		return models.GuestHostMemory{}
+	}
+	expires := at.Add(guestMemoryCarryForwardMaxAge)
+	if used == 0 || used > math.MaxInt64 || at.IsZero() || at.After(now) || !now.Before(expires) {
+		return models.GuestHostMemory{}
+	}
+	return models.GuestHostMemory{UsedBytes: int64(used), ObservedAt: at, ExpiresAt: expires}
+}
+
 type vmBuildState struct {
 	memTotal                uint64
 	memUsed                 uint64
@@ -579,19 +609,20 @@ func (m *Monitor) buildVMFromClusterResource(
 	}
 
 	vm := models.VM{
+		HostMemory: guestHostMemory(res, state.detailedStatus, sampleTime),
 		ID:         guestID,
 		VMID:       res.VMID,
 		GuestUID:   guestUID,
 		GuestRTime: guestRTime,
 		Name:       res.Name,
-		Node:     res.Node,
-		Pool:     strings.TrimSpace(res.Pool),
-		Instance: instanceName,
-		Status:   res.Status,
-		Type:     "qemu",
-		CPU:      safeFloat(res.CPU),
-		CPUs:     res.MaxCPU,
-		Memory:   memory,
+		Node:       res.Node,
+		Pool:       strings.TrimSpace(res.Pool),
+		Instance:   instanceName,
+		Status:     res.Status,
+		Type:       "qemu",
+		CPU:        safeFloat(res.CPU),
+		CPUs:       res.MaxCPU,
+		Memory:     memory,
 		Disk: models.Disk{
 			Total: int64(state.diskTotal),
 			Used:  int64(state.diskUsed),

@@ -2215,6 +2215,13 @@ the JSON output option must retry the same probe in parseable text mode; DSM
 standby evidence. Enumeration and each device probe have independent bounded
 deadlines so one slow disk cannot consume the complete SMART pass, while
 command errors retain bounded stderr for compatibility diagnosis.
+On a PVE node, a host report may include a memory sample for each running
+container in its bounded local inventory. The reporting process reads the
+container's cgroup v2 charge, file cache, shared memory, hard limits, swap use
+and cumulative process kills directly. This requires no additional helper
+operation or guest command. Missing, unlimited or unreadable counters omit
+the sample without changing the filesystem collection outcome.
+
 On a PVE node, the Unified Agent may also report the mounted filesystem
 capacity of running LXCs. On a cgroup v2 node the collector admits node-local
 guests from the `/etc/pve/lxc/*.conf` listing and admits only those with a live

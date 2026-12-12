@@ -168,6 +168,57 @@ afterEach(() => {
 });
 
 describe('ProxmoxNodesTable', () => {
+  it('groups host readings under the exact node and clears only the warning on recovery', () => {
+    const node = makeNodeResource();
+    const other = makeNodeResource({ id: 'other' });
+    const makeGuest = (id: string, usedBytes: number) =>
+      makeNodeResource({
+        id,
+        name: id,
+        type: 'system-container',
+        status: 'running',
+        parentId: node.id,
+        proxmox: {
+          runtimeStatus: 'running',
+          vmid: 130,
+          lxcMemory: {
+            usedBytes,
+            limitBytes: 8000,
+            swapBytes: 1024,
+            swapLimitBytes: 1024,
+            oomKills: 3,
+            observedAt: new Date(Date.now() - 5000).toISOString(),
+            expiresAt: new Date(Date.now() + 60000).toISOString(),
+          },
+        },
+      });
+    const [guests, setGuests] = createSignal([makeGuest('studio', 7600), makeGuest('web', 7400)]);
+    const filter = vi.fn();
+    const { container } = render(() => (
+      <ProxmoxNodesTable
+        nodes={[node, other]}
+        guests={guests()}
+        onShowGuests={filter}
+        emptyTitle="Empty"
+        emptyDescription="Empty"
+        emptyIcon={<span />}
+      />
+    ));
+    const row = container.querySelector('[data-memory-breakdown]')!;
+    expect(container.querySelectorAll('[data-memory-breakdown]')).toHaveLength(1);
+    expect(row.previousElementSibling).toHaveAttribute('data-proxmox-host-row', node.id);
+    const control = screen.getByRole('button', { name: /studio.*Swap full.*1 more/ });
+    fireEvent.click(control);
+    expect(control).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByText(/LXC 130/)[1]).toBeVisible();
+    expect(filter).not.toHaveBeenCalled();
+    fireEvent.keyDown(control, { key: 'Escape' });
+    expect(control).toHaveAttribute('aria-expanded', 'false');
+    setGuests([makeGuest('studio', 5000)]);
+    expect(control).toHaveTextContent('studio');
+    expect(control).not.toHaveTextContent('Swap full');
+  });
+
   it.each([
     {
       name: 'prefers the published node history target over the native fallback',

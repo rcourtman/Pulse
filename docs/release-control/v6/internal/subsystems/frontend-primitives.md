@@ -73,6 +73,20 @@ drawer an `AlertNodeScope` rather than a name. The rows and drawer keep their
 existing presentation; only which alerts they admit changes (#2681). The alerts
 contract holds the matching rules.
 
+Proxmox overview shows who uses host RAM on quiet and busy nodes alike.
+Group running guests under their canonical parent ID, rank by current host
+bytes, and show the largest two plus the remaining guests and host balance.
+The balance includes unmeasured use. Omit the split when readings exceed the
+node total and explain the mismatch in the disclosure. That disclosure lists
+all running guests and remains independent of the node filter and drawer.
+
+Flag a guest only for its own current, unacknowledged memory breach or a
+current host reading showing scarce container capacity. With bounded swap,
+at least 90% of RAM and 99% of swap must be in use. With swap disabled the
+RAM floor is 95%. These conditions never create or edit an alert. High node
+use, allocation size and previous kills alone cannot flag a guest. On
+recovery only the warning disappears.
+
 ### Healthy drawers omit the empty alerts band (23 November 2026)
 
 Overview drawers no longer render a standalone "No active alerts" row when healthy (`DrawerNoAlertsLine` was removed). Passing availability checks are summarised on the drawer's facts strip (alongside healthy backup status) and kept in full under Details, while failing checks and active alerts remain at the front. The history range selector (`GuestDrawerHistoryRangeSelect`, split out so `GuestDrawerHistory` stays lazy-loaded) sits in `Subtabs`'s `trailing` slot on Overview, leaving only tabless inline disk expansions (`GuestPhysicalDisks`) to render the fallback picker inside `GuestDrawerHistory`. `GuestDrawerHistory` collapses its toolbar out of layout when neither the fallback picker nor a refresh error is shown.

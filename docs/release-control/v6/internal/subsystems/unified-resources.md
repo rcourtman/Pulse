@@ -889,6 +889,17 @@ This consumes existing resources; it adds no producer or native recovery claim.
 
 ### Shared interpretation of selected guest memory
 
+The guest facet's optional `proxmox.hostMemory` reports Proxmox host bytes
+with the original observation and expiry times. It is distinct from the
+guest metric. When available, the linked agent's current LXC reading takes
+precedence for attribution. Never sum both readings for one guest.
+An LXC's optional `proxmox.lxcMemory` holds its host-measured RAM and swap
+against the container limits, cumulative kills and the original observation
+and expiry times. This evidence stays on the container and leaves the
+selected guest metric, history and alert evaluation unchanged. A full
+Proxmox runtime observation that omits this field withdraws it. A thin
+update cannot extend its lifetime.
+
 `GuestMemoryEvidenceForResource` and the VM/container `MemoryEvidence` accessors
 qualify only the selected numeric metric through `QualifyGuestMemory`. Presence
 and finite 0–100 values distinguish a measured zero from absence. Only current,

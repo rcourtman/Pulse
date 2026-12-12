@@ -157,19 +157,20 @@ func (m *Monitor) buildContainerFromClusterResource(
 
 	lastSeen := time.Now()
 	container := models.Container{
+		HostMemory: guestHostMemory(res, nil, lastSeen),
 		ID:         guestID,
 		VMID:       res.VMID,
 		GuestUID:   guestUID,
 		GuestRTime: guestRTime,
 		Name:       res.Name,
-		Node:     res.Node,
-		Pool:     strings.TrimSpace(res.Pool),
-		Instance: instanceName,
-		Status:   res.Status,
-		Type:     "lxc",
-		CPU:      safeFloat(res.CPU),
-		CPUs:     res.MaxCPU,
-		Memory:   memory,
+		Node:       res.Node,
+		Pool:       strings.TrimSpace(res.Pool),
+		Instance:   instanceName,
+		Status:     res.Status,
+		Type:       "lxc",
+		CPU:        safeFloat(res.CPU),
+		CPUs:       res.MaxCPU,
+		Memory:     memory,
 		Disk: models.Disk{
 			Total: int64(res.MaxDisk),
 			Used:  int64(diskUsed),
