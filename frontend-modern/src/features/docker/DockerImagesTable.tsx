@@ -192,10 +192,12 @@ export const DockerImagesTable: Component<
         >
           <DockerStaleSourcesBanner
             resources={tableState.filtered()}
+            collectionHeading="Some Docker image collections failed."
             heading="Some Docker image readings are stale."
             body="Image inventory, container usage, and update-check figures reflect the last successful Docker report, not current conditions."
             affectedNoun={['image', 'images']}
             testId="docker-images-stale-banner"
+            collectionTestId="docker-images-collection-error-banner"
           />
           <PlatformTableShell
             title={props.title ?? 'Images'}
