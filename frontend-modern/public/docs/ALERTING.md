@@ -186,9 +186,11 @@ enabled destinations:
   in descending count order with per-cause checks across all non-zero classes
   (**Authentication failure**, **Rate limited**, **Connectivity failure**,
   **TLS failure**, **Configuration problem**, **Rejected by destination**,
-  **Destination server error**, and **Unclassified failure**) and moves
-  **Recent delivery activity** directly below the banner above the destination
-  forms. On **Alerts → Overview**, the summary card links to **Review delivery
+  **Destination server error**, and **Unclassified failure**), marks the four
+  non-retryable causes (**Authentication failure**, **Configuration problem**,
+  **Rejected by destination**, and **TLS failure**) with a **Not retried** tag
+  and one shared note underneath, and moves **Recent delivery activity**
+  directly below the banner above the destination forms. On **Alerts → Overview**, the summary card links to **Review delivery
   activity** and adds compact **Failure causes (7d)** pills when more than one
   failure class is present. Read the error in **Recent delivery activity**.
   If you edit a destination, save it, send one **Test**, and check that it

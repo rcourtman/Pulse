@@ -349,6 +349,45 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, retry_section)
 
+    def test_retained_failure_help_includes_tls_and_not_retried_tag(self):
+        failure_class = (ROOT / "internal/notifications/failure_class.go").read_text(encoding="utf-8")
+        retryable_body = failure_class.split("func (class NotificationFailureClass) Retryable() bool", 1)[1]
+        for token in (
+            "NotificationFailureAuthentication,",
+            "NotificationFailureConfiguration,",
+            "NotificationFailureRejected,",
+            "NotificationFailureTLS:",
+        ):
+            self.assertIn(token, retryable_body)
+
+        presentation = (
+            ROOT / "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+        ).read_text(encoding="utf-8")
+        for token in ("'authentication',", "'configuration',", "'rejected',", "'tls',"):
+            self.assertIn(token, presentation)
+        self.assertIn("ALERT_DESTINATIONS_DELIVERY_NOT_RETRIED_NOTE", presentation)
+
+        card = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Not retried", card)
+        self.assertIn("ALERT_DESTINATIONS_DELIVERY_NOT_RETRIED_NOTE", card)
+
+        recovery = " ".join(section("Recover retained delivery failures", 4).split())
+        self.assertIn(
+            "Authentication, configuration, rejected and TLS failures stop automatic retries as soon as they are classified, even with attempts left, and carry a **Not retried** tag in **Failure causes (last 7 days)** on **Alerts → Notifications**.",
+            recovery,
+        )
+
+        alerting_doc = ROOT / "docs/ALERTING.md"
+        alerting_mirror = ROOT / "frontend-modern/public/docs/ALERTING.md"
+        self.assertEqual(alerting_doc.read_bytes(), alerting_mirror.read_bytes())
+        alerting_norm = " ".join(alerting_doc.read_text(encoding="utf-8").split())
+        self.assertIn(
+            "marks the four non-retryable causes (**Authentication failure**, **Configuration problem**, **Rejected by destination**, and **TLS failure**) with a **Not retried** tag and one shared note underneath",
+            alerting_norm,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
