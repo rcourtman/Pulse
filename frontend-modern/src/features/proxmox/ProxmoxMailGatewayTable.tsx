@@ -362,16 +362,29 @@ export const ProxmoxMailGatewayTable: Component<{
   // Explicit PMG poll failures and silent polls get separate notices: the
   // first needs the connection checked in Settings, the second does not.
   // Same-named gateways are told apart by their PMG host.
-  const displayedFreshness = createMemo(() =>
-    hasStaleDisplayedInstances()
-      ? summarizePartitionedStaleSourceItems(
-          tableState.filtered(),
-          'pmg',
-          (gateway) => getMailGatewayStaleNotice(gateway)?.kind ?? null,
-          (gateway) => gateway.pmg?.hostname,
-        )
-      : { collectionError: [] as StaleSourceItem[], stale: [] as StaleSourceItem[] },
-  );
+  const displayedFreshness = createMemo(() => {
+    if (!hasStaleDisplayedInstances())
+      return { collectionError: [] as StaleSourceItem[], stale: [] as StaleSourceItem[] };
+    const failedConnections = new Set<string>();
+    const summary = summarizePartitionedStaleSourceItems(
+      tableState.filtered(),
+      'pmg',
+      (gateway) => {
+        const notice = getMailGatewayStaleNotice(gateway);
+        if (notice?.connectionFailed) failedConnections.add(gateway.id);
+        return notice?.kind ?? null;
+      },
+      (gateway) => gateway.pmg?.hostname,
+    );
+    // Do not date a reading using the failed connection attempt or a
+    // resource-wide health age. The other gateway ages remain useful.
+    return {
+      ...summary,
+      collectionError: summary.collectionError.map((item) =>
+        failedConnections.has(item.id) ? { ...item, lastReadingMs: null, reportedAge: null } : item,
+      ),
+    };
+  });
   const detail = createPlatformResourceDetailState({ idPrefix: 'proxmox-mail-gateway-detail' });
   const observedWidth = useObservedElementWidth();
   const layout = createMemo(() =>
@@ -455,7 +468,7 @@ export const ProxmoxMailGatewayTable: Component<{
           >
             <span>
               <strong>Some Mail Gateway collections failed.</strong> Affected uptime, mail-flow,
-              quarantine, and queue figures reflect the last values received before polling failed.
+              quarantine, and queue figures may be missing or out of date.
               Check the affected Mail Gateway connections in Settings.
             </span>
           </MailGatewayFreshnessNotice>
@@ -635,8 +648,7 @@ export const ProxmoxMailGatewayTable: Component<{
                                       data-proxmox-pmg-stale="gateway"
                                       title={notice().detail}
                                     >
-                                      {STALE_READINGS}
-                                      <Show when={notice().age}>{(age) => <> · {age()}</>}</Show>
+                                      {notice().badge}
                                     </span>
                                   )}
                                 </Show>
@@ -745,9 +757,17 @@ export const ProxmoxMailGatewayTable: Component<{
                               <div class="mb-3" data-testid="pmg-drawer-degradation-context">
                                 <InlineNotice tone="warning" role="status">
                                   <span class="font-medium">
-                                    {staleNotice() ? STALE_READINGS : 'Why degraded:'}
+                                    {staleNotice()?.connectionFailed
+                                      ? 'Poll failed'
+                                      : staleNotice()
+                                        ? STALE_READINGS
+                                        : 'Why degraded:'}
                                   </span>
-                                  {staleNotice() ? '. Showing the last poll. ' : ' '}
+                                  {staleNotice()?.connectionFailed
+                                    ? '. This poll did not return readings. '
+                                    : staleNotice()
+                                      ? '. Showing the last poll. '
+                                      : ' '}
                                   <Show when={staleNotice()}>
                                     {(notice) => (
                                       <>
