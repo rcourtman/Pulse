@@ -4,6 +4,11 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Restore Map filters and scroll position on Back (#6561)
+- Close the alert store before pruning recovery test history (#6560)
+- Keep Map navigation usable with a keyboard and screen reader (#6559)
+- Keep Map network health, labels and shared images accurate (#6558)
+- Release v6.11.0-beta.6 (#6557)
 - Keep unchanged PBS failure records off the JSON encoder (#6556)
 - Use Proxmox reading times for replication collection failures (#6555)
 - Name the collector of retained Ceph readings (#6552)
