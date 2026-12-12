@@ -3349,8 +3349,9 @@ storage and PBS evidence; the Proxmox Backups tab is the drilldown for
 coverage, restore-point, and source-detail evidence, not the first place users
 must visit to learn whether a guest is backed up.
 The adjacent Proxmox overview memory-basis control is operational workload
-presentation only. Comparing a VM or LXC's used bytes with its parent-node
-memory total may change the memory bar and memory sort order, but it must not
+presentation only. The default Host bars compare a VM or LXC's current
+host measurement with its parent node's capacity. The Guest option keeps
+the in-guest measurement. Neither the sort order nor the layout may
 change Backup-column freshness, protection coverage, restore-point
 correlation, storage-health state, or recovery authority.
 The adjacent Proxmox overview guest-totals strip is likewise presentation-only

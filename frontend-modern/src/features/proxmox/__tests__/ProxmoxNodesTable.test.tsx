@@ -215,8 +215,13 @@ describe('ProxmoxNodesTable', () => {
     fireEvent.keyDown(control, { key: 'Escape' });
     expect(control).toHaveAttribute('aria-expanded', 'false');
     setGuests([makeGuest('studio', 5000)]);
-    expect(control).toHaveTextContent('studio');
-    expect(control).not.toHaveTextContent('Swap full');
+    expect(container.querySelector('[data-memory-breakdown]')).toBeNull();
+    const bar = container.querySelector('[data-host-memory]')!;
+    expect(bar).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(bar);
+    expect(bar).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('· LXC 130')).toBeVisible();
+    expect(screen.queryByText('Swap full')).not.toBeInTheDocument();
   });
 
   it.each([

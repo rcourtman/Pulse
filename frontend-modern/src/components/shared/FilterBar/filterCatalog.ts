@@ -48,6 +48,8 @@ export interface FilterBarSearch {
 }
 
 export interface FilterBarProps {
+  /** Allow search and controls to share a line when space permits. */
+  compactDesktop?: boolean;
   search: FilterBarSearch;
   filters: FilterDef[];
   /** Contextual, frequently used actions rendered immediately before View. */

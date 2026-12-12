@@ -39,19 +39,14 @@ const HOST_COLUMN_MIN_LAYOUT: Record<ProxmoxHostTableColumnId, WorkloadTableLayo
   version: 'wide',
 };
 
-// CPU, memory, and disk render the same kind of usage bar, so they share
-// weights (matches the workloads table below, where the three metric
-// columns are all 140px). Node gets a little extra headroom for longer
-// cluster-style names like "Disaster Recovery A"; the short-content
-// columns (version pill, uptime, temp gauge, vms/cts badges, cluster
-// pill) take only what they need.
+// Reserve space for a readable guest name inside the node memory bar.
 const HOST_COLUMN_DESKTOP_WIDTHS: Record<ProxmoxHostTableColumnId, number> = {
-  node: 20,
+  node: 16,
   version: 6,
   uptime: 7,
-  cpu: 13,
-  memory: 13,
-  disk: 13,
+  cpu: 11,
+  memory: 22,
+  disk: 11,
   temp: 6,
   vms: 5,
   cts: 5,
@@ -88,19 +83,19 @@ const HOST_COLUMN_RESPONSIVE_WEIGHTS: Record<
     uptime: 14,
   },
   tablet: {
-    node: 22,
-    cpu: 15,
-    memory: 15,
-    disk: 15,
+    node: 20,
+    cpu: 13,
+    memory: 21,
+    disk: 13,
     temp: 8,
     uptime: 11,
     cluster: 14,
   },
   compact: {
-    node: 20,
-    cpu: 15,
-    memory: 15,
-    disk: 15,
+    node: 18,
+    cpu: 13,
+    memory: 21,
+    disk: 13,
     temp: 7,
     uptime: 8,
     vms: 5,

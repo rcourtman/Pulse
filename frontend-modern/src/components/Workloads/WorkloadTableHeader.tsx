@@ -13,7 +13,9 @@ import { shouldEngageColumnResize, WORKLOAD_COLUMN_MIN_WIDTH } from './workloadC
 import type { WorkloadsMemoryDisplayBasis } from './workloadsFilterModel';
 import type { WorkloadsState, WorkloadSortKey } from './useWorkloadsState';
 
-type WorkloadTableHeaderProps = Pick<
+type WorkloadTableHeaderProps = {
+  comparisonWidths?: () => ReadonlyMap<string, string> | undefined;
+} & Pick<
   WorkloadsState,
   | 'handleSort'
   | 'isMobile'
@@ -41,7 +43,7 @@ export const getWorkloadColumnHeaderLabel = (
 ): string => {
   if (compact && columnId === 'availability') return 'Up';
   if (compact && columnId === 'memory') {
-    return memoryDisplayBasis === 'host' ? 'Mem · Host' : 'Mem';
+    return memoryDisplayBasis === 'host' ? 'Host RAM' : 'Mem';
   }
   if (compact && columnId === 'info') return 'ID';
   if (compact && columnId === 'uptime') return 'Age';
@@ -180,13 +182,17 @@ export function WorkloadTableHeader(props: WorkloadTableHeaderProps) {
  ${isFirst() ? 'pl-2 sm:pl-3 pr-1.5 sm:pr-2' : 'px-1.5 sm:px-2'} ${alignClasses().textAlign} align-middle
  ${isSortable ? 'cursor-pointer hover:bg-surface-hover' : ''}`}
                 data-workload-col={col.id}
-                style={getGuestColumnStyle(
-                  col.id,
-                  props.isMobile(),
-                  props.workloadTableLayoutMode(),
-                  props.workloadTableVisibleColumnIds(),
-                  props.workloadColumnWidths(),
-                )}
+                style={
+                  props.comparisonWidths?.()?.has(col.id)
+                    ? { width: props.comparisonWidths()?.get(col.id) }
+                    : getGuestColumnStyle(
+                        col.id,
+                        props.isMobile(),
+                        props.workloadTableLayoutMode(),
+                        props.workloadTableVisibleColumnIds(),
+                        props.workloadColumnWidths(),
+                      )
+                }
                 onClick={() => isSortable && props.handleSort(sortKeyForCol!)}
                 title={
                   col.id === 'memory' && props.workloadMemoryDisplayBasis() === 'host'
@@ -204,6 +210,10 @@ export function WorkloadTableHeader(props: WorkloadTableHeaderProps) {
                       </span>
                       <span class="sr-only">{label()}</span>
                     </>
+                  ) : usesCompactHeader() &&
+                    col.id === 'memory' &&
+                    props.workloadMemoryDisplayBasis() === 'host' ? (
+                    <span class="whitespace-normal text-center leading-tight">{label()}</span>
                   ) : (
                     label()
                   )}

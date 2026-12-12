@@ -23,6 +23,13 @@ and sort the complete canonical change table while startup and ingestion wait.
 
 ## Purpose
 
+The Proxmox overview projects the same current host observation into the
+node bar and its guest row. Join by the unified guest ID and exact parent
+ID. A missing or expired observation contributes no measured bytes and
+sorts after measured rows. Never copy the VM's internal usage or assigned
+capacity into an absent host observation. The remaining node usage can
+include unmeasured guests and must stay unattributed.
+
 Source-aware Docker update capabilities describe a local source edit or a Git
 proposal, including the current image and exact replacement. Approval is
 always explicit. Docker workload rows, app details and the container drawer

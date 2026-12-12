@@ -25,6 +25,7 @@ function observations(mode) {
     id: name,
     name,
     type: 'agent',
+    platformType: 'proxmox-pve',
     status: 'online',
     uptime: 761000,
     metrics: { memory: memory(used, 15.3), cpu: { percent: cpu }, disk: memory(disk, 100) },
@@ -43,11 +44,17 @@ function observations(mode) {
     type: 'system-container',
     status: 'running',
     name,
-    metrics: { memory: memory(6, 8) },
+    platformType: 'proxmox-pve',
+    uptime: 761000,
+    metrics: {
+      memory: memory(usedBytes / gb, 8),
+      cpu: { percent: vmid === 133 ? 4 : 1 },
+      disk: memory(vmid === 133 ? 12 : 3, 16),
+    },
     proxmox: {
       vmid,
       instance: 'lab',
-      nodeName: 'node-a',
+      nodeName: vmid === 132 ? 'node-c' : 'node-a',
       runtimeStatus: 'running',
       lxcMemory:
         mode === 'missing' && vmid === 130
@@ -73,6 +80,9 @@ function observations(mode) {
     ct(132, 'media', 3 * gb),
     ct(133, 'camera', 1.25 * gb),
     ct(134, 'photos', 0.5 * gb),
+    ct(135, 'metrics', 0.25 * gb),
+    ct(136, 'messaging', 0.125 * gb),
+    ct(137, 'proxy', 0.0625 * gb),
     ...(mode === 'multiple'
       ? [ct(131, 'long-container-name-for-wrapping-verification', 7.25 * gb)]
       : []),
@@ -81,9 +91,13 @@ function observations(mode) {
       id: 'vm-262',
       parentId: 'node-b',
       type: 'vm',
+      platformType: 'proxmox-pve',
+      uptime: 1740000,
       status: 'running',
       name: 'validation',
       metrics: {
+        cpu: { percent: 1 },
+        disk: memory(1, 100),
         memory: {
           ...memory(680 / 1024, 11),
           observation: { state: 'current', source: 'agent', observedAt: lastSeen },
@@ -123,6 +137,7 @@ function observations(mode) {
     browser = await chromium.launch({
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
     });
+    const failures = [];
     for (const [width, height, colorScheme] of [
       [1440, 900, 'dark'],
       [820, 900, 'light'],
@@ -140,7 +155,10 @@ function observations(mode) {
         errors.push(e.message);
         console.error(e.message);
       });
-      page.setDefaultTimeout(18000);
+      page.on('console', (m) => {
+        if (['error', 'warning'].includes(m.type())) console.log(m.text().slice(0, 600));
+      });
+      page.setDefaultTimeout(45000);
       let mode = 'current';
       await page.routeWebSocket(/\/ws(\?|$)/, () => {});
       await page.route('**/*', (route) => {
@@ -148,130 +166,207 @@ function observations(mode) {
         if (url.origin !== origin) return route.abort();
         if (!url.pathname.startsWith('/api/')) return route.continue();
         if (route.request().method() !== 'GET') return route.abort();
+        if (url.pathname === '/api/resources' && mode === 'error')
+          return route.fulfill({ status: 403, json: { error: 'Access denied' } });
+        if (url.pathname === '/api/resources' && mode === 'empty')
+          return route.fulfill({ json: { data: [], facets: { byType: {} } } });
         return route.fulfill({
           json:
             url.pathname === '/api/resources'
-              ? { data: observations(mode) }
-              : {
-                  data: [],
-                  enabled: false,
-                  alerts: {},
-                  capabilities: [],
-                  relationships: [],
-                  facets: [],
-                },
+              ? {
+                  data: observations(mode),
+                  facets: { byType: { agent: 3, storage: 1, vm: 1, 'system-container': 7 } },
+                }
+              : ['/api/replication/jobs', '/api/alerts/active'].includes(url.pathname)
+                ? []
+                : {
+                    data: [],
+                    sources: [],
+                    enabled: false,
+                    alerts: {},
+                    capabilities: [],
+                    relationships: [],
+                    facets: [],
+                  },
         });
       });
       const screenshot = async (label) =>
         page.screenshot({ path: path.join(output, width + '-' + label + '.png'), fullPage: true });
       try {
-        await page.goto(origin + '/' + entry);
-        const row = page.locator('[data-memory-breakdown="node-a"]');
-        const vm = page.locator('[data-memory-breakdown="node-b"]');
-        const quiet = page.locator('[data-memory-breakdown="node-c"]');
-        const host = page.locator('[data-proxmox-host-row="node-a"]');
-        const toggle = row.getByRole('button');
-        const activate = async () => (mobile ? toggle.tap() : toggle.press('Enter'));
-        const refresh = async (next) => {
-          mode = next;
-          await page.evaluate(() => window.refreshReadings());
-        };
-        await toggle.waitFor();
+        await page.goto(origin + '/' + entry, { waitUntil: 'domcontentloaded' });
+        await page.locator('[data-proxmox-host-row]').first().waitFor();
+        await page.locator('[data-guest-id]').first().waitFor();
         await page.evaluate(() => document.fonts.ready);
-        assert.equal(await row.count(), 1);
-        assert.equal(await row.getAttribute('data-memory-breakdown'), 'node-a');
-        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-        assert.match(await toggle.innerText(), /Swap nearly full/);
-        assert.match(await vm.innerText(), /validation.*11.1 GB/s);
-        assert.match(await quiet.innerText(), /media.*3.0 GB/s);
-        assert.doesNotMatch(await quiet.innerText(), /Swap/);
-        await screenshot('closed');
-        await page
-          .locator('table')
-          .first()
-          .screenshot({ path: path.join(output, width + '-table.png') });
-        await vm.getByRole('button').click();
-        await vm.getByText(/Usage inside the VM/).waitFor();
-        await vm.getByText(/680 MB inside VM/).waitFor();
-        await screenshot('vm');
-        await page
-          .locator('table')
-          .first()
-          .screenshot({ path: path.join(output, width + '-comparison.png') });
-        await vm.getByRole('button').click();
+        await page.waitForTimeout(450);
+        await screenshot('overview');
+        page.setDefaultTimeout(6500);
+        const bar = (id) => page.locator('[data-host-memory="' + id + '"]');
+        const detail = (id) => page.locator('[data-memory-breakdown="' + id + '"]');
+        const guest = (id) => page.locator('[data-guest-id="' + id + '"]');
+        const host = (id) => page.locator('[data-proxmox-host-row="' + id + '"]');
+        const click = async (target) => (mobile ? target.tap() : target.click());
+        const reload = async (state) => {
+          mode = state;
+          await page.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
+          if (state !== 'empty' && state !== 'error')
+            await guest('ct-130').waitFor({ timeout: 30000 });
+        };
+        const log = (step) => console.log(width, step);
+        const warning = detail('node-a').getByRole('button').first();
+        assert.equal(await page.locator('[data-memory-breakdown]').count(), 1);
+        assert.match(await warning.innerText(), /Swap nearly full/);
+        const vm = guest('vm-262').locator('[data-host-share]');
+        assert.equal(await vm.getAttribute('data-host-share'), String(Math.round(11.1 * gb)));
+        assert.equal(
+          await page.locator('[data-guest-id]').first().getAttribute('data-guest-id'),
+          'ct-130',
+        );
+        const fills = await page
+          .locator('[data-host-memory] [data-memory-segment]:first-child')
+          .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
+        assert.deepEqual(fills, [
+          'rgba(234, 179, 8, 0.6)',
+          'rgba(239, 68, 68, 0.6)',
+          'rgba(34, 197, 94, 0.6)',
+        ]);
+        const track = await bar('node-b').boundingBox(),
+          share = await vm.boundingBox();
+        log(JSON.stringify({ track, share }));
+        if (Math.abs(share.width - track.width) >= 3 || Math.abs(share.x - track.x) >= 3) {
+          console.log(
+            await page.locator('table').evaluateAll((tables) =>
+              tables.map((t) => [
+                t.className,
+                Array.from(t.querySelectorAll('col,th'))
+                  .map((c) =>
+                    [c.dataset.workloadCol, c.style.width, c.getBoundingClientRect().width].join(
+                      ':',
+                    ),
+                  )
+                  .join(' '),
+              ]),
+            ),
+          );
+          failures.push(width + ' memory alignment');
+        }
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         if (!mobile) {
-          await toggle.hover();
-          await toggle.focus();
-        }
-        await activate();
-        await row.getByText(/3 out-of-memory kills/).waitFor();
-        await row.getByText(/photos · LXC/).waitFor();
-        assert.equal(await host.getAttribute('data-summary-row-active'), null);
-        await screenshot('open');
-        if (mobile) await toggle.tap();
+          await guest('ct-133').hover();
+          await host('node-a').locator('[data-memory-segment="ct-130"].opacity-30').waitFor();
+          await screenshot('highlight');
+          await warning.focus();
+          await warning.press('Enter');
+        } else await warning.tap();
+        await detail('node-a')
+          .getByText(/3 out-of-memory kills/)
+          .waitFor();
+        await screenshot('pressure');
+        if (mobile) await warning.tap();
         else {
-          await toggle.press('Escape');
-          assert(await toggle.evaluate((el) => el === document.activeElement));
+          await warning.press('Escape');
+          assert(await warning.evaluate((el) => el === document.activeElement));
         }
-        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-        await host.getByRole('button', { name: /Show guests/ }).click();
-        assert.equal(await host.getAttribute('data-summary-row-active'), 'true');
-        await host.getByRole('button', { name: /Show guests|Show all/ }).click();
-        await refresh('multiple');
-        await toggle.getByText('+1 more').waitFor();
-        await activate();
-        const vmid = row.getByText('· LXC 131');
-        await vmid.waitFor();
-        // Solid emits multiple inline fragments. Count distinct lines, not fragments.
-        const lines = await vmid.evaluate(
-          (el) => new Set(Array.from(el.getClientRects(), (rect) => rect.top)).size,
+        assert.equal(await warning.getAttribute('aria-expanded'), 'false');
+        await click(bar('node-b'));
+        await detail('node-b')
+          .getByText(/680 MB inside VM/)
+          .waitFor();
+        assert.equal(await host('node-b').getAttribute('data-summary-row-active'), null);
+        await screenshot('vm');
+        await click(bar('node-b'));
+        await click(bar('node-c'));
+        await detail('node-c').getByText(/media/).waitFor();
+        await click(bar('node-c'));
+        log('disclosures');
+        await click(host('node-b').getByRole('button', { name: /Show guests/ }));
+        await page.getByRole('button', { name: 'Show all nodes' }).waitFor();
+        assert.equal(await page.locator('[data-guest-id]').count(), 1);
+        await screenshot('scoped');
+        await click(page.getByRole('button', { name: 'Show all nodes' }));
+        await guest('ct-130').waitFor();
+        const sort = page.locator('th[data-workload-col="memory"]');
+        await click(sort);
+        assert.equal(
+          await page.locator('[data-guest-id]').first().getAttribute('data-guest-id'),
+          'ct-137',
         );
-        assert.equal(lines, 1);
-        await row.getByText(/Guest readings exceed/).waitFor();
-        assert(
-          await row.evaluate((el) => {
-            const r = el.querySelector('button').getBoundingClientRect();
-            return (
-              r.left >= 0 &&
-              r.right <= innerWidth + 1 &&
-              el.querySelector('button').scrollWidth <= r.width + 1
-            );
-          }),
-        );
-        await screenshot('multiple');
-        await activate();
-        for (const state of ['healthy', 'stale', 'missing']) {
-          await refresh(state);
-          await row.getByText('Swap nearly full').waitFor({ state: 'detached' });
-          if (state === 'healthy') assert.match(await toggle.innerText(), /studio.*5.0 GB/s);
-          else assert.doesNotMatch(await toggle.innerText(), /studio/);
-          await activate();
-          if (state !== 'healthy') await row.getByText('Host reading unavailable').waitFor();
-          if (state === 'missing') {
-            await vm.getByText('Guest usage unavailable').waitFor();
-            assert.doesNotMatch(await vm.innerText(), /680 MB/);
+        await click(sort);
+        if (!mobile) {
+          await guest('ct-130').getByRole('button', { name: 'Expand studio' }).click();
+          await guest('ct-130').getByRole('button', { name: 'Collapse studio' }).waitFor();
+          await screenshot('guest');
+          await guest('ct-130').getByRole('button', { name: 'Collapse studio' }).click();
+        }
+        log('filter and sort');
+        const search = page.getByPlaceholder('Search guests');
+        await search.fill('validation');
+        await guest('ct-130').waitFor({ state: 'detached' });
+        await guest('vm-262').waitFor();
+        await search.fill('');
+        await search.press('Escape');
+        await guest('ct-130').waitFor();
+        const view = page.getByRole('button', { name: 'View', exact: true });
+        const openView = async () => {
+          if (!(await view.isVisible()))
+            await click(page.getByRole('button', { name: /Filters/i }).first());
+          await click(view);
+        };
+        await openView();
+        const panel = page.getByRole('region', { name: 'View preferences' });
+        const basis = panel.getByRole('group', { name: 'Memory percentage basis' });
+        await click(basis.getByRole('button', { name: 'Guest', exact: true }));
+        await vm.waitFor({ state: 'detached' });
+        await screenshot('guest-basis');
+        await basis.getByRole('button', { name: 'Guest', exact: true }).press('Escape');
+        await panel.waitFor({ state: 'detached' });
+        await view.and(page.locator(':focus')).waitFor();
+        await reload('current');
+        assert.equal(await vm.count(), 0);
+        await openView();
+        await click(basis.getByRole('button', { name: 'Host', exact: true }));
+        await vm.waitFor();
+        await click(view);
+        log('view');
+        for (const state of ['multiple', 'healthy', 'stale', 'missing']) {
+          await reload(state);
+          await click(bar('node-a'));
+          if (state === 'multiple') {
+            await detail('node-a')
+              .getByText(/Guest readings exceed/)
+              .waitFor();
+            await warning.getByText('+1 more').waitFor();
+            assert.equal(await host('node-a').locator('[data-memory-segment]').count(), 0);
+          } else {
+            assert.equal(await warning.count(), 0);
+            if (state !== 'healthy')
+              await detail('node-a').getByText('Host reading unavailable').waitFor();
           }
+          if (state === 'missing') assert.equal(await vm.count(), 0);
           await screenshot(state);
-          await activate();
-          assert.equal(await page.locator('[data-proxmox-host-row]').count(), 3);
-          await refresh('current');
-          await row.getByText('Swap nearly full').waitFor();
-          assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
         }
-        await activate();
-        await page.reload();
-        await toggle.waitFor();
-        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        if (!mobile) {
+          await reload('empty');
+          await page.getByText('No Proxmox resources', { exact: true }).waitFor();
+          await screenshot('empty');
+          await reload('error');
+          await page.getByText('Could not load Proxmox resources', { exact: true }).waitFor();
+          await screenshot('error');
+        }
+        await reload('current');
+        await warning.waitFor();
+        assert.equal(await warning.getAttribute('aria-expanded'), 'false');
         assert.deepEqual(errors, []);
         console.log(width, height, colorScheme, 'passed');
       } catch (error) {
         await screenshot('failure');
         console.error((await page.locator('body').innerText()).slice(0, 800));
-        throw error;
+        console.error(error);
+        failures.push(width + ' ' + error.message.slice(0, 230));
       } finally {
         await page.close();
       }
     }
+    assert.deepEqual(failures, []);
   } finally {
     await browser?.close();
     await server.close();

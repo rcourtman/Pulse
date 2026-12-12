@@ -15,7 +15,8 @@ export interface ViewOptionsDisclosureState {
   open: Accessor<boolean>;
   panelId: string;
   titleId: string;
-  toggle: (trigger: HTMLButtonElement) => void;
+  setTrigger: (trigger: HTMLButtonElement) => void;
+  toggle: () => void;
 }
 
 export function createViewOptionsDisclosureState(): ViewOptionsDisclosureState {
@@ -34,10 +35,11 @@ export function createViewOptionsDisclosureState(): ViewOptionsDisclosureState {
     open,
     panelId,
     titleId,
-    toggle: (trigger) => {
+    // A responsive filter row can replace the button while the panel stays open.
+    setTrigger: (trigger) => {
       triggerRef = trigger;
-      setOpen((value) => !value);
     },
+    toggle: () => setOpen((value) => !value),
   };
 }
 
@@ -46,7 +48,8 @@ export const ViewOptionsDisclosureTrigger: Component<{
 }> = (props) => (
   <FilterPopoverTrigger
     open={props.state.open()}
-    onClick={(event) => props.state.toggle(event.currentTarget)}
+    ref={(trigger) => props.state.setTrigger(trigger)}
+    onClick={props.state.toggle}
     onKeyDown={(event) => {
       if (event.key !== 'Escape' || !props.state.open()) return;
       event.preventDefault();

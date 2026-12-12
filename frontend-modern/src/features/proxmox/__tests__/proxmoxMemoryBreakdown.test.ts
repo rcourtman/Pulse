@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Alert } from '@/types/api';
 import type { LXCMemoryReading, Resource } from '@/types/resource';
 import { mergeCanonicalResource } from '@/utils/resourceStateAdapters';
-import { hostGuestsByNode, hostBreakdown } from '../proxmoxMemoryBreakdownModel';
+import { hostMemoryShares, hostGuestsByNode, hostBreakdown } from '../proxmoxMemoryBreakdownModel';
 
 const now = Date.now();
 const sample: LXCMemoryReading = {
@@ -33,6 +33,37 @@ const reading = (patch: Partial<LXCMemoryReading>) =>
   guest({ proxmox: { vmid: 130, lxcMemory: { ...sample, ...patch } } });
 
 describe('Proxmox host memory', () => {
+  it('uses current host samples and exact healthy parent capacity for both bars', () => {
+    const node = guest({
+      type: 'agent',
+      status: 'online',
+      id: 'node-a',
+      memory: { total: 15000, used: 12000, current: 80 },
+    });
+    const rows = hostGuestsByNode(
+      [guest(), guest({ id: 'no-measure', proxmox: { vmid: 2 } })],
+      {},
+      true,
+      now,
+    );
+    const shares = hostMemoryShares([node], rows);
+    expect(shares.get('ct-130')).toMatchObject({
+      bytes: 7500,
+      capacity: 15000,
+      guestPercent: 93.75,
+      warning: 'Swap nearly full',
+    });
+    expect(shares.size).toBe(1);
+    for (const bad of [
+      { id: 'another' },
+      { status: 'offline' as const },
+      { memory: undefined },
+      { proxmox: { connectionHealth: 'stale' } },
+      { memory: { total: 7000, current: 0 } },
+    ]) {
+      expect(hostMemoryShares([{ ...node, ...bad }], rows).size).toBe(0);
+    }
+  });
   it('ranks healthy guests by host usage and does not count guest usage or allocations', () => {
     const vm = guest({
       id: 'vm-262',
@@ -45,6 +76,9 @@ describe('Proxmox host memory', () => {
     const other = guest({ id: 'a', parentId: 'node-b' });
     const rows = hostGuestsByNode([small, missing, vm, other], {}, false, now).get('node-a')!;
     expect(rows.map((item) => item.bytes)).toEqual([11100, 500, undefined]);
+    // A current host footprint cannot make a missing guest observation green.
+    expect(rows[0].guestPercent).toBeUndefined();
+    expect(rows[1].guestPercent).toBe(6.25);
     expect(hostBreakdown(rows, 13200)).toMatchObject({ remainder: 1600, missing: 1, issues: [] });
     expect(hostBreakdown(rows, 10000).remainder).toBeUndefined();
     expect(hostBreakdown(rows, undefined).remainder).toBeUndefined();

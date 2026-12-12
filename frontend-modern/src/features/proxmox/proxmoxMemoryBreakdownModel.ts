@@ -1,6 +1,8 @@
+import type { HostMemoryShare } from '@/components/Workloads/WorkloadHostMemory';
 import type { Alert } from '@/types/api';
 import type { GuestHostMemory, LXCMemoryReading, Resource } from '@/types/resource';
 import { indexOwnAlertsForUnifiedResources } from '@/utils/alerts';
+import { getMemoryObservationPresentation } from '@/utils/memoryObservation';
 import { formatBytes } from '@/utils/format';
 import { hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
 import { getMetricAlertPresentation } from '@/features/alerts/metricAlertPresentation';
@@ -17,6 +19,7 @@ export interface HostGuest {
   guest: Resource;
   bytes?: number;
   issue?: MemoryException;
+  guestPercent?: number;
 }
 
 function isCurrentHostSample(m: GuestHostMemory | undefined, now: number): m is GuestHostMemory {
@@ -44,6 +47,17 @@ function containerSample(guest: Resource, now: number) {
     return;
 
   return m;
+}
+
+function currentGuestPercent(guest: Resource) {
+  const memory = guest.memory;
+  if (!memory) return;
+  const observation = getMemoryObservationPresentation(memory.current, memory.observation, true, {
+    includeCurrent: false,
+    guestKind: guest.type === 'vm' ? 'vm' : 'container',
+    agentStale: guest.agent?.stale,
+  });
+  if (!observation || observation.state === 'current') return memory.current;
 }
 
 function containerLimit(m: LXCMemoryReading): MemoryException | undefined {
@@ -130,6 +144,9 @@ export function hostGuestsByNode(
       guest,
       bytes: sample?.usedBytes,
       issue,
+      guestPercent:
+        issue?.percent ??
+        (agent ? (100 * agent.usedBytes) / agent.limitBytes : currentGuestPercent(guest)),
     };
     const entries = result.get(parent);
     if (entries) entries.push(entry);
@@ -162,6 +179,29 @@ export function hostBreakdown(entries: HostGuest[], used?: number) {
     remainder,
     issues,
     missing: entries.length - measured.length,
-    otherGuests: measured.slice(2).reduce((sum, item) => sum + item.bytes!, 0),
+    total,
   };
+}
+
+export function hostMemoryShares(nodes: readonly Resource[], entries: Map<string, HostGuest[]>) {
+  const shares = new Map<string, HostMemoryShare>();
+  for (const node of nodes) {
+    const capacity = node.memory?.total;
+    if (
+      !capacity ||
+      !Number.isFinite(capacity) ||
+      capacity <= 0 ||
+      node.status !== 'online' ||
+      hasImpairedResourceSource(node, 'proxmox') ||
+      ['error', 'stale', 'degraded'].includes(
+        node.proxmox?.connectionHealth?.trim().toLowerCase() ?? '',
+      )
+    )
+      continue;
+    entries.get(node.id)?.forEach(({ guest, bytes, issue, guestPercent }) => {
+      if (bytes !== undefined && bytes <= capacity)
+        shares.set(guest.id, { bytes, capacity, guestPercent, warning: issue?.reason });
+    });
+  }
+  return shares;
 }
