@@ -163,11 +163,9 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
                 <span
                   class={`${stateTextClass()} ${row().stateToneClass}`}
                   title={row().stateTitle || row().stateLabel}
-                  data-storage-pool-stale={
-                    row().isStale && row().stateLabel === 'Stale' ? 'true' : undefined
-                  }
+                  data-storage-pool-stale={row().showAgeInState ? 'true' : undefined}
                 >
-                  {row().isStale && row().stateLabel === 'Stale'
+                  {row().showAgeInState
                     ? formatStorageStaleLabel(row().stateLabel, row().staleAge)
                     : row().stateLabel}
                 </span>
@@ -192,7 +190,7 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
               title={row().staleDetail || undefined}
               data-storage-pool-stale="true"
             >
-              {formatStorageStaleLabel('Stale data', row().staleAge)}
+              {formatStorageStaleLabel(row().staleCueLabel, row().staleAge)}
             </span>
           </Show>
         </td>

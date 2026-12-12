@@ -2424,6 +2424,17 @@ describe('Storage', () => {
         'Last storage reading: pve-failed 15 mins ago.',
       );
 
+      const failedRow = screen.getByRole('row', { name: /tank-prod/i });
+      const failureCue = within(failedRow).getByText('Poll failed · 15m');
+      expect(failureCue).toHaveAttribute(
+        'title',
+        'Poll failed. Retained last-known storage values. Last successful refresh 15 mins ago. API token rejected',
+      );
+      const staleRow = screen.getByRole('row', { name: /tank-archive/i });
+      expect(within(staleRow).getByText(/^Stale · /)).toBeInTheDocument();
+      const liveRow = screen.getByRole('row', { name: /tank-live/i });
+      expect(within(liveRow).queryByText(/Poll failed|Stale/)).not.toBeInTheDocument();
+
       // Filtering to the failed host clears the stale banner while keeping collection failure visible.
       const searchInput = screen.getByPlaceholderText(/Search storage/i);
       fireEvent.input(searchInput, { target: { value: 'pve-failed' } });

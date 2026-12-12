@@ -80,9 +80,26 @@ const STORAGE_POOL_STATE_VARIANTS: Record<StoragePoolStateTone, StatusIndicatorV
   unknown: 'muted',
 };
 
+const STORAGE_POOL_POLL_FAILED = 'Poll failed';
+
+const hasStoragePoolCollectionFailure = (record: StorageRecord): boolean =>
+  record.freshness === 'stale' && record.freshnessWarning === 'collection';
+
+/** Only replace the generic stale label, never the pool's own health verdict. */
+export function getStoragePoolDisplayStateLabel(record: StorageRecord): string {
+  const label = getStoragePoolStateLabel(record);
+  return label === 'Stale' && hasStoragePoolCollectionFailure(record)
+    ? STORAGE_POOL_POLL_FAILED
+    : label;
+}
+
+export function getStoragePoolInlineStaleLabel(record: StorageRecord): string {
+  return hasStoragePoolCollectionFailure(record) ? STORAGE_POOL_POLL_FAILED : 'Stale data';
+}
+
 /** The pool drawer's status dot: the State cell's word and its judgement. */
 export function getStoragePoolStateIndicator(record: StorageRecord): StatusIndicator {
-  const label = getStoragePoolStateLabel(record);
+  const label = getStoragePoolDisplayStateLabel(record);
   return {
     variant: STORAGE_POOL_STATE_VARIANTS[getStoragePoolStateTone(record)],
     label: label === '—' ? 'Unknown' : label,
@@ -156,7 +173,8 @@ export function getStoragePoolStaleDetail(record: StorageRecord, nowMs = Date.no
     record.freshnessObservedAt !== undefined ? record.freshnessObservedAt : record.observedAt;
   const age = formatStorageStaleRefreshSentence(rawObservedAt, record.freshnessReportedAge, nowMs);
   const error = record.freshnessError?.trim() ? ` ${record.freshnessError.trim()}` : '';
-  return `Retained last-known storage values.${age}${error}`.trim();
+  const failed = hasStoragePoolCollectionFailure(record) ? `${STORAGE_POOL_POLL_FAILED}. ` : '';
+  return `${failed}Retained last-known storage values.${age}${error}`;
 }
 
 export function shouldShowStoragePoolInlineStaleCue(

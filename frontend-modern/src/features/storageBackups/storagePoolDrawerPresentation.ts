@@ -216,8 +216,16 @@ export function buildStoragePoolDrawerExceptionRows(
     // The State cell's word, then the reason its hover title gives.
     const label = getStoragePoolStateLabel(record);
     const reason = getStoragePoolStateTitle(record, input.nowMs);
+    // For a failed poll without a separate health verdict, the reason already
+    // starts with the failure label the operator sees in the drawer heading.
+    const value =
+      label === 'Stale' && record.freshnessWarning === 'collection'
+        ? reason
+        : reason && reason !== label
+          ? `${label}: ${reason}`
+          : label;
     rows.push(
-      makeDetailRow('State', reason && reason !== label ? `${label}: ${reason}` : label, {
+      makeDetailRow('State', value, {
         tone: stateTone,
         wrap: true,
       }),

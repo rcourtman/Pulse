@@ -8,6 +8,8 @@ import {
 import {
   getCompactStoragePoolProtectionLabel,
   getCompactStoragePoolProtectionTitle,
+  getStoragePoolDisplayStateLabel,
+  getStoragePoolInlineStaleLabel,
   getStoragePoolStaleAge,
   getStoragePoolStaleDetail,
   getStoragePoolStateLabel,
@@ -24,9 +26,10 @@ export interface StoragePoolRowModel {
   topologyLabel: string;
   compactProtection: string;
   compactProtectionTitle: string;
-  isStale: boolean;
+  showAgeInState: boolean;
   staleAge: string | null;
   staleDetail: string;
+  staleCueLabel: string;
   stateLabel: string;
   stateTitle: string;
   stateToneClass: string;
@@ -82,10 +85,11 @@ export const buildStoragePoolRowModel = (
     topologyLabel: getStorageRecordTopologyLabel(record),
     compactProtection: getCompactStoragePoolProtectionLabel(record),
     compactProtectionTitle: getCompactStoragePoolProtectionTitle(record),
-    isStale: record.freshness === 'stale',
+    showAgeInState: record.freshness === 'stale' && getStoragePoolStateLabel(record) === 'Stale',
     staleAge: getStoragePoolStaleAge(record, nowMs),
     staleDetail: getStoragePoolStaleDetail(record, nowMs),
-    stateLabel: getStoragePoolStateLabel(record),
+    staleCueLabel: getStoragePoolInlineStaleLabel(record),
+    stateLabel: getStoragePoolDisplayStateLabel(record),
     stateTitle: getStoragePoolStateTitle(record, nowMs),
     stateToneClass: getStoragePoolStateTextClass(record),
     capacityDeltaLabel: capacityDelta?.label ?? '—',

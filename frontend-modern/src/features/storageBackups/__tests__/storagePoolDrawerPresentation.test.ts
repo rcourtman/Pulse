@@ -55,6 +55,32 @@ describe('storage pool drawer presentation', () => {
     ).toEqual([]);
   });
 
+  it.each([
+    ['online', 'warning', ''],
+    ['faulted', 'danger', 'Faulted: '],
+  ])('explains a failed poll without hiding a pool state of %s', (status, tone, prefix) => {
+    expect(
+      buildStoragePoolDrawerExceptionRows({
+        record: record({
+          statusLabel: status,
+          freshness: 'stale',
+          freshnessWarning: 'collection',
+          freshnessObservedAt: null,
+          freshnessError: 'API token rejected',
+        }),
+        zfsSummary: null,
+        linkedDisks: [],
+        getDiskHeat: () => null,
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        label: 'State',
+        tone,
+        value: `${prefix}Poll failed. Retained last-known storage values. API token rejected`,
+      }),
+    ]);
+  });
+
   it('lifts reduced protection, disk errors and hot disks, but not a retained reading', () => {
     const rows = buildStoragePoolDrawerExceptionRows({
       record: record({ protectionReduced: true, protectionSummary: 'One mirror member missing' }),
