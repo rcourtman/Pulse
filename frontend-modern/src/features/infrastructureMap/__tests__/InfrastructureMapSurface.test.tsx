@@ -3732,6 +3732,7 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     fireEvent.click(proxmoxHit!);
     const hiddenDrawer = await screen.findByTestId('infrastructure-map-drawer');
     expect(hiddenDrawer.querySelector('a[href="/alerts"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Simulate host offline' })).toBeNull();
     unmount();
 
     // In kioskMode, SVG links, drawer View alerts, and footer How the map works are all hidden.
@@ -3748,6 +3749,7 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       const kioskDrawer = await screen.findByTestId('infrastructure-map-drawer');
       expect(kioskDrawer.querySelector('a[href="/alerts"]')).toBeNull();
       expect(kioskDrawer.querySelector('a[href]')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Simulate host offline' })).toBeNull();
       kioskView.unmount();
     } finally {
       kiosk.on = false;

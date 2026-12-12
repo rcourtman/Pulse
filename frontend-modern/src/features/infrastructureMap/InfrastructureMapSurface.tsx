@@ -48,6 +48,7 @@ import {
   sessionCanReadInfrastructureSettings,
 } from '@/stores/sessionSettingsCapabilities';
 import { MAP_DOC_URL } from '@/utils/docsLinks';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import type { Resource } from '@/types/resource';
 import { formatBytes, formatSpeed } from '@/utils/format';
 import type { StatusIndicatorVariant } from '@/utils/status';
@@ -2777,6 +2778,15 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         </div>
 
         <InfrastructureMapDrawer
+          scenarioResources={
+            !namesHidden() &&
+            !kioskMode() &&
+            !loadError() &&
+            !loading() &&
+            isFeatureAvailable('mapHostLoss')
+              ? resources()
+              : undefined
+          }
           target={drawerTarget()}
           diagram={drawerDiagram()}
           activeNetworkId={networkFilter()}

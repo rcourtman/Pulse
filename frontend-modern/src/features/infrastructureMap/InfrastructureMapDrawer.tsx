@@ -22,6 +22,9 @@ import { Button } from '@/components/shared/Button';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { useDialogState } from '@/components/shared/useDialogState';
+import type { Resource } from '@/types/resource';
+import { MapHostLoss } from './MapHostLoss';
+import { isScenarioHost } from './mapHostLossModel';
 import { formatSpeed } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
@@ -71,6 +74,7 @@ export interface MapInspectorPanel {
 }
 
 export interface InfrastructureMapDrawerProps {
+  scenarioResources?: readonly Resource[];
   panel?: MapInspectorPanel;
   target: MapInspectTarget | null;
   diagram: ServiceDiagram | null;
@@ -717,6 +721,14 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
   );
 
   const Inspector = (inspector: { setPanelRef?: (panel: HTMLElement) => void }) => {
+    const [simulating, setSimulating] = createSignal(false);
+    const scenarioHost = createMemo(() => {
+      const id = activeHostFrame()?.id;
+      return id && isScenarioHost(props.scenarioResources?.find((r) => r.id === id))
+        ? id
+        : undefined;
+    });
+    createEffect(on(scenarioHost, () => setSimulating(false)));
     return (
       <aside
         ref={(element) => {
@@ -830,7 +842,37 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             </button>
           </div>
         </header>
+        <Show when={scenarioHost()} keyed>
+          {(id) => (
+            <>
+              <button
+                type="button"
+                aria-pressed={simulating()}
+                aria-label="Simulate host offline"
+                class="flex min-h-10 w-full items-center justify-between gap-2 border-b border-border px-3 text-xs font-medium hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500"
+                onClick={() => setSimulating((value) => !value)}
+              >
+                <span>{simulating() ? 'Simulation · host offline' : 'What survives?'}</span>
+                <span class="text-blue-700 dark:text-blue-300">
+                  {simulating() ? 'Back to live' : 'Simulate host offline'}
+                </span>
+              </button>
+              <Show when={simulating()}>
+                <MapHostLoss hostId={id} resources={props.scenarioResources ?? []} />
+              </Show>
+            </>
+          )}
+        </Show>
+        <Show when={!scenarioHost() || !simulating()}>
+          <LiveContents />
+        </Show>
+      </aside>
+    );
+  };
 
+  const LiveContents = () => {
+    return (
+      <>
         <Show when={activeHostFrame() && (activeHostWarnings().length > 0 || hostNeedsAttention())}>
           <div
             data-testid="infrastructure-map-drawer-host-warnings"
@@ -1623,7 +1665,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             </Match>
           </Switch>
         </div>
-      </aside>
+      </>
     );
   };
 

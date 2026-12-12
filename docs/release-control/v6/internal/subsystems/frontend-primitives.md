@@ -9869,6 +9869,16 @@ Rendered table proof belongs in
 drawer grouping and fallback proof belongs in
 `frontend-modern/src/components/Infrastructure/__tests__/resourceDetailDrawerMetricsHistoryModel.branchcov0712.test.ts`.
 
+### Map host outage simulation (12 December 2026)
+
+In development builds, keep the host outage simulation inside the Proxmox
+host inspector. Show the affected guest count and backup paths first.
+Group a guest and its backup server inside one labelled host when they
+share it. Keep evidence and limitations in the disclosure. Label assumed
+placement at the point of use. Leave live health and the map unchanged.
+Discard the scenario on dismissal. Hiding names must also remove an open
+simulation. Kiosk views never offer it.
+
 ### Map inspector history (11 December 2026)
 
 Below the desktop breakpoint, opening the inspector adds a router entry.

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "628cd7512240f76c2d3dcae3c6dfc9c6cf8b08ee",
+  "verified_at": "2026-12-12T14:16:13Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/MapHostLoss.tsx",
+    "frontend-modern/src/features/infrastructureMap/mapHostLossModel.ts",
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "26c56943d42984a9d028cf4fe36614e7d32e4a2c2e3c6454f77f7d4b68b9d597",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "7b5ae9109ccf980e473a6501da90065c9817e1621f4bc5e5f7ea3e4ceb70f5e4",
+    "frontend-modern/src/features/infrastructureMap/MapHostLoss.tsx": "ac16dcd87b57272ac12ec848e04b63ba56d3f2b7fcef801d3f5942efa08622cf",
+    "frontend-modern/src/features/infrastructureMap/mapHostLossModel.ts": "fa3ca76d928b338239ca03a2889202bfe6cdd1eb152c880e4a2f8336b16df2f2",
+    "frontend-modern/src/utils/featureReleases.json": "d317adaf57e3fd7e7e923c693270fcabe7d9cc58f20641ad0756e829e75e5d71"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production entry hidden, development build enabled, live drawer and simulated host outage. Light and dark settings, wide inspector and narrow modal.",
+    "Current guest placement and a proposed move, unknown PBS location, separate and shared host, expanded evidence and affected guests.",
+    "Replay of anonymised resource parents, unavailable PBS links, expired readings and hosts with no guests."
+  ],
+  "interactions": [
+    "Hover and focus the simulation control, activate by keyboard, select a PBS VM and a proposed move, compare host groupings and inspect both disclosures.",
+    "Scroll to the evidence and check clipping. Return to live, reopen, clear assumptions, switch hosts, close by Escape or outside click, check focus and reload.",
+    "Toggle Hide names and verify the simulation is unavailable. On three host fixtures check the original counts, simulate adding a guest and restore the original placement."
+  ]
+}

@@ -3087,6 +3087,18 @@ per displayed network after segments fold together. An unassigned port
 stays on the host. Published ports retain a host-only label when all
 bindings for that number are loopback, including when names are hidden.
 The map makes no claim about external reachability.
+
+The development-only `mapHostLoss` inspector simulates a single PVE host
+going offline before failover. It never edits the live diagram, health,
+alerts or relationships. Use the unfiltered inventory and exact current
+parent IDs. Withhold the simulation in kiosk and hidden-name views.
+Only attributed consumers of PBS datastores connect guests to backup
+servers. This capped list cannot prove that a backup is absent or unique.
+A hypothetical PBS VM is scoped to the open simulation. Label it as an
+assumption, never match by name, address, mount or filesystem size, and
+make no promise of data survival or successful recovery. Historical
+placement and automatic change detection remain outside this projection.
+
 The saved image follows the chosen layout, density and filter. It carries
 the status key, latest sample time when available and any stale warning.
 A filtered image gives the visible and total counts with the kinds of

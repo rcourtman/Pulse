@@ -1,4 +1,9 @@
 {
+  "mapHostLoss": {
+    "name": "What survives?",
+    "stage": "build",
+    "guides": []
+  },
   "backupAvailability": {
     "name": "Backup availability comparison",
     "stage": "build",
