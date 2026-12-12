@@ -340,6 +340,7 @@ export const DockerSwarmNodesTable: Component<DockerNativeTableProps> = (props) 
                                 scope="swarm-node"
                               />
                             }
+                            stackDetailOnMobile={Boolean(getDockerStaleNotice(resource))}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

@@ -239,6 +239,7 @@ export const DockerSecretsTable: Component<DockerNativeTableProps> = (props) => 
                                 scope="secret"
                               />
                             }
+                            stackDetailOnMobile={Boolean(getDockerStaleNotice(resource))}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

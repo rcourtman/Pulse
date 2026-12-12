@@ -749,6 +749,7 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
                             resource={resource}
                             indicator={indicator()}
                             detail={<DockerStaleDataCue notice={staleNotice()} scope="network" />}
+                            stackDetailOnMobile={Boolean(staleNotice())}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

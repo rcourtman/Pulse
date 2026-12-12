@@ -301,7 +301,9 @@ export const DockerStorageUsageTable: Component<{
                           onClick={() => drawer.toggle(host)}
                         >
                           <TableCell class={getPlatformTableCellClassForKind('name')}>
-                            <div class="flex min-w-0 items-center gap-2">
+                            <div
+                              class={`flex min-w-0 gap-2 ${staleNotice() ? 'items-start sm:items-center' : 'items-center'}`}
+                            >
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}
                                 resourceLabel={name()}
@@ -312,11 +314,18 @@ export const DockerStorageUsageTable: Component<{
                                 size="sm"
                                 variant={indicator().variant}
                                 title={indicator().label}
+                                class={staleNotice() ? 'mt-1 sm:mt-0' : undefined}
                                 ariaHidden
                               />
-                              <div class="flex min-w-0 flex-1 items-center gap-1.5">
+                              <div
+                                class={
+                                  staleNotice()
+                                    ? 'flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-1.5'
+                                    : 'flex min-w-0 flex-1 items-center gap-1.5'
+                                }
+                              >
                                 <span
-                                  class="truncate font-semibold text-base-content"
+                                  class="block max-w-full truncate font-semibold text-base-content"
                                   title={name()}
                                 >
                                   {name()}

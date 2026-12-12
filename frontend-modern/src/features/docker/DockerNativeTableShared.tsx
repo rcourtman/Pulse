@@ -412,11 +412,11 @@ const DockerStaleInlineCueText: Component<{
       <>
         Stale
         <span class="hidden sm:inline"> data</span>
-        {props.age ? ` · ${props.age}` : ''}
+        {props.age ? <span class="whitespace-nowrap"> · {props.age}</span> : ''}
       </>
     }
   >
-    Collection error{props.age ? ` · ${props.age}` : ''}
+    Collection error{props.age ? <span class="whitespace-nowrap"> · {props.age}</span> : ''}
   </Show>
 );
 
@@ -428,7 +428,7 @@ const DockerStaleInlineCueLive: Component<{
   const resolved = () => resolveDockerStaleNoticeAt(props.notice, now());
   return (
     <span
-      class="shrink-0 whitespace-nowrap text-[10px] font-medium text-amber-700 dark:text-amber-300"
+      class="max-w-full shrink-0 whitespace-normal leading-tight text-[10px] font-medium text-amber-700 sm:whitespace-nowrap dark:text-amber-300"
       title={resolved().detail}
       data-docker-stale={props.scope}
     >
@@ -437,10 +437,9 @@ const DockerStaleInlineCueLive: Component<{
   );
 };
 
-// Compact single-line stale-data cue placed beside names on Docker native
-// rows so phone tables stay 32px tall while flagging retained values.
-// On narrow (<sm) viewports quiet staleness shortens to "Stale · <age>" while
-// explicit collection failures keep "Collection error" so they stay distinct.
+// Compact stale-data cue placed beside names on desktop Docker native rows and
+// stacked under the name on narrow (<sm) viewports where a longer Collection
+// error cue would otherwise crowd out or clip the resource name.
 export const DockerStaleDataCue: Component<{
   notice: DockerStaleNotice | null | undefined;
   scope: string;
@@ -451,7 +450,7 @@ export const DockerStaleDataCue: Component<{
         when={typeof stale().lastReadingMs === 'number'}
         fallback={
           <span
-            class="shrink-0 whitespace-nowrap text-[10px] font-medium text-amber-700 dark:text-amber-300"
+            class="max-w-full shrink-0 whitespace-normal leading-tight text-[10px] font-medium text-amber-700 sm:whitespace-nowrap dark:text-amber-300"
             title={stale().detail}
             data-docker-stale={props.scope}
           >
@@ -481,6 +480,10 @@ export const DockerResourceNameCell: Component<{
   // Words that join the name on its line, for a field the layout has no
   // column for. The row stays one line tall; the name truncates first.
   detail?: JSX.Element;
+  // Stack the detail below the resource name on narrow (<sm) viewports so
+  // longer freshness cues (such as "Collection error · 18m") stay readable
+  // without collapsing the resource name, while desktop rows remain one line.
+  stackDetailOnMobile?: boolean;
   belowName?: JSX.Element;
 }> = (props) => {
   const resolvedIndicator = (): StatusIndicator =>
@@ -491,7 +494,7 @@ export const DockerResourceNameCell: Component<{
     <ResourceNameWithWebInterfaceLink
       name={name()}
       url={props.resource.customUrl}
-      class="min-w-0 max-[359px]:[&>a]:hidden"
+      class={`min-w-0 max-[359px]:[&>a]:hidden${props.stackDetailOnMobile ? ' max-w-full' : ''}`}
       nameClass={`${props.imageReference ? 'flex min-w-0' : 'truncate'} font-semibold text-base-content`}
     >
       {props.imageReference ? <DockerImageReferenceText reference={name()} /> : undefined}
@@ -500,17 +503,26 @@ export const DockerResourceNameCell: Component<{
 
   return (
     <TableCell class={getPlatformTableCellClassForKind('name')}>
-      <div class="flex min-w-0 items-center gap-2">
+      <div
+        class={`flex min-w-0 gap-2 ${props.stackDetailOnMobile ? 'items-start sm:items-center' : 'items-center'}`}
+      >
         {props.detailToggle}
         <StatusDot
           size="sm"
           variant={resolvedIndicator().variant}
           title={resolvedIndicator().label}
+          class={props.stackDetailOnMobile ? 'mt-1 sm:mt-0' : undefined}
           ariaHidden
         />
         <Show when={props.detail} fallback={nameLink()}>
           {(detail) => (
-            <div class="flex min-w-0 flex-1 items-center gap-1.5">
+            <div
+              class={
+                props.stackDetailOnMobile
+                  ? 'flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-1.5'
+                  : 'flex min-w-0 flex-1 items-center gap-1.5'
+              }
+            >
               {nameLink()}
               {detail()}
             </div>

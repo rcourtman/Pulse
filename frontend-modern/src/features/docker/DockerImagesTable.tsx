@@ -299,6 +299,7 @@ export const DockerImagesTable: Component<
                             indicator={indicator()}
                             imageReference
                             detail={<DockerStaleDataCue notice={staleNotice()} scope="image" />}
+                            stackDetailOnMobile={Boolean(staleNotice())}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

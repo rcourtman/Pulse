@@ -657,13 +657,16 @@ describe('Docker native table stale banners', () => {
     expect(failed).not.toHaveTextContent('2h');
 
     const unknownRow = document.querySelector('[data-docker-storage-row="docker:unknown-03"]')!;
-    expect(unknownRow.querySelector('[data-docker-stale="storage-usage"]')?.textContent).toBe(
-      'Collection error',
-    );
+    const unknownCue = unknownRow.querySelector('[data-docker-stale="storage-usage"]')!;
+    expect(unknownCue.textContent).toBe('Collection error');
+    expect(unknownCue.parentElement).toHaveClass('flex-col', 'sm:flex-row');
     const storeRow = document.querySelector('[data-docker-storage-row="docker:store-02"]')!;
     expect(storeRow.querySelector('[data-docker-stale="storage-usage"]')).toHaveTextContent(
       'Stale data · 18m',
     );
+    const freshStorageRow = document.querySelector('[data-docker-storage-row="docker:edge-01"]')!;
+    expect(freshStorageRow.querySelector('[data-docker-stale="storage-usage"]')).toBeNull();
+    expect(freshStorageRow.querySelector('.flex-col')).toBeNull();
 
     const search = screen.getByPlaceholderText('Search storage usage');
     fireEvent.input(search, { target: { value: 'collection error' } });
@@ -1003,9 +1006,9 @@ describe('Docker native table stale banners', () => {
     );
 
     const errNetRow = document.querySelector('[data-docker-network-row="net-err"]')!;
-    expect(errNetRow.querySelector('[data-docker-stale="network"]')).toHaveTextContent(
-      'Collection error · 18m',
-    );
+    const errNetCue = errNetRow.querySelector('[data-docker-stale="network"]')!;
+    expect(errNetCue).toHaveTextContent('Collection error · 18m');
+    expect(errNetCue.parentElement).toHaveClass('flex-col', 'sm:flex-row');
     fireEvent.click(errNetRow);
     const detail = document.querySelector('[data-testid="docker-network-detail"]')!;
     expect(detail.querySelector('[data-testid="docker-stale-readings-notice"]')).toHaveTextContent(
@@ -1065,11 +1068,11 @@ describe('Docker native table stale banners', () => {
       'Some Docker Swarm collections failed.',
     );
     expect(screen.queryByTestId('docker-swarm-stale-banner')).not.toBeInTheDocument();
-    expect(
-      document
-        .querySelector('[data-docker-service-row="svc-err"]')!
-        .querySelector('[data-docker-stale="service"]'),
-    ).toHaveTextContent('Collection error · 19m');
+    const failedSvcCue = document
+      .querySelector('[data-docker-service-row="svc-err"]')!
+      .querySelector('[data-docker-stale="service"]')!;
+    expect(failedSvcCue).toHaveTextContent('Collection error · 19m');
+    expect(failedSvcCue.parentElement).toHaveClass('flex-col', 'sm:flex-row');
     unmountSwarm();
   });
 });
