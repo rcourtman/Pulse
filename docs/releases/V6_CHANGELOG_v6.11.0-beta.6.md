@@ -4,6 +4,14 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Distinguish backup check readings from carried status (#6582)
+- Make backup and check timing easier to scan (#6581)
+- Compare recorded guest backup times with availability checks (#6578)
+- Distinguish failed Mail Gateway connections from readings (#6577)
+- Reduce command double startup cost in VM disk diagnostics tests (#6576)
+- Release v6.11.0-beta.6 (#6575)
+- Date retained Ceph health from the displayed observation (#6574)
+- Skip copying authoritative PBS job rosters after a failure (#6572)
 - Date failed Proxmox backup collections from their own readings (#6573)
 - Distinguish write byte volume from disk writes in the memory watch (#6571)
 - Avoid rebuilding a map of recovered poll labels on each scrape (#6570)
