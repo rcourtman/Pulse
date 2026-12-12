@@ -93,7 +93,6 @@ export const resolveProxmoxSourceStaleness = (
   kind: 'proxmox' | 'pbs',
   subjectOverride?: string,
   nowMs?: number,
-  options?: { collectionFailureAge: 'source-only' },
 ): {
   kind: BackupSourceFreshnessKind;
   name: string;
@@ -154,10 +153,9 @@ export const resolveProxmoxSourceStaleness = (
         asTrimmedString(resource.name) ||
         'Proxmox');
   const lastReadingMs = getSourceLastReadingMs(resource, kind);
-  const age =
-    isCollectionFailure && (kind === 'pbs' || options?.collectionFailureAge === 'source-only')
-      ? resolveCollectionFailureAge(lastReadingMs, nowMs)
-      : resolveBackupStaleAge(lastReadingMs, staleness?.age ?? null, nowMs);
+  const age = isCollectionFailure
+    ? resolveCollectionFailureAge(lastReadingMs, nowMs)
+    : resolveBackupStaleAge(lastReadingMs, staleness?.age ?? null, nowMs);
   const ageSuffix = age ? ` (last report ${age} ago)` : '';
   const reason =
     error && age
@@ -354,11 +352,15 @@ export const collectStaleBackupSources = (
         : 'stale';
     const mergedError =
       (preferEntry ? entry.error : existing.error) ?? (preferEntry ? existing.error : entry.error);
+    // A stale guest's resource-wide age may also describe an unrelated agent.
+    // Merging it into an explicit failure must not reintroduce that fallback.
     const mergedAge =
-      earliestLastReadingMs !== null
-        ? ((preferEntry ? entry.age : existing.age) ??
-          pickLongerReportedAge(existing.age, entry.age))
-        : pickLongerReportedAge(existing.age, entry.age);
+      mergedKind === 'collection-error'
+        ? resolveCollectionFailureAge(earliestLastReadingMs, nowMs)
+        : earliestLastReadingMs !== null
+          ? ((preferEntry ? entry.age : existing.age) ??
+            pickLongerReportedAge(existing.age, entry.age))
+          : pickLongerReportedAge(existing.age, entry.age);
     const preferred =
       mergedKind === 'collection-error' && existing.kind !== entry.kind
         ? entry.kind === 'collection-error'

@@ -459,6 +459,48 @@ describe('proxmoxBackupStaleness pure model', () => {
     expect(staleItems.map((i) => i.name)).toEqual(['node-1 (PBS)']);
   });
 
+  it('uses only VE readings for failed Backups sources, even after grouping stale guests', () => {
+    const nowMs = Date.parse('2026-12-05T12:00:00Z');
+    const failedNode = (name: string, lastSeen: string): Resource => ({
+      ...makePVENode(name, { agentStale: true }),
+      sources: ['proxmox', 'agent'],
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '10h' }] },
+      sourceStatus: {
+        proxmox: { status: 'error', error: 'Poll timed out', lastSeen },
+        agent: { status: 'stale', lastSeen: '2026-12-05T02:00:00Z' },
+      },
+    });
+    const staleGuest: Resource = {
+      ...makeGuest('vm-201', 'app-1', 201, 've-no-reading'),
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '2h' }] },
+      sourceStatus: { proxmox: { status: 'stale' } },
+    };
+    const sources = collectStaleBackupSources(
+      [
+        failedNode('ve-no-reading', '0001-01-01T00:00:00Z'),
+        failedNode('ve-with-reading', '2026-12-05T11:40:00Z'),
+        makePVENode('ve-quiet', { stale: true }),
+      ],
+      [staleGuest],
+      nowMs,
+    );
+    expect(sources).toEqual([
+      expect.objectContaining({
+        name: 've-no-reading',
+        kind: 'collection-error',
+        lastReadingMs: null,
+        age: null,
+        detail: 'Proxmox poll failed on ve-no-reading (Poll timed out)',
+      }),
+      expect.objectContaining({
+        name: 've-with-reading',
+        kind: 'collection-error',
+        age: '20m',
+      }),
+      expect.objectContaining({ name: 've-quiet', kind: 'stale', age: '18m' }),
+    ]);
+  });
+
   it('matches coverage rows and restore points only to affected stale sources', () => {
     const stalePVE = makePVENode('pve-stale', { stale: true });
     const freshPVE = makePVENode('pve-fresh');
