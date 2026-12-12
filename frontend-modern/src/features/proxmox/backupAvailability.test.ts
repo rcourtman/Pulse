@@ -18,23 +18,22 @@ const compare = (...intervals: AvailabilityInterval[]) =>
 
 describe('backup availability', () => {
   it('distinguishes the last millisecond from a failure starting at completion', () => {
-    expect(compare(part(0, 19999), part(19999, 22000, 'unreachable')).headline).toContain(
-      'failed during',
-    );
-    expect(compare(part(0, 20000), part(20000, 22001, 'unreachable')).headline).toContain(
-      'failed afterwards',
-    );
-    expect(compare(part(0, 10000, 'unreachable'), part(10000, 20000)).headline).toContain(
-      'failed before',
-    );
+    expect(compare(part(0, 19999), part(19999, 22000, 'unreachable')).timing).toBe('during');
+    expect(compare(part(0, 20000), part(20000, 22001, 'unreachable')).timing).toBe('after');
+    expect(compare(part(0, 10000, 'unreachable'), part(10000, 20000)).timing).toBe('before');
   });
   it('separates partial evidence from absence and never treats gaps as success', () => {
-    expect(compare().incomplete).toBe(true);
+    expect(compare().timing).toBe('incomplete');
+    expect(compare(part(0, 30000)).timing).toBe('clear');
+    const before = part(0, 10000, 'unreachable');
+    const after = part(20000, 30000, 'unreachable');
+    expect(compare(before, part(10000, 20000), after).timing).toBe('both');
+    expect(compare(before, after).timing).toBe('incomplete');
     expect(compare(part(10000, 12000), part(12001, 20000)).incomplete).toBe(true);
     expect(compare(part(10000, 20000, 'indeterminate')).incomplete).toBe(true);
     expect(compare(part(11000, 12000, 'unreachable'))).toMatchObject({
       incomplete: true,
-      firstFailure: { start: 11000 },
+      timing: 'during',
     });
     expect(compare(part(10000, 20000)).incomplete).toBe(false);
   });
@@ -42,7 +41,7 @@ describe('backup availability', () => {
     expect(compare(part(10000, 20000, 'unreachable', 1))).toMatchObject({
       changed: true,
       incomplete: true,
-      firstFailure: undefined,
+      timing: 'incomplete',
     });
     expect(() => compare(part(10000, 15000), part(14999, 20000))).toThrow();
   });
