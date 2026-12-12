@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "de478fd08bcbbd0f830fcc2139647c74e1c28782",
+  "verified_at": "2026-12-12T06:57:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx": "bcfbddb8b029a2ddd90430507f19498b93e6548d56f560254e36080245899ecd",
+    "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts": "dcf2e6e26eeca126ddaa4a14a07ac06bcfcb32bb0885a0f97c1bf02d516750b1"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/proxmox/backups/date"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired full-app Chromium captures with identical, synthetic API replies and fixed clock; baseline 68011841a745b12c1b1dc20a65b0fa8fc948e921 versus parent source de478fd08bcbbd0f830fcc2139647c74e1c28782.",
+    "Failed VE collection without a valid VE timestamp reports no reading time instead of the linked agent's 10h age. The second failed VE source retains the actual 20-minute reading; the quiet-source notice retains 18m.",
+    "Coverage detail retains the explicit poll error and reports no unsupported age on both viewports. Captures inspected; no horizontal document overflow or page or console errors."
+  ],
+  "interactions": [
+    "Opened Coverage, activated By date, and returned to Coverage; both warnings remained at both widths.",
+    "Clicked or tapped the failed workload disclosure and checked the poll failure detail on desktop and touch."
+  ]
+}
