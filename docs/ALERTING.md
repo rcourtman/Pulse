@@ -181,12 +181,17 @@ enabled destinations:
   terminal **Failed** (retained for 7 days) or **Retries stopped**
   (dead-lettered, retained for 30 days) delivery. Recoverable retry attempts do
   not trigger this warning. Non-zero queue counts (**Failed**, **Retries
-  stopped**, **Queued**, **Sending**, and **Delivered**) appear as badges.
+  stopped**, **Queued**, **Sending**, and **Sent**) appear as badges.
   On **Alerts → Notifications**, Pulse expands **Failure causes (last 7 days)**
   in descending count order with per-cause checks across all non-zero classes
   (**Authentication failure**, **Rate limited**, **Connectivity failure**,
   **TLS failure**, **Configuration problem**, **Rejected by destination**,
-  **Destination server error**, and **Unclassified failure**) and moves
+  **Destination server error**, and **Unclassified failure**). Non-retryable
+  causes (**Authentication failure**, **Configuration problem**, **Rejected by
+  destination**, and **TLS failure**) carry a **Not retried** tag next to their
+  count with one shared note beneath the list reminding you to fix the cause
+  before retrying, while retryable causes (including **Unclassified failure**)
+  stay untagged. Pulse also moves
   **Recent delivery activity** directly below the banner above the destination
   forms. On **Alerts → Overview**, the summary card links to **Review delivery
   activity** and adds compact **Failure causes (7d)** pills when more than one
@@ -232,9 +237,10 @@ enabled destinations:
 #### What each failure cause means
 
 Pulse retries **Connectivity failure**, **Rate limited**, **Destination server
-error** and **Unclassified failure** on its own. The other four causes stop
-retrying as soon as they are recognised, because sending the same thing again
-gets the same answer. Fix the cause, then follow the
+error** and **Unclassified failure** on its own, so they stay untagged in
+**Failure causes (last 7 days)**. The other four causes carry the **Not
+retried** tag and stop retrying as soon as they are recognised, because sending
+the same thing again gets the same answer. Fix the cause, then follow the
 [retained-failure recovery steps](TROUBLESHOOTING.md#recover-retained-delivery-failures)
 before deciding whether to retry.
 
