@@ -1,28 +1,28 @@
 {
   "schema_version": 1,
-  "decision": "Select three focused captures for Map, Machines VMs and Workloads display options. The backup availability comparison remains development-only at HEAD, so it is excluded. Routes and locators were checked against source, integration tests and mock fixtures. Captures were not rendered.",
+  "decision": "Select three focused captures covering Map, guest RAM usage and workload display options. Exclude Backup Coverage because its availability comparison is still restricted to development builds at HEAD. The release notes should reflect that restriction. Capture locators were checked against source and mock data but were not run in a browser.",
   "captures": [
     {
       "id": "infrastructure-map",
-      "title": "Explore your infrastructure on Map",
+      "title": "Explore your infrastructure in Map",
       "description": "See how hosts, workloads, networks, storage and backups connect in one diagram.",
       "viewport": {
         "width": 1440,
-        "height": 900
+        "height": 960
       },
       "before": null,
       "after": {
         "route": "/map",
         "steps": [],
         "ready": {
-          "kind": "label",
-          "value": "Infrastructure map",
+          "kind": "testid",
+          "value": "infrastructure-map-viewport",
           "exact": true,
           "nth": 0
         },
         "crop": {
           "kind": "testid",
-          "value": "infrastructure-map-stage",
+          "value": "infrastructure-map",
           "exact": true,
           "nth": 0
         }
@@ -30,39 +30,51 @@
       "section": "Highlights"
     },
     {
-      "id": "machines-virtual-machines",
-      "title": "Find agent-discovered virtual machines",
-      "description": "Machines now lists Unraid, Libvirt/KVM and XCP-ng guests alongside their hosts, resource usage and current state.",
+      "id": "proxmox-guest-memory",
+      "title": "See which guests use the most RAM",
+      "description": "Select a node’s memory bar to see guest memory usage alongside free and unattributed RAM.",
       "viewport": {
         "width": 1360,
-        "height": 850
+        "height": 900
       },
       "before": null,
       "after": {
-        "route": "/standalone/vms",
-        "steps": [],
+        "route": "/proxmox/overview",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "memory breakdown",
+              "exact": false,
+              "nth": 0
+            }
+          }
+        ],
         "ready": {
           "kind": "text",
-          "value": "kvm-app-prod-01",
-          "exact": true,
+          "value": "Unattributed",
+          "exact": false,
           "nth": 0
         },
         "crop": {
-          "kind": "testid",
-          "value": "standalone-vms-table",
-          "exact": true,
+          "kind": "role",
+          "role": "table",
+          "name": "‌",
+          "exact": false,
           "nth": 0
         }
       },
       "section": "Highlights"
     },
     {
-      "id": "workloads-io-colouring",
-      "title": "Spot busy workloads by throughput",
-      "description": "Choose By rate in View to colour disk and network I/O values by throughput. The legend explains what each colour means.",
+      "id": "workloads-io-by-rate",
+      "title": "Colour workload I/O by throughput",
+      "description": "Choose By rate in View preferences to highlight busy disk and network connections while keeping exact rates visible.",
       "viewport": {
-        "width": 1360,
-        "height": 960
+        "width": 1280,
+        "height": 900
       },
       "before": null,
       "after": {
@@ -83,16 +95,6 @@
               "kind": "role",
               "role": "button",
               "name": "View",
-              "exact": true,
-              "nth": 0
-            }
-          },
-          {
-            "action": "click",
-            "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "Bars",
               "exact": true,
               "nth": 0
             }
