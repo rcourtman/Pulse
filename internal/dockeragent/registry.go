@@ -185,6 +185,7 @@ func newRegistryCheckerWithConfig(logger zerolog.Logger, enabled bool) *Registry
 		httpClient: &http.Client{
 			Timeout: 30 * time.Second,
 			Transport: &http.Transport{
+				Proxy: http.ProxyFromEnvironment,
 				TLSClientConfig: &tls.Config{
 					MinVersion: tls.VersionTLS12,
 				},

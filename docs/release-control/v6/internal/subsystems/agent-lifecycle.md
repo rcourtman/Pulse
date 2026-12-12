@@ -702,6 +702,15 @@ consumption. No container recreate, command, restart or installed-recovery
 authority is added.
 
 
+### Registry checks use the agent service's proxy environment
+
+The Docker/Podman image checker reads `HTTP_PROXY`, `HTTPS_PROXY` and
+`NO_PROXY` from the running agent process. For a supervised agent, operators
+configure these variables on its service or container. The image checker uses
+the standard Go proxy and bypass rules. The container runtime retains its own
+proxy configuration for image pulls. Registry proxy settings grant no command
+or container lifecycle authority.
+
 ### API-backed disk rates preserve native-writer authority
 
 The physical-disk sync excludes Agent/Proxmox native writers and mock-owned
