@@ -12,6 +12,7 @@ import (
 )
 
 func TestExporterOverflowErrorIdentity(t *testing.T) {
+	t.Parallel()
 	if MaxExportEvents != exportTestMaxEvents {
 		t.Fatalf("event ceiling = %d, want %d", MaxExportEvents, exportTestMaxEvents)
 	}
@@ -32,6 +33,7 @@ func TestExporterOverflowErrorIdentity(t *testing.T) {
 }
 
 func TestExporterExportAndSummary(t *testing.T) {
+	t.Parallel()
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("failed to create logger: %v", err)
@@ -119,6 +121,7 @@ func TestExporterExportAndSummary(t *testing.T) {
 // All seven text columns are untrusted, including malformed signature text.
 // The timestamp and generated booleans are not spreadsheet text projections.
 func TestExporterCSVLiteralCells(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, text string
 		literal    bool
@@ -199,6 +202,7 @@ func (l *csvSignatureLogger) VerifySignature(event Event) bool {
 }
 
 func TestExporterCSVVerifiesOriginalSignedEvents(t *testing.T) {
+	t.Parallel()
 	signer, err := NewSignerWithKey(bytes.Repeat([]byte{0x42}, 32))
 	if err != nil {
 		t.Fatal(err)

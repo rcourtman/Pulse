@@ -79,6 +79,7 @@ func TestValidateWebhookURL(t *testing.T) {
 }
 
 func TestIsPrivateOrReservedIP(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{
 		"127.0.0.1":   true,
 		"10.0.0.1":    true,
@@ -99,6 +100,7 @@ func TestIsPrivateOrReservedIP(t *testing.T) {
 // to an internal IPv4 destination while every net.IP predicate reports it as an
 // ordinary public address.
 func TestIsPrivateOrReservedIPRejectsIPv6TransitionAddresses(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{
 		"64:ff9b::a9fe:a9fe":       true,  // NAT64 -> 169.254.169.254
 		"64:ff9b::7f00:1":          true,  // NAT64 -> 127.0.0.1
@@ -128,6 +130,7 @@ func TestIsPrivateOrReservedIPRejectsIPv6TransitionAddresses(t *testing.T) {
 }
 
 func TestValidateWebhookURLRejectsIPv6TransitionLiterals(t *testing.T) {
+	t.Parallel()
 	blocked := []string{
 		"https://[64:ff9b::a9fe:a9fe]/latest/meta-data/",
 		"https://[2002:ac10:1::]/hook",
@@ -154,6 +157,7 @@ func TestValidateWebhookURLRejectsResolvedIPv6TransitionAddresses(t *testing.T) 
 }
 
 func TestWebhookDelivery_QueueAndURLs(t *testing.T) {
+	t.Parallel()
 	delivery := NewWebhookDelivery([]string{"http://example.com"})
 	if delivery.QueueLength() != 0 {
 		t.Fatalf("expected empty queue")
@@ -177,6 +181,7 @@ func TestWebhookDelivery_QueueAndURLs(t *testing.T) {
 }
 
 func TestWebhookDeliveryEnqueueDropsWhenFull(t *testing.T) {
+	t.Parallel()
 	delivery := &WebhookDelivery{
 		queue: make(chan Event, 1),
 	}

@@ -10,6 +10,7 @@ import (
 )
 
 func TestBoundEventTextKeepsFittingTextAndCutsOnCharacterBoundaries(t *testing.T) {
+	t.Parallel()
 	fitting := strings.Repeat("界", maxEventUserBytes/3)
 	if got := boundEventText(fitting, maxEventUserBytes); got != fitting {
 		t.Fatalf("fitting text was changed: %d bytes, want %d", len(got), len(fitting))
@@ -42,6 +43,7 @@ func TestBoundEventTextKeepsFittingTextAndCutsOnCharacterBoundaries(t *testing.T
 }
 
 func TestSQLiteLoggerRecordBoundsEventTextBeforeSigning(t *testing.T) {
+	t.Parallel()
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
 		DataDir:   t.TempDir(),
 		CryptoMgr: newMockCryptoManager(),
@@ -107,6 +109,7 @@ func (l *recordingLogger) Record(event Event) error {
 }
 
 func TestAsyncLoggerBoundsEventTextBeforeQueueing(t *testing.T) {
+	t.Parallel()
 	backend := &recordingLogger{recorded: make(chan Event, 1)}
 	logger := NewAsyncLogger(backend, AsyncLoggerConfig{BufferSize: 1})
 	defer logger.Close()

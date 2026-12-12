@@ -18,6 +18,7 @@ import (
 // If the production schema or queries change, these tests must be updated
 // in lockstep.
 func TestQueryPlansUseIndexes(t *testing.T) {
+	t.Parallel()
 	db := newAuditPlanTestDB(t)
 
 	tests := []struct {

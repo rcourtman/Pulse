@@ -17,6 +17,7 @@ func boolPtr(b bool) *bool { return &b }
 // includeVerification=false header branch, and every state of
 // ExportEvent.SignatureValid (nil, true, false) inside the per-row block.
 func TestBranchcov0724pmExportCSV_EmptyEventsAndVerificationArms(t *testing.T) {
+	t.Parallel()
 	exporter := &Exporter{}
 
 	// Arm 1: empty event list with includeVerification=false. The for-loop body
@@ -101,6 +102,7 @@ func TestBranchcov0724pmExportCSV_EmptyEventsAndVerificationArms(t *testing.T) {
 // arms (true/false) and confirms optional fields round-trip through a real CSV
 // parser rather than merely that no error was returned.
 func TestBranchcov0724pmExportCSV_SuccessFlagAndFieldRoundTrip(t *testing.T) {
+	t.Parallel()
 	exporter := &Exporter{}
 	ts := time.Date(2024, 6, 15, 9, 30, 0, 0, time.UTC)
 	events := []ExportEvent{
@@ -148,6 +150,7 @@ func TestBranchcov0724pmExportCSV_SuccessFlagAndFieldRoundTrip(t *testing.T) {
 // containing commas, double quotes and embedded newlines survive a CSV
 // write/parse round-trip byte-for-byte (RFC 4180 quoting).
 func TestBranchcov0724pmExportCSV_CSVEscaping(t *testing.T) {
+	t.Parallel()
 	exporter := &Exporter{}
 	ts := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
 	specials := []string{
@@ -201,6 +204,7 @@ func TestBranchcov0724pmExportCSV_CSVEscaping(t *testing.T) {
 // ExportEvent. It parses the produced JSON back rather than asserting on a
 // brittle timestamped blob.
 func TestBranchcov0724pmExportJSON_RoundTripAndOmitempty(t *testing.T) {
+	t.Parallel()
 	exporter := &Exporter{}
 
 	// Empty (nil) slice: EventCount must be 0 and the wrapper still well-formed.
@@ -305,6 +309,7 @@ func TestBranchcov0724pmExportJSON_RoundTripAndOmitempty(t *testing.T) {
 // exportJSON is only reachable with an unmarshalable type, which ExportEvent
 // cannot hold - see report).
 func TestBranchcov0724pmExportJSON_NilVsEmptySlice(t *testing.T) {
+	t.Parallel()
 	exporter := &Exporter{}
 
 	nilRes, err := exporter.exportJSON(nil, "ts")

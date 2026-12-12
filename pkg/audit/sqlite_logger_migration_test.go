@@ -74,6 +74,7 @@ func createLegacyAuditFixture(
 }
 
 func TestSQLiteLoggerMigratesLegacySchemaAndQueryContract(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	now := time.Now().UTC().Truncate(time.Second)
 	old := now.AddDate(0, 0, -120)
@@ -199,6 +200,7 @@ func TestSQLiteLoggerMigratesLegacySchemaAndQueryContract(t *testing.T) {
 }
 
 func TestSQLiteLoggerEmptyQueryReturnsArrayShape(t *testing.T) {
+	t.Parallel()
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
 		DataDir:   t.TempDir(),
 		CryptoMgr: newMockCryptoManager(),
@@ -217,6 +219,7 @@ func TestSQLiteLoggerEmptyQueryReturnsArrayShape(t *testing.T) {
 }
 
 func TestSQLiteLoggerLegacyMigrationRollsBackMalformedRows(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	const sensitiveValue = "customer-secret-invalid-timestamp"
 	dbPath := createLegacyAuditFixture(t, dataDir, []legacyAuditFixtureRow{
@@ -264,6 +267,7 @@ func TestSQLiteLoggerLegacyMigrationRollsBackMalformedRows(t *testing.T) {
 }
 
 func TestSQLiteLoggerMigratesLargeLegacyHistory(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	const rowCount = auditTimestampMigrationBatchSize*4 + 17
 	rows := make([]legacyAuditFixtureRow, 0, rowCount)
@@ -344,6 +348,7 @@ func TestSQLiteLoggerRealBusyLockFailsClosedAndRecovers(t *testing.T) {
 }
 
 func TestSQLiteLoggerConcurrentPageSnapshots(t *testing.T) {
+	t.Parallel()
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
 		DataDir:   t.TempDir(),
 		CryptoMgr: newMockCryptoManager(),
@@ -389,6 +394,7 @@ func TestSQLiteLoggerConcurrentPageSnapshots(t *testing.T) {
 }
 
 func TestSQLiteLoggerOfflineBackupRestore(t *testing.T) {
+	t.Parallel()
 	sourceDir := t.TempDir()
 	logger, err := NewSQLiteLogger(SQLiteLoggerConfig{
 		DataDir:   sourceDir,
@@ -444,6 +450,7 @@ func TestSQLiteLoggerOfflineBackupRestore(t *testing.T) {
 }
 
 func TestSQLiteLoggerCorruptStorageFailsUnavailable(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	auditDir := filepath.Join(dataDir, "audit")
 	if err := os.MkdirAll(auditDir, 0o700); err != nil {
