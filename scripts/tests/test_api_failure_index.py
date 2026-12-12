@@ -23,6 +23,13 @@ ROOT = Path(__file__).resolve().parents[2]
 RECORDER = ROOT / '.github/scripts/record-internal-api-test-seconds.py'
 
 
+def fixture_env():
+    # These synthetic producers finish all subtests before exit. Keep race
+    # instrumentation, but don't idle a second after each successful run.
+    return {**os.environ, 'GOWORK': 'off', 'GOPROXY': 'off',
+            'GOTOOLCHAIN': 'local', 'GORACE': 'atexit_sleep_ms=0'}
+
+
 def event(action, test=None, output=None, elapsed=None, time=None):
     value = {'Action': action, 'Package': 'example/internal/api'}
     if time is not None:
@@ -615,7 +622,7 @@ func ExampleFixture() { fmt.Println("fixture")
 // Output: fixture
 }
 ''')
-            env = {**os.environ, 'GOWORK': 'off', 'GOPROXY': 'off', 'GOTOOLCHAIN': 'local'}
+            env = fixture_env()
             listing = subprocess.run(['go', 'test', '-race', '-list', '.', '.'],
                                      cwd=root, env=env, text=True, capture_output=True, timeout=120)
             self.assertEqual(listing.returncode, 0, listing.stderr)
@@ -808,8 +815,7 @@ func TestParallelSubtests(t *testing.T) {
     }
 }
 ''')
-            env = {**os.environ, 'GOWORK': 'off', 'GOPROXY': 'off',
-                   'GOTOOLCHAIN': 'local', 'GOMAXPROCS': '1'}
+            env = {**fixture_env(), 'GOMAXPROCS': '1'}
             run = subprocess.run(
                 ['go', 'test', '-race', '-count=1', '-timeout', '30s', '-json', '.'],
                 cwd=root, env=env, text=True, capture_output=True, timeout=120)
