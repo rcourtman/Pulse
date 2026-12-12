@@ -238,13 +238,16 @@ func carryPBSJobFailures(previous, current []models.PBSJobHealthEvidence, readFa
 	}
 
 	out := make([]models.PBSJobHealthEvidence, 0, len(current)+len(failed))
-	seen := make(map[string]bool, len(current))
+	// Only prior failures can be carried. Keep them available for repeated
+	// observations of the same job without indexing unrelated history.
+	seen := make(map[string]bool, min(len(current), len(failed)))
 	for _, entry := range current {
 		key := pbsJobKey(entry)
-		seen[key] = true
-		if prior, ok := failed[key]; ok && entry.Enabled && !pbsJobReportsOutcome(entry) {
-			out = append(out, prior)
-			continue
+		if prior, ok := failed[key]; ok {
+			seen[key] = true
+			if entry.Enabled && !pbsJobReportsOutcome(entry) {
+				entry = prior
+			}
 		}
 		out = append(out, entry)
 	}
