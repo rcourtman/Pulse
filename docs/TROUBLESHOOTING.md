@@ -1598,7 +1598,7 @@ persistent queue, not for every recoverable retry. Authentication,
 configuration, rejected and TLS failures stop automatic retries as soon as they
 are classified, even with attempts left, and carry a **Not retried** tag in
 **Failure causes (last 7 days)** on **Alerts → Notifications**. A terminal
-failure can therefore appear without exhausting the retry budget; waiting alone
+failure can therefore appear without exhausting the retry budget. Waiting alone
 will not resend it. See
 [webhook retry behaviour](WEBHOOKS.md#-delivery-contract) for HTTP exceptions,
 transient failures and the normal queued attempt limit.
