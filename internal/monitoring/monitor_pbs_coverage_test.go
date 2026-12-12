@@ -1227,3 +1227,25 @@ func TestPBSUnreadTaskHistoryDoesNotClearObservedFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestCarryPBSJobFailuresCopiesOnlyOnChange(t *testing.T) {
+	t.Parallel()
+	failed := carriedJob("a", "sync", "error", "critical", "last-run-failed")
+	prior := []models.PBSJobHealthEvidence{failed}
+	rows := []models.PBSJobHealthEvidence{
+		carriedJob("b", "sync", "OK", "healthy", "last-run-success"),
+		carriedJob("a", "sync", "OK", "healthy", "last-run-success"),
+	}
+	if got := carryPBSJobFailures(prior, rows, false); &got[0] != &rows[0] {
+		t.Fatal("copied authoritative results")
+	}
+	rows[1] = carriedJob("a", "sync", "", "unknown", "no-run-observed")
+	got := carryPBSJobFailures(prior, rows, false)
+	if got[0].ID != "b" || got[1].Posture != "critical" || rows[1].Posture != "unknown" {
+		t.Fatal("replacement lost the prefix or changed the source")
+	}
+	got = carryPBSJobFailures(prior, rows[:1], true)
+	if len(got) != 2 || got[1].Posture != "critical" || rows[1].Posture != "unknown" {
+		t.Fatal("append lost a failure or overwrote spare capacity")
+	}
+}
