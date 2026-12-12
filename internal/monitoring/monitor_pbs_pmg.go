@@ -239,19 +239,27 @@ func carryPBSJobFailures(previous, current []models.PBSJobHealthEvidence, readFa
 		}
 	}
 
-	out := make([]models.PBSJobHealthEvidence, 0, len(current)+len(failed))
+	// Most polls already contain authoritative results. Copy the roster
+	// only when replacing a row or appending an unobserved failure.
+	var out []models.PBSJobHealthEvidence
+	ensureCopy := func() {
+		if out == nil {
+			out = make([]models.PBSJobHealthEvidence, len(current), len(current)+len(failed))
+			copy(out, current)
+		}
+	}
 	// Only prior failures can be carried. Keep them available for repeated
 	// observations of the same job without indexing unrelated history.
 	seen := make(map[pbsJobIdentity]bool, min(len(current), len(failed)))
-	for _, entry := range current {
+	for i, entry := range current {
 		key := pbsJobKey(entry)
 		if prior, ok := failed[key]; ok {
 			seen[key] = true
 			if entry.Enabled && !pbsJobReportsOutcome(entry) {
-				entry = prior
+				ensureCopy()
+				out[i] = prior
 			}
 		}
-		out = append(out, entry)
 	}
 	for key, prior := range failed {
 		if seen[key] {
@@ -261,10 +269,17 @@ func carryPBSJobFailures(previous, current []models.PBSJobHealthEvidence, readFa
 		historyUnread := prior.EvidenceScope == pbs.JobEvidenceScopeObservedTask &&
 			(unreadHistory[historyScope{family, ""}] || unreadHistory[historyScope{family, strings.TrimSpace(prior.Store)}])
 		if readFailed || unreadFamilies[family] || historyUnread {
+			ensureCopy()
 			out = append(out, prior)
 		}
 	}
-	return out
+	if out != nil {
+		return out
+	}
+	if current == nil {
+		return []models.PBSJobHealthEvidence{}
+	}
+	return current
 }
 
 // carryPBSJobFailuresForInstance carries failures from the instance's last
