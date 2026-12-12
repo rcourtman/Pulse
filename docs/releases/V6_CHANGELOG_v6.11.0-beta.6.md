@@ -4,6 +4,16 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Date failed Proxmox backup collections from their own readings (#6573)
+- Distinguish write byte volume from disk writes in the memory watch (#6571)
+- Avoid rebuilding a map of recovered poll labels on each scrape (#6570)
+- Link the locked Update pill to Help when the command channel is down (#6569)
+- Avoid per-job string allocations when carrying PBS failures (#6568)
+- Separate surviving agent heap from allocation volume after sampling (#6567)
+- Limit PBS carry-forward tracking to previously failed jobs (#6566)
+- Skip race detector exit sleeps for synthetic API recorder fixtures (#6565)
+- Allow native agent checks to finish after Intel tool provisioning (#6564)
+- Release v6.11.0-beta.6 (#6563)
 - Release v6.11.0-beta.6 (#6562)
 - Restore Map filters and scroll position on Back (#6561)
 - Close the alert store before pruning recovery test history (#6560)
