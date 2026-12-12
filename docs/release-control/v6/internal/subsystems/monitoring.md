@@ -5890,6 +5890,11 @@ cleanup so readers cannot retain orphaned runtime or alert projections.
 
 ## Shared Boundaries
 
+A positive VMID on a native task and an ordered, positive provider
+start and end establish `guestTimingRecorded`. Leave this flag unset on
+every child reconstructed from a job log, even if the duration is known.
+Both mock inventories model the distinction for completed guest tasks.
+
 Live queue gauges are registered by the scheduler runtime, not by its
 workers. Worker exit cannot hide still-eligible queued work; cancellation
 retires that scheduler's backlog without clearing still-running claims.

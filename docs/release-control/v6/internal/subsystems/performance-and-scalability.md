@@ -908,6 +908,12 @@ parity and consuming browser evidence remain separate acceptance obligations.
 
 ## Shared Boundaries
 
+A precise availability window is an on-demand read for one selected
+target. Use the target and timeline index to include the immediately
+preceding observation in the same snapshot. Coalesce adjacent equal
+outcomes only within one revision and fail closed above 1,024 intervals.
+Keep this read off the fleet, polling and collapsed Coverage paths.
+
 ### Multi-disk Bars summary
 
 The existing vertical-bars workload/node disk cell shows the fullest measured

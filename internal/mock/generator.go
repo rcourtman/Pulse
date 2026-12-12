@@ -6547,16 +6547,17 @@ func generateBackupTasks(vms []models.VM, containers []models.Container) []model
 			}
 
 			task := models.BackupTask{
-				ID:        fmt.Sprintf("backup-task-%s-%s-%d-%d", node, guestType, vmid, i),
-				Node:      node,
-				Instance:  instance,
-				Type:      guestType,
-				VMID:      vmid,
-				Status:    status,
-				StartTime: start,
-				EndTime:   end,
-				Size:      sizeBytes - rand.Int63n(sizeBytes/8),
-				Error:     errMsg,
+				GuestTimingRecorded: end.After(start),
+				ID:                  fmt.Sprintf("backup-task-%s-%s-%d-%d", node, guestType, vmid, i),
+				Node:                node,
+				Instance:            instance,
+				Type:                guestType,
+				VMID:                vmid,
+				Status:              status,
+				StartTime:           start,
+				EndTime:             end,
+				Size:                sizeBytes - rand.Int63n(sizeBytes/8),
+				Error:               errMsg,
 			}
 			if status == "running" {
 				task.Size = 0

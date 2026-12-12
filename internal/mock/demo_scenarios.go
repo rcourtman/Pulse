@@ -1625,17 +1625,18 @@ func demoProtectionArtifacts(
 	addTask := func(status string, completedAt time.Time, errorMessage string) models.BackupTask {
 		startedAt := completedAt.Add(-12 * time.Minute)
 		return models.BackupTask{
-			ID:         fmt.Sprintf("demo-task-%s-%d-%s", guest.PBSKind, guest.VMID, strings.ToLower(status)),
-			Node:       guest.Node,
-			Instance:   guest.Instance,
-			Type:       guest.Type,
-			VMID:       guest.VMID,
-			Status:     status,
-			StartTime:  startedAt,
-			EndTime:    completedAt,
-			ObservedAt: completedAt,
-			Size:       backupSize,
-			Error:      errorMessage,
+			GuestTimingRecorded: true,
+			ID:                  fmt.Sprintf("demo-task-%s-%d-%s", guest.PBSKind, guest.VMID, strings.ToLower(status)),
+			Node:                guest.Node,
+			Instance:            guest.Instance,
+			Type:                guest.Type,
+			VMID:                guest.VMID,
+			Status:              status,
+			StartTime:           startedAt,
+			EndTime:             completedAt,
+			ObservedAt:          completedAt,
+			Size:                backupSize,
+			Error:               errorMessage,
 		}
 	}
 	addSnapshot := func(index int, age time.Duration) models.GuestSnapshot {

@@ -206,6 +206,18 @@ func (c *jobBackupTaskClient) GetTaskLog(ctx context.Context, node, upid string)
 	return c.logLines, nil
 }
 
+func TestPollBackupTasksRecordsDirectGuestTiming(t *testing.T) {
+	t.Parallel()
+	start := time.Now().Add(-time.Hour).Unix()
+	client := &jobBackupTaskClient{task: proxmox.Task{UPID: testJobUPID, Node: "pve1", Type: "vzdump", ID: "101", Status: "OK", StartTime: start, EndTime: start + 75}}
+	m := &Monitor{state: models.NewState()}
+	m.pollBackupTasks(context.Background(), "pve-test", client)
+	tasks := m.state.GetSnapshot().PVEBackups.BackupTasks
+	if len(tasks) != 1 || !tasks[0].GuestTimingRecorded {
+		t.Fatalf("direct guest timing: %+v", tasks)
+	}
+}
+
 func TestPollBackupTasksSynthesizesJobGuestTasks(t *testing.T) {
 	t.Parallel()
 	start := time.Now().Add(-time.Hour)
@@ -238,6 +250,9 @@ func TestPollBackupTasksSynthesizesJobGuestTasks(t *testing.T) {
 
 	byVMID := make(map[int]models.BackupTask)
 	for _, task := range state.PVEBackups.BackupTasks {
+		if task.GuestTimingRecorded {
+			t.Errorf("job time cannot establish guest timing for %d", task.VMID)
+		}
 		byVMID[task.VMID] = task
 	}
 	for _, vmid := range []int{101, 102} {

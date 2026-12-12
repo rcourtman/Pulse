@@ -2840,6 +2840,7 @@ func (m *Monitor) pollBackupTasks(ctx context.Context, instanceName string, clie
 
 		if task.EndTime > 0 {
 			backupTask.EndTime = time.Unix(task.EndTime, 0)
+			backupTask.GuestTimingRecorded = vmid > 0 && task.StartTime > 0 && task.EndTime > task.StartTime
 		}
 
 		backupTasks = append(backupTasks, backupTask)

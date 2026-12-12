@@ -112,7 +112,10 @@ A scheduled multi-guest PVE `vzdump` run remains one parent timeline event.
 Guest outcomes parsed from its log are child evidence for drill-down and
 reporting; they are not additional top-level duration bars and must not inflate
 task success/failure totals. A direct single-guest task may carry that guest
-identity on the parent.
+identity on the parent. Only direct provider timing for a single identified
+guest with a positive start and later end marks `guestTimingRecorded` in
+live PVE inventory. A duration from a job log cannot establish the exact
+start of a child. Omitted flags leave the interval unverified.
 
 PBS backup worker IDs may identify a backup group. Preserve that direct
 identity, but do not equate it to a PVE guest unless the existing canonical

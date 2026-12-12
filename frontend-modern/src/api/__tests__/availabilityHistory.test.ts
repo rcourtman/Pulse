@@ -14,6 +14,22 @@ beforeEach(() => {
 });
 
 describe('AvailabilityHistoryAPI', () => {
+  it('requests precise endpoints for one target without a fleet range', async () => {
+    const signal = new AbortController().signal;
+    const window = { start: '2026-08-29T12:00:03.000Z', end: '2026-08-29T12:01:04.000Z' };
+    await AvailabilityHistoryAPI.window(
+      'one',
+      Date.parse(window.start),
+      Date.parse(window.end),
+      signal,
+    );
+    expect(mockedApiFetchJSON).toHaveBeenCalledWith('/api/availability-history', {
+      method: 'POST',
+      signal,
+      body: JSON.stringify({ targetIds: ['one'], window }),
+    });
+  });
+
   it('deduplicates target ids and posts one bounded batch', async () => {
     const response: AvailabilityHistoryResponse = {
       start: '2026-08-29T12:00:00Z',

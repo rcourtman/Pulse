@@ -2813,6 +2813,11 @@ removal/failure retention and containing publication remain separate evidence.
 
 ## Shared Boundaries
 
+Coverage opens the optional comparison inline in the existing detail row.
+Use the shared labelled select, keep the interval list available without
+colour or hover, and return focus to the disclosure on Escape. The release
+switch guards the entire entry point, including its unavailable state.
+
 ### Transport-independent operator rows
 
 Proxmox/Storage and Docker presenters retain the shared table/detail, responsive

@@ -2604,6 +2604,12 @@ The security-privacy contract owns the tally and the schema v26 fields.
 
 ## Shared Boundaries
 
+For an unambiguous latest guest task, Coverage can compare recorded
+endpoints with an independently selected check. Keep the backup outcome
+separate. An estimated guest interval, gap, earlier check definition or
+inconclusive reading cannot establish continuous reachability. A failure
+starting at completion falls outside the half-open backup interval.
+
 The shared public OIDC login POST rejects oversized or ambiguous JSON before
 IdP discovery or pending-state creation, preserving any existing login. Its
 16 KiB limit includes ignored fields and whitespace; empty bounded bodies and
