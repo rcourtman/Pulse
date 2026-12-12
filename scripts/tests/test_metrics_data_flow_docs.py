@@ -310,7 +310,10 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
         self.assertIn("export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';", resource_staleness_src)
         self.assertIn("Last Docker report: ${age} ago", resource_staleness_src)
         self.assertIn("export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';", docker_model_src)
-        self.assertIn("Collection error{props.age ? ` · ${props.age}` : ''}", docker_shared_src)
+        self.assertIn(
+            'Collection error{props.age ? <span class="whitespace-nowrap"> · {props.age}</span> : \'\'}',
+            docker_shared_src,
+        )
         self.assertIn("Some Docker storage collections failed.", docker_shared_src)
         self.assertIn("Some Docker Swarm collections failed.", docker_shared_src)
         self.assertIn("Some Compose application collections failed.", docker_apps_src)
