@@ -13,6 +13,7 @@ const releases = JSON.parse(
 );
 const path = "/proxmox/backups/coverage";
 const button = "Compare availability";
+const longAddress = "primary-resolver.internal.services.example.test";
 
 async function setup(page: Page, development: boolean) {
   await ensureAuthenticated(page);
@@ -55,7 +56,12 @@ async function setup(page: Page, development: boolean) {
     (targetId) => ({
       id: "availability:" + targetId,
       type: "network-endpoint",
-      name: targetId === "during" ? "Local resolver" : "DNS " + targetId,
+      name:
+        targetId === "during"
+          ? "Local resolver"
+          : ["slow", "error"].includes(targetId)
+            ? "Secondary"
+            : "DNS " + targetId,
       status: "online",
       platformType: "availability",
       sources: ["availability"],
@@ -63,7 +69,12 @@ async function setup(page: Page, development: boolean) {
       availability: {
         targetId,
         protocol: "dns",
-        address: "resolver.local",
+        address:
+          targetId === "during"
+            ? longAddress
+            : targetId === "slow"
+              ? "slow.local"
+              : "resolver.local",
         port: 53,
         enabled: true,
         available: true,
@@ -263,10 +274,46 @@ test.describe("Guest backup availability", () => {
         expect(fixture.reads()).toBe(0);
         const choose = (id: string) =>
           picker.selectOption("availability:" + id);
+        for (const host of ["slow.local", "resolver.local"]) {
+          await expect(
+            picker.getByRole("option", {
+              name: "Secondary · DNS · " + host + ":53",
+              exact: true,
+            }),
+          ).toHaveCount(1);
+        }
+        await picker.focus();
         await choose("during");
+        await expect(picker).toHaveAccessibleDescription(longAddress + ":53");
+        const endpoint = page.getByText(longAddress + ":53", { exact: true });
+        await expect(endpoint).toBeVisible();
+        expect(
+          await endpoint.evaluate(
+            (el) =>
+              el.scrollWidth <= el.clientWidth + 1 &&
+              el.getBoundingClientRect().right <= innerWidth,
+          ),
+        ).toBe(true);
         const result = page.getByTestId("backup-availability-result");
         await expect(result).toContainText("failed during");
+        await expect(result.getByText(/Timing alone/)).not.toBeVisible();
+        await expect(picker).toBeFocused();
+        await expect(result).toBeInViewport({ ratio: 1 });
+        await expect
+          .poll(() =>
+            result.evaluate((el) => {
+              const box = el.getBoundingClientRect();
+              return el.contains(
+                document.elementFromPoint(box.left + 4, box.bottom - 4),
+              );
+            }),
+          )
+          .toBe(true);
+        await page.screenshot({
+          path: info.outputPath("scan-" + width + ".png"),
+        });
         await result.locator("summary").click();
+        await expect(result.getByText(/Timing alone/)).toBeVisible();
         await expect(result.getByRole("listitem")).toHaveCount(3);
         await result.scrollIntoViewIfNeeded();
         await page.screenshot({
@@ -284,17 +331,23 @@ test.describe("Guest backup availability", () => {
         await expect(page.getByText("Loading readings…")).toBeVisible();
         await choose("after");
         fixture.release();
-        await expect(result).toContainText("failed afterwards");
+        await expect(picker).toHaveAccessibleDescription("resolver.local:53");
+        await expect(endpoint).toHaveCount(0);
+        await expect(result).toContainText("failed after backup only");
         await page.screenshot({
           path: info.outputPath("after-" + width + ".png"),
         });
         await choose("gap");
-        await expect(result).toContainText("not enough evidence");
+        await expect(result).toContainText("Incomplete readings");
         await page.screenshot({
           path: info.outputPath("gap-" + width + ".png"),
         });
         await choose("revised");
-        await expect(result).toContainText("configuration changed");
+        await expect(
+          result.getByText("Previous settings", { exact: true }),
+        ).toBeVisible();
+        await result.locator("summary").press("Enter");
+        await expect(result.getByText(/configuration changed/)).toBeVisible();
         await page.screenshot({
           path: info.outputPath("revised-" + width + ".png"),
         });
@@ -309,9 +362,10 @@ test.describe("Guest backup availability", () => {
         await expect(toggle).toBeFocused();
         await toggle.click();
         await expect(picker).toHaveValue("");
+        await expect(picker).toHaveAccessibleDescription("");
         await choose("after");
         const link = page.getByRole("link", {
-          name: "Inspect check in Availability",
+          name: "resolver.local:53",
         });
         await expect(link).toHaveAttribute(
           "href",
@@ -344,7 +398,12 @@ test.describe("Guest backup availability", () => {
           fixture.newerBackup();
           await fixture.open();
           await toggle.click();
-          await expect(page.getByText(/lists a newer backup/)).toBeVisible();
+          await expect(
+            page.getByText(
+              "A newer backup exists. Check task history in Proxmox.",
+              { exact: true },
+            ),
+          ).toBeVisible();
           await expect(picker).toHaveCount(0);
           expect(fixture.reads()).toBe(previousReads);
         }

@@ -2813,15 +2813,24 @@ removal/failure retention and containing publication remain separate evidence.
 
 ## Shared Boundaries
 
+**Monitoring readiness assertion.** Operators should be able to spot the
+condition, its timing and gaps in evidence at a glance. Prefer position,
+shape and a short accessible label. Use colour as a second cue. Keep
+supporting explanations and exact records available on demand. Verify
+the collapsed view on desktop and phone widths before relying on it.
+
 A newer backup than the selected guest task leaves the comparison inline
 with an explanation and no picker. Ceph and storage pool details share
 the lazy chart entry while each drawer retains its own history range,
 loading boundary and chart state.
 
 Coverage opens the optional comparison inline in the existing detail row.
-Use the shared labelled select, keep the interval list available without
-colour or hover, and return focus to the disclosure on Escape. The release
-switch guards the entire entry point, including its unavailable state.
+Use the shared labelled select and keep the selected address readable at phone
+width. The aligned backup and check bars, distinct patterns and short timing
+label must answer the question at a glance. Keep exact readings and explanatory
+copy in the interval disclosure, accessible without colour or hover. Return
+focus to the comparison toggle on Escape. The release switch guards the
+entire entry point, including its unavailable state.
 
 ### Transport-independent operator rows
 
