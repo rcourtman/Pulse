@@ -15,6 +15,7 @@ import (
 // DispatchAttemptFromContext: the populated arm (stored value is returned with
 // ok=true) and the empty-context arm (zero value, ok=false).
 func TestDispatchContext_RoundTrip(t *testing.T) {
+	t.Parallel()
 	attempt, err := unified.NewActionDispatchAttempt("act-branchcov-0718", time.Date(2026, 7, 18, 12, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatalf("NewActionDispatchAttempt: %v", err)
@@ -64,6 +65,7 @@ type unrelatedContextKey struct{}
 // service.go, asserting the identifying fields appear in the formatted message
 // and exercising both arms of AvailabilityRefusedError.Error's reason branch.
 func TestTypedError_Error_FormatsFields(t *testing.T) {
+	t.Parallel()
 	wrapped := errors.New("disk unavailable")
 
 	cases := []struct {
@@ -110,6 +112,7 @@ func TestTypedError_Error_FormatsFields(t *testing.T) {
 // TestTypedError_Unwrap exercises the Unwrap() methods: the wrapped sentinel
 // or inner error must be reachable through both errors.Is and errors.Unwrap.
 func TestTypedError_Unwrap(t *testing.T) {
+	t.Parallel()
 	t.Run("CapabilityNotFoundError_unwraps_to_ErrCapabilityNotFound", func(t *testing.T) {
 		err := &CapabilityNotFoundError{ResourceID: "vm:42", CapabilityName: "restart"}
 		if !errors.Is(err, actionplanner.ErrCapabilityNotFound) {

@@ -18,6 +18,7 @@ import (
 // dispatch_context_branchcov0718_test.go; AvailabilityCheckError is the one
 // gap those tests leave.
 func TestBranchcov0723Am_AvailabilityCheckError(t *testing.T) {
+	t.Parallel()
 	cause := errors.New("registry probe timed out")
 
 	t.Run("populated_cause_formats_message_and_unwraps", func(t *testing.T) {
@@ -76,6 +77,7 @@ func (s *failingCreateStore) CreateActionAudit(record unified.ActionAuditRecord,
 // back through the same store rather than asserted from the return value
 // alone.
 func TestBranchcov0723Am_PersistPlanAudit(t *testing.T) {
+	t.Parallel()
 	plannedAt := time.Date(2026, 7, 23, 9, 30, 0, 0, time.UTC)
 
 	t.Run("store_error_is_propagated_unchanged", func(t *testing.T) {
@@ -307,6 +309,7 @@ func TestBranchcov0723Am_PersistPlanAudit(t *testing.T) {
 // the lock-held invocation of the write callback, and the faithful return of
 // the callback's result.
 func TestBranchcov0723Am_WithPolicyMutation(t *testing.T) {
+	t.Parallel()
 	t.Run("nil_callback_returns_unavailable_error", func(t *testing.T) {
 		s := &Service{}
 		err := s.WithPolicyMutation(nil)

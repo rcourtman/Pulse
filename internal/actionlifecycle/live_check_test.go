@@ -31,6 +31,7 @@ func refusingFeasibility() *unified.ResourceActionReadiness {
 }
 
 func TestPlanWithoutExecuteCapabilityDoesNotAskTheAgent(t *testing.T) {
+	t.Parallel()
 	env := newServiceEnv(t, testResource(time.Now().UTC(), unified.ApprovalAdmin))
 	env.service.LiveCheckAuthorizer = executeGrant("runner")
 	env.executor.feasibility = refusingFeasibility()
@@ -59,6 +60,7 @@ func TestPlanWithoutExecuteCapabilityDoesNotAskTheAgent(t *testing.T) {
 }
 
 func TestPlanStillAppliesPulseAvailabilityWithoutExecuteCapability(t *testing.T) {
+	t.Parallel()
 	env := newServiceEnv(t, testResource(time.Now().UTC(), unified.ApprovalAdmin))
 	env.service.LiveCheckAuthorizer = executeGrant()
 	env.executor.readiness = &unified.ResourceActionReadiness{Name: "restart", Available: false, ReasonCode: "agent_disconnected"}
@@ -71,6 +73,7 @@ func TestPlanStillAppliesPulseAvailabilityWithoutExecuteCapability(t *testing.T)
 }
 
 func TestLiveCheckFailsClosedWithoutAuthorizer(t *testing.T) {
+	t.Parallel()
 	env := newServiceEnv(t, testResource(time.Now().UTC(), unified.ApprovalAdmin))
 	env.service.LiveCheckAuthorizer = nil
 	env.executor.feasibility = refusingFeasibility()
@@ -84,6 +87,7 @@ func TestLiveCheckFailsClosedWithoutAuthorizer(t *testing.T) {
 }
 
 func TestBoundLiveCheckAuthorityWithholdsAgentCheckForBrokers(t *testing.T) {
+	t.Parallel()
 	env := newServiceEnv(t, testResource(time.Now().UTC(), unified.ApprovalAdmin))
 	env.executor.feasibility = refusingFeasibility()
 	broker := unified.ActionActor{SubjectID: "pulse_assistant", Kind: unified.ActionActorService, CredentialID: "service:assistant", OrgID: "default"}
@@ -106,6 +110,7 @@ func TestBoundLiveCheckAuthorityWithholdsAgentCheckForBrokers(t *testing.T) {
 }
 
 func TestApprovalWithoutExecuteCapabilityLeavesTheAgentCheckToDispatch(t *testing.T) {
+	t.Parallel()
 	env := newServiceEnv(t, testResource(time.Now().UTC(), unified.ApprovalAdmin))
 	env.service.LiveCheckAuthorizer = executeGrant("runner")
 	plan, err := env.service.Plan(context.Background(), "default", restartRequest(), testActionActor("planner", "default"))
@@ -147,6 +152,7 @@ func TestApprovalWithoutExecuteCapabilityLeavesTheAgentCheckToDispatch(t *testin
 }
 
 func TestApprovalWithExecuteCapabilityRechecksTheAgent(t *testing.T) {
+	t.Parallel()
 	env := newServiceEnv(t, testResource(time.Now().UTC(), unified.ApprovalAdmin))
 	env.service.LiveCheckAuthorizer = executeGrant("runner")
 	plan, err := env.service.Plan(context.Background(), "default", restartRequest(), testActionActor("planner", "default"))
@@ -164,6 +170,7 @@ func TestApprovalWithExecuteCapabilityRechecksTheAgent(t *testing.T) {
 }
 
 func TestRefreshUsesTheRefreshingCallersAuthorityForBrokerPlans(t *testing.T) {
+	t.Parallel()
 	env := newServiceEnv(t, testResource(time.Now().UTC(), unified.ApprovalAdmin))
 	env.service.LiveCheckAuthorizer = LiveCheckAuthorizerFunc(func(_ context.Context, _ string, actor unified.ActionActor) error {
 		if actor.Kind == unified.ActionActorService || actor.SubjectID == "runner" {
