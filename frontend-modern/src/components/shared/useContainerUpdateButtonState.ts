@@ -25,6 +25,7 @@ import {
   hasContainerUpdateCurrent,
   hasContainerUpdateError,
   isContainerUpdateUncheckable,
+  isCommandChannelOfflineUpdateRefusal,
   isHostCommandsDisabledUpdateRefusal,
   type UpdateButtonProps,
   type UpdateState,
@@ -119,6 +120,12 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
   const isHostCommandsDisabled = () =>
     isUpdateUnavailable() &&
     isHostCommandsDisabledUpdateRefusal({
+      reasonCode: updateUnavailableReasonCode(),
+      hostCommandsEnabled: effectiveHostCommandsEnabled(),
+    });
+  const isCommandChannelOffline = () =>
+    isUpdateUnavailable() &&
+    isCommandChannelOfflineUpdateRefusal({
       reasonCode: updateUnavailableReasonCode(),
       hostCommandsEnabled: effectiveHostCommandsEnabled(),
     });
@@ -307,6 +314,7 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
     hasUpdate,
     hostCommandTarget,
     isButtonDisabled,
+    isCommandChannelOffline,
     isUpdateUnavailable,
     reviewDetail,
     setEnableCommandsOpen,

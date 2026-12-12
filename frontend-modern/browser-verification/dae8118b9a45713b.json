@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "5b5c80790c7258f3ce0dd26d8abb66f02f22993e",
+  "verified_at": "2026-12-12T04:40:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx",
+    "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts",
+    "frontend-modern/src/utils/docsLinks.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx": "d9d366f2229211edbd13fde3d2aaca0cabb782845c5d7306bdb4dd380c405cc8",
+    "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts": "c69bc3efb59c77fbfd3e59f8737535315b0fd1b79727ae727e4426334303eff7",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts": "8b0ce669545d8708196c8ad40d8a0b4a5fffef5a1e62a1ffc654a2309790e52e",
+    "frontend-modern/src/utils/docsLinks.ts": "61f123fdbc66a712098fc48464e274ffdadfa54a2d9ace4f430b70aadab5ab8e"
+  },
+  "routes": [
+    "/docker/containers",
+    "/docs/DOCKER#command-agent-is-not-connected"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Before/after with the same fixture: host omvfox has commands enabled, and two containers each have an available image update refused with command_agent_disconnected. Before: a locked amber Update span whose only output is the tooltip 'Command channel to omvfox is offline.', matching the #1891 screenshot. After: the same pill is a link to the Help section, and its tooltip and accessible name add 'Open Help for the connection checks.'",
+    "Computed style of the pill is identical before and after: 12px/8px padding, 69x20 at 1440, and the phone-cell compaction of 10px/2px padding, 49x20 at 390. There is no cell or document horizontal overflow.",
+    "After activation, the in-app Help viewer shows 'Command agent is not connected' at the top (heading top 80px) at both widths. Twelve paired captures were inspected in the native image tool."
+  ],
+  "interactions": [
+    "Served the matching production Vite builds of base and candidate in the assigned offline browser, with synthetic REST and WebSocket responses. No live Pulse and no off-origin traffic.",
+    "Desktop: hovered the pill (tooltip) and clicked it. The router navigated in the same document to the Help anchor, and Back returned to the containers table with the row visible. Base: the click left the URL unchanged.",
+    "390px touch context: focused the pill (blue focus outline) and tapped it, with the same in-document navigation and Back. Base: the tap left the URL unchanged.",
+    "No page errors or console errors in either variant."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}
