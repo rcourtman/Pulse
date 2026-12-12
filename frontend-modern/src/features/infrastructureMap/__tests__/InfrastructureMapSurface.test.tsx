@@ -1,4 +1,4 @@
-import { MemoryRouter, Route } from '@solidjs/router';
+import { MemoryRouter, Route, Router } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import { showPressedTooltip } from '@/components/shared/Tooltip';
 import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import type { SecurityStatusSettingsCapabilities } from '@/types/config';
 import type { Resource } from '@/types/resource';
+import { InfrastructureMap } from '@/pages/InfrastructureMap';
 import { showError, showSuccess } from '@/utils/toast';
 import {
   fitServiceDiagram,
@@ -111,6 +112,93 @@ const signedInWith = (granted: Partial<SecurityStatusSettingsCapabilities>) =>
     settingsCapabilities: granted as SecurityStatusSettingsCapabilities,
   });
 const administrator = () => signedInWith({ availabilityRead: true, infrastructureRead: true });
+
+describe('Map visit history', () => {
+  const start = () => {
+    resourcesMock.value = lab();
+    window.history.replaceState({ unrelated: true }, '', '/map');
+    const shell = document.createElement('div');
+    shell.className = 'app-scroll-shell';
+    document.body.append(shell);
+    render(
+      () => (
+        <Router>
+          <Route path="/map" component={InfrastructureMap} />
+          <Route path="/other" component={() => <a href="/map">Fresh visit</a>} />
+        </Router>
+      ),
+      { container: shell },
+    );
+    return shell;
+  };
+  afterEach(() => {
+    cleanup();
+    document.querySelector('.app-scroll-shell')?.remove();
+    window.history.replaceState(null, '', '/');
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the current search off the URL and restores it only on return', async () => {
+    const shell = start();
+    const search = () => screen.getByTestId('infrastructure-map-search');
+    await waitFor(() => expect(history.state?.mapVisit).toBeDefined());
+    expect(history.state.unrelated).toBe(true);
+    fireEvent.input(search(), { target: { value: 'payroll' } });
+    await new Promise(requestAnimationFrame);
+    shell.scrollTop = 312;
+    fireEvent.scroll(shell);
+    const saved = history.state;
+    expect(JSON.stringify(saved)).not.toContain('payroll');
+    expect(location.pathname + location.search + location.hash).toBe('/map');
+    const go = (path: string, state: unknown) => {
+      history.replaceState(state, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate', { state }));
+    };
+    go('/other', null);
+    await screen.findByText('Fresh visit');
+    shell.scrollTop = 0;
+    go('/map', saved);
+    await waitFor(() => expect(search()).toHaveValue('payroll'));
+    await waitFor(() => expect(shell.scrollTop).toBe(312));
+    go('/other', null);
+    await screen.findByText('Fresh visit');
+    go('/map', null);
+    await waitFor(() => expect(search()).toHaveValue(''));
+    await waitFor(() => expect(shell.scrollTop).toBe(0));
+  });
+
+  it('gives an overlay a history step and restores its own search on Forward', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    start();
+    await waitFor(() => expect(history.state?.mapPanel).toBe(0));
+    const base = history.state;
+    const host = document.querySelector('[data-map-hit][aria-label^="tower-secret-name,"]')!;
+    fireEvent.click(host);
+    const field = await screen.findByTestId('infrastructure-map-drawer-search');
+    fireEvent.input(field, { target: { value: 'payroll' } });
+    await waitFor(() => expect(history.state?.mapPanel).toBe(1));
+    const list = () => screen.getByTestId('infrastructure-map-drawer-list').parentElement!;
+    await new Promise(requestAnimationFrame);
+    list().scrollTop = 172;
+    fireEvent.scroll(list());
+    expect(history.state.mapVisit).toBe(base.mapVisit);
+    expect(JSON.stringify(history.state)).not.toContain('tower-secret-name');
+    history.back();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    history.forward();
+    await waitFor(() =>
+      expect(screen.getByTestId('infrastructure-map-drawer-search')).toHaveValue('payroll'),
+    );
+    await waitFor(() => expect(list().scrollTop).toBe(172));
+    fireEvent.click(screen.getByRole('button', { name: 'Close drawer' }));
+    await waitFor(() => expect(history.state?.mapPanel).toBe(0));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
 
 describe('InfrastructureMapSurface use counting', () => {
   beforeEach(() => {

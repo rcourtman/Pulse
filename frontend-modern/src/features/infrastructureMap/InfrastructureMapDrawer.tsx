@@ -25,6 +25,7 @@ import { useDialogState } from '@/components/shared/useDialogState';
 import { formatSpeed } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
+import { MAP_DOCKED_QUERY } from './useMapNavigation';
 import type { MapInspectTarget } from './infrastructureMapLayout';
 import { MAP_LINK_SATURATED_PERCENT, type MapHealth } from './infrastructureMapModel';
 import {
@@ -56,7 +57,21 @@ interface DrawerEntry {
   groupLabel?: string;
 }
 
+interface DrawerView {
+  query: string;
+  healthFilter: DrawerHealthFilter;
+  exposedFilter: DrawerExposedFilter;
+  sortMode: DrawerSortMode;
+}
+
+export interface MapInspectorPanel {
+  target: MapInspectTarget;
+  view?: DrawerView;
+  scrollTop: number;
+}
+
 export interface InfrastructureMapDrawerProps {
+  panel?: MapInspectorPanel;
   target: MapInspectTarget | null;
   diagram: ServiceDiagram | null;
   activeNetworkId: string | null;
@@ -248,7 +263,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
   // Match Tailwind's lg breakpoint. Only the narrow overlay must escape the app
   // scroll shell's stacking context; the wide panel belongs in the map layout.
   const dockedMedia =
-    typeof window === 'undefined' ? undefined : window.matchMedia?.('(min-width: 1024px)');
+    typeof window === 'undefined' ? undefined : window.matchMedia?.(MAP_DOCKED_QUERY);
   const [docked, setDocked] = createSignal(dockedMedia?.matches ?? true);
   const updateDocked = () => setDocked(dockedMedia?.matches ?? true);
   dockedMedia?.addEventListener('change', updateDocked);
@@ -270,17 +285,43 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     }
   });
 
-  createEffect(() => {
-    const current = props.target;
-    setQuery('');
-    setExposedFilter('all');
-    setSortMode(current?.kind === 'traffic' ? 'traffic' : 'attention');
-    if (current?.kind === 'group' && current.initialFilter) {
-      setHealthFilter(current.initialFilter);
-    } else {
-      setHealthFilter('all');
-    }
-  });
+  let listRef: HTMLDivElement | undefined;
+  createEffect(
+    on(
+      () => props.target,
+      (current) => {
+        const panel = props.panel;
+        const saved = panel?.view;
+        setQuery(props.namesHidden ? '' : (saved?.query ?? ''));
+        setExposedFilter(saved?.exposedFilter ?? 'all');
+        setSortMode(saved?.sortMode ?? (current?.kind === 'traffic' ? 'traffic' : 'attention'));
+        setHealthFilter(
+          saved?.healthFilter ??
+            (current?.kind === 'group' ? current.initialFilter : undefined) ??
+            'all',
+        );
+        const top = panel?.scrollTop ?? 0;
+        if (current) {
+          const frame = requestAnimationFrame(() => {
+            if (listRef) listRef.scrollTop = top;
+          });
+          onCleanup(() => cancelAnimationFrame(frame));
+        }
+        // Capture the outgoing panel before the next target resets its fields.
+        // List and detail have independent searches even when the DOM is reused.
+        if (panel) {
+          onCleanup(() => {
+            panel.view = {
+              query: query(),
+              healthFilter: healthFilter(),
+              exposedFilter: exposedFilter(),
+              sortMode: sortMode(),
+            };
+          });
+        }
+      },
+    ),
+  );
 
   const activeHostFrame = createMemo(() => {
     const current = props.target;
@@ -741,7 +782,6 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                 <a
                   href={href()}
                   class="inline-flex h-6 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-base-content transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500"
-                  onClick={() => props.onClose()}
                 >
                   Open
                   <ExternalLinkIcon class="h-3 w-3 text-muted" aria-hidden="true" />
@@ -823,7 +863,6 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                 <a
                   href="/alerts"
                   class="shrink-0 text-[11px] font-medium underline underline-offset-2 hover:opacity-80"
-                  onClick={() => props.onClose()}
                 >
                   View alerts
                 </a>
@@ -913,7 +952,6 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                           <a
                             href={href()}
                             class="flex items-center rounded-xs px-1.5 py-1 transition-colors hover:bg-surface-hover"
-                            onClick={() => props.onClose()}
                           >
                             {inner()}
                           </a>
@@ -1075,7 +1113,15 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
           </Show>
         </div>
 
-        <div class="min-h-0 flex-1 overflow-y-auto">
+        <div
+          ref={listRef}
+          class="min-h-0 flex-1 overflow-y-auto"
+          onScroll={(event) => {
+            // The portal is already detached by the time its effects clean up.
+            const panel = props.panel;
+            if (panel) panel.scrollTop = event.currentTarget.scrollTop;
+          }}
+        >
           <Switch
             fallback={
               <Show
@@ -1302,7 +1348,6 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                               <a
                                 href={url()}
                                 class="flex items-start gap-2 px-3 py-1.5 transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500"
-                                onClick={() => props.onClose()}
                               >
                                 {rowContent()}
                               </a>
@@ -1460,7 +1505,6 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                               <a
                                 href={url()}
                                 class="flex items-start gap-2 px-3 py-1.5 transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500"
-                                onClick={() => props.onClose()}
                               >
                                 {rowContent()}
                               </a>

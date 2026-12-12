@@ -97,6 +97,11 @@ network, a coloured mark beside a tile matches the dot on its network's pill.
   touch card, and Tab again leaves the map.
 - **On a touch screen**, the first tap opens a touch card to read the tile and
   the second opens it.
+- **Back** returns from a resource to your search, filters and place on the
+  map in the same tab. On small screens, Back also retraces the inspector.
+  If you opened a network from the list, Back returns to the list first.
+  Close the inspector to return straight to the map. Opening Map from the
+  navigation starts a fresh visit.
 
 The map fits the window. A long name is written out, on a wider tile or
 on two lines, wherever that leaves the map nearly as large. Where it would

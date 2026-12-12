@@ -4973,6 +4973,19 @@ the `infrastructure-map` proof policy. `InfrastructureMapSurface.test.tsx`,
 added with the use counters (telemetry schema v24), renders the page and is in
 the policy too.
 
+### Returning to Map (11 December 2026)
+
+The Map route owns a visit across resource navigation. The app scroll shell
+bounds its lifetime. Only the visit ID and inspector depth go into router
+state. Search text, network IDs and filter choices stay in memory with
+the scroll offset. The page restores that offset once the live SVG mounts.
+The current unified resources still determine the drawing. A fresh visit
+uses the saved layout preferences and starts without a filter.
+
+The route tests in `InfrastructureMapSurface.test.tsx` cover visit isolation
+and overlay history. The phone journeys in `71-infrastructure-map.spec.ts`
+check resource links, scroll restoration and the nested network inspector.
+
 ### The infrastructure map has an owner (18 November 2026)
 
 The map at `/map` landed with no owning rule, so later changes to it met no

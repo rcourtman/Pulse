@@ -9845,6 +9845,15 @@ Rendered table proof belongs in
 drawer grouping and fallback proof belongs in
 `frontend-modern/src/components/Infrastructure/__tests__/resourceDetailDrawerMetricsHistoryModel.branchcov0712.test.ts`.
 
+### Map inspector history (11 December 2026)
+
+Below the desktop breakpoint, opening the inspector adds a router entry.
+Choosing a network from the list adds one more. Back retraces those steps
+and Forward reopens them. All networks reuses the list step. Close, Escape,
+a backdrop press or applying a filter returns directly to the map. The
+wide docked panel adds no history entries. Keep the search in each panel
+independent and return focus to the opener on dismissal.
+
 ### Map keyboard navigation and screen readers (11 December 2026)
 
 The on-page SVG exposes the named resource and inspector targets. Its artwork
