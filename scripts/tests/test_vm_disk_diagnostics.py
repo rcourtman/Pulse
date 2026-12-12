@@ -75,14 +75,28 @@ def bash_examples(section):
 # Only the command double skips site startup. Its real response-collector exec
 # below keeps the helper's original argv, including the -I isolation control.
 TOOL = f'#!{REAL_PYTHON} -IS\n' + '''\
-import json, os, pathlib, signal, subprocess, sys, time
-name = pathlib.Path(sys.argv[0]).name
+# Most adapters just record argv and exec. Load process helpers only
+# in the adapters that supervise a child or simulate a blocked read.
+import json, os, sys
+name = os.path.basename(sys.argv[0])
 args = sys.argv[1:]
-root = pathlib.Path(os.environ['VM_FIXTURE'])
-with (root / 'calls.jsonl').open('a') as stream:
+root = os.environ['VM_FIXTURE']
+with open(os.path.join(root, 'calls.jsonl'), 'a') as stream:
     stream.write(json.dumps({'name': name, 'args': args}) + '\\n')
-settings = json.loads((root / 'settings.json').read_text())
+with open(os.path.join(root, 'settings.json')) as stream:
+    settings = json.load(stream)
+
+def block_reader():
+    import signal, time
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    with open(os.path.join(root, 'blocked-reader.json'), 'w') as stream:
+        json.dump({'pid': os.getpid()}, stream)
+    if name == 'python3' and settings.get('close_reader_pipes'):
+        os.close(0); os.close(1); os.close(2)
+    time.sleep(60)
+
 if name == 'timeout':
+    import subprocess
     # Keep the former producer-only form available for exact-base evidence;
     # normal assertions admit only the complete collection deadline.
     if args[:4] == ['--signal=TERM', '--kill-after=2s', '10s', 'qm']:
@@ -112,18 +126,17 @@ elif name == 'qm':
         # No fake succeeds on an unrecognised or guest-agent operation.
         sys.exit(90)
     if settings.get('sleep_operation') == operation:
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        (root / 'blocked-reader.json').write_text(json.dumps({'pid': os.getpid()}))
-        time.sleep(60)
+        block_reader()
     if settings.get('pipe_holder_operation') == operation:
         # The producer exits successfully but its TERM-resistant child retains
         # stdout. No bytes beyond the small normal reply are needed to hang an
         # unbounded response reader.
+        import subprocess
         subprocess.Popen([os.environ['REAL_PYTHON'], '-I', '-c',
                           'import json, os, pathlib, signal, sys, time; '
                           'signal.signal(signal.SIGTERM, signal.SIG_IGN); '
                           'pathlib.Path(sys.argv[1]).write_text(json.dumps({"pid": os.getpid()})); '
-                          'time.sleep(60)', str(root / 'blocked-reader.json')],
+                          'time.sleep(60)', os.path.join(root, 'blocked-reader.json')],
                          stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # Write bytes so corrupt transport controls are not silently repaired by
     # the fixture's text encoding before they reach the actual helper.
@@ -144,11 +157,7 @@ elif name == 'python3':
     assert (len(args) == 4 and args[:2] == ['-I', '-c'] or
             len(args) == 3 and args[0] == '-c') and args[-1] in ('256', '65536')
     if settings.get('blocked_response_reader') and args[-1] == settings.get('blocked_limit', '256'):
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        (root / 'blocked-reader.json').write_text(json.dumps({'pid': os.getpid()}))
-        if settings.get('close_reader_pipes'):
-            os.close(0); os.close(1); os.close(2)
-        time.sleep(60)
+        block_reader()
     if settings.get('reader_exit') is not None:
         sys.exit(settings['reader_exit'])
     os.execv(os.environ['REAL_PYTHON'], [os.environ['REAL_PYTHON'], *args])
