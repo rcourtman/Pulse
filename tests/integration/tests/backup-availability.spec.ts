@@ -52,35 +52,43 @@ async function setup(page: Page, development: boolean) {
   let newer = false;
   let recorded = true;
   let checks = true;
-  const resources = ["during", "after", "gap", "revised", "error", "slow"].map(
-    (targetId) => ({
-      id: "availability:" + targetId,
-      type: "network-endpoint",
-      name:
+  const resources = [
+    "during",
+    "after",
+    "carried",
+    "priorFailure",
+    "sampled",
+    "gap",
+    "revised",
+    "error",
+    "slow",
+  ].map((targetId) => ({
+    id: "availability:" + targetId,
+    type: "network-endpoint",
+    name:
+      targetId === "during"
+        ? "Local resolver"
+        : ["slow", "error"].includes(targetId)
+          ? "Secondary"
+          : "DNS " + targetId,
+    status: "online",
+    platformType: "availability",
+    sources: ["availability"],
+    lastSeen: at(600),
+    availability: {
+      targetId,
+      protocol: "dns",
+      address:
         targetId === "during"
-          ? "Local resolver"
-          : ["slow", "error"].includes(targetId)
-            ? "Secondary"
-            : "DNS " + targetId,
-      status: "online",
-      platformType: "availability",
-      sources: ["availability"],
-      lastSeen: at(600),
-      availability: {
-        targetId,
-        protocol: "dns",
-        address:
-          targetId === "during"
-            ? longAddress
-            : targetId === "slow"
-              ? "slow.local"
-              : "resolver.local",
-        port: 53,
-        enabled: true,
-        available: true,
-      },
-    }),
-  );
+          ? longAddress
+          : targetId === "slow"
+            ? "slow.local"
+            : "resolver.local",
+      port: 53,
+      enabled: true,
+      available: true,
+    },
+  }));
   await page.routeWebSocket("**/ws*", () => {});
   await page.route("**/api/resources**", async (route) => {
     const url = new URL(route.request().url());
@@ -190,18 +198,31 @@ async function setup(page: Page, development: boolean) {
       b: number,
       outcome = "reachable",
       revision = 2,
-    ) => ({ start: at(a), end: at(b), outcome, revision });
+      windowReadings = a < 600 && b > 0 ? 1 : 0,
+    ) => ({ start: at(a), end: at(b), outcome, revision, windowReadings });
     const offset = targetId === "after" ? 600 : 150;
     const intervals =
-      targetId === "gap"
-        ? []
-        : targetId === "revised"
-          ? [span(-300, 900, "unreachable", 1)]
-          : [
-              span(-300, offset),
-              span(offset, offset + 75, "unreachable"),
-              span(offset + 75, 900),
-            ];
+      targetId === "carried" ||
+      targetId === "priorFailure" ||
+      targetId === "sampled"
+        ? [
+            span(
+              -300,
+              900,
+              targetId === "priorFailure" ? "unreachable" : "reachable",
+              2,
+              targetId === "sampled" ? 3 : 0,
+            ),
+          ]
+        : targetId === "gap"
+          ? []
+          : targetId === "revised"
+            ? [span(-300, 900, "unreachable", 1)]
+            : [
+                span(-300, offset),
+                span(offset, offset + 75, "unreachable"),
+                span(offset + 75, 900),
+              ];
     await route.fulfill({
       json: {
         start: at(-300),
@@ -337,6 +358,32 @@ test.describe("Guest backup availability", () => {
         await page.screenshot({
           path: info.outputPath("after-" + width + ".png"),
         });
+        for (const id of ["carried", "priorFailure"]) {
+          await choose(id);
+          await expect(result.getByRole("status")).toHaveText(
+            "No reading during backup",
+          );
+          await expect(
+            result.getByText("No reading", { exact: true }),
+          ).toBeVisible();
+          await expect(
+            result.getByText(/Earlier readings do not/),
+          ).not.toBeVisible();
+          await page.screenshot({
+            path: info.outputPath(id + "-" + width + ".png"),
+          });
+          await result.locator("summary").click();
+          await expect(result.getByRole("listitem")).toHaveCount(3);
+          await expect(result.getByRole("listitem").nth(1)).toContainText(
+            "No reading",
+          );
+          await expect(
+            result.getByText(/Earlier readings do not/),
+          ).toBeVisible();
+          await result.locator("summary").click();
+        }
+        await choose("sampled");
+        await expect(result.getByRole("status")).toContainText("3 readings");
         await choose("gap");
         await expect(result).toContainText("Incomplete readings");
         await page.screenshot({

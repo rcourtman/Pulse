@@ -26,6 +26,8 @@ interface Segment extends BackupWindow {
 export interface Comparison {
   bounds: BackupWindow;
   segments: Segment[];
+  readings: number;
+  carried: boolean;
   timing: 'during' | 'before' | 'after' | 'both' | 'clear' | 'incomplete';
   incomplete: boolean;
   changed: boolean;
@@ -51,6 +53,8 @@ export function compareAvailability(
     throw new Error('Incomplete availability response');
   }
   const segments: Segment[] = [];
+  let readings = 0;
+  let carried = false;
   let cursor = start;
   for (const interval of target.intervals ?? []) {
     const from = parseBackupTimestampMs(interval.start);
@@ -66,11 +70,22 @@ export function compareAvailability(
       throw new Error('Invalid availability interval');
     }
     if (from > cursor) segments.push({ start: cursor, end: from, state: 'unknown' });
-    segments.push({
-      start: from,
-      end: to,
-      state: interval.revision === target.currentRevision ? interval.outcome : 'changed',
-    });
+    const state = interval.revision === target.currentRevision ? interval.outcome : 'changed';
+    const left = Math.max(from, task.start);
+    const right = Math.min(to, task.end);
+    const count = interval.windowReadings ?? 0;
+    if (!Number.isSafeInteger(count) || count < 0) throw new Error('Invalid reading count');
+    if (state !== 'changed' && left < right && count === 0) {
+      // An observation before a short backup can stay valid until after it.
+      // Keep the context visible without colouring the unsampled backup.
+      if (from < left) segments.push({ start: from, end: left, state });
+      segments.push({ start: left, end: right, state: 'unknown' });
+      if (right < to) segments.push({ start: right, end: to, state });
+      carried ||= interval.windowReadings === 0;
+    } else {
+      if (state !== 'changed' && left < right) readings += count;
+      segments.push({ start: from, end: to, state });
+    }
     cursor = to;
   }
   if (cursor < end) segments.push({ start: cursor, end, state: 'unknown' });
@@ -90,6 +105,8 @@ export function compareAvailability(
   return {
     bounds: { start, end },
     segments,
+    readings,
+    carried,
     timing,
     incomplete,
     changed: segments.some((part) => part.state === 'changed'),

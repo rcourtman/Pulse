@@ -166,7 +166,13 @@ to 24 hours within raw retention (48 hours). The response bounds include
 up to five minutes of context on each side. In this mode the target returns
 `currentRevision` and chronological `intervals` in place of the fleet series.
 Each interval has an inclusive start, exclusive end, outcome and revision.
-Adjacent identical states within a revision merge. Uncovered time is unknown,
+Each interval also reports `windowReadings`, the number of effective readings
+on the server timeline inside the requested window before context was added.
+Count the original timestamp before clipping. Resolve ties before counting.
+Adjacent identical states within a revision merge and their counts add.
+A zero count can accompany valid coverage when an earlier result still
+applies. Never present that coverage as a check performed during the window.
+Uncovered time is unknown,
 including an absent interval list. An expired window or more than 1,024
 intervals returns a target error instead of approximating or truncating.
 

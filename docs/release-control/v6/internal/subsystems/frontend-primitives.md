@@ -2813,6 +2813,11 @@ removal/failure retention and containing publication remain separate evidence.
 
 ## Shared Boundaries
 
+A retained check state can cross a whole backup without a new sample.
+Mark the overlap with the missing-reading pattern in that case. Keep
+the surrounding states visible and show the sample count for a clear
+result. The interval disclosure explains the distinction.
+
 **Monitoring readiness assertion.** Operators should be able to spot the
 condition, its timing and gaps in evidence at a glance. Prefer position,
 shape and a short accessible label. Use colour as a second cue. Keep

@@ -123,6 +123,12 @@ A newer listed backup can exist without a visible task. A task ending
 before that backup cannot answer whether the service failed during it.
 Keep this distinction even when the provider reports a successful poll.
 
+For check comparisons, use the guest interval as the requested window.
+A valid state can span an entire short backup without a single reading.
+Show the unsampled portion as unknown when the overlapping interval has
+no readings inside the window. Only the current check revision qualifies.
+A failure recorded at the exact finish falls outside the backup.
+
 PBS backup worker IDs may identify a backup group. Preserve that direct
 identity, but do not equate it to a PVE guest unless the existing canonical
 resource correlation produces one unambiguous match. Sync source/destination

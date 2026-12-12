@@ -32,17 +32,34 @@ func TestAvailabilityIntervals(t *testing.T) {
 	write("uncertain", "a", 10, 5, AvailabilityIndeterminate, 1)
 	write("changed", "a", 15, 20, AvailabilityIndeterminate, 2)
 	write("after", "a", 20, 5, AvailabilityUnreachable, 2)
-	got, err := store.QueryAvailabilityIntervals(context.Background(), "a", at(0), at(20))
+	got, err := store.QueryAvailabilityIntervals(context.Background(), "a", AvailabilityWindow{at(0), at(20)}, AvailabilityWindow{at(0), at(20)})
 	want := []AvailabilityInterval{
-		{at(0), at(3), AvailabilityReachable, 1},
-		{at(3), at(8), AvailabilityUnreachable, 1},
-		{at(10), at(15), AvailabilityIndeterminate, 1},
-		{at(15), at(20), AvailabilityIndeterminate, 2},
+		{at(0), at(3), AvailabilityReachable, 1, 1},
+		{at(3), at(8), AvailabilityUnreachable, 1, 1},
+		{at(10), at(15), AvailabilityIndeterminate, 1, 1},
+		{at(15), at(20), AvailabilityIndeterminate, 2, 1},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("intervals = %+v, %v, want %+v", got, err, want)
 	}
-	empty, err := store.QueryAvailabilityIntervals(context.Background(), "a", at(8), at(10))
+	write("first", "b", -20, 60, AvailabilityReachable, 1)
+	write("second", "b", 5, 60, AvailabilityReachable, 1)
+	write("equal", "b", 5, 60, AvailabilityReachable, 1)
+	write("third", "b", 10, 60, AvailabilityReachable, 1)
+	write("last", "b", 12, 60, AvailabilityReachable, 1)
+	bounds := AvailabilityWindow{at(0), at(20)}
+	for _, tc := range []struct{ a, b, n int }{{0, 5, 0}, {5, 12, 2}, {6, 10, 0}, {0, 20, 3}} {
+		intervals, err := store.QueryAvailabilityIntervals(context.Background(), "b", bounds, AvailabilityWindow{at(tc.a), at(tc.b)})
+		if err != nil || len(intervals) != 1 || intervals[0].WindowReadings != tc.n {
+			t.Fatalf("merged readings %+v: %+v, %v", tc, intervals, err)
+		}
+	}
+	for _, bad := range []AvailabilityWindow{{at(-1), at(5)}, {at(2), at(2)}, {at(1), at(21)}} {
+		if _, err := store.QueryAvailabilityIntervals(context.Background(), "b", bounds, bad); err == nil {
+			t.Fatalf("accepted invalid window %+v", bad)
+		}
+	}
+	empty, err := store.QueryAvailabilityIntervals(context.Background(), "a", AvailabilityWindow{at(8), at(10)}, AvailabilityWindow{at(8), at(10)})
 	if err != nil || len(empty) != 0 {
 		t.Fatalf("expired coverage = %+v, %v", empty, err)
 	}
@@ -64,11 +81,11 @@ func TestAvailabilityIntervalsRefuseTruncation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	intervals, err := store.QueryAvailabilityIntervals(context.Background(), "busy", start, start.Add(1024*time.Second))
+	intervals, err := store.QueryAvailabilityIntervals(context.Background(), "busy", AvailabilityWindow{start, start.Add(1024 * time.Second)}, AvailabilityWindow{start, start.Add(1024 * time.Second)})
 	if err != nil || len(intervals) != 1024 {
 		t.Fatalf("at limit: %d intervals, %v", len(intervals), err)
 	}
-	intervals, err = store.QueryAvailabilityIntervals(context.Background(), "busy", start, start.Add(1025*time.Second))
+	intervals, err = store.QueryAvailabilityIntervals(context.Background(), "busy", AvailabilityWindow{start, start.Add(1025 * time.Second)}, AvailabilityWindow{start, start.Add(1025 * time.Second)})
 	if err != ErrAvailabilityDetailLimit || intervals != nil {
 		t.Fatalf("over limit: %d intervals, %v", len(intervals), err)
 	}

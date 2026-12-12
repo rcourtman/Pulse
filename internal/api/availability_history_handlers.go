@@ -30,15 +30,10 @@ var availabilityHistoryRanges = map[string]time.Duration{
 	"365d": 365 * 24 * time.Hour,
 }
 
-type availabilityHistoryWindow struct {
-	Start time.Time `json:"start"`
-	End   time.Time `json:"end"`
-}
-
 type availabilityHistoryRequest struct {
-	Window    *availabilityHistoryWindow `json:"window,omitempty"`
-	TargetIDs []string                   `json:"targetIds"`
-	Range     string                     `json:"range,omitempty"`
+	Window    *pkgmetrics.AvailabilityWindow `json:"window,omitempty"`
+	TargetIDs []string                       `json:"targetIds"`
+	Range     string                         `json:"range,omitempty"`
 }
 
 type availabilityHistoryTargetError struct {
@@ -265,7 +260,7 @@ func normalizeAvailabilityHistoryIDs(targetIDs []string) []string {
 
 // An explicit window uses raw, half-open intervals. A whole rollup bucket
 // straddling an endpoint cannot establish which side saw a failure.
-func (r *Router) writeAvailabilityWindow(w http.ResponseWriter, req *http.Request, id string, target config.AvailabilityTarget, window availabilityHistoryWindow, now time.Time) {
+func (r *Router) writeAvailabilityWindow(w http.ResponseWriter, req *http.Request, id string, target config.AvailabilityTarget, window pkgmetrics.AvailabilityWindow, now time.Time) {
 	start, end := window.Start.UTC(), window.End.UTC()
 	earliest := pkgmetrics.AvailabilityDetailStart(now)
 	result := availabilityHistoryTargetResponse{TargetID: id}
@@ -285,14 +280,14 @@ func (r *Router) writeAvailabilityWindow(w http.ResponseWriter, req *http.Reques
 		}
 		result.CurrentRevision = target.ConfigRevision
 		if mock.IsMockEnabled() {
-			result.Intervals = []pkgmetrics.AvailabilityInterval{{Start: start, End: end, Revision: target.ConfigRevision, Outcome: pkgmetrics.AvailabilityReachable}}
+			result.Intervals = []pkgmetrics.AvailabilityInterval{{Start: start, End: end, Revision: target.ConfigRevision, Outcome: pkgmetrics.AvailabilityReachable, WindowReadings: 1}}
 		} else {
 			monitor := r.getTenantMonitor(req.Context())
 			if monitor == nil || monitor.GetMetricsStore() == nil {
 				writeErrorResponse(w, http.StatusServiceUnavailable, "availability_history_unavailable", "Availability history is unavailable", nil)
 				return
 			}
-			intervals, err := monitor.GetMetricsStore().QueryAvailabilityIntervals(req.Context(), id, start, end)
+			intervals, err := monitor.GetMetricsStore().QueryAvailabilityIntervals(req.Context(), id, pkgmetrics.AvailabilityWindow{Start: start, End: end}, window)
 			if errors.Is(err, pkgmetrics.ErrAvailabilityDetailLimit) {
 				result.Error = &availabilityHistoryTargetError{Code: "detail_limit", Message: "Too many changes to display this interval"}
 			} else if err != nil {

@@ -2604,6 +2604,10 @@ The security-privacy contract owns the tally and the schema v26 fields.
 
 ## Shared Boundaries
 
+A check result valid across the backup does not prove a reading occurred
+during it. Require current-revision readings inside the recorded guest
+window for both successful and failed results. Context cannot supply them.
+
 Coverage must withhold a comparison when the newest completed backup for
 the workload is later than the recorded task end. An online source can
 return an incomplete task list while its backup repository still lists

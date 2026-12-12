@@ -8,7 +8,8 @@ const part = (
   end: number,
   outcome: AvailabilityInterval['outcome'] = 'reachable',
   revision = 2,
-) => ({ start: instant(start), end: instant(end), outcome, revision });
+  windowReadings = start < 20000 && end > 10000 ? 1 : 0,
+) => ({ start: instant(start), end: instant(end), outcome, revision, windowReadings });
 const compare = (...intervals: AvailabilityInterval[]) =>
   compareAvailability({ start: 10000, end: 20000 }, 'one', {
     start: instant(0),
@@ -36,6 +37,31 @@ describe('backup availability', () => {
       timing: 'during',
     });
     expect(compare(part(10000, 20000)).incomplete).toBe(false);
+  });
+  it('separates live readings from valid context on either side of a short backup', () => {
+    for (const outcome of ['reachable', 'unreachable'] as const) {
+      const carried = part(0, 30000, outcome, 2, 0);
+      const result = compare(carried);
+      expect(result).toMatchObject({ timing: 'incomplete', readings: 0, carried: true });
+      expect(result.segments).toEqual([
+        { start: 0, end: 10000, state: outcome },
+        { start: 10000, end: 20000, state: 'unknown' },
+        { start: 20000, end: 30000, state: outcome },
+      ]);
+      expect(compare({ ...carried, windowReadings: undefined }).timing).toBe('incomplete');
+    }
+    expect(compare(part(0, 30000, 'reachable', 2, 4))).toMatchObject({
+      timing: 'clear',
+      readings: 4,
+    });
+    expect(compare(part(0, 15000, 'unreachable', 2, 0), part(15000, 30000))).toMatchObject({
+      timing: 'incomplete',
+      readings: 1,
+    });
+    expect(
+      compare(part(0, 15000, 'reachable', 2, 0), part(15000, 30000, 'unreachable')),
+    ).toMatchObject({ timing: 'during', incomplete: true, readings: 1 });
+    expect(() => compare(part(0, 30000, 'reachable', 2, -1))).toThrow();
   });
   it('excludes stale definitions and rejects malformed evidence', () => {
     expect(compare(part(10000, 20000, 'unreachable', 1))).toMatchObject({
