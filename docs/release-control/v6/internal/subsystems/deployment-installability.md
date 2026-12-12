@@ -2894,6 +2894,12 @@ post-update packet. Existing exact-candidate release gates remain unchanged.
 
 ## Shared Boundaries
 
+The self-hosted evaluation installer asks once before installing packages.
+Only an affirmative response or an explicit unattended opt-in seeds
+`CP_MSP_ONBOARDING_TELEMETRY=true`. Existing environments keep their choice.
+Only provider client containers may receive a recording deadline. They never
+receive the platform's deduplication receipt.
+
 Installer-managed helper upgrades restart the verified executable after effective isolated-unit and fixed socket-identity validation. Daemon reload or enabling an already-active socket alone does not replace an old process. Failure to restart aborts the installer and uses the existing safe-profile recovery transaction; collector-only updates still cannot replace the helper or unit.
 
 `frontend-modern/src/utils/localStorage.ts` is a shared browser-preference key

@@ -5905,6 +5905,12 @@ cleanup so readers cannot retain orphaned runtime or alert projections.
 
 ## Shared Boundaries
 
+In opted-in provider evaluations, host, Docker and Kubernetes monitoring
+record a local observation after a token-owned report enters live state.
+Use server receipt time even for skewed agent clocks. Repeated monitoring
+requires a new accepted report in the same workspace at least seven days
+later. A monitoring restart and a persisted inventory are insufficient.
+
 A positive VMID and ordered native endpoints establish `guestTimingRecorded`.
 A scheduled child needs a complete log and unique guest start and terminal
 markers with explicit local clock lines. Interpret them in the node's zone,

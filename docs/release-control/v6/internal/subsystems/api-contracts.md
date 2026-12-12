@@ -2065,6 +2065,11 @@ show `message`.
 
 ## Shared Boundaries
 
+The MSP onboarding report milestone derives from a consented, persisted
+`generated` activity event. Partial downloads, denied exports and schedules
+alone do not count. No request, report, destination or delivery result is
+projected into the onboarding receipt.
+
 The precise availability response includes `intervals[].windowReadings`.
 Zero is explicit. A client missing the field must withhold the in-window
 verdict. Fleet summaries and preset ranges keep their existing shape.

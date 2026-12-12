@@ -161,6 +161,13 @@ func agentSetupTokenMatchesWorkspace(token config.APITokenRecord, tenantID strin
 	return false
 }
 
+// HasEnabledAlertRoute uses the portal's definition without reading tokens
+// or the contents of active alerts.
+func HasEnabledAlertRoute(orgDir string) bool {
+	enabled, _ := readAlertRouteFacts(orgDir)
+	return enabled != nil && *enabled > 0
+}
+
 func readAlertRouteFacts(orgDir string) (*int, *int) {
 	enabledCount := 0
 	disabledCount := 0

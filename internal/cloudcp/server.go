@@ -68,6 +68,7 @@ func Run(ctx context.Context, version string) error {
 		return fmt.Errorf("open tenant registry: %w", err)
 	}
 	defer reg.Close()
+	study := openMSPOnboarding(cfg, reg, time.Now().UTC())
 
 	// Initialize Docker manager (best-effort — control plane can run without Docker for dev/testing)
 	var dockerMgr *cpDocker.Manager
@@ -79,6 +80,7 @@ func Run(ctx context.Context, version string) error {
 		TrialActivationPublicKey: cfg.TrialActivationPublicKey,
 		ControlPlaneBaseURL:      cfg.BaseURL,
 		ProviderHosted:           cfg.IsProviderHostedMSP(),
+		OnboardingUntil:          study.until(),
 		TrustedProxyCIDRs:        cfg.TrustedProxyCIDRs,
 		TenantDisplayName:        tenantDisplayNameResolver(reg),
 		TenantReportBrand: cpDocker.TenantReportBrandConfig{
@@ -201,6 +203,9 @@ func Run(ctx context.Context, version string) error {
 
 	// Start metrics updater
 	go runTenantStateMetrics(ctx, reg)
+	if study != nil {
+		go study.run(ctx, cfg, reg)
+	}
 
 	// Start server in background
 	go func() {

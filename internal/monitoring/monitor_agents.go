@@ -14,6 +14,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agentbinding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/agenttokens"
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/onboarding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
@@ -3214,6 +3215,9 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 	}
 
 	m.state.UpsertDockerHost(host)
+	if tokenRecord != nil && tokenRecord.ID != "" && host.TokenID == tokenRecord.ID {
+		onboarding.Accepted(m.GetOrgID(), receivedAt)
+	}
 	m.state.SetConnectionHealth(dockerConnectionPrefix+host.ID, true)
 
 	if !hadStoredDockerHost {
@@ -4449,6 +4453,9 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	}
 
 	m.state.UpsertHost(host)
+	if tokenRecord != nil && tokenRecord.ID != "" && host.TokenID == tokenRecord.ID {
+		onboarding.Accepted(m.GetOrgID(), receivedAt)
+	}
 	// A split recorded since the check above is applied by the state under
 	// its own lock; what follows (the node's back link, the agent's LXC
 	// filesystems, its alert coverage and the persisted continuity) uses the

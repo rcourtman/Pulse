@@ -10,10 +10,34 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/onboarding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/testutil"
 	"github.com/stretchr/testify/require"
 )
+
+func TestMSPOnboardingCompletedDownload(t *testing.T) {
+	testutil.SetMockMode(t, false)
+	dir := t.TempDir()
+	t.Setenv("PULSE_LEGACY_KEY_PATH", filepath.Join(dir, "absent-legacy.key"))
+	t.Setenv("PULSE_DATA_DIR", dir)
+	t.Setenv("PULSE_PROVIDER_HOSTED", "true")
+	t.Setenv("PULSE_TENANT_ID", "client")
+	t.Setenv("PULSE_TELEMETRY", "true")
+	t.Setenv(onboarding.UntilEnv, time.Now().Add(time.Hour).Format(time.RFC3339Nano))
+	h := NewReportingHandlers(nil, nil)
+	h.SetSystemSettingsStore(config.NewConfigPersistence(dir))
+	r := httptest.NewRequest(http.MethodGet, "/report", nil)
+	h.recordReportingDownload(r, config.ReportScheduleKindResources, 3, nil, 12)
+	e, err := onboarding.Read(dir)
+	require.NoError(t, err)
+	require.True(t, e.Generated.IsZero())
+	h.recordReportingDownload(r, config.ReportScheduleKindResources, 12, nil, 12)
+	e, err = onboarding.Read(dir)
+	require.NoError(t, err)
+	require.False(t, e.Generated.IsZero())
+	require.True(t, e.First.IsZero())
+}
 
 func TestReportingActivityDownloadRequiresCompleteResponse(t *testing.T) {
 	testutil.SetMockMode(t, false)

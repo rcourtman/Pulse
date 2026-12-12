@@ -143,6 +143,7 @@ func TestProviderMSPDeployEnvExampleMatchesBootstrapPath(t *testing.T) {
 	text := string(envBytes)
 	assertContainsAll(t, text,
 		"CP_ENV=production",
+		"CP_MSP_ONBOARDING_TELEMETRY=false",
 		"PULSE_PROVIDER_MSP_DATA_DIR=/data",
 		"PULSE_PROVIDER_MSP_DOCKER_NETWORK=pulse-provider-msp",
 		"PULSE_PROVIDER_MSP_DOCKER_SUBNET=172.30.0.0/24",
@@ -836,6 +837,8 @@ func TestProviderMSPSetupAsksForFirstRunValuesUpFront(t *testing.T) {
 		`PULSE_PROVIDER_MSP_ACME_EMAIL="${PULSE_PROVIDER_MSP_ACME_EMAIL:-}"`,
 		`PULSE_PROVIDER_MSP_CF_DNS_API_TOKEN="${PULSE_PROVIDER_MSP_CF_DNS_API_TOKEN:-}"`,
 		`read -r -s -p "Cloudflare API token`,
+		`Share these milestones with Pulse? [y/N]`,
+		`set_env_value CP_MSP_ONBOARDING_TELEMETRY true "${env_path}"`,
 		`read -r -p "Domain, e.g. pulse.example.com (Enter for a trial address): "`,
 		`[[ -f "${PULSE_PROVIDER_MSP_INSTALL_DIR}/.env" ]] && return 0`,
 		`die "${key} is not valid; check it and run setup.sh again"`,

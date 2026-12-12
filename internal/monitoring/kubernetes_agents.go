@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/onboarding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
@@ -437,6 +438,9 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 	}
 
 	m.state.UpsertKubernetesCluster(cluster)
+	if tokenRecord != nil && tokenRecord.ID != "" && cluster.TokenID == tokenRecord.ID {
+		onboarding.Accepted(m.GetOrgID(), receivedAt)
+	}
 	m.state.SetConnectionHealth(kubernetesConnectionPrefix+identifier, true)
 	m.recordKubernetesPodMetrics(cluster, receivedAt)
 	m.refreshUnifiedResourceStoreAfterAgentReport()

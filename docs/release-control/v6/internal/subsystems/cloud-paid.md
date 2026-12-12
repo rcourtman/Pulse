@@ -4001,6 +4001,36 @@ in `pkg/licensing/service_lapsed_test.go`,
 `TestProviderMSPLicenseRefreshRefusesALapsedLicence` in
 `internal/cloudcp/provider_msp_license_refresh_test.go`.
 
+### Opt-in first client outcomes for provider evaluations
+
+New signed self-hosted evaluations can explicitly opt in during setup.
+Unattended setup defaults off and accepts only
+`PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY=true` to opt in. To stop, set
+`CP_MSP_ONBOARDING_TELEMETRY=false` in the installation's `.env` and recreate
+the control plane. Existing clients can retain local milestone timestamps
+until recreated. The control plane is the sole sender. Never opt in a lab.
+
+The observation window starts at the opted-in control plane's first start
+before any client workspace exists. Preserve that start and a random
+evaluation-only receipt through restarts. If a random receipt cannot be
+created or persisted, skip enrolment and keep monitoring available.
+Stop after 30 days or at licence
+expiry, whichever comes first. The wire contract is a separate POST to
+`/v1/telemetry/msp-onboarding`. It never includes tenant, licence, account,
+installation or resource identifiers, content, destinations or timestamps.
+Do not attach this information to licence renewals or ordinary usage pings.
+
+Count a platform once per observed milestone. The first active workspace
+is distinct from the first accepted, token-owned host, Docker or Kubernetes
+report stored by monitoring. Compare server receipt time with platform start,
+including exactly 30 minutes in the target. A second accepted report at least
+168 hours later must be in the same workspace. Enabled alert destinations
+and generated reports are independent outcomes. Never infer delivery or
+continuous availability. Missing observations are unknown. Proof covers
+the sender contract, accepted ingest and successful exports in
+`TestMSPOnboarding`, `TestMSPOnboardingAcceptedReports` and
+`TestMSPOnboardingCompletedDownload`.
+
 ### Provider-hosted MSP platforms buy and renew their own licence
 
 A provider-hosted control plane now buys and renews its licence through the
