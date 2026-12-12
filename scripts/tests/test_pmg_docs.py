@@ -108,14 +108,14 @@ class PMGDocsTest(unittest.TestCase):
             "labels the row Readings stale",
             "last-report age as Readings stale · `<age>`",
             "out of Healthy into Degraded",
-            "Searching for `readings stale`, `stale data`, or text from the collection error matches affected gateways",
+            "Searching for `readings stale`, `stale data`, `poll failed`, or text from the collection error matches affected gateways",
             "Offline gateway remains under Offline",
-            "open critical alerts keep their alert indicator alongside Readings stale",
+            "open critical alerts keep their alert indicator alongside the reading warning",
             "Readings stale. Showing the last poll.",
             "PMG collection error: ...",
             "without attributing a quiet poll to PMG itself",
             "demoted from green Online to neutral Last reported online",
-            "clears Readings stale and restores Healthy",
+            "clears Readings stale or Poll failed, and restores Healthy",
             "without reloading or restarting Pulse",
             "Older published releases may not display Readings stale",
         ):
@@ -131,12 +131,13 @@ class PMGDocsTest(unittest.TestCase):
         self.assertIn("export type MailGatewayFreshnessKind = 'stale' | 'collection-error';", drawer)
         self.assertIn("PMG API authentication failed", drawer)
         self.assertIn("PMG collection failed", drawer)
+        self.assertIn("badge: 'Poll failed',", drawer)
         self.assertIn("summarizePartitionedStaleSourceItems(", table)
         self.assertIn("(gateway) => gateway.pmg?.hostname", table)
         collection_heading = "Some Mail Gateway collections failed."
         collection_body = (
-            "Affected uptime, mail-flow, quarantine, and queue figures reflect the last "
-            "values received before polling failed. Check the affected Mail Gateway "
+            "Affected uptime, mail-flow, quarantine, and queue figures may be missing or "
+            "out of date. Check the affected Mail Gateway "
             "connections in Settings."
         )
         stale_heading = "Some Mail Gateway readings are stale."
@@ -154,7 +155,8 @@ class PMGDocsTest(unittest.TestCase):
             f"{collection_heading} `{collection_body}`",
             f"{stale_heading} `{stale_body}`",
             "Explicit poll failures and silent polls get separate banners",
-            "reported `error`, `failed` or `unauthorized`, or returned an error before reporting any status",
+            "the PMG poll reported `error`, `failed` or `unauthorized`, or it returned an error before reporting any status",
+            "When the connection fails, the row shows Poll failed and the banner says no reading time reported. The failed attempt is not a successful reading.",
             "Both banners can appear together, and each hides on its own once no displayed gateway still matches it",
             "followed by its PMG host, such as `mx (mx.east.example)`",
             "`PMG API authentication failed`, `PMG collection failed`",
@@ -164,7 +166,7 @@ class PMGDocsTest(unittest.TestCase):
             (ROOT / "docs/monitoring/METRICS_DATA_FLOW.md").read_text(encoding="utf-8").split()
         )
         self.assertIn(f"**{collection_heading}** `{collection_body}`", data_flow)
-        self.assertIn("for explicit PMG `error`/`failed`/`unauthorized` collection failures", data_flow)
+        self.assertIn("for failed connections and explicit PMG `error`/`failed`/`unauthorized` collection failures", data_flow)
 
     def test_live_ticking_stale_ages_match_source(self):
         summary = frontend("features/platformPage/staleSourceSummary.ts")

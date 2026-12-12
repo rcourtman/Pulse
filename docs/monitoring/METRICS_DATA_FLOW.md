@@ -273,9 +273,10 @@ checking that [the affected readings advanced](#check-what-is-still-moving).
 
 - **Proxmox → Mail Gateway** (`/proxmox/mail`: **Some Mail Gateway readings are stale.** `Affected uptime, mail-flow, quarantine, and queue figures reflect the last successful Mail Gateway poll, not current conditions.`)
   for silent gateways, alongside a separate structured warning banner
-  (**Some Mail Gateway collections failed.** `Affected uptime, mail-flow, quarantine, and queue figures reflect the last values received before polling failed. Check the affected Mail Gateway connections in Settings.`)
-  for explicit PMG `error`/`failed`/`unauthorized` collection failures; each
-  clears independently and namesake gateways are told apart by host.
+  (**Some Mail Gateway collections failed.** `Affected uptime, mail-flow, quarantine, and queue figures may be missing or out of date. Check the affected Mail Gateway connections in Settings.`)
+  for failed connections and explicit PMG `error`/`failed`/`unauthorized`
+  collection failures. A failed connection's latest attempt is not a reading.
+  Each banner clears independently and namesake gateways are told apart by host.
 - **TrueNAS → Storage** (`/truenas/storage`: **Some TrueNAS storage readings are stale.** `Affected pool, dataset, and disk capacity, health, and temperature figures reflect the last successful TrueNAS poll, not current conditions.`)
 
 Those two banners clear when live polling recovers or the filters leave only

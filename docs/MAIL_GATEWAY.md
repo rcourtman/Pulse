@@ -156,11 +156,11 @@ gateways or when live readings recover. Explicit poll failures and silent polls
 get separate banners, because they call for different checks:
 
 - **Some Mail Gateway collections failed.** `Affected uptime, mail-flow,
-  quarantine, and queue figures reflect the last values received before polling
-  failed. Check the affected Mail Gateway connections in Settings.` appears when
-  a displayed gateway's PMG poll reported `error`, `failed` or `unauthorized`,
-  or returned an error before reporting any status. Start with the connection's
-  credentials and reachability in Settings.
+  quarantine, and queue figures may be missing or out of date. Check the
+  affected Mail Gateway connections in Settings.` appears when Pulse could not
+  connect to the gateway, the PMG poll reported `error`, `failed` or
+  `unauthorized`, or it returned an error before reporting any status.
+  Start with the connection's credentials and reachability in Settings.
 - **Some Mail Gateway readings are stale.** `Affected uptime, mail-flow,
   quarantine, and queue figures reflect the last successful Mail Gateway poll,
   not current conditions.` appears when a displayed gateway's PMG poll went
@@ -175,21 +175,27 @@ is available, counting any remaining gateways as `more gateway` /
 `more gateways`, ignoring linked-agent timestamps, and ticking live without
 re-announcing the status region). When two displayed gateways share a name, each
 is followed by its PMG host, such as `mx (mx.east.example)`. Initial pending
-discovery with no error and unrelated non-PMG source stalls stay quiet. The
-table keeps the retained mail, quarantine and node queue counts visible so you
-do not lose the last known figures, labels the row **Readings stale** (adding
+discovery with no error and unrelated non-PMG source stalls stay quiet.
+
+When the connection fails, the row shows **Poll failed** and the banner says
+**no reading time reported**. The failed attempt is not a successful reading.
+Expand the row to see **This poll did not return readings** and any reported
+error. For other stale or failed readings, the table keeps the retained mail,
+quarantine and node queue counts visible when available, labels the row
+**Readings stale** (adding
 the last-report age as **Readings stale · `<age>`** when known, ticking live in
 lockstep with the top banner from the gateway's own last Mail Gateway reading
 while ignoring linked-agent timestamps and unset timestamps), and takes the
 gateway out of **Healthy** into **Degraded** in the status filter. Searching for
-`readings stale`, `stale data`, or text from the collection error matches
+`readings stale`, `stale data`, `poll failed`, or text from the collection error matches
 affected gateways:
 
 - **Offline and critical alerts stay visible:** An explicitly **Offline**
   gateway remains under **Offline**, and open critical alerts keep their alert
-  indicator alongside **Readings stale**. Non-healthy state text beneath the
-  instance name also stays visible alongside **Readings stale**.
-- **Row details separate quiet polls from PMG faults:** Expanding the row shows
+  indicator alongside the reading warning. Non-healthy state text beneath the
+  instance name also stays visible alongside **Readings stale** or **Poll failed**.
+- **Row details separate quiet polls from PMG faults:** For other stale or
+  failed readings, expanding the row shows
   **Readings stale. Showing the last poll.** together with the collection-error
   or report-age detail (such as `PMG collection error: ...`,
   `PMG API authentication failed`, `PMG collection failed` or `No PMG report
@@ -202,8 +208,9 @@ affected gateways:
   neutral **Last reported online** so stale cluster nodes do not read as
   currently green.
 - **Recovery updates live:** When a fresh PMG poll arrives, the view updates
-  the counts, clears **Readings stale** and restores **Healthy** (when no
-  offline state or open alert remains) without reloading or restarting Pulse.
+  the counts, clears **Readings stale** or **Poll failed**, and restores
+  **Healthy** (when no offline state or open alert remains) without reloading or
+  restarting Pulse.
 
 Older published releases may not display **Readings stale** when another source
 keeps the gateway online. On those builds, compare the reading time and PMG's

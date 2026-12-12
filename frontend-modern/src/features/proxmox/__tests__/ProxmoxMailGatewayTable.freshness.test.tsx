@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Alert } from '@/types/api';
@@ -225,7 +225,7 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
     expect(collection).toBeVisible();
     expect(collection).toHaveAttribute('role', 'status');
     expect(collection).toHaveTextContent(
-      'Some Mail Gateway collections failed. Affected uptime, mail-flow, quarantine, and queue figures reflect the last values received before polling failed. Check the affected Mail Gateway connections in Settings.',
+      'Some Mail Gateway collections failed. Affected uptime, mail-flow, quarantine, and queue figures may be missing or out of date. Check the affected Mail Gateway connections in Settings.',
     );
     expect(screen.getByTestId('proxmox-mail-gateway-collection-notice-detail')).toHaveTextContent(
       'Last Mail Gateway reading: mail-gateway-error (no report for 11m).',
@@ -247,6 +247,67 @@ describe('ProxmoxMailGatewayTable stale readings notice', () => {
     expect(context).toHaveTextContent(
       'PMG collection error: PMG API 503 Service Unavailable (last report 11m ago).',
     );
+  });
+
+  it('reports a failed PMG connection even when its failed attempt refreshed the source sighting', () => {
+    const attemptedAt = new Date(Date.now() - 5 * 60_000).toISOString();
+    const gateway = makeGateway({
+      id: 'pmg-attempt',
+      name: 'mail-gateway-attempt',
+      instanceId: 'pmg-attempt',
+      status: 'offline',
+    });
+    const failed: Resource = {
+      ...gateway,
+      sourceStatus: { pmg: { status: 'online', lastSeen: attemptedAt } },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '10h' }],
+      },
+      pmg: { instanceId: 'pmg-attempt', nodeCount: 0, connectionHealth: 'unhealthy' },
+    };
+    const [resources, setResources] = createSignal([
+      failed,
+      makeGateway({
+        id: 'pmg-peer',
+        name: 'mail-gateway-peer',
+        instanceId: 'pmg-peer',
+        pmgSourceStatus: 'online',
+      }),
+    ]);
+    render(() => (
+      <ProxmoxMailGatewayTable
+        resources={resources()}
+        emptyTitle="No gateways"
+        emptyDescription="No gateways"
+      />
+    ));
+
+    const collection = screen.getByTestId('proxmox-mail-gateway-collection-notice-detail');
+    expect(collection).toHaveTextContent('mail-gateway-attempt (no reading time reported)');
+    expect(collection).not.toHaveTextContent(/5 min|10h/);
+    const toggle = screen.getByRole('button', { name: 'Expand details for mail-gateway-attempt' });
+    const row = within(toggle.closest('tr')!);
+    expect(row.getByText('Offline')).toBeVisible();
+    expect(row.getByText('Poll failed')).toBeVisible();
+    fireEvent.click(toggle);
+    const context = screen.getByTestId('pmg-drawer-degradation-context');
+    expect(context).toHaveTextContent(
+      'Poll failed. This poll did not return readings. PMG API connection failed.',
+    );
+    expect(context).not.toHaveTextContent(/last report|10h/);
+    expect(screen.queryByTestId('proxmox-mail-gateway-stale-notice')).toBeNull();
+
+    setResources([
+      {
+        ...gateway,
+        status: 'online',
+        sourceStatus: failed.sourceStatus,
+        pmg: { ...gateway.pmg, connectionHealth: 'healthy' },
+      },
+      resources()[1],
+    ]);
+    expect(screen.queryByTestId('proxmox-mail-gateway-collection-notice')).toBeNull();
   });
 
   it('matches resource.agent.hostname, resource.identity.hostname, stale terms, and exclusions through the shared platform matcher', () => {

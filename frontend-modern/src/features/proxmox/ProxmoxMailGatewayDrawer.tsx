@@ -397,6 +397,7 @@ export type MailGatewayFreshnessKind = 'stale' | 'collection-error';
 
 export interface MailGatewayStaleNotice {
   kind: MailGatewayFreshnessKind;
+  connectionFailed?: true;
   badge: string;
   age: string | null;
   detail: string;
@@ -415,9 +416,22 @@ export const getMailGatewayStaleNotice = (
   const explicitTopLevelStale = resource.sourceStatus?.pmg?.status === 'stale';
   const entry = getResourceSourceStatus(resource, 'pmg');
   const status = typeof entry?.status === 'string' ? entry.status.trim().toLowerCase() : '';
+  const error = asTrimmedString(entry?.error);
+  // The monitor publishes an offline PMG record with a new LastSeen on a
+  // connection failure. A recent source sighting here is not a mail reading.
+  const connectionHealth = asTrimmedString(readPmgExtendedMeta(resource)?.connectionHealth);
+  if (connectionHealth?.toLowerCase() === 'unhealthy') {
+    return {
+      kind: 'collection-error',
+      connectionFailed: true,
+      badge: 'Poll failed',
+      age: null,
+      detail: error ? `PMG API connection failed: ${error}` : 'PMG API connection failed',
+      ...(error ? { error } : {}),
+    };
+  }
   if (!explicitTopLevelStale && CONNECTED_PMG_SOURCE_STATUSES.has(status)) return null;
 
-  const error = asTrimmedString(entry?.error);
   if (!explicitTopLevelStale && status === 'pending' && !error) return null;
 
   const healthStale = getResourceStaleness(resource);
