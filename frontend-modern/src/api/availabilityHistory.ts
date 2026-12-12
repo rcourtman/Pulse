@@ -42,6 +42,8 @@ export interface AvailabilityHistoryTargetError {
 }
 
 export interface AvailabilityInterval {
+  /** Readings in the requested window, excluding surrounding context. */
+  windowReadings?: number;
   start: string;
   end: string;
   outcome: 'reachable' | 'unreachable' | 'indeterminate';

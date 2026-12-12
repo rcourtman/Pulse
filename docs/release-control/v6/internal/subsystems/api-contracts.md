@@ -2065,6 +2065,10 @@ show `message`.
 
 ## Shared Boundaries
 
+The precise availability response includes `intervals[].windowReadings`.
+Zero is explicit. A client missing the field must withhold the in-window
+verdict. Fleet summaries and preset ranges keep their existing shape.
+
 The monitoring read at `POST /api/availability-history` accepts a
 single-target `window` instead of a named range. The precise mode returns
 bounded intervals and the current revision as specified in

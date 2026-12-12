@@ -7,6 +7,12 @@ import (
 	"time"
 )
 
+// AvailabilityWindow includes its start and excludes its end.
+type AvailabilityWindow struct {
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end"`
+}
+
 // AvailabilityInterval records continuous coverage by one outcome and check
 // revision. Time between intervals has no valid reading.
 type AvailabilityInterval struct {
@@ -14,6 +20,9 @@ type AvailabilityInterval struct {
 	End      time.Time           `json:"end"`
 	Outcome  AvailabilityOutcome `json:"outcome"`
 	Revision int64               `json:"revision"`
+	// WindowReadings counts accepted timeline readings inside the requested
+	// window only. A valid predecessor can cover the window with zero readings.
+	WindowReadings int `json:"windowReadings"`
 }
 
 var ErrAvailabilityDetailLimit = errors.New("too many availability intervals")
@@ -27,7 +36,11 @@ func AvailabilityDetailStart(now time.Time) time.Time {
 // QueryAvailabilityIntervals reads the predecessor and the window from one
 // indexed snapshot. A later reading supersedes an earlier one even if that
 // later reading expires first. Equal timestamps use the last accepted row.
-func (s *Store) QueryAvailabilityIntervals(ctx context.Context, targetID string, start, end time.Time) ([]AvailabilityInterval, error) {
+func (s *Store) QueryAvailabilityIntervals(ctx context.Context, targetID string, bounds, window AvailabilityWindow) ([]AvailabilityInterval, error) {
+	start, end := bounds.Start, bounds.End
+	if !window.End.After(window.Start) || window.Start.Before(start) || window.End.After(end) {
+		return nil, fmt.Errorf("requested window must lie within availability bounds")
+	}
 	if targetID == "" || !end.After(start) || end.Sub(start) > availabilityRawRetention {
 		return nil, fmt.Errorf("invalid availability detail window")
 	}
@@ -57,6 +70,7 @@ func (s *Store) QueryAvailabilityIntervals(ctx context.Context, targetID string,
 			last := &result[n-1]
 			if last.End.Equal(pending.Start) && last.Revision == pending.Revision && last.Outcome == pending.Outcome {
 				last.End = pending.End
+				last.WindowReadings += pending.WindowReadings
 				return nil
 			}
 		}
@@ -76,6 +90,11 @@ func (s *Store) QueryAvailabilityIntervals(ctx context.Context, targetID string,
 		next.End = time.Unix(0, expiry).UTC()
 		if err := flush(next.Start); err != nil {
 			return nil, err
+		}
+		// Count the original timestamp before clipping. A superseded row
+		// with the same timestamp has zero duration and never reaches the sum.
+		if !next.Start.Before(window.Start) && next.Start.Before(window.End) {
+			next.WindowReadings = 1
 		}
 		if next.Start.Before(start) {
 			next.Start = start.UTC()

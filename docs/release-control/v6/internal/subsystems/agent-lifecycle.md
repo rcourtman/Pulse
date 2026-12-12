@@ -2664,6 +2664,9 @@ schema v26 fields.
 
 ## Shared Boundaries
 
+Assigned checks count toward `windowReadings` at server receipt time.
+The device clock and an extended validity period cannot add readings.
+
 The shared BackupTask field `guestTimingRecorded` is provider evidence.
 A direct guest task or an unambiguous pair of guest timestamps from a
 complete scheduled PVE log can set it. Never use the agent's zone to

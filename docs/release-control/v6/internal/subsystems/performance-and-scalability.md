@@ -908,6 +908,10 @@ parity and consuming browser evidence remain separate acceptance obligations.
 
 ## Shared Boundaries
 
+The precise availability read counts effective samples inside the original
+window during the existing ordered scan. Resolve ties and count before
+coalescing. Preserve the single indexed read and the interval limit.
+
 Ceph and storage pool drawers share one lazy history import to avoid
 duplicating its dynamic dependency list in both route bundles. Keep the
 chart demand-loaded and preserve existing per-chunk and total budgets.

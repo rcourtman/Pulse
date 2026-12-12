@@ -118,7 +118,7 @@ func TestAvailabilityHistoryWindow(t *testing.T) {
 	}
 	query := func(ids []string, start, end time.Time, r string, status int) availabilityHistoryTargetResponse {
 		t.Helper()
-		body, _ := json.Marshal(availabilityHistoryRequest{TargetIDs: ids, Window: &availabilityHistoryWindow{start, end}, Range: r})
+		body, _ := json.Marshal(availabilityHistoryRequest{TargetIDs: ids, Window: &metrics.AvailabilityWindow{Start: start, End: end}, Range: r})
 		rec := httptest.NewRecorder()
 		router.handleAvailabilityHistory(rec, httptest.NewRequest(http.MethodPost, "/api/availability-history", bytes.NewReader(body)))
 		if rec.Code != status {
@@ -136,8 +136,18 @@ func TestAvailabilityHistoryWindow(t *testing.T) {
 	ids := []string{target.ID}
 	end := at.Add(time.Minute)
 	got := query(ids, at, end, "", 200)
-	if len(got.Intervals) != 1 || !got.Intervals[0].Start.Equal(at) || !got.Intervals[0].End.Equal(at.Add(3*time.Second)) || got.CurrentRevision != target.ConfigRevision || got.Summary != nil {
+	if len(got.Intervals) != 1 || got.Intervals[0].WindowReadings != 1 || !got.Intervals[0].Start.Equal(at) || !got.Intervals[0].End.Equal(at.Add(3*time.Second)) || got.CurrentRevision != target.ConfigRevision || got.Summary != nil {
 		t.Fatalf("detail: %+v", got)
+	}
+	// Both requests see the same interval in context. Neither contains the reading.
+	for _, w := range []metrics.AvailabilityWindow{
+		{Start: at.Add(time.Second), End: end},
+		{Start: at.Add(-time.Minute), End: at},
+	} {
+		result := query(ids, w.Start, w.End, "", 200)
+		if len(result.Intervals) != 1 || result.Intervals[0].WindowReadings != 0 {
+			t.Fatalf("context counted as a reading: %+v", result)
+		}
 	}
 	if got := query([]string{"missing"}, at, end, "", 200); got.Error == nil || got.Error.Code != "not_found" {
 		t.Fatal(got)

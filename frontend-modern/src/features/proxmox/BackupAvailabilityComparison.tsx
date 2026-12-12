@@ -72,7 +72,7 @@ const summary = {
   before: 'Check failed before backup only',
   after: 'Check failed after backup only',
   both: 'Check failed before and after backup',
-  clear: 'No check failures during backup',
+  clear: 'Reachable',
   incomplete: 'Incomplete readings',
 } satisfies Record<Comparison['timing'], string>;
 
@@ -108,7 +108,14 @@ function Timeline(props: { task: BackupWindow; result: Comparison }) {
               />
             </Show>
           </Show>
-          {summary[props.result.timing]}
+          {props.result.timing === 'incomplete' && props.result.carried && !props.result.readings
+            ? 'No reading during backup'
+            : summary[props.result.timing]}
+          <Show when={props.result.timing === 'clear'}>
+            <span class="font-normal text-muted">
+              · {props.result.readings} {props.result.readings === 1 ? 'reading' : 'readings'}
+            </span>
+          </Show>
         </strong>
         <Show when={props.result.timing === 'during' && props.result.incomplete}>
           <span class="text-muted">Partial readings</span>
@@ -166,6 +173,9 @@ function Timeline(props: { task: BackupWindow; result: Comparison }) {
           <p>
             {time.resolvedOptions().timeZone} · Backup {period(props.task)}
           </p>
+          <Show when={props.result.carried}>
+            <p>Earlier readings do not confirm the check state during the backup.</p>
+          </Show>
           <Show when={props.result.changed}>
             <p>Check configuration changed. Earlier readings are excluded.</p>
           </Show>
