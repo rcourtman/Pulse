@@ -333,6 +333,11 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             ("ALERT_WEBHOOK_DELETE_CONFIRM_LABEL", webhook_list),
             ("Most common: {failureBreakdown()[0].label}", delivery_health_card),
             ("Most common failure (${windowDays}d): ${dominant.label}", destinations_presentation),
+            ('data-testid="delivery-health-not-retried"', delivery_health_card),
+            ('data-testid="delivery-health-not-retried-note"', delivery_health_card),
+            ("Not retried", delivery_health_card),
+            ("ALERT_DESTINATIONS_DELIVERY_NOT_RETRIED_NOTE", delivery_health_card),
+            ("DELIVERY_FAILURE_CLASSES_NOT_RETRIED", destinations_presentation),
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
@@ -344,6 +349,7 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             "**Test** is disabled while the destination is switched off (**Enable this webhook to send a test**)",
             "**Delete** asks for inline confirmation (**Confirm delete** / **Cancel**) before removing it.",
             "the delivery health summary highlights the **Most common** terminal failure over the reporting window (default 7 days) using plain-language failure causes rather than raw internal tokens",
+            "In its **Failure causes** breakdown, authentication, TLS, configuration, and rejected failures carry a **Not retried** tag with one shared note beneath the list reminding you to fix the cause before retrying, while retryable causes (including unknown failures) stay untagged.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
