@@ -50,7 +50,6 @@ import {
 } from './DockerNativeTableShared';
 import { useDockerHostIdentities } from './dockerHostIdentity';
 import {
-  DOCKER_STALE_READINGS_LABEL,
   applyDockerSourceFreshness,
   buildDockerNetworkAttachmentRows,
   dockerContainerRunState,
@@ -376,7 +375,7 @@ const AttachmentRowCard: Component<{ row: DockerNetworkAttachmentRow }> = (props
     });
   const staleNotice = () => getDockerStaleNotice(props.row.resource);
   const showSeparateStaleCue = () =>
-    Boolean(staleNotice()) && props.row.status.label !== DOCKER_STALE_READINGS_LABEL;
+    Boolean(staleNotice()) && props.row.status.label !== staleNotice()?.label;
   return (
     <div class="rounded-sm border border-border bg-surface px-3 py-2">
       <div class="grid gap-x-3 gap-y-1 text-[11px] md:grid-cols-[minmax(0,1.2fr)_7rem_9rem_minmax(0,1fr)] md:items-start">
@@ -413,7 +412,7 @@ const AttachmentRowCard: Component<{ row: DockerNetworkAttachmentRow }> = (props
           </div>
         </div>
         <Show
-          when={props.row.status.label === DOCKER_STALE_READINGS_LABEL ? staleNotice() : null}
+          when={props.row.status.label === staleNotice()?.label ? staleNotice() : null}
           fallback={
             <span
               class={dockerStateTextToneClass(props.row.status.variant) || 'text-base-content'}
@@ -676,10 +675,12 @@ export const DockerNetworksTable: Component<DockerNetworksTableProps> = (props) 
         >
           <DockerStaleSourcesBanner
             resources={staleBannerResources()}
+            collectionHeading="Some Docker network collections failed."
             heading="Some Docker network readings are stale."
             body="Attached containers, subnets, and network state reflect the last successful Docker report, not current conditions."
             affectedNoun={['network', 'networks']}
             testId="docker-networks-stale-banner"
+            collectionTestId="docker-networks-collection-error-banner"
           />
           <PlatformTableShell
             title={props.title ?? 'Networks'}

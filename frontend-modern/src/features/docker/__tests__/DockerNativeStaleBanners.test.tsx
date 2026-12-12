@@ -191,16 +191,16 @@ describe('summarizeStaleDockerSources', () => {
     expect(summary.staleCount).toBe(3);
     expect(summary.items).toEqual([
       {
+        id: 'docker-2',
+        name: 'docker-2',
+        lastReadingMs: null,
+        reportedAge: null,
+      },
+      {
         id: 'docker-1',
         name: 'docker-1',
         lastReadingMs: Date.parse('2026-12-05T11:30:00.000Z'),
         reportedAge: null,
-      },
-      {
-        id: 'docker-2',
-        name: 'docker-2',
-        lastReadingMs: null,
-        reportedAge: '22m',
       },
     ]);
   });
@@ -626,10 +626,16 @@ describe('Docker native table stale banners', () => {
       />
     ));
 
+    const collectionBanner = screen.getByTestId('docker-storage-collection-error-banner');
+    expect(collectionBanner).toHaveTextContent('Some Docker storage collections failed.');
+    expect(screen.getByTestId('docker-storage-collection-error-banner-detail')).toHaveTextContent(
+      'unknown-03 (no reading time reported)',
+    );
+
     const banner = screen.getByTestId('docker-storage-stale-banner-detail');
     expect(banner).not.toHaveTextContent('edge-01');
+    expect(banner).not.toHaveTextContent('unknown-03');
     expect(banner).toHaveTextContent('store-02 18 mins ago');
-    expect(banner).toHaveTextContent('unknown-03 (no reading time reported)');
     expect(banner).toHaveTextContent('legacy-04 2 hours ago');
     const open = (name: string) =>
       fireEvent.click(screen.getByRole('button', { name: new RegExp(`details for ${name}`, 'i') }));
@@ -645,16 +651,36 @@ describe('Docker native table stale banners', () => {
 
     open('unknown-03');
     const failed = screen.getByTestId('docker-stale-readings-notice');
+    expect(failed).toHaveTextContent('Collection error.');
     expect(failed).toHaveTextContent('Docker collection error');
     expect(failed).toHaveTextContent('Docker socket unavailable');
     expect(failed).not.toHaveTextContent('2h');
 
+    const unknownRow = document.querySelector('[data-docker-storage-row="docker:unknown-03"]')!;
+    expect(unknownRow.querySelector('[data-docker-stale="storage-usage"]')?.textContent).toBe(
+      'Collection error',
+    );
+    const storeRow = document.querySelector('[data-docker-storage-row="docker:store-02"]')!;
+    expect(storeRow.querySelector('[data-docker-stale="storage-usage"]')).toHaveTextContent(
+      'Stale data · 18m',
+    );
+
     const search = screen.getByPlaceholderText('Search storage usage');
+    fireEvent.input(search, { target: { value: 'collection error' } });
+    expect(document.querySelector('[data-docker-storage-row="docker:unknown-03"]')).not.toBeNull();
+    expect(document.querySelector('[data-docker-storage-row="docker:store-02"]')).toBeNull();
+    expect(screen.queryByTestId('docker-storage-stale-banner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('docker-storage-collection-error-banner')).toBeInTheDocument();
+
     fireEvent.input(search, { target: { value: 'stale data' } });
     expect(document.querySelector('[data-docker-storage-row="docker:edge-01"]')).toBeNull();
+    expect(document.querySelector('[data-docker-storage-row="docker:unknown-03"]')).toBeNull();
     expect(document.querySelector('[data-docker-storage-row="docker:store-02"]')).not.toBeNull();
+    expect(screen.queryByTestId('docker-storage-collection-error-banner')).not.toBeInTheDocument();
+
     fireEvent.input(search, { target: { value: 'edge-01' } });
     expect(screen.queryByTestId('docker-storage-stale-banner')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('docker-storage-collection-error-banner')).not.toBeInTheDocument();
   });
 
   it('renders the Storage banner on DockerVolumesTable when no Engine Storage Usage table is mounted, with unnamed row fallback', () => {
@@ -887,5 +913,163 @@ describe('Docker native table stale banners', () => {
     );
     expect(svcNotice).toHaveTextContent('No Docker report for 28m');
     unmountServices();
+  });
+
+  it('splits collection-error banners from stale banners on Networks and Swarm and avoids duplicate cues on healthy collection-failed attachments', () => {
+    const failedSource = {
+      docker: {
+        status: 'error',
+        lastSeen: '2026-12-05T11:42:00.000Z',
+        error: 'daemon socket timeout',
+      },
+    };
+    const staleSource = {
+      docker: { status: 'stale', lastSeen: '2026-12-05T11:30:00.000Z' },
+    };
+    const failedNet = makeDockerNetwork({
+      id: 'net-err',
+      name: 'payments_net',
+      docker: {
+        hostname: 'docker-err',
+        hostSourceId: 'host-err',
+        driver: 'bridge',
+        scope: 'local',
+        networkId: 'net-err',
+      },
+      sourceStatus: failedSource,
+    });
+    const staleNet = makeDockerNetwork({
+      id: 'net-stale',
+      name: 'batch_net',
+      docker: {
+        hostname: 'docker-stale',
+        hostSourceId: 'host-stale',
+        driver: 'bridge',
+        scope: 'local',
+        networkId: 'net-stale',
+      },
+      sourceStatus: staleSource,
+    });
+    const healthyFailedCtr = makeDockerContainer({
+      id: 'ctr-ok-err',
+      name: 'payments-api',
+      sourceStatus: failedSource,
+      docker: {
+        hostname: 'docker-err',
+        hostSourceId: 'host-err',
+        containerState: 'running',
+        health: 'healthy',
+        image: 'acme/api:1',
+        networks: [{ name: 'payments_net', ipv4: '172.18.0.10' }],
+      },
+    });
+    const unhealthyFailedCtr = makeDockerContainer({
+      id: 'ctr-bad-err',
+      name: 'payments-worker',
+      sourceStatus: failedSource,
+      docker: {
+        hostname: 'docker-err',
+        hostSourceId: 'host-err',
+        containerState: 'running',
+        health: 'unhealthy',
+        image: 'acme/worker:1',
+        networks: [{ name: 'payments_net', ipv4: '172.18.0.11' }],
+      },
+    });
+    const identities = buildDockerHostIdentities([]);
+    const { unmount: unmountNet } = render(() => (
+      <DockerHostIdentitiesProvider value={() => identities}>
+        <DockerNetworksTable
+          resources={[failedNet, staleNet]}
+          relatedResources={[failedNet, staleNet, healthyFailedCtr, unhealthyFailedCtr]}
+          emptyIcon={emptyIcon}
+          emptyTitle="No networks"
+          emptyDescription="None"
+        />
+      </DockerHostIdentitiesProvider>
+    ));
+
+    expect(screen.getByTestId('docker-networks-collection-error-banner')).toHaveTextContent(
+      'Some Docker network collections failed.',
+    );
+    expect(screen.getByTestId('docker-networks-collection-error-banner-detail')).toHaveTextContent(
+      'docker-err 18 mins ago',
+    );
+    expect(screen.getByTestId('docker-networks-stale-banner')).toHaveTextContent(
+      'Some Docker network readings are stale.',
+    );
+    expect(screen.getByTestId('docker-networks-stale-banner-detail')).toHaveTextContent(
+      'docker-stale 30 mins ago',
+    );
+
+    const errNetRow = document.querySelector('[data-docker-network-row="net-err"]')!;
+    expect(errNetRow.querySelector('[data-docker-stale="network"]')).toHaveTextContent(
+      'Collection error · 18m',
+    );
+    fireEvent.click(errNetRow);
+    const detail = document.querySelector('[data-testid="docker-network-detail"]')!;
+    expect(detail.querySelector('[data-testid="docker-stale-readings-notice"]')).toHaveTextContent(
+      'Collection error. Docker collection error (last report 18m ago)',
+    );
+    // Healthy attachment uses Collection error · 18m as its status without duplicating next to the name.
+    expect(detail.querySelector('[data-docker-attachment-state="warning"]')).toHaveTextContent(
+      'Collection error · 18m',
+    );
+    // Only the unhealthy attachment shows the separate inline Collection error cue next to its name.
+    const inlineAttachmentCues = detail.querySelectorAll(
+      '[data-docker-stale="network-attachment"]',
+    );
+    expect(inlineAttachmentCues).toHaveLength(1);
+    expect(inlineAttachmentCues[0]).toHaveTextContent('Collection error · 18m');
+
+    vi.advanceTimersByTime(60_000);
+    expect(errNetRow.querySelector('[data-docker-stale="network"]')).toHaveTextContent(
+      'Collection error · 19m',
+    );
+    expect(detail.querySelector('[data-docker-attachment-state="warning"]')).toHaveTextContent(
+      'Collection error · 19m',
+    );
+    unmountNet();
+
+    const failedSvc: Resource = {
+      id: 'svc-err',
+      type: 'docker-service',
+      name: 'ingress-api',
+      displayName: 'ingress-api',
+      platformId: 'host-err',
+      platformType: 'docker',
+      sourceType: 'agent',
+      status: 'online',
+      lastSeen: FIXED_NOW,
+      sourceStatus: failedSource,
+      docker: {
+        hostname: 'docker-err',
+        hostSourceId: 'host-err',
+        desiredTasks: 2,
+        runningTasks: 2,
+        mode: 'replicated',
+        image: 'acme/ingress:1',
+      },
+    };
+    const { unmount: unmountSwarm } = render(() => (
+      <DockerHostIdentitiesProvider value={() => identities}>
+        <DockerServicesTable
+          resources={[failedSvc]}
+          emptyIcon={emptyIcon}
+          emptyTitle="No services"
+          emptyDescription="None"
+        />
+      </DockerHostIdentitiesProvider>
+    ));
+    expect(screen.getByTestId('docker-swarm-collection-error-banner')).toHaveTextContent(
+      'Some Docker Swarm collections failed.',
+    );
+    expect(screen.queryByTestId('docker-swarm-stale-banner')).not.toBeInTheDocument();
+    expect(
+      document
+        .querySelector('[data-docker-service-row="svc-err"]')!
+        .querySelector('[data-docker-stale="service"]'),
+    ).toHaveTextContent('Collection error · 19m');
+    unmountSwarm();
   });
 });

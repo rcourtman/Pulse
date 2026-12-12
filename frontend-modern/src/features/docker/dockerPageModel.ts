@@ -237,8 +237,12 @@ export const dockerServiceReplicaStatus = (resource: Resource): StatusIndicator 
 };
 
 export const DOCKER_STALE_READINGS_LABEL = 'Stale data';
+export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';
+
+export type DockerFreshnessKind = 'stale' | 'collection-error';
 
 export interface DockerStaleNotice {
+  kind?: DockerFreshnessKind;
   label: string;
   age: string | null;
   detail: string;
@@ -251,11 +255,16 @@ export interface DockerStaleNotice {
 }
 
 export interface ResolvedDockerStaleNotice {
+  kind: DockerFreshnessKind;
   label: string;
   cueLabel: string;
   age: string | null;
   detail: string;
 }
+
+export const isDockerCollectionErrorNotice = (
+  notice: Pick<DockerStaleNotice, 'kind' | 'isErrorOnly'> | null | undefined,
+): boolean => Boolean(notice && (notice.kind === 'collection-error' || notice.isErrorOnly));
 
 const DOCKER_ERROR_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
 const MIN_VALID_DOCKER_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
@@ -290,15 +299,17 @@ export const resolveDockerStaleAge = (
   return asTrimmedString(reportedAge) || null;
 };
 
-export const formatDockerStaleCueLabel = (age: string | null | undefined): string =>
-  age ? `${DOCKER_STALE_READINGS_LABEL} · ${age}` : DOCKER_STALE_READINGS_LABEL;
+export const formatDockerStaleCueLabel = (
+  age: string | null | undefined,
+  label: string = DOCKER_STALE_READINGS_LABEL,
+): string => (age ? `${label} · ${age}` : label);
 
 export const buildDockerStaleDetail = (
-  isErrorOnly: boolean,
+  isCollectionError: boolean,
   age: string | null,
   sourceError?: string,
 ): string => {
-  const base = isErrorOnly
+  const base = isCollectionError
     ? age
       ? `Docker collection error (last report ${age} ago) — showing the last report received.`
       : 'Docker collection error — showing the last report received.'
@@ -312,17 +323,24 @@ export const resolveDockerStaleNoticeAt = (
   notice: DockerStaleNotice,
   nowMs: number,
 ): ResolvedDockerStaleNotice => {
+  const isCollectionError = isDockerCollectionErrorNotice(notice);
+  const kind: DockerFreshnessKind = isCollectionError ? 'collection-error' : 'stale';
+  const label =
+    notice.label ||
+    (isCollectionError ? DOCKER_COLLECTION_ERROR_LABEL : DOCKER_STALE_READINGS_LABEL);
   const age = resolveDockerStaleAge(notice.lastReadingMs, notice.age, nowMs);
   const hasMetadata =
+    notice.kind !== undefined ||
     notice.lastReadingMs !== undefined ||
     notice.isErrorOnly !== undefined ||
     notice.sourceError !== undefined;
   return {
-    label: notice.label,
-    cueLabel: formatDockerStaleCueLabel(age),
+    kind,
+    label,
+    cueLabel: formatDockerStaleCueLabel(age, label),
     age,
     detail: hasMetadata
-      ? buildDockerStaleDetail(Boolean(notice.isErrorOnly), age, notice.sourceError)
+      ? buildDockerStaleDetail(isCollectionError, age, notice.sourceError)
       : notice.detail,
   };
 };
@@ -350,17 +368,23 @@ const resolveDockerStaleNotice = (
   if (!isStale && !isError) return null;
 
   const sourceError = asTrimmedString(dockerSource?.error) || asTrimmedString(agentSource?.error);
+  const kind: DockerFreshnessKind = isError ? 'collection-error' : 'stale';
+  const label = isError ? DOCKER_COLLECTION_ERROR_LABEL : DOCKER_STALE_READINGS_LABEL;
   const isErrorOnly = isError && !isStale;
   const lastReadingMs = dockerOnly
     ? getSourceLastReadingMs(resource, 'docker')
     : getDockerResourceLastReadingMs(resource);
-  const reportedAge = healthStale?.age ?? null;
+  // For an explicit collection error, only use the impaired source's own receipt
+  // timestamp rather than a resource-wide health staleness age that may belong
+  // to another source.
+  const reportedAge = isError ? null : (healthStale?.age ?? null);
   const age =
     nowMs !== undefined ? resolveDockerStaleAge(lastReadingMs, reportedAge, nowMs) : reportedAge;
   return {
-    label: DOCKER_STALE_READINGS_LABEL,
+    kind,
+    label,
     age,
-    detail: buildDockerStaleDetail(isErrorOnly, age, sourceError || undefined),
+    detail: buildDockerStaleDetail(isError, age, sourceError || undefined),
     ...(lastReadingMs !== null ? { lastReadingMs } : {}),
     ...(isErrorOnly ? { isErrorOnly: true } : {}),
     ...(sourceError ? { sourceError } : {}),
@@ -419,21 +443,25 @@ export const summarizeStaleDockerApplicationHosts = (
   const byHost = new Map<string, StaleSourceItem>();
   for (const entry of entries) {
     if (!entry.staleness) continue;
-    const staleResources: Resource[] = [];
-    if (entry.app.host && getDockerStaleNotice(entry.app.host)) {
-      staleResources.push(entry.app.host);
+    const isCollectionError = isDockerCollectionErrorNotice(entry.staleness);
+    const notices: DockerStaleNotice[] = [];
+    if (entry.app.host) {
+      const notice = getDockerStaleNotice(entry.app.host);
+      if (notice) notices.push(notice);
     }
     for (const container of entry.app.containers) {
-      if (getDockerStaleNotice(container)) staleResources.push(container);
+      const notice = getDockerStaleNotice(container);
+      if (notice) notices.push(notice);
     }
-    let lastReadingMs: number | null = null;
+    let lastReadingMs: number | null = entry.staleness.lastReadingMs ?? null;
     let reportedAge: string | null = entry.staleness.age ?? null;
-    for (const resource of staleResources) {
-      const ms = getDockerResourceLastReadingMs(resource);
+    for (const notice of notices) {
+      if (isCollectionError && !isDockerCollectionErrorNotice(notice)) continue;
+      const ms = notice.lastReadingMs ?? null;
       if (ms !== null && (lastReadingMs === null || ms < lastReadingMs)) {
         lastReadingMs = ms;
       }
-      reportedAge = pickLongerReportedAge(reportedAge, getResourceStaleness(resource)?.age ?? null);
+      reportedAge = pickLongerReportedAge(reportedAge, notice.age ?? null);
     }
     const name =
       entry.hostLabel !== '—'
@@ -471,8 +499,9 @@ export const applyDockerSourceFreshness = (
   getNotice: DockerStaleNoticeReader = getDockerStaleNotice,
 ): StatusIndicator => {
   if (base.variant === 'danger' || base.variant === 'warning') return base;
-  if (getNotice(resource)) {
-    return { variant: 'warning', label: DOCKER_STALE_READINGS_LABEL };
+  const notice = getNotice(resource);
+  if (notice) {
+    return { variant: 'warning', label: notice.label };
   }
   return base;
 };

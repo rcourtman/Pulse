@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "b778dd07263304531c12f2d88d1309966c8fbf63",
+  "verified_at": "2026-12-12T22:01:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerApplications.tsx",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx",
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx",
+    "frontend-modern/src/features/docker/dockerComposeApplication.ts",
+    "frontend-modern/src/features/docker/dockerPageModel.ts",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerApplications.tsx": "a743cda28e3463301dcb9e1b66a55d1af208adc16c840d876ff9ef4eb94d64a0",
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx": "df1f1309616a86c8d83cefd08f1d711649d3ae048d7b47e2e3e516a02d7814c6",
+    "frontend-modern/src/features/docker/DockerImagesTable.tsx": "82dbf136654e9d6241e06249c102c00eddd81e0982ff7a69391d56ea6c62d050",
+    "frontend-modern/src/features/docker/DockerNativeTableShared.tsx": "d1e7b277305695133e0978682bbe535c6c861bfae4d5eddbbabbb2d191a19314",
+    "frontend-modern/src/features/docker/DockerNetworksTable.tsx": "c0a8d226a7fec6c7a5d7e0ce17f2f70f76d4d9181bd07ca2b5f25b0a76ea5ff0",
+    "frontend-modern/src/features/docker/dockerComposeApplication.ts": "6bce56bcf957a80fbc2fd62df6dca8373fb393b71fb96db486da2dc5846a8d16",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "be41dffce4b914ada0769a2f24f4489d553d8a37142849e836a2c48d3491ad04",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "b572c41bed4935afafe5885e9db02ffd4f401a41c24207b11f32bb5a5c8a873e"
+  },
+  "routes": [
+    "/docker",
+    "/docker/applications",
+    "/docker/networks",
+    "/docker/storage",
+    "/docker/swarm"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Playwright 1.56.1 paired production builds (baseline b778dd072633 vs candidate) on Chromium 141.0.7390.37 across desktop light (1440x900) and touch phone light/dark (390x844); all 16 paired PNG screenshots visually inspected with 0 console errors, 0 page errors, 0px horizontal overflow, and 0 clipped cues.",
+    "/docker Active Alerts with docker-fail (sourceStatus.docker error + lastSeen 18m ago + health telemetry_stale 55m), docker-auth (unauthorized + Go zero-time + telemetry_stale 2h), and docker-stale (stale 25m): payments-api row moves from Stale data to Collection error · 18m and expanded drawer notice leads with Collection error and Last Docker report: 18m ago; auth-proxy shows unaged Collection error without 2h contamination; analytics-worker retains Stale data · 25m.",
+    "/docker/applications desktop (1440x900 light) and phone (390x844 light and dark): splits collection failures (Some Compose application collections failed. Last Docker reading: docker-auth (no reading time reported) and docker-fail 18 mins ago.) from quiet staleness (Some Compose application readings are stale. Last Docker reading: docker-stale 25 mins ago.); payments-stack shows Collection error · 18m, auth-stack shows Collection error, analytics-stack keeps Stale data · 25m, edge-stack stays green Healthy; payments-alert-stack stacks Collection error · 18m cleanly under the full app name on 390px.",
+    "/docker/networks (payments_net expanded) and /docker/storage (docker-fail expanded): separate collection-failure and stale-reading banners with Docker-only timestamps, Collection error · 18m row cues, Collection error drawer notices preserving dial unix /var/run/docker.sock: permission denied, and unaged Collection error for docker-auth.",
+    "/docker/swarm: separate collection-failure (docker-fail 18 mins ago) and quiet-stale (docker-stale 25 mins ago) banners with Collection error · 18m and Stale data · 25m cues."
+  ],
+  "interactions": [
+    "Loaded /docker/applications on 1440x900 light and 390x844 light/dark, verifying split banners, Docker-only host timestamps, Compose status pills, stacked phone cue under payments-alert-stack, and 0px horizontal overflow.",
+    "Loaded /docker/networks on 1440x900 light and clicked payments_net row to expand its inline detail panel, verifying the Collection error drawer notice and attached container states.",
+    "Loaded /docker/storage on 1440x900 light and clicked docker-fail row to expand its inline storage breakdown panel, verifying split banners, Collection error · 18m and unaged Collection error row cues, and the drawer notice.",
+    "Loaded /docker on 1440x900 light and 390x844 light, scrolled to Active Alerts, and clicked the Container OOMKilled row to expand its inline alert drawer, verifying Collection error · 18m and the expanded alert notice.",
+    "Loaded /docker/swarm on 1440x900 light, verifying separate Swarm collection-failure and stale-reading banners and service row cues."
+  ]
+}

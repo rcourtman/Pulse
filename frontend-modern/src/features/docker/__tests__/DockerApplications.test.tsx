@@ -681,14 +681,21 @@ describe('DockerApplications', () => {
             agent: { status: 'online', lastSeen: '2026-12-05T07:59:50Z' },
           },
         },
-        // Second silence: 45m ago, running two Compose apps (must deduplicate to one host entry).
+        // Second silence: 45m ago, explicit collection error, running two Compose apps (must deduplicate to one host entry in the collection-error banner).
         {
           ...makeHost('host-prod', 'docker-prod'),
           sourceStatus: {
             docker: { status: 'error', error: 'daemon timeout', lastSeen: '2026-12-05T07:15:00Z' },
           },
         },
-        // Third silence: 18m ago.
+        // Quiet stale host: 50m ago.
+        {
+          ...makeHost('host-stage', 'docker-stage'),
+          sourceStatus: {
+            docker: { status: 'stale', lastSeen: '2026-12-05T07:10:00Z' },
+          },
+        },
+        // Third quiet silence: 18m ago.
         {
           ...makeHost('host-lab', 'docker-lab'),
           sourceStatus: {
@@ -759,6 +766,20 @@ describe('DockerApplications', () => {
           },
         }),
         makeContainer({
+          id: 'c-stage-1',
+          name: 'stage-app',
+          docker: {
+            hostSourceId: 'host-stage',
+            hostname: 'docker-stage',
+            containerId: 'c-stage-1',
+            containerState: 'running',
+            labels: {
+              'com.docker.compose.project': 'stage-stack',
+              'com.docker.compose.service': 'app',
+            },
+          },
+        }),
+        makeContainer({
           id: 'c-lab-1',
           name: 'lab-app',
           docker: {
@@ -815,21 +836,48 @@ describe('DockerApplications', () => {
         </DockerHostIdentitiesProvider>
       ));
 
+      const collectionBanner = screen.getByTestId('docker-applications-collection-error-notice');
+      expect(collectionBanner).toHaveTextContent('Some Compose application collections failed.');
+      const collectionDetail = screen.getByTestId(
+        'docker-applications-collection-error-notice-detail',
+      );
+      expect(collectionDetail).toHaveAttribute('aria-live', 'off');
+      expect(collectionDetail).toHaveTextContent('Last Docker reading: docker-prod 45 mins ago.');
+
       const detail = screen.getByTestId('docker-applications-stale-notice-detail');
       expect(detail).toHaveAttribute('aria-live', 'off');
       expect(detail).toHaveTextContent(
-        'Last Docker reading: docker-edge 2 hours ago, docker-prod 45 mins ago, docker-backup (no report for 22m) and 1 more host.',
+        'Last Docker reading: docker-edge 2 hours ago, docker-stage 50 mins ago, docker-backup (no report for 22m) and 1 more host.',
       );
 
-      // Narrowing search to the Go-zero-time host shows its telemetry_stale age fallback.
+      // Collection-errored Compose rows show Collection error pills rather than Stale data.
+      const mediaRow = document.querySelector('[data-docker-application-row="media-stack"]')!;
+      expect(mediaRow.querySelector('[data-docker-application-stale-pill]')).toHaveTextContent(
+        'Collection error · 45m',
+      );
+      const edgeRow = document.querySelector('[data-docker-application-row="edge-ingress"]')!;
+      expect(edgeRow.querySelector('[data-docker-application-stale-pill]')).toHaveTextContent(
+        'Stale data · 2h',
+      );
+
+      // Narrowing search to the Go-zero-time host shows its telemetry_stale age fallback and hides the collection-error banner.
       const searchInput = screen.getByPlaceholderText('Search Compose applications or hosts');
       fireEvent.input(searchInput, { target: { value: 'backup-stack' } });
+      expect(screen.queryByTestId('docker-applications-collection-error-notice')).toBeNull();
       expect(screen.getByTestId('docker-applications-stale-notice-detail')).toHaveTextContent(
         'Last Docker reading: docker-backup (no report for 22m).',
       );
 
-      // Narrowing to the fresh stack hides the stale banner completely.
+      // Narrowing search to "collection error" shows only collection-failed stacks and hides the quiet stale banner.
+      fireEvent.input(searchInput, { target: { value: 'collection error' } });
+      expect(screen.getByTestId('docker-applications-collection-error-notice')).toBeInTheDocument();
+      expect(screen.queryByTestId('docker-applications-stale-notice')).toBeNull();
+      expect(document.querySelector('[data-docker-application-row="media-stack"]')).not.toBeNull();
+      expect(document.querySelector('[data-docker-application-row="edge-ingress"]')).toBeNull();
+
+      // Narrowing to the fresh stack hides both banners completely.
       fireEvent.input(searchInput, { target: { value: 'fresh-stack' } });
+      expect(screen.queryByTestId('docker-applications-collection-error-notice')).toBeNull();
       expect(screen.queryByTestId('docker-applications-stale-notice')).toBeNull();
     } finally {
       vi.useRealTimers();

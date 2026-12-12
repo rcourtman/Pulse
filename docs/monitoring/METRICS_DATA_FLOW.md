@@ -317,6 +317,16 @@ Configs sections: **Some Docker Swarm readings are stale.** `Service replicas, t
 nodes, and secret or config metadata reflect the last successful Docker report, not current
 conditions.`).
 
+When a Docker source reports an explicit `error`, `failed`, or `unauthorized` collection failure,
+each Docker tab shows a separate collection-failure banner (**Some Compose application collections
+failed.**, **Some Docker image collections failed.**, **Some Docker network collections failed.**,
+**Some Docker storage collections failed.**, and **Some Docker Swarm collections failed.**) with its
+own live-ticking `Last Docker reading: ...` detail line, and affected rows, Compose status pills,
+network attachment cards, open drawers, host drawers, and Docker **Active Alerts** rows label the
+fault **Collection error** (`Collection error · <age>` when a valid Docker `lastSeen` timestamp is
+present, ticking live without adopting unrelated agent or resource-wide staleness ages) rather than
+**Stale data**, while preserving worse container, Swarm, and alert verdicts.
+
 ### Disks and storage pools
 
 Stale physical disk temperatures and SSD life stay muted as last known without triggering live **Running Hot**, and temperature or SMART history charts defer until live reporting recovers.
