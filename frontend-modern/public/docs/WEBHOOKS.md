@@ -210,7 +210,11 @@ A terminal failure means **no further automatic retry**, not that the delivery
 was successful or its history was deleted. In **Alerts → Notifications**, the
 delivery health summary highlights the **Most common** terminal failure over the
 reporting window (default 7 days) using plain-language failure causes rather
-than raw internal tokens, and **Recent delivery activity** shows the per-attempt
+than raw internal tokens. In its **Failure causes** breakdown, authentication,
+TLS, configuration, and rejected failures carry a **Not retried** tag with one
+shared note beneath the list reminding you to fix the cause before retrying,
+while retryable causes (including unknown failures) stay untagged. **Recent
+delivery activity** shows the per-attempt
 destination, timestamp, failure class and HTTP status. The list interleaves
 delivery attempts with held and deferred notification events newest first. When
 more than one category is present, use
