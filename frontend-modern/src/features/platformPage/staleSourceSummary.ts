@@ -20,7 +20,7 @@ export interface StaleSourceItem {
   reportedAge: string | null;
 }
 
-// A notice names at most this many resources and counts the rest, so a large
+// A notice normally names this many resources and counts the rest, so a large
 // estate losing its poll does not push the page's tables down the screen.
 export const STALE_SOURCE_ITEMS_NAMED = 3;
 
@@ -222,9 +222,20 @@ export interface DescribeStaleSourceOptions {
   affectedNoun?: Noun;
 }
 
+// A grouped source can have a provider timestamp and a longer telemetry
+// gap. Keep the two facts distinct rather than backdating the provider poll.
+const longerReportedGap = (item: StaleSourceItem, now: number): number => {
+  if (item.lastReadingMs === null) return 0;
+  const gap = parseStaleReportedAgeMs(item.reportedAge);
+  return gap !== null && gap > now - item.lastReadingMs ? gap : 0;
+};
+
 const describeItem = (item: StaleSourceItem, now: number): string => {
   if (item.lastReadingMs !== null) {
-    return `${item.name} ${formatRelativeTime(item.lastReadingMs, { now })}`;
+    const reading = `${item.name} ${formatRelativeTime(item.lastReadingMs, { now })}`;
+    return longerReportedGap(item, now)
+      ? `${reading} (reported stale age: ${item.reportedAge})`
+      : reading;
   }
   if (item.reportedAge) return `${item.name} (no report for ${item.reportedAge})`;
   return `${item.name} (no reading time reported)`;
@@ -243,7 +254,20 @@ export const describeStaleSourceItems = (
     return `Affected: ${pluralize(affected, options.affectedNoun)}.`;
   }
   const ordered = [...items].sort((a, b) => compareStaleSourceItems(a, b, now));
-  const named = ordered.slice(0, STALE_SOURCE_ITEMS_NAMED).map((item) => describeItem(item, now));
+  const visible = ordered.slice(0, STALE_SOURCE_ITEMS_NAMED);
+  // Allow one extra name for the longest conflicting age without displacing
+  // a never-read source or one of the oldest provider readings.
+  let longestGap = 0;
+  let extra: StaleSourceItem | undefined;
+  for (const item of ordered) {
+    const gap = longerReportedGap(item, now);
+    if (gap > longestGap) {
+      longestGap = gap;
+      extra = item;
+    }
+  }
+  if (extra && !visible.includes(extra)) visible.push(extra);
+  const named = visible.map((item) => describeItem(item, now));
   const remaining = ordered.length - named.length;
   const list =
     remaining > 0

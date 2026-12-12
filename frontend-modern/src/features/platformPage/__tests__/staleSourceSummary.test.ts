@@ -254,3 +254,19 @@ describe('staleSourceSummary', () => {
     expect(grouped.stale.map((item) => item.name)).toEqual(['ceph (pve-west)']);
   });
 });
+
+it('keeps the oldest provider readings and exposes longer reported staleness until catch-up', () => {
+  const items = ['North', 'West', 'South', 'East'].map((name, i) => ({
+    id: name,
+    name,
+    lastReadingMs: NOW - [2, 20, 15, 10][i] * MINUTE,
+    reportedAge: i === 0 ? '45m' : null,
+  }));
+  const options = { sourceLabel: 'vCenter', moreNoun: ['more source', 'more sources'] } as const;
+  expect(describeStaleSourceItems(items, NOW, options)).toBe(
+    'Last vCenter reading: West 20 mins ago, South 15 mins ago, East 10 mins ago and North 2 mins ago (reported stale age: 45m).',
+  );
+  expect(describeStaleSourceItems(items.slice(0, 1), NOW + 43 * MINUTE, options)).toBe(
+    'Last vCenter reading: North 45 mins ago.',
+  );
+});
