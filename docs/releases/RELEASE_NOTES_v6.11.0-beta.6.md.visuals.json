@@ -1,28 +1,19 @@
 {
   "schema_version": 1,
-  "decision": "Selected six single-state captures from v6.10.0..HEAD. Checked merged PRs, current routes, locators, and deterministic mock data. The capture plan has not been run in Playwright.",
+  "decision": "Five single-state captures cover the three highlights, earlier charts in Proxmox drawers, and the reasons shown in Backup Coverage. Routes and locators were checked against HEAD, deterministic mock fixtures, and browser test evidence. The screenshots have yet to be rendered.",
   "captures": [
     {
-      "id": "infrastructure-map",
-      "title": "See how your infrastructure connects",
-      "description": "The Map shows hosts, workloads, and their connections. The network inspector stays beside the diagram so you can explore without losing sight of the estate.",
+      "id": "map-network-inspector",
+      "title": "Map with the network inspector open",
+      "description": "See how hosts and workloads connect while browsing networks, link speeds, and traffic in the docked inspector.",
       "viewport": {
-        "width": 1600,
-        "height": 1050
+        "width": 1440,
+        "height": 1000
       },
       "before": null,
       "after": {
         "route": "/map",
         "steps": [
-          {
-            "action": "wait",
-            "locator": {
-              "kind": "label",
-              "value": "Infrastructure map",
-              "exact": true,
-              "nth": 0
-            }
-          },
           {
             "action": "click",
             "locator": {
@@ -49,27 +40,17 @@
       "section": "Highlights"
     },
     {
-      "id": "machines-virtual-machines",
-      "title": "Standalone guests in Machines",
-      "description": "The VMs tab shows guests reported by Pulse agents. This example shows Libvirt and XCP-ng guests with their host, power state, and resource readings.",
+      "id": "machines-vm-inventory",
+      "title": "Virtual machines reported by Pulse agents",
+      "description": "The VMs tab shows guest state, host, hypervisor, and available readings. This example includes Libvirt/KVM and XCP-ng guests.",
       "viewport": {
         "width": 1280,
-        "height": 800
+        "height": 900
       },
       "before": null,
       "after": {
         "route": "/standalone/vms",
-        "steps": [
-          {
-            "action": "wait",
-            "locator": {
-              "kind": "text",
-              "value": "kvm-app-prod-01",
-              "exact": true,
-              "nth": 0
-            }
-          }
-        ],
+        "steps": [],
         "ready": {
           "kind": "text",
           "value": "xcp-gateway-01",
@@ -86,12 +67,41 @@
       "section": "Highlights"
     },
     {
-      "id": "proxmox-node-charts",
-      "title": "Charts are easier to reach in resource drawers",
-      "description": "Open a Proxmox node to find its charts near the top, with the time range and custom window controls beside the drawer tabs.",
+      "id": "pulse-business-plan",
+      "title": "Pulse Business in Plans & Billing",
+      "description": "The plan card lists unlimited seats, app and PDF report branding, and the next-business-day support target.",
       "viewport": {
-        "width": 1440,
-        "height": 1000
+        "width": 1280,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/settings/pulse-intelligence/billing/plan",
+        "steps": [],
+        "ready": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "proxmox-node-charts",
+      "title": "Charts in the Proxmox node drawer",
+      "description": "Open a node to see charts higher in the drawer, with the time range and custom window controls beside the tabs.",
+      "viewport": {
+        "width": 1280,
+        "height": 960
       },
       "before": null,
       "after": {
@@ -124,87 +134,45 @@
       "section": "What's improved"
     },
     {
-      "id": "stale-storage-readings",
-      "title": "Storage names sources with stale readings",
-      "description": "The Pools warning identifies affected sources and shows the age of their last readings.",
-      "viewport": {
-        "width": 1100,
-        "height": 760
-      },
-      "before": null,
-      "after": {
-        "route": "/proxmox/storage",
-        "steps": [],
-        "ready": {
-          "kind": "testid",
-          "value": "storage-stale-notice-detail",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "storage-stale-notice",
-          "exact": true,
-          "nth": 0
-        }
-      },
-      "section": "Disks and storage"
-    },
-    {
       "id": "backup-coverage-reasons",
-      "title": "See why a workload is unprotected",
-      "description": "Backup Coverage explains protection gaps directly in each affected row. This workload has guest snapshots and needs a separate backup.",
+      "title": "Why workloads are unprotected",
+      "description": "Backup Coverage explains the gaps inline, including workloads with no successful backup and those with only guest snapshots.",
       "viewport": {
-        "width": 1200,
-        "height": 900
+        "width": 1280,
+        "height": 800
       },
       "before": null,
       "after": {
-        "route": "/proxmox/backups/coverage?q=docs-portal-01&posture=unprotected",
-        "steps": [],
+        "route": "/proxmox/backups/coverage?q=portal-01&posture=unprotected",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "text",
+              "value": "No successful backup",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Sort by Workload",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
         "ready": {
           "kind": "text",
           "value": "Only guest snapshots",
           "exact": true,
           "nth": 0
-        },
-        "crop": {
-          "kind": "role",
-          "role": "region",
-          "name": "Backup inspection",
-          "exact": true,
-          "nth": 0
         }
       },
       "section": "Proxmox, PBS and backups"
-    },
-    {
-      "id": "docker-application-health",
-      "title": "Docker Applications distinguishes Running from Healthy",
-      "description": "Compose applications show Healthy when container health checks confirm it. The status column also flags applications that need attention.",
-      "viewport": {
-        "width": 1180,
-        "height": 880
-      },
-      "before": null,
-      "after": {
-        "route": "/docker/applications",
-        "steps": [],
-        "ready": {
-          "kind": "role",
-          "role": "link",
-          "name": "document-ingest",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "docker-page",
-          "exact": true,
-          "nth": 0
-        }
-      },
-      "section": "TrueNAS, vSphere and Docker"
     }
   ]
 }
