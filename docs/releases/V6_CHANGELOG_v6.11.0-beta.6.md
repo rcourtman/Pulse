@@ -4,6 +4,7 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Release v6.11.0-beta.6 (#6562)
 - Restore Map filters and scroll position on Back (#6561)
 - Close the alert store before pruning recovery test history (#6560)
 - Keep Map navigation usable with a keyboard and screen reader (#6559)
