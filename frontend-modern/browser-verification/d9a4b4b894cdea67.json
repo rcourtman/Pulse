@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "2ed716045ba805f0f434f867a29bf21edb443b08",
+  "verified_at": "2026-12-12T07:22:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts": "82c2664c6f82e47c391f2f982cd4ed2ef93cf4c38c458dc73523d67156b5e529",
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "5634c52d29c55dcc589895af6f54665e2c45a069437aa4876b616d6aa06aee2b",
+    "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts": "29dcc74319287802517a704a11443672bc160005ebf0ba83bd8e332f74903e4e"
+  },
+  "routes": [
+    "/proxmox/ceph"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Full-app Chromium on the exact parent source and baseline with identical local API and WebSocket fixtures, fixed time, and light theme on both viewports.",
+    "A failed cluster's last Ceph reading is 20 minutes across the banner, row, and expanded readings instead of an unrelated one hour or ten hours; the poll error and the last collector remain visible.",
+    "The quiet cluster keeps its separate 18-minute warning and the fresh cluster stays Healthy. Paired table and expanded captures inspected at both widths; no document overflow or page or console errors."
+  ],
+  "interactions": [
+    "Expanded and collapsed the failed cluster with the desktop disclosure and by tapping its row on the phone.",
+    "Searched for the quiet cluster and restored the full table; the failure warning followed the shown clusters."
+  ]
+}

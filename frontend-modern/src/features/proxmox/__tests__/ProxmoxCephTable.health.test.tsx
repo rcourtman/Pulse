@@ -178,9 +178,17 @@ describe('Ceph reported health', () => {
           },
         },
       };
-      render(() => table(() => [failed]));
+      const quiet: Resource = {
+        ...cluster('QuietCeph', 'warning', 'HEALTH_OK'),
+        sourceStatus: { proxmox: { status: 'stale' } },
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
+      };
+      render(() => table(() => [failed, quiet]));
       const banner = screen.getByTestId('proxmox-ceph-collection-notice-detail');
       expect(banner).toHaveTextContent('Last Ceph reading: MeasuredCeph 20 mins ago.');
+      expect(screen.getByTestId('proxmox-ceph-stale-notice-detail')).toHaveTextContent(
+        'Last Ceph reading: QuietCeph (no report for 18m).',
+      );
       expect(screen.getByText('Stale · 20m')).toBeInTheDocument();
       await fireEvent.click(
         screen.getByRole('button', { name: 'Expand details for MeasuredCeph' }),
