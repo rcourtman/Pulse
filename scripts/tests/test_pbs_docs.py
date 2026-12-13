@@ -810,12 +810,18 @@ class PBSDocsTest(unittest.TestCase):
             "do not need to delete or recreate the PBS API connection",
             "Proxmox → Backups",
             "Backup servers",
+            "**Alerts muted** or **Expected offline** badge in its server header",
+            "**Retired**",
+            "Choose **Resume monitoring** beside the badge to restore **Normal monitoring** while keeping unrelated operator overrides",
+            "collapsed **Server** disclosure summary also shows the monitoring badge",
             "Show server",
             "Manage",
             "Operator overrides",
             "Normal monitoring",
             "Save overrides",
             "Clear all overrides",
+            "Resource monitoring mode:",
+            "Resume normal monitoring",
             "Operator state override",
             "does not change the PBS server's own monitoring mode",
             "ALERTING.md#control-reminders-and-handle-an-incident",
@@ -823,10 +829,35 @@ class PBSDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+        operator_state_api = (
+            ROOT / "frontend-modern/src/api/resourceOperatorState.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "badgeLabel: 'Alerts muted'",
+            "badgeLabel: 'Expected offline'",
+            "badgeLabel: 'Retired'",
+            "buildNormalMonitoringOperatorStateInput",
+        ):
+            with self.subTest(operator_state_api_marker=marker):
+                self.assertIn(marker, operator_state_api)
+
         backup_servers = (
             ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
         ).read_text(encoding="utf-8")
-        self.assertIn("showLabel: 'Show server'", backup_servers)
+        for marker in (
+            "showLabel: 'Show server'",
+            "'Resume monitoring'",
+            "CPU, memory, network, disk, monitoring",
+        ):
+            with self.subTest(backup_servers_marker=marker):
+                self.assertIn(marker, backup_servers)
+
+        policy_panel = (
+            ROOT / "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in ("Resource monitoring mode:", "'Resume normal monitoring'"):
+            with self.subTest(policy_panel_marker=marker):
+                self.assertIn(marker, policy_panel)
 
         operator_state = (
             ROOT / "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx"

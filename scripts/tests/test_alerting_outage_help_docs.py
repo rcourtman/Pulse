@@ -1445,6 +1445,9 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             .split("\n## ", 1)[0]
             .split()
         )
+        operator_state_api = (
+            ROOT / "frontend-modern/src/api/resourceOperatorState.ts"
+        ).read_text(encoding="utf-8")
         operator_state_ui = (
             ROOT
             / "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx"
@@ -1459,6 +1462,14 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for marker in (
+            "badgeLabel: 'Alerts muted'",
+            "badgeLabel: 'Expected offline'",
+            "badgeLabel: 'Retired'",
+            "buildNormalMonitoringOperatorStateInput",
+        ):
+            with self.subTest(operator_state_api_marker=marker):
+                self.assertIn(marker, operator_state_api)
+        for marker in (
             "Normal monitoring",
             "Expected offline",
             "Mute all attention",
@@ -1467,18 +1478,26 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         ):
             with self.subTest(operator_state_marker=marker):
                 self.assertIn(marker, operator_state_ui)
-        for marker in ("Backup servers", "Show server"):
+        for marker in ("Backup servers", "Show server", "'Resume monitoring'"):
             with self.subTest(pbs_marker=marker):
                 self.assertIn(marker, pbs_table_ui)
-        for marker in ("Per-resource override and preview", "Operator state override"):
+        for marker in (
+            "Per-resource override and preview",
+            "Operator state override",
+            "Resource monitoring mode:",
+            "'Resume normal monitoring'",
+        ):
             with self.subTest(policy_marker=marker):
                 self.assertIn(marker, policy_panel_ui)
 
         for phrase in (
             "Per-resource monitoring modes (**Normal monitoring**, **Expected offline**, **Mute all attention**, and **Retire from monitoring**)",
-            "switch to **Manage**, set **Monitoring** back to **Normal monitoring**, and choose **Save overrides** (or **Clear all overrides**",
-            "For an API-only Proxmox Backup Server, open **Proxmox → Backups**, click one of its datastore rows under **Backup servers** (or the server row if it has no datastores), choose **Show server**, and open the **Manage** tab.",
-            "**Operator state override** under **Alerts → Thresholds → Alert intent & grace → Configure policies → Per-resource override and preview** only chooses whether alert policy evaluation honours or ignores a resource's muted state for that signal. It does not change the resource's own monitoring mode.",
+            "In **Alerts → Thresholds → Alert intent & grace → Configure policies → Per-resource override and preview**, selecting a resource whose monitoring is not normal shows a **Resource monitoring mode:** banner (**Alerts muted**, **Expected offline**, or **Retired**).",
+            "choose **Resume normal monitoring** to restore **Normal monitoring** while keeping other saved operator overrides",
+            "**Operator state override** above that banner only chooses whether alert policy evaluation honours or ignores a resource's muted state for that signal. It does not change the resource's own monitoring mode.",
+            "For a Proxmox Backup Server under **Proxmox → Backups → Backup servers**, a non-normal server header shows an **Alerts muted**, **Expected offline**, or **Retired** badge, with a **Resume monitoring** button beside **Alerts muted** and **Expected offline** to restore **Normal monitoring** without clearing unrelated overrides.",
+            "click one of its datastore rows under **Backup servers** (or the server row if it has no datastores), choose **Show server**, and open the **Manage** tab.",
+            "switch to **Manage**, set **Monitoring** back to **Normal monitoring** (or restore **Active** lifecycle for a retired resource), and choose **Save overrides** (or **Clear all overrides**",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
