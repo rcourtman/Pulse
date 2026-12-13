@@ -110,6 +110,40 @@ class AuditRecoveryDocsTest(unittest.TestCase):
         self.assertIn("organisation's data directory", guide)
         self.assertIn("runtime may supply a different audit directory or managed signing key", guide)
 
+    def test_audit_webhook_destination_rules_match_outbound_policy(self):
+        guide = read_guide("AUDIT_LOGGING")
+        for marker in (
+            "Audit Webhook Destination Rules",
+            "169.254.169.0/24",
+            "169.254.170.0/24",
+            "fd00:ec2::/64",
+            "fd20:ce::254",
+            "100.100.100.200",
+            "192.0.0.192",
+            "168.63.129.16",
+            "metadata.google.internal",
+            "metadata.goog",
+            "TreatSpecialUseAsPrivate",
+            "100.64.0.0/10",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, guide)
+        outbound = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for addr in (
+            "169.254.169.0/24",
+            "169.254.170.0/24",
+            "fd00:ec2::/64",
+            "fd20:ce::254",
+            "100.100.100.200",
+            "192.0.0.192",
+            "168.63.129.16",
+        ):
+            with self.subTest(addr=addr):
+                self.assertIn(addr, outbound)
+        webhook_src = (ROOT / "pkg/audit/webhook.go").read_text(encoding="utf-8")
+        self.assertIn("NewRestrictedOutboundHTTPClient", webhook_src)
+        self.assertNotIn("TreatSpecialUseAsPrivate: true", webhook_src)
+
     def test_what_gets_logged_covers_live_api_audit_event_types(self):
         guide = (ROOT / "docs/AUDIT_LOGGING.md").read_text(encoding="utf-8")
         logged = set()

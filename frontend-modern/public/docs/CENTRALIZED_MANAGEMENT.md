@@ -93,8 +93,14 @@ changing a profile or adding a token scope cannot promote that runtime.
 
 Leave commands off for monitoring. Do not enable them, reinstall with broader
 privileges or replace the token to fix missing metrics. A switch saved on the
-server is not proof of an admitted command channel. See
-[Agent Security](AGENT_SECURITY.md) and
+server is not proof of an admitted command channel. If a commands-enabled agent
+was reinstalled with a fresh token while an older unexpired token is still
+bound to the same agent ID under exclusive ownership, Pulse refuses the command
+channel on reconnect and logs the conflicting `bound_by_token_ids` and
+`bound_by_token_names` in the server warning (without credential material). Do
+not generate another install command in a loop: revoke the superseded token in
+**Settings → Security → API Access** so the running agent is admitted on its
+next reconnect. See [Agent Security](AGENT_SECURITY.md) and
 [blocked remote control](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked)
 for the separate authority checks.
 
