@@ -736,6 +736,75 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
 
+    def test_operational_trust_documents_muted_resource_mode_and_restore_controls(self) -> None:
+        alert_panel = (
+            ROOT / "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx"
+        ).read_text(encoding="utf-8")
+        pbs_table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+        ).read_text(encoding="utf-8")
+        operator_state = (
+            ROOT / "frontend-modern/src/api/resourceOperatorState.ts"
+        ).read_text(encoding="utf-8")
+        doc = TRUST_DOC.read_text(encoding="utf-8")
+        shipped = TRUST_SHIPPED.read_text(encoding="utf-8")
+
+        self.assertEqual(doc, shipped)
+
+        for source_name, content, token in (
+            (
+                "AlertIntentPolicyPanel.tsx",
+                alert_panel,
+                "Resource monitoring mode: {summary().badgeLabel}",
+            ),
+            (
+                "AlertIntentPolicyPanel.tsx",
+                alert_panel,
+                "Resume normal monitoring",
+            ),
+            (
+                "AlertIntentPolicyPanel.tsx",
+                alert_panel,
+                "Operator state override",
+            ),
+            (
+                "ProxmoxBackupServersTable.tsx",
+                pbs_table,
+                "Resume monitoring",
+            ),
+            (
+                "resourceOperatorState.ts",
+                operator_state,
+                "badgeLabel: 'Alerts muted'",
+            ),
+            (
+                "resourceOperatorState.ts",
+                operator_state,
+                "badgeLabel: 'Expected offline'",
+            ),
+            (
+                "resourceOperatorState.ts",
+                operator_state,
+                "badgeLabel: 'Retired'",
+            ),
+        ):
+            with self.subTest(source=source_name, token=token):
+                self.assertIn(token, content)
+
+        for doc_token in (
+            "**Resource monitoring mode:**",
+            "**Alerts muted**",
+            "**Expected offline**",
+            "**Retired**",
+            "**Operator state override**",
+            "**Resume normal monitoring**",
+            "**Proxmox → Backups → Backup servers**",
+            "**Resume monitoring**",
+            "restoring **Active**",
+        ):
+            with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
+                self.assertIn(doc_token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
