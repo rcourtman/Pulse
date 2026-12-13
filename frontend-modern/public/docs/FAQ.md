@@ -786,7 +786,13 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   staleness. Expanded drawers across images, volumes, engine storage usage,
   networks and **Host Overview** display the same inline Docker stale-readings
   notice and freshness-aware status indicator (showing **Collection error** on
-  explicit collection failures) until live reporting recovers.
+  explicit collection failures) until live reporting recovers. On the agent
+  side, registry image-update lookups share a 2-minute per-cycle budget (at
+  most 60 seconds per lookup) and defer remaining lookups to the next report
+  with unknown update status rather than stalling container collection, and an
+  expired collection cycle fails instead of sending a partial report so
+  containers, volumes, and networks stay on their last complete inventory
+  rather than disappearing.
 - **Physical disks** (on Storage disk tables, linked storage-pool disk rows, and
   **Physical Disks & SMART** cards in guest, machine, and host drawers) surface
   source staleness when a host agent, Proxmox poller, or TrueNAS source stops

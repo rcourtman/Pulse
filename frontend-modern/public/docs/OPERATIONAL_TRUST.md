@@ -217,16 +217,25 @@ When pulling and recreating a container during an update:
 
 The Docker agent checks image registries every 6 hours by default and serves the
 cached verdict in between, preserving the original registry lookup timestamp on
-cache hits rather than advancing it to the current time. Container **Update**,
-**Current**, and **Check failed** tooltips and accessible labels end with
-`Checked <age> ago` from the reported check time and tick live while open so
-you can tell whether a cached verdict is fresh or hours old. Digest-pinned
-(**Pinned**) and host-built (**Local**) images have no registry tag to check
-and appear as neutral states rather than **Check failed**. All container update
-verdict badges, including read-only **Update**, **Current**, **Check failed**,
-**Pinned**, and **Local** badges, are keyboard-focusable and show their
-details on hover, keyboard focus, tap, `Enter`, or `Space` (dismissible with
-`Escape` or blur) without expanding the parent table row.
+cache hits rather than advancing it to the current time. Registry update
+lookups share a 2-minute per-cycle budget (capped at 60 seconds per lookup) so
+a slow or stalled registry or proxy cannot starve container, image, volume, or
+network collection. Once that budget is spent, remaining lookups are deferred
+to the next report: those containers stay in the inventory with an unknown
+update status rather than being dropped, and manual **Check updates** results
+count them separately from skipped containers (`<N> deferred to the next
+report`). If a collection cycle's deadline still expires before all containers,
+images, volumes, and networks are gathered, the agent fails the cycle instead
+of sending a partial report so Pulse keeps the last complete Docker inventory.
+Container **Update**, **Current**, and **Check failed** tooltips and accessible
+labels end with `Checked <age> ago` from the reported check time and tick live
+while open so you can tell whether a cached verdict is fresh or hours old.
+Digest-pinned (**Pinned**) and host-built (**Local**) images have no registry
+tag to check and appear as neutral states rather than **Check failed**. All
+container update verdict badges, including read-only **Update**, **Current**,
+**Check failed**, **Pinned**, and **Local** badges, are keyboard-focusable and
+show their details on hover, keyboard focus, tap, `Enter`, or `Space`
+(dismissible with `Escape` or blur) without expanding the parent table row.
 
 When an image update is available but server-evaluated readiness marks `update`
 unavailable, the locked amber **Update** pill reflects why:
