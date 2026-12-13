@@ -196,6 +196,8 @@ type Router struct {
 	// Per-router perf state: keeps caches and singleflight groups isolated
 	// between tests and prevents cross-tenant cache pollution.
 	stateComputeGroup singleflight.Group
+	stateCacheMu      sync.RWMutex
+	stateCache        map[string]*cachedStatePayload
 }
 
 func pulseBinDir() string {
@@ -6187,15 +6189,36 @@ func (r *Router) handleState(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// Dedupe concurrent callers per tenant: only one goroutine builds +
-	// marshals the snapshot; the rest receive the shared byte slice.
+	// Dedupe concurrent callers per tenant and version key: serve version-stamped
+	// cached payloads (and pre-gzipped bytes when supported) across rapid polling.
 	orgID := GetOrgID(req.Context())
 	if orgID == "" {
 		orgID = "default"
 	}
-	v, err, _ := r.stateComputeGroup.Do(orgID, func() (any, error) {
+	cacheKey := monitor.FrontendStateCacheKey()
+	if cached := r.getCachedStatePayload(orgID, cacheKey); cached != nil {
+		r.writeStatePayload(w, req, cached)
+		return
+	}
+	sfKey := orgID
+	if cacheKey != "" {
+		sfKey = orgID + "|" + cacheKey
+	}
+	v, err, _ := r.stateComputeGroup.Do(sfKey, func() (any, error) {
+		keyBefore := monitor.FrontendStateCacheKey()
 		frontendState := monitor.BuildFrontendState()
-		return json.Marshal(frontendState)
+		raw, err := json.Marshal(frontendState)
+		if err != nil {
+			return nil, err
+		}
+		payload := &cachedStatePayload{
+			key:     keyBefore,
+			rawJSON: raw,
+		}
+		if keyBefore != "" && keyBefore == monitor.FrontendStateCacheKey() {
+			r.setCachedStatePayload(orgID, payload)
+		}
+		return payload, nil
 	})
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to encode state response")
@@ -6204,10 +6227,7 @@ func (r *Router) handleState(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	if _, err := w.Write(v.([]byte)); err != nil {
-		log.Error().Err(err).Msg("Failed to write state response")
-	}
+	r.writeStatePayload(w, req, v.(*cachedStatePayload))
 }
 
 // handleVersion handles version requests

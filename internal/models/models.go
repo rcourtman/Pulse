@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
@@ -64,7 +65,17 @@ type State struct {
 
 	// nodeAgentSplits holds back node<->agent links the operator split
 	// (SetNodeAgentSplitDecider); nil holds none back.
-	nodeAgentSplits NodeAgentSplitDecider
+	nodeAgentSplits  NodeAgentSplitDecider
+	frontendRevision atomic.Uint64
+}
+
+// FrontendRevision returns a monotonic counter bumped for state mutations that
+// do not advance LastUpdate (such as alerts, connection health, and split intent).
+func (s *State) FrontendRevision() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.frontendRevision.Load()
 }
 
 // NodeAgentSplitDecider reports whether the operator split a Proxmox node
@@ -93,6 +104,7 @@ func (s *State) SetNodeAgentSplitDecider(d NodeAgentSplitDecider) {
 	defer s.mu.Unlock()
 	s.nodeAgentSplits = d
 	holdBackSplitNodeLinks(d, s.Hosts, s.Nodes)
+	s.frontendRevision.Add(1)
 }
 
 // NodeAgentLinkSplit reports whether the operator split the node with
@@ -3920,6 +3932,7 @@ func (s *State) UpdateActiveAlerts(alerts []Alert) {
 		cloned = []Alert{}
 	}
 	s.ActiveAlerts = cloned
+	s.frontendRevision.Add(1)
 }
 
 // UpdateRecentlyResolved updates the recently resolved alerts in the state
@@ -3931,6 +3944,7 @@ func (s *State) UpdateRecentlyResolved(resolved []ResolvedAlert) {
 		cloned = []ResolvedAlert{}
 	}
 	s.RecentlyResolved = cloned
+	s.frontendRevision.Add(1)
 }
 
 // UpdateNodes updates the nodes in the state
@@ -6539,6 +6553,7 @@ func (s *State) SetConnectionHealth(instanceID string, healthy bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ConnectionHealth[instanceID] = healthy
+	s.frontendRevision.Add(1)
 }
 
 // RemoveConnectionHealth removes a connection health entry if it exists.
@@ -6546,6 +6561,7 @@ func (s *State) RemoveConnectionHealth(instanceID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.ConnectionHealth, instanceID)
+	s.frontendRevision.Add(1)
 }
 
 // UpdatePBSBackups updates PBS backups for a specific instance
@@ -6635,6 +6651,7 @@ func (s *State) UpdateContainerDockerStatus(containerID string, hasDocker bool, 
 		if s.Containers[i].ID == containerID {
 			s.Containers[i].HasDocker = hasDocker
 			s.Containers[i].DockerCheckedAt = checkedAt
+			s.frontendRevision.Add(1)
 			return true
 		}
 	}
@@ -6652,6 +6669,7 @@ func (s *State) UpdatePollStats(pollDuration float64, uptime int64, wsClients in
 	s.Stats.PollingCycles++
 	s.Stats.Uptime = uptime
 	s.Stats.WebSocketClients = wsClients
+	s.frontendRevision.Add(1)
 }
 
 // SetHostNodeLinkIntent commits operator intent only after durable storage

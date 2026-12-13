@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/rs/zerolog/log"
 )
@@ -119,6 +120,7 @@ type HostMetadataStore struct {
 	metadata      map[string]*HostMetadata // keyed by host ID
 	dataPath      string
 	fs            FileSystem
+	version       atomic.Uint64
 }
 
 func decodeHostMetadataJSON(data []byte) (map[string]*HostMetadata, error) {
@@ -281,6 +283,7 @@ func (s *HostMetadataStore) save(maxBytes int64) error {
 				s.dirState.version++
 				s.syncedVersion = s.dirState.version
 			}
+			s.version.Add(1)
 		}
 		return err
 	}
@@ -289,10 +292,19 @@ func (s *HostMetadataStore) save(maxBytes int64) error {
 		s.dirState.version++
 		s.syncedVersion = s.dirState.version
 	}
+	s.version.Add(1)
 
 	log.Debug().Str("path", filePath).Int("hosts", len(s.metadata)).Msg("Host metadata saved successfully")
 
 	return nil
+}
+
+// Version returns a monotonically increasing mutation counter for cache validation.
+func (s *HostMetadataStore) Version() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.version.Load()
 }
 
 // Get retrieves metadata for a host

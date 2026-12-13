@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	stderrors "errors"
 	"fmt"
+	"hash/fnv"
 	"math"
 	"math/rand"
 	"net/http"
@@ -1323,140 +1325,141 @@ func (h InstanceHealth) NormalizeCollections() InstanceHealth {
 
 // Monitor handles all monitoring operations
 type Monitor struct {
-	config                     *config.Config
-	state                      *models.State
-	orgID                      string // Organization ID for tenant isolation (empty = default/legacy)
-	mockUnifiedViewMu          sync.Mutex
-	mockUnifiedView            monitorUnifiedStateView
-	mockUnifiedViewVersion     uint64
-	mockUnifiedViewStructure   uint64 // fixture structure revision the published view was built at
-	mockUnifiedViewLinks       []unifiedresources.ResourceLink
-	mockUnifiedViewFixtureAt   time.Time // fixture freshness the published view was built from
-	mockUnifiedViewValid       bool
-	pveClients                 map[string]PVEClientInterface
-	agentProxyTransportFactory func(agentID, target string) http.RoundTripper
-	pveGuestPublicationMu      sync.RWMutex             // Orders guest/backup publication with connection/runtime replacement and retirement.
-	pveGuestPolls              map[string]*pveGuestPoll // Guarded by m.mu; canceled cycles retain ownership until completion unless the binding ends.
-	pbsClients                 map[string]*pbs.Client
-	pbsBackupPublicationMu     sync.RWMutex // Orders PBS backup publication with runtime/client replacement.
-	pmgClients                 map[string]*pmg.Client
-	availabilityStatuses       map[string]AvailabilityProbeStatus
-	availabilityByLocation     map[string]map[string]AvailabilityProbeStatus
-	availabilityProbeTrackers  map[string]availabilityProbeAssignmentTracker
-	availabilityPushStates     map[string]availabilityPushState
-	pollProviders              map[InstanceType]PollProvider
-	pollMetrics                *PollMetrics
-	scheduler                  *AdaptiveScheduler
-	stalenessTracker           *StalenessTracker
-	taskQueue                  *TaskQueue
-	pollTimeout                time.Duration
-	circuitBreakers            map[string]*circuitBreaker
-	deadLetterQueue            *TaskQueue
-	failureCounts              map[string]int
-	lastOutcome                map[string]taskOutcome
-	backoffCfg                 backoffConfig
-	rngMu                      sync.Mutex // Shared by poll backoff and concurrent guest metadata jitter.
-	rng                        *rand.Rand
-	maxRetryAttempts           int
-	tempCollector              *TemperatureCollector // SSH-based temperature collector
-	guestMetadataStore         *config.GuestMetadataStore
-	dockerMetadataStore        *config.DockerMetadataStore
-	dockerReportOrderStore     *config.DockerReportOrderStore
-	pbsJobFailureStore         *config.PBSJobFailureStore
-	hostMetadataStore          *config.HostMetadataStore
-	hostContinuityStore        *config.HostContinuityStore
-	hostAgentLifecycleMu       sync.RWMutex
-	mu                         sync.RWMutex
-	startTime                  time.Time
-	rateTracker                *RateTracker
-	metricsHistory             *MetricsHistory
-	metricsStore               *metrics.Store // Persistent SQLite metrics storage
-	alertManager               *alerts.Manager
-	operatorIntentIdentity     atomic.Pointer[operatorIntentIdentity]      // read state alert intent resolves through (monitor_alert_intent.go)
-	broadcastActionRefusals    atomic.Pointer[BroadcastActionAvailability] // attaches action refusals to broadcast rows
-	alertResolvedAICallback    func(*alerts.Alert)
-	alertTriggeredAICallback   func(*alerts.Alert)
-	alertPushCallback          func(*alerts.Alert)
-	connectionsSnapshotLister  func() []alerts.ConnectionSnapshot // returns platform connection snapshots for the connection-degraded check
-	incidentStore              *memory.IncidentStore
-	alertProjectionReplayMu    sync.Mutex // serializes lifecycle projection replay passes
-	alertProjectionMu          sync.Mutex // closes admission before joining background replay
-	alertProjectionCtx         context.Context
-	alertProjectionCancel      context.CancelFunc
-	alertProjectionStopped     bool
-	alertProjectionWG          sync.WaitGroup // tracks scheduled background catch-up runs
-	notificationMgr            *notifications.NotificationManager
-	notificationProducers      notificationProducers
-	deadMan                    *deadManRuntime
-	deadManProgressUnixNano    atomic.Int64
-	agentReportApplies         agentReportApplyProgress // agent intake progress for the external watchdog
-	deadManConfigMu            sync.RWMutex
-	deadManConfig              notifications.DeadManConfig
-	deadManConfigLoadErr       error
-	deliveryHealthProjectionMu sync.Mutex // serializes delivery-health reads and alert projection
-	lastDeliveryHealthCheck    time.Time  // throttles the notification-delivery system alert evaluation; guarded by mu
-	configPersist              *config.ConfigPersistence
-	discoveryService           *discovery.Service                     // Background discovery service
-	activePollCount            int32                                  // Number of active polling operations
-	authFailures               map[string]int                         // Track consecutive auth failures per node
-	lastAuthAttempt            map[string]time.Time                   // Track last auth attempt time
-	lastClusterCheck           map[string]time.Time                   // Track last cluster check for each PVE instance; guarded by mu
-	lastPhysicalDiskPoll       map[string]time.Time                   // Track last physical disk poll time per instance
-	pveBackupPolls             map[string]*pveBackupPoll              // Owned runtime/client-scoped backup scans; guarded by mu
-	pveReplicationPolls        map[string]*pveReplicationPoll         // Owned runtime/client-scoped replication reads; guarded by mu
-	lastPVEBackupPoll          map[string]time.Time                   // Track last PVE backup poll per instance
-	vzdumpJobTaskCache         map[string]vzdumpJobTaskCacheEntry     // Cache synthesized per-guest tasks for multi-guest vzdump job runs, keyed by instance|UPID
-	vzdumpJobLogHistoryFirst   map[string]bool                        // Last actual log read was running; next poll offers ended history the first turn. Guarded by mu.
-	pveArchiveWriters          map[string]map[string]pveArchiveWriter // Accepted archive writers by connection and task ID, independent of live task display; guarded by mu.
-	lastPBSBackupPoll          map[string]time.Time                   // Track last PBS backup poll per instance
-	pveBackupInventoryReady    map[string]map[string]bool             // Track PVE guest inventory readiness for backup orphan detection
-	pveBackupTemplateSubjects  map[string]map[string]struct{}         // Track template VMIDs excluded from runtime workloads but valid for backups
-	backupPermissionWarnings   map[string]string                      // Track backup permission issues per instance (instance -> warning message)
-	backupAlertEvalMu          sync.Mutex                             // Coalesce global rollup reads and order failure/recovery publication.
-	persistence                *config.ConfigPersistence              // Add persistence for saving updated configs
-	instanceTokens             APITokenInventory                      // Instance inventory holding agent tokens bound to this tenant org; see APITokenInventories
-	pbsBackupPollers           map[string]*pbsBackupPoll              // Runtime/client-owned PBS backup scans; guarded by mu
-	pbsBackupCacheReads        map[string]map[pbsBackupGroupKey]pbsBackupCacheRead
-	runtimePollingMu           sync.RWMutex            // Guards runtimePollingOverride; polling goroutines read it every cycle
-	runtimePollingOverride     runtimePollingOverrides // Runtime polling-cadence overrides pushed by the settings API (#1619)
-	runtimeCtx                 context.Context         // Context used while monitor is running
-	wsHub                      *websocket.Hub          // Hub used for broadcasting state
-	diagMu                     sync.RWMutex            // Protects diagnostic snapshot maps
-	nodeSnapshots              map[string]NodeMemorySnapshot
-	guestSnapshots             map[string]GuestMemorySnapshot
-	rrdCacheMu                 sync.RWMutex // Protects short-lived guest memory caches.
-	nodeRRDMemCache            map[string]rrdMemCacheEntry
-	vmAgentMemCache            map[string]agentMemCacheEntry
-	vmAgentMemInFlight         map[string]*guestMemoryFetch    // Guarded by rrdCacheMu; retained until the read returns, even after invalidation.
-	vmFSInfoCache              map[string]vmFSInfoCacheEntry   // Guarded by rrdCacheMu; completed get-fsinfo replies.
-	removedDockerHosts         map[string]time.Time            // Track deliberately removed Docker hosts (ID -> removal time)
-	dockerTokenBindings        map[string]string               // Track token ID -> Docker host identity bindings to enforce uniqueness
-	dockerIdentityFlaps        map[string]*identityFlapTracker // Track per-host identity flapping (cloned VMs sharing machine-id)
-	removedKubernetesClusters  map[string]time.Time            // Track deliberately removed Kubernetes clusters (ID -> removal time)
-	kubernetesTokenBindings    map[string]string               // Track token ID -> agent ID bindings to enforce uniqueness
-	removedHostAgents          map[string]time.Time            // Track deliberately removed host agents (ID -> removal time)
-	hostTokenBindings          map[string]string               // Track tokenID:hostname -> host identity bindings
-	hostIdentityFlaps          map[string]*identityFlapTracker // Track per-host-agent identity flapping (cloned machines sharing machine-id)
-	hostCephClusters           map[string]string               // Track host agent ID -> the Ceph cluster it last reported
-	hostReportApplyLocksMu     sync.Mutex
-	hostReportApplyLocks       map[string]*hostReportApplyLock
-	hostReportOrderMu          sync.Mutex
-	hostReportOrders           map[string]hostReportOrder
-	dockerCommands             map[string]*dockerHostCommand
-	dockerCommandIndex         map[string]string
-	guestMetadataMu            sync.RWMutex
-	guestMetadataCache         map[string]guestMetadataCacheEntry
-	vmNICConfig                vmNICConfigCache // Where each VM's network devices are plugged in; guards itself.
-	guestMetadataLimiterMu     sync.Mutex
-	guestMetadataLimiter       map[string]time.Time
-	guestMetadataInFlight      map[string]*guestMetadataFetch // Guarded by guestMetadataLimiterMu; retained until fetch completion, even after invalidation.
-	guestMetadataLastAccess    map[string]time.Time           // Guarded by guestMetadataLimiterMu; cache activity, never guest evidence.
-	guestMetadataSlots         chan struct{}
-	guestMetadataMinRefresh    time.Duration
-	guestMetadataRefreshJitter time.Duration
-	guestMetadataRetryBackoff  time.Duration
-	guestMetadataHoldDuration  time.Duration
-	guestAgentWorkSlots        chan struct{}
+	config                         *config.Config
+	state                          *models.State
+	orgID                          string // Organization ID for tenant isolation (empty = default/legacy)
+	mockUnifiedViewMu              sync.Mutex
+	mockUnifiedView                monitorUnifiedStateView
+	mockUnifiedViewVersion         uint64
+	mockUnifiedViewStructure       uint64 // fixture structure revision the published view was built at
+	mockUnifiedViewLinks           []unifiedresources.ResourceLink
+	mockUnifiedViewFixtureAt       time.Time // fixture freshness the published view was built from
+	mockUnifiedViewValid           bool
+	pveClients                     map[string]PVEClientInterface
+	agentProxyTransportFactory     func(agentID, target string) http.RoundTripper
+	pveGuestPublicationMu          sync.RWMutex             // Orders guest/backup publication with connection/runtime replacement and retirement.
+	pveGuestPolls                  map[string]*pveGuestPoll // Guarded by m.mu; canceled cycles retain ownership until completion unless the binding ends.
+	pbsClients                     map[string]*pbs.Client
+	pbsBackupPublicationMu         sync.RWMutex // Orders PBS backup publication with runtime/client replacement.
+	pmgClients                     map[string]*pmg.Client
+	availabilityStatuses           map[string]AvailabilityProbeStatus
+	availabilityByLocation         map[string]map[string]AvailabilityProbeStatus
+	availabilityProbeTrackers      map[string]availabilityProbeAssignmentTracker
+	availabilityPushStates         map[string]availabilityPushState
+	pollProviders                  map[InstanceType]PollProvider
+	pollMetrics                    *PollMetrics
+	scheduler                      *AdaptiveScheduler
+	stalenessTracker               *StalenessTracker
+	taskQueue                      *TaskQueue
+	pollTimeout                    time.Duration
+	circuitBreakers                map[string]*circuitBreaker
+	deadLetterQueue                *TaskQueue
+	failureCounts                  map[string]int
+	lastOutcome                    map[string]taskOutcome
+	backoffCfg                     backoffConfig
+	rngMu                          sync.Mutex // Shared by poll backoff and concurrent guest metadata jitter.
+	rng                            *rand.Rand
+	maxRetryAttempts               int
+	tempCollector                  *TemperatureCollector // SSH-based temperature collector
+	guestMetadataStore             *config.GuestMetadataStore
+	dockerMetadataStore            *config.DockerMetadataStore
+	dockerReportOrderStore         *config.DockerReportOrderStore
+	pbsJobFailureStore             *config.PBSJobFailureStore
+	hostMetadataStore              *config.HostMetadataStore
+	hostContinuityStore            *config.HostContinuityStore
+	hostAgentLifecycleMu           sync.RWMutex
+	mu                             sync.RWMutex
+	startTime                      time.Time
+	rateTracker                    *RateTracker
+	metricsHistory                 *MetricsHistory
+	metricsStore                   *metrics.Store // Persistent SQLite metrics storage
+	alertManager                   *alerts.Manager
+	operatorIntentIdentity         atomic.Pointer[operatorIntentIdentity]      // read state alert intent resolves through (monitor_alert_intent.go)
+	broadcastActionRefusals        atomic.Pointer[BroadcastActionAvailability] // attaches action refusals to broadcast rows
+	broadcastActionRefusalsVersion atomic.Uint64
+	alertResolvedAICallback        func(*alerts.Alert)
+	alertTriggeredAICallback       func(*alerts.Alert)
+	alertPushCallback              func(*alerts.Alert)
+	connectionsSnapshotLister      func() []alerts.ConnectionSnapshot // returns platform connection snapshots for the connection-degraded check
+	incidentStore                  *memory.IncidentStore
+	alertProjectionReplayMu        sync.Mutex // serializes lifecycle projection replay passes
+	alertProjectionMu              sync.Mutex // closes admission before joining background replay
+	alertProjectionCtx             context.Context
+	alertProjectionCancel          context.CancelFunc
+	alertProjectionStopped         bool
+	alertProjectionWG              sync.WaitGroup // tracks scheduled background catch-up runs
+	notificationMgr                *notifications.NotificationManager
+	notificationProducers          notificationProducers
+	deadMan                        *deadManRuntime
+	deadManProgressUnixNano        atomic.Int64
+	agentReportApplies             agentReportApplyProgress // agent intake progress for the external watchdog
+	deadManConfigMu                sync.RWMutex
+	deadManConfig                  notifications.DeadManConfig
+	deadManConfigLoadErr           error
+	deliveryHealthProjectionMu     sync.Mutex // serializes delivery-health reads and alert projection
+	lastDeliveryHealthCheck        time.Time  // throttles the notification-delivery system alert evaluation; guarded by mu
+	configPersist                  *config.ConfigPersistence
+	discoveryService               *discovery.Service                     // Background discovery service
+	activePollCount                int32                                  // Number of active polling operations
+	authFailures                   map[string]int                         // Track consecutive auth failures per node
+	lastAuthAttempt                map[string]time.Time                   // Track last auth attempt time
+	lastClusterCheck               map[string]time.Time                   // Track last cluster check for each PVE instance; guarded by mu
+	lastPhysicalDiskPoll           map[string]time.Time                   // Track last physical disk poll time per instance
+	pveBackupPolls                 map[string]*pveBackupPoll              // Owned runtime/client-scoped backup scans; guarded by mu
+	pveReplicationPolls            map[string]*pveReplicationPoll         // Owned runtime/client-scoped replication reads; guarded by mu
+	lastPVEBackupPoll              map[string]time.Time                   // Track last PVE backup poll per instance
+	vzdumpJobTaskCache             map[string]vzdumpJobTaskCacheEntry     // Cache synthesized per-guest tasks for multi-guest vzdump job runs, keyed by instance|UPID
+	vzdumpJobLogHistoryFirst       map[string]bool                        // Last actual log read was running; next poll offers ended history the first turn. Guarded by mu.
+	pveArchiveWriters              map[string]map[string]pveArchiveWriter // Accepted archive writers by connection and task ID, independent of live task display; guarded by mu.
+	lastPBSBackupPoll              map[string]time.Time                   // Track last PBS backup poll per instance
+	pveBackupInventoryReady        map[string]map[string]bool             // Track PVE guest inventory readiness for backup orphan detection
+	pveBackupTemplateSubjects      map[string]map[string]struct{}         // Track template VMIDs excluded from runtime workloads but valid for backups
+	backupPermissionWarnings       map[string]string                      // Track backup permission issues per instance (instance -> warning message)
+	backupAlertEvalMu              sync.Mutex                             // Coalesce global rollup reads and order failure/recovery publication.
+	persistence                    *config.ConfigPersistence              // Add persistence for saving updated configs
+	instanceTokens                 APITokenInventory                      // Instance inventory holding agent tokens bound to this tenant org; see APITokenInventories
+	pbsBackupPollers               map[string]*pbsBackupPoll              // Runtime/client-owned PBS backup scans; guarded by mu
+	pbsBackupCacheReads            map[string]map[pbsBackupGroupKey]pbsBackupCacheRead
+	runtimePollingMu               sync.RWMutex            // Guards runtimePollingOverride; polling goroutines read it every cycle
+	runtimePollingOverride         runtimePollingOverrides // Runtime polling-cadence overrides pushed by the settings API (#1619)
+	runtimeCtx                     context.Context         // Context used while monitor is running
+	wsHub                          *websocket.Hub          // Hub used for broadcasting state
+	diagMu                         sync.RWMutex            // Protects diagnostic snapshot maps
+	nodeSnapshots                  map[string]NodeMemorySnapshot
+	guestSnapshots                 map[string]GuestMemorySnapshot
+	rrdCacheMu                     sync.RWMutex // Protects short-lived guest memory caches.
+	nodeRRDMemCache                map[string]rrdMemCacheEntry
+	vmAgentMemCache                map[string]agentMemCacheEntry
+	vmAgentMemInFlight             map[string]*guestMemoryFetch    // Guarded by rrdCacheMu; retained until the read returns, even after invalidation.
+	vmFSInfoCache                  map[string]vmFSInfoCacheEntry   // Guarded by rrdCacheMu; completed get-fsinfo replies.
+	removedDockerHosts             map[string]time.Time            // Track deliberately removed Docker hosts (ID -> removal time)
+	dockerTokenBindings            map[string]string               // Track token ID -> Docker host identity bindings to enforce uniqueness
+	dockerIdentityFlaps            map[string]*identityFlapTracker // Track per-host identity flapping (cloned VMs sharing machine-id)
+	removedKubernetesClusters      map[string]time.Time            // Track deliberately removed Kubernetes clusters (ID -> removal time)
+	kubernetesTokenBindings        map[string]string               // Track token ID -> agent ID bindings to enforce uniqueness
+	removedHostAgents              map[string]time.Time            // Track deliberately removed host agents (ID -> removal time)
+	hostTokenBindings              map[string]string               // Track tokenID:hostname -> host identity bindings
+	hostIdentityFlaps              map[string]*identityFlapTracker // Track per-host-agent identity flapping (cloned machines sharing machine-id)
+	hostCephClusters               map[string]string               // Track host agent ID -> the Ceph cluster it last reported
+	hostReportApplyLocksMu         sync.Mutex
+	hostReportApplyLocks           map[string]*hostReportApplyLock
+	hostReportOrderMu              sync.Mutex
+	hostReportOrders               map[string]hostReportOrder
+	dockerCommands                 map[string]*dockerHostCommand
+	dockerCommandIndex             map[string]string
+	guestMetadataMu                sync.RWMutex
+	guestMetadataCache             map[string]guestMetadataCacheEntry
+	vmNICConfig                    vmNICConfigCache // Where each VM's network devices are plugged in; guards itself.
+	guestMetadataLimiterMu         sync.Mutex
+	guestMetadataLimiter           map[string]time.Time
+	guestMetadataInFlight          map[string]*guestMetadataFetch // Guarded by guestMetadataLimiterMu; retained until fetch completion, even after invalidation.
+	guestMetadataLastAccess        map[string]time.Time           // Guarded by guestMetadataLimiterMu; cache activity, never guest evidence.
+	guestMetadataSlots             chan struct{}
+	guestMetadataMinRefresh        time.Duration
+	guestMetadataRefreshJitter     time.Duration
+	guestMetadataRetryBackoff      time.Duration
+	guestMetadataHoldDuration      time.Duration
+	guestAgentWorkSlots            chan struct{}
 	// Configurable guest agent timeouts (refs #592)
 	guestAgentFSInfoTimeout   time.Duration
 	guestAgentFSInfoCacheTTL  time.Duration // Zero reads filesystems on every poll.
@@ -1479,6 +1482,10 @@ type Monitor struct {
 	resourceWiringMu          sync.Mutex                     // Serializes dependency changes and their attachment effects, not provider/alert callbacks
 	resourceWiringGeneration  atomic.Uint64                  // Store/provider binding captured by a refresh
 	resourcePublishMu         sync.Mutex                     // Serializes full publications after provider collection
+	readRefreshMu             sync.Mutex                     // Guards non-blocking background warm read refreshes
+	readRefreshStopped        bool
+	readRefreshInFlight       bool
+	readRefreshWG             sync.WaitGroup
 	supplementalProviders     map[unifiedresources.DataSource]MonitorSupplementalRecordsProvider
 	recoveryManager           *recoverymanager.Manager // Optional recovery store manager for backup rollups
 	recoveryIngestMu          sync.Mutex
@@ -4699,6 +4706,124 @@ func (m *Monitor) BuildFrontendState() models.StateFrontend {
 	return m.buildBroadcastFrontendStateFromSnapshot(m.currentStateWithScope())
 }
 
+// FrontendStateCacheKey returns a version token identifying the observable
+// inputs to BuildFrontendState(). Empty string disables caching (e.g. cold
+// startup, retired monitors, or mock mode transitioning).
+func (m *Monitor) FrontendStateCacheKey() string {
+	if m == nil || m.retired.Load() {
+		return ""
+	}
+
+	mockEnabled := mock.IsMockEnabled()
+	m.mu.RLock()
+	store := m.resourceStore
+	state := m.state
+	gmStore := m.guestMetadataStore
+	dmStore := m.dockerMetadataStore
+	hmStore := m.hostMetadataStore
+	m.mu.RUnlock()
+
+	var storeLastRebuiltNano int64
+	if timed, ok := store.(interface{ LastRebuiltAt() time.Time }); ok {
+		if rebuiltAt := timed.LastRebuiltAt(); !rebuiltAt.IsZero() {
+			storeLastRebuiltNano = rebuiltAt.UnixNano()
+		}
+	}
+
+	var stateLastUpdateNano int64
+	var stateRev uint64
+	if state != nil {
+		stateLastUpdateNano = state.GetLastUpdate().UnixNano()
+		stateRev = state.FrontendRevision()
+	}
+
+	if !mockEnabled {
+		if state == nil || stateLastUpdateNano == 0 {
+			return ""
+		}
+		if store == nil {
+			return ""
+		}
+		if _, hasTimer := store.(interface{ LastRebuiltAt() time.Time }); hasTimer && storeLastRebuiltNano == 0 {
+			return ""
+		}
+	}
+
+	var mockStruct, mockDataVer uint64
+	if mockEnabled {
+		mockStruct = mock.FixtureStructureRevision()
+		mockDataVer = mock.FixtureDataVersion()
+	}
+
+	freshnessNano := m.currentUnifiedResourceFreshness().UnixNano()
+	h := fnv.New64a()
+	var buf [8]byte
+	writeU64 := func(v uint64) {
+		binary.LittleEndian.PutUint64(buf[:], v)
+		_, _ = h.Write(buf[:])
+	}
+	writeStr := func(s string) {
+		writeU64(uint64(len(s)))
+		_, _ = h.Write([]byte(s))
+	}
+
+	for _, link := range m.resourceStoreManualLinks() {
+		writeStr(link.ResourceA)
+		writeStr(link.ResourceB)
+		writeStr(link.PrimaryID)
+		writeU64(uint64(link.CreatedAt.UnixNano()))
+	}
+	linksHash := h.Sum64()
+
+	h.Reset()
+	for _, alert := range m.activeAlertsSnapshot() {
+		writeStr(alert.ID)
+		writeStr(alert.Level)
+		if alert.Acknowledged {
+			writeU64(1)
+		} else {
+			writeU64(0)
+		}
+		writeU64(uint64(alert.StartTime.UnixNano()))
+		if alert.AckTime != nil {
+			writeU64(uint64(alert.AckTime.UnixNano()))
+		} else {
+			writeU64(0)
+		}
+		if alert.LastSeen != nil {
+			writeU64(uint64(alert.LastSeen.UnixNano()))
+		} else {
+			writeU64(0)
+		}
+		writeU64(math.Float64bits(alert.Value))
+	}
+	for _, resolved := range m.recentlyResolvedAlertsSnapshot() {
+		writeStr(resolved.ID)
+		writeU64(uint64(resolved.ResolvedTime.UnixNano()))
+	}
+	alertsHash := h.Sum64()
+
+	return fmt.Sprintf(
+		"m=%t|ms=%d|md=%d|sw=%d|wg=%d|ar=%d|su=%d|sr=%d|uf=%d|lr=%d|gm=%d|dm=%d|hm=%d|lk=%x|al=%x|t=%d",
+		mockEnabled,
+		mockStruct,
+		mockDataVer,
+		m.mockModeSwitchesAtomic.Load(),
+		m.resourceWiringGeneration.Load(),
+		m.broadcastActionRefusalsVersion.Load(),
+		stateLastUpdateNano,
+		stateRev,
+		freshnessNano,
+		storeLastRebuiltNano,
+		gmStore.Version(),
+		dmStore.Version(),
+		hmStore.Version(),
+		linksHash,
+		alertsHash,
+		time.Now().Unix(),
+	)
+}
+
 // BuildBroadcastFrontendState returns frontend state ready for websocket
 // broadcasts, including the unified resource payload when a resource store is
 // configured.
@@ -4725,6 +4850,7 @@ func (m *Monitor) SetBroadcastActionAvailability(project BroadcastActionAvailabi
 	if m == nil {
 		return
 	}
+	m.broadcastActionRefusalsVersion.Add(1)
 	if project == nil {
 		m.broadcastActionRefusals.Store(nil)
 		return
@@ -4750,7 +4876,7 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshot(snapshot models.StateS
 // without mistaking a naturally advancing health-age label for lost content.
 func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot models.StateSnapshot, scope mockModeScope, healthClock func() time.Time) models.StateFrontend {
 	frontendState := buildFrontendStateFromSnapshot(snapshot)
-	m.updateResourceStoreForRead(snapshot, scope)
+	m.updateResourceStoreForBroadcastRead(snapshot, scope)
 	if m != nil && m.alertManager != nil {
 		if liveAlerts := m.activeAlertsSnapshot(); len(liveAlerts) > 0 || len(frontendState.ActiveAlerts) > 0 {
 			frontendState.ActiveAlerts = liveAlerts
@@ -5929,6 +6055,54 @@ func (m *Monitor) updateResourceStoreForRead(state models.StateSnapshot, scope m
 	m.updateResourceStoreForReadWithin(state, scope, readPathRegistryFreshness)
 }
 
+// updateResourceStoreForBroadcastRead preserves synchronous cold-start store
+// population, while coalescing warm stale refreshes into a single background
+// worker so HTTP/WS state reads never stall behind registry rebuilds.
+func (m *Monitor) updateResourceStoreForBroadcastRead(state models.StateSnapshot, scope mockModeScope) {
+	if !scope.current() {
+		return
+	}
+	binding := m.captureResourceStoreBinding()
+	store := binding.store
+	if store == nil {
+		return
+	}
+	if _, ok := store.(readRefreshResourceStore); !ok {
+		m.updateResourceStore(state, scope)
+		return
+	}
+	timed, hasTimer := store.(interface{ LastRebuiltAt() time.Time })
+	if !hasTimer {
+		m.updateResourceStoreForReadWithin(state, scope, readPathRegistryFreshness)
+		return
+	}
+	last := timed.LastRebuiltAt()
+	if last.IsZero() {
+		m.updateResourceStoreForReadWithin(state, scope, readPathRegistryFreshness)
+		return
+	}
+	if time.Since(last) < readPathRegistryFreshness {
+		return
+	}
+	m.readRefreshMu.Lock()
+	if m.retired.Load() || m.readRefreshStopped || m.readRefreshInFlight {
+		m.readRefreshMu.Unlock()
+		return
+	}
+	m.readRefreshInFlight = true
+	m.readRefreshWG.Add(1)
+	m.readRefreshMu.Unlock()
+	go func() {
+		defer func() {
+			m.readRefreshMu.Lock()
+			m.readRefreshInFlight = false
+			m.readRefreshMu.Unlock()
+			m.readRefreshWG.Done()
+		}()
+		m.updateResourceStoreForReadWithin(state, scope, readPathRegistryFreshness)
+	}()
+}
+
 // updateResourceStoreForReadWithin is updateResourceStoreForRead with the
 // freshness window a warm store may serve without a rebuild. Zero always
 // rebuilds unless an ingest is publishing at that moment.
@@ -6262,6 +6436,13 @@ func (m *Monitor) stopAgentReportRefresh() {
 	}
 	r.mu.Unlock()
 	r.inFlight.Wait()
+}
+
+func (m *Monitor) stopReadRefresh() {
+	m.readRefreshMu.Lock()
+	m.readRefreshStopped = true
+	m.readRefreshMu.Unlock()
+	m.readRefreshWG.Wait()
 }
 
 func recordSupplementalResourceChanges(store ResourceStoreInterface, changes []unifiedresources.ResourceChange) {
@@ -8618,8 +8799,9 @@ func (m *Monitor) stop() error {
 	// finish the current occurrence, and checkpoint before closing any stores.
 	m.stopAlertProjectionCatchUp()
 
-	// A trailing agent-report refresh must not run against stores closed below.
+	// A trailing agent-report or broadcast read refresh must not run against stores closed below.
 	m.stopAgentReportRefresh()
+	m.stopReadRefresh()
 
 	if m.deadMan != nil {
 		m.deadMan.stop(time.Now().UTC(), m.alertManager)
