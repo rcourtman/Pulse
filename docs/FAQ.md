@@ -488,13 +488,17 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   reported telemetry gap keep `(reported stale age: <age>)` visible alongside a
   newer provider reading until the provider clock catches up.
   **Backup health** downgrades a green protected dot to amber with a
-  `· Stale data` header cue while keeping counts and bars visible, **Backup
-  jobs** adds `· Stale data` while preserving **Last 24h** pills and 14-day
-  bars, and only affected **Coverage** and **By date** rows show compact amber
-  stale cues (`Stale · <age>` or `Stale data`, or `Stale` on phones) and expanded
-  drawer notices (`Readings are stale.` in **Coverage** and `Source telemetry is
-  stale.` in **By date**), while search matches stale labels, details, and
-  source errors. See
+  `· Poll failed` (for collection failures) or `· Stale data` header cue while
+  keeping counts and bars visible, **Backup jobs** adds `· Poll failed` or
+  `· Stale data` while preserving **Last 24h** pills and 14-day bars, and only
+  affected **Coverage** and **By date** rows show compact amber cues (`Poll
+  failed · <age>` or `Poll failed`, including on phones, for explicit
+  collection failures, and `Stale · <age>` or `Stale data`, or `Stale` on
+  phones, for quiet sources) and expanded drawer notices (`Poll failed.` for
+  collection failures, or `Readings are stale.` in **Coverage** and `Source
+  telemetry is stale.` in **By date** for quiet sources), while search matches
+  `poll failed` and `collection error` for failed polls alongside stale labels,
+  details, and source errors. See
   [Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry)
   and [Stale PBS readings](PBS.md#stale-pbs-readings-and-unread-datastore-capacity).
 - **Proxmox Replication** (`/proxmox/replication`) shows a filter-aware warning

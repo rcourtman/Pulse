@@ -31,6 +31,7 @@ export interface StaleBackupSource {
 }
 
 export interface BackupStaleNotice {
+  kind: BackupSourceFreshnessKind;
   badge: string;
   compactBadge: string;
   detail: string;
@@ -484,17 +485,29 @@ const toNotice = (
   if (matches.length === 0) return null;
   const effectiveNow = nowMs ?? Date.now();
   const ordered = [...matches].sort((a, b) => compareStaleBackupSources(a, b, effectiveNow));
+  const collectionFailed = ordered.some((m) => m.kind === 'collection-error');
+  const kind: BackupSourceFreshnessKind = collectionFailed ? 'collection-error' : 'stale';
+  // Date failed-poll badges strictly from failed sources so a quiet sibling
+  // source never invents an age for a never-read failed collection.
+  const agePool = collectionFailed ? ordered.filter((m) => m.kind === 'collection-error') : ordered;
   const longestSilenceSource =
-    ordered.find((m) => m.lastReadingMs !== null || m.age !== null) ?? ordered[0];
-  const age = resolveBackupStaleAge(
-    longestSilenceSource.lastReadingMs,
-    longestSilenceSource.age,
-    nowMs,
-  );
-  const error = ordered.find((m) => m.error)?.error;
+    agePool.find((m) => m.lastReadingMs !== null || m.age !== null) ?? agePool[0];
+  const age = collectionFailed
+    ? resolveCollectionFailureAge(longestSilenceSource.lastReadingMs, nowMs)
+    : resolveBackupStaleAge(longestSilenceSource.lastReadingMs, longestSilenceSource.age, nowMs);
+  const error =
+    (collectionFailed ? agePool.find((m) => m.error)?.error : undefined) ??
+    ordered.find((m) => m.error)?.error;
   return {
-    badge: age ? `Stale · ${age}` : 'Stale data',
-    compactBadge: 'Stale',
+    kind,
+    badge: collectionFailed
+      ? age
+        ? `Poll failed · ${age}`
+        : 'Poll failed'
+      : age
+        ? `Stale · ${age}`
+        : 'Stale data',
+    compactBadge: collectionFailed ? 'Poll failed' : 'Stale',
     detail: `${ordered.map((m) => m.detail).join('. ')} — ${suffix}`,
     ...(error ? { error } : {}),
     sources: ordered.map((m) => m.name),
@@ -537,12 +550,16 @@ export const getCoverageRowStaleNotice = (
   );
 };
 
-export const hasStaleTextMatch = (notice: BackupStaleNotice | null, term: string): boolean =>
-  Boolean(
-    term &&
-    notice &&
-    `${notice.badge} ${notice.detail} ${notice.error ?? ''}`.toLowerCase().includes(term),
-  );
+export const hasStaleTextMatch = (notice: BackupStaleNotice | null, term: string): boolean => {
+  if (!term || !notice) return false;
+  const keywords =
+    notice.kind === 'collection-error'
+      ? 'poll failed collection error collection failed stale stale data'
+      : 'stale stale data';
+  return `${notice.badge} ${notice.detail} ${notice.error ?? ''} ${keywords}`
+    .toLowerCase()
+    .includes(term);
+};
 
 export const getArtifactStaleNotice = (
   artifact: RecoverableArtifact,

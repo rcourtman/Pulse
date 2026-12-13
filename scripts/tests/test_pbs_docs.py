@@ -630,8 +630,8 @@ class PBSDocsTest(unittest.TestCase):
             "(no reading time reported)",
             "and <N> more source / and <N> more sources",
             "whose tooltips tick live in lockstep with the banner",
-            "scoped live-ticking stale cues (Stale · <age>, Stale data, or compact Stale on phones)",
-            'drawer notices (aria-live="off" inside role="status")',
+            "scoped live-ticking stale cues (Stale · <age>, Stale data, or compact Stale on phones for quiet sources, and Poll failed · <age> or Poll failed, including on phones, for explicit collection failures)",
+            'drawer notices (Poll failed. for collection failures, or Readings are stale. / Source telemetry is stale. for quiet staleness, with aria-live="off" inside role="status")',
             "sourceStatus.{proxmox,pbs}.lastSeen",
             "sorting multi-source notices never-read and longest-silence first",
             "ignoring unset pre-2000 zero timestamps",
@@ -660,8 +660,11 @@ class PBSDocsTest(unittest.TestCase):
             ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
         ).read_text(encoding="utf-8")
         self.assertIn("source.provider === 'proxmox-pbs' ? 'PBS' : 'PVE'", staleness)
-        self.assertIn("badge: age ? `Stale · ${age}` : 'Stale data'", staleness)
-        self.assertIn("compactBadge: 'Stale'", staleness)
+        self.assertIn("`Poll failed · ${age}`", staleness)
+        self.assertIn(": 'Poll failed'", staleness)
+        self.assertIn("`Stale · ${age}`", staleness)
+        self.assertIn(": 'Stale data'", staleness)
+        self.assertIn("compactBadge: collectionFailed ? 'Poll failed' : 'Stale'", staleness)
         self.assertIn("compareStaleBackupSources(a, b, effectiveNow)", staleness)
 
         shared = (

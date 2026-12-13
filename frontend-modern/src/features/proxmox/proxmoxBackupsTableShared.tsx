@@ -527,7 +527,11 @@ export const NO_USABLE_SIZE_NOTE =
   'No usable size was reported. Unknown does not mean this restore point is empty.';
 export const SIZE_IN_PROGRESS_NOTE = 'Size will be reported after the backup finishes.';
 
-export function BackupStaleHeaderCue(props: { notice?: string | null; attr: 'verdict' | 'jobs' }) {
+export function BackupStaleHeaderCue(props: {
+  notice?: string | null;
+  kind?: 'stale' | 'collection-error';
+  attr: 'verdict' | 'jobs';
+}) {
   return (
     <Show when={props.notice}>
       {(notice) => (
@@ -537,7 +541,7 @@ export function BackupStaleHeaderCue(props: { notice?: string | null; attr: 'ver
           data-backup-verdict-stale={props.attr === 'verdict' ? '' : undefined}
           data-backup-jobs-stale={props.attr === 'jobs' ? '' : undefined}
         >
-          · Stale data
+          {props.kind === 'collection-error' ? '· Poll failed' : '· Stale data'}
         </span>
       )}
     </Show>
@@ -553,7 +557,7 @@ export function BackupStaleRowCue(props: {
     <Show when={props.notice}>
       {(notice) => (
         <span
-          class="block truncate text-[10px] font-medium leading-tight text-amber-800 dark:text-amber-300"
+          class="block whitespace-normal text-[10px] font-medium leading-tight text-amber-800 dark:text-amber-300"
           title={notice().detail}
           data-coverage-stale-cue={props.attr === 'coverage' ? '' : undefined}
           data-recoverable-stale-cue={props.attr === 'recoverable' ? '' : undefined}
