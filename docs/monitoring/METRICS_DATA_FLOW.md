@@ -175,7 +175,7 @@ response arrived, or the clocks cannot be compared, leave the timing unknown.
 
    | Series | What it tells you |
    | --- | --- |
-   | `pulse_monitor_proxmox_registration_check_inflight` | Checks still in canonical handling, including those waiting for the registration lock. A sustained nonzero count means checks are present at each scrape, not necessarily the same check. |
+   | `pulse_monitor_proxmox_registration_check_inflight` | Checks still in canonical handling, including pre-lock hostname resolution (bounded at 2 seconds per lookup across up to 8 workers per request) and those waiting for the registration lock. A sustained nonzero count means checks are present at each scrape, not necessarily the same check. Cancelled or timed-out client requests leave the gauge immediately without incrementing `pulse_monitor_proxmox_registration_check_responses_total`, so a brief rise in `inflight` with flat `responses_total` can reflect slow DNS lookups or client timeouts exiting early rather than a multi-minute lock pileup. |
    | `pulse_monitor_proxmox_registration_check_responses_total` | Check responses Pulse wrote without a write error, including `registered: false`. A rise separates checks from registration completion traffic; it does not show that the caller received the response. |
 
    Both series cover all workspaces in that process, split only by
@@ -264,7 +264,11 @@ timestamp for that node. If only guest readings are stale, the notice counts
 the affected guests instead.
 
 **Some Proxmox VE collections failed** means Pulse recorded a collection
-error, not just that a reading got old. Both warnings can appear together.
+error, not just that a reading got old. It shows its own live-ticking
+**Last Proxmox VE reading** detail naming up to three failing nodes
+(disambiguated by installation or cluster, ordered by longest silence first,
+plus an overflow count, or counting affected guests when only guests failed).
+Both warnings can appear together.
 Use the matching connection in [Scheduler Health](../api/SCHEDULER_HEALTH.md#compare-two-poll-snapshots)
 to check the recorded result. A missing warning is not a substitute for
 checking that [the affected readings advanced](#check-what-is-still-moving).
@@ -331,6 +335,7 @@ present, ticking live without adopting unrelated agent or resource-wide stalenes
 
 Stale physical disk temperatures and SSD life stay muted as last known without triggering live **Running Hot**, and temperature or SMART history charts defer until live reporting recovers.
 **Storage Pools** also switch clear stale pools to amber **Stale** (leaving **Healthy**, joining **Needs attention** and warning counts, and sorting ahead of fresh healthy pools), while preserving worse explicit pool states (Faulted, Offline, Critical, Failed, Unavailable, Degraded, Warning) and alert headlines with an inline amber **Stale data** cue on both desktop and phones while keeping retained usage bars visible.
+When a storage pool or physical disk source reports an explicit collection failure, **Storage Pools**, **Physical Disks**, **Physical Disks & SMART** cards, linked storage-pool disk summaries, and open pool or disk drawers label the fault **Poll failed** rather than quiet **Stale** or **Stale data**, while keeping the last-known reading age, pool or disk fault verdict, and failure reason visible.
 
 ### Proxmox Backups
 
@@ -340,6 +345,13 @@ namesake disambiguation and overflow counts (`more source` / `more sources`, wit
 the status region), staying visible while **Backup servers** remain mounted during inventory loading or failure, alongside amber **Stale data** header cues on **Backup health** and **Backup jobs** and
 scoped stale cues and drawer notices on affected **Coverage** rows, **By date** restore points, and **Backup servers** while ignoring optional stale host agents when provider polling itself is
 healthy.
+When any affected backup source failed collection, **Backup health** and **Backup jobs** headers show **Poll failed** (downgrading to **Stale data** when only quiet sources remain), and affected **Coverage** and **By date** rows and open drawer headers show **Poll failed · <age>** or **Poll failed** (dated strictly from failed sources so a quiet sibling never invents an age for a never-read failure) and match `poll failed` and `collection error` in search.
+
+### Infrastructure Map
+
+**Infrastructure Map** (`/map`) separates explicit monitoring source and Proxmox VE, PBS, or PMG connection collection failures from quiet staleness so failed polls never render as healthy green tiles.
+Filter-aware banners show **Some map collections failed.** (or **Some map collections failed and other readings are stale.** when both conditions are present), affected hosts show **POLL ERR** header pills, and the inspector drawer and storage pools show **Collection error** badges with the failure reason (redacted to **Collection error** under **Hide names**).
+Collection-error resources remain visible under the **Critical & warning** filter and clear automatically on live recovery.
 
 ### Availability
 
@@ -361,5 +373,5 @@ live-ticking timestamps over static backend ages, collapsing duplicate VM host e
 the longest silence, falling back to `sourceStatus.agent.lastSeen` on standalone VMs, and treating
 unset pre-2000 zero timestamps as missing so never-reported hosts show `Stale data` / `stale` / `—`
 rather than a multi-century age). **Workloads** (VMs and containers across the Proxmox, vSphere, Docker, and Kubernetes pages) routes stale running and stopped workloads out of **Running** into **Attention**, displays inline **Stale** cues in rows and node group headers while retaining
-last-known readings, and shows an amber **Readings are stale** notice in the guest drawer without flagging fresh hypervisor telemetry when only an optional linked agent is stale. Keep any stale,
+last-known readings, and shows an amber **Readings are stale** notice in the guest drawer without flagging fresh hypervisor telemetry when only an optional linked agent is stale. On shared Proxmox VE and vSphere workload rows, explicit primary-provider collection failures (`error`, `failed`, `unauthorized`, or an error on an unestablished status) display **Collection error · <age>** (or **Collection error** when unaged, searchable via `collection error`) instead of `Stale · <age>` or `Stale data`, while explicit `stale` sources remain quiet staleness. Keep any stale,
 last-known, or unavailable indication with the value.
