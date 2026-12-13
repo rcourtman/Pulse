@@ -246,6 +246,58 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
             with self.subTest(map_banner_phrase=phrase):
                 self.assertIn(phrase, banner_text)
 
+    def test_operator_monitoring_mode_restore_help_matches_runtime(self):
+        section_text = " ".join(
+            doc("docs/UNIFIED_RESOURCES.md")
+            .split("### Operator monitoring modes and restore controls\n", 1)[1]
+            .split("\n## ", 1)[0]
+            .split()
+        )
+        operator_api = doc("frontend-modern/src/api/resourceOperatorState.ts")
+        alert_panel = doc("frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx")
+        pbs_table = doc("frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx")
+
+        for marker in (
+            "buildNormalMonitoringOperatorStateInput",
+            "badgeLabel: 'Alerts muted'",
+            "badgeLabel: 'Expected offline'",
+            "badgeLabel: 'Retired'",
+            "monitoringMode: 'normal'",
+            "intentionallyOffline: false",
+        ):
+            with self.subTest(operator_api_marker=marker):
+                self.assertIn(marker, operator_api)
+
+        for marker in (
+            "Resource monitoring mode:",
+            "Resume normal monitoring",
+            "buildNormalMonitoringOperatorStateInput",
+        ):
+            with self.subTest(alert_panel_marker=marker):
+                self.assertIn(marker, alert_panel)
+
+        for marker in (
+            "Resume monitoring",
+            "buildNormalMonitoringOperatorStateInput",
+        ):
+            with self.subTest(pbs_table_marker=marker):
+                self.assertIn(marker, pbs_table)
+
+        for phrase in (
+            "**Normal monitoring**",
+            "**Alerts muted**",
+            "**Expected offline**",
+            "**Retired**",
+            "**Resume monitoring**",
+            "**Resource monitoring mode:**",
+            "**Resume normal monitoring**",
+            "keeping unrelated saved overrides",
+            "**Save overrides**",
+            "**Clear all overrides**",
+        ):
+            with self.subTest(operator_help_phrase=phrase):
+                self.assertIn(phrase, section_text)
+
 
 if __name__ == "__main__":
     unittest.main()
