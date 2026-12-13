@@ -86,6 +86,7 @@ import {
 import {
   anonymizeInfrastructureMapModel,
   buildInfrastructureMapModel,
+  hasCollectionErrorMapResourceTelemetry,
   hasStaleMapResourceTelemetry,
   isSampleTimestampExpired,
   MAP_LINK_SATURATED_PERCENT,
@@ -225,18 +226,24 @@ const readInitialMapPrefs = (): {
   }
 };
 
-const countVisibleStaleResources = (
+const countVisibleFreshnessIssues = (
   diagram: ServiceDiagram | null,
   layoutMode: MapLayoutMode,
   byId: ReadonlyMap<string, Resource>,
-): number => {
-  if (!diagram) return 0;
+): { collectionError: number; stale: number } => {
+  if (!diagram) return { collectionError: 0, stale: 0 };
   const seen = new Set<string>();
+  let collectionError = 0;
   let stale = 0;
   const visit = (tile: DiagramTile) => {
     if (seen.has(tile.id)) return;
     seen.add(tile.id);
-    if (tile.health === 'stale' || hasStaleMapResourceTelemetry(byId.get(tile.id))) {
+    const resource = byId.get(tile.id);
+    if (tile.hasCollectionError || hasCollectionErrorMapResourceTelemetry(resource)) {
+      collectionError += 1;
+      return;
+    }
+    if (tile.health === 'stale' || hasStaleMapResourceTelemetry(resource)) {
       stale += 1;
     }
   };
@@ -252,12 +259,12 @@ const countVisibleStaleResources = (
     for (const tile of diagram.sharedStorage?.allTiles ?? []) visit(tile);
     for (const tile of diagram.backups?.allTiles ?? []) visit(tile);
     for (const tile of diagram.checks?.allTiles ?? []) visit(tile);
-    return stale;
+    return { collectionError, stale };
   }
   for (const group of collectDiagramGroups(diagram)) {
     for (const tile of group.allTiles) visit(tile);
   }
-  return stale;
+  return { collectionError, stale };
 };
 
 const formatNetTelemetry = (rxBytes?: number, txBytes?: number): string => {
@@ -1138,24 +1145,56 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     }
     return matchedResourceCount() > 0 || diagram.gateways.length > 0;
   });
-  const visibleStaleCount = createMemo(() =>
-    countVisibleStaleResources(activeDiagram(), layoutMode(), resourceById()),
+  const visibleFreshnessIssues = createMemo(() =>
+    countVisibleFreshnessIssues(activeDiagram(), layoutMode(), resourceById()),
   );
   const staleNotice = createMemo<{ headline: string; detail: string } | null>(() => {
     if (liveModel().isEmpty || !hasVisibleMatches()) return null;
+    const { collectionError, stale } = visibleFreshnessIssues();
     if (isEstateStale()) {
+      if (collectionError > 0) {
+        const subject =
+          collectionError === 1
+            ? '1 resource in this view reported a collection error, and no'
+            : `${collectionError.toLocaleString()} resources in this view reported collection errors, and no`;
+        return {
+          headline: 'Map readings are stale and some collections failed.',
+          detail: `${subject} fresh telemetry has arrived recently. Shown status and metrics reflect the last received report, not current conditions.`,
+        };
+      }
       return {
         headline: 'Map readings are stale.',
         detail:
           'No fresh telemetry has arrived recently. Shown status and metrics reflect the last received report, not current conditions.',
       };
     }
-    const count = visibleStaleCount();
-    if (count <= 0) return null;
+    if (collectionError > 0 && stale > 0) {
+      const errorSubject =
+        collectionError === 1
+          ? '1 resource in this view reported a collection error'
+          : `${collectionError.toLocaleString()} resources in this view reported collection errors`;
+      const staleSubject =
+        stale === 1 ? '1 has stopped reporting.' : `${stale.toLocaleString()} have stopped reporting.`;
+      return {
+        headline: 'Some map collections failed and other readings are stale.',
+        detail: `${errorSubject} and ${staleSubject} Shown status and metrics reflect the last received report, not current conditions.`,
+      };
+    }
+    if (collectionError > 0) {
+      const subject =
+        collectionError === 1
+          ? '1 resource in this view reported a collection error.'
+          : `${collectionError.toLocaleString()} resources in this view reported collection errors.`;
+      return {
+        headline: 'Some map collections failed.',
+        detail: `${subject} Shown status and metrics reflect the last received report, not current conditions.`,
+      };
+    }
+    if (stale <= 0) return null;
     const subject =
-      count === 1
+      stale === 1
         ? '1 resource in this view has stopped reporting.'
-        : `${count.toLocaleString()} resources in this view have stopped reporting.`;
+        : `${stale.toLocaleString()} resources in this view have stopped reporting.`;
     return {
       headline: 'Some map readings are stale.',
       detail: `${subject} Shown status and metrics reflect the last received report, not current conditions.`,
@@ -2001,7 +2040,8 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     try {
       const format = await downloadMapImage(model(), {
         title: 'Infrastructure map',
-        visibleStaleCount: visibleStaleCount(),
+        visibleCollectionErrorCount: visibleFreshnessIssues().collectionError,
+        visibleStaleCount: visibleFreshnessIssues().stale,
         density: density(),
         layoutMode: layoutMode(),
         palette: resolveMapPalette(palette(), darkMode()),

@@ -31,6 +31,7 @@ export interface MapExportOptions {
   palette: MapPalette;
   layoutMode?: MapLayoutMode;
   filter?: ServiceDiagramFilter;
+  visibleCollectionErrorCount?: number;
   visibleStaleCount?: number;
   now?: Date;
 }
@@ -88,10 +89,16 @@ export function buildMapExportSvg(
   const latest = model.latestSampleAtMs && new Date(model.latestSampleAtMs);
   const facts = [
     model.liveSamplesExpired
-      ? 'Stale readings'
-      : options.visibleStaleCount
-        ? 'Some readings are stale'
-        : '',
+      ? options.visibleCollectionErrorCount
+        ? 'Collections failed; stale readings'
+        : 'Stale readings'
+      : options.visibleCollectionErrorCount && options.visibleStaleCount
+        ? 'Some collections failed; other readings are stale'
+        : options.visibleCollectionErrorCount
+          ? 'Some collections failed'
+          : options.visibleStaleCount
+            ? 'Some readings are stale'
+            : '',
     latest && Number.isFinite(latest.getTime())
       ? 'Latest sample ' + latest.toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
       : '',

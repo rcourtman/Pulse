@@ -269,7 +269,21 @@ interface MapDrawerTileListItemProps {
 }
 
 const MapDrawerTileListItem = (props: MapDrawerTileListItemProps) => {
-  const badge = () => healthBadge(props.tile.health);
+  const badge = () => {
+    if (
+      props.tile.hasCollectionError &&
+      props.tile.health === 'attention' &&
+      !props.tile.hasActiveAlert
+    ) {
+      return { label: 'Collection error', tone: 'warning' as const };
+    }
+    return healthBadge(props.tile.health);
+  };
+  const showSecondaryCollectionErrorBadge = () =>
+    Boolean(
+      props.tile.hasCollectionError &&
+        (props.tile.health !== 'attention' || props.tile.hasActiveAlert),
+    );
   const rowContent = () => (
     <>
       <span class="mt-1 shrink-0">
@@ -294,6 +308,11 @@ const MapDrawerTileListItem = (props: MapDrawerTileListItemProps) => {
                 {item().label}
               </MetadataBadge>
             )}
+          </Show>
+          <Show when={showSecondaryCollectionErrorBadge()}>
+            <MetadataBadge tone="warning" size="xs" shape="rounded">
+              Collection error
+            </MetadataBadge>
           </Show>
           <Show when={(props.tile.linkDownCount ?? 0) > 0}>
             <MetadataBadge tone="neutral" size="xs" shape="rounded">
@@ -998,9 +1017,12 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                 <span>
                   {activeHostFrame()?.host.health === 'critical'
                     ? 'Host critical'
-                    : hostNeedsAttention()
-                      ? 'Host needs attention'
-                      : 'Host details'}
+                    : activeHostFrame()?.host.hasCollectionError &&
+                        !activeHostFrame()?.host.hasActiveAlert
+                      ? 'Collection error'
+                      : hostNeedsAttention()
+                        ? 'Host needs attention'
+                        : 'Host details'}
                 </span>
               </div>
               <Show
@@ -1068,6 +1090,11 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                         </Show>
                       </div>
                       <div class="flex shrink-0 items-center gap-1">
+                        <Show when={pool.hasCollectionError}>
+                          <MetadataBadge tone="warning" size="xs" shape="rounded">
+                            Collection error
+                          </MetadataBadge>
+                        </Show>
                         <Show when={pool.rebuildInProgress}>
                           <MetadataBadge tone="warning" size="xs" shape="rounded">
                             Rebuilding
