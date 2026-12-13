@@ -146,6 +146,54 @@ describe('Ceph reported health', () => {
     expect(screen.getByRole('cell', { name: 'Healthy' })).toBeInTheDocument();
   });
 
+  it('tracks in-place healthStatus and name updates in the Health cell title without remounting the row', () => {
+    const [resources, setResources] = createSignal<Resource[]>([
+      cluster('Alder', 'online', 'HEALTH_OK'),
+    ]);
+    render(() => table(resources));
+
+    const rowEl = screen.getByRole('button', { name: /details for Alder$/ }).closest('tr')!;
+    expect(within(rowEl).getByRole('cell', { name: 'Healthy' })).toHaveAttribute(
+      'title',
+      'Healthy · HEALTH_OK',
+    );
+
+    setResources([cluster('Alder', 'degraded', 'HEALTH_WARN')]);
+    expect(screen.getByRole('button', { name: /details for Alder$/ }).closest('tr')).toBe(rowEl);
+    expect(within(rowEl).getByRole('cell', { name: 'Warning' })).toHaveAttribute(
+      'title',
+      'Warning · HEALTH_WARN',
+    );
+
+    setResources([
+      {
+        ...cluster('Alder', 'degraded', 'HEALTH_WARN'),
+        name: 'Alder Renamed',
+        sourceStatus: {
+          proxmox: { status: 'error', error: 'API timeout' },
+        },
+      },
+    ]);
+    expect(screen.getByRole('button', { name: /details for Alder Renamed$/ }).closest('tr')).toBe(
+      rowEl,
+    );
+    expect(within(rowEl).getByRole('cell', { name: 'Warning' })).toHaveAttribute(
+      'title',
+      'Warning · Last reported HEALTH_WARN · Ceph collection error: API timeout',
+    );
+
+    setResources([
+      {
+        ...cluster('Alder', 'offline', 'HEALTH_ERR'),
+        name: 'Alder Renamed',
+      },
+    ]);
+    expect(within(rowEl).getByRole('cell', { name: 'Critical' })).toHaveAttribute(
+      'title',
+      'Critical · HEALTH_ERR',
+    );
+  });
+
   it('dates the retained Ceph observations consistently in the banner, row and drawer', async () => {
     vi.useFakeTimers();
     const now = Date.parse('2026-12-05T12:00:00Z');
