@@ -16,6 +16,7 @@ vi.mock('@/utils/apiClient', async (importOriginal) => {
   };
 });
 
+import { setResourceOperatorState, type ResourceOperatorState } from '@/api/resourceOperatorState';
 import { ResourceOperatorStateSection } from '@/components/Infrastructure/ResourceOperatorStateSection';
 
 // Regression for issue #1621: rows saved with only "intentionally offline"
@@ -293,5 +294,43 @@ describe('ResourceOperatorStateSection read-only sessions', () => {
     ).toBeTruthy();
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('refetches immediately when another surface updates the same resource operator state', async () => {
+    const mutedState: ResourceOperatorState = {
+      canonicalId: 'pbs:remote-backup',
+      monitoringMode: 'muted',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: false,
+      setAt: '2026-12-13T05:00:00Z',
+    };
+    const normalState: ResourceOperatorState = {
+      ...mutedState,
+      monitoringMode: 'normal',
+      setAt: '2026-12-13T07:05:00Z',
+    };
+    let current = mutedState;
+    apiClientMock.apiFetchJSON.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        current = normalState;
+        return normalState;
+      }
+      return { configured: true, state: current };
+    });
+
+    render(() => <ResourceOperatorStateSection resourceId="pbs:remote-backup" />);
+
+    const monitoringSelect = (await screen.findByLabelText('Monitoring')) as HTMLSelectElement;
+    await waitFor(() => expect(monitoringSelect.value).toBe('muted'));
+
+    await setResourceOperatorState('pbs:remote-backup', {
+      monitoringMode: 'normal',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: false,
+    });
+
+    await waitFor(() => expect(monitoringSelect.value).toBe('normal'));
   });
 });

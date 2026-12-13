@@ -3,6 +3,12 @@ import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertIntentPoliciesAPI, type AlertIntentPolicyDocument } from '@/api/alertIntentPolicies';
+import {
+  getResourceOperatorState,
+  setResourceOperatorState,
+  type ResourceOperatorState,
+} from '@/api/resourceOperatorState';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import type { Resource } from '@/types/resource';
 import { AlertIntentPolicyPanel } from '../AlertIntentPolicyPanel';
 
@@ -13,6 +19,15 @@ vi.mock('@/api/alertIntentPolicies', () => ({
     preview: vi.fn(),
   },
 }));
+
+vi.mock('@/api/resourceOperatorState', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/resourceOperatorState')>();
+  return {
+    ...actual,
+    getResourceOperatorState: vi.fn().mockResolvedValue(null),
+    setResourceOperatorState: vi.fn(),
+  };
+});
 
 const baseDocument = (): AlertIntentPolicyDocument => ({
   schemaVersion: 1,
@@ -56,6 +71,16 @@ const dockerHost = (sourceId: string, type: Resource['type'] = 'docker-host'): R
 describe('AlertIntentPolicyPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: undefined,
+    });
+    vi.mocked(getResourceOperatorState).mockResolvedValue(null);
     vi.mocked(AlertIntentPoliciesAPI.get).mockResolvedValue(baseDocument());
     vi.mocked(AlertIntentPoliciesAPI.update).mockImplementation(async (document) => ({
       ...document,
@@ -410,5 +435,193 @@ describe('AlertIntentPolicyPanel', () => {
 
     await waitFor(() => expect(AlertIntentPoliciesAPI.update).toHaveBeenCalledTimes(1));
     expect(vi.mocked(AlertIntentPoliciesAPI.update).mock.calls[0][0].resources).toEqual({});
+  });
+
+  it('explains Operator state override, shows muted resource status, restores normal monitoring, and refreshes active preview', async () => {
+    const pbsResource: Resource = {
+      id: 'pbs:remote-backup',
+      type: 'pbs',
+      name: 'Remote Backup',
+      displayName: 'Remote Backup',
+      platformId: 'pbs:remote-backup',
+      platformType: 'proxmox-pbs',
+      sourceType: 'api',
+      status: 'online',
+      lastSeen: Date.now(),
+    };
+    const mutedState: ResourceOperatorState = {
+      canonicalId: pbsResource.id,
+      monitoringMode: 'muted',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: true,
+      note: 'Offsite PBS',
+      setAt: '2026-12-13T05:00:00Z',
+    };
+    const normalState: ResourceOperatorState = {
+      ...mutedState,
+      monitoringMode: 'normal',
+      setAt: '2026-12-13T07:05:00Z',
+    };
+    vi.mocked(getResourceOperatorState).mockResolvedValue(mutedState);
+    vi.mocked(setResourceOperatorState).mockResolvedValue(normalState);
+    vi.mocked(AlertIntentPoliciesAPI.preview)
+      .mockResolvedValueOnce({
+        resourceId: pbsResource.id,
+        resourceType: pbsResource.type,
+        signal: 'state.offline',
+        status: 'expected_transient',
+        reason: 'operator_muted',
+        effective: {
+          graceSeconds: 300,
+          honorOperatorState: true,
+          sources: { graceSeconds: 'defaults.state.offline' },
+          explicit: true,
+        },
+        contexts: [{ kind: 'operator_state', active: true, evidence: 'muted' }],
+        warnings: [],
+      })
+      .mockResolvedValueOnce({
+        resourceId: pbsResource.id,
+        resourceType: pbsResource.type,
+        signal: 'state.offline',
+        status: 'pending_grace',
+        reason: 'grace_period',
+        effective: {
+          graceSeconds: 300,
+          honorOperatorState: true,
+          sources: { graceSeconds: 'defaults.state.offline' },
+          explicit: true,
+        },
+        remainingSeconds: 300,
+        contexts: [],
+        warnings: [],
+      });
+
+    render(() => <AlertIntentPolicyPanel resources={[pbsResource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    expect(
+      await screen.findByText(
+        "Chooses whether this signal honors or ignores the resource's monitoring mode.",
+      ),
+    ).toBeInTheDocument();
+    const statusBanner = await screen.findByTestId('alert-intent-resource-operator-state');
+    expect(statusBanner).toHaveTextContent('Resource monitoring mode: Alerts muted');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview current policy' }));
+    expect(await screen.findByText('Suppressed as expected transient')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume normal monitoring' }));
+    await waitFor(() => expect(setResourceOperatorState).toHaveBeenCalledTimes(1));
+    expect(setResourceOperatorState).toHaveBeenCalledWith(
+      pbsResource.id,
+      expect.objectContaining({
+        monitoringMode: 'normal',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: true,
+        note: 'Offsite PBS',
+      }),
+    );
+
+    expect(
+      await screen.findByText('Normal monitoring restored for Remote Backup.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('alert-intent-resource-operator-state')).not.toBeInTheDocument();
+    // Active preview automatically re-runs and reflects the restored normal state.
+    expect(await screen.findByText('Waiting in grace period')).toBeInTheDocument();
+  });
+
+  it('hides quick resume in read-only sessions and explains retired resources without offering un-retire', async () => {
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: true,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: undefined,
+    });
+    vi.mocked(getResourceOperatorState).mockResolvedValueOnce({
+      canonicalId: resource.id,
+      monitoringMode: 'muted',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: false,
+      setAt: '2026-12-13T05:00:00Z',
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    expect(await screen.findByTestId('alert-intent-resource-operator-state')).toHaveTextContent(
+      'Resource monitoring mode: Alerts muted',
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Resume normal monitoring' }),
+    ).not.toBeInTheDocument();
+
+    cleanup();
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: undefined,
+    });
+    vi.mocked(getResourceOperatorState).mockResolvedValueOnce({
+      canonicalId: resource.id,
+      monitoringMode: 'muted',
+      lifecycleState: 'retired',
+      intentionallyOffline: false,
+      neverAutoRemediate: false,
+      setAt: '2026-12-13T05:00:00Z',
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const retiredBanner = await screen.findByTestId('alert-intent-resource-operator-state');
+    expect(retiredBanner).toHaveTextContent('Resource monitoring mode: Retired');
+    expect(retiredBanner).toHaveTextContent(
+      "Restore Active lifecycle in the resource's Manage tab",
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Resume normal monitoring' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows fallback Manage guidance in the preview card if operator-state lookup failed', async () => {
+    vi.mocked(getResourceOperatorState).mockRejectedValueOnce(new Error('temporary error'));
+    vi.mocked(AlertIntentPoliciesAPI.preview).mockResolvedValueOnce({
+      resourceId: resource.id,
+      resourceType: resource.type,
+      signal: 'state.offline',
+      status: 'expected_transient',
+      reason: 'operator_muted',
+      effective: {
+        graceSeconds: 300,
+        honorOperatorState: true,
+        sources: { graceSeconds: 'defaults.state.offline' },
+        explicit: true,
+      },
+      contexts: [{ kind: 'operator_state', active: true, evidence: 'muted' }],
+      warnings: [],
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview current policy' }));
+
+    expect(
+      await screen.findByText(/Restore Normal monitoring in the resource's Manage tab/i),
+    ).toBeInTheDocument();
   });
 });
