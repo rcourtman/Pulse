@@ -189,6 +189,44 @@ class MSPConnectionDocsTest(unittest.TestCase):
         self.assertIn("`cloud_portal_url`", pro_doc)
         self.assertIn("`hosted_mode`", pro_doc)
 
+    def test_msp_help_tracks_hosted_checkout_workspace_label_and_opt_in_eval_telemetry(self):
+        doc = (ROOT / "docs/MSP.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            (ROOT / "docs/MSP.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/MSP.md").read_bytes(),
+        )
+        text = " ".join(doc.split())
+        for phrase in (
+            "requires a card up front (cancel before the trial ends to pay nothing)",
+            "provisions your first client workspace automatically as part of your plan quota",
+            "**First workspace label**",
+            "Stripe receives that label",
+            "on the Proxmox VE node for VM inventory, and on Proxmox Backup Server for backups",
+            "`CP_MSP_ONBOARDING_TELEMETRY=false`",
+            "`PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY=true`",
+            "share onboarding milestones with Pulse for up to 30 days",
+            "first accepted agent data within 30 minutes or later",
+            "No client names, inventory, report contents, or licence identifiers are sent",
+            "recreate the control plane",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        signup = (ROOT / "internal/cloudcp/public_msp_signup_handlers.go").read_text(encoding="utf-8")
+        for marker in (
+            "Card required · Cancel before the trial ends to pay nothing.",
+            "First workspace label (optional)",
+            "Stripe receives this label.",
+            "For VM inventory, install on the Proxmox VE node. For backups, install on Proxmox Backup Server.",
+        ):
+            self.assertIn(marker, signup)
+
+        env_example = (ROOT / "deploy/provider-msp/.env.example").read_text(encoding="utf-8")
+        self.assertIn("CP_MSP_ONBOARDING_TELEMETRY=false", env_example)
+        setup_sh = (ROOT / "deploy/provider-msp/setup.sh").read_text(encoding="utf-8")
+        self.assertIn("PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY", setup_sh)
+        self.assertIn("set_env_value CP_MSP_ONBOARDING_TELEMETRY true", setup_sh)
+
 
 if __name__ == "__main__":
     unittest.main()
