@@ -126,6 +126,53 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
         self.assertIn("Some Docker image collections failed.", docker_images)
         self.assertIn("Some Docker network collections failed.", docker_networks)
 
+    def test_faq_documents_truenas_overview_collection_failure_banner(self):
+        faq_text = (ROOT / "docs/FAQ.md").read_text(encoding="utf-8")
+        truenas_section = norm(
+            faq_text.split("### Does Pulse monitor TrueNAS?\n", 1)[1].split("\n### ", 1)[0]
+        )
+        no_data_section = norm(
+            faq_text.split("### No data showing?\n", 1)[1].split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "**TrueNAS → Overview** (`/truenas/overview`)",
+            "**TrueNAS collection failed**",
+            "**Some TrueNAS readings are stale**",
+            "**How to check TrueNAS polling**",
+            "[Stale TrueNAS data](TRUENAS.md#stale-truenas-data)",
+        ):
+            with self.subTest(section="Does Pulse monitor TrueNAS?", phrase=phrase):
+                self.assertIn(phrase, truenas_section)
+
+        for phrase in (
+            "**TrueNAS collection failed**",
+            "`Health alerts may be missing or out of date. Check the affected TrueNAS connections in Settings, even if the Pulse agent is online.`",
+            "affected **Systems** rows show **Collection error**",
+            "**How to check TrueNAS polling**",
+            "[Stale TrueNAS data](TRUENAS.md#stale-truenas-data)",
+        ):
+            with self.subTest(section="No data showing?", phrase=phrase):
+                self.assertIn(phrase, no_data_section)
+
+        surface = norm(
+            (
+                ROOT
+                / "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"
+            ).read_text(encoding="utf-8")
+        )
+        for marker in (
+            "Some TrueNAS readings are stale",
+            "TrueNAS collection failed",
+            "Health alerts may be missing or out of date. Check the affected TrueNAS connections in Settings, even if the Pulse agent is online.",
+            'href="/docs/TRUENAS#stale-truenas-data"',
+            "How to check TrueNAS polling",
+        ):
+            with self.subTest(source="TrueNASPageSurface.tsx", marker=marker):
+                self.assertIn(marker, surface)
+
+        truenas_doc = (ROOT / "docs/TRUENAS.md").read_text(encoding="utf-8")
+        self.assertIn("stale-truenas-data", truenas_doc)
+
     def test_faq_links_sso_outbound_network_boundaries(self):
         faq = norm(
             (ROOT / "docs/FAQ.md")
