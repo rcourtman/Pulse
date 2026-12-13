@@ -483,6 +483,17 @@ agent with the replacement before revoking the old token. Revoking the token
 currently used by an agent stops that agent from authenticating until it is
 reinstalled or reconfigured with a valid token.
 
+For a commands-enabled agent (`agent:exec`), finish the rotation by revoking the
+older superseded token in **Settings → Security → API Access** once the host is
+using the replacement. Exclusive command-token ownership refuses subsequent
+command-channel registrations while another unexpired token in the same
+organization remains bound to that host's agent ID. Generating another install
+command only mints another token and repeats the refusal. When that happens, the
+Pulse server warning names the conflicting token IDs and names
+(`bound_by_token_ids` and `bound_by_token_names`); revoke the superseded token
+in **Settings → Security → API Access** and the running agent is admitted on its
+next reconnect without reinstalling again.
+
 ### Where do I check installed agent versions in v6?
 
 On **Machines**, check the **Agent** column for the version Pulse last received.
