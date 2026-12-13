@@ -90,10 +90,10 @@ export function buildMapExportSvg(
   const facts = [
     model.liveSamplesExpired
       ? options.visibleCollectionErrorCount
-        ? 'Collections failed; stale readings'
+        ? 'Collections failed and readings are stale'
         : 'Stale readings'
       : options.visibleCollectionErrorCount && options.visibleStaleCount
-        ? 'Some collections failed; other readings are stale'
+        ? 'Some collections failed and other readings are stale'
         : options.visibleCollectionErrorCount
           ? 'Some collections failed'
           : options.visibleStaleCount

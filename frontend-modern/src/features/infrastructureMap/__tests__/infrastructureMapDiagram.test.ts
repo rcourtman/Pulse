@@ -4781,7 +4781,7 @@ describe('layoutServiceDiagram', () => {
         visibleCollectionErrorCount: 1,
         visibleStaleCount: 2,
       }).svg;
-      expect(mixedFreshness).toContain('Some collections failed; other readings are stale');
+      expect(mixedFreshness).toContain('Some collections failed and other readings are stale');
 
       const expiredWithErrors = buildMapExportSvg(
         {
@@ -4795,7 +4795,7 @@ describe('layoutServiceDiagram', () => {
           visibleCollectionErrorCount: 1,
         },
       ).svg;
-      expect(expiredWithErrors).toContain('Collections failed; stale readings');
+      expect(expiredWithErrors).toContain('Collections failed and readings are stale');
 
       const originalGetComputedStyle = window.getComputedStyle;
       vi.spyOn(window, 'getComputedStyle').mockReturnValue({

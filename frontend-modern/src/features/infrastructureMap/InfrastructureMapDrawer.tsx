@@ -282,7 +282,7 @@ const MapDrawerTileListItem = (props: MapDrawerTileListItemProps) => {
   const showSecondaryCollectionErrorBadge = () =>
     Boolean(
       props.tile.hasCollectionError &&
-        (props.tile.health !== 'attention' || props.tile.hasActiveAlert),
+      (props.tile.health !== 'attention' || props.tile.hasActiveAlert),
     );
   const rowContent = () => (
     <>

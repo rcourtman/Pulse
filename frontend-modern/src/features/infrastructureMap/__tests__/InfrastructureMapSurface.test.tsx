@@ -3833,16 +3833,20 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
 
     // Mixed view: banner names both collection errors and quiet staleness separately.
     const mixedNotice = screen.getByTestId('infrastructure-map-stale-notice');
-    expect(mixedNotice).toHaveTextContent('Some map collections failed and other readings are stale.');
+    expect(mixedNotice).toHaveTextContent(
+      'Some map collections failed and other readings are stale.',
+    );
     expect(mixedNotice).toHaveTextContent(
       '2 resources in this view reported collection errors and 1 has stopped reporting.',
     );
 
     // Host header renders the POLL ERR attention pill instead of false green.
-    expect(container.querySelector('svg')?.textContent).toContain('POLL ERR');
+    expect(container.querySelector('svg[aria-label="Infrastructure map"]')?.textContent).toContain(
+      'POLL ERR',
+    );
 
-    // Critical & warning filter keeps collection-error resources visible and hides quiet stale/healthy ones.
-    const attentionToggle = screen.getByRole('button', { name: /Problems|Critical & warning/i });
+    // Attention filter keeps collection-error resources visible and hides quiet stale/healthy ones.
+    const attentionToggle = screen.getByRole('button', { name: /2 need attention/i });
     fireEvent.click(attentionToggle);
     const filteredNotice = screen.getByTestId('infrastructure-map-stale-notice');
     expect(filteredNotice).toHaveTextContent('Some map collections failed.');

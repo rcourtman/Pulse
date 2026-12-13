@@ -1174,7 +1174,9 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
           ? '1 resource in this view reported a collection error'
           : `${collectionError.toLocaleString()} resources in this view reported collection errors`;
       const staleSubject =
-        stale === 1 ? '1 has stopped reporting.' : `${stale.toLocaleString()} have stopped reporting.`;
+        stale === 1
+          ? '1 has stopped reporting.'
+          : `${stale.toLocaleString()} have stopped reporting.`;
       return {
         headline: 'Some map collections failed and other readings are stale.',
         detail: `${errorSubject} and ${staleSubject} Shown status and metrics reflect the last received report, not current conditions.`,

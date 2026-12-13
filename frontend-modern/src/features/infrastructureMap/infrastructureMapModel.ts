@@ -1102,8 +1102,7 @@ const hasExplicitStaleSourceForAliases = (
     return false;
   };
   return (
-    check(asRecord(resource.sourceStatus)) ||
-    check(asRecord(resource.platformData?.sourceStatus))
+    check(asRecord(resource.sourceStatus)) || check(asRecord(resource.platformData?.sourceStatus))
   );
 };
 
@@ -1150,9 +1149,8 @@ export const getMapCollectionError = (
  * True when any monitoring source on the resource explicitly reports a
  * collection or polling failure rather than quiet staleness.
  */
-export const hasCollectionErrorMapResourceTelemetry = (
-  resource: Resource | undefined,
-): boolean => getMapCollectionError(resource) !== null;
+export const hasCollectionErrorMapResourceTelemetry = (resource: Resource | undefined): boolean =>
+  getMapCollectionError(resource) !== null;
 
 const hasStaleSourceStatusEntry = (sourceStatus: Record<string, unknown> | undefined): boolean => {
   if (!sourceStatus) return false;
@@ -1567,8 +1565,11 @@ const anonymizeAttentionSummary = (
   if (!reasons?.length) {
     return safePill ? { attentionPill: safePill } : {};
   }
+  const allCollectionErrors =
+    reasons.length > 0 &&
+    reasons.every((reason) => /\b(collection error|poll failed)\b/i.test(reason));
   const safeReason =
-    safePill === 'POLL ERR'
+    safePill === 'POLL ERR' || allCollectionErrors
       ? 'Collection error'
       : /\b(array|pool|disk|storage|parity|zfs|raid|smart|rebuild|resilver)\b/.test(joined)
         ? health === 'critical'
