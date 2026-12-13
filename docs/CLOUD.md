@@ -68,6 +68,8 @@ or substitute the top-level GitHub server installer.
 
 Add your Proxmox VE, PBS, PMG, or TrueNAS systems via **Settings → Infrastructure** (**Add infrastructure**). For Proxmox VE and Proxmox Backup Server hosts on private networks, hosted Pulse Cloud workspaces use outbound Pulse agents and zero-VPN Proxmox/PBS proxying rather than inbound firewall ports (see [MSP Multi-Client Management](MSP.md)).
 
+Hosted Pulse Cloud workspaces refuse direct outbound connections, availability checks, address probes, and SMTP targets pointing to private networks, loopback, link-local, cloud metadata, or shared/special-use internal ranges (`100.64.0.0/10` such as carrier-grade NAT or Tailscale overlays, `192.0.0.0/24`, `198.18.0.0/15`, and `240.0.0.0/4`). Use outbound Pulse agents for private or overlay-network infrastructure, and public endpoints for direct checks or SMTP.
+
 ### 4. Phone Alerts and Existing Mobile Pairings
 
 Pulse Mobile is being retired on 31 March 2027, and Relay is no longer sold. For alerts on your phone, add an **ntfy**, **Gotify**, or **Pushover** destination under **Alerts → Notifications**, and open your Cloud URL in your phone's browser. Existing paired phones remain managed under **Settings → Security → Pulse Mobile** (`/settings/system-relay`) until 31 March 2027.

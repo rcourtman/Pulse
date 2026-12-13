@@ -1169,6 +1169,7 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         for phrase in (
             "Server-side CSRF tokens expire after 4 hours, browser `pulse_csrf` cookies are capped at 3 hours 55 minutes (or the session duration when shorter)",
             "proactively rotates valid cookies with less than 30 minutes remaining (coalesced over a 30-second window).",
+            "cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`, `metadata.goog`) and related cloud platform and credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`, AWS `fd00:ec2::/64`, GCP `fd20:ce::254`, Alibaba `100.100.100.200`, Oracle `192.0.0.192`, and Azure `168.63.129.16`)",
         ):
             with self.subTest(doc="docs/PRODUCTION_SECURITY.md", phrase=phrase):
                 self.assertIn(phrase, prod_norm)
