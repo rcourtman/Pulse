@@ -320,6 +320,60 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
         self.assertIn("Some Docker image collections failed.", docker_images_src)
         self.assertIn("Some Docker network collections failed.", docker_networks_src)
 
+    def test_collection_error_and_pre_lock_registration_updates_match_source(self) -> None:
+        guide_norm = " ".join(METRICS_DATA_FLOW_DOC.read_text(encoding="utf-8").split())
+        reg_dns_src = (
+            ROOT / "internal/api/configapi/registration_dns.go"
+        ).read_text(encoding="utf-8")
+        workloads_src = (
+            ROOT / "frontend-modern/src/hooks/useWorkloads.ts"
+        ).read_text(encoding="utf-8")
+        pve_surface_src = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx"
+        ).read_text(encoding="utf-8")
+        map_surface_src = (
+            ROOT / "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx"
+        ).read_text(encoding="utf-8")
+        map_model_src = (
+            ROOT / "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts"
+        ).read_text(encoding="utf-8")
+        backup_staleness_src = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+        ).read_text(encoding="utf-8")
+        storage_pool_src = (
+            ROOT / "frontend-modern/src/features/storageBackups/rowPresentation.ts"
+        ).read_text(encoding="utf-8")
+        disk_pres_src = (
+            ROOT / "frontend-modern/src/features/storageBackups/diskPresentation.ts"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("workers := min(8, len(names))", reg_dns_src)
+        self.assertIn("context.WithTimeout(ctx, 2*time.Second)", reg_dns_src)
+        self.assertIn("const WORKLOAD_COLLECTION_ERROR_LABEL = 'Collection error';", workloads_src)
+        self.assertIn('data-testid="pve-overview-collection-notice"', pve_surface_src)
+        self.assertIn("Some map collections failed.", map_surface_src)
+        self.assertIn("Some map collections failed and other readings are stale.", map_surface_src)
+        self.assertIn("return 'POLL ERR';", map_model_src)
+        self.assertIn("? `Poll failed · ${age}`", backup_staleness_src)
+        self.assertIn("const STORAGE_POOL_POLL_FAILED = 'Poll failed';", storage_pool_src)
+        self.assertIn("export const PHYSICAL_DISK_POLL_FAILED = 'Poll failed';", disk_pres_src)
+
+        for phrase in (
+            "pre-lock hostname resolution (bounded at 2 seconds per lookup across up to 8 workers per request)",
+            "Cancelled or timed-out client requests leave the gauge immediately without incrementing `pulse_monitor_proxmox_registration_check_responses_total`",
+            "It shows its own live-ticking **Last Proxmox VE reading** detail naming up to three failing nodes",
+            "label the fault **Poll failed** rather than quiet **Stale** or **Stale data**",
+            "**Backup health** and **Backup jobs** headers show **Poll failed**",
+            "**Poll failed · <age>** or **Poll failed**",
+            "### Infrastructure Map",
+            "**Some map collections failed.**",
+            "**Some map collections failed and other readings are stale.**",
+            "**POLL ERR**",
+            "**Collection error · <age>**",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide_norm)
+
 
 if __name__ == "__main__":
     unittest.main()
