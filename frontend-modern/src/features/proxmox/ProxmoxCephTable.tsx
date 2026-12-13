@@ -194,16 +194,16 @@ const HEALTH_INDICATORS: Record<
   unknown: { variant: 'muted', label: 'Unknown', tone: 'text-muted' },
 };
 
+const STALE_INDICATOR = { ...HEALTH_INDICATORS.warning, label: 'Stale' };
+const POLL_FAILED_INDICATOR = { ...HEALTH_INDICATORS.warning, label: 'Poll failed' };
+
 function getClusterIndicator(
   resource: Resource,
   staleNotice: CephStaleNotice | null,
 ): { variant: StatusIndicatorVariant; label: string; tone: string } {
   const reported = classifyReported(resource);
   if (staleNotice && (reported === 'healthy' || reported === 'unknown')) {
-    return {
-      ...HEALTH_INDICATORS.warning,
-      label: staleNotice.kind === 'collection-error' ? 'Poll failed' : 'Stale',
-    };
+    return staleNotice.kind === 'collection-error' ? POLL_FAILED_INDICATOR : STALE_INDICATOR;
   }
   return HEALTH_INDICATORS[reported];
 }
