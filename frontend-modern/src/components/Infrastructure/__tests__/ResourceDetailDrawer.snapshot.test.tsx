@@ -1,7 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
+
+beforeAll(async () => {
+  await Promise.all([LazyGuestDrawerHistory.preload()]);
+}, 30_000);
+
 import type { Resource } from '@/types/resource';
 import { resetAIRuntimeState } from '@/stores/aiRuntimeState';
 import { ResourceDetailDrawer } from '../ResourceDetailDrawer';

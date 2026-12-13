@@ -1,5 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+beforeAll(async () => {
+  const { LazyWhatsNewContent } = await import('../WhatsNewCard');
+  await LazyWhatsNewContent.preload();
+}, 30_000);
 import { STORAGE_KEYS } from '@/utils/localStorage';
 
 const versionInfoMock = vi.hoisted(() => vi.fn());
