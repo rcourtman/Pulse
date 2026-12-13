@@ -2333,7 +2333,7 @@ describe('useWorkloads', () => {
         badge: 'Collection error · 26m',
         detail:
           'Proxmox collection error: Proxmox API token rejected (401) (last report 26m ago). Showing the last values received.',
-        deferredMetricMessage: 'Last value received 26m ago.',
+        deferredMetricMessage: 'Collection error. Last value received 26m ago.',
       });
 
       const pveUnaged = byId.get('pve-error-unaged-202')?.telemetryStale;
@@ -2359,7 +2359,57 @@ describe('useWorkloads', () => {
         badge: 'Collection error · 18m',
         detail:
           'vCenter collection error: vCenter SOAP session expired (last report 18m ago). Showing the last values received.',
-        deferredMetricMessage: 'Last value received 18m ago.',
+        deferredMetricMessage: 'Collection error. Last value received 18m ago.',
+      });
+    } finally {
+      dispose();
+    }
+  });
+
+  it('does not borrow aggregate health telemetry_stale age when an unrelated source is impaired', async () => {
+    const { useWorkloads, resolveWorkloadStalePresentation, __resetWorkloadsCacheForTests } =
+      await import('@/hooks/useWorkloads');
+    __resetWorkloadsCacheForTests();
+    const nowMs = Date.parse('2026-12-13T15:00:00.000Z');
+    const [snapshot] = createSignal([
+      {
+        ...sampleResource,
+        id: 'pve-hybrid-error-205',
+        name: 'hybrid-err-vm',
+        type: 'vm',
+        sources: ['proxmox-pve', 'pulse-agent'],
+        sourceStatus: {
+          'proxmox-pve': {
+            status: 'error',
+            error: '401 Unauthorized',
+          },
+          'pulse-agent': {
+            status: 'stale',
+            lastSeen: '2026-12-13T13:00:00.000Z',
+          },
+        },
+        health: {
+          verdict: 'stale',
+          reasons: [{ code: 'telemetry_stale', detail: 'No telemetry received for 2h' }],
+        },
+      } as any,
+    ]);
+    let dispose = () => {};
+    let result!: ReturnType<typeof useWorkloads>;
+    createRoot((d) => {
+      dispose = d;
+      result = useWorkloads(() => true, { resourceSnapshot: snapshot });
+    });
+    try {
+      await flushAsync();
+      const stale = result.workloads().find((g) => g.id === 'pve-hybrid-error-205')?.telemetryStale;
+      expect(stale?.kind).toBe('collection-error');
+      expect(stale?.age).toBeUndefined();
+      expect(resolveWorkloadStalePresentation(stale!, nowMs)).toEqual({
+        age: null,
+        badge: 'Collection error',
+        detail: 'Proxmox collection error: 401 Unauthorized. Showing the last values received.',
+        deferredMetricMessage: 'Last value received before collection failed.',
       });
     } finally {
       dispose();

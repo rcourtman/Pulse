@@ -2,7 +2,7 @@ import { Component, Show, type JSX } from 'solid-js';
 import type { Node } from '@/types/api';
 import { getNodeDisplayName, getNodeExternalUrl, hasAlternateDisplayName } from '@/utils/nodes';
 import { StatusDot } from '@/components/shared/StatusDot';
-import { getNodeStatusIndicator } from '@/utils/status';
+import { COLLECTION_ERROR_NODE_CONNECTIONS, getNodeStatusIndicator } from '@/utils/status';
 import {
   GROUPED_TABLE_ROW_BADGE_CLASS,
   getGroupedTableRowCellClass,
@@ -21,8 +21,13 @@ interface NodeGroupHeaderProps {
 }
 
 export const NodeGroupHeader: Component<NodeGroupHeaderProps> = (props) => {
+  const nodeHasCollectionError = () => {
+    const connection = (props.node.connectionHealth || '').trim().toLowerCase();
+    return COLLECTION_ERROR_NODE_CONNECTIONS.has(connection);
+  };
   const nodeStatus = () => getNodeStatusIndicator(props.node);
   const nodeIsStale = () => {
+    if (nodeHasCollectionError()) return false;
     const connection = (props.node.connectionHealth || '').trim().toLowerCase();
     const status = (props.node.status || '').trim().toLowerCase();
     return connection === 'stale' || status === 'stale';
@@ -59,6 +64,16 @@ export const NodeGroupHeader: Component<NodeGroupHeaderProps> = (props) => {
           }
         >
           {props.node.isClusterMember ? props.node.clusterName : 'Standalone'}
+        </span>
+      </Show>
+
+      <Show when={nodeHasCollectionError()}>
+        <span
+          data-node-group-collection-error
+          class="inline-flex items-center rounded-sm bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+          title="Proxmox collection failed for this node. Workload readings below reflect the last poll received."
+        >
+          Collection error
         </span>
       </Show>
 

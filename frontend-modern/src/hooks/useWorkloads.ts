@@ -9,7 +9,10 @@ import {
   normalizeSourcePlatformScopes,
   resolvePlatformTypeFromSources,
 } from '@/utils/sourcePlatforms';
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import {
+  getResourceStaleness,
+  hasUnrelatedImpairedSourceFor,
+} from '@/features/platformPage/resourceStaleness';
 import { buildProviderStaleNotice } from '@/utils/truenasDatasetState';
 import { canonicalDiscoveryResourceType } from '@/utils/discoveryTarget';
 import { formatRelativeTime, normalizeDiskArray } from '@/utils/format';
@@ -554,11 +557,14 @@ export const resolveWorkloadStalePresentation = (
       }
     }
   }
-  const deferredMetricMessage = age
-    ? `Last value received ${age} ago.`
-    : stale.kind === 'collection-error'
-      ? 'Last value received before collection failed.'
-      : 'Last value received before polling stopped.';
+  const deferredMetricMessage =
+    stale.kind === 'collection-error'
+      ? age
+        ? `Collection error. Last value received ${age} ago.`
+        : 'Last value received before collection failed.'
+      : age
+        ? `Last value received ${age} ago.`
+        : 'Last value received before polling stopped.';
   return { age, badge, detail, deferredMetricMessage };
 };
 
@@ -579,7 +585,13 @@ const resolveWorkloadTelemetryStale = (
   }
 
   const healthStale = getResourceStaleness(resource as Pick<Resource, 'health'>);
-  const age = healthStale?.age ?? undefined;
+  const age =
+    healthStale?.age &&
+    !hasUnrelatedImpairedSourceFor(resource as unknown as Resource, provider.sourceKey, {
+      countSourceErrors: true,
+    })
+      ? healthStale.age
+      : undefined;
   const lastReadingMs = parseProviderLastReadingMs(primarySource?.lastSeen);
 
   if (primarySource) {

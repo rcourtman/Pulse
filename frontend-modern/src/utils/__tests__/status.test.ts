@@ -48,8 +48,14 @@ describe('isNodeOnline', () => {
     expect(isNodeOnline({ status: 'online', uptime: -1 })).toBe(false);
   });
 
-  it('returns false for error connection health', () => {
+  it('returns false for error, failed, unauthorized, or offline connection health', () => {
     expect(isNodeOnline({ status: 'online', uptime: 1000, connectionHealth: 'error' })).toBe(false);
+    expect(isNodeOnline({ status: 'online', uptime: 1000, connectionHealth: 'failed' })).toBe(
+      false,
+    );
+    expect(isNodeOnline({ status: 'online', uptime: 1000, connectionHealth: 'unauthorized' })).toBe(
+      false,
+    );
     expect(isNodeOnline({ status: 'online', uptime: 1000, connectionHealth: 'offline' })).toBe(
       false,
     );
@@ -142,6 +148,29 @@ describe('getNodeStatusIndicator', () => {
       connectionHealth: 'stale',
     });
     expect(result).toEqual({ variant: 'warning', label: 'Stale' });
+  });
+
+  it('returns warning for collection-errored nodes with retained host state and danger when offline or without uptime', () => {
+    for (const [connectionHealth, label] of [
+      ['error', 'Error'],
+      ['failed', 'Failed'],
+      ['unauthorized', 'Unauthorized'],
+    ] as const) {
+      expect(getNodeStatusIndicator({ status: 'online', uptime: 7200, connectionHealth })).toEqual({
+        variant: 'warning',
+        label,
+      });
+      expect(getNodeStatusIndicator({ status: 'offline', uptime: 7200, connectionHealth })).toEqual(
+        { variant: 'danger', label },
+      );
+      expect(getNodeStatusIndicator({ status: 'online', uptime: 0, connectionHealth })).toEqual({
+        variant: 'danger',
+        label,
+      });
+    }
+    expect(
+      getNodeStatusIndicator({ status: 'online', uptime: 7200, connectionHealth: 'offline' }),
+    ).toEqual({ variant: 'danger', label: 'Offline' });
   });
 });
 
