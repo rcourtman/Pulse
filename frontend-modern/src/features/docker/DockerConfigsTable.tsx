@@ -228,6 +228,7 @@ export const DockerConfigsTable: Component<DockerNativeTableProps> = (props) => 
                                 scope="config"
                               />
                             }
+                            stackDetailOnMobile={Boolean(getDockerStaleNotice(resource))}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

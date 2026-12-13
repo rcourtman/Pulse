@@ -93,6 +93,7 @@ export const resolveResourceStaleAge = (
 };
 
 const DOCKER_ERROR_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
+export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';
 const CONNECTED_PROVIDER_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
 const QUIET_PROVIDER_STATUSES = new Set(['pending', 'unknown']);
 
@@ -295,16 +296,27 @@ export const getPlatformResourceStaleNotice = (
     if (!isStale && !isError) return null;
     const { age, lastReadingMs } = resolveResourceStaleAge(dockerSource?.lastSeen, null, nowMs);
     const sourceError = asTrimmedString(dockerSource?.error);
-    const base = isError
-      ? 'Docker collection error — showing the last report received.'
-      : age
-        ? `No Docker report for ${age} — showing the last values received.`
-        : 'Showing the last Docker report — no fresh update received recently.';
+    if (isError) {
+      const base = 'Docker collection error — showing the last report received.';
+      const withError = sourceError ? `${base} Last error: ${sourceError}` : base;
+      const detail = age
+        ? `${ensureStaleNoticeSentence(withError)} Last Docker report: ${age} ago`
+        : withError;
+      return {
+        label: DOCKER_COLLECTION_ERROR_LABEL,
+        detail,
+        ...(age ? { age } : {}),
+        ...(lastReadingMs !== null ? { lastReadingMs } : {}),
+      };
+    }
+    const base = age
+      ? `No Docker report for ${age} — showing the last values received.`
+      : 'Showing the last Docker report — no fresh update received recently.';
     return {
       label: 'Stale data',
       detail: sourceError ? `${base} Last error: ${sourceError}` : base,
-      ...(isStale && age ? { age } : {}),
-      ...(isStale && lastReadingMs !== null ? { lastReadingMs } : {}),
+      ...(age ? { age } : {}),
+      ...(lastReadingMs !== null ? { lastReadingMs } : {}),
     };
   }
 

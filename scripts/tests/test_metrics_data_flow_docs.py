@@ -273,6 +273,53 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
             vmware_poller_src,
         )
 
+    def test_docker_collection_error_banners_and_cues_match_source(self) -> None:
+        guide_norm = " ".join(METRICS_DATA_FLOW_DOC.read_text(encoding="utf-8").split())
+        resource_staleness_src = (
+            ROOT / "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+        ).read_text(encoding="utf-8")
+        docker_model_src = (
+            ROOT / "frontend-modern/src/features/docker/dockerPageModel.ts"
+        ).read_text(encoding="utf-8")
+        docker_shared_src = (
+            ROOT / "frontend-modern/src/features/docker/DockerNativeTableShared.tsx"
+        ).read_text(encoding="utf-8")
+        docker_apps_src = (
+            ROOT / "frontend-modern/src/features/docker/DockerApplications.tsx"
+        ).read_text(encoding="utf-8")
+        docker_images_src = (
+            ROOT / "frontend-modern/src/features/docker/DockerImagesTable.tsx"
+        ).read_text(encoding="utf-8")
+        docker_networks_src = (
+            ROOT / "frontend-modern/src/features/docker/DockerNetworksTable.tsx"
+        ).read_text(encoding="utf-8")
+
+        for phrase in (
+            "explicit `error`, `failed`, or `unauthorized` collection failure",
+            "**Some Compose application collections failed.**",
+            "**Some Docker image collections failed.**",
+            "**Some Docker network collections failed.**",
+            "**Some Docker storage collections failed.**",
+            "**Some Docker Swarm collections failed.**",
+            "**Collection error** (`Collection error · <age>`",
+            "Docker **Active Alerts** rows",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide_norm)
+
+        self.assertIn("export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';", resource_staleness_src)
+        self.assertIn("Last Docker report: ${age} ago", resource_staleness_src)
+        self.assertIn("export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';", docker_model_src)
+        self.assertIn(
+            'Collection error{props.age ? <span class="whitespace-nowrap"> · {props.age}</span> : \'\'}',
+            docker_shared_src,
+        )
+        self.assertIn("Some Docker storage collections failed.", docker_shared_src)
+        self.assertIn("Some Docker Swarm collections failed.", docker_shared_src)
+        self.assertIn("Some Compose application collections failed.", docker_apps_src)
+        self.assertIn("Some Docker image collections failed.", docker_images_src)
+        self.assertIn("Some Docker network collections failed.", docker_networks_src)
+
 
 if __name__ == "__main__":
     unittest.main()

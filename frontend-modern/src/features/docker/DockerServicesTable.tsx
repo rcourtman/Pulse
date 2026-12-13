@@ -409,7 +409,9 @@ export const DockerServicesTable: Component<{
                           onClick={() => drawer.toggle(service)}
                         >
                           <TableCell class={getPlatformTableCellClassForKind('name')}>
-                            <div class="flex min-w-0 items-center gap-2">
+                            <div
+                              class={`flex min-w-0 gap-2 ${getDockerStaleNotice(service) ? 'items-start sm:items-center' : 'items-center'}`}
+                            >
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}
                                 resourceLabel={name()}
@@ -420,15 +422,27 @@ export const DockerServicesTable: Component<{
                                 size="sm"
                                 variant={indicator().variant}
                                 title={indicator().label}
+                                class={getDockerStaleNotice(service) ? 'mt-1 sm:mt-0' : undefined}
                                 ariaHidden
                               />
-                              <span class="truncate font-semibold text-base-content" title={name()}>
-                                {name()}
-                              </span>
-                              <DockerStaleDataCue
-                                notice={getDockerStaleNotice(service)}
-                                scope="service"
-                              />
+                              <div
+                                class={
+                                  getDockerStaleNotice(service)
+                                    ? 'flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-1.5'
+                                    : 'flex min-w-0 flex-1 items-center gap-1.5'
+                                }
+                              >
+                                <span
+                                  class="block max-w-full truncate font-semibold text-base-content"
+                                  title={name()}
+                                >
+                                  {name()}
+                                </span>
+                                <DockerStaleDataCue
+                                  notice={getDockerStaleNotice(service)}
+                                  scope="service"
+                                />
+                              </div>
                             </div>
                           </TableCell>
                           <TableCell

@@ -492,9 +492,12 @@ export function DockerHostDrawerOverview(props: DockerHostDrawerOverviewProps) {
     if (status.variant === 'danger') {
       return `Docker host is ${status.label.toLowerCase()}. Showing its history only.`;
     }
+    const notice = staleNotice();
+    if (notice?.kind === 'collection-error') {
+      return 'Docker collection error. Showing its history only.';
+    }
     const stale = getResourceStaleness(props.host);
     if (stale) return `${stale.label}. Showing its history only.`;
-    const notice = staleNotice();
     if (notice) {
       return notice.detail.startsWith('Docker collection error')
         ? 'Docker collection error. Showing its history only.'

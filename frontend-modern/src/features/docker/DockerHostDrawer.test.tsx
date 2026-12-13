@@ -266,9 +266,9 @@ describe('DockerHostDrawer history', () => {
       'Docker collection error. Showing its history only.',
     );
     expect(screen.getByTestId('docker-stale-readings-notice')).toHaveTextContent(
-      'Stale data. Docker collection error — showing the last report received. Last error: dial unix /var/run/docker.sock: permission denied',
+      'Collection error. Docker collection error — showing the last report received. Last error: dial unix /var/run/docker.sock: permission denied',
     );
-    expect(screen.getByTitle('Stale data')).toHaveClass('bg-amber-500');
+    expect(screen.getByTitle('Collection error')).toHaveClass('bg-amber-500');
     expect(screen.queryByTitle('Online')).toBeNull();
     const facts = screen.getByTestId('docker-host-drawer-facts');
     expect(facts).toHaveTextContent('8.00 GB RAM');

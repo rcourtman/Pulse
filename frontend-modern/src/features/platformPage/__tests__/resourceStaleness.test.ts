@@ -40,6 +40,39 @@ describe('getPlatformResourceStaleNotice', () => {
     });
   });
 
+  it('qualifies explicit Docker collection errors with Collection error label and Docker-only live age', () => {
+    const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+    const eighteenMinsAgo = new Date(now - 18 * 60_000).toISOString();
+    const erroredTimed = makeResource({
+      platformType: 'docker',
+      sourceStatus: {
+        docker: { status: 'error', lastSeen: eighteenMinsAgo, error: 'daemon socket timeout' },
+        agent: { status: 'online', lastSeen: new Date(now - 10_000).toISOString() },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '55m' }] },
+    });
+    expect(getPlatformResourceStaleNotice('docker', erroredTimed, now)).toEqual({
+      label: 'Collection error',
+      detail:
+        'Docker collection error — showing the last report received. Last error: daemon socket timeout. Last Docker report: 18m ago',
+      age: '18m',
+      lastReadingMs: now - 18 * 60_000,
+    });
+    expect(getPlatformResourceStaleNotice('docker', erroredTimed, now + 60_000)?.age).toBe('19m');
+
+    const unauthorizedZeroTime = makeResource({
+      platformType: 'docker',
+      sourceStatus: {
+        docker: { status: 'unauthorized', lastSeen: '0001-01-01T00:00:00Z' },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '43m' }] },
+    });
+    expect(getPlatformResourceStaleNotice('docker', unauthorizedZeroTime, now)).toEqual({
+      label: 'Collection error',
+      detail: 'Docker collection error — showing the last report received.',
+    });
+  });
+
   it('preserves TrueNAS Stale data fallback when sourceStatus.truenas is online and health is telemetry_stale', () => {
     const onlineHealthStale = makeResource({
       sourceStatus: {

@@ -283,6 +283,7 @@ export const DockerVolumesTable: Component<
                             resource={resource}
                             indicator={indicator()}
                             detail={<DockerStaleDataCue notice={staleNotice()} scope="volume" />}
+                            stackDetailOnMobile={Boolean(staleNotice())}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

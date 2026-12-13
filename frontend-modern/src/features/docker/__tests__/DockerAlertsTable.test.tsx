@@ -306,4 +306,131 @@ describe('DockerAlertsTable', () => {
       vi.useRealTimers();
     }
   });
+
+  it('distinguishes Docker collection-error alert rows from quiet stale alerts, ticks their Docker report age live, and clears on recovery', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      vi.setSystemTime(now);
+      const collectionFailed = makeResource({
+        id: 'ctr-err-timed',
+        type: 'app-container',
+        name: 'checkout-api',
+        displayName: 'checkout-api',
+        docker: { hostname: 'docker-prod-01', runtime: 'docker' },
+        sourceStatus: {
+          docker: {
+            status: 'error',
+            lastSeen: new Date(now - 18 * 60_000).toISOString(),
+            error: 'dial unix /var/run/docker.sock: permission denied',
+          },
+          agent: { status: 'online', lastSeen: new Date(now - 10_000).toISOString() },
+        },
+        health: { verdict: 'critical', reasons: [{ code: 'telemetry_stale', detail: '55m' }] },
+        incidents: [
+          { code: 'docker_container_oom', severity: 'critical', summary: 'Checkout OOMKilled' },
+        ],
+      });
+      const collectionFailedUnaged = makeResource({
+        id: 'ctr-err-unaged',
+        type: 'app-container',
+        name: 'auth-proxy',
+        displayName: 'auth-proxy',
+        docker: { hostname: 'docker-prod-02', runtime: 'docker' },
+        sourceStatus: {
+          docker: {
+            status: 'unauthorized',
+            lastSeen: '0001-01-01T00:00:00Z',
+          },
+        },
+        incidents: [
+          {
+            code: 'docker_container_restarting',
+            severity: 'warning',
+            summary: 'Auth restart loop',
+          },
+        ],
+      });
+      const quietStale = makeResource({
+        id: 'ctr-quiet-stale',
+        type: 'app-container',
+        name: 'cache-worker',
+        displayName: 'cache-worker',
+        docker: { hostname: 'docker-prod-03', runtime: 'docker' },
+        sourceStatus: {
+          docker: { status: 'stale', lastSeen: new Date(now - 14 * 60_000).toISOString() },
+        },
+        incidents: [
+          { code: 'docker_container_unhealthy', severity: 'warning', summary: 'Cache unhealthy' },
+        ],
+      });
+
+      const [resources, setResources] = createSignal([
+        collectionFailed,
+        collectionFailedUnaged,
+        quietStale,
+      ]);
+      const allIncidents = buildDockerIncidentRows(resources());
+      expect(
+        filterDockerIncidents(allIncidents, 'collection error', 'all').map((r) => r.resourceId),
+      ).toEqual(['ctr-err-timed', 'ctr-err-unaged']);
+      expect(
+        filterDockerIncidents(allIncidents, 'stale data', 'all').map((r) => r.resourceId),
+      ).toEqual(['ctr-quiet-stale']);
+
+      renderInRouter(() => (
+        <DockerAlertsTable
+          incidents={buildDockerIncidentRows(resources())}
+          emptyIcon={<span />}
+          emptyTitle="No Docker alerts"
+          emptyDescription="Active alerts appear here."
+          showToolbar={false}
+        />
+      ));
+
+      const timedRow = screen.getByText('Checkout OOMKilled').closest('tr')!;
+      const unagedRow = screen.getByText('Auth restart loop').closest('tr')!;
+      const staleRow = screen.getByText('Cache unhealthy').closest('tr')!;
+
+      expect(within(timedRow).getByText('Collection error · 18m')).toHaveAttribute(
+        'data-platform-alert-stale',
+        'docker',
+      );
+      expect(within(timedRow).getByTitle('Critical')).toHaveClass('bg-red-500');
+      expect(within(unagedRow).getByText('Collection error')).toHaveAttribute(
+        'data-platform-alert-stale',
+        'docker',
+      );
+      expect(within(staleRow).getByText('Stale data · 14m')).toBeInTheDocument();
+
+      await fireEvent.click(timedRow);
+      const notice = screen.getByTestId('docker-alert-stale-readings-notice');
+      expect(notice).toHaveTextContent('Collection error.');
+      expect(notice).toHaveTextContent('dial unix /var/run/docker.sock: permission denied');
+      expect(notice).toHaveTextContent('Last Docker report: 18m ago');
+      expect(notice).not.toHaveTextContent('55m');
+
+      vi.advanceTimersByTime(60_000);
+      expect(within(timedRow).getByText('Collection error · 19m')).toBeInTheDocument();
+      expect(notice).toHaveTextContent('Last Docker report: 19m ago');
+
+      setResources([
+        makeResource({
+          ...collectionFailed,
+          sourceStatus: {
+            ...collectionFailed.sourceStatus,
+            docker: { status: 'online', lastSeen: new Date(now + 60_000).toISOString() },
+          },
+        }),
+        collectionFailedUnaged,
+        quietStale,
+      ]);
+
+      expect(within(timedRow).queryByText(/Collection error|Stale data/)).not.toBeInTheDocument();
+      expect(screen.queryByTestId('docker-alert-stale-readings-notice')).not.toBeInTheDocument();
+      expect(screen.getByTestId('docker-alert-detail')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

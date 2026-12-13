@@ -305,6 +305,7 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
                             resource={resource}
                             indicator={indicator()}
                             detail={<DockerStaleDataCue notice={staleNotice()} scope="task" />}
+                            stackDetailOnMobile={Boolean(staleNotice())}
                             detailToggle={
                               <PlatformResourceDetailToggleButton
                                 expanded={isExpanded()}

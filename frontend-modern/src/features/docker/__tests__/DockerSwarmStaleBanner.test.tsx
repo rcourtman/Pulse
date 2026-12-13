@@ -220,11 +220,22 @@ describe('Docker Swarm stale-sources banner', () => {
       makeSwarmSecret({
         id: 'sec-stale-1',
         name: 'stripe_key',
-        docker: { hostname: 'mgr-syd', hostSourceId: 'h-syd', secretName: 'stripe_key' },
+        docker: { hostname: 'mgr-tok', hostSourceId: 'h-tok', secretName: 'stripe_key' },
         health: {
           verdict: 'stale',
           reasons: [{ code: 'telemetry_stale', detail: '9m' }],
         },
+        sourceStatus: {
+          docker: {
+            status: 'stale',
+            lastSeen: '0001-01-01T00:00:00Z',
+          },
+        },
+      }),
+      makeSwarmSecret({
+        id: 'sec-err-1',
+        name: 'vault_token',
+        docker: { hostname: 'mgr-syd', hostSourceId: 'h-syd', secretName: 'vault_token' },
         sourceStatus: {
           docker: {
             status: 'error',
@@ -279,6 +290,14 @@ describe('Docker Swarm stale-sources banner', () => {
       </DockerHostIdentitiesProvider>
     ));
 
+    const collectionBanners = screen.getAllByTestId('docker-swarm-collection-error-banner');
+    expect(collectionBanners).toHaveLength(1);
+    expect(collectionBanners[0]).toHaveAttribute('role', 'status');
+    expect(collectionBanners[0]).toHaveTextContent('Some Docker Swarm collections failed.');
+    expect(screen.getByTestId('docker-swarm-collection-error-banner-detail')).toHaveTextContent(
+      'Last Docker reading: mgr-syd (no reading time reported).',
+    );
+
     const banners = screen.getAllByTestId('docker-swarm-stale-banner');
     expect(banners).toHaveLength(1);
     expect(banners[0]).toHaveAttribute('role', 'status');
@@ -295,16 +314,17 @@ describe('Docker Swarm stale-sources banner', () => {
       'Last Docker reading: mgr-london 43 mins ago, mgr-nyc 19 mins ago, mgr-fra 12 mins ago and 1 more host.',
     );
 
-    // Filtering Services down to 0 matches must keep the unified banner visible
-    // for the remaining stale rows in Tasks, Nodes, Secrets, and Configs.
+    // Filtering Services down to 0 matches must keep both unified banners visible
+    // for the remaining stale/failed rows in Tasks, Nodes, Secrets, and Configs.
     const servicesSearch = screen.getByPlaceholderText('Search Swarm services');
     fireEvent.input(servicesSearch, { target: { value: 'does-not-exist' } });
+    expect(screen.getAllByTestId('docker-swarm-collection-error-banner')).toHaveLength(1);
     expect(screen.getAllByTestId('docker-swarm-stale-banner')).toHaveLength(1);
     expect(screen.getByTestId('docker-swarm-stale-banner-detail')).toHaveTextContent(
       'Last Docker reading: mgr-london 31 mins ago, mgr-nyc 19 mins ago, mgr-fra 12 mins ago and 1 more host.',
     );
 
-    // Filtering out the remaining stale rows hides the banner cleanly.
+    // Filtering out the remaining stale/failed rows hides both banners cleanly.
     fireEvent.input(screen.getByPlaceholderText('Search Swarm tasks'), {
       target: { value: 'none' },
     });
@@ -317,6 +337,7 @@ describe('Docker Swarm stale-sources banner', () => {
     fireEvent.input(screen.getByPlaceholderText('Search Swarm configs'), {
       target: { value: 'none' },
     });
+    expect(screen.queryByTestId('docker-swarm-collection-error-banner')).not.toBeInTheDocument();
     expect(screen.queryByTestId('docker-swarm-stale-banner')).not.toBeInTheDocument();
   });
 

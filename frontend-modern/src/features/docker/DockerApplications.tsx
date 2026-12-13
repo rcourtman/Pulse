@@ -39,7 +39,11 @@ import {
   type DockerComposeApplication,
 } from './dockerComposeApplication';
 import { useDockerHostIdentities } from './dockerHostIdentity';
-import { dockerComposeMembership, summarizeStaleDockerApplicationHosts } from './dockerPageModel';
+import {
+  dockerComposeMembership,
+  isDockerCollectionErrorNotice,
+  summarizeStaleDockerApplicationHosts,
+} from './dockerPageModel';
 // Loaded only when an operator opens an application detail view.
 const DockerComposeDeployments = lazy(() =>
   import('./DockerComposeDeployments').then(({ DockerComposeDeployments }) => ({
@@ -403,7 +407,10 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
   );
 }
 
-const DockerApplicationsStaleDetail = (props: { items: readonly StaleSourceItem[] }) => {
+const DockerApplicationsStaleDetail = (props: {
+  items: readonly StaleSourceItem[];
+  testId?: string;
+}) => {
   const now = useRelativeTimeNow();
   const detail = () =>
     describeStaleSourceItems(props.items, now(), {
@@ -416,7 +423,7 @@ const DockerApplicationsStaleDetail = (props: { items: readonly StaleSourceItem[
         <p
           class="mt-1 text-xs font-medium leading-5"
           aria-live="off"
-          data-testid="docker-applications-stale-notice-detail"
+          data-testid={props.testId ?? 'docker-applications-stale-notice-detail'}
         >
           {text()}
         </p>
@@ -525,8 +532,30 @@ export function DockerApplications(props: {
   const hasStaleDisplayedApplications = createMemo(() =>
     filteredEntries().some((entry) => Boolean(entry.staleness)),
   );
+  const collectionErrorDisplayedEntries = createMemo(() =>
+    hasStaleDisplayedApplications()
+      ? filteredEntries().filter((entry) => isDockerCollectionErrorNotice(entry.staleness))
+      : [],
+  );
+  const staleDisplayedEntries = createMemo(() =>
+    hasStaleDisplayedApplications()
+      ? filteredEntries().filter(
+          (entry) => Boolean(entry.staleness) && !isDockerCollectionErrorNotice(entry.staleness),
+        )
+      : [],
+  );
+  const hasCollectionErrorDisplayedApplications = () =>
+    collectionErrorDisplayedEntries().length > 0;
+  const hasQuietStaleDisplayedApplications = () => staleDisplayedEntries().length > 0;
+  const collectionErrorDisplayedHosts = createMemo<StaleSourceItem[]>(() =>
+    hasCollectionErrorDisplayedApplications()
+      ? summarizeStaleDockerApplicationHosts(collectionErrorDisplayedEntries())
+      : [],
+  );
   const staleDisplayedHosts = createMemo<StaleSourceItem[]>(() =>
-    hasStaleDisplayedApplications() ? summarizeStaleDockerApplicationHosts(filteredEntries()) : [],
+    hasQuietStaleDisplayedApplications()
+      ? summarizeStaleDockerApplicationHosts(staleDisplayedEntries())
+      : [],
   );
   const countForStatus = (value: DockerApplicationStatusFilter) => filterEntries(value).length;
   const hasActiveFilters = () => search().trim().length > 0 || statusFilter() !== 'all';
@@ -578,7 +607,22 @@ export function DockerApplications(props: {
                 />
               }
             >
-              <Show when={hasStaleDisplayedApplications()}>
+              <Show when={hasCollectionErrorDisplayedApplications()}>
+                <InlineNotice
+                  tone="warning"
+                  role="status"
+                  data-testid="docker-applications-collection-error-notice"
+                >
+                  <strong>Some Compose application collections failed.</strong> Affected service,
+                  container, and status figures reflect the last successful Docker report, not
+                  current conditions.
+                  <DockerApplicationsStaleDetail
+                    items={collectionErrorDisplayedHosts()}
+                    testId="docker-applications-collection-error-notice-detail"
+                  />
+                </InlineNotice>
+              </Show>
+              <Show when={hasQuietStaleDisplayedApplications()}>
                 <InlineNotice
                   tone="warning"
                   role="status"
@@ -635,23 +679,26 @@ export function DockerApplications(props: {
                         }}
                       >
                         <TableCell class={getPlatformTableCellClassForKind('name')}>
-                          <div class="flex min-w-0 items-center gap-2">
+                          <div class="flex min-w-0 items-start gap-2 sm:items-center">
                             <StatusDot
                               size="sm"
                               variant={entry.variant}
                               title={entry.statusDetail}
+                              class="mt-1 sm:mt-0"
                               ariaHidden
                             />
-                            <A
-                              href={entry.path}
-                              class="truncate rounded-xs font-semibold text-base-content hover:text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:hover:text-blue-400"
-                              title={entry.app.project}
-                            >
-                              {entry.app.project}
-                            </A>
-                            <Show when={entry.attentionCount > 0 && entry.staleness}>
-                              <DockerStaleDataCue notice={entry.staleness} scope="application" />
-                            </Show>
+                            <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+                              <A
+                                href={entry.path}
+                                class="block max-w-full truncate rounded-xs font-semibold text-base-content hover:text-blue-600 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:hover:text-blue-400"
+                                title={entry.app.project}
+                              >
+                                {entry.app.project}
+                              </A>
+                              <Show when={entry.attentionCount > 0 && entry.staleness}>
+                                <DockerStaleDataCue notice={entry.staleness} scope="application" />
+                              </Show>
+                            </div>
                           </div>
                         </TableCell>
                         <TableCell class={getPlatformTableCellClassForKind('text')}>

@@ -3,12 +3,15 @@ import { pickLongerReportedAge } from '@/features/platformPage/staleSourceSummar
 import { hasFailedAttachedAvailabilityCheck } from '@/utils/availabilityProbePresentation';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import {
+  DOCKER_COLLECTION_ERROR_LABEL,
   DOCKER_STALE_READINGS_LABEL,
   buildDockerStaleDetail,
   dockerComposeMembership,
   getDockerStaleNotice,
+  isDockerCollectionErrorNotice,
   mapDockerContainerStatus,
   resolveDockerStaleAge,
+  type DockerFreshnessKind,
   type DockerStaleNotice,
 } from './dockerPageModel';
 
@@ -56,9 +59,11 @@ export function getDockerComposeApplicationStaleness(
   let lastReadingMs: number | null = null;
   let reportedAge: string | null = null;
   let sourceError: string | undefined;
+  let hasCollectionError = false;
   let isErrorOnly = true;
 
   for (const notice of notices) {
+    if (isDockerCollectionErrorNotice(notice)) hasCollectionError = true;
     if (!notice.isErrorOnly) isErrorOnly = false;
     reportedAge = pickLongerReportedAge(reportedAge, notice.age);
     if (typeof notice.lastReadingMs === 'number') {
@@ -72,12 +77,17 @@ export function getDockerComposeApplicationStaleness(
     }
   }
 
+  const effectiveReportedAge = hasCollectionError ? null : reportedAge;
   const age =
-    nowMs !== undefined ? resolveDockerStaleAge(lastReadingMs, reportedAge, nowMs) : reportedAge;
+    nowMs !== undefined
+      ? resolveDockerStaleAge(lastReadingMs, effectiveReportedAge, nowMs)
+      : effectiveReportedAge;
+  const kind: DockerFreshnessKind = hasCollectionError ? 'collection-error' : 'stale';
   return {
-    label: DOCKER_STALE_READINGS_LABEL,
+    kind,
+    label: hasCollectionError ? DOCKER_COLLECTION_ERROR_LABEL : DOCKER_STALE_READINGS_LABEL,
     age,
-    detail: buildDockerStaleDetail(isErrorOnly, age, sourceError),
+    detail: buildDockerStaleDetail(hasCollectionError, age, sourceError),
     ...(lastReadingMs !== null ? { lastReadingMs } : {}),
     ...(isErrorOnly ? { isErrorOnly: true } : {}),
     ...(sourceError ? { sourceError } : {}),
