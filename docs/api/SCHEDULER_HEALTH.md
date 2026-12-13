@@ -564,7 +564,15 @@ report or lifecycle operation already holds the lock, so a blocked log sink or
 busy sweep does not stall peer polling, host reports, or History reads and
 writes. PBS poll setup also releases the shared config read lock before logging
 the copied instance scope, so a stalled log sink does not block configuration
-writers or queue unrelated configuration readers.
+writers or queue unrelated configuration readers. Alert evaluation, lifecycle
+projection replay, alert persistence/policy/history, and alert event-log paths
+likewise release their shared locks before writing diagnostics (and raise
+dead-man persistence alerts before logging), while notification queue,
+delivery-continuity, and webhook rate-limit/allowlist paths release their
+shared locks and per-alert delivery gates before logging. Config watcher `.env`
+reloads also hash plaintext `PULSE_AUTH_PASS` outside `config.Mu`, and
+API-token reloads release shared config and watcher locks during retry backoff
+while re-checking root-import state on each attempt.
 
 If no result advanced, read `retry.after` beside the later snapshot's
 `updatedAt`. For an `open` or `half_open` breaker, `retryAt` is the earliest
@@ -651,7 +659,14 @@ On builds that show **Backup history incomplete** on a server header in
 **Proxmox → Backups → Backup servers**, Pulse has evidence that it could not
 list all backup history for that PBS connection. The server can still be
 reachable and report capacity and job results. A clean Scheduler Health poll
-does not clear a gap in the separate background scan.
+does not clear a gap in the separate background scan. Similarly, explicit PVE
+or PBS collection failures show **Poll failed** (`Poll failed · <age>` on
+Coverage and By-date rows and drawers, and `· Poll failed` on Backup health and
+Backup jobs headers) rather than quiet staleness, whereas an operator-suppressed
+PBS server shows **Alerts muted**, **Expected offline**, or **Retired** on its
+server header (with a direct **Resume monitoring** control for muted and
+expected-offline servers) without disabling polling or requiring connection
+recreation.
 
 Treat the backup count as the entries Pulse has listed, not the total on PBS.
 If an expected snapshot is missing from Pulse, check the same datastore and

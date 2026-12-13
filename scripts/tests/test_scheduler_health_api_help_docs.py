@@ -428,6 +428,47 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
             sched_doc,
         )
 
+    def test_lock_offload_and_pbs_backup_header_notes_match_runtime_source(
+        self,
+    ) -> None:
+        sched_doc = " ".join(SCHEDULER_DOC.read_text(encoding="utf-8").split())
+        deadman = (ROOT / "internal/monitoring/deadman.go").read_text(encoding="utf-8")
+        eventlog = (ROOT / "internal/alerts/eventlog/eventlog.go").read_text(
+            encoding="utf-8"
+        )
+        queue = (ROOT / "internal/notifications/queue.go").read_text(encoding="utf-8")
+        watcher = (ROOT / "internal/config/watcher.go").read_text(encoding="utf-8")
+        backup_staleness = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+        ).read_text(encoding="utf-8")
+        backup_servers = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn(
+            "func deadManPersistenceAlert(err error) (alerts.SystemAlertInput, func())",
+            deadman,
+        )
+        self.assertIn("func (s *Store) AppendDiagnostic(event Event)", eventlog)
+        self.assertIn(
+            "func (nq *NotificationQueue) cancelOccurrenceNotificationsGuarded(",
+            queue,
+        )
+        self.assertIn('normalizeEnvAuthPassword(envMap["PULSE_AUTH_PASS"])', watcher)
+        self.assertIn("cw.waitForDuration(retryDelay)", watcher)
+        self.assertIn("Poll failed", backup_staleness)
+        self.assertIn("Resume monitoring", backup_servers)
+
+        for phrase in (
+            "Alert evaluation, lifecycle projection replay, alert persistence/policy/history, and alert event-log paths likewise release their shared locks before writing diagnostics (and raise dead-man persistence alerts before logging)",
+            "notification queue, delivery-continuity, and webhook rate-limit/allowlist paths release their shared locks and per-alert delivery gates before logging.",
+            "Config watcher `.env` reloads also hash plaintext `PULSE_AUTH_PASS` outside `config.Mu`, and API-token reloads release shared config and watcher locks during retry backoff while re-checking root-import state on each attempt.",
+            "explicit PVE or PBS collection failures show **Poll failed** (`Poll failed · <age>` on Coverage and By-date rows and drawers, and `· Poll failed` on Backup health and Backup jobs headers) rather than quiet staleness",
+            "an operator-suppressed PBS server shows **Alerts muted**, **Expected offline**, or **Retired** on its server header (with a direct **Resume monitoring** control for muted and expected-offline servers) without disabling polling or requiring connection recreation.",
+        ):
+            with self.subTest(sched_doc_phrase=phrase):
+                self.assertIn(phrase, sched_doc)
+
     def test_in_app_links_target_real_shipped_docs_and_headings(self) -> None:
         section = scheduler_section()
         links = re.findall(r"\[[^\]]+\]\(([^)]+)\)", section)
