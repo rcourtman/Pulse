@@ -545,6 +545,48 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(k8s_marker=marker):
                 self.assertIn(marker, k8s_model)
 
+    def test_unified_resources_documents_docker_collection_error_banners_and_cues(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "**Docker Swarm, Images, Storage, and Networks** (`/docker/swarm`, `/docker/images`, `/docker/storage`, `/docker/networks`)",
+            "**Some Compose application collections failed.**",
+            "**Some Docker Swarm collections failed.**",
+            "**Some Docker image collections failed.**",
+            "**Some Docker storage collections failed.**",
+            "**Some Docker network collections failed.**",
+            "show **Collection error** (`Collection error · <age>` when a valid Docker `lastSeen` timestamp is present, without adopting unrelated `health.telemetry_stale` ages) instead of **Stale data**",
+            "on narrow phone viewports the inline cue stacks below the row name so long names remain readable",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        self.assertIn(
+            "Some Compose application collections failed.",
+            doc_text("frontend-modern/src/features/docker/DockerApplications.tsx"),
+        )
+        native_shared = doc_text(
+            "frontend-modern/src/features/docker/DockerNativeTableShared.tsx"
+        )
+        for marker in (
+            'collectionHeading="Some Docker storage collections failed."',
+            'collectionHeading="Some Docker Swarm collections failed."',
+            "Collection error{props.age ?",
+        ):
+            with self.subTest(native_marker=marker):
+                self.assertIn(marker, native_shared)
+        self.assertIn(
+            'collectionHeading="Some Docker image collections failed."',
+            doc_text("frontend-modern/src/features/docker/DockerImagesTable.tsx"),
+        )
+        self.assertIn(
+            'collectionHeading="Some Docker network collections failed."',
+            doc_text("frontend-modern/src/features/docker/DockerNetworksTable.tsx"),
+        )
+        staleness = doc_text(
+            "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+        )
+        self.assertIn("export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';", staleness)
+
 
 if __name__ == "__main__":
     unittest.main()

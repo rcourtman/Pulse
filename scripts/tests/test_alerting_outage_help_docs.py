@@ -1483,6 +1483,28 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+    def test_platform_alert_tables_document_collection_error_and_degraded_cues(self):
+        section = " ".join(outage_section().split())
+        staleness = (
+            ROOT / "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';",
+            "KUBERNETES_COLLECTION_ERROR_LABEL",
+            "KUBERNETES_COLLECTION_DEGRADED_LABEL",
+            "resolveResourceStaleAge(dockerSource?.lastSeen, null, nowMs)",
+            "getResourceSourceStatus(resource, 'kubernetes')?.lastSeen",
+        ):
+            with self.subTest(staleness_marker=marker):
+                self.assertIn(marker, staleness)
+
+        for phrase in (
+            "When a Docker or Kubernetes source reports an explicit collection failure, **Active Alerts** rows instead show **Collection error** (or **Collection degraded** for a degraded Kubernetes source)",
+            "with the live age derived strictly from that provider's own `lastSeen` timestamp when valid rather than borrowing unrelated agent or resource-wide staleness ages.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()
