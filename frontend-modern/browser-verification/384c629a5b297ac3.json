@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "f939a9ceb1dc78486fed64df571f556a90c341cf",
+  "base_sha": "4c9eb82dc005eec1eecabaaa5fbdf887e479dfa3",
   "verified_at": "2026-12-13T09:29:45Z",
   "result": "passed",
   "changed_paths": [
@@ -13,7 +13,7 @@
   "content_sha256": {
     "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "9d04d546d4865e549eec38de5b6d3e97916d2ba8abeda05b3e9a733da5f7789b",
     "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "c7fdd43856a2390b1748a47e4db19cc0476f97a7a1ca1949dabd727d7b39b3b5",
-    "frontend-modern/src/features/infrastructureMap/infrastructureMapExport.ts": "2aaec2d8c6b2ac9e5febd19c676e8ab81a3822194d967e87cd4a8604fec3",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapExport.ts": "2aaec2d8c6b2ac9e5febd19c676e8ab81a3822194d967e364e87cd4a8604fec3",
     "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "2f385e3d2a331ffd4481612403936e0ce7b466a29967998e97cf9f89371d9abd",
     "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "ab742fc7042720138a224f1022b1ab93435e663fec0d7150b3b1c449d2253be6"
   },
