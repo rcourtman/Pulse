@@ -57,7 +57,7 @@ a standard HTTP method, or `other` on builds that report registered patterns.
 | `pulse_monitor_node_poll_last_success_timestamp` | Gauge | Unix timestamp of last node success. |
 | `pulse_monitor_node_poll_staleness_seconds` | Gauge | Seconds since the last successful node poll, measured at scrape time. |
 | `pulse_monitor_agent_report_apply_age_seconds` | Gauge | Seconds the oldest active Host, Docker (including Podman), or Kubernetes agent report apply has been running, measured at scrape time. Process-wide, without labels, and zero if none. |
-| `pulse_monitor_proxmox_registration_check_inflight` | Gauge | Authenticated Proxmox registration checks in canonical handling, including those waiting for the registration lock, by `instance_type` (`pve` or `pbs`). Process-wide across all workspaces. |
+| `pulse_monitor_proxmox_registration_check_inflight` | Gauge | Authenticated Proxmox registration checks in canonical handling, including pre-lock hostname resolution and waiting for the registration lock, by `instance_type` (`pve` or `pbs`). Process-wide across all workspaces. |
 | `pulse_monitor_proxmox_registration_check_responses_total` | Counter | Proxmox registration check responses written without an encoding or write error, regardless of the registration result (including `registered: false`), by `instance_type` (`pve` or `pbs`). Process-wide across all workspaces. |
 | `pulse_monitor_connection_alert_check_age_seconds` | Gauge | Seconds since the oldest unfinished periodic connection-alert check started, measured at scrape time. Process-wide, without labels, and zero if none. |
 | `pulse_monitor_connection_alert_observations_total` | Counter | Enabled platform connection observations whose periodic alert check returned, by `instance_type` (`pve`, `pbs`, `pmg`, `vmware`, `truenas`). Process-wide, without connection or workspace labels. |
@@ -432,11 +432,19 @@ Both series cover all workspaces in that Pulse process, split only by
 check arrives. An absent series on an older build means unobserved, not zero.
 
 - `pulse_monitor_proxmox_registration_check_inflight` counts authenticated
-  checks still in canonical handling, including those waiting for the
-  registration lock. It includes installer checks as well as periodic agent
-  checks, not enrollment requests. A sustained nonzero gauge across fresh
-  scrapes means checks were present at each scrape, not necessarily the same
-  check. A zero count between scrapes does not rule out short checks.
+  checks still in canonical handling, including pre-lock hostname resolution
+  (bounded at 2 seconds per lookup across up to 8 workers per request) and
+  those waiting for the registration lock. It includes installer checks as well
+  as periodic agent checks, not enrollment requests. Cancelled or timed-out
+  client requests leave the gauge immediately without incrementing
+  `pulse_monitor_proxmox_registration_check_responses_total`. A brief rise in
+  `inflight` with flat `responses_total` can therefore reflect slow DNS
+  lookups or client timeouts exiting early, whereas a sustained multi-minute
+  pileup points to an older build (before pre-lock DNS resolution and
+  context-aware waiting) or an unrelated completion holding the lock. A
+  sustained nonzero gauge across fresh scrapes means checks were present at
+  each scrape, not necessarily the same check. A zero count between scrapes
+  does not rule out short checks.
 - `pulse_monitor_proxmox_registration_check_responses_total` counts check
   responses Pulse wrote without an encoding or write error, including HTTP 200
   responses with `registered: false`. A rising counter separates checks from

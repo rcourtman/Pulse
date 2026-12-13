@@ -131,13 +131,21 @@ class TestPatrolQualificationAndMetricsDocs(unittest.TestCase):
             "`pulse_monitor_proxmox_registration_check_responses_total`",
             '`instance_type="pve"`',
             '`"pbs"`',
+            "pre-lock hostname resolution",
+            "2 seconds per lookup across up to 8 workers per request",
             "waiting for the registration lock",
+            "Cancelled or timed-out client requests leave the gauge immediately",
             "`registered: false`",
             "does not show that the caller received the response",
             "cannot establish exact overlap",
             "absent series on an older build means unobserved, not zero",
         ):
             self.assertIn(required, normalized)
+
+        dns_go = (ROOT / "internal/api/configapi/registration_dns.go").read_text(encoding="utf-8")
+        self.assertIn("2*time.Second", dns_go)
+        self.assertIn("min(8, len(names))", dns_go)
+        self.assertIn("case <-ctx.Done():", dns_go)
 
 
 if __name__ == "__main__":
