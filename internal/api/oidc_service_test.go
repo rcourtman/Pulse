@@ -112,9 +112,12 @@ func TestNewOIDCHTTPClient_WithCustomCABundle(t *testing.T) {
 	defer server.Close()
 
 	// Default trust store should fail
-	defaultClient, _, err := newOIDCHTTPClient("")
+	defaultClient, _, err := newOIDCHTTPClient("", oidcHTTPClientTimeout)
 	if err != nil {
 		t.Fatalf("failed to build default client: %v", err)
+	}
+	if defaultClient.Timeout != oidcHTTPClientTimeout {
+		t.Fatalf("default OIDC client timeout = %v, want %v", defaultClient.Timeout, oidcHTTPClientTimeout)
 	}
 	defaultClient.Timeout = testHTTPTimeout
 	if _, err := defaultClient.Get(server.URL); err == nil {
@@ -144,9 +147,12 @@ func TestNewOIDCHTTPClient_WithCustomCABundle(t *testing.T) {
 	}
 
 	// Client with custom CA bundle should succeed
-	customClient, _, err := newOIDCHTTPClient(tempFile.Name())
+	customClient, _, err := newOIDCHTTPClient(tempFile.Name(), oidcHTTPClientTimeout)
 	if err != nil {
 		t.Fatalf("failed to build custom client: %v", err)
+	}
+	if customClient.Timeout != oidcHTTPClientTimeout {
+		t.Fatalf("custom-CA OIDC client timeout = %v, want %v", customClient.Timeout, oidcHTTPClientTimeout)
 	}
 	customClient.Timeout = testHTTPTimeout
 	if resp, err := customClient.Get(server.URL); err != nil {
@@ -157,7 +163,7 @@ func TestNewOIDCHTTPClient_WithCustomCABundle(t *testing.T) {
 }
 
 func TestNewOIDCHTTPClient_InvalidBundle(t *testing.T) {
-	client, _, err := newOIDCHTTPClient("/nonexistent/oidc-ca.pem")
+	client, _, err := newOIDCHTTPClient("/nonexistent/oidc-ca.pem", oidcHTTPClientTimeout)
 	if err == nil {
 		t.Fatalf("expected error for missing CA bundle, got client: %+v", client)
 	}
@@ -177,7 +183,7 @@ func TestNewOIDCHTTPClient_InvalidPEMData(t *testing.T) {
 	}
 	tempFile.Close()
 
-	client, _, err := newOIDCHTTPClient(tempFile.Name())
+	client, _, err := newOIDCHTTPClient(tempFile.Name(), oidcHTTPClientTimeout)
 	if err == nil {
 		t.Fatalf("expected error for invalid PEM data, got client: %+v", client)
 	}
@@ -197,7 +203,7 @@ func TestNewOIDCHTTPClient_BlocksCrossOriginRedirects(t *testing.T) {
 	}))
 	defer origin.Close()
 
-	client, _, err := newOIDCHTTPClient("")
+	client, _, err := newOIDCHTTPClient("", oidcHTTPClientTimeout)
 	if err != nil {
 		t.Fatalf("newOIDCHTTPClient() error = %v", err)
 	}

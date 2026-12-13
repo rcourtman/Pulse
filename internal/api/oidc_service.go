@@ -17,7 +17,6 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
-	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/oauth2"
 )
@@ -194,8 +193,20 @@ func (s *oidcSnapshot) normalizeCollections() {
 	}
 }
 
+// oidcHTTPClientTimeout bounds every provider request made with the OIDC
+// client: discovery, code exchange, refresh and JWKS key refresh. go-oidc runs
+// JWKS refreshes in a single shared background request that carries no
+// deadline of its own (caller contexts only stop the wait), so without a client
+// timeout one unanswered jwks_uri request would block every later sign-in
+// needing a key until Pulse restarted.
+const oidcHTTPClientTimeout = 15 * time.Second
+
 // NewOIDCService fetches provider metadata and prepares helper structures.
 func NewOIDCService(ctx context.Context, cfg *config.OIDCConfig) (*OIDCService, error) {
+	return newOIDCServiceWithHTTPTimeout(ctx, cfg, oidcHTTPClientTimeout)
+}
+
+func newOIDCServiceWithHTTPTimeout(ctx context.Context, cfg *config.OIDCConfig, httpTimeout time.Duration) (*OIDCService, error) {
 	if cfg == nil || !cfg.Enabled {
 		return nil, errors.New("oidc is not enabled")
 	}
@@ -210,7 +221,7 @@ func NewOIDCService(ctx context.Context, cfg *config.OIDCConfig) (*OIDCService, 
 		Str("ca_bundle", cfg.CABundle).
 		Msg("Initializing OIDC provider")
 
-	httpClient, caHash, err := newOIDCHTTPClient(cfg.CABundle)
+	httpClient, caHash, err := newOIDCHTTPClient(cfg.CABundle, httpTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build OIDC HTTP client: %w", err)
 	}
@@ -430,9 +441,9 @@ func (s *OIDCService) RefreshToken(ctx context.Context, refreshToken string) (*O
 	return result, nil
 }
 
-func newOIDCHTTPClient(caBundle string) (*http.Client, string, error) {
+func newOIDCHTTPClient(caBundle string, timeout time.Duration) (*http.Client, string, error) {
 	if strings.TrimSpace(caBundle) == "" {
-		return newSSOHTTPClient(0, nil), "", nil
+		return newSSOHTTPClient(timeout, nil), "", nil
 	}
 
 	caData, err := readSSORegularFile(caBundle)
@@ -456,7 +467,7 @@ func newOIDCHTTPClient(caBundle string) (*http.Client, string, error) {
 	sum := sha256.Sum256(caData)
 	caHash := fmt.Sprintf("%x", sum[:])
 
-	return securityutil.NewRestrictedOutboundHTTPClient(0, ssoOutboundHTTPOptions(tlsConfig)), caHash, nil
+	return newSSOHTTPClient(timeout, tlsConfig), caHash, nil
 }
 
 func hashCABundle(path string) (string, error) {
