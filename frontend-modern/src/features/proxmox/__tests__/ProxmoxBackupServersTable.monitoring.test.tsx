@@ -112,7 +112,7 @@ describe('ProxmoxBackupServersTable operator monitoring controls', () => {
       }),
     );
     expect(
-      screen.getByText('Remote Backup · Alerts muted · CPU, memory, disk, monitoring'),
+      screen.getByText('Remote Backup · Alerts muted · CPU, memory, network, disk, monitoring'),
     ).toBeInTheDocument();
 
     // Clicking Resume monitoring sends PUT with normal mode while preserving note and remediation lock.
@@ -130,7 +130,9 @@ describe('ProxmoxBackupServersTable operator monitoring controls', () => {
       neverAutoRemediate: true,
       note: 'Remote offsite server',
     });
-    expect(screen.getByText('Remote Backup · CPU, memory, disk, monitoring')).toBeInTheDocument();
+    expect(
+      screen.getByText('Remote Backup · CPU, memory, network, disk, monitoring'),
+    ).toBeInTheDocument();
   });
 
   it('hides quick resume in read-only sessions and for retired servers while keeping the status badge visible', async () => {

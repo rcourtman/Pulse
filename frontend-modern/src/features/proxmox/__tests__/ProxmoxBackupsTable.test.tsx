@@ -45,6 +45,14 @@ vi.mock('@/utils/apiClient', () => ({
   apiFetchJSON: apiFetchJSONMock,
 }));
 
+vi.mock('@/api/resourceOperatorState', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/resourceOperatorState')>();
+  return {
+    ...actual,
+    getResourceOperatorState: vi.fn().mockResolvedValue(null),
+  };
+});
+
 const jsonResponse = (payload: unknown) =>
   new Response(JSON.stringify(payload), {
     status: 200,

@@ -24,10 +24,10 @@ import {
   buildNormalMonitoringOperatorStateInput,
   getResourceOperatorMonitoringSummary,
   getResourceOperatorState,
-  onResourceOperatorStateChanged,
   setResourceOperatorState,
   type ResourceOperatorState,
 } from '@/api/resourceOperatorState';
+import { onResourceOperatorStateChanged } from '@/api/resourceOperatorStateEvents';
 import { Button } from '@/components/shared/Button';
 import { CalloutCard } from '@/components/shared/CalloutCard';
 import { Card } from '@/components/shared/Card';

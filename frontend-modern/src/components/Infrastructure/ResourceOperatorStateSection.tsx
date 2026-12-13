@@ -11,9 +11,9 @@ import {
   type ResourceOperatorStateInput,
   clearResourceOperatorState,
   getResourceOperatorState,
-  onResourceOperatorStateChanged,
   setResourceOperatorState,
 } from '@/api/resourceOperatorState';
+import { onResourceOperatorStateChanged } from '@/api/resourceOperatorStateEvents';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';

@@ -1,4 +1,11 @@
 import { apiFetchJSON } from '@/utils/apiClient';
+import {
+  notifyResourceOperatorStateChanged,
+  onResourceOperatorStateChanged,
+  type ResourceOperatorStateChangeListener,
+} from './resourceOperatorStateEvents';
+
+export { onResourceOperatorStateChanged, type ResourceOperatorStateChangeListener };
 
 /**
  * Operator-set per-resource intent. Mirrors the canonical Go shape from
@@ -143,31 +150,6 @@ export async function getResourceOperatorState(
     }
     throw err;
   }
-}
-
-export type ResourceOperatorStateChangeListener = (
-  resourceId: string,
-  state: ResourceOperatorState | null,
-) => void;
-
-const operatorStateChangeListeners = new Set<ResourceOperatorStateChangeListener>();
-
-const notifyResourceOperatorStateChanged = (
-  resourceId: string,
-  state: ResourceOperatorState | null,
-) => {
-  for (const listener of operatorStateChangeListeners) {
-    listener(resourceId, state);
-  }
-};
-
-export function onResourceOperatorStateChanged(
-  listener: ResourceOperatorStateChangeListener,
-): () => void {
-  operatorStateChangeListeners.add(listener);
-  return () => {
-    operatorStateChangeListeners.delete(listener);
-  };
 }
 
 /**

@@ -15,11 +15,11 @@ import {
   buildNormalMonitoringOperatorStateInput,
   getResourceOperatorMonitoringSummary,
   getResourceOperatorState,
-  onResourceOperatorStateChanged,
   setResourceOperatorState,
   type ResourceOperatorMonitoringSummary,
   type ResourceOperatorState,
 } from '@/api/resourceOperatorState';
+import { onResourceOperatorStateChanged } from '@/api/resourceOperatorStateEvents';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { DrawerSubjectHeading } from '@/components/shared/DrawerSubjectHeading';
 import { ObjectDrawerHeader } from '@/components/shared/ObjectDrawerHeader';
@@ -1481,8 +1481,8 @@ export function ProxmoxBackupServersTable(props: {
                             ? {
                                 title: 'Server',
                                 summary: operatorSummaryFor(row.resource.id)
-                                  ? `${row.serverName} · ${operatorSummaryFor(row.resource.id)!.badgeLabel} · CPU, memory, disk, monitoring`
-                                  : `${row.serverName} · CPU, memory, disk, monitoring`,
+                                  ? `${row.serverName} · ${operatorSummaryFor(row.resource.id)!.badgeLabel} · CPU, memory, network, disk, monitoring`
+                                  : `${row.serverName} · CPU, memory, network, disk, monitoring`,
                                 showLabel: 'Show server',
                                 hideLabel: 'Hide server',
                               }
