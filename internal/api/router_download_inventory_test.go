@@ -6,6 +6,7 @@ import (
 )
 
 func TestRouterDownloadInventory(t *testing.T) {
+	t.Parallel()
 	literalRoutes, _, _ := parseRouterRoutes(t)
 
 	var downloadRoutes []string

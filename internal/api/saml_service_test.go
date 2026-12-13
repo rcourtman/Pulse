@@ -46,6 +46,7 @@ func generateTestCert(t *testing.T) (certPEM, keyPEM []byte, key *rsa.PrivateKey
 }
 
 func TestParseIDPMetadataXML(t *testing.T) {
+	t.Parallel()
 	xml := `<?xml version="1.0"?>
 <EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" entityID="idp-1">
   <IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
@@ -81,6 +82,7 @@ func TestParseIDPMetadataXML(t *testing.T) {
 }
 
 func TestBuildManualMetadataAndCertificate(t *testing.T) {
+	t.Parallel()
 	cfg := &config.SAMLProviderConfig{}
 	service := &SAMLService{config: cfg}
 	if _, err := service.buildManualMetadata(); err == nil {
@@ -129,6 +131,7 @@ func TestBuildManualMetadataAndCertificate(t *testing.T) {
 }
 
 func TestLoadSPCredentials(t *testing.T) {
+	t.Parallel()
 	cfg := &config.SAMLProviderConfig{}
 	service := &SAMLService{config: cfg}
 	if _, _, err := service.loadSPCredentials(); err == nil {
@@ -171,6 +174,7 @@ func TestLoadSPCredentials(t *testing.T) {
 }
 
 func TestSAMLServiceBasicFlows(t *testing.T) {
+	t.Parallel()
 	certPEM, _, _ := generateTestCert(t)
 	cfg := &config.SAMLProviderConfig{
 		IDPMetadataXML: `<?xml version="1.0"?>
@@ -220,6 +224,7 @@ func TestSAMLServiceBasicFlows(t *testing.T) {
 // Outstanding SLO requests expire after samlRequestTTL, and the store keeps
 // at most maxSAMLRequestEntries by dropping the oldest.
 func TestSAMLLogoutRequestStoreExpiresAndEvictsOldest(t *testing.T) {
+	t.Parallel()
 	var store samlRequestStore
 	now := time.Now()
 	key := sessionHash("session-token")
@@ -252,6 +257,7 @@ func TestSAMLLogoutRequestStoreExpiresAndEvictsOldest(t *testing.T) {
 // request presented by another browser stays outstanding for its owner, and
 // each request is spent once and only before it expires.
 func TestSAMLAuthnRequestStoreSpendsOnlyForItsBrowser(t *testing.T) {
+	t.Parallel()
 	var store samlRequestStore
 	now := time.Now()
 	alice, bob := sessionHash("alice-login"), sessionHash("bob-login")
@@ -295,6 +301,7 @@ func TestSAMLAuthnRequestStoreSpendsOnlyForItsBrowser(t *testing.T) {
 // attribute written without a prefix: the signed Response's when the message
 // is signed, otherwise the returned assertion's own subject confirmations.
 func TestSAMLSignedContentInResponseTo(t *testing.T) {
+	t.Parallel()
 	parse := func(doc string) *etree.Element {
 		t.Helper()
 		parsed := etree.NewDocument()
@@ -357,6 +364,7 @@ func TestSAMLSignedContentInResponseTo(t *testing.T) {
 // named like an un-namespaced attribute crewjam/saml reads; the declarations
 // and namespaced attributes real IdPs write are untouched.
 func TestSAMLShadowingAttribute(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"ID", "InResponseTo", "IssueInstant", "Destination", "NotBefore", "NotOnOrAfter", "Recipient", "SessionIndex"} {
 		if !samlBoundAttributeNames[name] {
 			t.Fatalf("expected %s among the attributes crewjam/saml reads, got %v", name, samlBoundAttributeNames)
@@ -387,6 +395,7 @@ func TestSAMLShadowingAttribute(t *testing.T) {
 }
 
 func TestValidateSAMLRedirectTarget(t *testing.T) {
+	t.Parallel()
 	allowed := []saml.Endpoint{
 		{Location: "https://idp.example.com/sso"},
 	}
@@ -405,6 +414,7 @@ func TestValidateSAMLRedirectTarget(t *testing.T) {
 }
 
 func TestFetchMetadataFromURL(t *testing.T) {
+	t.Parallel()
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`<?xml version="1.0"?>

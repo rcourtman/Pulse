@@ -11,6 +11,7 @@ import (
 )
 
 func TestRouterCSRFSkipInventory(t *testing.T) {
+	t.Parallel()
 	skipPaths := parseCSRFSkipPaths(t)
 
 	expected := sliceToSet(t, csrfSkipAllowlist, "CSRF skip allowlist")

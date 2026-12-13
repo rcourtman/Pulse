@@ -14,6 +14,7 @@ import (
 )
 
 func TestRouterDecompositionSetupRoutes(t *testing.T) {
+	t.Parallel()
 	fset, fileAST := parseAPISourceFile(t, "router.go")
 	setup := findMethodDecl(t, fileAST, "Router", "setupRoutes")
 
@@ -43,6 +44,7 @@ func TestRouterDecompositionSetupRoutes(t *testing.T) {
 }
 
 func TestRouterDecompositionRouteRegistrationDistribution(t *testing.T) {
+	t.Parallel()
 	minByFile := map[string]int{
 		"router_routes_auth_security.go": 3,
 		"router_routes_monitoring.go":    3,
@@ -65,6 +67,7 @@ func TestRouterDecompositionRouteRegistrationDistribution(t *testing.T) {
 }
 
 func TestConfigHandlersDecompositionDelegationBoundaries(t *testing.T) {
+	t.Parallel()
 	fset, fileAST := parseAPISourceFile(t, filepath.Join("configapi", "config_handlers.go"))
 
 	methods := exportedHandleMethods(fileAST, "ConfigHandlers")
@@ -110,6 +113,7 @@ func TestConfigHandlersDecompositionDelegationBoundaries(t *testing.T) {
 }
 
 func TestRouteInventoryContractCoversAllRouteModules(t *testing.T) {
+	t.Parallel()
 	apiDir := apiDirPath(t)
 	routeModules := discoverRouteModulesWithRegistrations(t, apiDir)
 	if len(routeModules) == 0 {

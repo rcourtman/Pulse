@@ -14,6 +14,7 @@ import (
 )
 
 func TestRBACAdminJSONRejectsBeforeTokenConsumption(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ name, body string }{
 		{"username", `{"username":"intended","username":"other","recovery_token":%q}`},
 		{"identical username", `{"username":"intended","username":"intended","recovery_token":%q}`},
@@ -70,6 +71,7 @@ func TestRBACAdminJSONRejectsBeforeTokenConsumption(t *testing.T) {
 }
 
 func TestRBACAdminJSONKeepsTenantBoundary(t *testing.T) {
+	t.Parallel()
 	provider := NewTenantRBACProvider(t.TempDir())
 	t.Cleanup(func() { _ = provider.Close() })
 	handlers := NewRBACHandlers(nil, provider)

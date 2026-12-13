@@ -72,6 +72,7 @@ func TestAgentReportHandlersClassifyBodyFailures(t *testing.T) {
 }
 
 func TestAgentReportItemCounterCountsItemsAndRecords(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		document string
 		items    int64
@@ -174,6 +175,7 @@ func TestAgentReportHandlersRejectReportsOverItemLimits(t *testing.T) {
 }
 
 func TestDecodeCompressedAgentReportItemLimitsAreInclusive(t *testing.T) {
+	t.Parallel()
 	const decodedLimit = 64 * 1024
 	const maxRecords = decodedLimit / agentReportDecodedBytesPerRecord
 	const maxItems = decodedLimit / agentReportDecodedBytesPerItem
