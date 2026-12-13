@@ -32,10 +32,44 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
             "When a linked physical disk's host agent or Proxmox source goes stale, pool member details keep its retained temperature muted as a last-known reading without triggering live **Running Hot**, and clear the stale cue automatically once live reporting resumes.",
             "The same stale qualification applies when backend health reports stale disk telemetry, while an availability-only probe stall does not mark a linked physical disk stale as long as its primary agent or Proxmox telemetry source remains online.",
             "While the pool itself is still current, its drawer also names those disks in one **Disk data** row under **Worth checking**",
-            "hovering a stale member disk adds the same **Stale data:** reason. A stale pool leaves that row out, because its **State** reason already covers every disk.",
+            "hovering a stale member disk adds the same **Stale data:** reason.",
+            "When a linked physical disk instead reports an explicit collection failure, both the **Disk data** row under **Worth checking** (falling back to `Poll failed. Retained last-known disk readings.` when all affected disks failed with differing details) and hovering that member disk lead with **Poll failed.** instead of **Stale data:**.",
+            "A stale pool leaves that row out, because its **State** reason already covers every disk.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
+
+    def test_zfs_and_unified_agent_docs_match_linked_and_agent_disk_poll_failure_source(self) -> None:
+        pool_drawer = (
+            ROOT / "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts"
+        ).read_text(encoding="utf-8")
+        disk_presentation = (
+            ROOT / "frontend-modern/src/features/storageBackups/diskPresentation.ts"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "const POLL_FAILED_DETAIL_PREFIX = `${PHYSICAL_DISK_POLL_FAILED}.`;",
+            "const GENERIC_POLL_FAILED_DISK_DETAIL = `${PHYSICAL_DISK_POLL_FAILED}. ${GENERIC_STALE_DISK_DETAIL}`;",
+            "disk.staleDetail.startsWith(POLL_FAILED_DETAIL_PREFIX)",
+        ):
+            with self.subTest(pool_drawer_marker=marker):
+                self.assertIn(marker, pool_drawer)
+
+        for marker in (
+            "return hasPhysicalDiskCollectionFailure(disk) ? PHYSICAL_DISK_POLL_FAILED : 'Stale data';",
+            "const failed = hasPhysicalDiskCollectionFailure(disk) ? `${PHYSICAL_DISK_POLL_FAILED}. ` : '';",
+            "return `${failed}Retained last-known disk readings.${age}${error}`.trim();",
+        ):
+            with self.subTest(disk_presentation_marker=marker):
+                self.assertIn(marker, disk_presentation)
+
+        unified_agent = normalized_text("docs/UNIFIED_AGENT.md")
+        for phrase in (
+            "For an explicit collection failure, clear disks and inline fault cues show **Poll failed** instead of **Stale** or **Stale data**",
+            "the detail notice leads with `Poll failed. Retained last-known disk readings.` together with any reported poll error.",
+        ):
+            with self.subTest(doc="UNIFIED_AGENT.md", phrase=phrase):
+                self.assertIn(phrase, unified_agent)
 
     def test_zfs_monitoring_documents_named_stale_storage_banner_detail_line(self) -> None:
         storage_tsx = (ROOT / "frontend-modern/src/components/Storage/Storage.tsx").read_text(

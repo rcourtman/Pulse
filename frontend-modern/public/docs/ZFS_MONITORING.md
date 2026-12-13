@@ -147,7 +147,12 @@ match.
   under **Worth checking** (for example
   `2 of 3 disks (/dev/sda, /dev/sdb): Retained last-known disk readings. Last successful refresh 25 mins ago.`,
   with the refresh age ticking live while the drawer is open),
-  and hovering a stale member disk adds the same **Stale data:** reason. A
+  and hovering a stale member disk adds the same **Stale data:** reason. When a
+  linked physical disk instead reports an explicit collection failure, both the
+  **Disk data** row under **Worth checking** (falling back to
+  `Poll failed. Retained last-known disk readings.` when all affected disks
+  failed with differing details) and hovering that member disk lead with
+  **Poll failed.** instead of **Stale data:**. A
   stale pool leaves that row out, because its **State** reason already covers
   every disk. The same stale
   qualification applies when backend health reports stale disk telemetry, while
