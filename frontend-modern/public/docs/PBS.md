@@ -832,16 +832,25 @@ PBS server, you do not need to delete or recreate the PBS API connection to
 resume alerts.
 
 1. Open **Proxmox → Backups** (`/proxmox/backups`).
-2. Under **Backup servers**, click one of the server's datastore rows (or the
-   server row itself if it has no datastores) to open the detail drawer.
-3. Choose **Show server** to open the PBS server's own drawer, then switch to
-   the **Manage** tab.
+2. Under **Backup servers**, a muted or expected-offline PBS server shows an
+   **Alerts muted** or **Expected offline** badge in its server header (a
+   retired server shows **Retired**). Choose **Resume monitoring** beside the
+   badge to restore **Normal monitoring** while keeping unrelated operator
+   overrides (such as maintenance windows, criticality, or notes).
+3. To inspect or edit all overrides, or to restore a **Retired** server's
+   **Active** lifecycle, click one of the server's datastore rows (whose
+   collapsed **Server** disclosure summary also shows the monitoring badge) or
+   the server row itself if it has no datastores, choose **Show server**, and
+   switch to the **Manage** tab.
 4. Under **Operator overrides**, set **Monitoring** back to **Normal
    monitoring** and choose **Save overrides** (or **Clear all overrides** to
    remove all operator overrides on that PBS server).
 
-**Operator state override** under **Alerts → Thresholds → Alert intent & grace
-→ Configure policies → Per-resource override and preview** only chooses whether
+You can also restore **Normal monitoring** from **Alerts → Thresholds → Alert
+intent & grace → Configure policies → Per-resource override and preview**: when
+you select the PBS server, its **Resource monitoring mode:** banner offers
+**Resume normal monitoring** for **Alerts muted** and **Expected offline**
+states. **Operator state override** above that banner only chooses whether
 alert policy evaluation honours or ignores a resource's muted state for that
 signal. It does not change the PBS server's own monitoring mode. See
 [Control reminders and handle an incident](ALERTING.md#control-reminders-and-handle-an-incident).
