@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"io"
 	"net/http"
@@ -260,5 +262,65 @@ func TestServeFrontendHandlerMissingAssetsDoNotBecomeSPA(t *testing.T) {
 				t.Errorf("immutable cache = %t, want %t", got, tc.immutable)
 			}
 		})
+	}
+}
+
+func TestServeFrontendHandler_PrecompressedGzip(t *testing.T) {
+	resetDevProxy()
+	t.Cleanup(resetDevProxy)
+	t.Setenv("FRONTEND_DEV_SERVER", "")
+	tmp := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmp, "assets"), 0o755); err != nil {
+		t.Fatalf("mkdir assets: %v", err)
+	}
+	orig := strings.Repeat("console.log('pulse');", 64)
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
+	if _, err := gw.Write([]byte(orig)); err != nil {
+		t.Fatalf("gzip write: %v", err)
+	}
+	if err := gw.Close(); err != nil {
+		t.Fatalf("gzip close: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "assets", "app-deadbeef.js.gz"), buf.Bytes(), 0o644); err != nil {
+		t.Fatalf("write gz asset: %v", err)
+	}
+	t.Setenv("PULSE_FRONTEND_DIR", tmp)
+	handler := serveFrontendHandler()
+
+	// Client supporting gzip gets raw precompressed bytes directly.
+	req := httptest.NewRequest(http.MethodGet, "/assets/app-deadbeef.js", nil)
+	req.Header.Set("Accept-Encoding", "gzip, deflate, br")
+	rec := httptest.NewRecorder()
+	handler(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("gzip status = %d", rec.Code)
+	}
+	if rec.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("expected Content-Encoding gzip, got %q", rec.Header().Get("Content-Encoding"))
+	}
+	if !strings.Contains(rec.Header().Get("Content-Type"), "javascript") {
+		t.Fatalf("expected javascript Content-Type, got %q", rec.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("expected immutable cache control, got %q", rec.Header().Get("Cache-Control"))
+	}
+	decoded, err := gunzipBytes(rec.Body.Bytes())
+	if err != nil || string(decoded) != orig {
+		t.Fatalf("gzip roundtrip mismatch: err=%v len=%d", err, len(decoded))
+	}
+
+	// Client without Accept-Encoding receives transparently decompressed bytes.
+	reqPlain := httptest.NewRequest(http.MethodGet, "/assets/app-deadbeef.js", nil)
+	recPlain := httptest.NewRecorder()
+	handler(recPlain, reqPlain)
+	if recPlain.Code != http.StatusOK {
+		t.Fatalf("plain status = %d", recPlain.Code)
+	}
+	if enc := recPlain.Header().Get("Content-Encoding"); enc != "" {
+		t.Fatalf("expected no Content-Encoding header, got %q", enc)
+	}
+	if recPlain.Body.String() != orig {
+		t.Fatalf("plain body mismatch: got %d bytes want %d", recPlain.Body.Len(), len(orig))
 	}
 }

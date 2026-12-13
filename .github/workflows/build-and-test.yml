@@ -476,7 +476,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
           test -s frontend-modern/dist/index.html
           test -d frontend-modern/dist/assets
-          diff -qr --no-dereference frontend-modern/dist internal/api/frontend-modern/dist
+          python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist
           tar -cf "$RUNNER_TEMP/frontend-embed.tar" frontend-modern/dist internal/api/frontend-modern/dist
           digest=$(sha256sum "$RUNNER_TEMP/frontend-embed.tar")
           echo "sha256=${digest%% *}" >> "$GITHUB_OUTPUT"
@@ -575,7 +575,7 @@ jobs:
           PY_EMBED
           test -s frontend-modern/dist/index.html
           test -d frontend-modern/dist/assets
-          diff -qr --no-dereference frontend-modern/dist internal/api/frontend-modern/dist
+          python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist
 
       # Use the hash-bound production assets from this run, never an embed stub.
       # Keep the existing job deadline, audit and full frontend tests gating.
@@ -592,7 +592,7 @@ jobs:
           printf 'REAL_EMBED_CHECKOUT=%s\n' "$checkout_sha"
           test -s frontend-modern/dist/index.html
           test -d frontend-modern/dist/assets
-          diff -qr --no-dereference frontend-modern/dist internal/api/frontend-modern/dist
+          python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist
           go version
           go build -mod=readonly -p=2 -o "$RUNNER_TEMP/pulse-real-embed" ./cmd/pulse
           go vet -mod=readonly -p=2 ./cmd/pulse ./internal/api
@@ -608,7 +608,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
           git diff --quiet HEAD
-          diff -qr --no-dereference frontend-modern/dist internal/api/frontend-modern/dist
+          python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist
           go build -mod=readonly -p=2 -ldflags='-X main.Version=v0.0.1' -o "$RUNNER_TEMP/pulse-native-before" ./cmd/pulse
           go build -mod=readonly -p=2 -ldflags='-X main.Version=v0.0.2' -o "$RUNNER_TEMP/pulse-native-after" ./cmd/pulse
           sudo env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 \
