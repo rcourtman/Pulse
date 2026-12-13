@@ -33,7 +33,13 @@ const makeApiOnlyPbs = (id = 'pbs:remote-backup', name = 'Remote Backup'): Resou
       version: '3.2.1',
       connectionHealth: 'healthy',
       datastores: [
-        { name: 'offsite-store', total: 1_000_000, used: 400_000, available: 600_000, usagePercent: 40 },
+        {
+          name: 'offsite-store',
+          total: 1_000_000,
+          used: 400_000,
+          available: 600_000,
+          usagePercent: 40,
+        },
       ],
     },
     platformData: {
@@ -48,8 +54,13 @@ describe('ProxmoxBackupServersTable operator monitoring controls', () => {
   beforeEach(() => {
     apiFetchJSONMock.mockReset();
     syncSessionPresentationPolicy({
-      presentationPolicy: { readOnly: false, demoMode: false },
-      tokenScopes: null,
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: undefined,
     });
   });
 
@@ -85,7 +96,9 @@ describe('ProxmoxBackupServersTable operator monitoring controls', () => {
 
     const { container } = render(() => <ProxmoxBackupServersTable servers={[makeApiOnlyPbs()]} />);
 
-    const header = container.querySelector<HTMLElement>('[data-backup-server-group="Remote Backup"]')!;
+    const header = container.querySelector<HTMLElement>(
+      '[data-backup-server-group="Remote Backup"]',
+    )!;
     expect(await within(header).findByText('Alerts muted')).toBeInTheDocument();
     const resumeButton = within(header).getByRole('button', {
       name: 'Resume normal monitoring for Remote Backup',
@@ -104,9 +117,7 @@ describe('ProxmoxBackupServersTable operator monitoring controls', () => {
 
     // Clicking Resume monitoring sends PUT with normal mode while preserving note and remediation lock.
     fireEvent.click(resumeButton);
-    await waitFor(() =>
-      expect(within(header).queryByText('Alerts muted')).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(within(header).queryByText('Alerts muted')).not.toBeInTheDocument());
     const putCall = apiFetchJSONMock.mock.calls.find(
       ([url, init]) =>
         url === '/api/resources/pbs%3Aremote-backup/operator-state' && init?.method === 'PUT',
@@ -119,15 +130,18 @@ describe('ProxmoxBackupServersTable operator monitoring controls', () => {
       neverAutoRemediate: true,
       note: 'Remote offsite server',
     });
-    expect(
-      screen.getByText('Remote Backup · CPU, memory, disk, monitoring'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Remote Backup · CPU, memory, disk, monitoring')).toBeInTheDocument();
   });
 
   it('hides quick resume in read-only sessions and for retired servers while keeping the status badge visible', async () => {
     syncSessionPresentationPolicy({
-      presentationPolicy: { readOnly: true, demoMode: false },
-      tokenScopes: null,
+      presentationPolicy: {
+        readOnly: true,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: undefined,
     });
     apiFetchJSONMock.mockResolvedValue({
       configured: true,
@@ -142,7 +156,9 @@ describe('ProxmoxBackupServersTable operator monitoring controls', () => {
     });
 
     const { container } = render(() => <ProxmoxBackupServersTable servers={[makeApiOnlyPbs()]} />);
-    const header = container.querySelector<HTMLElement>('[data-backup-server-group="Remote Backup"]')!;
+    const header = container.querySelector<HTMLElement>(
+      '[data-backup-server-group="Remote Backup"]',
+    )!;
     expect(await within(header).findByText('Alerts muted')).toBeInTheDocument();
     expect(
       within(header).queryByRole('button', { name: /Resume normal monitoring/i }),
@@ -150,8 +166,13 @@ describe('ProxmoxBackupServersTable operator monitoring controls', () => {
 
     cleanup();
     syncSessionPresentationPolicy({
-      presentationPolicy: { readOnly: false, demoMode: false },
-      tokenScopes: null,
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: undefined,
     });
     apiFetchJSONMock.mockResolvedValue({
       configured: true,
@@ -203,7 +224,9 @@ describe('ProxmoxBackupServersTable operator monitoring controls', () => {
         { cache: 'no-store' },
       ),
     );
-    const header = container.querySelector<HTMLElement>('[data-backup-server-group="Remote Backup"]')!;
+    const header = container.querySelector<HTMLElement>(
+      '[data-backup-server-group="Remote Backup"]',
+    )!;
     expect(within(header).queryByText('Alerts muted')).not.toBeInTheDocument();
 
     // Mutate through the shared API helper (as Manage tab or alert card would).
@@ -216,9 +239,7 @@ describe('ProxmoxBackupServersTable operator monitoring controls', () => {
     expect(await within(header).findByText('Alerts muted')).toBeInTheDocument();
 
     await clearResourceOperatorState('pbs:remote-backup');
-    await waitFor(() =>
-      expect(within(header).queryByText('Alerts muted')).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(within(header).queryByText('Alerts muted')).not.toBeInTheDocument());
     expect(getResourceOperatorState).toBeTypeOf('function');
   });
 });

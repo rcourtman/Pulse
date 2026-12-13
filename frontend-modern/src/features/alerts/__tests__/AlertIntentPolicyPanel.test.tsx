@@ -72,8 +72,13 @@ describe('AlertIntentPolicyPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     syncSessionPresentationPolicy({
-      presentationPolicy: { readOnly: false, demoMode: false },
-      tokenScopes: null,
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: undefined,
     });
     vi.mocked(getResourceOperatorState).mockResolvedValue(null);
     vi.mocked(AlertIntentPoliciesAPI.get).mockResolvedValue(baseDocument());
@@ -524,17 +529,20 @@ describe('AlertIntentPolicyPanel', () => {
     expect(
       await screen.findByText('Normal monitoring restored for Remote Backup.'),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByTestId('alert-intent-resource-operator-state'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('alert-intent-resource-operator-state')).not.toBeInTheDocument();
     // Active preview automatically re-runs and reflects the restored normal state.
     expect(await screen.findByText('Waiting in grace period')).toBeInTheDocument();
   });
 
   it('hides quick resume in read-only sessions and explains retired resources without offering un-retire', async () => {
     syncSessionPresentationPolicy({
-      presentationPolicy: { readOnly: true, demoMode: false },
-      tokenScopes: null,
+      presentationPolicy: {
+        readOnly: true,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: undefined,
     });
     vi.mocked(getResourceOperatorState).mockResolvedValueOnce({
       canonicalId: resource.id,
@@ -558,8 +566,13 @@ describe('AlertIntentPolicyPanel', () => {
 
     cleanup();
     syncSessionPresentationPolicy({
-      presentationPolicy: { readOnly: false, demoMode: false },
-      tokenScopes: null,
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: undefined,
     });
     vi.mocked(getResourceOperatorState).mockResolvedValueOnce({
       canonicalId: resource.id,
@@ -576,7 +589,9 @@ describe('AlertIntentPolicyPanel', () => {
 
     const retiredBanner = await screen.findByTestId('alert-intent-resource-operator-state');
     expect(retiredBanner).toHaveTextContent('Resource monitoring mode: Retired');
-    expect(retiredBanner).toHaveTextContent("Restore Active lifecycle in the resource's Manage tab");
+    expect(retiredBanner).toHaveTextContent(
+      "Restore Active lifecycle in the resource's Manage tab",
+    );
     expect(
       screen.queryByRole('button', { name: 'Resume normal monitoring' }),
     ).not.toBeInTheDocument();

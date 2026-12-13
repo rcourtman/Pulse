@@ -347,15 +347,15 @@ export function AlertIntentPolicyPanel(props: {
     getResourceOperatorMonitoringSummary(selectedOperatorState()),
   );
 
-  const previewOperatorSuppressionKind = createMemo<'muted' | 'expected_offline' | 'retired' | null>(
-    () => {
-      const reason = preview()?.reason?.trim().toLowerCase();
-      if (reason === 'operator_muted') return 'muted';
-      if (reason === 'operator_expected_offline') return 'expected_offline';
-      if (reason === 'operator_retired') return 'retired';
-      return null;
-    },
-  );
+  const previewOperatorSuppressionKind = createMemo<
+    'muted' | 'expected_offline' | 'retired' | null
+  >(() => {
+    const reason = preview()?.reason?.trim().toLowerCase();
+    if (reason === 'operator_muted') return 'muted';
+    if (reason === 'operator_expected_offline') return 'expected_offline';
+    if (reason === 'operator_retired') return 'retired';
+    return null;
+  });
 
   const persist = async (next: AlertIntentPolicyDocument, successMessage: string) => {
     setSaving(true);
@@ -556,9 +556,7 @@ export function AlertIntentPolicyPanel(props: {
       }
     } catch (cause) {
       if (disposed) return;
-      setError(
-        cause instanceof Error ? cause.message : 'Failed to restore normal monitoring.',
-      );
+      setError(cause instanceof Error ? cause.message : 'Failed to restore normal monitoring.');
     } finally {
       if (!disposed) setResumingMonitoring(false);
     }

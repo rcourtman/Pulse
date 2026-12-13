@@ -221,8 +221,7 @@ export function getResourceOperatorMonitoringSummary(
       canQuickResume: false,
     };
   }
-  const mode =
-    state.monitoringMode ?? (state.intentionallyOffline ? 'expected_offline' : 'normal');
+  const mode = state.monitoringMode ?? (state.intentionallyOffline ? 'expected_offline' : 'normal');
   if (mode === 'muted') {
     return {
       kind: 'muted',

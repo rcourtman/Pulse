@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "09ff0037318b1d2dad5a9e74ee6d6e021f3bb331",
+  "verified_at": "2026-12-13T07:26:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/resourceOperatorState.ts",
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/resourceOperatorState.ts": "1e550bffc5eeb3d6c766ce33c059b663826a19178ef7a5a1681ad4a840ef8c52",
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx": "cb42c730f5137a668b3bd52913d04b9c37134a303fd99d6add4851aa772e6c90",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx": "6b5972299722e6f52a510ba608a783f590680367dc132adc32a47667d0dac54c",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "bf928166a0de5ccef573202b2c4c2c4e89826903db858141c48a8c257b0f3d94"
+  },
+  "routes": [
+    "/proxmox/backups/coverage",
+    "/alerts/thresholds"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Proxmox Backups -> Backup servers with muted API-only PBS server (Remote Backup) beside normal PBS server (pbs-primary) and expanded offsite-store drawer at 1440x900 light and 390x844 light/dark",
+    "Proxmox Backups -> Backup servers after clicking Resume monitoring on Remote Backup header with Show server -> Manage tab open at 1440x900 light",
+    "Alerts -> Thresholds -> Alert intent & grace -> Per-resource override and preview selecting muted Remote Backup and running Preview current policy at 1440x900 light/dark and 390x844 light",
+    "Alerts -> Thresholds -> Alert intent & grace after clicking Resume normal monitoring with active preview refreshed to Waiting in grace period at 1440x900 light"
+  ],
+  "interactions": [
+    "Expanded offsite-store datastore row on /proxmox/backups/coverage, opened Show server -> Manage tab, clicked Resume monitoring on the Remote Backup server header row, and verified PUT /api/resources/pbs%3Aremote-backup/operator-state with monitoringMode=normal, removal of the Alerts muted badge, toast confirmation, and live sync of the open Manage tab select from muted to normal",
+    "Expanded Alert intent & grace on /alerts/thresholds, selected Remote Backup · pbs, clicked Preview current policy, clicked Resume normal monitoring in the muted status banner, and verified PUT with monitoringMode=normal, removal of the muted banner, confirmation notice, and automatic preview refresh from Suppressed as expected transient to Waiting in grace period"
+  ]
+}

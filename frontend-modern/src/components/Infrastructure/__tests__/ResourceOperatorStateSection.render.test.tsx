@@ -16,10 +16,7 @@ vi.mock('@/utils/apiClient', async (importOriginal) => {
   };
 });
 
-import {
-  setResourceOperatorState,
-  type ResourceOperatorState,
-} from '@/api/resourceOperatorState';
+import { setResourceOperatorState, type ResourceOperatorState } from '@/api/resourceOperatorState';
 import { ResourceOperatorStateSection } from '@/components/Infrastructure/ResourceOperatorStateSection';
 
 // Regression for issue #1621: rows saved with only "intentionally offline"
