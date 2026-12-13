@@ -596,7 +596,12 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   **Stale data** cue beneath affected resource names when their provider or
   agent stops reporting fresh data or hits a collection error (vSphere Activity
   rows from a vCenter connection with a collection error read **Collection
-  error** instead, matching the collection-failure banner), while preserving
+  error** instead, matching the collection-failure banner, and Docker **Active
+  Alerts** rows from a Docker source reporting an explicit `error`, `failed`, or
+  `unauthorized` collection failure likewise read **Collection error** with the
+  live last-reading age from the Docker source's own `lastSeen` timestamp when
+  valid rather than borrowing unrelated agent or resource-wide staleness ages),
+  while preserving
   **Critical**, **Warning**, **Info**, **Success**, **Running**, and **Failed**
   severity or state indicators. Expanded alert drawers show an amber inline
   notice (`This alert reflects the last report received and may no longer be
@@ -659,39 +664,60 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   a recorded report time) without hiding retained metrics or counts.
 - **Docker Compose applications and Swarm** (`/docker/applications` and
   `/docker/swarm`, covering Services, Tasks, Nodes, Configs and Secrets) show
-  **Stale data** when Docker reporting goes quiet or hits a collection error,
-  turning stale healthy or muted snapshots amber instead of green while keeping
-  worse states (**Failed**, **Rejected**, **Orphaned**, **Manager unreachable**,
-  **Down**, **Drained**, **Update paused**, **Rolling back**, **Rollback
-  paused**, and `0 / N running`) ahead of staleness. On **Docker →
-  Applications** (`/docker/applications`), whenever any displayed Compose
-  application has stale readings, a filter-aware warning banner (**Some Compose
-  application readings are stale.**: `Affected service, container, and status
-  figures reflect the last successful Docker report, not current conditions.`)
-  appears above the table and hides automatically when active status or search
-  filters narrow to current-only applications or when live readings recover.
-  Stale Compose applications move out of **Healthy** into **Attention**, stale
-  Swarm resources move out of **Healthy** into **Degraded**, and expanded detail
-  panels show an inline warning notice
+  **Stale data** when Docker reporting goes quiet, or **Collection error**
+  (`Collection error · <age>` when a valid Docker `lastSeen` timestamp is
+  present, ticking live without adopting unrelated agent or resource-wide
+  staleness ages) when a Docker source reports an explicit `error`, `failed`, or
+  `unauthorized` collection failure, turning stale or errored healthy or muted
+  snapshots amber instead of green while keeping worse states (**Failed**,
+  **Rejected**, **Orphaned**, **Manager unreachable**, **Down**, **Drained**,
+  **Update paused**, **Rolling back**, **Rollback paused**, and `0 / N running`)
+  ahead of staleness. On **Docker → Applications** (`/docker/applications`),
+  whenever any displayed Compose application has stale readings, a filter-aware
+  warning banner (**Some Compose application readings are stale.**: `Affected
+  service, container, and status figures reflect the last successful Docker
+  report, not current conditions.`) appears above the table and hides
+  automatically when active status or search filters narrow to current-only
+  applications or when live readings recover. Displayed Compose applications
+  with an explicit Docker collection failure show a separate filter-aware
+  warning banner (**Some Compose application collections failed.**) with its own
+  live-ticking `Last Docker reading:` detail line, and **Docker → Swarm**
+  similarly separates **Some Docker Swarm collections failed.** from **Some
+  Docker Swarm readings are stale.** with independent `Last Docker reading:`
+  detail lines so a quiet stale host cannot hide a collection failure. On narrow
+  phone viewports, the inline **Stale data** or **Collection error** cue stacks
+  below the row name so long names remain readable. Stale Compose applications
+  move out of **Healthy** into **Attention**, stale Swarm resources move out of
+  **Healthy** into **Degraded**, and expanded detail panels show an inline
+  warning notice
   (`Showing the last Docker report — no fresh update received recently.`,
   `No Docker report for <age> — showing the last values received.`, or
   `Docker collection error — showing the last report received.`, plus
-  `Last error:` when reported) without hiding retained counts, states or
-  metadata.
+  `Last error:` and `Last Docker report: <age> ago` when reported) without
+  hiding retained counts, states or metadata.
 - **Docker images, storage and networks** (`/docker/images`, `/docker/storage`
   covering **Volumes** and **Engine Storage Usage**, and `/docker/networks`)
   also show an amber **Stale data** status indicator and inline **Stale data**
-  cue beside the row name when Docker or Podman reporting goes quiet or hits a
-  collection error, keeping last-reported counts, sizes, update checks and
-  network metadata visible. On `/docker/images`, stale **Current** update
-  badges switch from green to muted while worse update states stay visible. On
-  `/docker/networks`, stale networks move out of **In use** and **Unused** into
-  **Attention**, keep last-reported container counts without painting **State**
-  green, and apply source freshness to attached containers while keeping worse
-  states (such as **Offline** or **Unhealthy**) ahead of staleness. Expanded
-  drawers across images, volumes, engine storage usage and networks display the
-  same inline Docker stale-readings notice and freshness-aware status indicator
-  until live reporting recovers.
+  cue beside the row name when Docker or Podman reporting goes quiet (or
+  **Collection error**, with `Collection error · <age>` when a valid Docker
+  `lastSeen` timestamp is present, when a Docker source reports an explicit
+  `error`, `failed`, or `unauthorized` collection failure), keeping
+  last-reported counts, sizes, update checks and network metadata visible. Each
+  tab separates explicit collection failures into its own banner (**Some Docker
+  image collections failed.**, **Some Docker storage collections failed.**, and
+  **Some Docker network collections failed.**) with an independent live-ticking
+  `Last Docker reading:` detail line rather than collapsing into the
+  stale-readings banner, and on narrow phone viewports the inline cue stacks
+  below the row name so long names stay readable. On `/docker/images`, stale
+  **Current** update badges switch from green to muted while worse update states
+  stay visible. On `/docker/networks`, stale networks move out of **In use** and
+  **Unused** into **Attention**, keep last-reported container counts without
+  painting **State** green, and apply source freshness to attached containers
+  while keeping worse states (such as **Offline** or **Unhealthy**) ahead of
+  staleness. Expanded drawers across images, volumes, engine storage usage,
+  networks and **Host Overview** display the same inline Docker stale-readings
+  notice and freshness-aware status indicator (showing **Collection error** on
+  explicit collection failures) until live reporting recovers.
 - **Physical disks** (on Storage disk tables, linked storage-pool disk rows, and
   **Physical Disks & SMART** cards in guest, machine, and host drawers) surface
   source staleness when a host agent, Proxmox poller, or TrueNAS source stops
