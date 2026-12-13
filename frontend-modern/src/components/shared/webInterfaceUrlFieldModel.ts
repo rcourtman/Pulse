@@ -13,7 +13,7 @@ export function normalizeWebInterfaceUrl(value?: string | null): string {
   return (value || '').trim();
 }
 
-export type WebInterfaceUrlClassification =
+type WebInterfaceUrlClassification =
   | { status: 'missing'; url: '' }
   | { status: 'invalid'; url: string; error: string }
   | { status: 'valid'; url: string };

@@ -5,13 +5,13 @@ const MAX_TARGETS_PER_REQUEST = 200;
 
 export type AvailabilityHistoryRange = '24h' | '7d' | '30d' | '365d';
 
-export interface AvailabilityLatencySummary {
+interface AvailabilityLatencySummary {
   average: number;
   min: number;
   max: number;
 }
 
-export interface AvailabilityHistorySummary {
+interface AvailabilityHistorySummary {
   reachableSeconds: number;
   unreachableSeconds: number;
   indeterminateSeconds: number;
@@ -31,12 +31,12 @@ export interface AvailabilityHistoryBucket {
   latencyMillis?: AvailabilityLatencySummary;
 }
 
-export interface AvailabilityRevisionBoundary {
+interface AvailabilityRevisionBoundary {
   revision: number;
   at: string;
 }
 
-export interface AvailabilityHistoryTargetError {
+interface AvailabilityHistoryTargetError {
   code: 'not_found' | 'forbidden' | string;
   message: string;
 }

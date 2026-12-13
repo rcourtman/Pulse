@@ -1,7 +1,7 @@
 import type { NormalizedHealth } from './models';
 import type { StatusIndicatorVariant } from '@/utils/status';
 
-export interface StorageHealthPresentation {
+interface StorageHealthPresentation {
   label: string;
   variant: StatusIndicatorVariant;
   dotClass: string;

@@ -19,7 +19,7 @@ export type StorageView = 'pools' | 'disks';
 export type StorageStatusFilterValue =
   'all' | 'attention' | 'available' | 'warning' | 'critical' | 'offline' | 'unknown';
 
-export interface StorageOption {
+interface StorageOption {
   value: string;
   label: string;
 }

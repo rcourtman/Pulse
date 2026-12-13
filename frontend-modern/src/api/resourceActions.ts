@@ -11,7 +11,7 @@ import type {
   ResourceActionRequest,
 } from '@/types/actionAudit';
 
-export type ActionDecisionOutcome = 'approved' | 'rejected';
+type ActionDecisionOutcome = 'approved' | 'rejected';
 
 function reviewedPlanHash(planHash: string): string {
   const normalized = planHash.trim();

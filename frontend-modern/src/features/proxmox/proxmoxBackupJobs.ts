@@ -6,7 +6,7 @@ import { apiFetch } from '@/utils/apiClient';
 // presents them; it never re-derives outcomes from the live task list, which
 // spans just the latest collection window.
 
-export type BackupJobsHistoryState = 'complete' | 'partial' | 'not_observed' | 'unavailable';
+type BackupJobsHistoryState = 'complete' | 'partial' | 'not_observed' | 'unavailable';
 
 export interface BackupJobsCounts {
   success: number;

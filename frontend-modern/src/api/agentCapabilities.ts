@@ -32,7 +32,7 @@ export type AgentSurfaceAffordanceContract = SurfaceAffordanceContract;
 export type AgentSurfaceContractComponent = SurfaceContractComponent;
 export type AgentSurfaceToolContract = SurfaceToolContract;
 
-export interface AgentCapabilitySection {
+interface AgentCapabilitySection {
   id: string;
   label: string;
   description?: string;
@@ -46,7 +46,7 @@ export interface AgentSurfaceContractEntry {
   badges: string[];
 }
 
-export interface AgentCapabilityErrorCodeSummary {
+interface AgentCapabilityErrorCodeSummary {
   code: string;
   capabilityNames: string[];
 }
@@ -60,7 +60,7 @@ export interface AgentSurfaceToolPosturePresentation {
   toolCount: number;
 }
 
-export type AgentOperationsLoopNextAction =
+type AgentOperationsLoopNextAction =
   | 'run_patrol'
   | 'review_findings'
   | 'open_assistant'
@@ -68,18 +68,16 @@ export type AgentOperationsLoopNextAction =
   | 'open_mcp'
   | 'complete';
 
-export type AgentOperationsLoopStepStatus = 'complete' | 'current' | 'pending';
+type AgentOperationsLoopStepStatus = 'complete' | 'current' | 'pending';
 
-export type AgentOperationsLoopProActivationValueProofState =
+type AgentOperationsLoopProActivationValueProofState =
   'not_started' | 'in_progress' | 'governed_decision_recorded' | 'verified_needs_mcp' | 'verified';
 
-export type AgentOperationsLoopPatrolControlValueState =
-  AgentOperationsLoopProActivationValueProofState;
+type AgentOperationsLoopPatrolControlValueState = AgentOperationsLoopProActivationValueProofState;
 
-export type AgentOperationsLoopPatrolAutonomyValueState =
-  AgentOperationsLoopPatrolControlValueState;
+type AgentOperationsLoopPatrolAutonomyValueState = AgentOperationsLoopPatrolControlValueState;
 
-export interface AgentOperationsLoopStep {
+interface AgentOperationsLoopStep {
   id: 'patrol' | 'assistant' | 'governance' | 'verification';
   label: string;
   status: AgentOperationsLoopStepStatus;
@@ -134,7 +132,7 @@ const AGENT_OPERATIONS_LOOP_CAPABILITY_NAMES = [
   'resolve_finding',
 ] as const;
 
-export interface AgentMCPOperationsLoopReadiness {
+interface AgentMCPOperationsLoopReadiness {
   available: boolean;
   hasAdapter: boolean;
   hasPrompt: boolean;

@@ -1,6 +1,6 @@
 import type { AlertDeliveryDiagnosis } from '@/types/api';
 
-export interface AlertDeliveryStatusLine {
+interface AlertDeliveryStatusLine {
   label: string;
   // 'attention' marks held notifications the user may not expect; 'muted'
   // marks healthy or user-chosen states.

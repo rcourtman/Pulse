@@ -86,7 +86,7 @@ type ReplicationJobRecord = ReplicationJob & {
   lastPolled?: number | string;
 };
 
-export interface ReplicationStaleNotice {
+interface ReplicationStaleNotice {
   kind: BackupSourceFreshnessKind;
   badge: string;
   compactBadge: string;

@@ -12,23 +12,23 @@ const CEPH_SERVICE_OK_TEXT = 'text-green-700 dark:text-green-300';
 const CEPH_SERVICE_WARNING_TEXT = 'text-amber-700 dark:text-amber-300';
 const CEPH_SERVICE_CRITICAL_TEXT = 'text-red-700 dark:text-red-300';
 
-export interface CephHealthPresentation {
+interface CephHealthPresentation {
   label: string;
   badgeClass: string;
   dotClass: string;
 }
 
-export interface CephServiceStatusPresentation {
+interface CephServiceStatusPresentation {
   label: 'healthy' | 'degraded' | 'down';
   textClass: string;
 }
 
-export interface CephPageStatePresentation {
+interface CephPageStatePresentation {
   title: string;
   description: string;
 }
 
-export interface CephServiceLike {
+interface CephServiceLike {
   running?: number | null;
   total?: number | null;
 }

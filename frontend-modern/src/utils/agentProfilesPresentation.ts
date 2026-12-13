@@ -1,4 +1,4 @@
-export interface AgentProfilesFeatureGateCopy {
+interface AgentProfilesFeatureGateCopy {
   title: string;
   subtitle: string;
   body: string;

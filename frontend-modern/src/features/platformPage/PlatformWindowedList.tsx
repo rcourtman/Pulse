@@ -2,7 +2,7 @@ import { For, Show, type Accessor, type JSX } from 'solid-js';
 
 import { usePlatformWindowedItems } from './usePlatformWindowedItems';
 
-export interface PlatformWindowedListProps<Item> {
+interface PlatformWindowedListProps<Item> {
   items: Accessor<readonly Item[]>;
   children: (item: Item, index: Accessor<number>) => JSX.Element;
   estimatedItemHeight?: number;

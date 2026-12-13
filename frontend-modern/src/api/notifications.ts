@@ -102,8 +102,8 @@ export interface NotificationTestRequest {
   webhookId?: string;
 }
 
-export type NotificationQueueHealthStatus = 'healthy' | 'degraded' | 'unavailable';
-export type NotificationFailureClass =
+type NotificationQueueHealthStatus = 'healthy' | 'degraded' | 'unavailable';
+type NotificationFailureClass =
   | 'authentication'
   | 'rate_limited'
   | 'connectivity'
@@ -113,7 +113,7 @@ export type NotificationFailureClass =
   | 'server_error'
   | 'unknown';
 
-export type NotificationFailureClassCounts = Record<NotificationFailureClass, number>;
+type NotificationFailureClassCounts = Record<NotificationFailureClass, number>;
 
 export interface NotificationQueueHealth {
   pending: number;
@@ -135,7 +135,7 @@ export interface NotificationQueueHealth {
   failureClassWindowDays: number;
 }
 
-export interface NotificationDestinationsHealth {
+interface NotificationDestinationsHealth {
   available: boolean;
   enabledCount: number;
 }
@@ -146,12 +146,12 @@ export interface NotificationHealth {
   destinations?: NotificationDestinationsHealth;
 }
 
-export interface NotificationTerminalFailureActionResult {
+interface NotificationTerminalFailureActionResult {
   success: boolean;
   affected: number;
 }
 
-export type NotificationDeliveryOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter' | 'cancelled';
+type NotificationDeliveryOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter' | 'cancelled';
 
 export interface NotificationDeliveryLogEntry {
   notificationId: string;

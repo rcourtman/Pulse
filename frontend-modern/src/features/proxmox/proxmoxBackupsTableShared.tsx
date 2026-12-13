@@ -25,11 +25,7 @@ import {
   getProxmoxBackupSourcePresentation,
   type ProxmoxBackupSourceKind,
 } from './proxmoxBackupSourcePresentation';
-import type {
-  CoverageFilterValue,
-  RecoverableFilterValue,
-  SnapshotFilterValue,
-} from './proxmoxBackupsTableModel';
+import type { CoverageFilterValue, RecoverableFilterValue } from './proxmoxBackupsTableModel';
 
 // Shared presentational pieces for the Proxmox backups tabs: filter option
 // catalogs and the small row/header components reused across the coverage,
@@ -101,59 +97,6 @@ const recoveryAgeTitleByBand: Record<RecoveryAgeBand, string> = {
   unknown: 'Restore-point date is unavailable or in the future. Its age is unknown.',
 };
 
-export const ARCHIVE_STATUS_FILTERS: FilterOption<
-  'all' | 'protected' | 'verified' | 'unverified'
->[] = [
-  { value: 'all', label: 'All' },
-  {
-    value: 'protected',
-    label: 'Protected',
-    tone: 'info',
-    leading: filterChipStatusDot('bg-blue-500'),
-  },
-  {
-    value: 'verified',
-    label: 'Verified',
-    tone: 'success',
-    leading: filterChipStatusDot('bg-emerald-500'),
-  },
-  {
-    value: 'unverified',
-    label: 'Unverified',
-    tone: 'warning',
-    leading: filterChipStatusDot('bg-amber-500'),
-  },
-];
-
-export const PBS_STATUS_FILTERS: FilterOption<'all' | 'protected' | 'verified' | 'unverified'>[] = [
-  { value: 'all', label: 'All' },
-  {
-    value: 'protected',
-    label: 'Protected',
-    tone: 'info',
-    leading: filterChipStatusDot('bg-blue-500'),
-  },
-  {
-    value: 'verified',
-    label: 'Verified',
-    tone: 'success',
-    leading: filterChipStatusDot('bg-emerald-500'),
-  },
-  {
-    value: 'unverified',
-    label: 'Unverified',
-    tone: 'warning',
-    leading: filterChipStatusDot('bg-amber-500'),
-  },
-];
-
-export const TASK_STATUS_FILTERS: FilterOption<'all' | 'ok' | 'failed' | 'running'>[] = [
-  { value: 'all', label: 'All' },
-  { value: 'ok', label: 'OK', tone: 'success', leading: filterChipStatusDot('bg-emerald-500') },
-  { value: 'failed', label: 'Failed', tone: 'danger', leading: filterChipStatusDot('bg-red-500') },
-  { value: 'running', label: 'Running', tone: 'info', leading: filterChipStatusDot('bg-blue-500') },
-];
-
 export const COVERAGE_FILTERS: FilterOption<CoverageFilterValue>[] = [
   { value: 'all', label: 'All' },
   {
@@ -212,28 +155,6 @@ export const RECOVERABLE_FILTERS: FilterOption<RecoverableFilterValue>[] = [
     label: 'Unverified',
     tone: 'warning',
     leading: filterChipStatusDot('bg-amber-500'),
-  },
-];
-
-export const SNAPSHOT_FILTERS: FilterOption<SnapshotFilterValue>[] = [
-  { value: 'all', label: 'All' },
-  {
-    value: 'recent',
-    label: 'Recent ≤30d',
-    tone: 'success',
-    leading: filterChipStatusDot('bg-emerald-500'),
-  },
-  {
-    value: 'stale',
-    label: 'Stale >30d',
-    tone: 'warning',
-    leading: filterChipStatusDot('bg-amber-500'),
-  },
-  {
-    value: 'with-ram',
-    label: 'With RAM',
-    tone: 'info',
-    leading: filterChipStatusDot('bg-violet-500'),
   },
 ];
 

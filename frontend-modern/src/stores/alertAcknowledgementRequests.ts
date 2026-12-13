@@ -4,7 +4,7 @@ import { batch, createSignal } from 'solid-js';
 // settle, as the overview cards always have. A global request does not.
 const SETTLED_HOLD_MS = 1500;
 
-export type AlertAcknowledgementRequestKind = 'alert' | 'group' | 'bulk';
+type AlertAcknowledgementRequestKind = 'alert' | 'group' | 'bulk';
 
 export interface AlertAcknowledgementRequest {
   readonly kind: AlertAcknowledgementRequestKind;

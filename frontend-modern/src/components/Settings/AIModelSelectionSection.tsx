@@ -51,7 +51,7 @@ const stripModelProvider = (modelId: string) => {
   return colon === -1 ? trimmed : trimmed.slice(colon + 1);
 };
 
-export type PatrolReadinessBannerTone = 'idle' | 'success' | 'warning' | 'neutral' | 'error';
+type PatrolReadinessBannerTone = 'idle' | 'success' | 'warning' | 'neutral' | 'error';
 
 // An interrupted run — an operator cancel, or a proxy cutting a slow local
 // evaluation — measured nothing, so it is not a verdict on the model. The
@@ -96,9 +96,7 @@ export const patrolReadinessBannerHeadline = (
   return 'Patrol model not verified';
 };
 
-export const PatrolModelReadinessControl: Component<{ state: AISettingsState }> = (
-  controlProps,
-) => {
+const PatrolModelReadinessControl: Component<{ state: AISettingsState }> = (controlProps) => {
   const { state } = controlProps;
   const result = state.patrolModelReadinessResult;
 
@@ -389,7 +387,7 @@ const patrolCostLineToneClass = (tone: PatrolCostTone) => {
  * and the 30-day spend against budget in the same place. Rendered under the
  * Patrol model picker and under the shared default when it drives Patrol.
  */
-export const PatrolCostPreview: Component<{ state: AISettingsState }> = (props) => {
+const PatrolCostPreview: Component<{ state: AISettingsState }> = (props) => {
   const { state } = props;
   const presentation = createMemo(() => getPatrolCostPresentation(state.patrolCostPreview()));
   return (

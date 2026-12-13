@@ -1,6 +1,6 @@
 import { getHelpContent, type HelpContent, type HelpContentId } from '@/content/help';
 
-export interface HelpIconInlineContent {
+interface HelpIconInlineContent {
   title: string;
   description: string;
   examples?: string[];
@@ -17,7 +17,7 @@ export interface HelpIconProps {
   triggerLabel?: string;
 }
 
-export interface HelpPopoverPosition {
+interface HelpPopoverPosition {
   top: number;
   left: number;
 }

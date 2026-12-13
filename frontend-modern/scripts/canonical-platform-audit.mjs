@@ -91,7 +91,6 @@ const ALLOWLIST = new Set([
   'src/utils/diagnosticsPresentation.ts',
   'src/utils/aiCostPresentation.ts',
   'src/utils/aiSettingsPresentation.ts',
-  'src/utils/aiPatrolSchedulePresentation.ts',
   'src/utils/agentProfileSuggestionPresentation.ts',
   'src/utils/agentProfilesPresentation.ts',
   'src/utils/nodeModalPresentation.ts',
@@ -100,8 +99,6 @@ const ALLOWLIST = new Set([
   'src/utils/ssoProviderPresentation.ts',
   'src/utils/thresholdSliderPresentation.ts',
   'src/utils/recoveryDatePresentation.ts',
-  'src/utils/recoveryTimelineChartPresentation.ts',
-  'src/utils/recoveryTimelinePresentation.ts',
   'src/utils/remediationPresentation.ts',
   'src/utils/patrolEmptyStatePresentation.ts',
   'src/utils/patrolRunPresentation.ts',
@@ -483,13 +480,6 @@ const HELPER_RULES = [
       /\b(?:const\s+REPORTABLE_RESOURCE_TYPES\s*=\s*new Set|function\s+normalizeType\s*\(|function\s+matchesTypeFilter\s*\()/g,
     message:
       'Do not define local reportable resource type policy in component code. Use @/utils/reportableResourceTypes instead.',
-  },
-  {
-    rule: 'canonical-recovery/no-local-timeline-column-highlight',
-    regex:
-      /\bisSelected\b[\s\S]{0,220}bg-blue-100\s+dark:bg-blue-900[\s\S]{0,220}hover:bg-surface-hover/g,
-    message:
-      'Do not define local recovery timeline column highlight classes in page code. Use @/utils/recoveryTimelinePresentation instead.',
   },
   {
     rule: 'canonical-recovery/no-local-chart-range-selected-classes',
@@ -886,13 +876,6 @@ const HELPER_RULES = [
       /\bconst\s+dateKeyFromTimestamp\s*=\s*\(|\bconst\s+parseDateKey\s*=\s*\(|\bconst\s+prettyDateLabel\s*=\s*\(|\bconst\s+fullDateLabel\s*=\s*\(|\bconst\s+compactAxisLabel\s*=\s*\(|\bconst\s+niceAxisMax\s*=\s*\(/g,
     message:
       'Do not define local recovery date or timeline formatting helpers in component code. Use @/utils/recoveryDatePresentation instead.',
-  },
-  {
-    rule: 'canonical-recovery/no-local-timeline-chart-presentation',
-    regex:
-      /\bconst\s+labelEvery\s*=\s*dayCount\s*<=\s*7\s*\?\s*1\s*:\s*dayCount\s*<=\s*30\s*\?\s*3\s*:\s*10|font-semibold\s+text-blue-700\s+dark:text-blue-300/g,
-    message:
-      'Do not define local recovery timeline chart presentation in component code. Use @/utils/recoveryTimelineChartPresentation instead.',
   },
   {
     rule: 'canonical-overview/no-local-helper-implementations',

@@ -7,7 +7,7 @@ import type { NormalizedHealth } from './models';
 import type { StorageGroupedRecords } from '@/components/Storage/useStorageModel';
 import { getStorageHealthPresentation } from './healthPresentation';
 
-export interface StorageGroupHealthCountPresentation {
+interface StorageGroupHealthCountPresentation {
   health: NormalizedHealth;
   count: number;
   label: string;
@@ -15,7 +15,7 @@ export interface StorageGroupHealthCountPresentation {
   countClass: string;
 }
 
-export interface StorageGroupRowPresentation {
+interface StorageGroupRowPresentation {
   label: string;
   showUsage: boolean;
   usagePercentLabel: string;

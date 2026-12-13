@@ -1,12 +1,12 @@
 import { Component, For, JSX, Show } from 'solid-js';
 import SettingsPanel from '@/components/shared/SettingsPanel';
 
-export type CommercialStatItem = {
+type CommercialStatItem = {
   label: string;
   value: JSX.Element | string | number;
 };
 
-export type CommercialUsageMeterItem = {
+type CommercialUsageMeterItem = {
   label: string;
   current: number;
   limit?: number;

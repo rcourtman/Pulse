@@ -56,7 +56,7 @@ export function getInvestigationSectionState(loading: boolean, hasInvestigation:
   } as const;
 }
 
-export interface PatrolFindingsEmptyStateCopy {
+interface PatrolFindingsEmptyStateCopy {
   title: string;
   body?: string;
   tone: SemanticTone;

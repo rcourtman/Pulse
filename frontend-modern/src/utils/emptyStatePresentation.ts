@@ -1,6 +1,6 @@
 export type EmptyStateTone = 'default' | 'info' | 'success' | 'warning' | 'danger';
 
-export interface EmptyStatePresentation {
+interface EmptyStatePresentation {
   iconClass: string;
   titleClass: string;
   descriptionClass: string;

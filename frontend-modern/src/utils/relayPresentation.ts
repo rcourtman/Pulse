@@ -1,7 +1,7 @@
 import type { StatusIndicatorVariant } from '@/utils/status';
 import type { RelayConfig, RelayStatus } from '@/api/relay';
 
-export interface RelayConnectionPresentation {
+interface RelayConnectionPresentation {
   variant: StatusIndicatorVariant;
   label: string;
   pulse: boolean;

@@ -2,9 +2,9 @@ import type { Resource } from '@/types/resource';
 
 const PREVIEW_TIMESTAMP_MS = Date.UTC(2026, 3, 10, 12, 0, 0, 0);
 
-export type SetupCompletionPreviewScenarioId = 'empty' | 'vmware-api-backed' | 'pro-unlicensed';
+type SetupCompletionPreviewScenarioId = 'empty' | 'vmware-api-backed' | 'pro-unlicensed';
 
-export interface SetupCompletionPreviewScenario {
+interface SetupCompletionPreviewScenario {
   id: SetupCompletionPreviewScenarioId;
   resources: readonly Resource[];
   // Always explicit so the preview never falls through to the live license
@@ -48,8 +48,7 @@ const SETUP_COMPLETION_PREVIEW_SCENARIOS: Record<
   },
 };
 
-export const DEFAULT_SETUP_COMPLETION_PREVIEW_SCENARIO_ID: SetupCompletionPreviewScenarioId =
-  'empty';
+const DEFAULT_SETUP_COMPLETION_PREVIEW_SCENARIO_ID: SetupCompletionPreviewScenarioId = 'empty';
 
 export const getSetupCompletionPreviewScenario = (
   search: string | null | undefined,

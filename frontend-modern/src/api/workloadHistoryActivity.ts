@@ -1,6 +1,6 @@
 import { createSessionActivityRecorder } from './sessionActivity';
 
-export type WorkloadHistoryActivity = 'preview' | 'scrub' | 'range_change' | 'details_selected';
+type WorkloadHistoryActivity = 'preview' | 'scrub' | 'range_change' | 'details_selected';
 
 const recorder = createSessionActivityRecorder<WorkloadHistoryActivity>({
   endpoint: '/api/usage/workload-history',

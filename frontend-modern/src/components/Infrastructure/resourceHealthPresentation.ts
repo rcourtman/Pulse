@@ -1,7 +1,7 @@
 import type { Resource, ResourceStorageRisk } from '@/types/resource';
 import { getTrueNASDatasetStateSummary } from '@/utils/truenasDatasetState';
 
-export interface ResourceHealthIssuePresentation {
+interface ResourceHealthIssuePresentation {
   primary: string;
   compactLabel: string;
   details: string[];

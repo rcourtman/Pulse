@@ -5,12 +5,12 @@ import type {
   ActionVerificationResult,
 } from '@/types/actionAudit';
 
-export interface ActionAuditStatePresentation {
+interface ActionAuditStatePresentation {
   label: string;
   className: string;
 }
 
-export interface ActionAuditRefusalPresentation {
+interface ActionAuditRefusalPresentation {
   prefix: ActionAuditRefusalPrefix;
   label: string;
   detail: string;
@@ -18,7 +18,7 @@ export interface ActionAuditRefusalPresentation {
   className: string;
 }
 
-export interface ActionAuditResultPresentation {
+interface ActionAuditResultPresentation {
   kind: 'success' | 'failure' | 'refusal';
   label: string;
   reasonLabel?: string;
@@ -27,7 +27,7 @@ export interface ActionAuditResultPresentation {
   className: string;
 }
 
-export interface ActionAuditVerificationOutcomePresentation {
+interface ActionAuditVerificationOutcomePresentation {
   label: string;
   detail: string;
   evidenceSummary?: string;

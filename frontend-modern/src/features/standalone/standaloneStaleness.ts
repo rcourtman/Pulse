@@ -36,7 +36,7 @@ export interface StandaloneStaleNotice {
   error?: string;
 }
 
-export interface StandaloneStaleBannerParts {
+interface StandaloneStaleBannerParts {
   lead: string;
   detail: string;
 }

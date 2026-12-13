@@ -5,7 +5,7 @@ import { SecurityStep } from './steps/SecurityStep';
 import { SetupCompletionPanel } from './SetupCompletionPanel';
 import { StepIndicator } from './StepIndicator';
 
-export type WizardStep = 'welcome' | 'security' | 'completion';
+type WizardStep = 'welcome' | 'security' | 'completion';
 
 export interface WizardState {
   username: string;

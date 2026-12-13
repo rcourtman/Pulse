@@ -174,7 +174,7 @@ function githubHeadingSlug(value: string): string {
  * Points intra-documentation links at the viewer instead of the raw asset, so
  * following one renders the next document rather than downloading its source.
  */
-export function rewriteDocLinks(html: string, currentDocPath: string): string {
+function rewriteDocLinks(html: string, currentDocPath: string): string {
   if (typeof document === 'undefined') return html;
   const container = document.createElement('div');
   container.innerHTML = html;

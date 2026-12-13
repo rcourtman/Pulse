@@ -9,14 +9,14 @@ export interface APIScopeOption {
 
 export const AGENT_REPORT_SCOPE = 'agent:report';
 export const AGENT_CONFIG_READ_SCOPE = 'agent:config:read';
-export const AGENT_MANAGE_SCOPE = 'agent:manage';
+const AGENT_MANAGE_SCOPE = 'agent:manage';
 export const DOCKER_REPORT_SCOPE = 'docker:report';
 export const DOCKER_MANAGE_SCOPE = 'docker:manage';
-export const KUBERNETES_REPORT_SCOPE = 'kubernetes:report';
-export const KUBERNETES_MANAGE_SCOPE = 'kubernetes:manage';
-export const AGENT_EXEC_SCOPE = 'agent:exec';
+const KUBERNETES_REPORT_SCOPE = 'kubernetes:report';
+const KUBERNETES_MANAGE_SCOPE = 'kubernetes:manage';
+const AGENT_EXEC_SCOPE = 'agent:exec';
 export const AI_EXECUTE_SCOPE = 'ai:execute';
-export const AI_CHAT_SCOPE = 'ai:chat';
+const AI_CHAT_SCOPE = 'ai:chat';
 export const MONITORING_READ_SCOPE = 'monitoring:read';
 export const MONITORING_WRITE_SCOPE = 'monitoring:write';
 export const SETTINGS_READ_SCOPE = 'settings:read';

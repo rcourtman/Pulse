@@ -2,10 +2,10 @@ import { createMemo, type Component } from 'solid-js';
 import type { WorkloadType } from '@/types/workloads';
 import { getWorkloadTypeBadge } from '@/components/shared/workloadTypeBadges';
 
-export const WORKLOAD_TYPE_BADGE_CLASS =
+const WORKLOAD_TYPE_BADGE_CLASS =
   'inline-flex items-center rounded-sm px-1 py-0.5 text-[10px] font-medium whitespace-nowrap';
 
-export interface WorkloadTypeBadgeProps {
+interface WorkloadTypeBadgeProps {
   type: string | WorkloadType | null | undefined;
   label?: string;
   title?: string;

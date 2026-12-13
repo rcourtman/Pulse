@@ -5,7 +5,7 @@ import type { IOEmphasis } from './guestRowModel';
 const KIB = 1024;
 const MIB = 1024 ** 2;
 
-export type WorkloadIORateBand = 'below-1k' | 'from-1k' | 'from-1m' | 'from-10m';
+type WorkloadIORateBand = 'below-1k' | 'from-1k' | 'from-1m' | 'from-10m';
 
 // Rate bands describe how busy one direction is, never pressure or an alert
 // threshold. Boundaries use formatSpeed's 1024-based units so a value shown as

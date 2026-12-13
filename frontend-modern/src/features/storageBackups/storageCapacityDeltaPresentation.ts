@@ -8,7 +8,7 @@ export interface StorageCapacityDeltaPresentation {
   toneClass: string;
 }
 
-export interface StorageCapacityDeltaAnalysis {
+interface StorageCapacityDeltaAnalysis {
   deltaBytes: number;
   durationMs: number;
   startTimestamp: number;

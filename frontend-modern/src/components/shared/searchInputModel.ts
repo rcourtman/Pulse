@@ -4,7 +4,7 @@ import type {
   SearchTipsConfig,
 } from '@/components/shared/useSearchInputEnhancements';
 
-export type SearchInputKeyboardEvent = KeyboardEvent & {
+type SearchInputKeyboardEvent = KeyboardEvent & {
   currentTarget: HTMLInputElement;
   target: Element;
 };
@@ -74,7 +74,7 @@ export const getSearchInputSuggestionCompletions = (suggestion: SearchInputSugge
     .filter((value): value is string => Boolean(value?.trim()))
     .map((value) => value.trim());
 
-export interface SearchInputInlineCompletion {
+interface SearchInputInlineCompletion {
   suggestion: SearchInputSuggestion;
   text: string;
 }

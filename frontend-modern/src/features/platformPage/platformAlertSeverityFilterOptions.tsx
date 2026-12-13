@@ -1,8 +1,7 @@
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import type { PlatformTableFilterOption } from '@/features/platformPage/sharedPlatformPage';
 
-export type PlatformAlertSeverityFilterValue =
-  'all' | 'attention' | 'critical' | 'warning' | 'info';
+type PlatformAlertSeverityFilterValue = 'all' | 'attention' | 'critical' | 'warning' | 'info';
 
 const PLATFORM_ALERT_SEVERITY_FILTER_OPTIONS: PlatformTableFilterOption<PlatformAlertSeverityFilterValue>[] =
   [

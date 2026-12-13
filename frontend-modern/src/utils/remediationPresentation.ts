@@ -1,4 +1,4 @@
-export type RemediationPresentation = {
+type RemediationPresentation = {
   errorClass: string;
   iconClass: string;
   message: string;

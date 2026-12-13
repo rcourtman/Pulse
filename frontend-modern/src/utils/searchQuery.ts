@@ -47,7 +47,7 @@ export function matchesSearchTermSplit(haystack: string, split: SearchTermSplit)
 }
 
 export type ComparisonOperator = '>' | '<' | '>=' | '<=' | '=' | '==';
-export type LogicalOperator = 'AND' | 'OR';
+type LogicalOperator = 'AND' | 'OR';
 
 export interface MetricCondition {
   field:
@@ -56,7 +56,7 @@ export interface MetricCondition {
   value: number;
 }
 
-export interface TextCondition {
+interface TextCondition {
   field: 'name' | 'node' | 'vmid' | 'tags';
   value: string;
 }

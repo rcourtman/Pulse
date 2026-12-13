@@ -21,7 +21,7 @@ import { BackupStaleHeaderCue } from './proxmoxBackupsTableShared';
 // to exactly those workloads, and a trailing chevron says the row opens
 // something; the card owns no filter state itself.
 
-export interface CoverageStripProps {
+interface CoverageStripProps {
   title: string;
   verdict: BackupVerdict;
   // Inventory context beside the header on desktop and below it on phones.

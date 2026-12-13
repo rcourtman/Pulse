@@ -23,7 +23,7 @@ import {
 // Resource kinds that carry agent-routed metadata coordinates.
 type DiscoveryResourceType = 'vm' | 'system-container' | 'app-container' | 'pod' | 'agent';
 
-export type DiscoveryConfig = {
+type DiscoveryConfig = {
   resourceType: DiscoveryResourceType;
   agentId: string;
   resourceId: string;

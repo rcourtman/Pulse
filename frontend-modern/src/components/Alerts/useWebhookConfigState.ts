@@ -77,7 +77,7 @@ const createCustomFieldInput = (
   ...field,
 });
 
-export interface WebhookConfigState {
+interface WebhookConfigState {
   adding: Accessor<boolean>;
   saving: Accessor<boolean>;
   saveError: Accessor<string | null>;

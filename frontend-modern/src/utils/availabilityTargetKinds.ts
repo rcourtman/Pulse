@@ -7,7 +7,7 @@ import type { AvailabilityTargetKind } from '@/api/availabilityTargets';
  * draws network gear as gear. No surface works a kind out for itself. A
  * `machine` check is still a check: only a Pulse agent makes a Machines row.
  */
-export interface AvailabilityTargetKindInfo {
+interface AvailabilityTargetKindInfo {
   value: AvailabilityTargetKind;
   /** The choice in the form. */
   label: string;
@@ -122,7 +122,7 @@ const ACCESS_POINT_WORDS = new Set(['ap', 'aps', 'wifi', 'wlan', 'accesspoint'])
 // A console is not network gear, whatever it is called.
 const NOT_GEAR_WORDS = new Set(['nintendo', 'kvm']);
 
-export interface AvailabilityTargetKindSubject {
+interface AvailabilityTargetKindSubject {
   name?: string;
   address?: string;
   /** Addresses that monitored machines use as their default gateway. */

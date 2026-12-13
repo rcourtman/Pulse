@@ -2588,7 +2588,6 @@ The security-privacy contract owns the tally and the schema v26 fields.
 8. `frontend-modern/src/routing/resourceLinks.ts`
 9. `frontend-modern/src/types/recovery.ts`
 10. `frontend-modern/src/utils/recoveryDatePresentation.ts`
-11. `frontend-modern/src/utils/recoveryTimelinePresentation.ts`
 12. `frontend-modern/src/utils/textPresentation.ts`
 13. `frontend-modern/src/utils/storageSummaryCache.ts`
 14. `frontend-modern/src/components/Storage/useStorageSummaryCharts.ts`
@@ -7550,11 +7549,9 @@ implementation detail: `frontend-modern/src/hooks/useRecoveryPoints.ts` and
 `recovery-product-surface` proof path, as do the shared recovery helpers that
 survived the page: `frontend-modern/src/types/recovery.ts`,
 `frontend-modern/src/utils/recoveryDatePresentation.ts`,
-`frontend-modern/src/utils/recoveryOutcomePresentation.ts`,
-`frontend-modern/src/utils/recoveryTimelinePresentation.ts`, and
-`frontend-modern/src/utils/recoveryTimelineChartPresentation.ts`. They must not
+and `frontend-modern/src/utils/recoveryOutcomePresentation.ts`. They must not
 inherit release-control coverage only through the platform tabs that render
-them. They hold only what those tabs read: the date and timeline helpers serve
+them. They hold only what those tabs read: the date helpers serve
 the Proxmox Backups tab and the outcome helper the TrueNAS Protection tab.
 Exports no tab reads, and `recoveryArtifactModePresentation.ts`, which only
 those exports read, have been removed.

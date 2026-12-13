@@ -244,7 +244,7 @@ export const mapTileLetters = (name: string, vmid?: number): string => {
 export const MAP_NAMES_ITEM_LIMIT = 220;
 
 /** The keys that move a keyboard user from one tile to another. */
-export type MapMoveKey = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End';
+type MapMoveKey = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End';
 const MAP_MOVE_KEYS: ReadonlySet<string> = new Set([
   'ArrowUp',
   'ArrowDown',

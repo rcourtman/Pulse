@@ -16,7 +16,7 @@ import {
   type VMwareConnectionFailurePresentation,
 } from './vmwareConnectionFailurePresentation';
 
-export interface VMwareConnectionFormState {
+interface VMwareConnectionFormState {
   name: string;
   host: string;
   port: string;

@@ -21,7 +21,7 @@ function isTokenInventoryRecord(value: unknown): value is APITokenRecord {
   );
 }
 
-export interface APITokenRequestOptions {
+interface APITokenRequestOptions {
   signal?: AbortSignal;
   expectedOrgID?: string;
 }

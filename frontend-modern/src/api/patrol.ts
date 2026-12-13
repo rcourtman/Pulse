@@ -10,8 +10,8 @@ import type { ResourceCriticality } from './resourceOperatorState';
 import type { PatrolActionReference } from '@/types/actionAudit';
 import type { PatrolModelReadinessSnapshot } from '@/types/ai';
 
-export type FindingSeverity = 'info' | 'watch' | 'warning' | 'critical';
-export type FindingCategory =
+type FindingSeverity = 'info' | 'watch' | 'warning' | 'critical';
+type FindingCategory =
   'performance' | 'capacity' | 'reliability' | 'backup' | 'security' | 'general';
 
 export interface Finding {
@@ -125,8 +125,8 @@ export type InvestigationOutcome =
   | 'fix_verification_failed'
   | 'fix_verification_unknown';
 export type PatrolAutonomyLevel = 'monitor' | 'approval' | 'assisted' | 'full';
-export type PatrolObjectiveStatus = 'active' | 'paused' | 'archived';
-export type PatrolObjectiveCoverageState = 'covered' | 'degraded' | 'uncovered';
+type PatrolObjectiveStatus = 'active' | 'paused' | 'archived';
+type PatrolObjectiveCoverageState = 'covered' | 'degraded' | 'uncovered';
 
 export interface PatrolObjectiveCoverage {
   state: PatrolObjectiveCoverageState;
@@ -152,13 +152,13 @@ export interface PatrolObjective {
   updated_at: string;
 }
 
-export interface PatrolObjectiveCreate {
+interface PatrolObjectiveCreate {
   brief: string;
   optional_context?: string;
   resource_ids?: string[];
 }
 
-export interface PatrolObjectiveUpdate {
+interface PatrolObjectiveUpdate {
   revision: number;
   brief?: string;
   optional_context?: string;
@@ -166,7 +166,7 @@ export interface PatrolObjectiveUpdate {
   status?: PatrolObjectiveStatus;
 }
 
-export type PatrolAutopilotStatusCode =
+type PatrolAutopilotStatusCode =
   | 'active'
   | 'not_requested'
   | 'acknowledgement_required'
@@ -184,7 +184,7 @@ export type PatrolAutopilotStatusCode =
   | 'acknowledgement_activation_raced'
   | 'license_required';
 
-export interface PatrolAutopilotAcceptedLimits {
+interface PatrolAutopilotAcceptedLimits {
   policyAllowlistRequired: boolean;
   emergencyStopHonored: boolean;
   approvalFloorsHonored: boolean;
@@ -247,7 +247,7 @@ export async function deletePatrolObjective(objectiveId: string, revision: numbe
   );
 }
 
-export interface PatrolAutonomySettings {
+interface PatrolAutonomySettings {
   autonomy_level: PatrolAutonomyLevel;
   requested_autonomy_level: PatrolAutonomyLevel;
   effective_autonomy_level: PatrolAutonomyLevel;
@@ -259,7 +259,7 @@ export interface PatrolAutonomySettings {
   default_mode_applied?: boolean;
 }
 
-export interface PatrolAutonomyUpdate {
+interface PatrolAutonomyUpdate {
   autonomy_level: PatrolAutonomyLevel;
   acknowledgement_id?: string;
   investigation_budget: number;
@@ -297,7 +297,7 @@ export interface Investigation {
   guest_actions_unavailable?: InvestigationGuestActionsUnavailable;
 }
 
-export interface InvestigationGuestActionsUnavailable {
+interface InvestigationGuestActionsUnavailable {
   guest_name?: string;
   node_name: string;
   /** The refused guest actions, for example "start" for a stopped guest. */
@@ -305,14 +305,14 @@ export interface InvestigationGuestActionsUnavailable {
   reason: string;
 }
 
-export interface InvestigationCommandsDisabled {
+interface InvestigationCommandsDisabled {
   host_resource_id?: string;
   host_name: string;
   reason: string;
   step: string;
 }
 
-export interface ProposedFix {
+interface ProposedFix {
   id: string;
   description: string;
   commands?: string[];
@@ -338,7 +338,7 @@ export interface ChatMessage {
   timestamp: string;
 }
 
-export interface ChatToolCall {
+interface ChatToolCall {
   id: string;
   name: string;
   input: Record<string, unknown>;
@@ -346,24 +346,24 @@ export interface ChatToolCall {
   success?: boolean;
 }
 
-export interface ChatToolResult {
+interface ChatToolResult {
   tool_use_id: string;
   content: string;
   is_error?: boolean;
 }
 
-export interface FindingsSummary {
+interface FindingsSummary {
   critical: number;
   warning: number;
   watch: number;
   info: number;
 }
 
-export type LicenseStatus = 'none' | 'active' | 'expired' | 'grace_period';
+type LicenseStatus = 'none' | 'active' | 'expired' | 'grace_period';
 export type PatrolRuntimeState = 'unavailable' | 'disabled' | 'running' | 'blocked' | 'active';
-export type PatrolReadinessStatus = 'ready' | 'warning' | 'not_ready';
+type PatrolReadinessStatus = 'ready' | 'warning' | 'not_ready';
 
-export interface PatrolReadinessCheck {
+interface PatrolReadinessCheck {
   id: string;
   status: PatrolReadinessStatus;
   cause?: string;
@@ -372,7 +372,7 @@ export interface PatrolReadinessCheck {
   action?: string;
 }
 
-export interface PatrolReadiness {
+interface PatrolReadiness {
   status: PatrolReadinessStatus;
   ready: boolean;
   cause?: string;
@@ -395,7 +395,7 @@ export interface PatrolTriggerStatus {
   event_triggers_blocked_message?: string;
 }
 
-export interface FindingsTrustSummary {
+interface FindingsTrustSummary {
   tracked: number;
   currently_active: number;
   resolved: number;
@@ -1061,7 +1061,7 @@ export interface PatrolStreamEvent {
  */
 // Mirrors the backend's manualScopedPatrolRequest exactly: the run endpoint
 // decodes with DisallowUnknownFields, so any extra key is a 400.
-export interface PatrolRunScope {
+interface PatrolRunScope {
   resource_ids?: string[];
   resource_types?: string[];
   alert_identifier?: string;
@@ -1108,7 +1108,7 @@ export async function triggerPatrolRun(scope?: PatrolRunScope): Promise<{
  *   provider accepted the request but the model did not call the tool
  *   (a soft warning — Patrol may still work in practice).
  */
-export interface PatrolPreflightResponse {
+interface PatrolPreflightResponse {
   success: boolean;
   provider?: string;
   model?: string;
@@ -1127,7 +1127,7 @@ export interface PatrolPreflightResponse {
   recorded_at_unix?: number;
 }
 
-export interface PatrolPreflightRequest {
+interface PatrolPreflightRequest {
   provider?: string;
   model?: string;
 }
@@ -1148,7 +1148,7 @@ export async function runPatrolPreflight(
   });
 }
 
-export interface PatrolModelReadinessRequest {
+interface PatrolModelReadinessRequest {
   provider?: string;
   model?: string;
 }
@@ -1177,9 +1177,9 @@ export async function runPatrolModelReadiness(
 // Mirrors internal/ai/patrol_digest.go. Every number is a rollup over records
 // Pulse already keeps; see docs/PATROL_WEEKLY_DIGEST.md for sources and limits.
 
-export type PatrolDigestMode = 'monitor' | 'approval' | 'assisted' | 'full';
+type PatrolDigestMode = 'monitor' | 'approval' | 'assisted' | 'full';
 
-export interface PatrolDigestWindow {
+interface PatrolDigestWindow {
   start: string;
   end: string;
   days: number;
@@ -1187,7 +1187,7 @@ export interface PatrolDigestWindow {
   history_since?: string;
 }
 
-export interface PatrolDigestRuns {
+interface PatrolDigestRuns {
   total: number;
   scheduled: number;
   event_triggered: number;
@@ -1198,14 +1198,14 @@ export interface PatrolDigestRuns {
   last_run_at?: string;
 }
 
-export interface PatrolDigestSeverityCounts {
+interface PatrolDigestSeverityCounts {
   critical: number;
   warning: number;
   watch: number;
   info: number;
 }
 
-export interface PatrolDigestFindings {
+interface PatrolDigestFindings {
   new: number;
   open_by_severity: PatrolDigestSeverityCounts;
   resolved: number;
@@ -1217,12 +1217,12 @@ export interface PatrolDigestFindings {
   suppressed: number;
 }
 
-export interface PatrolDigestInvestigations {
+interface PatrolDigestInvestigations {
   total: number;
   by_outcome: Record<string, number>;
 }
 
-export interface PatrolDigestActions {
+interface PatrolDigestActions {
   proposed: number;
   approved: number;
   rejected: number;
@@ -1232,11 +1232,11 @@ export interface PatrolDigestActions {
   pending: number;
 }
 
-export interface PatrolDigestAlerts {
+interface PatrolDigestAlerts {
   reviewed: number;
 }
 
-export interface PatrolDigestSpend {
+interface PatrolDigestSpend {
   estimated_usd: number;
   pricing_known: boolean;
   input_tokens: number;

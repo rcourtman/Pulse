@@ -124,7 +124,7 @@ export interface WorkloadsInventorySourcesQuery {
 
 export type WorkloadSortKey = WorkloadsSortKey;
 
-export interface WorkloadGroupLabelBadge {
+interface WorkloadGroupLabelBadge {
   label: string;
   classes: string;
   title?: string;

@@ -1,7 +1,7 @@
 import type { ResourceType } from '@/types/resource';
 import { formatRelativeTime } from '@/utils/format';
 
-export type PlatformAlertProvider = 'docker' | 'kubernetes' | 'truenas' | 'vmware';
+type PlatformAlertProvider = 'docker' | 'kubernetes' | 'truenas' | 'vmware';
 
 const CODE_PREFIX_BY_PROVIDER: Record<PlatformAlertProvider, string> = {
   docker: 'docker_',

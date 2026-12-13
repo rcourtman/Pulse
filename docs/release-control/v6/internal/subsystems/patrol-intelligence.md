@@ -244,7 +244,6 @@ sources, and retains the note as operator context.
 16. `frontend-modern/src/utils/aiFindingPresentation.ts`
 17. `frontend-modern/src/utils/approvalRiskPresentation.ts`
 18. `frontend-modern/src/utils/approvalState.ts`
-19. `frontend-modern/src/utils/aiPatrolSchedulePresentation.ts`
 20. `frontend-modern/src/utils/findingAlertIdentity.ts`
 21. `frontend-modern/src/utils/remediationPresentation.ts`
 22. `frontend-modern/src/utils/patrolEmptyStatePresentation.ts`
@@ -913,7 +912,7 @@ attention`, `approval needed`, `outcome verified`, `no active work`) instead
    license plan, a missing Pulse Pro runtime, or, when commercial surfaces are
    hidden, a neutral not-available line with no plan or Pro wording. Actions
    appear only when upgrade prompts are allowed.
-5. Add or change Patrol header schedule and runtime presentation through `frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx`, `frontend-modern/src/utils/aiPatrolSchedulePresentation.ts`, and `frontend-modern/src/utils/patrolRuntimePresentation.ts`.
+5. Add or change Patrol header schedule and runtime presentation through `frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx` and `frontend-modern/src/utils/patrolRuntimePresentation.ts`.
    Patrol must not surface retired hosted-model credit badges or trial-like activation prompts in the normal self-hosted GA app, even when legacy transport fields are still present.
 6. Keep Patrol and chat identifier-label presentation aligned through the shared `frontend-modern/src/utils/textPresentation.ts`
 8. Keep Patrol transport and payload changes aligned through the governed AI runtime and API contract transport surfaces
@@ -2185,9 +2184,8 @@ still `healthy`, so run history and header activity surfaces do not present a
 false green outcome for an incomplete Patrol execution.
 hook-local fallback logic.
 The Patrol header now also has explicit helper ownership for schedule and
-runtime presentation. `frontend-modern/src/utils/aiPatrolSchedulePresentation.ts`
-and `frontend-modern/src/utils/patrolRuntimePresentation.ts` are the canonical
-owners for Patrol interval option labeling and runtime-state wording used by
+runtime presentation. `frontend-modern/src/utils/patrolRuntimePresentation.ts` is the canonical
+owner for Patrol runtime-state wording used by
 `frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx`; future
 Patrol header work should extend those helpers instead of rebuilding schedule
 labels, runtime copy, or retired managed-credit badges inline in the header

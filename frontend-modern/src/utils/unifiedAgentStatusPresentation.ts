@@ -2,12 +2,12 @@ import { isConnectedHealthStatus } from '@/utils/status';
 
 export type UnifiedAgentMonitoringState = 'active' | 'removed';
 
-export interface UnifiedAgentStatusPresentation {
+interface UnifiedAgentStatusPresentation {
   badgeClass: string;
   label: string;
 }
 
-export interface UnifiedAgentLookupStatusPresentation {
+interface UnifiedAgentLookupStatusPresentation {
   badgeClass: string;
   label: string;
 }

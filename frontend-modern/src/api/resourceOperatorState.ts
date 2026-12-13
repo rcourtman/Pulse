@@ -17,22 +17,22 @@ export { onResourceOperatorStateChanged, type ResourceOperatorStateChangeListene
 export type ResourceCriticality = 'high' | 'medium' | 'low' | '';
 export type ResourceMonitoringMode = 'normal' | 'expected_offline' | 'muted';
 export type ResourceLifecycleState = 'active' | 'retired';
-export type MaintenanceScope = 'resource' | 'resource_and_descendants';
+type MaintenanceScope = 'resource' | 'resource_and_descendants';
 
-export interface RecurringMaintenanceWindow {
+interface RecurringMaintenanceWindow {
   timezone: string;
   weekdays: string[];
   startMinute: number;
   endMinute: number;
 }
 
-export interface AutoRemediationWindow {
+interface AutoRemediationWindow {
   timezone: string;
   startMinute: number;
   endMinute: number;
 }
 
-export interface AutoRemediationPolicy {
+interface AutoRemediationPolicy {
   enabled: boolean;
   /**
    * Nullable on the wire: rows persisted before the store normalized the

@@ -659,7 +659,7 @@ interface RetainedPbsCorrelation {
   evidenceKey?: string;
 }
 
-export type PbsCorrelationRetention = Map<string, RetainedPbsCorrelation>;
+type PbsCorrelationRetention = Map<string, RetainedPbsCorrelation>;
 
 export const createPbsCorrelationRetention = (): PbsCorrelationRetention => new Map();
 

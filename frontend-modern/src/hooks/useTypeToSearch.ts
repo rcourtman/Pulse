@@ -62,7 +62,7 @@ const isVisibleInput = (input: HTMLInputElement | undefined): input is HTMLInput
   return true;
 };
 
-export interface TypeToSearchOptions {
+interface TypeToSearchOptions {
   getInput: () => HTMLInputElement | undefined;
   enabled?: boolean | Accessor<boolean>;
   prepareInput?: () => void;

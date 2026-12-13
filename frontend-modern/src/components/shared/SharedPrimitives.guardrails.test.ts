@@ -343,7 +343,7 @@ describe('shared primitive guardrails', () => {
     expect(workloadSelectionStateSource).toContain('preserveScrollableAncestorVerticalOffset');
     expect(workloadSelectionStateSource).not.toContain('const scrollTop = scroller?.scrollTop');
 
-    expect(summaryTableFocusSource).toContain('export function useSummaryTableFocusBridge');
+    expect(summaryTableFocusSource).toContain('function useSummaryTableFocusBridge');
     expect(summaryTableFocusSource).toContain('export function useSummaryPageInteractionState');
     expect(summaryTableFocusSource).toContain('resolveSummaryActiveSeriesId');
     expect(summaryTableFocusSource).toContain('focusedSeriesId');

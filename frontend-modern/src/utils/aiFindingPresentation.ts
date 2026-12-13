@@ -267,54 +267,54 @@ const INVESTIGATION_OUTCOME_SORT_ORDER: Record<string, number> = {
 
 export type FindingsFilter = 'all' | 'active' | 'resolved' | 'approvals' | 'attention';
 
-export interface FindingFilterOption {
+interface FindingFilterOption {
   value: FindingsFilter;
   label: string;
   tone?: 'default' | 'warning';
   count?: number;
 }
 
-export interface FindingEmptyStateCopy {
+interface FindingEmptyStateCopy {
   title: string;
   body?: string;
 }
 
-export interface FindingRecencyPresentation {
+interface FindingRecencyPresentation {
   label: string;
   timestamp: string;
 }
 
-export interface FindingCountdownPresentation {
+interface FindingCountdownPresentation {
   label: string;
   title: string;
 }
 
-export interface PatrolFindingClassification {
+interface PatrolFindingClassification {
   kind: 'runtime' | 'infrastructure';
   label: string;
   badgeClasses: string;
 }
 
-export interface FindingSubjectPresentation {
+interface FindingSubjectPresentation {
   label: string;
 }
 
-export interface FindingTitlePresentation {
+interface FindingTitlePresentation {
   label: string;
 }
 
-export interface FindingPrimaryActionPresentation {
+interface FindingPrimaryActionPresentation {
   label: string;
   href: string;
 }
 
-export interface FindingManualControlsPresentation {
+interface FindingManualControlsPresentation {
   acknowledge: boolean;
   snooze: boolean;
   dismiss: boolean;
 }
 
-export interface PatrolFindingsBadgePresentation {
+interface PatrolFindingsBadgePresentation {
   tone: 'danger' | 'warning' | 'info' | 'muted';
 }
 
@@ -328,22 +328,17 @@ export interface PatrolFindingDisplayGroup<TFinding> {
   findings: TFinding[];
 }
 
-export interface FindingSeverityPresentation {
+interface FindingSeverityPresentation {
   label: string;
   badgeClasses: string;
   badgeTone: MetadataBadgeTone;
   uppercase: boolean;
 }
 
-export interface FindingCompactBadgePresentation {
-  label: string;
-  badgeClasses: string;
-}
-
-export type FindingPatrolWorkflowStage =
+type FindingPatrolWorkflowStage =
   'investigating' | 'approval' | 'verification' | 'attention' | 'recorded' | 'paused';
 
-export interface FindingPatrolWorkflowPresentation {
+interface FindingPatrolWorkflowPresentation {
   stage: FindingPatrolWorkflowStage;
   label: string;
   detail: string;
@@ -364,7 +359,7 @@ export const getFindingSeverityBadgeClasses = (
   severity: UnifiedFinding['severity'] | string,
 ): string => FINDING_SEVERITY_CLASSES[severity] || DEFAULT_BADGE_CLASSES;
 
-export const getFindingSeverityBadgeTone = (
+const getFindingSeverityBadgeTone = (
   severity: UnifiedFinding['severity'] | string,
 ): MetadataBadgeTone => FINDING_SEVERITY_TONES[severity] || DEFAULT_BADGE_TONE;
 
@@ -672,7 +667,7 @@ export function reuseIdenticalPatrolFindingDisplayGroups<TFinding>(
 
 export type PatrolApprovalReadState = 'pending' | 'ready' | 'unavailable';
 
-export type PatrolFindingWorkType =
+type PatrolFindingWorkType =
   | 'approval'
   | 'ready'
   | 'approved'
@@ -939,7 +934,7 @@ export function getPatrolWorkTypeCompositionClause(composition: PatrolWorkTypeCo
   return ` — ${parts.join(', ')}`;
 }
 
-export interface PatrolActionableStatePresentation {
+interface PatrolActionableStatePresentation {
   label: string;
   tone: MetadataBadgeTone;
 }

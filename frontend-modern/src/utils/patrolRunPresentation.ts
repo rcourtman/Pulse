@@ -12,13 +12,13 @@ import {
 } from '@/utils/patrolRuntimeActions';
 import type { StatusIndicatorVariant } from '@/utils/status';
 
-export interface PatrolRunStatusPresentation {
+interface PatrolRunStatusPresentation {
   badgeClass: string;
   variant: StatusIndicatorVariant;
   label: string;
 }
 
-export interface PatrolLatestRunPresentation {
+interface PatrolLatestRunPresentation {
   coverageSummary: string;
   findingsSnapshotAvailable: boolean;
   kindLabel: string;
@@ -26,22 +26,22 @@ export interface PatrolLatestRunPresentation {
   timestamp?: string;
 }
 
-export interface PatrolRunRecordSummaryPresentation {
+interface PatrolRunRecordSummaryPresentation {
   action?: PatrolRunPrimaryActionPresentation;
   outcome: string;
   summary: string;
 }
 
-export interface PatrolRunOperatorRecordPresentation {
+interface PatrolRunOperatorRecordPresentation {
   detail: string;
   headline: string;
 }
 
-export type PatrolRunPrimaryActionPresentation = PatrolRuntimeActionPresentation;
+type PatrolRunPrimaryActionPresentation = PatrolRuntimeActionPresentation;
 
 export const PATROL_FINDING_RECORD_UNAVAILABLE_LABEL = 'Finding record unavailable';
 
-export interface PatrolTriggerStatusSummaryOptions {
+interface PatrolTriggerStatusSummaryOptions {
   manualRunAvailable?: boolean;
   manualRunBlockedReason?: string;
 }

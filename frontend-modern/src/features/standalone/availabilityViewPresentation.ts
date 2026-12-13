@@ -28,8 +28,7 @@ import { asTrimmedString } from '@/utils/stringUtils';
 import { getStandaloneResourceStatusIndicator } from './standalonePageModel';
 import { parseStandaloneTimestampMs } from './standaloneStaleness';
 
-export type AvailabilityCheckAttentionCueKind =
-  'stale' | 'freshness-unknown' | 'identity-unresolved';
+type AvailabilityCheckAttentionCueKind = 'stale' | 'freshness-unknown' | 'identity-unresolved';
 
 export interface AvailabilityCheckAttentionCue {
   kind: AvailabilityCheckAttentionCueKind;

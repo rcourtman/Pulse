@@ -13,7 +13,7 @@ import {
 // failing or starting health check, a non-zero exit code, a restart. It reuses
 // the row's status-dot verdict so the dot and the words never disagree. Only a
 // problem or a stopped container carries a tone; a running one reads plainly.
-export type DockerContainerStateTone = 'danger' | 'warning' | 'muted';
+type DockerContainerStateTone = 'danger' | 'warning' | 'muted';
 
 export interface DockerContainerStatePresentation {
   label: string;
@@ -30,9 +30,7 @@ const presentationTone = (variant: string): DockerContainerStateTone | null =>
 // Why the last health check failed, in a few words. The agent reports a
 // reason code and never the probe output; a probe whose output named nothing
 // known gives its exit code. The wording matches the alert's.
-export const describeDockerHealthProbe = (
-  probe: DockerHealthProbe | undefined,
-): string | undefined => {
+const describeDockerHealthProbe = (probe: DockerHealthProbe | undefined): string | undefined => {
   if (!probe) return undefined;
   switch (probe.reason) {
     case 'connection_refused':

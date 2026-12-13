@@ -7,7 +7,7 @@
 import { createSignal } from 'solid-js';
 import type { DockerRuntimeCommand } from '@/types/api';
 
-export type ContainerUpdateState = 'queued' | 'updating' | 'success' | 'error' | 'inconclusive';
+type ContainerUpdateState = 'queued' | 'updating' | 'success' | 'error' | 'inconclusive';
 
 interface UpdateEntry {
   state: ContainerUpdateState;
@@ -54,7 +54,7 @@ function scheduleAutoClear(agentId: string, containerId: string, delayMs: number
   pendingClearTimers.set(key, timer);
 }
 
-export function startContainerUpdateCleanup(): void {
+function startContainerUpdateCleanup(): void {
   if (staleCleanupInterval !== null) return;
   staleCleanupInterval = setInterval(cleanupStaleUpdates, STALE_CLEANUP_INTERVAL_MS);
 }
@@ -219,7 +219,7 @@ export function markContainerUpdateError(
 /**
  * Clear the update state for a container
  */
-export function clearContainerUpdateState(agentId: string, containerId: string): void {
+function clearContainerUpdateState(agentId: string, containerId: string): void {
   const key = `${agentId}:${containerId}`;
   clearPendingAutoClearTimer(key);
   setUpdateStates((prev) => {
@@ -232,7 +232,7 @@ export function clearContainerUpdateState(agentId: string, containerId: string):
 /**
  * Check if update state is stale (older than 5 minutes) and should be auto-cleared
  */
-export function cleanupStaleUpdates(): void {
+function cleanupStaleUpdates(): void {
   const now = Date.now();
 
   setUpdateStates((prev) => {
@@ -251,13 +251,6 @@ export function cleanupStaleUpdates(): void {
     }
     return next;
   });
-}
-
-/**
- * Get all current update states (useful for debugging)
- */
-export function getAllUpdateStates(): Record<string, UpdateEntry> {
-  return updateStates();
 }
 
 /**

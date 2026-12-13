@@ -190,7 +190,7 @@ const DecorativePatrolIcon: MobileNavBarIcon = (props) => (
   <PulsePatrolLogo class={props.class} decorative />
 );
 
-export interface AppLayoutProps {
+interface AppLayoutProps {
   connectionStatus: () => AppConnectionStatus;
   lastUpdateText: () => string;
   versionInfo: () => VersionInfo | null;

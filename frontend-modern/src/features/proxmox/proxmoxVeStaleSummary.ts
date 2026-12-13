@@ -25,7 +25,7 @@ interface ProxmoxVeReadingSummary {
 
 // The notice names at most this many nodes and counts the rest, so a large
 // cluster losing its poll does not push the page's tables down the screen.
-export const PROXMOX_VE_STALE_NODES_NAMED = 3;
+const PROXMOX_VE_STALE_NODES_NAMED = 3;
 
 const nodeName = (node: Resource): string => asTrimmedString(node.name) || node.id;
 

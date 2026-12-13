@@ -61,7 +61,7 @@ export type TrueNASProtectionStatusBucket = Exclude<
 >;
 export type TrueNASProtectionKind = 'snapshot' | 'replication' | 'other';
 
-export type TrueNASTabSpec = {
+type TrueNASTabSpec = {
   id: TrueNASPageTabId;
   label: string;
   path: string;
@@ -82,7 +82,7 @@ export const TRUENAS_TAB_SPECS: readonly TrueNASTabSpec[] = [
   { id: 'protection', label: 'Protection', path: '/truenas/protection' },
 ] as const;
 
-export type TrueNASTabInventoryOptions = {
+type TrueNASTabInventoryOptions = {
   hasProtectionInventory?: boolean;
   typeCounts?: Partial<Record<ResourceType, number>>;
 };
@@ -150,7 +150,7 @@ export type TrueNASSystemChildCounts = {
   services: number;
 };
 
-export type TrueNASStorageChildCounts = {
+type TrueNASStorageChildCounts = {
   datasets: number;
   shares: number;
   disks: number;
@@ -932,7 +932,7 @@ export interface TrueNASWarningSystemInput {
   reportedAge: string | null;
 }
 
-export interface PartitionedTrueNASWarningSystems {
+interface PartitionedTrueNASWarningSystems {
   collectionFailed: StaleSourceItem[];
   stale: StaleSourceItem[];
 }
@@ -1214,7 +1214,7 @@ export function mapTrueNASProtectionStatus(point: RecoveryPoint): TrueNASProtect
   return normalizeProtectionOutcome(point.outcome);
 }
 
-export type TrueNASProtectionPosture = {
+type TrueNASProtectionPosture = {
   healthy: number;
   stale: number;
   warning: number;

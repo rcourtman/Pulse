@@ -151,7 +151,7 @@ export const DockerStaleReadingsNotice: Component<{
   </Show>
 );
 
-export interface DockerStaleSourceSummary {
+interface DockerStaleSourceSummary {
   items: StaleSourceItem[];
   staleCount: number;
 }

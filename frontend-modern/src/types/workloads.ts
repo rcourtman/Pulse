@@ -11,7 +11,7 @@ export type WorkloadType = 'vm' | 'system-container' | 'app-container' | 'pod';
 export type WorkloadContainerViewMode = 'container' | 'system-container' | 'app-container';
 export type ViewMode = 'all' | 'vm' | WorkloadContainerViewMode | 'pod';
 
-export interface WorkloadTelemetryAvailability {
+interface WorkloadTelemetryAvailability {
   cpu: boolean;
   memory: boolean;
   disk: boolean;

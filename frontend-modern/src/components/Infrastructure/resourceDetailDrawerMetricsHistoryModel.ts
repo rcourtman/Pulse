@@ -53,7 +53,7 @@ const maxFiniteGPUValue = (
   return maximum;
 };
 
-export const getResourceGPUUtilizationPercent = (resource: Resource): number | undefined =>
+const getResourceGPUUtilizationPercent = (resource: Resource): number | undefined =>
   maxFiniteGPUValue(resource, (gpu) => {
     const utilization = finiteMetric(gpu.utilizationPercent);
     return utilization !== undefined && utilization >= 0 && utilization <= 100
@@ -61,7 +61,7 @@ export const getResourceGPUUtilizationPercent = (resource: Resource): number | u
       : undefined;
   });
 
-export const getResourceGPUMemoryPercent = (resource: Resource): number | undefined =>
+const getResourceGPUMemoryPercent = (resource: Resource): number | undefined =>
   maxFiniteGPUValue(resource, (gpu) => {
     const used = finiteMetric(gpu.memoryUsedBytes);
     const total = finiteMetric(gpu.memoryTotalBytes);
@@ -69,7 +69,7 @@ export const getResourceGPUMemoryPercent = (resource: Resource): number | undefi
     return Math.min(100, Math.max(0, (used / total) * 100));
   });
 
-export const getResourceGPUTemperatureCelsius = (resource: Resource): number | undefined =>
+const getResourceGPUTemperatureCelsius = (resource: Resource): number | undefined =>
   maxFiniteGPUValue(resource, (gpu) => {
     const temperature = finiteMetric(gpu.temperatureCelsius);
     return temperature !== undefined && temperature > 0 && temperature <= 150

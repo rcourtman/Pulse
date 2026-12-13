@@ -571,7 +571,7 @@ type APIListResponse = {
   facets?: ResourceListFacetsPayload;
 };
 
-export type UnifiedResourceAggregations = {
+type UnifiedResourceAggregations = {
   total: number;
   byType: Partial<Record<ResourceType, number>>;
 };
@@ -1516,18 +1516,6 @@ const shouldThrottleWsRefetch = (entry: UnifiedResourcesCacheEntry) =>
 
 export const __resetUnifiedResourcesCacheForTests = () => {
   unifiedResourcesCaches.clear();
-};
-
-export const getCachedUnifiedResources = (options?: {
-  cacheKey?: string;
-  orgID?: string | null;
-}): Resource[] => {
-  const cacheKey = (options?.cacheKey || ALL_RESOURCES_CACHE_KEY).trim();
-  const scopedCacheKey = buildScopedUnifiedResourcesCacheKey(
-    cacheKey,
-    normalizeOrgScope(options?.orgID ?? getOrgID()),
-  );
-  return getUnifiedResourcesCacheEntry(scopedCacheKey).resources;
 };
 
 type UnifiedResourcesInitialHydration = 'immediate' | 'prefer-ws' | 'prefer-ws-then-rest';

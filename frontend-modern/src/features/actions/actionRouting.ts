@@ -19,7 +19,7 @@ export function parseActionReviewId(search: string): string {
 
 // The Open and History views are routes, so a bookmark or shared link opens
 // the view it was copied from and back/forward moves between them.
-export const ACTIONS_HISTORY_PATH = `${ACTIONS_PATH}/history`;
+const ACTIONS_HISTORY_PATH = `${ACTIONS_PATH}/history`;
 
 export function buildActionsViewPath(view: ActionInboxView): string {
   return view === 'settled' ? ACTIONS_HISTORY_PATH : ACTIONS_PATH;

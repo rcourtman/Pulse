@@ -6,7 +6,7 @@ import {
   resolveWorkloadType,
 } from '@/utils/workloads';
 
-export interface WorkloadMetricHistoryTarget {
+interface WorkloadMetricHistoryTarget {
   resourceType: ResourceType;
   resourceId: string;
 }

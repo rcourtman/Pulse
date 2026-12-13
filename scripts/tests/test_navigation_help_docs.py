@@ -31,7 +31,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
                               ("vSphere", "VMWARE"), ("Machines", "STANDALONE")):
             with self.subTest(platform=label):
                 path = re.search(rf"export const {prefix}_PATH = '([^']+)';", links).group(1)
-                tab = re.search(rf"export const {prefix}_DEFAULT_TAB = '([^']+)';", links).group(1)
+                tab = re.search(rf"(?:export )?const {prefix}_DEFAULT_TAB = '([^']+)';", links).group(1)
                 self.assertIn(f"| {label} | `{path}/{tab}` |", guide)
                 self.assertIn(f'<Route path={{{prefix}_PATH}}', app)
         self.assertNotIn("Legacy URLs", guide)

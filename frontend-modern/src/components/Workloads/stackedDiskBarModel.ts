@@ -28,7 +28,7 @@ export interface StackedDiskBarProps {
   reading?: Pick<WorkloadGuestDiskRead, 'state' | 'message'> | null;
 }
 
-export interface StackedDiskSegment {
+interface StackedDiskSegment {
   color: string;
   disk: Disk;
   diskUsagePercent: number;
@@ -36,7 +36,7 @@ export interface StackedDiskSegment {
   widthPercent: number;
 }
 
-export interface StackedDiskTooltipItem {
+interface StackedDiskTooltipItem {
   color: string;
   label: string;
   percent: string;
@@ -44,7 +44,7 @@ export interface StackedDiskTooltipItem {
   used: string;
 }
 
-export interface StackedDiskMiniDisk {
+interface StackedDiskMiniDisk {
   color: string;
   inlineText: string;
   label: string;
@@ -54,20 +54,20 @@ export interface StackedDiskMiniDisk {
   title: string;
 }
 
-export interface StackedDiskVerticalBar {
+interface StackedDiskVerticalBar {
   color: string;
   fillPercent: number;
   title: string;
 }
 
-export interface StackedDiskMaxInfo {
+interface StackedDiskMaxInfo {
   label: string;
   percent: number;
   total: number;
   used: number;
 }
 
-export interface StackedDiskBarPresentation {
+interface StackedDiskBarPresentation {
   aggregateMode: boolean;
   anomalyClass: string;
   anomalyDescription?: string;
@@ -125,7 +125,7 @@ function getDiskUsagePercent(disk: Disk): number {
 // Unknown sentinels and invalid/incomplete byte readings cannot contribute
 // to utilization, totals or severity. Keep their identity/capacity in the
 // tooltip, with the same admission as the per-filesystem drawer rows.
-export function isStackedDiskUsageUnknown(disk: Disk): boolean {
+function isStackedDiskUsageUnknown(disk: Disk): boolean {
   return getFilesystemByteUsagePercent(disk) === null;
 }
 

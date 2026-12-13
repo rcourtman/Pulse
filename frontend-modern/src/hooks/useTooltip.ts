@@ -2,7 +2,7 @@ import { createSignal, onCleanup } from 'solid-js';
 
 import { supportsHoverTooltips } from '@/components/shared/hoverCapability';
 
-export interface TooltipPos {
+interface TooltipPos {
   x: number;
   y: number;
 }

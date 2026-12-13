@@ -3,7 +3,7 @@ import AlertTriangle from 'lucide-solid/icons/alert-triangle';
 
 import type { ThresholdPairIssue } from '@/features/alerts/thresholds/helpers';
 
-export interface ThresholdPairValidationBannerProps {
+interface ThresholdPairValidationBannerProps {
   id?: string;
   issues: readonly ThresholdPairIssue[];
   class?: string;

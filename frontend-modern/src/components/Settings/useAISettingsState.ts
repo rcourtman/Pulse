@@ -138,7 +138,7 @@ const isGenericAISettingsSaveFailure = (error: unknown): boolean => {
   );
 };
 
-export function getAISettingsSaveProviderFailureMessage(
+function getAISettingsSaveProviderFailureMessage(
   message: string | undefined,
   failure?: AISettingsSaveProviderFailure | null,
   fallback?: string,
@@ -159,7 +159,7 @@ export function getAISettingsSaveProviderFailureMessage(
   return context.length > 0 ? `${context.join(' · ')}: ${baseMessage}` : baseMessage;
 }
 
-export function getAISettingsPatrolReadinessSaveMessage(
+function getAISettingsPatrolReadinessSaveMessage(
   readiness: AISettingsType['patrol_readiness'] | null | undefined,
   savedLabel = 'Provider & Models settings saved',
 ): string | null {
@@ -179,7 +179,7 @@ export function getAISettingsPatrolReadinessSaveMessage(
     : `${savedLabel}, but Patrol is ${readinessLabel}.`;
 }
 
-export function resolveAISettingsSaveProviderFailure(input: {
+function resolveAISettingsSaveProviderFailure(input: {
   error: unknown;
   payload: Record<string, unknown>;
   providerHealth: Record<AIProvider, ProviderHealthState>;

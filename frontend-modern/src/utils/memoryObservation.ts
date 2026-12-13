@@ -37,7 +37,7 @@ const cacheInclusiveMemorySources = new Set([
   'derived-total-minus-used',
 ]);
 
-export type MemoryGuestKind = 'vm' | 'container';
+type MemoryGuestKind = 'vm' | 'container';
 
 // A container's cluster-resources mem is its cgroup usage with page cache
 // already subtracted (PVE::CGroup::get_memory_stat), so it is not

@@ -75,7 +75,7 @@ const getCanonicalPlatformId = (resource: Resource): string | undefined => {
     : undefined;
 };
 
-export const resourcePlatformData = (resource: Resource): Record<string, unknown> | undefined =>
+const resourcePlatformData = (resource: Resource): Record<string, unknown> | undefined =>
   asRecord(resource.platformData);
 
 const mergeStringArrays = (incoming?: string[], existing?: string[]): string[] | undefined => {
@@ -1338,7 +1338,7 @@ function hasUnpatchedMergeEffects(incoming: Resource): boolean {
   return getAgentFirstReportStatusIndicator(incoming) !== undefined;
 }
 
-export type FastResourceStorePatchOp = {
+type FastResourceStorePatchOp = {
   key: string;
   // Set for platformData leaf writes; the value then targets platformData[leaf].
   leaf?: string;

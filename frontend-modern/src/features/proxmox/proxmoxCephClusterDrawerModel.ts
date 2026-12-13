@@ -27,7 +27,7 @@ import { asTrimmedString } from '@/utils/stringUtils';
 const ERROR_SOURCE_STATUS = /^(error|failed|unauthorized)$/;
 const CONNECTED_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
 
-export type CephFreshnessKind = 'stale' | 'collection-error';
+type CephFreshnessKind = 'stale' | 'collection-error';
 
 export type CephStaleNotice = {
   kind: CephFreshnessKind;

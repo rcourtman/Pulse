@@ -3,7 +3,7 @@ import { createMemo, type Accessor } from 'solid-js';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { AlertDestinationsDeliveryPausedReason } from '@/utils/alertDestinationsPresentation';
 
-export interface AlertDeliveryPausedState {
+interface AlertDeliveryPausedState {
   pausedReason: Accessor<AlertDestinationsDeliveryPausedReason | null>;
   activating: Accessor<boolean>;
   activate: () => Promise<void>;

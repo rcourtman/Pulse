@@ -1,6 +1,6 @@
 import { apiFetchJSON } from '@/utils/apiClient';
 
-export interface DockerHostMetadata {
+interface DockerHostMetadata {
   customDisplayName?: string;
   customUrl?: string;
   notes?: string[];

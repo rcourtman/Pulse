@@ -71,7 +71,7 @@ export interface MapInspectorPanel {
   scrollTop: number;
 }
 
-export interface InfrastructureMapDrawerProps {
+interface InfrastructureMapDrawerProps {
   panel?: MapInspectorPanel;
   target: MapInspectTarget | null;
   diagram: ServiceDiagram | null;

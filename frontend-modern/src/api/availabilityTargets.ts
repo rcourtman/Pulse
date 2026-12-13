@@ -6,7 +6,7 @@ const AVAILABILITY_TARGETS_PATH = '/api/availability-targets';
 export type AvailabilityProbeProtocol = 'icmp' | 'tcp' | 'udp' | 'dns' | 'http' | 'https' | 'push';
 export type AvailabilityPushScheduleType = 'interval' | 'cron';
 
-export interface AvailabilityPushConfig {
+interface AvailabilityPushConfig {
   token?: string;
   scheduleType: AvailabilityPushScheduleType;
   intervalSeconds?: number;
@@ -18,7 +18,7 @@ export type AvailabilityDNSTransport = 'udp' | 'tcp';
 export type AvailabilityDNSRecordType =
   'A' | 'AAAA' | 'CNAME' | 'TXT' | 'MX' | 'NS' | 'SRV' | 'PTR';
 
-export interface AvailabilityDNSConfig {
+interface AvailabilityDNSConfig {
   queryName: string;
   recordType?: AvailabilityDNSRecordType;
   transport?: AvailabilityDNSTransport;
@@ -30,14 +30,14 @@ export type AvailabilityTargetKind =
 export type AvailabilityHTTPMethod = 'HEAD' | 'GET' | 'POST';
 export type AvailabilityHTTPAuthType = 'none' | 'basic' | 'bearer';
 
-export interface AvailabilityHTTPHeader {
+interface AvailabilityHTTPHeader {
   id: string;
   name: string;
   /** Write-only. Omitted values preserve the stored secret on update. */
   value?: string;
 }
 
-export interface AvailabilityHTTPConfig {
+interface AvailabilityHTTPConfig {
   method: AvailabilityHTTPMethod;
   headers?: AvailabilityHTTPHeader[];
   authentication: {
@@ -65,7 +65,7 @@ export interface AvailabilityHTTPConfig {
   insecureSkipVerify?: boolean;
 }
 
-export interface AvailabilityHTTPSecretState {
+interface AvailabilityHTTPSecretState {
   bodyConfigured: boolean;
   passwordConfigured: boolean;
   bearerTokenConfigured: boolean;
@@ -104,7 +104,7 @@ export interface AvailabilityProbeStatus {
   certificate?: ResourceCertificateObservation;
 }
 
-export interface AvailabilityObservationLocationStatus {
+interface AvailabilityObservationLocationStatus {
   locationId: string;
   kind: 'pulse' | 'agent' | string;
   probeAgentId?: string;

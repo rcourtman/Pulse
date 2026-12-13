@@ -19,13 +19,13 @@ export const normalizeStandaloneVMStatusFilter = (
   return 'all';
 };
 
-export interface StandaloneTabSpec {
+interface StandaloneTabSpec {
   id: StandaloneTabId;
   label: string;
   path: string;
 }
 
-export interface StandalonePageModel {
+interface StandalonePageModel {
   machines: Resource[];
   vms: Resource[];
   availabilityChecks: Resource[];
@@ -49,10 +49,10 @@ const PROVIDER_OWNED_VM_SOURCES = new Set([
   'kubernetes',
 ]);
 
-export const isStandaloneMachineResource = (resource: Resource): boolean =>
+const isStandaloneMachineResource = (resource: Resource): boolean =>
   isPulseAgentPlatformResource(resource);
 
-export const isStandaloneVirtualMachineResource = (resource: Resource): boolean => {
+const isStandaloneVirtualMachineResource = (resource: Resource): boolean => {
   if (resource.type !== 'vm') return false;
   if (PROVIDER_OWNED_VM_SOURCES.has(resource.platformType)) return false;
   const sources = resource.sources ?? [];

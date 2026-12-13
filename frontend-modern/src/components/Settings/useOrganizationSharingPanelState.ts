@@ -50,7 +50,7 @@ interface OrganizationSharingPanelProps {
   currentUser?: string;
 }
 
-export type ResourceOption = {
+type ResourceOption = {
   id: string;
   type: string;
   name: string;

@@ -2,7 +2,7 @@ import type { ResourceChange } from '@/types/resource';
 import type { ResourceChangeKind, ResourceFacetSourceAdapter } from '@/types/resource';
 import { humanizeToken } from '@/utils/textPresentation';
 
-export interface ResourceChangeLabelPresentation {
+interface ResourceChangeLabelPresentation {
   label: string;
   plural: string;
   className: string;

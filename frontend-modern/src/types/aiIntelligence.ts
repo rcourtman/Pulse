@@ -55,7 +55,7 @@ export interface LearningStatusResponse {
 // Unified Intelligence Summary Types
 // ============================================
 
-export interface IntelligenceHealthFactor {
+interface IntelligenceHealthFactor {
   name: string;
   impact: number;
   description: string;
@@ -70,7 +70,7 @@ export interface IntelligenceHealthScore {
   prediction: string;
 }
 
-export interface IntelligenceFindingsCounts {
+interface IntelligenceFindingsCounts {
   critical: number;
   warning: number;
   watch: number;
@@ -78,7 +78,7 @@ export interface IntelligenceFindingsCounts {
   total: number;
 }
 
-export interface IntelligenceLearningStats {
+interface IntelligenceLearningStats {
   resources_with_knowledge: number;
   total_notes: number;
   resources_with_baselines: number;

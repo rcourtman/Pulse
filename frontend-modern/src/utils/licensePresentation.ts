@@ -51,43 +51,43 @@ const FEATURE_MIN_TIER_LABELS: Record<string, string> = {
   multi_tenant: 'MSP',
 };
 
-export interface LicenseSubscriptionStatusPresentation {
+interface LicenseSubscriptionStatusPresentation {
   label: string;
   badgeClass: string;
 }
 
-export interface LicenseLoadingStateCopy {
+interface LicenseLoadingStateCopy {
   text: string;
 }
 
-export interface LicenseInlineNotice {
+interface LicenseInlineNotice {
   tone: string;
   title: string;
   body: string;
 }
 
-export interface BillingAdminOrganizationBadge {
+interface BillingAdminOrganizationBadge {
   label: string;
   badgeClass: string;
 }
 
-export interface SelfHostedActivationNoticeCopy {
+interface SelfHostedActivationNoticeCopy {
   title: string;
   body: string;
 }
 
-export interface LicenseExternalActionCopy {
+interface LicenseExternalActionCopy {
   actionLabel: string;
   actionUrl: string;
 }
 
 export type SelfHostedPatrolControlActionIntent = 'patrol_control';
 
-export interface SelfHostedPatrolControlAction extends LicenseExternalActionCopy {
+interface SelfHostedPatrolControlAction extends LicenseExternalActionCopy {
   actionIntent: SelfHostedPatrolControlActionIntent;
 }
 
-export interface SelfHostedRecoveryPresentation {
+interface SelfHostedRecoveryPresentation {
   disclosureLabel: string;
   disclosureDescription: string;
   fieldLabel: string;
@@ -103,7 +103,7 @@ export interface SelfHostedRecoveryPresentation {
   legacyNotice: SelfHostedActivationNoticeCopy;
 }
 
-export interface SelfHostedCurrentPlanPresentation {
+interface SelfHostedCurrentPlanPresentation {
   title: string;
   body: string;
   unlockedFeaturesLabel: string;
@@ -116,20 +116,20 @@ export interface SelfHostedCurrentPlanPresentation {
   patrolControlAction?: SelfHostedPatrolControlAction;
 }
 
-export interface SelfHostedPlanStatusItem {
+interface SelfHostedPlanStatusItem {
   label: string;
   statusLabel: string;
   state: 'active' | 'partial' | 'missing';
   detail: string;
 }
 
-export interface SelfHostedPlanStatusPresentation {
+interface SelfHostedPlanStatusPresentation {
   title: string;
   body: string;
   items: SelfHostedPlanStatusItem[];
 }
 
-export interface SelfHostedPatrolOperatorStatus {
+interface SelfHostedPatrolOperatorStatus {
   nextAction?: string;
   progressLabel?: string;
   patrolControlOperationsLoopStarterCount?: number;
@@ -162,7 +162,7 @@ export interface SelfHostedPatrolOperatorStatus {
   externalAgentReady: boolean;
 }
 
-export interface SelfHostedActivationSuccessPresentation extends LicenseInlineNotice {
+interface SelfHostedActivationSuccessPresentation extends LicenseInlineNotice {
   highlightsLabel: string;
   highlights: string[];
   actionLabel?: string;
@@ -170,7 +170,7 @@ export interface SelfHostedActivationSuccessPresentation extends LicenseInlineNo
   actionIntent?: SelfHostedPatrolControlActionIntent;
 }
 
-export type SelfHostedActivationSuccessSource = 'manual' | 'purchase';
+type SelfHostedActivationSuccessSource = 'manual' | 'purchase';
 
 export interface SelfHostedPlanComparisonCardPresentation {
   title: string;
@@ -184,7 +184,7 @@ export interface SelfHostedPlanComparisonCardPresentation {
   runtimeNote?: string;
 }
 
-export interface SelfHostedPlanComparisonPresentation {
+interface SelfHostedPlanComparisonPresentation {
   cards: SelfHostedPlanComparisonCardPresentation[];
 }
 
@@ -216,7 +216,7 @@ const PRO_RUNTIME_REQUIRED_TIERS = new Set([
 ]);
 
 export const PULSE_PRO_DOWNLOAD_URL = 'https://pulserelay.pro/download.html';
-export const PULSE_PRO_RETRIEVE_LICENSE_URL = 'https://pulserelay.pro/retrieve-license';
+const PULSE_PRO_RETRIEVE_LICENSE_URL = 'https://pulserelay.pro/retrieve-license';
 export const PATROL_CONTROL_STARTER_URL = PATROL_CONTROL_PATH_WITH_STARTER;
 
 const PATROL_CONTROL_CAPABILITIES = new Set(['ai_autofix']);
@@ -367,7 +367,7 @@ export const requiresPulseProRuntime = (
   );
 };
 
-export const hasPulseProRuntime = (
+const hasPulseProRuntime = (
   entitlements?: Pick<LicenseCommercialEntitlements, 'runtime'> | null,
 ): boolean => (entitlements?.runtime?.build || '').trim().toLowerCase() === 'pro';
 
@@ -1060,7 +1060,7 @@ export const getCommercialMigrationActionText = (action?: string): string => {
 // page emails a one-time code to the licence address, then opens Stripe.
 export const PULSE_PRO_MANAGE_BILLING_URL = 'https://pulserelay.pro/manage';
 
-export interface PaymentFailedNotice {
+interface PaymentFailedNotice {
   title: string;
   // What happens to Pro and when. The action follows it as a link.
   body: string;

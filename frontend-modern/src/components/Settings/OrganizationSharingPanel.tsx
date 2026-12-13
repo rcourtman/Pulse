@@ -20,7 +20,7 @@ import OrganizationSharingCreateSection from './OrganizationSharingCreateSection
 import { OrganizationSharingLoadingState } from './OrganizationSharingLoadingState';
 import { useOrganizationSharingPanelState } from './useOrganizationSharingPanelState';
 
-export interface OrganizationSharingPanelProps {
+interface OrganizationSharingPanelProps {
   currentUser?: string;
 }
 

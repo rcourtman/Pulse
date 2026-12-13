@@ -126,7 +126,7 @@ export const getProxmoxHostTableLayoutModeForContainer = (
 // → source context at end. Web-interface launches live beside the inert node
 // name so every runtime table uses the canonical shared adjacent control
 // instead of adding a separate action column.
-export const PROXMOX_HOST_TABLE_COLUMNS: ProxmoxHostTableColumn[] = [
+const PROXMOX_HOST_TABLE_COLUMNS: ProxmoxHostTableColumn[] = [
   { id: 'node', label: 'Node', kind: 'name' },
   { id: 'version', label: 'Version', kind: 'text' },
   { id: 'cpu', label: 'CPU', kind: 'metric-bar' },

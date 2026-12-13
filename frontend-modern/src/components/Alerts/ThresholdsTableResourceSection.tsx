@@ -8,7 +8,7 @@ import type { Resource } from '@/features/alerts/thresholds/tableTypes';
 import type { AlertResourceGlobalDefaultFallback } from './alertResourceTableModel';
 import { getAlertThresholdsDefaultsSummary } from '@/utils/alertThresholdsSectionPresentation';
 
-export type ThresholdsPlatformResourceTypeKey =
+type ThresholdsPlatformResourceTypeKey =
   | 'truenas-system'
   | 'truenas-pool'
   | 'truenas-dataset'
@@ -23,7 +23,7 @@ export type ThresholdsPlatformResourceTypeKey =
   | 'k8s-deployment'
   | 'pod';
 
-export interface ThresholdsTableResourceSectionProps extends ThresholdsTableSectionProps {
+interface ThresholdsTableResourceSectionProps extends ThresholdsTableSectionProps {
   id: string;
   title: string;
   resources: () => Resource[];

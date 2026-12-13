@@ -17,16 +17,16 @@ import { apiFetchJSON } from '@/utils/apiClient';
 export type MaintenanceVerificationStatus =
   'pending' | 'healthy' | 'needs_review' | 'failed_verification';
 
-export type MaintenanceVerificationUserOutcome = 'reviewed' | '';
+type MaintenanceVerificationUserOutcome = 'reviewed' | '';
 
-export interface MaintenanceVerificationMetricRecovery {
+interface MaintenanceVerificationMetricRecovery {
   metricsObserved?: string[];
   samplesAfterEnd: number;
   trend?: 'improving' | 'stable' | 'degrading' | 'unknown' | '';
   note?: string;
 }
 
-export interface MaintenanceVerificationEvidence {
+interface MaintenanceVerificationEvidence {
   operatorStateSummary?: string;
   activeCriticalAlerts: number;
   activeWarningAlerts: number;
@@ -65,7 +65,7 @@ export interface MaintenanceVerificationReport {
   reviewNote?: string;
 }
 
-export interface MaintenanceVerificationListResponse {
+interface MaintenanceVerificationListResponse {
   data: MaintenanceVerificationReport[];
   meta: {
     resourceId: string;

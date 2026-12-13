@@ -1,10 +1,10 @@
-export interface AISettingsReadinessPresentation {
+interface AISettingsReadinessPresentation {
   containerClassName: string;
   dotClassName: string;
   summary: string;
 }
 
-export interface AISettingsReadinessInput {
+interface AISettingsReadinessInput {
   configured: boolean;
   providerCount: number;
   modelCount: number;
@@ -23,13 +23,13 @@ export const AI_SETTINGS_PANEL_TITLE = 'Provider & Models';
 export const AI_SETTINGS_PANEL_DESCRIPTION =
   'Configure providers, default models, provider health, budget, and usage for Pulse Intelligence.';
 export const AI_SETTINGS_MODEL_OVERRIDES_TITLE = 'Model Overrides';
-export const AI_SETTINGS_LOAD_MODELS_ERROR = 'Unable to load models.';
+const AI_SETTINGS_LOAD_MODELS_ERROR = 'Unable to load models.';
 export const AI_MODEL_PICKER_EMPTY_STATE = 'No matching models.';
-export const AI_SETTINGS_LOAD_FAILURE_MESSAGE =
+const AI_SETTINGS_LOAD_FAILURE_MESSAGE =
   'Unable to load Provider & Models settings. Your configuration could not be retrieved.';
-export const AI_SETTINGS_LOAD_RETRY_LABEL = 'Retry';
+const AI_SETTINGS_LOAD_RETRY_LABEL = 'Retry';
 
-export interface AISettingsSetupDialogPresentation {
+interface AISettingsSetupDialogPresentation {
   ariaLabel: string;
   description: string;
   submitLabel: string;

@@ -10,20 +10,17 @@ import type { WorkloadGuest, WorkloadType, ViewMode } from '@/types/workloads';
 import { getShortImageName } from '@/utils/format';
 import { resolveWorkloadType } from '@/utils/workloads';
 import { createVisibleCanonicalTypeColumn } from '@/utils/typeColumnDefinition';
-import type {
-  WorkloadMetricHistoryReader,
-  WorkloadTableMetric,
-} from './workloadMetricHistoryModel';
+import type { WorkloadMetricHistoryReader } from './workloadMetricHistoryModel';
 import type { NestedWorkloadContext } from './nestedWorkloadContext';
 import type { WorkloadColumnWidths } from './workloadColumnWidths';
 import type { WorkloadsMemoryDisplayBasis, WorkloadsMetricHoverMode } from './workloadsFilterModel';
 
 export type WorkloadTableLayoutMode = 'narrow' | 'phone' | 'mobile' | 'tablet' | 'compact' | 'wide';
 
-export const WORKLOAD_TABLE_NARROW_LAYOUT_WIDTH = 360;
-export const WORKLOAD_TABLE_PHONE_LAYOUT_WIDTH = 480;
-export const WORKLOAD_TABLE_MOBILE_LAYOUT_WIDTH = 768;
-export const WORKLOAD_TABLE_TABLET_LAYOUT_WIDTH = 900;
+const WORKLOAD_TABLE_NARROW_LAYOUT_WIDTH = 360;
+const WORKLOAD_TABLE_PHONE_LAYOUT_WIDTH = 480;
+const WORKLOAD_TABLE_MOBILE_LAYOUT_WIDTH = 768;
+const WORKLOAD_TABLE_TABLET_LAYOUT_WIDTH = 900;
 // Layout stages key off the viewport, but the table renders inside a shell
 // that is ~120px narrower (nav rail + page padding). The wide column set sums
 // to ~1370px, so engaging it at a 1440px viewport left the default layout
@@ -31,11 +28,11 @@ export const WORKLOAD_TABLE_TABLET_LAYOUT_WIDTH = 900;
 // relying on horizontal scroll, so wide waits until the shell can actually
 // hold the full set.
 export const WORKLOAD_TABLE_WIDE_LAYOUT_WIDTH = 1536;
-export const WORKLOAD_TABLE_CONTAINER_NARROW_WIDTH = 360;
-export const WORKLOAD_TABLE_CONTAINER_PHONE_WIDTH = 440;
-export const WORKLOAD_TABLE_CONTAINER_MOBILE_WIDTH = 720;
+const WORKLOAD_TABLE_CONTAINER_NARROW_WIDTH = 360;
+const WORKLOAD_TABLE_CONTAINER_PHONE_WIDTH = 440;
+const WORKLOAD_TABLE_CONTAINER_MOBILE_WIDTH = 720;
 export const WORKLOAD_TABLE_CONTAINER_TABLET_WIDTH = 900;
-export const WORKLOAD_TABLE_CONTAINER_WIDE_WIDTH = 1440;
+const WORKLOAD_TABLE_CONTAINER_WIDE_WIDTH = 1440;
 
 const WORKLOAD_TABLE_LAYOUT_ORDER: Record<WorkloadTableLayoutMode, number> = {
   narrow: 0,
@@ -128,14 +125,12 @@ export interface GuestRowProps {
   onHoverChange?: (guestId: string | null) => void;
 }
 
-export type GuestRowMetric = WorkloadTableMetric;
-
 export interface IOEmphasis {
   className: string;
   showOutlierHint: boolean;
 }
 
-export const EMPTY_IO_DISTRIBUTION: IODistributionStats = {
+const EMPTY_IO_DISTRIBUTION: IODistributionStats = {
   median: 0,
   mad: 0,
   max: 0,

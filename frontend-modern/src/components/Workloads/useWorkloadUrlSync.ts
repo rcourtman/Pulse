@@ -19,7 +19,7 @@ import {
   resolveWorkloadsWorkloadTypeParam,
 } from './workloadUrlSyncModel';
 
-export interface WorkloadsWorkloadUrlSyncOptions {
+interface WorkloadsWorkloadUrlSyncOptions {
   containerRuntime: Accessor<string>;
   containerRuntimeOptions: Accessor<string[]>;
   routeStateEnabled: Accessor<boolean>;

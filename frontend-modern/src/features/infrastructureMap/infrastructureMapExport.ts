@@ -25,7 +25,7 @@ const EXPORT_SCALE = 2;
 // image is still saved, as the SVG it was drawn from.
 const MAX_CANVAS_SIDE = 16000;
 
-export interface MapExportOptions {
+interface MapExportOptions {
   title: string;
   density: MapDensity;
   palette: MapPalette;
@@ -185,7 +185,7 @@ const svgToPngBlob = (svg: string, width: number, height: number): Promise<Blob>
     image.src = url;
   });
 
-export type MapExportFormat = 'png' | 'svg';
+type MapExportFormat = 'png' | 'svg';
 
 /** Saves the map as an image and reports which format was written. */
 export async function downloadMapImage(

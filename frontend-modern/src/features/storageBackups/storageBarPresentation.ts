@@ -1,13 +1,13 @@
 import type { ZFSPool } from '@/types/api';
 import { formatBytes, formatPercent } from '@/utils/format';
 
-export type StorageBarTooltipRow = {
+type StorageBarTooltipRow = {
   label: string;
   value: string;
   bordered?: boolean;
 };
 
-export type StorageBarZfsSummary = {
+type StorageBarZfsSummary = {
   hasErrors: boolean;
   isScrubbing: boolean;
   isResilvering: boolean;

@@ -39,14 +39,14 @@ export const API_TOKEN_SETTINGS_READ_PRESET_ID = 'settings_read';
 export const API_TOKEN_SETTINGS_ADMIN_PRESET_ID = 'settings_admin';
 export const API_TOKEN_AUDIT_READ_PRESET_ID = 'audit_read';
 
-export interface APITokenPreset {
+interface APITokenPreset {
   id: string;
   label: string;
   scopes: string[];
   description: string;
 }
 
-export interface APITokenUsageEntry {
+interface APITokenUsageEntry {
   count: number;
   items: { id: string; label: string }[];
 }

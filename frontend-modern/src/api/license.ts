@@ -14,7 +14,7 @@ export interface LicenseStatus {
   grace_period_end?: string | null;
 }
 
-export interface EntitlementLimitStatus {
+interface EntitlementLimitStatus {
   key: string;
   // 0 means unlimited
   limit: number;
@@ -23,7 +23,7 @@ export interface EntitlementLimitStatus {
   state: string;
 }
 
-export interface EntitlementUpgradeReason {
+interface EntitlementUpgradeReason {
   key: string;
   reason: string;
   action_url?: string;
@@ -103,18 +103,18 @@ export interface LicenseCommercialEntitlements extends LicenseCommercialPosture 
 
 export type LicenseEntitlements = LicenseCommercialEntitlements;
 
-export interface ActivateLicenseResponse {
+interface ActivateLicenseResponse {
   success: boolean;
   message?: string;
   status?: LicenseStatus;
 }
 
-export interface ClearLicenseResponse {
+interface ClearLicenseResponse {
   success: boolean;
   message?: string;
 }
 
-export interface LicenseFeatureStatus {
+interface LicenseFeatureStatus {
   license_status: string;
   features: Record<string, boolean>;
   upgrade_url: string;

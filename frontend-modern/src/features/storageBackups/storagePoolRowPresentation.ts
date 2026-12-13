@@ -17,7 +17,7 @@ import {
   getStoragePoolStateTitle,
 } from './rowPresentation';
 
-export interface StoragePoolRowModel {
+interface StoragePoolRowModel {
   zfsPool: ReturnType<typeof getStorageRecordZfsPool>;
   totalBytes: number;
   usedBytes: number;

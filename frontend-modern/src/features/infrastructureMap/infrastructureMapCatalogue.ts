@@ -431,7 +431,7 @@ const imageNames = (image: string): string[] => {
   return [leaf];
 };
 
-export interface MapAppSubject {
+interface MapAppSubject {
   name: string;
   image?: string;
   tags?: readonly string[];

@@ -40,7 +40,7 @@ import {
 import { useAlertIncidentTimelineState } from './useAlertIncidentTimelineState';
 import { useAlertResourceIncidentsState } from './useAlertResourceIncidentsState';
 
-export interface UseAlertHistoryStateProps {
+interface UseAlertHistoryStateProps {
   activeAlerts: Accessor<Record<string, Alert>>;
   getResource: (resourceId: string) => Resource | undefined;
   allResources: () => Resource[];

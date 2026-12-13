@@ -13,7 +13,7 @@ export interface EnhancedCPUBarProps {
   thresholds?: MetricDisplayThresholds | null;
 }
 
-export interface EnhancedCPUBarPresentation {
+interface EnhancedCPUBarPresentation {
   anomalyClass: string;
   anomalyDescription?: string;
   anomalyRatio: string;

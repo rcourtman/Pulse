@@ -1,6 +1,6 @@
 export type SemanticTone = 'success' | 'warning' | 'error' | 'info';
 
-export interface SemanticTonePresentation {
+interface SemanticTonePresentation {
   panelClass: string;
   iconClass: string;
 }

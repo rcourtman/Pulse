@@ -2,7 +2,7 @@ import { apiFetchJSON } from '@/utils/apiClient';
 import { apiErrorStatus, objectArrayFieldOrEmpty } from './responseUtils';
 import type { ActionAuditListResponse, ActionAuditRecord } from '@/types/actionAudit';
 
-export interface ListActionAuditsOptions {
+interface ListActionAuditsOptions {
   resourceId?: string;
   since?: string | number | Date;
   limit?: number;

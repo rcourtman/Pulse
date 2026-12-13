@@ -24,7 +24,7 @@ export interface DataHandlingPostureItem<T extends string = string> {
   description: string;
 }
 
-export interface DataHandlingPanelModel {
+interface DataHandlingPanelModel {
   totalResources: number;
   localOnlyResources: number;
   redactionHintCount: number;

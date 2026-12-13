@@ -17,9 +17,9 @@ import type { Resource } from '@/types/resource';
  * nothing.
  */
 
-export type MapLinkKind = 'network' | 'route' | 'volume' | 'mount' | 'storage' | 'stack' | 'peer';
+type MapLinkKind = 'network' | 'route' | 'volume' | 'mount' | 'storage' | 'stack' | 'peer';
 
-export interface MapLink {
+interface MapLink {
   kind: MapLinkKind;
   /**
    * Where the connection starts, in the direction traffic takes: the
@@ -42,7 +42,7 @@ export interface MapLink {
   sensitiveDetail?: boolean;
 }
 
-export interface MapGateway {
+interface MapGateway {
   /** Empty on a map with names hidden. */
   address: string;
   /** The machines whose default route goes through it. */
@@ -51,7 +51,7 @@ export interface MapGateway {
   resourceId?: string;
 }
 
-export interface MapResolver {
+interface MapResolver {
   /** Empty on a map with names hidden. */
   address: string;
   /** The machines configured to resolve names there. */
@@ -67,8 +67,6 @@ export interface MapConnections {
   gateways: MapGateway[];
   resolvers: MapResolver[];
 }
-
-export const EMPTY_MAP_CONNECTIONS: MapConnections = { links: [], gateways: [], resolvers: [] };
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 

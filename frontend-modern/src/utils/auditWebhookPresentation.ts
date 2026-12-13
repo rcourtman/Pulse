@@ -12,17 +12,17 @@ export const AUDIT_WEBHOOK_SECURITY_NOTE_TITLE = 'Security Note';
 export const AUDIT_WEBHOOK_SECURITY_NOTE_BODY =
   'Audit webhooks are dispatched asynchronously to avoid blocking user operations. Endpoints should still verify source trust (for example via an ingest secret) before processing events.';
 
-export interface AuditWebhookFeatureGateCopy {
+interface AuditWebhookFeatureGateCopy {
   title: string;
   body: string;
 }
 
-export interface AuditWebhookFeatureGateCopyOptions {
+interface AuditWebhookFeatureGateCopyOptions {
   showCommercialCopy?: boolean;
   paidRuntimeRequired?: boolean;
 }
 
-export interface AuditWebhookEmptyStateCopy {
+interface AuditWebhookEmptyStateCopy {
   title: string;
 }
 

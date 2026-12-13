@@ -21,8 +21,6 @@ import { isConnectedHealthStatus } from '@/utils/status';
 /** Runtime capability key that gates probe assignment. */
 export const EXTERNAL_PROBE_FEATURE = 'external_probe';
 
-/** Wire value for "run this check on the Pulse server itself". */
-export const LOCAL_PROBE_AGENT_VALUE = '';
 export const LOCAL_OBSERVATION_LOCATION_ID = 'pulse:local';
 export const AGENT_OBSERVATION_LOCATION_PREFIX = 'agent:';
 
@@ -42,14 +40,14 @@ export interface ProbeAgentOption {
   label: string;
 }
 
-export interface ObservationLocationOption {
+interface ObservationLocationOption {
   id: string;
   label: string;
   kind: 'pulse' | 'agent';
   agentId?: string;
 }
 
-export const observationLocationIdForAgent = (agentId: string): string =>
+const observationLocationIdForAgent = (agentId: string): string =>
   `${AGENT_OBSERVATION_LOCATION_PREFIX}${agentId.trim()}`;
 
 export const agentIdFromObservationLocation = (locationId?: string | null): string => {
@@ -93,18 +91,6 @@ export function buildObservationLocationOptions(
       agentId: option.id,
     })),
   ];
-}
-
-export function getObservationLocationLabel(
-  options: readonly ObservationLocationOption[],
-  locationId?: string | null,
-): string {
-  const normalized = (locationId ?? '').trim();
-  if (!normalized || normalized === LOCAL_OBSERVATION_LOCATION_ID) return LOCAL_PROBE_AGENT_LABEL;
-  return (
-    options.find((option) => option.id === normalized)?.label ??
-    (agentIdFromObservationLocation(normalized) || normalized)
-  );
 }
 
 /**

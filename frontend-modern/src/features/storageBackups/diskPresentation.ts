@@ -37,7 +37,7 @@ export interface DiskHealthStatusPresentation {
   tone: string;
 }
 
-export interface PhysicalDiskEmptyStatePresentation {
+interface PhysicalDiskEmptyStatePresentation {
   title: string;
   nodeMessage: string | null;
   searchMessage: string | null;
@@ -136,7 +136,7 @@ export const PHYSICAL_DISK_TABLE_ROW_CLASS = 'cursor-pointer transition-colors';
 export const PHYSICAL_DISK_TABLE_ROW_SELECTED_CLASS = 'bg-blue-50 dark:bg-blue-900/25';
 export const PHYSICAL_DISK_TABLE_ROW_HOVER_CLASS = 'hover:bg-surface-hover';
 export const PHYSICAL_DISK_TABLE_ROW_STYLE = { height: '32px' } as const;
-export type PhysicalDiskTableLayoutMode =
+type PhysicalDiskTableLayoutMode =
   'narrow' | 'compact' | 'basic' | 'operational' | 'expanded' | 'full';
 
 export const getPhysicalDiskTableLayoutModeForContainer = (
@@ -214,7 +214,7 @@ export const getPhysicalDiskColumnWidthStyle = (
 // The shared table cell primitives pad every cell for desktop density. On the
 // phone layouts that padding alone is a fifth of the row, so rendered cells
 // and headers shed it the same way the Proxmox replication table does.
-export const PHYSICAL_DISK_PHONE_CELL_PADDING_CLASS = 'px-1!';
+const PHYSICAL_DISK_PHONE_CELL_PADDING_CLASS = 'px-1!';
 
 export const getPhysicalDiskCellPaddingClass = (layout: PhysicalDiskTableLayoutMode): string =>
   layout === 'narrow' || layout === 'compact' ? PHYSICAL_DISK_PHONE_CELL_PADDING_CLASS : '';
@@ -425,7 +425,7 @@ export function getPhysicalDiskHostLabel(
  * with the user's alert configuration pass `getDiskTemperatureThresholds` from
  * the alerts activation store; the default is the factory configuration.
  */
-export type PhysicalDiskTemperatureThresholdResolver = (
+type PhysicalDiskTemperatureThresholdResolver = (
   diskType: string,
   alertResourceIds?: string[],
 ) => MetricDisplayThresholds | null;
@@ -1179,7 +1179,7 @@ export function getPhysicalDiskRoleFilterValue(disk: PhysicalDiskPresentationDat
   return normalizePhysicalDiskFacetFilter(getPhysicalDiskRoleLabel(disk));
 }
 
-export function getPhysicalDiskGroupFilterValue(disk: PhysicalDiskPresentationData): string {
+function getPhysicalDiskGroupFilterValue(disk: PhysicalDiskPresentationData): string {
   return normalizePhysicalDiskFacetFilter(getPhysicalDiskParentLabel(disk));
 }
 

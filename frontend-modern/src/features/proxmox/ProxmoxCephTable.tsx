@@ -66,11 +66,11 @@ import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQue
 type CephHealth = 'healthy' | 'warning' | 'critical' | 'unknown';
 type CephStatusFilter = 'all' | CephHealth;
 
-export type CephPhoneColumn = 'cluster' | 'health' | 'osds' | 'pools' | 'capacity';
+type CephPhoneColumn = 'cluster' | 'health' | 'osds' | 'pools' | 'capacity';
 
 // Keep the existing responsive column key; its cell now describes the
 // monitor evidence that Pulse actually receives.
-export type CephColumn = CephPhoneColumn | 'quorum' | 'pgs' | 'services' | 'detail';
+type CephColumn = CephPhoneColumn | 'quorum' | 'pgs' | 'services' | 'detail';
 
 // One phone projection for every compact width: five values that each fit
 // whole. A sixth column left the cluster name, the health word, and every

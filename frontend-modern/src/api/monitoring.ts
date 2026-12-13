@@ -299,27 +299,15 @@ export class MonitoringAPI {
   }
 }
 
-export interface DeleteDockerRuntimeResponse {
+interface DeleteDockerRuntimeResponse {
   success?: boolean;
   agentId?: string;
   message?: string;
   command?: DockerRuntimeCommand;
 }
 
-export interface DeleteKubernetesClusterResponse {
+interface DeleteKubernetesClusterResponse {
   success?: boolean;
   clusterId?: string;
   message?: string;
-}
-
-export interface UpdateDockerContainerResponse {
-  success?: boolean;
-  commandId?: string;
-  agentId?: string;
-  container?: {
-    id: string;
-    name: string;
-  };
-  message?: string;
-  note?: string;
 }

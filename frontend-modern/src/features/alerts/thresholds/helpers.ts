@@ -20,7 +20,7 @@ export const pmgColumn = (key: keyof PMGThresholdDefaults, label: string) => ({
   normalized: normalizeThresholdLabel(label),
 });
 
-export interface ThresholdPairQuickFix {
+interface ThresholdPairQuickFix {
   readonly label: string;
   readonly apply: () => void;
 }
@@ -31,7 +31,7 @@ export interface ThresholdPairIssue {
   readonly quickFixes: readonly ThresholdPairQuickFix[];
 }
 
-export interface PMGWarningCriticalPair {
+interface PMGWarningCriticalPair {
   readonly id: string;
   readonly label: string;
   readonly warningKey: keyof PMGThresholdDefaults;
@@ -41,7 +41,7 @@ export interface PMGWarningCriticalPair {
   readonly unit?: string;
 }
 
-export const PMG_WARNING_CRITICAL_PAIRS: readonly PMGWarningCriticalPair[] = [
+const PMG_WARNING_CRITICAL_PAIRS: readonly PMGWarningCriticalPair[] = [
   {
     id: 'pmg-queue-total',
     label: 'Mail queue',
@@ -166,7 +166,7 @@ export const getSMARTBelowPairValidationError = (
   return undefined;
 };
 
-export interface PMGThresholdValidationIssue {
+interface PMGThresholdValidationIssue {
   readonly pair: PMGWarningCriticalPair;
   readonly warning: number;
   readonly critical: number;

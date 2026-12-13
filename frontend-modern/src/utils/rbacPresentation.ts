@@ -5,11 +5,11 @@ export interface RBACFeatureGateCopy {
   body: string;
 }
 
-export interface RBACFeatureGateCopyOptions {
+interface RBACFeatureGateCopyOptions {
   showCommercialCopy?: boolean;
 }
 
-export interface UserAssignmentsEmptyStateCopy {
+interface UserAssignmentsEmptyStateCopy {
   title: string;
   body: string;
   ssoHint: string;

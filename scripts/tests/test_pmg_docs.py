@@ -128,7 +128,7 @@ class PMGDocsTest(unittest.TestCase):
         table = frontend("features/proxmox/ProxmoxMailGatewayTable.tsx")
         drawer = frontend("features/proxmox/ProxmoxMailGatewayDrawer.tsx")
         self.assertIn("const ERROR_PMG_SOURCE_STATUS = /^(error|failed|unauthorized)$/;", drawer)
-        self.assertIn("export type MailGatewayFreshnessKind = 'stale' | 'collection-error';", drawer)
+        self.assertIn("type MailGatewayFreshnessKind = 'stale' | 'collection-error';", drawer)
         self.assertIn("PMG API authentication failed", drawer)
         self.assertIn("PMG collection failed", drawer)
         self.assertIn("badge: 'Poll failed',", drawer)

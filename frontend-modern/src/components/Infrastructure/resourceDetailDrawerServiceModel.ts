@@ -9,7 +9,7 @@ import type {
   PBSVerifyJob,
 } from '@/types/api';
 
-export type ResourceDetailValueBreakdownEntry = {
+type ResourceDetailValueBreakdownEntry = {
   label: string;
   value: number;
   warn?: boolean;
@@ -105,7 +105,7 @@ const buildPbsTaskLabel = (taskType: string, id?: string): string => {
   return normalizedId ? `${taskType} ${normalizedId}` : taskType;
 };
 
-export type PbsActiveTaskEntry = {
+type PbsActiveTaskEntry = {
   id: string;
   label: string;
   context: string | null;
@@ -113,20 +113,20 @@ export type PbsActiveTaskEntry = {
   error?: string;
 };
 
-export type PbsActivitySummary = {
+type PbsActivitySummary = {
   label: string | null;
   detail: string | null;
   activeTaskCount: number;
 };
 
-export type PbsJobHealthEvidenceBadgeTone = 'neutral' | 'info' | 'warning' | 'danger' | 'success';
+type PbsJobHealthEvidenceBadgeTone = 'neutral' | 'info' | 'warning' | 'danger' | 'success';
 
-export type PbsJobHealthEvidenceBadge = {
+type PbsJobHealthEvidenceBadge = {
   label: string;
   tone: PbsJobHealthEvidenceBadgeTone;
 };
 
-export type PbsJobHealthEvidenceEntry = {
+type PbsJobHealthEvidenceEntry = {
   id: string;
   label: string;
   sourceLabel: string;
@@ -139,7 +139,7 @@ export type PbsJobHealthEvidenceEntry = {
   badges: PbsJobHealthEvidenceBadge[];
 };
 
-export type PbsJobHealthEvidenceModel = {
+type PbsJobHealthEvidenceModel = {
   evidenceCount: number;
   visibleCount: number;
   countLabel: string | null;

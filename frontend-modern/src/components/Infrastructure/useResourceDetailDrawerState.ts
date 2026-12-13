@@ -10,7 +10,7 @@ import type { ResourceDetailDrawerPresentation } from './resourceDetailDrawerPre
 
 type DrawerTab = 'overview' | 'manage' | 'mail' | 'namespaces' | 'debug';
 
-export interface UseResourceDetailDrawerStateOptions {
+interface UseResourceDetailDrawerStateOptions {
   resource: Resource;
   resolveResourceLabel?: (resourceId: string) => string | null | undefined;
   presentation?: ResourceDetailDrawerPresentation;

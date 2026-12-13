@@ -2,13 +2,13 @@ import { getAllFilterOptionLabel } from '@/components/shared/filterOptionPresent
 
 export const ALERT_CONFIG_UNSAVED_CHANGES = 'You have unsaved changes';
 export const ALERT_CONFIG_SAVE_CHANGES = 'Save Changes';
-export const ALERT_CONFIG_SAVING = 'Saving…';
-export const ALERT_CONFIG_NEWER_CHANGES_UNSAVED =
+const ALERT_CONFIG_SAVING = 'Saving…';
+const ALERT_CONFIG_NEWER_CHANGES_UNSAVED =
   'Settings from this save were accepted. Your newer changes are still unsaved.';
 export const ALERT_CONFIG_RESET_DEFAULTS = 'Reset to defaults';
 export const ALERT_CONFIG_RESET_DEFAULTS_TITLE =
   'Restore quiet hours, cooldown, grouping, delivery, and escalation settings to their defaults';
-export const ALERT_CONFIG_LEAVE_CONFIRMATION =
+const ALERT_CONFIG_LEAVE_CONFIRMATION =
   'You have unsaved changes that will be lost. Discard changes and leave?';
 
 export const ALERT_CONFIG_SCHEDULING_TITLE = 'Alert scheduling';
@@ -37,7 +37,7 @@ export const ALERT_CONFIG_GROUPING_WINDOW_HELP =
 export const ALERT_CONFIG_GROUPING_STRATEGY_LABEL = 'Grouping strategy';
 export const ALERT_CONFIG_GROUPING_BY_NODE = 'By node';
 export const ALERT_CONFIG_GROUPING_BY_GUEST = 'By workload';
-export const ALERT_CONFIG_QUIET_HOUR_SUPPRESS_OPTIONS = [
+const ALERT_CONFIG_QUIET_HOUR_SUPPRESS_OPTIONS = [
   {
     key: 'performance',
     label: 'Performance alerts',
@@ -68,15 +68,15 @@ export const ALERT_CONFIG_DELIVERY_HELP =
   'Escalation levels can use a different destination for persistent alerts.';
 export const ALERT_CONFIG_DELIVERY_SWITCH_ALL_LABEL = 'Switch to All channels';
 export const ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL = 'Open Notifications';
-export const ALERT_CONFIG_SUMMARY_QUIET_HOURS_PREFIX = '• Quiet hours active from';
-export const ALERT_CONFIG_SUMMARY_SUPPRESSING_PREFIX = '• Suppressing';
-export const ALERT_CONFIG_SUMMARY_SUPPRESSING_SUFFIX = 'during quiet hours';
-export const ALERT_CONFIG_SUMMARY_COOLDOWN_SUFFIX = 'alerts per hour';
+const ALERT_CONFIG_SUMMARY_QUIET_HOURS_PREFIX = '• Quiet hours active from';
+const ALERT_CONFIG_SUMMARY_SUPPRESSING_PREFIX = '• Suppressing';
+const ALERT_CONFIG_SUMMARY_SUPPRESSING_SUFFIX = 'during quiet hours';
+const ALERT_CONFIG_SUMMARY_COOLDOWN_SUFFIX = 'alerts per hour';
 export const ALERT_CONFIG_SUMMARY_GROUPING_PREFIX = '• Grouping alerts within';
 export const ALERT_CONFIG_SUMMARY_RECOVERY = '• Recovery notifications enabled when alerts clear';
 export const ALERT_CONFIG_RECOVERY_HELP =
   'Sends on the same channels as live alerts to confirm when a condition clears.';
-export const ALERT_CONFIG_ESCALATION_HELP = 'Define escalation levels for unresolved alerts:';
+const ALERT_CONFIG_ESCALATION_HELP = 'Define escalation levels for unresolved alerts:';
 export const ALERT_CONFIG_ESCALATION_AFTER_LABEL = 'After';
 export const ALERT_CONFIG_ESCALATION_NOTIFY_LABEL = 'Notify';
 export const ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP =
@@ -92,7 +92,7 @@ export const ALERT_CONFIG_ESCALATION_NOTIFY_EMAIL = 'Email';
 export const ALERT_CONFIG_ESCALATION_NOTIFY_WEBHOOKS = 'Webhooks';
 export const ALERT_CONFIG_ESCALATION_NOTIFY_APPRISE = 'Apprise';
 export const ALERT_CONFIG_ESCALATION_NOTIFY_ALL = getAllFilterOptionLabel('channels');
-export const ALERT_CONFIG_ESCALATION_REMOVE_TITLE = 'Remove escalation level';
+const ALERT_CONFIG_ESCALATION_REMOVE_TITLE = 'Remove escalation level';
 export const ALERT_CONFIG_ESCALATION_ADD_LABEL = 'Add Escalation Level';
 export const ALERT_CONFIG_ESCALATION_SORT_LABEL = 'Sort levels by delay';
 export const ALERT_CONFIG_ESCALATION_DELAY_RANGE_HINT = '5–180 min';
@@ -112,16 +112,14 @@ export const ALERT_CONFIG_SUMMARY_ALL_DISABLED =
   '• All notification controls are disabled - alerts will be sent immediately';
 export const ALERT_CONFIG_DISCARDED_SUCCESS = 'Changes discarded';
 export const ALERT_CONFIG_RELOAD_FAILURE = 'Failed to reload configuration';
-export const ALERT_CONFIG_LOAD_ERROR =
+const ALERT_CONFIG_LOAD_ERROR =
   'Saved alert settings could not be loaded. Reload them before editing or saving.';
-export const ALERT_CONFIG_LOADING = 'Loading saved alert settings…';
-export const ALERT_CONFIG_RELOAD_LABEL = 'Reload settings';
+const ALERT_CONFIG_LOADING = 'Loading saved alert settings…';
+const ALERT_CONFIG_RELOAD_LABEL = 'Reload settings';
 export const ALERT_CONFIG_SAVE_SUCCESS = 'Configuration saved successfully!';
 export const ALERT_CONFIG_SAVE_FAILURE = 'Failed to save configuration';
 export const ALERT_CONFIG_DISCARD_LABEL = 'Discard';
 export const ALERT_CONFIG_DISCARDING_LABEL = 'Discarding...';
-export const ALERT_CONFIG_SWARM_GAP_VALIDATION =
-  'Swarm service critical gap must be greater than or equal to the warning gap when enabled.';
 
 export const ALERT_CONFIG_TOGGLE_ENABLED = 'Enabled';
 export const ALERT_CONFIG_TOGGLE_DISABLED = 'Disabled';
@@ -370,7 +368,7 @@ export function getAlertConfigQuietHourSuppressOptions() {
   return ALERT_CONFIG_QUIET_HOUR_SUPPRESS_OPTIONS;
 }
 
-export interface AlertInitialDeliveryWarning {
+interface AlertInitialDeliveryWarning {
   message: string;
   summaryMessage: string;
   canSwitchToAll: boolean;
@@ -413,7 +411,7 @@ export function getAlertInitialDeliveryWarning(
   };
 }
 
-export interface AlertEscalationOrderingIssue {
+interface AlertEscalationOrderingIssue {
   kind: 'out-of-order' | 'duplicate-delay';
   message: string;
   summaryMessage: string;

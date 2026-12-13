@@ -34,7 +34,7 @@ export { surfaceLabel };
 const POLL_INTERVAL_MS = 15000;
 const CONNECTIONS_LEDGER_QUERY_KEY = 'settings-infrastructure-connections';
 
-export const CONNECTION_TYPE_LABELS: Record<ConnectionType, string> = {
+const CONNECTION_TYPE_LABELS: Record<ConnectionType, string> = {
   pve: 'Proxmox VE',
   pbs: 'Proxmox Backup Server',
   pmg: 'Proxmox Mail Gateway',
@@ -524,7 +524,7 @@ const systemToRow = (
   return buildRow(system.type, primaryConnection, componentConnections, system, members, rollup);
 };
 
-export interface ConnectionsLedger {
+interface ConnectionsLedger {
   connections: () => Connection[];
   rows: () => InfrastructureSystemRow[];
   findById: (id: string) => Connection | undefined;

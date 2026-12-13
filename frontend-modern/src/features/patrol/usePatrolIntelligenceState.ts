@@ -68,8 +68,8 @@ const recordPatrolWorkflowStarterActivityForSurface = async (
 };
 
 export const PATROL_MANUAL_SYNC_TIMEOUT_MS = 5000;
-export const PATROL_ACCEPTANCE_RECONCILE_MS = 15000;
-export const PATROL_ACCEPTANCE_REFRESH_TIMEOUT_MS = 5000;
+const PATROL_ACCEPTANCE_RECONCILE_MS = 15000;
+const PATROL_ACCEPTANCE_REFRESH_TIMEOUT_MS = 5000;
 
 export function recordPatrolControlStarterActivity(): Promise<void> {
   return recordPatrolWorkflowStarterActivityForSurface(

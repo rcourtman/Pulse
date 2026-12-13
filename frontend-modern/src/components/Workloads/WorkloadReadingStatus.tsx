@@ -7,7 +7,7 @@ import { Dialog } from '@/components/shared/Dialog';
 
 // retained: a last-known value; uncertain: a figure that may include cache or
 // has unknown freshness; error: a read the user can fix.
-export type WorkloadReadingStatusKind = 'retained' | 'uncertain' | 'error';
+type WorkloadReadingStatusKind = 'retained' | 'uncertain' | 'error';
 
 const READING_STATUS_ICONS = {
   retained: HistoryIcon,

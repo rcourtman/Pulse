@@ -3,7 +3,7 @@ import type { ZFSPool } from '@/types/api';
 import { getSourcePlatformLabel } from '@/utils/sourcePlatforms';
 import { scopeStorageIdentityByPveInstance } from './storageAdapterCore';
 
-export interface StorageRecordStats {
+interface StorageRecordStats {
   totalBytes: number;
   usedBytes: number;
   usagePercent: number;

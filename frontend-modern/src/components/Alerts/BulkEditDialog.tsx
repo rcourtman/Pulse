@@ -23,7 +23,7 @@ import {
   getAlertBulkEditStagedSummary,
 } from '@/utils/alertBulkEditPresentation';
 
-export interface BulkEditDialogProps {
+interface BulkEditDialogProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (thresholds: Record<string, number | undefined>) => void;

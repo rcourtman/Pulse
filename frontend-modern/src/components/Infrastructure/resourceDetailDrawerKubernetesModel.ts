@@ -14,7 +14,7 @@ import { formatPlatformTableDurationValue } from '@/features/platformPage/shared
 import { drawerContentCardTestId } from './resourceDetailDrawerOverviewModel';
 import { makeDetailTimestampRow } from '@/features/platformPage/platformDetailTimestampRow';
 
-export type ResourceDetailDrawerKubernetesSection = DetailSection;
+type ResourceDetailDrawerKubernetesSection = DetailSection;
 
 const asString = (value?: string | null): string | null => {
   const trimmed = value?.trim();

@@ -5,23 +5,23 @@ import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { buildProviderStaleNotice } from '@/utils/truenasDatasetState';
 
-export interface ResourceStaleness {
+interface ResourceStaleness {
   // Backend-formatted age of the last report, e.g. "9m" or "1h"; null when
   // the backend did not say.
   age: string | null;
   label: string;
 }
 
-export type PlatformStaleNoticePlatform = 'docker' | 'kubernetes' | 'truenas' | 'vmware';
+type PlatformStaleNoticePlatform = 'docker' | 'kubernetes' | 'truenas' | 'vmware';
 
-export interface PlatformResourceStaleNotice {
+interface PlatformResourceStaleNotice {
   label: string;
   detail: string;
   age?: string;
   lastReadingMs?: number;
 }
 
-export interface ResolvedResourceStaleAge {
+interface ResolvedResourceStaleAge {
   age: string | null;
   lastReadingMs: number | null;
 }
@@ -97,7 +97,7 @@ export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';
 const CONNECTED_PROVIDER_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
 const QUIET_PROVIDER_STATUSES = new Set(['pending', 'unknown']);
 
-export interface UnrelatedImpairedSourceOptions {
+interface UnrelatedImpairedSourceOptions {
   // Also treat an unrelated source that carries an error as impaired, even
   // when its delivery status still reads as connected or quiet.
   countSourceErrors?: boolean;
@@ -176,7 +176,7 @@ export const KUBERNETES_STALE_READINGS_LABEL = 'Stale data';
 export const KUBERNETES_COLLECTION_ERROR_LABEL = 'Collection error';
 export const KUBERNETES_COLLECTION_DEGRADED_LABEL = 'Collection degraded';
 
-export type KubernetesSourceFreshnessKind = 'stale' | 'error' | 'degraded';
+type KubernetesSourceFreshnessKind = 'stale' | 'error' | 'degraded';
 
 export type KubernetesSourceFreshnessNotice = {
   kind: KubernetesSourceFreshnessKind;

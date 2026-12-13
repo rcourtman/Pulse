@@ -13,7 +13,7 @@ import {
   type AlertIncidentEventFilterVariant,
 } from '@/utils/alertIncidentPresentation';
 
-export interface IncidentEventFiltersProps {
+interface IncidentEventFiltersProps {
   filters: Accessor<Set<string>>;
   setFilters: (next: Set<string>) => void;
   variant: AlertIncidentEventFilterVariant;

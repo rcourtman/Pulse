@@ -18,7 +18,7 @@ import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity'
 
 type ResourceLike = Pick<Resource, 'id'>;
 
-export type PlatformResourceDetailRowInteractionOptions = {
+type PlatformResourceDetailRowInteractionOptions = {
   expanded: boolean;
   onToggle: () => void;
   class?: string;
@@ -33,7 +33,7 @@ export type PlatformResourceDetailState = {
   close: (resource?: ResourceLike) => void;
 };
 
-export const PLATFORM_RESOURCE_DETAIL_ROW_CLASS = 'cursor-pointer';
+const PLATFORM_RESOURCE_DETAIL_ROW_CLASS = 'cursor-pointer';
 
 export const getPlatformResourceDetailRowClass = (expanded: boolean): string =>
   `${PLATFORM_RESOURCE_DETAIL_ROW_CLASS}${expanded ? ' bg-surface-hover' : ''}`;

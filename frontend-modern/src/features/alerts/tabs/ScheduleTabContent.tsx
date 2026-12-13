@@ -16,7 +16,7 @@ import { useAlertScheduleState } from '../useAlertScheduleState';
 import type { QuietHoursConfig } from '../types';
 import type { ScheduleTabProps } from './ScheduleTab';
 
-export function ScheduleTabContent(props: ScheduleTabProps) {
+function ScheduleTabContent(props: ScheduleTabProps) {
   const quietHourSuppressOptions = getAlertConfigQuietHourSuppressOptions().map((option) => ({
     ...option,
   }));

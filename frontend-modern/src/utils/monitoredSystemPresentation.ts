@@ -92,7 +92,7 @@ export type MonitoredSystemImpactPreviewUnavailableState = {
   message: string;
 };
 
-export type MonitoredSystemImpactPreviewTitleInput = {
+type MonitoredSystemImpactPreviewTitleInput = {
   current_count?: number | null;
   projected_count?: number | null;
 };

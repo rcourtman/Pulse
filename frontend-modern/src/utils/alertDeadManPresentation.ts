@@ -17,7 +17,7 @@ const IPV6_MAPPED_UNSPECIFIED_RE = /^::ffff:(?:0\.0\.0\.0|0:0)$/i;
 const IPV6_MAPPED_LINK_LOCAL_RE =
   /^::ffff:(?:169\.254\.\d{1,3}\.\d{1,3}|a9fe:[0-9a-f]{1,4}|224\.0\.0\.\d{1,3}|e000:[0-9a-f]{1,2})$/i;
 
-export interface DeadManPingUrlIssue {
+interface DeadManPingUrlIssue {
   message: string;
   actionLabel?: string;
   suggestedUrl?: string;

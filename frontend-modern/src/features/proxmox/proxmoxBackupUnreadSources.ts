@@ -31,7 +31,7 @@ const scopeLabel = (scope: ProtectionUnreadScope): string => {
   }
 };
 
-export interface UnreadBackupSource {
+interface UnreadBackupSource {
   label: string;
   provider: RecoveryPlatform;
   accessDenied: boolean;

@@ -23,7 +23,7 @@ const noAlertStyles = {
  * Installations can reuse host names, so a name alone does not identify one.
  * `instances` are the labels a platform's alerts carry for that connection.
  */
-export interface AlertNodeScope {
+interface AlertNodeScope {
   node: string;
   instances: readonly string[];
 }

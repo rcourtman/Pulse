@@ -6,7 +6,7 @@ export const PULSE_PATROL_CONTROL_WORKFLOW_PROMPT_SURFACE = 'patrol_control';
 export type WorkflowPromptActivitySurface =
   'pulse_patrol' | 'patrol_control' | 'patrol_autonomy' | 'pulse_pro_activation';
 
-export interface WorkflowPromptActivityRequest {
+interface WorkflowPromptActivityRequest {
   name: string;
   surface?: WorkflowPromptActivitySurface;
 }

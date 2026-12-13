@@ -1,7 +1,7 @@
 import { createSignal } from 'solid-js';
 import type { APITokenRecord } from '@/api/security';
 
-export interface TokenRevealPayload {
+interface TokenRevealPayload {
   token: string;
   record?: APITokenRecord;
   source?: string;

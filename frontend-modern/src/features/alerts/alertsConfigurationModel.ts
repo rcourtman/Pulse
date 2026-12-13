@@ -183,7 +183,7 @@ export interface AlertsConfigurationSnapshot extends Record<DisableAllKey, boole
   pmgThresholds: typeof FACTORY_PMG_THRESHOLDS;
 }
 
-export interface BuildAlertsConfigurationPayloadArgs {
+interface BuildAlertsConfigurationPayloadArgs {
   snapshot: AlertsConfigurationSnapshot;
   rawOverridesConfig: AlertConfig['overrides'];
   alertsActivationState: ActivationState | null;
@@ -763,12 +763,6 @@ export function getThresholdsConfigurationValidationIssue(
   }
 
   return undefined;
-}
-
-export function getThresholdsConfigurationValidationError(
-  snapshot: AlertsConfigurationSnapshot,
-): string | undefined {
-  return getThresholdsConfigurationValidationIssue(snapshot)?.message;
 }
 
 export function buildAlertsConfigurationPayload({

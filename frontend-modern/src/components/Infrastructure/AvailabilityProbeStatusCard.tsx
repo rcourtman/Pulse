@@ -11,11 +11,11 @@ import {
 } from '@/utils/availabilityProbePresentation';
 import { formatRelativeTime } from '@/utils/format';
 
-export interface AvailabilityProbeStatusCardProps {
+interface AvailabilityProbeStatusCardProps {
   availability: ResourceAvailabilityMeta;
 }
 
-export interface AvailabilityProbeStatusCardsProps {
+interface AvailabilityProbeStatusCardsProps {
   availability?: ResourceAvailabilityMeta;
   checks?: ResourceAvailabilityMeta[];
 }

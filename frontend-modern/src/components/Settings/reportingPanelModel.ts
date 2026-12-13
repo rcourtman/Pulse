@@ -8,7 +8,7 @@ import type {
 
 export type ReportingRangeValue = string;
 
-export interface ReportingRequestContext {
+interface ReportingRequestContext {
   end: string;
   format: ReportingFormat;
   metricType: string;
@@ -18,7 +18,7 @@ export interface ReportingRequestContext {
   title: string;
 }
 
-export interface ReportingRequestDefinition {
+interface ReportingRequestDefinition {
   filename: string;
   request: {
     init?: {
@@ -46,7 +46,7 @@ export function getReportingRangeStart(
   return start;
 }
 
-export function buildReportingFilename(
+function buildReportingFilename(
   format: ReportingFormat,
   resourceID: string | null,
   now: Date,

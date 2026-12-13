@@ -33,7 +33,7 @@ import { formatBytes } from '@/utils/format';
 import { formatTemperature } from '@/utils/temperature';
 
 /** A linked disk's current heat under its disk heat policy. */
-export type StoragePoolLinkedDiskHeat = 'critical' | 'warning' | null;
+type StoragePoolLinkedDiskHeat = 'critical' | 'warning' | null;
 
 // A pool's stored history is its used capacity, the alert's own metric. The
 // same catalog the resource drawer charts storage with.
@@ -173,7 +173,7 @@ export function getStoragePoolLinkedDiskSummary(disk: StoragePoolDetailLinkedDis
     .join(' · ');
 }
 
-export interface StoragePoolDrawerExceptionInput {
+interface StoragePoolDrawerExceptionInput {
   record: StorageRecord;
   zfsSummary: StoragePoolDetailZfsSummary | null;
   linkedDisks: StoragePoolDetailLinkedDisk[];
@@ -311,7 +311,7 @@ export function buildStoragePoolDrawerExceptionRows(
   return compactDetailRows(rows);
 }
 
-export interface StoragePoolDrawerDetailInput {
+interface StoragePoolDrawerDetailInput {
   configRows: StoragePoolDetailConfigRow[];
   topologyRows: StoragePoolDetailTopologyRow[];
   zfsSummary: StoragePoolDetailZfsSummary | null;

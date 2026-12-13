@@ -1,40 +1,11 @@
-import type { GuestSnapshot, PBSBackup } from '@/types/api';
+import type { PBSBackup } from '@/types/api';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { getWorkloadTypePresentation } from '@/utils/workloadTypePresentation';
-
-// Pure model logic for ProxmoxBackupsTable: tab identifiers, per-tab sort-key
-// types and their default directions, sort comparators, and workload/label/
-// duration formatting. Kept JSX-free so it can be unit-tested in isolation and
-// shared by the table's sub-view components. The reactive memos, filter
-// toolbars, and rendering stay in ProxmoxBackupsTable.tsx.
-
-export type BackupTabId = 'coverage' | 'recoverable' | 'sources' | 'tasks';
-export type SourceDetailTabId = 'pbs' | 'snapshots' | 'archives';
 
 export type CoverageFilterValue = 'all' | 'attention' | 'protected' | 'unprotected' | 'unknown';
 export type RecoverableFilterValue =
   'all' | 'pbs' | 'archive' | 'snapshot' | 'verified' | 'unverified';
 export type SnapshotFilterValue = 'all' | 'recent' | 'stale' | 'with-ram';
-
-// One guest's aggregated snapshot inventory, the row shape for the Snapshots
-// source-detail table (which expands to list the guest's individual snapshots).
-export interface SnapshotGuestRow {
-  key: string;
-  type: string;
-  vmid: number;
-  instance: string;
-  node: string;
-  snapshots: GuestSnapshot[]; // newest first
-  count: number;
-  withRamCount: number;
-  newestMs: number | undefined;
-  totalBytes: number;
-  // Filter discriminator aligned with the snapshot coverage strip: any
-  // newest-snapshot age > 30d is treated as stale (covers strip's stale
-  // 30–90d and ancient >90d segments). Row-dot colours are derived
-  // independently from classifySnapshotRowAge in the JSX.
-  isStale: boolean;
-}
 
 export function classifyTaskStatus(status: string): {
   variant: StatusIndicatorVariant;
@@ -171,7 +142,7 @@ export const RECOVERABLE_SORT_DEFAULT_DIRECTION: Record<RecoverableSortKey, 'asc
   state: 'asc',
 };
 
-export type PBSSortKey = 'workload' | 'repository' | 'created' | 'size' | 'protected' | 'verified';
+type PBSSortKey = 'workload' | 'repository' | 'created' | 'size' | 'protected' | 'verified';
 export const PBS_SORT_DEFAULT_DIRECTION: Record<PBSSortKey, 'asc' | 'desc'> = {
   workload: 'asc',
   repository: 'asc',
@@ -181,7 +152,7 @@ export const PBS_SORT_DEFAULT_DIRECTION: Record<PBSSortKey, 'asc' | 'desc'> = {
   verified: 'desc',
 };
 
-export type SnapshotSortKey = 'guest' | 'node' | 'latest' | 'count' | 'size';
+type SnapshotSortKey = 'guest' | 'node' | 'latest' | 'count' | 'size';
 export const SNAPSHOT_SORT_DEFAULT_DIRECTION: Record<SnapshotSortKey, 'asc' | 'desc'> = {
   guest: 'asc',
   node: 'asc',
@@ -190,7 +161,7 @@ export const SNAPSHOT_SORT_DEFAULT_DIRECTION: Record<SnapshotSortKey, 'asc' | 'd
   size: 'desc',
 };
 
-export type ArchiveSortKey =
+type ArchiveSortKey =
   | 'volume'
   | 'guest'
   | 'storage'
@@ -212,7 +183,7 @@ export const ARCHIVE_SORT_DEFAULT_DIRECTION: Record<ArchiveSortKey, 'asc' | 'des
   verified: 'desc',
 };
 
-export type TaskSortKey = 'status' | 'guest' | 'node' | 'started' | 'duration' | 'size';
+type TaskSortKey = 'status' | 'guest' | 'node' | 'started' | 'duration' | 'size';
 export const TASK_SORT_DEFAULT_DIRECTION: Record<TaskSortKey, 'asc' | 'desc'> = {
   status: 'asc',
   guest: 'asc',

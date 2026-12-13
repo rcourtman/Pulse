@@ -35,7 +35,7 @@ export interface FilterDef {
   formatChipValue?: (value: string, options: FilterSelectOption[]) => string;
 }
 
-export interface FilterBarSearch {
+interface FilterBarSearch {
   value: Accessor<string>;
   setValue: (value: string) => void;
   placeholder: string;
@@ -91,7 +91,7 @@ export const serializeFilterSearch = (terms: readonly FilterSearchTerm[], draft:
 
 export const isFilterSet = (filter: FilterDef): boolean => filter.value() !== filter.defaultValue;
 
-export const hasSelectableFilterOptions = (filter: FilterDef): boolean =>
+const hasSelectableFilterOptions = (filter: FilterDef): boolean =>
   !isFilterSet(filter) && filter.options().some((option) => option.value !== filter.defaultValue);
 
 export const hasAddableFilterOptions = (filters: FilterDef[]): boolean =>

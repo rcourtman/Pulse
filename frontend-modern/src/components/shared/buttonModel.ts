@@ -62,7 +62,7 @@ export const BUTTON_SIZE_CLASSES: Record<ButtonSize, string> = {
   iconMd: 'h-9 w-9 min-h-11 min-w-11 p-0 sm:min-h-0 sm:min-w-0',
 };
 
-export type ButtonClassOptions = {
+type ButtonClassOptions = {
   variant?: ButtonVariant;
   size?: ButtonSize;
   class?: string;
@@ -114,7 +114,7 @@ export const COPY_VALUE_BUTTON_SIZE_CLASSES: Record<CopyValueButtonSize, string>
   chip: 'gap-1 px-1.5 py-0.5 text-[10px]',
 };
 
-export type CopyValueButtonClassOptions = {
+type CopyValueButtonClassOptions = {
   variant?: CopyValueButtonVariant;
   size?: CopyValueButtonSize;
   class?: string;
@@ -164,7 +164,7 @@ export const ACTION_ICON_BUTTON_SIZE_CLASSES: Record<ActionIconButtonSize, strin
   lg: 'h-9 w-9',
 };
 
-export type ActionIconButtonClassOptions = {
+type ActionIconButtonClassOptions = {
   tone?: ActionIconButtonTone;
   size?: ActionIconButtonSize;
   class?: string;
@@ -180,12 +180,12 @@ export const getActionIconButtonClass = (options: ActionIconButtonClassOptions =
     .filter(Boolean)
     .join(' ');
 
-export const DRAWER_HEADER_ACTION_GROUP_CLASS = 'flex shrink-0 items-center gap-1.5';
+const DRAWER_HEADER_ACTION_GROUP_CLASS = 'flex shrink-0 items-center gap-1.5';
 
-export const DRAWER_HEADER_ACTION_BUTTON_CLASS =
+const DRAWER_HEADER_ACTION_BUTTON_CLASS =
   'inline-flex h-8 min-h-11 min-w-11 items-center gap-1.5 rounded-sm border border-border bg-surface px-2 text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-wait disabled:opacity-60 sm:min-h-0 sm:min-w-0';
 
-export const DRAWER_HEADER_ICON_BUTTON_CLASS =
+const DRAWER_HEADER_ICON_BUTTON_CLASS =
   'inline-flex h-8 w-8 min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:min-w-0';
 
 export const getDrawerHeaderActionGroupClass = (className?: string): string =>

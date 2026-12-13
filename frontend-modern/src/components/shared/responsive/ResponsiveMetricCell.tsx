@@ -6,7 +6,7 @@ import { formatCpuPercent, formatPercent } from '@/utils/format';
 import { getMetricSeverity } from '@/utils/metricThresholds';
 import type { MetricDisplayThresholds, MetricSeverity } from '@/utils/metricThresholds';
 
-export interface ResponsiveMetricCellProps {
+interface ResponsiveMetricCellProps {
   /** Metric value (0-100 percentage) */
   value: number;
 

@@ -18,7 +18,7 @@ interface WorkloadsWorkloadNodeSelectionOptions {
   showFilters: boolean;
 }
 
-export interface WorkloadsWorkloadNodeSelectionResult {
+interface WorkloadsWorkloadNodeSelectionResult {
   selectedNode: string | null;
   selectedHostHint: null;
   shouldApply: boolean;

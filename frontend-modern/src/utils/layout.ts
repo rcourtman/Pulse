@@ -6,7 +6,7 @@ import { STORAGE_KEYS } from './localStorage';
 import { SettingsAPI } from '@/api/settings';
 import { logger } from './logger';
 
-export type LayoutMode = 'default' | 'full-width';
+type LayoutMode = 'default' | 'full-width';
 
 /**
  * Creates a reactive store for layout mode preference

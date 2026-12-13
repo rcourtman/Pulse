@@ -2,9 +2,9 @@ import type { NodeConfig } from '@/types/nodes';
 
 export type NodeModalNodeType = 'pve' | 'pbs' | 'pmg';
 
-export type NodeModalAuthType = 'password' | 'token';
+type NodeModalAuthType = 'password' | 'token';
 export type NodeModalSetupMode = 'agent' | 'auto' | 'manual';
-export type NodeModalTestStatus = 'success' | 'warning' | 'error';
+type NodeModalTestStatus = 'success' | 'warning' | 'error';
 
 export interface NodeModalFormData {
   name: string;
@@ -45,7 +45,7 @@ export interface NodeModalFormData {
   clusterNodeDisplayNames: Record<string, string>;
 }
 
-export interface NodeModalTestResultPresentation {
+interface NodeModalTestResultPresentation {
   panelClass: string;
   textClass: string;
   icon: NodeModalTestStatus;

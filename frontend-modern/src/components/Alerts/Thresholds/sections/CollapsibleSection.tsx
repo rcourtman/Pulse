@@ -16,7 +16,7 @@ import {
   getAlertThresholdsSectionUnsavedChangesTitle,
 } from '@/utils/alertThresholdsSectionPresentation';
 
-export interface CollapsibleSectionProps {
+interface CollapsibleSectionProps {
   /** Unique identifier for the section */
   id: string;
   /** Section title */
@@ -235,7 +235,7 @@ export const CollapsibleSection: Component<CollapsibleSectionProps> = (props) =>
 
 /**
  * A button for section header actions (e.g., "Edit Defaults") */
-export interface SectionActionButtonProps {
+interface SectionActionButtonProps {
   label: string;
   onClick: () => void;
   icon?: JSX.Element;
@@ -271,7 +271,7 @@ export const SectionActionButton: Component<SectionActionButtonProps> = (props) 
 /**
  * Nested group header within a section (e.g., node name grouping VMs)
  */
-export interface NestedGroupHeaderProps {
+interface NestedGroupHeaderProps {
   title: string;
   subtitle?: string;
   count?: number;

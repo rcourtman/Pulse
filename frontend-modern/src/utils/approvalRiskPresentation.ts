@@ -1,6 +1,6 @@
 import type { MetadataBadgeTone } from '@/components/shared/MetadataBadge';
 
-export interface ApprovalRiskPresentation {
+interface ApprovalRiskPresentation {
   badgeTone: MetadataBadgeTone;
   label: string;
 }
@@ -47,7 +47,7 @@ export function getApprovalRiskPresentation(level?: string): ApprovalRiskPresent
   }
 }
 
-export function getApprovalRiskSortOrder(level?: string): number {
+function getApprovalRiskSortOrder(level?: string): number {
   const normalized = normalizeApprovalRiskLevel(level);
   return APPROVAL_RISK_SORT_ORDER[normalized] ?? APPROVAL_RISK_SORT_ORDER.unknown;
 }

@@ -46,7 +46,7 @@ import {
   type EnableRemoteCommandsTarget,
 } from './enableRemoteCommandsModel';
 
-export interface EnableRemoteCommandsDialogProps {
+interface EnableRemoteCommandsDialogProps {
   isOpen: boolean;
   target: EnableRemoteCommandsTarget | null;
   commandsEnabled?: boolean;

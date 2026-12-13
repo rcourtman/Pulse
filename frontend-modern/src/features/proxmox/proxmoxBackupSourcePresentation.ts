@@ -4,7 +4,7 @@ export const PROXMOX_BACKUP_SOURCE_KINDS = ['pbs', 'archive', 'snapshot'] as con
 
 export type ProxmoxBackupSourceKind = (typeof PROXMOX_BACKUP_SOURCE_KINDS)[number];
 
-export interface ProxmoxBackupSourcePresentation {
+interface ProxmoxBackupSourcePresentation {
   badgeTone: MetadataBadgeTone;
   badgeLabel: string;
   compactFilterLabel: string;

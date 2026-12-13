@@ -36,7 +36,7 @@ export type MapTrafficTier = 'low' | 'medium' | 'high';
 export const MAP_TRAFFIC_ACTIVE_BYTES = 10 * 1024;
 
 /** Minimum combined disk I/O rate (256 KB/s) before a workload counts as disk-active. */
-export const MAP_DISK_ACTIVE_BYTES = 256 * 1024;
+const MAP_DISK_ACTIVE_BYTES = 256 * 1024;
 
 /** Maximum age (2 minutes) before a real-timestamped telemetry sample expires from live indicators. */
 export const MAP_LIVE_SAMPLE_MAX_AGE_MS = 2 * 60 * 1000;
@@ -192,7 +192,7 @@ export interface MapMount {
   used: number;
 }
 
-export interface MapSection {
+interface MapSection {
   key: string;
   label: string;
   items: MapItem[];
@@ -308,7 +308,7 @@ export interface MapHost {
   insideGuestId?: string;
 }
 
-export interface MapGroup {
+interface MapGroup {
   id: string;
   name: string;
   typeLabel: string;
@@ -319,7 +319,7 @@ export interface MapGroup {
 
 export type MapBlock = { kind: 'group'; group: MapGroup } | { kind: 'host'; host: MapHost };
 
-export interface MapTotal {
+interface MapTotal {
   key: string;
   label: string;
   singular: string;

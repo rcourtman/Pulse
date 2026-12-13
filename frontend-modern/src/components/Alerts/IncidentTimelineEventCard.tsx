@@ -12,7 +12,7 @@ import {
   getAlertIncidentTimelineOutputClass,
 } from '@/utils/alertIncidentPresentation';
 
-export interface IncidentTimelineEventCardProps {
+interface IncidentTimelineEventCardProps {
   event: IncidentEvent;
   variant: 'surface' | 'alt';
 }

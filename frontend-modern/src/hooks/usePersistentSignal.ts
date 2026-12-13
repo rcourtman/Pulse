@@ -1,7 +1,7 @@
 import { Accessor, Setter, createEffect, createSignal } from 'solid-js';
 import { logger } from '@/utils/logger';
 
-export type PersistentSignalOptions<T> = {
+type PersistentSignalOptions<T> = {
   /**
    * Custom serialization function. Defaults to `String(value)`.
    */

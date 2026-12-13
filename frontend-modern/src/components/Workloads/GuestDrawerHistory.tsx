@@ -58,7 +58,7 @@ import {
 export { GuestDrawerHistoryRangeSelect };
 
 /** An active alert on one charted metric; a numeric trigger draws a dashed line. */
-export interface GuestDrawerHistoryAlert {
+interface GuestDrawerHistoryAlert {
   severity: 'warning' | 'critical';
   value?: number;
 }

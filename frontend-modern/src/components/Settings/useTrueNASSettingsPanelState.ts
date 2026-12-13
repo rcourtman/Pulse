@@ -19,7 +19,7 @@ type TrueNASConnectionFeedback =
   | { kind: 'failed'; detail: string }
   | { kind: 'destination-refused' };
 
-export interface TrueNASConnectionFormState {
+interface TrueNASConnectionFormState {
   name: string;
   host: string;
   port: string;

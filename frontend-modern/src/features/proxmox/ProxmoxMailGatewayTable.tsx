@@ -203,7 +203,7 @@ const AlertedMetric: Component<{
   </Show>
 );
 
-export type MailGatewayPhoneColumn = 'instance' | 'uptime' | 'mail' | 'queue' | 'deferred';
+type MailGatewayPhoneColumn = 'instance' | 'uptime' | 'mail' | 'queue' | 'deferred';
 
 export type MailGatewayColumn =
   MailGatewayPhoneColumn | 'nodes' | 'version' | 'spam' | 'virus' | 'quarantine';

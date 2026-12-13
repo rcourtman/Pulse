@@ -1,7 +1,7 @@
 import ChevronUpIcon from 'lucide-solid/icons/chevron-up';
 import { children, createMemo, Show, splitProps, type JSX } from 'solid-js';
 
-export interface ObjectDrawerHeaderProps extends JSX.HTMLAttributes<HTMLDivElement> {
+interface ObjectDrawerHeaderProps extends JSX.HTMLAttributes<HTMLDivElement> {
   actions?: JSX.Element;
   children: JSX.Element;
   collapseLabel: string;
@@ -32,7 +32,7 @@ function isSingleInlineAction(items: JSX.Element[]): boolean {
   return false;
 }
 
-export interface ObjectDrawerCollapseButtonProps {
+interface ObjectDrawerCollapseButtonProps {
   collapseLabel: string;
   onCollapse: () => void;
   class?: string;
