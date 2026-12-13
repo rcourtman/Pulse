@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -457,11 +458,11 @@ func (d *Detector) FormatForContext(resourceID string) string {
 
 // Helper functions
 
-var eventCounter int64
+var eventCounter atomic.Uint64
 
 func generateEventID() string {
-	eventCounter++
-	return time.Now().Format("20060102150405") + "-" + intToStr(int(eventCounter%1000))
+	seq := eventCounter.Add(1)
+	return time.Now().Format("20060102150405") + "-" + intToStr(int(seq%1000))
 }
 
 func intToStr(n int) string {
