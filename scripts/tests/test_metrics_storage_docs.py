@@ -165,6 +165,13 @@ class MetricsStorageDocsTest(unittest.TestCase):
             'return "metrics_batch"',
             'return "availability_batch"',
             'return "availability_delete"',
+            "func initializeNewMetricsDB(dbPath, busyTimeoutPragma string) error",
+            '"auto_vacuum(INCREMENTAL)"',
+            '"journal_mode(WAL)"',
+            "const maxReclaimPages = 50000",
+            "PRAGMA incremental_vacuum(%d)",
+            "PRAGMA wal_checkpoint(TRUNCATE)",
+            "PRAGMA freelist_count",
         ):
             with self.subTest(store_marker=marker):
                 self.assertIn(marker, store_go)
@@ -203,6 +210,14 @@ class MetricsStorageDocsTest(unittest.TestCase):
             "batches were dropped earlier since startup",
             "45-second per-transaction context deadline",
             "5-second shutdown timeout",
+            "auto_vacuum=INCREMENTAL",
+            "journal_mode=WAL",
+            "avoiding a full startup VACUUM on first boot",
+            "bounded to 30 minutes",
+            "50,000 freelist pages",
+            "PRAGMA incremental_vacuum",
+            "PRAGMA wal_checkpoint(TRUNCATE)",
+            "freelist_count is 0",
             "3 minutes (DefaultIngestionStallAfter)",
             "at most 35 minutes",
             "metrics-persistence",
