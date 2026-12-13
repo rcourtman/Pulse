@@ -558,7 +558,9 @@ func NewEnhancedEmailManager(config EmailProviderConfig) *EnhancedEmailManager {
 // - Transport retries (this function): up to MaxRetries+1 attempts with RetryDelay between
 // - Queue retries: up to MaxAttempts (default 3) with exponential backoff
 // Total attempts = (MaxRetries+1) * MaxAttempts for transient failures.
-// Deterministic failures stop at the first attempt in both layers.
+// Deterministic failures stop at the first attempt in both layers. A full local
+// rate window also stops the transport layer and hands the queue the window's
+// reset as its retry delay.
 func (e *EnhancedEmailManager) SendEmailWithRetry(subject, htmlBody, textBody string) error {
 	return e.sendEmailWithOptions(subject, htmlBody, textBody, nil, "")
 }
@@ -622,8 +624,11 @@ func (e *EnhancedEmailManager) sendEmailWithOptions(subject, htmlBody, textBody 
 
 		// Check rate limit
 		if err := e.checkRateLimit(); err != nil {
-			lastErr = err
-			continue
+			// Pulse's own window refused the send, so no transport attempt was
+			// made. Sleeping RetryDelay here would hold a queue worker and then
+			// spend another check on the same window. Return the declared
+			// rate-limited failure so the queue retries after the reset.
+			return fmt.Errorf("email withheld after %d send attempts: %w", attempt, err)
 		}
 
 		// Try to send
@@ -670,7 +675,14 @@ func (e *EnhancedEmailManager) checkRateLimit() error {
 	}
 
 	if e.rateLimit.sentCount >= e.config.RateLimit {
-		return fmt.Errorf("rate limit exceeded: %d emails per minute", e.config.RateLimit)
+		// The queue retries a rate-limited row after this delay rather than
+		// its 1s/2s/4s backoff, which otherwise dead-letters a burst before
+		// the one-minute window could reopen. Round up to the next whole
+		// second because queued retry times are stored in Unix seconds.
+		reset := e.rateLimit.lastSent.Add(time.Minute)
+		wait := reset.Truncate(time.Second).Add(time.Second).Sub(now)
+		return FailfWithClassAndRetryAfter(NotificationFailureRateLimited, wait,
+			"local rate limit exceeded: %d emails per minute", e.config.RateLimit)
 	}
 
 	e.rateLimit.sentCount++
