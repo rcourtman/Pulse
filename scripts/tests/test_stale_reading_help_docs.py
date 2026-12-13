@@ -1623,7 +1623,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "**Proxmox Replication** (`/proxmox/replication`)",
             "**Some replication job readings are stale.**",
             "`Affected status, sync times, duration, and failure counts reflect the last successful Proxmox poll, not current conditions.`",
+            "**Some replication job collections failed.**",
             "hiding automatically when active filters narrow to current-only jobs or live polling recovers",
+            "explicit collection error (`error`, `failed`, or `unauthorized`), those rows display **Poll failed · `<age>`** or **Poll failed** (**Poll failed** on phones) instead, expanded drawers lead with **Poll failed.** instead of **Stale data.**, and search matches both `poll failed` and `stale`",
             "[Proxmox replication freshness](RECOVERY.md#proxmox-replication-freshness)",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
@@ -1646,6 +1648,11 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "Affected status, sync",
             "times, duration, and failure counts reflect the last successful Proxmox poll, not",
             "current conditions.",
+            "`Poll failed · ${age}`",
+            ": 'Poll failed'",
+            "compactBadge: collectionFailed ? 'Poll failed' : 'Stale'",
+            "notice().kind === 'collection-error' ? 'Poll failed.' : 'Stale data.'",
+            "staleNotice.kind === 'collection-error' ? ' stale data' : ''",
         ):
             with self.subTest(source="ProxmoxReplicationTable.tsx", marker=marker):
                 self.assertIn(marker, table)

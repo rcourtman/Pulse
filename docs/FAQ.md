@@ -498,10 +498,14 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   the affected Proxmox VE connections in Settings.`) when the owning Proxmox VE
   source reports a collection error. Both banners appear independently,
   hiding automatically when active filters narrow to current-only jobs or live
-  polling recovers. Stale
-  **Healthy** jobs move into the amber **Stale** filter chip while **Failed**,
-  **Pending**, **Unknown**, and **Disabled** rows keep their primary status with
-  an inline amber **Stale** cue. See
+  polling recovers. Stale **Healthy** jobs move into the amber **Stale** filter
+  chip while **Failed**, **Pending**, **Unknown**, and **Disabled** rows keep
+  their primary status with an inline amber **Stale** cue. When the owning
+  Proxmox VE source reports an explicit collection error (`error`, `failed`, or
+  `unauthorized`), those rows display **Poll failed · `<age>`** or **Poll
+  failed** (**Poll failed** on phones) instead, expanded drawers lead with
+  **Poll failed.** instead of **Stale data.**, and search matches both
+  `poll failed` and `stale`. See
   [Proxmox replication freshness](RECOVERY.md#proxmox-replication-freshness).
 - **Proxmox Mail Gateway** (`/proxmox/mail`) shows a filter-aware warning banner
   above the table (**Some Mail Gateway readings are stale.**: `Affected uptime,
