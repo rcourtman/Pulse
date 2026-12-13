@@ -963,7 +963,7 @@ sys.exit(0 if release.exists() else 13)
         # closed if the converter exits non-zero even when the binary exits 0.
         fixture = ExecutedRunnerTest()
         fixture.setUp()
-        self.addCleanup(fixture.tmp.cleanup)
+        self.addCleanup(fixture.doCleanups)
 
         result, target = fixture.execute("scripts/installtests", 0,
                                          ASSERT_SIGINT_NOT_IGNORED="1")
