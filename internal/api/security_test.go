@@ -996,6 +996,7 @@ func TestTrackUserSession(t *testing.T) {
 }
 
 func TestGetSessionUsername(t *testing.T) {
+	InitSessionStore(t.TempDir())
 	resetSessionTracking()
 
 	t.Run("returns empty for unknown session", func(t *testing.T) {
