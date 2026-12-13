@@ -206,3 +206,26 @@ func TestOutboundPolicy_RefusesFullyQualifiedMetadataHostnames(t *testing.T) {
 		t.Fatalf("ValidateOutboundHost(metadata.google.internal.) = %v, want metadata host refusal", err)
 	}
 }
+
+func TestValidateOutboundIP_TreatSpecialUseAsPrivate(t *testing.T) {
+	publicOnly := RestrictedOutboundHTTPOptions{TreatSpecialUseAsPrivate: true}
+	for _, raw := range []string{"100.64.0.1", "100.127.255.254", "192.0.0.8", "198.18.0.1", "240.0.0.1", "::ffff:100.64.0.1", "64:ff9b::6440:1"} {
+		if err := validateOutboundIP(net.ParseIP(raw), publicOnly); err == nil || !strings.Contains(err.Error(), "special-use internal addresses are not allowed") {
+			t.Errorf("validateOutboundIP(%s) = %v, want special-use refusal", raw, err)
+		}
+	}
+	if err := validateOutboundIP(net.ParseIP("93.184.216.34"), publicOnly); err != nil {
+		t.Errorf("public address refused: %v", err)
+	}
+
+	// Without the flag, and with private networks allowed, the ranges keep
+	// today's treatment (an audit webhook to a Tailscale node, for example).
+	for _, opts := range []RestrictedOutboundHTTPOptions{
+		{},
+		{AllowPrivateIPs: true, TreatSpecialUseAsPrivate: true},
+	} {
+		if err := validateOutboundIP(net.ParseIP("100.64.0.1"), opts); err != nil {
+			t.Errorf("opts %+v refused 100.64.0.1: %v", opts, err)
+		}
+	}
+}

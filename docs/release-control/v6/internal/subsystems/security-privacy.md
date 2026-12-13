@@ -5699,7 +5699,14 @@ An organization's owner or admin is not the instance operator, so the addresses
 they can make this server connect to are limited by
 `securityutil.TenantOutboundPolicy`: never loopback, link-local, unspecified,
 multicast or cloud metadata addresses (including IPv6 transition forms), and on
-Pulse Cloud no private address either. A host name is refused unless every
+Pulse Cloud no private address either. On Pulse Cloud "private" includes the
+special-use ranges `net.IP.IsPrivate` misses (100.64.0.0/10 shared address
+space, 192.0.0.0/24, 198.18.0.0/15, 240.0.0.0/4 and the rest of
+`IsSpecialUseInternalIP`, 13 December 2026): `CheckTenantOutboundDestination`
+and the `ConnectionOutboundTenantPublic` dialer set
+`RestrictedOutboundHTTPOptions.TreatSpecialUseAsPrivate`, which no other
+client sets, so instance-level public-only clients such as the audit webhook
+keep their behaviour. A host name is refused unless every
 address it resolves to passes (`pkg/securityutil.ValidateOutboundHost`).
 A destination must name the same host however its caller dials it: one without
 a scheme that contains `@` (an IPv6 zone when dialed as written, user

@@ -19,6 +19,13 @@ type RestrictedOutboundHTTPOptions struct {
 	AllowedSchemes  []string
 	AllowPrivateIPs bool
 	AllowLoopback   bool
+	// TreatSpecialUseAsPrivate holds the IsSpecialUseInternalIP ranges
+	// (100.64.0.0/10 shared address space, 192.0.0.0/24, 198.18.0.0/15 and
+	// the rest) to the private-address rule, so they are refused unless
+	// AllowPrivateIPs is set. net.IP.IsPrivate covers only RFC 1918 and
+	// fc00::/7. Set it where "no private addresses" must mean no network
+	// that is not public, such as Pulse Cloud tenant destinations.
+	TreatSpecialUseAsPrivate bool
 	// ResponseHeaderTimeout bounds the wait for response headers without
 	// imposing an overall deadline on a streaming response body.
 	ResponseHeaderTimeout time.Duration
@@ -117,6 +124,9 @@ func validateOutboundIP(ip net.IP, opts RestrictedOutboundHTTPOptions) error {
 	}
 	if !opts.AllowPrivateIPs && ip.IsPrivate() {
 		return fmt.Errorf("private addresses are not allowed")
+	}
+	if !opts.AllowPrivateIPs && opts.TreatSpecialUseAsPrivate && IsSpecialUseInternalIP(ip) {
+		return fmt.Errorf("special-use internal addresses are not allowed")
 	}
 	// Every check above reads the literal address bytes, so an IPv6 transition
 	// address hides its real IPv4 destination from all of them. Hold the
