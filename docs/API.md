@@ -562,7 +562,7 @@ request path. Do not substitute a display name or a Proxmox VM number.
 
 | Endpoint | Required scope | Result |
 | --- | --- | --- |
-| `GET /api/resources/{id}/operator-state` | `monitoring:read` | Returns the saved state, or HTTP 404 with `operator_state_not_set` when no state is saved. |
+| `GET /api/resources/{id}/operator-state` | `monitoring:read` | Returns the saved state, or HTTP 404 with `operator_state_not_set` when no state is saved. Add `?view=lookup` to receive HTTP 200 with `{"configured": false}` or `{"configured": true, "state": ...}` instead of HTTP 404 when unset. |
 | `PUT /api/resources/{id}/operator-state` | `monitoring:write` | Replaces the entire state and returns the saved record. |
 | `DELETE /api/resources/{id}/operator-state` | `monitoring:write` | Removes the entire state, returning HTTP 204 even if it was already absent. |
 
@@ -599,9 +599,24 @@ with this one-time window. The API rejects a record containing both.
 
 | Field | Meaning |
 | --- | --- |
+| `monitoringMode` | Per-resource alerting posture: `normal` (default), `expected_offline` (suppresses availability alerts for intentionally offline resources), or `muted` (stops alerts and Patrol attention). |
+| `lifecycleState` | Operational lifecycle: `active` (default) or `retired` (removes the resource from alert attention and refuses automated remediation while keeping provider inventory discoverable). Changing `lifecycleState` requires action-approval authority. |
 | `maintenanceStartAt`, `maintenanceEndAt` | RFC3339 timestamps. Supply both, with the end strictly after the start. The window is active from the start, inclusive, until the end, exclusive. |
 | `maintenanceScope` | `resource` applies only to that exact resource and is never inherited by descendants (the default). `resource_and_descendants` covers the resource and its descendants in Pulse's resource hierarchy, including Proxmox VMs and containers under a node, PBS datastores, and Docker containers running on a covered host or linked Proxmox VM/node. |
 | `maintenanceReason` | Optional explanation of the planned work. |
+
+To restore normal monitoring on a muted or expected-offline resource without
+clearing unrelated overrides (such as maintenance windows, criticality, notes,
+or remediation policy), read the latest record first, set
+`"monitoringMode": "normal"` and `"intentionallyOffline": false`, and `PUT` the
+full record back. Do not `DELETE` the record unless you intend to remove all
+saved operator settings for that resource, and do not delete or recreate a
+Proxmox or PBS connection to un-mute it. On current `main` builds (not yet in
+`v6.10.0` or `v6.11.0-rc.2`), the UI also surfaces **Alerts muted**,
+**Expected offline**, and **Retired** badges alongside direct **Resume
+monitoring** and **Resume normal monitoring** controls in **Proxmox → Backups →
+Backup servers** and **Alerts → Thresholds** that perform this same
+override-preserving `PUT`.
 
 The response includes `maintenanceWindowActive` and, while active,
 `maintenanceActiveStartAt` and `maintenanceActiveEndAt`. The server sets the
