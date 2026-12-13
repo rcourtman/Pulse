@@ -42,7 +42,9 @@ func TestProviderMSPProductionStartup(t *testing.T) {
 		t.Fatalf("unsupported startup acceptance transport/platform: %q/%s", transport, runtime.GOOS)
 	}
 	root := repoFile()
-	if assets, err := filepath.Glob(filepath.Join(root, "internal/api/frontend-modern/dist/assets/*.js")); err != nil || len(assets) == 0 {
+	rawAssets, err := filepath.Glob(filepath.Join(root, "internal/api/frontend-modern/dist/assets/*.js"))
+	gzAssets, gzErr := filepath.Glob(filepath.Join(root, "internal/api/frontend-modern/dist/assets/*.js.gz"))
+	if err != nil || gzErr != nil || (len(rawAssets) == 0 && len(gzAssets) == 0) {
 		t.Fatal("startup acceptance requires the real frontend build, not the unit-test embed stub")
 	}
 	issuerPublic, issuerPrivate, err := ed25519.GenerateKey(rand.Reader)

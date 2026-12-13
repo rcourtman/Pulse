@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import tarfile
@@ -59,7 +60,7 @@ def recipe(source):
     shell = steps[VERIFY]["run"]
     for command in ("set -euo pipefail", "checkout_sha=$(git rev-parse HEAD)", "test -s frontend-modern/dist/index.html",
                     "test -d frontend-modern/dist/assets",
-                    "diff -qr --no-dereference frontend-modern/dist internal/api/frontend-modern/dist",
+                    "python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist",
                     'go build -mod=readonly -p=2 -o "$RUNNER_TEMP/pulse-real-embed" ./cmd/pulse',
                     "go vet -mod=readonly -p=2 ./cmd/pulse ./internal/api"):
         if command not in shell:
@@ -100,7 +101,8 @@ class FrontendRealEmbed(unittest.TestCase):
             if mutation == "changed served byte": (embed / "assets/app.js").write_text("different bytes\n")
             if mutation == "extra served file": (embed / "extra.js").write_text("extra bytes\n")
             if mutation == "missing embedded file": (embed / "assets/app.js").unlink()
-            for name in ("tools", "runner-temp"): (f / name).mkdir()
+            for name in ("tools", "runner-temp", "scripts"): (f / name).mkdir()
+            shutil.copy2(ROOT / "scripts/verify_frontend_embed.py", f / "scripts/verify_frontend_embed.py")
             (f / "tools/go").write_text(COMPILER)
             (f / "tools/git").write_text("#!/bin/sh\n[ \"$*\" = 'rev-parse HEAD' ] || exit 97\n[ \"$GIT_EXIT\" = 0 ] || exit \"$GIT_EXIT\"\necho 0123456789012345678901234567890123456789\n")
             for name in ("go", "git"): (f / "tools" / name).chmod(0o700)
@@ -118,6 +120,32 @@ class FrontendRealEmbed(unittest.TestCase):
                                 ["vet", "-mod=readonly", "-p=2", "./cmd/pulse", "./internal/api"]])
         self.assertTrue(built)
         self.assertIn("REAL_EMBED_CHECKOUT=0123456789012345678901234567890123456789", result.stdout)
+
+    def test_precompressed_gz_embed_matches_source_and_detects_corruption(self):
+        import gzip as _gzip
+        result = subprocess.run(
+            ["python3", str(ROOT / "scripts/verify_frontend_embed.py"), "--help"],
+            capture_output=True, text=True, timeout=5,
+        )
+        self.assertEqual(result.returncode, 2)
+        with tempfile.TemporaryDirectory(prefix="pulse-gz-embed-") as directory:
+            f = Path(directory)
+            (f / "src/assets").mkdir(parents=True)
+            (f / "emb/assets").mkdir(parents=True)
+            raw = b"console.log('precompressed');\n"
+            (f / "src/assets/app.js").write_bytes(raw)
+            (f / "emb/assets/app.js.gz").write_bytes(_gzip.compress(raw))
+            ok = subprocess.run(
+                ["python3", str(ROOT / "scripts/verify_frontend_embed.py"), str(f / "src"), str(f / "emb")],
+                capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            (f / "emb/assets/app.js.gz").write_bytes(_gzip.compress(b"tampered\n"))
+            bad = subprocess.run(
+                ["python3", str(ROOT / "scripts/verify_frontend_embed.py"), str(f / "src"), str(f / "emb")],
+                capture_output=True, text=True, timeout=5,
+            )
+            self.assertNotEqual(bad.returncode, 0)
 
     def test_missing_or_changed_embed_refuses_before_compiler(self):
         for mutation in ("missing index", "empty index", "missing assets", "changed served byte", "extra served file", "missing embedded file"):
@@ -299,6 +327,9 @@ class FrontendEmbedTransfer(unittest.TestCase):
             base = Path(directory)
             producer, consumer = base / "producer", base / "consumer"
             producer.mkdir(); consumer.mkdir()
+            (producer / "scripts").mkdir(); (consumer / "scripts").mkdir()
+            shutil.copy2(ROOT / "scripts/verify_frontend_embed.py", producer / "scripts/verify_frontend_embed.py")
+            shutil.copy2(ROOT / "scripts/verify_frontend_embed.py", consumer / "scripts/verify_frontend_embed.py")
             tools = base / "tools"; tools.mkdir()
             git = tools / "git"
             git.write_text('#!/bin/sh\n[ "$*" = "rev-parse HEAD" ] || exit 97\necho ' + self.SHA + '\n')

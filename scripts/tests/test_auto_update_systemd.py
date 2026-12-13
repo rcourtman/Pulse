@@ -49,7 +49,7 @@ def recipe(source):
     shell = "\n".join(line[10:] for line in shell.splitlines()) + "\n"
     for command in ('test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"',
                     "git diff --quiet HEAD",
-                    "diff -qr --no-dereference frontend-modern/dist internal/api/frontend-modern/dist",
+                    "python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist",
                     "-ldflags='-X main.Version=v0.0.1'", "-ldflags='-X main.Version=v0.0.2'",
                     "go build -mod=readonly -p=2", "sudo env -i",
                     "GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted GITHUB_REPOSITORY=rcourtman/Pulse",
@@ -533,6 +533,8 @@ class NativeContracts(unittest.TestCase):
     def run_recipe(self, failure="", mismatch=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); tools = root / "tools"; tools.mkdir()
+            (root / "scripts").mkdir()
+            shutil.copy2(ROOT / "scripts/verify_frontend_embed.py", root / "scripts/verify_frontend_embed.py")
             for name in ("frontend-modern/dist", "internal/api/frontend-modern/dist"):
                 (root / name).mkdir(parents=True); (root / name / "index.html").write_text("real-embed fixture\n")
             trace = root / "trace"
