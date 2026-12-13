@@ -186,7 +186,12 @@ datasets, disks, ZFS snapshots, replication tasks, and alerts. Those resources
 appear on the dedicated TrueNAS page.
 
 When a TrueNAS connection hits a collection error, stops reporting fresh
-telemetry, or goes offline in Pulse, **TrueNAS → Storage** (`/truenas/storage`)
+telemetry, or goes offline in Pulse, **TrueNAS → Overview** (`/truenas/overview`)
+separates **TrueNAS collection failed** (`error`, `failed`, or `unauthorized`,
+with **Collection error** on affected **Systems** rows) from **Some TrueNAS
+readings are stale** without treating a stale linked agent as stale TrueNAS
+collection, and links **How to check TrueNAS polling** to
+[Stale TrueNAS data](TRUENAS.md#stale-truenas-data). **TrueNAS → Storage** (`/truenas/storage`)
 shows a filter-aware warning banner whenever any displayed pool, dataset, or
 physical disk is affected: **Some TrueNAS storage collections failed.** when the
 TrueNAS source reports a failed collection, or **Some TrueNAS storage readings
@@ -199,7 +204,8 @@ snapshots and replication tasks **Stale data** (**Stale** on phones for stale
 failed collection, excludes stale **Healthy** and **Running** events from those
 filters, includes them in **Attention** and the dynamic amber **Stale** filter
 chip, and shows an inline warning notice with **Status** and **Last reported**
-in expanded row details. See [No data showing?](#no-data-showing) and
+in expanded row details. See [No data showing?](#no-data-showing),
+[Stale TrueNAS data](TRUENAS.md#stale-truenas-data), and
 [Read TrueNAS protection evidence](TRUENAS.md#read-truenas-protection-evidence).
 
 ### How is navigation organised in Pulse v6?
@@ -634,7 +640,17 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   page-level banner (**Some TrueNAS readings are stale**: `An online Pulse
   agent does not confirm that TrueNAS is still updating. Health alerts may be
   missing or still reflect an earlier poll.`) appears without treating a stale
-  linked agent as stale TrueNAS collection.
+  linked agent as stale TrueNAS collection. When a visible TrueNAS source
+  explicitly reports `error`, `failed`, or `unauthorized`, a separate
+  **TrueNAS collection failed** warning (`Health alerts may be missing or out
+  of date. Check the affected TrueNAS connections in Settings, even if the
+  Pulse agent is online.`) appears independently alongside it until each
+  recovers, and affected **Systems** rows show **Collection error** (with live
+  last-reading age when known) instead of **Stale data**. Each warning names
+  affected systems using TrueNAS's own last reading time (or counts affected
+  alerts when only **Health Alerts** rows are affected) and links **How to
+  check TrueNAS polling** to
+  [Stale TrueNAS data](TRUENAS.md#stale-truenas-data).
 - **Kubernetes clusters, nodes, pods, Deployments and controllers**, together
   with the remaining Kubernetes inventory tables (**Autoscaling**, **Services**,
   **Networking**, **Storage**, **Configuration**, **Policy** and **Events**),
