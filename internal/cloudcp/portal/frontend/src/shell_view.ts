@@ -16,6 +16,8 @@ import {
   workspaceActiveAlertState,
   workspaceHealthLabel,
   workspaceHealthState,
+  workspaceHealthTitle,
+  workspaceLastAgentAge,
   workspaceRowNote,
   workspaceSetupGuide,
   workspaceSetupLabel,
@@ -284,13 +286,18 @@ function countReadyWorkspaces(workspaces: PortalWorkspaceSummary[]): number {
 
 function healthBadgeHTML(workspace: PortalWorkspaceSummary): string {
   var status = workspaceHealthState(workspace);
+  var title = workspaceHealthTitle(workspace);
+  var titleAttr = title ? ' title="' + escapeAttr(title) + '"' : '';
   if (status === 'healthy') {
-    return '<span class="badge badge-healthy">' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
+    return '<span class="badge badge-healthy"' + titleAttr + '>' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
+  }
+  if (status === 'stale') {
+    return '<span class="badge badge-stale"' + titleAttr + '>' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
   }
   if (status === 'unhealthy') {
-    return '<span class="badge badge-unhealthy">' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
+    return '<span class="badge badge-unhealthy"' + titleAttr + '>' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
   }
-  return '<span class="badge badge-checking">' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
+  return '<span class="badge badge-checking"' + titleAttr + '>' + escapeHTML(workspaceHealthLabel(workspace)) + '</span>';
 }
 
 function setupBadgeHTML(workspace: PortalWorkspaceSummary): string {
@@ -354,7 +361,7 @@ function attentionWorkspaces(workspaces: PortalWorkspaceSummary[]): PortalWorksp
   var results: PortalWorkspaceSummary[] = [];
   for (var i = 0; i < workspaces.length; i += 1) {
     var status = workspaceHealthState(workspaces[i]);
-    if (workspaceActiveAlertState(workspaces[i]) === 'critical' || status === 'unhealthy' || status === 'checking') {
+    if (workspaceActiveAlertState(workspaces[i]) === 'critical' || status === 'unhealthy' || status === 'stale' || status === 'checking') {
       results.push(workspaces[i]);
     }
   }
@@ -485,9 +492,13 @@ function renderWorkspaceCard(account: PortalAccountSummary, workspace: PortalWor
   var state = String(workspace.state || '');
   var clientLanguage = accountUsesClientLanguage(account);
   var createdLabel = formatWorkspaceDate(workspace.created_at);
+  var lastAgentAge = workspaceLastAgentAge(workspace);
   var metaParts = [];
   if (state) {
     metaParts.push('<span class="workspace-meta-item">' + escapeHTML(titleCase(state)) + '</span>');
+  }
+  if (lastAgentAge) {
+    metaParts.push('<span class="workspace-meta-item">Last agent ' + escapeHTML(lastAgentAge) + ' ago</span>');
   }
   if (createdLabel) {
     metaParts.push('<span class="workspace-meta-item">Created ' + escapeHTML(createdLabel) + '</span>');
@@ -531,13 +542,13 @@ function renderWorkspaceCard(account: PortalAccountSummary, workspace: PortalWor
         '</div>' +
         (metaParts.length ? '<div class="workspace-meta">' + metaParts.join('') + '</div>' : '') +
       '</div>' +
-      '<div class="workspace-row-status-cell workspace-row-status-cell-badge">' +
+      '<div class="workspace-row-status-cell workspace-row-status-cell-badge" data-label="Setup">' +
         setupBadgeHTML(workspace) +
       '</div>' +
-      '<div class="workspace-row-status-cell workspace-row-status-cell-badge">' +
+      '<div class="workspace-row-status-cell workspace-row-status-cell-badge" data-label="Alerts">' +
         alertBadgeHTML(workspace) +
       '</div>' +
-      '<div class="workspace-row-status-cell workspace-row-status-cell-badge">' +
+      '<div class="workspace-row-status-cell workspace-row-status-cell-badge" data-label="Health">' +
         healthBadgeHTML(workspace) +
       '</div>' +
       '<div class="workspace-actions">' +
@@ -616,7 +627,7 @@ function attentionWorkspaceEntries(entries: WorkspaceSummaryEntry[]): WorkspaceS
   var results: WorkspaceSummaryEntry[] = [];
   for (var i = 0; i < entries.length; i += 1) {
     var status = workspaceHealthState(entries[i].workspace);
-    if (!['active', 'suspended'].includes(String(entries[i].workspace.state || '')) || hasCriticalAlerts(entries[i].workspace) || status === 'unhealthy' || status === 'checking') {
+    if (!['active', 'suspended'].includes(String(entries[i].workspace.state || '')) || hasCriticalAlerts(entries[i].workspace) || status === 'unhealthy' || status === 'stale' || status === 'checking') {
       results.push(entries[i]);
     }
   }

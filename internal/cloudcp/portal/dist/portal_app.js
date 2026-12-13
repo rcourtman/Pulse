@@ -47,40 +47,108 @@
   }
 
   // src/workspace_presentation.ts
-  function workspaceHealthState(workspace) {
-    if (workspace.health_status === "healthy" || workspace.health_status === "checking" || workspace.health_status === "unhealthy") {
-      return workspace.health_status;
-    }
-    if (workspace.healthy) return "healthy";
-    if (workspace.last_health_check) return "unhealthy";
-    return "checking";
+  var WORKSPACE_HEALTH_STALE_MS = 5 * 60 * 1e3;
+  function parseTimestampMs(value) {
+    if (!value) return null;
+    var ms = Date.parse(String(value));
+    return Number.isNaN(ms) ? null : ms;
   }
-  function workspaceStatusCopy(workspace) {
-    var status = workspaceHealthState(workspace);
+  function formatWorkspaceAge(value, now = /* @__PURE__ */ new Date()) {
+    var timestampMs = parseTimestampMs(value);
+    if (timestampMs === null) return "";
+    var elapsedMs = Math.max(0, now.getTime() - timestampMs);
+    var minutes = Math.floor(elapsedMs / 6e4);
+    if (minutes < 1) return "<1m";
+    if (minutes < 60) return String(minutes) + "m";
+    var hours = Math.floor(minutes / 60);
+    if (hours < 24) return String(hours) + "h";
+    var days = Math.floor(hours / 24);
+    return String(days) + "d";
+  }
+  function workspaceHealthCheckAge(workspace, now = /* @__PURE__ */ new Date()) {
+    return formatWorkspaceAge(workspace.last_health_check, now);
+  }
+  function workspaceLastAgentAge(workspace, now = /* @__PURE__ */ new Date()) {
+    return formatWorkspaceAge(workspace.last_agent_seen_at, now);
+  }
+  function isWorkspaceHealthCheckStale(workspace, now = /* @__PURE__ */ new Date()) {
+    if (String(workspace.state || "") !== "active") return false;
+    var checkedAt = parseTimestampMs(workspace.last_health_check);
+    if (checkedAt === null) return false;
+    return now.getTime() - checkedAt > WORKSPACE_HEALTH_STALE_MS;
+  }
+  function workspaceHealthState(workspace, now = /* @__PURE__ */ new Date()) {
+    var baseStatus;
+    if (workspace.health_status === "healthy" || workspace.health_status === "checking" || workspace.health_status === "unhealthy") {
+      baseStatus = workspace.health_status;
+    } else if (workspace.healthy) {
+      baseStatus = "healthy";
+    } else if (workspace.last_health_check) {
+      baseStatus = "unhealthy";
+    } else {
+      baseStatus = "checking";
+    }
+    if (baseStatus === "healthy" && isWorkspaceHealthCheckStale(workspace, now)) {
+      return "stale";
+    }
+    return baseStatus;
+  }
+  function workspaceStatusCopy(workspace, now = /* @__PURE__ */ new Date()) {
+    var status = workspaceHealthState(workspace, now);
     var state = String(workspace.state || "");
+    var checkAge = workspaceHealthCheckAge(workspace, now);
     if (state === "suspended") return "This workspace is suspended.";
     if (state === "failed") return "This workspace is in a failed state.";
     if (state === "canceled") return "This workspace is canceled. Review billing before continuing setup.";
     if (state !== "active") return "This workspace is " + (state || "in an unknown state") + ". Review its state before continuing setup.";
-    if (status === "healthy") return "Latest health check is healthy.";
-    if (status === "unhealthy") return "Latest health check is unhealthy.";
+    if (status === "stale") {
+      return checkAge ? "Last health check was healthy " + checkAge + " ago. Health checks have stopped updating." : "Health checks have stopped updating.";
+    }
+    if (status === "healthy") {
+      return checkAge ? "Latest health check is healthy (" + checkAge + " ago)." : "Latest health check is healthy.";
+    }
+    if (status === "unhealthy") {
+      return checkAge ? "Latest health check is unhealthy (" + checkAge + " ago)." : "Latest health check is unhealthy.";
+    }
     return "Latest health check is still pending.";
   }
-  function workspaceHealthLabel(workspace) {
-    var status = workspaceHealthState(workspace);
+  function workspaceHealthLabel(workspace, now = /* @__PURE__ */ new Date()) {
+    var status = workspaceHealthState(workspace, now);
+    var checkAge = workspaceHealthCheckAge(workspace, now);
+    if (status === "stale") {
+      return checkAge ? "Stale \xB7 " + checkAge : "Stale";
+    }
     if (status === "healthy") return "Healthy";
     if (status === "unhealthy") return "Unhealthy";
     return "Checking";
   }
-  function workspaceRowNote(workspace) {
-    var status = workspaceHealthState(workspace);
+  function workspaceHealthTitle(workspace, now = /* @__PURE__ */ new Date()) {
+    var status = workspaceHealthState(workspace, now);
+    var checkAge = workspaceHealthCheckAge(workspace, now);
+    if (status === "stale") {
+      return checkAge ? "Last health check was healthy " + checkAge + " ago (stale)" : "Health check is stale";
+    }
+    if (status === "healthy") {
+      return checkAge ? "Healthy \xB7 checked " + checkAge + " ago" : "Healthy";
+    }
+    if (status === "unhealthy") {
+      return checkAge ? "Unhealthy \xB7 checked " + checkAge + " ago" : "Unhealthy";
+    }
+    return "Health check pending";
+  }
+  function workspaceRowNote(workspace, now = /* @__PURE__ */ new Date()) {
+    var status = workspaceHealthState(workspace, now);
     var state = String(workspace.state || "");
     if (state === "suspended") return "Suspended";
     if (state === "failed") return "Failed";
     if (state !== "active") return state === "canceled" ? "Canceled" : "Review state";
     if (status === "checking") return "Health check pending";
+    if (status === "stale") {
+      var checkAge = workspaceHealthCheckAge(workspace, now);
+      return checkAge ? "Health check stale (" + checkAge + " ago)" : "Health check stale";
+    }
     if (status === "unhealthy") return "Unhealthy";
-    var setup = workspaceSetupState(workspace);
+    var setup = workspaceSetupState(workspace, now);
     if (setup === "ready") return "Ready";
     if (setup === "install_agents") return "Install first agent";
     if (setup === "configure_outputs") return "Configure alerts and reports";
@@ -111,12 +179,9 @@
     return parts.join(", ");
   }
   function workspaceActiveAlertsUpdatedLabel(workspace, now = /* @__PURE__ */ new Date()) {
-    if (!workspace.active_alerts_updated_at) return "no alert data yet";
-    var updated = new Date(workspace.active_alerts_updated_at);
-    if (Number.isNaN(updated.getTime())) return "no alert data yet";
-    var minutes = Math.max(0, Math.round((now.getTime() - updated.getTime()) / 6e4));
-    if (minutes <= 1) return "as of 1 min ago";
-    return "as of " + String(minutes) + " min ago";
+    var age = formatWorkspaceAge(workspace.active_alerts_updated_at, now);
+    if (!age) return "no alert data yet";
+    return "as of " + age + " ago";
   }
   function positiveCount(value) {
     return hasNumber(value) && Number(value) > 0;
@@ -131,10 +196,10 @@
     }
     return "";
   }
-  function workspaceSetupState(workspace) {
+  function workspaceSetupState(workspace, now = /* @__PURE__ */ new Date()) {
     var state = String(workspace.state || "");
-    var health = workspaceHealthState(workspace);
-    if (state !== "active" || health === "unhealthy") return "review";
+    var health = workspaceHealthState(workspace, now);
+    if (state !== "active" || health === "unhealthy" || health === "stale") return "review";
     if (health === "checking") return "setup_path";
     var knowsAgentCount = hasNumber(workspace.agent_count);
     var knowsAlertCount = hasNumber(workspace.alert_route_count);
@@ -153,8 +218,8 @@
     if (explicit) return explicit;
     return "setup_path";
   }
-  function workspaceSetupLabel(workspace) {
-    switch (workspaceSetupState(workspace)) {
+  function workspaceSetupLabel(workspace, now = /* @__PURE__ */ new Date()) {
+    switch (workspaceSetupState(workspace, now)) {
       case "ready":
         return "Ready";
       case "install_agents":
@@ -167,8 +232,8 @@
         return "Setup path";
     }
   }
-  function workspaceSetupNextStep(workspace) {
-    switch (workspaceSetupState(workspace)) {
+  function workspaceSetupNextStep(workspace, now = /* @__PURE__ */ new Date()) {
+    switch (workspaceSetupState(workspace, now)) {
       case "ready":
         return "Open the workspace when you need to work inside this client boundary.";
       case "install_agents":
@@ -184,15 +249,15 @@
   function workspaceIdentityCopy(workspace) {
     return "Client workspace boundary: " + workspace.display_name + ". Hostnames can repeat across clients because agents, alerts, and reports stay scoped to this workspace.";
   }
-  function workspaceSetupDiagnostics(workspace) {
-    var setup = workspaceSetupState(workspace);
+  function workspaceSetupDiagnostics(workspace, now = /* @__PURE__ */ new Date()) {
+    var setup = workspaceSetupState(workspace, now);
     var diagnostics = [];
     if (setup === "ready") {
       diagnostics.push("Reporting agent, enabled alert route, and enabled report schedule are present.");
       return diagnostics;
     }
     if (setup === "review") {
-      diagnostics.push(workspaceStatusCopy(workspace));
+      diagnostics.push(workspaceStatusCopy(workspace, now));
       return diagnostics;
     }
     if (zeroCount(workspace.agent_count)) {
@@ -213,22 +278,22 @@
       );
     }
     if (!diagnostics.length) {
-      diagnostics.push(workspaceSetupNextStep(workspace));
+      diagnostics.push(workspaceSetupNextStep(workspace, now));
     }
     return diagnostics;
   }
   function workspaceReportScheduleCount(workspace) {
     return workspace.report_schedule_count;
   }
-  function workspaceSetupGuide(workspace) {
-    var setup = workspaceSetupState(workspace);
+  function workspaceSetupGuide(workspace, now = /* @__PURE__ */ new Date()) {
+    var setup = workspaceSetupState(workspace, now);
     if (setup === "ready") {
       return {
         title: "Ready",
         description: "Agents, alert routing and reports are set up. Send a test alert and generate a report to check they arrive.",
         primaryAction: "open",
         primaryLabel: "Open workspace",
-        diagnostics: workspaceSetupDiagnostics(workspace)
+        diagnostics: workspaceSetupDiagnostics(workspace, now)
       };
     }
     if (setup === "review") {
@@ -237,7 +302,7 @@
         description: "Resolve the workspace state before continuing client setup.",
         primaryAction: "review",
         primaryLabel: "Review workspace",
-        diagnostics: workspaceSetupDiagnostics(workspace)
+        diagnostics: workspaceSetupDiagnostics(workspace, now)
       };
     }
     if (setup === "install_agents") {
@@ -246,7 +311,7 @@
         description: "Start inside this isolated client workspace so the first reporting token and future hostnames stay scoped to the client.",
         primaryAction: "install",
         primaryLabel: "Install agents",
-        diagnostics: workspaceSetupDiagnostics(workspace)
+        diagnostics: workspaceSetupDiagnostics(workspace, now)
       };
     }
     if (setup === "configure_outputs") {
@@ -257,7 +322,7 @@
         description: "Finish the output side before this workspace leaves onboarding.",
         primaryAction: "outputs",
         primaryLabel: workspaceOutputsActionLabel(workspace),
-        diagnostics: workspaceSetupDiagnostics(workspace)
+        diagnostics: workspaceSetupDiagnostics(workspace, now)
       };
     }
     return {
@@ -265,11 +330,11 @@
       description: "Open the client workspace and continue the next setup task from there.",
       primaryAction: "install",
       primaryLabel: "Open setup",
-      diagnostics: workspaceSetupDiagnostics(workspace)
+      diagnostics: workspaceSetupDiagnostics(workspace, now)
     };
   }
-  function workspaceSetupSteps(workspace) {
-    var setup = workspaceSetupState(workspace);
+  function workspaceSetupSteps(workspace, now = /* @__PURE__ */ new Date()) {
+    var setup = workspaceSetupState(workspace, now);
     var state = String(workspace.state || "");
     var isActive = state === "active";
     var hasAgents = positiveCount(workspace.agent_count) || setup === "configure_outputs" || setup === "ready";
@@ -324,11 +389,14 @@
   function workspaceOutputsActionLabel(workspace) {
     return workspaceNeedsAlertRoutes(workspace) ? "Set up alerts" : "Open reports";
   }
-  function workspaceGuidanceCopy(workspace) {
-    var status = workspaceHealthState(workspace);
+  function workspaceGuidanceCopy(workspace, now = /* @__PURE__ */ new Date()) {
+    var status = workspaceHealthState(workspace, now);
     var state = String(workspace.state || "");
     if (state === "active" && status === "healthy") {
-      return workspaceSetupNextStep(workspace);
+      return workspaceSetupNextStep(workspace, now);
+    }
+    if (state === "active" && status === "stale") {
+      return "Health checks have stopped updating. Review the workspace runtime before relying on this status or taking destructive action.";
     }
     if (state === "active" && status === "checking") {
       return "This workspace is active. The latest health check is still pending, but the workspace can still own agent install commands.";
@@ -402,7 +470,8 @@
   }
   function workspaceMeta(workspace) {
     var parts = [workspace.state];
-    if (workspace.health_status) parts.push(workspace.health_status);
+    var health = workspaceHealthState(workspace);
+    if (health) parts.push(health);
     if (workspace.created_at) {
       var date = new Date(workspace.created_at);
       if (!Number.isNaN(date.getTime())) {
@@ -514,12 +583,18 @@
       if (guidePrimaryButton) guidePrimaryButton.disabled = true;
       return;
     }
+    var healthStatus = workspaceHealthState(workspace);
+    var checkAge = workspaceHealthCheckAge(workspace);
+    var lastAgentAge = workspaceLastAgentAge(workspace);
     title.textContent = workspace.display_name;
     meta.textContent = (entry.manageWorkspace.recoveryRequired ? "Last loaded: " : "") + workspaceMeta(workspace);
     summary.textContent = workspaceStatusCopy(workspace);
-    health.textContent = workspaceHealthLabel(workspace);
+    health.textContent = healthStatus === "stale" ? workspaceHealthLabel(workspace) + (checkAge ? " ago" : "") : checkAge ? workspaceHealthLabel(workspace) + " \xB7 " + checkAge + " ago" : workspaceHealthLabel(workspace);
     setup.textContent = workspaceSetupLabel(workspace);
-    if (agents) agents.textContent = setupCountLabel(workspace.agent_count, "agent", "agents");
+    if (agents) {
+      var agentBase = setupCountLabel(workspace.agent_count, "agent", "agents");
+      agents.textContent = lastAgentAge ? agentBase + " \xB7 " + lastAgentAge + " ago" : agentBase;
+    }
     if (alerts) alerts.textContent = setupCountLabel(workspace.alert_route_count, "route", "routes");
     if (reports) reports.textContent = setupCountLabel(workspace.report_schedule_count, "schedule", "schedules");
     created.textContent = workspaceCreatedLabel(workspace);
@@ -3664,13 +3739,18 @@
   }
   function healthBadgeHTML(workspace) {
     var status = workspaceHealthState(workspace);
+    var title = workspaceHealthTitle(workspace);
+    var titleAttr = title ? ' title="' + escapeAttr(title) + '"' : "";
     if (status === "healthy") {
-      return '<span class="badge badge-healthy">' + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
+      return '<span class="badge badge-healthy"' + titleAttr + ">" + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
+    }
+    if (status === "stale") {
+      return '<span class="badge badge-stale"' + titleAttr + ">" + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
     }
     if (status === "unhealthy") {
-      return '<span class="badge badge-unhealthy">' + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
+      return '<span class="badge badge-unhealthy"' + titleAttr + ">" + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
     }
-    return '<span class="badge badge-checking">' + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
+    return '<span class="badge badge-checking"' + titleAttr + ">" + escapeHTML(workspaceHealthLabel(workspace)) + "</span>";
   }
   function setupBadgeHTML(workspace) {
     var setup = workspaceSetupState(workspace);
@@ -3703,7 +3783,7 @@
     var results = [];
     for (var i = 0; i < workspaces.length; i += 1) {
       var status = workspaceHealthState(workspaces[i]);
-      if (workspaceActiveAlertState(workspaces[i]) === "critical" || status === "unhealthy" || status === "checking") {
+      if (workspaceActiveAlertState(workspaces[i]) === "critical" || status === "unhealthy" || status === "stale" || status === "checking") {
         results.push(workspaces[i]);
       }
     }
@@ -3775,9 +3855,13 @@
     var state = String(workspace.state || "");
     var clientLanguage = accountUsesClientLanguage(account);
     var createdLabel = formatWorkspaceDate(workspace.created_at);
+    var lastAgentAge = workspaceLastAgentAge(workspace);
     var metaParts = [];
     if (state) {
       metaParts.push('<span class="workspace-meta-item">' + escapeHTML(titleCase(state)) + "</span>");
+    }
+    if (lastAgentAge) {
+      metaParts.push('<span class="workspace-meta-item">Last agent ' + escapeHTML(lastAgentAge) + " ago</span>");
     }
     if (createdLabel) {
       metaParts.push('<span class="workspace-meta-item">Created ' + escapeHTML(createdLabel) + "</span>");
@@ -3794,7 +3878,7 @@
     if (account.can_manage && (state === "active" || state === "suspended" || state === "failed")) {
       manageAction = '<button type="button" class="btn-secondary btn-workspace-manage" data-action="select-workspace" data-account-id="' + escapeAttr(account.id) + '" data-workspace-id="' + escapeAttr(workspace.id) + '">' + escapeHTML(clientLanguage ? "Client onboarding" : "Setup checklist") + "</button>";
     }
-    return '<article class="workspace-row workspace-row-health-' + escapeAttr(status) + " workspace-row-state-" + escapeAttr(state || "unknown") + '" id="' + escapeAttr(workspaceRowAnchorID(account.id, workspace.id)) + '" data-workspace-row="' + escapeAttr(workspace.id) + '"><div class="workspace-row-primary"><div class="workspace-row-heading"><h4 class="workspace-name">' + escapeHTML(workspace.display_name) + "</h4></div>" + (metaParts.length ? '<div class="workspace-meta">' + metaParts.join("") + "</div>" : "") + '</div><div class="workspace-row-status-cell workspace-row-status-cell-badge">' + setupBadgeHTML(workspace) + '</div><div class="workspace-row-status-cell workspace-row-status-cell-badge">' + alertBadgeHTML(workspace) + '</div><div class="workspace-row-status-cell workspace-row-status-cell-badge">' + healthBadgeHTML(workspace) + '</div><div class="workspace-actions">' + openAction + installAction + manageAction + "</div></article>";
+    return '<article class="workspace-row workspace-row-health-' + escapeAttr(status) + " workspace-row-state-" + escapeAttr(state || "unknown") + '" id="' + escapeAttr(workspaceRowAnchorID(account.id, workspace.id)) + '" data-workspace-row="' + escapeAttr(workspace.id) + '"><div class="workspace-row-primary"><div class="workspace-row-heading"><h4 class="workspace-name">' + escapeHTML(workspace.display_name) + "</h4></div>" + (metaParts.length ? '<div class="workspace-meta">' + metaParts.join("") + "</div>" : "") + '</div><div class="workspace-row-status-cell workspace-row-status-cell-badge" data-label="Setup">' + setupBadgeHTML(workspace) + '</div><div class="workspace-row-status-cell workspace-row-status-cell-badge" data-label="Alerts">' + alertBadgeHTML(workspace) + '</div><div class="workspace-row-status-cell workspace-row-status-cell-badge" data-label="Health">' + healthBadgeHTML(workspace) + '</div><div class="workspace-actions">' + openAction + installAction + manageAction + "</div></article>";
   }
   function renderWorkspaceHandoffForm(accountID, workspaceID, accountAPIBasePath, label, buttonClassName = "btn-secondary btn-compact") {
     if (!accountAPIBasePath) {
@@ -3825,7 +3909,7 @@
     var results = [];
     for (var i = 0; i < entries.length; i += 1) {
       var status = workspaceHealthState(entries[i].workspace);
-      if (!["active", "suspended"].includes(String(entries[i].workspace.state || "")) || hasCriticalAlerts(entries[i].workspace) || status === "unhealthy" || status === "checking") {
+      if (!["active", "suspended"].includes(String(entries[i].workspace.state || "")) || hasCriticalAlerts(entries[i].workspace) || status === "unhealthy" || status === "stale" || status === "checking") {
         results.push(entries[i]);
       }
     }

@@ -578,4 +578,38 @@ describe('account view', function() {
     renderAccessSection('acct_1', createEntry({ accessVisible: true, activeAccessJob: '' }));
     expect(document.getElementById('access-task-invite-acct_1')?.getAttribute('aria-pressed')).toBe('false');
   });
+
+  it('displays stale health check age and last agent recency in the workspace onboarding panel', function() {
+    document.body.innerHTML = createWorkspaceManagementDOM('acct_1');
+    var now = Date.now();
+
+    renderWorkspaceManagement(
+      createAccount({
+        workspaces: [
+          {
+            id: 'ws_stale',
+            display_name: 'Meridian Dental',
+            state: 'active',
+            healthy: true,
+            health_status: 'healthy',
+            setup_status: 'ready',
+            agent_count: 3,
+            alert_route_count: 1,
+            report_schedule_count: 1,
+            last_health_check: new Date(now - 18 * 60_000).toISOString(),
+            last_agent_seen_at: new Date(now - 22 * 60_000).toISOString(),
+            created_at: '2026-09-04T09:00:00Z',
+          },
+        ],
+      }),
+      createEntry({ selectedWorkspaceID: 'ws_stale' }),
+      '/api/accounts',
+    );
+
+    expect(document.getElementById('workspace-management-meta-acct_1')?.textContent).toContain('active · stale');
+    expect(document.getElementById('workspace-management-health-acct_1')?.textContent).toBe('Stale · 18m ago');
+    expect(document.getElementById('workspace-management-agents-acct_1')?.textContent).toBe('3 agents · 22m ago');
+    expect(document.getElementById('workspace-management-setup-acct_1')?.textContent).toBe('Review');
+    expect(document.getElementById('workspace-management-summary-acct_1')?.textContent).toContain('Last health check was healthy 18m ago. Health checks have stopped updating.');
+  });
 });

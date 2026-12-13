@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  formatWorkspaceAge,
+  isWorkspaceHealthCheckStale,
+  workspaceActiveAlertsUpdatedLabel,
   workspaceGuidanceCopy,
   workspaceHealthLabel,
   workspaceHealthState,
+  workspaceHealthTitle,
   workspaceIdentityCopy,
+  workspaceLastAgentAge,
   workspaceRowNote,
   workspaceSetupDiagnostics,
   workspaceOutputsTargetPath,
@@ -135,5 +140,71 @@ describe('workspace presentation', function() {
     expect(steps.find(function(step) { return step.id === 'agent'; })?.tone).toBe('done');
     expect(steps.find(function(step) { return step.id === 'alerts'; })?.tone).toBe('done');
     expect(steps.find(function(step) { return step.id === 'reports'; })?.tone).toBe('next');
+  });
+
+  it('flags active workspaces with stale health checks instead of showing false green', function() {
+    var now = new Date('2026-12-13T12:00:00Z');
+    var fresh = createWorkspace({
+      setup_status: 'ready',
+      agent_count: 3,
+      alert_route_count: 1,
+      report_schedule_count: 1,
+      last_health_check: '2026-12-13T11:58:00Z',
+    });
+    var stale = createWorkspace({
+      setup_status: 'ready',
+      agent_count: 3,
+      alert_route_count: 1,
+      report_schedule_count: 1,
+      last_health_check: '2026-12-13T11:42:00Z',
+    });
+    var oldUnhealthy = createWorkspace({
+      healthy: false,
+      health_status: 'unhealthy',
+      last_health_check: '2026-12-13T11:00:00Z',
+    });
+    var oldSuspended = createWorkspace({
+      state: 'suspended',
+      healthy: true,
+      health_status: 'healthy',
+      last_health_check: '2026-12-10T12:00:00Z',
+    });
+
+    expect(isWorkspaceHealthCheckStale(fresh, now)).toBe(false);
+    expect(workspaceHealthState(fresh, now)).toBe('healthy');
+    expect(workspaceHealthLabel(fresh, now)).toBe('Healthy');
+    expect(workspaceHealthTitle(fresh, now)).toBe('Healthy · checked 2m ago');
+    expect(workspaceStatusCopy(fresh, now)).toBe('Latest health check is healthy (2m ago).');
+    expect(workspaceSetupState(fresh, now)).toBe('ready');
+
+    expect(isWorkspaceHealthCheckStale(stale, now)).toBe(true);
+    expect(workspaceHealthState(stale, now)).toBe('stale');
+    expect(workspaceHealthLabel(stale, now)).toBe('Stale · 18m');
+    expect(workspaceHealthTitle(stale, now)).toBe('Last health check was healthy 18m ago (stale)');
+    expect(workspaceStatusCopy(stale, now)).toBe('Last health check was healthy 18m ago. Health checks have stopped updating.');
+    expect(workspaceRowNote(stale, now)).toBe('Health check stale (18m ago)');
+    expect(workspaceSetupState(stale, now)).toBe('review');
+    expect(workspaceSetupDiagnostics(stale, now)).toContain('Last health check was healthy 18m ago. Health checks have stopped updating.');
+    expect(workspaceGuidanceCopy(stale, now)).toContain('Health checks have stopped updating.');
+
+    expect(workspaceHealthState(oldUnhealthy, now)).toBe('unhealthy');
+    expect(workspaceHealthLabel(oldUnhealthy, now)).toBe('Unhealthy');
+    expect(workspaceHealthTitle(oldUnhealthy, now)).toBe('Unhealthy · checked 1h ago');
+
+    expect(isWorkspaceHealthCheckStale(oldSuspended, now)).toBe(false);
+    expect(workspaceHealthState(oldSuspended, now)).toBe('healthy');
+  });
+
+  it('formats relative ages concisely across minutes, hours, and days', function() {
+    var now = new Date('2026-12-13T12:00:00Z');
+    expect(formatWorkspaceAge('2026-12-13T11:59:30Z', now)).toBe('<1m');
+    expect(formatWorkspaceAge('2026-12-13T11:46:00Z', now)).toBe('14m');
+    expect(formatWorkspaceAge('2026-12-12T18:00:00Z', now)).toBe('18h');
+    expect(formatWorkspaceAge('2026-12-10T12:00:00Z', now)).toBe('3d');
+    expect(formatWorkspaceAge('', now)).toBe('');
+
+    expect(workspaceActiveAlertsUpdatedLabel(createWorkspace({ active_alerts_updated_at: '2026-12-12T18:00:00Z' }), now)).toBe('as of 18h ago');
+    expect(workspaceActiveAlertsUpdatedLabel(createWorkspace({ active_alerts_updated_at: '2026-12-10T12:00:00Z' }), now)).toBe('as of 3d ago');
+    expect(workspaceLastAgentAge(createWorkspace({ last_agent_seen_at: '2026-12-13T11:38:00Z' }), now)).toBe('22m');
   });
 });
