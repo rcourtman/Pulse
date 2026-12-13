@@ -434,5 +434,29 @@ class UpgradeV6DocsTest(unittest.TestCase):
             with self.subTest(section='Paid Pulse Pro Runtime', phrase=phrase):
                 self.assertIn(phrase, pro_runtime)
 
+    def test_agent_token_rotation_superseded_binding_recovery_matches_runtime(self):
+        token_faq = prose(section('Do I need new agent tokens just because the server moved to v6?', '###'))
+        for phrase in (
+            'commands-enabled agent (`agent:exec`)',
+            'finish the rotation by revoking the older superseded token in **Settings → Security → API Access**',
+            'Exclusive command-token ownership refuses subsequent command-channel registrations',
+            'Generating another install command only mints another token and repeats the refusal.',
+            '`bound_by_token_ids` and `bound_by_token_names`',
+            'admitted on its next reconnect without reinstalling again',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, token_faq)
+
+        binding_go = (ROOT / 'internal/api/agent_exec_token_binding.go').read_text(encoding='utf-8')
+        server_go = (ROOT / 'internal/agentexec/server.go').read_text(encoding='utf-8')
+        for source_name, content, marker in (
+            ('agent_exec_token_binding.go', binding_go, 'Strs("bound_by_token_ids", holderIDs)'),
+            ('agent_exec_token_binding.go', binding_go, 'Strs("bound_by_token_names", holderNames)'),
+            ('agent_exec_token_binding.go', binding_go, 'revoke the superseded token (Settings > Security > API Access) instead of reinstalling again'),
+            ('server.go', server_go, 'revoke it in Settings > Security > API Access and this agent is admitted on its next reconnect.'),
+        ):
+            with self.subTest(source=source_name, marker=marker):
+                self.assertIn(marker, content)
+
 if __name__ == '__main__':
     unittest.main()
