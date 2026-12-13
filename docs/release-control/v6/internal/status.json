@@ -681,8 +681,7 @@
             "src/utils/__tests__/updatesPresentation.test.ts",
             "src/stores/__tests__/updates.test.ts",
             "src/components/Settings/__tests__/UpdatesSettingsPanel.clock.test.tsx",
-            "src/components/Settings/__tests__/useSystemSettingsState.test.ts",
-            "src/components/Settings/__tests__/useSystemSettingsState.branchcov0722pm.test.ts"
+            "src/components/Settings/__tests__/useSystemSettingsState.test.ts"
           ]
         },
         {
