@@ -4724,7 +4724,6 @@ class SubsystemLookupTest(unittest.TestCase):
         self.assertEqual(
             match["verification_requirement"]["exact_files"],
             [
-                "internal/dockeragent/swarm_coverage_test.go",
                 "internal/dockeragent/swarm_test.go",
             ],
         )

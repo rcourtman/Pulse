@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"hash/fnv"
 	"math"
-	"math/rand"
 	"sort"
 	"strings"
 	"sync"
@@ -211,34 +210,6 @@ const (
 	styleFlat    = StyleFlat
 )
 
-// GenerateSeededSeries produces a deterministic metric series with the
-// given style. Exported so the API chart layer can use the same generation.
-func GenerateSeededSeries(current float64, points int, seed uint64, min, max float64, style SeriesStyle) []float64 {
-	current = clampFloat(current, min, max)
-	if points <= 1 {
-		return []float64{current}
-	}
-
-	rng := rand.New(rand.NewSource(int64(seed)))
-	span := math.Max(1, max-min)
-
-	var raw []float64
-	switch style {
-	case styleSpiky:
-		raw = generateSpikySeries(current, points, seed, min, max, span, rng)
-	case stylePlateau:
-		raw = generatePlateauSeries(current, points, min, max, span, rng)
-	default:
-		raw = generateFlatSeries(current, points, min, max, span, rng)
-	}
-
-	for i := range raw {
-		raw[i] = clampFloat(raw[i], min, max)
-	}
-	raw[points-1] = current
-	return raw
-}
-
 func GenerateSeededSeriesForTimestamps(
 	current float64,
 	timestamps []time.Time,
@@ -314,151 +285,6 @@ func GenerateSeededMetricSeriesForTimestampsWithRole(
 		mappedStyle = mockmodel.StyleSpiky
 	}
 	return mockmodel.SeriesForMetricTimestampsWithRole(current, timestamps, seed, min, max, metricType, mappedStyle, role)
-}
-
-// generateSpikySeries produces a low baseline with occasional sharp spikes —
-// matching how real CPU and I/O metrics behave (mostly idle, with bursts).
-func generateSpikySeries(current float64, points int, seed uint64, min, max, span float64, rng *rand.Rand) []float64 {
-	// Baseline: most resources idle low. Seed determines personality tier.
-	personality := seed % 20
-	r := rng.Float64()
-	var baselineFraction float64
-	switch {
-	case personality == 0: // 5%: busy resource
-		baselineFraction = 0.30 + r*0.15
-	case personality <= 4: // 20%: moderate
-		baselineFraction = 0.16 + r*0.14
-	default: // 75%: idle
-		baselineFraction = 0.04 + r*0.12
-	}
-	baseline := min + span*baselineFraction
-
-	// Small drift over the series to avoid perfect flatness.
-	baselineDrift := span * 0.03 * (rng.Float64()*2 - 1)
-
-	raw := make([]float64, points)
-	for i := range raw {
-		progress := float64(i) / float64(points-1)
-		raw[i] = baseline + baselineDrift*progress + rng.NormFloat64()*span*0.004
-	}
-
-	// Generate spike events: fast rise, power-law decay.
-	spikeMinWidth := 3 + int(seed%6)
-	spikeProb := 0.015 + float64(seed%10)*0.003
-	for i := 0; i < points-spikeMinWidth; {
-		if rng.Float64() < spikeProb {
-			height := span * (0.10 + rng.Float64()*0.45)
-			width := spikeMinWidth + rng.Intn(10)
-			if i+width > points {
-				width = points - i
-			}
-			for j := 0; j < width; j++ {
-				progress := float64(j) / float64(width)
-				var envelope float64
-				if progress < 0.12 {
-					envelope = progress / 0.12
-				} else {
-					decay := (progress - 0.12) / 0.88
-					envelope = math.Pow(1-decay, 1.5)
-				}
-				raw[i+j] = math.Max(raw[i+j], baseline+height*envelope)
-			}
-			i += width + 2 + rng.Intn(5) // gap after spike
-		} else {
-			i++
-		}
-	}
-
-	// Taper-shift so the last point approaches current without distorting spikes.
-	diff := current - raw[points-1]
-	taperLen := points / 8
-	if taperLen < 5 {
-		taperLen = 5
-	}
-	if taperLen > points {
-		taperLen = points
-	}
-	for j := 0; j < taperLen; j++ {
-		idx := points - 1 - j
-		weight := float64(taperLen-j) / float64(taperLen)
-		raw[idx] += diff * weight
-	}
-	return raw
-}
-
-// generatePlateauSeries produces stable levels with slow transitions —
-// matching how real memory usage behaves (applications hold allocations).
-func generatePlateauSeries(current float64, points int, min, max, span float64, rng *rand.Rand) []float64 {
-	raw := make([]float64, points)
-	if min == max {
-		for i := range raw {
-			raw[i] = min
-		}
-		return raw
-	}
-
-	plateauCount := 3 + rng.Intn(4) // 3-6 plateaus
-
-	// Generate plateau levels near current.
-	levels := make([]float64, plateauCount)
-	for i := range levels {
-		offset := (rng.Float64()*2 - 1) * span * 0.12
-		levels[i] = clampFloat(current+offset, min, max)
-	}
-	levels[plateauCount-1] = current + rng.NormFloat64()*span*0.01
-
-	segmentLen := points / plateauCount
-
-	for i := 0; i < points; i++ {
-		seg := i / segmentLen
-		if seg >= plateauCount {
-			seg = plateauCount - 1
-		}
-		nextSeg := seg + 1
-		if nextSeg >= plateauCount {
-			nextSeg = plateauCount - 1
-		}
-
-		segEnd := segmentLen
-		if seg == plateauCount-1 {
-			segEnd = points - seg*segmentLen
-		}
-		if segEnd <= 0 {
-			segEnd = 1
-		}
-		posInSeg := i - seg*segmentLen
-		progress := float64(posInSeg) / float64(segEnd)
-
-		// Smooth transition in last 20% of each segment.
-		var value float64
-		if progress < 0.8 || seg == nextSeg {
-			value = levels[seg]
-		} else {
-			t := (progress - 0.8) / 0.2
-			t = t * t * (3 - 2*t) // smoothstep
-			value = levels[seg]*(1-t) + levels[nextSeg]*t
-		}
-		raw[i] = value + rng.NormFloat64()*span*0.002
-	}
-	return raw
-}
-
-// generateFlatSeries produces a nearly constant series with very gradual
-// trend — matching disk usage or temperature that barely changes.
-func generateFlatSeries(current float64, points int, min, max, span float64, rng *rand.Rand) []float64 {
-	raw := make([]float64, points)
-
-	trendDir := 1.0
-	if rng.Float64() < 0.33 {
-		trendDir = -1.0
-	}
-	totalDrift := span * 0.02 * trendDir
-
-	for i := range raw {
-		progress := float64(i) / float64(points-1)
-		raw[i] = current - totalDrift*(1-progress) + rng.NormFloat64()*span*0.001
-	}
-	return raw
 }
 
 // buildTieredTimestamps generates a sorted list of timestamps with denser
