@@ -791,6 +791,52 @@ class PBSDocsTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, summary)
 
+    def test_pbs_guide_documents_unmuting_api_only_pbs_server(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/PBS.md").read_bytes(),
+        )
+        section = " ".join(
+            DOC.read_text(encoding="utf-8")
+            .split("### Un-muting an API-only PBS server\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "Mute all attention",
+            "do not need to delete or recreate the PBS API connection",
+            "Proxmox → Backups",
+            "Backup servers",
+            "Show server",
+            "Manage",
+            "Operator overrides",
+            "Normal monitoring",
+            "Save overrides",
+            "Clear all overrides",
+            "Operator state override",
+            "does not change the PBS server's own monitoring mode",
+            "ALERTING.md#control-reminders-and-handle-an-incident",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        backup_servers = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("showLabel: 'Show server'", backup_servers)
+
+        operator_state = (
+            ROOT / "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            '<option value="normal">Normal monitoring</option>',
+            '<option value="muted">Mute all attention</option>',
+            "Clear all overrides",
+            "'Save overrides'",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, operator_state)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -821,6 +821,27 @@ observation rather than zero usage and does not clear or alter an open alert's
 trusted evidence. When PBS itself is offline or unhealthy, Pulse clears stale
 PBS CPU and memory alerts immediately and keeps connectivity alerting separate.
 
+### Un-muting an API-only PBS server
+
+If you choose **Mute all attention** on an active alert card for an API-only
+PBS server, you do not need to delete or recreate the PBS API connection to
+resume alerts.
+
+1. Open **Proxmox → Backups** (`/proxmox/backups`).
+2. Under **Backup servers**, click one of the server's datastore rows (or the
+   server row itself if it has no datastores) to open the detail drawer.
+3. Choose **Show server** to open the PBS server's own drawer, then switch to
+   the **Manage** tab.
+4. Under **Operator overrides**, set **Monitoring** back to **Normal
+   monitoring** and choose **Save overrides** (or **Clear all overrides** to
+   remove all operator overrides on that PBS server).
+
+**Operator state override** under **Alerts → Thresholds → Alert intent & grace
+→ Configure policies → Per-resource override and preview** only chooses whether
+alert policy evaluation honours or ignores a resource's muted state for that
+signal. It does not change the PBS server's own monitoring mode. See
+[Control reminders and handle an incident](ALERTING.md#control-reminders-and-handle-an-incident).
+
 ### Slow Backup Loading
 
 A slow backup list does not establish an encrypted-datastore or PVE-proxy
