@@ -8,6 +8,7 @@ import (
 )
 
 func TestPublicDemoCommercialRouteInventoryCoverage(t *testing.T) {
+	t.Parallel()
 	literalRoutes, _, _ := parseRouterRoutes(t)
 
 	var actualCommercialRoutes []string
@@ -39,6 +40,7 @@ func TestPublicDemoCommercialRouteInventoryCoverage(t *testing.T) {
 }
 
 func TestSanitizeRuntimeCapabilitiesPayloadForPublicDemo(t *testing.T) {
+	t.Parallel()
 	sanitized := sanitizeRuntimeCapabilitiesPayloadForPublicDemo(RuntimeCapabilitiesPayload{
 		Capabilities: []string{"relay", "ai_patrol"},
 		Limits: []LimitStatus{
@@ -67,6 +69,7 @@ func TestSanitizeRuntimeCapabilitiesPayloadForPublicDemo(t *testing.T) {
 }
 
 func TestPublicDemoCommercialPolicyForRequestHidesUsagePreviewRoutes(t *testing.T) {
+	t.Parallel()
 	hiddenRoutes := []struct {
 		name   string
 		method string

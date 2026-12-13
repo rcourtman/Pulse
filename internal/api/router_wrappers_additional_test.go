@@ -14,6 +14,7 @@ import (
 )
 
 func TestForecastResourceIterator(t *testing.T) {
+	t.Parallel()
 	// Build a ResourceRegistry with known resources and use it as ReadState.
 	rr := unifiedresources.NewRegistry(nil)
 	rr.IngestSnapshot(models.StateSnapshot{
@@ -44,6 +45,7 @@ func TestForecastResourceIterator(t *testing.T) {
 }
 
 func TestForecastResourceIterator_NilReadState(t *testing.T) {
+	t.Parallel()
 	iter := &forecastResourceIterator{}
 
 	if len(iter.ForecastVMs()) != 0 || len(iter.ForecastContainers()) != 0 || len(iter.ForecastNodes()) != 0 || len(iter.ForecastStoragePools()) != 0 {
@@ -52,6 +54,7 @@ func TestForecastResourceIterator_NilReadState(t *testing.T) {
 }
 
 func TestEventCorrelatorProviderWrapper(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	corr := proxmox.EventCorrelation{
 		ID: "corr-1",
@@ -89,6 +92,7 @@ func TestEventCorrelatorProviderWrapper(t *testing.T) {
 }
 
 func TestEventCorrelatorProviderWrapper_NilCorrelator(t *testing.T) {
+	t.Parallel()
 	wrapper := &eventCorrelatorProviderWrapper{}
 	if got := wrapper.GetCorrelationsForResource("res-1", time.Minute); got != nil {
 		t.Fatalf("expected nil correlations, got %#v", got)
@@ -96,6 +100,7 @@ func TestEventCorrelatorProviderWrapper_NilCorrelator(t *testing.T) {
 }
 
 func TestMetricsSourceWrapper(t *testing.T) {
+	t.Parallel()
 	history := monitoring.NewMetricsHistory(10, time.Hour)
 	now := time.Now()
 	history.AddGuestMetric("guest-1", "cpu", 0.5, now)
@@ -120,6 +125,7 @@ func TestMetricsSourceWrapper(t *testing.T) {
 }
 
 func TestConvertMetricPoints(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	points := []monitoring.MetricPoint{{Value: 1.23, Timestamp: now}}
 
@@ -130,6 +136,7 @@ func TestConvertMetricPoints(t *testing.T) {
 }
 
 func TestBaselineSourceWrapper(t *testing.T) {
+	t.Parallel()
 	store := baseline.NewStore(baseline.StoreConfig{MinSamples: 1})
 	now := time.Now()
 	points := []baseline.MetricPoint{{Value: 1.0, Timestamp: now}}
@@ -158,6 +165,7 @@ func TestBaselineSourceWrapper(t *testing.T) {
 }
 
 func TestBaselineSourceWrapper_NilStore(t *testing.T) {
+	t.Parallel()
 	wrapper := &baselineSourceWrapper{}
 	if _, _, _, ok := wrapper.GetBaseline("res-1", "cpu"); ok {
 		t.Fatalf("expected baseline lookup to fail")
@@ -168,6 +176,7 @@ func TestBaselineSourceWrapper_NilStore(t *testing.T) {
 }
 
 func TestPatternSourceWrapper(t *testing.T) {
+	t.Parallel()
 	detector := patterns.NewDetector(patterns.DetectorConfig{MinOccurrences: 1})
 	now := time.Now()
 	pattern := &patterns.Pattern{
@@ -201,6 +210,7 @@ func TestPatternSourceWrapper(t *testing.T) {
 }
 
 func TestPatternSourceWrapper_NilDetector(t *testing.T) {
+	t.Parallel()
 	wrapper := &patternSourceWrapper{}
 	if got := wrapper.GetPatterns(); got != nil {
 		t.Fatalf("expected nil patterns, got %#v", got)
@@ -211,6 +221,7 @@ func TestPatternSourceWrapper_NilDetector(t *testing.T) {
 }
 
 func TestUpdatesConfigWrapper(t *testing.T) {
+	t.Parallel()
 	wrapper := &updatesConfigWrapper{}
 	if !wrapper.IsDockerUpdateActionsEnabled() {
 		t.Fatalf("expected docker update actions enabled by default")
@@ -223,6 +234,7 @@ func TestUpdatesConfigWrapper(t *testing.T) {
 }
 
 func TestConvertMetricPoints_Empty(t *testing.T) {
+	t.Parallel()
 	if got := convertMetricPoints(nil); len(got) != 0 {
 		t.Fatalf("expected empty slice, got %#v", got)
 	}

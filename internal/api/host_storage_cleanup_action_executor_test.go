@@ -81,6 +81,7 @@ func hostCleanupDispatchAttempt(t *testing.T, actionID string, now time.Time) un
 }
 
 func TestHostStorageCleanupActionExecutorDispatchesFingerprintBoundOperation(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{snapshot: models.StateSnapshot{LastUpdate: now}, resources: []unified.Resource{hostStorageCleanupActionResource(now)}})
@@ -106,6 +107,7 @@ func TestHostStorageCleanupActionExecutorDispatchesFingerprintBoundOperation(t *
 }
 
 func TestHostStorageCleanupActionExecutorDoesNotExposeAgentErrorText(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{snapshot: models.StateSnapshot{LastUpdate: now}, resources: []unified.Resource{hostStorageCleanupActionResource(now)}})
@@ -127,6 +129,7 @@ func TestHostStorageCleanupActionExecutorDoesNotExposeAgentErrorText(t *testing.
 }
 
 func TestHostStorageCleanupReconcileDelayedTerminalReceiptPreservesAgentAttestedEvidenceWithoutResend(t *testing.T) {
+	t.Parallel()
 	terminalAt := time.Now().UTC().Add(-2 * time.Hour)
 	receivedAt := terminalAt.Add(2 * time.Hour)
 	attempt := hostCleanupDispatchAttempt(t, "action-cleanup", terminalAt)
@@ -167,6 +170,7 @@ func TestHostStorageCleanupReconcileDelayedTerminalReceiptPreservesAgentAttested
 }
 
 func TestPatrolFullModeRunsStorageCleanupThroughCanonicalLifecycle(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{snapshot: models.StateSnapshot{LastUpdate: now}, resources: []unified.Resource{hostStorageCleanupActionResource(now)}})
@@ -211,6 +215,7 @@ func TestPatrolFullModeRunsStorageCleanupThroughCanonicalLifecycle(t *testing.T)
 }
 
 func TestHostStorageCleanupAvailabilityFailsClosed(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	tests := []struct {
 		name       string
@@ -247,6 +252,7 @@ func TestHostStorageCleanupAvailabilityFailsClosed(t *testing.T) {
 }
 
 func TestHostCleanupSelfReportedReceiptSupportCannotBypassLiveServerVersion(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := hostStorageCleanupActionResource(now)
 	for _, version := range []int{0, operationreceipt.ProtocolVersion + 1} {

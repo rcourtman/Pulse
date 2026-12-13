@@ -15,6 +15,7 @@ import (
 )
 
 func TestHandleAgentFleetDiagnosticsReturnsFleetPayload(t *testing.T) {
+	t.Parallel()
 	monitor, state, _ := newTestMonitor(t)
 	now := time.Now().UTC()
 	state.UpsertHost(models.Host{
@@ -63,6 +64,7 @@ func TestHandleAgentFleetDiagnosticsReturnsFleetPayload(t *testing.T) {
 }
 
 func TestApplyAgentFleetActionRunnerStateMatchesOnlyBoundTypedRunner(t *testing.T) {
+	t.Parallel()
 	connectedAt := time.Date(2026, 8, 29, 16, 30, 0, 0, time.UTC)
 	expiredAt := connectedAt.Add(-time.Minute)
 	diagnostics := monitoring.AgentFleetDiagnostics{Agents: []monitoring.AgentFleetAgentDiagnostic{

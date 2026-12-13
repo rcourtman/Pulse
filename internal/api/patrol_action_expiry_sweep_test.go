@@ -91,6 +91,7 @@ func (f patrolSweepFixture) readInbox(t *testing.T) {
 // queued fix, as the action's own expiry does, rather than leaving them queued
 // until someone opens the investigation.
 func TestActionInboxSweepReconcilesAnExpiredPatrolPlan(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	f := newPatrolSweepFixture(t, "act-1")
 	if err := f.store.RecordActionAudit(patrolPlanAudit("act-1", f.investigation.ID, now.Add(-10*time.Minute), now.Add(-5*time.Minute))); err != nil {
@@ -113,6 +114,7 @@ func TestActionInboxSweepReconcilesAnExpiredPatrolPlan(t *testing.T) {
 // The refresh lineage decides, not the clock: here the replacement's planning
 // time reads earlier, as after the clock was set back.
 func TestActionInboxSweepLeavesAReplacementPlanInPlace(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
 	f := newPatrolSweepFixture(t, "act-2")
 	if err := f.store.RecordActionAudit(patrolPlanAudit("act-1", f.investigation.ID, now.Add(-10*time.Minute), now.Add(-5*time.Minute))); err != nil {

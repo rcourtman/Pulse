@@ -40,6 +40,7 @@ func readGoFiles(t *testing.T) map[string]string {
 // manually writing HTTP 402 responses. The only files allowed to write 402 directly
 // are license_handlers.go and middleware_license.go (which define the helpers).
 func TestNoInline402Responses(t *testing.T) {
+	t.Parallel()
 	allowedFiles := map[string]bool{
 		"license_handlers.go":   true,
 		"middleware_license.go": true,
@@ -65,6 +66,7 @@ func TestNoInline402Responses(t *testing.T) {
 // TestNoAgentHandlerMethodRedefinition ensures that SetMonitor, SetMultiTenantMonitor,
 // and getMonitor are only defined on baseAgentHandlers, not on concrete handler types.
 func TestNoAgentHandlerMethodRedefinition(t *testing.T) {
+	t.Parallel()
 	// These methods should only be defined in agent_handlers_base.go
 	patterns := []struct {
 		re   *regexp.Regexp
@@ -165,6 +167,7 @@ var knownSharedInfrastructureFiles = map[string]bool{
 // When a file is migrated to pulse-enterprise, remove it from paidDomainFiles
 // and lower paidDomainFileCeiling accordingly.
 func TestPaidDomainBoundaryAudit(t *testing.T) {
+	t.Parallel()
 	goFiles := readGoFiles(t) // non-test .go files in internal/api/
 
 	// Verify every tracked file still exists (catch stale entries).
@@ -278,6 +281,7 @@ func TestPaidDomainBoundaryAudit(t *testing.T) {
 // TestNoRawBroadcastStateInAgentHandlers ensures agent handler files use
 // h.broadcastState(ctx) instead of the raw go h.wsHub.BroadcastState(...) pattern.
 func TestNoRawBroadcastStateInAgentHandlers(t *testing.T) {
+	t.Parallel()
 	agentFiles := map[string]bool{
 		"docker_agents.go":     true,
 		"kubernetes_agents.go": true,
@@ -307,6 +311,7 @@ func TestNoRawBroadcastStateInAgentHandlers(t *testing.T) {
 // Settings handlers must return structured JSON via writeErrorResponse()
 // so the frontend can parse error codes and show appropriate error UI.
 func TestNoRawHTTPErrorInSettingsHandlers(t *testing.T) {
+	t.Parallel()
 	settingsFiles := map[string]bool{
 		"system_settings.go":           true,
 		"subscription_entitlements.go": true,
@@ -335,6 +340,7 @@ func TestNoRawHTTPErrorInSettingsHandlers(t *testing.T) {
 // This prevents tight coupling between business logic handlers and the
 // licensing package, keeping the boundary clean and auditable.
 func TestPkgLicensingImportBoundary(t *testing.T) {
+	t.Parallel()
 	// Only licensing_bridge.go is allowed to import pkg/licensing.
 	allowedFiles := map[string]bool{
 		"licensing_bridge.go": true,
@@ -404,6 +410,7 @@ func readConsumerGoFilesFromDir(t *testing.T, relDir string) map[string]string {
 // This is the Go-native equivalent of audit-private-boundary.sh
 // --enforce-api-imports.
 func TestNoInternalLicenseImportFromAPIProd(t *testing.T) {
+	t.Parallel()
 	importPattern := regexp.MustCompile(`"github\.com/rcourtman/pulse-go-rewrite/internal/license(?:/[^"]*)?"\s*`)
 
 	for name, content := range readGoFiles(t) {
@@ -424,6 +431,7 @@ func TestNoInternalLicenseImportFromAPIProd(t *testing.T) {
 // shell-based audit-private-boundary.sh --enforce-nonapi-imports provides
 // broader repo-wide coverage including non-runtime paths.
 func TestNoInternalLicenseImportFromConsumerPackages(t *testing.T) {
+	t.Parallel()
 	// Exempt directories under internal/:
 	//   api     — covered by TestNoInternalLicenseImportFromAPIProd
 	//   license — intra-package imports are fine

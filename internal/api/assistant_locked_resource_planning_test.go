@@ -141,6 +141,7 @@ func assistantActionAuditCount(t *testing.T, store unified.ResourceStore, resour
 }
 
 func TestAssistantPlansRestartForUnlockedGuest(t *testing.T) {
+	t.Parallel()
 	exec, store, vm := newAssistantPlanningHarness(t, "default")
 
 	result, decoded, raw := assistantRestart(t, exec, "guest")
@@ -154,6 +155,7 @@ func TestAssistantPlansRestartForUnlockedGuest(t *testing.T) {
 // every dispatch for the resource, approved or not. The Assistant must say so
 // at planning time rather than leave a plan in Actions that can never run.
 func TestAssistantDeclinesToPlanAgainstBlockedGuest(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		state unified.ResourceOperatorState
@@ -188,6 +190,7 @@ func TestAssistantDeclinesToPlanAgainstBlockedGuest(t *testing.T) {
 // operator overrides change alerting and Patrol attention, not whether the
 // Assistant may propose an action.
 func TestAssistantStillPlansWhenOnlyNonBlockingOverridesAreSet(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		state unified.ResourceOperatorState
@@ -213,6 +216,7 @@ func TestAssistantStillPlansWhenOnlyNonBlockingOverridesAreSet(t *testing.T) {
 // A non-default tenant keeps its operator state in the lifecycle store under its
 // own org. The planner must read that store, not the default tenant's.
 func TestAssistantReadsTheTenantsOwnLockState(t *testing.T) {
+	t.Parallel()
 	const orgID = "org-b"
 	exec, store, vm := newAssistantPlanningHarness(t, orgID)
 

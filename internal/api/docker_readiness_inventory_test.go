@@ -12,6 +12,7 @@ import (
 )
 
 func TestDockerReportHostIndexKeepsTokenAndAgentScopes(t *testing.T) {
+	t.Parallel()
 	rows := []unified.Resource{
 		{Docker: &unified.DockerData{TokenID: " shared ", AgentID: " agent-a ", HostSourceID: " host-a "}},
 		{Docker: &unified.DockerData{TokenID: "shared", AgentID: "agent-a", HostSourceID: "host-a"}}, // Another row on the same host.
@@ -70,6 +71,7 @@ func (p *countingDockerReadinessSeeds) UnifiedResourceSnapshotForTenant(orgID st
 }
 
 func TestDockerReadinessUsesOneTenantInventoryPerPassAndFreshDispatch(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	rows := []unified.Resource{
 		dockerContainerActionResource("app-container:web", "docker", "running", now),

@@ -21,6 +21,7 @@ import (
 // on. Generic connectivity is never the answer: the fake commander panics if
 // it is asked for. The start-capable agent session has its own tests.
 func TestPatrolCatalogSaysPulseCannotStartAGuestWithoutARunner(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	setup := func(t *testing.T, runnerConnected bool) (aicontracts.OrchestratorActionBroker, string) {
 		t.Helper()
