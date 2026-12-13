@@ -155,6 +155,26 @@ class CloudMigrationDocsTest(unittest.TestCase):
         self.assertIn("Last agent ", shell_view)
         self.assertIn("badge-stale", shell_view)
 
+    def test_cloud_guide_documents_tenant_outbound_special_use_restrictions(self):
+        conn_section = section(guide(), "3. Add Proxmox / TrueNAS Connections", "###")
+        for phrase in (
+            "Hosted Pulse Cloud workspaces refuse direct outbound connections, availability checks, address probes, and SMTP targets",
+            "shared/special-use internal ranges (`100.64.0.0/10`",
+            "`192.0.0.0/24`, `198.18.0.0/15`, and `240.0.0.0/4`",
+            "Use outbound Pulse agents for private or overlay-network infrastructure",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, conn_section)
+
+        tenant_outbound = (
+            ROOT / "internal/securityutil/tenant_outbound.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn("TreatSpecialUseAsPrivate: true", tenant_outbound)
+        outbound_http = (
+            ROOT / "pkg/securityutil/outbound_http.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn("TreatSpecialUseAsPrivate", outbound_http)
+
     def test_import_errors_and_cutover_do_not_trigger_destructive_diagnostics(self):
         text = section(guide(), "Migrating To/From Cloud", "##")
         for boundary in ("Import can activate monitoring", "single-active cutover before importing",

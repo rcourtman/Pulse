@@ -168,7 +168,10 @@ resolved IP addresses before dialing. Public and private LAN/VLAN addresses are
 allowed by default, while loopback (`127.0.0.0/8`, `::1`), link-local
 (`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host gateways
 such as `169.254.1.1`), cloud metadata endpoints (`169.254.169.254`,
-`metadata.google.internal`, `metadata.goog`), multicast, unspecified addresses
+`metadata.google.internal`, `metadata.goog`) and related cloud platform and
+credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`, AWS
+`fd00:ec2::/64`, GCP `fd20:ce::254`, Alibaba `100.100.100.200`, Oracle
+`192.0.0.192`, and Azure `168.63.129.16`), multicast, unspecified addresses
 (`0.0.0.0`, `::`), and IPv6 transition addresses embedding any blocked IPv4
 destination are blocked by default. Redirects must stay on the same scheme,
 host, and effective port (`redirects must stay on the same origin`). See
