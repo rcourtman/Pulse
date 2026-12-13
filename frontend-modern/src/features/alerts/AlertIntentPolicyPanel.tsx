@@ -5,6 +5,7 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
+  onCleanup,
   onMount,
   untrack,
 } from 'solid-js';
@@ -19,6 +20,14 @@ import {
   type AlertIntentRule,
   type AlertIntentSignal,
 } from '@/api/alertIntentPolicies';
+import {
+  buildNormalMonitoringOperatorStateInput,
+  getResourceOperatorMonitoringSummary,
+  getResourceOperatorState,
+  onResourceOperatorStateChanged,
+  setResourceOperatorState,
+  type ResourceOperatorState,
+} from '@/api/resourceOperatorState';
 import { Button } from '@/components/shared/Button';
 import { CalloutCard } from '@/components/shared/CalloutCard';
 import { Card } from '@/components/shared/Card';
@@ -30,6 +39,8 @@ import {
   formLabel,
 } from '@/components/shared/Form';
 import { FormSelect } from '@/components/shared/FormSelect';
+import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import type { Resource } from '@/types/resource';
 import { buildDockerHostIdentities } from '@/features/docker/dockerHostIdentity';
 import { hasDockerRuntimeHostEvidence } from '@/utils/agentResources';
@@ -157,8 +168,19 @@ export function AlertIntentPolicyPanel(props: {
   const [previewing, setPreviewing] = createSignal(false);
   const [preview, setPreview] = createSignal<AlertIntentPolicyPreview | null>(null);
   const [confirmingRemove, setConfirmingRemove] = createSignal(false);
+  const [selectedOperatorState, setSelectedOperatorState] =
+    createSignal<ResourceOperatorState | null>(null);
+  const [resumingMonitoring, setResumingMonitoring] = createSignal(false);
+  const canEditMonitoring = () =>
+    !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
   const panelContentId = `alert-intent-policy-content-${createUniqueId()}`;
   let panelElement: HTMLDivElement | undefined;
+  let disposed = false;
+  let operatorStateSeq = 0;
+  onCleanup(() => {
+    disposed = true;
+    ++operatorStateSeq;
+  });
 
   const selectedResource = createMemo(() =>
     sortedResources().find((resource) => resource.id === resourceId()),
@@ -292,11 +314,48 @@ export function AlertIntentPolicyPanel(props: {
     setConfirmingRemove(false);
   });
 
+  const selectedResourceId = createMemo(() => selectedResource()?.id ?? '');
+
   createEffect(() => {
     if (!expanded()) {
       setConfirmingRemove(false);
+      return;
     }
+    const targetId = selectedResourceId();
+    const seq = ++operatorStateSeq;
+    setSelectedOperatorState(null);
+    if (!targetId) return;
+    void getResourceOperatorState(targetId)
+      .then((state) => {
+        if (disposed || seq !== operatorStateSeq || selectedResourceId() !== targetId) return;
+        setSelectedOperatorState(state);
+      })
+      .catch(() => {
+        // Keep the override/preview form usable if the operator-state lookup fails.
+      });
   });
+
+  onCleanup(
+    onResourceOperatorStateChanged((changedResourceId, nextState) => {
+      if (disposed || selectedResourceId() !== changedResourceId) return;
+      ++operatorStateSeq;
+      setSelectedOperatorState(nextState);
+    }),
+  );
+
+  const selectedOperatorSummary = createMemo(() =>
+    getResourceOperatorMonitoringSummary(selectedOperatorState()),
+  );
+
+  const previewOperatorSuppressionKind = createMemo<'muted' | 'expected_offline' | 'retired' | null>(
+    () => {
+      const reason = preview()?.reason?.trim().toLowerCase();
+      if (reason === 'operator_muted') return 'muted';
+      if (reason === 'operator_expected_offline') return 'expected_offline';
+      if (reason === 'operator_retired') return 'retired';
+      return null;
+    },
+  );
 
   const persist = async (next: AlertIntentPolicyDocument, successMessage: string) => {
     setSaving(true);
@@ -466,6 +525,42 @@ export function AlertIntentPolicyPanel(props: {
       setError(cause instanceof Error ? cause.message : 'Failed to preview alert intent policy.');
     } finally {
       setPreviewing(false);
+    }
+  };
+
+  const resumeSelectedResourceMonitoring = async () => {
+    const resource = selectedResource();
+    if (!resource || !canEditMonitoring() || resumingMonitoring() || disposed) return;
+    setResumingMonitoring(true);
+    setError(null);
+    setMessage(null);
+    const shouldRefreshPreview = preview()?.resourceId === resource.id;
+    try {
+      const latest =
+        (await getResourceOperatorState(resource.id).catch(() => null)) ?? selectedOperatorState();
+      if (disposed) return;
+      const persisted = await setResourceOperatorState(
+        resource.id,
+        buildNormalMonitoringOperatorStateInput(latest),
+      );
+      if (disposed) return;
+      if (selectedResource()?.id === resource.id) {
+        ++operatorStateSeq;
+        setSelectedOperatorState(persisted);
+      }
+      setMessage(
+        `Normal monitoring restored for ${getPreferredInfrastructureDisplayName(resource)}.`,
+      );
+      if (shouldRefreshPreview && selectedResource()?.id === resource.id) {
+        await runPreview();
+      }
+    } catch (cause) {
+      if (disposed) return;
+      setError(
+        cause instanceof Error ? cause.message : 'Failed to restore normal monitoring.',
+      );
+    } finally {
+      if (!disposed) setResumingMonitoring(false);
     }
   };
 
@@ -709,6 +804,7 @@ export function AlertIntentPolicyPanel(props: {
                 <FormSelect
                   label="Operator state override"
                   value={overrideOperatorMode()}
+                  help="Chooses whether this signal honors or ignores the resource's monitoring mode."
                   onChange={(event) =>
                     setOverrideOperatorMode(
                       event.currentTarget.value as 'inherit' | 'honor' | 'ignore',
@@ -772,6 +868,38 @@ export function AlertIntentPolicyPanel(props: {
                   </label>
                 </Show>
               </div>
+              <Show when={selectedResource() && selectedOperatorSummary()}>
+                {(summary) => (
+                  <div
+                    role="status"
+                    data-testid="alert-intent-resource-operator-state"
+                    class="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100"
+                  >
+                    <div class="min-w-0 space-y-0.5">
+                      <p class="font-medium">Resource monitoring mode: {summary().badgeLabel}</p>
+                      <p class="text-[11px] opacity-90">
+                        {summary().kind === 'retired'
+                          ? `${getPreferredInfrastructureDisplayName(selectedResource()!)} is retired from monitoring. Restore Active lifecycle in the resource's Manage tab to resume alerts.`
+                          : `${summary().title} Operator state override above only changes whether this signal honors or ignores it.`}
+                      </p>
+                    </div>
+                    <Show when={canEditMonitoring() && summary().canQuickResume}>
+                      <div class="shrink-0">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          isLoading={resumingMonitoring()}
+                          aria-busy={resumingMonitoring()}
+                          disabled={resumingMonitoring() || saving()}
+                          onClick={() => void resumeSelectedResourceMonitoring()}
+                        >
+                          {resumingMonitoring() ? 'Resuming…' : 'Resume normal monitoring'}
+                        </Button>
+                      </div>
+                    </Show>
+                  </div>
+                )}
+              </Show>
               <Show when={!selectedResource()}>
                 <p class="text-xs text-muted">
                   Preview is available for listed resources, not machine disks or sensors.
@@ -897,6 +1025,14 @@ export function AlertIntentPolicyPanel(props: {
                             {(warning) => <li class="break-words">{warning}</li>}
                           </For>
                         </ul>
+                      </Show>
+                      <Show when={!selectedOperatorSummary() && previewOperatorSuppressionKind()}>
+                        <p class="mt-1.5 text-xs opacity-90">
+                          Operator state override above only chooses whether this signal honors or
+                          ignores the resource&apos;s monitoring mode. Restore Normal monitoring in
+                          the resource&apos;s Manage tab (or under Proxmox → Backups → Backup
+                          servers for an API-only PBS server).
+                        </p>
                       </Show>
                     </CalloutCard>
                   );

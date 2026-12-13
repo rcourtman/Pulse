@@ -1,6 +1,25 @@
-import { For, Show, createMemo, createUniqueId, type Accessor, type JSX } from 'solid-js';
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  type Accessor,
+  type JSX,
+} from 'solid-js';
 import { unwrap } from 'solid-js/store';
 
+import {
+  buildNormalMonitoringOperatorStateInput,
+  getResourceOperatorMonitoringSummary,
+  getResourceOperatorState,
+  onResourceOperatorStateChanged,
+  setResourceOperatorState,
+  type ResourceOperatorMonitoringSummary,
+  type ResourceOperatorState,
+} from '@/api/resourceOperatorState';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { DrawerSubjectHeading } from '@/components/shared/DrawerSubjectHeading';
 import { ObjectDrawerHeader } from '@/components/shared/ObjectDrawerHeader';
@@ -39,6 +58,9 @@ import {
   type StatusIndicatorVariant,
 } from '@/utils/status';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
+import { notificationStore } from '@/stores/notifications';
+import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import {
@@ -793,12 +815,16 @@ function BackupServerGroupRowView(props: {
   statusLabel: string;
   pollStaleBadge?: string;
   pollStaleDetail?: string;
+  operatorSummary?: ResourceOperatorMonitoringSummary | null;
+  canResumeMonitoring?: boolean;
+  resumingMonitoring?: boolean;
+  onResumeMonitoring?: () => void;
 }) {
   const count = () => props.group.datastoreCount;
   return (
     <tr class={getGroupedTableRowClass()} data-backup-server-group={props.group.serverName}>
       <td colspan={props.colSpan} class={getGroupedTableRowCellClass()}>
-        <div class="flex min-w-0 items-center gap-2" title={props.statusLabel}>
+        <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" title={props.statusLabel}>
           <StatusDot
             variant={props.statusVariant}
             title={props.statusLabel}
@@ -828,6 +854,41 @@ function BackupServerGroupRowView(props: {
             >
               {props.group.connectionLabel}
             </span>
+          </Show>
+          <Show when={props.operatorSummary}>
+            {(summary) => (
+              <span class="inline-flex shrink-0 items-center gap-1.5">
+                <span
+                  class={
+                    summary().kind === 'retired'
+                      ? 'inline-flex items-center rounded-sm bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 dark:bg-slate-700/70 dark:text-slate-200'
+                      : 'inline-flex items-center rounded-sm bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                  }
+                  title={summary().title}
+                  data-backup-server-monitoring={summary().kind}
+                >
+                  {summary().badgeLabel}
+                </span>
+                <Show
+                  when={
+                    props.canResumeMonitoring &&
+                    summary().canQuickResume &&
+                    props.onResumeMonitoring
+                  }
+                >
+                  <button
+                    type="button"
+                    disabled={props.resumingMonitoring}
+                    aria-busy={props.resumingMonitoring}
+                    aria-label={`Resume normal monitoring for ${props.group.serverName}`}
+                    onClick={() => props.onResumeMonitoring?.()}
+                    class="inline-flex min-h-11 cursor-pointer items-center rounded-sm border border-amber-300 bg-surface px-2 py-1 text-[10px] font-medium text-amber-800 transition-colors hover:bg-amber-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:px-1.5 sm:py-0.5 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/30"
+                  >
+                    {props.resumingMonitoring ? 'Resuming…' : 'Resume monitoring'}
+                  </button>
+                </Show>
+              </span>
+            )}
           </Show>
         </div>
         <Show when={props.group.unavailableCapacityCount > 0}>
@@ -862,6 +923,10 @@ type BackupServerGroupRowProps = {
   group: BackupServerGroup;
   colSpan: number;
   historyIncomplete: boolean;
+  operatorSummary?: ResourceOperatorMonitoringSummary | null;
+  canResumeMonitoring?: boolean;
+  resumingMonitoring?: boolean;
+  onResumeMonitoring?: () => void;
 };
 
 // Mounted only for stale PBS servers with a valid provider lastSeen timestamp
@@ -897,6 +962,10 @@ function LiveStaleBackupServerGroupRow(props: BackupServerGroupRowProps) {
       statusLabel={liveStatus().label}
       pollStaleBadge={liveStaleness().badge}
       pollStaleDetail={liveStaleness().detail}
+      operatorSummary={props.operatorSummary}
+      canResumeMonitoring={props.canResumeMonitoring}
+      resumingMonitoring={props.resumingMonitoring}
+      onResumeMonitoring={props.onResumeMonitoring}
     />
   );
 }
@@ -914,6 +983,10 @@ function BackupServerGroupRow(props: BackupServerGroupRowProps) {
           statusLabel={props.group.statusLabel}
           pollStaleBadge={props.group.pollStaleBadge}
           pollStaleDetail={props.group.pollStaleDetail}
+          operatorSummary={props.operatorSummary}
+          canResumeMonitoring={props.canResumeMonitoring}
+          resumingMonitoring={props.resumingMonitoring}
+          onResumeMonitoring={props.onResumeMonitoring}
         />
       }
     >
@@ -921,6 +994,10 @@ function BackupServerGroupRow(props: BackupServerGroupRowProps) {
         group={props.group}
         colSpan={props.colSpan}
         historyIncomplete={props.historyIncomplete}
+        operatorSummary={props.operatorSummary}
+        canResumeMonitoring={props.canResumeMonitoring}
+        resumingMonitoring={props.resumingMonitoring}
+        onResumeMonitoring={props.onResumeMonitoring}
       />
     </Show>
   );
@@ -942,6 +1019,98 @@ export function ProxmoxBackupServersTable(props: {
     buildBackupServerRows(props.servers, props.backups ?? [], retention),
   );
   const tableItems = createMemo(() => groupBackupServerRows(rows()));
+  const canEditMonitoring = () =>
+    !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
+  const [operatorStates, setOperatorStates] = createSignal<
+    Record<string, ResourceOperatorState | null>
+  >({});
+  const [resumingServerId, setResumingServerId] = createSignal<string | null>(null);
+  const pbsServerIds = createMemo(() =>
+    Array.from(
+      new Set(
+        props.servers
+          .filter((resource) => resource.type === 'pbs' && resource.id?.trim())
+          .map((resource) => resource.id),
+      ),
+    ).sort(),
+  );
+  const pbsServerIdsKey = createMemo(() => pbsServerIds().join('\u0000'));
+  const loadedOperatorStateIds = new Set<string>();
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+
+  createEffect(() => {
+    const key = pbsServerIdsKey();
+    const ids = key ? key.split('\u0000') : [];
+    const present = new Set(ids);
+    for (const id of Array.from(loadedOperatorStateIds)) {
+      if (!present.has(id)) loadedOperatorStateIds.delete(id);
+    }
+    setOperatorStates((prev) => {
+      let changed = false;
+      const next: Record<string, ResourceOperatorState | null> = {};
+      for (const [id, state] of Object.entries(prev)) {
+        if (present.has(id)) {
+          next[id] = state;
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    for (const id of ids) {
+      if (loadedOperatorStateIds.has(id)) continue;
+      loadedOperatorStateIds.add(id);
+      void getResourceOperatorState(id)
+        .then((state) => {
+          if (disposed || !loadedOperatorStateIds.has(id)) return;
+          setOperatorStates((prev) => ({ ...prev, [id]: state }));
+        })
+        .catch(() => {
+          // A lookup failure (or unmocked test fetch) keeps default rendering
+          // without clobbering the Backup servers table.
+        });
+    }
+  });
+
+  onCleanup(
+    onResourceOperatorStateChanged((resourceId, nextState) => {
+      if (disposed || !pbsServerIds().includes(resourceId)) return;
+      loadedOperatorStateIds.add(resourceId);
+      setOperatorStates((prev) => ({ ...prev, [resourceId]: nextState }));
+    }),
+  );
+
+  const operatorSummaryFor = (serverId: string) =>
+    getResourceOperatorMonitoringSummary(operatorStates()[serverId]);
+
+  const resumeServerMonitoring = async (serverId: string, serverName: string) => {
+    if (!canEditMonitoring() || resumingServerId() === serverId || disposed) return;
+    setResumingServerId(serverId);
+    try {
+      const latest =
+        (await getResourceOperatorState(serverId).catch(() => null)) ?? operatorStates()[serverId];
+      if (disposed) return;
+      const persisted = await setResourceOperatorState(
+        serverId,
+        buildNormalMonitoringOperatorStateInput(latest),
+      );
+      if (disposed) return;
+      setOperatorStates((prev) => ({ ...prev, [serverId]: persisted }));
+      notificationStore.success(`Normal monitoring saved for ${serverName}`);
+    } catch (error) {
+      if (disposed) return;
+      notificationStore.error(
+        error instanceof Error ? error.message : 'Failed to update resource monitoring',
+      );
+    } finally {
+      if (!disposed) {
+        setResumingServerId((current) => (current === serverId ? null : current));
+      }
+    }
+  };
   const observedWidth = useObservedElementWidth();
   const layoutMode = createMemo(() => {
     const width = props.layoutWidth?.() ?? observedWidth.width();
@@ -1032,6 +1201,12 @@ export function ProxmoxBackupServersTable(props: {
                         group={item.group}
                         colSpan={visibleColumns().length}
                         historyIncomplete={historyIncomplete(item.group.serverName)}
+                        operatorSummary={operatorSummaryFor(item.group.key)}
+                        canResumeMonitoring={canEditMonitoring()}
+                        resumingMonitoring={resumingServerId() === item.group.key}
+                        onResumeMonitoring={() =>
+                          void resumeServerMonitoring(item.group.key, item.group.serverName)
+                        }
                       />
                     );
                   }
@@ -1305,7 +1480,9 @@ export function ProxmoxBackupServersTable(props: {
                           row.datastore
                             ? {
                                 title: 'Server',
-                                summary: `${row.serverName} · CPU, memory, network, disk`,
+                                summary: operatorSummaryFor(row.resource.id)
+                                  ? `${row.serverName} · ${operatorSummaryFor(row.resource.id)!.badgeLabel} · CPU, memory, disk, monitoring`
+                                  : `${row.serverName} · CPU, memory, disk, monitoring`,
                                 showLabel: 'Show server',
                                 hideLabel: 'Hide server',
                               }
