@@ -237,7 +237,8 @@ type ConfigHandlers struct {
 	nodeEdits                map[string]*nodeEditGate
 	recentAutoRegistered     map[string]time.Time
 	recentAutoRegMutex       sync.Mutex
-	autoRegisterMutex        sync.Mutex
+	autoRegisterMutex        registrationGate
+	registrationLookup       func(context.Context, string) ([]string, error)
 	tenantReloadMutex        sync.Mutex
 	autoRegReloadMutex       sync.Mutex
 	lastAutoRegReload        map[string]time.Time
@@ -2410,6 +2411,10 @@ func hostsShareResolvedIdentity(existingHost, candidateHost string) bool {
 		candidateIP = resolveHostnameToIP(candidateHost)
 	}
 
+	return sameResolvedIP(existingIP, candidateIP)
+}
+
+func sameResolvedIP(existingIP, candidateIP string) bool {
 	if existingIP == "" || candidateIP == "" {
 		return false
 	}

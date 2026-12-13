@@ -68,7 +68,7 @@ func TestRegistrationCheckMetrics(t *testing.T) {
 	assertScrape(nil, nil)
 	checks := map[string]*httptest.ResponseRecorder{}
 	var pending sync.WaitGroup
-	handler.autoRegisterMutex.Lock()
+	handler.autoRegisterMutex.acquire(t.Context())
 	var unlocked sync.Once
 	release := func() { unlocked.Do(handler.autoRegisterMutex.Unlock) }
 	defer func() {

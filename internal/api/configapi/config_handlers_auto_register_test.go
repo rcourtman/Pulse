@@ -716,7 +716,7 @@ func TestAutoRegisteredPVEInstanceExistsTreatsClusterEndpointAsRegisteredWhenPri
 		"delly": false,
 	}
 
-	if !autoRegisteredPVEInstanceExists(instances, connStatuses, []string{"https://192.168.0.134:8006"}) {
+	if !registrationDNS(nil).autoRegisteredPVEInstanceExists(instances, connStatuses, []string{"https://192.168.0.134:8006"}) {
 		t.Fatal("expected covered cluster endpoint to remain registered even while primary connection is disconnected")
 	}
 }
@@ -742,7 +742,7 @@ func TestAutoRegisteredPVEInstanceExistsAllowsPrimaryDisconnectedRepair(t *testi
 		"delly": false,
 	}
 
-	if autoRegisteredPVEInstanceExists(instances, connStatuses, []string{"https://delly:8006"}) {
+	if registrationDNS(nil).autoRegisteredPVEInstanceExists(instances, connStatuses, []string{"https://delly:8006"}) {
 		t.Fatal("expected primary configured connection to be repairable when monitor confirms it is disconnected")
 	}
 }
