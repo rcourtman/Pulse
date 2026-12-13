@@ -420,4 +420,76 @@ describe('KubernetesClustersTable', () => {
       vi.useRealTimers();
     }
   });
+
+  it('shows live-aged Collection error and Collection degraded labels, status dots, and drawer notices on clusters', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      vi.setSystemTime(now);
+      const errorCluster = makeClusterResource({
+        id: 'cluster:err-eu',
+        name: 'err-eu',
+        status: 'online',
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '55m' }] },
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(now - 5_000).toISOString() },
+          kubernetes: {
+            status: 'error',
+            lastSeen: new Date(now - 18 * 60_000).toISOString(),
+            error: 'dial tcp 10.0.0.10:6443: i/o timeout',
+          },
+        },
+        kubernetes: { clusterId: 'err-eu', clusterName: 'err-eu' },
+      });
+      const degradedCluster = makeClusterResource({
+        id: 'cluster:deg-us',
+        name: 'deg-us',
+        status: 'online',
+        sourceStatus: {
+          kubernetes: {
+            status: 'degraded',
+            lastSeen: new Date(now - 12 * 60_000).toISOString(),
+            error: 'metrics.k8s.io unavailable',
+          },
+        },
+        kubernetes: { clusterId: 'deg-us', clusterName: 'deg-us' },
+      });
+
+      const { container } = render(() => (
+        <KubernetesClustersTable
+          clusters={[errorCluster, degradedCluster]}
+          scope={[errorCluster, degradedCluster]}
+          emptyIcon={<span />}
+          emptyTitle="No clusters"
+          emptyDescription="No clusters"
+          showToolbar={false}
+        />
+      ));
+
+      const errRow = container.querySelector('[data-kubernetes-cluster-row="cluster:err-eu"]')!;
+      const degRow = container.querySelector('[data-kubernetes-cluster-row="cluster:deg-us"]')!;
+      expect(errRow.querySelector('[data-kubernetes-stale="cluster"]')).toHaveTextContent(
+        'Collection error · 18m',
+      );
+      expect(errRow.querySelector('[title="Collection error"]')).toHaveClass('bg-amber-500');
+      expect(degRow.querySelector('[data-kubernetes-stale="cluster"]')).toHaveTextContent(
+        'Collection degraded · 12m',
+      );
+      expect(degRow.querySelector('[title="Collection degraded"]')).toHaveClass('bg-amber-500');
+
+      fireEvent.click(errRow as HTMLElement);
+      const notice = screen.getByTestId('kubernetes-stale-readings-notice');
+      expect(notice).toHaveTextContent('Collection error.');
+      expect(notice).toHaveTextContent('Last Kubernetes report: 18m ago.');
+      expect(notice).not.toHaveTextContent('55m');
+
+      vi.advanceTimersByTime(60_000);
+      expect(errRow.querySelector('[data-kubernetes-stale="cluster"]')).toHaveTextContent(
+        'Collection error · 19m',
+      );
+      expect(notice).toHaveTextContent('Last Kubernetes report: 19m ago.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

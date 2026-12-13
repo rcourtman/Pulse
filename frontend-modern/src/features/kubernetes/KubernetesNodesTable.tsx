@@ -328,16 +328,16 @@ export const KubernetesNodesTable: Component<{
                 };
                 const indicator = () => mapKubernetesNodeStatus(node);
                 const freshness = useLiveKubernetesFreshness(() => node);
+                const isFreshnessStatus = () => {
+                  const notice = freshness();
+                  return Boolean(notice) && indicator().label === notice?.label;
+                };
+                const statusAge = () => (isFreshnessStatus() ? freshness()?.age : undefined);
                 const statusLabel = () => {
-                  const notice = freshness();
-                  return notice && indicator().label === notice.label && notice.age
-                    ? `${indicator().label} · ${notice.age}`
-                    : indicator().label;
+                  const age = statusAge();
+                  return age ? `${indicator().label} · ${age}` : indicator().label;
                 };
-                const statusTitle = () => {
-                  const notice = freshness();
-                  return notice && indicator().label === notice.label ? notice.detail : undefined;
-                };
+                const statusTitle = () => (isFreshnessStatus() ? freshness()?.detail : undefined);
                 const canRenderMetrics = () => indicator().variant !== 'muted';
                 const isExpanded = () => drawer.isExpanded(node);
                 // The same open alerts the node's drawer lists: a node that
@@ -406,7 +406,7 @@ export const KubernetesNodesTable: Component<{
                               )}
                             </Show>
                             <span
-                              class={`platform-table-phone-only-inline text-[11px] leading-tight ${props.showAttentionReason ? 'whitespace-normal break-words' : getPlatformInlineStateClass(isPlatformAttentionVariant(indicator().variant))} ${getPlatformStatusTextToneClass(indicator().variant)}`}
+                              class={`platform-table-phone-only-inline text-[11px] leading-tight ${props.showAttentionReason || isFreshnessStatus() ? 'whitespace-normal break-words' : getPlatformInlineStateClass(isPlatformAttentionVariant(indicator().variant))} ${getPlatformStatusTextToneClass(indicator().variant)}`}
                               title={statusTitle()}
                               data-kubernetes-node-status-phone={indicator().variant}
                             >
@@ -435,6 +435,11 @@ export const KubernetesNodesTable: Component<{
                             label={statusLabel()}
                             title={statusTitle()}
                             size="xs"
+                            class={
+                              isFreshnessStatus()
+                                ? 'max-w-full whitespace-normal text-left leading-tight'
+                                : undefined
+                            }
                           />
                         </Show>
                       </TableCell>

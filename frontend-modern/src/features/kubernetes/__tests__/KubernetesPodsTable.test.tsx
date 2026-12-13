@@ -353,60 +353,103 @@ describe('KubernetesPodsTable', () => {
     expect(runningRow?.querySelector('[data-kubernetes-stale="pod"]')).toBeNull();
   });
 
-  it('qualifies health-stale Running pods and shows Collection error cue on collection-errored pods', () => {
-    const healthStalePod = makeResource({
-      id: 'edge-web-1',
-      status: 'online',
-      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
-      kubernetes: {
-        clusterName: 'edge-us',
-        namespace: 'default',
-        podName: 'edge-web-1',
-        podPhase: 'Running',
-        podContainers: [{ name: 'web', ready: true, state: 'running' }],
-      },
-    });
-    const erroredPod = makeResource({
-      id: 'api-err-1',
-      status: 'online',
-      sourceStatus: {
+  it('qualifies health-stale Running pods and shows live-aged Collection error status on collection-errored pods without duplicating cues', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-01T18:18:00Z'));
+      const healthStalePod = makeResource({
+        id: 'edge-web-1',
+        status: 'online',
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '14m' }] },
         kubernetes: {
-          status: 'error',
-          lastSeen: '2026-12-01T18:00:00Z',
-          error: '403 Forbidden: pods is forbidden',
+          clusterName: 'edge-us',
+          namespace: 'default',
+          podName: 'edge-web-1',
+          podPhase: 'Running',
+          podContainers: [{ name: 'web', ready: true, state: 'running' }],
         },
-      },
-      kubernetes: {
-        clusterName: 'prod-eu',
-        namespace: 'services',
-        podName: 'api-err-1',
-        podPhase: 'Running',
-        podContainers: [{ name: 'api', ready: true, state: 'running' }],
-      },
-    });
+      });
+      const erroredPod = makeResource({
+        id: 'api-err-1',
+        status: 'online',
+        sourceStatus: {
+          kubernetes: {
+            status: 'error',
+            lastSeen: '2026-12-01T18:00:00Z',
+            error: '403 Forbidden: pods is forbidden',
+          },
+        },
+        kubernetes: {
+          clusterName: 'prod-eu',
+          namespace: 'services',
+          podName: 'api-err-1',
+          podPhase: 'Running',
+          podContainers: [{ name: 'api', ready: true, state: 'running' }],
+        },
+      });
+      const erroredCrashPod = makeResource({
+        id: 'api-crash-err-1',
+        status: 'degraded',
+        sourceStatus: {
+          kubernetes: {
+            status: 'error',
+            lastSeen: '2026-12-01T18:00:00Z',
+            error: '403 Forbidden: pods is forbidden',
+          },
+        },
+        kubernetes: {
+          clusterName: 'prod-eu',
+          namespace: 'services',
+          podName: 'api-crash-err-1',
+          podPhase: 'Running',
+          podContainers: [
+            { name: 'api', ready: false, state: 'waiting', reason: 'CrashLoopBackOff' },
+          ],
+        },
+      });
 
-    const { container } = render(() => (
-      <KubernetesPodsTable
-        resources={[healthStalePod, erroredPod]}
-        emptyIcon={<span />}
-        emptyTitle="No pods"
-        emptyDescription="No pods"
-        showToolbar={false}
-      />
-    ));
+      const { container } = render(() => (
+        <KubernetesPodsTable
+          resources={[healthStalePod, erroredPod, erroredCrashPod]}
+          emptyIcon={<span />}
+          emptyTitle="No pods"
+          emptyDescription="No pods"
+          showToolbar={false}
+        />
+      ));
 
-    const edgeRow = container.querySelector('[data-kubernetes-pod-row="edge-web-1"]');
-    expect(edgeRow?.querySelector('[data-kubernetes-pod-status="warning"]')).toHaveTextContent(
-      'Stale data',
-    );
+      const edgeRow = container.querySelector('[data-kubernetes-pod-row="edge-web-1"]');
+      expect(edgeRow?.querySelector('[data-kubernetes-pod-status="warning"]')).toHaveTextContent(
+        'Stale data · 14m',
+      );
 
-    const errRow = container.querySelector('[data-kubernetes-pod-row="api-err-1"]');
-    expect(errRow?.querySelector('[data-kubernetes-pod-status="warning"]')).toHaveTextContent(
-      'Degraded',
-    );
-    expect(errRow?.querySelector('[data-kubernetes-stale="pod"]')).toHaveTextContent(
-      'Collection error',
-    );
+      const errRow = container.querySelector('[data-kubernetes-pod-row="api-err-1"]');
+      expect(errRow?.querySelector('[data-kubernetes-pod-status="warning"]')).toHaveTextContent(
+        'Collection error · 18m',
+      );
+      expect(
+        errRow?.querySelector('[data-kubernetes-pod-status-phone="warning"]'),
+      ).toHaveTextContent('Collection error · 18m');
+      expect(errRow?.querySelector('[data-kubernetes-stale="pod"]')).toBeNull();
+
+      const crashErrRow = container.querySelector('[data-kubernetes-pod-row="api-crash-err-1"]');
+      expect(crashErrRow?.querySelector('[data-kubernetes-pod-status="danger"]')).toHaveTextContent(
+        'CrashLoopBackOff',
+      );
+      expect(crashErrRow?.querySelector('[data-kubernetes-stale="pod"]')).toHaveTextContent(
+        'Collection error · 18m',
+      );
+
+      vi.advanceTimersByTime(60_000);
+      expect(errRow?.querySelector('[data-kubernetes-pod-status="warning"]')).toHaveTextContent(
+        'Collection error · 19m',
+      );
+      expect(crashErrRow?.querySelector('[data-kubernetes-stale="pod"]')).toHaveTextContent(
+        'Collection error · 19m',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('gives Ready, Restarts, and Age balanced phone column widths without header collision', () => {

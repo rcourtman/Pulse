@@ -56,10 +56,22 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
             "Kubernetes collection error — showing the last report received.",
             "Kubernetes collection is degraded — showing the last report received.",
             "reports stale Kubernetes health telemetry without an unrelated source explaining the staleness",
-            "compact inline **Stale data**, **Collection error**, or **Collection degraded** cue beneath the name",
+            "compact inline **Stale data**, **Collection error**, or **Collection degraded** cue beneath the name without duplicating an existing **Stale data**, **Collection error**, or **Collection degraded** status label.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
+
+        model_src = (
+            ROOT / "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "getSourceLastReadingMs(resource, 'kubernetes')",
+            "Last Kubernetes report: ${age} ago.",
+            "const freshness = getKubernetesSourceFreshnessNotice(resource);",
+            "return { variant: 'warning', label: freshness.label };",
+        ):
+            with self.subTest(model_marker=marker):
+                self.assertIn(marker, model_src)
 
     def test_kubernetes_doc_covers_named_stale_cluster_banner_detail(self) -> None:
         surface = (

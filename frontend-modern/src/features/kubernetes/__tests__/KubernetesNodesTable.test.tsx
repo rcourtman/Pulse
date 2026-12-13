@@ -377,81 +377,128 @@ describe('KubernetesNodesTable', () => {
     }
   });
 
-  it('shows inline Stale data on NotReady stale nodes, Collection error + drawer detail on errored nodes, and Overview attention reasons', () => {
-    const staleNotReady = makeNodeResource({
-      id: 'node-notready-stale',
-      name: 'worker-notready-stale',
-      status: 'degraded',
-      sourceStatus: {
-        kubernetes: {
-          status: 'stale',
-          lastSeen: '2026-12-01T18:00:00Z',
-          error: 'watch stream reset by peer',
+  it('shows inline Stale data on NotReady stale nodes, live-aged Collection error status without duplicate cue on errored nodes, and Overview attention reasons', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-01T18:18:00Z'));
+      const staleNotReady = makeNodeResource({
+        id: 'node-notready-stale',
+        name: 'worker-notready-stale',
+        status: 'degraded',
+        sourceStatus: {
+          kubernetes: {
+            status: 'stale',
+            lastSeen: '2026-12-01T18:00:00Z',
+            error: 'watch stream reset by peer',
+          },
         },
-      },
-      kubernetes: {
-        ...makeNodeResource().kubernetes,
-        nodeName: 'worker-notready-stale',
-        ready: false,
-      },
-    });
-    const erroredReady = makeNodeResource({
-      id: 'node-collection-err',
-      name: 'worker-err-01',
-      status: 'online',
-      sourceStatus: {
         kubernetes: {
-          status: 'error',
-          lastSeen: '2026-12-01T18:00:00Z',
-          error: 'dial tcp 10.0.0.10:6443: i/o timeout',
+          ...makeNodeResource().kubernetes,
+          nodeName: 'worker-notready-stale',
+          ready: false,
         },
-      },
-      kubernetes: { ...makeNodeResource().kubernetes, nodeName: 'worker-err-01', ready: true },
-    });
+      });
+      const erroredNotReady = makeNodeResource({
+        id: 'node-notready-err',
+        name: 'worker-notready-err',
+        status: 'degraded',
+        sourceStatus: {
+          kubernetes: {
+            status: 'error',
+            lastSeen: '2026-12-01T18:00:00Z',
+            error: 'dial tcp 10.0.0.10:6443: i/o timeout',
+          },
+        },
+        kubernetes: {
+          ...makeNodeResource().kubernetes,
+          nodeName: 'worker-notready-err',
+          ready: false,
+        },
+      });
+      const erroredReady = makeNodeResource({
+        id: 'node-collection-err',
+        name: 'worker-err-01',
+        status: 'online',
+        sourceStatus: {
+          kubernetes: {
+            status: 'error',
+            lastSeen: '2026-12-01T18:00:00Z',
+            error: 'dial tcp 10.0.0.10:6443: i/o timeout',
+          },
+        },
+        kubernetes: { ...makeNodeResource().kubernetes, nodeName: 'worker-err-01', ready: true },
+      });
 
-    const { container, unmount } = render(() => (
-      <KubernetesNodesTable
-        resources={[staleNotReady, erroredReady]}
-        emptyIcon={<span />}
-        emptyTitle="No nodes"
-        emptyDescription="No nodes"
-        showToolbar={false}
-      />
-    ));
+      const { container, unmount } = render(() => (
+        <KubernetesNodesTable
+          resources={[staleNotReady, erroredNotReady, erroredReady]}
+          emptyIcon={<span />}
+          emptyTitle="No nodes"
+          emptyDescription="No nodes"
+          showToolbar={false}
+        />
+      ));
 
-    const notReadyRow = container.querySelector('[data-kubernetes-node-row="node-notready-stale"]');
-    expect(notReadyRow?.querySelector('[data-kubernetes-stale="node"]')).toHaveTextContent(
-      'Stale data',
-    );
-    const errRow = container.querySelector('[data-kubernetes-node-row="node-collection-err"]');
-    expect(errRow?.querySelector('[data-kubernetes-stale="node"]')).toHaveTextContent(
-      'Collection error',
-    );
+      const notReadyRow = container.querySelector(
+        '[data-kubernetes-node-row="node-notready-stale"]',
+      );
+      expect(notReadyRow?.querySelector('[data-kubernetes-stale="node"]')).toHaveTextContent(
+        'Stale data · 18m',
+      );
+      const errNotReadyRow = container.querySelector(
+        '[data-kubernetes-node-row="node-notready-err"]',
+      );
+      expect(errNotReadyRow?.querySelector('[data-kubernetes-stale="node"]')).toHaveTextContent(
+        'Collection error · 18m',
+      );
 
-    fireEvent.click(errRow as HTMLElement);
-    const drawerNotice = screen.getByTestId('kubernetes-stale-readings-notice');
-    expect(drawerNotice).toHaveTextContent('Collection error.');
-    expect(drawerNotice).toHaveTextContent('dial tcp 10.0.0.10:6443: i/o timeout');
-    unmount();
+      // Healthy node with a collection error surfaces Collection error · 18m directly as its
+      // status badge and phone status line without a misleading Degraded badge or duplicate cue.
+      const errRow = container.querySelector('[data-kubernetes-node-row="node-collection-err"]');
+      expect(errRow?.querySelector('[data-kubernetes-stale="node"]')).toBeNull();
+      expect(
+        errRow?.querySelector('[data-kubernetes-node-status-phone="warning"]'),
+      ).toHaveTextContent('Collection error · 18m');
+      expect(errRow).toHaveTextContent('Collection error · 18m');
+      expect(errRow).not.toHaveTextContent('Degraded');
 
-    const overviewRender = render(() => (
-      <KubernetesNodesTable
-        resources={[erroredReady]}
-        showAttentionReason
-        emptyIcon={<span />}
-        emptyTitle="No nodes"
-        emptyDescription="No nodes"
-        showToolbar={false}
-      />
-    ));
-    const overviewRow = overviewRender.container.querySelector(
-      '[data-kubernetes-node-row="node-collection-err"]',
-    );
-    const overviewCue = overviewRow?.querySelector('[data-kubernetes-stale="node"]');
-    expect(overviewCue).toHaveTextContent('Collection error');
-    expect(overviewCue).toHaveAttribute(
-      'title',
-      expect.stringContaining('dial tcp 10.0.0.10:6443: i/o timeout'),
-    );
+      fireEvent.click(errRow as HTMLElement);
+      const drawerNotice = screen.getByTestId('kubernetes-stale-readings-notice');
+      expect(drawerNotice).toHaveTextContent('Collection error.');
+      expect(drawerNotice).toHaveTextContent('dial tcp 10.0.0.10:6443: i/o timeout');
+      expect(drawerNotice).toHaveTextContent('Last Kubernetes report: 18m ago.');
+
+      vi.advanceTimersByTime(60_000);
+      expect(
+        errRow?.querySelector('[data-kubernetes-node-status-phone="warning"]'),
+      ).toHaveTextContent('Collection error · 19m');
+      expect(drawerNotice).toHaveTextContent('Last Kubernetes report: 19m ago.');
+      unmount();
+
+      const overviewRender = render(() => (
+        <KubernetesNodesTable
+          resources={[erroredReady]}
+          showAttentionReason
+          emptyIcon={<span />}
+          emptyTitle="No nodes"
+          emptyDescription="No nodes"
+          showToolbar={false}
+        />
+      ));
+      const overviewRow = overviewRender.container.querySelector(
+        '[data-kubernetes-node-row="node-collection-err"]',
+      );
+      expect(overviewRow?.querySelector('[data-kubernetes-stale="node"]')).toBeNull();
+      const overviewStatus = overviewRow?.querySelector(
+        '[data-kubernetes-node-status-phone="warning"]',
+      );
+      expect(overviewStatus).toHaveTextContent('Collection error · 19m');
+      expect(overviewStatus).toHaveAttribute(
+        'title',
+        expect.stringContaining('dial tcp 10.0.0.10:6443: i/o timeout'),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
