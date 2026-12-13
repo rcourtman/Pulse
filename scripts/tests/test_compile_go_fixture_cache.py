@@ -15,12 +15,48 @@ SELECTOR = ROOT / "scripts/select-go-test-compile-packages.py"
 
 
 class LifecycleFixtureCacheWarmupTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Warm only Go standard-library objects once across the build modes
+        # scripts/compile-go-tests.sh exercises so each test starts from an
+        # isolated GOCACHE copy with zero fixture-module entries instead of
+        # recompiling the standard library from scratch five times.
+        cls._stdlib_temp = tempfile.TemporaryDirectory()
+        cls.stdlib_gocache = Path(cls._stdlib_temp.name) / "stdlib-gocache"
+        cls.stdlib_gocache.mkdir(parents=True)
+        warmup_env = {
+            **os.environ,
+            "GOCACHE": str(cls.stdlib_gocache),
+            "GOWORK": "off",
+            "GOPROXY": "off",
+        }
+        for args, extra in (
+            (["go", "build", "-race", "os", "testing", "testing/internal/testdeps"], {}),
+            (["go", "build", "os", "testing", "testing/internal/testdeps"], {}),
+            (["go", "build", "-trimpath", "-buildvcs=false", "os"], {"CGO_ENABLED": "0", "GOFLAGS": ""}),
+        ):
+            subprocess.run(
+                args,
+                cwd=cls._stdlib_temp.name,
+                env={**warmup_env, **extra},
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._stdlib_temp.cleanup()
+        super().tearDownClass()
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / "repo"
         self.gocache = Path(self.temp.name) / "gocache"
-        self.gocache.mkdir(parents=True)
+        shutil.copytree(self.stdlib_gocache, self.gocache)
         self.root.mkdir(parents=True)
         self.git("init", "-q", "--initial-branch=main")
         self.write("go.mod", "module example.invalid/fixturecache\n\ngo 1.24\n")
