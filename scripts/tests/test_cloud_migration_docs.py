@@ -109,6 +109,24 @@ class CloudMigrationDocsTest(unittest.TestCase):
         self.assertIn('"msp_scale":   40', features_go)
         signup_go = (ROOT / "internal/cloudcp/public_msp_signup_handlers.go").read_text(encoding="utf-8")
         self.assertIn('canonicalPublicMSPSignupPath = "/cloud/msp/signup"', signup_go)
+        self.assertIn("First workspace label", signup_go)
+        self.assertIn("Install agents", signup_go)
+
+        getting_started = section(guide(), "Getting Started", "##")
+        for phrase in (
+            "Solo (up to 3 client workspaces), Starter (5), Growth (15), or Scale (40)",
+            "requires a card up front",
+            "First workspace label",
+            "Stripe receives that label.",
+            "Install agents",
+            "Proxmox VE node for VM inventory",
+            "Proxmox Backup Server for backups",
+            "zero-VPN Proxmox/PBS proxying",
+            "[MSP Multi-Client Management](MSP.md)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, getting_started)
+        self.assertIn("[MSP Multi-Client Management](MSP.md)", section(guide(), "See Also", "##"))
 
     def test_import_errors_and_cutover_do_not_trigger_destructive_diagnostics(self):
         text = section(guide(), "Migrating To/From Cloud", "##")

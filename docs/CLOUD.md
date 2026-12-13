@@ -45,7 +45,7 @@ Cloud Enterprise shared-process organizations are for one owner separating inter
 
 ### 1. Create Your Account
 
-Where hosted access is available, sign up via the Pulse Cloud portal. Your instance is provisioned automatically after checkout.
+For **Pulse Cloud hosted MSP**, start a 14-day free trial at [cloud.pulserelay.pro/cloud/msp/signup](https://cloud.pulserelay.pro/cloud/msp/signup) on Solo (up to 3 client workspaces), Starter (5), Growth (15), or Scale (40). Signup shows the renewal terms before Stripe checkout, requires a card up front (cancel before the trial ends to pay nothing), and provisions your first client workspace automatically as part of your plan quota. You can enter an optional **First workspace label** (such as a site alias) separate from your company name, or leave it blank to use your company name. Stripe receives that label. After checkout, open the emailed sign-in link, open your first workspace, and select **Install agents** (on the Proxmox VE node for VM inventory, and on Proxmox Backup Server for backups).
 
 ### 2. Connect Agents
 
@@ -66,7 +66,7 @@ or substitute the top-level GitHub server installer.
 
 ### 3. Add Proxmox / TrueNAS Connections
 
-Add your Proxmox VE, PBS, PMG, or TrueNAS systems via **Settings → Infrastructure** (**Add infrastructure**).
+Add your Proxmox VE, PBS, PMG, or TrueNAS systems via **Settings → Infrastructure** (**Add infrastructure**). For Proxmox VE and Proxmox Backup Server hosts on private networks, hosted Pulse Cloud workspaces use outbound Pulse agents and zero-VPN Proxmox/PBS proxying rather than inbound firewall ports (see [MSP Multi-Client Management](MSP.md)).
 
 ### 4. Phone Alerts and Existing Mobile Pairings
 
@@ -200,6 +200,7 @@ state need separate handling. Verify the destination before retiring the source.
 
 ## See Also
 
+- [MSP Multi-Client Management](MSP.md): hosted Pulse Cloud MSP and self-hosted provider-hosted control plane setup
 - [Plans & Entitlements](PULSE_PRO.md): feature comparison across Community, Pro, Business, Enterprise, legacy Relay/Pro+, and Cloud
 - [Installation (Self-Hosted)](INSTALL.md) — self-hosted installation guide
 - [Relay / Mobile Access](RELAY.md): retirement schedule and existing paired-phone guidance
