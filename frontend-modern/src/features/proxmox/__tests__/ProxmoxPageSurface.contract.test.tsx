@@ -415,10 +415,29 @@ describe('ProxmoxPageSurface contract', () => {
     setSnapshot([failed]);
     expect(failure()).toHaveTextContent('Some Proxmox VE collections failed.');
     expect(failure()).toHaveTextContent('may be missing or out of date');
+    const failureDetail = () => screen.getByTestId('pve-overview-collection-detail');
+    expect(failureDetail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve-node-1 (no reading time reported).',
+    );
+    expect(failureDetail().closest('[role="status"]')).toBeNull();
+    expect(failure()?.querySelector('[role="status"]')).toHaveTextContent(
+      'Some Proxmox VE collections failed.',
+    );
     expect(notice()).not.toBeInTheDocument();
 
     const dateAgo = (hours: number) =>
       new Date(Date.now() - (hours + 0.1) * 3_600_000).toISOString();
+    const failedWithLastSeen = {
+      ...failed,
+      sourceStatus: {
+        proxmox: {
+          status: 'unauthorized',
+          error: 'Proxmox API token rejected',
+          lastSeen: dateAgo(4),
+        },
+        agent: { status: 'online', lastSeen: dateAgo(0) },
+      },
+    };
     const quietNode = (name: string, lastSeen?: string) =>
       makeResource({
         id: `agent:${name}`,
@@ -432,12 +451,13 @@ describe('ProxmoxPageSurface contract', () => {
       });
     const detail = () => screen.getByTestId('pve-overview-stale-detail');
     setSnapshot([
-      failed,
+      failedWithLastSeen,
       quietNode('pve2', dateAgo(2)),
       quietNode('pve3', dateAgo(10)),
       quietNode('pve4'),
     ]);
     expect(failure()).toBeVisible();
+    expect(failureDetail()).toHaveTextContent('Last Proxmox VE reading: pve-node-1 4 hours ago.');
     expect(detail()).toHaveTextContent(
       'Last Proxmox VE reading: pve3 10 hours ago, pve2 2 hours ago and pve4 (no reading time reported).',
     );

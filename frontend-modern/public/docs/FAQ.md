@@ -426,7 +426,10 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   (Pulse has no recent Proxmox readings), and **Degraded** (a node warning with
   current Proxmox readings). On **Proxmox → Overview**, **Some Proxmox VE
   collections failed.** means affected node and guest readings may be missing
-  or out of date, even if a separate linked agent is current.
+  or out of date, even if a separate linked agent is current, and adds its own
+  live-ticking detail line (`Last Proxmox VE reading: ...`, or `Affected: N
+  guest(s).` when only guests failed) naming up to three failed nodes longest
+  silence first without re-announcing the status region.
   **Some Proxmox VE readings are stale.** means affected readings are
   historical, not current, and adds a detail line (`Last Proxmox VE reading: ...`)
   naming up to three stale nodes longest silence first with each node's own
@@ -443,15 +446,23 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   (while explicit **Offline**, **Error**, and **Failed** states stay ahead of
   staleness), stale parent nodes show an amber **Stale data** badge in the node
   group header (`Node telemetry is stale. Workload readings below reflect the
-  last poll received.`) without dimming guests as **Node offline**, affected
-  workload rows show an inline amber cue (`Stale · <age>` or `Stale data`) while
-  preserving last-known values, workload search matches stale labels, details,
-  and recorded source errors, and expanded workload drawers switch the header
-  indicator to amber, display an inline **Readings are stale** notice, defer
-  stale primary-provider metrics in inline History as last-known
+  last poll received.`) and collection-errored parent nodes show an amber
+  **Collection error** badge (`Proxmox collection failed for this node. Workload
+  readings below reflect the last poll received.`) without dimming guests as
+  **Node offline**, affected workload rows show an inline amber cue (`Stale ·
+  <age>` or `Stale data` for quiet staleness, and `Collection error · <age>` or
+  `Collection error` for explicit `error`, `failed`, or `unauthorized` provider
+  collection failures, without borrowing unrelated source ages) while preserving
+  last-known values, workload search matches `collection error`, stale labels,
+  details, and recorded source errors, and expanded workload drawers switch the
+  header indicator to amber, display an inline **Readings are stale** notice
+  for quiet staleness or **Collection error** notice for explicit collection
+  failures, defer stale primary-provider metrics in inline History as last-known
   (`Last value received <age> ago.` or `Last value received before polling
-  stopped.`) while keeping live linked-agent disk readings current when the
-  agent supplies disk usage, and show static total disk capacity
+  stopped.` for quiet staleness, and `Collection error; last value received
+  <age> ago.` or `Collection error; showing the last value received.` for
+  collection errors) while keeping live linked-agent disk readings current when
+  the agent supplies disk usage, and show static total disk capacity
   (`<total> disk`) in the facts strip instead of stale used bytes until live
   telemetry recovers.
 - **Machines** (`/standalone/machines`) keep last-known metrics visible when a

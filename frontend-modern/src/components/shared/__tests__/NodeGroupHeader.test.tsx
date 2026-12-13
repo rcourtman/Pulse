@@ -76,7 +76,7 @@ describe('NodeGroupHeader', () => {
       />
     ));
 
-    for (const value of ['stale', 'offline', 'online']) {
+    for (const value of ['stale', 'error', 'offline', 'online']) {
       setHealth(value);
       expect(
         screen.getByRole('img', { name: value[0].toUpperCase() + value.slice(1) }),
@@ -86,6 +86,7 @@ describe('NodeGroupHeader', () => {
       expect(screen.getByText('Agent')).toBeInTheDocument();
       expect(container.querySelector('.opacity-60')).toBeNull();
       expect(screen.queryByText('Stale data') !== null).toBe(value === 'stale');
+      expect(screen.queryByText('Collection error') !== null).toBe(value === 'error');
       expect(screen.getByRole('link', { name: 'Open web interface for pve1' })).toHaveAttribute(
         'href',
         'https://pve1:8006',

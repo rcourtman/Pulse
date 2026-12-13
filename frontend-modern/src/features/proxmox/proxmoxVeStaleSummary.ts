@@ -17,10 +17,17 @@ interface StaleProxmoxVeNode {
   lastReadingMs: number | null;
 }
 
+interface ProxmoxVeReadingGroup {
+  nodes: StaleProxmoxVeNode[];
+  guestCount: number;
+}
+
 interface ProxmoxVeReadingSummary {
   hasCollectionError: boolean;
   nodes: StaleProxmoxVeNode[];
   guestCount: number;
+  collectionErrorNodes: StaleProxmoxVeNode[];
+  collectionErrorGuestCount: number;
 }
 
 // The notice names at most this many nodes and counts the rest, so a large
@@ -57,9 +64,11 @@ export const summarizeProxmoxVeReadings = (
   let hasCollectionError = false;
   const staleNodes: StaleProxmoxVeNode[] = [];
   let guestCount = 0;
+  const collectionErrorNodes: StaleProxmoxVeNode[] = [];
+  let collectionErrorGuestCount = 0;
 
   // Count every VE node: a current or failed namesake can already make a
-  // stale node's bare name ambiguous. Count each context only once per row.
+  // stale or failed node's bare name ambiguous. Count each context only once per row.
   const names = new Map<string, { count: number; contexts: Map<string, number> }>();
   for (const node of nodes) {
     const key = nodeName(node).toLowerCase();
@@ -73,45 +82,62 @@ export const summarizeProxmoxVeReadings = (
       entry.contexts.set(context, (entry.contexts.get(context) ?? 0) + 1);
     }
   }
+  const toReadingNode = (node: Resource): StaleProxmoxVeNode => {
+    const name = nodeName(node);
+    const entry = names.get(name.toLowerCase());
+    const context =
+      entry && entry.count > 1
+        ? nodeContexts(node).find((label) => entry.contexts.get(label.toLowerCase()) === 1) ||
+          `ID: ${node.id}`
+        : null;
+    return {
+      name: context ? `${name} (${context})` : name,
+      lastReadingMs: getProxmoxVeLastReadingMs(node),
+    };
+  };
   for (const node of nodes) {
     const issue = getIssue(node);
-    if (issue === 'collection-error') hasCollectionError = true;
+    if (issue === 'collection-error') {
+      hasCollectionError = true;
+      collectionErrorNodes.push(toReadingNode(node));
+    }
     if (issue === 'stale') {
-      const name = nodeName(node);
-      const entry = names.get(name.toLowerCase());
-      const context =
-        entry && entry.count > 1
-          ? nodeContexts(node).find((label) => entry.contexts.get(label.toLowerCase()) === 1) ||
-            `ID: ${node.id}`
-          : null;
-      staleNodes.push({
-        name: context ? `${name} (${context})` : name,
-        lastReadingMs: getProxmoxVeLastReadingMs(node),
-      });
+      staleNodes.push(toReadingNode(node));
     }
   }
   for (const guest of guests) {
     const issue = getIssue(guest);
-    if (issue === 'collection-error') hasCollectionError = true;
+    if (issue === 'collection-error') {
+      hasCollectionError = true;
+      collectionErrorGuestCount++;
+    }
     if (issue === 'stale') guestCount++;
   }
   // Longest silence first; a node with no recorded reading goes last.
-  staleNodes.sort((a, b) => {
+  const compareNodes = (a: StaleProxmoxVeNode, b: StaleProxmoxVeNode): number => {
     if (a.lastReadingMs === b.lastReadingMs) return a.name.localeCompare(b.name);
     if (a.lastReadingMs === null) return 1;
     if (b.lastReadingMs === null) return -1;
     return a.lastReadingMs - b.lastReadingMs;
-  });
-  return { hasCollectionError, nodes: staleNodes, guestCount };
+  };
+  staleNodes.sort(compareNodes);
+  collectionErrorNodes.sort(compareNodes);
+  return {
+    hasCollectionError,
+    nodes: staleNodes,
+    guestCount,
+    collectionErrorNodes,
+    collectionErrorGuestCount,
+  };
 };
 
 const pluralize = (count: number, singular: string, plural: string): string =>
   `${count} ${count === 1 ? singular : plural}`;
 
 // One sentence naming the affected nodes with the age of each node's last
-// Proxmox VE reading. When only guests are stale, it counts them instead.
-export const describeStaleProxmoxVeReadings = (
-  summary: ProxmoxVeReadingSummary,
+// Proxmox VE reading. When only guests are affected, it counts them instead.
+const describeProxmoxVeReadingGroup = (
+  summary: ProxmoxVeReadingGroup,
   now: number,
 ): string | null => {
   if (summary.nodes.length === 0) {
@@ -131,3 +157,17 @@ export const describeStaleProxmoxVeReadings = (
         : named[0];
   return `Last Proxmox VE reading: ${list}.`;
 };
+
+export const describeStaleProxmoxVeReadings = (
+  summary: ProxmoxVeReadingSummary,
+  now: number,
+): string | null => describeProxmoxVeReadingGroup(summary, now);
+
+export const describeCollectionErrorProxmoxVeReadings = (
+  summary: ProxmoxVeReadingSummary,
+  now: number,
+): string | null =>
+  describeProxmoxVeReadingGroup(
+    { nodes: summary.collectionErrorNodes, guestCount: summary.collectionErrorGuestCount },
+    now,
+  );

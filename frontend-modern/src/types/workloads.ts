@@ -21,8 +21,10 @@ export interface WorkloadTelemetryAvailability {
 }
 
 export interface WorkloadTelemetryStaleNotice {
-  /** Compact inline cue shown in the workload row (e.g. "Stale data"). */
+  /** Compact inline cue shown in the workload row (e.g. "Collection error" or "Stale data"). */
   label: string;
+  /** Distinguishes explicit provider collection failures from quiet staleness. */
+  kind?: 'collection-error' | 'stale';
   /** Full stale explanation including provider, optional age, and optional error. */
   detail: string;
   /** Backend-formatted staleness age from `telemetry_stale`, e.g. "18m". */

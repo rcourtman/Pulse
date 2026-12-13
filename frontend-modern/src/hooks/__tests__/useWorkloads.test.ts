@@ -2239,6 +2239,91 @@ describe('useWorkloads', () => {
       dispose();
     }
   });
+
+  it('classifies explicit primary provider collection errors separately from quiet staleness without borrowing unrelated source ages', async () => {
+    const { useWorkloads, resolveWorkloadStalePresentation, __resetWorkloadsCacheForTests } =
+      await import('@/hooks/useWorkloads');
+    __resetWorkloadsCacheForTests();
+    const nowMs = Date.parse('2026-12-05T12:00:00.000Z');
+    const lastSeen12m = new Date(nowMs - 12 * 60_000).toISOString();
+
+    const [snapshot, setSnapshot] = createSignal<any[]>([]);
+    let dispose = () => {};
+    let result!: ReturnType<typeof useWorkloads>;
+    createRoot((d) => {
+      dispose = d;
+      result = useWorkloads(() => true, { resourceSnapshot: snapshot });
+    });
+
+    try {
+      setSnapshot([
+        {
+          ...sampleResource,
+          id: 'pve-auth-error',
+          name: 'api-pve',
+          health: { verdict: 'ok', reasons: [] },
+          sourceStatus: {
+            proxmox: {
+              status: 'unauthorized',
+              lastSeen: lastSeen12m,
+              error: '401 Unauthorized',
+            },
+          },
+        },
+        {
+          id: 'vsphere-failed-no-age',
+          type: 'vm',
+          name: 'app-vc-01',
+          status: 'running',
+          lastSeen: '2026-12-05T11:48:00.000Z',
+          sources: ['vmware-vsphere', 'agent'],
+          platformScopes: ['vmware-vsphere'],
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '45m' }] },
+          sourceStatus: {
+            vmware: { status: 'error', error: 'vCenter 503 Service Unavailable' },
+            agent: { status: 'stale' },
+          },
+          vmware: { managedObjectId: 'vm-503', connectionName: 'vc-prod' },
+        },
+      ]);
+      await flushAsync();
+
+      const byId = new Map(result.workloads().map((guest) => [guest.id, guest]));
+      const pveErr = byId.get('pve-auth-error')?.telemetryStale;
+      expect(pveErr).toEqual({
+        label: 'Collection error',
+        kind: 'collection-error',
+        error: '401 Unauthorized',
+        detail: 'Proxmox collection error: 401 Unauthorized. Showing the last values received.',
+        lastReadingMs: Date.parse(lastSeen12m),
+      });
+      expect(resolveWorkloadStalePresentation(pveErr!, nowMs)).toEqual({
+        age: '12m',
+        badge: 'Collection error · 12m',
+        detail:
+          'Proxmox collection error: 401 Unauthorized (last report 12m ago). Showing the last values received.',
+        deferredMetricMessage: 'Collection error; last value received 12m ago.',
+      });
+
+      const vcErr = byId.get('vsphere-failed-no-age')?.telemetryStale;
+      expect(vcErr).toEqual({
+        label: 'Collection error',
+        kind: 'collection-error',
+        error: 'vCenter 503 Service Unavailable',
+        detail:
+          'vCenter collection error: vCenter 503 Service Unavailable. Showing the last values received.',
+      });
+      expect(resolveWorkloadStalePresentation(vcErr!, nowMs)).toEqual({
+        age: null,
+        badge: 'Collection error',
+        detail:
+          'vCenter collection error: vCenter 503 Service Unavailable. Showing the last values received.',
+        deferredMetricMessage: 'Collection error; showing the last value received.',
+      });
+    } finally {
+      dispose();
+    }
+  });
 });
 
 describe('resource-owned workload identity', () => {

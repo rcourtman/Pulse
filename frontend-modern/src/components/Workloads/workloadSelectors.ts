@@ -137,6 +137,7 @@ export const getWorkloadSearchCandidates = (
   guest.dockerHostName,
   guest.kubernetesAgentId,
   guest.telemetryStale?.label,
+  guest.telemetryStale?.kind === 'collection-error' ? 'stale data' : undefined,
   guest.telemetryStale?.detail,
   guest.telemetryStale?.error,
 ];

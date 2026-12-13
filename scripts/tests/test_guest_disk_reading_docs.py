@@ -215,10 +215,14 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
             "that provider's own `lastSeen` timestamp",
             "ignoring unset or pre-2000 zero timestamps",
             "live-ticking `Stale · <age>` cue",
+            "`Collection error · <age>`",
             "healthy rows stay unsubscribed from the clock",
             "**Readings are stale** warning notice whose silence age ticks live without re-announcing the status region (`aria-live=\"off\"`)",
+            "**Collection error** heading for explicit collection failures",
             "`Last value received <age> ago.`",
             "`Last value received before polling stopped.`",
+            "`Collection error; last value received <age> ago.`",
+            "`Collection error; showing the last value received.`",
             "keeping active linked-agent disk readings separate",
         ):
             with self.subTest(phrase=phrase):
@@ -228,7 +232,10 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
         for marker in (
             "const MIN_VALID_PROVIDER_LAST_SEEN_MS = Date.UTC(2000, 0, 1);",
             "export const resolveWorkloadStalePresentation =",
+            "`${WORKLOAD_COLLECTION_ERROR_LABEL} · ${age}`",
             "`Stale · ${age}`",
+            "`Collection error; last value received ${age} ago.`",
+            "'Collection error; showing the last value received.'",
             "`Last value received ${age} ago.`",
             "'Last value received before polling stopped.'",
         ):
@@ -254,6 +261,7 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
             "stale.deferredMetricMessage",
             "if (metric === 'disk' && props.guest.disksFromAgent) continue;",
             '<p class="font-medium">Readings are stale</p>',
+            '<p class="font-medium">Collection error</p>',
             '<p aria-live="off">{stale().detail}</p>',
         ):
             with self.subTest(drawer_marker=marker):

@@ -4115,6 +4115,28 @@ describe('backup disclosures keep completion separate from guest safety', () => 
       expect(staleHigh).toHaveClass('text-muted');
       expect(staleHigh.getAttribute('title')).toContain('Stale reading, not coloured by rate');
     });
+
+    it('renders Collection error · <age> for explicit primary provider collection failures', () => {
+      const { container } = renderGuestRow({
+        guest: makeGuest({
+          name: 'api-pve',
+          telemetryStale: {
+            label: 'Collection error',
+            kind: 'collection-error',
+            age: '12m',
+            error: '401 Unauthorized',
+            detail:
+              'Proxmox collection error: 401 Unauthorized (last report 12m ago). Showing the last values received.',
+          },
+        }),
+        visibleColumnIds: ['name'],
+      });
+
+      const cue = container.querySelector('[data-workload-stale-cue]');
+      expect(cue).not.toBeNull();
+      expect(cue).toHaveAttribute('data-workload-stale-kind', 'collection-error');
+      expect(cue).toHaveTextContent('Collection error · 12m');
+    });
   });
 });
 

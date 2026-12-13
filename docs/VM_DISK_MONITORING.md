@@ -449,14 +449,19 @@ only with those distinctions, without installing another agent.
 When a workload's primary provider stops reporting fresh readings, **Workloads**
 derives the silence age from that provider's own `lastSeen` timestamp (ignoring
 unset or pre-2000 zero timestamps, and falling back to any backend-reported
-`telemetry_stale` age or generic `Stale data` label when unset). Affected rows
-show a live-ticking `Stale · <age>` cue (or `Stale data` when no age is
-available) and update their tooltip and status-dot label as the outage lengthens,
-while healthy rows stay unsubscribed from the clock. Opening the guest drawer
-shows a **Readings are stale** warning notice whose silence age ticks live
-without re-announcing the status region (`aria-live="off"`), alongside
-live-ticking deferred-metric notices (`Last value received <age> ago.`, or
-`Last value received before polling stopped.` when unset) for provider-backed
+`telemetry_stale` age when no unrelated source is impaired, or the generic label
+when unset). Affected rows show a live-ticking `Stale · <age>` cue (or `Stale data`
+when no age is available) for quiet staleness, or `Collection error · <age>` (or
+`Collection error` when no age is available) for explicit `error`, `failed`, or
+`unauthorized` collection failures, and update their tooltip and status-dot label
+as the outage lengthens, while healthy rows stay unsubscribed from the clock.
+Opening the guest drawer shows a **Readings are stale** warning notice whose
+silence age ticks live without re-announcing the status region (`aria-live="off"`)
+for quiet staleness (or a **Collection error** heading for explicit collection
+failures), alongside live-ticking deferred-metric notices (`Last value received
+<age> ago.`, or `Last value received before polling stopped.` when unset; and
+`Collection error; last value received <age> ago.` or `Collection error; showing
+the last value received.` for explicit collection errors) for provider-backed
 metrics while keeping active linked-agent disk readings separate.
 
 Linked physical disks shown in a guest drawer follow the same freshness rules

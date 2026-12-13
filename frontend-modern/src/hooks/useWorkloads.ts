@@ -449,6 +449,8 @@ const vmwareRowTags = (resource: APIResource): string[] | undefined => {
 };
 
 const CONNECTED_WORKLOAD_SOURCE_STATUS = /^(online|running|healthy|connected|ok)$/i;
+const COLLECTION_ERROR_WORKLOAD_SOURCE_STATUS = /^(error|failed|unauthorized)$/i;
+const WORKLOAD_COLLECTION_ERROR_LABEL = 'Collection error';
 
 const ensureSentence = (value: string): string => {
   const trimmed = value.trim();
@@ -483,6 +485,23 @@ const findWorkloadSourceStatusEntry = (
     if (normalizedKey === targetKey) return entry;
   }
   return undefined;
+};
+
+const hasUnrelatedImpairedWorkloadSource = (
+  sourceStatus: APIResource['sourceStatus'],
+  primaryKey: string,
+): boolean => {
+  if (!sourceStatus) return false;
+  for (const [key, entry] of Object.entries(sourceStatus)) {
+    const normalizedKey = normalizeSourcePlatformKey(key) || key.trim().toLowerCase();
+    if (!normalizedKey || normalizedKey === primaryKey) continue;
+    const status = typeof entry?.status === 'string' ? entry.status.trim() : '';
+    const hasError = typeof entry?.error === 'string' && entry.error.trim().length > 0;
+    if ((status && !CONNECTED_WORKLOAD_SOURCE_STATUS.test(status)) || hasError) {
+      return true;
+    }
+  }
+  return false;
 };
 
 const MIN_VALID_PROVIDER_LAST_SEEN_MS = Date.UTC(2000, 0, 1);
@@ -534,7 +553,12 @@ export const resolveWorkloadStalePresentation = (
     }
   }
   const age = liveAge ?? stale.age ?? null;
-  const badge = age ? `Stale · ${age}` : stale.label;
+  const isCollectionError = stale.kind === 'collection-error';
+  const badge = age
+    ? isCollectionError
+      ? `${WORKLOAD_COLLECTION_ERROR_LABEL} · ${age}`
+      : `Stale · ${age}`
+    : stale.label;
   let detail = stale.detail;
   if (liveAge) {
     const staticReportClause = stale.age ? `(last report ${stale.age} ago)` : null;
@@ -550,9 +574,13 @@ export const resolveWorkloadStalePresentation = (
       }
     }
   }
-  const deferredMetricMessage = age
-    ? `Last value received ${age} ago.`
-    : 'Last value received before polling stopped.';
+  const deferredMetricMessage = isCollectionError
+    ? age
+      ? `Collection error; last value received ${age} ago.`
+      : 'Collection error; showing the last value received.'
+    : age
+      ? `Last value received ${age} ago.`
+      : 'Last value received before polling stopped.';
   return { age, badge, detail, deferredMetricMessage };
 };
 
@@ -573,18 +601,34 @@ const resolveWorkloadTelemetryStale = (
   }
 
   const healthStale = getResourceStaleness(resource as Pick<Resource, 'health'>);
-  const age = healthStale?.age ?? undefined;
+  const age =
+    healthStale?.age &&
+    !hasUnrelatedImpairedWorkloadSource(resource.sourceStatus, provider.sourceKey)
+      ? healthStale.age
+      : undefined;
   const lastReadingMs = parseProviderLastReadingMs(primarySource?.lastSeen);
 
   if (primarySource) {
     const notice = buildProviderStaleNotice(primarySource, provider.label);
     if (notice) {
+      const normalizedStatus = primaryStatus.toLowerCase();
+      // A retained stale source can carry an older error after polling stops.
+      // Only explicit collection-failure states (or an error before status is
+      // established) classify as a collection error.
+      const isCollectionError =
+        normalizedStatus !== 'stale' &&
+        (COLLECTION_ERROR_WORKLOAD_SOURCE_STATUS.test(normalizedStatus) ||
+          (Boolean(notice.error) &&
+            (!normalizedStatus ||
+              normalizedStatus === 'pending' ||
+              normalizedStatus === 'unknown')));
       const withAge =
         age && !notice.detail.includes(age)
           ? `${notice.detail} (last report ${age} ago)`
           : notice.detail;
       return {
-        label: notice.badge,
+        label: isCollectionError ? WORKLOAD_COLLECTION_ERROR_LABEL : notice.badge,
+        ...(isCollectionError ? { kind: 'collection-error' as const } : {}),
         detail: `${ensureSentence(withAge)} Showing the last values received.`,
         ...(age ? { age } : {}),
         ...(notice.error ? { error: notice.error } : {}),

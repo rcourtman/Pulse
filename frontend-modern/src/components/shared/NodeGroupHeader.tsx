@@ -20,9 +20,16 @@ interface NodeGroupHeaderProps {
     Partial<Record<`data-${string}`, string | undefined>>;
 }
 
+const COLLECTION_ERROR_NODE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
+
 export const NodeGroupHeader: Component<NodeGroupHeaderProps> = (props) => {
   const nodeStatus = () => getNodeStatusIndicator(props.node);
+  const nodeHasCollectionError = () => {
+    const connection = (props.node.connectionHealth || '').trim().toLowerCase();
+    return COLLECTION_ERROR_NODE_STATUSES.has(connection);
+  };
   const nodeIsStale = () => {
+    if (nodeHasCollectionError()) return false;
     const connection = (props.node.connectionHealth || '').trim().toLowerCase();
     const status = (props.node.status || '').trim().toLowerCase();
     return connection === 'stale' || status === 'stale';
@@ -59,6 +66,16 @@ export const NodeGroupHeader: Component<NodeGroupHeaderProps> = (props) => {
           }
         >
           {props.node.isClusterMember ? props.node.clusterName : 'Standalone'}
+        </span>
+      </Show>
+
+      <Show when={nodeHasCollectionError()}>
+        <span
+          data-node-group-collection-error
+          class="inline-flex items-center rounded-sm bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+          title="Proxmox collection failed for this node. Workload readings below reflect the last poll received."
+        >
+          Collection error
         </span>
       </Show>
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Resource } from '@/types/resource';
 import {
   type ProxmoxVeReadingIssue,
+  describeCollectionErrorProxmoxVeReadings,
   describeStaleProxmoxVeReadings,
   getProxmoxVeLastReadingMs,
   summarizeProxmoxVeReadings,
@@ -138,5 +139,44 @@ describe('describeStaleProxmoxVeReadings', () => {
       getIssue,
     );
     expect(describeStaleProxmoxVeReadings(guestsOnly, NOW)).toBe('Affected: 2 guests.');
+  });
+});
+
+describe('describeCollectionErrorProxmoxVeReadings', () => {
+  it('names failed nodes with their last reading ages, caps at three, and falls back to guest counts', () => {
+    const failedNodes = summarizeProxmoxVeReadings(
+      [
+        resource('pve-b', { status: 'unauthorized', lastSeen: hoursAgo(2) }),
+        resource('pve-a', { status: 'unauthorized' }),
+        resource('pve-c', { status: 'unauthorized', lastSeen: hoursAgo(8) }),
+        resource('pve-d', { status: 'unauthorized', lastSeen: hoursAgo(1) }),
+        resource('pve-stale', { status: 'stale', lastSeen: hoursAgo(20) }),
+      ],
+      [resource('vm-100', { status: 'unauthorized' })],
+      getIssue,
+    );
+    expect(failedNodes.hasCollectionError).toBe(true);
+    expect(failedNodes.collectionErrorNodes.map((n) => n.name)).toEqual([
+      'pve-c',
+      'pve-b',
+      'pve-d',
+      'pve-a',
+    ]);
+    expect(describeCollectionErrorProxmoxVeReadings(failedNodes, NOW)).toBe(
+      'Last Proxmox VE reading: pve-c 8 hours ago, pve-b 2 hours ago, pve-d 1 hour ago and 1 more node.',
+    );
+    expect(describeStaleProxmoxVeReadings(failedNodes, NOW)).toBe(
+      'Last Proxmox VE reading: pve-stale 20 hours ago.',
+    );
+
+    const guestOnlyFailure = summarizeProxmoxVeReadings(
+      [resource('pve1', { status: 'online', lastSeen: hoursAgo(0) })],
+      [resource('vm-100', { status: 'unauthorized' })],
+      getIssue,
+    );
+    expect(describeCollectionErrorProxmoxVeReadings(guestOnlyFailure, NOW)).toBe(
+      'Affected: 1 guest.',
+    );
+    expect(describeStaleProxmoxVeReadings(guestOnlyFailure, NOW)).toBeNull();
   });
 });
