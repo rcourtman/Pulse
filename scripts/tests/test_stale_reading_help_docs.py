@@ -1012,7 +1012,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "Showing the last values received.",
             "telemetryStale: resolveWorkloadTelemetryStale(resource, platformType)",
             "export const resolveWorkloadStalePresentation = (",
-            "const badge = age ? `Stale · ${age}` : stale.label;",
+            "const WORKLOAD_COLLECTION_ERROR_LABEL = 'Collection error';",
+            "stale.kind === 'collection-error' ? WORKLOAD_COLLECTION_ERROR_LABEL : 'Stale';",
+            "const badge = age ? `${badgePrefix} · ${age}` : stale.label;",
             "`Last value received ${age} ago.`",
             "'Last value received before polling stopped.'",
         ):
@@ -1403,7 +1405,9 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "return `Last Proxmox VE reading: ${list}.`;",
             "return `${node.name} (no reading time reported)`;",
             "pluralize(remaining, 'more node', 'more nodes')",
-            "return `Affected: ${pluralize(summary.guestCount, 'guest', 'guests')}.`;",
+            "return `Affected: ${pluralize(guestCount, 'guest', 'guests')}.`;",
+            "describeProxmoxVeReadingGroup(summary.nodes, summary.guestCount, now)",
+            "export const describeFailedProxmoxVeReadings =",
         ):
             with self.subTest(source="proxmoxVeStaleSummary.ts", marker=marker):
                 self.assertIn(marker, pve_stale_summary)

@@ -228,7 +228,9 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
         for marker in (
             "const MIN_VALID_PROVIDER_LAST_SEEN_MS = Date.UTC(2000, 0, 1);",
             "export const resolveWorkloadStalePresentation =",
-            "`Stale · ${age}`",
+            "const WORKLOAD_COLLECTION_ERROR_LABEL = 'Collection error';",
+            "stale.kind === 'collection-error' ? WORKLOAD_COLLECTION_ERROR_LABEL : 'Stale';",
+            "const badge = age ? `${badgePrefix} · ${age}` : stale.label;",
             "`Last value received ${age} ago.`",
             "'Last value received before polling stopped.'",
         ):
