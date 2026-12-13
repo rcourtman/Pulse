@@ -587,6 +587,63 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
         )
         self.assertIn("export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';", staleness)
 
+    def test_unified_resources_documents_proxmox_backups_collection_error_banners_and_cues(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "**Proxmox Backups** (`/proxmox/backups`)",
+            "**Some Proxmox backup collections failed.**",
+            "**Some Proxmox backup readings are stale.**",
+            "**Backup health** and **Backup jobs** headers add `· Poll failed` when any affected backup source failed collection (or `· Stale data` when only quiet sources remain)",
+            "Affected **Coverage** and **By date** rows and open drawer headers show **Poll failed** (`Poll failed · <age>` when a failed source has a prior reading, dating failed-poll badges strictly from failed sources so a quiet sibling never invents an age for a never-read failure, and `Poll failed` on compact phone layouts)",
+            "Expanded **Coverage** and **By date** drawer warnings lead with `Poll failed.` for collection failures while keeping `Readings are stale.` (Coverage) and `Source telemetry is stale.` (By date) for quiet staleness",
+            "search in both tables matches `poll failed`, `collection error`, and `stale data`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        backups_table = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx"
+        )
+        for marker in (
+            "Some Proxmox backup collections failed.",
+            "Some Proxmox backup readings are stale.",
+        ):
+            with self.subTest(backups_marker=marker):
+                self.assertIn(marker, backups_table)
+
+        backups_shared = doc_text(
+            "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx"
+        )
+        self.assertIn(
+            "{props.kind === 'collection-error' ? '· Poll failed' : '· Stale data'}",
+            backups_shared,
+        )
+
+        backups_staleness = doc_text(
+            "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+        )
+        for marker in (
+            "`Poll failed · ${age}`",
+            "compactBadge: collectionFailed ? 'Poll failed' : 'Stale'",
+            "'poll failed collection error collection failed stale stale data'",
+        ):
+            with self.subTest(staleness_marker=marker):
+                self.assertIn(marker, backups_staleness)
+
+        coverage_table = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx"
+        )
+        for marker in ("? 'Poll failed.'", ": 'Readings are stale.'"):
+            with self.subTest(coverage_marker=marker):
+                self.assertIn(marker, coverage_table)
+
+        recoverable_table = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxRecoverableTable.tsx"
+        )
+        for marker in ("? 'Poll failed.'", ": 'Source telemetry is stale.'"):
+            with self.subTest(recoverable_marker=marker):
+                self.assertIn(marker, recoverable_table)
+
 
 if __name__ == "__main__":
     unittest.main()
