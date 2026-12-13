@@ -76,6 +76,7 @@ describe('account view', function() {
               '<div id="workspace-management-health-' + accountID + '"></div>' +
               '<div id="workspace-management-setup-' + accountID + '"></div>' +
               '<div id="workspace-management-agents-' + accountID + '"></div>' +
+              '<div id="workspace-management-active-alerts-' + accountID + '"></div>' +
               '<div id="workspace-management-alerts-' + accountID + '"></div>' +
               '<div id="workspace-management-reports-' + accountID + '"></div>' +
               '<div id="workspace-management-created-' + accountID + '"></div>' +
@@ -595,6 +596,9 @@ describe('account view', function() {
             setup_status: 'ready',
             agent_count: 3,
             alert_route_count: 1,
+            active_critical_alert_count: 0,
+            active_warning_alert_count: 0,
+            active_alerts_updated_at: new Date(now - 18 * 60 * 60_000).toISOString(),
             report_schedule_count: 1,
             last_health_check: new Date(now - 18 * 60_000).toISOString(),
             last_agent_seen_at: new Date(now - 22 * 60_000).toISOString(),
@@ -609,7 +613,44 @@ describe('account view', function() {
     expect(document.getElementById('workspace-management-meta-acct_1')?.textContent).toContain('active · stale');
     expect(document.getElementById('workspace-management-health-acct_1')?.textContent).toBe('Stale · 18m ago');
     expect(document.getElementById('workspace-management-agents-acct_1')?.textContent).toBe('3 agents · 22m ago');
+    expect(document.getElementById('workspace-management-active-alerts-acct_1')?.textContent).toBe('Last: 0 alerts · 18h ago');
+    expect(document.getElementById('workspace-management-active-alerts-acct_1')?.className).toBe('workspace-fact-alert-unverified');
+    expect(document.getElementById('workspace-management-active-alerts-acct_1')?.getAttribute('title')).toBe('Last recorded: 0 active alerts · as of 18h ago (health check stale)');
     expect(document.getElementById('workspace-management-setup-acct_1')?.textContent).toBe('Review');
     expect(document.getElementById('workspace-management-summary-acct_1')?.textContent).toContain('Last health check was healthy 18m ago. Health checks have stopped updating.');
+  });
+
+  it('displays live active alerts in the workspace onboarding panel', function() {
+    document.body.innerHTML = createWorkspaceManagementDOM('acct_1');
+    var now = Date.now();
+
+    renderWorkspaceManagement(
+      createAccount({
+        workspaces: [
+          {
+            id: 'ws_crit',
+            display_name: 'Harbor Logistics',
+            state: 'active',
+            healthy: true,
+            health_status: 'healthy',
+            setup_status: 'ready',
+            agent_count: 6,
+            alert_route_count: 2,
+            active_critical_alert_count: 2,
+            active_warning_alert_count: 1,
+            active_alerts_updated_at: new Date(now - 5 * 60_000).toISOString(),
+            report_schedule_count: 1,
+            last_health_check: new Date(now - 30_000).toISOString(),
+            last_agent_seen_at: new Date(now - 20_000).toISOString(),
+          },
+        ],
+      }),
+      createEntry({ selectedWorkspaceID: 'ws_crit' }),
+      '/api/accounts',
+    );
+
+    expect(document.getElementById('workspace-management-active-alerts-acct_1')?.textContent).toBe('2 critical, 1 warning · 5m ago');
+    expect(document.getElementById('workspace-management-active-alerts-acct_1')?.className).toBe('workspace-fact-alert-critical');
+    expect(document.getElementById('workspace-management-active-alerts-acct_1')?.getAttribute('title')).toBe('2 critical, 1 warning · as of 5m ago');
   });
 });

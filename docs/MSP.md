@@ -103,9 +103,13 @@ the dedicated MSP billing portal configuration when set). Each active client row
 in **Clients** also shows how recently a reporting agent checked in and flags
 the workspace as **Stale** (requiring review instead of showing green
 **Healthy**) when control-plane health checks stop updating for more than 5
-minutes, with both ages shown in **Client onboarding**. Inside every hosted
-client workspace, a top-left **Portal** link (`cloud_portal_url`) returns to the
-hosted Pulse Account portal.
+minutes, with both ages shown in **Client onboarding**. When a workspace's
+health check is **Stale**, **Unhealthy**, or pending—or when the workspace is
+not active (for example, suspended)—a zero-alert snapshot renders as **Last: 0
+alerts** instead of green **0 active alerts**, while **Client onboarding**
+surfaces the workspace's **Active alerts** summary alongside health and agent
+recency. Inside every hosted client workspace, a top-left **Portal** link
+(`cloud_portal_url`) returns to the hosted Pulse Account portal.
 
 Each client runtime is a normal Pulse instance, so it connects to that
 client's infrastructure with the standard methods: agents push over HTTPS for

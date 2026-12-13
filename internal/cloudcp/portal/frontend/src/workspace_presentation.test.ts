@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   formatWorkspaceAge,
   isWorkspaceHealthCheckStale,
+  workspaceActiveAlertBadgeLabel,
+  workspaceActiveAlertBadgeState,
+  workspaceActiveAlertsFactCopy,
   workspaceActiveAlertsUpdatedLabel,
+  workspaceActiveAlertTitle,
   workspaceGuidanceCopy,
   workspaceHealthLabel,
   workspaceHealthState,
@@ -206,5 +210,84 @@ describe('workspace presentation', function() {
     expect(workspaceActiveAlertsUpdatedLabel(createWorkspace({ active_alerts_updated_at: '2026-12-12T18:00:00Z' }), now)).toBe('as of 18h ago');
     expect(workspaceActiveAlertsUpdatedLabel(createWorkspace({ active_alerts_updated_at: '2026-12-10T12:00:00Z' }), now)).toBe('as of 3d ago');
     expect(workspaceLastAgentAge(createWorkspace({ last_agent_seen_at: '2026-12-13T11:38:00Z' }), now)).toBe('22m');
+  });
+
+  it('qualifies zero-alert snapshots on stale, unhealthy, and non-active workspaces while preserving live incidents', function() {
+    var now = new Date('2026-12-13T12:00:00Z');
+    var healthyQuiet = createWorkspace({
+      active_critical_alert_count: 0,
+      active_warning_alert_count: 0,
+      active_alerts_updated_at: '2026-12-13T11:56:00Z',
+      last_health_check: '2026-12-13T11:59:00Z',
+    });
+    var healthyCritical = createWorkspace({
+      active_critical_alert_count: 2,
+      active_warning_alert_count: 1,
+      active_alerts_updated_at: '2026-12-13T11:55:00Z',
+      last_health_check: '2026-12-13T11:59:00Z',
+    });
+    var staleQuiet = createWorkspace({
+      active_critical_alert_count: 0,
+      active_warning_alert_count: 0,
+      active_alerts_updated_at: '2026-12-12T18:00:00Z',
+      last_health_check: '2026-12-13T11:42:00Z',
+    });
+    var staleCritical = createWorkspace({
+      active_critical_alert_count: 2,
+      active_warning_alert_count: 0,
+      active_alerts_updated_at: '2026-12-13T11:35:00Z',
+      last_health_check: '2026-12-13T11:42:00Z',
+    });
+    var unhealthyQuiet = createWorkspace({
+      healthy: false,
+      health_status: 'unhealthy',
+      active_critical_alert_count: 0,
+      active_warning_alert_count: 0,
+      active_alerts_updated_at: '2026-12-13T08:00:00Z',
+      last_health_check: '2026-12-13T11:59:00Z',
+    });
+    var suspendedQuiet = createWorkspace({
+      state: 'suspended',
+      healthy: false,
+      health_status: 'unhealthy',
+      active_critical_alert_count: 0,
+      active_warning_alert_count: 0,
+      active_alerts_updated_at: '2026-12-01T08:00:00Z',
+      last_health_check: '2026-12-01T08:00:00Z',
+    });
+    var unknown = createWorkspace();
+
+    expect(workspaceActiveAlertBadgeState(healthyQuiet, now)).toBe('quiet');
+    expect(workspaceActiveAlertBadgeLabel(healthyQuiet, now)).toBe('0 active alerts');
+    expect(workspaceActiveAlertTitle(healthyQuiet, now)).toBe('0 active alerts · as of 4m ago');
+    expect(workspaceActiveAlertsFactCopy(healthyQuiet, now)).toBe('0 active alerts · 4m ago');
+
+    expect(workspaceActiveAlertBadgeState(healthyCritical, now)).toBe('critical');
+    expect(workspaceActiveAlertBadgeLabel(healthyCritical, now)).toBe('2 critical, 1 warning');
+    expect(workspaceActiveAlertTitle(healthyCritical, now)).toBe('2 critical, 1 warning · as of 5m ago');
+    expect(workspaceActiveAlertsFactCopy(healthyCritical, now)).toBe('2 critical, 1 warning · 5m ago');
+
+    expect(workspaceActiveAlertBadgeState(staleQuiet, now)).toBe('unverified');
+    expect(workspaceActiveAlertBadgeLabel(staleQuiet, now)).toBe('Last: 0 alerts');
+    expect(workspaceActiveAlertTitle(staleQuiet, now)).toBe('Last recorded: 0 active alerts · as of 18h ago (health check stale)');
+    expect(workspaceActiveAlertsFactCopy(staleQuiet, now)).toBe('Last: 0 alerts · 18h ago');
+
+    expect(workspaceActiveAlertBadgeState(staleCritical, now)).toBe('critical');
+    expect(workspaceActiveAlertBadgeLabel(staleCritical, now)).toBe('2 critical');
+    expect(workspaceActiveAlertTitle(staleCritical, now)).toBe('Last recorded: 2 critical · as of 25m ago (health check stale)');
+    expect(workspaceActiveAlertsFactCopy(staleCritical, now)).toBe('2 critical · 25m ago');
+
+    expect(workspaceActiveAlertBadgeState(unhealthyQuiet, now)).toBe('unverified');
+    expect(workspaceActiveAlertBadgeLabel(unhealthyQuiet, now)).toBe('Last: 0 alerts');
+    expect(workspaceActiveAlertTitle(unhealthyQuiet, now)).toBe('Last recorded: 0 active alerts · as of 4h ago (health check unhealthy)');
+
+    expect(workspaceActiveAlertBadgeState(suspendedQuiet, now)).toBe('paused');
+    expect(workspaceActiveAlertBadgeLabel(suspendedQuiet, now)).toBe('Last: 0 alerts');
+    expect(workspaceActiveAlertTitle(suspendedQuiet, now)).toBe('Last recorded: 0 active alerts · as of 12d ago (workspace suspended)');
+
+    expect(workspaceActiveAlertBadgeState(unknown, now)).toBe('unknown');
+    expect(workspaceActiveAlertBadgeLabel(unknown, now)).toBe('-');
+    expect(workspaceActiveAlertTitle(unknown, now)).toBe('No alert data yet');
+    expect(workspaceActiveAlertsFactCopy(unknown, now)).toBe('No alert data yet');
   });
 });

@@ -239,6 +239,8 @@ class MSPConnectionDocsTest(unittest.TestCase):
             "flags the workspace as **Stale**",
             "stop updating for more than 5 minutes",
             "with both ages shown in **Client onboarding**",
+            "renders as **Last: 0 alerts** instead of green **0 active alerts**",
+            "surfaces the workspace's **Active alerts** summary alongside health and agent recency",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
@@ -248,11 +250,14 @@ class MSPConnectionDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("WORKSPACE_HEALTH_STALE_MS = 5 * 60 * 1000", presentation)
         self.assertIn("workspaceLastAgentAge", presentation)
+        self.assertIn("workspaceActiveAlertBadgeState", presentation)
+        self.assertIn("Last: 0 alerts", presentation)
         shell_view = (
             ROOT / "internal/cloudcp/portal/frontend/src/shell_view.ts"
         ).read_text(encoding="utf-8")
         self.assertIn("badge-stale", shell_view)
         self.assertIn("Last agent ", shell_view)
+        self.assertIn("workspace-management-active-alerts-", shell_view)
 
 
 if __name__ == "__main__":

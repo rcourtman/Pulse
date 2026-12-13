@@ -426,6 +426,7 @@ header .logout-btn:hover,
   border-radius: var(--radius);
   background: var(--bg);
   overflow: hidden;
+  scroll-margin-top: calc(var(--header-height) + 12px);
 }
 .workspace-list-toolbar {
   display: flex;
@@ -477,6 +478,7 @@ header .logout-btn:hover,
   padding: 10px 16px;
   border-top: 1px solid var(--border-muted);
   background: var(--bg);
+  scroll-margin-top: calc(var(--header-height) + 12px);
   transition: background 60ms ease;
 }
 .workspace-row:first-child {
@@ -628,6 +630,16 @@ header .logout-btn:hover,
   background: var(--success-subtle);
   color: var(--success);
 }
+.badge-alert-unverified {
+  border-color: var(--warn-border);
+  background: var(--warn-subtle);
+  color: var(--warn);
+}
+.badge-alert-paused {
+  border-color: var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+}
 .badge-alert-unknown {
   border-color: var(--border);
   background: var(--bg-subtle);
@@ -707,6 +719,17 @@ header .logout-btn:hover,
 .workspace-management-fact strong {
   font-size: 14px;
   color: var(--ink);
+}
+.workspace-management-fact strong.workspace-fact-alert-critical {
+  color: var(--danger);
+}
+.workspace-management-fact strong.workspace-fact-alert-warning,
+.workspace-management-fact strong.workspace-fact-alert-unverified {
+  color: var(--warn);
+}
+.workspace-management-fact strong.workspace-fact-alert-paused,
+.workspace-management-fact strong.workspace-fact-alert-unknown {
+  color: var(--ink-secondary);
 }
 .workspace-management-guidance {
   padding: 12px;

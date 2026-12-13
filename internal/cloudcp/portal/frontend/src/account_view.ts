@@ -8,6 +8,9 @@ import type {
 } from './types';
 import { normalizePortalRole, portalRoleCapabilityCopy, portalRoleLabel } from './account_roles';
 import {
+  workspaceActiveAlertBadgeState,
+  workspaceActiveAlertsFactCopy,
+  workspaceActiveAlertTitle,
   workspaceGuidanceCopy,
   workspaceHealthCheckAge,
   workspaceHealthLabel,
@@ -158,6 +161,7 @@ export function renderWorkspaceManagement(account: PortalAccountSummary, entry: 
   var health = getElement<HTMLElement>('workspace-management-health-' + account.id);
   var setup = getElement<HTMLElement>('workspace-management-setup-' + account.id);
   var agents = getElement<HTMLElement>('workspace-management-agents-' + account.id);
+  var activeAlerts = getElement<HTMLElement>('workspace-management-active-alerts-' + account.id);
   var alerts = getElement<HTMLElement>('workspace-management-alerts-' + account.id);
   var reports = getElement<HTMLElement>('workspace-management-reports-' + account.id);
   var created = getElement<HTMLElement>('workspace-management-created-' + account.id);
@@ -238,6 +242,12 @@ export function renderWorkspaceManagement(account: PortalAccountSummary, entry: 
   if (agents) {
     var agentBase = setupCountLabel(workspace.agent_count, 'agent', 'agents');
     agents.textContent = lastAgentAge ? agentBase + ' · ' + lastAgentAge + ' ago' : agentBase;
+  }
+  if (activeAlerts) {
+    var alertBadgeState = workspaceActiveAlertBadgeState(workspace);
+    activeAlerts.textContent = workspaceActiveAlertsFactCopy(workspace);
+    activeAlerts.title = workspaceActiveAlertTitle(workspace);
+    activeAlerts.className = 'workspace-fact-alert-' + alertBadgeState;
   }
   if (alerts) alerts.textContent = setupCountLabel(workspace.alert_route_count, 'route', 'routes');
   if (reports) reports.textContent = setupCountLabel(workspace.report_schedule_count, 'schedule', 'schedules');

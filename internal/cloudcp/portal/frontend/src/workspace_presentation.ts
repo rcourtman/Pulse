@@ -5,6 +5,7 @@ export type WorkspaceSetupState = 'ready' | 'setup_path' | 'install_agents' | 'c
 export type WorkspaceSetupStepID = 'workspace' | 'agent' | 'alerts' | 'reports' | 'access';
 export type WorkspaceSetupStepTone = 'done' | 'next' | 'pending' | 'blocked' | 'available';
 export type WorkspaceAlertState = 'critical' | 'warning' | 'quiet' | 'unknown';
+export type WorkspaceAlertBadgeState = 'critical' | 'warning' | 'quiet' | 'unverified' | 'paused' | 'unknown';
 
 // Control-plane health_monitor.go checks active client containers every 60s.
 // Five missed intervals (5 minutes) without a fresh timestamp means the last
@@ -182,6 +183,57 @@ export function workspaceActiveAlertsUpdatedLabel(workspace: PortalWorkspaceSumm
   var age = formatWorkspaceAge(workspace.active_alerts_updated_at, now);
   if (!age) return 'no alert data yet';
   return 'as of ' + age + ' ago';
+}
+
+export function workspaceAlertSnapshotContext(workspace: PortalWorkspaceSummary, now = new Date()): string {
+  var state = String(workspace.state || '');
+  if (state === 'suspended') return 'workspace suspended';
+  if (state === 'failed') return 'workspace failed';
+  if (state === 'canceled') return 'workspace canceled';
+  if (state !== 'active') return 'workspace ' + (state || 'inactive');
+  var health = workspaceHealthState(workspace, now);
+  if (health === 'stale') return 'health check stale';
+  if (health === 'unhealthy') return 'health check unhealthy';
+  if (health === 'checking') return 'health check pending';
+  return '';
+}
+
+export function workspaceActiveAlertBadgeState(workspace: PortalWorkspaceSummary, now = new Date()): WorkspaceAlertBadgeState {
+  var state = workspaceActiveAlertState(workspace);
+  if (state !== 'quiet') return state;
+  if (String(workspace.state || '') !== 'active') return 'paused';
+  var health = workspaceHealthState(workspace, now);
+  if (health === 'stale' || health === 'unhealthy' || health === 'checking') {
+    return 'unverified';
+  }
+  return 'quiet';
+}
+
+export function workspaceActiveAlertBadgeLabel(workspace: PortalWorkspaceSummary, now = new Date()): string {
+  var badgeState = workspaceActiveAlertBadgeState(workspace, now);
+  if (badgeState === 'unknown') return '-';
+  if (badgeState === 'unverified' || badgeState === 'paused') return 'Last: 0 alerts';
+  return workspaceActiveAlertLabel(workspace);
+}
+
+export function workspaceActiveAlertTitle(workspace: PortalWorkspaceSummary, now = new Date()): string {
+  var state = workspaceActiveAlertState(workspace);
+  if (state === 'unknown') return 'No alert data yet';
+  var base = workspaceActiveAlertLabel(workspace);
+  var updated = workspaceActiveAlertsUpdatedLabel(workspace, now);
+  var context = workspaceAlertSnapshotContext(workspace, now);
+  if (context) {
+    return 'Last recorded: ' + base + ' · ' + updated + ' (' + context + ')';
+  }
+  return base + ' · ' + updated;
+}
+
+export function workspaceActiveAlertsFactCopy(workspace: PortalWorkspaceSummary, now = new Date()): string {
+  var state = workspaceActiveAlertState(workspace);
+  if (state === 'unknown') return 'No alert data yet';
+  var label = workspaceActiveAlertBadgeLabel(workspace, now);
+  var age = formatWorkspaceAge(workspace.active_alerts_updated_at, now);
+  return age ? label + ' · ' + age + ' ago' : label;
 }
 
 function positiveCount(value: unknown): boolean {

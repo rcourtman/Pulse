@@ -11,9 +11,11 @@ import { portalRoleLabel } from './account_roles';
 import { preferredPortalShellSection } from './shell_section';
 import { PROVIDER_PLAN_ROOT_ID } from './provider_plan';
 import {
+  workspaceActiveAlertBadgeLabel,
+  workspaceActiveAlertBadgeState,
   workspaceActiveAlertLabel,
-  workspaceActiveAlertsUpdatedLabel,
   workspaceActiveAlertState,
+  workspaceActiveAlertTitle,
   workspaceHealthLabel,
   workspaceHealthState,
   workspaceHealthTitle,
@@ -306,14 +308,11 @@ function setupBadgeHTML(workspace: PortalWorkspaceSummary): string {
 }
 
 function alertBadgeHTML(workspace: PortalWorkspaceSummary): string {
-  var state = workspaceActiveAlertState(workspace);
-  var label = state === 'unknown' ? '-' : workspaceActiveAlertLabel(workspace);
-  var title = workspaceActiveAlertLabel(workspace);
-  if (state !== 'unknown') {
-    title += ' · ' + workspaceActiveAlertsUpdatedLabel(workspace);
-  }
-  var ariaAttr = state === 'unknown' ? ' aria-label="' + escapeAttr(title) + '"' : '';
-  return '<span class="badge badge-alert-' + escapeAttr(state) + '" title="' + escapeAttr(title) + '"' + ariaAttr + '>' + escapeHTML(label) + '</span>';
+  var badgeState = workspaceActiveAlertBadgeState(workspace);
+  var label = workspaceActiveAlertBadgeLabel(workspace);
+  var title = workspaceActiveAlertTitle(workspace);
+  var ariaAttr = badgeState === 'unknown' ? ' aria-label="' + escapeAttr(title) + '"' : '';
+  return '<span class="badge badge-alert-' + escapeAttr(badgeState) + '" title="' + escapeAttr(title) + '"' + ariaAttr + '>' + escapeHTML(label) + '</span>';
 }
 
 function renderBillingActionRow(
@@ -1308,6 +1307,10 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
             '<div class="workspace-management-fact">' +
               '<span>Agents</span>' +
               '<strong id="workspace-management-agents-' + escapeAttr(account.id) + '"></strong>' +
+            '</div>' +
+            '<div class="workspace-management-fact">' +
+              '<span>Active alerts</span>' +
+              '<strong id="workspace-management-active-alerts-' + escapeAttr(account.id) + '"></strong>' +
             '</div>' +
             '<div class="workspace-management-fact">' +
               '<span>Alert routes</span>' +

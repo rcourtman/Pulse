@@ -1202,10 +1202,84 @@ describe('shell view', function() {
     expect(html).toContain('1 client to review');
     expect(html).toContain('class="badge badge-stale" title="Last health check was healthy 18m ago (stale)">Stale · 18m</span>');
     expect(html).toContain('Last agent 22m ago');
-    expect(html).toContain('title="0 active alerts · as of 18h ago"');
+    expect(html).toContain('class="badge badge-alert-unverified" title="Last recorded: 0 active alerts · as of 18h ago (health check stale)">Last: 0 alerts</span>');
+    expect(html).toContain('id="workspace-management-active-alerts-acct_stale"');
     expect(html).toContain('data-label="Setup"');
     expect(html).toContain('data-label="Alerts"');
     expect(html).toContain('data-label="Health"');
     expect(html).not.toContain('1080 min ago');
+  });
+
+  it('keeps green quiet alerts on healthy active clients while qualifying unhealthy and suspended snapshots', function() {
+    var now = Date.now();
+    var html = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_alert_truth',
+              name: 'Northstar Managed IT',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              members: [],
+              workspaces: [
+                {
+                  id: 'ws_healthy',
+                  display_name: 'Cedar Ridge Clinic',
+                  state: 'active',
+                  healthy: true,
+                  health_status: 'healthy',
+                  setup_status: 'ready',
+                  agent_count: 4,
+                  alert_route_count: 1,
+                  report_schedule_count: 1,
+                  active_critical_alert_count: 0,
+                  active_warning_alert_count: 0,
+                  active_alerts_updated_at: new Date(now - 4 * 60_000).toISOString(),
+                  last_health_check: new Date(now - 60_000).toISOString(),
+                },
+                {
+                  id: 'ws_unhealthy',
+                  display_name: 'Bayside Freight',
+                  state: 'active',
+                  healthy: false,
+                  health_status: 'unhealthy',
+                  setup_status: 'ready',
+                  agent_count: 4,
+                  alert_route_count: 1,
+                  report_schedule_count: 1,
+                  active_critical_alert_count: 0,
+                  active_warning_alert_count: 0,
+                  active_alerts_updated_at: new Date(now - 4 * 60 * 60_000).toISOString(),
+                  last_health_check: new Date(now - 60_000).toISOString(),
+                },
+                {
+                  id: 'ws_suspended',
+                  display_name: 'Summit Legal',
+                  state: 'suspended',
+                  healthy: false,
+                  health_status: 'unhealthy',
+                  setup_status: 'ready',
+                  agent_count: 2,
+                  alert_route_count: 1,
+                  report_schedule_count: 1,
+                  active_critical_alert_count: 0,
+                  active_warning_alert_count: 0,
+                  active_alerts_updated_at: new Date(now - 12 * 24 * 60 * 60_000).toISOString(),
+                  last_health_check: new Date(now - 12 * 24 * 60 * 60_000).toISOString(),
+                },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+
+    expect(html).toContain('class="badge badge-alert-quiet" title="0 active alerts · as of 4m ago">0 active alerts</span>');
+    expect(html).toContain('class="badge badge-alert-unverified" title="Last recorded: 0 active alerts · as of 4h ago (health check unhealthy)">Last: 0 alerts</span>');
+    expect(html).toContain('class="badge badge-alert-paused" title="Last recorded: 0 active alerts · as of 12d ago (workspace suspended)">Last: 0 alerts</span>');
   });
 });

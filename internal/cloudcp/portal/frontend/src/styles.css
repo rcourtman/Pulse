@@ -446,6 +446,7 @@ header .logout-btn:hover,
   border-radius: var(--radius);
   background: var(--bg);
   overflow: hidden;
+  scroll-margin-top: calc(var(--header-height) + 12px);
 }
 
 .workspace-list-toolbar {
@@ -504,6 +505,7 @@ header .logout-btn:hover,
   padding: 10px 16px;
   border-top: 1px solid var(--border-muted);
   background: var(--bg);
+  scroll-margin-top: calc(var(--header-height) + 12px);
   transition: background 60ms ease;
 }
 
@@ -602,6 +604,8 @@ header .logout-btn:hover,
 .badge-alert-critical { border-color: var(--danger-border); background: var(--danger-subtle); color: var(--danger); }
 .badge-alert-warning { border-color: var(--warn-border); background: var(--warn-subtle); color: var(--warn); }
 .badge-alert-quiet { border-color: var(--success-border); background: var(--success-subtle); color: var(--success); }
+.badge-alert-unverified { border-color: var(--warn-border); background: var(--warn-subtle); color: var(--warn); }
+.badge-alert-paused { border-color: var(--border); background: var(--bg-subtle); color: var(--ink-secondary); }
 .badge-alert-unknown { border-color: var(--border); background: var(--bg-subtle); color: var(--ink-muted); }
 
 /* ── Workspace management panel ───────────────────────────────── */
@@ -681,6 +685,11 @@ header .logout-btn:hover,
 
 .workspace-management-fact span { font-size: 11px; font-weight: 600; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .workspace-management-fact strong { font-size: 14px; color: var(--ink); }
+.workspace-management-fact strong.workspace-fact-alert-critical { color: var(--danger); }
+.workspace-management-fact strong.workspace-fact-alert-warning,
+.workspace-management-fact strong.workspace-fact-alert-unverified { color: var(--warn); }
+.workspace-management-fact strong.workspace-fact-alert-paused,
+.workspace-management-fact strong.workspace-fact-alert-unknown { color: var(--ink-secondary); }
 
 .workspace-management-guidance {
   padding: 12px;
