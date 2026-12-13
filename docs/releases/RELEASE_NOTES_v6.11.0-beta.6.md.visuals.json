@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "decision": "Select three focused captures showing the released Map, the Machines VMs inventory and the new Workloads display controls. The backup comparison requires a check selection that the available capture actions cannot reliably reproduce.",
+  "decision": "Select four focused captures covering Map, Machines VMs, workload display preferences and availability checks. All four use the current UI and deterministic mock data. Omit backup availability comparison because HEAD still restricts it to development builds. The release-note highlight needs verification before publication. Capture instructions were checked against source and tests, but were not executed in a browser.",
   "captures": [
     {
       "id": "infrastructure-map",
-      "title": "Explore your infrastructure with Map",
-      "description": "See how hosts, workloads, networks, storage and backups connect in one diagram.",
+      "title": "Explore your infrastructure on Map",
+      "description": "See how hosts, workloads, networks, storage and backups connect. Map is now available without enabling preview features.",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -31,11 +31,11 @@
     },
     {
       "id": "machines-vms",
-      "title": "Virtual machines in Machines",
-      "description": "Review virtual machines reported by Unraid, Linux libvirt/KVM and XCP-ng agents, including their current state and resource usage.",
+      "title": "See agent-reported VMs in Machines",
+      "description": "Check VM states, CPU and memory together in the newly released VMs tab.",
       "viewport": {
-        "width": 1360,
-        "height": 850
+        "width": 1280,
+        "height": 800
       },
       "before": null,
       "after": {
@@ -59,7 +59,7 @@
     {
       "id": "workloads-io-colouring",
       "title": "Colour workload I/O by throughput",
-      "description": "Choose By rate in View to highlight busy disk and network activity using consistent throughput thresholds.",
+      "description": "Choose By rate in View preferences to distinguish disk and network activity by throughput. The colour key explains each threshold.",
       "viewport": {
         "width": 1280,
         "height": 900
@@ -69,30 +69,11 @@
         "route": "/proxmox/workloads",
         "steps": [
           {
-            "action": "wait",
-            "locator": {
-              "kind": "testid",
-              "value": "workloads-table-surface",
-              "exact": true,
-              "nth": 0
-            }
-          },
-          {
             "action": "click",
             "locator": {
               "kind": "role",
               "role": "button",
               "name": "View",
-              "exact": true,
-              "nth": 0
-            }
-          },
-          {
-            "action": "click",
-            "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "Bars",
               "exact": true,
               "nth": 0
             }
@@ -123,6 +104,44 @@
         }
       },
       "section": "What's improved"
+    },
+    {
+      "id": "availability-fleet-freshness",
+      "title": "See when availability checks last ran",
+      "description": "Fleet shows the age of each check alongside its latency or failure, making older readings easier to spot.",
+      "viewport": {
+        "width": 1366,
+        "height": 850
+      },
+      "before": null,
+      "after": {
+        "route": "/availability",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Fleet",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "text",
+          "value": "Checkout API service",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "availability-fleet-grid",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Monitoring and service health"
     }
   ]
 }

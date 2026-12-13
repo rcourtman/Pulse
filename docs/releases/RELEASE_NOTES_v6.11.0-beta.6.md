@@ -2,28 +2,29 @@
 
 This beta follows `v6.11.0-beta.5` on the way to stable `v6.11.0`. Stable `v6.10.0` remains the rollback target.
 
-Pulse v6.11.0 brings Map and the Machines VMs tab out of preview. You can trace how your systems connect, check whether a backup overlapped an outage and tell when a dashboard reading comes from an earlier check. Alert history also makes it easier to see why a notification never arrived.
+Map and the Machines VMs tab are out of preview. You can explore how your systems connect, check whether an outage coincided with a backup and see when dashboard readings are out of date. Pulse also makes it easier to find out why an alert never reached you.
 
 ## Highlights
 
 - Map now shows how hosts, workloads, networks, storage and backups connect without enabling preview features.
 - Proxmox Backup Coverage now compares availability checks before, during and after a guest backup.
-- Machines now lists virtual machines reported by Unraid, Linux libvirt/KVM and XCP-ng agents in the VMs tab.
+- Machines now lists VMs reported by Unraid, Linux libvirt/KVM and XCP-ng agents in the VMs tab.
 
 ## What's improved
 
-- **Map remembers your place.** Inspect a host beside the diagram, then use Back to return to your search, filters and scroll position.
+- **Map remembers your place.** Inspect a resource beside the diagram, then use Back to return to your search, filters and scroll position.
 - **Docker containers appear under their hosts.** Map shows containers inside Proxmox guests, including stopped and unhealthy containers.
 - **Map exports respect your privacy settings.** Saved images follow your filters and conceal identifying details when Hide names is on.
 - **Charts are easier to reach.** Proxmox, Docker and Storage details put charts near the top, with time controls beside the tabs.
 - **Workloads has new display options.** Open View to colour disk and network I/O by throughput or add a searchable, sortable QEMU guest agent version column.
-- **The dashboard downloads less upfront.** Pulse compresses dashboard files and loads resource details when you open them.
+- **The dashboard loads less upfront.** Pulse compresses dashboard files and downloads resource details when you open them.
 
 ## Alerts and notifications
 
-- Maintenance windows that cover a host and its guests now suppress guest and Docker alerts even in the first minutes after Pulse starts.
+- Maintenance windows covering a host and its guests now suppress guest and Docker alerts even in the first minutes after Pulse starts.
+- Backups and Alerts → Thresholds show muted PBS servers and let you resume normal monitoring, including for servers connected only through the API.
 - Alert Thresholds keeps bulk edits across refreshes, flags invalid values and shows which delay applies when you leave a field blank.
-- Incident timelines stay visible during refresh, show the last threshold breach and keep the duration of active alerts current in History.
+- Incident timelines stay visible during refresh, show the last threshold breach and keep active alert durations current in History.
 - Delivery Activity lets you filter by outcome, expand grouped notifications and see why Pulse stopped retrying a failed delivery.
 - Alert schedules show quiet days and escalation order, and flag missing or disabled notification destinations before you save.
 - Telegram accepts public channel and supergroup usernames, while Webhooks adds HaloPSA and ConnectWise presets and a PagerDuty routing key field.
@@ -38,11 +39,12 @@ Pulse v6.11.0 brings Map and the Machines VMs tab out of preview. You can trace 
 ## Proxmox, PBS and backups
 
 - Proxmox Overview names affected clusters and nodes, distinguishes failed checks from stale readings and shows when each source last reported.
-- Ceph shows which node supplied the last health reading, how old it is and whether Pulse can confirm quorum after a failed check.
-- Mail Gateway flags connection failures and incomplete queue counts so you can tell when the displayed totals are missing data.
-- Backup Servers flags missing PBS capacity and incomplete job history while keeping previously reported job failures visible.
-- Backup Coverage explains why each workload is unprotected, and Workloads colours backup status using each guest’s own thresholds.
+- Ceph identifies the node behind the last health reading, its age and whether Pulse can confirm quorum after a failed check.
+- Backups flags failed checks on affected rows and in server details, so you can tell when the displayed backup history may be incomplete.
+- Backup Servers flags missing PBS capacity and keeps previously reported job failures visible when Pulse cannot read the latest task history.
+- Backup Coverage explains why each workload is unprotected, and Workloads colours backup status using each guest’s own freshness thresholds.
 - Replication keeps jobs visible after a failed refresh and distinguishes failed checks from failed jobs and overdue runs.
+- Mail Gateway flags connection failures and incomplete queue counts so you can tell when the displayed totals are missing data.
 
 ## TrueNAS, vSphere and Docker
 
