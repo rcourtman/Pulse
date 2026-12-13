@@ -2122,6 +2122,31 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="UNIFIED_RESOURCES.md", phrase=phrase):
                 self.assertIn(phrase, unified)
 
+    def test_temperature_monitoring_guide_documents_stale_and_poll_failed_disk_temperatures(self):
+        doc = norm(doc_text("docs/TEMPERATURE_MONITORING.md"))
+        for phrase in (
+            "retains the last-known reading rather than blanking it or raising a live **Running Hot** verdict",
+            "the affected disk row shows **Poll failed** (`Poll failed · <age>` when the last reading age is known) instead of **Stale** or **Stale data** while keeping **Replace Now** or **Needs Attention** visible",
+            "leads with **Poll failed. Retained last-known disk readings.** alongside any reported poll error (or **Stale data. Retained last-known disk readings.** for quiet staleness)",
+            "The drawer labels the retained value **Last known temperature** and defers temperature and SMART history charts as last-known values until live reporting recovers.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        disk_presentation = doc_text(
+            "frontend-modern/src/features/storageBackups/diskPresentation.ts"
+        )
+        disk_drawer = doc_text(
+            "frontend-modern/src/features/storageBackups/diskDrawerPresentation.ts"
+        )
+        disk_detail = doc_text(
+            "frontend-modern/src/features/storageBackups/diskDetailPresentation.ts"
+        )
+        self.assertIn("Retained last-known disk readings.", disk_presentation)
+        self.assertIn("label: 'Running Hot'", disk_presentation)
+        self.assertIn("temperature.current ? 'Temperature' : 'Last known temperature'", disk_drawer)
+        self.assertIn("label: 'Last known temperature'", disk_detail)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
