@@ -355,7 +355,6 @@ class CanonicalCompletionGuardTest(unittest.TestCase):
                         "internal/dockeragent/collect_tmpfs_live_test.go",
                         "internal/dockeragent/collect_tmpfs_test.go",
                         "internal/dockeragent/container_filesystems_test.go",
-                        "internal/dockeragent/swarm_coverage_test.go",
                     ],
                 }
             ],

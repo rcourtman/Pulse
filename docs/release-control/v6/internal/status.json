@@ -963,11 +963,6 @@
         },
         {
           "repo": "pulse",
-          "path": "internal/config/api_tokens_coverage_test.go",
-          "kind": "file"
-        },
-        {
-          "repo": "pulse",
           "path": "internal/hostagent/agent_new_test.go",
           "kind": "file"
         },
@@ -3374,11 +3369,6 @@
         {
           "repo": "pulse",
           "path": "internal/ai/chat/types.go",
-          "kind": "file"
-        },
-        {
-          "repo": "pulse",
-          "path": "internal/ai/memory/memory_coverage_test.go",
           "kind": "file"
         },
         {

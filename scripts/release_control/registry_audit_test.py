@@ -170,7 +170,6 @@ class RegistryAuditTest(unittest.TestCase):
                 "internal/api/connections_aggregator_test.go",
                 "internal/fleethealth/agent_test.go",
                 "internal/monitoring/agent_fleet_doctor_test.go",
-                "internal/monitoring/monitoring_fleet_doctor_helpers_branchcov0716_test.go",
             },
             ("monitoring", "diskinventory-collection-trust"): {
                 "internal/hostagent/issue1595_sas_collection_test.go",
