@@ -787,9 +787,10 @@ class OIDCSessionDocsTest(unittest.TestCase):
 
         sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
         for marker in (
-            'AllowedSchemes:  []string{"http", "https"}',
-            "AllowPrivateIPs: true",
-            "AllowLoopback:   allowLoopbackSSOFetch",
+            'AllowedSchemes:      []string{"http", "https"}',
+            "AllowPrivateIPs:     true",
+            "AllowLoopback:       allowLoopbackSSOFetch",
+            "LocalAddressOrigins: ssoTrustedOrigins()",
         ):
             self.assertIn(marker, sso_outbound)
 
@@ -808,30 +809,50 @@ class OIDCSessionDocsTest(unittest.TestCase):
             "### Outbound network boundaries for IdP fetches", "### Safe diagnosis"
         )
         for phrase in (
-            "Pulse has no setting to allow these addresses for SSO.",
+            "is rejected by default",
             "is listening on it and Pulse can reach it from inside its container",
             "rootless Podman's default `pasta` networking",
             "Use **Test** in the provider editor to check an address before you save it.",
+            "`PULSE_SSO_TRUSTED_ORIGINS`",
+            "**Exact `https://` origins only:**",
+            "TLS verification stays on",
+            "cloud metadata and credential endpoints, multicast, and unspecified addresses stay blocked for every origin",
+            "there is no API or UI setting",
+            "Hosted Pulse Cloud ignores it.",
         ):
             self.assertIn(phrase, section)
-        self.assertNotIn("is rejected by default", section)
+        self.assertNotIn("Pulse has no setting to allow these addresses for SSO.", section)
 
-        # "No setting" stays true only while nothing outside tests can enable
-        # the loopback exception or relax the link-local block for SSO.
-        self.assertIn(
-            "var allowLoopbackSSOFetch bool",
-            (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8"),
-        )
+        # The loopback test exception stays test-only: the only runtime route
+        # to loopback or link-local SSO destinations is the environment opt-in.
+        sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        self.assertIn("var allowLoopbackSSOFetch bool", sso_outbound)
+        self.assertIn('ssoTrustedOriginsEnv = "PULSE_SSO_TRUSTED_ORIGINS"', sso_outbound)
+        self.assertIn("LocalAddressOrigins: ssoTrustedOrigins(),", sso_outbound)
+        self.assertIn("if hosted {", sso_outbound)
         assignment = re.compile(r"allowLoopbackSSOFetch\s*=[^=]")
+        env_reads = re.compile(r"ssoTrustedOriginsEnv|PULSE_SSO_TRUSTED_ORIGINS")
         for path in sorted((ROOT / "internal").rglob("*.go")) + sorted((ROOT / "pkg").rglob("*.go")):
             if path.name.endswith("_test.go"):
                 continue
+            text = path.read_text(encoding="utf-8")
             with self.subTest(path=str(path.relative_to(ROOT))):
-                self.assertIsNone(assignment.search(path.read_text(encoding="utf-8")))
-        self.assertNotIn(
-            "AllowLinkLocal",
-            (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8"),
-        )
+                self.assertIsNone(assignment.search(text))
+                if path.name != "sso_outbound.go":
+                    self.assertIsNone(env_reads.search(text))
+
+        outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        self.assertNotIn("AllowLinkLocal", outbound_http)
+        # Metadata and credential endpoints are refused ahead of the opt-in.
+        never_allowed = outbound_http.index("isNeverAllowedOutboundIP(ip)")
+        self.assertLess(never_allowed, outbound_http.index("!localAddressOrigin"))
+        origins = (ROOT / "pkg/securityutil/local_address_origins.go").read_text(encoding="utf-8")
+        for marker in (
+            'must use https://',
+            "isMetadataServiceHostname(host)",
+            "isNeverAllowedOutboundIP(ip)",
+        ):
+            self.assertIn(marker, origins)
 
     def test_oidc_idp_request_timeout_matches_runtime(self):
         troubleshoot = guide_section("## 🔧 Troubleshooting", "### Safe diagnosis")
