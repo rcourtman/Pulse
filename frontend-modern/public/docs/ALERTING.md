@@ -345,6 +345,21 @@ Patrol findings while monitoring continues. Pulse preserves descendant
 maintenance suppression across startup polls if rebooting a host restarts Pulse
 itself.
 
+Per-resource monitoring modes (**Normal monitoring**, **Expected offline**,
+**Mute all attention**, and **Retire from monitoring**) also live in the
+resource's **Manage** tab under **Operator overrides**. If you mute a resource
+from an active alert card and want to resume alerts later, open the resource's
+detail drawer, switch to **Manage**, set **Monitoring** back to **Normal
+monitoring**, and choose **Save overrides** (or **Clear all overrides** to
+remove all operator overrides on that resource). For an API-only Proxmox Backup
+Server, open **Proxmox → Backups**, click one of its datastore rows under
+**Backup servers** (or the server row if it has no datastores), choose **Show
+server**, and open the **Manage** tab. **Operator state override** under
+**Alerts → Thresholds → Alert intent & grace → Configure policies →
+Per-resource override and preview** only chooses whether alert policy
+evaluation honours or ignores a resource's muted state for that signal. It does
+not change the resource's own monitoring mode.
+
 ## Confirm recovery separately
 
 Inspect fresh readings and the incident in **Overview** or **History**. A
