@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "c559cf6ce0426a699488d1fb9137eea6168724dc",
+  "verified_at": "2026-12-13T04:21:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "36dfdcf0c660dfaa935f977da3ac28423c550389184cfd7edb8c858f06e3b0ce"
+  },
+  "routes": [
+    "/proxmox/ceph"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Fresh production dist build of exact final ProxmoxCephTable.tsx verified in pulse-worker-browser (Chromium 141.0.7390.37) with identical 5-cluster Proxmox Ceph REST/WebSocket fixtures and fixed clock 2026-12-13T01:00:00Z, paired against matching baseline main captures.",
+    "Desktop 1440x900 light (full) and 1024x900 light (operational): Poll failed \u00b7 20m and Health Poll failed on ceph-east-01 (error + 20m poolHealth.observedAt), Poll failed without invented age on ceph-auth-02 (unauthorized), Poll failed \u00b7 35m preserving red Critical on ceph-crit-03 (failed + HEALTH_ERR), Stale \u00b7 45m / Stale on quiet control ceph-quiet-04, green Healthy on live control ceph-live-05; 0px overflow, 0 clipped labels, 0 console/page errors.",
+    "Phone 390x844 light and dark (compact, touch): Poll failed \u00b7 20m, Poll failed, Poll failed \u00b7 35m (Critical preserved), Stale \u00b7 45m (Stale), and Healthy all render cleanly without truncation or horizontal overflow.",
+    "Expanded ceph-east-01 drawer at 1440x900 light and 390x844 light: Worth checking surfaces Readings with Ceph collection error, 20m last report age, and Last collector: Proxmox VE, while all-running MON/MGR services stay neutral."
+  ],
+  "interactions": [
+    "Expanded and collapsed ceph-east-01 drawer via desktop disclosure button at 1440x900 and row tap at 390x844 light.",
+    "Searched 'poll failed' at 1440x900: matched all 3/5 failed-poll clusters only and hid the quiet-stale banner.",
+    "Searched 'collection error' at 1440x900: matched all 3/5 failed-poll clusters (including unauthorized and failed without error text) and hid the quiet-stale banner.",
+    "Searched 'stale data' at 1440x900: preserved matching all 4/5 non-fresh clusters while excluding Healthy control ceph-live-05, then cleared search."
+  ]
+}

@@ -157,7 +157,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     };
     expect(getCephClusterStaleNotice(staleCluster)).toEqual({
       kind: 'collection-error',
-      badge: 'Stale data',
+      badge: 'Poll failed',
       detail: 'Ceph collection error: Proxmox API request timed out',
     });
 
@@ -199,7 +199,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     };
     expect(getCephClusterStaleNotice(unauthorizedCluster)).toEqual({
       kind: 'collection-error',
-      badge: 'Stale data',
+      badge: 'Poll failed',
       detail: 'Ceph authentication failed',
     });
 
@@ -209,7 +209,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     };
     expect(getCephClusterStaleNotice(failedCluster)).toEqual({
       kind: 'collection-error',
-      badge: 'Stale data',
+      badge: 'Poll failed',
       detail: 'Ceph collection failed',
     });
 
@@ -219,7 +219,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     };
     expect(getCephClusterStaleNotice(unpolledErrorCluster)).toEqual({
       kind: 'collection-error',
-      badge: 'Stale data',
+      badge: 'Poll failed',
       detail: 'Ceph collection error: dial tcp: i/o timeout',
     });
   });
@@ -259,7 +259,7 @@ describe('proxmoxCephClusterDrawerModel', () => {
     };
     expect(getCephClusterStaleNotice(erroredWithAge)).toEqual({
       kind: 'collection-error',
-      badge: 'Stale · 14m',
+      badge: 'Poll failed · 14m',
       detail: 'Ceph collection error: Proxmox API request timed out (last report 14m ago)',
     });
 

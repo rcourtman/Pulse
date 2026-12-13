@@ -445,7 +445,7 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             "Both warnings can appear together for different readings and clear independently as VE recovers.",
             "Pending discovery without an error and linked-agent-only stalls do not trigger a VE warning.",
             "Physical disk freshness also honours backend health staleness (`verdict: stale` or `telemetry_stale`), while ignoring availability-only staleness when the disk's primary telemetry source is online.",
-            "On **Proxmox → Ceph**, backend health-stale clusters show report age (`Stale · <age>`), initial `pending` clusters stay out of **Stale**, Ceph search matches `stale data`, and all-running MON/MGR **Services** rows demote from bright green to neutral inside stale Ceph drawers while keeping last-reported values visible.",
+            "On **Proxmox → Ceph**, failed polls show **Poll failed** (`Poll failed · <age>` when report age is known) beneath the cluster name and switch affected **Healthy** or **Unknown** rows and drawer headers to amber **Poll failed** while preserving worse **Warning** and **Critical** verdicts. Quiet or backend health-stale clusters keep **Stale data** / `Stale · <age>` and amber **Stale**, initial `pending` clusters stay out of **Stale**, Ceph search matches `poll failed`, `collection error`, and `stale data`, and all-running MON/MGR **Services** rows demote from bright green to neutral inside stale Ceph drawers while keeping last-reported values visible.",
             "On **Proxmox → Mail Gateway**, failed connections show **Poll failed** without using the attempt time as a reading.",
             "For other collection errors and backend health staleness, the table and drawer show the report age when known.",
             "The view keeps error details searchable, keeps pending or unrelated stalls quiet, and demotes stale cluster node dots from green to neutral.",
@@ -470,13 +470,20 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx"
         )
         self.assertIn("staleNotice ? 'stale data' : undefined", ceph_table)
+        self.assertIn(
+            "staleNotice?.kind === 'collection-error' ? 'collection error' : undefined",
+            ceph_table,
+        )
 
         ceph_model = doc_text(
             "frontend-modern/src/features/proxmox/proxmoxCephClusterDrawerModel.ts"
         )
         for marker in (
             "if (status === 'pending' && !error) return null;",
-            "`Stale · ${age}` : 'Stale data'",
+            "`Poll failed · ${age}`",
+            "'Poll failed'",
+            "`Stale · ${age}`",
+            "'Stale data'",
             "if (service.running >= service.total) return isStale ? 'default' : 'success';",
         ):
             with self.subTest(ceph_marker=marker):
