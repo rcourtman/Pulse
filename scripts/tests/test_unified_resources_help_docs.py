@@ -206,6 +206,46 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
             with self.subTest(storage_banner_phrase=phrase):
                 self.assertIn(phrase, banner_text)
 
+    def test_infrastructure_map_collection_error_banner_help_matches_runtime(self):
+        banner_text = " ".join(
+            doc("docs/UNIFIED_RESOURCES.md")
+            .split("### Platform stale-reading banners\n", 1)[1]
+            .split("\n## ", 1)[0]
+            .split()
+        )
+        map_surface = doc(
+            "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx"
+        )
+        map_drawer = doc(
+            "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx"
+        )
+
+        for marker in (
+            "Some map collections failed.",
+            "Some map collections failed and other readings are stale.",
+            "Map readings are stale and some collections failed.",
+            "Some map readings are stale.",
+            "Map readings are stale.",
+        ):
+            with self.subTest(map_surface_marker=marker):
+                self.assertIn(marker, map_surface)
+
+        self.assertIn("Collection error", map_drawer)
+
+        for phrase in (
+            "**Some map collections failed.**",
+            "**Some map collections failed and other readings are stale.**",
+            "**Map readings are stale and some collections failed.**",
+            "**Some map readings are stale.**",
+            "**Map readings are stale.**",
+            "**POLL ERR** badge on host headers",
+            "**Collection error** badges with failure details in the inspector drawer and on affected storage pools",
+            "**Critical & warning** filter",
+            "avoids leaking resource names under **Hide names** (redacting raw error details as well)",
+        ):
+            with self.subTest(map_banner_phrase=phrase):
+                self.assertIn(phrase, banner_text)
+
 
 if __name__ == "__main__":
     unittest.main()
