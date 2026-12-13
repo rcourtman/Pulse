@@ -2,35 +2,35 @@
 
 This beta follows `v6.11.0-beta.5` on the way to stable `v6.11.0`. Stable `v6.10.0` remains the rollback target.
 
-Pulse now maps your infrastructure, shows which guests use the most RAM on each Proxmox node and helps you check whether a backup coincided with an outage. Across the dashboard, clearer warnings tell you when readings are out of date or a check has failed.
+Pulse now maps how your infrastructure fits together and helps you check whether a backup coincided with an outage. Clearer warnings across the dashboard show when readings are out of date, which systems stopped reporting and whether an alert reached its destination.
 
 ## Highlights
 
-- Map now shows how hosts, workloads, networks, storage and backups connect, without enabling preview features.
-- Proxmox Overview now lets you select a node’s memory bar to see which guests use the most RAM.
-- Backup Coverage now compares a guest’s backup times with availability checks before, during and after the backup.
+- Map now shows how hosts, workloads, networks, storage and backups connect without enabling preview features.
+- Backup Coverage now compares guest backup times with availability checks before, during and after each backup.
+- Machines now lists Unraid, Libvirt/KVM and XCP-ng guests in the VMs tab on the stable channel.
 
 ## What's improved
 
-- **More virtual machines appear in Machines.** The VMs tab now lists Unraid, Libvirt/KVM and XCP-ng guests discovered by agents on the stable channel.
 - **Map remembers your place.** Inspect a host alongside the diagram and use Back to restore your search, filters and scroll position.
 - **Docker containers appear under their hosts.** Map shows containers inside Proxmox guests, including stopped and unhealthy containers.
 - **Shared maps keep names private.** Exported images respect your filters and conceal identifying details when Hide names is on.
 - **Charts are easier to find.** Proxmox, Docker and Storage details put charts near the top, with time controls beside the tabs.
 - **Workloads has new display options.** Open View to colour disk and network I/O by throughput or add a searchable, sortable QEMU guest agent version column.
+- **The dashboard loads less data upfront.** Compressed files and on-demand loading of resource details reduce downloads when you open Pulse.
 
 ## Alerts and notifications
 
-- Alert Thresholds keeps bulk edits across refreshes, flags invalid values and explains which delay applies when you leave a field blank.
+- Maintenance windows covering a host and its descendants now suppress guest and Docker alerts even during the first minutes after Pulse starts.
+- Alert Thresholds retains bulk edits across refreshes, flags invalid values and explains which delay applies when you leave a field blank.
 - Incident timelines stay visible during refresh, show the last threshold breach and keep active alert durations current in History.
-- Delivery Activity lets you filter by outcome, expand grouped notifications and tell retries and sent messages apart from confirmed receipts.
+- Delivery Activity lets you filter by outcome, expand grouped notifications and see why Pulse stopped retrying a failed delivery.
 - Alert schedules show quiet days and escalation order, and flag missing or disabled destinations before you save.
-- Email, Webhook and Apprise settings catch configuration errors earlier, and blocked local webhooks point you to the allowlist in Webhook Security.
 - Telegram accepts public channel and supergroup usernames, while Webhooks adds HaloPSA and ConnectWise presets and a PagerDuty routing key field.
 
 ## Disks and storage
 
-- Pools and Physical Disks distinguish failed checks from old readings, and pool details identify member disks that stopped reporting.
+- Pools and Physical Disks identify failed checks separately from old readings, and pool details flag member disks that stopped reporting.
 - Physical Disks labels sleeping drives as Standby, and updated agents can collect SMART readings on older Synology systems without waking drives.
 - Updating Pulse and the host agent keeps readings and history separate for drives, memory modules and fans with matching sensor names.
 - Oversized NVMe counters no longer hide SMART health, temperature or wear, and disk details flag counters that exceed the reporting limit.
@@ -39,10 +39,10 @@ Pulse now maps your infrastructure, shows which guests use the most RAM on each 
 
 - Proxmox Overview names affected clusters and nodes, distinguishes failed checks from stale readings and shows when each source last reported.
 - Ceph shows which node supplied the last health reading, how old it is and whether Pulse can confirm quorum.
-- Mail Gateway distinguishes connection failures from old readings and flags incomplete queue counts so you can spot gaps in the totals.
+- Mail Gateway flags connection failures and incomplete queue counts so you can tell when the displayed totals are missing data.
 - Backup Servers flags missing PBS capacity and incomplete job history while keeping previously reported job failures visible.
 - Backup Coverage explains why each workload is unprotected, and Workloads uses each guest’s own thresholds to colour its backup status.
-- Replication keeps jobs visible after a failed refresh and identifies failed polls separately from failed jobs and overdue runs.
+- Replication keeps jobs visible after a failed refresh and distinguishes failed checks from failed jobs and overdue runs.
 
 ## TrueNAS, vSphere and Docker
 
@@ -51,14 +51,14 @@ Pulse now maps your infrastructure, shows which guests use the most RAM on each 
 - vSphere identifies vCenters with failed checks, while Health keeps the last available alarms visible and offers Retry.
 - Docker Applications distinguishes running apps from those passing health checks, and Containers can filter to rows with active alerts.
 - Docker blocks updates that could orphan volume data or disconnect other containers and keeps the original until its replacement passes health checks.
-- Docker Containers shows recent logs after a failed update and links a locked Update button to Help when the agent’s command connection is down.
+- Docker Containers shows recent logs after a failed update and explains when a lost agent connection prevents updates.
 
 ## Install, updates and agents
 
 - Manual upgrades from v5 work again on systemd and Proxmox LXC when you use the server installer for your chosen v6 release.
 - The Linux agent installer upgrades v5 agents in place without hanging and preserves their existing agent ID and token.
 - Settings → System → Updates warns about low memory, shows the last step and elapsed time if progress stalls and lets you retry failed checks.
-- Host agents send their first readings sooner by checking packages in the background, and Machines flags reporting agents running older versions.
+- Host agents send their first readings sooner by checking packages in the background, and Machines flags agents running older versions.
 
 ## Pulse Pro, AI and hosted
 
@@ -76,7 +76,7 @@ Pulse now maps your infrastructure, shows which guests use the most RAM on each 
 - Stalled metrics writes raise an in-app alert, appear in Diagnostics and time out so other database work can continue.
 - Availability Table and Fleet show the age of the last check alongside its latency or failure, and History offers Retry if loading fails.
 - Kubernetes names clusters with collection errors, explains node readiness problems and distinguishes missing quota readings from zero.
-- Prometheus and Scheduler Health show overdue polls, unfinished PBS backup scans and agent reports waiting to be processed.
+- Scheduler Health and Prometheus expose overdue polls, unfinished PBS backup scans and agent reports waiting to be processed.
 
 ## Security
 

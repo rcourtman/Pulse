@@ -1,23 +1,24 @@
 {
   "schema_version": 1,
-  "decision": "Select three focused captures covering Map, guest RAM usage and workload display options. Exclude Backup Coverage because its availability comparison is still restricted to development builds at HEAD. The release notes should reflect that restriction. Capture locators were checked against source and mock data but were not run in a browser.",
+  "decision": "Select three focused screenshots covering Map, workload display preferences and Availability Fleet. Omit Backup Coverage comparison because HEAD still marks it as development-only, despite its inclusion in the release notes. Routes and locators were checked against source and mock fixtures. Browser captures remain unverified.",
   "captures": [
     {
       "id": "infrastructure-map",
-      "title": "Explore your infrastructure in Map",
-      "description": "See how hosts, workloads, networks, storage and backups connect in one diagram.",
+      "title": "See how your infrastructure connects",
+      "description": "Explore hosts, workloads, networks, storage and backups together in Map, now available without preview features.",
       "viewport": {
         "width": 1440,
-        "height": 960
+        "height": 900
       },
       "before": null,
       "after": {
         "route": "/map",
         "steps": [],
         "ready": {
-          "kind": "testid",
-          "value": "infrastructure-map-viewport",
-          "exact": true,
+          "kind": "role",
+          "role": "button",
+          "name": "Inspect pve",
+          "exact": false,
           "nth": 0
         },
         "crop": {
@@ -30,48 +31,9 @@
       "section": "Highlights"
     },
     {
-      "id": "proxmox-guest-memory",
-      "title": "See which guests use the most RAM",
-      "description": "Select a node’s memory bar to see guest memory usage alongside free and unattributed RAM.",
-      "viewport": {
-        "width": 1360,
-        "height": 900
-      },
-      "before": null,
-      "after": {
-        "route": "/proxmox/overview",
-        "steps": [
-          {
-            "action": "click",
-            "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "memory breakdown",
-              "exact": false,
-              "nth": 0
-            }
-          }
-        ],
-        "ready": {
-          "kind": "text",
-          "value": "Unattributed",
-          "exact": false,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "role",
-          "role": "table",
-          "name": "‌",
-          "exact": false,
-          "nth": 0
-        }
-      },
-      "section": "Highlights"
-    },
-    {
-      "id": "workloads-io-by-rate",
+      "id": "workload-io-colours",
       "title": "Colour workload I/O by throughput",
-      "description": "Choose By rate in View preferences to highlight busy disk and network connections while keeping exact rates visible.",
+      "description": "Choose By rate in View to highlight busy disk and network connections while keeping exact transfer rates visible.",
       "viewport": {
         "width": 1280,
         "height": 900
@@ -84,7 +46,7 @@
             "action": "wait",
             "locator": {
               "kind": "testid",
-              "value": "proxmox-guests-section",
+              "value": "workloads-table-surface",
               "exact": true,
               "nth": 0
             }
@@ -95,6 +57,16 @@
               "kind": "role",
               "role": "button",
               "name": "View",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Bars",
               "exact": true,
               "nth": 0
             }
@@ -125,6 +97,35 @@
         }
       },
       "section": "What's improved"
+    },
+    {
+      "id": "availability-fleet-freshness",
+      "title": "See when each availability check last ran",
+      "description": "Fleet shows the age of each check alongside its latency or failure, helping you spot readings that are out of date.",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/availability?view=fleet",
+        "steps": [],
+        "ready": {
+          "kind": "role",
+          "role": "button",
+          "name": "Open details for Edge router",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "Availability fleet",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Monitoring and service health"
     }
   ]
 }
