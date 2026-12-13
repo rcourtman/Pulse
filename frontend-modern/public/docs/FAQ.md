@@ -265,6 +265,8 @@ For Docker or Podman, [runtime, container and machine alert scopes](DOCKER.md#ru
 are separate: runtime Offline Alerts does not mute its containers, and machine
 maintenance is not a container-only mute.
 
+### How do I un-mute a resource or resume normal monitoring?
+
 If you muted an entire resource with **Mute all attention** or marked it
 **Expected offline** (for example from an active alert card) and want alerts
 back, you can restore **Normal monitoring** without clearing other saved
@@ -868,7 +870,7 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   banner hides when active search or filters narrow to current-only resources
   or zero matches, avoids naming resources and redacts raw error details when
   **Hide names** is enabled, and clears automatically when live telemetry
-  recovers. See [See everything on one map](MAP.md).
+  recovers. See [Read the map](MAP.md#read-the-map).
 
 Use the relevant checks for [stale TrueNAS data](TRUENAS.md#stale-truenas-data),
 [stale Kubernetes readings](KUBERNETES.md#stale-kubernetes-readings),

@@ -191,7 +191,7 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
         faq_section = norm(
             (ROOT / "docs/FAQ.md")
             .read_text(encoding="utf-8")
-            .split("### Can I disable alerts for specific metrics?\n", 1)[1]
+            .split("### How do I un-mute a resource or resume normal monitoring?\n", 1)[1]
             .split("\n### ", 1)[0]
         )
         for phrase in (
@@ -294,7 +294,7 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
             "**Collection error**",
             "**Critical & warning**",
             "**Hide names**",
-            "[See everything on one map](MAP.md)",
+            "[Read the map](MAP.md#read-the-map)",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, no_data_section)
@@ -321,7 +321,7 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
                 self.assertIn(marker, map_surface)
         self.assertIn("return 'POLL ERR';", map_model)
         self.assertIn("Collection error", map_drawer)
-        self.assertTrue((ROOT / "docs/MAP.md").is_file())
+        self.assertIn("## Read the map", (ROOT / "docs/MAP.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
