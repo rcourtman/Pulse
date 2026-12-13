@@ -129,6 +129,22 @@ class AgentLogDocsTest(unittest.TestCase):
         self.assertIn("An empty search does not establish", swarm)
         self.assertIn("not enable debug logging, restart the agent or change its runtime", swarm)
 
+    def test_remote_control_blocked_documents_superseded_token_reinstall_recovery(self):
+        remote = " ".join(section("Commands enabled but remote control blocked").split())
+        for expected in (
+            "already reinstalled with commands enabled",
+            "agent token not authorized for command execution",
+            "Reinstalling again only mints another token",
+            "Agent exec token refused",
+            "bound_by_token_ids",
+            "bound_by_token_names",
+            "Settings → Security → API Access",
+            "revoke the superseded token",
+            "admitted on its next reconnect",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, remote)
+
 
 if __name__ == "__main__":
     unittest.main()
