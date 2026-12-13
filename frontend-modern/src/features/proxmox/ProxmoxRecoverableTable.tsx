@@ -261,7 +261,11 @@ const RecoverableArtifactDetail = (props: {
     >
       <BackupStaleDrawerNotice
         notice={props.staleNotice}
-        lead="Source telemetry is stale."
+        lead={
+          props.staleNotice?.kind === 'collection-error'
+            ? 'Poll failed.'
+            : 'Source telemetry is stale.'
+        }
         attr="recoverable"
       />
     </InlineDetailPanel>
