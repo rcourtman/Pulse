@@ -513,7 +513,7 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             "History unavailable. Current health is unchanged.",
             "inline Retry button",
             "Left/Right, Home, End, Escape",
-            "Five safeguards prevent stale or skipped work from masking a stall",
+            "Seven safeguards prevent stale or skipped work from masking a stall",
             "For persistent metrics storage (metrics.db)",
             "startup maintenance suppresses stall reporting for at most 35 minutes",
             "recoverable in-app metrics-persistence warning alert",
