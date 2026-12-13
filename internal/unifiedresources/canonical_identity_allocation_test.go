@@ -83,3 +83,70 @@ func BenchmarkCanonicalAliasesVocabulary(b *testing.B) {
 		})
 	}
 }
+
+func mergedProxmoxNodeAgentForAliases(hostnames int) Resource {
+	resource := Resource{
+		ID:   "node-1",
+		Type: ResourceTypeAgent,
+		Name: "pve1",
+		Identity: ResourceIdentity{
+			MachineID: "machine-1",
+			Hostnames: []string{"pve1", "pve1.lab.example", "PVE1"},
+		},
+		Agent: &AgentData{AgentID: "agent-1"},
+		Proxmox: &ProxmoxData{
+			SourceID:     "lab-pve1",
+			Instance:     "lab",
+			NodeName:     "pve1",
+			NodeIdentity: "lab/pve1",
+			NodeAliases:  []string{"pve1.mgmt.example", "10.0.0.11"},
+		},
+	}
+	for i := 0; i < hostnames; i++ {
+		resource.Identity.Hostnames = append(resource.Identity.Hostnames, fmt.Sprintf("extra-%d.lab.example", i))
+	}
+	return resource
+}
+
+func TestCanonicalAliasesKeepEveryIdentityOfMergedNode(t *testing.T) {
+	for _, extra := range []int{0, 40} {
+		resource := mergedProxmoxNodeAgentForAliases(extra)
+		RefreshCanonicalIdentity(&resource)
+		if resource.Canonical == nil {
+			t.Fatal("merged node has no canonical identity")
+		}
+		aliases := resource.Canonical.Aliases
+		want := []string{"node:lab-pve1", "agent-1", "agent:agent-1", "machine-1", "node-1", "pve1",
+			"pve1.lab.example", "lab/pve1", "pve1.mgmt.example", "10.0.0.11"}
+		for i := 0; i < extra; i++ {
+			want = append(want, fmt.Sprintf("extra-%d.lab.example", i))
+		}
+		seen := make(map[string]bool, len(aliases))
+		for _, alias := range aliases {
+			key := strings.ToLower(alias)
+			if seen[key] {
+				t.Fatalf("%d extra hostnames: duplicate alias %q in %q", extra, alias, aliases)
+			}
+			seen[key] = true
+		}
+		for _, alias := range want {
+			if !seen[strings.ToLower(alias)] {
+				t.Fatalf("%d extra hostnames: alias %q missing from %q", extra, alias, aliases)
+			}
+		}
+	}
+}
+
+func TestCanonicalAliasesAllocateOnlyTheResult(t *testing.T) {
+	resource := mergedProxmoxNodeAgentForAliases(0)
+	primaryID, platformID, hostname := canonicalPrimaryID(resource), canonicalPlatformID(resource), canonicalHostname(resource)
+	allocs := testing.AllocsPerRun(100, func() {
+		_ = canonicalAliases(resource, primaryID, platformID, hostname)
+	})
+	// One allocation for the returned alias slice. Gathering the candidates
+	// used to allocate and regrow a temporary slice for every resource on
+	// every ingest (#2199).
+	if allocs > 1 {
+		t.Fatalf("canonical aliases for a merged node allocated %.0f times, want at most 1", allocs)
+	}
+}
