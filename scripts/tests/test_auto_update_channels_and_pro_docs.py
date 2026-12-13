@@ -88,6 +88,45 @@ class AutoUpdateChannelsAndProDocsTests(unittest.TestCase):
         ):
             self.assertIn(phrase, doc)
 
+    def test_auto_update_post_restart_monitoring_guidance_matches_runtime(self) -> None:
+        proxmox_stale_src = read("frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts")
+        registry_budget_src = read("internal/dockeragent/registry_check_budget.go")
+        email_src = read("internal/notifications/email_enhanced.go")
+        delivery_card_src = read("frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx")
+        pbs_table_src = read("frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx")
+        policy_action_src = read("frontend-modern/src/features/alerts/ResourceMonitoringPolicyAction.tsx")
+        doc = read("docs/AUTO_UPDATE.md")
+
+        self.assertIn("export type ProxmoxVeReadingIssue = 'collection-error' | 'stale';", proxmox_stale_src)
+        self.assertIn("dockerRegistryCheckCycleBudget = 2 * time.Minute", registry_budget_src)
+        self.assertIn("dockerRegistryCheckTimeout = 60 * time.Second", registry_budget_src)
+        self.assertIn("FailfWithClassAndRetryAfter(NotificationFailureRateLimited", email_src)
+        self.assertIn("Not retried", delivery_card_src)
+        self.assertIn("Resume monitoring", pbs_table_src)
+        self.assertIn("Resume normal monitoring", pbs_table_src)
+        self.assertIn("Expected offline", policy_action_src)
+        self.assertIn("compactBadge: collectionFailed ? 'Poll failed' : 'Stale'", read("frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"))
+
+        section_start = doc.index("### Check that monitoring resumed")
+        section_end = doc.index("## Switching from Community to the Pulse Pro Runtime", section_start)
+        section = " ".join(doc[section_start:section_end].split())
+
+        for phrase in (
+            "**Collection error** or **Poll failed**",
+            "**Stale** or **Stale data**",
+            "Server updates do not update the agent.",
+            "Docker hosts whose agent runs this release",
+            "two-minute per-cycle budget (at most 60 seconds per lookup)",
+            "partial container list",
+            "`resource_and_descendants` maintenance window",
+            "**Alerts muted**, **Expected offline**, or **Retired**",
+            "**Resume monitoring** / **Resume normal monitoring**",
+            "**Not retried**",
+            "local email per-minute rate limit",
+            "one-minute window resets",
+        ):
+            self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()
