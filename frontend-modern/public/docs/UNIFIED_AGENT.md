@@ -1939,6 +1939,17 @@ that the credential's host/agent binding was admitted. No matching entry is
 inconclusive: initial retries may be debug-only; do not restart the host or
 enable server-wide debug logging to manufacture an error.
 
+If the host was already reinstalled with commands enabled and still logs
+`registration failed` (`agent token not authorized for command execution`), an
+older unexpired token is likely still bound to the same agent ID under
+exclusive token ownership. Reinstalling again only mints another token and
+repeats the refusal. Check the Pulse server log for the `Agent exec token
+refused` warning, which lists the conflicting token IDs and names
+(`bound_by_token_ids` and `bound_by_token_names`, never raw tokens). Then open
+**Settings → Security → API Access** and revoke the superseded token while
+leaving the newest active token in place so the running agent is admitted on
+its next reconnect.
+
 If reporting the problem, share only the failure stage and redacted error
 reason (or say no command-channel entry is visible), not the full journal or
 service configuration. Omit tokens, cookies, URLs, hostnames, addresses and
