@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "parent": "274a2c9a8da754ad68ef4395cb651e047f5812d4",
+  "content_fingerprint": "2d2cc910787c75cc",
+  "verified_blobs": {
+    "internal/cloudcp/portal/dist/build_manifest.json": "53797aafb69d130e76f7259901e25970aca31149",
+    "internal/cloudcp/portal/dist/portal_app.css": "5e658105bfb3ce12e3f4941d9d2607af2cffba3a",
+    "internal/cloudcp/portal/dist/portal_app.js": "c88c9713df531aa018bf8ce2be7af0745ca7920d",
+    "internal/cloudcp/portal/frontend/src/account_view.test.ts": "637cbcabd5cae59efd0326d84fff61645fe0ccad",
+    "internal/cloudcp/portal/frontend/src/account_view.ts": "09994e79ab6c468e5b76cdca8674550e8a464a8e",
+    "internal/cloudcp/portal/frontend/src/shell_view.test.ts": "a5b7c63e674105132b00838c501c713d0bd98391",
+    "internal/cloudcp/portal/frontend/src/shell_view.ts": "6fbcdd443ed132ad0ba6ab808bb6686bdf23492c",
+    "internal/cloudcp/portal/frontend/src/styles.css": "830ad8843e99fa720edd7ae48c58d1d6e9fbeef6",
+    "internal/cloudcp/portal/frontend/src/workspace_presentation.test.ts": "8bd104dd3a3f15e4595b8ac57024ec635e4f7502",
+    "internal/cloudcp/portal/frontend/src/workspace_presentation.ts": "361c04e61434f7ddf71d5ee9077d02a72e2774fa"
+  },
+  "verified_at": "2026-12-13T12:40:58.945744+00:00",
+  "surface": "Embedded Pulse Account /portal Clients overview and Client onboarding panel: truthful zero-alert qualification on stale/unhealthy/non-active workspaces and Active alerts detail fact",
+  "command": "pulse-worker-browser /var/lib/pulse-maintainer/worker-outputs/web-product-8c90j1xz/capture_portal_alerts.cjs internal/cloudcp/portal .tmp-browser-proof/captures portal-after",
+  "runtime": {
+    "playwright": "pulse-worker-browser",
+    "chromium": "headless"
+  },
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "checks": 14,
+  "result": "passed",
+  "fixture": "Real portal.html template, rebuilt portal_app.js/portal_app.css, fixed clock 2026-12-13T12:00:00Z, reserved example.com identities covering healthy critical/warning alerts, healthy quiet, 18m stale, unhealthy, suspended, and checking workspaces.",
+  "comparisons": "Baseline c4a3b6ed55 rendered false-green 0 active alerts pills on stale (Meridian Dental), unhealthy (Bayside Freight), and suspended (Summit Legal) clients and omitted Active alerts from the Client onboarding facts grid even for Harbor Logistics (2 critical, 1 warning). Final source qualifies zero-alert snapshots on stale/unhealthy clients as amber Last: 0 alerts and on suspended clients as neutral Last: 0 alerts with explicit snapshot-age and context titles, preserves green 0 active alerts on healthy Cedar Ridge Clinic, red 2 critical, 1 warning on Harbor Logistics, and neutral - on checking Oakwood Logistics, and displays Active alerts inside Client onboarding (2 critical, 1 warning \u00b7 5m ago / Last: 0 alerts \u00b7 18h ago) across desktop and 390px phone light/dark captures with 0 console/page errors and 0px horizontal overflow.",
+  "captures": {
+    "count": 14,
+    "pairs": 7,
+    "states": [
+      "clients-overview-desktop-light",
+      "clients-overview-desktop-dark",
+      "clients-detail-critical-desktop-light",
+      "clients-detail-stale-desktop-dark",
+      "clients-overview-phone-light",
+      "clients-overview-phone-dark",
+      "clients-detail-critical-phone-light"
+    ],
+    "location": "Worker output /var/lib/pulse-maintainer/worker-outputs/web-product-8c90j1xz/captures/ (portal-before-*.png and portal-after-*.png); all 14 images visually inspected via read_file."
+  },
+  "limits": "Portal presentation, embedded bundle, Go portal package tests (source-_cdlxa3n), and MSP docs parity tests verified; main frontend-modern browser guard skips internal/cloudcp/portal, while this receipt independently binds its own parent commit and exact final blob hashes."
+}
