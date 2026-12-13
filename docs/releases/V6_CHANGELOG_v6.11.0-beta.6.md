@@ -4,6 +4,22 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- ci(e2e): skip Core E2E for regular non-E2E-asserted doc edits on main (#6653)
+- Align MSP Help with hosted checkout and evaluation telemetry (#6652)
+- Document un-muting resources and API-only PBS servers in ALERTING.md (#6651)
+- Identify failed polls on Proxmox Ceph rows and drawers (#6647)
+- refactor(frontend): deduplicate settings and map drawer helpers (#6644)
+- Align Docker collection-error Help in FAQ with main (#6648)
+- Align Resource Maintenance and Auto-Register Help in API.md with main (#6645)
+- refactor(go): deduplicate backup task and recovery filter helpers (#6641)
+- Align Metrics History Help with incremental auto-vacuum on main (#6646)
+- cleanup(go): prune unreachable code and unused helpers (#6638)
+- docker: separate collection errors from staleness on native views (#6642)
+- Align External Watchdog Help in Availability and Operational Trust (#6643)
+- Align Kubernetes collection status Help in FAQ with main (#6640)
+- cleanup(scripts): remove 5 unreferenced check scripts (#6637)
+- Release v6.11.0-beta.6 (#6636)
+- Align Unified Resources Help with failed-poll and K8s labels (#6635)
 - perf(api): cache versioned /api/state payloads and gzip responses (#6631)
 - perf(embed): pre-compress embedded frontend dist assets (#6627)
 - Align Mail Gateway failed-connection Help in FAQ with main (#6633)

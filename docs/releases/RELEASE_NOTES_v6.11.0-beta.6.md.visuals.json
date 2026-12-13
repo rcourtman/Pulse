@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "decision": "Select three focused screenshots covering Map, workload display preferences and Availability Fleet. Omit Backup Coverage comparison because HEAD still marks it as development-only, despite its inclusion in the release notes. Routes and locators were checked against source and mock fixtures. Browser captures remain unverified.",
+  "decision": "Select three focused captures showing the released Map, the Machines VMs inventory and the new Workloads display controls. The backup comparison requires a check selection that the available capture actions cannot reliably reproduce.",
   "captures": [
     {
       "id": "infrastructure-map",
-      "title": "See how your infrastructure connects",
-      "description": "Explore hosts, workloads, networks, storage and backups together in Map, now available without preview features.",
+      "title": "Explore your infrastructure with Map",
+      "description": "See how hosts, workloads, networks, storage and backups connect in one diagram.",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -15,10 +15,9 @@
         "route": "/map",
         "steps": [],
         "ready": {
-          "kind": "role",
-          "role": "button",
-          "name": "Inspect pve",
-          "exact": false,
+          "kind": "testid",
+          "value": "infrastructure-map-viewport",
+          "exact": true,
           "nth": 0
         },
         "crop": {
@@ -31,16 +30,43 @@
       "section": "Highlights"
     },
     {
-      "id": "workload-io-colours",
+      "id": "machines-vms",
+      "title": "Virtual machines in Machines",
+      "description": "Review virtual machines reported by Unraid, Linux libvirt/KVM and XCP-ng agents, including their current state and resource usage.",
+      "viewport": {
+        "width": 1360,
+        "height": 850
+      },
+      "before": null,
+      "after": {
+        "route": "/standalone/vms",
+        "steps": [],
+        "ready": {
+          "kind": "text",
+          "value": "kvm-app-prod-01",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "standalone-vms-table",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "workloads-io-colouring",
       "title": "Colour workload I/O by throughput",
-      "description": "Choose By rate in View to highlight busy disk and network connections while keeping exact transfer rates visible.",
+      "description": "Choose By rate in View to highlight busy disk and network activity using consistent throughput thresholds.",
       "viewport": {
         "width": 1280,
         "height": 900
       },
       "before": null,
       "after": {
-        "route": "/proxmox/overview",
+        "route": "/proxmox/workloads",
         "steps": [
           {
             "action": "wait",
@@ -97,35 +123,6 @@
         }
       },
       "section": "What's improved"
-    },
-    {
-      "id": "availability-fleet-freshness",
-      "title": "See when each availability check last ran",
-      "description": "Fleet shows the age of each check alongside its latency or failure, helping you spot readings that are out of date.",
-      "viewport": {
-        "width": 1280,
-        "height": 900
-      },
-      "before": null,
-      "after": {
-        "route": "/availability?view=fleet",
-        "steps": [],
-        "ready": {
-          "kind": "role",
-          "role": "button",
-          "name": "Open details for Edge router",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "role",
-          "role": "region",
-          "name": "Availability fleet",
-          "exact": true,
-          "nth": 0
-        }
-      },
-      "section": "Monitoring and service health"
     }
   ]
 }
