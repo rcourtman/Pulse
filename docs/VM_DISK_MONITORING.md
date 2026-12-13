@@ -463,7 +463,7 @@ ticks live without re-announcing the status region (`aria-live="off"`) for
 quiet staleness (or a **Collection error** heading for explicit collection
 failures), alongside live-ticking deferred-metric notices (`Last value received
 <age> ago.` or `Last value received before polling stopped.` when unset for
-quiet staleness; `Collection error. Last value received <age> ago.` or `Last
+quiet staleness, or `Collection error. Last value received <age> ago.` or `Last
 value received before collection failed.` for explicit collection errors when
 unset) for provider-backed metrics while keeping active linked-agent disk
 readings separate.
