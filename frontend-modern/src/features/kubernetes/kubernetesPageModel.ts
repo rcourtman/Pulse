@@ -12,18 +12,23 @@ import {
 } from '@/utils/status';
 import { getUnifiedResourceAlertStyles } from '@/utils/alerts';
 import {
+  ensureStaleNoticeSentence,
   getKubernetesSourceError,
-  getKubernetesSourceFreshnessNotice,
+  getKubernetesSourceFreshnessNotice as getBaseKubernetesSourceFreshnessNotice,
   hasStaleKubernetesReadings,
   KUBERNETES_STALE_READINGS_LABEL,
+  type KubernetesSourceFreshnessNotice,
 } from '@/features/platformPage/resourceStaleness';
+import {
+  getSourceLastReadingMs,
+  resolveStaleSourceAge,
+} from '@/features/platformPage/staleSourceSummary';
 import { hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
 
 export {
   getKubernetesSourceFreshnessKind,
-  getKubernetesSourceFreshnessNotice,
   hasStaleKubernetesReadings,
   KUBERNETES_COLLECTION_DEGRADED_LABEL,
   KUBERNETES_COLLECTION_ERROR_LABEL,
@@ -181,20 +186,43 @@ export const kubernetesScopeDisplayLabel = (resource: Resource, singleCluster: b
 export const hasImpairedKubernetesSource = (resource: Resource): boolean =>
   hasImpairedResourceSource(resource, 'kubernetes');
 
+export const getKubernetesSourceFreshnessNotice = (
+  resource: Resource,
+  nowMs = Date.now(),
+): KubernetesSourceFreshnessNotice | null => {
+  const notice = getBaseKubernetesSourceFreshnessNotice(resource, nowMs);
+  if (!notice || notice.kind === 'stale') return notice;
+
+  // Collection errors and degraded collection can coexist with staleness on a
+  // linked host agent or health check; date them only from the Kubernetes
+  // source's own lastSeen timestamp.
+  const lastReadingMs = getSourceLastReadingMs(resource, 'kubernetes');
+  const age = resolveStaleSourceAge(lastReadingMs, null, nowMs);
+  return {
+    ...notice,
+    detail: age
+      ? `${ensureStaleNoticeSentence(notice.detail)} Last Kubernetes report: ${age} ago.`
+      : notice.detail,
+    ...(age ? { age } : {}),
+    ...(lastReadingMs !== null ? { lastReadingMs } : {}),
+  };
+};
+
 export const describeKubernetesStaleReadings = (resource: Resource): string =>
   getKubernetesSourceFreshnessNotice(resource)?.detail ?? '';
 
 // Keep real failure/attention verdicts ahead of staleness so an operator still
 // sees NotReady, CrashLoopBackOff, or an under-replicated rollout, while
 // preventing retained healthy snapshots from reading green when Kubernetes
-// stops updating.
+// stops updating or collection fails.
 const applyKubernetesSourceFreshness = (
   resource: Resource,
   base: StatusIndicator,
 ): StatusIndicator => {
   if (base.variant === 'danger' || base.variant === 'warning') return base;
-  if (hasStaleKubernetesReadings(resource)) {
-    return { variant: 'warning', label: KUBERNETES_STALE_READINGS_LABEL };
+  const freshness = getKubernetesSourceFreshnessNotice(resource);
+  if (freshness) {
+    return { variant: 'warning', label: freshness.label };
   }
   if (hasImpairedKubernetesSource(resource)) {
     return { variant: 'warning', label: 'Degraded' };
@@ -250,8 +278,9 @@ export function mapKubernetesNodeStatus(resource: Resource): StatusIndicator {
   if (status === 'offline' || status === 'stopped' || status === 'failed') {
     return { variant: 'danger', label: ready === true ? 'Offline' : 'NotReady' };
   }
-  if (hasStaleKubernetesReadings(resource)) {
-    return { variant: 'warning', label: KUBERNETES_STALE_READINGS_LABEL };
+  const freshness = getKubernetesSourceFreshnessNotice(resource);
+  if (freshness) {
+    return { variant: 'warning', label: freshness.label };
   }
   if (hasImpairedKubernetesSource(resource)) {
     return { variant: 'warning', label: 'Degraded' };

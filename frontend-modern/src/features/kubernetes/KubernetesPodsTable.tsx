@@ -274,18 +274,17 @@ export const KubernetesPodsTable: Component<{
               {(resource) => {
                 const indicator = () => mapKubernetesPodStatus(resource);
                 const freshness = useLiveKubernetesFreshness(() => resource);
+                const isFreshnessStatus = () => {
+                  const notice = freshness();
+                  return Boolean(notice) && indicator().label === notice?.label;
+                };
+                const statusAge = () => (isFreshnessStatus() ? freshness()?.age : undefined);
                 const statusLabel = () => {
-                  const notice = freshness();
-                  return notice && indicator().label === notice.label && notice.age
-                    ? `${indicator().label} · ${notice.age}`
-                    : indicator().label;
+                  const age = statusAge();
+                  return age ? `${indicator().label} · ${age}` : indicator().label;
                 };
-                const statusTitle = () => {
-                  const notice = freshness();
-                  return notice && indicator().label === notice.label
-                    ? notice.detail
-                    : indicator().label;
-                };
+                const statusTitle = () =>
+                  isFreshnessStatus() ? freshness()!.detail : indicator().label;
                 const showInlineFreshnessCue = () => {
                   const notice = freshness();
                   return Boolean(notice) && indicator().label !== notice?.label;
@@ -326,7 +325,7 @@ export const KubernetesPodsTable: Component<{
                                 so pod names and status words stay unclipped; screen
                                 readers always get the words. */}
                             <span
-                              class={`platform-table-phone-only-inline text-[11px] leading-tight ${getPlatformInlineStateClass(isPlatformAttentionVariant(indicator().variant))} ${getPlatformStatusTextToneClass(indicator().variant)}`}
+                              class={`platform-table-phone-only-inline text-[11px] leading-tight ${isFreshnessStatus() ? 'whitespace-normal break-words' : getPlatformInlineStateClass(isPlatformAttentionVariant(indicator().variant))} ${getPlatformStatusTextToneClass(indicator().variant)}`}
                               title={statusTitle()}
                               data-kubernetes-pod-status-phone={indicator().variant}
                             >

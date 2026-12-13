@@ -628,7 +628,7 @@ presenting retained healthy states as current.
   lockstep with the top banner. On **Nodes** and **Pods**, failing or degraded
   rows also show a compact inline **Stale data**, **Collection error**, or
   **Collection degraded** cue beneath the name without duplicating an existing
-  **Stale data** status label. On **Events**, rows keep their **Warning** and
+  **Stale data**, **Collection error**, or **Collection degraded** status label. On **Events**, rows keep their **Warning** and
   **Normal** severity dots and add an amber **Stale data** cue beneath the event
   name. On **Active Alerts**, rows keep their **Critical**, **Warning** and
   **Info** severity indicators. Beneath the resource name, **Stale data**
