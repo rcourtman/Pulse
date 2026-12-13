@@ -1437,6 +1437,52 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+    def test_unmute_monitoring_and_api_only_pbs_server_help(self):
+        alerting_doc = DOC.read_text(encoding="utf-8")
+        self.assertEqual(alerting_doc, SHIPPED.read_text(encoding="utf-8"))
+        section = " ".join(
+            alerting_doc.split("## Control reminders and handle an incident\n", 1)[1]
+            .split("\n## ", 1)[0]
+            .split()
+        )
+        operator_state_ui = (
+            ROOT
+            / "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx"
+        ).read_text(encoding="utf-8")
+        pbs_table_ui = (
+            ROOT
+            / "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+        ).read_text(encoding="utf-8")
+        policy_panel_ui = (
+            ROOT
+            / "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "Normal monitoring",
+            "Expected offline",
+            "Mute all attention",
+            "Save overrides",
+            "Clear all overrides",
+        ):
+            with self.subTest(operator_state_marker=marker):
+                self.assertIn(marker, operator_state_ui)
+        for marker in ("Backup servers", "Show server"):
+            with self.subTest(pbs_marker=marker):
+                self.assertIn(marker, pbs_table_ui)
+        for marker in ("Per-resource override and preview", "Operator state override"):
+            with self.subTest(policy_marker=marker):
+                self.assertIn(marker, policy_panel_ui)
+
+        for phrase in (
+            "Per-resource monitoring modes (**Normal monitoring**, **Expected offline**, **Mute all attention**, and **Retire from monitoring**)",
+            "switch to **Manage**, set **Monitoring** back to **Normal monitoring**, and choose **Save overrides** (or **Clear all overrides**",
+            "For an API-only Proxmox Backup Server, open **Proxmox → Backups**, click one of its datastore rows under **Backup servers** (or the server row if it has no datastores), choose **Show server**, and open the **Manage** tab.",
+            "**Operator state override** under **Alerts → Thresholds → Alert intent & grace → Configure policies → Per-resource override and preview** only chooses whether alert policy evaluation honours or ignores a resource's muted state for that signal. It does not change the resource's own monitoring mode.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()
