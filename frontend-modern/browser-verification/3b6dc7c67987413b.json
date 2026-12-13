@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "3c184e76b956c99a8b564230a0b7181060976bc2",
+  "verified_at": "2026-12-13T11:15:39Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts",
+    "frontend-modern/src/components/shared/NodeGroupHeader.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts",
+    "frontend-modern/src/hooks/useWorkloads.ts",
+    "frontend-modern/src/types/workloads.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "df3cd902adddaa54eefbdc7d50efd33fa27271268699dd589eb65c26ab28fd6c",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "abbd46c547f12fb25988cacb74860a47444e8615642cc70ffe283bc4fba36fc5",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts": "3396adda06db4331900d55552dc003271b0f9178214c83ae7d1a15b93a59914d",
+    "frontend-modern/src/components/shared/NodeGroupHeader.tsx": "1a1aca1387fef9bd7d8d9e6e27b79038f5c498e91e613cd2ca35048c9275259e",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "a6ca952075777785535bfc7b622a9d575a00988e975596fbbe7aaa79c341129f",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts": "2027e5c887fa4360d8158e05ae7a7f250214a9c662481667096c6caa8bb14d73",
+    "frontend-modern/src/hooks/useWorkloads.ts": "a27cdfc0efef65cd76eafb67154696dc039659042b6d43a371c545a655d26bc0",
+    "frontend-modern/src/types/workloads.ts": "a42d9ded9621b43993f99f22a810ea6041a512ad32d17109414f9bb8c1b34574"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/vmware/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Proxmox VE Overview (/proxmox/overview) at 1440x900 and 390x844 in light and dark themes comparing base ee836901d7 against 3c184e76b9 with fixed clock 2026-12-13T10:00:00Z: Some Proxmox VE collections failed. now displays Last Proxmox VE reading: pve-auth-02 12 mins ago. alongside Some Proxmox VE readings are stale. (Last Proxmox VE reading: pve-quiet-03 24 mins ago.); pve-auth-02 node group header shows amber Collection error while pve-quiet-03 keeps Stale data; billing-db-201 row shows Collection error \u00b7 12m (unclipped on 390px phone) while edge-cache-301 stays Stale \u00b7 24m and web-prod-101 stays healthy.",
+    "Expanded Proxmox billing-db-201 guest drawer at 1440x900 light/dark and 390x844 light: warning banner switches from Readings are stale to Collection error above the provider error detail (Proxmox collection error: Proxmox API token rejected (401 Unauthorized) (last report 12m ago). Showing the last values received.) with 0px overflow.",
+    "VMware vSphere Overview (/vmware/overview) at 1440x900 light and 390x844 dark: erp-app-01 VM row updates from Stale \u00b7 15m to Collection error \u00b7 15m matching its failed host esxi-prod-01 while backup-proxy-02 stays Stale \u00b7 30m with 0px overflow."
+  ],
+  "interactions": [
+    "Clicked billing-db-201 row to open its expanded guest drawer at 1440x900 light/dark and 390x844 light and confirmed Collection error notice heading and zero console/page errors.",
+    "Collapsed billing-db-201 drawer and typed \"collection error\" into the Proxmox workloads search bar at 1440x900 light, verifying the table narrows to GUESTS 1 showing pve-auth-02 (Collection error) and billing-db-201 (Collection error \u00b7 12m)."
+  ]
+}
