@@ -3990,6 +3990,48 @@ describe('backup disclosures keep completion separate from guest safety', () => 
     }
   });
 
+  it('renders Collection error badge with live ticking age distinct from quiet staleness', async () => {
+    vi.useFakeTimers();
+    const start = Date.parse('2026-12-05T12:00:00.000Z');
+    vi.setSystemTime(start);
+    try {
+      const collectionError = {
+        kind: 'collection-error' as const,
+        label: 'Collection error',
+        age: '25m',
+        error: 'Proxmox API token rejected (401)',
+        detail:
+          'Proxmox collection error: Proxmox API token rejected (401) (last report 25m ago). Showing the last values received.',
+        lastReadingMs: start - 25 * 60_000,
+      };
+      const [guestSignal, setGuestSignal] = createSignal(
+        makeGuest({ name: 'billing-api', status: 'running', telemetryStale: collectionError }),
+      );
+      const { container } = render(() => (
+        <table>
+          <tbody>
+            <GuestRow guest={guestSignal()} visibleColumnIds={['name', 'cpu', 'memory', 'disk']} />
+          </tbody>
+        </table>
+      ));
+
+      const cue = container.querySelector('[data-workload-stale-cue]');
+      expect(cue).toHaveTextContent('Collection error · 25m');
+      expect(cue).toHaveAttribute('data-workload-stale-kind', 'collection-error');
+      expect(screen.getByTestId('status-dot')).toHaveAttribute('data-variant', 'warning');
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(cue).toHaveTextContent('Collection error · 26m');
+      expect(cue).toHaveAttribute('title', expect.stringContaining('(last report 26m ago)'));
+
+      setGuestSignal(makeGuest({ name: 'billing-api', status: 'running' }));
+      expect(container.querySelector('[data-workload-stale-cue]')).toBeNull();
+      expect(screen.getByTestId('status-dot')).toHaveAttribute('data-variant', 'success');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe('I/O value colouring by rate', () => {
     const MIB = 1024 ** 2;
     const KIB = 1024;

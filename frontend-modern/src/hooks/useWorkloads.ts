@@ -449,6 +449,9 @@ const vmwareRowTags = (resource: APIResource): string[] | undefined => {
 };
 
 const CONNECTED_WORKLOAD_SOURCE_STATUS = /^(online|running|healthy|connected|ok)$/i;
+const FAILED_WORKLOAD_SOURCE_STATUS = /^(error|failed|unauthorized)$/i;
+const UNESTABLISHED_WORKLOAD_SOURCE_STATUS = /^(|pending|unknown)$/i;
+const WORKLOAD_COLLECTION_ERROR_LABEL = 'Collection error';
 
 const ensureSentence = (value: string): string => {
   const trimmed = value.trim();
@@ -534,7 +537,8 @@ export const resolveWorkloadStalePresentation = (
     }
   }
   const age = liveAge ?? stale.age ?? null;
-  const badge = age ? `Stale · ${age}` : stale.label;
+  const badgePrefix = stale.kind === 'collection-error' ? WORKLOAD_COLLECTION_ERROR_LABEL : 'Stale';
+  const badge = age ? `${badgePrefix} · ${age}` : stale.label;
   let detail = stale.detail;
   if (liveAge) {
     const staticReportClause = stale.age ? `(last report ${stale.age} ago)` : null;
@@ -552,7 +556,9 @@ export const resolveWorkloadStalePresentation = (
   }
   const deferredMetricMessage = age
     ? `Last value received ${age} ago.`
-    : 'Last value received before polling stopped.';
+    : stale.kind === 'collection-error'
+      ? 'Last value received before collection failed.'
+      : 'Last value received before polling stopped.';
   return { age, badge, detail, deferredMetricMessage };
 };
 
@@ -579,13 +585,22 @@ const resolveWorkloadTelemetryStale = (
   if (primarySource) {
     const notice = buildProviderStaleNotice(primarySource, provider.label);
     if (notice) {
-      const withAge =
-        age && !notice.detail.includes(age)
-          ? `${notice.detail} (last report ${age} ago)`
+      // Explicit collection failures (error, failed, unauthorized, or an error
+      // before a status is established) stay distinct from quiet staleness.
+      // Explicit `stale` keeps quiet staleness even when an older error lingers.
+      const isCollectionError =
+        FAILED_WORKLOAD_SOURCE_STATUS.test(primaryStatus) ||
+        (Boolean(notice.error) && UNESTABLISHED_WORKLOAD_SOURCE_STATUS.test(primaryStatus));
+      const baseDetail =
+        isCollectionError && !FAILED_WORKLOAD_SOURCE_STATUS.test(primaryStatus) && notice.error
+          ? `${provider.label} collection error: ${notice.error}`
           : notice.detail;
+      const withAge =
+        age && !baseDetail.includes(age) ? `${baseDetail} (last report ${age} ago)` : baseDetail;
       return {
-        label: notice.badge,
+        label: isCollectionError ? WORKLOAD_COLLECTION_ERROR_LABEL : notice.badge,
         detail: `${ensureSentence(withAge)} Showing the last values received.`,
+        ...(isCollectionError ? { kind: 'collection-error' as const } : {}),
         ...(age ? { age } : {}),
         ...(notice.error ? { error: notice.error } : {}),
         ...(lastReadingMs !== null ? { lastReadingMs } : {}),

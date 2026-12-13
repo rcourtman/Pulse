@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Resource } from '@/types/resource';
 import {
   type ProxmoxVeReadingIssue,
+  describeFailedProxmoxVeReadings,
   describeStaleProxmoxVeReadings,
   getProxmoxVeLastReadingMs,
   summarizeProxmoxVeReadings,
@@ -138,5 +139,40 @@ describe('describeStaleProxmoxVeReadings', () => {
       getIssue,
     );
     expect(describeStaleProxmoxVeReadings(guestsOnly, NOW)).toBe('Affected: 2 guests.');
+  });
+});
+
+describe('describeFailedProxmoxVeReadings', () => {
+  it('names failed nodes ordered by longest silence, caps overflow, and stays separate from stale nodes', () => {
+    const summary = summarizeProxmoxVeReadings(
+      [
+        resource('pve-fail-1', { status: 'unauthorized', lastSeen: hoursAgo(2) }),
+        resource('pve-fail-2', { status: 'unauthorized' }),
+        resource('pve-fail-3', { status: 'unauthorized', lastSeen: hoursAgo(12) }),
+        resource('pve-stale-1', { status: 'stale', lastSeen: hoursAgo(5) }),
+      ],
+      [],
+      getIssue,
+    );
+    expect(summary.hasCollectionError).toBe(true);
+    expect(summary.collectionErrorNodes.map((n) => n.name)).toEqual([
+      'pve-fail-3',
+      'pve-fail-1',
+      'pve-fail-2',
+    ]);
+    expect(describeFailedProxmoxVeReadings(summary, NOW)).toBe(
+      'Last Proxmox VE reading: pve-fail-3 12 hours ago, pve-fail-1 2 hours ago and pve-fail-2 (no reading time reported).',
+    );
+    expect(describeStaleProxmoxVeReadings(summary, NOW)).toBe(
+      'Last Proxmox VE reading: pve-stale-1 5 hours ago.',
+    );
+
+    const guestsOnly = summarizeProxmoxVeReadings(
+      [resource('pve1', { status: 'online', lastSeen: hoursAgo(0) })],
+      [resource('vm-200', { status: 'unauthorized' })],
+      getIssue,
+    );
+    expect(describeFailedProxmoxVeReadings(guestsOnly, NOW)).toBe('Affected: 1 guest.');
+    expect(describeStaleProxmoxVeReadings(guestsOnly, NOW)).toBeNull();
   });
 });

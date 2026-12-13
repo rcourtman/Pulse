@@ -80,6 +80,7 @@ import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
+  describeFailedProxmoxVeReadings,
   describeStaleProxmoxVeReadings,
   summarizeProxmoxVeReadings,
   type ProxmoxVeReadingIssue,
@@ -656,6 +657,12 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
     return summarizeProxmoxVeReadings(pveNodes, guests, getProxmoxVeReadingIssue);
   });
   const relativeTimeNow = useRelativeTimeNow();
+  const failedPveDetail = createMemo(() => {
+    const summary = pveReadings();
+    return summary.hasCollectionError
+      ? describeFailedProxmoxVeReadings(summary, relativeTimeNow())
+      : null;
+  });
   const stalePveDetail = createMemo(() => {
     const summary = pveReadings();
     return summary.nodes.length || summary.guestCount
@@ -739,9 +746,18 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
   return (
     <div ref={overviewWidth.setElement} class="pulse-wide-data-surface flex flex-col gap-4">
       <Show when={pveReadings().hasCollectionError}>
-        <InlineNotice tone="warning" role="status" data-testid="pve-overview-collection-notice">
-          <strong>Some Proxmox VE collections failed.</strong> Affected node and guest readings from
-          Proxmox may be missing or out of date.
+        <InlineNotice tone="warning" data-testid="pve-overview-collection-notice">
+          <p role="status">
+            <strong>Some Proxmox VE collections failed.</strong> Affected node and guest readings
+            from Proxmox may be missing or out of date.
+          </p>
+          <Show when={failedPveDetail()}>
+            {(detail) => (
+              <p class="mt-1 wrap-anywhere" data-testid="pve-overview-collection-detail">
+                {detail()}
+              </p>
+            )}
+          </Show>
         </InlineNotice>
       </Show>
       <Show when={stalePveDetail()}>
