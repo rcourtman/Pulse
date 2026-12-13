@@ -19,6 +19,9 @@ AGENT_DOC = ROOT / "docs/UNIFIED_AGENT.md"
 AGENT_SHIPPED = ROOT / "frontend-modern/public/docs/UNIFIED_AGENT.md"
 REGISTRATION_DNS = ROOT / "internal/api/configapi/registration_dns.go"
 ALERT_INTENT_PUB = ROOT / "internal/monitoring/alert_intent_publication.go"
+OPERATOR_STATE_MODEL = ROOT / "internal/unifiedresources/resource_operator_state.go"
+OPERATOR_STATE_API = ROOT / "internal/api/resources_operator_state.go"
+OPERATOR_STATE_FE = ROOT / "frontend-modern/src/api/resourceOperatorState.ts"
 
 
 def normalized(path: Path) -> str:
@@ -99,6 +102,39 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
             "reuses both positive and negative results within that request",
             "drops cancelled or timed-out callers from the wait immediately instead of queuing behind an unresolvable hostname",
             "[Auto-Register (Public)](API.md#auto-register-public)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+    def test_operator_state_monitoring_mode_and_restore_matches_runtime(self) -> None:
+        doc = normalized(API_DOC)
+        model_src = OPERATOR_STATE_MODEL.read_text(encoding="utf-8")
+        api_src = OPERATOR_STATE_API.read_text(encoding="utf-8")
+        fe_src = OPERATOR_STATE_FE.read_text(encoding="utf-8")
+
+        for token in (
+            'MonitoringModeNormal          ResourceMonitoringMode = "normal"',
+            'MonitoringModeExpectedOffline ResourceMonitoringMode = "expected_offline"',
+            'MonitoringModeMuted           ResourceMonitoringMode = "muted"',
+            'LifecycleStateActive  ResourceLifecycleState = "active"',
+            'LifecycleStateRetired ResourceLifecycleState = "retired"',
+        ):
+            with self.subTest(model_token=token):
+                self.assertIn(token, model_src)
+
+        self.assertIn('r.URL.Query().Get("view") == "lookup"', api_src)
+        self.assertIn("buildNormalMonitoringOperatorStateInput(", fe_src)
+        self.assertIn("badgeLabel: 'Alerts muted'", fe_src)
+        self.assertIn("badgeLabel: 'Expected offline'", fe_src)
+        self.assertIn("badgeLabel: 'Retired'", fe_src)
+
+        for phrase in (
+            'Add `?view=lookup` to receive HTTP 200 with `{"configured": false}` or `{"configured": true, "state": ...}` instead of HTTP 404 when unset.',
+            "Per-resource alerting posture: `normal` (default), `expected_offline` (suppresses availability alerts for intentionally offline resources), or `muted` (stops alerts and Patrol attention).",
+            "Operational lifecycle: `active` (default) or `retired` (removes the resource from alert attention and refuses automated remediation while keeping provider inventory discoverable).",
+            'set `"monitoringMode": "normal"` and `"intentionallyOffline": false`, and `PUT` the full record back.',
+            "do not delete or recreate a Proxmox or PBS connection to un-mute it.",
+            "On current `main` builds (not yet in `v6.10.0` or `v6.11.0-rc.2`), the UI also surfaces **Alerts muted**, **Expected offline**, and **Retired** badges alongside direct **Resume monitoring** and **Resume normal monitoring** controls in **Proxmox → Backups → Backup servers** and **Alerts → Thresholds**",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)
