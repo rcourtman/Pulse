@@ -154,9 +154,31 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
             "`SMART health, temperature, and wear for affected disks show the last successful poll because Pulse could not refresh disk data.`",
             "so a stale source cannot hide a collection failure",
             "Both banners can appear together with independent live-ticking detail lines and clear independently when filtered out or when live updates recover.",
+            "When a disk reports an explicit collection failure, the affected disk row and linked guest physical disk show **Poll failed** instead of **Stale** or **Stale data**",
+            "the expanded disk drawer leads with **Poll failed.** and the reported poll error.",
         ):
             with self.subTest(doc="VM_DISK_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, vm_disk)
+
+        faq = normalized_text("docs/FAQ.md")
+        faq_mirror = (ROOT / "frontend-modern/public/docs/FAQ.md").read_bytes()
+        self.assertEqual(faq_mirror, (ROOT / "docs/FAQ.md").read_bytes())
+        for phrase in (
+            "For an explicit collection failure, the affected disk row shows **Poll failed** instead of **Stale** or **Stale data**",
+            "the expanded disk drawer leads with **Poll failed.** and the reported poll error.",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, faq)
+
+        disk_list = (
+            ROOT / "frontend-modern/src/components/Storage/DiskList.tsx"
+        ).read_text(encoding="utf-8")
+        disk_drawer = (
+            ROOT / "frontend-modern/src/components/Storage/DiskDrawerOverview.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("PHYSICAL_DISK_POLL_FAILED = 'Poll failed'", disk_presentation)
+        self.assertIn("getPhysicalDiskInlineStaleLabel", disk_list)
+        self.assertIn("hasPhysicalDiskCollectionFailure", disk_drawer)
 
 
 if __name__ == "__main__":

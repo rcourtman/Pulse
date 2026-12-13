@@ -526,4 +526,53 @@ describe('GuestPhysicalDisks', () => {
       vi.useRealTimers();
     }
   });
+
+  it('distinguishes Poll failed from Stale for clear and faulted guest physical disks', () => {
+    vi.useFakeTimers();
+    try {
+      const baseNow = Date.parse('2026-12-06T12:00:00Z');
+      vi.setSystemTime(baseNow);
+      const failedClear = {
+        ...disk,
+        id: 'disk-failed-clear',
+        lastSeen: baseNow,
+        sourceStatus: {
+          agent: {
+            status: 'error',
+            lastSeen: new Date(baseNow - 25 * 60_000).toISOString(),
+            error: 'smartctl timed out',
+          },
+        },
+      } as unknown as Resource;
+      const failedFaulted = {
+        ...disk,
+        id: 'disk-failed-faulted',
+        name: '/dev/sdb',
+        lastSeen: baseNow,
+        physicalDisk: {
+          ...disk.physicalDisk!,
+          devPath: '/dev/sdb',
+          model: 'WDC Red',
+          health: 'FAILED',
+        },
+        sourceStatus: {
+          agent: {
+            status: 'failed',
+            lastSeen: new Date(baseNow - 12 * 60_000).toISOString(),
+            error: 'smartctl permission denied',
+          },
+        },
+      } as unknown as Resource;
+      queryState.resources = [failedClear, failedFaulted];
+
+      render(() => <GuestPhysicalDisks parentId="vm-resource-101" />);
+      const rows = screen.getAllByTestId('guest-physical-disk');
+      expect(rows[0]).toHaveTextContent('Poll failed · 25m');
+      expect(rows[0].querySelector('[data-disk-stale-cue]')).toBeNull();
+      expect(rows[1]).toHaveTextContent('Replace Now');
+      expect(rows[1].querySelector('[data-disk-stale-cue]')).toHaveTextContent('Poll failed · 12m');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -736,9 +736,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
 
         for marker in (
             "export function extractPhysicalDiskFreshness(resource: Resource)",
-            "return `Retained last-known disk readings.${age}${error}`.trim();",
-            "disk.freshness === 'stale' ? 'stale stale data' : ''",
-            "label: 'Stale'",
+            "export const PHYSICAL_DISK_POLL_FAILED = 'Poll failed';",
+            "return `${failed}Retained last-known disk readings.${age}${error}`.trim();",
+            "'stale stale data poll failed collection failed'",
+            "label: hasPhysicalDiskCollectionFailure(disk) ? PHYSICAL_DISK_POLL_FAILED : 'Stale',",
             "if (verdict.kind === 'attention' || disk.freshness === 'stale') return 'warning';",
             "return disk.freshness === 'stale' ? 100 : 0;",
         ):
@@ -758,7 +759,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         self.assertIn('data-life-reading={isStale() ? \'last-known\' : \'current\'}', disk_list)
         for marker in (
             'data-testid="disk-drawer-stale-notice"',
-            '<span class="font-medium">Stale data.</span>',
+            "{isCollectionFailure() ? `${PHYSICAL_DISK_POLL_FAILED}.` : 'Stale data.'}",
             "Health, temperature, and",
             "SMART readings reflect the last report received and may no longer be current.",
         ):

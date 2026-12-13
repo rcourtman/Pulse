@@ -703,9 +703,9 @@ describe('DiskList', () => {
     expect(screen.getByText('ext4')).toBeInTheDocument();
   });
 
-  it('surfaces Stale health and last-known metrics for stale sources, preserves faults with Stale data cue, and clears on recovery', async () => {
-    const healthyDisk = {
-      ...buildDisk('sda', 'pve-stale', {
+  it('surfaces Poll failed and Stale health with last-known metrics, preserves faults with inline cues, and clears on recovery', async () => {
+    const failedPollDisk = {
+      ...buildDisk('sda', 'pve-failed', {
         model: 'Samsung 870 EVO',
         diskType: 'ssd',
         wearout: 94,
@@ -720,7 +720,22 @@ describe('DiskList', () => {
         },
       },
     } as unknown as Resource;
-    const failedDisk = {
+    const failedPollFaultedDisk = {
+      ...buildDisk('sdc', 'pve-failed', {
+        model: 'Seagate Exos',
+        diskType: 'hdd',
+        temperature: 45,
+        health: 'FAILED',
+      }),
+      sourceStatus: {
+        proxmox: {
+          status: 'failed',
+          lastSeen: Date.now() - 15 * 60_000,
+          error: 'smartctl failed',
+        },
+      },
+    } as unknown as Resource;
+    const staleFaultedDisk = {
       ...buildDisk('sdb', 'pve-stale', {
         model: 'WDC Archive',
         diskType: 'hdd',
@@ -735,7 +750,11 @@ describe('DiskList', () => {
       },
     } as unknown as Resource;
 
-    const [disks, setDisks] = createSignal<Resource[]>([healthyDisk, failedDisk]);
+    const [disks, setDisks] = createSignal<Resource[]>([
+      failedPollDisk,
+      failedPollFaultedDisk,
+      staleFaultedDisk,
+    ]);
     const view = render(() => (
       <DiskList
         disks={disks()}
@@ -748,14 +767,19 @@ describe('DiskList', () => {
     ));
 
     const sdaRow = view.container.querySelector<HTMLElement>('[data-row-id="sda"]')!;
-    expect(within(sdaRow).getByText('Stale · 15m')).toBeInTheDocument();
+    expect(within(sdaRow).getByText('Poll failed · 15m')).toBeInTheDocument();
     expect(sdaRow.querySelector('[data-disk-stale-cue]')).toBeNull();
     const sdaTemp = sdaRow.querySelector<HTMLElement>('[data-temperature-reading]')!;
     expect(sdaTemp).toHaveAttribute('data-temperature-reading', 'last-known');
+    expect(sdaTemp).toHaveAttribute('title', expect.stringContaining('Poll failed.'));
     expect(sdaTemp).toHaveAttribute('title', expect.stringContaining('Proxmox poll timed out'));
     const sdaLife = sdaRow.querySelector<HTMLElement>('[data-life-reading]')!;
     expect(sdaLife).toHaveAttribute('data-life-reading', 'last-known');
     expect(sdaLife).toHaveTextContent('94%, last known');
+
+    const sdcRow = view.container.querySelector<HTMLElement>('[data-row-id="sdc"]')!;
+    expect(within(sdcRow).getByText('Replace Now')).toBeInTheDocument();
+    expect(sdcRow.querySelector('[data-disk-stale-cue]')).toHaveTextContent('Poll failed · 15m');
 
     const sdbRow = view.container.querySelector<HTMLElement>('[data-row-id="sdb"]')!;
     expect(within(sdbRow).getByText('Replace Now')).toBeInTheDocument();
@@ -764,12 +788,16 @@ describe('DiskList', () => {
     // Live recovery restores live verdict, temperature, and wearout styling.
     setDisks([
       {
-        ...healthyDisk,
-        physicalDisk: { ...healthyDisk.physicalDisk!, temperature: 36 },
+        ...failedPollDisk,
+        physicalDisk: { ...failedPollDisk.physicalDisk!, temperature: 36 },
         sourceStatus: { proxmox: { status: 'online', lastSeen: Date.now() } },
       } as unknown as Resource,
       {
-        ...failedDisk,
+        ...failedPollFaultedDisk,
+        sourceStatus: { proxmox: { status: 'online', lastSeen: Date.now() } },
+      } as unknown as Resource,
+      {
+        ...staleFaultedDisk,
         sourceStatus: { proxmox: { status: 'online', lastSeen: Date.now() } },
       } as unknown as Resource,
     ]);
@@ -782,6 +810,7 @@ describe('DiskList', () => {
       'data-life-reading',
       'current',
     );
+    expect(sdcRow.querySelector('[data-disk-stale-cue]')).toBeNull();
     expect(sdbRow.querySelector('[data-disk-stale-cue]')).toBeNull();
   });
 

@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "d66e712ad7c32db6e26c314fa55f2bd792628130",
+  "verified_at": "2026-12-12T19:29:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/DiskDrawerOverview.tsx",
+    "frontend-modern/src/components/Storage/DiskList.tsx",
+    "frontend-modern/src/components/Workloads/GuestPhysicalDisks.tsx",
+    "frontend-modern/src/features/storageBackups/diskDrawerPresentation.ts",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/DiskDrawerOverview.tsx": "7bc1ea3a975c5f106ba7b1c57ec1ba0064ab9340f03f8337aea92a844494af49",
+    "frontend-modern/src/components/Storage/DiskList.tsx": "c54f574b1717dda94cbe7e67457557194bdf0d76e170b4e35e13fba77dc3d998",
+    "frontend-modern/src/components/Workloads/GuestPhysicalDisks.tsx": "67b4f335053b107f6f2cc6b273b7f3a3e06188f0ceb88b0612cc2a1fef873d58",
+    "frontend-modern/src/features/storageBackups/diskDrawerPresentation.ts": "751011060e069c3d3681af28ac5719d7fb2e3d4b2e098d1bea19afd230438a7b",
+    "frontend-modern/src/features/storageBackups/diskPresentation.ts": "dfa89d1490b0df7de6e6730782760029f9e18f5542a369cb5ec9513b2c84d054",
+    "frontend-modern/src/features/storageBackups/storagePoolDrawerPresentation.ts": "46ff33e424910be28e6646d772691c722a41554724ada64274f260797d0f8d27"
+  },
+  "routes": [
+    "/proxmox/storage?tab=disks"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Same synthetic mixed physical-disk snapshot at 19:00 UTC across baseline (d66e712ad7) and candidate production dist builds. On desktop (1440x900 light) and phone (390x844 light and dark touch), Samsung 870 EVO switches from Stale · 15m to Poll failed · 15m (stacked Poll failed / 15m on phone), Micron 7450 PRO switches from Stale to Poll failed with no invented age, WDC Archive stays Stale · 25m, and Intel D3-S4520 stays Healthy.",
+    "Seagate Exos X18 keeps red Replace Now (Replace on phone) in Health while its inline cue under the disk model switches from Stale data · 22m to Poll failed · 22m. Both page banners remain intact with zero document overflow and zero health-cell clipping (scrollWidth === clientWidth: 222px desktop, 68px phone).",
+    "Expanded Samsung 870 EVO drawer switches header status dot, top amber notice lead, deferred chart captions, and SMART health card from Stale / Stale data. to Poll failed / Poll failed. without duplicating the prefix while retaining the 15 mins ago refresh age and API token rejected error. Expanded Seagate Exos X18 drawer keeps red Replace Now in Worth checking alongside the Poll failed. notice and smartctl permission denied error."
+  ],
+  "interactions": [
+    "Opened /proxmox/storage?tab=disks against both baseline and candidate production dist servers with fixed clock and clean WebSocket/REST stubs.",
+    "Expanded Samsung 870 EVO via keyboard Enter on desktop and row tap on phone, collapsed via the drawer Collapse button, expanded Seagate Exos X18 on desktop, and searched 'poll failed' (0 matches on baseline vs all 3 failed-poll disks on candidate, clearing the quiet stale banner while keeping the collection-failure banner), then cleared search.",
+    "Opened and visually inspected all 14 final before/after PNG captures via read_file with 0 console errors and 0 page errors."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

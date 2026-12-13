@@ -223,4 +223,53 @@ describe('storage pool drawer presentation', () => {
       'Holds images, rootdir',
     );
   });
+
+  it('keeps linked disk poll failures distinct from quiet stale disks without duplicating prefixes', () => {
+    const failedLinked = {
+      id: 'disk-failed',
+      devPath: '/dev/sda',
+      model: 'Samsung 870 EVO',
+      role: 'data',
+      state: 'online',
+      sizeLabel: '1 TB',
+      diskType: 'ssd',
+      alertResourceIds: [],
+      temperature: 38,
+      staleDetail:
+        'Poll failed. Retained last-known disk readings. Last successful refresh 15 mins ago. smartctl failed',
+      hasIssue: false,
+      spunDown: false,
+      errorCount: 0,
+      ioLabel: '',
+    };
+    const quietLinked = {
+      ...failedLinked,
+      id: 'disk-stale',
+      devPath: '/dev/sdb',
+      staleDetail: 'Retained last-known disk readings. Last successful refresh 15 mins ago.',
+    };
+
+    expect(getStoragePoolLinkedDiskSummary(failedLinked)).toContain(
+      'Poll failed. Retained last-known disk readings.',
+    );
+    expect(getStoragePoolLinkedDiskSummary(failedLinked)).not.toContain('Stale data: Poll failed.');
+    expect(getStoragePoolLinkedDiskSummary(quietLinked)).toContain(
+      'Stale data: Retained last-known disk readings.',
+    );
+
+    const failedRows = buildStoragePoolDrawerExceptionRows({
+      record: record({ freshness: 'fresh' }),
+      zfsSummary: null,
+      linkedDisks: [failedLinked],
+      getDiskHeat: () => null,
+    });
+    expect(failedRows).toContainEqual(
+      expect.objectContaining({
+        label: 'Disk data',
+        value:
+          '/dev/sda: Poll failed. Retained last-known disk readings. Last successful refresh 15 mins ago. smartctl failed',
+        tone: 'warning',
+      }),
+    );
+  });
 });

@@ -545,9 +545,32 @@ export function extractPhysicalDiskFreshness(resource: Resource): {
   };
 }
 
+export const PHYSICAL_DISK_POLL_FAILED = 'Poll failed';
+
+export function hasPhysicalDiskCollectionFailure(
+  disk: Pick<PhysicalDiskPresentationData, 'freshness' | 'freshnessWarning'>,
+): boolean {
+  return disk.freshness === 'stale' && disk.freshnessWarning === 'collection';
+}
+
+export function isPhysicalDiskFreshnessVerdictLabel(label: string): boolean {
+  return label === 'Stale' || label === PHYSICAL_DISK_POLL_FAILED;
+}
+
+export function getPhysicalDiskInlineStaleLabel(
+  disk: Pick<PhysicalDiskPresentationData, 'freshness' | 'freshnessWarning'>,
+): string {
+  return hasPhysicalDiskCollectionFailure(disk) ? PHYSICAL_DISK_POLL_FAILED : 'Stale data';
+}
+
 type PhysicalDiskStaleDetailInput = Pick<
   PhysicalDiskPresentationData,
-  'freshness' | 'freshnessReason' | 'freshnessError' | 'freshnessReportedAge' | 'observedAt'
+  | 'freshness'
+  | 'freshnessWarning'
+  | 'freshnessReason'
+  | 'freshnessError'
+  | 'freshnessReportedAge'
+  | 'observedAt'
 > & {
   reportedAge?: string;
 };
@@ -584,7 +607,8 @@ export function getPhysicalDiskStaleDetail(
   }
   const age = formatStorageStaleRefreshSentence(disk.observedAt, reportedAge, nowMs);
   const error = disk.freshnessError?.trim() ? ` ${disk.freshnessError.trim()}` : '';
-  return `Retained last-known disk readings.${age}${error}`.trim();
+  const failed = hasPhysicalDiskCollectionFailure(disk) ? `${PHYSICAL_DISK_POLL_FAILED}. ` : '';
+  return `${failed}Retained last-known disk readings.${age}${error}`.trim();
 }
 
 // The collection reasons an agent gives for a field it left unread because the
@@ -795,7 +819,11 @@ export function matchesPhysicalDiskSearch(
       resource,
       getSourcePlatformLabel(getPhysicalDiskSourceKey(resource)),
     ),
-    disk.freshness === 'stale' ? 'stale stale data' : '',
+    disk.freshness === 'stale'
+      ? hasPhysicalDiskCollectionFailure(disk)
+        ? 'stale stale data poll failed collection failed'
+        : 'stale stale data'
+      : '',
     disk.freshnessError,
     disk.freshness === 'stale' ? getPhysicalDiskStaleDetail(disk) : '',
   ]
@@ -1013,7 +1041,7 @@ export function getPhysicalDiskHealthStatus(
 
   if (disk.freshness === 'stale') {
     return {
-      label: 'Stale',
+      label: hasPhysicalDiskCollectionFailure(disk) ? PHYSICAL_DISK_POLL_FAILED : 'Stale',
       summary: getPhysicalDiskStaleDetail(disk, nowMs),
       tone: PHYSICAL_DISK_WARNING_TONE,
     };
