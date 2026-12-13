@@ -4,6 +4,7 @@ import {
   For,
   Show,
   createEffect,
+  Suspense,
   createMemo,
   createSignal,
   onCleanup,
@@ -12,7 +13,7 @@ import {
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
-import { ResourceDetailDrawer } from '@/components/Infrastructure/ResourceDetailDrawer';
+import { LazyResourceDetailDrawer } from '@/components/Infrastructure/LazyResourceDetailDrawer';
 import { Button } from '@/components/shared/Button';
 import { FilterSegmentedControl } from '@/components/shared/FilterToolbar';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
@@ -482,14 +483,16 @@ export const AvailabilityFleetView: Component<{
                     class="col-span-full rounded-sm border border-border bg-surface px-2 py-3 sm:px-4 sm:py-4"
                   >
                     <AvailabilityCheckStaleNotice cue={tileData().attentionCue} />
-                    <ResourceDetailDrawer
-                      resource={resource}
-                      statusIndicator={tileData().indicator}
-                      presentation="table-row"
-                      resolveResourceLabel={resolveResourceLabel}
-                      headerActions={props.renderDetailActions?.(resource)}
-                      onClose={() => closeResource(tile)}
-                    />
+                    <Suspense>
+                      <LazyResourceDetailDrawer
+                        resource={resource}
+                        statusIndicator={tileData().indicator}
+                        presentation="table-row"
+                        resolveResourceLabel={resolveResourceLabel}
+                        headerActions={props.renderDetailActions?.(resource)}
+                        onClose={() => closeResource(tile)}
+                      />
+                    </Suspense>
                   </div>
                 </Show>
               </>

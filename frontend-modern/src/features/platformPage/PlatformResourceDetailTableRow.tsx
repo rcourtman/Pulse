@@ -1,5 +1,14 @@
-import { Show, createEffect, createSignal, onCleanup, type Component, type JSX } from 'solid-js';
-import { ResourceDetailDrawer } from '@/components/Infrastructure/ResourceDetailDrawer';
+import {
+  Show,
+  Suspense,
+  createEffect,
+  createSignal,
+  onCleanup,
+  type Component,
+  type JSX,
+} from 'solid-js';
+
+import { LazyResourceDetailDrawer } from '@/components/Infrastructure/LazyResourceDetailDrawer';
 import { ResourceDetailDrawerSupportDisclosure } from '@/components/Infrastructure/ResourceDetailDrawerSupportDisclosure';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { SummaryRowActionButton } from '@/components/shared/SummaryRowActionButton';
@@ -203,18 +212,20 @@ export const PlatformResourceDetailTableRow: Component<{
   // A collapsed inspector sits under the row's own heading, which closes the
   // row; its "Hide" control is the inspector's own close.
   const drawer = (closesRow: boolean) => (
-    <ResourceDetailDrawer
-      resource={props.resource}
-      parentHost={props.parentHost}
-      statusIndicator={props.statusIndicator}
-      presentation="table-row"
-      resolveResourceLabel={props.resolveResourceLabel}
-      initialShowAccessContext={props.initialShowAccessContext}
-      initialShowHostDetails={props.initialShowHostDetails}
-      headerActions={props.headerActions}
-      onResourceActionSettled={props.onResourceActionSettled}
-      onClose={closesRow ? props.onClose : undefined}
-    />
+    <Suspense>
+      <LazyResourceDetailDrawer
+        resource={props.resource}
+        parentHost={props.parentHost}
+        statusIndicator={props.statusIndicator}
+        presentation="table-row"
+        resolveResourceLabel={props.resolveResourceLabel}
+        initialShowAccessContext={props.initialShowAccessContext}
+        initialShowHostDetails={props.initialShowHostDetails}
+        headerActions={props.headerActions}
+        onResourceActionSettled={props.onResourceActionSettled}
+        onClose={closesRow ? props.onClose : undefined}
+      />
+    </Suspense>
   );
   return (
     <Show when={props.open}>

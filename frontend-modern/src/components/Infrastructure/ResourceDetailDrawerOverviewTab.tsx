@@ -12,7 +12,7 @@ import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/utils/alerts';
-import { GuestDrawerHistory } from '@/components/Workloads/GuestDrawerHistory';
+import { LazyGuestDrawerHistory } from '@/components/Workloads/LazyGuestDrawerHistory';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import {
   getAgentFirstReportStatusIndicator,
@@ -455,20 +455,22 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
       <Show when={drawer.metricsHistoryTarget()}>
         {(target) => (
           <div data-testid="resource-metrics-history">
-            <GuestDrawerHistory
-              target={target()}
-              range={drawer.metricsHistoryRange()}
-              windowControl={props.historyWindow}
-              enabled={drawer.activeTab() === 'overview'}
-              currentMetrics={drawer.metricsHistoryCurrentMetrics()}
-              liveReadingsAvailable={
-                !(resource().type === 'agent' && resource().status === 'offline') &&
-                !getAgentFirstReportStatusIndicator(resource())
-              }
-              deferredMetrics={drawer.metricsHistoryDeferredMetrics()}
-              groups={drawer.metricsHistoryGroups()}
-              alerts={chartAlerts()}
-            />
+            <Suspense>
+              <LazyGuestDrawerHistory
+                target={target()}
+                range={drawer.metricsHistoryRange()}
+                windowControl={props.historyWindow}
+                enabled={drawer.activeTab() === 'overview'}
+                currentMetrics={drawer.metricsHistoryCurrentMetrics()}
+                liveReadingsAvailable={
+                  !(resource().type === 'agent' && resource().status === 'offline') &&
+                  !getAgentFirstReportStatusIndicator(resource())
+                }
+                deferredMetrics={drawer.metricsHistoryDeferredMetrics()}
+                groups={drawer.metricsHistoryGroups()}
+                alerts={chartAlerts()}
+              />
+            </Suspense>
           </div>
         )}
       </Show>

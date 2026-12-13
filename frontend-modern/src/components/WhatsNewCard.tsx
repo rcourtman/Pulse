@@ -1,4 +1,13 @@
-import { Match, Show, Switch, createEffect, createSignal, onCleanup } from 'solid-js';
+import {
+  Match,
+  Show,
+  Suspense,
+  Switch,
+  createEffect,
+  createSignal,
+  lazy,
+  onCleanup,
+} from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import CheckCircleIcon from 'lucide-solid/icons/check-circle';
 import XIcon from 'lucide-solid/icons/x';
@@ -16,7 +25,11 @@ import {
   isReleaseVersion,
   type WhatsNewContent as ReleaseContent,
 } from '@/components/whatsNewModel';
-import { WhatsNewContent } from '@/components/WhatsNewContent';
+export const LazyWhatsNewContent = lazy(() =>
+  import('@/components/WhatsNewContent').then(({ WhatsNewContent }) => ({
+    default: WhatsNewContent,
+  })),
+);
 import { logger } from '@/utils/logger';
 
 type WhatsNewLoadState = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
@@ -338,7 +351,12 @@ export function WhatsNewCard(
                 </Match>
                 <Match when={content()}>
                   {(releaseContent) => (
-                    <WhatsNewContent content={releaseContent()} onNavigate={navigateToFeature} />
+                    <Suspense>
+                      <LazyWhatsNewContent
+                        content={releaseContent()}
+                        onNavigate={navigateToFeature}
+                      />
+                    </Suspense>
                   )}
                 </Match>
               </Switch>
