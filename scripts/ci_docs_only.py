@@ -111,6 +111,19 @@ DOC_SUITES = frozenset({
 DOCUMENT = re.compile(
     rb"(?:[A-Za-z0-9_.-]+\.md|(?:docs|frontend-modern/public/docs)/[A-Za-z0-9_./-]+\.md)"
 )
+# Guides whose rendered route, heading, or link structure is asserted by
+# Playwright Core E2E specs (19-telemetry-disclosure, 20-local-doc-links,
+# 71-infrastructure-map, 73-cloud-companion). Edits to these keep full E2E.
+E2E_ASSERTED_DOC_SLUGS = frozenset({
+    b"README.md",
+    b"MAP.md",
+    b"CLOUD_COMPANION.md",
+    b"PRIVACY.md",
+    b"PROXY_AUTH.md",
+    b"CONFIGURATION.md",
+    b"SECURITY.md",
+    b"TERMS.md",
+})
 HELP_GUIDE = re.compile(rb"(docs|frontend-modern/public/docs)/([A-Za-z0-9_-]+\.md)")
 HELP_TEST = re.compile(rb"frontend-modern/src/features/docs/__tests__/[A-Za-z0-9_-]+\.test\.ts")
 REGULAR_MODIFICATION = re.compile(rb":100644 100644 [a-f0-9]{40} [a-f0-9]{40} M")
@@ -186,6 +199,32 @@ def help_push_diff(base, head):
     return has_test and bool(canonical) and canonical == shipped
 
 
+def e2e_docs_only_diff(base, head):
+    if not COMMIT.fullmatch(base) or not COMMIT.fullmatch(head):
+        return False
+    try:
+        raw = subprocess.check_output(
+            ["git", "diff", "--raw", "--no-abbrev", "--no-ext-diff", "--no-renames",
+             "--ignore-submodules=none", "-z",
+             base, head, "--"], timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        print("Documentation diff unavailable; retaining E2E.", file=sys.stderr)
+        return False
+    records = raw.split(b"\0")
+    if records.pop() != b"" or not records or len(records) % 2:
+        return False
+    paths = []
+    for header, path in zip(records[::2], records[1::2]):
+        # Additions, deletions, renames, symlinks, and mode changes keep E2E.
+        if not REGULAR_MODIFICATION.fullmatch(header):
+            return False
+        if path.rsplit(b"/", 1)[-1] in E2E_ASSERTED_DOC_SLUGS:
+            return False
+        paths.append(path)
+    return docs_only_paths(paths)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True)
@@ -193,9 +232,14 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--route", action="store_true", help="also classify isolated diagnostic recipe edits")
     mode.add_argument("--help-push", action="store_true", help="only for the main push workflow")
+    mode.add_argument("--e2e-skip", action="store_true",
+                      help="classify regular doc-only edits excluding E2E-asserted guides")
     args = parser.parse_args()
     if args.help_push:
         print("true" if help_push_diff(args.base, args.head) else "false")
+        return
+    if args.e2e_skip:
+        print("true" if e2e_docs_only_diff(args.base, args.head) else "false")
         return
     if not args.route:
         print("true" if docs_only_diff(args.base, args.head) else "false")

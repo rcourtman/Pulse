@@ -768,7 +768,7 @@ class WorkflowScopeTest(unittest.TestCase):
         for name in ("tier-selection", "offline-org-provisioning"):
             job = job_block(e2e, name)
             self.assertIn("needs: scope", job)
-            self.assertIn("if: needs.scope.outputs.proof_only != 'true'", job)
+            self.assertIn("if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'", job)
         e2e_events = yaml.safe_load(e2e)[True]  # PyYAML reads the workflow key "on" as True.
         build_pr = yaml.safe_load(BUILD.read_text())[True]["pull_request"]
         self.assertEqual(set(build_pr), {"branches"})
@@ -776,12 +776,16 @@ class WorkflowScopeTest(unittest.TestCase):
         for event in ("pull_request", "push"):
             paths = e2e_events[event]["paths"]
             self.assertIn("scripts/ci_browser_proof_only.py", paths)
+            self.assertIn("scripts/ci_docs_only.py", paths)
             self.assertEqual("scripts/tests/test_ci_browser_proof_only.py" in paths, event == "push")
+            self.assertEqual("scripts/tests/test_ci_docs_only.py" in paths, event == "push")
         verdict = job_block(e2e, "e2e-verdict")
         self.assertIn("      - scope\n", verdict)
         self.assertIn("if: always()", verdict)
         self.assertIn("PROOF_ONLY: ${{ needs.scope.outputs.proof_only }}", verdict)
+        self.assertIn("DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}", verdict)
         self.assertNotIn("${{ needs.scope.outputs.proof_only }}", step_script(verdict, "Check E2E results"))
+        self.assertNotIn("${{ needs.scope.outputs.docs_only }}", step_script(verdict, "Check E2E results"))
         build = BUILD.read_text()
         classifier = yaml.safe_load(job_block(build, "changes"))["steps"]
         classifier = next(step for step in classifier if step.get("id") == "filter")
@@ -799,12 +803,12 @@ class WorkflowScopeTest(unittest.TestCase):
         self.assertIn("scripts/release_control/browser_verification_guard.py", governance)
         self.assertNotIn("ci_browser_proof_only", governance)
 
-    def verdict(self, proof_only, results, scope="success"):
+    def verdict(self, proof_only, results, scope="success", docs_only="false"):
         script = step_script(job_block(E2E.read_text(), "e2e-verdict"), "Check E2E results")
         script = interpolate(script, {"needs.scope.result": scope,
                                       **{f"needs.{job}.result": value for job, value in results.items()}})
         return subprocess.run(["bash", "-c", script], capture_output=True, text=True,
-                              timeout=5, env={**os.environ, "PROOF_ONLY": proof_only})
+                              timeout=5, env={**os.environ, "PROOF_ONLY": proof_only, "DOCS_ONLY": docs_only})
 
     def test_actual_verdict_names_receipt_skip_without_claiming_runtime_pass(self):
         result = self.verdict("true", dict.fromkeys(JOBS, "skipped"))
@@ -818,6 +822,18 @@ class WorkflowScopeTest(unittest.TestCase):
                 with self.subTest(job=job, state=state):
                     self.assertNotEqual(self.verdict("true", results).returncode, 0)
 
+    def test_actual_verdict_names_docs_skip_without_claiming_runtime_pass(self):
+        result = self.verdict("false", dict.fromkeys(JOBS, "skipped"), docs_only="true")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("not applicable", result.stdout)
+        self.assertNotIn("passed", result.stdout)
+        for job in JOBS:
+            for state in ("success", "failure", "cancelled", ""):
+                results = dict.fromkeys(JOBS, "skipped")
+                results[job] = state
+                with self.subTest(job=job, state=state):
+                    self.assertNotEqual(self.verdict("false", results, docs_only="true").returncode, 0)
+
     def test_actual_runtime_verdict_still_requires_every_existing_success(self):
         results = dict.fromkeys(JOBS, "success")
         self.assertEqual(self.verdict("false", results).returncode, 0)
@@ -830,10 +846,12 @@ class WorkflowScopeTest(unittest.TestCase):
     def test_unknown_or_failed_scope_cannot_report_runtime_success(self):
         for proof in ("", "unknown", "true\nfalse"):
             self.assertNotEqual(self.verdict(proof, dict.fromkeys(JOBS, "success")).returncode, 0)
+        for docs in ("", "unknown", "true\nfalse"):
+            self.assertNotEqual(self.verdict("false", dict.fromkeys(JOBS, "success"), docs_only=docs).returncode, 0)
         for scope in ("failure", "cancelled", "skipped", ""):
-            for proof, state in (("true", "skipped"), ("false", "success")):
-                with self.subTest(scope=scope, proof=proof):
-                    self.assertNotEqual(self.verdict(proof, dict.fromkeys(JOBS, state), scope).returncode, 0)
+            for proof, docs, state in (("true", "false", "skipped"), ("false", "true", "skipped"), ("false", "false", "success")):
+                with self.subTest(scope=scope, proof=proof, docs=docs):
+                    self.assertNotEqual(self.verdict(proof, dict.fromkeys(JOBS, state), scope, docs_only=docs).returncode, 0)
 
 
 if __name__ == "__main__":
