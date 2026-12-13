@@ -91,7 +91,16 @@ There is no top-level Recovery page. Open the existing platform view:
   an amber **Some Kubernetes readings are stale** banner appears across
   Kubernetes tabs alongside row and drawer **Stale data** cues until live
   reporting recovers (or **Some Kubernetes collection sources are degraded**
-  when collection reports an error or degraded state without a stale reading).
+  when collection reports an error or degraded state without a stale reading,
+  and both banners can appear together for different clusters). For collection
+  failures (`error`, `failed`, `unauthorized`, `offline`, `unreachable`, or
+  `disconnected`) or degraded states (`degraded` or `warning`) without a stale
+  reading, affected rows and drawers show **Collection error** or **Collection
+  degraded** instead of **Stale data**, appending live-ticking silence ages
+  (`Collection error · <age>` or `Collection degraded · <age>`) derived from
+  `sourceStatus.kubernetes.lastSeen` (omitting the age when no Kubernetes
+  reading timestamp is available) and including `Last Kubernetes report: <age>
+  ago.` in open drawer notices.
   Both banners append a live-ticking detail line (`Last Kubernetes reading: ...`)
   naming up to three stale or degraded clusters, longest silence first (ranking
   clusters that have never delivered a reading since startup first), with each cluster's last Kubernetes reading age (ignoring linked host agent

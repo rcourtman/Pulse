@@ -245,6 +245,41 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_recovery_doc_covers_k8s_collection_error_and_degraded_cues(self) -> None:
+        doc = (ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
+        where_to_look = " ".join(
+            doc.split("## Where to look\n", 1)[1].split("\n## ", 1)[0].split()
+        )
+        staleness = (
+            ROOT / "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+        ).read_text(encoding="utf-8")
+        page_model = (
+            ROOT / "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "KUBERNETES_COLLECTION_ERROR_LABEL = 'Collection error'",
+            "KUBERNETES_COLLECTION_DEGRADED_LABEL = 'Collection degraded'",
+            "const KUBERNETES_COLLECTION_ERROR_STATUSES = new Set([",
+            "const KUBERNETES_COLLECTION_DEGRADED_STATUSES = new Set(['degraded', 'warning'])",
+        ):
+            with self.subTest(source="resourceStaleness.ts", marker=marker):
+                self.assertIn(marker, staleness)
+
+        self.assertIn("Last Kubernetes report: ${age} ago.", page_model)
+
+        for phrase in (
+            "both banners can appear together for different clusters",
+            "(`error`, `failed`, `unauthorized`, `offline`, `unreachable`, or `disconnected`)",
+            "(`degraded` or `warning`)",
+            "show **Collection error** or **Collection degraded** instead of **Stale data**",
+            "(`Collection error · <age>` or `Collection degraded · <age>`)",
+            "`sourceStatus.kubernetes.lastSeen`",
+            "`Last Kubernetes report: <age> ago.` in open drawer notices",
+        ):
+            with self.subTest(doc="RECOVERY.md", phrase=phrase):
+                self.assertIn(phrase, where_to_look)
+
 
 if __name__ == "__main__":
     unittest.main()
