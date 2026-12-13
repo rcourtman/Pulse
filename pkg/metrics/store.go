@@ -446,6 +446,12 @@ func NewStore(config StoreConfig) (*Store, error) {
 	}
 	busyTimeoutPragma := fmt.Sprintf("busy_timeout(%d)", busyTimeoutMillis)
 
+	if info, statErr := os.Stat(config.DBPath); errors.Is(statErr, os.ErrNotExist) || (statErr == nil && info.Size() == 0) {
+		if err := initializeNewMetricsDB(config.DBPath, busyTimeoutPragma); err != nil {
+			return nil, fmt.Errorf("failed to initialize metrics database: %w", err)
+		}
+	}
+
 	// Open database with pragmas in DSN so every pool connection is configured
 	dsn := config.DBPath + "?" + url.Values{
 		"_pragma": []string{
@@ -559,6 +565,33 @@ func NewStore(config StoreConfig) (*Store, error) {
 		Msg("Metrics store initialized")
 
 	return store, nil
+}
+
+// initializeNewMetricsDB creates a brand-new SQLite database file with
+// incremental auto_vacuum persisted in its header before the WAL pool opens, so
+// startup maintenance does not need to run a full VACUUM on first boot.
+func initializeNewMetricsDB(dbPath, busyTimeoutPragma string) error {
+	dsn := dbPath + "?" + url.Values{
+		"_pragma": []string{
+			busyTimeoutPragma,
+			"auto_vacuum(INCREMENTAL)",
+			"journal_mode(WAL)",
+			"synchronous(NORMAL)",
+		},
+	}.Encode()
+	db, err := pdb.OpenSQLite(dsn)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	_, err = db.Exec(`
+		CREATE TABLE IF NOT EXISTS metrics_meta (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL
+		);
+	`)
+	return err
 }
 
 // initSchema creates the database schema if it doesn't exist
