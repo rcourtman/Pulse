@@ -600,12 +600,17 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   **Stale data** cue beneath affected resource names when their provider or
   agent stops reporting fresh data or hits a collection error (vSphere Activity
   rows from a vCenter connection with a collection error read **Collection
-  error** instead, matching the collection-failure banner, and Docker **Active
+  error** instead, matching the collection-failure banner, Docker **Active
   Alerts** rows from a Docker source reporting an explicit `error`, `failed`, or
   `unauthorized` collection failure likewise read **Collection error** with the
   live last-reading age from the Docker source's own `lastSeen` timestamp when
-  valid rather than borrowing unrelated agent or resource-wide staleness ages),
-  while preserving
+  valid rather than borrowing unrelated agent or resource-wide staleness ages,
+  and Kubernetes **Active Alerts** rows from a Kubernetes source reporting an
+  explicit collection failure or degraded status read **Collection error** or
+  **Collection degraded** with the live last-reading age derived strictly from
+  the Kubernetes source's own `lastSeen` timestamp when valid rather than
+  borrowing unrelated host-agent or resource-wide staleness ages), while
+  preserving
   **Critical**, **Warning**, **Info**, **Success**, **Running**, and **Failed**
   severity or state indicators. Expanded alert drawers show an amber inline
   notice (`This alert reflects the last report received and may no longer be

@@ -337,6 +337,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "**Health Signals** on **VMware → Overview** and **VMware → Health**",
             "**Health Alerts** on **TrueNAS → Overview**",
             "**Active Alerts** on **Docker → Overview** and **Kubernetes → Overview**",
+            "Kubernetes **Active Alerts** rows from a Kubernetes source reporting an explicit collection failure or degraded status read **Collection error** or **Collection degraded** with the live last-reading age derived strictly from the Kubernetes source's own `lastSeen` timestamp when valid rather than borrowing unrelated host-agent or resource-wide staleness ages",
             "`This alert reflects the last report received and may no longer be current.`",
             "`Activity records reflect the last report received and newer vCenter tasks or events may be missing.`",
             "search matches stale labels and collection errors on vSphere, TrueNAS and Docker alert/activity tables",
@@ -366,7 +367,15 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "current.",
         ):
             self.assertIn(marker, alerts_table)
-        self.assertIn("export const getPlatformResourceStaleNotice =", staleness)
+        for marker in (
+            "export const getPlatformResourceStaleNotice =",
+            "if (platform === 'kubernetes')",
+            "KUBERNETES_COLLECTION_ERROR_LABEL",
+            "KUBERNETES_COLLECTION_DEGRADED_LABEL",
+            "getResourceSourceStatus(resource, 'kubernetes')?.lastSeen",
+        ):
+            with self.subTest(staleness_marker=marker):
+                self.assertIn(marker, staleness)
         for marker in (
             'data-vsphere-activity-stale="true"',
             'data-testid="vsphere-activity-stale-readings-notice"',
