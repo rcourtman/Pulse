@@ -40,6 +40,7 @@ type GuestMetadataStore struct {
 	writeMu           sync.Mutex
 	revision          uint64
 	attemptedRevision uint64
+	version           atomic.Uint64
 	lastWriteErr      error
 	writerDone        chan struct{}
 	closed            atomic.Bool
@@ -150,6 +151,7 @@ func (s *GuestMetadataStore) RememberIdentity(guestID, name, guestType string) e
 
 func (s *GuestMetadataStore) queueSaveLocked() {
 	s.revision++
+	s.version.Add(1)
 	if s.writerDone != nil {
 		return
 	}
@@ -354,12 +356,21 @@ func (s *GuestMetadataStore) save() error {
 		}
 	}
 	s.revision++
+	s.version.Add(1)
 	if err == nil {
 		err = persistMetadata(s.fs, s.dataPath, "guest_metadata.json", data)
 	}
 	s.attemptedRevision = s.revision
 	s.lastWriteErr = err
 	return err
+}
+
+// Version returns a monotonically increasing mutation counter for cache validation.
+func (s *GuestMetadataStore) Version() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.version.Load()
 }
 
 // Get retrieves metadata for a guest
