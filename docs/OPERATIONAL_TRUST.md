@@ -296,6 +296,14 @@ sibling progress, or `metrics.db` persistence writes stay stalled for 3 minutes
 Configure a 3-minute grace period at the remote watchdog. Clearing the field in
 Pulse removes the saved URL but does not pause the remote check.
 
+- **Dispatch stalls and per-attempt freshness:** when due scheduled polls sit
+  unclaimed past the poll stall budget without a worker dequeueing or returning
+  work, Pulse withholds a healthy heartbeat and sends `/fail` (aged from the
+  continuous due backlog rather than the heap head, while an empty or
+  future-only queue stays healthy). Pulse also re-reads monitoring progress
+  before every watchdog HTTP attempt, including retries after a transient
+  delivery failure, so an expired healthy sample never renews the external
+  heartbeat and a recovered monitor stops sending `/fail`.
 - **Credential-safe URL storage:** once saved, `GET /api/alerts/deadman/config`
   returns `***REDACTED***` rather than the secret-bearing ping URL, and the
   form shows **Remove** (or **Show** / **Hide** while entering a new URL).
@@ -509,8 +517,10 @@ change to a workload, notification queue or alert lifecycle.
    induce a fault to obtain a test case. A successful task or action is not
    fresh detector evidence of recovery, guest thaw or a tested restore.
 4. Inspect **Recent delivery activity** in **Alerts → Notifications**
-   (`/alerts/notifications`) and existing failed delivery details, if any,
-   while using **Alerts → History** (`/alerts/history`) for fired and resolved
+   (`/alerts/notifications`) and existing failed delivery details, if any
+   (completed deliveries show a **Sent** badge, and non-retryable failure causes
+   are tagged **Not retried** with a shared explanation rather than queued for
+   retry), while using **Alerts → History** (`/alerts/history`) for fired and resolved
    alert timelines. Compare the original alert, queued attempt and
    recipient's actual message separately: Test success does not establish
    ordinary, grouped or resolved delivery. Use the

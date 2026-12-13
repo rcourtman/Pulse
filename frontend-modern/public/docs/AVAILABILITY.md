@@ -148,11 +148,21 @@ system does not turn it to `/fail` while Pulse keeps polling the others, so it
 does not show that every system is being polled, that every alert was
 delivered or that every service is available externally.
 
-Five safeguards prevent stale or skipped work from masking a stall:
+Seven safeguards prevent stale or skipped work from masking a stall:
 
 - A scheduled poll deferred by an open circuit breaker keeps its retry slot
   without counting as poll progress, so repeated breaker deferrals cannot hide
   a stalled poll loop.
+- When due scheduled polls sit unclaimed past the poll stall budget without a
+  worker dequeueing or returning work, Pulse withholds a healthy heartbeat and
+  sends `/fail`. The dispatch stall timer ages from the continuous due backlog
+  rather than the heap head, so backdating or retiming another queued item does
+  not hide stalled dispatch, while an empty or future-only queue resets the
+  timer and stays healthy.
+- Pulse re-reads monitoring progress before every watchdog HTTP attempt,
+  including retries after a transient delivery failure, so an expired healthy
+  sample cannot renew the external heartbeat and a recovered monitor stops
+  sending `/fail`.
 - Removing a claimed target forgets its earlier poll returns immediately, and
   its retired worker cannot vouch for a replacement under the same scheduler
   key when it eventually returns.

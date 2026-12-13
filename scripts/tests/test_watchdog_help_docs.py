@@ -575,6 +575,58 @@ class WatchdogHelpDocsTest(unittest.TestCase):
                 with self.subTest(phase_doc=rel_path, phrase=phrase):
                     self.assertIn(phrase, text)
 
+    def test_dispatch_stall_and_per_attempt_freshness_help_match_runtime(self) -> None:
+        trust_doc = ROOT / "docs/OPERATIONAL_TRUST.md"
+        trust_mirror = ROOT / "frontend-modern/public/docs/OPERATIONAL_TRUST.md"
+        self.assertEqual(trust_doc.read_bytes(), trust_mirror.read_bytes())
+
+        claim_src = (
+            ROOT / "internal/monitoring/task_queue_claim_progress.go"
+        ).read_text(encoding="utf-8")
+        deadman_src = (ROOT / "internal/monitoring/deadman.go").read_text(
+            encoding="utf-8"
+        )
+        for token in (
+            "func (q *TaskQueue) pollDispatchStall(",
+            "func (p *pollClaimProgress) dispatchIdleSince(",
+            "func (p *pollClaimProgress) noteDispatchHead(",
+        ):
+            with self.subTest(claim_token=token):
+                self.assertIn(token, claim_src)
+        for token in (
+            "func (d *deadManRuntime) sendCurrentSignal(",
+            "fresh, err = d.sendCurrentSignal(ctx, endpoint, monitorProgress, checkpoint)",
+        ):
+            with self.subTest(deadman_token=token):
+                self.assertIn(token, deadman_src)
+
+        for rel_path, phrases in (
+            (
+                "docs/AVAILABILITY.md",
+                (
+                    "Seven safeguards prevent stale or skipped work from masking a stall",
+                    "When due scheduled polls sit unclaimed past the poll stall budget without a worker dequeueing or returning work, Pulse withholds a healthy heartbeat and sends /fail.",
+                    "ages from the continuous due backlog rather than the heap head",
+                    "an empty or future-only queue resets the timer and stays healthy.",
+                    "Pulse re-reads monitoring progress before every watchdog HTTP attempt, including retries after a transient delivery failure, so an expired healthy sample cannot renew the external heartbeat and a recovered monitor stops sending /fail.",
+                ),
+            ),
+            (
+                "docs/OPERATIONAL_TRUST.md",
+                (
+                    "Dispatch stalls and per-attempt freshness:",
+                    "when due scheduled polls sit unclaimed past the poll stall budget without a worker dequeueing or returning work, Pulse withholds a healthy heartbeat and sends /fail",
+                    "aged from the continuous due backlog rather than the heap head, while an empty or future-only queue stays healthy",
+                    "Pulse also re-reads monitoring progress before every watchdog HTTP attempt, including retries after a transient delivery failure, so an expired healthy sample never renews the external heartbeat and a recovered monitor stops sending /fail.",
+                    "completed deliveries show a Sent badge, and non-retryable failure causes are tagged Not retried with a shared explanation rather than queued for retry",
+                ),
+            ),
+        ):
+            text = plain((ROOT / rel_path).read_text(encoding="utf-8"))
+            for phrase in phrases:
+                with self.subTest(doc=rel_path, phrase=phrase):
+                    self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()
