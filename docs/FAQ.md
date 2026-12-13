@@ -849,6 +849,26 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   one was reported. Both banners can appear together, with independent
   live-ticking detail lines. Each clears when filtered out or when live updates
   recover.
+- **Infrastructure Map** (`/map`) separates explicit collection and polling
+  failures from quiet staleness across **By host** and **By role** views so
+  affected tiles never show a green **Healthy** dot. A filter-aware warning
+  banner above the map reads **Some map collections failed.** (when visible
+  resources report collection errors), **Some map collections failed and other
+  readings are stale.** (when both collection errors and quiet stale resources
+  are visible), **Some map readings are stale.** (when visible resources have
+  stopped reporting), or **Map readings are stale.** / **Map readings are stale
+  and some collections failed.** (when no fresh telemetry has arrived recently
+  across the estate), noting that `Shown status and metrics reflect the last
+  received report, not current conditions.` Quiet stale tiles switch to
+  **not reporting**, while explicit collection failures switch to **needs
+  attention** (keeping stronger **critical** verdicts ahead of both and keeping
+  collection-error resources visible under the **Critical & warning** filter),
+  display a **POLL ERR** badge on host headers, and show **Collection error**
+  badges with failure detail on host inspector drawers and storage pools. The
+  banner hides when active search or filters narrow to current-only resources
+  or zero matches, avoids naming resources and redacts raw error details when
+  **Hide names** is enabled, and clears automatically when live telemetry
+  recovers. See [See everything on one map](MAP.md).
 
 Use the relevant checks for [stale TrueNAS data](TRUENAS.md#stale-truenas-data),
 [stale Kubernetes readings](KUBERNETES.md#stale-kubernetes-readings),
