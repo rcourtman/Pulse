@@ -857,6 +857,39 @@ class TrueNASDocsTest(unittest.TestCase):
 
         self.assertIn("const groupStaleSourceItems", storage_model)
 
+        disk_pres = (
+            ROOT / "frontend-modern/src/features/storageBackups/diskPresentation.ts"
+        ).read_text(encoding="utf-8")
+        disk_list = (
+            ROOT / "frontend-modern/src/components/Storage/DiskList.tsx"
+        ).read_text(encoding="utf-8")
+        disk_drawer = (
+            ROOT / "frontend-modern/src/components/Storage/DiskDrawerOverview.tsx"
+        ).read_text(encoding="utf-8")
+
+        for phrase in (
+            "When a disk's TrueNAS source reports an explicit collection failure, clear disks and inline fault cues instead show **Poll failed** (`Poll failed · <age>` when the last reading age is known)",
+            "disk search matches stale labels, `poll failed`, `collection failed`, and source errors",
+            "or **Poll failed.** with `Retained last-known disk readings.` and any reported poll error for a collection failure",
+        ):
+            with self.subTest(poll_failed_phrase=phrase):
+                self.assertIn(phrase, disks_prose)
+        self.assertNotIn(
+            "(**Collection error** when the TrueNAS source reports a failed collection)",
+            disks_prose,
+        )
+
+        for marker in (
+            "export const PHYSICAL_DISK_POLL_FAILED = 'Poll failed';",
+            "return hasPhysicalDiskCollectionFailure(disk) ? PHYSICAL_DISK_POLL_FAILED : 'Stale data';",
+            "'stale stale data poll failed collection failed'",
+            "label: hasPhysicalDiskCollectionFailure(disk) ? PHYSICAL_DISK_POLL_FAILED : 'Stale',",
+        ):
+            with self.subTest(disk_presentation_marker=marker):
+                self.assertIn(marker, disk_pres)
+        self.assertIn("getPhysicalDiskInlineStaleLabel", disk_list)
+        self.assertIn("isCollectionFailure() ? `${PHYSICAL_DISK_POLL_FAILED}.` : 'Stale data.'", disk_drawer)
+
     def test_health_alerts_stale_cues_document_live_ticking_ages(self):
         prose = " ".join(DOC.read_text(encoding="utf-8").split())
         alerts_tsx = (
