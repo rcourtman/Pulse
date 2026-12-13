@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "eeb0567df5a05eb32bef717ca251ce5ede53bdd6",
+  "verified_at": "2026-12-13T14:11:36Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts",
+    "frontend-modern/src/hooks/useWorkloads.ts",
+    "frontend-modern/src/types/workloads.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "abbd46c547f12fb25988cacb74860a47444e8615642cc70ffe283bc4fba36fc5",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "ba61b637ed1af3d85b8a1a80d93c0d086c34ece9c77443945a67b9af6346ae6d",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts": "31f516d5037021fc67b3f98b334150577851cf5630e68fd89783fb83d4b7df8c",
+    "frontend-modern/src/hooks/useWorkloads.ts": "d42707dd26eeb4121b3f3eceb8f50364f24fba21c1ddf09e214064ea9d89006c",
+    "frontend-modern/src/types/workloads.ts": "888f532b3b1dc05a94adacaf14c093a0e6fcff381acf32d67a8a4f72083f52aa"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/vmware/vms"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base eeb0567df5 vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 light/dark with 0 console errors, 0 page errors, and 0px horizontal overflow across all 24 captured screenshots (12 before/after pairs) visually inspected",
+    "/proxmox/overview with mixed healthy (pve-prod-1 + app-web-01), collection-error (pve-edge-2 + billing-api unauthorized 25m + auth-worker error unaged), and quiet stale (pve-remote-3 + archive-db 42m) resources: after adds named live-aged detail line to pve-overview-collection-notice (Last Proxmox VE reading: pve-edge-2 25 mins ago.) outside role=status and labels billing-api as Collection error \u00b7 25m and auth-worker as Collection error while preserving archive-db as Stale \u00b7 42m and app-web-01 healthy",
+    "/vmware/vms with mixed healthy (vcenter-web-01), collection-error (esxi-edge-02 + vcenter-billing-01 18m), and quiet stale (vcenter-archive-01 35m) resources: after labels vcenter-billing-01 as Collection error \u00b7 18m matching host esxi-edge-02 above it while keeping vcenter-archive-01 as Stale \u00b7 35m",
+    "/proxmox/overview Guests search for collection error narrows 4 guests to the 2 collection-error rows (auth-worker and billing-api) while excluding healthy and quietly stale rows"
+  ],
+  "interactions": [
+    "Loaded /proxmox/overview at 1440x900 and 390x844 in light and dark themes and scrolled #proxmox-guests-section into view to compare before and after banners and all 4 guest rows",
+    "Typed collection error into the Proxmox Guests search box at 1440x900 light to verify failed-collection workloads match directly while healthy and quietly stale workloads are filtered out",
+    "Loaded /vmware/vms at 1440x900 and 390x844 light and scrolled the VMs table into view to confirm Collection error \u00b7 18m consistency between host and VM rows"
+  ]
+}

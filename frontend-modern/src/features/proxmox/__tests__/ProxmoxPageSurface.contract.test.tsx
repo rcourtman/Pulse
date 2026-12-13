@@ -415,6 +415,14 @@ describe('ProxmoxPageSurface contract', () => {
     setSnapshot([failed]);
     expect(failure()).toHaveTextContent('Some Proxmox VE collections failed.');
     expect(failure()).toHaveTextContent('may be missing or out of date');
+    const failureDetail = () => screen.getByTestId('pve-overview-collection-detail');
+    expect(failureDetail()).toHaveTextContent(
+      'Last Proxmox VE reading: pve-node-1 (no reading time reported).',
+    );
+    expect(failureDetail().closest('[role="status"]')).toBeNull();
+    expect(failure()?.querySelector('[role="status"]')).toHaveTextContent(
+      'Some Proxmox VE collections failed.',
+    );
     expect(notice()).not.toBeInTheDocument();
 
     const dateAgo = (hours: number) =>
