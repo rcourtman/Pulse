@@ -90,9 +90,17 @@ export const getCephClusterStaleNotice = (
       : isCollectionFailure
         ? `Ceph collection failed${ageSuffix}`
         : quietDetail;
+  const badge =
+    kind === 'collection-error'
+      ? age
+        ? `Poll failed · ${age}`
+        : 'Poll failed'
+      : age
+        ? `Stale · ${age}`
+        : 'Stale data';
   return {
     kind,
-    badge: age ? `Stale · ${age}` : 'Stale data',
+    badge,
     detail: collector ? `${statusDetail} · Last collector: ${collector}` : statusDetail,
     ...(lastReadingMs !== null ? { lastReadingMs } : {}),
   };
