@@ -397,7 +397,12 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   collections failed.** means affected node and guest readings may be missing
   or out of date, even if a separate linked agent is current.
   **Some Proxmox VE readings are stale.** means affected readings are
-  historical, not current. Both warnings can appear together without hiding
+  historical, not current, and adds a detail line (`Last Proxmox VE reading: ...`)
+  naming up to three stale nodes longest silence first with each node's own
+  Proxmox VE reading age (counting additional nodes as `and N more node(s)`,
+  marking unset timestamps `(no reading time reported)`, distinguishing
+  same-named nodes by connection or cluster, or showing `Affected: N guest(s).`
+  when only guests are stale). Both warnings can appear together without hiding
   node or guest details. Pending discovery without an error and agent-only
   staleness do not trigger either warning.
 - **Workloads (VMs and containers)** across Proxmox, VMware vSphere, Docker, and

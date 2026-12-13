@@ -1293,6 +1293,12 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "affected node and guest readings may be missing or out of date",
             "**Some Proxmox VE readings are stale.**",
             "affected readings are historical, not current",
+            "(`Last Proxmox VE reading: ...`)",
+            "naming up to three stale nodes longest silence first with each node's own Proxmox VE reading age",
+            "`and N more node(s)`",
+            "`(no reading time reported)`",
+            "distinguishing same-named nodes by connection or cluster",
+            "`Affected: N guest(s).` when only guests are stale",
             "even if a separate linked agent is current",
             "Both warnings can appear together without hiding node or guest details.",
             "Pending discovery without an error and agent-only staleness do not trigger either warning.",
@@ -1358,9 +1364,23 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             'data-testid="pve-overview-stale-notice"',
             "Some Proxmox VE readings are stale.",
             "Treat affected node and guest readings from Proxmox as historical, not current.",
+            'data-testid="pve-overview-stale-detail"',
         ):
             with self.subTest(source="ProxmoxPageSurface.tsx", marker=marker):
                 self.assertIn(marker, pve_surface)
+
+        pve_stale_summary = doc_text(
+            "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts"
+        )
+        for marker in (
+            "export const PROXMOX_VE_STALE_NODES_NAMED = 3;",
+            "return `Last Proxmox VE reading: ${list}.`;",
+            "return `${node.name} (no reading time reported)`;",
+            "pluralize(remaining, 'more node', 'more nodes')",
+            "return `Affected: ${pluralize(summary.guestCount, 'guest', 'guests')}.`;",
+        ):
+            with self.subTest(source="proxmoxVeStaleSummary.ts", marker=marker):
+                self.assertIn(marker, pve_stale_summary)
 
         truenas_surface = doc_text(
             "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"
