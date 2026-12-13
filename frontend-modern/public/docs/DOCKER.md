@@ -663,6 +663,13 @@ other container names, environments or registry credentials.
 - Agent must have Docker socket access (`/var/run/docker.sock`)
 - Registry must be accessible for update detection (public registries work automatically)
 
+### Registry proxy settings
+
+Image update checks honor `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` from the
+Pulse Agent process environment. Set them on the agent service or container.
+Use `NO_PROXY` for registry endpoints that the agent should reach directly.
+Docker or Podman manages the proxy settings for image pulls separately.
+
 ### Private Registries
 
 Private-image update detection runs on the monitored host's unified agent,
