@@ -636,5 +636,115 @@ class GitClassifierTest(unittest.TestCase):
         })
 
 
+class E2EDocsSkipTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.repo = Path(self.temporary.name)
+        self.git("init", "-q", "--initial-branch=main")
+        for name in ("ci_docs_only.py", "ci_browser_proof_only.py"):
+            target = self.repo / "scripts" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / "scripts" / name, target)
+        self.write("docs/FAQ.md", "# FAQ\n")
+        self.write("frontend-modern/public/docs/FAQ.md", "# FAQ\n")
+        self.write(SUITE, "# fixture suite\n")
+        for slug in sorted(SCOPE.E2E_ASSERTED_DOC_SLUGS):
+            name = slug.decode()
+            self.write(f"docs/{name}", f"# {name}\n")
+            self.write(f"frontend-modern/public/docs/{name}", f"# {name}\n")
+        self.write("internal/api/fixture.go", "package fixture\n")
+        self.base = self.commit()
+
+    def git(self, *args):
+        return subprocess.check_output([
+            "git", "-c", "user.name=CI fixture", "-c", "user.email=ci@example.invalid",
+            "-c", "core.hooksPath=/dev/null", *args,
+        ], cwd=self.repo, text=True, stderr=subprocess.PIPE).strip()
+
+    def write(self, name, source):
+        path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source)
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "Fixture change")
+        return self.git("rev-parse", "HEAD")
+
+    def run_e2e_scope(self, base, head, branch="main", event="pull_request"):
+        e2e = (ROOT / ".github/workflows/test-e2e.yml").read_text()
+        scope_block = e2e.split("\n  scope:\n", 1)[1].split("\n  tier-selection:\n", 1)[0]
+        step_block = scope_block.split("      - name: Read the complete tree diff\n", 1)[1]
+        run_lines = [line[10:] for line in step_block.split("        run: |\n", 1)[1].splitlines()
+                     if line.startswith("          ") or not line]
+        script = "\n".join(run_lines) + "\n"
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "output"
+            result = subprocess.run(
+                ["bash", "-c", script], cwd=self.repo, capture_output=True, text=True, timeout=10,
+                env=dict(os.environ, GITHUB_OUTPUT=str(output), DIFF_BASE=base, DIFF_HEAD=head,
+                         EVENT_NAME=event, GOVERNANCE_TARGET_BRANCH=branch),
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return dict(line.split("=", 1) for line in output.read_text().splitlines() if "=" in line)
+
+    def test_e2e_asserted_doc_slugs_cover_every_integration_spec_doc_route(self):
+        referenced = set()
+        for spec in (ROOT / "tests/integration/tests").glob("*.spec.ts"):
+            for match in re.finditer(r"/docs/([A-Za-z0-9_-]+)", spec.read_text()):
+                referenced.add((match.group(1) + ".md").encode())
+        self.assertTrue(referenced, "expected Playwright specs to reference /docs/ routes")
+        self.assertLessEqual(referenced, SCOPE.E2E_ASSERTED_DOC_SLUGS)
+
+    def test_regular_non_e2e_guide_edit_skips_e2e_only_on_main_pr_and_push(self):
+        self.write("docs/FAQ.md", "# FAQ updated\n")
+        self.write("frontend-modern/public/docs/FAQ.md", "# FAQ updated\n")
+        self.write(SUITE, "# fixture suite updated\n")
+        head = self.commit()
+        for event in ("pull_request", "push"):
+            with self.subTest(event=event):
+                self.assertEqual(self.run_e2e_scope(self.base, head, "main", event),
+                                 {"proof_only": "false", "docs_only": "true"})
+        for branch, event in (("release/v6.11", "pull_request"), ("pulse/v6-release", "push"),
+                              ("main", "workflow_dispatch")):
+            with self.subTest(branch=branch, event=event):
+                self.assertEqual(self.run_e2e_scope(self.base, head, branch, event),
+                                 {"proof_only": "false", "docs_only": "false"})
+
+    def test_e2e_asserted_guides_additions_deletions_renames_and_code_keep_e2e(self):
+        for slug in sorted(SCOPE.E2E_ASSERTED_DOC_SLUGS):
+            name = slug.decode()
+            with self.subTest(slug=name):
+                before = self.git("rev-parse", "HEAD")
+                self.write(f"docs/{name}", f"# {name} updated\n")
+                self.write(f"frontend-modern/public/docs/{name}", f"# {name} updated\n")
+                after = self.commit()
+                self.assertEqual(self.run_e2e_scope(before, after),
+                                 {"proof_only": "false", "docs_only": "false"})
+
+        # Addition keeps E2E.
+        before = self.git("rev-parse", "HEAD")
+        self.write("docs/NEW_GUIDE.md", "# New\n")
+        self.write("frontend-modern/public/docs/NEW_GUIDE.md", "# New\n")
+        added = self.commit()
+        self.assertEqual(self.run_e2e_scope(before, added), {"proof_only": "false", "docs_only": "false"})
+
+        # Deletion keeps E2E.
+        (self.repo / "docs/NEW_GUIDE.md").unlink()
+        (self.repo / "frontend-modern/public/docs/NEW_GUIDE.md").unlink()
+        deleted = self.commit()
+        self.assertEqual(self.run_e2e_scope(added, deleted), {"proof_only": "false", "docs_only": "false"})
+
+        # Mixed code edit keeps E2E.
+        self.write("docs/FAQ.md", "# FAQ mixed\n")
+        self.write("internal/api/fixture.go", "package fixture // changed\n")
+        mixed = self.commit()
+        self.assertEqual(self.run_e2e_scope(deleted, mixed), {"proof_only": "false", "docs_only": "false"})
+
+        # Invalid base fails closed to full E2E.
+        self.assertEqual(self.run_e2e_scope("0" * 40, mixed), {"proof_only": "false", "docs_only": "false"})
+
+
 if __name__ == "__main__":
     unittest.main()

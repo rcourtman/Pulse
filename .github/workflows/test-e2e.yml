@@ -21,6 +21,7 @@ on:
       - 'scripts/collect_e2e_container_logs.py'
       - 'scripts/tests/test_e2e_container_logs.py'
       - 'scripts/ci_browser_proof_only.py'
+      - 'scripts/ci_docs_only.py'
   push:
     branches:
       - main
@@ -43,6 +44,8 @@ on:
       - 'scripts/tests/test_e2e_container_logs.py'
       - 'scripts/ci_browser_proof_only.py'
       - 'scripts/tests/test_ci_browser_proof_only.py'
+      - 'scripts/ci_docs_only.py'
+      - 'scripts/tests/test_ci_docs_only.py'
   workflow_dispatch:
 
 # Let branch runs finish so busy main and release branches retain verdicts.
@@ -62,6 +65,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       proof_only: ${{ steps.diff.outputs.proof_only }}
+      docs_only: ${{ steps.diff.outputs.docs_only }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,15 +84,24 @@ jobs:
         env:
           DIFF_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           DIFF_HEAD: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          GOVERNANCE_TARGET_BRANCH: ${{ github.event_name == 'pull_request' && github.base_ref || github.ref_name }}
         run: |
           set -euo pipefail
           proof_only=$(python3 scripts/ci_browser_proof_only.py --base "$DIFF_BASE" --head "$DIFF_HEAD")
+          docs_only=false
+          if [ "$proof_only" != "true" ] &&
+             [ "$EVENT_NAME" != "workflow_dispatch" ] &&
+             [ "$GOVERNANCE_TARGET_BRANCH" = "main" ]; then
+            docs_only=$(python3 scripts/ci_docs_only.py --e2e-skip --base "$DIFF_BASE" --head "$DIFF_HEAD")
+          fi
           echo "proof_only=$proof_only" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
 
   tier-selection:
     name: Validate E2E tier selection
     needs: scope
-    if: needs.scope.outputs.proof_only != 'true'
+    if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -152,7 +165,7 @@ jobs:
   offline-org-provisioning:
     name: Offline Organization provisioning
     needs: scope
-    if: needs.scope.outputs.proof_only != 'true'
+    if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'
     # Fixture acceptance only, not quarantine promotion or private RBAC proof.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -698,6 +711,7 @@ jobs:
       - name: Check E2E results
         env:
           PROOF_ONLY: ${{ needs.scope.outputs.proof_only }}
+          DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}
         run: |
           if [ "${{ needs.scope.result }}" != "success" ]; then
             echo "E2E change-scope admission did not pass."
@@ -717,6 +731,20 @@ jobs:
           fi
           if [ "$PROOF_ONLY" != "false" ]; then
             echo "E2E change scope is unknown; no runtime success is established."
+            exit 1
+          fi
+          if [ "$DOCS_ONLY" = "true" ]; then
+            for result in "${{ needs.tier-selection.result }}" "${{ needs.test-images.result }}" "${{ needs.e2e.result }}" "${{ needs.agent-registration.result }}"; do
+              if [ "$result" != "skipped" ]; then
+                echo "Unexpected runtime result for a documentation-only diff: $result"
+                exit 1
+              fi
+            done
+            echo "Documentation-only tree diff (excluding E2E-asserted guides); runtime E2E is not applicable. Public docs and mirror checks still validate documentation."
+            exit 0
+          fi
+          if [ "$DOCS_ONLY" != "false" ]; then
+            echo "E2E documentation scope is unknown; no runtime success is established."
             exit 1
           fi
           if [ "${{ needs.tier-selection.result }}" != "success" ]; then
