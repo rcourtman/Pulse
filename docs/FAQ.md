@@ -428,7 +428,12 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   (Pulse has no recent Proxmox readings), and **Degraded** (a node warning with
   current Proxmox readings). On **Proxmox → Overview**, **Some Proxmox VE
   collections failed.** means affected node and guest readings may be missing
-  or out of date, even if a separate linked agent is current.
+  or out of date, even if a separate linked agent is current, and adds a detail
+  line (`Last Proxmox VE reading: ...`) naming up to three failing nodes longest
+  silence first with each node's own Proxmox VE reading age (counting additional
+  nodes as `and N more node(s)`, marking unset timestamps `(no reading time
+  reported)`, distinguishing same-named nodes by connection, cluster, or node
+  ID, or showing `Affected: N guest(s).` when only guests fail).
   **Some Proxmox VE readings are stale.** means affected readings are
   historical, not current, and adds a detail line (`Last Proxmox VE reading: ...`)
   naming up to three stale nodes longest silence first with each node's own
@@ -455,7 +460,12 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   stopped.`) while keeping live linked-agent disk readings current when the
   agent supplies disk usage, and show static total disk capacity
   (`<total> disk`) in the facts strip instead of stale used bytes until live
-  telemetry recovers.
+  telemetry recovers. When the primary provider reports an explicit `error`,
+  `failed`, or `unauthorized` status (or an error before status is established),
+  affected workload rows instead show `Collection error · <age>` / `Collection
+  error` and deferred History without an age shows `Last value received before
+  collection failed.`, while an explicit `stale` status keeps quiet staleness
+  even if an older error lingers.
 - **Machines** (`/standalone/machines`) keep last-known metrics visible when a
   Pulse Agent stops reporting (when `agent.stale` is true, `lastSeen` is older
   than 5 minutes, the agent source records an error or an impaired status, or
