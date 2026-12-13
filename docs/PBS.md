@@ -794,15 +794,19 @@ polls from retained snapshots and unread datastores:
   keeps `(reported stale age: <age>)` visible alongside the provider reading
   (and can name one extra source when its longer gap would otherwise be hidden)
   until the provider clock catches up.
-  The page also keeps `· Stale data` header cues on **Backup health** and
-  **Backup jobs** whose tooltips tick live in lockstep with the banner, and
-  scoped live-ticking stale cues (`Stale · <age>`, `Stale data`, or compact
-  `Stale` on phones) and drawer notices (`aria-live="off"` inside
-  `role="status"`) on affected **Coverage** and **By date** rows derived from
-  validated `sourceStatus.{proxmox,pbs}.lastSeen` timestamps (sorting
-  multi-source notices never-read and longest-silence first, ignoring unset
-  pre-2000 zero timestamps, and keeping healthy tables unsubscribed from the
-  clock) while leaving unaffected fresh sources intact. See
+  The page also keeps `· Poll failed` (for collection failures) or `· Stale
+  data` header cues on **Backup health** and **Backup jobs** whose tooltips
+  tick live in lockstep with the banner, and scoped live-ticking stale cues
+  (`Stale · <age>`, `Stale data`, or compact `Stale` on phones for quiet
+  sources, and `Poll failed · <age>` or `Poll failed`, including on phones, for
+  explicit collection failures) and drawer notices (`Poll failed.` for
+  collection failures, or `Readings are stale.` / `Source telemetry is stale.`
+  for quiet staleness, with `aria-live="off"` inside `role="status"`) on
+  affected **Coverage** and **By date** rows derived from validated
+  `sourceStatus.{proxmox,pbs}.lastSeen` timestamps (sorting multi-source
+  notices never-read and longest-silence first, ignoring unset pre-2000 zero
+  timestamps, and keeping healthy tables unsubscribed from the clock) while
+  leaving unaffected fresh sources intact. See
   [Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry).
 
 ### PBS CPU and memory alerts

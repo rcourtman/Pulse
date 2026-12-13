@@ -586,36 +586,46 @@ look like current protection:
   banner clears independently on live recovery and stays visible while **Backup
   servers** remain mounted during inventory failures or loading.
 - **Backup health and Backup jobs:** **Backup health** switches a green
-  protected verdict indicator to amber and adds `· Stale data` in the header
-  without hiding protected counts, exception groups, or share bars. Its
-  **Protected** row also relabels to **Protected at last read** with an amber
-  indicator and neutral count pill and bar so cached totals are not coloured as
-  current success. **Backup jobs** adds `· Stale data` in its header while
-  keeping **Last 24h** pills and 14-day bars intact. Header tooltips in both
-  cards tick their silence ages live in lockstep with the top banner.
-- **Coverage rows and drawers:** Only workloads affected by a stale PVE node,
-  PVE connection, or PBS scope show a live-ticking stale cue beneath their
-  posture (`Stale · <age>` or `Stale data`, or `Stale` on compact phone
-  layouts), derived from validated provider `sourceStatus.{proxmox,pbs}.lastSeen`
+  protected verdict indicator to amber and adds `· Stale data` (or `· Poll
+  failed` when any affected source reports an explicit collection failure) in
+  the header without hiding protected counts, exception groups, or share bars.
+  Its **Protected** row also relabels to **Protected at last read** with an
+  amber indicator and neutral count pill and bar so cached totals are not
+  coloured as current success. **Backup jobs** adds `· Stale data` (or `· Poll
+  failed` for collection failures) in its header while keeping **Last 24h**
+  pills and 14-day bars intact. Header tooltips in both cards tick their
+  silence ages live in lockstep with the top banner.
+- **Coverage rows and drawers:** Only workloads affected by a stale or failed
+  PVE node, PVE connection, or PBS scope show a live-ticking cue beneath their
+  posture (`Poll failed · <age>` or `Poll failed`, or `Poll failed` on compact
+  phone layouts, when any affecting source reports an explicit collection
+  failure, or `Stale · <age>` or `Stale data`, or `Stale` on compact
+  phone layouts), derived from validated provider `sourceStatus.{proxmox,pbs}.lastSeen`
   timestamps (rejecting pre-2000 zero timestamps, sorting multi-source notices
   never-read and longest-silence first so badges surface the longest silence
-  across PVE and PBS sources, and keeping healthy tables unsubscribed from the
-  clock) and switch a green **Protected** indicator to amber. Unaffected fresh
-  siblings stay untouched, and backup ages remain visible. Expanding an affected
-  row shows `<posture> · <stale cue>` in the drawer status and an amber warning
-  notice starting `Readings are stale.` (`protection status and restore points
-  show the last values received.`) whose silence age ticks live with
-  `aria-live="off"` inside `role="status"`.
+  across PVE and PBS sources, dating `Poll failed` badges strictly from failed
+  sources, and keeping healthy tables unsubscribed from the clock) and switch a
+  green **Protected** indicator to amber. Unaffected fresh siblings stay
+  untouched, and backup ages remain visible. Expanding an affected row shows
+  `<posture> · <cue>` in the drawer status and an amber warning notice starting
+  `Poll failed.` for explicit collection failures or `Readings are stale.` for
+  quiet staleness (`protection status and restore points show the last values
+  received.`) whose silence age ticks live with `aria-live="off"` inside
+  `role="status"`.
 - **By date rows and drawers:** Only restore points whose owning PVE or PBS
-  source is stale show the live-ticking amber stale cue beneath **State** while
+  source is stale or failed show the live-ticking amber cue (`Poll failed ·
+  <age>` / `Poll failed` for explicit collection failures, or `Stale · <age>` /
+  `Stale data`, and `Poll failed` / `Stale` on phones) beneath **State** while
   keeping **Verified**, **Unverified**, **Kept**, **Running**, **Failed**, and
   **Snapshot** badges visible. Expanding an affected restore point shows an
-  amber warning notice starting `Source telemetry is stale.` (`newer backups or
-  prunes may not appear yet.`) ticking live with `aria-live="off"` inside
+  amber warning notice starting `Poll failed.` for explicit collection failures
+  or `Source telemetry is stale.` for quiet staleness (`newer backups or prunes
+  may not appear yet.`) ticking live with `aria-live="off"` inside
   `role="status"`.
 - **Search and Backup servers:** Search in both **Coverage** and **By date**
-  matches stale labels, stale details, and recorded source error text. The
-  **Backup servers** table shows **PBS data stale** for quiet polls and
+  matches `poll failed` and `collection error` for failed-poll rows, `stale` /
+  `stale data` across non-fresh rows, stale details, and recorded source error
+  text. The **Backup servers** table shows **PBS data stale** for quiet polls and
   **PBS collection failed** for explicit failures. Server header badges,
   status indicators, and expanded datastore **PBS data** notices update the
   age live when it is known. A failed collection takes its age only from

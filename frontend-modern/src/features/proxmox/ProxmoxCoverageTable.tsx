@@ -1163,7 +1163,11 @@ export function ProxmoxCoverageTable(props: {
                           >
                             <BackupStaleDrawerNotice
                               notice={staleNotice()}
-                              lead="Readings are stale."
+                              lead={
+                                staleNotice()?.kind === 'collection-error'
+                                  ? 'Poll failed.'
+                                  : 'Readings are stale.'
+                              }
                               attr="coverage"
                             />
                             <Show when={row.latestTask?.label === 'Failed'}>

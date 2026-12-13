@@ -216,6 +216,35 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_recovery_doc_covers_backups_poll_failed_header_row_drawer_and_search(self) -> None:
+        doc = (ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
+        normalized = " ".join(doc.split())
+        staleness = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"
+        ).read_text(encoding="utf-8")
+        shared = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "`Poll failed · ${age}`",
+            ": 'Poll failed'",
+            "compactBadge: collectionFailed ? 'Poll failed' : 'Stale'",
+            "poll failed collection error collection failed stale stale data",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, staleness)
+        self.assertIn("'· Poll failed'", shared)
+        for phrase in (
+            "`· Stale data` (or `· Poll failed` when any affected source reports an explicit collection failure)",
+            "`Poll failed · <age>` or `Poll failed`, or `Poll failed` on compact phone layouts",
+            "dating `Poll failed` badges strictly from failed sources",
+            "starting `Poll failed.` for explicit collection failures or `Readings are stale.` for quiet staleness",
+            "starting `Poll failed.` for explicit collection failures or `Source telemetry is stale.` for quiet staleness",
+            "matches `poll failed` and `collection error` for failed-poll rows",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()

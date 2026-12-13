@@ -796,13 +796,14 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "Failed collections date their last backup reading only from the provider's own `lastSeen` timestamp, never from a linked host agent, and show `(no reading time reported)` when no provider timestamp is present.",
             "keeps `(reported stale age: <age>)` visible (and can name one extra source when its longer gap would otherwise be hidden) until the provider clock catches up.",
             "stays visible while **Backup servers** remain mounted during inventory failures or loading",
-            "**Backup health** switches a green protected verdict indicator to amber and adds `· Stale data`",
-            "**Backup jobs** adds `· Stale data` in its header while keeping **Last 24h** pills and 14-day bars intact",
+            "**Backup health** switches a green protected verdict indicator to amber and adds `· Stale data` (or `· Poll failed` when any affected source reports an explicit collection failure)",
+            "**Backup jobs** adds `· Stale data` (or `· Poll failed` for collection failures) in its header while keeping **Last 24h** pills and 14-day bars intact",
+            "`Poll failed · <age>` or `Poll failed`, or `Poll failed` on compact phone layouts",
             "`Stale · <age>` or `Stale data`, or `Stale` on compact phone layouts",
             "Unaffected fresh siblings stay untouched",
-            "`Readings are stale.` (`protection status and restore points show the last values received.`)",
-            "`Source telemetry is stale.` (`newer backups or prunes may not appear yet.`)",
-            "Search in both **Coverage** and **By date** matches stale labels, stale details, and recorded source error text",
+            "`Poll failed.` for explicit collection failures or `Readings are stale.` for quiet staleness (`protection status and restore points show the last values received.`)",
+            "`Poll failed.` for explicit collection failures or `Source telemetry is stale.` for quiet staleness (`newer backups or prunes may not appear yet.`)",
+            "Search in both **Coverage** and **By date** matches `poll failed` and `collection error` for failed-poll rows, `stale` / `stale data` across non-fresh rows, stale details, and recorded source error text",
             "[Stale PBS readings and unread datastore capacity](PBS.md#stale-pbs-readings-and-unread-datastore-capacity)",
             "VM_DISK_MONITORING.md#backup-safety",
         ):
@@ -818,7 +819,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Page-wide Proxmox Backups cues:**",
             "shares its PBS poll-staleness check with the rest of **Proxmox → Backups** (`/proxmox/backups`)",
-            "`· Stale data` header cues on **Backup health** and **Backup jobs**",
+            "`· Poll failed` (for collection failures) or `· Stale data` header cues on **Backup health** and **Backup jobs**",
             "[Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry)",
         ):
             with self.subTest(doc="PBS.md", phrase=phrase):
@@ -835,9 +836,10 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "**Some Proxmox backup readings are stale.**: `Protection status, job counts, and restore points show the last values received before polling stopped.`",
             "Failed collections take their age only from the provider's own reading timestamp (never from a linked host agent, showing `(no reading time reported)` when absent).",
             "keep `(reported stale age: <age>)` visible alongside a newer provider reading until the provider clock catches up",
-            "**Backup health** downgrades a green protected dot to amber with a `· Stale data` header cue",
-            "**Backup jobs** adds `· Stale data` while preserving **Last 24h** pills and 14-day bars",
-            "`Readings are stale.` in **Coverage** and `Source telemetry is stale.` in **By date**",
+            "**Backup health** downgrades a green protected dot to amber with a `· Poll failed` (for collection failures) or `· Stale data` header cue",
+            "**Backup jobs** adds `· Poll failed` or `· Stale data` while preserving **Last 24h** pills and 14-day bars",
+            "`Poll failed · <age>` or `Poll failed`, including on phones, for explicit collection failures",
+            "`Poll failed.` for collection failures, or `Readings are stale.` in **Coverage** and `Source telemetry is stale.` in **By date** for quiet sources",
             "[Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry)",
             "[Stale PBS readings](PBS.md#stale-pbs-readings-and-unread-datastore-capacity)",
         ):
@@ -868,12 +870,16 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
 
         for marker in (
             "Backup telemetry is stale for ${list}. Protection status, job counts, and restore points show the last values received before polling stopped.",
-            "badge: age ? `Stale · ${age}` : 'Stale data'",
-            "compactBadge: 'Stale'",
+            "`Poll failed · ${age}`",
+            ": 'Poll failed'",
+            "`Stale · ${age}`",
+            ": 'Stale data'",
+            "compactBadge: collectionFailed ? 'Poll failed' : 'Stale'",
             "'protection status and restore points show the last values received.'",
             "'newer backups or prunes may not appear yet.'",
             "export const isPBSServerPollStale =",
             "export const hasStaleTextMatch =",
+            "poll failed collection error collection failed stale stale data",
         ):
             self.assertIn(marker, staleness)
         self.assertIn("data-failed-backup-sources", backups_table)
@@ -897,11 +903,16 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         self.assertIn("hasStaleTextMatch(coverageRowStaleNotice(row), term)", backups_table)
         self.assertIn("hasStaleTextMatch(artifactStaleNotice(artifact), term)", backups_table)
         self.assertIn("props.staleNotice && props.verdict.tone === 'protected' ? 'attention' : props.verdict.tone", strip)
-        self.assertIn('<BackupStaleHeaderCue notice={props.staleNotice} attr="verdict" />', strip)
-        self.assertIn('<BackupStaleHeaderCue notice={props.staleNotice} attr="jobs" />', jobs_card)
-        self.assertIn('lead="Readings are stale."', coverage)
-        self.assertIn('lead="Source telemetry is stale."', recoverable)
-        self.assertIn("· Stale data", shared)
+        self.assertIn('attr="verdict"', strip)
+        self.assertIn("kind={props.staleKind}", strip)
+        self.assertIn('attr="jobs"', jobs_card)
+        self.assertIn("kind={props.staleKind}", jobs_card)
+        self.assertIn("'Poll failed.'", coverage)
+        self.assertIn("'Readings are stale.'", coverage)
+        self.assertIn("'Poll failed.'", recoverable)
+        self.assertIn("'Source telemetry is stale.'", recoverable)
+        self.assertIn("'· Poll failed'", shared)
+        self.assertIn("'· Stale data'", shared)
 
     def test_help_documents_workload_stale_telemetry_across_rows_filters_and_drawers(self):
         faq = doc_text("docs/FAQ.md")
