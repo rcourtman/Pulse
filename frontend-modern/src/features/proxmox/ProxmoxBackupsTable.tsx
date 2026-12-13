@@ -95,6 +95,7 @@ import {
   getCoverageRowStaleNotice,
   hasStaleTextMatch,
   toStaleBackupSourceItems,
+  type BackupSourceFreshnessKind,
 } from './proxmoxBackupStaleness';
 import { ProxmoxBackupServersTable } from './ProxmoxBackupServersTable';
 import { collectDatastoreJobFailures } from './proxmoxBackupServerJobs';
@@ -402,6 +403,13 @@ export const ProxmoxBackupsTable: Component<{
   });
   const staleBackupSourcesNotice = createMemo(() =>
     describeStaleBackupSources(staleBackupSources(), readStaleNow()()),
+  );
+  const staleBackupHeaderKind = createMemo<BackupSourceFreshnessKind | undefined>(() =>
+    collectionErrorBackupSources().length > 0
+      ? 'collection-error'
+      : staleOnlyBackupSources().length > 0
+        ? 'stale'
+        : undefined,
   );
   const coverageRowStaleNotice = (row: WorkloadCoverageRow) =>
     getCoverageRowStaleNotice(row, staleBackupSources(), staleWorkloadNotices(), readStaleNow()());
@@ -1265,6 +1273,7 @@ export const ProxmoxBackupsTable: Component<{
                 }
                 verdict={backupVerdict()}
                 staleNotice={staleBackupSourcesNotice()}
+                staleKind={staleBackupHeaderKind()}
                 isGroupPressed={exceptionGroupPressed}
                 onSelectGroup={selectExceptionGroup}
               />
@@ -1273,6 +1282,7 @@ export const ProxmoxBackupsTable: Component<{
                 onSelectDay: selectBackupDay,
                 onRevealRestorePoints: () => revealRestorePoints(DAY_REVEAL_VISIBLE_PX),
                 staleNotice: staleBackupSourcesNotice,
+                staleKind: staleBackupHeaderKind,
               })}
             </div>
 

@@ -1173,19 +1173,24 @@ describe('Proxmox Backups stale telemetry presentation', () => {
       const rows = [...document.querySelectorAll('[data-proxmox-backup-row="coverage"]')];
       const billingRow = rows.find((r) => r.textContent?.includes('billing-db'))!;
       const drRow = rows.find((r) => r.textContent?.includes('dr-vault'))!;
-      // Both pve-prod-01 (25m) and pbs-offsite (42m) are stale: longest silence (42m) leads.
+      // pbs-offsite explicitly errored (42m) alongside quiet pve-prod-01 (25m):
+      // Poll failed leads with the failed source's live age while quiet dr-vault keeps Stale data.
       expect(billingRow.querySelector('[data-coverage-stale-cue]')).toHaveTextContent(
-        'Stale · 42m',
+        'Poll failed · 42m',
       );
       expect(drRow.querySelector('[data-coverage-stale-cue]')).toHaveTextContent('Stale data');
+      expect(document.querySelector('[data-backup-verdict-stale]')).toHaveTextContent(
+        'Poll failed',
+      );
       expect(
         document.querySelector('[data-backup-verdict-stale]')?.getAttribute('title'),
       ).toContain('pbs-offsite (42m)');
 
-      // Expand billing-db coverage drawer and verify aria-live="off" + both sources tick live.
+      // Expand billing-db coverage drawer and verify Poll failed. lead + aria-live="off" ticking live.
       fireEvent.click(within(billingRow as HTMLElement).getByRole('button'));
       await vi.advanceTimersByTimeAsync(20);
       const coverageNotice = document.querySelector('[data-coverage-stale-notice]')!;
+      expect(coverageNotice).toHaveTextContent('Poll failed.');
       expect(coverageNotice.querySelector('[aria-live="off"]')).toHaveTextContent(
         'pbs-offsite for 42m',
       );
@@ -1196,7 +1201,7 @@ describe('Proxmox Backups stale telemetry presentation', () => {
       await vi.advanceTimersByTimeAsync(60_000);
 
       expect(billingRow.querySelector('[data-coverage-stale-cue]')).toHaveTextContent(
-        'Stale · 43m',
+        'Poll failed · 43m',
       );
       expect(drRow.querySelector('[data-coverage-stale-cue]')).toHaveTextContent('Stale data');
       expect(coverageNotice.querySelector('[aria-live="off"]')).toHaveTextContent(
@@ -1215,18 +1220,407 @@ describe('Proxmox Backups stale telemetry presentation', () => {
       const recRows = [...document.querySelectorAll('[data-proxmox-backup-row="recoverable"]')];
       const billingRecRow = recRows.find((r) => r.textContent?.includes('billing-db'))!;
       expect(billingRecRow.querySelector('[data-recoverable-stale-cue]')).toHaveTextContent(
-        'Stale · 43m',
+        'Poll failed · 43m',
       );
       fireEvent.click(within(billingRecRow as HTMLElement).getByRole('button'));
       await vi.advanceTimersByTimeAsync(20);
       const recNotice = document.querySelector('[data-recoverable-stale-notice]')!;
+      expect(recNotice).toHaveTextContent('Poll failed.');
       expect(recNotice.querySelector('[aria-live="off"]')).toHaveTextContent('pbs-offsite for 43m');
 
       await vi.advanceTimersByTimeAsync(60_000);
       expect(billingRecRow.querySelector('[data-recoverable-stale-cue]')).toHaveTextContent(
-        'Stale · 44m',
+        'Poll failed · 44m',
       );
       expect(recNotice.querySelector('[aria-live="off"]')).toHaveTextContent('pbs-offsite for 44m');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('distinguishes failed polls from quiet staleness across Coverage, By-date, summary headers, compact badges, drawers, and search', async () => {
+    const fixedNow = Date.parse('2026-12-13T01:00:00.000Z');
+    const ago = (mins: number) => new Date(fixedNow - mins * 60_000).toISOString();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(fixedNow);
+    try {
+      const [failedRecovered, setFailedRecovered] = createSignal(false);
+      const failedPVE = (): Resource => ({
+        ...makePVENode('pve-fail', { stale: !failedRecovered() }),
+        health: failedRecovered()
+          ? { verdict: 'ok', reasons: [] }
+          : { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '3h' }] },
+        sourceStatus: {
+          proxmox: failedRecovered()
+            ? { status: 'online', lastSeen: ago(0) }
+            : { status: 'error', lastSeen: ago(18), error: 'API request timed out' },
+        },
+        proxmox: {
+          nodeName: 'pve-fail',
+          instance: 'prod-pve',
+          connectionHealth: failedRecovered() ? 'online' : 'error',
+        },
+      });
+      const authFailedPBS = (): Resource => ({
+        ...makePBSServer('pbs-auth', { stale: !failedRecovered() }),
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: {
+          pbs: failedRecovered()
+            ? { status: 'online', lastSeen: ago(0) }
+            : { status: 'unauthorized' },
+        },
+        pbs: {
+          connectionHealth: failedRecovered() ? 'online' : 'unauthorized',
+          datastores: [{ name: 'vault', used: 100, total: 1000, status: 'available' }],
+        },
+      });
+      const quietPVE: Resource = {
+        ...makePVENode('pve-quiet', { stale: true }),
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: {
+          proxmox: { status: 'stale', lastSeen: ago(25) },
+        },
+      };
+      const freshPVE = makePVENode('pve-live');
+
+      const gFailed = makeGuest('vm-201', 'db-poll-fail', 201, 'pve-fail');
+      const gAuth = makeGuest('vm-202', 'app-auth-fail', 202, 'pve-quiet');
+      const gQuiet = makeGuest('vm-203', 'web-quiet', 203, 'pve-quiet');
+      const gLive = makeGuest('vm-204', 'api-live', 204, 'pve-live');
+
+      // Pure model checks: never-read failed PBS paired with quiet PVE must not
+      // borrow the quiet PVE's 25m age onto the Poll failed badge.
+      const pureSources = collectStaleBackupSources(
+        [failedPVE(), authFailedPBS(), quietPVE, freshPVE],
+        [gFailed, gAuth, gQuiet, gLive],
+        fixedNow,
+      );
+      const pureModel = buildProxmoxBackupRecoveryModel({
+        workloads: [gFailed, gAuth, gQuiet, gLive],
+        pbsBackups: [
+          {
+            id: 'pbs-auth/vault/vm/202/2026-12-12T22:00:00Z',
+            instance: 'pbs-auth',
+            datastore: 'vault',
+            namespace: '',
+            backupType: 'vm',
+            vmid: '202',
+            backupTime: '2026-12-12T22:00:00Z',
+            size: 3_000_000,
+            protected: true,
+            verified: true,
+            files: ['index.json.blob'],
+            guestInstance: 'prod-pve',
+          },
+        ],
+        archives: [
+          {
+            id: 'archive-201',
+            storage: 'local',
+            node: 'pve-fail',
+            instance: 'prod-pve',
+            type: 'vm',
+            vmid: 201,
+            time: '2026-12-12T23:00:00Z',
+            ctime: Math.floor(Date.parse('2026-12-12T23:00:00Z') / 1000),
+            size: 2_000_000,
+            format: 'zst',
+            protected: false,
+            volid: 'local:backup/vzdump-qemu-201.vma.zst',
+            isPBS: false,
+            verified: true,
+          },
+        ],
+        snapshots: [],
+        tasks: [],
+        nowMs: fixedNow,
+        protectionPostures: new Map([
+          [
+            'vm-201',
+            { ...protectionPosture('vm-201'), state: 'protected', reason: 'recent-verified' },
+          ],
+          [
+            'vm-202',
+            {
+              ...protectionPosture('vm-202'),
+              state: 'protected',
+              reason: 'recent-verified',
+              providerStates: [
+                {
+                  provider: 'proxmox-pbs',
+                  source: 'pbs-backup-enumeration',
+                  scope: 'pbs-auth',
+                  jobState: 'success',
+                  historyCompleteness: 'complete',
+                  permissions: 'sufficient',
+                  evidenceIds: ['ev-202'],
+                },
+              ],
+            },
+          ],
+          [
+            'vm-203',
+            { ...protectionPosture('vm-203'), state: 'protected', reason: 'recent-verified' },
+          ],
+          [
+            'vm-204',
+            { ...protectionPosture('vm-204'), state: 'protected', reason: 'recent-verified' },
+          ],
+        ]),
+        protectionPosturesResolved: true,
+      });
+      const pureByName = new Map(pureModel.coverageRows.map((row) => [row.workload.name, row]));
+      expect(
+        getCoverageRowStaleNotice(
+          pureByName.get('db-poll-fail')!,
+          pureSources,
+          undefined,
+          fixedNow,
+        ),
+      ).toMatchObject({
+        kind: 'collection-error',
+        badge: 'Poll failed · 18m',
+        compactBadge: 'Poll failed',
+      });
+      expect(
+        getCoverageRowStaleNotice(
+          pureByName.get('app-auth-fail')!,
+          pureSources,
+          undefined,
+          fixedNow,
+        ),
+      ).toMatchObject({
+        kind: 'collection-error',
+        badge: 'Poll failed',
+        compactBadge: 'Poll failed',
+      });
+      expect(
+        getCoverageRowStaleNotice(pureByName.get('web-quiet')!, pureSources, undefined, fixedNow),
+      ).toMatchObject({
+        kind: 'stale',
+        badge: 'Stale · 25m',
+        compactBadge: 'Stale',
+      });
+
+      apiFetchMock.mockImplementation((url: string) => {
+        if (url === '/api/backups/pbs') {
+          return Promise.resolve(
+            jsonResponse({
+              data: {
+                backups: [
+                  {
+                    id: 'pbs-auth/vault/vm/202/2026-12-12T22:00:00Z',
+                    instance: 'pbs-auth',
+                    datastore: 'vault',
+                    backupType: 'vm',
+                    vmid: '202',
+                    backupTime: '2026-12-12T22:00:00Z',
+                    size: 3_000_000,
+                    protected: true,
+                    verified: true,
+                    files: ['index.json.blob'],
+                    guestInstance: 'prod-pve',
+                  },
+                ],
+              },
+            }),
+          );
+        }
+        if (url === '/api/backups/pve') {
+          return Promise.resolve(
+            jsonResponse({
+              data: {
+                guestSnapshots: [],
+                storageBackups: [
+                  {
+                    id: 'archive-201',
+                    storage: 'local',
+                    node: 'pve-fail',
+                    instance: 'prod-pve',
+                    type: 'vm',
+                    vmid: 201,
+                    time: '2026-12-12T23:00:00Z',
+                    ctime: Math.floor(Date.parse('2026-12-12T23:00:00Z') / 1000),
+                    size: 2_000_000,
+                    format: 'zst',
+                    protected: false,
+                    volid: 'local:backup/vzdump-qemu-201.vma.zst',
+                    isPBS: false,
+                    verified: true,
+                  },
+                  {
+                    id: 'archive-203',
+                    storage: 'local',
+                    node: 'pve-quiet',
+                    instance: 'prod-pve',
+                    type: 'vm',
+                    vmid: 203,
+                    time: '2026-12-12T21:00:00Z',
+                    ctime: Math.floor(Date.parse('2026-12-12T21:00:00Z') / 1000),
+                    size: 1_500_000,
+                    format: 'zst',
+                    protected: false,
+                    volid: 'local:backup/vzdump-qemu-203.vma.zst',
+                    isPBS: false,
+                    verified: true,
+                  },
+                  {
+                    id: 'archive-204',
+                    storage: 'local',
+                    node: 'pve-live',
+                    instance: 'prod-pve',
+                    type: 'vm',
+                    vmid: 204,
+                    time: '2026-12-13T00:00:00Z',
+                    ctime: Math.floor(Date.parse('2026-12-13T00:00:00Z') / 1000),
+                    size: 1_800_000,
+                    format: 'zst',
+                    protected: false,
+                    volid: 'local:backup/vzdump-qemu-204.vma.zst',
+                    isPBS: false,
+                    verified: true,
+                  },
+                ],
+                backupTasks: [],
+              },
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({}));
+      });
+
+      apiFetchJSONMock.mockResolvedValue({
+        data: [
+          { ...protectionPosture('vm-201'), state: 'protected', reason: 'recent-verified' },
+          {
+            ...protectionPosture('vm-202'),
+            state: 'protected',
+            reason: 'recent-verified',
+            providerStates: [
+              {
+                provider: 'proxmox-pbs',
+                source: 'pbs-backup-enumeration',
+                scope: 'pbs-auth',
+                jobState: 'success',
+                historyCompleteness: 'complete',
+                permissions: 'sufficient',
+                evidenceIds: ['ev-202'],
+              },
+            ],
+          },
+          { ...protectionPosture('vm-203'), state: 'protected', reason: 'recent-verified' },
+          { ...protectionPosture('vm-204'), state: 'protected', reason: 'recent-verified' },
+        ],
+        policy: protectionPolicy,
+      });
+
+      renderInRouter(() => (
+        <ProxmoxBackupsTable
+          emptyIcon={<span />}
+          workloads={[gFailed, gAuth, gQuiet, gLive]}
+          servers={[failedPVE(), authFailedPBS(), quietPVE, freshPVE]}
+          summaryAside={(days) => (
+            <ProxmoxBackupJobsCard
+              jobs={{
+                timezone: 'UTC',
+                historyState: 'complete',
+                last24h: {
+                  historyState: 'complete',
+                  counts: { success: 4, failed: 0, warning: 0, running: 0, unknown: 0 },
+                  failures: [],
+                },
+                days: [
+                  {
+                    date: '2026-12-13',
+                    historyState: 'complete',
+                    counts: { success: 4, failed: 0, warning: 0, running: 0, unknown: 0 },
+                    failures: [],
+                  },
+                ],
+              }}
+              selectedDay={days.selectedDay()}
+              staleNotice={days.staleNotice?.()}
+              staleKind={days.staleKind?.()}
+            />
+          )}
+        />
+      ));
+
+      await waitFor(() => {
+        expect(document.querySelectorAll('[data-proxmox-backup-row="coverage"]')).toHaveLength(4);
+      });
+
+      // Summary card headers show Poll failed while collection errors exist.
+      expect(document.querySelector('[data-backup-verdict-stale]')).toHaveTextContent(
+        'Poll failed',
+      );
+      expect(document.querySelector('[data-backup-jobs-stale]')).toHaveTextContent('Poll failed');
+
+      const searchInput = screen.getByPlaceholderText(
+        'Search backups by workload, node, source, or status',
+      );
+
+      // Searching "poll failed" and "collection error" isolates only failed-poll workloads
+      // (including unauthorized without error text), excluding quiet stale and live rows.
+      for (const query of ['poll failed', 'collection error']) {
+        fireEvent.input(searchInput, { target: { value: query } });
+        await waitFor(() => {
+          expect(document.querySelectorAll('[data-proxmox-backup-row="coverage"]')).toHaveLength(2);
+        });
+        const matchedText = [...document.querySelectorAll('[data-proxmox-backup-row="coverage"]')]
+          .map((row) => row.textContent ?? '')
+          .join(' ');
+        expect(matchedText).toContain('db-poll-fail');
+        expect(matchedText).toContain('app-auth-fail');
+        expect(matchedText).not.toContain('web-quiet');
+        expect(matchedText).not.toContain('api-live');
+      }
+
+      // Searching "stale data" still matches all three non-fresh workloads, excluding api-live.
+      fireEvent.input(searchInput, { target: { value: 'stale data' } });
+      await waitFor(() => {
+        expect(document.querySelectorAll('[data-proxmox-backup-row="coverage"]')).toHaveLength(3);
+      });
+      fireEvent.input(searchInput, { target: { value: '' } });
+      await waitFor(() => {
+        expect(document.querySelectorAll('[data-proxmox-backup-row="coverage"]')).toHaveLength(4);
+      });
+
+      // Switch to By date and verify failed-poll search + cues + drawer lead.
+      fireEvent.click(screen.getByRole('link', { name: 'By date' }));
+      await waitFor(() => {
+        expect(document.querySelectorAll('[data-proxmox-backup-row="recoverable"]')).toHaveLength(
+          4,
+        );
+      });
+      fireEvent.input(searchInput, { target: { value: 'poll failed' } });
+      await waitFor(() => {
+        expect(document.querySelectorAll('[data-proxmox-backup-row="recoverable"]')).toHaveLength(
+          2,
+        );
+      });
+      const failedRecRows = [
+        ...document.querySelectorAll('[data-proxmox-backup-row="recoverable"]'),
+      ];
+      const authRecRow = failedRecRows.find((r) => r.textContent?.includes('app-auth-fail'))!;
+      expect(authRecRow.querySelector('[data-recoverable-stale-cue]')).toHaveTextContent(
+        'Poll failed',
+      );
+      fireEvent.click(within(authRecRow as HTMLElement).getByRole('button'));
+      await waitFor(() => {
+        expect(document.querySelector('[data-recoverable-stale-notice]')).toHaveTextContent(
+          'Poll failed.',
+        );
+      });
+
+      // When failed polls recover while quiet stale remains, summary headers downgrade to Stale data.
+      setFailedRecovered(true);
+      await waitFor(() => {
+        expect(document.querySelector('[data-backup-verdict-stale]')).toHaveTextContent(
+          'Stale data',
+        );
+      });
+      expect(document.querySelector('[data-backup-jobs-stale]')).toHaveTextContent('Stale data');
     } finally {
       vi.useRealTimers();
     }

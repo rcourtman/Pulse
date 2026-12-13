@@ -26,6 +26,7 @@ import {
   type BackupJobsFailure,
   type BackupJobsPayload,
 } from './proxmoxBackupJobs';
+import type { BackupSourceFreshnessKind } from './proxmoxBackupStaleness';
 import { BackupStaleHeaderCue } from './proxmoxBackupsTableShared';
 
 // "Did last night's backups run, and is that normal?" in the platform
@@ -170,6 +171,7 @@ export interface BackupJobsDaySelection {
   onSelectDay: (date: string, options: { reveal: boolean }) => void;
   onRevealRestorePoints: () => void;
   staleNotice?: () => string | null;
+  staleKind?: () => BackupSourceFreshnessKind | undefined;
 }
 
 export const ProxmoxBackupJobsCard: Component<{
@@ -181,6 +183,7 @@ export const ProxmoxBackupJobsCard: Component<{
   retrying?: boolean;
   accessMessage?: string | null;
   staleNotice?: string | null;
+  staleKind?: BackupSourceFreshnessKind;
 }> = (props) => {
   let card: HTMLDivElement | undefined;
   const retainRetryFocus = (button: HTMLButtonElement) => {
@@ -264,7 +267,7 @@ export const ProxmoxBackupJobsCard: Component<{
         title={
           <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span class="whitespace-nowrap">Backup jobs</span>
-            <BackupStaleHeaderCue notice={props.staleNotice} attr="jobs" />
+            <BackupStaleHeaderCue notice={props.staleNotice} kind={props.staleKind} attr="jobs" />
           </span>
         }
         actions={
@@ -547,6 +550,7 @@ export const ProxmoxBackupJobsSection: Component<BackupJobsDaySelection> = (prop
           retrying={query.loading()}
           accessMessage={accessMessage()}
           staleNotice={props.staleNotice?.()}
+          staleKind={props.staleKind?.()}
         />
       )}
     </Show>

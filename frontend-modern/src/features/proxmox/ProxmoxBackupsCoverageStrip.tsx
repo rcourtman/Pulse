@@ -11,6 +11,7 @@ import type {
   BackupVerdictTone,
 } from './proxmoxBackupVerdict';
 import type { DatastoreJobFailureGroup } from './proxmoxBackupServerJobs';
+import type { BackupSourceFreshnessKind } from './proxmoxBackupStaleness';
 import { BackupStaleHeaderCue } from './proxmoxBackupsTableShared';
 
 // The Backup health card answers "is everything backed up?" the way the
@@ -37,6 +38,7 @@ export interface CoverageStripProps {
   // Stale PVE/PBS polling notice; keeps protected counts visible while
   // preventing a reassuring green verdict dot when backup sources stopped reporting.
   staleNotice?: string | null;
+  staleKind?: BackupSourceFreshnessKind;
 }
 
 const TONE_DOT_CLASS: Record<BackupVerdictTone, string> = {
@@ -187,7 +189,7 @@ export const ProxmoxBackupsCoverageStrip: Component<CoverageStripProps> = (props
               />
               <span class="sr-only">
                 {props.staleNotice
-                  ? `${props.verdict.headline} (stale data)`
+                  ? `${props.verdict.headline} (${props.staleKind === 'collection-error' ? 'poll failed' : 'stale data'})`
                   : props.verdict.headline}
               </span>
               <Show
@@ -208,7 +210,11 @@ export const ProxmoxBackupsCoverageStrip: Component<CoverageStripProps> = (props
                 </span>
               </Show>
             </span>
-            <BackupStaleHeaderCue notice={props.staleNotice} attr="verdict" />
+            <BackupStaleHeaderCue
+              notice={props.staleNotice}
+              kind={props.staleKind}
+              attr="verdict"
+            />
             {/* These targets are outside the protected ratio. Keep their
                 counts visible on phones too, without widening the card. */}
             <For each={asides()}>
