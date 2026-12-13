@@ -174,6 +174,14 @@ Returns all unified resources. Supports query parameters:
 - **Agent context and event streams (`/api/agent/*`):** `GET /api/agent/capabilities` is an unauthenticated discovery manifest. `/api/agent/resource-context/{id}`, `/api/agent/resource-capabilities/{id}`, `/api/agent/fleet-context`, `/api/agent/changes`, `/api/agent/metric-history`, `/api/agent/patrol-control/status` (and its legacy `/api/agent/operations-loop/status` alias), and the `/api/agent/events` SSE stream require `monitoring:read`. On `/api/agent/resource-context/{id}`, `/api/agent/changes`, and `/api/agent/events`, callers without `ai:execute` (for API tokens) or `approve` action authority (for browser and proxy sessions) receive command-redacted projections (`commandRedacted: true`) with command text, raw `ActionResultV2` output, verification commands and notes, and free-form action error suffixes stripped.
 - **On-host infrastructure update checks:** `POST /api/infra-updates/check` queues a Docker update scan on the target host (which can invoke a configured registry credential helper) and therefore requires both `monitoring:write` and `execute` action authority.
 
+### Operator monitoring modes and restore controls
+
+Per-resource operator state (`PUT`/`DELETE /api/resources/{id}/operator-state`) records whether a resource runs under **Normal monitoring**, **Alerts muted**, **Expected offline**, or **Retired** (`lifecycleState: "retired"`):
+
+- **Proxmox Backup Server headers:** In **Proxmox → Backups → Backup servers**, a server whose monitoring is not normal shows an **Alerts muted**, **Expected offline**, or **Retired** badge. For **Alerts muted** and **Expected offline**, a direct **Resume monitoring** button restores `monitoringMode: "normal"` (`intentionallyOffline: false`) via `PUT /api/resources/{id}/operator-state` while keeping unrelated saved overrides (maintenance windows, criticality, notes, remediation lock, auto-remediation policy, and lifecycle state).
+- **Alert policy preview:** In **Alerts → Thresholds → Alert intent & grace → Configure policies → Per-resource override and preview**, selecting a non-normal resource displays a **Resource monitoring mode:** banner (**Alerts muted**, **Expected offline**, or **Retired**) with a direct **Resume normal monitoring** button for **Alerts muted** and **Expected offline** that uses the same non-destructive `PUT` update.
+- **Full override edits and retired resources:** Open the resource's detail drawer and switch to **Manage** to edit any override, restore **Active** lifecycle for a **Retired** resource (**Save overrides**), or delete all saved overrides (**Clear all overrides** via `DELETE`). See [Alerting](ALERTING.md) and [Proxmox Backup Server](PBS.md) for step-by-step recovery flows.
+
 ## Frontend Architecture
 
 The frontend uses SolidJS reactive selectors to derive views from the unified store:
