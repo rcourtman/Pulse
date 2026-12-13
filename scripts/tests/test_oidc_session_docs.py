@@ -493,7 +493,7 @@ class OIDCSessionDocsTest(unittest.TestCase):
         self.assertNotIn("LOG_LEVEL=debug", GUIDE.read_text())
 
     def test_session_and_refresh_claims_match_source(self):
-        router = (ROOT / "internal/api/router.go").read_text()
+        router = (ROOT / "internal/api/router_auth.go").read_text()
         session = router.split("func (r *Router) establishOIDCSession(", 1)[1].split(
             "// handleLogin", 1
         )[0]

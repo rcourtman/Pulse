@@ -770,7 +770,7 @@ class APIReferenceRoutesTest(unittest.TestCase):
     def test_runtime_branding_put_metrics_store_stall_stats_and_proxmox_proxy_match_source(self) -> None:
         reg_src = read("internal/api/router_routes_registration.go")
         branding_src = read("internal/api/runtime_branding.go")
-        router_src = read("internal/api/router.go")
+        router_src = read("internal/api/router_metrics_history.go")
         auth_sec_src = read("internal/api/router_routes_auth_security.go")
         token_bind_src = read("internal/api/agent_exec_token_binding.go")
         node_handlers_src = read("internal/api/configapi/config_node_handlers.go")

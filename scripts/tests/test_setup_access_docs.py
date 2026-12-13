@@ -327,7 +327,7 @@ class MetricsAccessDocsHTTPTest(unittest.TestCase):
         expected = {"node", "storage", "agent", "disk", "k8s", "pod", "k8s-cluster", "k8s-node",
                     "k8s-deployment", "vm", "system-container", "oci-container", "app-container",
                     "docker-host"}
-        handler = (ROOT / "internal/api/router.go").read_text().split(
+        handler = (ROOT / "internal/api/router_metrics_history.go").read_text().split(
             "func normalizeMetricsHistoryResourceType(", 1)[1].split("\n}\n", 1)[0]
         cases = " ".join(re.findall(r'case ([^:\n]+):', handler))
         self.assertEqual(set(re.findall(r'"([^"]+)"', cases)), expected)
@@ -363,8 +363,8 @@ class MetricsAccessDocsHTTPTest(unittest.TestCase):
             content,
         )
         self.assertNotIn("A 402 is a history-range entitlement failure", content)
-        router = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
-        handler = router.split("func (r *Router) handleMetricsHistory(", 1)[1].split("\nfunc (", 1)[0]
+        router = (ROOT / "internal/api/router_metrics_history.go").read_text(encoding="utf-8")
+        handler = router.split("func (r *Router) handleMetricsHistory(", 1)[1].split("\nfunc ", 1)[0]
         self.assertIn("http.StatusBadRequest", handler)
         self.assertNotIn("StatusPaymentRequired", handler)
 
