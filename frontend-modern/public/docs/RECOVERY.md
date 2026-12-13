@@ -599,7 +599,7 @@ look like current protection:
   PVE node, PVE connection, or PBS scope show a live-ticking cue beneath their
   posture (`Poll failed · <age>` or `Poll failed`, or `Poll failed` on compact
   phone layouts, when any affecting source reports an explicit collection
-  failure; otherwise `Stale · <age>` or `Stale data`, or `Stale` on compact
+  failure, or `Stale · <age>` or `Stale data`, or `Stale` on compact
   phone layouts), derived from validated provider `sourceStatus.{proxmox,pbs}.lastSeen`
   timestamps (rejecting pre-2000 zero timestamps, sorting multi-source notices
   never-read and longest-silence first so badges surface the longest silence
