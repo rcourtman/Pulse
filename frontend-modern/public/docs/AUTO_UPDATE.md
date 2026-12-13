@@ -114,15 +114,33 @@ scheduled poll or agent report, including normal retry delays.
   for a sample dated after Pulse restarted. Check a resource from each connection
   you rely on. A fresh Proxmox guest reading does not show that PBS was polled.
   If the chart shows native provider history, check the live reading separately.
+  Watch for explicit **Collection error** or **Poll failed** banners and badges
+  separately from quiet **Readings stale** notices: a collection failure points
+  to credentials, reachability, or a provider error rather than a poll still
+  waiting to run.
 - **Agents:** Open the host in **Machines**. Check that **Last seen** advances
   and that the agent reading you need has a new sample. A new check-in alone
-  does not prove that reading arrived.
+  does not prove that reading arrived. On Docker hosts, image-update registry
+  lookups share a two-minute per-cycle budget (at most 60 seconds per lookup),
+  and an incomplete cycle fails rather than sending a partial container list, so
+  a slow registry does not drop containers from the host after a restart.
 - **Alerts:** In **Alerts → Overview**, look for the live summary on an open
   threshold alert to change after restart, for example to **now, recovering**.
   **Last reading:** marks a stale value. A saved alert message, an unchanged
-  summary or an empty list does not confirm a new evaluation. If a notification
-  was due, [check delivery separately](ALERTING.md#choose-where-notifications-go).
-  Don't trigger an alert or send a Test just to check the update.
+  summary or an empty list does not confirm a new evaluation. If you updated
+  during an active `resource_and_descendants` maintenance window, Pulse
+  publishes missing Proxmox VE/PBS poll resources and resolves Docker container
+  ancestry before evaluating startup alerts so the window continues suppressing
+  restart noise. Also check that resources you expect to alert are not left in
+  **Alerts muted**, **Expected offline**, or **Retired** mode (shown as badges
+  with direct **Resume monitoring** / **Resume normal monitoring** controls in
+  Backups and Alerts). If a notification was due,
+  [check delivery separately](ALERTING.md#choose-where-notifications-go): in
+  **Alerts → Destinations**, non-retryable delivery failures are tagged
+  **Not retried**, while bursts hitting Pulse's local email per-minute rate
+  limit are queued to retry after the one-minute window resets rather than
+  dead-lettering immediately. Don't trigger an alert or send a Test just to
+  check the update.
 
 If Pulse runs in a memory-limited Proxmox LXC, check that the same guests and
 any backup datastores you already monitor report again. Before widening the
