@@ -54,10 +54,10 @@ recently across the estate, a warning banner above the map
 `Map readings are stale.`) tells you that shown status and metrics reflect the
 last received report rather than current conditions. The banner updates across
 **By host** and **By role** layouts and active search or filters, hides when you
-avoids naming resources and redacts raw error details when **Hide names** is
-enabled, and clears automatically once fresh telemetry arrives. When there is
-more than one network, a coloured mark beside a tile matches the dot on its
-network's pill.
+filter down to current-only resources or zero matches, avoids naming resources
+and redacts raw error details when **Hide names** is enabled, and
+clears automatically once fresh telemetry arrives. When there is more than one
+network, a coloured mark beside a tile matches the dot on its network's pill.
 
 - **Hover or focus** a tile to spotlight it and its connected peers (softly
   dimming unrelated tiles) and show its details in the **bottom inspector bar**.
