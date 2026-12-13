@@ -98,13 +98,13 @@ export const CEPH_PHONE_COLUMN_WIDTHS: Readonly<Record<CephPhoneColumn, number>>
 // a full-width desktop table.
 export const CEPH_COLUMN_WEIGHTS: Readonly<Record<CephColumn, number>> = {
   cluster: 20,
-  health: 10,
+  health: 12,
   quorum: 11,
   osds: 12,
   pgs: 6,
   pools: 13,
   capacity: 13,
-  services: 24,
+  services: 22,
   detail: 14,
 };
 
@@ -191,13 +191,19 @@ const STALE_INDICATOR: { variant: StatusIndicatorVariant; label: string; tone: s
   tone: WARNING_TONE,
 };
 
+const POLL_FAILED_INDICATOR: { variant: StatusIndicatorVariant; label: string; tone: string } = {
+  variant: 'warning',
+  label: 'Poll failed',
+  tone: WARNING_TONE,
+};
+
 function getClusterIndicator(
   resource: Resource,
   staleNotice: CephStaleNotice | null,
 ): { variant: StatusIndicatorVariant; label: string; tone: string } {
   const reported = classifyReported(resource);
   if (staleNotice && (reported === 'healthy' || reported === 'unknown')) {
-    return STALE_INDICATOR;
+    return staleNotice.kind === 'collection-error' ? POLL_FAILED_INDICATOR : STALE_INDICATOR;
   }
   return HEALTH_INDICATORS[reported];
 }
@@ -414,6 +420,7 @@ export const ProxmoxCephTable: Component<{
         cluster.ceph?.healthMessage,
         cluster.platformId,
         staleNotice ? 'stale data' : undefined,
+        staleNotice?.kind === 'collection-error' ? 'collection error' : undefined,
         staleNotice?.badge,
         staleNotice?.detail,
         ...(cluster.ceph?.pools?.map((p) => p.name) ?? []),
@@ -461,8 +468,9 @@ export const ProxmoxCephTable: Component<{
   // The FSID is forensic detail: searchable, and shown whole in the expansion.
   const showExpanded = createMemo(() => ['expanded', 'full'].includes(layout()));
   const showServices = createMemo(() => layout() === 'full');
+  const isCompact = () => layout() === 'compact';
   const visibleColumns = createMemo<readonly CephColumn[]>(() => {
-    if (layout() === 'compact') return CEPH_PHONE_COLUMNS;
+    if (isCompact()) return CEPH_PHONE_COLUMNS;
     const columns: CephColumn[] = ['cluster', 'health'];
     if (showMonitors()) columns.push('quorum');
     columns.push('osds');
@@ -474,7 +482,7 @@ export const ProxmoxCephTable: Component<{
   });
   const visibleColumnCount = createMemo(() => visibleColumns().length);
   const columnWidthStyle = (column: CephColumn) => {
-    if (layout() !== 'compact') {
+    if (!isCompact()) {
       return getPlatformTableWeightedColumnWidthStyle(
         column,
         CEPH_COLUMN_WEIGHTS,
@@ -484,6 +492,8 @@ export const ProxmoxCephTable: Component<{
     const phoneWidths: Partial<Record<CephColumn, number>> = CEPH_PHONE_COLUMN_WIDTHS;
     return { width: `${phoneWidths[column] ?? 0}%` };
   };
+  const compactWrapClass = () =>
+    isCompact() ? 'whitespace-normal wrap-anywhere leading-tight' : 'truncate';
 
   return (
     <Show
@@ -627,11 +637,7 @@ export const ProxmoxCephTable: Component<{
                               />
                               <div class="min-w-0 flex-1">
                                 <span
-                                  class={`block font-semibold text-base-content ${
-                                    layout() === 'compact'
-                                      ? 'whitespace-normal wrap-anywhere leading-tight'
-                                      : 'truncate'
-                                  }`}
+                                  class={`block font-semibold text-base-content ${compactWrapClass()}`}
                                   title={name}
                                 >
                                   {name}
@@ -639,7 +645,7 @@ export const ProxmoxCephTable: Component<{
                                 <Show when={staleNotice()}>
                                   {(notice) => (
                                     <span
-                                      class="block truncate text-[10px] leading-tight font-medium text-amber-700 dark:text-amber-300"
+                                      class={`block text-[10px] leading-tight font-medium ${WARNING_TONE} ${compactWrapClass()}`}
                                       data-proxmox-ceph-stale="cluster"
                                       title={notice().detail}
                                     >
@@ -671,7 +677,7 @@ export const ProxmoxCephTable: Component<{
                                 title={ind().label}
                                 ariaHidden
                               />
-                              <span class={`text-[11px] font-medium ${ind().tone}`}>
+                              <span class={`text-[11px] leading-tight font-medium ${ind().tone}`}>
                                 {ind().label}
                               </span>
                             </div>

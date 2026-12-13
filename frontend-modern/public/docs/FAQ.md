@@ -168,9 +168,11 @@ capacity are last known. Check the VE connection in Settings or the host agent.`
 Both banners can show at once. Each names the affected clusters and shows
 **Last Ceph reading** ages without assuming they came from the Proxmox VE API.
 They hide when active filters narrow to current-only clusters or live readings recover.
-Either way, Pulse marks affected clusters **Stale data**
-beneath the cluster name on both desktop and phones, switches stale **Healthy**
-or **Unknown** rows to amber **Stale** and moves them out of **Healthy** into
+On the cluster rows themselves, Pulse marks failed polls **Poll failed** (or
+`Poll failed · <age>` when the last reading age is known) and quiet clusters
+**Stale data** (`Stale · <age>`) beneath the cluster name on both desktop and
+phones, switches affected **Healthy** or **Unknown** rows and drawer headers to
+amber **Poll failed** or **Stale** and moves them out of **Healthy** into
 **Warning** while keeping worse **Warning** and **Critical** verdicts visible.
 Retained monitor, OSD, pool and capacity figures stay on screen. See
 [No data showing?](#no-data-showing) for the drawer warning and withheld live
@@ -453,9 +455,11 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   from that observation rather than a separate Proxmox source timestamp. Both
   banners appear independently, hiding when
   filters narrow to current-only clusters or live readings recover.
-  Affected rows show **Stale data** beneath the cluster name on desktop and
-  phones, moving stale **Healthy** or **Unknown** clusters out of **Healthy**
-  into **Warning** with an amber **Stale** indicator while keeping worse
+  Affected rows show **Poll failed** (`Poll failed · <age>`) for failed polls
+  and **Stale data** (`Stale · <age>`) for quiet clusters beneath the cluster
+  name on desktop and phones, moving affected **Healthy** or **Unknown**
+  clusters out of **Healthy** into **Warning** with an amber **Poll failed** or
+  **Stale** indicator (repeated in the open drawer header) while keeping worse
   **Warning** and **Critical** verdicts ahead of staleness. Retained monitor,
   OSD, pool and capacity figures remain visible. When there is no Ceph health
   message, **Detail** shows the readings warning, such as `Ceph collection
