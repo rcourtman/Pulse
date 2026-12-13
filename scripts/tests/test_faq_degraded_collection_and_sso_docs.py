@@ -323,6 +323,44 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
         self.assertIn("Collection error", map_drawer)
         self.assertIn("## Read the map", (ROOT / "docs/MAP.md").read_text(encoding="utf-8"))
 
+    def test_faq_documents_notification_delivery_failures_and_local_email_rate_limit(self):
+        faq_text = (ROOT / "docs/FAQ.md").read_text(encoding="utf-8")
+        section = norm(
+            faq_text.split(
+                "### Alert notifications not arriving or showing Not retried or Rate limited?\n",
+                1,
+            )[1].split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "**Alerts → Notifications** (`/alerts/notifications`)",
+            "**Recent delivery activity**",
+            "**Failure causes (last 7 days)**",
+            "**Notification delivery needs attention**",
+            "**Authentication failure**, **Configuration problem**, **Rejected by destination**, and **TLS failure**",
+            "**Not retried**",
+            "**Allowed Private IP Ranges for Webhooks** under **Settings → System → Network → Webhook Security**",
+            "**60 emails per minute**",
+            "`rate_limited` (`local rate limit exceeded`)",
+            "one-minute window reset (rounded up to a whole second)",
+            "**Retry retained deliveries**",
+            "**Dismiss retained failures**",
+            "[delivery health and status banners](ALERTING.md#read-delivery-health-and-status-banners)",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, section)
+
+        email_source = (
+            ROOT / "internal/notifications/email_enhanced.go"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "NotificationFailureRateLimited",
+            "local rate limit exceeded: %d emails per minute",
+            "reset := e.rateLimit.lastSent.Add(time.Minute)",
+            "reset.Truncate(time.Second).Add(time.Second).Sub(now)",
+        ):
+            with self.subTest(source="email_enhanced.go", marker=marker):
+                self.assertIn(marker, email_source)
+
 
 if __name__ == "__main__":
     unittest.main()

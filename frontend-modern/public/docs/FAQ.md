@@ -904,6 +904,41 @@ freeze/thaw or an unresponsive-host incident, defer setup, live tests and
 If logs are needed, use a bounded excerpt from the original incident and review
 it locally before sharing, as described in [Getting Help](TROUBLESHOOTING.md#-getting-help).
 
+### Alert notifications not arriving or showing Not retried or Rate limited?
+
+Open **Alerts → Notifications** (`/alerts/notifications`) and check **Recent
+delivery activity** alongside **Failure causes (last 7 days)** when a
+**Notification delivery needs attention** banner is shown. A passing **Test**
+uses your current saved destination settings and bypasses notification pauses,
+so it does not prove that live alerts or previously queued deliveries succeeded.
+
+- **Not retried:** Pulse stops retrying immediately for four deterministic
+  causes (**Authentication failure**, **Configuration problem**, **Rejected by
+  destination**, and **TLS failure**) and tags them **Not retried** next to
+  their count. Fix the underlying credentials, recipient, TLS certificate, or
+  private-network allowlist (**Allowed Private IP Ranges for Webhooks** under
+  **Settings → System → Network → Webhook Security**) before retrying.
+- **Automatic retries and email bursts (`Rate limited`):** **Connectivity
+  failure**, **Rate limited**, **Destination server error**, and **Unclassified
+  failure** stay untagged and retry automatically. Email delivery enforces a
+  local SMTP send cap defaulting to **60 emails per minute** when unset. When a
+  burst hits that local cap, Pulse returns `rate_limited`
+  (`local rate limit exceeded`) immediately and hands the queue the one-minute
+  window reset (rounded up to a whole second) as its retry delay, rather than
+  sleeping in the transport loop or dead-lettering the burst before the window
+  reopens. When an external provider returns a rate limit, avoid repeated
+  manual tests and retries.
+- **Recovering or clearing retained failures:** After editing a destination,
+  save it and send one **Test** to confirm it arrives. **Retry retained
+  deliveries** resends using the settings saved when those deliveries were
+  originally queued and can send duplicates if a destination already accepted a
+  message. Use **Dismiss retained failures** to clear the banner without
+  resending or deleting delivery history.
+
+See [delivery health and status banners](ALERTING.md#read-delivery-health-and-status-banners),
+[Webhooks](WEBHOOKS.md), and
+[notification troubleshooting](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing).
+
 ### Connection refused?
 
 Distinguish your browser's connection to Pulse from Pulse's connection to a
