@@ -620,21 +620,26 @@ presenting retained healthy states as current.
 - **Worse states stay first.** Failure and attention states such as **Offline**,
   **NotReady**, **Unschedulable**, **Failed**, **CrashLoopBackOff** and replica
   shortfalls remain visible ahead of **Stale data**, **Collection error**, and
-  **Collection degraded**. Across inventory tables, stale online or unknown rows
-  read as amber **Stale data** while worse **Offline** and **Degraded** verdicts
-  stay first. When a valid Kubernetes source timestamp is known, row status
-  badges and inline cues append the silence age (`Stale data · <age>`,
+  **Collection degraded**. Across inventory tables, stale or collection-impaired
+  online or unknown rows read as amber **Stale data**, **Collection error**, or
+  **Collection degraded** while worse **Offline** and **Degraded** verdicts stay
+  first. When a valid Kubernetes source timestamp is known, row status badges
+  and inline cues append the silence age (`Stale data · <age>`,
   `Collection error · <age>`, or `Collection degraded · <age>`) and tick live in
-  lockstep with the top banner. On **Nodes** and **Pods**, failing or degraded
-  rows also show a compact inline **Stale data**, **Collection error**, or
-  **Collection degraded** cue beneath the name without duplicating an existing
-  **Stale data**, **Collection error**, or **Collection degraded** status label. On **Events**, rows keep their **Warning** and
-  **Normal** severity dots and add an amber **Stale data** cue beneath the event
-  name. On **Active Alerts**, rows keep their **Critical**, **Warning** and
-  **Info** severity indicators. Beneath the resource name, **Stale data**
-  means the report has aged out, **Collection error** means collection failed,
-  and **Collection degraded** means collection reported a warning. Each cue shows
-  the live age of the last Kubernetes report when Pulse knows it.
+  lockstep with the top banner, using the Kubernetes source's own last report
+  without borrowing an unrelated host-agent or health-telemetry age. On
+  **Nodes** and **Pods**, failing or degraded rows also show a compact inline
+  **Stale data**, **Collection error**, or **Collection degraded** cue beneath
+  the name without duplicating an existing **Stale data**, **Collection error**,
+  or **Collection degraded** status label. On **Events**, rows keep their
+  **Warning** and **Normal** severity dots and add an amber **Stale data**,
+  **Collection error**, or **Collection degraded** cue beneath the event name
+  (with the live age of the last Kubernetes report when known). On **Active
+  Alerts**, rows keep their **Critical**, **Warning** and **Info** severity
+  indicators. Beneath the resource name, **Stale data** means the report has
+  aged out, **Collection error** means collection failed, and **Collection
+  degraded** means collection reported a warning. Each cue shows the live age of
+  the last Kubernetes report when Pulse knows it.
 - **Filters, search and overview placement.** Stale and collection-errored
   Kubernetes resources leave **Healthy** and appear under **Degraded**. Stale
   and collection-errored nodes also appear in **Nodes needing attention** on
@@ -649,6 +654,8 @@ presenting retained healthy states as current.
   `No Kubernetes report for <age> — showing the last values received.`,
   `Kubernetes collection error — showing the last report received.`, or
   `Kubernetes collection is degraded — showing the last report received.`,
+  appending `Last Kubernetes report: <age> ago.` for collection errors and
+  degraded collection when the Kubernetes source has a recorded report time,
   followed by `Last error:` when Pulse recorded a source error, plus `This alert
   reflects the last report received and may no longer be current.` in alert
   drawers) whose silence age ticks live while the drawer stays open, keeping the
