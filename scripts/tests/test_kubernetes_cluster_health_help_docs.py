@@ -105,6 +105,26 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_faq_documents_kubernetes_collection_error_degraded_and_live_ages(
+        self,
+    ) -> None:
+        faq_doc = (ROOT / "docs/FAQ.md").read_text(encoding="utf-8")
+        public_faq_doc = (ROOT / "frontend-modern/public/docs/FAQ.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(faq_doc, public_faq_doc)
+
+        normalized = " ".join(faq_doc.split())
+        for phrase in (
+            "adding the live last-reading age from the Kubernetes source's own last report without borrowing an unrelated host-agent or health-telemetry age",
+            "compact inline **Stale data**, **Collection error**, or **Collection degraded** cue (without duplicating an existing **Stale data**, **Collection error**, or **Collection degraded** status label)",
+            "`Kubernetes collection error — showing the last report received.`",
+            "`Kubernetes collection is degraded — showing the last report received.`",
+            "appending `Last Kubernetes report: <age> ago.` when the Kubernetes source has a recorded report time",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()

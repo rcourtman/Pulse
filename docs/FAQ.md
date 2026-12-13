@@ -625,13 +625,15 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   with the remaining Kubernetes inventory tables (**Autoscaling**, **Services**,
   **Networking**, **Storage**, **Configuration**, **Policy** and **Events**),
   show **Stale data** (or **Collection error** / **Collection degraded** when
-  collection fails, with `Last error` in expanded drawers while keeping pending
-  or unknown sightings quiet) when Kubernetes reporting goes quiet or hits a
-  collection error, even if a merged host agent or attached availability check
-  keeps the host online. Across all Kubernetes tabs (**Overview**, **Nodes**,
-  **Workloads**, **Services**, **Storage**, **Configuration**, and **Events**,
-  including direct bookmarks), when any Kubernetes resource source has
-  explicitly aged out, a page-level banner (**Some Kubernetes readings are
+  collection fails, adding the live last-reading age from the Kubernetes
+  source's own last report without borrowing an unrelated host-agent or
+  health-telemetry age, with `Last error` in expanded drawers while keeping
+  pending or unknown sightings quiet) when Kubernetes reporting goes quiet or
+  hits a collection error, even if a merged host agent or attached availability
+  check keeps the host online. Across all Kubernetes tabs (**Overview**,
+  **Nodes**, **Workloads**, **Services**, **Storage**, **Configuration**, and
+  **Events**, including direct bookmarks), when any Kubernetes resource source
+  has explicitly aged out, a page-level banner (**Some Kubernetes readings are
   stale**: `Readiness and alerts may reflect an older report. Check that the
   Pulse agent is still reporting Kubernetes data.`) appears above the tab
   content without labelling a pending or unrelated source stale, and clears
@@ -639,16 +641,22 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   are impaired without an aged-out reading, the banner instead reads **Some
   Kubernetes collection sources are degraded** (`Readiness and alerts may
   reflect an older report because Pulse could not refresh Kubernetes data. Check
-  the Pulse agent and cluster API connection.`). Worse states such as **Offline**, **NotReady**,
-  **Unschedulable**, **Failed**, **CrashLoopBackOff** and replica shortfalls
-  stay ahead of staleness, and **Events** rows keep their **Warning** and
-  **Normal** severity dots alongside the **Stale data** cue. Stale resources
-  move out of **Healthy** into **Degraded** and **Nodes needing attention**,
-  inventory search matches **Stale data** and recorded source errors, and
-  expanded object and record drawers (including ConfigMaps, Secrets,
-  ServiceAccounts, RBAC, Policy and Events) show
-  `Showing the last Kubernetes report — no fresh update received recently.`
-  without hiding retained metrics or counts.
+  the Pulse agent and cluster API connection.`). Worse states such as
+  **Offline**, **NotReady**, **Unschedulable**, **Failed**,
+  **CrashLoopBackOff**, **Pending** and replica shortfalls stay ahead of
+  staleness alongside a compact inline **Stale data**, **Collection error**, or
+  **Collection degraded** cue (without duplicating an existing **Stale data**,
+  **Collection error**, or **Collection degraded** status label), and **Events**
+  rows keep their **Warning** and **Normal** severity dots alongside the **Stale
+  data** cue. Stale resources move out of **Healthy** into **Degraded** and
+  **Nodes needing attention**, inventory search matches **Stale data** and
+  recorded source errors, and expanded object and record drawers (including
+  ConfigMaps, Secrets, ServiceAccounts, RBAC, Policy and Events) show
+  `Showing the last Kubernetes report — no fresh update received recently.` (or
+  `Kubernetes collection error — showing the last report received.` /
+  `Kubernetes collection is degraded — showing the last report received.`,
+  appending `Last Kubernetes report: <age> ago.` when the Kubernetes source has
+  a recorded report time) without hiding retained metrics or counts.
 - **Docker Compose applications and Swarm** (`/docker/applications` and
   `/docker/swarm`, covering Services, Tasks, Nodes, Configs and Secrets) show
   **Stale data** when Docker reporting goes quiet or hits a collection error,
