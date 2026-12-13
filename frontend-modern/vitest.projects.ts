@@ -1243,11 +1243,14 @@ export function partitionVitestFiles(frontendRoot: string): {
 
       const rel = path.relative(frontendRoot, current).split(path.sep).join('/');
       // src/i18n/ and temperature.ts are read-only unless a test/dep calls their
-      // guarded mutators; relativeTimeClock.ts disposes its shared tick via onCleanup.
+      // guarded mutators; relativeTimeClock.ts disposes its shared tick via onCleanup;
+      // localStorage.ts has no module-level mutable state and cleans up its window
+      // listeners via onCleanup while shared-reset/solid-shared clear storage in afterAll.
       if (
         rel.startsWith('src/i18n/') ||
         rel === 'src/utils/temperature.ts' ||
-        rel === 'src/utils/relativeTimeClock.ts'
+        rel === 'src/utils/relativeTimeClock.ts' ||
+        rel === 'src/utils/localStorage.ts'
       ) {
         continue;
       }
@@ -1289,6 +1292,7 @@ export function partitionVitestFiles(frontendRoot: string): {
         rel.startsWith('src/i18n/') ||
         rel === 'src/utils/temperature.ts' ||
         rel === 'src/utils/relativeTimeClock.ts' ||
+        rel === 'src/utils/localStorage.ts' ||
         rel === 'src/hooks/useBreakpoint.ts' ||
         rel === 'src/hooks/useKioskMode.ts' ||
         rel === 'src/utils/url.ts' ||
@@ -1323,7 +1327,10 @@ export function partitionVitestFiles(frontendRoot: string): {
 
   const canShareNodeIsolate = (filePath: string): boolean => {
     const source = readSource(filePath);
-    if (SHARED_NODE_UNSAFE_RE.test(source) || needsNonEnglishLocalesForSource(source)) {
+    if (/@vitest-environment/.test(source) || needsNonEnglishLocalesForSource(source)) {
+      return false;
+    }
+    if (SHARED_NODE_UNSAFE_RE.test(stripCommentsForStateScan(source))) {
       return false;
     }
     return !hasStatefulSharedDep(filePath);
@@ -1332,10 +1339,13 @@ export function partitionVitestFiles(frontendRoot: string): {
   const canShareJsdomIsolate = (filePath: string): boolean => {
     const source = readSource(filePath);
     if (
-      SHARED_JSDOM_UNSAFE_RE.test(source) ||
+      /@vitest-environment/.test(source) ||
       needsJestDomForSource(filePath, source) ||
       needsNonEnglishLocalesForSource(source)
     ) {
+      return false;
+    }
+    if (SHARED_JSDOM_UNSAFE_RE.test(stripCommentsForStateScan(source))) {
       return false;
     }
     return !hasStatefulSharedDep(filePath);
@@ -1343,11 +1353,11 @@ export function partitionVitestFiles(frontendRoot: string): {
 
   const canShareSolidJsdomIsolate = (filePath: string): boolean => {
     const source = readSource(filePath);
-    if (
-      SHARED_SOLID_UNSAFE_RE.test(source) ||
-      TOP_LEVEL_REACTIVE_RE.test(source) ||
-      needsNonEnglishLocalesForSource(source)
-    ) {
+    if (/@vitest-environment/.test(source) || needsNonEnglishLocalesForSource(source)) {
+      return false;
+    }
+    const stripped = stripCommentsForStateScan(source);
+    if (SHARED_SOLID_UNSAFE_RE.test(stripped) || TOP_LEVEL_REACTIVE_RE.test(stripped)) {
       return false;
     }
     return !hasStatefulSolidDep(filePath);

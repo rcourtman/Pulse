@@ -116,8 +116,7 @@ if (
   typeof window !== 'undefined' &&
   (initialTestPath === undefined ||
     initialTestSource === null ||
-    needsFastWaitForForSource(initialTestPath, initialTestSource) ||
-    needsJestDomForSource(initialTestPath, initialTestSource))
+    needsFastWaitForForSource(initialTestPath, initialTestSource))
 ) {
   installFastTestingLibraryWaitFor();
 }

@@ -14,16 +14,16 @@ describe('vitest fast waitFor settlement and window.scrollTo setup', () => {
     vi.restoreAllMocks();
   });
 
-  it('detects testing-library, waitFor, findBy, and TSX files while skipping unrelated .test.ts files', () => {
+  it('detects waitFor, findBy, and waitForElementToBeRemoved while skipping synchronous render and pure tests', () => {
     expect(needsFastWaitForForSource('src/components/Foo.test.tsx', 'expect(1).toBe(1)')).toBe(
-      true,
+      false,
     );
     expect(
       needsFastWaitForForSource(
         'src/hooks/useFoo.test.ts',
         "import { renderHook } from '@solidjs/testing-library';",
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       needsFastWaitForForSource('src/utils/bar.test.ts', 'await waitFor(() => expect(ok))'),
     ).toBe(true);
@@ -32,6 +32,12 @@ describe('vitest fast waitFor settlement and window.scrollTo setup', () => {
     ).toBe(true);
     expect(
       needsFastWaitForForSource('src/utils/bar.test.ts', 'await screen.findAllByRole("row")'),
+    ).toBe(true);
+    expect(
+      needsFastWaitForForSource(
+        'src/components/Foo.test.tsx',
+        'await waitForElementToBeRemoved(() => el)',
+      ),
     ).toBe(true);
     expect(
       needsFastWaitForForSource('src/utils/pure.test.ts', 'expect(formatBytes(1024)).toBe("1 KB")'),
