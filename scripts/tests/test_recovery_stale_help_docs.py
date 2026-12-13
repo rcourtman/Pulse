@@ -280,6 +280,44 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="RECOVERY.md", phrase=phrase):
                 self.assertIn(phrase, where_to_look)
 
+    def test_recovery_doc_covers_muted_pbs_server_restore_controls(self) -> None:
+        doc = (ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
+        normalized = " ".join(doc.split())
+        table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+        ).read_text(encoding="utf-8")
+        operator_state = (
+            ROOT / "frontend-modern/src/api/resourceOperatorState.ts"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "badgeLabel: 'Alerts muted'",
+            "badgeLabel: 'Expected offline'",
+            "badgeLabel: 'Retired'",
+        ):
+            with self.subTest(source="resourceOperatorState.ts", marker=marker):
+                self.assertIn(marker, operator_state)
+
+        for marker in (
+            "data-backup-server-monitoring={summary().kind}",
+            "'Resume monitoring'",
+            "showLabel: 'Show server'",
+        ):
+            with self.subTest(source="ProxmoxBackupServersTable.tsx", marker=marker):
+                self.assertIn(marker, table)
+
+        for phrase in (
+            "separate stale and failed-poll indicators mark affected summaries and rows",
+            "displays an **Alerts muted**, **Expected offline**, or **Retired** badge in its **Backup servers** header",
+            "in the collapsed **Server** disclosure summary on its datastore rows",
+            "choose **Resume monitoring** beside the badge to restore **Normal monitoring** without clearing unrelated operator overrides",
+            "restore a **Retired** server's **Active** lifecycle",
+            "choose **Show server**, and switch to the **Manage** tab",
+            "[Un-muting an API-only PBS server](PBS.md#un-muting-an-api-only-pbs-server)",
+        ):
+            with self.subTest(doc="RECOVERY.md", phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()

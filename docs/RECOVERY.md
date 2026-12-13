@@ -39,10 +39,11 @@ There is no top-level Recovery page. Open the existing platform view:
   the reason appears beneath its name. For example, **Only guest snapshots**
   means Pulse found snapshots but no separate backup. **OK** in the Task
   column describes the job result. Expand the row to inspect the restore
-  points and task history. Backup servers have
-  their own rows on the same page. When Proxmox VE or PBS polling goes quiet or
-  hits an error, stale indicators mark affected summaries and rows rather than
-  showing retained data as fresh. See
+  points and task history. Backup servers have their own rows on the same page,
+  including monitoring-mode badges and direct restore controls when alerts are
+  muted or expected offline. When Proxmox VE or PBS polling goes quiet or hits
+  an error, separate stale and failed-poll indicators mark affected summaries
+  and rows rather than showing retained data as fresh. See
   [Stale Proxmox backup telemetry](#stale-proxmox-backup-telemetry).
 - **Proxmox → Replication** (`/proxmox/replication`): scheduled ZFS
   replication jobs between Proxmox VE nodes, read separately from PBS backups.
@@ -640,8 +641,17 @@ look like current protection:
   age live when it is known. A failed collection takes its age only from
   `sourceStatus.pbs.lastSeen`, not from a linked agent. With no PBS reading
   time, the failure badge has no age and the collection banner says
-  **no reading time reported**. See
-  [Stale PBS readings and unread datastore capacity](PBS.md#stale-pbs-readings-and-unread-datastore-capacity).
+  **no reading time reported**. A muted, expected-offline, or retired PBS server
+  also displays an **Alerts muted**, **Expected offline**, or **Retired** badge
+  in its **Backup servers** header (and in the collapsed **Server** disclosure
+  summary on its datastore rows). For **Alerts muted** and **Expected offline**,
+  choose **Resume monitoring** beside the badge to restore **Normal monitoring**
+  without clearing unrelated operator overrides. To inspect all overrides or
+  restore a **Retired** server's **Active** lifecycle, open one of its datastore
+  rows (or the server row when it has no datastores), choose **Show server**,
+  and switch to the **Manage** tab. See
+  [Stale PBS readings and unread datastore capacity](PBS.md#stale-pbs-readings-and-unread-datastore-capacity)
+  and [Un-muting an API-only PBS server](PBS.md#un-muting-an-api-only-pbs-server).
 
 When live PVE or PBS polling recovers, the banner, header cues, row cues, and
 drawer notices clear automatically. While telemetry is stale, check the affected
