@@ -2239,6 +2239,132 @@ describe('useWorkloads', () => {
       dispose();
     }
   });
+
+  it('distinguishes explicit primary-provider collection errors from quiet staleness with live-ticking badges', async () => {
+    const { useWorkloads, resolveWorkloadStalePresentation, __resetWorkloadsCacheForTests } =
+      await import('@/hooks/useWorkloads');
+    __resetWorkloadsCacheForTests();
+    const nowMs = Date.parse('2026-12-05T12:00:00.000Z');
+    const lastSeen25m = new Date(nowMs - 25 * 60_000).toISOString();
+    const lastSeen18m = new Date(nowMs - 18 * 60_000).toISOString();
+
+    const [snapshot, setSnapshot] = createSignal<any[]>([]);
+    let dispose = () => {};
+    let result!: ReturnType<typeof useWorkloads>;
+    createRoot((d) => {
+      dispose = d;
+      result = useWorkloads(() => true, { resourceSnapshot: snapshot });
+    });
+
+    try {
+      setSnapshot([
+        {
+          ...sampleResource,
+          id: 'pve-unauth-201',
+          name: 'billing-api',
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '25m' }] },
+          sourceStatus: {
+            proxmox: {
+              status: 'unauthorized',
+              error: 'Proxmox API token rejected (401)',
+              lastSeen: lastSeen25m,
+            },
+          },
+        },
+        {
+          ...sampleResource,
+          id: 'pve-error-unaged-202',
+          name: 'auth-worker',
+          health: { verdict: 'ok', reasons: [] },
+          sourceStatus: {
+            proxmox: {
+              status: 'error',
+              error: 'dial tcp 10.20.30.40:8006: i/o timeout',
+            },
+          },
+        },
+        {
+          ...sampleResource,
+          id: 'pve-pending-error-203',
+          name: 'pending-fail',
+          health: { verdict: 'ok', reasons: [] },
+          sourceStatus: {
+            proxmox: {
+              status: 'unknown',
+              error: 'HTTP 502 Bad Gateway',
+            },
+          },
+        },
+        {
+          id: 'vsphere-error-204',
+          type: 'vm',
+          name: 'vcenter-billing-01',
+          status: 'running',
+          lastSeen: lastSeen18m,
+          sources: ['vmware-vsphere'],
+          platformScopes: ['vmware-vsphere'],
+          health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
+          sourceStatus: {
+            vmware: {
+              status: 'failed',
+              error: 'vCenter SOAP session expired',
+              lastSeen: lastSeen18m,
+            },
+          },
+          vmware: { managedObjectId: 'vm-204', connectionName: 'vc-edge' },
+        },
+      ]);
+      await flushAsync();
+
+      const byId = new Map(result.workloads().map((guest) => [guest.id, guest]));
+
+      const pveUnauth = byId.get('pve-unauth-201')?.telemetryStale;
+      expect(pveUnauth).toEqual({
+        kind: 'collection-error',
+        label: 'Collection error',
+        age: '25m',
+        error: 'Proxmox API token rejected (401)',
+        lastReadingMs: Date.parse(lastSeen25m),
+        detail:
+          'Proxmox collection error: Proxmox API token rejected (401) (last report 25m ago). Showing the last values received.',
+      });
+      expect(resolveWorkloadStalePresentation(pveUnauth!, nowMs + 60_000)).toEqual({
+        age: '26m',
+        badge: 'Collection error · 26m',
+        detail:
+          'Proxmox collection error: Proxmox API token rejected (401) (last report 26m ago). Showing the last values received.',
+        deferredMetricMessage: 'Last value received 26m ago.',
+      });
+
+      const pveUnaged = byId.get('pve-error-unaged-202')?.telemetryStale;
+      expect(pveUnaged?.kind).toBe('collection-error');
+      expect(resolveWorkloadStalePresentation(pveUnaged!, nowMs)).toEqual({
+        age: null,
+        badge: 'Collection error',
+        detail:
+          'Proxmox collection error: dial tcp 10.20.30.40:8006: i/o timeout. Showing the last values received.',
+        deferredMetricMessage: 'Last value received before collection failed.',
+      });
+
+      const pvePendingError = byId.get('pve-pending-error-203')?.telemetryStale;
+      expect(pvePendingError?.kind).toBe('collection-error');
+      expect(pvePendingError?.detail).toBe(
+        'Proxmox collection error: HTTP 502 Bad Gateway. Showing the last values received.',
+      );
+
+      const vsphereFailed = byId.get('vsphere-error-204')?.telemetryStale;
+      expect(vsphereFailed?.kind).toBe('collection-error');
+      expect(resolveWorkloadStalePresentation(vsphereFailed!, nowMs)).toEqual({
+        age: '18m',
+        badge: 'Collection error · 18m',
+        detail:
+          'vCenter collection error: vCenter SOAP session expired (last report 18m ago). Showing the last values received.',
+        deferredMetricMessage: 'Last value received 18m ago.',
+      });
+    } finally {
+      dispose();
+    }
+  });
 });
 
 describe('resource-owned workload identity', () => {

@@ -92,6 +92,7 @@ function WorkloadStaleCue(props: {
   return (
     <span
       data-workload-stale-cue
+      data-workload-stale-kind={props.stale.kind ?? 'stale'}
       class={`inline-flex shrink-0 items-center text-[10px] font-medium leading-tight text-amber-800 dark:text-amber-300 ${props.usesCondensedIdentity ? 'whitespace-normal wrap-anywhere' : 'whitespace-nowrap'}`}
       title={presentation().detail}
     >
