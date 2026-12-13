@@ -275,6 +275,54 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
             disk_drawer,
         )
 
+    def test_faq_documents_infrastructure_map_collection_error_and_stale_banners(self):
+        no_data_section = norm(
+            (ROOT / "docs/FAQ.md")
+            .read_text(encoding="utf-8")
+            .split("### No data showing?\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "**Infrastructure Map** (`/map`)",
+            "**Some map collections failed.**",
+            "**Some map collections failed and other readings are stale.**",
+            "**Some map readings are stale.**",
+            "**Map readings are stale.**",
+            "**Map readings are stale and some collections failed.**",
+            "`Shown status and metrics reflect the last received report, not current conditions.`",
+            "**POLL ERR**",
+            "**Collection error**",
+            "**Critical & warning**",
+            "**Hide names**",
+            "[See everything on one map](MAP.md)",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, no_data_section)
+
+        map_surface = (
+            ROOT / "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx"
+        ).read_text(encoding="utf-8")
+        map_drawer = (
+            ROOT / "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx"
+        ).read_text(encoding="utf-8")
+        map_model = (
+            ROOT / "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "Map readings are stale and some collections failed.",
+            "Map readings are stale.",
+            "Some map collections failed and other readings are stale.",
+            "Some map collections failed.",
+            "Some map readings are stale.",
+            "Shown status and metrics reflect the last received report, not current conditions.",
+            "Hide names",
+        ):
+            with self.subTest(source="InfrastructureMapSurface.tsx", marker=marker):
+                self.assertIn(marker, map_surface)
+        self.assertIn("return 'POLL ERR';", map_model)
+        self.assertIn("Collection error", map_drawer)
+        self.assertTrue((ROOT / "docs/MAP.md").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
