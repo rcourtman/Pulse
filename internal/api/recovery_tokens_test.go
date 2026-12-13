@@ -13,6 +13,7 @@ import (
 const recoveryBindIP = "10.0.0.1"
 
 func TestRecoveryToken_Fields(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	expiry := now.Add(time.Hour)
 	usedAt := now.Add(30 * time.Minute)
@@ -57,6 +58,7 @@ func newTestRecoveryStore(t *testing.T) *RecoveryTokenStore {
 }
 
 func TestRecoveryTokenStore_GenerateRecoveryToken(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	token, err := store.GenerateRecoveryToken(time.Hour, recoveryBindIP)
@@ -91,6 +93,7 @@ func TestRecoveryTokenStore_GenerateRecoveryToken(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_GenerateRecoveryToken_Uniqueness(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	tokens := make(map[string]bool)
@@ -107,6 +110,7 @@ func TestRecoveryTokenStore_GenerateRecoveryToken_Uniqueness(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_GenerateRecoveryToken_ExpiryDurations(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		duration time.Duration
@@ -146,6 +150,7 @@ func TestRecoveryTokenStore_GenerateRecoveryToken_ExpiryDurations(t *testing.T) 
 }
 
 func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_ValidToken(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	token, err := store.GenerateRecoveryToken(time.Hour, recoveryBindIP)
@@ -175,6 +180,7 @@ func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_ValidToken(t *test
 }
 
 func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_RejectsDifferentIP(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	token, err := store.GenerateRecoveryToken(time.Hour, recoveryBindIP)
@@ -191,6 +197,7 @@ func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_RejectsDifferentIP
 }
 
 func TestRecoveryTokenStore_IsRecoveryTokenValidConstantTime_DoesNotConsume(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	token, err := store.GenerateRecoveryToken(time.Hour, recoveryBindIP)
@@ -215,6 +222,7 @@ func TestRecoveryTokenStore_IsRecoveryTokenValidConstantTime_DoesNotConsume(t *t
 }
 
 func TestRecoveryTokenStore_IsRecoveryTokenValidConstantTime_InvalidOrUsed(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	if store.IsRecoveryTokenValidConstantTime("missing-token", recoveryBindIP) {
@@ -234,6 +242,7 @@ func TestRecoveryTokenStore_IsRecoveryTokenValidConstantTime_InvalidOrUsed(t *te
 }
 
 func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_InvalidToken(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	// Generate a valid token but try to validate with a different one
@@ -248,6 +257,7 @@ func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_InvalidToken(t *te
 }
 
 func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_ExpiredToken(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	// Create an already-expired token directly
@@ -268,6 +278,7 @@ func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_ExpiredToken(t *te
 }
 
 func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_UsedToken(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	token, err := store.GenerateRecoveryToken(time.Hour, recoveryBindIP)
@@ -287,6 +298,7 @@ func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_UsedToken(t *testi
 }
 
 func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_EmptyStore(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	if store.ValidateRecoveryTokenConstantTime("any-token", recoveryBindIP) {
@@ -295,6 +307,7 @@ func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_EmptyStore(t *test
 }
 
 func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_ConcurrentUse(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	token, err := store.GenerateRecoveryToken(time.Hour, recoveryBindIP)
@@ -333,6 +346,7 @@ func TestRecoveryTokenStore_ValidateRecoveryTokenConstantTime_ConcurrentUse(t *t
 }
 
 func TestRecoveryTokenStore_Cleanup(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	// Add tokens: one valid, one expired, one used long ago
@@ -386,6 +400,7 @@ func TestRecoveryTokenStore_Cleanup(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_Cleanup_RemovesExpiredEvenIfRecentlyUsed(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	// Add a token that's expired but was used recently (less than 24 hours ago)
@@ -417,6 +432,7 @@ func TestRecoveryTokenStore_Cleanup_RemovesExpiredEvenIfRecentlyUsed(t *testing.
 }
 
 func TestRecoveryTokenStore_Cleanup_KeepsUnexpiredUsedTokens(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	// A used token that hasn't expired yet and was used recently should be kept
@@ -445,6 +461,7 @@ func TestRecoveryTokenStore_Cleanup_KeepsUnexpiredUsedTokens(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_Persistence_Save(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	store := &RecoveryTokenStore{
@@ -485,6 +502,7 @@ func TestRecoveryTokenStore_Persistence_Save(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_Persistence_Load(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	// Create first store and generate token
@@ -521,6 +539,7 @@ func TestRecoveryTokenStore_Persistence_Load(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_Load_MigratesLegacyFormat(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	rawToken := "abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234"
 	legacyJSON := `{
@@ -569,6 +588,7 @@ func TestRecoveryTokenStore_Load_MigratesLegacyFormat(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_Persistence_FilterExpiredOnLoad(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	// Create store with an expired token
@@ -612,6 +632,7 @@ func TestRecoveryTokenStore_Persistence_FilterExpiredOnLoad(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_Persistence_KeepRecentlyUsedOnLoad(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	// Create store with a recently used (but expired) token
@@ -656,6 +677,7 @@ func TestRecoveryTokenStore_Persistence_KeepRecentlyUsedOnLoad(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_Load_MissingFile(t *testing.T) {
+	t.Parallel()
 	store := &RecoveryTokenStore{
 		tokens:      make(map[string]*RecoveryToken),
 		dataPath:    t.TempDir(), // Empty directory
@@ -675,6 +697,7 @@ func TestRecoveryTokenStore_Load_MissingFile(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_Load_InvalidJSON(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	// Write invalid JSON
@@ -702,6 +725,7 @@ func TestRecoveryTokenStore_Load_InvalidJSON(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_Load_ReadError(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	// Create a directory where the tokens file should be - reading it will fail
@@ -729,6 +753,7 @@ func TestRecoveryTokenStore_Load_ReadError(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_StopCleanup(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 
 	// Start cleanup routine
@@ -751,6 +776,7 @@ func TestRecoveryTokenStore_StopCleanup(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_SaveUnsafe_MkdirAllError(t *testing.T) {
+	t.Parallel()
 	// Create a file where the directory should be - MkdirAll will fail
 	tmpDir := t.TempDir()
 	blockedPath := filepath.Join(tmpDir, "blocked")
@@ -789,6 +815,7 @@ func TestRecoveryTokenStore_SaveUnsafe_MkdirAllError(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_SaveUnsafe_WriteFileError(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("Skipping permission test running as root")
 	}
@@ -834,6 +861,7 @@ func TestRecoveryTokenStore_SaveUnsafe_WriteFileError(t *testing.T) {
 }
 
 func TestRecoveryTokenStore_SaveUnsafe_RenameError(t *testing.T) {
+	t.Parallel()
 	// This test ensures rename errors are handled.
 	// Creating a rename error is tricky - we'll create a directory at the target path
 	tmpDir := t.TempDir()
@@ -886,5 +914,6 @@ func containsTokenSubstring(s, substr string) bool {
 }
 
 func TestRecoveryTokenStore_StartupRegularInventoryLink(t *testing.T) {
+	t.Parallel()
 	testAuthInventoryRegularLink(t, "recovery_tokens")
 }

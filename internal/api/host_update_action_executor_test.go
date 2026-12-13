@@ -98,6 +98,7 @@ func hostUpdateDispatchAttempt(t *testing.T, actionID string, now time.Time) uni
 }
 
 func TestHostUpdateActionExecutorDispatchesTypedOperationAndProjectsVerification(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{
@@ -132,6 +133,7 @@ func TestHostUpdateActionExecutorDispatchesTypedOperationAndProjectsVerification
 }
 
 func TestHostUpdateActionFeasibilityReturnsAgentRefusalBeforeApproval(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
 	resource := hostUpdateActionResource(now)
@@ -152,6 +154,7 @@ func TestHostUpdateActionFeasibilityReturnsAgentRefusalBeforeApproval(t *testing
 }
 
 func TestHostUpdateActionExecutorReportsInconclusiveVerificationHonestly(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{snapshot: models.StateSnapshot{LastUpdate: now}, resources: []unified.Resource{hostUpdateActionResource(now)}})
@@ -173,6 +176,7 @@ func TestHostUpdateActionExecutorReportsInconclusiveVerificationHonestly(t *test
 }
 
 func TestHostUpdateReconcileDelayedTerminalReceiptPreservesAgentAttestedEvidenceWithoutResend(t *testing.T) {
+	t.Parallel()
 	terminalAt := time.Now().UTC().Add(-2 * time.Hour)
 	receivedAt := terminalAt.Add(2 * time.Hour)
 	attempt := hostUpdateDispatchAttempt(t, "action-host-update", terminalAt)
@@ -213,6 +217,7 @@ func TestHostUpdateReconcileDelayedTerminalReceiptPreservesAgentAttestedEvidence
 }
 
 func TestHostUpdateReconcileLegacyTerminalReceiptDowngradesUnknownHealthWithoutResend(t *testing.T) {
+	t.Parallel()
 	terminalAt := time.Now().UTC().Add(-2 * time.Hour)
 	receivedAt := terminalAt.Add(2 * time.Hour)
 	attempt := hostUpdateDispatchAttempt(t, "action-host-update", terminalAt)
@@ -240,6 +245,7 @@ func TestHostUpdateReconcileLegacyTerminalReceiptDowngradesUnknownHealthWithoutR
 }
 
 func TestPatrolFullModeRunsHostUpdateThroughCanonicalLifecycle(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	h := NewResourceHandlers(&config.Config{DataPath: t.TempDir()})
 	h.SetStateProvider(resourceUnifiedSeedProvider{snapshot: models.StateSnapshot{LastUpdate: now}, resources: []unified.Resource{hostUpdateActionResource(now)}})
@@ -289,6 +295,7 @@ func TestPatrolFullModeRunsHostUpdateThroughCanonicalLifecycle(t *testing.T) {
 }
 
 func TestHostUpdateActionAvailabilityFailsClosed(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	tests := []struct {
 		name       string
@@ -319,6 +326,7 @@ func TestHostUpdateActionAvailabilityFailsClosed(t *testing.T) {
 }
 
 func TestHostUpdateCompatibleProposalRefusesLiveAgentDowngradeBeforeExecuting(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := hostUpdateActionResource(now)
 	resource.Capabilities[0].MinimumApprovalLevel = unified.ApprovalNone
@@ -354,6 +362,7 @@ func TestHostUpdateCompatibleProposalRefusesLiveAgentDowngradeBeforeExecuting(t 
 }
 
 func TestHostUpdateSelfReportedReceiptSupportCannotBypassLiveServerVersion(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	resource := hostUpdateActionResource(now)
 	for _, version := range []int{0, operationreceipt.ProtocolVersion + 1} {

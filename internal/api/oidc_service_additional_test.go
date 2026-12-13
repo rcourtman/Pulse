@@ -19,6 +19,7 @@ import (
 )
 
 func TestOIDCServiceMatches(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{
 		snapshot: oidcSnapshot{
 			issuer:       "https://issuer.example.com",
@@ -52,6 +53,7 @@ func TestOIDCServiceMatches(t *testing.T) {
 }
 
 func TestEmptyOIDCSnapshotNormalizesScopes(t *testing.T) {
+	t.Parallel()
 	snapshot := emptyOIDCSnapshot()
 	if snapshot.scopes == nil {
 		t.Fatal("expected scopes slice to be normalized")
@@ -59,6 +61,7 @@ func TestEmptyOIDCSnapshotNormalizesScopes(t *testing.T) {
 }
 
 func TestOIDCServiceStateEntryAndConsume(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{stateStore: newOIDCStateStore()}
 
 	state, entry, err := svc.newStateEntry("", "/return")
@@ -82,6 +85,7 @@ func TestOIDCServiceStateEntryAndConsume(t *testing.T) {
 }
 
 func TestOIDCServiceAuthCodeURLIncludesPKCE(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{
 		oauth2Cfg: &oauth2.Config{Endpoint: oauth2.Endpoint{AuthURL: "https://issuer.example.com/auth"}, ClientID: "client"},
 	}
@@ -96,6 +100,7 @@ func TestOIDCServiceAuthCodeURLIncludesPKCE(t *testing.T) {
 }
 
 func TestOIDCServiceExchangeCode(t *testing.T) {
+	t.Parallel()
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
@@ -131,6 +136,7 @@ func TestOIDCServiceExchangeCode(t *testing.T) {
 }
 
 func TestHashCABundle(t *testing.T) {
+	t.Parallel()
 	if hash, err := hashCABundle(""); err != nil || hash != "" {
 		t.Fatalf("expected empty hash, got %q err=%v", hash, err)
 	}
@@ -152,6 +158,7 @@ func TestHashCABundle(t *testing.T) {
 }
 
 func TestOIDCStateStoreCleanupAndConsume(t *testing.T) {
+	t.Parallel()
 	store := &oidcStateStore{entries: make(map[string]*oidcStateEntry), stopCleanup: make(chan struct{})}
 	store.Put("expired", &oidcStateEntry{ExpiresAt: time.Now().Add(-time.Minute)})
 	store.Put("active", &oidcStateEntry{ExpiresAt: time.Now().Add(time.Minute)})
@@ -172,6 +179,7 @@ func TestOIDCStateStoreCleanupAndConsume(t *testing.T) {
 }
 
 func TestOIDCStateStorePutEvictsEarliestExpiryWhenAtCapacity(t *testing.T) {
+	t.Parallel()
 	store := &oidcStateStore{entries: make(map[string]*oidcStateEntry), stopCleanup: make(chan struct{})}
 	base := time.Now().Add(time.Minute)
 
@@ -195,6 +203,7 @@ func TestOIDCStateStorePutEvictsEarliestExpiryWhenAtCapacity(t *testing.T) {
 }
 
 func TestOIDCStateStorePutDropsExpiredEntriesBeforeEvicting(t *testing.T) {
+	t.Parallel()
 	store := &oidcStateStore{entries: make(map[string]*oidcStateEntry), stopCleanup: make(chan struct{})}
 	store.entries["expired"] = &oidcStateEntry{ExpiresAt: time.Now().Add(-time.Minute)}
 
@@ -219,6 +228,7 @@ func TestOIDCStateStorePutDropsExpiredEntriesBeforeEvicting(t *testing.T) {
 }
 
 func TestOIDCStateStoreStop(t *testing.T) {
+	t.Parallel()
 	store := &oidcStateStore{entries: make(map[string]*oidcStateEntry), stopCleanup: make(chan struct{})}
 	store.Stop()
 	select {
@@ -229,6 +239,7 @@ func TestOIDCStateStoreStop(t *testing.T) {
 }
 
 func TestOIDCStateStoreStopIdempotentConcurrent(t *testing.T) {
+	t.Parallel()
 	store := &oidcStateStore{entries: make(map[string]*oidcStateEntry), stopCleanup: make(chan struct{})}
 
 	var wg sync.WaitGroup
@@ -249,6 +260,7 @@ func TestOIDCStateStoreStopIdempotentConcurrent(t *testing.T) {
 }
 
 func TestGenerateRandomURLString(t *testing.T) {
+	t.Parallel()
 	val, err := generateRandomURLString(16)
 	if err != nil {
 		t.Fatalf("generateRandomURLString error: %v", err)
@@ -259,6 +271,7 @@ func TestGenerateRandomURLString(t *testing.T) {
 }
 
 func TestGeneratePKCEPair(t *testing.T) {
+	t.Parallel()
 	verifier, challenge, err := generatePKCEPair()
 	if err != nil {
 		t.Fatalf("generatePKCEPair error: %v", err)
@@ -275,6 +288,7 @@ func TestGeneratePKCEPair(t *testing.T) {
 }
 
 func TestOIDCServiceConsumeStateExpired(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{stateStore: newOIDCStateStore()}
 	svc.stateStore.Put("expired", &oidcStateEntry{ExpiresAt: time.Now().Add(-time.Minute)})
 
@@ -285,6 +299,7 @@ func TestOIDCServiceConsumeStateExpired(t *testing.T) {
 }
 
 func TestOIDCServiceContextWithHTTPClient(t *testing.T) {
+	t.Parallel()
 	client := &http.Client{}
 	svc := &OIDCService{httpClient: client}
 
@@ -295,6 +310,7 @@ func TestOIDCServiceContextWithHTTPClient(t *testing.T) {
 }
 
 func TestOIDCServiceRefreshToken_NoToken(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{}
 	if _, err := svc.RefreshToken(context.Background(), ""); err == nil {
 		t.Fatalf("expected error for empty refresh token")
@@ -302,6 +318,7 @@ func TestOIDCServiceRefreshToken_NoToken(t *testing.T) {
 }
 
 func TestOIDCServiceAuthCodeURL_NoPKCE(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{
 		oauth2Cfg: &oauth2.Config{Endpoint: oauth2.Endpoint{AuthURL: "https://issuer.example.com/auth"}, ClientID: "client"},
 	}
@@ -316,6 +333,7 @@ func TestOIDCServiceAuthCodeURL_NoPKCE(t *testing.T) {
 }
 
 func TestOIDCServiceExchangeCode_Error(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{
 		oauth2Cfg: &oauth2.Config{Endpoint: oauth2.Endpoint{TokenURL: "http://127.0.0.1:0"}, ClientID: "client", ClientSecret: "secret"},
 	}
@@ -327,6 +345,7 @@ func TestOIDCServiceExchangeCode_Error(t *testing.T) {
 }
 
 func TestOIDCStateStorePutConsumeExpired(t *testing.T) {
+	t.Parallel()
 	store := &oidcStateStore{entries: make(map[string]*oidcStateEntry), stopCleanup: make(chan struct{})}
 	store.Put("expired", &oidcStateEntry{ExpiresAt: time.Now().Add(-time.Second)})
 
@@ -336,6 +355,7 @@ func TestOIDCStateStorePutConsumeExpired(t *testing.T) {
 }
 
 func TestOIDCServiceMatchesCABundleHash(t *testing.T) {
+	t.Parallel()
 	file := t.TempDir() + "/ca.pem"
 	data := []byte("test-ca")
 	if err := os.WriteFile(file, data, 0o600); err != nil {
@@ -356,6 +376,7 @@ func TestOIDCServiceMatchesCABundleHash(t *testing.T) {
 }
 
 func TestOIDCServiceAuthCodeURLMatchesNonce(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{
 		oauth2Cfg: &oauth2.Config{Endpoint: oauth2.Endpoint{AuthURL: "https://issuer.example.com/auth"}, ClientID: "client"},
 	}
@@ -367,6 +388,7 @@ func TestOIDCServiceAuthCodeURLMatchesNonce(t *testing.T) {
 }
 
 func TestOIDCStateStoreConsumeUnknown(t *testing.T) {
+	t.Parallel()
 	store := &oidcStateStore{entries: make(map[string]*oidcStateEntry), stopCleanup: make(chan struct{})}
 	if entry, ok := store.Consume("missing"); ok || entry != nil {
 		t.Fatalf("expected missing entry to return false")
@@ -374,6 +396,7 @@ func TestOIDCStateStoreConsumeUnknown(t *testing.T) {
 }
 
 func TestOIDCServiceNewStateEntryFields(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{stateStore: newOIDCStateStore()}
 	_, entry, err := svc.newStateEntry("", "/return")
 	if err != nil {
@@ -385,6 +408,7 @@ func TestOIDCServiceNewStateEntryFields(t *testing.T) {
 }
 
 func TestOIDCServiceConsumeStateMissing(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{stateStore: newOIDCStateStore()}
 	entry, ok := svc.consumeState("missing")
 	if ok || entry != nil {
@@ -393,6 +417,7 @@ func TestOIDCServiceConsumeStateMissing(t *testing.T) {
 }
 
 func TestOIDCServiceAuthCodeURLWithPKCEAndNonce(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{
 		oauth2Cfg: &oauth2.Config{Endpoint: oauth2.Endpoint{AuthURL: "https://issuer.example.com/auth"}, ClientID: "client"},
 	}
@@ -404,6 +429,7 @@ func TestOIDCServiceAuthCodeURLWithPKCEAndNonce(t *testing.T) {
 }
 
 func TestOIDCServiceContextWithHTTPClientNil(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{}
 	ctx := svc.contextWithHTTPClient(context.Background())
 	if ctx == nil {
@@ -412,6 +438,7 @@ func TestOIDCServiceContextWithHTTPClientNil(t *testing.T) {
 }
 
 func TestOIDCServiceRefreshTokenKeepsOldRefresh(t *testing.T) {
+	t.Parallel()
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"access_token":"access","token_type":"Bearer","expires_in":3600}`)
@@ -436,6 +463,7 @@ func TestOIDCServiceRefreshTokenKeepsOldRefresh(t *testing.T) {
 }
 
 func TestOIDCServiceRefreshTokenReplacesRefresh(t *testing.T) {
+	t.Parallel()
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"access_token":"access","refresh_token":"new-refresh","token_type":"Bearer","expires_in":3600}`)
@@ -460,6 +488,7 @@ func TestOIDCServiceRefreshTokenReplacesRefresh(t *testing.T) {
 }
 
 func TestOIDCServiceExchangeCodeMissingVerifier(t *testing.T) {
+	t.Parallel()
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		if strings.Contains(string(body), "code_verifier") {
@@ -484,6 +513,7 @@ func TestOIDCServiceExchangeCodeMissingVerifier(t *testing.T) {
 }
 
 func TestOIDCServiceMatchesScopeMismatch(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{snapshot: oidcSnapshot{issuer: "iss", clientID: "id", clientSecret: "secret", redirectURL: "cb", scopes: []string{"openid"}}}
 	cfg := &config.OIDCConfig{Enabled: true, IssuerURL: "iss", ClientID: "id", ClientSecret: "secret", RedirectURL: "cb", Scopes: []string{"openid", "email"}}
 
@@ -493,6 +523,7 @@ func TestOIDCServiceMatchesScopeMismatch(t *testing.T) {
 }
 
 func TestOIDCServiceMatchesNil(t *testing.T) {
+	t.Parallel()
 	var svc *OIDCService
 	if svc.Matches(&config.OIDCConfig{}) {
 		t.Fatalf("expected Matches to be false for nil service")
@@ -500,6 +531,7 @@ func TestOIDCServiceMatchesNil(t *testing.T) {
 }
 
 func TestOIDCServiceMatchesNilConfig(t *testing.T) {
+	t.Parallel()
 	svc := &OIDCService{}
 	if svc.Matches(nil) {
 		t.Fatalf("expected Matches to be false for nil config")
@@ -507,6 +539,7 @@ func TestOIDCServiceMatchesNilConfig(t *testing.T) {
 }
 
 func TestGenerateRandomURLString_ErrorSize(t *testing.T) {
+	t.Parallel()
 	if _, err := generateRandomURLString(0); err != nil {
 		t.Fatalf("expected no error for size 0, got %v", err)
 	}
@@ -515,6 +548,7 @@ func TestGenerateRandomURLString_ErrorSize(t *testing.T) {
 // TestOIDCRefreshDependencyContract exercises the real OAuth transport through
 // Pulse's adapter, including providers that do not rotate refresh tokens.
 func TestOIDCRefreshDependencyContract(t *testing.T) {
+	t.Parallel()
 	for _, rotate := range []bool{false, true} {
 		t.Run(fmt.Sprint("rotate=", rotate), func(t *testing.T) {
 			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

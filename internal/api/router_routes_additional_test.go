@@ -15,6 +15,7 @@ import (
 )
 
 func TestRouteAISessions_NoSessionID(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodGet, "/api/ai/sessions/", nil)
 	rec := httptest.NewRecorder()
@@ -27,6 +28,7 @@ func TestRouteAISessions_NoSessionID(t *testing.T) {
 }
 
 func TestRouteAISessions_UnknownSubresource(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodGet, "/api/ai/sessions/session-1/unknown", nil)
 	rec := httptest.NewRecorder()
@@ -41,6 +43,7 @@ func TestRouteAISessions_UnknownSubresource(t *testing.T) {
 // The web chat window that used these session sub-resources is retired, and
 // Pulse Mobile never called them; they fall to the unknown-subresource 404.
 func TestRouteAISessions_RetiredWebChatSubresourcesAreNotFound(t *testing.T) {
+	t.Parallel()
 	for _, sub := range []string{"summarize", "fork", "undo", "redo", "steer", "diff", "revert", "unrevert"} {
 		router := &Router{}
 		req := httptest.NewRequest(http.MethodPost, "/api/ai/sessions/session-1/"+sub, nil)
@@ -55,6 +58,7 @@ func TestRouteAISessions_RetiredWebChatSubresourcesAreNotFound(t *testing.T) {
 }
 
 func TestRouteAISessions_MethodNotAllowed(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodGet, "/api/ai/sessions/session-1", nil)
 	rec := httptest.NewRecorder()
@@ -67,6 +71,7 @@ func TestRouteAISessions_MethodNotAllowed(t *testing.T) {
 }
 
 func TestRouteAISessions_Messages(t *testing.T) {
+	t.Parallel()
 	mockSvc := &MockAIService{}
 	mockSvc.On("IsRunning").Return(true)
 	mockSvc.On("GetMessages", mock.Anything, "session-1").Return([]chat.Message{}, nil)
@@ -94,6 +99,7 @@ func TestRouteAISessions_Messages(t *testing.T) {
 }
 
 func TestRouteAISessions_DeleteSession(t *testing.T) {
+	t.Parallel()
 	mockSvc := &MockAIService{}
 	mockSvc.On("IsRunning").Return(true)
 	mockSvc.On("DeleteSession", mock.Anything, "session-1").Return(nil)
@@ -114,6 +120,7 @@ func TestRouteAISessions_DeleteSession(t *testing.T) {
 }
 
 func TestRouteAISessions_RenameSession(t *testing.T) {
+	t.Parallel()
 	mockSvc := &MockAIService{}
 	mockSvc.On("IsRunning").Return(true)
 	mockSvc.On("RenameSession", mock.Anything, "session-1", "Renamed session").Return(&chat.Session{
@@ -137,6 +144,7 @@ func TestRouteAISessions_RenameSession(t *testing.T) {
 }
 
 func TestRouteAISessions_Abort(t *testing.T) {
+	t.Parallel()
 	mockSvc := &MockAIService{}
 	mockSvc.On("IsRunning").Return(true)
 	mockSvc.On("AbortSession", mock.Anything, "session-1").Return(nil)
@@ -157,6 +165,7 @@ func TestRouteAISessions_Abort(t *testing.T) {
 }
 
 func TestRouteApprovals_MissingID(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodGet, "/api/ai/approvals/", nil)
 	rec := httptest.NewRecorder()
@@ -169,6 +178,7 @@ func TestRouteApprovals_MissingID(t *testing.T) {
 }
 
 func TestRouteApprovals_UnknownAction(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/approvals/abc/unknown", nil)
 	rec := httptest.NewRecorder()
@@ -181,6 +191,7 @@ func TestRouteApprovals_UnknownAction(t *testing.T) {
 }
 
 func TestRouteApprovals_MethodNotAllowed(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/approvals/abc", nil)
 	rec := httptest.NewRecorder()
@@ -193,6 +204,7 @@ func TestRouteApprovals_MethodNotAllowed(t *testing.T) {
 }
 
 func TestHandleAgentWebSocket_Unavailable(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodGet, "/ws/agent", nil)
 	rec := httptest.NewRecorder()
@@ -205,6 +217,7 @@ func TestHandleAgentWebSocket_Unavailable(t *testing.T) {
 }
 
 func TestHandleVerifyTemperatureSSH_ServiceUnavailable(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodPost, "/api/system/verify-temperature-ssh", nil)
 	rec := httptest.NewRecorder()
@@ -217,6 +230,7 @@ func TestHandleVerifyTemperatureSSH_ServiceUnavailable(t *testing.T) {
 }
 
 func TestHandleVerifyTemperatureSSH_Unauthorized(t *testing.T) {
+	t.Parallel()
 	hash, err := auth.HashPassword("secret")
 	if err != nil {
 		t.Fatalf("hash password: %v", err)
@@ -241,6 +255,7 @@ func TestHandleVerifyTemperatureSSH_Unauthorized(t *testing.T) {
 }
 
 func TestHandleSSHConfig_ServiceUnavailable(t *testing.T) {
+	t.Parallel()
 	router := &Router{}
 	req := httptest.NewRequest(http.MethodPost, "/api/system/ssh-config", nil)
 	rec := httptest.NewRecorder()
@@ -253,6 +268,7 @@ func TestHandleSSHConfig_ServiceUnavailable(t *testing.T) {
 }
 
 func TestHandleSSHConfig_Unauthorized(t *testing.T) {
+	t.Parallel()
 	hash, err := auth.HashPassword("secret")
 	if err != nil {
 		t.Fatalf("hash password: %v", err)
@@ -277,6 +293,7 @@ func TestHandleSSHConfig_Unauthorized(t *testing.T) {
 }
 
 func TestRouterAIChatControl(t *testing.T) {
+	t.Parallel()
 	t.Run("nil handler", func(t *testing.T) {
 		router := &Router{}
 		router.StopAIChat(context.Background())

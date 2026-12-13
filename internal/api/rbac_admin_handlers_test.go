@@ -15,6 +15,7 @@ import (
 )
 
 func TestRBACIntegrityCheck_HealthyOrg(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgDir := filepath.Join(baseDir, "orgs", "test-org")
 	if err := os.MkdirAll(orgDir, 0700); err != nil {
@@ -52,6 +53,7 @@ func TestRBACIntegrityCheck_HealthyOrg(t *testing.T) {
 }
 
 func TestRBACIntegrityCheck_DefaultOrg(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	provider := NewTenantRBACProvider(baseDir)
 	t.Cleanup(func() { _ = provider.Close() })
@@ -80,6 +82,7 @@ func TestRBACIntegrityCheck_DefaultOrg(t *testing.T) {
 }
 
 func TestResetAdminRoleEndpoint_MissingToken(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	provider := NewTenantRBACProvider(baseDir)
 	t.Cleanup(func() { _ = provider.Close() })
@@ -97,6 +100,7 @@ func TestResetAdminRoleEndpoint_MissingToken(t *testing.T) {
 }
 
 func TestResetAdminRoleEndpoint_InvalidToken(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	provider := NewTenantRBACProvider(baseDir)
 	t.Cleanup(func() { _ = provider.Close() })
@@ -118,6 +122,7 @@ func TestResetAdminRoleEndpoint_InvalidToken(t *testing.T) {
 }
 
 func TestResetAdminRoleEndpoint_ValidToken(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgDir := filepath.Join(baseDir, "orgs", "test-org")
 	if err := os.MkdirAll(orgDir, 0700); err != nil {
@@ -182,6 +187,7 @@ func TestResetAdminRoleEndpoint_ValidToken(t *testing.T) {
 }
 
 func TestRBACIntegrityCheck_RejectsCrossTenantQueryOrgID(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	provider := NewTenantRBACProvider(baseDir)
 	t.Cleanup(func() { _ = provider.Close() })
@@ -199,6 +205,7 @@ func TestRBACIntegrityCheck_RejectsCrossTenantQueryOrgID(t *testing.T) {
 }
 
 func TestResetAdminRoleEndpoint_RejectsCrossTenantBodyOrgID(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	provider := NewTenantRBACProvider(baseDir)
 	t.Cleanup(func() { _ = provider.Close() })
@@ -217,6 +224,7 @@ func TestResetAdminRoleEndpoint_RejectsCrossTenantBodyOrgID(t *testing.T) {
 }
 
 func TestResetAdminRoleEndpoint_MissingUsername(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	provider := NewTenantRBACProvider(baseDir)
 	t.Cleanup(func() { _ = provider.Close() })

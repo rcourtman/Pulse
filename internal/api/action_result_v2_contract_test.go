@@ -50,6 +50,7 @@ func apiActionResultTruth(t *testing.T, execution unified.ActionExecutionStatus,
 }
 
 func TestActionResultV2EventFindingContextTelemetryProjectionMatrix(t *testing.T) {
+	t.Parallel()
 	executions := []unified.ActionExecutionStatus{unified.ActionExecutionNotRun, unified.ActionExecutionSucceeded, unified.ActionExecutionFailed, unified.ActionExecutionInconclusive}
 	verificationClasses := map[unified.ActionVerificationStatus][]unified.ActionEvidenceClass{
 		unified.ActionVerificationNotAttempted: {unified.ActionEvidenceNone},
@@ -115,6 +116,7 @@ func TestActionResultV2EventFindingContextTelemetryProjectionMatrix(t *testing.T
 }
 
 func TestPatrolOutcomeRequiresIndependentEvidenceForFixVerified(t *testing.T) {
+	t.Parallel()
 	agentAttested := apiActionResultTruth(t, unified.ActionExecutionSucceeded, unified.ActionVerificationConfirmed, unified.ActionEvidenceAgentAttested)
 	independent := apiActionResultTruth(t, unified.ActionExecutionSucceeded, unified.ActionVerificationConfirmed, unified.ActionEvidenceIndependent)
 	falseIndependent := independent
@@ -145,6 +147,7 @@ func TestPatrolOutcomeRequiresIndependentEvidenceForFixVerified(t *testing.T) {
 }
 
 func TestActionResultV2JSONContractSnapshot(t *testing.T) {
+	t.Parallel()
 	truth := apiActionResultTruth(t, unified.ActionExecutionSucceeded, unified.ActionVerificationConfirmed, unified.ActionEvidenceIndependent)
 	payload, err := json.Marshal(AgentEventActionCompletedPayload{ActionID: "action-1", State: "completed", ActionResultV2: &truth})
 	if err != nil {
@@ -159,6 +162,7 @@ func TestActionResultV2JSONContractSnapshot(t *testing.T) {
 }
 
 func TestMalformedStoredActionResultV2CannotProjectSuccessOrVerification(t *testing.T) {
+	t.Parallel()
 	base := apiActionResultTruth(t, unified.ActionExecutionSucceeded, unified.ActionVerificationConfirmed, unified.ActionEvidenceIndependent)
 	tests := []struct {
 		name   string

@@ -10,6 +10,7 @@ import (
 )
 
 func TestTenantRBACProvider_DefaultOrg(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	provider := NewTenantRBACProvider(baseDir)
 	t.Cleanup(func() {
@@ -32,6 +33,7 @@ func TestTenantRBACProvider_DefaultOrg(t *testing.T) {
 }
 
 func TestTenantRBACProvider_DefaultOrgMigratesLegacyState(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	legacy, err := auth.NewFileManager(baseDir)
 	if err != nil {
@@ -64,6 +66,7 @@ func TestTenantRBACProvider_DefaultOrgMigratesLegacyState(t *testing.T) {
 }
 
 func TestTenantRBACProvider_NonDefaultOrg(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgID := "acme"
 	createOrgDir(t, baseDir, orgID)
@@ -89,6 +92,7 @@ func TestTenantRBACProvider_NonDefaultOrg(t *testing.T) {
 }
 
 func TestTenantRBACProvider_NonDefaultOrgDoesNotConsumeLegacyState(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	legacy, err := auth.NewFileManager(baseDir)
 	if err != nil {
@@ -118,6 +122,7 @@ func TestTenantRBACProvider_NonDefaultOrgDoesNotConsumeLegacyState(t *testing.T)
 }
 
 func TestTenantRBACProvider_Isolation(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgA := "org-a"
 	orgB := "org-b"
@@ -161,6 +166,7 @@ func TestTenantRBACProvider_Isolation(t *testing.T) {
 }
 
 func TestTenantRBACProvider_CachesManager(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgID := "cached-org"
 	createOrgDir(t, baseDir, orgID)
@@ -187,6 +193,7 @@ func TestTenantRBACProvider_CachesManager(t *testing.T) {
 }
 
 func TestTenantRBACProvider_RemoveTenant(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	orgID := "remove-org"
 	createOrgDir(t, baseDir, orgID)
@@ -220,6 +227,7 @@ func TestTenantRBACProvider_RemoveTenant(t *testing.T) {
 }
 
 func TestTenantRBACProvider_Close(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	createOrgDir(t, baseDir, "org-a")
 	createOrgDir(t, baseDir, "org-b")
@@ -245,6 +253,7 @@ func TestTenantRBACProvider_Close(t *testing.T) {
 }
 
 func TestTenantRBACProvider_InvalidOrgIDsRejected(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	provider := NewTenantRBACProvider(baseDir)
 	t.Cleanup(func() {
@@ -324,6 +333,7 @@ func sqliteManagerPointer(t *testing.T, manager auth.ExtendedManager) *auth.SQLi
 // usage telemetry snapshot. It must never provision a store, or a periodic read
 // would create RBAC state for every org that has never used RBAC.
 func TestTenantRBACProvider_PeekManagerDoesNotProvision(t *testing.T) {
+	t.Parallel()
 	baseDir := t.TempDir()
 	provider := NewTenantRBACProvider(baseDir)
 	t.Cleanup(func() {
@@ -359,6 +369,7 @@ func TestTenantRBACProvider_PeekManagerDoesNotProvision(t *testing.T) {
 // A nil provider must be safe: the telemetry snapshot runs before every
 // dependency is guaranteed to be wired.
 func TestTenantRBACProvider_PeekManagerNilProviderIsSafe(t *testing.T) {
+	t.Parallel()
 	var provider *TenantRBACProvider
 	if manager, ok := provider.PeekManager("default"); ok || manager != nil {
 		t.Fatalf("nil provider must report no manager: ok=%v manager=%v", ok, manager != nil)

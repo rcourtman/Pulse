@@ -11,6 +11,7 @@ import (
 )
 
 func TestRouterAuthBypassInventory(t *testing.T) {
+	t.Parallel()
 	bypassPaths := parseAuthBypassPaths(t)
 
 	expected := sliceToSet(t, authBypassAllowlist, "auth bypass allowlist")

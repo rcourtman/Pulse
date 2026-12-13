@@ -173,6 +173,7 @@ func probeDocker(rig *dockerRouteRig, guest models.Container) models.Container {
 }
 
 func TestProxmoxGuestDockerProbesStayOnTheGuestsOwnNode(t *testing.T) {
+	t.Parallel()
 	siteA := dockerRouteInstance("site-a", "10.0.0.5")
 	siteB := dockerRouteInstance("site-b", "10.1.0.5")
 

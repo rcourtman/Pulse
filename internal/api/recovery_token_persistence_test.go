@@ -94,6 +94,7 @@ func reloadRecoveryPersistence(store *RecoveryTokenStore) *RecoveryTokenStore {
 }
 
 func TestRecoveryTokenPersistenceIssueFailure(t *testing.T) {
+	t.Parallel()
 	for _, stage := range []string{"mkdir", "write", "rename"} {
 		t.Run(stage, func(t *testing.T) {
 			store := newTestRecoveryStore(t)
@@ -125,6 +126,7 @@ func TestRecoveryTokenPersistenceIssueFailure(t *testing.T) {
 }
 
 func TestRecoveryTokenPersistenceConsumeFailure(t *testing.T) {
+	t.Parallel()
 	for _, stage := range []string{"mkdir", "write", "rename"} {
 		t.Run(stage, func(t *testing.T) {
 			store := newTestRecoveryStore(t)
@@ -176,6 +178,7 @@ func TestRecoveryTokenPersistenceConsumeFailure(t *testing.T) {
 }
 
 func TestRecoveryTokenPersistenceAcceptedUseSurvivesReload(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 	token, err := store.GenerateRecoveryToken(time.Hour, recoveryBindIP)
 	if err != nil {
@@ -210,6 +213,7 @@ func TestRecoveryTokenPersistenceAcceptedUseSurvivesReload(t *testing.T) {
 }
 
 func TestRecoveryTokenPersistenceEncodeFailure(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 	token, err := store.GenerateRecoveryToken(time.Hour, recoveryBindIP)
 	if err != nil {
@@ -234,6 +238,7 @@ func TestRecoveryTokenPersistenceEncodeFailure(t *testing.T) {
 }
 
 func TestRecoveryTokenPersistencePrivatePublication(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX mode and symlink fixture")
 	}
@@ -286,6 +291,7 @@ func TestRecoveryTokenPersistencePrivatePublication(t *testing.T) {
 }
 
 func TestRecoveryTokenPersistenceLegacyFailure(t *testing.T) {
+	t.Parallel()
 	store := newTestRecoveryStore(t)
 	const token = "synthetic-legacy-recovery-persistence-token"
 	legacy := []byte(`{"` + token + `":{"created_at":"2026-01-01T00:00:00Z","expires_at":"2099-01-01T00:00:00Z","used":false,"ip":"` + recoveryBindIP + `"}}`)

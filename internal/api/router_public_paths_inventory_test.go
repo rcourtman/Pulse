@@ -12,6 +12,7 @@ import (
 )
 
 func TestRouterPublicPathsInventory(t *testing.T) {
+	t.Parallel()
 	literalPaths, dynamicPaths := parsePublicPaths(t)
 
 	expectedLiterals := sliceToSet(t, publicPathsAllowlist, "public paths allowlist")
