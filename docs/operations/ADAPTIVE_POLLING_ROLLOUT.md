@@ -64,7 +64,9 @@ poll. A small or empty queue can leave out an unfinished planning pass
 (`pulse_scheduler_poll_planning_age_seconds`) or overdue work a worker has
 already taken (`pulse_scheduler_claimed_poll_overdue_seconds`, including while
 occupied in panic recovery logging). Pair those with
-`pulse_scheduler_poll_phase_age_seconds` and
+`pulse_scheduler_due_poll_dispatch_idle_seconds` (to tell a late backlog that
+workers are still serving from a due queue with no recent dequeue or claim
+return), `pulse_scheduler_poll_phase_age_seconds` and
 `pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
 `availability_planning`) to separate occupied ordinary poll cycle slots from a
 detached Availability pass, `pulse_scheduler_availability_roster_reads_total`
@@ -73,7 +75,12 @@ target labels) to distinguish a failed Availability catalog read from an empty
 local roster when local Availability readings stop while the phase gauge
 returns to zero (a read does not prove a task was queued or a check ran), and
 `pulse_scheduler_claimed_poll_count` (`stage`, `budget`) to separate a single
-late poll from exhausted worker slots.
+late poll from exhausted worker slots. If an active task queue or dead-letter
+queue is busy during a scrape, Pulse omits the queue-depth, due-soon,
+queued-overdue, or dead-letter depth gauges rather than blocking the scrape or
+reporting partial totals: treat an absent sample as unobserved rather than zero,
+check the next fresh scrape, and use `pulse_scheduler_due_poll_dispatch_idle_seconds`
+and the claimed-poll gauges to see whether work is still moving.
 Under `POLL_TASK_WORKERS`, removing a target releases a claim still waiting for
 a worker slot without starting provider setup so other due targets are not held
 behind it, while an already-admitted poll still finishes before releasing its
@@ -98,7 +105,11 @@ can still mean no poll finished: on current builds
 `pulse_monitor_poll_staleness_seconds` keeps rising during a stall (`-1`
 after a failure before the first success, and absent before any recorded
 result), whereas an older exporter that updates it only when a result is
-recorded can leave the gauge flat at zero. On current builds,
+recorded can leave the gauge flat at zero. Both
+`pulse_monitor_poll_staleness_seconds` and
+`pulse_monitor_poll_last_success_timestamp` also stay readable while result
+bookkeeping is busy, so a recorded success keeps aging without substituting a
+fresh value or dropping a recorded series. On current builds,
 `pulse_monitor_poll_inflight` (`instance_type`) also keeps `pbs` and `pmg`
 polls visible until scheduler accounting, freshness accounting, and PBS
 publication return, so a contended finalizer is not reported idle, and counts
