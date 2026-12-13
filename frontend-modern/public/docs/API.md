@@ -600,7 +600,7 @@ with this one-time window. The API rejects a record containing both.
 | Field | Meaning |
 | --- | --- |
 | `maintenanceStartAt`, `maintenanceEndAt` | RFC3339 timestamps. Supply both, with the end strictly after the start. The window is active from the start, inclusive, until the end, exclusive. |
-| `maintenanceScope` | `resource` applies only to this resource and is the default. `resource_and_descendants` also covers descendants in Pulse's resource hierarchy, such as a node's guests. |
+| `maintenanceScope` | `resource` applies only to that exact resource and is never inherited by descendants (the default). `resource_and_descendants` covers the resource and its descendants in Pulse's resource hierarchy, including Proxmox VMs and containers under a node, PBS datastores, and Docker containers running on a covered host or linked Proxmox VM/node. |
 | `maintenanceReason` | Optional explanation of the planned work. |
 
 The response includes `maintenanceWindowActive` and, while active,
@@ -611,6 +611,13 @@ During an active window, matching new alerts and firing/recovery notifications
 are suppressed. Applying an active window also clears matching existing alerts
 from the active list, retaining history. This is broader than pausing delivery
 for an existing incident. Resources outside the scope remain monitored normally.
+On current `main` builds, Pulse publishes missing Proxmox/PBS poll resources
+before alert evaluation and resolves linked Docker container ancestry across
+host continuity and linked Proxmox VMs/nodes so `resource_and_descendants`
+suppression holds across the first polls after a host reboot restarts Pulse
+itself, without inheriting `resource`-only windows to descendants (published
+`v6.10.0` and `v6.11.0-rc.2` do not yet include this startup and linked-Docker
+continuity fix).
 
 The window expires automatically, with no re-enable request needed. Subsequent
 observations can raise alerts again, subject to normal alert policy and any other
@@ -1147,6 +1154,18 @@ auto-register fields: ...` guidance.
 Success responses now carry the canonical stored identity and caller boundary
 back to the installer or runtime-side Unified Agent:
 `{"status":"success","action":"use_token","type":"pve|pbs","source":"agent|script","host":"https://...","nodeId":"<stored-name>","nodeName":"<stored-name>",...}`.
+
+On current `main` builds, `/api/auto-register` resolves configured Proxmox
+hostnames and incoming candidate addresses before taking the registration
+serialization gate, bounding each DNS lookup to 2 seconds across up to 8
+concurrent workers per request and reusing both positive and negative results
+within that request. Cancelled or timed-out callers leave the wait immediately
+instead of queuing behind an unresolvable hostname, and Pulse rechecks the
+configured hostname set after admission so concurrent registrations are
+included. Published `v6.10.0` and `v6.11.0-rc.2` do not yet include this
+change. On those releases, unresolvable agent short hostnames can queue
+registration requests behind DNS lookups unless the hostnames resolve locally
+(for example via `/etc/hosts`).
 
 ### Auto-Unregister (Public)
 `POST /api/auto-unregister`
