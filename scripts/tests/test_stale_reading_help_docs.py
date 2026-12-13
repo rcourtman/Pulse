@@ -1768,6 +1768,42 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(source="ProxmoxMailGatewayTable.tsx", marker=marker):
                 self.assertIn(marker, table)
 
+    def test_faq_mail_gateway_documents_failed_connections_and_banner(self):
+        faq = doc_text("docs/FAQ.md")
+        no_data = norm(faq.split("### No data showing?\n", 1)[1].split("\n### ", 1)[0])
+        table = norm(
+            doc_text("frontend-modern/src/features/proxmox/ProxmoxMailGatewayTable.tsx")
+        )
+        drawer = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx"
+        )
+        collection_body = (
+            "Affected uptime, mail-flow, quarantine, and queue figures may be missing "
+            "or out of date. Check the affected Mail Gateway connections in Settings."
+        )
+        self.assertIn("Some Mail Gateway collections failed.", table)
+        self.assertIn(collection_body, table)
+        self.assertIn(". This poll did not return readings. ", table)
+        self.assertIn("badge: 'Poll failed',", drawer)
+        self.assertIn("'PMG API connection failed'", drawer)
+
+        for phrase in (
+            "**Some Mail Gateway collections failed.**",
+            f"`{collection_body}`",
+            "the row shows **Poll failed** instead of **Readings stale**",
+            "the banner says **no reading time reported**",
+            "the expanded drawer shows **Poll failed. This poll did not return readings.**",
+            "`PMG API connection failed`",
+            "search matches `poll failed` alongside `readings stale` and `stale data`",
+            "**Readings stale. Showing the last poll.**",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, no_data)
+        self.assertNotIn(
+            "quarantine, and queue figures reflect the last values received before polling failed.",
+            no_data,
+        )
+
     def test_unified_resources_documents_platform_stale_reading_banners(self):
         unified = doc_text("docs/UNIFIED_RESOURCES.md")
         section = norm(
