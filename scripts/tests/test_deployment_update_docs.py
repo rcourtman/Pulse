@@ -226,6 +226,28 @@ class DeploymentUpdateDocsTest(unittest.TestCase):
                 self.assertNotIn("custom terms available for larger deployments", norm)
                 self.assertNotIn("Enterprise/custom terms for higher client counts", norm)
 
+    def test_deployment_models_documents_hosted_msp_outbound_boundary_and_portal_stale_health(self):
+        doc_path = ROOT / "docs/DEPLOYMENT_MODELS.md"
+        mirror_path = ROOT / "frontend-modern/public/docs/DEPLOYMENT_MODELS.md"
+        self.assertEqual(doc_path.read_bytes(), mirror_path.read_bytes())
+
+        norm = " ".join(doc_path.read_text(encoding="utf-8").split())
+        for phrase in (
+            "shared/special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`)",
+            "continuing to refuse every cloud metadata and credential endpoint ahead of all outbound allow options",
+            "`last_health_check` is older than 5 minutes are flagged `Stale · <age>`",
+            "`last_agent_seen_at`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, norm)
+
+        portal_ts = (
+            ROOT / "internal/cloudcp/portal/frontend/src/workspace_presentation.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("isWorkspaceHealthCheckStale", portal_ts)
+        self.assertIn("workspace.last_health_check", portal_ts)
+        self.assertIn("workspace.last_agent_seen_at", portal_ts)
+
 
 if __name__ == "__main__":
     unittest.main()

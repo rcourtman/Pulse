@@ -977,6 +977,41 @@ class SecurityDocsTest(unittest.TestCase):
         system_alerts = (ROOT / "internal/monitoring/system_alerts.go").read_text(encoding="utf-8")
         self.assertIn("alerts.MetricsPersistenceAlertType", system_alerts)
 
+    def test_security_review_covers_outbound_metadata_floor_oidc_timeout_and_superseded_tokens(self):
+        review_doc = ROOT / "docs/SECURITY_REVIEW.md"
+        review_mirror = ROOT / "frontend-modern/public/docs/SECURITY_REVIEW.md"
+        self.assertEqual(review_doc.read_bytes(), review_mirror.read_bytes())
+
+        review_norm = " ".join(review_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "15-second HTTP client timeout on OIDC IdP discovery, JWKS refresh, code exchange, and refresh requests across both default and custom-CA clients",
+            "`internal/api/oidc_service.go`",
+            "`internal/api/oidc_service_test.go`",
+            "`internal/api/oidc_jwks_timeout_test.go`",
+            "exclusive token-to-agent ownership binding (`bound_agent_id`) refuses conflicting unexpired command-token bindings even for a live holder",
+            "Settings → Security → API Access",
+            "`internal/agentexec/server.go`",
+            "`internal/agentexec/server_coverage_test.go`",
+            "`internal/api/host_agent_removal_lifecycle_integration_test.go`",
+            "never-allowed cloud metadata and credential endpoint floor (`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`",
+            "Pulse Cloud hosted-tenant outbound refusals covering private, loopback, link-local, and shared/special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`)",
+            "`internal/securityutil/connection_outbound.go`",
+            "`internal/securityutil/connection_outbound_test.go`",
+            "`internal/securityutil/tenant_outbound.go`",
+            "`internal/securityutil/tenant_outbound_test.go`",
+            "`pkg/securityutil/outbound_http_test.go`",
+        ):
+            with self.subTest(doc="SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+        outbound_go = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for cidr in ("169.254.170.0/24", "fd20:ce::254", "100.100.100.200"):
+            self.assertIn(cidr, outbound_go)
+        oidc_go = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        self.assertIn("const oidcHTTPClientTimeout = 15 * time.Second", oidc_go)
+        binding_go = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        self.assertIn('"bound_by_token_ids"', binding_go)
+
 
 if __name__ == "__main__":
     unittest.main()

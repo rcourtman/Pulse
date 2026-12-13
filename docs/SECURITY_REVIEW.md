@@ -31,7 +31,10 @@ template. Its baseline can be run with:
 Review browser sessions, CSRF token lifecycles, exact-origin browser write
 checks for proxy-authenticated, Basic, and API-token requests, API-token
 scopes, live session and token withdrawal enforcement across request bodies,
-streams, downloads, and WebSockets, SAML 2.0 and OIDC SSO boundaries,
+streams, downloads, and WebSockets, SAML 2.0 and OIDC SSO boundaries (including
+the 15-second HTTP client timeout on OIDC IdP discovery, JWKS refresh, code
+exchange, and refresh requests across both default and custom-CA clients so a
+hung JWKS fetch fails instead of wedging logins),
 organization binding, narrow organization-owner `PUT /api/runtime/branding`
 (`white_label` entitlement without instance-admin `/api/system/settings/update`
 access), and denial behavior. Confirm that a credential valid for
@@ -44,6 +47,9 @@ Starting points:
 - `internal/api/authorization.go`
 - `internal/api/csrf_store.go`
 - `internal/api/middleware.go`
+- `internal/api/oidc_service.go`
+- `internal/api/oidc_service_test.go`
+- `internal/api/oidc_jwks_timeout_test.go`
 - `internal/api/request_body_authority.go`
 - `internal/api/runtime_branding.go`
 - `internal/api/runtime_branding_test.go`
@@ -80,8 +86,12 @@ Starting points:
 Review the Linux agent's default root profile as a privileged monitoring
 boundary. Confirm that command execution remains disabled by default, enabling
 it does not bypass policy and approval, report-only credentials cannot acquire
-execution authority, and agent health endpoints remain loopback-bound unless
-explicitly changed. Also review the dedicated read-only
+execution authority, exclusive token-to-agent ownership binding (`bound_agent_id`)
+refuses conflicting unexpired command-token bindings even for a live holder
+while logging the conflicting token IDs and names (never raw secrets) so
+operators can revoke the superseded token in **Settings → Security → API Access**
+instead of reinstalling again, and agent health endpoints remain loopback-bound
+unless explicitly changed. Also review the dedicated read-only
 `/api/agent/proxmox-proxy/ws` channel (`proxmoxProxyAgents` session isolation,
 single-organization `agent:report` admission with `bound_agent_id` and
 `bound_hostname` enforcement, local `0600` `proxmox-pve-proxy.json` /
@@ -93,11 +103,14 @@ Starting points:
 
 - `cmd/pulse-agent/main.go`
 - `internal/agentexec/`
+- `internal/agentexec/server.go`
+- `internal/agentexec/server_coverage_test.go`
 - `internal/agentexec/proxmox_proxy.go`
 - `internal/agentexec/proxmox_proxy_test.go`
 - `internal/api/agent_command_authorization.go`
 - `internal/api/agent_command_authorization_test.go`
 - `internal/api/agent_exec_token_binding.go`
+- `internal/api/host_agent_removal_lifecycle_integration_test.go`
 - `internal/hostagent/proxmox_proxy.go`
 - `internal/hostagent/proxmox_proxy_test.go`
 - `scripts/install.sh`
@@ -132,15 +145,27 @@ Starting points:
 Confirm that network discovery is disabled by default, probes only the
 documented Proxmox ports, honors subnet allowlists and blocklists, and applies
 host, concurrency, and timeout bounds. Review outbound URL validation and SSRF
-protections for integrations and probes.
+protections for integrations and probes, including the never-allowed cloud
+metadata and credential endpoint floor (`169.254.169.0/24`, `169.254.170.0/24`,
+`fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`,
+`168.63.129.16`, IPv4-mapped/NAT64 forms, and metadata hostnames) enforced
+ahead of every allow flag, and Pulse Cloud hosted-tenant outbound refusals
+covering private, loopback, link-local, and shared/special-use internal ranges
+(`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`) while keeping
+self-hosted orgs and public-only audit webhooks intact.
 
 Starting points:
 
 - `internal/config/config.go`
 - `internal/discovery/`
 - `pkg/discovery/`
+- `internal/securityutil/connection_outbound.go`
+- `internal/securityutil/connection_outbound_test.go`
 - `internal/securityutil/outbound_http.go`
+- `internal/securityutil/tenant_outbound.go`
+- `internal/securityutil/tenant_outbound_test.go`
 - `pkg/securityutil/outbound_http.go`
+- `pkg/securityutil/outbound_http_test.go`
 
 ### 6. Container and host separation
 
