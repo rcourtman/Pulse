@@ -80,6 +80,52 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
             with self.subTest(source="KubernetesPageSurface.tsx", marker=marker):
                 self.assertIn(marker, surface)
 
+    def test_faq_documents_docker_collection_error_banners_and_cues(self):
+        faq = norm(
+            (ROOT / "docs/FAQ.md")
+            .read_text(encoding="utf-8")
+            .split("### No data showing?\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "Docker **Active Alerts** rows from a Docker source reporting an explicit `error`, `failed`, or `unauthorized` collection failure likewise read **Collection error**",
+            "**Some Compose application collections failed.**",
+            "**Some Docker Swarm collections failed.**",
+            "**Some Docker image collections failed.**",
+            "**Some Docker storage collections failed.**",
+            "**Some Docker network collections failed.**",
+            "`Collection error · <age>`",
+            "`Last Docker reading:`",
+            "`Last Docker report: <age> ago`",
+            "On narrow phone viewports, the inline **Stale data** or **Collection error** cue stacks below the row name",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, faq)
+
+        resource_staleness = (
+            ROOT / "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+        ).read_text(encoding="utf-8")
+        docker_apps = (
+            ROOT / "frontend-modern/src/features/docker/DockerApplications.tsx"
+        ).read_text(encoding="utf-8")
+        docker_shared = (
+            ROOT / "frontend-modern/src/features/docker/DockerNativeTableShared.tsx"
+        ).read_text(encoding="utf-8")
+        docker_images = (
+            ROOT / "frontend-modern/src/features/docker/DockerImagesTable.tsx"
+        ).read_text(encoding="utf-8")
+        docker_networks = (
+            ROOT / "frontend-modern/src/features/docker/DockerNetworksTable.tsx"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';", resource_staleness)
+        self.assertIn("Last Docker report: ${age} ago", resource_staleness)
+        self.assertIn("Some Compose application collections failed.", docker_apps)
+        self.assertIn("Some Docker Swarm collections failed.", docker_shared)
+        self.assertIn("Some Docker storage collections failed.", docker_shared)
+        self.assertIn("Some Docker image collections failed.", docker_images)
+        self.assertIn("Some Docker network collections failed.", docker_networks)
+
     def test_faq_links_sso_outbound_network_boundaries(self):
         faq = norm(
             (ROOT / "docs/FAQ.md")
