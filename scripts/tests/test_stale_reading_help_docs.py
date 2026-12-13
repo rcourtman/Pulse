@@ -939,7 +939,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "inline amber cue (`Stale · <age>` or `Stale data` for quiet staleness, and `Collection error · <age>` or `Collection error` for explicit `error`, `failed`, or `unauthorized` provider collection failures, without borrowing unrelated source ages)",
             "workload search matches `collection error`, stale labels, details, and recorded source errors",
             "display an inline **Readings are stale** notice for quiet staleness or **Collection error** notice for explicit collection failures",
-            "defer stale primary-provider metrics in inline History as last-known (`Last value received <age> ago.` or `Last value received before polling stopped.` for quiet staleness, and `Collection error; last value received <age> ago.` or `Collection error; showing the last value received.` for collection errors)",
+            "defer stale primary-provider metrics in inline History as last-known (`Last value received <age> ago.` or `Last value received before polling stopped.` for quiet staleness, and `Collection error. Last value received <age> ago.` or `Collection error. Showing the last value received.` for collection errors)",
             "keeping live linked-agent disk readings current when the agent supplies disk usage",
             "static total disk capacity (`<total> disk`) in the facts strip instead of stale used bytes until live telemetry recovers",
         ):
@@ -982,7 +982,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "`Stale · <age>` when report age is available, or `Stale data`",
             "Workload search matches stale labels, `collection error`, stale detail text (`Showing the last values received.`), and recorded source error text",
             "inline **Readings are stale** warning notice with the provider stale detail (or **Collection error** for explicit collection failures)",
-            "defers stale primary-provider metrics in inline History as last-known (`Last value received <age> ago.` or `Last value received before polling stopped.` for quiet staleness, and `Collection error; last value received <age> ago.` or `Collection error; showing the last value received.` for explicit collection errors)",
+            "defers stale primary-provider metrics in inline History as last-known (`Last value received <age> ago.` or `Last value received before polling stopped.` for quiet staleness, and `Collection error. Last value received <age> ago.` or `Collection error. Showing the last value received.` for explicit collection errors)",
             "keeping live linked-agent disk readings current when the agent supplies disk usage",
             "static total disk capacity (`<total> disk`) in the drawer facts strip instead of showing stale used bytes",
         ):
@@ -1016,8 +1016,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "const WORKLOAD_COLLECTION_ERROR_LABEL = 'Collection error';",
             "`${WORKLOAD_COLLECTION_ERROR_LABEL} · ${age}`",
             "`Stale · ${age}`",
-            "`Collection error; last value received ${age} ago.`",
-            "'Collection error; showing the last value received.'",
+            "`Collection error. Last value received ${age} ago.`",
+            "'Collection error. Showing the last value received.'",
             "`Last value received ${age} ago.`",
             "'Last value received before polling stopped.'",
         ):

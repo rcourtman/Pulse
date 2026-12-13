@@ -249,7 +249,7 @@ describe('GuestDrawer and NodeGroupHeader stale telemetry presentation', () => {
       const historyRegion = screen.getByTestId('guest-history-region');
       const cpuDeferred = historyRegion.querySelector('[data-history-deferred="cpu"]');
       expect(cpuDeferred).not.toBeNull();
-      expect(cpuDeferred).toHaveTextContent('Collection error; last value received 12m ago.');
+      expect(cpuDeferred).toHaveTextContent('Collection error. Last value received 12m ago.');
     });
 
     setGuest(makeGuest({ telemetryStale: undefined }));

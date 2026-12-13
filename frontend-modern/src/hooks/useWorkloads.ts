@@ -576,8 +576,8 @@ export const resolveWorkloadStalePresentation = (
   }
   const deferredMetricMessage = isCollectionError
     ? age
-      ? `Collection error; last value received ${age} ago.`
-      : 'Collection error; showing the last value received.'
+      ? `Collection error. Last value received ${age} ago.`
+      : 'Collection error. Showing the last value received.'
     : age
       ? `Last value received ${age} ago.`
       : 'Last value received before polling stopped.';

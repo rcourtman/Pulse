@@ -221,8 +221,8 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
             "**Collection error** heading for explicit collection failures",
             "`Last value received <age> ago.`",
             "`Last value received before polling stopped.`",
-            "`Collection error; last value received <age> ago.`",
-            "`Collection error; showing the last value received.`",
+            "`Collection error. Last value received <age> ago.`",
+            "`Collection error. Showing the last value received.`",
             "keeping active linked-agent disk readings separate",
         ):
             with self.subTest(phrase=phrase):
@@ -234,8 +234,8 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
             "export const resolveWorkloadStalePresentation =",
             "`${WORKLOAD_COLLECTION_ERROR_LABEL} · ${age}`",
             "`Stale · ${age}`",
-            "`Collection error; last value received ${age} ago.`",
-            "'Collection error; showing the last value received.'",
+            "`Collection error. Last value received ${age} ago.`",
+            "'Collection error. Showing the last value received.'",
             "`Last value received ${age} ago.`",
             "'Last value received before polling stopped.'",
         ):

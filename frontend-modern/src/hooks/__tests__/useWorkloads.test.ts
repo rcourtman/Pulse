@@ -2302,7 +2302,7 @@ describe('useWorkloads', () => {
         badge: 'Collection error · 12m',
         detail:
           'Proxmox collection error: 401 Unauthorized (last report 12m ago). Showing the last values received.',
-        deferredMetricMessage: 'Collection error; last value received 12m ago.',
+        deferredMetricMessage: 'Collection error. Last value received 12m ago.',
       });
 
       const vcErr = byId.get('vsphere-failed-no-age')?.telemetryStale;
@@ -2318,7 +2318,7 @@ describe('useWorkloads', () => {
         badge: 'Collection error',
         detail:
           'vCenter collection error: vCenter 503 Service Unavailable. Showing the last values received.',
-        deferredMetricMessage: 'Collection error; showing the last value received.',
+        deferredMetricMessage: 'Collection error. Showing the last value received.',
       });
     } finally {
       dispose();

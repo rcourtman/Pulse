@@ -459,8 +459,8 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   for quiet staleness or **Collection error** notice for explicit collection
   failures, defer stale primary-provider metrics in inline History as last-known
   (`Last value received <age> ago.` or `Last value received before polling
-  stopped.` for quiet staleness, and `Collection error; last value received
-  <age> ago.` or `Collection error; showing the last value received.` for
+  stopped.` for quiet staleness, and `Collection error. Last value received
+  <age> ago.` or `Collection error. Showing the last value received.` for
   collection errors) while keeping live linked-agent disk readings current when
   the agent supplies disk usage, and show static total disk capacity
   (`<total> disk`) in the facts strip instead of stale used bytes until live
