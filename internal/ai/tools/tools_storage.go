@@ -1369,6 +1369,55 @@ func (e *PulseToolExecutor) executeListBackupTasks(ctx context.Context, args map
 		}
 		return id
 	}
+	collectTaskPoint := func(p recovery.RecoveryPoint) {
+		instance := recoveryPointCanonicalInstance(p)
+		node := recoveryPointCanonicalNode(p)
+		vmid := recoveryPointCanonicalVMID(p)
+		status := recoveryPointCanonicalTaskStatus(p)
+		taskType := recoveryPointCanonicalGuestType(p)
+		errText := recoveryPointCanonicalTaskError(p)
+
+		if instanceFilter != "" && instance != instanceFilter {
+			return
+		}
+		if guestIDFilter != "" && strconv.Itoa(vmid) != guestIDFilter {
+			return
+		}
+		if !backupTaskMatchesStatus(statusFilter, status, p.Outcome) {
+			return
+		}
+
+		filteredCount++
+		if len(tasks) >= limit {
+			return
+		}
+
+		var started, ended time.Time
+		if p.StartedAt != nil {
+			started = p.StartedAt.UTC()
+		}
+		if p.CompletedAt != nil {
+			ended = p.CompletedAt.UTC()
+		}
+		var size int64
+		if p.SizeBytes != nil {
+			size = *p.SizeBytes
+		}
+
+		tasks = append(tasks, BackupTaskDetail{
+			ID:        trimPrefix(p.ID),
+			VMID:      vmid,
+			VMName:    vmNames[vmid],
+			Node:      node,
+			Instance:  instance,
+			Type:      taskType,
+			Status:    status,
+			StartTime: started,
+			EndTime:   ended,
+			SizeBytes: size,
+			Error:     errText,
+		})
+	}
 	if e.recoveryPointsProvider != nil {
 		const pageLimit = 200
 		const maxPages = 20
@@ -1400,57 +1449,7 @@ func (e *PulseToolExecutor) executeListBackupTasks(ctx context.Context, args map
 					continue
 				}
 				totalCount++
-
-				instance := recoveryPointCanonicalInstance(p)
-				node := recoveryPointCanonicalNode(p)
-				vmid := recoveryPointCanonicalVMID(p)
-				status := recoveryPointCanonicalTaskStatus(p)
-				taskType := recoveryPointCanonicalGuestType(p)
-				errText := recoveryPointCanonicalTaskError(p)
-
-				// Apply filters
-				if instanceFilter != "" && instance != instanceFilter {
-					continue
-				}
-				if guestIDFilter != "" && strconv.Itoa(vmid) != guestIDFilter {
-					continue
-				}
-				if !backupTaskMatchesStatus(statusFilter, status, p.Outcome) {
-					continue
-				}
-
-				filteredCount++
-				if len(tasks) >= limit {
-					continue
-				}
-
-				started := time.Time{}
-				if p.StartedAt != nil {
-					started = p.StartedAt.UTC()
-				}
-				ended := time.Time{}
-				if p.CompletedAt != nil {
-					ended = p.CompletedAt.UTC()
-				}
-
-				size := int64(0)
-				if p.SizeBytes != nil {
-					size = *p.SizeBytes
-				}
-
-				tasks = append(tasks, BackupTaskDetail{
-					ID:        trimPrefix(p.ID),
-					VMID:      vmid,
-					VMName:    vmNames[vmid],
-					Node:      node,
-					Instance:  instance,
-					Type:      taskType,
-					Status:    status,
-					StartTime: started,
-					EndTime:   ended,
-					SizeBytes: size,
-					Error:     errText,
-				})
+				collectTaskPoint(p)
 			}
 
 			if len(tasks) >= limit {
@@ -1470,58 +1469,7 @@ func (e *PulseToolExecutor) executeListBackupTasks(ctx context.Context, args map
 			if resourceIDFilter != "" && p.SubjectResourceID != resourceIDFilter {
 				continue
 			}
-
-			instance := recoveryPointCanonicalInstance(p)
-			node := recoveryPointCanonicalNode(p)
-			vmid := recoveryPointCanonicalVMID(p)
-			status := recoveryPointCanonicalTaskStatus(p)
-			taskType := recoveryPointCanonicalGuestType(p)
-			errText := recoveryPointCanonicalTaskError(p)
-
-			// Apply filters
-			if instanceFilter != "" && instance != instanceFilter {
-				continue
-			}
-			if guestIDFilter != "" && strconv.Itoa(vmid) != guestIDFilter {
-				continue
-			}
-			if !backupTaskMatchesStatus(statusFilter, status, p.Outcome) {
-				continue
-			}
-
-			filteredCount++
-
-			if len(tasks) >= limit {
-				continue
-			}
-
-			started := time.Time{}
-			if p.StartedAt != nil {
-				started = p.StartedAt.UTC()
-			}
-			ended := time.Time{}
-			if p.CompletedAt != nil {
-				ended = p.CompletedAt.UTC()
-			}
-
-			size := int64(0)
-			if p.SizeBytes != nil {
-				size = *p.SizeBytes
-			}
-
-			tasks = append(tasks, BackupTaskDetail{
-				ID:        trimPrefix(p.ID),
-				VMID:      vmid,
-				VMName:    vmNames[vmid],
-				Node:      node,
-				Instance:  instance,
-				Type:      taskType,
-				Status:    status,
-				StartTime: started,
-				EndTime:   ended,
-				SizeBytes: size,
-				Error:     errText,
-			})
+			collectTaskPoint(p)
 		}
 	}
 
