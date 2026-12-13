@@ -1,4 +1,4 @@
-import { Component, For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { Component, For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { Toggle } from '@/components/shared/Toggle';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { FormTextarea } from '@/components/shared/FormTextarea';
@@ -13,6 +13,7 @@ import {
   getResourceOperatorState,
   setResourceOperatorState,
 } from '@/api/resourceOperatorState';
+import { onResourceOperatorStateChanged } from '@/api/resourceOperatorStateEvents';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
@@ -71,6 +72,13 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     cacheKey: (id: string) => `resource-operator-state:${id}`,
   });
   const persisted = query.value;
+
+  onCleanup(
+    onResourceOperatorStateChanged((changedResourceId) => {
+      if (changedResourceId !== props.resourceId || saving()) return;
+      void query.refetch();
+    }),
+  );
 
   // Local edit state, hydrated from the persisted record. Operators can
   // toggle either flag and the section dirty-tracks until they hit Save

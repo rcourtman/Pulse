@@ -5,8 +5,11 @@ vi.mock('@/utils/apiClient', () => ({
 }));
 
 import {
+  buildNormalMonitoringOperatorStateInput,
   clearResourceOperatorState,
+  getResourceOperatorMonitoringSummary,
   getResourceOperatorState,
+  onResourceOperatorStateChanged,
   setResourceOperatorState,
   type ResourceOperatorState,
   type ResourceOperatorStateInput,
@@ -123,12 +126,115 @@ describe('resourceOperatorState api', () => {
     });
   });
 
-  it('DELETEs without expecting a body response', async () => {
+  it('DELETEs without expecting a body response and notifies subscribers', async () => {
     apiFetchJSONMock.mockResolvedValueOnce(undefined as never);
+    const listener = vi.fn();
+    const unsubscribe = onResourceOperatorStateChanged(listener);
 
-    await expect(clearResourceOperatorState('vm:101')).resolves.toBeUndefined();
-    expect(apiFetchJSONMock).toHaveBeenCalledWith('/api/resources/vm%3A101/operator-state', {
-      method: 'DELETE',
+    try {
+      await expect(clearResourceOperatorState('vm:101')).resolves.toBeUndefined();
+      expect(apiFetchJSONMock).toHaveBeenCalledWith('/api/resources/vm%3A101/operator-state', {
+        method: 'DELETE',
+      });
+      expect(listener).toHaveBeenCalledWith('vm:101', null);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('notifies subscribers with the normalized persisted record on PUT', async () => {
+    apiFetchJSONMock.mockResolvedValueOnce({
+      canonicalId: 'pbs:remote-backup',
+      monitoringMode: 'normal',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: false,
+      setAt: '2026-12-13T07:00:00Z',
+    } satisfies ResourceOperatorState);
+    const listener = vi.fn();
+    const unsubscribe = onResourceOperatorStateChanged(listener);
+
+    try {
+      const persisted = await setResourceOperatorState(
+        'pbs:remote-backup',
+        buildNormalMonitoringOperatorStateInput({
+          canonicalId: 'pbs:remote-backup',
+          monitoringMode: 'muted',
+          lifecycleState: 'active',
+          intentionallyOffline: false,
+          neverAutoRemediate: true,
+          maintenanceStartAt: '2026-12-14T01:00:00Z',
+          maintenanceEndAt: '2026-12-14T02:00:00Z',
+          maintenanceScope: 'resource_and_descendants',
+          maintenanceReason: 'Disk scrub',
+          criticality: 'high',
+          note: 'Offsite vault',
+          setAt: '2026-12-13T05:00:00Z',
+        }),
+      );
+      expect(listener).toHaveBeenCalledWith('pbs:remote-backup', persisted);
+      expect(JSON.parse(apiFetchJSONMock.mock.calls[0][1]?.body as string)).toMatchObject({
+        monitoringMode: 'normal',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: true,
+        maintenanceStartAt: '2026-12-14T01:00:00Z',
+        maintenanceEndAt: '2026-12-14T02:00:00Z',
+        maintenanceScope: 'resource_and_descendants',
+        maintenanceReason: 'Disk scrub',
+        criticality: 'high',
+        note: 'Offsite vault',
+      });
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('summarizes non-normal operator monitoring postures and returns null for normal state', () => {
+    expect(getResourceOperatorMonitoringSummary(null)).toBeNull();
+    expect(
+      getResourceOperatorMonitoringSummary({
+        canonicalId: 'pbs:1',
+        monitoringMode: 'normal',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: false,
+        setAt: '2026-12-13T07:00:00Z',
+      }),
+    ).toBeNull();
+    expect(
+      getResourceOperatorMonitoringSummary({
+        canonicalId: 'pbs:1',
+        monitoringMode: 'muted',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: false,
+        setAt: '2026-12-13T07:00:00Z',
+      }),
+    ).toMatchObject({ kind: 'muted', badgeLabel: 'Alerts muted', canQuickResume: true });
+    expect(
+      getResourceOperatorMonitoringSummary({
+        canonicalId: 'pbs:1',
+        monitoringMode: 'expected_offline',
+        lifecycleState: 'active',
+        intentionallyOffline: true,
+        neverAutoRemediate: false,
+        setAt: '2026-12-13T07:00:00Z',
+      }),
+    ).toMatchObject({
+      kind: 'expected_offline',
+      badgeLabel: 'Expected offline',
+      canQuickResume: true,
     });
+    expect(
+      getResourceOperatorMonitoringSummary({
+        canonicalId: 'pbs:1',
+        monitoringMode: 'muted',
+        lifecycleState: 'retired',
+        intentionallyOffline: false,
+        neverAutoRemediate: false,
+        setAt: '2026-12-13T07:00:00Z',
+      }),
+    ).toMatchObject({ kind: 'retired', badgeLabel: 'Retired', canQuickResume: false });
   });
 });
