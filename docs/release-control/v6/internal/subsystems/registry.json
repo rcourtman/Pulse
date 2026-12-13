@@ -6118,8 +6118,7 @@
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
-              "frontend-modern/src/components/Settings/__tests__/DiagnosticsResultsPanel.test.tsx",
-              "frontend-modern/src/components/Settings/__tests__/settingsHeaderMeta.branchcov0713.test.ts"
+              "frontend-modern/src/components/Settings/__tests__/DiagnosticsResultsPanel.test.tsx"
             ]
           },
           {
@@ -6560,9 +6559,7 @@
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
-              "frontend-modern/src/components/Infrastructure/__tests__/resourceDetailDrawerMetricsHistoryModel.branchcov0712.test.ts",
               "frontend-modern/src/components/shared/SharedPrimitives.guardrails.test.ts",
-              "frontend-modern/src/components/Workloads/__tests__/nodeDrawerModel.branchcov0713.test.ts",
               "frontend-modern/src/features/docker/__tests__/dockerHostDrawerModel.test.ts",
               "frontend-modern/src/utils/__tests__/staleAgentMemory.test.ts"
             ]
@@ -8172,7 +8169,6 @@
               "frontend-modern/src/components/Workloads/__tests__/useWorkloadTableMetricHistory.test.tsx",
               "frontend-modern/src/components/Workloads/__tests__/useWorkloadViewportSync.test.tsx",
               "frontend-modern/src/components/Workloads/__tests__/workloadFilterConfigModel.test.ts",
-              "frontend-modern/src/components/Workloads/__tests__/workloadInventorySourceIssues.branchcov2.test.ts",
               "frontend-modern/src/components/Workloads/__tests__/workloadInventorySourceIssues.test.ts",
               "frontend-modern/src/components/Workloads/__tests__/workloadMetricHistoryModel.test.ts",
               "frontend-modern/src/components/Workloads/__tests__/workloadRouteModel.test.ts",
@@ -8908,7 +8904,6 @@
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
-              "frontend-modern/src/features/proxmox/__tests__/proxmoxBackupRecoveryModel.branchcov.test.ts",
               "frontend-modern/src/features/proxmox/__tests__/proxmoxBackupRecoveryModel.test.ts",
               "frontend-modern/src/features/proxmox/__tests__/proxmoxBackupSourcePresentation.test.ts",
               "frontend-modern/src/features/proxmox/__tests__/ProxmoxBackupsTable.test.tsx",

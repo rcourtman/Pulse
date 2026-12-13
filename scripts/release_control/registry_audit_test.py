@@ -143,7 +143,6 @@ class RegistryAuditTest(unittest.TestCase):
             },
             ("frontend-primitives", "agent-doctor-settings-framing"): {
                 "frontend-modern/src/components/Settings/__tests__/DiagnosticsResultsPanel.test.tsx",
-                "frontend-modern/src/components/Settings/__tests__/settingsHeaderMeta.branchcov0713.test.ts",
             },
             ("monitoring", "host-agent-ingest-runtime"): {
                 "internal/monitoring/issue1595_collection_trust_test.go",
