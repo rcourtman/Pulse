@@ -378,6 +378,22 @@ thresholds:
   confirmation (**Confirm remove** / **Cancel**). See
   [Alerts API](API.md#-alerts) for `/api/alerts/intent-policies` and
   `/api/alerts/intent-policies/preview`.
+- **Resource monitoring mode and direct restore:** in **Alerts → Thresholds →
+  Alert intent & grace → Configure policies → Per-resource override and
+  preview**, selecting a resource whose monitoring mode is not normal shows a
+  **Resource monitoring mode:** banner (**Alerts muted**, **Expected offline**,
+  or **Retired**). **Operator state override** above that banner only chooses
+  whether the selected signal honors or ignores the resource's monitoring mode.
+  It does not change the resource's own mode. For **Alerts muted** or **Expected
+  offline**, operators with monitoring-metadata write access can choose
+  **Resume normal monitoring** to restore **Normal monitoring** while keeping
+  unrelated saved overrides (such as maintenance windows, criticality, notes, or
+  remediation policy) and automatically refreshing an active preview. Under
+  **Proxmox → Backups → Backup servers**, non-normal Proxmox Backup Server
+  headers show the same **Alerts muted**, **Expected offline**, or **Retired**
+  badge, with an inline **Resume monitoring** button for **Alerts muted** and
+  **Expected offline**. **Retired** resources require restoring **Active**
+  lifecycle in the resource's **Manage** tab.
 - **Bulk Edit Settings:** selecting rows in a Thresholds table and opening
   **Bulk Edit Settings** stages overrides across Proxmox nodes/VMs/LXCs, Docker
   containers, Agent hosts, Agent disks, and PBS servers while filtering each
