@@ -105,6 +105,7 @@ class AutoUpdateChannelsAndProDocsTests(unittest.TestCase):
         self.assertIn("Resume monitoring", pbs_table_src)
         self.assertIn("Resume normal monitoring", pbs_table_src)
         self.assertIn("Expected offline", policy_action_src)
+        self.assertIn("compactBadge: collectionFailed ? 'Poll failed' : 'Stale'", read("frontend-modern/src/features/proxmox/proxmoxBackupStaleness.ts"))
 
         section_start = doc.index("### Check that monitoring resumed")
         section_end = doc.index("## Switching from Community to the Pulse Pro Runtime", section_start)
@@ -112,7 +113,9 @@ class AutoUpdateChannelsAndProDocsTests(unittest.TestCase):
 
         for phrase in (
             "**Collection error** or **Poll failed**",
-            "**Readings stale**",
+            "**Stale** or **Stale data**",
+            "Server updates do not update the agent.",
+            "Docker hosts whose agent runs this release",
             "two-minute per-cycle budget (at most 60 seconds per lookup)",
             "partial container list",
             "`resource_and_descendants` maintenance window",

@@ -115,15 +115,16 @@ scheduled poll or agent report, including normal retry delays.
   you rely on. A fresh Proxmox guest reading does not show that PBS was polled.
   If the chart shows native provider history, check the live reading separately.
   Watch for explicit **Collection error** or **Poll failed** banners and badges
-  separately from quiet **Readings stale** notices: a collection failure points
+  separately from quiet **Stale** or **Stale data** notices: a collection failure points
   to credentials, reachability, or a provider error rather than a poll still
   waiting to run.
 - **Agents:** Open the host in **Machines**. Check that **Last seen** advances
   and that the agent reading you need has a new sample. A new check-in alone
-  does not prove that reading arrived. On Docker hosts, image-update registry
-  lookups share a two-minute per-cycle budget (at most 60 seconds per lookup),
-  and an incomplete cycle fails rather than sending a partial container list, so
-  a slow registry does not drop containers from the host after a restart.
+  does not prove that reading arrived. Server updates do not update the agent.
+  On Docker hosts whose agent runs this release, image-update registry lookups
+  share a two-minute per-cycle budget (at most 60 seconds per lookup), and an
+  incomplete cycle fails rather than sending a partial container list, so a slow
+  registry does not drop containers from the host.
 - **Alerts:** In **Alerts → Overview**, look for the live summary on an open
   threshold alert to change after restart, for example to **now, recovering**.
   **Last reading:** marks a stale value. A saved alert message, an unchanged
