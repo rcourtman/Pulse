@@ -113,6 +113,8 @@ export interface MapItem {
   attentionReasons?: string[];
   /** Concise uppercase badge summarizing the primary warning/critical reason. */
   attentionPill?: string;
+  hasActiveAlert?: boolean;
+  hasCollectionError?: boolean;
   /** Proxmox VM or LXC numeric identifier, when known. */
   vmid?: number;
   /** Docker Compose project name, when an app container belongs to a Compose stack. */
@@ -222,6 +224,7 @@ export interface MapPool {
   consumerIds?: string[];
   /** Human-readable reasons why this pool needs attention (alerts, degraded state). */
   attentionReasons?: string[];
+  hasCollectionError?: boolean;
 }
 
 interface MapNetworkLink {
@@ -296,6 +299,7 @@ export interface MapHost {
   /** Keep each interface distinct until the diagram folds related segments. */
   networkLinks?: MapNetworkLink[];
   hasActiveAlert?: boolean;
+  hasCollectionError?: boolean;
   /**
    * The Proxmox guest this Docker host is, as a resource id. Set only when
    * Pulse found the host by probing that guest, so the host's own id names
@@ -1014,6 +1018,140 @@ const certWarningOf = (resource: Resource): string | undefined => {
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined;
 
+const COLLECTION_ERROR_SOURCE_STATUSES = new Set([
+  'error',
+  'failed',
+  'unauthorized',
+  'unreachable',
+  'disconnected',
+  'unhealthy',
+]);
+
+const CONNECTED_SOURCE_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
+
+const MAP_COLLECTION_SOURCE_LABELS: Record<string, string> = {
+  proxmox: 'Proxmox VE',
+  pve: 'Proxmox VE',
+  'proxmox-pve': 'Proxmox VE',
+  pbs: 'PBS',
+  'proxmox-pbs': 'PBS',
+  pmg: 'PMG',
+  'proxmox-pmg': 'PMG',
+  docker: 'Docker',
+  kubernetes: 'Kubernetes',
+  k8s: 'Kubernetes',
+  truenas: 'TrueNAS',
+  vmware: 'vCenter',
+  vsphere: 'vCenter',
+  'vmware-vsphere': 'vCenter',
+  agent: 'Agent',
+  'host-agent': 'Agent',
+};
+
+const formatMapCollectionSourceLabel = (sourceKey: string): string | undefined => {
+  const normalized = clean(sourceKey).toLowerCase();
+  if (!normalized) return undefined;
+  return MAP_COLLECTION_SOURCE_LABELS[normalized] ?? clean(sourceKey);
+};
+
+export interface MapCollectionError {
+  sourceLabel?: string;
+  error?: string;
+}
+
+const readCollectionErrorFromSourceMap = (
+  sourceStatus: Record<string, unknown> | undefined,
+): MapCollectionError | null => {
+  if (!sourceStatus) return null;
+  let fallback: MapCollectionError | null = null;
+  for (const [key, rawEntry] of Object.entries(sourceStatus)) {
+    const entry = asRecord(rawEntry);
+    if (!entry) continue;
+    const status = typeof entry.status === 'string' ? entry.status.trim().toLowerCase() : '';
+    const error = typeof entry.error === 'string' ? clean(entry.error) : '';
+    // Explicit source staleness stays quiet staleness even if an older error string remains.
+    if (status === 'stale') continue;
+    if (
+      COLLECTION_ERROR_SOURCE_STATUSES.has(status) ||
+      (Boolean(error) && !CONNECTED_SOURCE_STATUSES.has(status))
+    ) {
+      const candidate: MapCollectionError = {
+        ...(formatMapCollectionSourceLabel(key)
+          ? { sourceLabel: formatMapCollectionSourceLabel(key) }
+          : {}),
+        ...(error ? { error } : {}),
+      };
+      if (error) return candidate;
+      if (!fallback) fallback = candidate;
+    }
+  }
+  return fallback;
+};
+
+const hasExplicitStaleSourceForAliases = (
+  resource: Resource,
+  aliases: readonly string[],
+): boolean => {
+  const check = (sourceStatus: Record<string, unknown> | undefined): boolean => {
+    if (!sourceStatus) return false;
+    for (const [key, rawEntry] of Object.entries(sourceStatus)) {
+      if (!aliases.includes(key.trim().toLowerCase())) continue;
+      const status = asRecord(rawEntry)?.status;
+      if (typeof status === 'string' && status.trim().toLowerCase() === 'stale') return true;
+    }
+    return false;
+  };
+  return (
+    check(asRecord(resource.sourceStatus)) || check(asRecord(resource.platformData?.sourceStatus))
+  );
+};
+
+/**
+ * Returns the active collection or poll failure reported for a resource across
+ * `sourceStatus` (top-level or `platformData`) and platform `connectionHealth`.
+ */
+export const getMapCollectionError = (
+  resource: Resource | undefined,
+): MapCollectionError | null => {
+  if (!resource) return null;
+  const topLevel = readCollectionErrorFromSourceMap(asRecord(resource.sourceStatus));
+  if (topLevel?.error) return topLevel;
+  const nested = readCollectionErrorFromSourceMap(asRecord(resource.platformData?.sourceStatus));
+  if (nested?.error) return nested;
+  if (topLevel) return topLevel;
+  if (nested) return nested;
+
+  const pveHealth = clean(resource.proxmox?.connectionHealth).toLowerCase();
+  if (
+    COLLECTION_ERROR_SOURCE_STATUSES.has(pveHealth) &&
+    !hasExplicitStaleSourceForAliases(resource, ['proxmox', 'pve', 'proxmox-pve'])
+  ) {
+    return { sourceLabel: 'Proxmox VE' };
+  }
+  const pbsHealth = clean(resource.pbs?.connectionHealth).toLowerCase();
+  if (
+    COLLECTION_ERROR_SOURCE_STATUSES.has(pbsHealth) &&
+    !hasExplicitStaleSourceForAliases(resource, ['pbs', 'proxmox-pbs'])
+  ) {
+    return { sourceLabel: 'PBS' };
+  }
+  const pmgHealth = clean(resource.pmg?.connectionHealth).toLowerCase();
+  if (
+    COLLECTION_ERROR_SOURCE_STATUSES.has(pmgHealth) &&
+    !hasExplicitStaleSourceForAliases(resource, ['pmg', 'proxmox-pmg'])
+  ) {
+    return { sourceLabel: 'PMG' };
+  }
+  return null;
+};
+
+/**
+ * True when any monitoring source on the resource explicitly reports a
+ * collection or polling failure rather than quiet staleness.
+ */
+export const hasCollectionErrorMapResourceTelemetry = (resource: Resource | undefined): boolean =>
+  getMapCollectionError(resource) !== null;
+
 const hasStaleSourceStatusEntry = (sourceStatus: Record<string, unknown> | undefined): boolean => {
   if (!sourceStatus) return false;
   for (const entry of Object.values(sourceStatus)) {
@@ -1087,9 +1225,9 @@ export const resolveMapHealth = (resource: Resource): MapHealth => {
   const verdict = resource.health?.verdict;
   if (verdict) {
     if (verdict === 'off') return 'off';
-    if (verdict !== 'critical' && verdict !== 'attention' && hasStaleMapSourceStatus(resource)) {
-      return 'stale';
-    }
+    if (verdict === 'critical' || verdict === 'attention') return verdict;
+    if (hasCollectionErrorMapResourceTelemetry(resource)) return 'attention';
+    if (hasStaleMapSourceStatus(resource)) return 'stale';
     return verdict;
   }
   switch (resource.status) {
@@ -1101,6 +1239,7 @@ export const resolveMapHealth = (resource: Resource): MapHealth => {
     default:
       break;
   }
+  if (hasCollectionErrorMapResourceTelemetry(resource)) return 'attention';
   if (hasStaleMapSourceStatus(resource)) return 'stale';
   switch (resource.status) {
     case 'online':
@@ -1199,11 +1338,22 @@ const formatHealthReason = (code: string, detail?: string): string => {
   return HEALTH_REASON_LABELS[normalized] ?? (normalized ? normalized.replace(/[_-]+/g, ' ') : '');
 };
 
+const formatCollectionErrorReason = (collectionError: MapCollectionError): string => {
+  const prefix = collectionError.sourceLabel
+    ? `${collectionError.sourceLabel} collection error`
+    : 'Collection error';
+  const detail = clean(collectionError.error);
+  if (!detail) return prefix;
+  const clipped = detail.length > 80 ? `${detail.slice(0, 79).trimEnd()}…` : detail;
+  return `${prefix}: ${clipped}`;
+};
+
 const deriveAttentionPill = (
   health: MapHealth,
   matchedAlerts: readonly Alert[],
   reasons: readonly string[],
   pools?: readonly MapPool[],
+  hasCollectionError?: boolean,
 ): string | undefined => {
   if (health !== 'attention' && health !== 'critical' && matchedAlerts.length === 0) {
     return undefined;
@@ -1242,9 +1392,8 @@ const deriveAttentionPill = (
       pool.rebuildInProgress ||
       Boolean(pool.zfsState) ||
       (pool.zfsErrorCount ?? 0) > 0 ||
-      pool.health === 'critical' ||
-      pool.health === 'attention' ||
-      (pool.usedPercent !== undefined && pool.usedPercent >= 80),
+      (pool.usedPercent !== undefined && pool.usedPercent >= 80) ||
+      (!pool.hasCollectionError && (pool.health === 'critical' || pool.health === 'attention')),
   );
   if (hotPool) {
     if (hotPool.rebuildInProgress) return 'REBUILD';
@@ -1253,6 +1402,9 @@ const deriveAttentionPill = (
       return `DISK ${Math.round(hotPool.usedPercent)}%`;
     }
     return 'STORAGE';
+  }
+  if (hasCollectionError || pools?.some((pool) => pool.hasCollectionError)) {
+    return 'POLL ERR';
   }
   const joined = reasons.join(' ').toLowerCase();
   if (/\b(array|pool|disk|storage|parity|zfs|raid|smart|rebuild|resilver)\b/.test(joined)) {
@@ -1268,15 +1420,23 @@ const collectResourceAttention = (
   health: MapHealth,
   activeAlerts?: Record<string, Alert>,
   pools?: readonly MapPool[],
-): { attentionReasons?: string[]; attentionPill?: string; hasActiveAlert?: boolean } => {
+): {
+  attentionReasons?: string[];
+  attentionPill?: string;
+  hasActiveAlert?: boolean;
+  hasCollectionError?: boolean;
+} => {
   const matchedAlerts =
     activeAlerts && Object.keys(activeAlerts).length > 0
       ? [...getAlertsForUnifiedResource(resource, activeAlerts, true)].sort(
           (a, b) => Number(b.level === 'critical') - Number(a.level === 'critical'),
         )
       : [];
+  const collectionError = getMapCollectionError(resource);
   const hasProblem = health === 'attention' || health === 'critical' || matchedAlerts.length > 0;
-  if (!hasProblem) return {};
+  if (!hasProblem) {
+    return collectionError ? { hasCollectionError: true } : {};
+  }
 
   const reasons: string[] = [];
   const seen = new Set<string>();
@@ -1329,6 +1489,10 @@ const collectResourceAttention = (
     }
   }
 
+  if (collectionError) {
+    add(formatCollectionErrorReason(collectionError));
+  }
+
   // Child storage pools that are high-usage, degraded, or rebuilding explain host storage warnings,
   // unless an existing alert or storage-risk summary already names the pool.
   if (pools && pools.length > 0) {
@@ -1368,9 +1532,16 @@ const collectResourceAttention = (
     }
   }
 
-  const attentionPill = deriveAttentionPill(health, matchedAlerts, reasons, pools);
+  const attentionPill = deriveAttentionPill(
+    health,
+    matchedAlerts,
+    reasons,
+    pools,
+    Boolean(collectionError),
+  );
   return {
     ...(matchedAlerts.length ? { hasActiveAlert: true } : {}),
+    ...(collectionError ? { hasCollectionError: true } : {}),
     ...(reasons.length > 0 ? { attentionReasons: reasons } : {}),
     ...(attentionPill ? { attentionPill } : {}),
   };
@@ -1387,26 +1558,32 @@ const anonymizeAttentionSummary = (
     ? /^(?:disk|array)\s+\d+%$/i.test(pill)
       ? pill.toUpperCase()
       : /^\d+\s+alerts?$/i.test(pill) ||
-          /^(storage|memory|cpu|smart|offline|warn|rebuild|degraded|faulted)$/i.test(pill)
+          /^(storage|memory|cpu|smart|offline|warn|rebuild|degraded|faulted|poll err)$/i.test(pill)
         ? pill.toUpperCase()
         : 'WARN'
     : undefined;
   if (!reasons?.length) {
     return safePill ? { attentionPill: safePill } : {};
   }
-  const safeReason = /\b(array|pool|disk|storage|parity|zfs|raid|smart|rebuild|resilver)\b/.test(
-    joined,
-  )
-    ? health === 'critical'
-      ? 'Storage critical'
-      : 'Storage warning'
-    : /\balert\b/.test(joined) || /\bthreshold\b/.test(joined)
-      ? health === 'critical'
-        ? 'Active critical alert'
-        : 'Active warning alert'
-      : health === 'critical'
-        ? 'Critical status'
-        : 'Needs attention';
+  const allCollectionErrors =
+    reasons.length > 0 &&
+    reasons.every((reason) => /\b(collection error|poll failed)\b/i.test(reason));
+  const safeReason =
+    safePill === 'POLL ERR' || allCollectionErrors
+      ? 'Collection error'
+      : /\b(array|pool|disk|storage|parity|zfs|raid|smart|rebuild|resilver)\b/.test(joined)
+        ? health === 'critical'
+          ? 'Storage critical'
+          : 'Storage warning'
+        : /\balert\b/.test(joined) || /\bthreshold\b/.test(joined)
+          ? health === 'critical'
+            ? 'Active critical alert'
+            : 'Active warning alert'
+          : /\b(collection error|poll failed)\b/.test(joined)
+            ? 'Collection error'
+            : health === 'critical'
+              ? 'Critical status'
+              : 'Needs attention';
   return {
     attentionReasons: [safeReason],
     ...(safePill ? { attentionPill: safePill } : {}),
@@ -1760,7 +1937,11 @@ const toPool = (resource: Resource, activeAlerts?: Record<string, Alert>): MapPo
     .map((consumer) => clean(consumer.resourceId))
     .filter(Boolean);
   const health = resolveMapHealth(resource);
-  const { attentionReasons } = collectResourceAttention(resource, health, activeAlerts);
+  const { attentionReasons, hasCollectionError } = collectResourceAttention(
+    resource,
+    health,
+    activeAlerts,
+  );
   return {
     id: resource.id,
     name: displayName(resource),
@@ -1776,6 +1957,7 @@ const toPool = (resource: Resource, activeAlerts?: Record<string, Alert>): MapPo
     ...(total !== undefined && used !== undefined ? { totalBytes: total, usedBytes: used } : {}),
     ...(consumerIds.length > 0 ? { consumerIds } : {}),
     ...(attentionReasons?.length ? { attentionReasons } : {}),
+    ...(hasCollectionError ? { hasCollectionError: true } : {}),
   };
 };
 
@@ -2167,6 +2349,7 @@ export function buildInfrastructureMapModel(
       host.pools,
     );
     if (hostAttention.hasActiveAlert) host.hasActiveAlert = true;
+    if (hostAttention.hasCollectionError) host.hasCollectionError = true;
     if (hostAttention.attentionReasons) host.attentionReasons = hostAttention.attentionReasons;
     if (hostAttention.attentionPill) host.attentionPill = hostAttention.attentionPill;
     const key = groupKeyFor(draft.resource, host.platform);

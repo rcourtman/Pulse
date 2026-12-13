@@ -42,14 +42,20 @@ see the difference, and a search or filter shows both as they are.
 Each tile has a status dot: healthy, needs attention, critical, not reporting
 or off. A tile whose monitoring source has stopped reporting never shows a
 green healthy dot. It switches to **not reporting** while keeping stronger
-**critical** and **needs attention** verdicts ahead of staleness. When visible
-resources in your current view have stopped reporting or no fresh telemetry has
-arrived recently across the estate, a warning banner above the map
-(`Some map readings are stale.` or `Map readings are stale.`) tells you that
-shown status and metrics reflect the last received report rather than current
-conditions. The banner updates across **By host** and **By role** layouts and
-active search or filters, hides when you filter down to current-only resources
-or zero matches, avoids naming resources when **Hide names** is enabled, and
+**critical** and **needs attention** verdicts ahead of staleness. When a
+monitoring source reports an explicit collection or polling failure, the tile
+switches to **needs attention** (keeping stronger **critical** verdicts ahead
+of it), displays a **POLL ERR** badge on host headers and a **Collection error**
+badge with the failure detail in the inspector, and stays included in the
+**Critical & warning** filter. When visible resources in your current view have
+collection errors, have stopped reporting, or no fresh telemetry has arrived
+recently across the estate, a warning banner above the map
+(`Some map collections failed.`, `Some map readings are stale.`, or
+`Map readings are stale.`) tells you that shown status and metrics reflect the
+last received report rather than current conditions. The banner updates across
+**By host** and **By role** layouts and active search or filters, hides when you
+filter down to current-only resources or zero matches, avoids naming resources
+and redacts raw error details when **Hide names** is enabled, and
 clears automatically once fresh telemetry arrives. When there is more than one
 network, a coloured mark beside a tile matches the dot on its network's pill.
 

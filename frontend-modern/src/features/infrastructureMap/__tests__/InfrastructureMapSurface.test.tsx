@@ -3753,4 +3753,134 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       kiosk.on = false;
     }
   });
+
+  it('distinguishes collection errors from quiet staleness in the map banner, host header, drawer, Critical & warning filter, Hide names, and live recovery', async () => {
+    const now = Date.now();
+    const freshTs = now - 10_000;
+    const makeSnapshot = (mode: 'mixed' | 'error-only' | 'healthy'): Resource[] => [
+      resource({
+        id: 'pve-ok',
+        type: 'agent',
+        name: 'pve-ok',
+        platformType: 'proxmox-pve',
+        status: 'online',
+        lastSeen: freshTs,
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: { proxmox: { status: 'online' } },
+      }),
+      resource({
+        id: 'vm-ok',
+        type: 'vm',
+        name: 'vm-ok',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-ok',
+        status: 'running',
+        lastSeen: freshTs,
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: { proxmox: { status: 'online' } },
+      }),
+      resource({
+        id: 'pve-err',
+        type: 'agent',
+        name: 'pve-err',
+        platformType: 'proxmox-pve',
+        status: 'online',
+        lastSeen: freshTs,
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: {
+          proxmox:
+            mode === 'healthy'
+              ? { status: 'online' }
+              : {
+                  status: 'error',
+                  error: 'dial tcp 10.20.30.40:8006: 401 Unauthorized',
+                },
+        },
+      }),
+      resource({
+        id: 'vm-err',
+        type: 'vm',
+        name: 'vm-err',
+        platformType: 'proxmox-pve',
+        parentId: 'pve-err',
+        status: 'running',
+        lastSeen: freshTs,
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: {
+          proxmox:
+            mode === 'healthy'
+              ? { status: 'online' }
+              : { status: 'error', error: 'PVE poll failed on 10.20.30.40' },
+        },
+      }),
+      resource({
+        id: 'pve-stale',
+        type: 'agent',
+        name: 'pve-stale',
+        platformType: 'proxmox-pve',
+        status: 'online',
+        lastSeen: freshTs,
+        sourceStatus: {
+          proxmox: { status: mode === 'mixed' ? 'stale' : 'online' },
+        },
+      }),
+    ];
+
+    const [list, setList] = createSignal<Resource[]>(makeSnapshot('mixed'));
+    resourcesMock.read = list;
+
+    const { container } = render(() => <InfrastructureMapSurface />);
+
+    // Mixed view: banner names both collection errors and quiet staleness separately.
+    const mixedNotice = screen.getByTestId('infrastructure-map-stale-notice');
+    expect(mixedNotice).toHaveTextContent(
+      'Some map collections failed and other readings are stale.',
+    );
+    expect(mixedNotice).toHaveTextContent(
+      '2 resources in this view reported collection errors and 1 has stopped reporting.',
+    );
+
+    // Host header renders the POLL ERR attention pill instead of false green.
+    expect(container.querySelector('svg[aria-label="Infrastructure map"]')?.textContent).toContain(
+      'POLL ERR',
+    );
+
+    // Attention filter keeps collection-error resources visible and hides quiet stale/healthy ones.
+    const attentionToggle = screen.getByRole('button', { name: /2 need attention/i });
+    fireEvent.click(attentionToggle);
+    const filteredNotice = screen.getByTestId('infrastructure-map-stale-notice');
+    expect(filteredNotice).toHaveTextContent('Some map collections failed.');
+    expect(filteredNotice).toHaveTextContent(
+      '2 resources in this view reported collection errors.',
+    );
+
+    // Opening the failed host drawer shows Collection error heading, failure detail, and tile badge.
+    const errHostHit = container.querySelector(
+      '[data-map-hit][aria-label^="pve-err,"]',
+    ) as HTMLElement | null;
+    expect(errHostHit).not.toBeNull();
+    fireEvent.click(errHostHit!);
+    const warningsBox = await screen.findByTestId('infrastructure-map-drawer-host-warnings');
+    expect(warningsBox).toHaveTextContent('Collection error');
+    expect(warningsBox).toHaveTextContent('Proxmox VE collection error');
+    expect(warningsBox).toHaveTextContent('401 Unauthorized');
+    const drawerList = screen.getByTestId('infrastructure-map-drawer-list');
+    expect(drawerList).toHaveTextContent('vm-err');
+    expect(drawerList).toHaveTextContent('Collection error');
+
+    // Hide names redacts raw IP/error strings in the drawer and keeps banner count without hostnames.
+    fireEvent.click(screen.getByRole('button', { name: /Hide names/i }));
+    expect(screen.getByTestId('infrastructure-map-stale-notice')).not.toHaveTextContent('pve-err');
+    expect(screen.getByTestId('infrastructure-map-drawer-host-warnings')).not.toHaveTextContent(
+      '10.20.30.40',
+    );
+    expect(screen.getByTestId('infrastructure-map-drawer-host-warnings')).toHaveTextContent(
+      'Collection error',
+    );
+
+    // Live recovery clears collection-error notice automatically.
+    fireEvent.click(screen.getByRole('button', { name: /Clear filters/i }));
+    setList(makeSnapshot('healthy'));
+    expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
+  });
 });

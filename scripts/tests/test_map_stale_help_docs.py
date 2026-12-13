@@ -14,6 +14,9 @@ class MapStaleHelpDocsTest(unittest.TestCase):
 
     def test_map_doc_explains_stale_readings_and_false_green_prevention(self) -> None:
         doc = (ROOT / "docs/MAP.md").read_text(encoding="utf-8")
+        self.assertIn("Some map collections failed.", doc)
+        self.assertIn("POLL ERR", doc)
+        self.assertIn("Collection error", doc)
         self.assertIn("Some map readings are stale.", doc)
         self.assertIn("Map readings are stale.", doc)
         self.assertIn("never shows a\ngreen healthy dot", doc)

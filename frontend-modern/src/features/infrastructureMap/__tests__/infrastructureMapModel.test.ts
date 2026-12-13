@@ -7,6 +7,8 @@ import {
   anonymizeInfrastructureMapModel,
   buildInfrastructureMapModel,
   computeMapLinkUtilizationPercent,
+  getMapCollectionError,
+  hasCollectionErrorMapResourceTelemetry,
   hasStaleMapResourceTelemetry,
   hasStaleMapSourceStatus,
   resolveMapHealth,
@@ -2721,5 +2723,138 @@ describe('live network telemetry extraction', () => {
       .find((h) => h.id === 'agent:cache-node')!;
     const anonNvme = anonNas.pools.find((p) => p.id === 'storage:nvme0')!;
     expect(JSON.stringify(anonNvme.attentionReasons ?? [])).not.toContain('nvme0');
+  });
+
+  it('prevents false green on explicit collection errors, keeps stronger verdicts ahead, and redacts raw errors under Hide names', () => {
+    const pveErrHost = resource({
+      id: 'pve:err-host',
+      type: 'agent',
+      name: 'pve-err',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      health: { verdict: 'ok', reasons: [] },
+      sourceStatus: {
+        proxmox: {
+          status: 'error',
+          error: 'dial tcp 192.168.42.10:8006: 401 Unauthorized',
+        },
+        agent: { status: 'online' },
+      },
+    });
+    const pbsConnErr = resource({
+      id: 'pbs:err',
+      type: 'pbs',
+      name: 'pbs-offsite',
+      platformType: 'proxmox-pbs',
+      status: 'online',
+      pbs: { connectionHealth: 'unhealthy' },
+    });
+    const staleWithOldError = resource({
+      id: 'pve:stale-only',
+      type: 'agent',
+      name: 'pve-stale-only',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      proxmox: { connectionHealth: 'error' },
+      sourceStatus: {
+        proxmox: { status: 'stale', error: 'older timeout before silence' },
+      },
+    });
+    const criticalWithErr = resource({
+      id: 'k8s:crit',
+      type: 'k8s-cluster',
+      name: 'prod-k8s',
+      platformType: 'kubernetes',
+      status: 'online',
+      health: { verdict: 'critical', reasons: [{ code: 'critical_alert', detail: 'cpu' }] },
+      sourceStatus: {
+        kubernetes: { status: 'unauthorized', error: 'token expired' },
+      },
+    });
+    const poweredOffWithErr = resource({
+      id: 'vm:off',
+      type: 'vm',
+      name: 'vm-off',
+      parentId: 'pve:err-host',
+      platformType: 'proxmox-pve',
+      status: 'stopped',
+      health: { verdict: 'off', reasons: [] },
+      sourceStatus: {
+        proxmox: { status: 'error', error: 'API poll failed' },
+      },
+    });
+    const poolWithErr = resource({
+      id: 'storage:tank',
+      type: 'storage',
+      name: 'tank',
+      parentId: 'pve:err-host',
+      platformType: 'proxmox-pve',
+      status: 'online',
+      disk: { current: 42, total: 1000, used: 420 },
+      sourceStatus: {
+        proxmox: { status: 'failed', error: 'storage pool query timed out on 192.168.42.10' },
+      },
+    });
+
+    expect(hasCollectionErrorMapResourceTelemetry(pveErrHost)).toBe(true);
+    expect(getMapCollectionError(pveErrHost)).toEqual({
+      sourceLabel: 'Proxmox VE',
+      error: 'dial tcp 192.168.42.10:8006: 401 Unauthorized',
+    });
+    expect(resolveMapHealth(pveErrHost)).toBe('attention');
+
+    expect(hasCollectionErrorMapResourceTelemetry(pbsConnErr)).toBe(true);
+    expect(resolveMapHealth(pbsConnErr)).toBe('attention');
+
+    // Explicit source staleness stays quiet stale even with an old retained error or connectionHealth.
+    expect(hasCollectionErrorMapResourceTelemetry(staleWithOldError)).toBe(false);
+    expect(hasStaleMapSourceStatus(staleWithOldError)).toBe(true);
+    expect(resolveMapHealth(staleWithOldError)).toBe('stale');
+
+    // Stronger critical and intentional off verdicts stay ahead of collection errors.
+    expect(resolveMapHealth(criticalWithErr)).toBe('critical');
+    expect(resolveMapHealth(poweredOffWithErr)).toBe('off');
+
+    const model = buildInfrastructureMapModel([
+      pveErrHost,
+      pbsConnErr,
+      staleWithOldError,
+      criticalWithErr,
+      poweredOffWithErr,
+      poolWithErr,
+    ]);
+    const pveHost = hostNamed(model.blocks, 'pve-err');
+    expect(pveHost.health).toBe('attention');
+    expect(pveHost.hasCollectionError).toBe(true);
+    expect(pveHost.attentionPill).toBe('POLL ERR');
+    expect(pveHost.attentionReasons?.[0]).toContain('Proxmox VE collection error');
+    expect(pveHost.attentionReasons?.[0]).toContain('401 Unauthorized');
+
+    const tankPool = pveHost.pools.find((pool) => pool.id === 'storage:tank')!;
+    expect(tankPool.health).toBe('attention');
+    expect(tankPool.hasCollectionError).toBe(true);
+    expect(tankPool.attentionReasons?.[0]).toContain('Proxmox VE collection error');
+
+    const pbsHost = hostNamed(model.blocks, 'pbs-offsite');
+    expect(pbsHost.health).toBe('attention');
+    expect(pbsHost.hasCollectionError).toBe(true);
+    expect(pbsHost.attentionPill).toBe('POLL ERR');
+    expect(pbsHost.attentionReasons).toEqual(['PBS collection error']);
+
+    const k8sHost = hostNamed(model.blocks, 'prod-k8s');
+    expect(k8sHost.health).toBe('critical');
+    expect(k8sHost.hasCollectionError).toBe(true);
+    expect(k8sHost.attentionReasons).toContain('Kubernetes collection error: token expired');
+
+    const anon = anonymizeInfrastructureMapModel(model);
+    const anonPve = anon.blocks
+      .flatMap((b) => (b.kind === 'host' ? [b.host] : b.group.hosts))
+      .find((h) => h.id === 'pve:err-host')!;
+    expect(anonPve.attentionPill).toBe('POLL ERR');
+    expect(anonPve.attentionReasons).toEqual(['Collection error']);
+    expect(JSON.stringify(anonPve.attentionReasons)).not.toContain('192.168.42.10');
+    const anonTank = anonPve.pools.find((pool) => pool.id === 'storage:tank')!;
+    expect(anonTank.attentionReasons).toEqual(['Collection error']);
+    expect(JSON.stringify(anonTank.attentionReasons)).not.toContain('192.168.42.10');
   });
 });

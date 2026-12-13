@@ -63,6 +63,7 @@ export interface DiagramTile {
   attentionReasons?: string[];
   attentionPill?: string;
   hasActiveAlert?: boolean;
+  hasCollectionError?: boolean;
   /** A logo key for an app the catalogue knows. */
   icon?: string;
   /** An outline glyph, for hardware, storage and the Internet. */
@@ -621,6 +622,8 @@ const serviceTile = (item: MapItem, host: MapHost, plan: NetworkPlan): DiagramTi
     ...(item.runtimeKind ? { runtimeKind: item.runtimeKind } : {}),
     status: item.status,
     health: item.health,
+    ...(item.hasActiveAlert ? { hasActiveAlert: true } : {}),
+    ...(item.hasCollectionError ? { hasCollectionError: true } : {}),
     ...(item.attentionReasons?.length ? { attentionReasons: item.attentionReasons } : {}),
     ...(item.attentionPill ? { attentionPill: item.attentionPill } : {}),
     ...(item.app?.icon ? { icon: item.app.icon } : {}),
@@ -668,6 +671,8 @@ const gearTile = (
     typeLabel: item.typeLabel,
     status: item.status,
     health: item.health,
+    ...(item.hasActiveAlert ? { hasActiveAlert: true } : {}),
+    ...(item.hasCollectionError ? { hasCollectionError: true } : {}),
     ...(item.attentionReasons?.length ? { attentionReasons: item.attentionReasons } : {}),
     ...(item.attentionPill ? { attentionPill: item.attentionPill } : {}),
     platform: GEAR_GLYPH[kind],
@@ -1005,6 +1010,9 @@ const poolTiles = (
             .join(' · '),
           status: usedPercent === undefined ? '' : `${Math.round(usedPercent)}% used`,
           health,
+          ...(members.some((member) => member.hasCollectionError)
+            ? { hasCollectionError: true }
+            : {}),
           ...(attentionReasons.length > 0 ? { attentionReasons } : {}),
           platform,
           ...(usedPercent !== undefined ? { usedPercent } : {}),
@@ -1049,6 +1057,7 @@ const localPoolTile = (
     typeLabel: ['Storage', pool.sizeLabel].filter(Boolean).join(' · '),
     status: pool.usedPercent === undefined ? '' : `${Math.round(pool.usedPercent)}% used`,
     health: pool.health,
+    ...(pool.hasCollectionError ? { hasCollectionError: true } : {}),
     ...(pool.attentionReasons?.length ? { attentionReasons: pool.attentionReasons } : {}),
     platform: 'storage',
     hostId: host.id,
@@ -1330,6 +1339,8 @@ export function buildServiceDiagram(
             typeLabel: item.typeLabel,
             status: item.status,
             health: item.health,
+            ...(item.hasActiveAlert ? { hasActiveAlert: true } : {}),
+            ...(item.hasCollectionError ? { hasCollectionError: true } : {}),
             ...(item.attentionReasons?.length ? { attentionReasons: item.attentionReasons } : {}),
             ...(item.attentionPill ? { attentionPill: item.attentionPill } : {}),
             platform: 'checks',
@@ -1368,6 +1379,7 @@ export function buildServiceDiagram(
       status: host.status,
       health: host.health,
       ...(host.hasActiveAlert ? { hasActiveAlert: true } : {}),
+      ...(host.hasCollectionError ? { hasCollectionError: true } : {}),
       ...(host.attentionReasons?.length ? { attentionReasons: host.attentionReasons } : {}),
       ...(host.attentionPill ? { attentionPill: host.attentionPill } : {}),
       platform: host.platform,

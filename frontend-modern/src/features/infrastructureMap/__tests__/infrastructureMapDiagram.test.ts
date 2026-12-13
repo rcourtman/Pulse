@@ -4766,6 +4766,37 @@ describe('layoutServiceDiagram', () => {
       }).svg;
       expect(partial).toContain('Some readings are stale');
 
+      const collectionOnly = buildMapExportSvg(model, {
+        title: 'Infrastructure map',
+        density: 'names',
+        palette: MAP_PALETTES.light,
+        visibleCollectionErrorCount: 2,
+      }).svg;
+      expect(collectionOnly).toContain('Some collections failed');
+
+      const mixedFreshness = buildMapExportSvg(model, {
+        title: 'Infrastructure map',
+        density: 'names',
+        palette: MAP_PALETTES.light,
+        visibleCollectionErrorCount: 1,
+        visibleStaleCount: 2,
+      }).svg;
+      expect(mixedFreshness).toContain('Some collections failed and other readings are stale');
+
+      const expiredWithErrors = buildMapExportSvg(
+        {
+          ...model,
+          liveSamplesExpired: true,
+        },
+        {
+          title: 'Infrastructure map',
+          density: 'names',
+          palette: MAP_PALETTES.light,
+          visibleCollectionErrorCount: 1,
+        },
+      ).svg;
+      expect(expiredWithErrors).toContain('Collections failed and readings are stale');
+
       const originalGetComputedStyle = window.getComputedStyle;
       vi.spyOn(window, 'getComputedStyle').mockReturnValue({
         getPropertyValue: (prop: string) => {
