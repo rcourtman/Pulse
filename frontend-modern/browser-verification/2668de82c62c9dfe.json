@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "7578106086e02ff8cc33748af07aa3095cec8fa3",
+  "verified_at": "2026-12-13T03:45:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/platformSettingsReader.ts",
+    "frontend-modern/src/components/Settings/useTrueNASSettingsPanelState.ts",
+    "frontend-modern/src/components/Settings/useVMwareSettingsPanelState.ts",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/platformSettingsReader.ts": "969c9f619897bc00f1f09ddf6bbcdbfaa33a0e089eee8fc872bfa60a6b781af8",
+    "frontend-modern/src/components/Settings/useTrueNASSettingsPanelState.ts": "292d850c27809c3426c1f1a1a3041346cbe9a4fc6279715959452d2884e853a9",
+    "frontend-modern/src/components/Settings/useVMwareSettingsPanelState.ts": "5ebd633240ef0e0c87f4f33917a2775327449704bfbeff7ed0e444af1d09e62f",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "012c3634ded2ab70ae20d791e626d556aef0f183053a0c39c52a67643a52cb4a"
+  },
+  "routes": [
+    "/",
+    "/settings/infrastructure",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "mock authenticated desktop 1440x900 /settings/infrastructure with Add TrueNAS and Add VMware dialogs opened and dismissed via Escape",
+    "mock desktop 1440x900 /map with InfrastructureMapDrawer opened, searched, and dismissed via Escape",
+    "mobile 390x844 responsive /settings/infrastructure TrueNAS/VMware dialogs and /map drawer open and Escape close"
+  ],
+  "interactions": [
+    "log in via #username and #password on private mock server",
+    "navigate to /settings/infrastructure, open Add TrueNAS and Add VMware dialogs and press Escape to dismiss each",
+    "navigate to /map with featureReleaseTestBuild enabled, open InfrastructureMapDrawer, filter drawer search, press Escape with zero console or page errors"
+  ]
+}

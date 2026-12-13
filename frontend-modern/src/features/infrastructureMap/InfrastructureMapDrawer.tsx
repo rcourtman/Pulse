@@ -8,6 +8,7 @@ import {
   createSignal,
   on,
   onCleanup,
+  type JSX,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
@@ -258,6 +259,153 @@ const exposedEntrySubtitle = (entry: DiagramExposedEntry): string =>
   ]
     .filter(Boolean)
     .join(' · ');
+
+interface MapDrawerTileListItemProps {
+  tile: DiagramTile;
+  href: string | null | undefined;
+  extendedBadges?: boolean;
+  trafficBarPercent?: number;
+  children: JSX.Element;
+}
+
+const MapDrawerTileListItem = (props: MapDrawerTileListItemProps) => {
+  const badge = () => healthBadge(props.tile.health);
+  const rowContent = () => (
+    <>
+      <span class="mt-1 shrink-0">
+        <Show
+          when={props.tile.health !== 'off'}
+          fallback={
+            <span
+              class="inline-block h-2 w-2 rounded-full border-[1.5px] border-slate-400"
+              aria-hidden="true"
+            />
+          }
+        >
+          <StatusDot variant={healthVariant(props.tile.health)} size="sm" />
+        </Show>
+      </span>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="truncate text-xs font-medium text-base-content">{props.tile.name}</span>
+          <Show when={badge()}>
+            {(item) => (
+              <MetadataBadge tone={item().tone} size="xs" shape="rounded">
+                {item().label}
+              </MetadataBadge>
+            )}
+          </Show>
+          <Show when={(props.tile.linkDownCount ?? 0) > 0}>
+            <MetadataBadge tone="neutral" size="xs" shape="rounded">
+              {props.tile.linkDownCount === 1
+                ? 'Link down'
+                : `Link down (${props.tile.linkDownCount})`}
+            </MetadataBadge>
+          </Show>
+          <Show
+            when={
+              props.tile.linkUtilizationPercent !== undefined &&
+              props.tile.linkUtilizationPercent >= MAP_LINK_SATURATED_PERCENT
+            }
+          >
+            <MetadataBadge tone="warning" size="xs" shape="rounded">
+              Link busy ({props.tile.linkUtilizationPercent}%)
+            </MetadataBadge>
+          </Show>
+          <Show when={props.extendedBadges && (props.tile.unhealthyDiskCount ?? 0) > 0}>
+            <MetadataBadge tone="warning" size="xs" shape="rounded">
+              {props.tile.unhealthyDiskCount === 1
+                ? '1 disk unhealthy'
+                : `${props.tile.unhealthyDiskCount} disks unhealthy`}
+            </MetadataBadge>
+          </Show>
+          <Show when={props.extendedBadges && props.tile.rebuildInProgress}>
+            <MetadataBadge tone="warning" size="xs" shape="rounded">
+              Rebuilding
+            </MetadataBadge>
+          </Show>
+          <Show
+            when={
+              props.extendedBadges &&
+              props.tile.zfsState &&
+              !(props.tile.rebuildInProgress && /^(rebuild|resilver)/i.test(props.tile.zfsState))
+            }
+          >
+            <MetadataBadge tone={zfsStateTone(props.tile.zfsState!)} size="xs" shape="rounded">
+              {props.tile.zfsState}
+            </MetadataBadge>
+          </Show>
+          <Show when={props.extendedBadges && (props.tile.zfsErrorCount ?? 0) > 0}>
+            <MetadataBadge tone="danger" size="xs" shape="rounded">
+              {props.tile.zfsErrorCount === 1
+                ? '1 ZFS error'
+                : `${props.tile.zfsErrorCount!.toLocaleString()} ZFS errors`}
+            </MetadataBadge>
+          </Show>
+          <Show when={props.extendedBadges}>
+            <For each={props.tile.accelerators ?? []}>
+              {(accel) => (
+                <MetadataBadge tone="info" size="xs" shape="rounded">
+                  {accel}
+                </MetadataBadge>
+              )}
+            </For>
+          </Show>
+          <Show when={props.extendedBadges && props.tile.firewallEnabled}>
+            <MetadataBadge
+              tone="neutral"
+              size="xs"
+              shape="rounded"
+              title="Proxmox guest interface firewall flag is enabled"
+            >
+              NIC firewall
+            </MetadataBadge>
+          </Show>
+          <Show when={props.tile.certWarning}>
+            {(warning) => (
+              <MetadataBadge tone={certWarningTone(warning())} size="xs" shape="rounded">
+                {warning()}
+              </MetadataBadge>
+            )}
+          </Show>
+        </div>
+        {props.children}
+      </div>
+      <Show when={(props.trafficBarPercent ?? 0) > 0}>
+        <div
+          class="mt-1.5 h-1.5 w-14 shrink-0 overflow-hidden rounded-xs bg-border/60"
+          data-testid="infrastructure-map-traffic-bar"
+          aria-hidden="true"
+        >
+          <div
+            class="h-full rounded-xs bg-blue-500/80 dark:bg-blue-400/80"
+            style={{ width: `${props.trafficBarPercent}%` }}
+          />
+        </div>
+      </Show>
+      <Show when={props.href}>
+        <ChevronRightIcon class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted/70" aria-hidden="true" />
+      </Show>
+    </>
+  );
+  return (
+    <li>
+      <Show
+        when={props.href}
+        fallback={<div class="flex items-start gap-2 px-3 py-1.5">{rowContent()}</div>}
+      >
+        {(url) => (
+          <a
+            href={url()}
+            class="flex items-start gap-2 px-3 py-1.5 transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500"
+          >
+            {rowContent()}
+          </a>
+        )}
+      </Show>
+    </li>
+  );
+};
 
 export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
   // Match Tailwind's lg breakpoint. Only the narrow overlay must escape the app
@@ -1177,7 +1325,6 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <For each={filteredEntries()}>
                     {(entry) => {
                       const href = () => props.hrefForResourceId(entry.tile.id);
-                      const badge = () => healthBadge(entry.tile.health);
                       const metrics = () => tileMetrics(entry.tile, readNow()());
                       const trafficBarPercent = () => {
                         const maxBytes = maxEntryTrafficBytes();
@@ -1185,175 +1332,35 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                         if (maxBytes <= 0 || bytes <= 0) return 0;
                         return Math.min(100, Math.max(4, Math.round((bytes / maxBytes) * 100)));
                       };
-                      const rowContent = () => (
-                        <>
-                          <span class="mt-1 shrink-0">
-                            <Show
-                              when={entry.tile.health !== 'off'}
-                              fallback={
-                                <span
-                                  class="inline-block h-2 w-2 rounded-full border-[1.5px] border-slate-400"
-                                  aria-hidden="true"
-                                />
-                              }
-                            >
-                              <StatusDot variant={healthVariant(entry.tile.health)} size="sm" />
-                            </Show>
-                          </span>
-                          <div class="min-w-0 flex-1">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                              <span class="truncate text-xs font-medium text-base-content">
-                                {entry.tile.name}
-                              </span>
-                              <Show when={badge()}>
-                                {(item) => (
-                                  <MetadataBadge tone={item().tone} size="xs" shape="rounded">
-                                    {item().label}
-                                  </MetadataBadge>
-                                )}
-                              </Show>
-                              <Show when={(entry.tile.linkDownCount ?? 0) > 0}>
-                                <MetadataBadge tone="neutral" size="xs" shape="rounded">
-                                  {entry.tile.linkDownCount === 1
-                                    ? 'Link down'
-                                    : `Link down (${entry.tile.linkDownCount})`}
-                                </MetadataBadge>
-                              </Show>
-                              <Show
-                                when={
-                                  entry.tile.linkUtilizationPercent !== undefined &&
-                                  entry.tile.linkUtilizationPercent >= MAP_LINK_SATURATED_PERCENT
-                                }
-                              >
-                                <MetadataBadge tone="warning" size="xs" shape="rounded">
-                                  Link busy ({entry.tile.linkUtilizationPercent}%)
-                                </MetadataBadge>
-                              </Show>
-                              <Show when={(entry.tile.unhealthyDiskCount ?? 0) > 0}>
-                                <MetadataBadge tone="warning" size="xs" shape="rounded">
-                                  {entry.tile.unhealthyDiskCount === 1
-                                    ? '1 disk unhealthy'
-                                    : `${entry.tile.unhealthyDiskCount} disks unhealthy`}
-                                </MetadataBadge>
-                              </Show>
-                              <Show when={entry.tile.rebuildInProgress}>
-                                <MetadataBadge tone="warning" size="xs" shape="rounded">
-                                  Rebuilding
-                                </MetadataBadge>
-                              </Show>
-                              <Show
-                                when={
-                                  entry.tile.zfsState &&
-                                  !(
-                                    entry.tile.rebuildInProgress &&
-                                    /^(rebuild|resilver)/i.test(entry.tile.zfsState)
-                                  )
-                                }
-                              >
-                                <MetadataBadge
-                                  tone={zfsStateTone(entry.tile.zfsState!)}
-                                  size="xs"
-                                  shape="rounded"
-                                >
-                                  {entry.tile.zfsState}
-                                </MetadataBadge>
-                              </Show>
-                              <Show when={(entry.tile.zfsErrorCount ?? 0) > 0}>
-                                <MetadataBadge tone="danger" size="xs" shape="rounded">
-                                  {entry.tile.zfsErrorCount === 1
-                                    ? '1 ZFS error'
-                                    : `${entry.tile.zfsErrorCount!.toLocaleString()} ZFS errors`}
-                                </MetadataBadge>
-                              </Show>
-                              <For each={entry.tile.accelerators ?? []}>
-                                {(accel) => (
-                                  <MetadataBadge tone="info" size="xs" shape="rounded">
-                                    {accel}
-                                  </MetadataBadge>
-                                )}
-                              </For>
-                              <Show when={entry.tile.firewallEnabled}>
-                                <MetadataBadge
-                                  tone="neutral"
-                                  size="xs"
-                                  shape="rounded"
-                                  title="Proxmox guest interface firewall flag is enabled"
-                                >
-                                  NIC firewall
-                                </MetadataBadge>
-                              </Show>
-                              <Show when={entry.tile.certWarning}>
-                                {(warning) => (
-                                  <MetadataBadge
-                                    tone={certWarningTone(warning())}
-                                    size="xs"
-                                    shape="rounded"
-                                  >
-                                    {warning()}
-                                  </MetadataBadge>
-                                )}
-                              </Show>
-                            </div>
-                            <p class="truncate text-[11px] leading-snug text-muted">
-                              {tileSubtitle(entry)}
-                            </p>
-                            <Show when={entry.tile.attentionReasons?.[0]}>
-                              {(reason) => (
-                                <p
-                                  class={`truncate text-[11px] leading-snug font-medium ${
-                                    entry.tile.health === 'critical'
-                                      ? 'text-red-700 dark:text-red-400'
-                                      : 'text-amber-800 dark:text-amber-300'
-                                  }`}
-                                >
-                                  {reason()}
-                                </p>
-                              )}
-                            </Show>
-                            <Show when={metrics()}>
-                              <p class="truncate text-[11px] leading-snug tabular-nums text-muted">
-                                {metrics()}
-                              </p>
-                            </Show>
-                          </div>
-                          <Show when={trafficBarPercent() > 0}>
-                            <div
-                              class="mt-1.5 h-1.5 w-14 shrink-0 overflow-hidden rounded-xs bg-border/60"
-                              data-testid="infrastructure-map-traffic-bar"
-                              aria-hidden="true"
-                            >
-                              <div
-                                class="h-full rounded-xs bg-blue-500/80 dark:bg-blue-400/80"
-                                style={{ width: `${trafficBarPercent()}%` }}
-                              />
-                            </div>
-                          </Show>
-                          <Show when={href()}>
-                            <ChevronRightIcon
-                              class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted/70"
-                              aria-hidden="true"
-                            />
-                          </Show>
-                        </>
-                      );
                       return (
-                        <li>
-                          <Show
-                            when={href()}
-                            fallback={
-                              <div class="flex items-start gap-2 px-3 py-1.5">{rowContent()}</div>
-                            }
-                          >
-                            {(url) => (
-                              <a
-                                href={url()}
-                                class="flex items-start gap-2 px-3 py-1.5 transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500"
+                        <MapDrawerTileListItem
+                          tile={entry.tile}
+                          href={href()}
+                          extendedBadges
+                          trafficBarPercent={trafficBarPercent()}
+                        >
+                          <p class="truncate text-[11px] leading-snug text-muted">
+                            {tileSubtitle(entry)}
+                          </p>
+                          <Show when={entry.tile.attentionReasons?.[0]}>
+                            {(reason) => (
+                              <p
+                                class={`truncate text-[11px] leading-snug font-medium ${
+                                  entry.tile.health === 'critical'
+                                    ? 'text-red-700 dark:text-red-400'
+                                    : 'text-amber-800 dark:text-amber-300'
+                                }`}
                               >
-                                {rowContent()}
-                              </a>
+                                {reason()}
+                              </p>
                             )}
                           </Show>
-                        </li>
+                          <Show when={metrics()}>
+                            <p class="truncate text-[11px] leading-snug tabular-nums text-muted">
+                              {metrics()}
+                            </p>
+                          </Show>
+                        </MapDrawerTileListItem>
                       );
                     }}
                   </For>
@@ -1389,128 +1396,45 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <For each={filteredExposedEntries()}>
                     {(entry) => {
                       const href = () => props.hrefForResourceId(entry.tile.id);
-                      const badge = () => healthBadge(entry.tile.health);
                       const meta = () => exposedEntrySubtitle(entry);
-                      const rowContent = () => (
-                        <>
-                          <span class="mt-1 shrink-0">
-                            <Show
-                              when={entry.tile.health !== 'off'}
-                              fallback={
-                                <span
-                                  class="inline-block h-2 w-2 rounded-full border-[1.5px] border-slate-400"
-                                  aria-hidden="true"
-                                />
-                              }
-                            >
-                              <StatusDot variant={healthVariant(entry.tile.health)} size="sm" />
-                            </Show>
-                          </span>
-                          <div class="min-w-0 flex-1">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                              <span class="truncate text-xs font-medium text-base-content">
-                                {entry.tile.name}
-                              </span>
-                              <Show when={badge()}>
-                                {(item) => (
-                                  <MetadataBadge tone={item().tone} size="xs" shape="rounded">
-                                    {item().label}
-                                  </MetadataBadge>
-                                )}
-                              </Show>
-                              <Show when={(entry.tile.linkDownCount ?? 0) > 0}>
-                                <MetadataBadge tone="neutral" size="xs" shape="rounded">
-                                  {entry.tile.linkDownCount === 1
-                                    ? 'Link down'
-                                    : `Link down (${entry.tile.linkDownCount})`}
-                                </MetadataBadge>
-                              </Show>
-                              <Show
-                                when={
-                                  entry.tile.linkUtilizationPercent !== undefined &&
-                                  entry.tile.linkUtilizationPercent >= MAP_LINK_SATURATED_PERCENT
-                                }
-                              >
-                                <MetadataBadge tone="warning" size="xs" shape="rounded">
-                                  Link busy ({entry.tile.linkUtilizationPercent}%)
-                                </MetadataBadge>
-                              </Show>
-                              <Show when={entry.tile.certWarning}>
-                                {(warning) => (
-                                  <MetadataBadge
-                                    tone={certWarningTone(warning())}
-                                    size="xs"
-                                    shape="rounded"
-                                  >
-                                    {warning()}
-                                  </MetadataBadge>
-                                )}
-                              </Show>
-                            </div>
-                            <Show when={meta()}>
-                              <p class="truncate text-[11px] leading-snug text-muted">{meta()}</p>
-                            </Show>
-                            <div class="mt-1 flex flex-wrap items-center gap-1">
-                              <For each={entry.hostnames}>
-                                {(hostname) => (
-                                  <MetadataBadge
-                                    tone="indigo"
-                                    appearance="outline"
-                                    size="xs"
-                                    shape="rounded"
-                                    wrap
-                                  >
-                                    <GlobeIcon class="h-3 w-3 shrink-0" aria-hidden="true" />
-                                    <span>{hostname}</span>
-                                  </MetadataBadge>
-                                )}
-                              </For>
-                              <Show when={entry.proxyName}>
-                                {(proxy) => (
-                                  <span class="text-[11px] text-muted">via {proxy()}</span>
-                                )}
-                              </Show>
-                              <Show when={entry.ports}>
-                                {(ports) => (
-                                  <MetadataBadge
-                                    tone="neutral"
-                                    appearance="outline"
-                                    size="xs"
-                                    shape="rounded"
-                                    class="font-mono"
-                                  >
-                                    {ports()}
-                                  </MetadataBadge>
-                                )}
-                              </Show>
-                            </div>
-                          </div>
-                          <Show when={href()}>
-                            <ChevronRightIcon
-                              class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted/70"
-                              aria-hidden="true"
-                            />
-                          </Show>
-                        </>
-                      );
                       return (
-                        <li>
-                          <Show
-                            when={href()}
-                            fallback={
-                              <div class="flex items-start gap-2 px-3 py-1.5">{rowContent()}</div>
-                            }
-                          >
-                            {(url) => (
-                              <a
-                                href={url()}
-                                class="flex items-start gap-2 px-3 py-1.5 transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500"
-                              >
-                                {rowContent()}
-                              </a>
-                            )}
+                        <MapDrawerTileListItem tile={entry.tile} href={href()}>
+                          <Show when={meta()}>
+                            <p class="truncate text-[11px] leading-snug text-muted">{meta()}</p>
                           </Show>
-                        </li>
+                          <div class="mt-1 flex flex-wrap items-center gap-1">
+                            <For each={entry.hostnames}>
+                              {(hostname) => (
+                                <MetadataBadge
+                                  tone="indigo"
+                                  appearance="outline"
+                                  size="xs"
+                                  shape="rounded"
+                                  wrap
+                                >
+                                  <GlobeIcon class="h-3 w-3 shrink-0" aria-hidden="true" />
+                                  <span>{hostname}</span>
+                                </MetadataBadge>
+                              )}
+                            </For>
+                            <Show when={entry.proxyName}>
+                              {(proxy) => <span class="text-[11px] text-muted">via {proxy()}</span>}
+                            </Show>
+                            <Show when={entry.ports}>
+                              {(ports) => (
+                                <MetadataBadge
+                                  tone="neutral"
+                                  appearance="outline"
+                                  size="xs"
+                                  shape="rounded"
+                                  class="font-mono"
+                                >
+                                  {ports()}
+                                </MetadataBadge>
+                              )}
+                            </Show>
+                          </div>
+                        </MapDrawerTileListItem>
                       );
                     }}
                   </For>

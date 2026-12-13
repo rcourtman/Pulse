@@ -49,11 +49,13 @@ class LoginTroubleshootingDocsTest(unittest.TestCase):
         self.assertIn('onClick={() => void state.loadConnections()}', panel)
         for action in ('saveConnection(', 'testConnection(', 'deleteConnection('):
             self.assertNotIn(action, panel)
+        reader = (ROOT / 'frontend-modern/src/components/Settings/platformSettingsReader.ts').read_text()
+        self.assertIn('if (![401, 403].includes(apiErrorStatus(error) ?? 0)) return false;', reader)
+        self.assertIn('Reload before making changes.', reader)
+        self.assertIn("eventBus.on('org_switched'", reader)
         for platform in ('VMware', 'TrueNAS'):
             hook = (ROOT / f'frontend-modern/src/components/Settings/use{platform}SettingsPanelState.ts').read_text()
-            self.assertIn('if (![401, 403].includes(apiErrorStatus(error) ?? 0)) return false;', hook)
-            self.assertIn('Reload before making changes.', hook)
-            self.assertIn("eventBus.on('org_switched'", hook)
+            self.assertIn('createPlatformConnectionPanelCore', hook)
 
     def test_local_credentials_use_actual_precedence_and_file_format(self):
         text = section('#### "Invalid username or password" after setup')
