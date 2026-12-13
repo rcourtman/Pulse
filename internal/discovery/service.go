@@ -107,12 +107,6 @@ const (
 	scanResultStatusPartial scanResultStatus = "partial"
 )
 
-type discoveryStartedPayload struct {
-	Scanning  bool   `json:"scanning"`
-	Subnet    string `json:"subnet"`
-	Timestamp int64  `json:"timestamp"`
-}
-
 type discoveryServerFoundPayload struct {
 	Server    pkgdiscovery.DiscoveredServer `json:"server"`
 	Phase     string                        `json:"phase"`

@@ -44,11 +44,6 @@ func restoreAgentExecMetadata(metadata map[string]string, snapshot map[string]ag
 	}
 }
 
-func (r *Router) validateAgentExecToken(token string, agentID string, hostname string) bool {
-	_, ok := r.admitAgentExecToken(token, agentID, hostname)
-	return ok
-}
-
 // agentExecHostnamesMatch compares a bound hostname against the hostname an
 // agent reports. Short-name vs fully-qualified variants of the same host must
 // compare equal here the same way they do everywhere else in the system
@@ -840,18 +835,6 @@ func (r *Router) agentCommandSessionConnected(organizationID, tokenID, agentID s
 
 func canBindAgentInstallExecToken(record *config.APITokenRecord, agentID string, hostname string) bool {
 	return agentbinding.CanBindInstallToken(record, agentID, hostname)
-}
-
-// canBindAutoRegisteredAgentInstallExecToken reports whether an install token
-// whose bound_hostname was populated by the Proxmox auto-register bootstrap may
-// take the clean first-use exec bind. The registration path writes
-// bound_hostname without bound_agent_id or a binding version, so the record
-// looks identical to a pre-v6.1.1 deploy token; without this the first command
-// enrollment of a freshly installed Proxmox host is admitted by the
-// legacy-migration branch, which exists to repair old records and is not the
-// contract this flow should depend on. Hostname equivalence is still required.
-func canBindAutoRegisteredAgentInstallExecToken(record *config.APITokenRecord, agentID string, hostname string) bool {
-	return agentbinding.CanBindAutoRegisteredInstallToken(record, agentID, hostname)
 }
 
 // admitProxmoxProxyToken authenticates a strictly read-only Proxmox/PBS API

@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/user"
 	"regexp"
 	"runtime"
 	"runtime/debug"
@@ -29,7 +28,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog/log"
 	"github.com/shirou/gopsutil/v4/process"
-	"golang.org/x/crypto/ssh"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -1844,55 +1842,6 @@ func summarizeAlertOverride(key string, th alertconfig.ThresholdConfig) AlertsOv
 		out.Thresholds = thresholds
 	}
 	return out
-}
-
-func fingerprintPublicKey(pub string) (string, error) {
-	pub = strings.TrimSpace(pub)
-	if pub == "" {
-		return "", fmt.Errorf("empty public key")
-	}
-	key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(pub))
-	if err != nil {
-		return "", err
-	}
-	return ssh.FingerprintSHA256(key), nil
-}
-
-func resolveUserName(uid uint32) string {
-	uidStr := strconv.FormatUint(uint64(uid), 10)
-	if usr, err := user.LookupId(uidStr); err == nil && usr.Username != "" {
-		return usr.Username
-	}
-	return "uid:" + uidStr
-}
-
-func resolveGroupName(gid uint32) string {
-	gidStr := strconv.FormatUint(uint64(gid), 10)
-	if grp, err := user.LookupGroupId(gidStr); err == nil && grp != nil && grp.Name != "" {
-		return grp.Name
-	}
-	return "gid:" + gidStr
-}
-
-func countLegacySSHKeys(dir string) (int, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return 0, nil
-		}
-		return 0, err
-	}
-	count := 0
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		if strings.HasPrefix(name, "id_") {
-			count++
-		}
-	}
-	return count, nil
 }
 
 func preferredDockerHostName(host *unifiedresources.DockerHostView) string {

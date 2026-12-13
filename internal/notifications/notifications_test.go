@@ -16,8 +16,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 )
 
-const legacySnakeAlertIdentifierField = "alert_id"
-
 func TestAlertListThreadID(t *testing.T) {
 	t.Parallel()
 	start := time.Unix(1711711711, 0).UTC()
@@ -40,21 +38,6 @@ func TestAlertListThreadID(t *testing.T) {
 	if got := alertListThreadID(grouped); got != "" {
 		t.Fatalf("grouped email thread ID = %q, want empty (groups do not thread)", got)
 	}
-}
-
-func flushPending(n *NotificationManager) {
-	n.mu.Lock()
-	if n.queue != nil {
-		// Tests don't rely on the persistent queue; shutting it down ensures sends happen synchronously.
-		_ = n.queue.Stop()
-		n.queue = nil
-	}
-	if n.groupTimer != nil {
-		n.groupTimer.Stop()
-		n.groupTimer = nil
-	}
-	n.mu.Unlock()
-	n.sendGroupedAlerts()
 }
 
 func TestNotificationDestinationIDIgnoresCredentialsAndTracksRouting(t *testing.T) {

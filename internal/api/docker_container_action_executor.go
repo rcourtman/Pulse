@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
-	"github.com/rcourtman/pulse-go-rewrite/internal/ai/safety"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationreceipt"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
@@ -819,35 +818,6 @@ func isDockerContainerLifecycleOperation(operation string) bool {
 	default:
 		return false
 	}
-}
-
-func commandOutput(result *agentexec.CommandResultPayload) string {
-	if result == nil {
-		return ""
-	}
-	parts := []string{}
-	if stdout := strings.TrimSpace(result.Stdout); stdout != "" {
-		parts = append(parts, stdout)
-	}
-	if stderr := strings.TrimSpace(result.Stderr); stderr != "" {
-		parts = append(parts, stderr)
-	}
-	if errText := strings.TrimSpace(result.Error); errText != "" {
-		parts = append(parts, errText)
-	}
-	return strings.Join(parts, "\n")
-}
-
-func redactActionOutput(output string) string {
-	output = strings.TrimSpace(output)
-	if output == "" {
-		return ""
-	}
-	redacted, n := safety.RedactSensitiveText(output)
-	if n > 0 {
-		return strings.TrimSpace(redacted) + fmt.Sprintf("\n\n[redacted %d sensitive value(s)]", n)
-	}
-	return output
 }
 
 func shellQuote(value string) string {

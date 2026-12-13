@@ -138,8 +138,6 @@ type Router struct {
 	endpointRateLimitConfig         *EndpointRateLimitConfig
 	persistence                     *config.ConfigPersistence
 	multiTenant                     *config.MultiTenantPersistence
-	oidcMu                          sync.Mutex
-	oidcService                     *OIDCService
 	oidcManager                     *OIDCServiceManager
 	samlManager                     *SAMLServiceManager
 	ssoMu                           sync.RWMutex // guards ssoConfig; a published config is never mutated (see commitSSOConfig)

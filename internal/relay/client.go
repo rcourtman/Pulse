@@ -81,7 +81,6 @@ type channelState struct {
 	authenticated  bool
 	authTimer      *time.Timer
 	encryption     *ChannelEncryption // nil until key exchange completes
-	ephemeral      *ecdh.PrivateKey   // ephemeral keypair, cleared after handshake
 	requestLimiter *relayChannelRequestLimiter
 }
 
@@ -174,12 +173,12 @@ type Client struct {
 	startupErr error
 
 	// Connection state (protected by mu)
-	mu           sync.RWMutex
-	conn         *websocket.Conn
-	sendCh       chan<- []byte // per-connection send channel (nil when disconnected)
-	instanceID   string
-	sessionToken string
-	channels     map[uint32]*channelState // channelID → channel state
+	mu              sync.RWMutex
+	conn            *websocket.Conn
+	sendCh          chan<- []byte // per-connection send channel (nil when disconnected)
+	instanceID      string
+	sessionToken    string
+	channels        map[uint32]*channelState // channelID → channel state
 	connected       bool
 	lastError       string
 	nextRetryAt     time.Time

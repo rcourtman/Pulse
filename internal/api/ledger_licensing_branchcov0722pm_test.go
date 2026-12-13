@@ -20,10 +20,6 @@ func assertPanicsBranchcov0722PM(t *testing.T, fn func()) {
 	fn()
 }
 
-func bcovPtrTime(v time.Time) *time.Time {
-	return &v
-}
-
 func TestBranchcov0722PM_MonitoredSystemLedgerStatusSummary(t *testing.T) {
 	tests := []struct {
 		name   string

@@ -163,10 +163,6 @@ func emailFooterLinks(link, label string) (footerHTML, footerText string) {
 		label + ": " + link
 }
 
-func singleAlertTemplate(alert *alerts.Alert, publicURL string) (subject, htmlBody, textBody string) {
-	return singleAlertTemplateWithBranding(alert, publicURL, EmailBranding{})
-}
-
 func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, branding EmailBranding) (subject, htmlBody, textBody string) {
 	footerHTML, footerText := emailFooterLinks(alertLinkURL(publicURL, alert), "View this alert in Pulse")
 	if branding.FooterNote != "" {

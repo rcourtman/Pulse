@@ -999,20 +999,6 @@ func (m *Monitor) hostAgentTokenUsedOutsideRemoval(
 	return false
 }
 
-func (m *Monitor) restoreHostContinuityAfterFailedRemoval(
-	hostID string,
-	previous config.HostContinuityEntry,
-	existed bool,
-) error {
-	if m == nil || m.hostContinuityStore == nil {
-		return nil
-	}
-	if existed {
-		return m.hostContinuityStore.Upsert(previous)
-	}
-	return m.hostContinuityStore.Delete(hostID)
-}
-
 func (m *Monitor) restoreHostContinuityAfterFailedRemovalDurable(
 	hostID string,
 	continuity config.HostContinuityEntry,

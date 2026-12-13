@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
-	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -401,22 +400,6 @@ func TestMockFixturePassPausedAcrossDisableAndReenableIsRejected(t *testing.T) {
 func pinDefaultMockEstate(t *testing.T) {
 	t.Helper()
 	withCompactMockConfigForTest(t, compactMockAlertFixtureConfig())
-}
-
-// signalFirstFiring closes the returned channel when manager fires its first
-// alert. Lifecycle callbacks run inside the evaluation that fired, so the
-// pass that fired is past its fixture read when the channel closes.
-func signalFirstFiring(t *testing.T, manager *alerts.Manager) <-chan struct{} {
-	t.Helper()
-	fired := make(chan struct{})
-	var once sync.Once
-	unsubscribe := manager.SubscribeLifecycleCallback(func(event alerts.LifecycleEvent) {
-		if event.Type == eventlog.TypeFired {
-			once.Do(func() { close(fired) })
-		}
-	})
-	t.Cleanup(unsubscribe)
-	return fired
 }
 
 func describeAlerts(active []alerts.Alert) string {

@@ -7,11 +7,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// MockStateGetter implements StateGetter interface
-type MockStateGetter struct {
-	state interface{}
-}
-
 // MockTenantStateGetter implements TenantStateGetter interface
 type MockTenantStateGetter struct {
 	state map[string]interface{}

@@ -9575,7 +9575,6 @@
               "internal/unifiedresources/pbs_rollups.go",
               "internal/unifiedresources/registry.go",
               "internal/unifiedresources/resolve.go",
-              "internal/unifiedresources/resolved_host_set.go",
               "internal/unifiedresources/snapshot_source_filter.go",
               "internal/unifiedresources/store.go"
             ],
@@ -9592,7 +9591,6 @@
               "internal/unifiedresources/registry_merge_policy_test.go",
               "internal/unifiedresources/registry_test.go",
               "internal/unifiedresources/resolve_test.go",
-              "internal/unifiedresources/resolved_host_set_test.go",
               "internal/unifiedresources/resource_operator_state_policy_test.go",
               "internal/unifiedresources/snapshot_source_filter_test.go",
               "internal/unifiedresources/store_history_index_test.go",
@@ -9665,7 +9663,6 @@
               "internal/unifiedresources/registry_merge_policy_test.go",
               "internal/unifiedresources/registry_test.go",
               "internal/unifiedresources/resolve_test.go",
-              "internal/unifiedresources/resolved_host_set_test.go",
               "internal/unifiedresources/resource_operator_state_policy_test.go",
               "internal/unifiedresources/snapshot_source_filter_test.go",
               "internal/unifiedresources/store_history_index_test.go",

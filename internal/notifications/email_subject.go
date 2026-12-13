@@ -108,12 +108,6 @@ func emailSubjectIdentities(alertList []*alerts.Alert) string {
 	return strings.Join(labels, ", ")
 }
 
-// This is email-only. Other destinations keep their own resolution titles and
-// all destinations keep the existing occurrence-qualified recovery admission.
-func resolvedEmailSubject(alertList []*alerts.Alert) string {
-	return resolvedEmailSubjectWithBranding(alertList, EmailBranding{})
-}
-
 func resolvedEmailSubjectWithBranding(alertList []*alerts.Alert, branding EmailBranding) string {
 	normalized := NormalizeEmailBranding(branding)
 	var primary *alerts.Alert

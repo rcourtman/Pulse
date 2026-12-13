@@ -14,21 +14,6 @@ import (
 
 var routeAllocationChild = flag.Bool("test.routeAllocationChild", false, "measure route allocations in an isolated test process")
 
-// AllocsPerRun reads process-wide MemStats, even with GOMAXPROCS=1. Router,
-// alert and monitoring fixtures may have background workers in this package;
-// their allocations must not be attributed to a constant-return fast path.
-// Reuse the actual test binary (including race instrumentation), but select
-// only the requested measurement. No allocation floor, retries or skips.
-func isolatedRouteAllocationCheck(t *testing.T, measure func()) {
-	t.Helper()
-	if *routeAllocationChild {
-		measure()
-		t.Log("ROUTE_ALLOCATION_MEASURED " + t.Name())
-		return
-	}
-	runRouteAllocationTest(t, t.Name())
-}
-
 func runRouteAllocationTest(t *testing.T, name string) {
 	t.Helper()
 	switch name {

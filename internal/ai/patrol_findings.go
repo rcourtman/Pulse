@@ -1630,32 +1630,11 @@ func (a *patrolFindingCreatorAdapter) getAssessments() []PatrolFindingAssessment
 	return result
 }
 
-func (a *patrolFindingCreatorAdapter) getAssessedFindingIDs() []string {
-	a.findingsMu.Lock()
-	defer a.findingsMu.Unlock()
-	result := make([]string, 0, len(a.assessments))
-	for _, assessment := range a.assessments {
-		result = append(result, assessment.FindingID)
-	}
-	return result
-}
-
 func (a *patrolFindingCreatorAdapter) getQueriedFindingIDs() []string {
 	a.findingsMu.Lock()
 	defer a.findingsMu.Unlock()
 	result := make([]string, len(a.queriedFindingIDs))
 	copy(result, a.queriedFindingIDs)
-	return result
-}
-
-func (a *patrolFindingCreatorAdapter) getQueriedFindings() []tools.PatrolFindingInfo {
-	if a == nil {
-		return nil
-	}
-	a.findingsMu.Lock()
-	defer a.findingsMu.Unlock()
-	result := make([]tools.PatrolFindingInfo, len(a.queriedFindings))
-	copy(result, a.queriedFindings)
 	return result
 }
 
@@ -2542,7 +2521,7 @@ func (p *PatrolService) verifyBySignals(
 	}
 
 	var toolName string
-	args := map[string]interface{}{}
+	var args map[string]interface{}
 	switch findingKey {
 	case "smart-failure":
 		toolName = "pulse_storage"

@@ -386,15 +386,6 @@ func TestHandleMetricsHistory_CustomWindowClipsBeforeSourceSelection(t *testing.
 	}
 }
 
-type toggleMockOnWriteRecorder struct {
-	*httptest.ResponseRecorder
-}
-
-func (r *toggleMockOnWriteRecorder) Write(p []byte) (int, error) {
-	mock.SetEnabled(false)
-	return r.ResponseRecorder.Write(p)
-}
-
 func TestHandleMetricsHistory_CustomWindowParityBudgetUnknownMockAndSyntheticObserver(t *testing.T) {
 	monitor, _, _ := newTestMonitor(t)
 	now := time.Now().UTC().Truncate(time.Second)

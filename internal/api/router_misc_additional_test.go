@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"sort"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -38,15 +37,6 @@ func syncTestResourceStore(t *testing.T, monitor *monitoring.Monitor, state *mod
 	adapter := unifiedresources.NewMonitorAdapter(nil)
 	adapter.PopulateFromSnapshot(state.GetSnapshot())
 	setUnexportedField(t, monitor, "resourceStore", monitoring.ResourceStoreInterface(adapter))
-}
-
-func mapKeys[V any](values map[string]V) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 func TestNormalizeMetricsHistoryResourceType_ContainerCanonicalTypes(t *testing.T) {

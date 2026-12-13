@@ -3825,19 +3825,6 @@ func readFloatValueAny(record map[string]any, keys ...string) (float64, bool) {
 	return 0, false
 }
 
-func parseReportingSeriesPoint(raw any, legends []string) (time.Time, float64, bool) {
-	timestamp, values, ok := parseReportingSeriesValues(raw, legends)
-	if !ok || timestamp.IsZero() {
-		return time.Time{}, 0, false
-	}
-	for _, legend := range legends {
-		if value, ok := values[legend]; ok {
-			return timestamp, value, true
-		}
-	}
-	return time.Time{}, 0, false
-}
-
 func parseReportingSeriesValues(raw any, legends []string) (time.Time, map[string]float64, bool) {
 	switch typed := raw.(type) {
 	case []any:
@@ -4840,10 +4827,6 @@ func (c *Client) requestJSON(ctx context.Context, method string, path string, bo
 	}
 
 	return decodeJSONResponseWithLimit(response.Body, method, path, destination)
-}
-
-func (c *Client) newRequest(ctx context.Context, method string, path string) (*http.Request, error) {
-	return c.newRequestWithBody(ctx, method, path, nil)
 }
 
 func (c *Client) newRequestWithBody(ctx context.Context, method string, path string, body io.Reader) (*http.Request, error) {

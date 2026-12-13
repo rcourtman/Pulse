@@ -230,15 +230,6 @@ func providerSchemaRequiredEqual(got map[string]interface{}, want map[string]int
 	return true
 }
 
-func providerSchemaRequiredContains(schema map[string]interface{}, want string) bool {
-	for _, value := range providerSchemaRequiredValues(schema) {
-		if value == want {
-			return true
-		}
-	}
-	return false
-}
-
 func providerSchemaRequiredValues(schema map[string]interface{}) []string {
 	switch required := schema["required"].(type) {
 	case []string:

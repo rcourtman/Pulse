@@ -2,7 +2,6 @@ package securityutil
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -19,5 +18,3 @@ func ValidateOutboundFetchURL(ctx context.Context, raw string, opts RestrictedOu
 func NewRestrictedOutboundHTTPClient(timeout time.Duration, opts RestrictedOutboundHTTPOptions) *http.Client {
 	return pubsec.NewRestrictedOutboundHTTPClient(timeout, opts)
 }
-
-var resolveOutboundFetchIPs = net.DefaultResolver.LookupIPAddr
