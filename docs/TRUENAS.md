@@ -241,11 +241,17 @@ recovers. Clear physical
 disks switch from **Healthy** to amber **Stale** (leaving the **Healthy** filter
 and joining **Attention** and **Warning**), while **Replace Now** and **Needs
 Attention** verdicts stay visible with an inline amber **Stale data** cue
-beneath the disk name (**Collection error** when the TrueNAS source reports a
-failed collection). Stale temperatures and SSD **Life remaining** values
+beneath the disk name. When a disk's TrueNAS source reports an explicit
+collection failure, clear disks and inline fault cues instead show **Poll
+failed** (`Poll failed · <age>` when the last reading age is known) so a failed
+poll stays distinct from a quiet stale disk (while **TrueNAS → Storage** uses
+**Collection error**). Stale temperatures and SSD **Life remaining** values
 render as muted last-known readings without triggering **Running Hot**, disk
-search matches stale labels and source errors, and expanding the disk shows an
-amber notice (`Stale data. Retained last-known disk readings.`) while deferring
+search matches stale labels, `poll failed`, `collection failed`, and source
+errors, and expanding the disk shows an amber notice (`Stale data. Retained
+last-known disk readings.` for quiet staleness, or **Poll failed.** with
+`Retained last-known disk readings.` and any reported poll error for a
+collection failure) while deferring
 temperature and SMART history charts as last-known values until live polling
 recovers. A display mismatch is not proof that your saved rule failed. Compare the same disk, observation time and saved threshold with
 its existing TrueNAS reading and SMART state; do not raise thresholds, run new
