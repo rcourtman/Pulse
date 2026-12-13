@@ -91,7 +91,13 @@ func canonicalProxmoxNodePrimaryID(resource Resource) string {
 }
 
 func canonicalAliases(resource Resource, primaryID, platformID, hostname string) []string {
-	values := append([]string{}, resource.SupersededCanonicalIDs...)
+	// Every resource offers about two dozen optional alias candidates.
+	// uniqueTrimmed copies the survivors into its own slice, so gather the
+	// candidates on the stack instead of allocating and twice regrowing a
+	// throwaway slice for each resource on every ingest (#2199). Unusually
+	// long hostname or superseded-ID lists still fall back to the heap.
+	var scratch [32]string
+	values := append(scratch[:0], resource.SupersededCanonicalIDs...)
 	if isDockerChildResource(resource) {
 		// Docker placement identifies the command host, not the collected
 		// object. Indexing that host on every child makes the real host's
