@@ -633,6 +633,53 @@ Path(os.environ['HOME'], '.config/pulse/agent-install.sh').write_text('other sav
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_agent_security_locked_update_pill_command_channel_offline_matches_runtime(self):
+        badge_model = (
+            ROOT / "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts"
+        ).read_text(encoding="utf-8")
+        badge_tsx = (
+            ROOT / "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx"
+        ).read_text(encoding="utf-8")
+        docs_links = (
+            ROOT / "frontend-modern/src/utils/docsLinks.ts"
+        ).read_text(encoding="utf-8")
+
+        for source_name, content, token in (
+            ("containerUpdateBadgeModel.ts", badge_model, "isCommandChannelOfflineUpdateRefusal"),
+            ("containerUpdateBadgeModel.ts", badge_model, "reasonCode === 'command_agent_disconnected'"),
+            (
+                "containerUpdateBadgeModel.ts",
+                badge_model,
+                "Command channel to ${host} is offline. Open Help for the connection checks.",
+            ),
+            ("ContainerUpdateBadge.tsx", badge_tsx, "when={state.isCommandChannelOffline()}"),
+            ("ContainerUpdateBadge.tsx", badge_tsx, "href={DOCKER_COMMAND_CHANNEL_OFFLINE_DOC_URL}"),
+            (
+                "docsLinks.ts",
+                docs_links,
+                "DOCKER_COMMAND_CHANNEL_OFFLINE_DOC_URL = `${getShippedDocUrl('DOCKER.md')}#command-agent-is-not-connected`",
+            ),
+        ):
+            with self.subTest(source=source_name, token=token):
+                self.assertIn(token, content)
+
+        src_bytes = (ROOT / "docs/AGENT_SECURITY.md").read_bytes()
+        self.assertEqual(
+            src_bytes,
+            (ROOT / "frontend-modern/public/docs/AGENT_SECURITY.md").read_bytes(),
+        )
+        normalized = " ".join(src_bytes.decode("utf-8").split())
+        for phrase in (
+            "`command_agent_disconnected`",
+            "does not open the **Enable remote commands** dialog or mint a new token",
+            "[Command agent is not connected](DOCKER.md#command-agent-is-not-connected)",
+            "`Update available. Command channel to <host> is offline. Open Help for the connection checks.`",
+            "rather than reinstalling the agent or retrying blindly",
+            "passive locked **Update** badge displaying the refusal reason",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()
