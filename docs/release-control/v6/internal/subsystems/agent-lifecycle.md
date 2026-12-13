@@ -17,6 +17,27 @@
 
 ## Purpose
 
+### Docker registry lookups cannot truncate the reported inventory (13 December 2026)
+
+A Docker agent collection cycle spends at most `dockerRegistryCheckCycleBudget`
+(2 minutes) starting registry update lookups, each capped at
+`dockerRegistryCheckTimeout` (60 seconds), inside the unchanged 5-minute cycle
+ceiling. A lookup not started within the budget is deferred: the container is
+still reported, its update status is unknown (nil) for that report, and the
+next cycle continues from the error/success cache. A cycle whose context ends
+before containers, images, volumes and networks are all collected fails with
+`errCollectCycleIncomplete` instead of sending the partial list as a complete
+report, so the server keeps the last complete inventory and the host ages
+toward stale rather than losing containers. That error is not a lost-daemon
+signal and does not trigger runtime reconnect. A manual update check reports
+deferred lookups as `N deferred to the next report`, separately from skipped
+images. Typed-helper inventory, report shape, registry authentication and
+proxy selection are unchanged. `registry_check_budget_test.go` covers a
+never-answering registry, cache hits under budget, a cycle ending mid-walk and
+after the walk, and the manual summary; the Docker agent package suite remains
+the control. Synthetic transports establish the source path, not a field
+reproduction of #6553.
+
 ### Cloud Companion routes leave agent lifecycle unchanged (1 December 2026)
 
 `internal/api/companion_handlers.go` and `internal/api/router_routes_ai_relay.go` add admin-only `/api/settings/companion*` routes gated by `featureRelayKey` without modifying agent registration, command execution, or token scopes. Covered by `internal/api/companion_handlers_test.go` and `internal/api/route_inventory_test.go`.
