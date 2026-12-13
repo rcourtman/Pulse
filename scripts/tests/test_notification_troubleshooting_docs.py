@@ -349,6 +349,31 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, retry_section)
 
+    def test_webhook_retry_help_matches_local_email_rate_limit_window_reset(self):
+        email_src = (ROOT / "internal/notifications/email_enhanced.go").read_text(encoding="utf-8")
+        for marker in (
+            "reset := e.rateLimit.lastSent.Add(time.Minute)",
+            "wait := reset.Truncate(time.Second).Add(time.Second).Sub(now)",
+            "FailfWithClassAndRetryAfter(NotificationFailureRateLimited, wait,",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, email_src)
+
+        raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
+        self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
+        retry_section = " ".join(
+            raw_guide.split("**Retries and retained failures.**", 1)[1]
+            .split("**Correlation header.**", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "Email/SMTP destinations that hit their configured local per-minute rate limit also stop immediately in the transport layer with `rate_limited`",
+            "hand the queue the one-minute window reset (rounded up to a whole second) as the retry delay",
+            "so bursts wait for the window to reopen instead of burning retry attempts in the same minute.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, retry_section)
+
 
 if __name__ == "__main__":
     unittest.main()

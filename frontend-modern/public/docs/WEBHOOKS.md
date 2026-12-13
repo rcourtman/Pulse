@@ -190,7 +190,11 @@ Alert webhook deliveries time out after **30 seconds** (**10 seconds** for
 **Test** sends), with a **5-second** DNS lookup timeout and **10-second** TCP
 dial timeout. Pulse also limits each webhook URL to **10 requests per minute**.
 Deliveries past that local cap fail with `rate_limited` and retry through the
-queue rather than flooding the receiver.
+queue rather than flooding the receiver. Email/SMTP destinations that hit their
+configured local per-minute rate limit also stop immediately in the transport
+layer with `rate_limited` and hand the queue the one-minute window reset
+(rounded up to a whole second) as the retry delay, so bursts wait for the
+window to reopen instead of burning retry attempts in the same minute.
 
 | Observed failure | Automatic queue behaviour |
 | --- | --- |
