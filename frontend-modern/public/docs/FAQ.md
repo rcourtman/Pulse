@@ -198,7 +198,10 @@ TrueNAS source reports a failed collection, or **Some TrueNAS storage readings
 are stale.** when its readings have stopped updating. Both say that capacity,
 health, and temperature figures reflect the last successful TrueNAS poll, and
 each hides when active filters narrow to current-only items or live polling
-recovers. **TrueNAS → Protection** (`/truenas/protection`) marks cached
+recovers. **TrueNAS → Storage** marks failed-collection rows **Collection
+error**, while **Storage → Physical Disks** uses **Poll failed** (`Poll failed ·
+<age>` when the last reading age is known) and leads expanded disk drawers with
+**Poll failed.**. **TrueNAS → Protection** (`/truenas/protection`) marks cached
 snapshots and replication tasks **Stale data** (**Stale** on phones for stale
 **Healthy** rows), or **Collection error** when the TrueNAS source reports a
 failed collection, excludes stale **Healthy** and **Running** events from those
@@ -261,6 +264,26 @@ Do not induce an alert, send another Test or retry the queue merely to check Off
 For Docker or Podman, [runtime, container and machine alert scopes](DOCKER.md#runtime-and-container-alert-scopes)
 are separate: runtime Offline Alerts does not mute its containers, and machine
 maintenance is not a container-only mute.
+
+If you muted an entire resource with **Mute all attention** or marked it
+**Expected offline** (for example from an active alert card) and want alerts
+back, you can restore **Normal monitoring** without clearing other saved
+operator overrides:
+
+- Open **Alerts → Thresholds → Alert intent & grace → Configure policies →
+  Per-resource override and preview**, select the resource, and choose **Resume
+  normal monitoring** in the **Resource monitoring mode:** banner (**Alerts
+  muted** or **Expected offline**). **Operator state override** above that
+  banner only controls whether alert policy evaluation honours or ignores a
+  muted state for that signal. It does not change the resource's own mode.
+- For a Proxmox Backup Server under **Proxmox → Backups → Backup servers**,
+  select **Resume monitoring** beside the **Alerts muted** or **Expected
+  offline** badge on the server header.
+- For a **Retired** resource (or to inspect or clear all overrides), open the
+  resource's detail drawer (or **Show server** from a PBS datastore row),
+  switch to **Manage**, restore **Normal monitoring** or **Active** lifecycle,
+  and save. See
+  [per-resource monitoring modes](ALERTING.md#control-reminders-and-handle-an-incident).
 
 ### How do I monitor temperature?
 
@@ -563,8 +586,13 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   whenever any displayed item reports an explicit collection failure (`error`,
   `failed`, or `unauthorized`). Both banners can appear together for different
   appliances, each hiding automatically when active status, storage type, or
-  search filters narrow to current-only items or live polling recovers. Existing
-  columns, row cues, and expanded drawers remain intact.
+  search filters narrow to current-only items or live polling recovers.
+  Affected **TrueNAS → Storage** rows mark failed collections **Collection
+  error**, while **Storage → Physical Disks** marks failed polls **Poll failed**
+  (`Poll failed · <age>` when the last reading age is known), leads expanded
+  disk drawers with **Poll failed.** and any reported poll error, and matches
+  `poll failed` and `collection failed` in disk search. Existing columns, row
+  cues, and expanded drawers remain intact.
 - **TrueNAS protection** (`/truenas/protection`) matches cached ZFS snapshots
   and replication tasks to their owning TrueNAS system (by connection ID or
   provider scope first, then unambiguous hostname) when TrueNAS polling hits a

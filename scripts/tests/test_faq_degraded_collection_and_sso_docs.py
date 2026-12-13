@@ -187,6 +187,94 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
         oidc = (ROOT / "docs/OIDC.md").read_text(encoding="utf-8")
         self.assertIn("### Outbound network boundaries for IdP fetches", oidc)
 
+    def test_faq_documents_muted_resource_restore_controls(self):
+        faq_section = norm(
+            (ROOT / "docs/FAQ.md")
+            .read_text(encoding="utf-8")
+            .split("### Can I disable alerts for specific metrics?\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "If you muted an entire resource with **Mute all attention** or marked it **Expected offline**",
+            "restore **Normal monitoring** without clearing other saved operator overrides",
+            "Open **Alerts → Thresholds → Alert intent & grace → Configure policies → Per-resource override and preview**, select the resource, and choose **Resume normal monitoring** in the **Resource monitoring mode:** banner (**Alerts muted** or **Expected offline**).",
+            "**Operator state override** above that banner only controls whether alert policy evaluation honours or ignores a muted state for that signal",
+            "For a Proxmox Backup Server under **Proxmox → Backups → Backup servers**, select **Resume monitoring** beside the **Alerts muted** or **Expected offline** badge on the server header.",
+            "For a **Retired** resource (or to inspect or clear all overrides), open the resource's detail drawer (or **Show server** from a PBS datastore row), switch to **Manage**, restore **Normal monitoring** or **Active** lifecycle, and save.",
+            "[per-resource monitoring modes](ALERTING.md#control-reminders-and-handle-an-incident)",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, faq_section)
+
+        operator_state_api = (
+            ROOT / "frontend-modern/src/api/resourceOperatorState.ts"
+        ).read_text(encoding="utf-8")
+        policy_panel_ui = (
+            ROOT / "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx"
+        ).read_text(encoding="utf-8")
+        pbs_table_ui = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+        ).read_text(encoding="utf-8")
+        alerting_doc = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+
+        for marker in (
+            "badgeLabel: 'Alerts muted'",
+            "badgeLabel: 'Expected offline'",
+            "badgeLabel: 'Retired'",
+            "buildNormalMonitoringOperatorStateInput",
+        ):
+            with self.subTest(operator_state_api_marker=marker):
+                self.assertIn(marker, operator_state_api)
+        for marker in (
+            "Per-resource override and preview",
+            "Operator state override",
+            "Resource monitoring mode:",
+            "'Resume normal monitoring'",
+        ):
+            with self.subTest(policy_panel_marker=marker):
+                self.assertIn(marker, policy_panel_ui)
+        for marker in ("Backup servers", "Show server", "'Resume monitoring'"):
+            with self.subTest(pbs_table_marker=marker):
+                self.assertIn(marker, pbs_table_ui)
+        self.assertIn("## Control reminders and handle an incident", alerting_doc)
+
+    def test_faq_documents_truenas_storage_and_physical_disk_poll_failure_labels(self):
+        faq_text = (ROOT / "docs/FAQ.md").read_text(encoding="utf-8")
+        truenas_section = norm(
+            faq_text.split("### Does Pulse monitor TrueNAS?\n", 1)[1].split("\n### ", 1)[0]
+        )
+        no_data_section = norm(
+            faq_text.split("### No data showing?\n", 1)[1].split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "**TrueNAS → Storage** marks failed-collection rows **Collection error**, while **Storage → Physical Disks** uses **Poll failed** (`Poll failed · <age>` when the last reading age is known) and leads expanded disk drawers with **Poll failed.**.",
+        ):
+            with self.subTest(section="Does Pulse monitor TrueNAS?", phrase=phrase):
+                self.assertIn(phrase, truenas_section)
+
+        for phrase in (
+            "Affected **TrueNAS → Storage** rows mark failed collections **Collection error**, while **Storage → Physical Disks** marks failed polls **Poll failed** (`Poll failed · <age>` when the last reading age is known), leads expanded disk drawers with **Poll failed.** and any reported poll error, and matches `poll failed` and `collection failed` in disk search.",
+        ):
+            with self.subTest(section="No data showing?", phrase=phrase):
+                self.assertIn(phrase, no_data_section)
+
+        disk_pres = (
+            ROOT / "frontend-modern/src/features/storageBackups/diskPresentation.ts"
+        ).read_text(encoding="utf-8")
+        disk_drawer = (
+            ROOT / "frontend-modern/src/components/Storage/DiskDrawerOverview.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "export const PHYSICAL_DISK_POLL_FAILED = 'Poll failed';",
+            "'stale stale data poll failed collection failed'",
+        ):
+            with self.subTest(disk_presentation_marker=marker):
+                self.assertIn(marker, disk_pres)
+        self.assertIn(
+            "isCollectionFailure() ? `${PHYSICAL_DISK_POLL_FAILED}.` : 'Stale data.'",
+            disk_drawer,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
