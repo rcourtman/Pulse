@@ -55,6 +55,9 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
             "**Collection degraded**",
             "Kubernetes collection error — showing the last report received.",
             "Kubernetes collection is degraded — showing the last report received.",
+            "appending `Last Kubernetes report: <age> ago.` for collection errors and degraded collection when the Kubernetes source has a recorded report time",
+            "using the Kubernetes source's own last report without borrowing an unrelated host-agent or health-telemetry age",
+            "On **Events**, rows keep their **Warning** and **Normal** severity dots and add an amber **Stale data**, **Collection error**, or **Collection degraded** cue beneath the event name (with the live age of the last Kubernetes report when known).",
             "reports stale Kubernetes health telemetry without an unrelated source explaining the staleness",
             "compact inline **Stale data**, **Collection error**, or **Collection degraded** cue beneath the name without duplicating an existing **Stale data**, **Collection error**, or **Collection degraded** status label.",
         ):
@@ -64,6 +67,12 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
         model_src = (
             ROOT / "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
         ).read_text(encoding="utf-8")
+        events_src = (
+            ROOT / "frontend-modern/src/features/kubernetes/KubernetesEventsTable.tsx"
+        ).read_text(encoding="utf-8")
+        record_detail_src = (
+            ROOT / "frontend-modern/src/features/kubernetes/KubernetesRecordDetail.tsx"
+        ).read_text(encoding="utf-8")
         for marker in (
             "getSourceLastReadingMs(resource, 'kubernetes')",
             "Last Kubernetes report: ${age} ago.",
@@ -72,6 +81,9 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
         ):
             with self.subTest(model_marker=marker):
                 self.assertIn(marker, model_src)
+        self.assertIn('staleScope="event"', events_src)
+        self.assertIn("label={freshness()?.label}", record_detail_src)
+        self.assertIn("age={freshness()?.age}", record_detail_src)
 
     def test_kubernetes_doc_covers_named_stale_cluster_banner_detail(self) -> None:
         surface = (
