@@ -13,9 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Mock implementation of chat.StateProvider
-type mockChatStateProvider struct{}
-
 func configuredOllamaChatTestConfig() *config.AIConfig {
 	return &config.AIConfig{
 		ChatModel:     "ollama:llama3",

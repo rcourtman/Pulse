@@ -3441,13 +3441,6 @@ func anonymizeAcceleratorToken(raw string) string {
 	}
 }
 
-func proxmoxScopeKey(r Resource) string {
-	if scopes := proxmoxScopes(r); len(scopes) > 0 {
-		return scopes[0]
-	}
-	return ""
-}
-
 func proxmoxScopes(r Resource) []string {
 	if r.Proxmox == nil {
 		return nil

@@ -145,18 +145,6 @@ func (m *Monitor) ingestAndReconcileRecoveryPointsAsync(points []recovery.Recove
 	m.enqueueRecoveryIngest(recoveryIngestBatch{points: points, reconcile: &scope})
 }
 
-func (m *Monitor) ingestAndReconcileRecoveryPointsWithObservationsAsync(
-	points []recovery.RecoveryPoint,
-	observations []recovery.ProtectionProviderObservation,
-	scope recoveryReconcileScope,
-) {
-	m.enqueueRecoveryIngest(recoveryIngestBatch{
-		points:       points,
-		observations: observations,
-		reconcile:    &scope,
-	})
-}
-
 func (m *Monitor) ingestProtectionProviderObservationsAsync(
 	observations []recovery.ProtectionProviderObservation,
 ) {

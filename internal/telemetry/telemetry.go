@@ -2376,10 +2376,6 @@ func sendEvent(ctx context.Context, cfg Config, event string) {
 	}
 }
 
-func buildPingNow(cfg Config, event string, deferPersist bool) (Ping, func(), error) {
-	return buildPingNowWithContext(context.Background(), cfg, event, deferPersist)
-}
-
 func buildPingNowWithContext(ctx context.Context, cfg Config, event string, deferPersist bool) (Ping, func(), error) {
 	if err := ctx.Err(); err != nil {
 		return Ping{}, nil, err

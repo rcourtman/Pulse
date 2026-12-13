@@ -1531,13 +1531,6 @@ func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapsho
 	}
 }
 
-func (a *Agent) currentStorageCleanupStatus(ctx context.Context) *agentshost.StorageCleanupStatus {
-	if a == nil || a.storageCleanup == nil {
-		return nil
-	}
-	return storageCleanupStatusFromSnapshot(a.storageCleanup.Snapshot(ctx, false))
-}
-
 func storageCleanupStatusFromSnapshot(snapshot agentexec.HostStorageCleanupSnapshot) *agentshost.StorageCleanupStatus {
 	return &agentshost.StorageCleanupStatus{
 		Supported:        snapshot.Supported,

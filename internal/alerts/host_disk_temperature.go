@@ -5,21 +5,10 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/reducer"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
-	"github.com/rcourtman/pulse-go-rewrite/pkg/diskinventory"
 )
 
 type hostDiskTempContext struct {
 	hostID, linkedNodeID, linkedVMID, linkedContainerID, diskType string
-}
-
-// A positive legacy reading is still accepted. Explicit failed/unsupported
-// collection, including expired last-known values, is never live evidence.
-func hostDiskTemperatureObserved(disk models.HostDiskSMART) bool {
-	if disk.Temperature <= 0 || disk.Standby {
-		return false
-	}
-	return disk.Collection == nil || disk.Collection.Temperature.State == "" ||
-		disk.Collection.Temperature.State == diskinventory.FieldAvailable
 }
 
 func (m *Manager) hostDiskTemperaturePendingNoLock(resourceID string) bool {

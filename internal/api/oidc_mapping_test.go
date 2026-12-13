@@ -4,14 +4,7 @@ import (
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
-	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 )
-
-type mockAuthManager struct {
-	auth.Manager
-	updatedUser  string
-	updatedRoles []string
-}
 
 func TestOIDCRoleMappingLogic(t *testing.T) {
 	tests := []struct {

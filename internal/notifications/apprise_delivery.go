@@ -243,17 +243,6 @@ func (n *NotificationManager) sendAppriseViaCLI(cfg AppriseConfig, title, body s
 	return nil
 }
 
-func (n *NotificationManager) validatedWebhookBaseURL(rawURL string) (*url.URL, error) {
-	baseURL, err := securityutil.NormalizeHTTPBaseURL(rawURL, "")
-	if err != nil {
-		return nil, err
-	}
-	if err := n.ValidateWebhookURL(baseURL.String()); err != nil {
-		return nil, err
-	}
-	return baseURL, nil
-}
-
 func (n *NotificationManager) sendAppriseViaHTTP(cfg AppriseConfig, title, body, notifyType string) error {
 	if cfg.ServerURL == "" {
 		return FailfWithClass(NotificationFailureConfiguration, "apprise server URL is not configured")

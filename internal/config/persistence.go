@@ -4465,22 +4465,6 @@ func (c *ConfigPersistence) recordExternalAgentActivity(root *ConfigPersistence,
 		})
 }
 
-// recordActivityHistoryLocked is the shared load-append-save cycle behind the
-// content-free activity Record* methods. It holds the persistence lock for the
-// whole cycle so concurrent recorders cannot race, resets unreadable history
-// files, and encrypts at rest when crypto is configured.
-func recordActivityHistoryLocked[H any](
-	c *ConfigPersistence,
-	file string,
-	label string,
-	resetMsg string,
-	newEmpty func() *H,
-	appendAndPrune func(*H),
-) error {
-	_, err := recordActivityHistoryWithConfirmLocked(c, nil, file, label, resetMsg, nil, newEmpty, appendAndPrune)
-	return err
-}
-
 func recordActivityHistoryWithConfirmLocked[H any](
 	c *ConfigPersistence,
 	consentOwner *ConfigPersistence,

@@ -13,9 +13,7 @@ type WSMockLicenseService struct {
 }
 
 // WebSocketMockLicenseProvider to return our mock service
-type WebSocketMockLicenseProvider struct {
-	service *WSMockLicenseService
-}
+type WebSocketMockLicenseProvider struct{}
 
 func TestWebSocketIsolation_Permanent(t *testing.T) {
 	// Reset global state

@@ -1081,10 +1081,6 @@ func (p supplementalProviderSet) recordsBySource(m *Monitor) map[unifiedresource
 	return recordsBySource
 }
 
-func (m *Monitor) collectSupplementalChanges() []unifiedresources.ResourceChange {
-	return m.captureResourceStoreBinding().providers.changes(m)
-}
-
 func (p supplementalProviderSet) changes(m *Monitor) []unifiedresources.ResourceChange {
 	providers := p.poll
 	manualProviders := p.manual

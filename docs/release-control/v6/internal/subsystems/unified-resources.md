@@ -1880,7 +1880,6 @@ isolation and replacement of a failed outcome by a newly accepted success.
     10a. `internal/unifiedresources/xcpng.go`
 11. `internal/unifiedresources/resolve.go`
 12. `internal/unifiedresources/resolve_context.go`
-13. `internal/unifiedresources/resolved_host_set.go`
 14. `internal/unifiedresources/snapshot_source_filter.go`
 15. `internal/unifiedresources/store.go`
 16. `internal/unifiedresources/kubernetes_capabilities.go`
@@ -3476,7 +3475,6 @@ tags; only cluster-scoped or non-namespaced kinds (cluster, node, PV,
 StorageClass, namespace itself) keep bespoke identity construction. 5. Add platform registry, resolution, host-dedup, or monitored-system
 projection behavior through `internal/unifiedresources/registry.go`,
 `internal/unifiedresources/resolve.go`,
-`internal/unifiedresources/resolved_host_set.go`,
 `internal/unifiedresources/snapshot_source_filter.go`,
 `internal/unifiedresources/store.go`,
 `internal/unifiedresources/kubernetes_capabilities.go`,

@@ -41,16 +41,6 @@ func TestPatrolService_BroadcastFullChannel(t *testing.T) {
 	}
 }
 
-type baselineResult struct {
-	severity baseline.AnomalySeverity
-	zScore   float64
-	bl       *baseline.MetricBaseline
-}
-
-type mockBaselineStore struct {
-	anomalies map[string]baselineResult
-}
-
 func TestGenerateRemediationSummary(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -612,7 +602,4 @@ func TestService_BuildRecentResourceChangesContext_FallsBackToMemoryFormatter(t 
 	if got == "" || got != want {
 		t.Fatalf("expected fallback recent-resource-changes context to use shared memory formatter:\nwant %q\n got %q", want, got)
 	}
-}
-
-type mockIncidentStore struct {
 }

@@ -112,8 +112,6 @@ func TestGuestAgentEvidenceViewKeepsOnlyItsOriginalObservation(t *testing.T) {
 }
 
 func ptrInt64(v int64) *int64 { return &v }
-func ptrInt(v int) *int       { return &v }
-
 func TestLinkedAgentMemoryObservationUsesItsOwnSourceTime(t *testing.T) {
 	t.Parallel()
 	observedAt := time.Now().Add(-time.Minute)

@@ -557,12 +557,6 @@ func (h *PublicCloudSignupHandlers) createTrialCheckoutSession(email, priceID, s
 	return h.createSubscriptionCheckoutSession(email, priceID, successURL, cancelURL, metadata, publicCloudTrialDays)
 }
 
-// createImmediateCheckoutSession builds a subscription-mode Stripe Checkout
-// session without a Stripe trial period.
-func (h *PublicCloudSignupHandlers) createImmediateCheckoutSession(email, priceID, successURL, cancelURL string, metadata map[string]string) (string, error) {
-	return h.createSubscriptionCheckoutSession(email, priceID, successURL, cancelURL, metadata, 0)
-}
-
 func (h *PublicCloudSignupHandlers) createSubscriptionCheckoutSession(
 	email, priceID, successURL, cancelURL string,
 	metadata map[string]string,

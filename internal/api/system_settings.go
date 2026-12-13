@@ -264,17 +264,6 @@ func (h *SystemSettingsHandler) getMonitor(ctx context.Context) SystemSettingsMo
 	return m
 }
 
-// requireMonitor resolves the request organization's monitor, writing a 503
-// and returning nil when it is unavailable.
-func (h *SystemSettingsHandler) requireMonitor(w http.ResponseWriter, r *http.Request) SystemSettingsMonitor {
-	monitor := h.getMonitor(r.Context())
-	if monitor == nil {
-		writeErrorResponse(w, http.StatusServiceUnavailable, "tenant_unavailable", "Tenant monitor is not available", nil)
-		return nil
-	}
-	return monitor
-}
-
 // SetConfig updates the configuration reference used by the handler.
 func (h *SystemSettingsHandler) SetConfig(cfg *config.Config) {
 	if cfg == nil {

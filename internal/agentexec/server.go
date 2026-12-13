@@ -32,7 +32,6 @@ var upgrader = websocket.Upgrader{
 }
 
 var (
-	jsonMarshal      = json.Marshal
 	writeTextMessage = func(conn *websocket.Conn, data []byte) error {
 		// Session writes are made under the session's writeMu. Bound each one so
 		// an agent that stops reading its socket cannot keep that lock, and every

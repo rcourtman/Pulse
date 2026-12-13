@@ -1342,10 +1342,6 @@ func (nq *NotificationQueue) ScheduleRetry(id string, attempt int) error {
 	return nq.scheduleRetryWithClass(id, attempt, NotificationFailureUnknown, true)
 }
 
-func (nq *NotificationQueue) scheduleRetry(id string, attempt int, notifyHealth bool) error {
-	return nq.scheduleRetryWithClass(id, attempt, NotificationFailureUnknown, notifyHealth)
-}
-
 func (nq *NotificationQueue) scheduleRetryWithClass(id string, attempt int, failureClass NotificationFailureClass, notifyHealth bool) error {
 	return nq.scheduleRetryWithHint(id, attempt, failureClass, 0, notifyHealth)
 }

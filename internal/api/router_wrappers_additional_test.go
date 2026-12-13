@@ -222,15 +222,6 @@ func TestUpdatesConfigWrapper(t *testing.T) {
 	}
 }
 
-func containsStringSlice(values []string, target string) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
-}
-
 func TestConvertMetricPoints_Empty(t *testing.T) {
 	if got := convertMetricPoints(nil); len(got) != 0 {
 		t.Fatalf("expected empty slice, got %#v", got)

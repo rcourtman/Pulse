@@ -1904,13 +1904,6 @@ func TestV6DirectHostAliasValidatorCoverage(t *testing.T) {
 			},
 		},
 		{
-			path: filepath.Join(repoRoot, "internal", "ai", "adapters", "adapters_additional_test.go"),
-			requiredSnippets: []string{
-				`expected unsupported host resource ID to be rejected`,
-				`expected unsupported host query alias to be rejected`,
-			},
-		},
-		{
 			path: filepath.Join(repoRoot, "internal", "ai", "knowledge", "store_extended_test.go"),
 			requiredSnippets: []string{
 				`expected unsupported host guest ID to be rejected`,

@@ -782,7 +782,6 @@ func (h *OrgHandlers) HandleInviteMember(w http.ResponseWriter, r *http.Request)
 			if org.PendingInvitations[invitationIndex].InvitedAt.IsZero() {
 				org.PendingInvitations[invitationIndex].InvitedAt = now
 			}
-			invitation = org.PendingInvitations[invitationIndex]
 		} else {
 			org.PendingInvitations = append(org.PendingInvitations, invitation)
 		}

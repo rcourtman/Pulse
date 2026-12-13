@@ -4,8 +4,6 @@ import (
 	"sync"
 )
 
-const minQueueCapacity = 1
-
 // Queue is a thread-safe bounded FIFO queue. When full, the oldest item is dropped.
 type Queue[T any] struct {
 	mu       sync.Mutex

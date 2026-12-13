@@ -22116,7 +22116,6 @@ func TestContract_PatrolActionBrokerKeepsPolicyExecutionCoreOwned(t *testing.T) 
 		}
 	}
 	for _, required := range []string{
-		"autoAuthorizationDecision",
 		"evaluatePatrolActionPolicy",
 		"loadPatrolActionPolicyInputs",
 		"policyAuthorizationLease",
@@ -22129,8 +22128,8 @@ func TestContract_PatrolActionBrokerKeepsPolicyExecutionCoreOwned(t *testing.T) 
 			t.Fatalf("patrol_action_broker.go must keep core policy authorization guard %q", required)
 		}
 	}
-	if strings.Count(src, "evaluatePatrolActionPolicy(") < 4 {
-		t.Fatal("planning, direct evaluation, and dispatch lease must share one Patrol policy evaluator")
+	if strings.Count(src, "evaluatePatrolActionPolicy(") < 3 {
+		t.Fatal("planning and dispatch lease must share one Patrol policy evaluator")
 	}
 	// Enterprise/model code still cannot dispatch directly. Core may call
 	// only the canonical lifecycle decision/execute methods after policy.

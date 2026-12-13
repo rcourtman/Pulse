@@ -3088,16 +3088,6 @@
           "repo": "pulse",
           "path": "internal/ai/patrol_triage_integration_test.go",
           "kind": "file"
-        },
-        {
-          "repo": "pulse",
-          "path": "internal/ai/unified/integration.go",
-          "kind": "file"
-        },
-        {
-          "repo": "pulse",
-          "path": "internal/ai/unified/integration_test.go",
-          "kind": "file"
         }
       ]
     },

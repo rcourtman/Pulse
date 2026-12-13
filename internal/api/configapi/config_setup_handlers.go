@@ -2236,25 +2236,6 @@ func stageRemoveAutoRegisteredNode(req *AutoUnregisterRequest, candidateHosts []
 	return nextPVE, nextPBS, false, "", ""
 }
 
-func (h *ConfigHandlers) removeAutoRegisteredNode(ctx context.Context, req *AutoUnregisterRequest, candidateHosts []string) (removed bool, actualName string, removedHost string) {
-	cfg := h.getConfig(ctx)
-	if cfg == nil {
-		return false, "", ""
-	}
-	config.Mu.RLock()
-	stagedPVE := clonePVEInstancesForStaging(cfg.PVEInstances)
-	stagedPBS := append([]config.PBSInstance(nil), cfg.PBSInstances...)
-	config.Mu.RUnlock()
-	nextPVE, nextPBS, removed, actualName, removedHost := stageRemoveAutoRegisteredNode(req, candidateHosts, stagedPVE, stagedPBS)
-	if removed {
-		config.Mu.Lock()
-		cfg.PVEInstances = nextPVE
-		cfg.PBSInstances = nextPBS
-		config.Mu.Unlock()
-	}
-	return removed, actualName, removedHost
-}
-
 func (h *ConfigHandlers) notifyAutoUnregisterSuccess(ctx context.Context, req *AutoUnregisterRequest) {
 	if h.getMonitor(ctx) != nil && h.getMonitor(ctx).GetDiscoveryService() != nil {
 		log.Info().Msg("Triggering discovery refresh after auto-unregister")
@@ -2401,14 +2382,6 @@ func (dns registrationDNS) autoRegisteredNodeConfiguredInConfig(cfg *config.Conf
 		}
 	}
 	return false
-}
-
-func (h *ConfigHandlers) autoRegisteredNodeExists(ctx context.Context, req *AutoRegisterRequest, candidates []string) bool {
-	return registrationDNS(nil).autoRegisteredNodeExistsInConfig(h.getConfig(ctx), h.getMonitor(ctx), req, candidates)
-}
-
-func (h *ConfigHandlers) autoRegisteredNodeConfigured(ctx context.Context, req *AutoRegisterRequest, candidates []string) bool {
-	return registrationDNS(nil).autoRegisteredNodeConfiguredInConfig(h.getConfig(ctx), req, candidates)
 }
 
 // isKnownDisconnected reports whether the monitor has a definitive "unhealthy"

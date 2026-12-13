@@ -761,9 +761,6 @@ func (i PMGInstance) MailStatsEnabled() bool {
 		!i.MonitorQuarantine && !i.MonitorDomainStats)
 }
 
-// Global persistence instance for saving
-var globalPersistence *ConfigPersistence
-
 // defaultDataDir is the fallback config/data directory when PULSE_DATA_DIR is not set.
 // Kept as a var to allow tests to override without requiring /etc/pulse to exist.
 var defaultDataDir = "/etc/pulse"
@@ -932,8 +929,6 @@ func load(initLogging bool) (*Config, error) {
 	// Initialize persistence
 	persistence := NewConfigPersistence(dataDir)
 	if persistence != nil {
-		// Store global persistence for saving
-		globalPersistence = persistence
 		// Load nodes configuration
 		if nodesConfig, err := persistence.LoadNodesConfig(); err == nil && nodesConfig != nil {
 			cfg.PVEInstances = nodesConfig.PVEInstances

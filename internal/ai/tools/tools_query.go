@@ -2805,15 +2805,6 @@ var canonicalHandoffFallbackResourceTypes = []unifiedresources.ResourceType{
 	unifiedresources.ResourceTypeNetworkEndpoint,
 }
 
-func findCanonicalHandoffResourceByAnyType(provider UnifiedResourceProvider, refs ...string) (unifiedresources.Resource, bool) {
-	for _, resourceType := range canonicalHandoffFallbackResourceTypes {
-		if resource, ok := findCanonicalResourceByReference(provider.GetByType(resourceType), refs...); ok {
-			return resource, true
-		}
-	}
-	return unifiedresources.Resource{}, false
-}
-
 // CanonicalHandoffResourceRegistration resolves a product-originated resource
 // handoff into the same governed registration shape used by explicit resource
 // reads. It intentionally fails closed when the resource cannot be found in the
@@ -2843,39 +2834,6 @@ func canonicalResourceRegistration(resource unifiedresources.Resource) (Resource
 	default:
 		return ResourceRegistration{}, false
 	}
-}
-
-func findCanonicalResourceByReference(resources []unifiedresources.Resource, references ...string) (unifiedresources.Resource, bool) {
-	for _, ref := range references {
-		ref = strings.TrimSpace(ref)
-		if ref == "" {
-			continue
-		}
-		for _, resource := range resources {
-			if matchesCanonicalResourceReference(resource, ref, resourceDisplayName(resource), resource.Name) {
-				return resource, true
-			}
-		}
-	}
-	return unifiedresources.Resource{}, false
-}
-
-func findCanonicalGuestResourceByReferences(provider UnifiedResourceProvider, kind string, references ...string) (unifiedresources.Resource, bool) {
-	for _, ref := range references {
-		if resource, ok := findCanonicalGuestResource(provider, kind, ref); ok {
-			return resource, true
-		}
-	}
-	return unifiedresources.Resource{}, false
-}
-
-func findCanonicalAppContainerResourceByReferences(provider UnifiedResourceProvider, references ...string) (unifiedresources.Resource, bool) {
-	for _, ref := range references {
-		if resource, _, ok := findCanonicalAppContainerResource(provider, ref); ok {
-			return resource, true
-		}
-	}
-	return unifiedresources.Resource{}, false
 }
 
 func findCanonicalResourceByID(resources []unifiedresources.Resource, resourceID string) (unifiedresources.Resource, bool) {

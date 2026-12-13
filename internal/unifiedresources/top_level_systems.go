@@ -7,6 +7,12 @@ import (
 	"strings"
 )
 
+// HighConfidenceThreshold is the minimum IdentityMatcher confidence to merge
+// two host entries as the same physical machine. Matches at or above this
+// threshold (machine-id, DMI UUID, hostname+MAC) are considered safe.
+// Lower-confidence matches (hostname-only, IP-only) are left separate.
+const HighConfidenceThreshold = 0.90
+
 // TopLevelSystemResolver groups infrastructure resources into canonical
 // top-level monitored systems using one shared identity contract.
 type TopLevelSystemResolver struct {

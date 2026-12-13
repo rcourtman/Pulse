@@ -19,10 +19,6 @@ import (
 // Element-index mutation is used for slices because it deterministically
 // detects shared backing arrays (unlike append, which may reallocate).
 
-func w0716dcFloat64(v float64) *float64     { return &v }
-func w0716dcInt64(v int64) *int64           { return &v }
-func w0716dcTimePtr(t time.Time) *time.Time { return &t }
-
 // w0716dcT is a stable timestamp reused across these tests.
 var w0716dcT = time.Date(2024, 5, 17, 12, 30, 0, 0, time.UTC)
 
