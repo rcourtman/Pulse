@@ -103,6 +103,10 @@ class SliceTest(unittest.TestCase):
     def test_shorter_filter_never_combines_run_and_skip_and_bounds_actual_bytes(self):
         names = ["TestA", "Test" + "Long" * 20]
         self.assertEqual(runner.test_filter(names, [names[1]])[0], "-skip")
+        self.assertEqual(runner.binary_test_filter(["-run", "^(TestA)$"]), ["-test.run", "^(TestA)$"])
+        self.assertEqual(runner.binary_test_filter(["-skip", "^(TestA)$"]), ["-test.skip", "^(TestA)$"])
+        with self.assertRaises(ValueError):
+            runner.binary_test_filter(["-count", "1"])
         with self.assertRaises(ValueError):
             runner.test_filter(["Test" + "A" * 120000, "Test" + "B" * 120000],
                                ["Test" + "A" * 120000])
@@ -125,61 +129,99 @@ class ExecutedRunnerTest(unittest.TestCase):
 import json, os, re, sys
 from pathlib import Path
 args = sys.argv[1:]
-ordinary = args[-1].startswith('github.com/')
-json_mode = '-json' in args or '-json=true' in os.environ.get('GOFLAGS','').split()
-with Path(os.environ['CALLS']).open('a') as f: f.write(json.dumps(args)+'\\n')
-if os.environ.get('ENV_CALLS'):
-    with Path(os.environ['ENV_CALLS']).open('a') as f:
-        f.write(json.dumps(os.environ.get('GOFLAGS', ''))+'\\n')
-if os.environ.get('RACE_ENV_CALLS'):
-    with Path(os.environ['RACE_ENV_CALLS']).open('a') as f:
-        f.write(json.dumps(os.environ.get('GORACE'))+'\\n')
 if args[0] == 'list':
+    with Path(os.environ['CALLS']).open('a') as f: f.write(json.dumps(args)+'\\n')
+    if '-f' in args:
+        print(os.getcwd())
+        sys.exit(0)
     print('\\n'.join('github.com/rcourtman/pulse-go-rewrite/'+n for n in
           ['internal/api','internal/monitoring','scripts/installtests']+
           ['internal/'+str(i) for i in range(12)]))
     sys.exit(int(os.environ.get('INVENTORY_EXIT','0')))
-events = os.environ.get('EVENTS')
-if events and '-list' not in args:
-    import fcntl, time
-    def event(kind):
-        with open(events,'a') as f:
-            fcntl.flock(f,fcntl.LOCK_EX)
-            f.write(json.dumps({'kind':kind,'pid':os.getpid(),'ordinary':ordinary,
-                                'goflags':os.environ.get('GOFLAGS',''),
-                                'at':time.monotonic()})+'\\n')
-    import atexit
-    event('start'); atexit.register(event,'end')
-    time.sleep(0.4 if ordinary else 0.06)
-if '-list' not in args and not json_mode:
-    print('ok ordinary packages 0.01s')
-    sys.exit(int(os.environ.get('ORDINARY_EXIT','0')))
-names = json.loads(os.environ.get('SOURCE_NAMES',
-                    '["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"]'))
-if '-list' in args:
-    if os.environ.get('LISTING_EXIT'):
-        print('original listing failure', file=sys.stderr)
-        sys.exit(int(os.environ['LISTING_EXIT']))
-    print('\\n'.join(names)); print('ok package 0.01s'); sys.exit(0)
-if not ordinary:
-    flag = '-run' if '-run' in args else '-skip'
-    pattern = args[args.index(flag)+1]
-    names = [n for n in names if bool(re.fullmatch(pattern,n)) == (flag == '-run')]
-pkg = args[-1] if ordinary else 'github.com/rcourtman/pulse-go-rewrite/'+args[-1][2:]
-mode = os.environ.get('MODE','')
-if mode == 'wrong-package': pkg = 'example.invalid/other'
-if mode == 'extra': names.append('TestUnexpected')
-if mode == 'missing': names.pop()
-if mode == 'duplicate': names.append(names[0])
-def emit(action, **kw): print(json.dumps({'Action':action,'Package':pkg,**kw}))
-emit('start')
-for name in names:
-    emit('run',Test=name)
-    if mode != 'unfinished':
-        emit('skip' if mode == 'skip' else ('fail' if mode == 'failed-root' else 'pass'),
-             Test=name,Elapsed=0.01)
-if mode != 'truncated': emit('pass',Elapsed=0.02)
-sys.exit(int(os.environ.get('ORDINARY_EXIT' if ordinary else 'TEST_EXIT','0')))
+if args[0] == 'test' and '-c' in args:
+    with Path(os.environ['CALLS']).open('a') as f: f.write(json.dumps(args)+'\\n')
+    if os.environ.get('ENV_CALLS'):
+        with Path(os.environ['ENV_CALLS']).open('a') as f:
+            f.write(json.dumps(os.environ.get('GOFLAGS', ''))+'\\n')
+    if os.environ.get('COMPILE_EXIT'):
+        print('original compile failure', file=sys.stderr)
+        sys.exit(int(os.environ['COMPILE_EXIT']))
+    if os.environ.get('EMPTY_PACKAGE') == '1':
+        sys.exit(0)
+    out = Path(args[args.index('-o') + 1])
+    pkg = args[-1]
+    script_lines = [
+        '#!/usr/bin/env python3',
+        'import json, os, sys',
+        'from pathlib import Path',
+        f'pkg = {pkg!r}',
+        'with Path(os.environ["CALLS"]).open("a") as f:',
+        '    f.write(json.dumps(["testbin", pkg, *sys.argv[1:]]) + chr(10))',
+        'if os.environ.get("RACE_ENV_CALLS"):',
+        '    with Path(os.environ["RACE_ENV_CALLS"]).open("a") as f:',
+        '        f.write(json.dumps(os.environ.get("GORACE")) + chr(10))',
+        'if "-test.list=." in sys.argv[1:]:',
+        '    if os.environ.get("LISTING_EXIT"):',
+        '        print("original listing failure", file=sys.stderr)',
+        '        sys.exit(int(os.environ["LISTING_EXIT"]))',
+        '    default_names = json.dumps(["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"])',
+        '    names = json.loads(os.environ.get("SOURCE_NAMES", default_names))',
+        '    print(chr(10).join(names))',
+        '    sys.exit(0)',
+        'sys.exit(0)',
+    ]
+    out.write_text(chr(10).join(script_lines) + chr(10))
+    out.chmod(0o700)
+    sys.exit(0)
+if args[:2] == ['tool', 'test2json']:
+    with Path(os.environ['CALLS']).open('a') as f: f.write(json.dumps(args)+'\\n')
+    if os.environ.get('ENV_CALLS'):
+        with Path(os.environ['ENV_CALLS']).open('a') as f:
+            f.write(json.dumps(os.environ.get('GOFLAGS', ''))+'\\n')
+    if os.environ.get('RACE_ENV_CALLS'):
+        with Path(os.environ['RACE_ENV_CALLS']).open('a') as f:
+            f.write(json.dumps(os.environ.get('GORACE'))+'\\n')
+    pkg = args[args.index('-p') + 1]
+    binary = Path(args[args.index('-p') + 2])
+    if not binary.is_file():
+        print('missing compiled test binary', file=sys.stderr)
+        sys.exit(2)
+    ordinary = '-test.run' not in args and '-test.skip' not in args
+    events = os.environ.get('EVENTS')
+    if events:
+        import fcntl, time
+        def event(kind):
+            with open(events,'a') as f:
+                fcntl.flock(f,fcntl.LOCK_EX)
+                f.write(json.dumps({'kind':kind,'pid':os.getpid(),'ordinary':ordinary,
+                                    'goflags':os.environ.get('GOFLAGS',''),
+                                    'at':time.monotonic()})+'\\n')
+        import atexit
+        event('start'); atexit.register(event,'end')
+        time.sleep(0.4 if ordinary else 0.06)
+    names = json.loads(os.environ.get('SOURCE_NAMES',
+                        '["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"]'))
+    if not ordinary:
+        flag = '-test.run' if '-test.run' in args else '-test.skip'
+        pattern = args[args.index(flag)+1]
+        names = [n for n in names if bool(re.fullmatch(pattern,n)) == (flag == '-test.run')]
+    mode = os.environ.get('MODE','')
+    if mode == 'wrong-package': pkg = 'example.invalid/other'
+    if mode == 'extra': names.append('TestUnexpected')
+    if mode == 'missing': names.pop()
+    if mode == 'duplicate': names.append(names[0])
+    def emit(action, **kw): print(json.dumps({'Action':action,'Package':pkg,**kw}))
+    emit('start')
+    for name in names:
+        emit('run',Test=name)
+        if mode != 'unfinished':
+            emit('skip' if mode == 'skip' else ('fail' if mode == 'failed-root' else 'pass'),
+                 Test=name,Elapsed=0.01)
+    if mode != 'truncated': emit('pass',Elapsed=0.02)
+    sys.exit(int(os.environ.get('ORDINARY_EXIT' if ordinary else 'TEST_EXIT','0')))
+with Path(os.environ['CALLS']).open('a') as f: f.write(json.dumps(args)+'\\n')
+print('unexpected go invocation:', args, file=sys.stderr)
+sys.exit(2)
 ''')
         go.chmod(0o700)
 
@@ -241,17 +283,29 @@ sys.exit(int(os.environ.get('ORDINARY_EXIT' if ordinary else 'TEST_EXIT','0')))
         for package in runner.PACKAGES:
             selected = []
             for index in range(2):
+                calls = self.root / "calls"
+                calls.write_text("")
                 result, target = self.execute(package, index)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 receipt = json.loads((target / "receipt.json").read_text())
                 self.assertEqual((receipt['test_exit'], receipt['recorder_exit']), (0, 0))
                 self.assertEqual(receipt['package'], runner.MODULE + package)
                 selected += (target / "selected.tests").read_text().splitlines()
-                actual = json.loads((self.root / "calls").read_text().splitlines()[-1])
-                self.assertIn("-race", actual)
-                self.assertIn("-count=1", actual)
-                self.assertIn("50m", actual)
-                self.assertEqual(sum(x in actual for x in ("-run", "-skip")), 1)
+                recorded_calls = [json.loads(line) for line in calls.read_text().splitlines()]
+                self.assertEqual(len(recorded_calls), 3)
+                compile_call, list_call, run_call = recorded_calls
+                self.assertEqual(compile_call[:4], ["test", "-race", "-json=false", "-c"])
+                self.assertEqual(compile_call[4], "-o")
+                binary = compile_call[5]
+                self.assertEqual(compile_call[6], "./" + package)
+                self.assertFalse(Path(binary).exists(), "temporary compiled test binary was not cleaned up")
+                self.assertEqual(list_call, ["testbin", "./" + package, "-test.list=."])
+                self.assertEqual(run_call[:8], [
+                    "tool", "test2json", "-t", "-p", runner.MODULE + package,
+                    binary, "-test.paniconexit0", "-test.v=test2json",
+                ])
+                self.assertIn("-test.timeout=50m", run_call)
+                self.assertEqual(sum(x in run_call for x in ("-test.run", "-test.skip")), 1)
             self.assertEqual(selected, ['TestZ', 'TestA', 'FuzzB', 'ExampleC', 'TestLast'])
 
     def test_complete_explicit_skips_stay_observed_not_missing_execution(self):
@@ -282,11 +336,13 @@ sys.exit(int(os.environ.get('ORDINARY_EXIT' if ordinary else 'TEST_EXIT','0')))
                         observed = [json.loads(line) for line in environments.read_text().splitlines()]
                         expected = inherited + ' ' + ' '.join(overrides)
                         self.assertEqual(observed, [expected, expected])
-                        self.assertEqual(actual[0], ['test', '-race', '-json=false',
-                                                     '-list', '.', './' + package])
-                        self.assertIn('-count=1', actual[1])
-                        self.assertIn('-json', actual[1])
-                        self.assertEqual(sum(flag in actual[1] for flag in ('-run', '-skip')), 1)
+                        self.assertEqual(actual[0][:5], ['test', '-race', '-json=false', '-c', '-o'])
+                        self.assertEqual(actual[0][6], './' + package)
+                        self.assertEqual(actual[1], ['testbin', './' + package, '-test.list=.'])
+                        self.assertEqual(actual[2][:6], ['tool', 'test2json', '-t', '-p',
+                                                          runner.MODULE + package, actual[0][5]])
+                        self.assertIn('-test.v=test2json', actual[2])
+                        self.assertEqual(sum(flag in actual[2] for flag in ('-test.run', '-test.skip')), 1)
                         self.assertEqual(json.loads((target / 'receipt.json').read_text())
                                          ['test_exit'], 0)
 
@@ -308,12 +364,14 @@ sys.exit(int(os.environ.get('ORDINARY_EXIT' if ordinary else 'TEST_EXIT','0')))
             self.assertEqual(pieces, [names[:1], names[1:]])
 
     def test_actual_pipeline_cannot_hide_go_recorder_or_incomplete_coverage_failure(self):
-        for options in ({"TEST_EXIT": "9"}, {"LISTING_EXIT": "7"},
+        for options in ({"COMPILE_EXIT": "6"}, {"TEST_EXIT": "9"}, {"LISTING_EXIT": "7"},
                         *({"MODE": mode} for mode in ('wrong-package', 'extra', 'missing',
                                                       'duplicate', 'unfinished', 'failed-root', 'truncated'))):
             with self.subTest(options=options):
                 result, _ = self.execute(**options)
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        result, _ = self.execute(COMPILE_EXIT="6")
+        self.assertIn('original compile failure', result.stderr)
         result, _ = self.execute(LISTING_EXIT="7")
         self.assertIn('original listing failure', result.stderr)
 
@@ -392,9 +450,17 @@ class WorkflowTest(unittest.TestCase):
                 self.assertEqual((result['listing_exit'], result['exit'], result['coverage_exit']),
                                  (0, 0, 0))
                 self.assertEqual(result['listed_roots'], 5)
-                self.assertEqual(list(map(json.loads, calls.read_text().splitlines())), [
-                    ['test', '-race', '-json=false', '-list', '.', name],
-                    ['test', '-race', '-timeout', '50m', name],
+                recorded_calls = list(map(json.loads, calls.read_text().splitlines()))
+                self.assertEqual(len(recorded_calls), 3)
+                compile_call, list_call, run_call = recorded_calls
+                self.assertEqual(compile_call[:5], ['test', '-race', '-json=false', '-c', '-o'])
+                binary = compile_call[5]
+                self.assertEqual(compile_call[6], name)
+                self.assertFalse(Path(binary).exists())
+                self.assertEqual(list_call, ['testbin', name, '-test.list=.'])
+                self.assertEqual(run_call, [
+                    'tool', 'test2json', '-t', '-p', name,
+                    binary, '-test.paniconexit0', '-test.v=test2json', '-test.timeout=50m',
                 ])
                 self.assertEqual(list(map(json.loads, race_options.read_text().splitlines())), [
                     ((inherited or '') + ' atexit_sleep_ms=0').strip(), inherited,
@@ -613,11 +679,13 @@ class WorkflowTest(unittest.TestCase):
                     ordinary = orders[shard]
                     sliced = ['internal/monitoring', 'scripts/installtests']
                     # Scheduling changes partition sizes, not the need to
-                    # independently list and execute every selected package.
-                    self.assertCountEqual([call[-1] for call in observed if '-list' in call],
+                    # compile once, list roots, and execute every selected package.
+                    self.assertCountEqual([call[-1] for call in observed if call[0] == 'test' and '-c' in call],
                                           ['./' + name for name in sliced] + ordinary)
-                    self.assertCountEqual([call[-1] for call in observed if call[0] == 'test'
-                                           and '-json' not in call and '-list' not in call],
+                    self.assertCountEqual([call[1] for call in observed if call[0] == 'testbin' and '-test.list=.' in call],
+                                          ['./' + name for name in sliced] + ordinary)
+                    self.assertCountEqual([call[4] for call in observed if call[:2] == ['tool', 'test2json']
+                                           and '-test.run' not in call and '-test.skip' not in call],
                                           [] if 'LISTING_EXIT' in options else ordinary)
                     receipt = json.loads((root / f'output{index}/backend-slices/ordinary-packages.json').read_text())
                     self.assertEqual(receipt['slots'], 4)
@@ -689,15 +757,15 @@ class WorkflowTest(unittest.TestCase):
         self.assertCountEqual(all_ordinary, names)
         calls = [json.loads(line) for line in (fixture.root / 'calls').read_text().splitlines()]
         for call in calls:
-            if call[0]=='test' and '-list' not in call and '-json' not in call:
-                self.assertEqual(call[:-1], ['test','-race','-timeout','50m'])
+            if call[0] == 'test':
+                self.assertEqual(call[:5], ['test', '-race', '-json=false', '-c', '-o'])
         active = {}; peak = ordinary_peak = 0
         for event in map(json.loads,events.read_text().splitlines()):
             if event['ordinary']:
-                self.assertEqual(event['goflags'].split()[-12:],
+                self.assertEqual(event['goflags'].split()[-11:],
                                  ['-p=1', '-count=1', '-run=', '-skip=', '-list=',
                                   '-exec=', '-fuzz=', '-short=false', '-failfast=false',
-                                  '-c=false', '-n=false', '-json=true'])
+                                  '-c=false', '-n=false'])
             if event['kind']=='start': active[event['pid']] = event['ordinary']
             else: del active[event['pid']]
             peak = max(peak,len(active)); ordinary_peak = max(ordinary_peak,sum(active.values()))

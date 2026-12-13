@@ -72,6 +72,17 @@ def test_filter(names: list[str], selected: list[str]) -> list[str]:
     return [flag, value]
 
 
+def binary_test_filter(filters: list[str]) -> list[str]:
+    if len(filters) != 2 or filters[0] not in ("-run", "-skip"):
+        raise ValueError(f"unexpected slice filter: {filters!r}")
+    return [f"-test.{filters[0].lstrip('-')}", filters[1]]
+
+
+def package_dir(package: str) -> Path:
+    candidate = ROOT / package.removeprefix(MODULE).removeprefix("./")
+    return candidate if candidate.is_dir() else ROOT
+
+
 def select_for_package(names: list[str], index: int, package: str, count: int) -> tuple[list[str], str]:
     weights = WEIGHTS[package]
     if package != "internal/monitoring" or count != 3:
@@ -106,36 +117,56 @@ def main() -> int:
     environment["GOFLAGS"] = environment.get("GOFLAGS", "") + (
         " -run= -skip= -list= -exec= -fuzz= -short=false -failfast=false"
         " -c=false -n=false -bench= -shuffle=off")
-    listing = subprocess.run(["go", "test", "-race", "-json=false", "-list", ".", package],
-                             cwd=ROOT, env=environment, capture_output=True, text=True)
-    if listing.returncode:
-        sys.stdout.write(listing.stdout)
-        sys.stderr.write(listing.stderr)
-        return listing.returncode
-    try:
-        names = source_tests(listing.stdout)
-        selected, weight_profile = select_for_package(names, args.index, args.package, args.count)
-        filters = test_filter(names, selected)
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        print(f"Backend slice selection failed: {error}", file=sys.stderr)
-        if isinstance(error, subprocess.CalledProcessError):
-            sys.stdout.write(error.stdout or "")
-            sys.stderr.write(error.stderr or "")
-        return 2
-    (args.output / "listed.tests").write_text("\n".join(names) + "\n")
-    selection = args.output / "selected.tests"
-    selection.write_text("\n".join(selected) + "\n")
-    command = ["go", "test", "-race", "-count=1", "-timeout", "50m", "-json",
-               *filters, package]
-    print(f"{args.package} slice {args.index}/{args.count}: {len(selected)} of {len(names)} roots "
-          f"({selected[0]} .. {selected[-1]})", flush=True)
-    with subprocess.Popen(command, cwd=ROOT, env=environment, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT) as process:
-        recorded = subprocess.run(
-            [sys.executable, str(RECORDER), str(args.output / "timings.txt"),
-             str(selection), MODULE + args.package], stdin=process.stdout, cwd=ROOT)
-        process.stdout.close()
-        test_exit = process.wait()
+    # Compile and link the race test binary once, then reuse that exact binary
+    # for both root discovery (-test.list=.) and JSON-recorded execution
+    # (go tool test2json). This avoids linking the full -race binary twice.
+    with tempfile.TemporaryDirectory(prefix="go-slice-bin-") as bin_dir:
+        binary = Path(bin_dir) / (args.package.rsplit("/", 1)[-1] + ".test")
+        compiled = subprocess.run(
+            ["go", "test", "-race", "-json=false", "-c", "-o", str(binary), package],
+            cwd=ROOT, env=environment, capture_output=True, text=True,
+        )
+        if compiled.returncode:
+            sys.stdout.write(compiled.stdout)
+            sys.stderr.write(compiled.stderr)
+            return compiled.returncode
+        if not binary.is_file():
+            print(f"Backend slice compile produced no test binary for {package}.", file=sys.stderr)
+            return 2
+        pkg_dir = package_dir(args.package)
+        listing_env = {**environment, "GORACE": (environment.get("GORACE", "") + " atexit_sleep_ms=0").strip()}
+        listing = subprocess.run([str(binary), "-test.list=."],
+                                 cwd=pkg_dir, env=listing_env, capture_output=True, text=True)
+        if listing.returncode:
+            sys.stdout.write(listing.stdout)
+            sys.stderr.write(listing.stderr)
+            return listing.returncode
+        try:
+            names = source_tests(listing.stdout)
+            selected, weight_profile = select_for_package(names, args.index, args.package, args.count)
+            filters = test_filter(names, selected)
+            binary_filters = binary_test_filter(filters)
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            print(f"Backend slice selection failed: {error}", file=sys.stderr)
+            if isinstance(error, subprocess.CalledProcessError):
+                sys.stdout.write(error.stdout or "")
+                sys.stderr.write(error.stderr or "")
+            return 2
+        (args.output / "listed.tests").write_text("\n".join(names) + "\n")
+        selection = args.output / "selected.tests"
+        selection.write_text("\n".join(selected) + "\n")
+        command = ["go", "tool", "test2json", "-t", "-p", MODULE + args.package,
+                   str(binary), "-test.paniconexit0", "-test.v=test2json",
+                   "-test.timeout=50m", *binary_filters]
+        print(f"{args.package} slice {args.index}/{args.count}: {len(selected)} of {len(names)} roots "
+              f"({selected[0]} .. {selected[-1]})", flush=True)
+        with subprocess.Popen(command, cwd=pkg_dir, env=environment, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT) as process:
+            recorded = subprocess.run(
+                [sys.executable, str(RECORDER), str(args.output / "timings.txt"),
+                 str(selection), MODULE + args.package], stdin=process.stdout, cwd=ROOT)
+            process.stdout.close()
+            test_exit = process.wait()
     receipt = {"package": MODULE + args.package, "index": args.index, "count": args.count,
                "listed_roots": len(names), "selected_roots": len(selected),
                "weights": str(WEIGHTS[args.package].relative_to(ROOT)),
