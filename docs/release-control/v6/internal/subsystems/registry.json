@@ -3466,7 +3466,11 @@
             "match_prefixes": [],
             "match_files": [
               "internal/api/router.go",
-              "internal/api/router_helpers.go"
+              "internal/api/router_ai_wiring.go",
+              "internal/api/router_auth.go",
+              "internal/api/router_diagnostics.go",
+              "internal/api/router_helpers.go",
+              "internal/api/router_metrics_history.go"
             ],
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],

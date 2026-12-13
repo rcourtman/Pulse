@@ -291,7 +291,7 @@ class ProductionRolloutDocsTest(unittest.TestCase):
         self.assertIn("func retainRequestBodyAuthority(cfg *config.Config, r *http.Request)", body_auth)
         auth_go = (ROOT / "internal/api/auth.go").read_text(encoding="utf-8")
         self.assertIn("RecordLoginAttempt(", auth_go)
-        router_go = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        router_go = (ROOT / "internal/api/router_auth.go").read_text(encoding="utf-8")
         self.assertIn("InvalidateUserSessions(currentAuthUser)", router_go)
 
     def test_operational_trust_plan_ttl_receipts_route_and_mobile_retirement_match_runtime(self):

@@ -520,7 +520,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
 
         drawer_tsx = source("components/Workloads/GuestDrawerHistory.tsx")
         query_ts = source("components/Workloads/guestDrawerHistoryQuery.ts")
-        router_go = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        router_go = (ROOT / "internal/api/router_metrics_history.go").read_text(encoding="utf-8")
 
         for marker in (
             "const HISTORY_MIN_ZOOM_SPAN_MS = 60_000;",
@@ -545,7 +545,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
             '"end cannot be in the future"',
             'timeRange = "custom"',
         ):
-            with self.subTest(source="router.go", marker=marker):
+            with self.subTest(source="router_metrics_history.go", marker=marker):
                 self.assertIn(marker, router_go)
 
     def test_upgrade_readiness_banner_and_modal_help_match_runtime(self):

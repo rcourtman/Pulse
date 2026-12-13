@@ -118,7 +118,7 @@ class LoginTroubleshootingDocsTest(unittest.TestCase):
         self.assertNotIn("```", text)  # Links to the established private recipe only.
 
     def test_guidance_still_matches_current_source_boundaries(self):
-        router = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        router = (ROOT / "internal/api/router_auth.go").read_text(encoding="utf-8")
         login = router.split("func (r *Router) handleLogin(", 1)[1].split(
             "// handleResetLockout", 1
         )[0]
@@ -129,9 +129,7 @@ class LoginTroubleshootingDocsTest(unittest.TestCase):
             "http.StatusUnauthorized",
         ):
             self.assertIn(marker, login)
-        reset = router.split("func (r *Router) handleResetLockout(", 1)[1].split(
-            "// handleState", 1
-        )[0]
+        reset = router.split("func (r *Router) handleResetLockout(", 1)[1]
         for marker in ("RequireAdmin", "ensureSettingsWriteScope", "ResetLockout(resetReq.Identifier)"):
             self.assertIn(marker, reset)
         security = (ROOT / "internal/api/security.go").read_text(encoding="utf-8")

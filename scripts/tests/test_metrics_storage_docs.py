@@ -121,7 +121,7 @@ class MetricsStorageDocsTest(unittest.TestCase):
             .replace("`", "")
             .split()
         )
-        router_go = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        router_go = (ROOT / "internal/api/router_metrics_history.go").read_text(encoding="utf-8")
         diagnostics_go = (ROOT / "internal/api/diagnostics.go").read_text(encoding="utf-8")
         store_go = (ROOT / "pkg/metrics/store.go").read_text(encoding="utf-8")
         system_alerts_go = (ROOT / "internal/monitoring/system_alerts.go").read_text(encoding="utf-8")
