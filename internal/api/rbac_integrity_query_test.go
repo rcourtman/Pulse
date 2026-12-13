@@ -143,7 +143,6 @@ func TestRBACIntegrityQueryPreservesDenials(t *testing.T) {
 }
 
 func TestRBACIntegrityFallbackUsesQueryAdmission(t *testing.T) {
-	t.Parallel()
 	for _, mode := range []string{"no binder", "binder returns nil"} {
 		t.Run(mode, func(t *testing.T) {
 			SetRBACAdminEndpointsBinder(nil)

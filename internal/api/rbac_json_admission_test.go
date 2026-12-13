@@ -14,7 +14,6 @@ import (
 )
 
 func TestRBACAdminJSONRejectsBeforeTokenConsumption(t *testing.T) {
-	t.Parallel()
 	for _, tt := range []struct{ name, body string }{
 		{"username", `{"username":"intended","username":"other","recovery_token":%q}`},
 		{"identical username", `{"username":"intended","username":"intended","recovery_token":%q}`},

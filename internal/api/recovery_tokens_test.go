@@ -914,6 +914,5 @@ func containsTokenSubstring(s, substr string) bool {
 }
 
 func TestRecoveryTokenStore_StartupRegularInventoryLink(t *testing.T) {
-	t.Parallel()
 	testAuthInventoryRegularLink(t, "recovery_tokens")
 }

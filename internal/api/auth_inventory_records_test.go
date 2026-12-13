@@ -172,7 +172,6 @@ func authRecordValid(s startupAuthInventory, binding, raw string) bool {
 }
 
 func TestAuthInventoryIncompleteRecordsPreserveOriginal(t *testing.T) {
-	t.Parallel()
 	for _, kind := range []string{"sessions", "csrf_tokens", "recovery_tokens"} {
 		for name, input := range authIncompleteRecordCases(kind) {
 			t.Run(kind+"/"+name, func(t *testing.T) {
@@ -231,7 +230,6 @@ func TestAuthInventoryIncompleteRecordsPreserveOriginal(t *testing.T) {
 }
 
 func TestAuthInventoryCompleteRecordsKeepCompatibility(t *testing.T) {
-	t.Parallel()
 	for _, kind := range []string{"sessions", "csrf_tokens", "recovery_tokens"} {
 		current, legacy, _ := authRecordFixture(kind, savedAuthRecordToken)
 		expired, expiredLegacy, _ := authRecordFixture(kind, savedAuthRecordToken+"-expired")
@@ -284,7 +282,6 @@ func TestAuthInventoryCompleteRecordsKeepCompatibility(t *testing.T) {
 }
 
 func TestAuthInventoryIncompleteRecordsHoldFailedPreservation(t *testing.T) {
-	t.Parallel()
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("requires ordinary-user POSIX directory permissions")
 	}

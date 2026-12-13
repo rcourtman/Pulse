@@ -100,7 +100,6 @@ func TestResetAdminRoleEndpoint_MissingToken(t *testing.T) {
 }
 
 func TestResetAdminRoleEndpoint_InvalidToken(t *testing.T) {
-	t.Parallel()
 	baseDir := t.TempDir()
 	provider := NewTenantRBACProvider(baseDir)
 	t.Cleanup(func() { _ = provider.Close() })
@@ -122,7 +121,6 @@ func TestResetAdminRoleEndpoint_InvalidToken(t *testing.T) {
 }
 
 func TestResetAdminRoleEndpoint_ValidToken(t *testing.T) {
-	t.Parallel()
 	baseDir := t.TempDir()
 	orgDir := filepath.Join(baseDir, "orgs", "test-org")
 	if err := os.MkdirAll(orgDir, 0700); err != nil {
