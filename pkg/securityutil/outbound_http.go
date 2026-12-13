@@ -19,6 +19,13 @@ type RestrictedOutboundHTTPOptions struct {
 	AllowedSchemes  []string
 	AllowPrivateIPs bool
 	AllowLoopback   bool
+	// TreatSpecialUseAsPrivate holds the IsSpecialUseInternalIP ranges
+	// (100.64.0.0/10 shared address space, 192.0.0.0/24, 198.18.0.0/15 and
+	// the rest) to the private-address rule, so they are refused unless
+	// AllowPrivateIPs is set. net.IP.IsPrivate covers only RFC 1918 and
+	// fc00::/7. Set it where "no private addresses" must mean no network
+	// that is not public, such as Pulse Cloud tenant destinations.
+	TreatSpecialUseAsPrivate bool
 	// ResponseHeaderTimeout bounds the wait for response headers without
 	// imposing an overall deadline on a streaming response body.
 	ResponseHeaderTimeout time.Duration
@@ -48,15 +55,63 @@ func isAllowedOutboundScheme(scheme string, allowed []string) bool {
 	return false
 }
 
+// neverAllowedOutboundNetworks are cloud instance metadata, credential and
+// platform service addresses. No option relaxes them, and they are checked
+// ahead of every allow flag: several sit inside ranges a caller may permit
+// (the IPv6 ones are in fc00::/7, so AllowPrivateIPs would otherwise pass
+// them), and the link-local ones must not depend on the link-local rule.
+var neverAllowedOutboundNetworks = mustParseOutboundNetworks(
+	"169.254.169.254",  // AWS, Azure, GCP, OpenStack and others: instance metadata
+	"169.254.169.0/24", // AWS DNS (.253), time sync (.123) and neighbouring platform services
+	"169.254.170.0/24", // AWS ECS task credentials (.2) and EKS Pod Identity (.23)
+	"fd00:ec2::/64",    // AWS over IPv6: metadata (::254), DNS, time sync, EKS Pod Identity (::23)
+	"fd20:ce::254",     // GCP metadata server over IPv6
+	"100.100.100.200",  // Alibaba Cloud instance metadata
+	"192.0.0.192",      // Oracle Cloud instance metadata
+	"168.63.129.16",    // Azure WireServer (guest agent configuration and host platform)
+)
+
+// mustParseOutboundNetworks accepts CIDRs and single addresses.
+func mustParseOutboundNetworks(entries ...string) []*net.IPNet {
+	networks := make([]*net.IPNet, 0, len(entries))
+	for _, entry := range entries {
+		if ip := net.ParseIP(entry); ip != nil {
+			bits := 8 * net.IPv6len
+			if v4 := ip.To4(); v4 != nil {
+				ip, bits = v4, 8*net.IPv4len
+			}
+			networks = append(networks, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+			continue
+		}
+		_, network, err := net.ParseCIDR(entry)
+		if err != nil {
+			panic(fmt.Sprintf("invalid outbound policy network %q: %v", entry, err))
+		}
+		networks = append(networks, network)
+	}
+	return networks
+}
+
+func isNeverAllowedOutboundIP(ip net.IP) bool {
+	for _, network := range neverAllowedOutboundNetworks {
+		if network.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
 func validateOutboundIP(ip net.IP, opts RestrictedOutboundHTTPOptions) error {
 	if ip == nil {
 		return fmt.Errorf("invalid IP address")
 	}
+	// The common instance metadata address is named on its own as well as
+	// through the set, so the documented boundary stays readable here.
+	if ip.Equal(net.ParseIP("169.254.169.254")) || isNeverAllowedOutboundIP(ip) {
+		return fmt.Errorf("metadata service address is not allowed")
+	}
 	if ip.IsLoopback() && !opts.AllowLoopback {
 		return fmt.Errorf("loopback addresses are not allowed")
-	}
-	if ip.Equal(net.ParseIP("169.254.169.254")) {
-		return fmt.Errorf("metadata service address is not allowed")
 	}
 	if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
 		return fmt.Errorf("link-local addresses are not allowed")
@@ -70,6 +125,9 @@ func validateOutboundIP(ip net.IP, opts RestrictedOutboundHTTPOptions) error {
 	if !opts.AllowPrivateIPs && ip.IsPrivate() {
 		return fmt.Errorf("private addresses are not allowed")
 	}
+	if !opts.AllowPrivateIPs && opts.TreatSpecialUseAsPrivate && IsSpecialUseInternalIP(ip) {
+		return fmt.Errorf("special-use internal addresses are not allowed")
+	}
 	// Every check above reads the literal address bytes, so an IPv6 transition
 	// address hides its real IPv4 destination from all of them. Hold the
 	// embedded destination to the same policy.
@@ -79,6 +137,17 @@ func validateOutboundIP(ip net.IP, opts RestrictedOutboundHTTPOptions) error {
 		}
 	}
 	return nil
+}
+
+// isMetadataServiceHostname reports the names that reach a cloud metadata
+// service through the platform resolver. A fully qualified name with its
+// trailing dot resolves the same way, so it is refused the same way.
+func isMetadataServiceHostname(host string) bool {
+	switch strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), ".")) {
+	case "metadata.google.internal", "metadata.goog":
+		return true
+	}
+	return false
 }
 
 func resolveOutboundIPAddrs(ctx context.Context, host string, opts RestrictedOutboundHTTPOptions) ([]net.IPAddr, error) {
@@ -99,8 +168,7 @@ func resolvePermittedOutboundIPs(ctx context.Context, host string, opts Restrict
 		return nil, fmt.Errorf("URL hostname is required")
 	}
 
-	switch strings.ToLower(host) {
-	case "metadata.google.internal", "metadata.goog":
+	if isMetadataServiceHostname(host) {
 		return nil, fmt.Errorf("metadata service host is not allowed")
 	}
 
@@ -171,8 +239,7 @@ func resolveValidatedOutboundIPs(ctx context.Context, host string, opts Restrict
 	if host == "" {
 		return nil, fmt.Errorf("hostname is required")
 	}
-	switch strings.ToLower(strings.TrimSuffix(host, ".")) {
-	case "metadata.google.internal", "metadata.goog":
+	if isMetadataServiceHostname(host) {
 		return nil, fmt.Errorf("metadata service host is not allowed")
 	}
 	if ip := net.ParseIP(host); ip != nil {

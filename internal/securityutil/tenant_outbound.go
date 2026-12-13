@@ -61,7 +61,10 @@ func CheckTenantOutboundDestination(ctx context.Context, destination string) err
 	if host == "" {
 		return fmt.Errorf("%w: address has no host", ErrTenantOutboundDestination)
 	}
-	opts := RestrictedOutboundHTTPOptions{AllowPrivateIPs: policy.AllowPrivateNetworks}
+	opts := RestrictedOutboundHTTPOptions{
+		AllowPrivateIPs:          policy.AllowPrivateNetworks,
+		TreatSpecialUseAsPrivate: true,
+	}
 	if err := pubsec.ValidateOutboundHost(ctx, host, opts); err != nil {
 		return fmt.Errorf("%w: %w", ErrTenantOutboundDestination, err)
 	}

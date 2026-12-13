@@ -1270,6 +1270,29 @@ against a real stalled TCP address and a healthy receiver. The registry routes
 both shared runtime files to these controls and the existing outbound policy
 tests, keeping this primitive owned without moving notification allowlisting.
 
+### Cloud metadata endpoints are refused under every outbound option (13 December 2026)
+
+`validateOutboundIP` in `pkg/securityutil/outbound_http.go` checks a
+never-allowed set before any allow flag: `169.254.169.0/24` (instance
+metadata, AWS DNS and time sync), `169.254.170.0/24` (ECS task credentials,
+EKS Pod Identity), `fd00:ec2::/64` (AWS over IPv6), `fd20:ce::254` (GCP over
+IPv6), `100.100.100.200` (Alibaba), `192.0.0.192` (Oracle) and
+`168.63.129.16` (Azure WireServer). It answers "metadata service address is
+not allowed". `AllowPrivateIPs` and `AllowLoopback` never relax it. The IPv6
+entries sit inside fc00::/7, and the others pass today, so before this every
+`AllowPrivateIPs` client (SSO, AI providers, connection probes, tenant LAN
+policy) could reach them. IPv4-mapped forms match through
+`net.IPNet.Contains`, and NAT64 and other transition forms through the
+`EmbeddedIPv4Candidates` recursion. The link-local endpoints no longer depend
+on the link-local rule, so this set is the floor a future opt-in for
+loopback or link-local destinations (for example a same-host SSO provider,
+#5803) has to keep. The metadata hostname check ignores a trailing dot on
+both the fetch and connection paths. Proof:
+`TestValidateOutboundIP_NeverAllowsMetadataServices`,
+`TestRestrictedOutboundHTTPClient_BlocksMetadataNamesResolvedToIPv6Metadata`
+and `TestOutboundPolicy_RefusesFullyQualifiedMetadataHostnames` in
+`pkg/securityutil/outbound_http_test.go`.
+
 ### Reporting usage remains content-free and distinguishable from missing measurements
 
 `internal/config/reporting_activity.go` is the canonical durable count store.
@@ -5676,7 +5699,14 @@ An organization's owner or admin is not the instance operator, so the addresses
 they can make this server connect to are limited by
 `securityutil.TenantOutboundPolicy`: never loopback, link-local, unspecified,
 multicast or cloud metadata addresses (including IPv6 transition forms), and on
-Pulse Cloud no private address either. A host name is refused unless every
+Pulse Cloud no private address either. On Pulse Cloud "private" includes the
+special-use ranges `net.IP.IsPrivate` misses (100.64.0.0/10 shared address
+space, 192.0.0.0/24, 198.18.0.0/15, 240.0.0.0/4 and the rest of
+`IsSpecialUseInternalIP`, 13 December 2026): `CheckTenantOutboundDestination`
+and the `ConnectionOutboundTenantPublic` dialer set
+`RestrictedOutboundHTTPOptions.TreatSpecialUseAsPrivate`, which no other
+client sets, so instance-level public-only clients such as the audit webhook
+keep their behaviour. A host name is refused unless every
 address it resolves to passes (`pkg/securityutil.ValidateOutboundHost`).
 A destination must name the same host however its caller dials it: one without
 a scheme that contains `@` (an IPv6 zone when dialed as written, user
