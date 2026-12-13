@@ -684,6 +684,58 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
 
+    def test_operational_trust_locked_container_update_pill_matches_runtime(self):
+        doc = normalized(TRUST_DOC)
+        badge_model = (
+            ROOT / "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts"
+        ).read_text(encoding="utf-8")
+        badge_tsx = (
+            ROOT / "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx"
+        ).read_text(encoding="utf-8")
+        docs_links = (
+            ROOT / "frontend-modern/src/utils/docsLinks.ts"
+        ).read_text(encoding="utf-8")
+
+        for source_name, content, token in (
+            ("containerUpdateBadgeModel.ts", badge_model, "isCommandChannelOfflineUpdateRefusal"),
+            ("containerUpdateBadgeModel.ts", badge_model, "reasonCode === 'command_agent_disconnected'"),
+            (
+                "containerUpdateBadgeModel.ts",
+                badge_model,
+                "Command channel to ${host} is offline. Open Help for the connection checks.",
+            ),
+            (
+                "containerUpdateBadgeModel.ts",
+                badge_model,
+                "Update available. Click to enable remote commands on ${host}.",
+            ),
+            (
+                "containerUpdateBadgeModel.ts",
+                badge_model,
+                "Update available. Remote commands are off on ${host}.",
+            ),
+            ("ContainerUpdateBadge.tsx", badge_tsx, "when={state.isCommandChannelOffline()}"),
+            ("ContainerUpdateBadge.tsx", badge_tsx, "href={DOCKER_COMMAND_CHANNEL_OFFLINE_DOC_URL}"),
+            (
+                "docsLinks.ts",
+                docs_links,
+                "DOCKER_COMMAND_CHANNEL_OFFLINE_DOC_URL = `${getShippedDocUrl('DOCKER.md')}#command-agent-is-not-connected`",
+            ),
+        ):
+            with self.subTest(source=source_name, token=token):
+                self.assertIn(token, content)
+
+        for doc_token in (
+            "`command_agent_disconnected`",
+            "[Command agent is not connected](DOCKER.md#command-agent-is-not-connected)",
+            "`Update available. Command channel to <host> is offline. Open Help for the connection checks.`",
+            "`Update available. Click to enable remote commands on <host>.`",
+            "`Update available. Remote commands are off on <host>.`",
+            "passive locked **Update** badge displaying the refusal reason",
+        ):
+            with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
+                self.assertIn(doc_token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()

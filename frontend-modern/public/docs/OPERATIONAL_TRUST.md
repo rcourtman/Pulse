@@ -228,6 +228,25 @@ verdict badges, including read-only **Update**, **Current**, **Check failed**,
 details on hover, keyboard focus, tap, `Enter`, or `Space` (dismissible with
 `Escape` or blur) without expanding the parent table row.
 
+When an image update is available but server-evaluated readiness marks `update`
+unavailable, the locked amber **Update** pill reflects why:
+
+- When the refusal is `command_agent_disconnected` because remote commands are
+  enabled on the host but its command channel is offline, the locked **Update**
+  pill links directly to
+  [Command agent is not connected](DOCKER.md#command-agent-is-not-connected)
+  with tooltip and accessible label
+  `Update available. Command channel to <host> is offline. Open Help for the connection checks.`
+  so you can check the connection state instead of reinstalling the agent or
+  retrying blindly.
+- When remote commands are disabled on the host (`command_agent_disconnected`
+  with commands off), operators with infrastructure settings access in an
+  interactive session see `Update available. Click to enable remote commands on <host>.`
+  and open the inline enable-commands dialog directly, while read-only or
+  non-admin sessions see `Update available. Remote commands are off on <host>.`
+- Other refusals, including when command access on the host is unknown, stay on
+  the passive locked **Update** badge displaying the refusal reason.
+
 In the Docker host drawer, container-update commands show failure reasons
 visibly in an inline alert notice when a command ends in `failed`, `error`,
 `timed_out`, `timeout`, or `expired` (instead of hiding them in a hover
