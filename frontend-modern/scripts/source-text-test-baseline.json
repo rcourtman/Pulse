@@ -136,7 +136,7 @@
     "internal/ai/tools/executor_setters_test.go": 1,
     "internal/ai/tools/provider_projection_test.go": 1,
     "internal/api/ai_handlers_test.go": 2,
-    "internal/api/contract_test.go": 92,
+    "internal/api/contract_test.go": 78,
     "internal/api/identity_invariant_contract_test.go": 21,
     "internal/api/relay_mobile_capability_test.go": 2,
     "internal/config/code_standards_test.go": 2,
