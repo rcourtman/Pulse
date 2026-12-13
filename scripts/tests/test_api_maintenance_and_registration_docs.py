@@ -15,6 +15,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 API_DOC = ROOT / "docs/API.md"
 API_SHIPPED = ROOT / "frontend-modern/public/docs/API.md"
+AGENT_DOC = ROOT / "docs/UNIFIED_AGENT.md"
+AGENT_SHIPPED = ROOT / "frontend-modern/public/docs/UNIFIED_AGENT.md"
 REGISTRATION_DNS = ROOT / "internal/api/configapi/registration_dns.go"
 ALERT_INTENT_PUB = ROOT / "internal/monitoring/alert_intent_publication.go"
 
@@ -69,6 +71,34 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
             "rechecks the configured hostname set after admission so concurrent registrations are included",
             "Published `v6.10.0` and `v6.11.0-rc.2` do not yet include this change",
             "unless the hostnames resolve locally (for example via `/etc/hosts`)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+    def test_unified_agent_auto_register_troubleshooting_matches_backend(self) -> None:
+        self.assertEqual(
+            AGENT_DOC.read_bytes(),
+            AGENT_SHIPPED.read_bytes(),
+            "frontend-modern/public/docs/UNIFIED_AGENT.md must match docs/UNIFIED_AGENT.md",
+        )
+        doc = normalized(AGENT_DOC)
+        dns_src = REGISTRATION_DNS.read_text(encoding="utf-8")
+
+        self.assertIn("type registrationGate struct", dns_src)
+        self.assertIn("context.WithTimeout(ctx, 2*time.Second)", dns_src)
+        self.assertIn("workers := min(8, len(names))", dns_src)
+
+        for phrase in (
+            "### Proxmox or PBS auto-registration times out or queues",
+            "POST /api/auto-register",
+            "On published `v6.10.0` and `v6.11.0-rc.2`",
+            "for example through local DNS or `/etc/hosts` on the Pulse host or container",
+            "Do not rotate API tokens, delete saved connections, or reinstall agents just to clear a DNS-blocked registration queue.",
+            "On current `main` builds (not yet in `v6.10.0` or `v6.11.0-rc.2`)",
+            "before taking the registration serialization gate, bounds each lookup to 2 seconds across up to 8 concurrent workers per request",
+            "reuses both positive and negative results within that request",
+            "drops cancelled or timed-out callers from the wait immediately instead of queuing behind an unresolvable hostname",
+            "[Auto-Register (Public)](API.md#auto-register-public)",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)

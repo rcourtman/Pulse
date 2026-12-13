@@ -2085,3 +2085,28 @@ For the later check, use the installation directory as the target. If both
 checks apply and you cannot tell which one failed, inspect both mounts.
 `noexec` means files cannot run from that mount. Its absence does not prove
 that the binary can start.
+
+### Proxmox or PBS auto-registration times out or queues
+
+Proxmox VE and PBS agents periodically call `POST /api/auto-register` to check
+or complete registration. On published `v6.10.0` and `v6.11.0-rc.2`, Pulse
+resolves configured Proxmox hostnames and incoming candidate hostnames while
+holding the registration lock. If monitored nodes use short hostnames that fail
+DNS lookup slowly on the Pulse server, repeated agent retries can pile up in the
+registration queue and increase server memory while normal polling keeps
+working.
+
+- **Workaround on `v6.10.0` and `v6.11.0-rc.2`:** make those short hostnames
+  resolve on the Pulse server (for example through local DNS or `/etc/hosts` on
+  the Pulse host or container), or configure resolvable FQDNs or IP addresses
+  for the Proxmox connections. Normal retries drain the backlog once DNS
+  lookups stop timing out. Do not rotate API tokens, delete saved connections,
+  or reinstall agents just to clear a DNS-blocked registration queue.
+- **On current `main` builds (not yet in `v6.10.0` or `v6.11.0-rc.2`):** Pulse
+  resolves configured Proxmox hostnames and incoming candidates before taking
+  the registration serialization gate, bounds each lookup to 2 seconds across up
+  to 8 concurrent workers per request, reuses both positive and negative results
+  within that request, and drops cancelled or timed-out callers from the wait
+  immediately instead of queuing behind an unresolvable hostname. See
+  [Auto-Register (Public)](API.md#auto-register-public) for the endpoint
+  contract.
