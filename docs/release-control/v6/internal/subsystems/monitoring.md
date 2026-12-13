@@ -1085,6 +1085,20 @@ browser fixtures establish the source path, not original installed recovery,
 notification receipt, a release, or resolution of every #2048 symptom.
 
 
+### Docker update lookups are budgeted per collection cycle (13 December 2026)
+
+Registry update lookups in one Docker agent collection cycle share a 2-minute
+start budget with a 60-second cap per lookup. Lookups past the budget leave the
+container's update status unknown for that report, which keeps pending and
+active update incidents as for other unknown statuses. They run on the next
+cycle. Cache generations, backoff TTLs and digest comparison above are
+unchanged; a capped lookup is cached as a registry error under the existing
+15-minute backoff. A cycle that runs out of time mid-inventory no longer
+reports the containers, networks or volumes it reached as the full inventory.
+The agent fails that cycle and ingestion keeps the previous snapshot.
+`registry_check_budget_test.go` pins the deferral, convergence and
+incomplete-cycle paths.
+
 ### Accepted storage listings survive a later child-budget timeout
 
 PVE storage polling commits listings accepted before a later node, content,
