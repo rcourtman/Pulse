@@ -764,11 +764,13 @@ class WorkflowScopeTest(unittest.TestCase):
         self.assertIn("persist-credentials: false", scope)
         self.assertIn("timeout-minutes: 5", scope)
         self.assertIn('proof_only=$(python3 scripts/ci_browser_proof_only.py --base "$DIFF_BASE" --head "$DIFF_HEAD")', scope)
+        self.assertIn('docs_only=$(python3 scripts/ci_docs_only.py --e2e-docs-only --base "$DIFF_BASE" --head "$DIFF_HEAD")', scope)
+        self.assertIn('if [[ "$GOVERNANCE_TARGET_BRANCH" == main ]]; then', scope)
         self.assertNotIn("continue-on-error", scope)
         for name in ("tier-selection", "offline-org-provisioning"):
             job = job_block(e2e, name)
             self.assertIn("needs: scope", job)
-            self.assertIn("if: needs.scope.outputs.proof_only != 'true'", job)
+            self.assertIn("if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'", job)
         e2e_events = yaml.safe_load(e2e)[True]  # PyYAML reads the workflow key "on" as True.
         build_pr = yaml.safe_load(BUILD.read_text())[True]["pull_request"]
         self.assertEqual(set(build_pr), {"branches"})
@@ -776,12 +778,16 @@ class WorkflowScopeTest(unittest.TestCase):
         for event in ("pull_request", "push"):
             paths = e2e_events[event]["paths"]
             self.assertIn("scripts/ci_browser_proof_only.py", paths)
+            self.assertIn("scripts/ci_docs_only.py", paths)
             self.assertEqual("scripts/tests/test_ci_browser_proof_only.py" in paths, event == "push")
+            self.assertEqual("scripts/tests/test_ci_docs_only.py" in paths, event == "push")
         verdict = job_block(e2e, "e2e-verdict")
         self.assertIn("      - scope\n", verdict)
         self.assertIn("if: always()", verdict)
         self.assertIn("PROOF_ONLY: ${{ needs.scope.outputs.proof_only }}", verdict)
+        self.assertIn("DOCS_ONLY: ${{ needs.scope.outputs.docs_only }}", verdict)
         self.assertNotIn("${{ needs.scope.outputs.proof_only }}", step_script(verdict, "Check E2E results"))
+        self.assertNotIn("${{ needs.scope.outputs.docs_only }}", step_script(verdict, "Check E2E results"))
         build = BUILD.read_text()
         classifier = yaml.safe_load(job_block(build, "changes"))["steps"]
         classifier = next(step for step in classifier if step.get("id") == "filter")
@@ -799,12 +805,12 @@ class WorkflowScopeTest(unittest.TestCase):
         self.assertIn("scripts/release_control/browser_verification_guard.py", governance)
         self.assertNotIn("ci_browser_proof_only", governance)
 
-    def verdict(self, proof_only, results, scope="success"):
+    def verdict(self, proof_only, results, scope="success", docs_only="false"):
         script = step_script(job_block(E2E.read_text(), "e2e-verdict"), "Check E2E results")
         script = interpolate(script, {"needs.scope.result": scope,
                                       **{f"needs.{job}.result": value for job, value in results.items()}})
         return subprocess.run(["bash", "-c", script], capture_output=True, text=True,
-                              timeout=5, env={**os.environ, "PROOF_ONLY": proof_only})
+                              timeout=5, env={**os.environ, "PROOF_ONLY": proof_only, "DOCS_ONLY": docs_only})
 
     def test_actual_verdict_names_receipt_skip_without_claiming_runtime_pass(self):
         result = self.verdict("true", dict.fromkeys(JOBS, "skipped"))
@@ -817,6 +823,22 @@ class WorkflowScopeTest(unittest.TestCase):
                 results[job] = state
                 with self.subTest(job=job, state=state):
                     self.assertNotEqual(self.verdict("true", results).returncode, 0)
+
+    def test_actual_verdict_names_docs_skip_without_claiming_runtime_pass(self):
+        result = self.verdict("false", dict.fromkeys(JOBS, "skipped"), docs_only="true")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("not applicable", result.stdout)
+        self.assertNotIn("passed", result.stdout)
+        for job in JOBS:
+            for state in ("success", "failure", "cancelled", ""):
+                results = dict.fromkeys(JOBS, "skipped")
+                results[job] = state
+                with self.subTest(job=job, state=state):
+                    self.assertNotEqual(self.verdict("false", results, docs_only="true").returncode, 0)
+        for bad in ("", "unknown", "true\nfalse"):
+            with self.subTest(docs_only=bad):
+                self.assertNotEqual(self.verdict("false", dict.fromkeys(JOBS, "success"), docs_only=bad).returncode, 0)
+                self.assertNotEqual(self.verdict("true", dict.fromkeys(JOBS, "skipped"), docs_only=bad).returncode, 0)
 
     def test_actual_runtime_verdict_still_requires_every_existing_success(self):
         results = dict.fromkeys(JOBS, "success")

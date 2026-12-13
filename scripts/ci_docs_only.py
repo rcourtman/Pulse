@@ -111,6 +111,19 @@ DOC_SUITES = frozenset({
 DOCUMENT = re.compile(
     rb"(?:[A-Za-z0-9_.-]+\.md|(?:docs|frontend-modern/public/docs)/[A-Za-z0-9_./-]+\.md)"
 )
+# Shipped guides asserted directly by Playwright E2E specs
+# (19-telemetry-disclosure, 20-local-doc-links, 71-infrastructure-map,
+# 73-cloud-companion). Edits to these keep Core E2E running.
+E2E_COVERED_DOCS = frozenset({
+    b"CLOUD_COMPANION.md",
+    b"CONFIGURATION.md",
+    b"MAP.md",
+    b"PRIVACY.md",
+    b"PROXY_AUTH.md",
+    b"README.md",
+    b"SECURITY.md",
+    b"TERMS.md",
+})
 HELP_GUIDE = re.compile(rb"(docs|frontend-modern/public/docs)/([A-Za-z0-9_-]+\.md)")
 HELP_TEST = re.compile(rb"frontend-modern/src/features/docs/__tests__/[A-Za-z0-9_-]+\.test\.ts")
 REGULAR_MODIFICATION = re.compile(rb":100644 100644 [a-f0-9]{40} [a-f0-9]{40} M")
@@ -146,6 +159,16 @@ def changed_tree_paths(base, head):
 
 def docs_only_diff(base, head):
     return docs_only_paths(changed_tree_paths(base, head))
+
+
+def e2e_docs_only_paths(paths):
+    return docs_only_paths(paths) and all(
+        path.rsplit(b"/", 1)[-1] not in E2E_COVERED_DOCS for path in paths
+    )
+
+
+def e2e_docs_only_diff(base, head):
+    return e2e_docs_only_paths(changed_tree_paths(base, head))
 
 
 def help_push_diff(base, head):
@@ -193,9 +216,13 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--route", action="store_true", help="also classify isolated diagnostic recipe edits")
     mode.add_argument("--help-push", action="store_true", help="only for the main push workflow")
+    mode.add_argument("--e2e-docs-only", action="store_true", help="only for Core E2E non-asserted docs diffs")
     args = parser.parse_args()
     if args.help_push:
         print("true" if help_push_diff(args.base, args.head) else "false")
+        return
+    if args.e2e_docs_only:
+        print("true" if e2e_docs_only_diff(args.base, args.head) else "false")
         return
     if not args.route:
         print("true" if docs_only_diff(args.base, args.head) else "false")

@@ -109,6 +109,51 @@ class DocsScopeTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(SCOPE.docs_only_paths([SUITE.encode(), path.encode()]))
 
+    def test_e2e_docs_only_excludes_e2e_asserted_guides_and_matches_specs(self):
+        # Dynamically verify every /docs/<NAME> route referenced by Playwright
+        # specs is covered by E2E_COVERED_DOCS so future E2E doc assertions
+        # cannot be bypassed silently.
+        spec_root = ROOT / "tests/integration/tests"
+        referenced = set()
+        for spec in spec_root.rglob("*.spec.ts"):
+            for match in re.finditer(r"['\"`]/docs/([A-Za-z0-9_-]+)['\"`]", spec.read_text(encoding="utf-8")):
+                referenced.add((match.group(1) + ".md").encode("ascii"))
+        self.assertTrue(referenced, "expected Playwright specs to reference at least one /docs/ guide")
+        self.assertTrue(
+            referenced.issubset(SCOPE.E2E_COVERED_DOCS),
+            f"Playwright specs reference docs missing from E2E_COVERED_DOCS: {sorted(referenced - SCOPE.E2E_COVERED_DOCS)}",
+        )
+
+        # Non-asserted mirrored Help edits and doc suites qualify.
+        for paths in (
+            [b"docs/FAQ.md", b"frontend-modern/public/docs/FAQ.md", b"scripts/tests/test_stale_reading_help_docs.py"],
+            [b"docs/ALERTING.md", b"frontend-modern/public/docs/ALERTING.md", b"scripts/tests/test_alerting_outage_help_docs.py"],
+            [b"docs/UNIFIED_RESOURCES.md", b"frontend-modern/public/docs/UNIFIED_RESOURCES.md"],
+            [b"docs/PBS.md", b"frontend-modern/public/docs/PBS.md", b"scripts/tests/test_pbs_docs.py"],
+        ):
+            with self.subTest(paths=paths):
+                self.assertTrue(SCOPE.e2e_docs_only_paths(paths))
+
+        # Every E2E-covered guide keeps Core E2E running regardless of prefix.
+        for doc in sorted(SCOPE.E2E_COVERED_DOCS):
+            for prefix in (b"", b"docs/", b"frontend-modern/public/docs/"):
+                path = prefix + doc
+                with self.subTest(path=path):
+                    self.assertFalse(SCOPE.e2e_docs_only_paths([path]))
+                    self.assertFalse(SCOPE.e2e_docs_only_paths([b"docs/FAQ.md", path]))
+
+        # Empty, source, and control paths keep Core E2E running.
+        self.assertFalse(SCOPE.e2e_docs_only_paths([]))
+        for path in (
+            b"scripts/ci_docs_only.py",
+            b"scripts/tests/test_ci_docs_only.py",
+            b".github/workflows/test-e2e.yml",
+            b"frontend-modern/src/Docs.tsx",
+            b"internal/api/router.go",
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(SCOPE.e2e_docs_only_paths([b"docs/FAQ.md", path]))
+
     def test_unreviewed_suites_controls_runtime_graphs_and_lookalikes_keep_ci(self):
         for path in (
             "scripts/tests/test_future_docs.py", "scripts/tests/test_ci_docs_only.py",
@@ -634,6 +679,32 @@ class GitClassifierTest(unittest.TestCase):
         self.assertEqual(self.classify(self.base, docs), {
             "code": "false", "go_compile": "false", "frontend_deps": "false", "triage_helper": "true",
         })
+
+    def test_e2e_docs_only_cli_handles_real_git_diffs_and_renames(self):
+        def run_e2e_docs(base, head):
+            result = subprocess.run(
+                [sys.executable, str(self.repo / "scripts/ci_docs_only.py"),
+                 "--e2e-docs-only", "--base", base, "--head", head],
+                cwd=self.repo, capture_output=True, text=True, check=True, timeout=15,
+            )
+            return result.stdout.strip()
+
+        self.write("docs/FAQ.md", "# FAQ\n")
+        self.write("frontend-modern/public/docs/FAQ.md", "# FAQ\n")
+        self.write("scripts/tests/test_stale_reading_help_docs.py", "# test\n")
+        help_commit = self.commit()
+        self.assertEqual(run_e2e_docs(self.base, help_commit), "true")
+
+        self.write("docs/PRIVACY.md", "# Privacy\n")
+        self.write("frontend-modern/public/docs/PRIVACY.md", "# Privacy\n")
+        privacy_commit = self.commit()
+        self.assertEqual(run_e2e_docs(help_commit, privacy_commit), "false")
+        self.assertEqual(run_e2e_docs(self.base, privacy_commit), "false")
+
+        self.git("config", "diff.renames", "true")
+        (self.repo / "internal/api/fixture.go").rename(self.repo / "docs/MOVED.md")
+        moved_commit = self.commit()
+        self.assertEqual(run_e2e_docs(privacy_commit, moved_commit), "false")
 
 
 if __name__ == "__main__":
