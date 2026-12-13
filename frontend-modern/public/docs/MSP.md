@@ -11,6 +11,14 @@ alert routing, and reporting. It assumes you have read
 wildcard TLS, Docker socket proxy, and backups? Start a 14-day free hosted
 trial at [cloud.pulserelay.pro/cloud/msp/signup](https://cloud.pulserelay.pro/cloud/msp/signup)
 on Solo (up to 3 client workspaces), Starter (5), Growth (15), or Scale (40).
+Signup shows the renewal terms before Stripe checkout, requires a card up front
+(cancel before the trial ends to pay nothing), and provisions your first client
+workspace automatically as part of your plan quota. You can enter an optional
+**First workspace label** (such as a site alias) separate from your company
+name, or leave it blank to use your company name; Stripe receives that label.
+After checkout, open the emailed sign-in link, open your first workspace, and
+select **Install agents** (on the Proxmox VE node for VM inventory, and on
+Proxmox Backup Server for backups).
 Pulse Cloud runs the same isolated container-per-client architecture and
 provider portal (`https://cloud.pulserelay.pro/portal`), paired with outbound
 agent collection and zero-VPN Proxmox/PBS proxying.
@@ -532,6 +540,16 @@ include the private key, client inventory or credentials; this is not a claim
 that setup makes no other network requests. You can then onboard
 two real clients and confirm the isolation boundary on your own infrastructure
 before buying.
+
+For new signed self-hosted evaluations, `setup.sh` also offers an optional
+opt-in prompt (off by default, `CP_MSP_ONBOARDING_TELEMETRY=false` in `.env`,
+or set `PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY=true` before running `setup.sh`)
+to share onboarding milestones with Pulse for up to 30 days: a random evaluation
+receipt, workspace creation, first accepted agent data within 30 minutes or
+later, enabled alert delivery, report generation, and monitoring after seven
+days. No client names, inventory, report contents, or licence identifiers are
+sent with these counts. Leave it off in labs; to stop it at any time, set
+`CP_MSP_ONBOARDING_TELEMETRY=false` and recreate the control plane.
 
 The evaluation licence lasts 60 days and re-running `setup.sh` reuses the one
 already on disk. On an air-gapped host set
