@@ -99,7 +99,11 @@ and **Billing** tabs display your hosted plan name, status badge (`Trial`,
 trial-end or renewal date. When a hosted MSP account reaches its client limit,
 **Add client** is disabled and an **Upgrade plan** shortcut opens **Billing** to
 switch across Solo, Starter, Growth, or Scale in Stripe Customer Portal (using
-the dedicated MSP billing portal configuration when set). Inside every hosted
+the dedicated MSP billing portal configuration when set). Each active client row
+in **Clients** also shows how recently a reporting agent checked in and flags
+the workspace as **Stale** (requiring review instead of showing green
+**Healthy**) when control-plane health checks stop updating for more than 5
+minutes, with both ages shown in **Client onboarding**. Inside every hosted
 client workspace, a top-left **Portal** link (`cloud_portal_url`) returns to the
 hosted Pulse Account portal.
 

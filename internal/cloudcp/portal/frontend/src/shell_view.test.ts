@@ -233,7 +233,7 @@ describe('shell view', function() {
                   state: 'active',
                   healthy: true,
                   health_status: 'healthy',
-                  last_health_check: '2026-03-26T10:10:00Z',
+                  last_health_check: new Date(Date.now() - 60_000).toISOString(),
                   created_at: '2026-03-26T10:00:00Z',
                 },
                 {
@@ -1156,5 +1156,56 @@ describe('shell view', function() {
     );
 
     expect(unknownAlertsHtml).toContain('class="badge badge-alert-unknown" title="No alert data yet" aria-label="No alert data yet"');
+  });
+
+  it('surfaces stale health checks, last agent recency, readable alert ages, and mobile status labels', function() {
+    var now = Date.now();
+    var html = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_stale',
+              name: 'Ridgeline Managed IT',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              members: [],
+              workspaces: [
+                {
+                  id: 'ws_stale',
+                  display_name: 'Meridian Dental',
+                  state: 'active',
+                  healthy: true,
+                  health_status: 'healthy',
+                  setup_status: 'ready',
+                  agent_count: 3,
+                  alert_route_count: 1,
+                  report_schedule_count: 1,
+                  active_critical_alert_count: 0,
+                  active_warning_alert_count: 0,
+                  active_alerts_updated_at: new Date(now - 18 * 60 * 60_000).toISOString(),
+                  last_agent_seen_at: new Date(now - 22 * 60_000).toISOString(),
+                  last_health_check: new Date(now - 18 * 60_000).toISOString(),
+                  created_at: '2026-09-04T09:00:00Z',
+                },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+
+    expect(html).toContain('0 ready clients');
+    expect(html).toContain('1 client to review');
+    expect(html).toContain('class="badge badge-stale" title="Last health check was healthy 18m ago (stale)">Stale · 18m</span>');
+    expect(html).toContain('Last agent 22m ago');
+    expect(html).toContain('title="0 active alerts · as of 18h ago"');
+    expect(html).toContain('data-label="Setup"');
+    expect(html).toContain('data-label="Alerts"');
+    expect(html).toContain('data-label="Health"');
+    expect(html).not.toContain('1080 min ago');
   });
 });

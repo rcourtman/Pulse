@@ -227,6 +227,33 @@ class MSPConnectionDocsTest(unittest.TestCase):
         self.assertIn("PULSE_PROVIDER_MSP_ONBOARDING_TELEMETRY", setup_sh)
         self.assertIn("set_env_value CP_MSP_ONBOARDING_TELEMETRY true", setup_sh)
 
+    def test_msp_help_tracks_portal_stale_health_and_agent_recency(self):
+        doc = (ROOT / "docs/MSP.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            (ROOT / "docs/MSP.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/MSP.md").read_bytes(),
+        )
+        text = " ".join(doc.split())
+        for phrase in (
+            "shows how recently a reporting agent checked in",
+            "flags the workspace as **Stale**",
+            "stop updating for more than 5 minutes",
+            "with both ages shown in **Client onboarding**",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        presentation = (
+            ROOT / "internal/cloudcp/portal/frontend/src/workspace_presentation.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("WORKSPACE_HEALTH_STALE_MS = 5 * 60 * 1000", presentation)
+        self.assertIn("workspaceLastAgentAge", presentation)
+        shell_view = (
+            ROOT / "internal/cloudcp/portal/frontend/src/shell_view.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("badge-stale", shell_view)
+        self.assertIn("Last agent ", shell_view)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,8 +9,11 @@ import type {
 import { normalizePortalRole, portalRoleCapabilityCopy, portalRoleLabel } from './account_roles';
 import {
   workspaceGuidanceCopy,
+  workspaceHealthCheckAge,
   workspaceHealthLabel,
+  workspaceHealthState,
   workspaceIdentityCopy,
+  workspaceLastAgentAge,
   workspaceOutputsTargetPath,
   workspaceSetupGuide,
   workspaceSetupLabel,
@@ -90,7 +93,8 @@ function setupCountLabel(value: unknown, singular: string, plural: string): stri
 
 function workspaceMeta(workspace: PortalWorkspaceSummary): string {
   var parts = [workspace.state];
-  if (workspace.health_status) parts.push(workspace.health_status);
+  var health = workspaceHealthState(workspace);
+  if (health) parts.push(health);
   if (workspace.created_at) {
     var date = new Date(workspace.created_at);
     if (!Number.isNaN(date.getTime())) {
@@ -219,12 +223,22 @@ export function renderWorkspaceManagement(account: PortalAccountSummary, entry: 
     return;
   }
 
+  var healthStatus = workspaceHealthState(workspace);
+  var checkAge = workspaceHealthCheckAge(workspace);
+  var lastAgentAge = workspaceLastAgentAge(workspace);
   title.textContent = workspace.display_name;
   meta.textContent = (entry.manageWorkspace.recoveryRequired ? 'Last loaded: ' : '') + workspaceMeta(workspace);
   summary.textContent = workspaceStatusCopy(workspace);
-  health.textContent = workspaceHealthLabel(workspace);
+  health.textContent = healthStatus === 'stale'
+    ? workspaceHealthLabel(workspace) + (checkAge ? ' ago' : '')
+    : checkAge
+      ? workspaceHealthLabel(workspace) + ' · ' + checkAge + ' ago'
+      : workspaceHealthLabel(workspace);
   setup.textContent = workspaceSetupLabel(workspace);
-  if (agents) agents.textContent = setupCountLabel(workspace.agent_count, 'agent', 'agents');
+  if (agents) {
+    var agentBase = setupCountLabel(workspace.agent_count, 'agent', 'agents');
+    agents.textContent = lastAgentAge ? agentBase + ' · ' + lastAgentAge + ' ago' : agentBase;
+  }
   if (alerts) alerts.textContent = setupCountLabel(workspace.alert_route_count, 'route', 'routes');
   if (reports) reports.textContent = setupCountLabel(workspace.report_schedule_count, 'schedule', 'schedules');
   created.textContent = workspaceCreatedLabel(workspace);
