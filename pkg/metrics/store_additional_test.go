@@ -1756,6 +1756,77 @@ func TestStoreAutoVacuumPersistsAcrossRestart(t *testing.T) {
 	}
 }
 
+// TestStoreAutoVacuumInitializedWithoutVacuumAndMigratesLegacy verifies that a
+// brand-new metrics store persists auto_vacuum=INCREMENTAL from schema creation
+// without running a startup VACUUM, while an existing NONE database still
+// migrates via startup maintenance.
+func TestStoreAutoVacuumInitializedWithoutVacuumAndMigratesLegacy(t *testing.T) {
+	t.Parallel()
+
+	t.Run("new database starts incremental without vacuum", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		cfg := DefaultConfig(dir)
+		cfg.DBPath = filepath.Join(dir, "fresh.db")
+		cfg.FlushInterval = time.Hour
+
+		store, err := NewStore(cfg)
+		if err != nil {
+			t.Fatalf("NewStore: %v", err)
+		}
+		defer store.Close()
+
+		// Check on a separate read-only connection before startup maintenance needs VACUUM.
+		var mode int
+		if err := store.statsDB.QueryRow("PRAGMA auto_vacuum").Scan(&mode); err != nil {
+			t.Fatalf("statsDB pragma: %v", err)
+		}
+		if mode != 2 {
+			t.Fatalf("fresh auto_vacuum = %d, want 2 (INCREMENTAL) immediately", mode)
+		}
+		if err := store.WaitForMaintenance(10 * time.Second); err != nil {
+			t.Fatalf("WaitForMaintenance: %v", err)
+		}
+	})
+
+	t.Run("legacy database with auto_vacuum=NONE still migrates", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		dbPath := filepath.Join(dir, "legacy.db")
+
+		legacyDB, err := sql.Open("sqlite", dbPath)
+		if err != nil {
+			t.Fatalf("open legacy db: %v", err)
+		}
+		if _, err := legacyDB.Exec(`PRAGMA auto_vacuum = NONE; CREATE TABLE legacy_marker (id INTEGER PRIMARY KEY);`); err != nil {
+			legacyDB.Close()
+			t.Fatalf("seed legacy db: %v", err)
+		}
+		legacyDB.Close()
+
+		cfg := DefaultConfig(dir)
+		cfg.DBPath = dbPath
+		cfg.FlushInterval = time.Hour
+
+		store, err := NewStore(cfg)
+		if err != nil {
+			t.Fatalf("NewStore(legacy): %v", err)
+		}
+		defer store.Close()
+
+		if err := store.WaitForMaintenance(10 * time.Second); err != nil {
+			t.Fatalf("WaitForMaintenance(legacy): %v", err)
+		}
+		var mode int
+		if err := store.db.QueryRow("PRAGMA auto_vacuum").Scan(&mode); err != nil {
+			t.Fatalf("pragma(legacy): %v", err)
+		}
+		if mode != 2 {
+			t.Fatalf("legacy auto_vacuum = %d, want 2 (INCREMENTAL) after maintenance", mode)
+		}
+	})
+}
+
 // TestStoreStartupMaintenanceSignalsWriteRetryBudget verifies the ingestion
 // worker can tell when the one-time startup maintenance holds the write lock,
 // and that the signal is cleared once maintenance completes.
