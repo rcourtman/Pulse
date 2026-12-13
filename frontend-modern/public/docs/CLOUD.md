@@ -72,6 +72,10 @@ Add your Proxmox VE, PBS, PMG, or TrueNAS systems via **Settings → Infrastruct
 
 Pulse Mobile is being retired on 31 March 2027, and Relay is no longer sold. For alerts on your phone, add an **ntfy**, **Gotify**, or **Pushover** destination under **Alerts → Notifications**, and open your Cloud URL in your phone's browser. Existing paired phones remain managed under **Settings → Security → Pulse Mobile** (`/settings/system-relay`) until 31 March 2027.
 
+### Monitoring Workspace Health in the Portal
+
+In the hosted Pulse Account portal ([cloud.pulserelay.pro/portal](https://cloud.pulserelay.pro/portal)), each active client row in **Clients** shows how recently a reporting agent checked in (`Last agent <age>`) alongside workspace **Setup**, **Alerts**, and **Health** status. When control-plane health checks stop updating for more than 5 minutes, the portal flags the workspace as **Stale** (for example, `Stale · 8m`) and moves it into **Review** instead of showing green **Healthy**. Both the latest health-check age and reporting-agent check-in recency appear in **Client onboarding**.
+
 ## Data & Privacy
 
 - Your monitoring data runs in an **isolated container** — no shared databases.

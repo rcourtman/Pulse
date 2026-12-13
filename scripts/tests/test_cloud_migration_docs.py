@@ -128,6 +128,33 @@ class CloudMigrationDocsTest(unittest.TestCase):
                 self.assertIn(phrase, getting_started)
         self.assertIn("[MSP Multi-Client Management](MSP.md)", section(guide(), "See Also", "##"))
 
+    def test_cloud_guide_tracks_portal_stale_health_and_agent_recency(self):
+        portal_section = section(guide(), "Monitoring Workspace Health in the Portal", "###")
+        for phrase in (
+            "cloud.pulserelay.pro/portal",
+            "**Clients**",
+            "Last agent <age>",
+            "**Setup**, **Alerts**, and **Health**",
+            "stop updating for more than 5 minutes",
+            "flags the workspace as **Stale**",
+            "moves it into **Review** instead of showing green **Healthy**",
+            "**Client onboarding**",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, portal_section)
+
+        presentation = (
+            ROOT / "internal/cloudcp/portal/frontend/src/workspace_presentation.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("WORKSPACE_HEALTH_STALE_MS = 5 * 60 * 1000", presentation)
+        self.assertIn("workspaceLastAgentAge", presentation)
+        self.assertIn("'Stale · '", presentation)
+        shell_view = (
+            ROOT / "internal/cloudcp/portal/frontend/src/shell_view.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Last agent ", shell_view)
+        self.assertIn("badge-stale", shell_view)
+
     def test_import_errors_and_cutover_do_not_trigger_destructive_diagnostics(self):
         text = section(guide(), "Migrating To/From Cloud", "##")
         for boundary in ("Import can activate monitoring", "single-active cutover before importing",
