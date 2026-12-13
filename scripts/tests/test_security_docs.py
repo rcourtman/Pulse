@@ -570,8 +570,21 @@ class SecurityDocsTest(unittest.TestCase):
             "link-local (`169.254.0.0/16`, `fe80::/10`",
             "rootless Podman `pasta` host gateways such as `169.254.1.1`",
             "`169.254.169.254`",
+            "`169.254.169.0/24`",
+            "`169.254.170.0/24`",
+            "`fd00:ec2::/64`",
+            "`fd20:ce::254`",
+            "`100.100.100.200`",
+            "`192.0.0.192`",
+            "`168.63.129.16`",
             "`metadata.google.internal`",
             "`metadata.goog`",
+            "always blocked ahead of every allow flag",
+            "`100.64.0.0/10`",
+            "`192.0.0.0/24`",
+            "`198.18.0.0/15`",
+            "`240.0.0.0/4`",
+            "15-second HTTP client timeout on both the default and custom CA bundle clients",
             "IPv6 transition addresses embedding blocked IPv4 destinations",
             "redirects must stay on the same origin",
             "docs/OIDC.md#outbound-network-boundaries-for-idp-fetches",
@@ -591,12 +604,40 @@ class SecurityDocsTest(unittest.TestCase):
         for marker in (
             '"loopback addresses are not allowed"',
             '"169.254.169.254"',
+            '"169.254.169.0/24"',
+            '"169.254.170.0/24"',
+            '"fd00:ec2::/64"',
+            '"fd20:ce::254"',
+            '"100.100.100.200"',
+            '"192.0.0.192"',
+            '"168.63.129.16"',
+            "TreatSpecialUseAsPrivate",
             '"link-local addresses are not allowed"',
             '"metadata.google.internal", "metadata.goog"',
             '"redirects must stay on the same origin"',
             "EmbeddedIPv4Candidates(ip)",
         ):
             self.assertIn(marker, outbound_http)
+
+        oidc_service = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        self.assertIn("const oidcHTTPClientTimeout = 15 * time.Second", oidc_service)
+
+        full_guide = " ".join(source.split())
+        for phrase in (
+            "`bound_by_token_ids`, `bound_by_token_names`",
+            "Revoke the superseded token in **Settings → Security → API Access**",
+            "admitted on its next reconnect instead of reinstalling again",
+        ):
+            with self.subTest(reinstall_phrase=phrase):
+                self.assertIn(phrase, full_guide)
+
+        token_binding = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        for marker in (
+            'Strs("bound_by_token_ids", holderIDs)',
+            'Strs("bound_by_token_names", holderNames)',
+            "revoke the superseded token (Settings > Security > API Access) instead of reinstalling again",
+        ):
+            self.assertIn(marker, token_binding)
 
     def test_host_local_agent_security_opt_outs_match_runtime(self):
         source = DOC.read_text(encoding="utf-8")
