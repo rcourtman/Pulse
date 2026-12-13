@@ -819,6 +819,9 @@ class OIDCSessionDocsTest(unittest.TestCase):
             "cloud metadata and credential endpoints, multicast, and unspecified addresses stay blocked for every origin",
             "there is no API or UI setting",
             "Hosted Pulse Cloud ignores it.",
+            "also add the provider's host to `NO_PROXY`",
+            "the opt-in never applies to the proxy connection",
+            "plus the provider's CA bundle file if one is set",
         ):
             self.assertIn(phrase, section)
         self.assertNotIn("Pulse has no setting to allow these addresses for SSO.", section)
@@ -846,6 +849,14 @@ class OIDCSessionDocsTest(unittest.TestCase):
         # Metadata and credential endpoints are refused ahead of the opt-in.
         never_allowed = outbound_http.index("isNeverAllowedOutboundIP(ip)")
         self.assertLess(never_allowed, outbound_http.index("!localAddressOrigin"))
+        # The dialer relaxes only on the round tripper's full-origin decision,
+        # never on host and port alone.
+        self.assertIn(
+            "dialAllowsLocalAddressOrigin(ctx, opts.LocalAddressOrigins, host, port)",
+            outbound_http,
+        )
+        self.assertNotIn("opts.LocalAddressOrigins.allowsHostPort(host, port))", outbound_http)
+        self.assertIn("withLocalAddressOriginDecision(req, r.opts.LocalAddressOrigins)", outbound_http)
         origins = (ROOT / "pkg/securityutil/local_address_origins.go").read_text(encoding="utf-8")
         for marker in (
             'must use https://',

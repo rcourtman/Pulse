@@ -318,9 +318,10 @@ environment:
 ```
 
 - **Exact `https://` origins only:** scheme, host, and optional port (`https://idp.internal:9443`), separated by commas or spaces. Paths, wildcards, credentials, and `http://` entries are ignored with a warning in the Pulse log. List each origin your provider's discovery document uses for its JWKS, token, and userinfo endpoints if they differ from the issuer.
-- **What it allows:** OIDC discovery, JWKS, token, and userinfo requests, SAML metadata downloads, and provider tests to that origin may use loopback and link-local addresses. TLS verification stays on, so the provider must present a certificate valid for that name. The same host over `http://` or on another port, and every other origin, keep the default boundary.
+- **What it allows:** OIDC discovery, JWKS, token, and userinfo requests, SAML metadata downloads, and provider tests to that origin may use loopback and link-local addresses. TLS verification stays on, so the provider must present a certificate valid for that name and issued by a CA Pulse trusts: the system roots, plus the provider's CA bundle file if one is set. The same host over `http://` or on another port, and every other origin, keep the default boundary.
 - **What it never allows:** cloud metadata and credential endpoints, multicast, and unspecified addresses stay blocked for every origin, and redirects must still stay on the same origin.
 - **Where it applies:** only the server's environment can set it; there is no API or UI setting. Pulse logs the origins it accepted the first time it checks an SSO address after a restart. Hosted Pulse Cloud ignores it.
+- **With an HTTP proxy:** if `HTTP_PROXY` or `HTTPS_PROXY` is set for Pulse, also add the provider's host to `NO_PROXY` (for example `NO_PROXY: "auth.example.com"`, alongside any entries you already have). Otherwise Pulse sends the request to the proxy, which cannot reach the provider's loopback or host-gateway address, and the opt-in never applies to the proxy connection.
 
 ### Safe diagnosis
 

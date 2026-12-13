@@ -1302,8 +1302,20 @@ without a trailing dot, effective port). It is not a client-wide flag:
 `validateOutboundIPFor` relaxes only those two checks, after the never-allowed
 metadata set, and multicast, unspecified and every other refusal still apply,
 including through IPv6 transition forms. URL validation and the round tripper
-match scheme, host and port, and the pinned dialer matches host and port
-behind them. Redirects stay same-origin and TLS verification is unchanged.
+match scheme, host and port. The pinned dialer sees only host and port, so it
+never relaxes on those alone: the round tripper records its full-origin
+decision in the request context (`withLocalAddressOriginDecision`), and
+`dialAllowsLocalAddressOrigin` relaxes only when that decision is present for
+the same host and port. A plain `http://` request to a trusted origin's host
+and port whose name resolves to both a local and a public address is therefore
+dialled only to the public address, and a dial to an HTTP proxy never relaxes.
+Redirects stay same-origin and TLS verification is unchanged. TLS binds a
+local destination to the configured name but is not an operator-only trust
+anchor: OIDC roots are the system pool plus the provider's `caBundle`, an
+on-disk PEM path that any user with SSO provider management permission can
+select through the SSO provider API
+(`OIDC_CA_BUNDLE` for the legacy environment provider). Which origins may use
+local addresses is decided only by the server environment variable below.
 `ParseLocalAddressOrigin` refuses `http://`, userinfo, paths, queries,
 fragments, wildcards, zones, metadata hostnames and never-allowed literals.
 
@@ -1316,8 +1328,11 @@ Cloud tenant cannot widen its reach. `allowLoopbackSSOFetch` stays test-only.
 AI providers, webhooks, connection probes and tenant LAN policy do not set the
 option. This answers #5803 (rootless Podman `host-gateway` resolving to
 `169.254.1.1`). Proof: `pkg/securityutil/local_address_origins_test.go` (parsing,
-the per-origin relaxation, the metadata floor, and a real TLS loopback request
-that fails for other origins and on a certificate-name mismatch),
+the per-origin relaxation, the metadata floor, a real TLS loopback request
+that fails for other origins and on a certificate-name mismatch, a plain-http
+request to the trusted host and port resolving to loopback and a public
+address that never reaches a loopback listener, and the dialer's
+decision-matching rules),
 `internal/api/sso_trusted_origins_test.go` (environment parsing and the
 hosted-mode refusal) and `scripts/tests/test_oidc_session_docs.py` (operator
 guidance in `docs/OIDC.md` and its served mirror).

@@ -42,9 +42,10 @@ func (s LocalAddressOriginSet) allowsURL(u *url.URL) bool {
 	return s.allowsHostPort(u.Hostname(), port)
 }
 
-// allowsHostPort reports whether a connection to host:port belongs to one of
-// the origins. The scheme is not visible at dial time; callers rely on the
-// set holding only https origins and on the request having passed allowsURL.
+// allowsHostPort reports whether host:port belongs to one of the origins. It
+// does not see the scheme, so on its own it never admits a dial: the dialer
+// also requires the round tripper's allowsURL decision for the same
+// host:port (see dialAllowsLocalAddressOrigin).
 func (s LocalAddressOriginSet) allowsHostPort(host, port string) bool {
 	if len(s.hostPorts) == 0 {
 		return false

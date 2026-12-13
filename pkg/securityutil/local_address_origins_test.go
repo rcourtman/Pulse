@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestParseLocalAddressOrigin(t *testing.T) {
@@ -207,5 +209,89 @@ func TestRestrictedOutboundHTTPClient_LocalAddressOriginReachesLoopbackTLS(t *te
 	}
 	if err == nil || !strings.Contains(err.Error(), "certificate") {
 		t.Fatalf("expected a certificate verification failure, got %v", err)
+	}
+}
+
+// Regression: the dialer sees only host and port, so it must not relax on a
+// trusted host:port for a request the round tripper did not match by full
+// origin. A plain-http request to the trusted https origin's host:port whose
+// name resolves to both loopback and a public address passes the strict
+// round-tripper check on the public answer. It must still never be dialled
+// to loopback.
+func TestRestrictedOutboundHTTPClient_PlainHTTPToTrustedHostPortNeverDialsLoopback(t *testing.T) {
+	var reached atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached.Add(1)
+		_, _ = io.WriteString(w, "loopback-body")
+	}))
+	defer srv.Close()
+
+	serverHost, port, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("failed to parse test server address: %v", err)
+	}
+	if serverHost != "127.0.0.1" {
+		t.Skipf("test server bound to %s, need an IPv4 loopback listener", serverHost)
+	}
+
+	opts := RestrictedOutboundHTTPOptions{
+		AllowedSchemes:      []string{"http", "https"},
+		AllowPrivateIPs:     true,
+		LocalAddressOrigins: mustLocalAddressOrigins(t, "https://trusted.example:"+port),
+		ResolveIPAddrs: func(ctx context.Context, host string) ([]net.IPAddr, error) {
+			return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}, {IP: net.ParseIP("203.0.113.10")}}, nil
+		},
+	}
+	client := NewRestrictedOutboundHTTPClient(2*time.Second, opts)
+
+	resp, err := client.Get("http://trusted.example:" + port + "/")
+	if resp != nil {
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		t.Fatalf("plain-http request reached a server (%d %q); it must not be dialled to loopback", resp.StatusCode, body)
+	}
+	if err == nil {
+		t.Fatal("expected the plain-http request to fail")
+	}
+	if n := reached.Load(); n != 0 {
+		t.Fatalf("loopback server was reached %d time(s)", n)
+	}
+}
+
+func TestDialAllowsLocalAddressOrigin_RequiresMatchingRoundTripDecision(t *testing.T) {
+	origins := mustLocalAddressOrigins(t, "https://auth.example.com, https://idp.internal:9443")
+	marked := func(rawURL string) context.Context {
+		req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+		if err != nil {
+			t.Fatalf("NewRequest(%q): %v", rawURL, err)
+		}
+		return withLocalAddressOriginDecision(req, origins).Context()
+	}
+
+	cases := []struct {
+		name       string
+		ctx        context.Context
+		host, port string
+		want       bool
+	}{
+		{"matched https origin", marked("https://auth.example.com/token"), "auth.example.com", "443", true},
+		{"matched with explicit port", marked("https://idp.internal:9443/jwks"), "idp.internal", "9443", true},
+		{"no decision in context", context.Background(), "auth.example.com", "443", false},
+		{"plain http to trusted host:port", marked("http://auth.example.com:443/"), "auth.example.com", "443", false},
+		{"decision for another trusted origin", marked("https://idp.internal:9443/"), "auth.example.com", "443", false},
+		{"decision for an untrusted port", marked("https://auth.example.com:8443/"), "auth.example.com", "8443", false},
+		{"proxy dial after a matched request", marked("https://auth.example.com/token"), "proxy.example.com", "3128", false},
+	}
+	for _, tc := range cases {
+		if got := dialAllowsLocalAddressOrigin(tc.ctx, origins, tc.host, tc.port); got != tc.want {
+			t.Errorf("%s: dialAllowsLocalAddressOrigin = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+
+	// An untrusted request overwrites a decision inherited through its context.
+	inherited := marked("https://auth.example.com/token")
+	req, _ := http.NewRequestWithContext(inherited, http.MethodGet, "http://auth.example.com:443/", nil)
+	if dialAllowsLocalAddressOrigin(withLocalAddressOriginDecision(req, origins).Context(), origins, "auth.example.com", "443") {
+		t.Fatal("an inherited decision relaxed a plain-http dial")
 	}
 }

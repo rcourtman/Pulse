@@ -437,7 +437,43 @@ func (r *restrictedRoundTripper) RoundTrip(req *http.Request) (*http.Response, e
 	if _, err := resolvePermittedOutboundURLIP(req.Context(), req.URL, r.opts); err != nil {
 		return nil, err
 	}
-	return r.base.RoundTrip(req)
+	return r.base.RoundTrip(withLocalAddressOriginDecision(req, r.opts.LocalAddressOrigins))
+}
+
+// localAddressOriginDialKey carries the round tripper's origin decision to the
+// pinned dialer, which sees only host and port.
+type localAddressOriginDialKey struct{}
+
+// withLocalAddressOriginDecision records whether req's full URL (scheme, host
+// and port) is one of origins. Only a request that passed allowsURL carries a
+// non-empty marker; every other request carries an explicit empty one, so a
+// context inherited from an earlier request cannot relax a later dial.
+func withLocalAddressOriginDecision(req *http.Request, origins LocalAddressOriginSet) *http.Request {
+	if origins.Len() == 0 {
+		return req
+	}
+	marker := ""
+	if origins.allowsURL(req.URL) {
+		port := req.URL.Port()
+		if port == "" {
+			port = "443"
+		}
+		marker = localAddressOriginKey(req.URL.Hostname(), port)
+	}
+	return req.WithContext(context.WithValue(req.Context(), localAddressOriginDialKey{}, marker))
+}
+
+// dialAllowsLocalAddressOrigin reports whether a dial to host:port may use
+// loopback and link-local unicast addresses. It requires both that host:port
+// is one of origins and that the request being dialled for was itself matched
+// by scheme, host and port. Host and port alone are not enough: a plain-http
+// request to a trusted host:port must not reach a local address.
+func dialAllowsLocalAddressOrigin(ctx context.Context, origins LocalAddressOriginSet, host, port string) bool {
+	if !origins.allowsHostPort(host, port) {
+		return false
+	}
+	marker, _ := ctx.Value(localAddressOriginDialKey{}).(string)
+	return marker != "" && marker == localAddressOriginKey(host, port)
 }
 
 // NewRestrictedOutboundHTTPClient returns an HTTP client that validates redirects and pins direct outbound dials
@@ -450,10 +486,11 @@ func NewRestrictedOutboundHTTPClient(timeout time.Duration, opts RestrictedOutbo
 			return nil, fmt.Errorf("parse outbound address %q: %w", addr, err)
 		}
 
-		// The dialer sees only host and port. The round tripper has already
-		// held the request's scheme to the same origin set, and only https
-		// origins can be in it.
-		permittedIPs, err := resolvePermittedOutboundIPs(ctx, host, opts, opts.LocalAddressOrigins.allowsHostPort(host, port))
+		// The dialer sees only host and port, so it relaxes the local-address
+		// rules only when the round tripper matched this request's full
+		// origin (scheme included) and left that decision in the context.
+		// Dials through a proxy target the proxy's host:port and never match.
+		permittedIPs, err := resolvePermittedOutboundIPs(ctx, host, opts, dialAllowsLocalAddressOrigin(ctx, opts.LocalAddressOrigins, host, port))
 		if err != nil {
 			return nil, err
 		}
