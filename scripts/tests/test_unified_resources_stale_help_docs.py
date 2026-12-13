@@ -324,7 +324,7 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
 
         helpers = doc_text("frontend-modern/src/features/vmware/vsphereStaleHelpers.tsx")
         for marker in (
-            "export const VSPHERE_COLLECTION_ERROR_LABEL = 'Collection error';",
+            "const VSPHERE_COLLECTION_ERROR_LABEL = 'Collection error';",
             "collectionFailed ? VSPHERE_COLLECTION_ERROR_LABEL : 'Stale data'",
             "age ? `${label} · ${age}` : label",
         ):

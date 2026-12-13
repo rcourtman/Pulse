@@ -15,7 +15,7 @@ import {
 } from './connectionsTableModel';
 import { shellQuoteArg } from './infrastructureOperationsModel';
 
-export type InfrastructureAgentUpdateTarget = {
+type InfrastructureAgentUpdateTarget = {
   key: string;
   connection: Connection;
   displayName: string;
@@ -959,7 +959,7 @@ export const collectInfrastructureAgentDoctorTargets = ({
   );
 };
 
-export type InfrastructureAgentDoctorUninstallHandoff = {
+type InfrastructureAgentDoctorUninstallHandoff = {
   identity: { agentId?: string; hostname?: string };
   commands: { label: string; platform: AgentCommandPlatform }[];
 };

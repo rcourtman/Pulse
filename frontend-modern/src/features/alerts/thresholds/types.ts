@@ -13,7 +13,7 @@ export type { Override, OverrideType };
 
 export type OfflineState = 'off' | 'warning' | 'critical';
 
-export interface SimpleThresholds {
+interface SimpleThresholds {
   cpu?: number;
   memory?: number;
   disk?: number;

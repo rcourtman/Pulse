@@ -11,7 +11,7 @@ import { useWorkloadFilterOptions } from './useWorkloadFilterOptions';
 import { useWorkloadUrlSync } from './useWorkloadUrlSync';
 import { WORKLOADS_QUERY_PARAMS } from '@/routing/resourceLinks';
 
-export interface WorkloadRouteStateOptions {
+interface WorkloadRouteStateOptions {
   allGuests: Accessor<WorkloadGuest[]>;
   nodes?: Accessor<readonly WorkloadInventoryNode[]>;
   forcedPlatform?: string;

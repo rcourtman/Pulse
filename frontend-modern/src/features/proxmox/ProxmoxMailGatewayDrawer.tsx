@@ -269,7 +269,7 @@ const relayDomainLabel = (domain: PMGRelayDomain): string => {
 
 // The mail-flow content cards: each figure is a detail row, and the two
 // pictures (inbound disposition, spam scores) sit under their card's rows.
-export const buildMailGatewayMailFlowSections = (instance: PMGInstance): DetailSection[] => {
+const buildMailGatewayMailFlowSections = (instance: PMGInstance): DetailSection[] => {
   const stats = instance.mailStats;
   const quarantine = instance.quarantine;
   const spamBuckets = instance.spamDistribution ?? [];
@@ -393,9 +393,9 @@ const ERROR_PMG_SOURCE_STATUS = /^(error|failed|unauthorized)$/;
 // rejected) or merely went quiet. Each calls for a different response: a
 // failure points at the connection in Settings, silence at the network or
 // the gateway itself.
-export type MailGatewayFreshnessKind = 'stale' | 'collection-error';
+type MailGatewayFreshnessKind = 'stale' | 'collection-error';
 
-export interface MailGatewayStaleNotice {
+interface MailGatewayStaleNotice {
   kind: MailGatewayFreshnessKind;
   connectionFailed?: true;
   badge: string;

@@ -64,7 +64,7 @@ export function getPatrolSetupInitialProvider(
 
 export type PatrolSetupPhase = 'idle' | 'connecting' | 'checking' | 'ready' | 'failed';
 
-export interface PatrolSetupInput {
+interface PatrolSetupInput {
   apiKey: string;
   ollamaUrl: string;
 }

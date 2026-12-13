@@ -7,7 +7,7 @@ import {
   isCephStorageRecord,
 } from './cephRecordPresentation';
 
-export interface CephSummaryStats {
+interface CephSummaryStats {
   clusters: CephCluster[];
   totalBytes: number;
   usedBytes: number;

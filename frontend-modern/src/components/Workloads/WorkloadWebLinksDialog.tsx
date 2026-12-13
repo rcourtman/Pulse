@@ -16,12 +16,12 @@ import {
   type WorkloadWebLinkFilter,
 } from './workloadWebLinksModel';
 
-export interface WorkloadWebLinksDialogProps extends WorkloadWebLinksStateProps {
+interface WorkloadWebLinksDialogProps extends WorkloadWebLinksStateProps {
   returnFocus: () => HTMLElement | undefined;
 }
 
 /** Bulk web-link panel, loaded on first open by WorkloadWebLinksAction. */
-export const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (props) => {
+const WorkloadWebLinksDialog: Component<WorkloadWebLinksDialogProps> = (props) => {
   const state = useWorkloadWebLinksState(props);
 
   return (

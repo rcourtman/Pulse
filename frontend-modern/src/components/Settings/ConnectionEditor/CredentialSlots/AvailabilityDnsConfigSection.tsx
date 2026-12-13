@@ -6,7 +6,7 @@ import type {
   AvailabilityDNSTransport,
 } from '@/api/availabilityTargets';
 
-export interface AvailabilityDnsConfigSectionProps {
+interface AvailabilityDnsConfigSectionProps {
   queryName: string;
   recordType: AvailabilityDNSRecordType;
   transport: AvailabilityDNSTransport;

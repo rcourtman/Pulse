@@ -300,14 +300,14 @@ export class AIAPI {
 // Phase 7 Type Definitions
 // ============================================
 
-export interface InvestigationRecordSubject {
+interface InvestigationRecordSubject {
   resource_id: string;
   resource_name?: string;
   resource_type?: string;
   node?: string;
 }
 
-export interface InvestigationRecordTrigger {
+interface InvestigationRecordTrigger {
   finding_key?: string;
   source?: string;
   severity?: string;
@@ -318,7 +318,7 @@ export interface InvestigationRecordTrigger {
   cause?: string;
 }
 
-export interface InvestigationRecordEvidence {
+interface InvestigationRecordEvidence {
   id?: string;
   kind: string;
   summary?: string;
@@ -424,7 +424,7 @@ export interface UnifiedFindingRecord {
   status?: string;
 }
 
-export interface UnifiedFindingsResponse {
+interface UnifiedFindingsResponse {
   findings: UnifiedFindingRecord[];
   count?: number;
   active_count?: number;
@@ -434,10 +434,10 @@ export interface UnifiedFindingsResponse {
 // Investigation Fix Approval Types
 // ============================================
 
-export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired';
-export type RiskLevel = 'low' | 'medium' | 'high';
+type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired';
+type RiskLevel = 'low' | 'medium' | 'high';
 
-export interface ApprovalActionPlan {
+interface ApprovalActionPlan {
   actionId?: string;
   requestId?: string;
   summary?: string;
@@ -451,13 +451,13 @@ export interface ApprovalActionPlan {
   expiresAt?: string;
 }
 
-export interface ApprovalContextConfidence {
+interface ApprovalContextConfidence {
   level?: string;
   summary?: string;
   evidence?: string[];
 }
 
-export interface ApprovalActionPreflight {
+interface ApprovalActionPreflight {
   target?: string;
   currentState?: string;
   intendedChange?: string;
@@ -520,10 +520,9 @@ export type ApprovalDecisionResult =
 // Investigation Session Types
 // ============================================
 
-export type InvestigationStatus =
-  'pending' | 'running' | 'completed' | 'failed' | 'needs_attention';
+type InvestigationStatus = 'pending' | 'running' | 'completed' | 'failed' | 'needs_attention';
 
-export interface ProposedFix {
+interface ProposedFix {
   id: string;
   description: string;
   commands?: string[];

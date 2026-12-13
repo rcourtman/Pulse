@@ -1,6 +1,6 @@
 import { apiFetchJSON } from '@/utils/apiClient';
 
-export interface SessionActivityRecorder<Activity extends string> {
+interface SessionActivityRecorder<Activity extends string> {
   /** Posts the milestone unless this browser session already did. */
   record: (activity: Activity) => void;
   /** Forgets the in-memory guard, as a page reload would. */

@@ -44,7 +44,7 @@ export interface MapSegment {
   colorIndex: number;
 }
 
-export interface MapBridgePlacement {
+interface MapBridgePlacement {
   /** The cluster or standalone node the bridge belongs to. */
   scope: string;
   name: string;
@@ -56,7 +56,7 @@ export interface MapAttachment {
   address?: string;
 }
 
-export interface MapNetworks {
+interface MapNetworks {
   segments: MapSegment[];
   attachments: Map<string, MapAttachment[]>;
   /** Direct address placements, before multiple addresses on one segment collapse. */
@@ -66,7 +66,7 @@ export interface MapNetworks {
 }
 
 export const OTHER_SEGMENT_ID = 'other';
-export const MAP_NETWORK_COLOR_COUNT = 6;
+const MAP_NETWORK_COLOR_COUNT = 6;
 
 // Machines and guests have a place on a network. Containers and pods live on
 // networks private to their host, which the host's own card draws.
@@ -213,7 +213,7 @@ const proxmoxScope = (resource: Resource): string =>
   (resource.proxmox?.instance ?? '').trim() ||
   (resource.proxmox?.nodeName ?? resource.proxmox?.node ?? '').trim();
 
-export const formatMapBridgeLabel = (bridge: string, vlan: number): string =>
+const formatMapBridgeLabel = (bridge: string, vlan: number): string =>
   vlan > 0 ? `${bridge} · VLAN ${vlan}` : bridge;
 
 /** The devices of a Proxmox guest whose bridge its configuration names. */

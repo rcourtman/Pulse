@@ -3,8 +3,8 @@ import { mergeProps, Show, splitProps, type JSX } from 'solid-js';
 import { ActionIconButton } from './Button';
 
 export type InlineNoticeTone = 'danger' | 'info' | 'success' | 'warning';
-export type InlineNoticeLayout = 'inline' | 'banner';
-export type InlineNoticeSurface = 'tinted' | 'solid';
+type InlineNoticeLayout = 'inline' | 'banner';
+type InlineNoticeSurface = 'tinted' | 'solid';
 
 interface InlineNoticeProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> {
   tone?: InlineNoticeTone;
@@ -22,9 +22,9 @@ interface InlineNoticeProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'cl
   class?: string;
 }
 
-export const INLINE_NOTICE_BASE_CLASS = 'flex items-start gap-2 border px-3 py-2 text-sm';
+const INLINE_NOTICE_BASE_CLASS = 'flex items-start gap-2 border px-3 py-2 text-sm';
 
-export const INLINE_NOTICE_LAYOUT_CLASSES: Record<InlineNoticeLayout, string> = {
+const INLINE_NOTICE_LAYOUT_CLASSES: Record<InlineNoticeLayout, string> = {
   inline: 'rounded-lg',
   banner: 'rounded-none border-x-0 border-t-0',
 };
@@ -39,7 +39,7 @@ export const INLINE_NOTICE_TONE_CLASSES: Record<InlineNoticeTone, string> = {
     'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-900/20 dark:text-amber-200',
 };
 
-export const INLINE_NOTICE_SOLID_TONE_CLASSES: Record<InlineNoticeTone, string> = {
+const INLINE_NOTICE_SOLID_TONE_CLASSES: Record<InlineNoticeTone, string> = {
   danger: 'border-red-300 bg-surface text-base-content dark:border-red-700/80',
   info: 'border-blue-300 bg-surface text-base-content dark:border-blue-700/80',
   success: 'border-emerald-300 bg-surface text-base-content dark:border-emerald-700/80',
@@ -68,7 +68,7 @@ const INLINE_NOTICE_CONTENT_CLASS = 'min-w-0 flex-1 space-y-1';
 const INLINE_NOTICE_ACTION_BASE_CLASS =
   'inline-flex min-h-11 min-w-11 max-w-full items-center gap-1 rounded-sm text-left text-xs font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current sm:min-h-0 sm:min-w-0';
 
-export const INLINE_NOTICE_ACTION_TONE_CLASSES: Record<InlineNoticeTone, string> = {
+const INLINE_NOTICE_ACTION_TONE_CLASSES: Record<InlineNoticeTone, string> = {
   danger: 'text-red-800 dark:text-red-100',
   info: 'text-blue-800 dark:text-blue-100',
   success: 'text-emerald-800 dark:text-emerald-100',

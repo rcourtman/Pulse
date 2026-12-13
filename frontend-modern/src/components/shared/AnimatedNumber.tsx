@@ -1,7 +1,7 @@
 import type { Component } from 'solid-js';
 import { type AnimatedNumberStateProps, useAnimatedNumberState } from './useAnimatedNumberState';
 
-export interface AnimatedNumberProps extends AnimatedNumberStateProps {
+interface AnimatedNumberProps extends AnimatedNumberStateProps {
   class?: string;
 }
 

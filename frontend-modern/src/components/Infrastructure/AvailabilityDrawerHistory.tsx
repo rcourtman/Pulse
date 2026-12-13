@@ -34,7 +34,7 @@ import {
   type AvailabilityHistoryBucketState,
 } from '@/utils/availabilityHistoryPresentation';
 
-export interface AvailabilityDrawerHistoryProps {
+interface AvailabilityDrawerHistoryProps {
   targetId: string;
   protocol?: string;
   enabled?: boolean;

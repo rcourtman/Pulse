@@ -270,7 +270,7 @@ export function buildDiskDrawerSmartSection(disk: PhysicalDiskPresentationData):
 }
 
 /** Identity and placement facts operators copy and compare: they wrap. */
-export function buildDiskDrawerIdentitySection(
+function buildDiskDrawerIdentitySection(
   disk: PhysicalDiskPresentationData,
   resource: Resource,
 ): DetailSection {

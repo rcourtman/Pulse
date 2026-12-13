@@ -7,18 +7,18 @@ const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 60 * SECONDS_PER_MINUTE;
 const SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR;
 
-export interface IntentPreviewTimestamp {
+interface IntentPreviewTimestamp {
   raw: string;
   display: string;
   utcTitle: string;
 }
 
-export interface IntentPreviewContextItem {
+interface IntentPreviewContextItem {
   label: string;
   expiresAt?: IntentPreviewTimestamp;
 }
 
-export interface AlertIntentPreviewPresentation {
+interface AlertIntentPreviewPresentation {
   tone: 'danger' | 'info' | 'warning';
   title: string;
   summaryLine: string;

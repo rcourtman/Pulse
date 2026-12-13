@@ -4,7 +4,7 @@ import { KNOWN_SOURCE_PLATFORM_KEYS, type KnownSourcePlatform } from '@/utils/so
 
 export const KNOWN_STORAGE_BACKUP_PLATFORMS = KNOWN_SOURCE_PLATFORM_KEYS;
 
-export type KnownStorageBackupPlatform = KnownSourcePlatform;
+type KnownStorageBackupPlatform = KnownSourcePlatform;
 export type StorageBackupPlatform = KnownStorageBackupPlatform | (string & {});
 
 export type PlatformFamily = 'onprem' | 'container' | 'virtualization' | 'cloud' | 'generic';
@@ -45,7 +45,7 @@ export interface SourceDescriptor {
   adapterId: string;
 }
 
-export interface StorageLocation {
+interface StorageLocation {
   label: string;
   scope: 'node' | 'cluster' | 'namespace' | 'host' | 'region' | 'global' | 'unknown';
 }

@@ -46,7 +46,7 @@ export interface FilterWorkloadsParams {
   containerRuntime?: string | null;
 }
 
-export interface WorkloadStats {
+interface WorkloadStats {
   total: number;
   running: number;
   degraded: number;
@@ -151,7 +151,7 @@ const matchesWorkloadTextSearch = (guest: WorkloadGuest, term: string): boolean 
     .some((value) => String(value).toLowerCase().includes(needle));
 };
 
-export interface SelectVisibleWorkloadInventoryParams {
+interface SelectVisibleWorkloadInventoryParams {
   guests: WorkloadGuest[];
   excludedTypes: ReadonlySet<WorkloadType>;
   platformScope?: string | null;

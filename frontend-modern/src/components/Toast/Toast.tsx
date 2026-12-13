@@ -12,7 +12,7 @@ import { getSemanticTonePresentation } from '@/utils/semanticTonePresentation';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
-export interface ToastMessage {
+interface ToastMessage {
   id: string;
   type: ToastType;
   title: string;

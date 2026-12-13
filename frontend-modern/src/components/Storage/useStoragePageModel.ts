@@ -41,7 +41,7 @@ import {
   DEFAULT_STORAGE_DISK_ROLE_FILTER,
 } from './storagePageState';
 
-export interface StorageStaleReadingsNotice {
+interface StorageStaleReadingsNotice {
   kind: 'pools' | 'disks';
   items: StaleSourceItem[];
 }

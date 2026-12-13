@@ -2,7 +2,7 @@ import type { ResourceType } from '@/types/resource';
 import { canonicalizeFrontendResourceType } from '@/utils/resourceTypeCompat';
 import { getWorkloadTypePresentation } from '@/utils/workloadTypePresentation';
 
-export interface ResourceTypePresentation {
+interface ResourceTypePresentation {
   label: string;
   badgeClasses: string;
 }

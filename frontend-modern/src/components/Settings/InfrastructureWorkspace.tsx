@@ -101,7 +101,7 @@ import {
 } from './infrastructureSettingsModel';
 import type { NodeImportPlanCandidate } from './infrastructureImportPlanModel';
 
-export type InfrastructureWorkspaceProps = InfrastructurePlatformSettingsProps;
+type InfrastructureWorkspaceProps = InfrastructurePlatformSettingsProps;
 
 type ManagedAddTypeStep = Exclude<InfrastructureAddStep, 'detect'>;
 

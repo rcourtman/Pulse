@@ -41,7 +41,7 @@ const DOCKER_CONFIG_TYPES = new Set<ResourceType>(['docker-config']);
 export type DockerPageTabId =
   'overview' | 'applications' | 'images' | 'storage' | 'networks' | 'swarm';
 
-export type DockerTabSpec = {
+type DockerTabSpec = {
   id: DockerPageTabId;
   label: string;
   path: string;
@@ -135,7 +135,7 @@ export const dockerContainerRunState = (resource: Resource): string => {
 // more than this many times needs an operator's eye even while "running".
 // Docker's restart count covers the container's life, not a recent window:
 // the alert engine owns the windowed restart-loop alert.
-export const DOCKER_RESTART_ATTENTION_THRESHOLD = 5;
+const DOCKER_RESTART_ATTENTION_THRESHOLD = 5;
 
 // "7 restarts" for a running container past the restart threshold, the one
 // restart verdict the row dot, the State words, the sort and the drawer share.
@@ -159,7 +159,7 @@ export const DOCKER_CONTAINER_NOT_RESPONDING_LABEL = 'No answer';
 
 // A running container whose attached availability check is failing. A stopped
 // container is left to its own state: nobody expects it to answer.
-export const dockerContainerNotResponding = (resource: Resource): boolean =>
+const dockerContainerNotResponding = (resource: Resource): boolean =>
   dockerContainerRunState(resource) === 'running' && hasFailedAttachedAvailabilityCheck(resource);
 
 export function mapDockerContainerStatus(resource: Resource): StatusIndicator {
@@ -254,7 +254,7 @@ export interface DockerStaleNotice {
   sourceError?: string;
 }
 
-export interface ResolvedDockerStaleNotice {
+interface ResolvedDockerStaleNotice {
   kind: DockerFreshnessKind;
   label: string;
   cueLabel: string;
@@ -427,7 +427,7 @@ export const getDockerResourceLastReadingMs = (resource: Resource | undefined): 
   return getSourceLastReadingMs(resource, 'docker') ?? getSourceLastReadingMs(resource, 'agent');
 };
 
-export interface DockerStaleApplicationHostEntry {
+interface DockerStaleApplicationHostEntry {
   app: {
     hostId: string;
     host?: Resource;
@@ -1340,7 +1340,7 @@ export function buildDockerPageModel(resources: Resource[]): DockerPageModel {
 
 export type DockerStorageFilter = 'all' | 'reclaimable' | 'active';
 
-export function getDockerHostReclaimableBytes(host: Resource): number {
+function getDockerHostReclaimableBytes(host: Resource): number {
   const docker = host.docker;
   if (!docker) return 0;
   return (
@@ -1351,7 +1351,7 @@ export function getDockerHostReclaimableBytes(host: Resource): number {
   );
 }
 
-export function isDockerStorageReclaimable(resource: Resource): boolean {
+function isDockerStorageReclaimable(resource: Resource): boolean {
   if (resource.type === 'docker-volume') {
     return (resource.docker?.refCount ?? 0) <= 0;
   }

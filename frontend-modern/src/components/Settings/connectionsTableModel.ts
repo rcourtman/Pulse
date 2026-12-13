@@ -133,7 +133,7 @@ export const connectionAgentEndpointDisplay = (connection: Connection): string |
   return address.toLowerCase() !== normalizedName ? address : null;
 };
 
-export interface ConnectionAgentVersionPresentation {
+interface ConnectionAgentVersionPresentation {
   badgeClassName: string;
   badgeLabel: string;
   detail: string;
@@ -289,7 +289,7 @@ const DEFAULT_FLEET_GOVERNANCE: ConnectionFleetGovernance = {
   remoteControl: 'not-applicable',
 };
 
-export const fleetGovernanceForConnection = (connection: Connection): ConnectionFleetGovernance =>
+const fleetGovernanceForConnection = (connection: Connection): ConnectionFleetGovernance =>
   connection.fleet ?? DEFAULT_FLEET_GOVERNANCE;
 
 const configDriftFromFleet = (fleet: ConnectionFleetGovernance): ConnectionFleetConfigDrift => {

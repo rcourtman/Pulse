@@ -1461,7 +1461,7 @@ function placeServiceDiagram(
   };
 }
 
-export interface FittedDiagram {
+interface FittedDiagram {
   scene: MapScene;
   /** How much the scene is shrunk to be drawn, from 1 (not at all) down. */
   scale: number;

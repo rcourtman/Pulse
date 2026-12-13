@@ -10,7 +10,7 @@ export type SearchFieldFocusEvent = FocusEvent & {
   target: Element;
 };
 
-export type SearchFieldMouseEvent = MouseEvent & {
+type SearchFieldMouseEvent = MouseEvent & {
   currentTarget: HTMLButtonElement;
   target: Element;
 };

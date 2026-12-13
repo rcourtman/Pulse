@@ -44,7 +44,7 @@ export type AgentMachineSortKey =
   | 'arch'
   | 'kernel';
 
-export type AgentMachineSortDirection = 'asc' | 'desc';
+type AgentMachineSortDirection = 'asc' | 'desc';
 
 export type AgentMachineColumn = ColumnDef & {
   id: AgentMachineColumnId;
@@ -173,7 +173,7 @@ export type AgentMachineTemperatureDetailSection = {
   rows: AgentMachineTemperatureDetailRow[];
 };
 
-export type AgentMachineThermalPressurePresentation = {
+type AgentMachineThermalPressurePresentation = {
   label: string;
   title: string;
   className: string;

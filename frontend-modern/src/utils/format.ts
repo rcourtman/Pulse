@@ -533,7 +533,7 @@ function sumLabelGlyphAdvances(text: string, advances: readonly number[]): numbe
   return width;
 }
 
-export interface EstimateTextWidthOptions {
+interface EstimateTextWidthOptions {
   /** Text that follows at normal weight, such as ` (265 GB/440 GB)`. */
   detail?: string;
   /** Label font size in px when it is not the bar label's 10px. */

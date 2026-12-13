@@ -1,7 +1,7 @@
 import { DEFAULT_INFRASTRUCTURE_SOURCE_ORDER } from '@/utils/platformSupportManifest';
 import { getSourcePlatformLabel, normalizeSourcePlatformQueryValue } from '@/utils/sourcePlatforms';
 
-export interface SourcePlatformOption {
+interface SourcePlatformOption {
   key: string;
   label: string;
 }

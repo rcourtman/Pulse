@@ -1,7 +1,7 @@
-export type SummaryScopeKind = 'page' | 'entity';
-export type SummaryScopeSource = 'page' | 'preview' | 'pinned';
+type SummaryScopeKind = 'page' | 'entity';
+type SummaryScopeSource = 'page' | 'preview' | 'pinned';
 
-export interface SummaryScopeState {
+interface SummaryScopeState {
   kind: SummaryScopeKind;
   seriesId: string | null;
   source: SummaryScopeSource;

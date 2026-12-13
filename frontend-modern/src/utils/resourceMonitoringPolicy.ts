@@ -1,4 +1,4 @@
-export interface ResourceInventoryOwnership {
+interface ResourceInventoryOwnership {
   ownerLabel: string;
   providerOwned: boolean;
   retirementDescription: string;

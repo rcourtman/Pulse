@@ -28,7 +28,7 @@ export interface HistoryChartHoverPoint {
   y: number;
 }
 
-export interface HistoryChartTooltipLayout {
+interface HistoryChartTooltipLayout {
   x: number;
   y: number;
   width: number;
@@ -77,7 +77,7 @@ const HISTORY_CHART_RANGE_LABELS: Record<HistoryTimeRange, string> = {
   '90d': '90-day',
 };
 
-export interface HistoryChartAccessibleDescriptionInput {
+interface HistoryChartAccessibleDescriptionInput {
   data: AggregatedMetricPoint[];
   error: string | null;
   loading: boolean;
@@ -177,7 +177,7 @@ export function getHistoryChartDataMax(points: AggregatedMetricPoint[]) {
   return max;
 }
 
-export type HistorySource = 'store' | 'memory' | 'live' | 'mock_synthetic' | 'native';
+type HistorySource = 'store' | 'memory' | 'live' | 'mock_synthetic' | 'native';
 export type HistoryReadoutSource = HistorySource | 'mixed';
 
 /**

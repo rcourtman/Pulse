@@ -1,15 +1,15 @@
-export interface HumanizeTokenOptions {
+interface HumanizeTokenOptions {
   fallback?: string;
   preserveShortAllCaps?: boolean;
 }
 
-export interface IdentifierLabelOptions {
+interface IdentifierLabelOptions {
   fallback?: string;
   maxLength?: number;
   stripPrefix?: string;
 }
 
-export interface TitleCaseLabelOptions {
+interface TitleCaseLabelOptions {
   fallback?: string;
   preserveShortAllCaps?: boolean;
   separators?: RegExp;

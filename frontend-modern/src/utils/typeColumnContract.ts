@@ -6,4 +6,3 @@ export const TYPE_COLUMN_PRIORITY = 'essential';
 export const TYPE_COLUMN_WIDTH = '60px';
 export const TYPE_COLUMN_MIN_WIDTH = '60px';
 export const TYPE_COLUMN_MAX_WIDTH = '80px';
-export const TYPE_COLUMN_ALIGN = 'center' as const;

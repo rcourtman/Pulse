@@ -1,7 +1,6 @@
 import type { PlatformType, SourceType } from '@/types/resource';
 import {
   KNOWN_SOURCE_PLATFORM_KEYS as GENERATED_KNOWN_SOURCE_PLATFORM_KEYS,
-  PRESENTATION_ONLY_PLATFORM_IDS,
   SOURCE_PLATFORM_PRESENTATION as GENERATED_SOURCE_PLATFORM_PRESENTATION,
   type GeneratedKnownSourcePlatform,
   getSourcePlatformManifestEntry,
@@ -9,16 +8,15 @@ import {
 } from '@/utils/platformSupportManifest';
 import { titleCaseDelimitedLabel } from '@/utils/textPresentation';
 
-export type PresentationOnlySourcePlatform = (typeof PRESENTATION_ONLY_PLATFORM_IDS)[number];
-export type ProviderSourcePlatform = 'availability';
+type ProviderSourcePlatform = 'availability';
 export type KnownSourcePlatform = GeneratedKnownSourcePlatform | ProviderSourcePlatform;
 
-export interface SourcePlatformPresentation {
+interface SourcePlatformPresentation {
   label: string;
   tone: string;
 }
 
-export interface SourcePlatformFlags {
+interface SourcePlatformFlags {
   hasAgent: boolean;
   hasProxmox: boolean;
   hasDocker: boolean;
@@ -29,14 +27,13 @@ export interface SourcePlatformFlags {
   hasVMware: boolean;
 }
 
-export const SOURCE_PLATFORM_PRESENTATION: Record<KnownSourcePlatform, SourcePlatformPresentation> =
-  {
-    ...GENERATED_SOURCE_PLATFORM_PRESENTATION,
-    availability: {
-      label: 'Availability',
-      tone: 'bg-sky-100 text-sky-700 dark:bg-sky-900/25 dark:text-sky-300',
-    },
-  } as Record<KnownSourcePlatform, SourcePlatformPresentation>;
+const SOURCE_PLATFORM_PRESENTATION: Record<KnownSourcePlatform, SourcePlatformPresentation> = {
+  ...GENERATED_SOURCE_PLATFORM_PRESENTATION,
+  availability: {
+    label: 'Availability',
+    tone: 'bg-sky-100 text-sky-700 dark:bg-sky-900/25 dark:text-sky-300',
+  },
+} as Record<KnownSourcePlatform, SourcePlatformPresentation>;
 
 export const KNOWN_SOURCE_PLATFORM_KEYS = [
   ...GENERATED_KNOWN_SOURCE_PLATFORM_KEYS,

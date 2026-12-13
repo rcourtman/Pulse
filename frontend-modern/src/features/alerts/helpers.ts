@@ -52,7 +52,7 @@ const QUIET_HOURS_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const isValidQuietHoursTime = (value: string | null | undefined): boolean =>
   typeof value === 'string' && QUIET_HOURS_TIME_PATTERN.test(value.trim());
 
-export const hasSelectedQuietHoursDay = (days: QuietHoursConfig['days'] | undefined): boolean =>
+const hasSelectedQuietHoursDay = (days: QuietHoursConfig['days'] | undefined): boolean =>
   Boolean(days && Object.values(days).some(Boolean));
 
 export const getQuietHoursValidationError = (quietHours: QuietHoursConfig): string | null => {

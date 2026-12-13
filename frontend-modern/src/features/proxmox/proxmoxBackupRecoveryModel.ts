@@ -10,7 +10,7 @@ import {
   type ProxmoxBackupSourceKind,
 } from './proxmoxBackupSourcePresentation';
 
-export type RecoverableSourceKind = ProxmoxBackupSourceKind;
+type RecoverableSourceKind = ProxmoxBackupSourceKind;
 
 // `checking` and `not-evaluated` are presentation states, not server posture
 // states. They prevent an in-flight request or a non-canonical host/orphan row
@@ -170,7 +170,7 @@ export function getRecoveryAgeBand(
 // A guest snapshot shares the guest's storage, so it is listed as restore
 // evidence but never counted as a backup. Mirrors the server posture rule that
 // "a snapshot is not a separate backup, so it does not count".
-export function isBackupArtifact(artifact: RecoverableArtifact): boolean {
+function isBackupArtifact(artifact: RecoverableArtifact): boolean {
   return artifact.sourceKind !== 'snapshot';
 }
 
@@ -682,7 +682,7 @@ export function getWorkloadRecoveryPostureLabel(posture: WorkloadRecoveryPosture
   }
 }
 
-export function isCoverageAttention(posture: WorkloadRecoveryPosture): boolean {
+function isCoverageAttention(posture: WorkloadRecoveryPosture): boolean {
   return posture === 'attention';
 }
 

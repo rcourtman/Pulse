@@ -9,7 +9,7 @@ import type { WorkloadWebLinkDrafts, WorkloadWebLinksSource } from './workloadWe
 // WorkloadsSurface chunk and do no work while the editor is closed.
 const WorkloadWebLinksDialog = lazy(() => import('./WorkloadWebLinksDialog'));
 
-export interface WorkloadWebLinksActionProps {
+interface WorkloadWebLinksActionProps {
   source: WorkloadWebLinksSource;
 }
 

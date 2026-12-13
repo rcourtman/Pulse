@@ -43,7 +43,7 @@ interface VerifyResponse {
 
 type VerificationStatus = 'verified' | 'failed' | 'unavailable' | 'error';
 
-export type VerificationState = {
+type VerificationState = {
   status: VerificationStatus;
   message: string;
 };

@@ -157,7 +157,7 @@ export const summarizeStaleSourceItems = (
     }))
     .sort((a, b) => compareStaleSourceItems(a, b, now));
 
-export type SourceFreshnessKind = 'stale' | 'collection-error';
+type SourceFreshnessKind = 'stale' | 'collection-error';
 
 export const summarizePartitionedStaleSourceItems = (
   resources: readonly Resource[],
@@ -211,7 +211,7 @@ type Noun = readonly [singular: string, plural: string];
 const pluralize = (count: number, [singular, plural]: Noun): string =>
   `${count} ${count === 1 ? singular : plural}`;
 
-export interface DescribeStaleSourceOptions {
+interface DescribeStaleSourceOptions {
   // Provider name as shown to people, e.g. "TrueNAS".
   sourceLabel: string;
   // How to count named items beyond the limit, e.g. ['more system', 'more systems'].

@@ -48,13 +48,13 @@ import {
   type DockerContainerLifecycleAction,
 } from './dockerContainerLifecycleActions';
 
-export type DockerContainerLifecycleSurface = 'docker-page' | 'resource-detail';
-export type DockerContainerLifecycleSettledContext = {
+type DockerContainerLifecycleSurface = 'docker-page' | 'resource-detail';
+type DockerContainerLifecycleSettledContext = {
   action: DockerContainerLifecycleAction;
   actionId: string;
   resource: Resource;
 };
-export type DockerContainerLifecycleControlsProps = {
+type DockerContainerLifecycleControlsProps = {
   resource: Resource;
   host?: Resource | null;
   class?: string;

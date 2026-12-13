@@ -28,7 +28,7 @@ import {
 
 export type MetricType = 'cpu' | 'memory' | 'disk';
 export type DisplayMetricType = MetricType | 'temperature' | 'diskTemperature' | 'usage';
-export type DisplayMetricBarType = MetricType | 'generic';
+type DisplayMetricBarType = MetricType | 'generic';
 export type AlertThresholdScope =
   'guest' | 'node' | 'pbs' | 'agent' | 'docker' | 'storage' | 'kubernetes' | 'truenas' | 'vmware';
 

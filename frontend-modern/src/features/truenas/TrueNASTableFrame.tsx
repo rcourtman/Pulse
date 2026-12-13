@@ -117,7 +117,7 @@ export function TrueNASPhoneStateNote(props: {
   );
 }
 
-export type TrueNASCommonTableProps = {
+type TrueNASCommonTableProps = {
   emptyIcon: JSX.Element;
   emptyTitle: string;
   emptyDescription: string;

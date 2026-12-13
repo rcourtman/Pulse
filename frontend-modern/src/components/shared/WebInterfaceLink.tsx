@@ -6,7 +6,7 @@ import { classifyWebInterfaceUrl } from './webInterfaceUrlFieldModel';
 export const WEB_INTERFACE_LINK_COLOR_CLASS =
   'text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300';
 
-export interface WebInterfaceLinkProps {
+interface WebInterfaceLinkProps {
   url?: string | null;
   ariaLabel: string;
   title?: string;
@@ -63,7 +63,7 @@ export const WebInterfaceLink: Component<WebInterfaceLinkProps> = (props) => {
   );
 };
 
-export interface ResourceNameWithWebInterfaceLinkProps {
+interface ResourceNameWithWebInterfaceLinkProps {
   name: string;
   url?: string | null;
   class?: string;

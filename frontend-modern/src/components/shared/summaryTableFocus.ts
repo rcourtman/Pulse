@@ -32,14 +32,14 @@ const SUMMARY_CLEAR_IGNORE_SELECTOR = [
   '[data-inline-detail-for]',
 ].join(', ');
 
-export interface UseSummaryTableFocusBridgeOptions {
+interface UseSummaryTableFocusBridgeOptions {
   focusedSeriesId?: Accessor<string | null | undefined>;
   clearPinnedScope?: () => void;
   onEscapeClear?: () => void;
   revealActiveSeries?: (seriesId: string) => void;
 }
 
-export function useSummaryTableFocusBridge(options: UseSummaryTableFocusBridgeOptions) {
+function useSummaryTableFocusBridge(options: UseSummaryTableFocusBridgeOptions) {
   const [tableRoot, setTableRoot] = createSignal<HTMLElement | null>(null);
   const [clearSurfaceRoot, setClearSurfaceRoot] = createSignal<HTMLElement | null>(null);
   const focusedSeriesId = options.focusedSeriesId ?? (() => null);
@@ -232,7 +232,7 @@ export function useSummaryTableFocusBridge(options: UseSummaryTableFocusBridgeOp
   } as const;
 }
 
-export interface UseSummaryPageInteractionStateOptions {
+interface UseSummaryPageInteractionStateOptions {
   hoveredSeriesId?: Accessor<string | null | undefined>;
   focusedSeriesId?: Accessor<string | null | undefined>;
   clearPinnedScope?: () => void;

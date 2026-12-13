@@ -88,9 +88,9 @@ export const MAP_PAGE_PALETTES: { light: MapPalette; dark: MapPalette } = {
 
 // The product's own sans stack, written out for a saved image. On the page
 // the drawing inherits it.
-export const MAP_FONT_FAMILY = 'ui-sans-serif, system-ui, sans-serif';
+const MAP_FONT_FAMILY = 'ui-sans-serif, system-ui, sans-serif';
 
-export interface MapGlyph {
+interface MapGlyph {
   d: string;
   /** Brand marks are filled shapes; the generic glyphs are 2px outlines. */
   mode: 'fill' | 'stroke';
@@ -98,7 +98,7 @@ export interface MapGlyph {
 
 // Every glyph sits in a 24-unit box. Brand marks are the ones the platform
 // tabs use; the rest are plain outlines drawn for this map.
-export const MAP_GLYPHS: Record<MapGlyphKey, MapGlyph> = {
+const MAP_GLYPHS: Record<MapGlyphKey, MapGlyph> = {
   proxmox: { d: PROXMOX_ICON_PATH, mode: 'fill' },
   docker: { d: DOCKER_ICON_PATH, mode: 'fill' },
   kubernetes: { d: KUBERNETES_ICON_PATH, mode: 'fill' },
@@ -183,7 +183,7 @@ export const MAP_SPOTLIGHT_LIT_CLASS = 'pulse-map-spotlight-lit';
  * Deterministic opaque DOM token for `data-map-tile` when Hide names is on,
  * keeping spotlight highlighting working without exposing raw resource IDs.
  */
-export const anonymizeMapTileId = (id: string): string => {
+const anonymizeMapTileId = (id: string): string => {
   let hash = 0x811c9dc5;
   for (let i = 0; i < id.length; i += 1) {
     hash ^= id.charCodeAt(i);
@@ -228,9 +228,9 @@ const ARROW_HALF_WIDTH = 3.5;
 /** Live throughput threshold (5 MB/s) at which active connectors emit a soft outer glow. */
 export const MAP_FLOW_GLOW_MIN_BYTES = 5 * 1024 * 1024;
 
-export type MapFlowIntensity = 'trickle' | 'stream' | 'heavy' | 'massive';
+type MapFlowIntensity = 'trickle' | 'stream' | 'heavy' | 'massive';
 
-export interface MapFlowVisualProfile {
+interface MapFlowVisualProfile {
   intensity: MapFlowIntensity;
   flowWidth: number;
   flowOpacity: number;

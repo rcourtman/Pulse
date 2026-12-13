@@ -3,7 +3,7 @@ import {
   getSelfHostedFeaturesForRole,
 } from './selfHostedFeatureCatalog.generated';
 
-export type SelfHostedTierKey = 'community' | 'relay' | 'pro' | 'business';
+type SelfHostedTierKey = 'community' | 'relay' | 'pro' | 'business';
 
 export interface SelfHostedPlanDefinition {
   tier: SelfHostedTierKey;
@@ -22,7 +22,7 @@ export interface SelfHostedPlanDefinition {
   comparisonGroups?: readonly SelfHostedPlanComparisonGroup[];
 }
 
-export interface SelfHostedPlanComparisonGroup {
+interface SelfHostedPlanComparisonGroup {
   title: string;
   items: readonly string[];
 }
@@ -80,7 +80,7 @@ const BUSINESS_COMPARISON_GROUPS: readonly SelfHostedPlanComparisonGroup[] = [
   },
 ];
 
-export interface SelfHostedFeatureRow {
+interface SelfHostedFeatureRow {
   key: string;
   name: string;
   community: boolean | string;
@@ -88,13 +88,13 @@ export interface SelfHostedFeatureRow {
   pro: boolean | string;
 }
 
-export interface SelfHostedLinkCTA {
+interface SelfHostedLinkCTA {
   preface: string;
   label: string;
   href: string;
 }
 
-export interface SelfHostedCommercialPresentation {
+interface SelfHostedCommercialPresentation {
   pageTitle: string;
   pageDescription: string;
   currentPlanLabel: string;

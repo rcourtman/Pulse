@@ -11,7 +11,7 @@ import {
 
 type RawClusterEndpoint = Partial<ClusterEndpoint>;
 
-export type NodeConnectionTestTLSOptions = {
+type NodeConnectionTestTLSOptions = {
   verifySSL?: boolean;
   fingerprint?: string;
   endpoint?: string;
@@ -67,7 +67,7 @@ type RawAgentInstallCommandResponse = {
   token?: unknown;
 };
 
-export type AgentInstallCommandResponse = {
+type AgentInstallCommandResponse = {
   command: string;
   token?: string;
 };
@@ -77,7 +77,7 @@ type RawHostAgentInstallTokenResponse = {
   record?: APITokenRecord | null;
 };
 
-export type HostAgentInstallTokenResponse = {
+type HostAgentInstallTokenResponse = {
   token: string;
   record: APITokenRecord;
 };
@@ -110,7 +110,7 @@ export type ProxmoxSetupCommandResponse = {
   setupToken: string;
 };
 
-export type DownloadedProxmoxSetupScript = {
+type DownloadedProxmoxSetupScript = {
   content: string;
   contentType: string;
   fileName: string;

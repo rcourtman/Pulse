@@ -98,7 +98,7 @@ export function getAPITokenDockerPodmanUsageTitle(entry: APITokenUsagePresentati
     : API_TOKEN_DOCKER_PODMAN_RUNTIMES_LABEL;
 }
 
-export type APITokenExpiryPresentation =
+type APITokenExpiryPresentation =
   | { state: 'none' | 'unknown'; label: string }
   | { state: 'scheduled' | 'expired'; label: string; dateTime: string; timestamp: string };
 

@@ -22,7 +22,7 @@ import type {
 } from './types';
 import { clampCooldownMinutes, fallbackCooldownMinutes } from './types';
 
-export interface UseAlertScheduleStateProps {
+interface UseAlertScheduleStateProps {
   setHasUnsavedChanges: (value: boolean) => void;
   quietHours: () => QuietHoursConfig;
   setQuietHours: (value: QuietHoursConfig) => void;
@@ -39,7 +39,7 @@ export interface UseAlertScheduleStateProps {
   escalationDestinations: () => EscalationDestination[];
 }
 
-export const ALERT_SCHEDULE_TIMEZONES = [
+const ALERT_SCHEDULE_TIMEZONES = [
   'UTC',
   'Africa/Cairo',
   'Africa/Johannesburg',

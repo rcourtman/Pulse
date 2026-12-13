@@ -33,7 +33,7 @@ export type ResourceDetailDrawerTrueNASRowTone = DetailValueTone;
 
 export type ResourceDetailDrawerTrueNASRow = DetailRow;
 
-export type ResourceDetailDrawerTrueNASSection = DetailSection;
+type ResourceDetailDrawerTrueNASSection = DetailSection;
 
 const asString = (value?: string | null): string | null => asTrimmedString(value) ?? null;
 

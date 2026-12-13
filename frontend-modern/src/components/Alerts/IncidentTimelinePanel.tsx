@@ -34,7 +34,7 @@ import {
   getAlertResourceIncidentRefreshLabel,
 } from '@/utils/alertIncidentPresentation';
 
-export interface IncidentTimelinePanelProps {
+interface IncidentTimelinePanelProps {
   timeline: Accessor<Incident | null | undefined>;
   loading: Accessor<boolean>;
   error: Accessor<boolean>;

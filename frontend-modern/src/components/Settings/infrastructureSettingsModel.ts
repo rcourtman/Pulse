@@ -21,7 +21,7 @@ export interface DiscoveryScanStatus {
 
 export type NodeType = 'pve' | 'pbs' | 'pmg';
 
-export interface RepresentedDiscoveryHosts {
+interface RepresentedDiscoveryHosts {
   pve: Set<string>;
   pbs: Set<string>;
   pmg: Set<string>;

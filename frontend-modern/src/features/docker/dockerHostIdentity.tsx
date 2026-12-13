@@ -122,7 +122,7 @@ type DockerStorageBannerSourceEntry = {
   isActive: Accessor<boolean>;
 };
 
-export interface DockerStorageStaleBannerScope {
+interface DockerStorageStaleBannerScope {
   registerUsage: (
     getResources: Accessor<readonly Resource[]>,
     isActive: Accessor<boolean>,
@@ -193,12 +193,12 @@ type DockerSwarmBannerSourceEntry = {
   isActive: Accessor<boolean>;
 };
 
-export interface DockerSwarmStaleBannerRegistration {
+interface DockerSwarmStaleBannerRegistration {
   unregister: () => void;
   isOwner: () => boolean;
 }
 
-export interface DockerSwarmStaleBannerScope {
+interface DockerSwarmStaleBannerScope {
   registerSection: (
     getSection: Accessor<DockerSwarmBannerSection>,
     getResources: Accessor<readonly Resource[]>,

@@ -40,7 +40,7 @@ export const ALERTS_PAGE_SCHEDULE_DESCRIPTION =
 export const ALERTS_PAGE_HISTORY_DESCRIPTION =
   'Search prior alerts, review incident timelines, and inspect alert frequency over time.';
 
-export interface AlertOverviewCardPresentation {
+interface AlertOverviewCardPresentation {
   cardClassName: string;
   iconClassName: string;
   resourceClassName: string;

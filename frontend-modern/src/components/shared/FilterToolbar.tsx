@@ -8,29 +8,26 @@ import {
   type FilterOption,
 } from './FilterButtonGroup';
 
-export const filterToolbarShellClass = '';
-export const filterToolbarRowClass = 'flex flex-wrap items-center gap-2 text-xs text-muted';
-export const filterToolbarContentClass = 'flex flex-col gap-2';
-export const filterToolbarSearchRowClass = 'flex w-full items-center gap-2';
+const filterToolbarShellClass = '';
+const filterToolbarRowClass = 'flex flex-wrap items-center gap-2 text-xs text-muted';
+const filterToolbarContentClass = 'flex flex-col gap-2';
+const filterToolbarSearchRowClass = 'flex w-full items-center gap-2';
 export const filterGroupClass =
   'inline-flex items-center gap-1 rounded-md bg-surface-hover p-0.5 ring-1 ring-border-subtle';
 export const filterLabelClass =
   'px-1.5 text-[9px] font-semibold uppercase tracking-wide text-muted';
 export const filterToolbarControlClass =
   'min-h-11 rounded-md text-xs font-medium sm:h-7 sm:min-h-0';
-export const filterActionButtonClass = `inline-flex items-center gap-1.5 ${filterToolbarControlClass} bg-surface-hover px-2.5 text-muted ring-1 ring-border-subtle transition-colors hover:bg-surface hover:text-base-content`;
-export const filterActionButtonActiveClass = 'bg-surface text-base-content shadow-xs';
+const filterActionButtonClass = `inline-flex items-center gap-1.5 ${filterToolbarControlClass} bg-surface-hover px-2.5 text-muted ring-1 ring-border-subtle transition-colors hover:bg-surface hover:text-base-content`;
+const filterActionButtonActiveClass = 'bg-surface text-base-content shadow-xs';
 export const filterSelectClass =
   'min-h-11 rounded-md border border-border bg-surface px-2 text-xs font-medium text-base-content outline-hidden focus:border-blue-500 sm:h-7 sm:min-h-0';
-export const filterDividerClass = 'hidden h-5 w-px bg-surface-hover sm:block';
 export const filterPanelClass =
   'absolute right-0 top-[calc(100%+0.5rem)] z-80 rounded-md border border-border bg-surface p-3 shadow-lg';
 export const filterPanelDefaultWidthClass = 'w-[min(40rem,calc(100vw-2rem))]';
-export const filterPanelTitleClass = 'text-sm font-medium text-base-content';
-export const filterPanelDescriptionClass = 'text-xs text-muted';
-export const mobileFiltersButtonClass =
+const mobileFiltersButtonClass =
   'flex min-h-11 items-center gap-1.5 rounded-md bg-surface-hover px-2.5 py-1.5 text-xs font-medium text-muted sm:min-h-10';
-export const filterCountBadgeClass =
+const filterCountBadgeClass =
   'ml-0.5 rounded-full bg-blue-500 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white';
 export const filterUtilityBadgeClass =
   'ml-0.5 inline-flex items-center whitespace-nowrap rounded-md bg-surface-alt px-1.5 py-px text-[10px] font-medium text-base-content';
@@ -48,7 +45,7 @@ interface FilterToolbarShellProps extends JSX.HTMLAttributes<HTMLDivElement> {
   children: JSX.Element;
 }
 
-export const FilterToolbarShell: Component<FilterToolbarShellProps> = (props) => {
+const FilterToolbarShell: Component<FilterToolbarShellProps> = (props) => {
   const [local, divProps] = splitProps(props, ['children', 'class']);
   return (
     <div {...divProps} class={`${filterToolbarShellClass} ${local.class ?? ''}`.trim()}>
@@ -135,7 +132,7 @@ interface FilterToolbarContentProps extends JSX.HTMLAttributes<HTMLDivElement> {
   children: JSX.Element;
 }
 
-export const FilterToolbarContent: Component<FilterToolbarContentProps> = (props) => {
+const FilterToolbarContent: Component<FilterToolbarContentProps> = (props) => {
   const [local, divProps] = splitProps(props, ['children', 'class']);
   return (
     <div {...divProps} class={`${filterToolbarContentClass} ${local.class ?? ''}`.trim()}>
@@ -148,7 +145,7 @@ interface FilterToolbarSearchRowProps extends JSX.HTMLAttributes<HTMLDivElement>
   children: JSX.Element;
 }
 
-export const FilterToolbarSearchRow: Component<FilterToolbarSearchRowProps> = (props) => {
+const FilterToolbarSearchRow: Component<FilterToolbarSearchRowProps> = (props) => {
   const [local, divProps] = splitProps(props, ['children', 'class']);
   return (
     <div {...divProps} class={`${filterToolbarSearchRowClass} ${local.class ?? ''}`.trim()}>
@@ -161,27 +158,10 @@ interface FilterToolbarRowProps extends JSX.HTMLAttributes<HTMLDivElement> {
   children: JSX.Element;
 }
 
-export const FilterToolbarRow: Component<FilterToolbarRowProps> = (props) => {
+const FilterToolbarRow: Component<FilterToolbarRowProps> = (props) => {
   const [local, divProps] = splitProps(props, ['children', 'class']);
   return (
     <div {...divProps} class={`${filterToolbarRowClass} ${local.class ?? ''}`.trim()}>
-      {local.children}
-    </div>
-  );
-};
-
-interface FilterGroupProps extends JSX.HTMLAttributes<HTMLDivElement> {
-  children: JSX.Element;
-  label?: JSX.Element;
-}
-
-export const FilterGroup: Component<FilterGroupProps> = (props) => {
-  const [local, divProps] = splitProps(props, ['children', 'label', 'class']);
-  return (
-    <div {...divProps} class={`${filterGroupClass} ${local.class ?? ''}`.trim()}>
-      <Show when={local.label}>
-        <span class={filterLabelClass}>{local.label}</span>
-      </Show>
       {local.children}
     </div>
   );
@@ -197,7 +177,7 @@ export interface FilterSegmentOption {
   tone?: FilterButtonGroupOptionTone;
 }
 
-export const COMPACT_FILTER_TOGGLE_MAX_OPTIONS = 5;
+const COMPACT_FILTER_TOGGLE_MAX_OPTIONS = 5;
 
 export const isCompactFilterToggleGroupEligible = (
   options: readonly FilterSegmentOption[],
@@ -306,13 +286,6 @@ export const LabeledFilterToggleGroup: Component<LabeledFilterToggleGroupProps> 
       </Show>
     </>
   );
-};
-
-type FilterDividerProps = JSX.HTMLAttributes<HTMLDivElement>;
-
-export const FilterDivider: Component<FilterDividerProps> = (props) => {
-  const [local, divProps] = splitProps(props, ['class']);
-  return <div {...divProps} class={`${filterDividerClass} ${local.class ?? ''}`.trim()} />;
 };
 
 interface LabeledFilterSelectProps extends JSX.SelectHTMLAttributes<HTMLSelectElement> {

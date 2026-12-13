@@ -1,12 +1,7 @@
 import type { SelectionCardOption } from '@/components/shared/SelectionCardGroup';
 import type { AIProviderHealthStatus } from '@/utils/aiProviderHealthPresentation';
 import { getProviderFromModelId } from '@/utils/aiProviderPresentation';
-import type {
-  AIProvider,
-  AIProviderTestResult,
-  AISettings as AISettingsType,
-  ModelInfo,
-} from '@/types/ai';
+import type { AIProvider, AIProviderTestResult, AISettings as AISettingsType } from '@/types/ai';
 
 export type AIProviderCredentialsFormState = {
   anthropicApiKey: string;
@@ -31,7 +26,7 @@ export type AIProviderCredentialsFormState = {
   claudeSubscriptionEnabled: boolean;
 };
 
-export type AIProviderConfig = {
+type AIProviderConfig = {
   provider: AIProvider;
   title: string;
   configuredLabel?: string;
@@ -66,8 +61,6 @@ export type ProviderHealthState = {
 };
 
 export type ProviderTestResult = AIProviderTestResult;
-
-export type AIAvailableModel = ModelInfo;
 
 export const AI_PROVIDERS: AIProvider[] = [
   'anthropic',

@@ -1,13 +1,13 @@
 import { t } from '@/i18n';
 import type { AlertTab } from '@/features/alerts/types';
 
-export interface AlertTabPresentationOptions {
+interface AlertTabPresentationOptions {
   isActive: boolean;
   isDisabled: boolean;
   collapsed?: boolean;
 }
 
-export interface AlertTabGroup {
+interface AlertTabGroup {
   id: 'status' | 'configuration';
   label: string;
   items: { id: AlertTab; label: string }[];

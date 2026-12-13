@@ -35,7 +35,7 @@ type StoragePoolsTableRecordItem = {
   record: StorageRecord;
 };
 
-export type StoragePoolsTableItem = StoragePoolsTableGroupItem | StoragePoolsTableRecordItem;
+type StoragePoolsTableItem = StoragePoolsTableGroupItem | StoragePoolsTableRecordItem;
 
 export const buildStoragePoolsTableItems = (
   groups: readonly StoragePoolsTableGroupModel[],

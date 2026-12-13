@@ -44,7 +44,7 @@ export interface HistoryItem {
   liveAlert?: Pick<Alert, 'type' | 'value' | 'lastSeen' | 'metricStatus' | 'metadata'>;
 }
 
-export interface AlertHistoryRowCopy {
+interface AlertHistoryRowCopy {
   /** What the row leads with. */
   text: string;
   /** What clears an open threshold alert from here. */
@@ -74,7 +74,7 @@ export interface AlertSeverityCounts {
  * The frequency chart's series: each period's alerts by severity as well as
  * in total, so a busy period shows how bad it was.
  */
-export interface AlertFrequencySeries extends AlertTrendSeries {
+interface AlertFrequencySeries extends AlertTrendSeries {
   severityBuckets: AlertSeverityCounts[];
 }
 
@@ -86,7 +86,7 @@ export const alertSeverityCountKey = (severity: string | undefined): keyof Alert
   return normalized === 'info' ? 'info' : 'warning';
 };
 
-export interface AlertAxisTick {
+interface AlertAxisTick {
   position: number;
   label: string;
   align: 'start' | 'center' | 'end';

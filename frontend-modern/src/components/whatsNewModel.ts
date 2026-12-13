@@ -92,7 +92,7 @@ export type ReleaseVisual = {
   after: string;
 };
 
-export type ReleaseChangeGroup = {
+type ReleaseChangeGroup = {
   label: string;
   body: string;
   itemCount: number;
@@ -335,7 +335,7 @@ export const extractReleaseVisuals = (markdown: string, version: string): Releas
 /**
  * Extract structured user-facing change groups from a published release body.
  */
-export const extractChangeGroups = (markdown: string): ReleaseChangeGroup[] => {
+const extractChangeGroups = (markdown: string): ReleaseChangeGroup[] => {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const headings = headingsIn(lines);
   const groups: ReleaseChangeGroup[] = [];

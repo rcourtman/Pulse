@@ -19,7 +19,7 @@ type UseStorageResourceHighlightOptions = {
 // A deep link names a record by its id, by the metrics id alerts and history
 // use, or by name. A name only counts when one record carries it: every
 // Proxmox node can have a `local-zfs`.
-export const findHighlightedStorageRecord = (
+const findHighlightedStorageRecord = (
   records: StorageRecord[],
   resource: string | null | undefined,
 ): StorageRecord | null => {

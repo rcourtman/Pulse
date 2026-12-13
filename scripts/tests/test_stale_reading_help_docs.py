@@ -1399,7 +1399,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts"
         )
         for marker in (
-            "export const PROXMOX_VE_STALE_NODES_NAMED = 3;",
+            "const PROXMOX_VE_STALE_NODES_NAMED = 3;",
             "return `Last Proxmox VE reading: ${list}.`;",
             "return `${node.name} (no reading time reported)`;",
             "pluralize(remaining, 'more node', 'more nodes')",

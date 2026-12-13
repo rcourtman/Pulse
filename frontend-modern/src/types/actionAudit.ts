@@ -10,16 +10,16 @@ export type ActionAuditState =
 
 export type ActionAuditApprovalPolicy = 'none' | 'dry_run_only' | 'admin' | 'mfa';
 
-export type ActionActorKind = 'user' | 'api_token' | 'service' | 'policy';
+type ActionActorKind = 'user' | 'api_token' | 'service' | 'policy';
 
-export interface ActionActor {
+interface ActionActor {
   subjectId: string;
   kind: ActionActorKind;
   credentialId: string;
   orgId: string;
 }
 
-export interface ActionAuditRequest {
+interface ActionAuditRequest {
   requestId: string;
   resourceId: string;
   capabilityName: string;
@@ -37,17 +37,17 @@ export interface ActionResourceReference {
 
 export type ResourceActionRequest = Omit<ActionAuditRequest, 'actor'>;
 
-export interface ActionApprovalRequirement {
+interface ActionApprovalRequirement {
   version: number;
   floor: ActionAuditApprovalPolicy;
   quorum: number;
   disallowRequester: boolean;
 }
 
-export type ActionPolicyDecisionStatus = 'resolved' | 'legacy_unknown';
+type ActionPolicyDecisionStatus = 'resolved' | 'legacy_unknown';
 export type ActionPolicyAuthorityKind =
   'capability_registry' | 'tenant_patrol_policy' | 'resource_operator_policy';
-export type ActionPolicyAuthorityStatus = 'consulted' | 'unavailable' | 'not_found';
+type ActionPolicyAuthorityStatus = 'consulted' | 'unavailable' | 'not_found';
 export type ActionPolicyReasonCode =
   | 'capability_approval_none'
   | 'capability_approval_admin'
@@ -72,7 +72,7 @@ export type ActionPolicyReasonCode =
   | 'resource_window_open'
   | 'resource_window_closed';
 
-export interface ActionPolicyDecisionScope {
+interface ActionPolicyDecisionScope {
   orgId: string;
   resourceId: string;
   capabilityName: string;
@@ -88,7 +88,7 @@ export interface ActionPolicyAuthorityFactor {
   reasonCodes: ActionPolicyReasonCode[];
 }
 
-export interface ActionPolicyDecisionProvenance {
+interface ActionPolicyDecisionProvenance {
   version: number;
   status: ActionPolicyDecisionStatus;
   decisionId?: string;
@@ -100,7 +100,7 @@ export interface ActionPolicyDecisionProvenance {
   requiresApproval: boolean;
 }
 
-export interface ActionAuditPreflight {
+interface ActionAuditPreflight {
   target?: string;
   currentState?: string;
   intendedChange?: string;
@@ -130,7 +130,7 @@ export interface ActionAuditPlan {
   preflight?: ActionAuditPreflight;
 }
 
-export interface ActionAuditApprovalRecord {
+interface ActionAuditApprovalRecord {
   actor: string;
   method: string;
   timestamp: string;
@@ -152,7 +152,7 @@ export type ActionVerificationTruthStatus =
   'not_attempted' | 'confirmed' | 'contradicted' | 'inconclusive';
 export type ActionEvidenceClass = 'none' | 'agent_attested' | 'independent';
 
-export interface ActionEvidenceRef {
+interface ActionEvidenceRef {
   id: string;
   kind: string;
   digest: string;
@@ -189,8 +189,8 @@ export interface ActionVerificationTruth {
   evidence?: ActionEvidence[];
 }
 
-export type ActionCompensationSupport = 'unavailable' | 'declared';
-export type ActionCompensationStatus =
+type ActionCompensationSupport = 'unavailable' | 'declared';
+type ActionCompensationStatus =
   | 'not_available'
   | 'not_needed'
   | 'not_attempted'
@@ -199,14 +199,14 @@ export type ActionCompensationStatus =
   | 'failed'
   | 'inconclusive';
 
-export interface ActionRestoredState {
+interface ActionRestoredState {
   subjectId: string;
   expectedDigest: string;
   observedDigest: string;
   observedAt: string;
 }
 
-export interface ActionCompensationTruth {
+interface ActionCompensationTruth {
   support: ActionCompensationSupport;
   strategy?: string;
   trigger?: string;
@@ -230,7 +230,7 @@ export interface ActionResultV2 {
   compensation: ActionCompensationTruth;
 }
 
-export interface ActionAuditExecutionResult {
+interface ActionAuditExecutionResult {
   success: boolean;
   output?: string;
   errorMessage?: string;
@@ -238,7 +238,7 @@ export interface ActionAuditExecutionResult {
   actionResultV2?: ActionResultV2;
 }
 
-export type ActionVerificationStatus = 'unknown' | 'verified' | 'unverified' | 'failed';
+type ActionVerificationStatus = 'unknown' | 'verified' | 'unverified' | 'failed';
 
 export type ActionAuditRefusalPrefix =
   | 'plan_drift:'
@@ -252,7 +252,7 @@ export type ActionAuditRefusalPrefix =
   | 'action_emergency_stop:'
   | 'action_replan_required:';
 
-export interface ActionVerificationOutcome {
+interface ActionVerificationOutcome {
   status: ActionVerificationStatus;
   evidenceSummary?: string;
 }
@@ -319,7 +319,7 @@ export interface ActionAuditListResponse {
   available: boolean;
 }
 
-export interface ActionLifecycleEvent {
+interface ActionLifecycleEvent {
   actionId: string;
   timestamp: string;
   kind: 'transition' | 'decision' | 'legacy';
@@ -330,8 +330,8 @@ export interface ActionLifecycleEvent {
   message?: string;
 }
 
-export type ActionDispatchState = 'queued' | 'claimed' | 'receipt_pending' | 'receipt_recorded';
-export interface ActionDispatchAttempt {
+type ActionDispatchState = 'queued' | 'claimed' | 'receipt_pending' | 'receipt_recorded';
+interface ActionDispatchAttempt {
   id: string;
   actionId: string;
   state: ActionDispatchState;
@@ -342,7 +342,7 @@ export interface ActionDispatchAttempt {
   dispatchCount: number;
 }
 
-export interface ActionDispatchReceipt {
+interface ActionDispatchReceipt {
   attemptId: string;
   actionId: string;
   transportRequestId: string;
@@ -358,7 +358,7 @@ export interface ActionDetailResponse {
   readOnly?: boolean;
 }
 
-export interface ActionReadiness {
+interface ActionReadiness {
   ready: boolean;
   code: string;
   message: string;

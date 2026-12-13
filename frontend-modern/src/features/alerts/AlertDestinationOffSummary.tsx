@@ -25,4 +25,4 @@ export function AlertDestinationOffSummary(props: AlertDestinationOffSummaryProp
   );
 }
 
-export const ALERT_DESTINATION_SHOW_SETTINGS_LABEL = 'Show settings';
+const ALERT_DESTINATION_SHOW_SETTINGS_LABEL = 'Show settings';

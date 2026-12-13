@@ -122,11 +122,6 @@ export const isPro = createRoot(() =>
   }),
 );
 
-export function commercialOverflowDaysRemaining(): number | null {
-  const current = commercialPostureState()?.overflow_days_remaining;
-  return typeof current === 'number' && Number.isFinite(current) ? current : null;
-}
-
 export function getUpgradeReason(key: string) {
   const current = commercialPostureState();
   if (!current?.upgrade_reasons?.length) return undefined;

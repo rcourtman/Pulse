@@ -36,12 +36,12 @@ export type MobileNavBarProps = {
   onUtilityClick: (tab: MobileNavBarUtilityTab) => void;
 };
 
-export type MobileNavBarPrimaryDestination = { kind: 'primary'; tab: MobileNavBarPrimaryTab };
-export type MobileNavBarUtilityDestination = { kind: 'utility'; tab: MobileNavBarUtilityTab };
+type MobileNavBarPrimaryDestination = { kind: 'primary'; tab: MobileNavBarPrimaryTab };
+type MobileNavBarUtilityDestination = { kind: 'utility'; tab: MobileNavBarUtilityTab };
 export type MobileNavBarDestination =
   MobileNavBarPrimaryDestination | MobileNavBarUtilityDestination;
 
-export type MobileNavBarLayout = {
+type MobileNavBarLayout = {
   platformDestinations: MobileNavBarPrimaryDestination[];
   fixedDestinations: MobileNavBarDestination[];
   overflowDestinations: MobileNavBarDestination[];
@@ -83,13 +83,13 @@ export function buildOrderedMobileNavTabs<T extends { id: string }>(
   return ordered;
 }
 
-export function buildOrderedMobileNavPrimaryTabs(
+function buildOrderedMobileNavPrimaryTabs(
   tabs: MobileNavBarPrimaryTab[],
 ): MobileNavBarPrimaryTab[] {
   return buildOrderedMobileNavTabs(tabs, MOBILE_NAV_PRIMARY_PRIORITY);
 }
 
-export function buildOrderedMobileNavUtilityTabs(
+function buildOrderedMobileNavUtilityTabs(
   tabs: MobileNavBarUtilityTab[],
 ): MobileNavBarUtilityTab[] {
   return buildOrderedMobileNavTabs(tabs, MOBILE_NAV_UTILITY_PRIORITY);

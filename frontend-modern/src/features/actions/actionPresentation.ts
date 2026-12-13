@@ -42,7 +42,7 @@ export const getActionOriginLabel = (origin?: ActionAuditOrigin): string | undef
   return 'From Pulse';
 };
 
-export interface ActionOriginDestination {
+interface ActionOriginDestination {
   href: string;
   exact: boolean;
 }
@@ -57,7 +57,7 @@ export const getActionOriginDestination = (
     : { href: PATROL_PATH, exact: false };
 };
 
-export interface ActionInboxStatePresentation {
+interface ActionInboxStatePresentation {
   accentClass: string;
   label: string;
   tone: MetadataBadgeTone;
@@ -110,7 +110,7 @@ export const sortOpenActionsForReview = (
     return Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
   });
 
-export interface ActionApprovalBadgePresentation {
+interface ActionApprovalBadgePresentation {
   count: number;
   label: string;
 }
@@ -126,7 +126,7 @@ export const getActionApprovalBadgePresentation = (
   };
 };
 
-export interface ActionsWatchOnlyEmptyStateInput {
+interface ActionsWatchOnlyEmptyStateInput {
   // False while AI is off or unconfigured: Patrol is not running at all, so
   // naming its Watch only mode (or pitching Pro modes) would be untrue.
   aiEnabled: boolean;
@@ -137,7 +137,7 @@ export interface ActionsWatchOnlyEmptyStateInput {
   upgradeDestination: UpgradeDestination;
 }
 
-export type ActionsWatchOnlyEmptyStatePresentation =
+type ActionsWatchOnlyEmptyStatePresentation =
   | { kind: 'switch'; body: string; actionLabel: string }
   | { kind: 'upgrade'; body: string; actionLabel?: string; destination?: UpgradeDestination };
 
@@ -167,7 +167,7 @@ export const getActionsWatchOnlyEmptyState = (
   return presentation;
 };
 
-export interface ActionResourcePresentation {
+interface ActionResourcePresentation {
   detail: string;
   label: string;
 }

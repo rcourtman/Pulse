@@ -3,7 +3,7 @@ import Shield from 'lucide-solid/icons/shield';
 import ShieldAlert from 'lucide-solid/icons/shield-alert';
 import ShieldCheck from 'lucide-solid/icons/shield-check';
 
-export interface SecurityScoreTonePresentation {
+interface SecurityScoreTonePresentation {
   headerBg: string;
   headerBorder: string;
   iconWrap: string;
@@ -13,13 +13,13 @@ export interface SecurityScoreTonePresentation {
   badge: string;
 }
 
-export interface SecurityScorePresentation {
+interface SecurityScorePresentation {
   label: 'Strong' | 'Moderate' | 'Weak';
   tone: SecurityScoreTonePresentation;
   icon: 'shield-check' | 'shield' | 'shield-alert';
 }
 
-export interface SecurityWarningPresentation {
+interface SecurityWarningPresentation {
   background: string;
   border: string;
   message: string;
@@ -36,7 +36,7 @@ export interface SecurityWarningPresentation {
  */
 export type SecurityStatusDetailLevel = 'public' | 'authenticated' | 'privileged';
 
-export interface SecurityRuntimeWarningVisibilityOptions {
+interface SecurityRuntimeWarningVisibilityOptions {
   detailLevel?: SecurityStatusDetailLevel;
   hasAuthentication: boolean;
   exportProtected: boolean;
@@ -44,19 +44,19 @@ export interface SecurityRuntimeWarningVisibilityOptions {
   publicAccess?: boolean;
 }
 
-export interface SecurityFeatureStatePresentation {
+interface SecurityFeatureStatePresentation {
   label: 'Yes' | 'No';
   className: string;
 }
 
-export interface SecurityFeatureCardPresentation {
+interface SecurityFeatureCardPresentation {
   cardClassName: string;
   iconClassName: string;
   statusLabel: 'Enabled' | 'Disabled';
   criticalLabelClassName: string;
 }
 
-export type SecurityHardeningActionKey =
+type SecurityHardeningActionKey =
   'enable-authentication' | 'protect-exports' | 'configure-https' | 'create-api-token';
 
 export interface SecurityHardeningAction {
@@ -81,7 +81,7 @@ export interface SecurityPostureStatus {
   clientIP?: string;
 }
 
-export interface SecurityPostureItem {
+interface SecurityPostureItem {
   key: 'authentication' | 'oidc' | 'proxy' | 'token' | 'export' | 'https' | 'audit';
   label: string;
   enabled: boolean;

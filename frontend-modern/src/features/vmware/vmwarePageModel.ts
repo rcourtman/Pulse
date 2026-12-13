@@ -23,19 +23,16 @@ import { workloadNodeScopeId } from '@/components/Workloads/workloadTopology';
 export type VmwarePageTabId = 'overview' | 'storage' | 'networks' | 'health' | 'activity';
 export type VmwareDatastoreStatusFilter =
   'all' | 'accessible' | 'attention' | 'inaccessible' | 'maintenance' | 'unknown';
-export type VmwareVirtualMachineStatusFilter =
+type VmwareVirtualMachineStatusFilter =
   'all' | 'powered-on' | 'attention' | 'powered-off' | 'suspended' | 'unknown';
 export type VmwareNetworkStatusFilter = 'all' | 'healthy' | 'attention' | 'unknown';
 export type VmwareIncidentSeverityFilter = 'all' | 'attention' | 'critical' | 'warning' | 'info';
-export type VmwareIncidentSeverityBucket = Exclude<
-  VmwareIncidentSeverityFilter,
-  'all' | 'attention'
->;
+type VmwareIncidentSeverityBucket = Exclude<VmwareIncidentSeverityFilter, 'all' | 'attention'>;
 export type VmwareActivityStatusFilter = 'all' | 'tasks' | 'events' | 'failed';
-export type VmwareActivityKind = 'task' | 'event' | 'activity';
+type VmwareActivityKind = 'task' | 'event' | 'activity';
 export type VmwareActivityStateBucket = 'success' | 'running' | 'failed' | 'unknown';
 
-export type VmwareTabSpec = {
+type VmwareTabSpec = {
   id: VmwarePageTabId;
   label: string;
   path: string;
@@ -150,7 +147,7 @@ export function buildVmwarePageModel(
   };
 }
 
-export type VmwareTabInventoryEvidence = {
+type VmwareTabInventoryEvidence = {
   typeCounts?: Partial<Record<ResourceType, number>>;
   incidentCount?: number;
   hasActivityInventory?: boolean;
@@ -632,7 +629,7 @@ const DATASTORE_ISSUE_LABELS = {
   attention: 'Attention',
 } as const;
 
-export type VmwareRowIssue = PlatformIssue & {
+type VmwareRowIssue = PlatformIssue & {
   stale: boolean;
   // The vCenter connection reported an explicit collection failure (error,
   // failed or unauthorized), not just a reading that aged out.
@@ -815,7 +812,7 @@ export function buildVmwareIncidentRows(resources: Resource[]): VmwareIncidentRo
   );
 }
 
-export type VmwareHealthPosture = {
+type VmwareHealthPosture = {
   critical: number;
   warning: number;
   info: number;

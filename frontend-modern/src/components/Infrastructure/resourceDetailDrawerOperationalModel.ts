@@ -2,19 +2,19 @@ import type { Resource } from '@/types/resource';
 import type { KubernetesMetricCapabilities, PlatformData } from './resourceDetailMappers';
 import { buildServiceDetailLinks, type ServiceDetailLink } from './serviceDetailLinks';
 
-export type ResourceDetailDrawerOperationalBadge = {
+type ResourceDetailDrawerOperationalBadge = {
   label: string;
   classes: string;
   title: string;
 };
 
-export type ResourceDetailDrawerSummary = {
+type ResourceDetailDrawerSummary = {
   label: string;
   className: string;
   title: string;
 };
 
-export type ResourceDetailDrawerOperationalLink = ServiceDetailLink;
+type ResourceDetailDrawerOperationalLink = ServiceDetailLink;
 
 type SourceStatusMap = NonNullable<PlatformData['sourceStatus']>;
 

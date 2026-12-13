@@ -25,7 +25,7 @@ import {
 import { titleCaseDelimitedLabel } from '@/utils/textPresentation';
 export { getSourceTypeLabel as formatSourceType } from '@/utils/sourceTypePresentation';
 
-export type ProxmoxPlatformData = {
+type ProxmoxPlatformData = {
   nodeName?: string;
   clusterName?: string;
   vmid?: number;
@@ -141,7 +141,7 @@ export type PlatformData = {
   matches?: unknown;
 };
 
-export type DockerRuntimeCommand = {
+type DockerRuntimeCommand = {
   id?: string;
   type?: string;
   status?: string;
@@ -414,7 +414,7 @@ const buildTypedGPUTemperatureKeys = (gpus?: HostSensorSummary['gpu']) => {
 // lease no longer collects (models.HostAgentStoppedReportingReason).
 export const HOST_AGENT_STOPPED_REPORTING_REASON = 'host agent stopped reporting';
 
-export type TemperatureRowsOptions = {
+type TemperatureRowsOptions = {
   /**
    * Why the machine's own sensor readings are retained rather than current,
    * such as a host agent past its reporting lease. Disk rows keep their own

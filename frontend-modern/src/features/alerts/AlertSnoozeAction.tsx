@@ -33,7 +33,7 @@ export function snoozePresetExpiry(preset: SnoozePreset, now = new Date()): Date
   return new Date(now.getTime() + hours * 60 * 60 * 1000);
 }
 
-export function formatSnoozePresetExpiry(expiry: Date, now: Date): string {
+function formatSnoozePresetExpiry(expiry: Date, now: Date): string {
   const locale = getActiveLocale();
   const sameDay =
     expiry.getFullYear() === now.getFullYear() &&

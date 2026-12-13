@@ -14,8 +14,7 @@ export interface FilterOption<T extends string | number> {
   disabled?: boolean;
 }
 
-export type FilterButtonGroupVariant =
-  'default' | 'settings' | 'compact' | 'prominent' | 'segmented';
+type FilterButtonGroupVariant = 'default' | 'settings' | 'compact' | 'prominent' | 'segmented';
 export type FilterButtonGroupOptionTone =
   'default' | 'info' | 'success' | 'warning' | 'danger' | 'muted';
 

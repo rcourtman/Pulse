@@ -12,13 +12,13 @@ import {
   type ProbeAgentOption,
 } from '@/utils/availabilityProbeAgents';
 
-export const AVAILABILITY_SETTINGS_PATH = '/settings/monitoring/availability';
+const AVAILABILITY_SETTINGS_PATH = '/settings/monitoring/availability';
 export const AVAILABILITY_ADD_QUERY_PARAM = 'add';
-export const AVAILABILITY_ADD_TARGET_VALUE = 'target';
-export const AVAILABILITY_TARGET_KIND_QUERY_PARAM = 'targetKind';
-export const AVAILABILITY_TARGET_NAME_QUERY_PARAM = 'name';
-export const AVAILABILITY_TARGET_ADDRESS_QUERY_PARAM = 'address';
-export const AVAILABILITY_TARGET_FROM_QUERY_PARAM = 'from';
+const AVAILABILITY_ADD_TARGET_VALUE = 'target';
+const AVAILABILITY_TARGET_KIND_QUERY_PARAM = 'targetKind';
+const AVAILABILITY_TARGET_NAME_QUERY_PARAM = 'name';
+const AVAILABILITY_TARGET_ADDRESS_QUERY_PARAM = 'address';
+const AVAILABILITY_TARGET_FROM_QUERY_PARAM = 'from';
 
 export function buildAvailabilitySettingsPath(): string {
   return AVAILABILITY_SETTINGS_PATH;
@@ -205,7 +205,7 @@ export function getAvailabilityTargetStatusLabel(
 // availability_poller.go derives the resource status: a failing probe is
 // offline only once its consecutive failures reach the failure threshold
 // (default 2) and needs attention before that.
-export type AvailabilityTargetHealth = 'paused' | 'pending' | 'healthy' | 'attention' | 'offline';
+type AvailabilityTargetHealth = 'paused' | 'pending' | 'healthy' | 'attention' | 'offline';
 
 const DEFAULT_AVAILABILITY_FAILURE_THRESHOLD = 2;
 

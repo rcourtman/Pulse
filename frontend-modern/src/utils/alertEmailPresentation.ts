@@ -56,7 +56,7 @@ export const ALERT_EMAIL_TEST_LABEL = 'Send test email';
 export const ALERT_EMAIL_TESTING_LABEL = 'Sending test email…';
 export const ALERT_EMAIL_TEST_DISABLED_HINT = 'Enable email notifications to send a test.';
 
-export interface AlertEmailTransportNotice {
+interface AlertEmailTransportNotice {
   kind: 'port587-tls' | 'port587-plain' | 'port465-non-tls' | 'port25-tls';
   tone: 'warning' | 'info';
   message: string;
@@ -67,7 +67,7 @@ export interface AlertEmailTransportNotice {
   };
 }
 
-export interface AlertEmailServerIssue {
+interface AlertEmailServerIssue {
   message: string;
   actionLabel?: string;
   patch?: {
@@ -78,7 +78,7 @@ export interface AlertEmailServerIssue {
   };
 }
 
-export interface AlertEmailRecipientsIssue {
+interface AlertEmailRecipientsIssue {
   message: string;
   actionLabel: string;
   splitRecipients: string[];

@@ -1,4 +1,4 @@
-export interface DiagnosticsNode {
+interface DiagnosticsNode {
   id: string;
   name: string;
   host: string;
@@ -11,7 +11,7 @@ export interface DiagnosticsNode {
   clusterInfo?: Record<string, unknown>;
 }
 
-export interface DiagnosticsPBS {
+interface DiagnosticsPBS {
   id: string;
   name: string;
   host: string;
@@ -30,7 +30,7 @@ export interface DiagnosticsPBS {
   };
 }
 
-export interface SystemDiagnostic {
+interface SystemDiagnostic {
   os: string;
   arch: string;
   goVersion: string;
@@ -46,7 +46,7 @@ export interface SystemDiagnostic {
   gcMemoryLimitMB?: number;
 }
 
-export interface DiscoveryDiagnostic {
+interface DiscoveryDiagnostic {
   enabled: boolean;
   configuredSubnet?: string;
   activeSubnet?: string;
@@ -62,7 +62,7 @@ export interface DiscoveryDiagnostic {
   history?: DiscoveryHistoryDiagnostic[];
 }
 
-export interface DiscoveryHistoryDiagnostic {
+interface DiscoveryHistoryDiagnostic {
   startedAt?: string;
   completedAt?: string;
   duration?: string;
@@ -75,7 +75,7 @@ export interface DiscoveryHistoryDiagnostic {
   [key: string]: unknown;
 }
 
-export interface APITokenDiagnostic {
+interface APITokenDiagnostic {
   enabled: boolean;
   tokenCount: number;
   recommendTokenSetup: boolean;
@@ -83,7 +83,7 @@ export interface APITokenDiagnostic {
   notes?: string[];
 }
 
-export interface DockerAgentDiagnostic {
+interface DockerAgentDiagnostic {
   agentsTotal: number;
   agentsOnline: number;
   agentsReportingVersion: number;
@@ -98,21 +98,21 @@ export interface DockerAgentDiagnostic {
   notes?: string[];
 }
 
-export interface AlertsOverrideDiagnostic {
+interface AlertsOverrideDiagnostic {
   key: string;
   disabled?: boolean;
   disableConnectivity?: boolean;
   thresholds?: Record<string, number>;
 }
 
-export interface AlertsDiagnostic {
+interface AlertsDiagnostic {
   missingCooldown: boolean;
   missingGroupingWindow: boolean;
   notes?: string[];
   overrides?: AlertsOverrideDiagnostic[];
 }
 
-export interface MetricsStoreDiagnostic {
+interface MetricsStoreDiagnostic {
   enabled: boolean;
   status: 'healthy' | 'buffering' | 'empty' | 'unavailable';
   dbSize?: number;

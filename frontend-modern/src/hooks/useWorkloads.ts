@@ -500,7 +500,7 @@ const parseProviderLastReadingMs = (value: string | number | undefined): number 
   return null;
 };
 
-export interface ResolvedWorkloadStalePresentation {
+interface ResolvedWorkloadStalePresentation {
   age: string | null;
   badge: string;
   detail: string;
@@ -1064,7 +1064,7 @@ export const __resetWorkloadsCacheForTests = () => {
   workloadsCaches.clear();
 };
 
-export interface UseWorkloadsOptions {
+interface UseWorkloadsOptions {
   /** Optional canonical snapshot owned by a platform page. */
   resourceSnapshot?: Accessor<Resource[] | undefined>;
   /** Changed IDs from the same committed snapshot, or null for a full refresh. */

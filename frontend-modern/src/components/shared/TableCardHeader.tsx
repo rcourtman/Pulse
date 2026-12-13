@@ -1,6 +1,6 @@
 import { Show, type Component, type JSX } from 'solid-js';
 
-export type TableCardHeaderProps = {
+type TableCardHeaderProps = {
   title?: JSX.Element;
   actions?: JSX.Element;
   showClearAction?: boolean;
@@ -9,7 +9,7 @@ export type TableCardHeaderProps = {
   onClear?: () => void;
 };
 
-export const TABLE_CARD_HEADER_CLASS =
+const TABLE_CARD_HEADER_CLASS =
   'flex items-center gap-3 border-b border-border bg-surface-hover px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted';
 
 export const TABLE_CARD_HEADER_CLEAR_BUTTON_CLASS = [

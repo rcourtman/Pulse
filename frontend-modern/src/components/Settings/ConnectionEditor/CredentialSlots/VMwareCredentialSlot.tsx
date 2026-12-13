@@ -15,7 +15,7 @@ import { MonitoredSystemImpactPreview } from '../../MonitoredSystemImpactPreview
 import type { VMwareConnection } from '@/api/vmware';
 import type { VMwareSettingsPanelState } from '../../useVMwareSettingsPanelState';
 
-export interface VMwareCredentialSlotProps {
+interface VMwareCredentialSlotProps {
   state: VMwareSettingsPanelState;
   editingConnection?: VMwareConnection | null;
   onCancel: () => void;

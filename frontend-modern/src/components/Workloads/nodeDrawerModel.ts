@@ -7,20 +7,19 @@ import type { HostGPUSensor, Node } from '@/types/api';
 
 import type { GuestDrawerHistoryGroupConfig, GuestDrawerHistoryTarget } from './guestDrawerModel';
 
-export interface NodeDrawerHistoryTarget extends GuestDrawerHistoryTarget {
+interface NodeDrawerHistoryTarget extends GuestDrawerHistoryTarget {
   resourceType: Extract<HistoryResourceType, 'agent' | 'node'>;
 }
 
 const stripAgentPrefix = (value: string): string =>
   value.startsWith('agent:') ? value.slice('agent:'.length) : value;
 
-export const NODE_DRAWER_HISTORY_GROUPS: GuestDrawerHistoryGroupConfig[] =
-  HOST_METRICS_HISTORY_GROUPS;
+const NODE_DRAWER_HISTORY_GROUPS: GuestDrawerHistoryGroupConfig[] = HOST_METRICS_HISTORY_GROUPS;
 
 // The PVE node API exposes utilization and network history, while host disk
 // throughput is available only from an attached Unified Agent. Keep thermals
 // because Pulse can collect and persist them through the node temperature path.
-export const PVE_API_NODE_HISTORY_GROUPS: GuestDrawerHistoryGroupConfig[] =
+const PVE_API_NODE_HISTORY_GROUPS: GuestDrawerHistoryGroupConfig[] =
   HOST_METRICS_HISTORY_GROUPS.filter((group) => group.id !== 'disk-io');
 
 export const getNodeDrawerHistoryTarget = (node: Node): NodeDrawerHistoryTarget | null => {

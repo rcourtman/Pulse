@@ -1,12 +1,12 @@
 import type { EvidenceEnvelope, EvidencePermissions } from '@/types/operationalTrust';
 
 export type RecoveryPlatform = string;
-export type RecoveryKind = 'snapshot' | 'backup' | 'other' | (string & {});
-export type RecoveryMode = 'snapshot' | 'local' | 'remote' | (string & {});
+type RecoveryKind = 'snapshot' | 'backup' | 'other' | (string & {});
+type RecoveryMode = 'snapshot' | 'local' | 'remote' | (string & {});
 export type RecoveryOutcome =
   'success' | 'warning' | 'failed' | 'running' | 'unknown' | (string & {});
 
-export interface RecoveryExternalRef {
+interface RecoveryExternalRef {
   type: string;
   namespace?: string;
   name?: string;
@@ -85,12 +85,12 @@ export interface RecoveryPointsTransportResponse {
 }
 
 export type ProtectionState = 'protected' | 'attention' | 'unprotected' | 'unknown';
-export type ProtectionFreshness = 'current' | 'stale' | 'unknown';
-export type ProtectionVerification = 'verified' | 'unverified' | 'stale' | 'unknown';
-export type ProtectionCoverage = 'complete' | 'partial' | 'none' | 'unknown';
+type ProtectionFreshness = 'current' | 'stale' | 'unknown';
+type ProtectionVerification = 'verified' | 'unverified' | 'stale' | 'unknown';
+type ProtectionCoverage = 'complete' | 'partial' | 'none' | 'unknown';
 // Which posture rule decided the state. Absent on assessments stored before the
 // server named reasons; a newer server may send a reason this build lacks.
-export type ProtectionReason =
+type ProtectionReason =
   | 'recent-verified'
   | 'recent'
   | 'source-failed'
@@ -105,7 +105,7 @@ export type ProtectionReason =
   | 'no-backup';
 export type ProtectionHistoryCompleteness = 'complete' | 'partial' | 'unavailable' | 'unknown';
 
-export type ProtectionUnreadScopeKind = 'node' | 'storage' | 'datastore' | 'namespace';
+type ProtectionUnreadScopeKind = 'node' | 'storage' | 'datastore' | 'namespace';
 
 // One part of a provider's backup history that its latest read could not
 // reach: a PVE node or storage, or a PBS datastore or namespace.

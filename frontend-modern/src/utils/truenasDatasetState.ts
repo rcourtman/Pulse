@@ -44,7 +44,7 @@ export type TrueNASStaleNotice = ProviderStaleNotice & {
   lastReadingMs?: number | null;
 };
 
-export const isTrueNASCollectionFailureStatus = (status: unknown): boolean =>
+const isTrueNASCollectionFailureStatus = (status: unknown): boolean =>
   typeof status === 'string' && ERROR_STATUS.test(status.trim());
 
 // A TrueNAS source that explicitly reports error, failed or unauthorized is a

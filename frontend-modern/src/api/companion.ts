@@ -2,7 +2,7 @@ import { apiFetchJSON } from '@/utils/apiClient';
 
 export type CompanionWebhookFormat = 'generic' | 'discord' | 'ntfy' | 'slack';
 
-export interface CompanionRelayStatus {
+interface CompanionRelayStatus {
   instance_id: string;
   watchdog_enabled: boolean;
   grace_seconds: number;
@@ -38,7 +38,7 @@ export interface CompanionConfigState {
   relay_status?: CompanionRelayStatus;
 }
 
-export interface UpdateCompanionConfigRequest {
+interface UpdateCompanionConfigRequest {
   watchdog_enabled?: boolean;
   grace_seconds?: number;
   webhook_url?: string;
@@ -55,7 +55,7 @@ export interface CompanionBrowserTokenResponse {
   remote_url?: string;
 }
 
-export interface CompanionTestAlertResponse {
+interface CompanionTestAlertResponse {
   status: string;
   message: string;
 }

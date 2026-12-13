@@ -1,4 +1,4 @@
-export type SystemLogStreamPresentation = {
+type SystemLogStreamPresentation = {
   indicatorClass: string;
   label: string;
   pauseButtonClass: string;
@@ -7,7 +7,7 @@ export type SystemLogStreamPresentation = {
 
 export type SystemLogConnectionState = 'connecting' | 'streaming' | 'reconnecting' | 'disconnected';
 
-export type SystemLogLevelOption = {
+type SystemLogLevelOption = {
   value: 'debug' | 'info' | 'warn' | 'error';
   label: string;
 };

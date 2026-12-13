@@ -7,7 +7,7 @@ export const PATROL_AUTONOMY_FEATURE_KEY = 'ai_autofix';
 export const PATROL_ALERT_ANALYSIS_FEATURE_KEY = 'ai_alerts';
 export const PATROL_AUTONOMY_RUNTIME_REQUIRED_REASON = 'paid_runtime_required';
 
-export type PatrolFeatureAvailabilityKind = 'available' | 'plan_locked' | 'runtime_locked';
+type PatrolFeatureAvailabilityKind = 'available' | 'plan_locked' | 'runtime_locked';
 
 // Presentation policy shared by every plan-gated Patrol capability. Each
 // capability supplies only its lock state and its own copy; the precedence
@@ -22,15 +22,15 @@ interface PatrolFeatureAvailabilityPolicy {
   planUpgradeDestination: UpgradeDestination;
 }
 
-export interface PatrolAutonomyAvailabilityInput extends PatrolFeatureAvailabilityPolicy {
+interface PatrolAutonomyAvailabilityInput extends PatrolFeatureAvailabilityPolicy {
   autoFixLocked: boolean;
 }
 
-export interface PatrolAlertAnalysisAvailabilityInput extends PatrolFeatureAvailabilityPolicy {
+interface PatrolAlertAnalysisAvailabilityInput extends PatrolFeatureAvailabilityPolicy {
   alertAnalysisLocked: boolean;
 }
 
-export interface PatrolFeatureAvailabilityPresentation {
+interface PatrolFeatureAvailabilityPresentation {
   kind: PatrolFeatureAvailabilityKind;
   locked: boolean;
   title: string;

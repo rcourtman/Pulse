@@ -22,7 +22,7 @@ import { getCanonicalAlertId } from './identity';
 
 type BulkAcknowledgeResult = Awaited<ReturnType<typeof AlertsAPI.bulkAcknowledge>>;
 
-export interface UseAlertAcknowledgementStateProps {
+interface UseAlertAcknowledgementStateProps {
   alerts: Accessor<Alert[]>;
   // The shared alert store owns the optimistic acknowledgement: it holds back
   // stale payloads until the server confirms, then lets later server changes

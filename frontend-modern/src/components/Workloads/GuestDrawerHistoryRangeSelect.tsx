@@ -36,7 +36,7 @@ export function createHistoryWindowControl(): HistoryWindowControl {
   };
 }
 
-export interface GuestDrawerHistoryRangeSelectProps {
+interface GuestDrawerHistoryRangeSelectProps {
   onRangeChange: (range: HistoryTimeRange) => void;
   range: HistoryTimeRange;
   class?: string;

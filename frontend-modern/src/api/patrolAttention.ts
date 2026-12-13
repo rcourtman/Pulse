@@ -14,8 +14,7 @@ import type { ActionAuditPlan } from '@/types/actionAudit';
 export type AttentionFilter =
   'active' | 'open' | 'acknowledged' | 'suppressed' | 'stale_unknown' | 'resolved' | 'all';
 
-export type AttentionVerificationState =
-  'not_available' | 'pending' | 'succeeded' | 'failed' | 'unknown';
+type AttentionVerificationState = 'not_available' | 'pending' | 'succeeded' | 'failed' | 'unknown';
 
 export interface AttentionActionOffer {
   actionId?: string;
@@ -34,7 +33,7 @@ export interface AttentionActionOffer {
   requiresApproval: boolean;
 }
 
-export interface AttentionResource {
+interface AttentionResource {
   resourceId: string;
 }
 
@@ -105,7 +104,7 @@ export interface AttentionListResponse {
   };
 }
 
-export interface AttentionEvidenceResponse {
+interface AttentionEvidenceResponse {
   evidence: EvidenceEnvelope;
   freshness: EvidenceFreshness;
   retained: boolean;
@@ -130,7 +129,7 @@ export interface PatrolWorkReceiptListResponse {
   limit: number;
 }
 
-export interface AttentionMutationResponse {
+interface AttentionMutationResponse {
   success: boolean;
 }
 

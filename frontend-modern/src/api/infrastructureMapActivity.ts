@@ -1,6 +1,6 @@
 import { createSessionActivityRecorder } from './sessionActivity';
 
-export type InfrastructureMapActivity = 'open' | 'export' | 'export_names_hidden';
+type InfrastructureMapActivity = 'open' | 'export' | 'export_names_hidden';
 
 const recorder = createSessionActivityRecorder<InfrastructureMapActivity>({
   endpoint: '/api/usage/infrastructure-map',

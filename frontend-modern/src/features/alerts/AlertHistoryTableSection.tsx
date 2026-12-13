@@ -27,7 +27,7 @@ interface AlertHistoryTableSectionProps {
  * actions stack, rows lose the single height the windowed rows need, and
  * names and messages break mid-word, so the history shows as cards instead.
  */
-export const ALERT_HISTORY_TABLE_MIN_WIDTH = 800;
+const ALERT_HISTORY_TABLE_MIN_WIDTH = 800;
 
 type AlertHistoryGroup = ReturnType<AlertHistoryState['groupedAlerts']>[number];
 type AlertHistoryAlert = AlertHistoryGroup['alerts'][number];

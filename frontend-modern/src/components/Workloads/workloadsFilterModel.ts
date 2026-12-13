@@ -16,7 +16,7 @@ export interface WorkloadsStatusOption {
   label: string;
 }
 
-export interface WorkloadsInventoryStats {
+interface WorkloadsInventoryStats {
   total: number;
   running: number;
   degraded: number;
@@ -94,7 +94,7 @@ export interface WorkloadsFilterProps {
   suppressTypeFilter?: boolean;
 }
 
-export type WorkloadsMetricFilterProps = Pick<
+type WorkloadsMetricFilterProps = Pick<
   WorkloadsFilterProps,
   | 'ioColorByRate'
   | 'setIOColorByRate'
@@ -107,7 +107,7 @@ export type WorkloadsMetricFilterProps = Pick<
   | 'metricHistoryHintVisible'
 >;
 
-export interface WorkloadsMetricFilterState {
+interface WorkloadsMetricFilterState {
   workloadIOColorByRate?: () => boolean;
   setWorkloadIOColorByRate?: (value: boolean) => void;
   workloadMetricDisplayMode: NonNullable<WorkloadsFilterProps['metricDisplayMode']>;
@@ -156,7 +156,7 @@ export interface CountActiveWorkloadsFiltersOptions {
   containerRuntimeFilterValue?: string;
 }
 
-export type HasActiveWorkloadsFiltersOptions = CountActiveWorkloadsFiltersOptions;
+type HasActiveWorkloadsFiltersOptions = CountActiveWorkloadsFiltersOptions;
 
 export const DEFAULT_WORKLOADS_SORT_KEY: WorkloadsSortKey = 'type';
 export const DEFAULT_WORKLOADS_SORT_DIRECTION = 'asc';

@@ -1,13 +1,13 @@
 import { apiErrorFromResponse, apiFetch } from '@/utils/apiClient';
 
-export interface OnboardingRelayDetails {
+interface OnboardingRelayDetails {
   enabled: boolean;
   url: string;
   identity_fingerprint?: string;
   identity_public_key?: string;
 }
 
-export interface OnboardingDiagnostic {
+interface OnboardingDiagnostic {
   code: string;
   severity: 'warning' | 'error';
   message: string;
@@ -26,7 +26,7 @@ export interface OnboardingQRResponse {
   diagnostics?: OnboardingDiagnostic[];
 }
 
-export interface OnboardingNotReadyResponse {
+interface OnboardingNotReadyResponse {
   code: string;
   error?: string;
   message?: string;

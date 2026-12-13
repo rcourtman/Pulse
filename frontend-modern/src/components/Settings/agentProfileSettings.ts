@@ -1,6 +1,6 @@
 import { getSourcePlatformLabel } from '@/utils/sourcePlatforms';
 
-export interface BooleanSetting {
+interface BooleanSetting {
   key: string;
   type: 'boolean';
   label: string;
@@ -15,7 +15,7 @@ export interface SelectSetting {
   options: string[];
 }
 
-export interface DurationSetting {
+interface DurationSetting {
   key: string;
   type: 'duration';
   label: string;
@@ -30,7 +30,7 @@ export interface StringSetting {
   placeholder?: string;
 }
 
-export type KnownSetting = BooleanSetting | SelectSetting | DurationSetting | StringSetting;
+type KnownSetting = BooleanSetting | SelectSetting | DurationSetting | StringSetting;
 
 const DOCKER_PODMAN_SOURCE_LABEL = getSourcePlatformLabel('docker');
 

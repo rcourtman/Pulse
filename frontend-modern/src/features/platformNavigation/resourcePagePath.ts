@@ -188,7 +188,7 @@ const withQuery = (path: string, key: string, value: string | undefined): string
 };
 
 /** The primary platform whose pages show a resource, or null. */
-export function resolveResourcePlatform(subject: ResourcePageSubject): PrimaryPlatformNavId | null {
+function resolveResourcePlatform(subject: ResourcePageSubject): PrimaryPlatformNavId | null {
   const resource = subject.resource ?? null;
   const hintType = normalizeType(subject.type);
   const type = normalizeType(resource?.type) || hintType;

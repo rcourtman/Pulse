@@ -1,10 +1,10 @@
 import { splitProps, type JSX } from 'solid-js';
 
-export interface InfoCardFrameProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> {
+interface InfoCardFrameProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> {
   class?: string;
 }
 
-export interface InfoCardKeyValueRowProps extends Omit<
+interface InfoCardKeyValueRowProps extends Omit<
   JSX.HTMLAttributes<HTMLDivElement>,
   'class' | 'children'
 > {
@@ -18,9 +18,9 @@ export interface InfoCardKeyValueRowProps extends Omit<
   desktopAt?: 'sm' | 'lg';
 }
 
-export const INFO_CARD_FRAME_CLASS = 'rounded-sm border border-border bg-surface p-3 shadow-xs';
+const INFO_CARD_FRAME_CLASS = 'rounded-sm border border-border bg-surface p-3 shadow-xs';
 
-export const INFO_CARD_KEY_VALUE_ROW_CLASS = 'flex min-w-0 items-start justify-between gap-3';
+const INFO_CARD_KEY_VALUE_ROW_CLASS = 'flex min-w-0 items-start justify-between gap-3';
 
 const INFO_CARD_KEY_VALUE_ROW_DESKTOP_CLASS = {
   sm: 'sm:grid sm:grid-cols-[7rem_minmax(0,1fr)] sm:justify-normal',

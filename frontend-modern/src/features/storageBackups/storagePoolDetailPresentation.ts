@@ -51,12 +51,12 @@ export type StoragePoolDetailTopologyRow = {
   value: string;
 };
 
-export type StoragePoolDetailChartTarget = {
+type StoragePoolDetailChartTarget = {
   resourceType: HistoryChartResourceType;
   resourceId: string | null;
 };
 
-export type StoragePoolDetailZfsDevice = {
+type StoragePoolDetailZfsDevice = {
   name: string;
   type: string;
   state: string;
@@ -241,20 +241,13 @@ export function buildStoragePoolDetailTopologyRows(
   return rows;
 }
 
-export function getZfsDeviceErrorSummary(
+function getZfsDeviceErrorSummary(
   readErrors: number,
   writeErrors: number,
   checksumErrors: number,
 ): string {
   if (readErrors <= 0 && writeErrors <= 0 && checksumErrors <= 0) return '';
   return `${readErrors}R/${writeErrors}W/${checksumErrors}C errors`;
-}
-
-export function getZfsDeviceStateTextClass(state: string): string {
-  const normalized = (state || '').trim().toUpperCase();
-  if (!normalized || normalized === 'ONLINE') return 'text-muted';
-  if (normalized === 'DEGRADED') return 'font-medium text-amber-700 dark:text-amber-300';
-  return 'font-medium text-red-700 dark:text-red-300';
 }
 
 export function buildStoragePoolDetailZfsSummary(

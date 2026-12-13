@@ -138,7 +138,7 @@ export function createLocalStorageStringSignal(
   );
 }
 
-export type LowPriorityNoticeOwner = 'github-star' | 'release-update';
+type LowPriorityNoticeOwner = 'github-star' | 'release-update';
 
 export const SESSION_STORAGE_KEYS = {
   LOW_PRIORITY_NOTICE_OWNER: 'pulse-low-priority-notice-owner',

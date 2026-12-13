@@ -2,7 +2,7 @@ import type { DockerUpdateCommands, UpdateInfo, UpdatePlan, VersionInfo } from '
 
 export type UpdateChannelOptionValue = 'stable' | 'rc';
 
-export interface UpdateChannelCardOption {
+interface UpdateChannelCardOption {
   value: UpdateChannelOptionValue;
   title: string;
   description: string;

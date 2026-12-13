@@ -18,7 +18,7 @@ export interface WorkloadsWorkloadUrlParams {
   resource: string;
 }
 
-export interface WorkloadsWorkloadRuntimeParamResolution {
+interface WorkloadsWorkloadRuntimeParamResolution {
   forceViewMode: ViewMode | null;
   runtime: string;
   shouldApply: boolean;

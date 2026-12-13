@@ -10,7 +10,7 @@ import { alertTypeDisplayLabel } from './helpers';
  */
 export const METRIC_ALERT_STATUS_STALE_MS = 10 * 60 * 1000;
 
-export interface MetricAlertPresentation {
+interface MetricAlertPresentation {
   phase: MetricAlertPhase;
   /** The live status is too old to describe as the current reading. */
   stale: boolean;
@@ -124,7 +124,7 @@ export function getCompactAlertReason(
  * New servers expose it in the live status; legacy clients may carry lastSeen.
  * Neither occurrence start nor the latest evaluation dates a retained breach.
  */
-export function getMetricAlertLastBreachAt(
+function getMetricAlertLastBreachAt(
   alert: Pick<Alert, 'lastSeen' | 'metricStatus'>,
 ): string | undefined {
   for (const value of [alert.metricStatus?.lastBreachAt, alert.lastSeen]) {

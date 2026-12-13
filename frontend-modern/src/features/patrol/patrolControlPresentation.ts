@@ -87,13 +87,13 @@ export const PATROL_WORKSPACE_QUEUE_TITLE = 'Open work';
 
 export const PATROL_WORKSPACE_RUN_RECORD_TITLE = 'Check details';
 
-export interface PatrolAttentionEvidencePresentation {
+interface PatrolAttentionEvidencePresentation {
   detailLabel: string;
   rowLabel?: string;
   tone: MetadataBadgeTone;
 }
 
-export interface PatrolAttentionProtectionPresentation {
+interface PatrolAttentionProtectionPresentation {
   detailLabel: string;
   rowLabel?: string;
   tone: MetadataBadgeTone;
@@ -188,14 +188,14 @@ interface PatrolQueueCountInput {
   workTypeComposition?: PatrolWorkTypeComposition;
 }
 
-export interface PatrolWorkspaceWorkGroupSummary {
+interface PatrolWorkspaceWorkGroupSummary {
   detail: string;
   id: 'approvals' | 'failed-actions' | 'failed-check' | 'recurring' | 'stale-protection';
   label: string;
   tone: MetadataBadgeTone;
 }
 
-export interface MonitorContextPatrolPostureSummary {
+interface MonitorContextPatrolPostureSummary {
   detail: string;
   id: 'coverage' | 'open-work' | 'schedule';
   label: string;
@@ -601,13 +601,13 @@ export function getMonitorContextPatrolProtectionPosture(
 
 const PATROL_PRO_HANDOFF_ACTIONABLE_SEVERITIES = new Set(['critical', 'warning']);
 
-export interface PatrolProInvestigationHandoff {
+interface PatrolProInvestigationHandoff {
   detail: string;
   actionLabel?: string;
   destination?: UpgradeDestination;
 }
 
-export interface PatrolProInvestigationHandoffInput {
+interface PatrolProInvestigationHandoffInput {
   autoFixLocked: boolean;
   commercialSurfacesHidden: boolean;
   upgradePromptsHidden: boolean;
@@ -636,12 +636,12 @@ export function getPatrolProInvestigationHandoff(
   return handoff;
 }
 
-export interface PatrolWatchOnlyInvestigationNudge {
+interface PatrolWatchOnlyInvestigationNudge {
   detail: string;
   actionLabel: string;
 }
 
-export interface PatrolWatchOnlyInvestigationNudgeInput {
+interface PatrolWatchOnlyInvestigationNudgeInput {
   autoFixLocked: boolean;
   autonomyLevel?: PatrolAutonomyLevel;
   severity?: string;
@@ -681,7 +681,7 @@ export type PatrolCheckReadinessState =
   | { observation: string }
   | 'ready';
 
-export interface PatrolCheckReadinessInput {
+interface PatrolCheckReadinessInput {
   patrolEnabled: boolean;
   setupRequired: boolean;
   checking?: boolean;
@@ -706,7 +706,7 @@ export interface PatrolCheckReadinessInput {
   nowMs?: number;
 }
 
-export interface PatrolInboxEmptyStatePresentation {
+interface PatrolInboxEmptyStatePresentation {
   trustworthyCalm: boolean;
   heading: string;
   detail: string;

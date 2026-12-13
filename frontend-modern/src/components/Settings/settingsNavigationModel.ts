@@ -53,13 +53,10 @@ export type SettingsTab =
   | 'security-audit'
   | 'security-webhooks';
 
-export type InfrastructureSettingsTab = Extract<SettingsTab, 'infrastructure-systems'>;
+type InfrastructureSettingsTab = Extract<SettingsTab, 'infrastructure-systems'>;
 
 export type AgentKey = 'pve' | 'pbs' | 'pmg';
-export type ProxmoxPlatformType = Extract<
-  PlatformType,
-  'proxmox-pve' | 'proxmox-pbs' | 'proxmox-pmg'
->;
+type ProxmoxPlatformType = Extract<PlatformType, 'proxmox-pve' | 'proxmox-pbs' | 'proxmox-pmg'>;
 
 export type SettingsNavGroupId =
   | 'infrastructure'
@@ -121,8 +118,8 @@ export const DEFAULT_SETTINGS_TAB: SettingsTab = 'infrastructure-systems';
 const INFRASTRUCTURE_SYSTEMS_PREFIX = '/settings/infrastructure';
 const MONITORING_PREFIX = '/settings/monitoring';
 const MONITORING_AVAILABILITY_PREFIX = `${MONITORING_PREFIX}/availability`;
-export const SETTINGS_PULSE_INTELLIGENCE_PATH = '/settings/pulse-intelligence';
-export const SETTINGS_PROVIDER_MODELS_PATH = `${SETTINGS_PULSE_INTELLIGENCE_PATH}/provider`;
+const SETTINGS_PULSE_INTELLIGENCE_PATH = '/settings/pulse-intelligence';
+const SETTINGS_PROVIDER_MODELS_PATH = `${SETTINGS_PULSE_INTELLIGENCE_PATH}/provider`;
 const PULSE_INTELLIGENCE_PREFIX = SETTINGS_PULSE_INTELLIGENCE_PATH;
 const PULSE_INTELLIGENCE_PROVIDER_PREFIX = SETTINGS_PROVIDER_MODELS_PATH;
 const PULSE_INTELLIGENCE_PATROL_PREFIX = `${PULSE_INTELLIGENCE_PREFIX}/patrol`;

@@ -5,17 +5,17 @@ import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQue
 
 export type ProxmoxPageTabId = 'overview' | 'storage' | 'replication' | 'backups' | 'ceph' | 'mail';
 
-export type ProxmoxPlatformScope = 'proxmox-pve' | 'proxmox-pbs' | 'proxmox-pmg';
+type ProxmoxPlatformScope = 'proxmox-pve' | 'proxmox-pbs' | 'proxmox-pmg';
 
-export type ProxmoxTabSpec = {
+type ProxmoxTabSpec = {
   id: ProxmoxPageTabId;
   label: string;
   path: string;
 };
 
-export type ProxmoxResourceTypeCounts = Partial<Record<ResourceType, number>>;
+type ProxmoxResourceTypeCounts = Partial<Record<ResourceType, number>>;
 
-export type ProxmoxClusterGroup = {
+type ProxmoxClusterGroup = {
   id: string;
   label: string;
   nodes: Resource[];
@@ -23,7 +23,7 @@ export type ProxmoxClusterGroup = {
   storage: Resource[];
 };
 
-export type ProxmoxPageSummary = {
+type ProxmoxPageSummary = {
   clusterCount: number;
   nodeCount: number;
   guestCount: number;
@@ -121,13 +121,13 @@ export function resolveProxmoxPlatformScope(resource: Resource): ProxmoxPlatform
   return null;
 }
 
-export function isProxmoxResource(resource: Resource): boolean {
+function isProxmoxResource(resource: Resource): boolean {
   return (
     PROXMOX_RESOURCE_TYPES.has(resource.type) && resolveProxmoxPlatformScope(resource) !== null
   );
 }
 
-export function isProxmoxWorkload(resource: Resource): boolean {
+function isProxmoxWorkload(resource: Resource): boolean {
   return (
     PROXMOX_WORKLOAD_TYPES.has(resource.type) &&
     resolveProxmoxPlatformScope(resource) === 'proxmox-pve'

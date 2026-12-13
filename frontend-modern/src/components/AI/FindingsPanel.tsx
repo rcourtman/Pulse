@@ -99,8 +99,7 @@ const FINDING_ROW_BADGE_PROPS = {
   shape: 'rounded',
 } as const;
 
-export type FindingsPanelFilter =
-  'all' | 'active' | 'resolved' | 'approvals' | 'attention' | 'overdue';
+type FindingsPanelFilter = 'all' | 'active' | 'resolved' | 'approvals' | 'attention' | 'overdue';
 
 function capacityForecastToneClass(tone: 'critical' | 'warning' | 'info'): string {
   switch (tone) {

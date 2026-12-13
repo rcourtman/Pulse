@@ -13,7 +13,7 @@ export type PatrolRunCoverage = 'complete' | 'incomplete' | 'unproven';
 // older clean run cannot vouch for what its coverage factor reports.
 const PATROL_RUN_COVERAGE_PROOF_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export interface PatrolRecencyPresentation {
+interface PatrolRecencyPresentation {
   label: string;
   timestamp?: string;
   // resourcesChecked is the raw coverage signal for the most recent

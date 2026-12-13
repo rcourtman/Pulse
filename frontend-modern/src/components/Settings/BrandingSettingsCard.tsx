@@ -14,7 +14,7 @@ export const BRAND_LOGO_MAX_BYTES = 36 * 1024;
 
 type BrandLogoFormat = NonNullable<ReportBrandSettings['logoFormat']>;
 
-export interface BrandingSettingsCardProps {
+interface BrandingSettingsCardProps {
   displayName: Accessor<string>;
   setDisplayName: Setter<string>;
   logoBase64: Accessor<string>;

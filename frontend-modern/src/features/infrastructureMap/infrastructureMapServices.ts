@@ -142,7 +142,7 @@ export interface DiagramTile {
 }
 
 /** A stated connection between two drawn tiles. No line is drawn for it. */
-export interface DiagramLink {
+interface DiagramLink {
   fromId: string;
   toId: string;
   /** Short factual relationship label shown on hover connection arcs when <= 6 arcs are drawn. */
@@ -251,7 +251,7 @@ export interface ServiceDiagramFilter {
   networkId?: string;
 }
 
-export interface ServiceDiagramOptions {
+interface ServiceDiagramOptions {
   /** The most tiles one group draws before the rest fold into one. */
   maxTilesPerGroup?: number;
   /** Optional filter applied across the full inventory before per-group capping. */
@@ -260,7 +260,7 @@ export interface ServiceDiagramOptions {
 
 export const DIAGRAM_MAX_TILES_PER_GROUP = 24;
 /** The most gateway tiles drawn. An estate has one or two. */
-export const DIAGRAM_MAX_GATEWAYS = 3;
+const DIAGRAM_MAX_GATEWAYS = 3;
 
 const SERVICE_SECTION = /^(vms|lxcs|containers|ns:.*)$/;
 const ROLE_ORDER: readonly MapAppRole[] = [

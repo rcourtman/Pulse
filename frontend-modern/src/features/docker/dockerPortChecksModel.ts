@@ -12,7 +12,7 @@ export const dockerPortCheckKey = (suggestion: DockerPortCheckSuggestion): strin
 const plural = (count: number, one: string, many: string): string => (count === 1 ? one : many);
 
 /** Ports Pulse can check from outside their host. */
-export const checkablePortSuggestions = (
+const checkablePortSuggestions = (
   suggestions: DockerPortCheckSuggestion[],
 ): DockerPortCheckSuggestion[] => suggestions.filter((suggestion) => !suggestion.skipReason);
 
@@ -85,7 +85,7 @@ export const skippedPortLines = (suggestions: DockerPortCheckSuggestion[]): stri
   return lines;
 };
 
-export type PortChecksResultSummary = {
+type PortChecksResultSummary = {
   tone: 'success' | 'info';
   message: string;
   unansweredLine?: string;

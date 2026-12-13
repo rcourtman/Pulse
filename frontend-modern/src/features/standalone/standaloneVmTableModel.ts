@@ -11,7 +11,7 @@ import {
 import { getStandaloneVMStaleness } from './standaloneStaleness';
 
 export { normalizeStandaloneVMStatusFilter, type StandaloneVMStatusFilter };
-export type StandaloneVMStatusBucket = Exclude<StandaloneVMStatusFilter, 'all'>;
+type StandaloneVMStatusBucket = Exclude<StandaloneVMStatusFilter, 'all'>;
 
 export const STANDALONE_VM_SORT_KEYS = [
   'vm',
@@ -25,14 +25,14 @@ export const STANDALONE_VM_SORT_KEYS = [
 
 export type StandaloneVMSortKey = (typeof STANDALONE_VM_SORT_KEYS)[number];
 
-export const getStandaloneVMRuntimeState = (resource: Resource): string =>
+const getStandaloneVMRuntimeState = (resource: Resource): string =>
   (
     asTrimmedString(resource.virtualMachine?.runtimeState) ??
     asTrimmedString(resource.status) ??
     ''
   ).toLowerCase();
 
-export const isStandaloneVMSourceImpaired = (
+const isStandaloneVMSourceImpaired = (
   resource: Resource,
   parentHost?: Resource,
   nowMs?: number,

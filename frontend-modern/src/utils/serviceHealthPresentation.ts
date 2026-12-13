@@ -1,13 +1,13 @@
-export interface ServiceHealthPresentation {
+interface ServiceHealthPresentation {
   bg: string;
   text: string;
   dot: string;
   label: string;
 }
 
-export type ServiceHealthSummaryTone = 'ok' | 'warning' | 'muted';
+type ServiceHealthSummaryTone = 'ok' | 'warning' | 'muted';
 
-export interface ServiceHealthSummaryPresentation {
+interface ServiceHealthSummaryPresentation {
   tone: ServiceHealthSummaryTone;
   textClass: string;
 }

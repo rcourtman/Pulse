@@ -106,9 +106,9 @@ export type SourceType =
 export type ResourceStatus =
   'online' | 'offline' | 'running' | 'stopped' | 'degraded' | 'warning' | 'paused' | 'unknown';
 
-export type ResourceHealthVerdict = 'ok' | 'attention' | 'critical' | 'stale' | 'off' | 'unknown';
+type ResourceHealthVerdict = 'ok' | 'attention' | 'critical' | 'stale' | 'off' | 'unknown';
 
-export interface ResourceHealthReason {
+interface ResourceHealthReason {
   code: string;
   detail?: string;
 }
@@ -159,7 +159,7 @@ export interface ResourceIncident {
 }
 
 // Identity information for deduplication
-export interface ResourceIdentity {
+interface ResourceIdentity {
   hostname?: string;
   hostnames?: string[];
   machineId?: string;
@@ -190,7 +190,7 @@ export type ResourceRoutingScope = 'cloud-summary' | 'local-first' | 'local-only
 
 export type ResourceRedactionHint = 'hostname' | 'ip-address' | 'platform-id' | 'alias' | 'path';
 
-export interface ResourceRoutingPolicy {
+interface ResourceRoutingPolicy {
   scope: ResourceRoutingScope;
   redact?: ResourceRedactionHint[];
 }
@@ -222,7 +222,7 @@ export const createDefaultResourcePolicy = (): ResourcePolicy => ({
   sensitivity: 'internal',
   routing: { scope: 'cloud-summary', redact: [] },
 });
-export type ResourceChangeConfidence = 'high' | 'medium' | 'low';
+type ResourceChangeConfidence = 'high' | 'medium' | 'low';
 export type ResourceChangeKind =
   | 'state_transition'
   | 'activity'
@@ -260,7 +260,7 @@ export interface ResourceFacetCounts {
   recentChangeSourceAdapters?: Partial<Record<ResourceFacetSourceAdapter, number>>;
 }
 
-export type ResourceRelationshipType =
+type ResourceRelationshipType =
   | 'runs_on'
   | 'depends_on'
   | 'mounted_to'
@@ -287,7 +287,7 @@ export interface ResourceRelationship {
   metadata?: Record<string, unknown>;
 }
 
-export interface ResourceCapabilityParam {
+interface ResourceCapabilityParam {
   name: string;
   type: string;
   required: boolean;
@@ -315,7 +315,7 @@ export interface ResourceActionReadiness {
   reason?: string;
 }
 
-export interface ResourceSourceStatus {
+interface ResourceSourceStatus {
   status?: string;
   lastSeen?: string;
   error?: string;
@@ -358,7 +358,7 @@ export interface ResourceMetricsTarget {
   resourceId: string;
 }
 
-export interface ResourceStorageConsumer {
+interface ResourceStorageConsumer {
   resourceId?: string;
   resourceType: ResourceType | string;
   name: string;
@@ -484,12 +484,12 @@ export interface ResourcePBSMeta {
   storageRisk?: ResourceStorageRisk;
 }
 
-export interface ResourcePhysicalDiskRisk {
+interface ResourcePhysicalDiskRisk {
   level: string;
   reasons?: ResourceStorageRiskReason[];
 }
 
-export type PhysicalDiskFieldState = 'available' | 'unavailable' | 'unsupported' | 'missing';
+type PhysicalDiskFieldState = 'available' | 'unavailable' | 'unsupported' | 'missing';
 
 export interface PhysicalDiskFieldStatus {
   state: PhysicalDiskFieldState;
@@ -505,7 +505,7 @@ export interface PhysicalDiskCollectionStatus {
   pool?: PhysicalDiskFieldStatus;
 }
 
-export interface ResourcePhysicalDiskIO {
+interface ResourcePhysicalDiskIO {
   device?: string;
   readBytes?: number;
   writeBytes?: number;
@@ -591,7 +591,7 @@ export interface ResourcePhysicalDiskMeta {
   risk?: ResourcePhysicalDiskRisk;
 }
 
-export interface ResourceAgentDisk {
+interface ResourceAgentDisk {
   device?: string;
   mountpoint?: string;
   filesystem?: string;
@@ -791,7 +791,7 @@ export interface ResourceVirtualMachineMeta {
 
 // Native filesystem counters at a resource mountpoint. These are not resource
 // quotas. Failed observations omit usage, while measured zero stays numeric.
-export interface FilesystemObservation {
+interface FilesystemObservation {
   mountpoint: string;
   source: string;
   observedAt: string;
@@ -812,7 +812,7 @@ export interface FilesystemObservation {
 // fields on the Swarm services table.
 // Why an unhealthy container's last health check failed. The agent derives
 // `reason` from the probe output on the host and sends only the code.
-export type DockerHealthProbeReason =
+type DockerHealthProbeReason =
   | 'connection_refused'
   | 'timeout'
   | 'name_not_resolved'
@@ -831,7 +831,7 @@ export interface DockerHealthProbe {
 // The last few log lines of a container that has failed. A host sends them
 // only when its operator turned that on (--enable-failure-logs); they are
 // masked and cut short on the host. Render them as text, never as markup.
-export interface DockerFailureLog {
+interface DockerFailureLog {
   reason: 'exited' | 'oom_killed' | 'restarting' | 'unhealthy' | string;
   lines: string[];
   truncated?: boolean;
@@ -1048,7 +1048,7 @@ export interface DockerStorageUsageMeta {
   reclaimableBytes?: number;
 }
 
-export interface ResourceTrueNASAppHostPort {
+interface ResourceTrueNASAppHostPort {
   hostPort?: number;
   hostIp?: string;
 }
@@ -1059,14 +1059,14 @@ export interface ResourceTrueNASAppPort {
   hostPorts?: ResourceTrueNASAppHostPort[];
 }
 
-export interface ResourceTrueNASAppVolume {
+interface ResourceTrueNASAppVolume {
   source?: string;
   destination?: string;
   mode?: string;
   type?: string;
 }
 
-export interface ResourceTrueNASAppContainer {
+interface ResourceTrueNASAppContainer {
   id?: string;
   serviceName?: string;
   image?: string;
@@ -1075,13 +1075,13 @@ export interface ResourceTrueNASAppContainer {
   volumeMounts?: ResourceTrueNASAppVolume[];
 }
 
-export interface ResourceTrueNASAppNetwork {
+interface ResourceTrueNASAppNetwork {
   id?: string;
   name?: string;
   labels?: Record<string, string>;
 }
 
-export interface ResourceTrueNASAppStats {
+interface ResourceTrueNASAppStats {
   intervalSeconds?: number;
   collectedAt?: string;
 }
@@ -1189,7 +1189,7 @@ export interface ResourceTrueNASMeta {
   services?: ResourceTrueNASServiceMeta[];
 }
 
-export interface ResourceKubernetesMetricCapabilities {
+interface ResourceKubernetesMetricCapabilities {
   nodeCpuMemory?: boolean;
   nodeTelemetry?: boolean;
   podCpuMemory?: boolean;
@@ -1208,7 +1208,7 @@ export interface ResourceKubernetesPodContainerStatus {
   message?: string;
 }
 
-export interface ResourceKubernetesMeta {
+interface ResourceKubernetesMeta {
   clusterId?: string;
   agentId?: string;
   agentVersion?: string;
@@ -1483,7 +1483,7 @@ export interface ResourceVMwareTools {
   guestRebootRequestTime?: string | number;
 }
 
-export interface ResourceVMwareBootDevice {
+interface ResourceVMwareBootDevice {
   type?: string;
   nic?: string;
   disks?: string[];
@@ -1633,7 +1633,7 @@ export interface ResourceAvailabilityMeta {
   evidence?: EvidenceEnvelope;
 }
 
-export interface ResourceAvailabilityObservationLocation {
+interface ResourceAvailabilityObservationLocation {
   locationId: string;
   kind: 'pulse' | 'agent' | string;
   probeAgentId?: string;
@@ -1652,7 +1652,7 @@ export interface ResourceAvailabilityObservationLocation {
   stale?: boolean;
 }
 
-export type ResourceCertificateTrustStatus =
+type ResourceCertificateTrustStatus =
   'trusted' | 'self-signed' | 'untrusted' | 'expired' | 'not-yet-valid';
 
 export interface ResourceCertificateObservation {

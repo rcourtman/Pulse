@@ -5,7 +5,7 @@ import { getAllFilterOptionLabel } from '@/components/shared/filterOptionPresent
 
 export type AuditVerificationStatus = 'verified' | 'failed' | 'unavailable' | 'error';
 
-export interface AuditBadgePresentation {
+interface AuditBadgePresentation {
   label: string;
   className: string;
 }
@@ -15,12 +15,12 @@ export interface AuditEventStatusPresentation {
   className: string;
 }
 
-export interface AuditLogEmptyStatePresentation {
+interface AuditLogEmptyStatePresentation {
   title: string;
   description: string;
 }
 
-export interface AuditLogFeatureGateCopyOptions {
+interface AuditLogFeatureGateCopyOptions {
   paidRuntimeRequired?: boolean;
 }
 

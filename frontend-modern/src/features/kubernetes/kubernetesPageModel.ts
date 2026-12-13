@@ -38,7 +38,7 @@ export {
 export type KubernetesPageTabId =
   'overview' | 'nodes' | 'workloads' | 'services' | 'storage' | 'configuration' | 'events';
 
-export type KubernetesTabSpec = {
+type KubernetesTabSpec = {
   id: KubernetesPageTabId;
   label: string;
   path: string;
@@ -183,7 +183,7 @@ export const kubernetesScopeDisplayLabel = (resource: Resource, singleCluster: b
     ? asTrimmedString(resource.kubernetes?.namespace) || 'Cluster'
     : kubernetesScopeLabel(resource);
 
-export const hasImpairedKubernetesSource = (resource: Resource): boolean =>
+const hasImpairedKubernetesSource = (resource: Resource): boolean =>
   hasImpairedResourceSource(resource, 'kubernetes');
 
 export const getKubernetesSourceFreshnessNotice = (
@@ -953,7 +953,7 @@ export type KubernetesPageModel = {
   incidents: KubernetesIncidentRow[];
 };
 
-export type KubernetesOverviewPosture = {
+type KubernetesOverviewPosture = {
   nodeAttention: number;
   podAttention: number;
   deploymentAttention: number;
@@ -1056,7 +1056,7 @@ export type KubernetesClusterChildCount = {
   attention: number;
 };
 
-export type KubernetesClusterChildCounts = {
+type KubernetesClusterChildCounts = {
   nodes: KubernetesClusterChildCount;
   pods: KubernetesClusterChildCount;
   deployments: KubernetesClusterChildCount;

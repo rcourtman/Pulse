@@ -83,7 +83,7 @@ export type AvailabilityChecksView = 'table' | 'fleet';
 // while 20+ checks match the first scale at which operators have reported the
 // table becoming difficult to scan. An explicit route value always wins so a
 // chosen presentation remains shareable and stable across refreshes.
-export const AVAILABILITY_FLEET_DEFAULT_MIN_CHECKS = 20;
+const AVAILABILITY_FLEET_DEFAULT_MIN_CHECKS = 20;
 const AVAILABILITY_VIEW_STORAGE_KEY = 'pulse_availability_checks_view_v1';
 
 const isAvailabilityChecksView = (value: unknown): value is AvailabilityChecksView =>

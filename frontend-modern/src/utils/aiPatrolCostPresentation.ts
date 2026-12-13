@@ -15,14 +15,14 @@ import { getProviderFromModelId } from '@/utils/aiProviderPresentation';
  * keep every figure labelled as an estimate with its assumption visible.
  */
 
-export const PATROL_TOKEN_EXPLAINER =
+const PATROL_TOKEN_EXPLAINER =
   'Cloud providers charge per token (roughly three quarters of a word). Each Patrol run sends the model a snapshot of your infrastructure, so run size and how often it runs decide the bill.';
 
 export const PATROL_COST_DEFAULT_INTERVAL_MINUTES = 360;
 
 export type PatrolCostTone = 'neutral' | 'positive' | 'warning' | 'danger';
 
-export interface PatrolCostPresentation {
+interface PatrolCostPresentation {
   tone: PatrolCostTone;
   headline: string;
   detail: string;
@@ -227,7 +227,7 @@ export function getPatrolIntervalAutoAdjust(
   return { from: currentIntervalMinutes, to, sentence };
 }
 
-export interface PatrolModelAnnotation {
+interface PatrolModelAnnotation {
   level: PatrolModelGuidanceLevel;
   badge: string;
   note: string;
@@ -261,7 +261,7 @@ export function splitModelRoute(modelId: string): { provider: string; model: str
   return { provider: getProviderFromModelId(trimmed), model: trimmed };
 }
 
-export function matchesPatrolModelGuidanceRule(
+function matchesPatrolModelGuidanceRule(
   rule: PatrolModelGuidanceRule,
   provider: string,
   model: string,

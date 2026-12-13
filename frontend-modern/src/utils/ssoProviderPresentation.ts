@@ -2,7 +2,7 @@ import type { SSOProviderTestSource } from '@/components/Settings/ssoProvidersMo
 
 export type SSOProviderType = 'oidc' | 'saml';
 
-export interface SSOProviderFeatureGateCopy {
+interface SSOProviderFeatureGateCopy {
   title: string;
   subtitle: string;
   body: string;

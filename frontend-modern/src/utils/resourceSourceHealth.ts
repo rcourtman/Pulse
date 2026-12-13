@@ -1,7 +1,7 @@
 import type { Resource } from '@/types/resource';
 import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
 
-export type ResourceSourceHealth = 'connected' | 'impaired' | 'unknown';
+type ResourceSourceHealth = 'connected' | 'impaired' | 'unknown';
 
 type SourceStatusEntry = {
   status?: unknown;

@@ -1,17 +1,17 @@
 import type { SelectedResource } from '@/components/Settings/ResourcePicker';
 import type { ReportingFormat } from '@/components/Settings/reportingCatalogModel';
 
-export type ReportScheduleCadenceType = 'monthly' | 'weekly';
-export type ReportScheduleRunStatus = '' | 'ok' | 'failed' | 'running' | 'retrying' | 'unconfirmed';
-export type ReportScheduleDeliveryMethod = 'email' | 'disk';
+type ReportScheduleCadenceType = 'monthly' | 'weekly';
+type ReportScheduleRunStatus = '' | 'ok' | 'failed' | 'running' | 'retrying' | 'unconfirmed';
+type ReportScheduleDeliveryMethod = 'email' | 'disk';
 // 'resources' is the multi-resource performance report; 'patrol_digest' emails
 // the last seven days of Patrol work and has no scope, format, or disk output.
 export type ReportScheduleKind = 'resources' | 'patrol_digest' | 'vm_inventory' | 'backup_health';
 // Digest schedules carry the server-assigned 'email' format: the email body is
 // the report, so there is no PDF or CSV artifact.
-export type ReportScheduleFormat = ReportingFormat | 'email';
+type ReportScheduleFormat = ReportingFormat | 'email';
 
-export interface ReportScheduleResource {
+interface ReportScheduleResource {
   resourceType: string;
   resourceId: string;
   name?: string;
@@ -78,7 +78,7 @@ export interface ReportScheduleFormState {
   retentionCount: number;
 }
 
-export interface ReportSchedulesResponse {
+interface ReportSchedulesResponse {
   schedules?: ReportSchedule[];
   delivery_checks?: Record<string, { ready: boolean; message: string }>;
 }

@@ -5,13 +5,13 @@ import { resolveBackupThresholds, type BackupStatus, type BackupThresholds } fro
 // knows ages); callers overlay it from the guest's backupInProgress flag.
 export type WorkloadsGuestBackupDisplayStatus = BackupStatus | 'running';
 
-export interface WorkloadsGuestBackupStatusPresentation {
+interface WorkloadsGuestBackupStatusPresentation {
   color: string;
   bgColor: string;
   icon: 'check' | 'warning' | 'x' | 'running';
 }
 
-export interface WorkloadsGuestProtectionPresentation {
+interface WorkloadsGuestProtectionPresentation {
   label: string;
   tone: 'success' | 'warning' | 'danger';
 }
@@ -192,7 +192,7 @@ export function getWorkloadGuestDiskStatusMessage(reason?: string): string {
   return carriedForward ? `Using last known disk stats. ${message}` : message;
 }
 
-export interface WorkloadGuestDiskReadSource {
+interface WorkloadGuestDiskReadSource {
   status?: string;
   /** Proxmox's reason for its own guest filesystem read. */
   diskStatusReason?: string;

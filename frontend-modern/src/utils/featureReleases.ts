@@ -38,11 +38,11 @@ import { updateStore } from '@/stores/updates';
 import registry from './featureReleases.json';
 
 export type FeatureId = keyof typeof registry;
-export type FeatureStage = 'build' | 'preview' | 'released';
+type FeatureStage = 'build' | 'preview' | 'released';
 /** `pending` is a feature not in every build, before the build has said what it is. */
-export type FeatureAvailability = 'on' | 'off' | 'pending';
+type FeatureAvailability = 'on' | 'off' | 'pending';
 
-export type FeatureBuild = {
+type FeatureBuild = {
   /**
    * A development build: the development bundle, or a page the end-to-end
    * suite has marked as one. Undefined until the version reply has arrived.

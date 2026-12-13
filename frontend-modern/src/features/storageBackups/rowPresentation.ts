@@ -47,7 +47,7 @@ export function getStoragePoolIssueTextClass(record: StorageRecord): string {
   return 'text-base-content';
 }
 
-export type StoragePoolStateTone = 'danger' | 'warning' | 'ok' | 'unknown';
+type StoragePoolStateTone = 'danger' | 'warning' | 'ok' | 'unknown';
 
 const DANGER_STATE_LABELS = new Set(['critical', 'faulted', 'failed', 'offline', 'unavailable']);
 const WARNING_STATE_LABELS = new Set(['warning', 'warn', 'degraded']);
@@ -112,7 +112,7 @@ export function getStoragePoolStateIndicator(record: StorageRecord): StatusIndic
 // own scan state (the same source the backend keys its risk reason on); the
 // sentence stays available as the cell title. Non-ZFS rebuilds keep the label
 // their platform supplies.
-export function getStoragePoolRebuildLabel(record: StorageRecord): string {
+function getStoragePoolRebuildLabel(record: StorageRecord): string {
   const pool = getStorageRecordZfsPool(record);
   if (!pool) return '';
   const scan = `${pool.scanDetails?.function || ''} ${pool.scan || ''}`.toLowerCase();

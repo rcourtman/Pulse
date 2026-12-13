@@ -267,7 +267,7 @@ export interface AlertResourceGlobalDefaultFallback {
   enableValue?: number;
 }
 
-export interface AlertResourceGlobalDefaultCell {
+interface AlertResourceGlobalDefaultCell {
   /** Unset and decided by the fallback. */
   follows: boolean;
   isOff: boolean;

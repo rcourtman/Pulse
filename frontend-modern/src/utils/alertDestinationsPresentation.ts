@@ -68,7 +68,7 @@ export const ALERT_DESTINATIONS_APPRISE_TLS_HELP =
   'Enable only when the Apprise API uses a self-signed certificate.';
 export const APPRISE_TIMEOUT_MIN_SECONDS = 5;
 export const APPRISE_TIMEOUT_MAX_SECONDS = 120;
-export const APPRISE_TIMEOUT_DEFAULT_SECONDS = 15;
+const APPRISE_TIMEOUT_DEFAULT_SECONDS = 15;
 export const ALERT_DESTINATIONS_APPRISE_TIMEOUT_LABEL = 'Timeout (seconds)';
 export const ALERT_DESTINATIONS_APPRISE_TIMEOUT_HELP =
   'Maximum time to wait for Apprise to respond (5–120 seconds, default 15).';
@@ -80,9 +80,9 @@ export const ALERT_DESTINATIONS_APPRISE_MISSING_SERVER_URL_ERROR =
   'Enter an Apprise API server URL to test API delivery.';
 export const ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR =
   'Apprise server URL must start with http:// or https://.';
-export const ALERT_DESTINATIONS_APPRISE_ONLY_DASH_TARGETS_ERROR =
+const ALERT_DESTINATIONS_APPRISE_ONLY_DASH_TARGETS_ERROR =
   'Targets starting with "-" are discarded by Pulse for CLI security. Add a valid Apprise URL, or saving will disable Apprise.';
-export const ALERT_DESTINATIONS_APPRISE_SOME_DASH_TARGETS_WARNING =
+const ALERT_DESTINATIONS_APPRISE_SOME_DASH_TARGETS_WARNING =
   'Targets starting with "-" are discarded by Pulse for CLI security and will not receive alerts.';
 export const ALERT_DESTINATIONS_EMAIL_TEST_SUCCESS = 'Test email sent. Check your inbox.';
 export const ALERT_DESTINATIONS_EMAIL_TEST_FAILURE = 'Unable to send the test email.';
@@ -96,16 +96,15 @@ export const ALERT_DESTINATIONS_PUSH_MINIMUM_SEVERITY_HELP =
 export const ALERT_DESTINATIONS_PUSH_SETUP_LINK_LABEL = 'Open Pulse Mobile settings';
 export const ALERT_DESTINATIONS_APPRISE_TEST_SUCCESS = 'Test Apprise notification sent.';
 export const ALERT_DESTINATIONS_APPRISE_TEST_FAILURE = 'Unable to send the test notification.';
-export const ALERT_DESTINATIONS_DELIVERY_DEGRADED_TITLE = 'Notification delivery needs attention';
-export const ALERT_DESTINATIONS_DELIVERY_UNAVAILABLE_TITLE =
-  'Notification delivery status is unavailable';
-export const ALERT_DESTINATIONS_DELIVERY_REFRESH_LABEL = 'Refresh delivery status';
-export const ALERT_DESTINATIONS_DELIVERY_RETRY_LABEL = 'Retry retained deliveries';
-export const ALERT_DESTINATIONS_DELIVERY_RETRY_CONFIRM_LABEL = 'Confirm retry';
-export const ALERT_DESTINATIONS_DELIVERY_DISMISS_LABEL = 'Dismiss retained failures';
-export const ALERT_DESTINATIONS_DELIVERY_DISMISS_CONFIRM_LABEL = 'Confirm dismiss';
-export const ALERT_DESTINATIONS_DELIVERY_CONFIRM_CANCEL_LABEL = 'Cancel';
-export const ALERT_DESTINATIONS_DELIVERY_REVIEW_LABEL = 'Review delivery activity';
+const ALERT_DESTINATIONS_DELIVERY_DEGRADED_TITLE = 'Notification delivery needs attention';
+const ALERT_DESTINATIONS_DELIVERY_UNAVAILABLE_TITLE = 'Notification delivery status is unavailable';
+const ALERT_DESTINATIONS_DELIVERY_REFRESH_LABEL = 'Refresh delivery status';
+const ALERT_DESTINATIONS_DELIVERY_RETRY_LABEL = 'Retry retained deliveries';
+const ALERT_DESTINATIONS_DELIVERY_RETRY_CONFIRM_LABEL = 'Confirm retry';
+const ALERT_DESTINATIONS_DELIVERY_DISMISS_LABEL = 'Dismiss retained failures';
+const ALERT_DESTINATIONS_DELIVERY_DISMISS_CONFIRM_LABEL = 'Confirm dismiss';
+const ALERT_DESTINATIONS_DELIVERY_CONFIRM_CANCEL_LABEL = 'Cancel';
+const ALERT_DESTINATIONS_DELIVERY_REVIEW_LABEL = 'Review delivery activity';
 
 export function getAlertDestinationsConfigLoadError() {
   return ALERT_DESTINATIONS_CONFIG_LOAD_ERROR;
@@ -323,7 +322,7 @@ const DELIVERY_FAILURE_CLASS_GUIDANCE: Record<string, string> = {
 export const ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE =
   'Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. Recoverable retry attempts do not trigger this warning.';
 
-export interface AlertDeliveryFailureBreakdownItem {
+interface AlertDeliveryFailureBreakdownItem {
   failureClass: string;
   label: string;
   count: number;
@@ -533,17 +532,16 @@ export function getAlertDestinationsDeliveryDismissConfirmation(count: number) {
 // test went out while real alert delivery is paused. Without this, a
 // successful test is exactly how installs come to believe delivery works
 // while every live alert is being suppressed.
-export const ALERT_DESTINATIONS_TEST_PAUSED_WARNING =
+const ALERT_DESTINATIONS_TEST_PAUSED_WARNING =
   'Test sent, but notification delivery is paused: real alerts are not being sent. Turn on delivery at the top of this page.';
 
 export function getAlertDestinationsTestPausedWarning() {
   return ALERT_DESTINATIONS_TEST_PAUSED_WARNING;
 }
 
-export const ALERT_DESTINATIONS_DELIVERY_LOG_TITLE = 'Recent delivery activity';
-export const ALERT_DESTINATIONS_DELIVERY_LOG_EMPTY =
-  'No alert deliveries were attempted in this window.';
-export const ALERT_DESTINATIONS_DELIVERY_LOG_UNAVAILABLE =
+const ALERT_DESTINATIONS_DELIVERY_LOG_TITLE = 'Recent delivery activity';
+const ALERT_DESTINATIONS_DELIVERY_LOG_EMPTY = 'No alert deliveries were attempted in this window.';
+const ALERT_DESTINATIONS_DELIVERY_LOG_UNAVAILABLE =
   'Pulse could not read the delivery log. Refresh to check delivery attempts.';
 
 export function getAlertDestinationsHeldEventsUnavailable() {
@@ -580,7 +578,7 @@ export function getAlertDestinationsDeliveryLogUnavailable() {
   return ALERT_DESTINATIONS_DELIVERY_LOG_UNAVAILABLE;
 }
 
-export type AlertDeliveryLogOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter' | 'cancelled';
+type AlertDeliveryLogOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter' | 'cancelled';
 
 // One plain-language label per outcome. "Dead letter" is queue jargon; what a
 // user needs to know is that Pulse stopped retrying.

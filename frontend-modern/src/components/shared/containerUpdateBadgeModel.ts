@@ -56,7 +56,7 @@ export interface UpdateButtonProps {
 // is the confirmation surface; there is no separate in-row confirming state.
 export type UpdateState = 'idle' | 'queued' | 'updating' | 'success' | 'error' | 'inconclusive';
 
-export interface ContainerUpdateButtonStoreState {
+interface ContainerUpdateButtonStoreState {
   startedAt: number;
   message?: string;
 }
@@ -159,11 +159,11 @@ export function getContainerUpdateErrorTooltip(
   );
 }
 
-export function getContainerUpdatePinnedTooltip(): string {
+function getContainerUpdatePinnedTooltip(): string {
   return 'This image is pinned to a specific digest, so there is no newer tag to check against';
 }
 
-export function getContainerUpdateLocalImageTooltip(): string {
+function getContainerUpdateLocalImageTooltip(): string {
   return 'This image was built or loaded on this host, so no registry has a newer version to check against';
 }
 

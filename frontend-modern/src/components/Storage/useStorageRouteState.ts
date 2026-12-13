@@ -3,7 +3,7 @@ import { STORAGE_QUERY_PARAMS, parseStorageLinkSearch } from '@/routing/resource
 import { createRouteStateNavigateScheduler } from '@/utils/routeStateNavigation';
 import { areSearchParamsEquivalent } from '@/utils/searchParams';
 
-export type StorageManagedQueryKey =
+type StorageManagedQueryKey =
   | 'tab'
   | 'group'
   | 'source'
@@ -15,11 +15,11 @@ export type StorageManagedQueryKey =
   | 'sort'
   | 'order';
 
-export type StoragePathOptions = Partial<Record<StorageManagedQueryKey, string | null>>;
+type StoragePathOptions = Partial<Record<StorageManagedQueryKey, string | null>>;
 
 export type ParsedStorageSearch = ReturnType<typeof parseStorageLinkSearch>;
 
-export type StorageRouteStateField<T = any> = {
+type StorageRouteStateField<T = any> = {
   get: Accessor<T>;
   set: (value: T) => unknown;
   read: (parsed: ParsedStorageSearch) => T;

@@ -1,15 +1,15 @@
 import type { AlertResolution } from '@/types/api';
 import { getAlertSeverityBadgeClass } from '@/utils/alertSeverityPresentation';
 
-export type AlertIncidentLevel = 'warning' | 'critical' | string | null | undefined;
-export type AlertIncidentStatus = 'open' | 'acknowledged' | 'resolved' | 'unknown';
+type AlertIncidentLevel = 'warning' | 'critical' | string | null | undefined;
+type AlertIncidentStatus = 'open' | 'acknowledged' | 'resolved' | 'unknown';
 
-export interface AlertIncidentStatusPresentation {
+interface AlertIncidentStatusPresentation {
   label: AlertIncidentStatus | string;
   className: string;
 }
 
-export interface AlertHistoryStatusPresentation {
+interface AlertHistoryStatusPresentation {
   label: string;
   className: string;
   rowClassName: string;
@@ -27,8 +27,8 @@ export const ALERT_RESOURCE_INCIDENT_NOTE_PLACEHOLDER = 'Add a note for this inc
 export const ALERT_RESOURCE_INCIDENT_SAVE_NOTE_LABEL = 'Save Note';
 export const ALERT_RESOURCE_INCIDENT_SAVING_NOTE_LABEL = 'Saving...';
 export const ALERT_RESOURCE_INCIDENT_LOAD_FAILURE = 'Failed to load resource incidents';
-export const ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE = 'Failed to load incident timeline';
-export const ALERT_RESOURCE_INCIDENT_NOTE_SAVED = 'Incident note saved';
+const ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE = 'Failed to load incident timeline';
+const ALERT_RESOURCE_INCIDENT_NOTE_SAVED = 'Incident note saved';
 export const ALERT_RESOURCE_INCIDENT_NOTE_SAVE_FAILURE = 'Failed to save incident note';
 export const ALERT_RESOURCE_INCIDENT_VIEW_TITLE = 'View incidents for this resource';
 

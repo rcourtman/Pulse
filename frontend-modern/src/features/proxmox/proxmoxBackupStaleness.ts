@@ -18,7 +18,7 @@ import { resolveProxmoxPlatformScope } from './proxmoxPageModel';
 
 export type BackupSourceFreshnessKind = 'stale' | 'collection-error';
 
-export interface StaleBackupSource {
+interface StaleBackupSource {
   kind: BackupSourceFreshnessKind;
   provider: 'proxmox-pve' | 'proxmox-pbs';
   name: string;
@@ -39,7 +39,7 @@ export interface BackupStaleNotice {
   sources: string[];
 }
 
-export interface PBSServerPollStaleness {
+interface PBSServerPollStaleness {
   kind: BackupSourceFreshnessKind;
   age: string | null;
   error?: string;

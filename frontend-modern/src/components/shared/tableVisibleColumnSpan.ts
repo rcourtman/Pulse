@@ -11,7 +11,7 @@ import { createEffect, createSignal, onCleanup, type Accessor } from 'solid-js';
  * stopped well short of the edge. Full-width helper rows span exactly the
  * visible header cells instead.
  */
-export const countVisibleHeaderColumns = (table: HTMLTableElement | null): number => {
+const countVisibleHeaderColumns = (table: HTMLTableElement | null): number => {
   const headerRow = table?.tHead?.rows[0];
   if (!headerRow) return 0;
   return Array.from(headerRow.cells).reduce(

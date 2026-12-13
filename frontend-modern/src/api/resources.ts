@@ -19,7 +19,7 @@ export interface ResourceStatsResponse {
   policyPosture: ResourcePolicyPostureSummary;
 }
 
-export interface ResourceTimelineQueryOptions {
+interface ResourceTimelineQueryOptions {
   since?: string | number | Date;
   limit?: number;
   kind?: ResourceChangeKind;
@@ -27,13 +27,13 @@ export interface ResourceTimelineQueryOptions {
   sourceAdapter?: ResourceChangeSourceAdapter;
 }
 
-export interface ResourceTimelineResponse {
+interface ResourceTimelineResponse {
   resourceId: string;
   recentChanges: ResourceChange[];
   count: number;
 }
 
-export interface ResourceFacetBundle {
+interface ResourceFacetBundle {
   capabilities?: ResourceCapability[];
   relationships?: ResourceRelationship[];
   recentChanges: ResourceChange[];

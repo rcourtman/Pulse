@@ -7731,7 +7731,6 @@
         "frontend-modern/src/stores/patrolAttention.ts",
         "frontend-modern/src/types/aiIntelligence.ts",
         "frontend-modern/src/utils/aiFindingPresentation.ts",
-        "frontend-modern/src/utils/aiPatrolSchedulePresentation.ts",
         "frontend-modern/src/utils/approvalRiskPresentation.ts",
         "frontend-modern/src/utils/approvalState.ts",
         "frontend-modern/src/utils/findingAlertIdentity.ts",
@@ -7809,13 +7808,12 @@
             "label": "patrol header presentation helper proof",
             "match_prefixes": [],
             "match_files": [
-              "frontend-modern/src/utils/aiPatrolSchedulePresentation.ts",
               "frontend-modern/src/utils/patrolRuntimePresentation.ts"
             ],
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
-              "frontend-modern/src/utils/__tests__/aiPatrolSchedulePresentation.test.ts"
+              "frontend-modern/src/utils/__tests__/patrolRuntimePresentation.test.ts"
             ]
           },
           {
@@ -8808,8 +8806,6 @@
         "frontend-modern/src/types/recovery.ts",
         "frontend-modern/src/utils/recoveryDatePresentation.ts",
         "frontend-modern/src/utils/recoveryOutcomePresentation.ts",
-        "frontend-modern/src/utils/recoveryTimelineChartPresentation.ts",
-        "frontend-modern/src/utils/recoveryTimelinePresentation.ts",
         "internal/api/configapi/setup_script_render.go",
         "internal/proxmoxidentity/backup_identity.go"
       ],
@@ -8852,9 +8848,7 @@
               "frontend-modern/src/hooks/useRecoveryPoints.ts",
               "frontend-modern/src/types/recovery.ts",
               "frontend-modern/src/utils/recoveryDatePresentation.ts",
-              "frontend-modern/src/utils/recoveryOutcomePresentation.ts",
-              "frontend-modern/src/utils/recoveryTimelineChartPresentation.ts",
-              "frontend-modern/src/utils/recoveryTimelinePresentation.ts"
+              "frontend-modern/src/utils/recoveryOutcomePresentation.ts"
             ],
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],

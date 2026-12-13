@@ -1,12 +1,12 @@
 import type { ActionAuditRecord } from '@/types/actionAudit';
 import { formatBytes } from '@/utils/format';
 
-export interface APTActionPresentationFact {
+interface APTActionPresentationFact {
   label: string;
   value: string;
 }
 
-export interface APTActionPresentation {
+interface APTActionPresentation {
   title: string;
   safetyPosture: string;
   approvalPosture: string;
@@ -106,7 +106,7 @@ const getCleanupFacts = (summary: string): APTActionPresentationFact[] => {
 const getFactValue = (facts: APTActionPresentationFact[], label: string): string =>
   facts.find((fact) => fact.label === label)?.value ?? '';
 
-export const isAPTAction = (audit: Pick<ActionAuditRecord, 'request'>): boolean =>
+const isAPTAction = (audit: Pick<ActionAuditRecord, 'request'>): boolean =>
   audit.request.capabilityName === 'install_os_updates' ||
   audit.request.capabilityName === 'clean_package_cache';
 

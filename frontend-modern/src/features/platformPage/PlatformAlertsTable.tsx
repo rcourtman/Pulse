@@ -34,11 +34,11 @@ import { getAlertFilteredEmptyState } from '@/utils/alertOverviewPresentation';
 import { getAlertSeverityIndicator } from '@/utils/alertSeverityPresentation';
 import type { Resource, ResourceType } from '@/types/resource';
 
-export type PlatformAlertTablePlatform = 'docker' | 'kubernetes' | 'truenas' | 'vmware';
-export type PlatformAlertTableAttrPrefix = 'docker' | 'kubernetes' | 'truenas' | 'vsphere';
-export type PlatformAlertSeverityBucket = 'critical' | 'warning' | 'info';
+type PlatformAlertTablePlatform = 'docker' | 'kubernetes' | 'truenas' | 'vmware';
+type PlatformAlertTableAttrPrefix = 'docker' | 'kubernetes' | 'truenas' | 'vsphere';
+type PlatformAlertSeverityBucket = 'critical' | 'warning' | 'info';
 
-export interface PlatformAlertIncidentBase {
+interface PlatformAlertIncidentBase {
   id: string;
   resource: Resource;
   resourceId: string;
@@ -54,7 +54,7 @@ export interface PlatformAlertIncidentBase {
   action: string;
 }
 
-export interface PlatformAlertsTableProps<T extends PlatformAlertIncidentBase, S extends string> {
+interface PlatformAlertsTableProps<T extends PlatformAlertIncidentBase, S extends string> {
   platform: PlatformAlertTablePlatform;
   attrPrefix: PlatformAlertTableAttrPrefix;
   incidents: T[];

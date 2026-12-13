@@ -4,7 +4,7 @@ import { asTrimmedString } from '@/utils/stringUtils';
 
 export type DockerContainerLifecycleAction = 'start' | 'stop' | 'restart';
 
-export type DockerContainerLifecycleActionSpec = {
+type DockerContainerLifecycleActionSpec = {
   action: DockerContainerLifecycleAction;
   label: string;
   activeLabel: string;

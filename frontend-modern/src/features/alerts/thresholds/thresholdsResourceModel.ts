@@ -149,7 +149,7 @@ export const getFriendlyNodeName = (value: string, clusterName?: string): string
 export const getFriendlyAlertNodeName = (value: string, clusterName?: string): string =>
   getFriendlyNodeName(value, clusterName);
 
-export interface ThresholdsDockerHostLabel {
+interface ThresholdsDockerHostLabel {
   /** The host's full name. */
   rawName: string;
   /** Its name on this page: shortened, unless that makes it read like another host's. */
@@ -275,7 +275,7 @@ export const agentAlertResourceId = (hostId: string): string => {
   return `agent:${trimmed || 'unknown'}`;
 };
 
-export interface ActiveMetricAlertIndex {
+interface ActiveMetricAlertIndex {
   /** Metrics with an open alert, by the resource ID the alert was raised on. */
   byResource: Map<string, Set<string>>;
   /** Metrics with an open alert on a machine's disks, by the machine's "agent:<host>" key. */

@@ -10,7 +10,7 @@ import {
   getAIProviderConfig,
 } from '@/components/Settings/aiSettingsModel';
 
-export interface AISettingsDialogsProps {
+interface AISettingsDialogsProps {
   showSetupModal: Accessor<boolean>;
   setupProvider: Accessor<AIProvider>;
   setSetupProvider: Setter<AIProvider>;

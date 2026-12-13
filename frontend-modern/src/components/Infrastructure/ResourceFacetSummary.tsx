@@ -15,7 +15,7 @@ type FacetBadge = {
   className: string;
 };
 
-export interface ResourceFacetSummaryProps {
+interface ResourceFacetSummaryProps {
   recentChanges?: readonly ResourceChange[] | null;
   counts?: ResourceFacetCounts | null;
   showTimeline?: boolean;

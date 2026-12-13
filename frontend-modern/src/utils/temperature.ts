@@ -7,7 +7,7 @@ import {
 } from './metricThresholds';
 import { STORAGE_KEYS } from './localStorage';
 
-export type TemperatureUnit = 'celsius' | 'fahrenheit';
+type TemperatureUnit = 'celsius' | 'fahrenheit';
 
 // Reactive temperature unit store - created once and shared across the app
 const createTemperatureStore = () => {

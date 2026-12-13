@@ -41,7 +41,7 @@ type DeliveryLogRow =
   | { kind: 'attempt'; timestamp: string; entry: NotificationDeliveryLogEntry }
   | { kind: 'held'; timestamp: string; event: AlertEvent };
 
-export type DeliveryLogFilter = 'all' | 'problems' | 'held' | 'sent' | 'cancelled';
+type DeliveryLogFilter = 'all' | 'problems' | 'held' | 'sent' | 'cancelled';
 
 const DELIVERY_LOG_FILTER_IDS: readonly DeliveryLogFilter[] = [
   'all',

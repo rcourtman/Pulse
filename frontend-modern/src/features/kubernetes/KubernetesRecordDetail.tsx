@@ -195,7 +195,7 @@ const LiveKubernetesStaleReadingsNoticeBody: Component<{ resource: Resource }> =
   );
 };
 
-export const KubernetesStaleReadingsNotice: Component<{
+const KubernetesStaleReadingsNotice: Component<{
   resource: Resource;
   class?: string;
 }> = (props) => {
@@ -405,7 +405,7 @@ export const KubernetesRecordDetailPanel: Component<{
   );
 };
 
-export const kubernetesTimestampRow = makeDetailTimestampRow;
+const kubernetesTimestampRow = makeDetailTimestampRow;
 
 /** Where an object lives: its kind, namespace and cluster, and when it was made. */
 export const kubernetesObjectSection = (
@@ -482,7 +482,7 @@ const KUBERNETES_KIND_RESOURCE_TYPES: Record<string, string> = {
   PodDisruptionBudget: 'k8s-pod-disruption-budget',
 };
 
-export const kubernetesEventInvolvedSubject = (resource: Resource): ResourcePageSubject | null => {
+const kubernetesEventInvolvedSubject = (resource: Resource): ResourcePageSubject | null => {
   const kind = asTrimmedString(resource.kubernetes?.involvedKind);
   const name = asTrimmedString(resource.kubernetes?.involvedName);
   const type = kind ? KUBERNETES_KIND_RESOURCE_TYPES[kind] : undefined;

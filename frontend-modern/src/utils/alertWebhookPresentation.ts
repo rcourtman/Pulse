@@ -28,7 +28,7 @@ type AlertWebhookCustomFieldPreset = {
   required?: boolean;
 };
 
-export interface AlertWebhookCustomFieldInput {
+interface AlertWebhookCustomFieldInput {
   key: string;
   value: string;
   label?: string;
@@ -118,14 +118,14 @@ const ALERT_WEBHOOK_CUSTOM_FIELD_PRESETS: Partial<
   ],
 };
 
-export const ALERT_WEBHOOK_SETUP_INSTRUCTIONS_TITLE = 'Setup Instructions';
-export const ALERT_WEBHOOK_NAME_PLACEHOLDER = 'My Webhook';
-export const ALERT_WEBHOOK_URL_PLACEHOLDER = 'https://example.com/webhook';
+const ALERT_WEBHOOK_SETUP_INSTRUCTIONS_TITLE = 'Setup Instructions';
+const ALERT_WEBHOOK_NAME_PLACEHOLDER = 'My Webhook';
+const ALERT_WEBHOOK_URL_PLACEHOLDER = 'https://example.com/webhook';
 export const ALERT_WEBHOOK_URL_HELP_TEMPLATE_VARIABLE = '{{.Message}}';
 export const ALERT_WEBHOOK_URL_HELP_PATH = '{{urlpath ...}}';
 export const ALERT_WEBHOOK_URL_HELP_QUERY = '{{urlquery ...}}';
 export const ALERT_WEBHOOK_MENTION_HELP_LABEL = 'Optional — tag users or groups';
-export const ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER = '@everyone';
+const ALERT_WEBHOOK_MENTION_FALLBACK_PLACEHOLDER = '@everyone';
 export const ALERT_WEBHOOK_PAYLOAD_HELP_LABEL = 'Optional — leave empty to use default';
 export const ALERT_WEBHOOK_RECEIVER_CHANGE_HELP =
   'Changing the URL, headers, custom fields, HTTP method, service or payload template starts a new destination for active incidents. It receives recovery messages only for alerts delivered after the change.';
@@ -159,28 +159,28 @@ export const ALERT_WEBHOOK_HEADER_HELP =
   'Common headers: Authorization (Bearer token), X-API-Key, X-Auth-Token';
 export const ALERT_WEBHOOK_ENABLE_LABEL = 'Enable this webhook';
 export const ALERT_WEBHOOK_CANCEL_LABEL = 'Cancel';
-export const ALERT_WEBHOOK_TEST_LABEL = 'Test';
-export const ALERT_WEBHOOK_TESTING_LABEL = 'Testing…';
-export const ALERT_WEBHOOK_TESTING_ASCII_LABEL = 'Testing...';
+const ALERT_WEBHOOK_TEST_LABEL = 'Test';
+const ALERT_WEBHOOK_TESTING_LABEL = 'Testing…';
+const ALERT_WEBHOOK_TESTING_ASCII_LABEL = 'Testing...';
 export const ALERT_WEBHOOK_TEST_SUCCESS = 'Test webhook sent successfully!';
 export const ALERT_WEBHOOK_TEST_FAILURE = 'Failed to send test webhook';
-export const ALERT_WEBHOOKS_SECTION_TITLE = 'Webhooks';
-export const ALERT_WEBHOOKS_SECTION_DESCRIPTION =
+const ALERT_WEBHOOKS_SECTION_TITLE = 'Webhooks';
+const ALERT_WEBHOOKS_SECTION_DESCRIPTION =
   'Discord, Telegram, Slack, Teams, ntfy, Gotify, Pushover, PagerDuty or any HTTP endpoint.';
-export const ALERT_WEBHOOK_ADD_SUCCESS = 'Webhook added successfully';
-export const ALERT_WEBHOOK_ADD_FAILURE = 'Failed to add webhook';
-export const ALERT_WEBHOOK_UPDATE_SUCCESS = 'Webhook updated successfully';
-export const ALERT_WEBHOOK_UPDATE_FAILURE = 'Failed to update webhook';
-export const ALERT_WEBHOOK_DELETE_SUCCESS = 'Webhook deleted successfully';
-export const ALERT_WEBHOOK_DELETE_FAILURE = 'Failed to delete webhook';
+const ALERT_WEBHOOK_ADD_SUCCESS = 'Webhook added successfully';
+const ALERT_WEBHOOK_ADD_FAILURE = 'Failed to add webhook';
+const ALERT_WEBHOOK_UPDATE_SUCCESS = 'Webhook updated successfully';
+const ALERT_WEBHOOK_UPDATE_FAILURE = 'Failed to update webhook';
+const ALERT_WEBHOOK_DELETE_SUCCESS = 'Webhook deleted successfully';
+const ALERT_WEBHOOK_DELETE_FAILURE = 'Failed to delete webhook';
 export const ALERT_WEBHOOK_ADD_LABEL = 'Add Webhook';
-export const ALERT_WEBHOOK_UPDATE_LABEL = 'Update Webhook';
+const ALERT_WEBHOOK_UPDATE_LABEL = 'Update Webhook';
 export const ALERT_WEBHOOK_EDIT_LABEL = 'Edit';
 export const ALERT_WEBHOOK_DELETE_LABEL = 'Delete';
-export const ALERT_WEBHOOK_ENABLED_LABEL = 'Enabled';
-export const ALERT_WEBHOOK_DISABLED_LABEL = 'Disabled';
-export const ALERT_WEBHOOK_DISABLE_ALL_LABEL = 'Disable All';
-export const ALERT_WEBHOOK_ENABLE_ALL_LABEL = 'Enable All';
+const ALERT_WEBHOOK_ENABLED_LABEL = 'Enabled';
+const ALERT_WEBHOOK_DISABLED_LABEL = 'Disabled';
+const ALERT_WEBHOOK_DISABLE_ALL_LABEL = 'Disable All';
+const ALERT_WEBHOOK_ENABLE_ALL_LABEL = 'Enable All';
 export const ALERT_WEBHOOK_TEST_DISABLED_HINT = 'Enable this webhook to send a test.';
 export const ALERT_WEBHOOK_DELETE_CONFIRM_LABEL = 'Confirm delete';
 export const ALERT_WEBHOOK_TEMPLATE_LOAD_WARNING =
@@ -194,19 +194,19 @@ export const ALERT_WEBHOOK_CLEAR_MASKED_LABEL = 'Clear saved values';
 export const ALERT_WEBHOOK_VALIDATION_BLOCKED_HINT =
   'Fix the highlighted webhook fields above to save or test.';
 
-export interface AlertWebhookUrlIssue {
+interface AlertWebhookUrlIssue {
   message: string;
   actionLabel?: string;
   suggestedUrl?: string;
 }
 
-export interface AlertWebhookUrlNotice {
+interface AlertWebhookUrlNotice {
   message: string;
   actionLabel?: string;
   suggestedUrl?: string;
 }
 
-export interface AlertWebhookMaskedSecretOriginIssue {
+interface AlertWebhookMaskedSecretOriginIssue {
   affectedKeys: string[];
   message: string;
 }
@@ -706,7 +706,7 @@ export function getAlertWebhookServices(templates: AlertWebhookTemplate[] = []) 
   }));
 }
 
-export function getAlertWebhookServiceLabel(service: string) {
+function getAlertWebhookServiceLabel(service: string) {
   return ALERT_WEBHOOK_SERVICE_PRESENTATION[service as AlertWebhookService]?.label || service;
 }
 

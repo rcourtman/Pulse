@@ -12,7 +12,7 @@ export const PATROL_PAGE_DESCRIPTION =
   'See what needs a decision, choose the next step, and keep a verified record.';
 export const PATROL_PAGE_TITLE_TOOLTIP = PATROL_PAGE_DESCRIPTION;
 
-export interface PatrolPageHeaderMetaInput {
+interface PatrolPageHeaderMetaInput {
   autonomyLevel?: PatrolAutonomyLevel;
   autonomyLocked?: boolean;
 }

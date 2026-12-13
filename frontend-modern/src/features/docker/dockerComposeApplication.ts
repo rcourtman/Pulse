@@ -129,7 +129,7 @@ export function composeGuestLocation(host?: Resource) {
   return node ? `${guest} on ${node}` : guest;
 }
 
-export interface ComposeActivity {
+interface ComposeActivity {
   id: string;
   time: number;
   container: string;
