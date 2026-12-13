@@ -154,7 +154,14 @@ agent. Generic unbound `agent:exec` tokens still fail closed. First-use
 install-token bindings, legacy migrations, and ID backfills are refused when
 another unexpired token in the same organization already holds the live command
 session, the live host record, or a durable token binding for that agent ID,
-leaving the refused token unbound. Command sessions are scoped to a single
+leaving the refused token unbound. Exclusive ownership is also enforced on
+already-bound command registrations: if you reinstall a commands-enabled agent
+with a fresh install token while an older unexpired token in the same
+organization remains bound to that host's agent ID, subsequent command-channel
+registrations fail closed. Generating another install command only mints another
+token and repeats the refusal. Instead, open **Settings → Security → API
+Access**, revoke the older superseded token bound to that host, and let the
+running agent reconnect its command channel. Command sessions are scoped to a single
 organization (default or the token's single bound organization), reject control
 characters in agent IDs, and enforce a **10-second** write deadline on
 WebSocket text writes so a stalled agent connection is closed instead of

@@ -680,6 +680,34 @@ Path(os.environ['HOME'], '.config/pulse/agent-install.sh').write_text('other sav
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_agent_security_reinstall_superseded_token_recovery_matches_runtime(self):
+        binding_go = (
+            ROOT / "internal/api/agent_exec_token_binding.go"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "decision.admit || decision.firstBind || decision.legacyMigrate || decision.backfillID",
+            "r.agentExecIdentityHeldByAnotherToken(organizationID, record, requestedID)",
+            'strings.TrimSpace(other.Metadata["bound_agent_id"]) != agentID',
+        ):
+            with self.subTest(source="agent_exec_token_binding.go", token=token):
+                self.assertIn(token, binding_go)
+
+        src_bytes = (ROOT / "docs/AGENT_SECURITY.md").read_bytes()
+        self.assertEqual(
+            src_bytes,
+            (ROOT / "frontend-modern/public/docs/AGENT_SECURITY.md").read_bytes(),
+        )
+        normalized = " ".join(src_bytes.decode("utf-8").split())
+        for phrase in (
+            "Exclusive ownership is also enforced on already-bound command registrations",
+            "reinstall a commands-enabled agent with a fresh install token while an older unexpired token in the same organization remains bound to that host's agent ID",
+            "Generating another install command only mints another token and repeats the refusal",
+            "**Settings → Security → API Access**",
+            "revoke the older superseded token bound to that host, and let the running agent reconnect its command channel",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()
