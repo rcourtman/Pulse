@@ -216,6 +216,13 @@ func TestHandleWebSocket_RejectionMessageIsActionable(t *testing.T) {
 	if !strings.Contains(payload.Message, "generate a fresh install command with commands enabled") {
 		t.Fatalf("rejection message should point the operator at re-enrollment, got: %q", payload.Message)
 	}
+	// A reinstall can leave the superseded token bound to this agent, so
+	// re-enrolling again cannot clear the refusal (#1891). The message must
+	// also name that recourse rather than only send the operator round again.
+	if !strings.Contains(payload.Message, "an older token is still bound to this agent") ||
+		!strings.Contains(payload.Message, "Settings > Security > API Access") {
+		t.Fatalf("rejection message should name the superseded-token recourse, got: %q", payload.Message)
+	}
 }
 
 func TestHandleWebSocket_RegistrationAckSendFailure(t *testing.T) {

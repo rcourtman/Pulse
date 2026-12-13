@@ -1407,8 +1407,12 @@ func (s *Server) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 		// this verbatim, and the dominant causes (token not recognised, or not
 		// bound to this agent) are both fixed by re-enrolling, while a token
 		// that exists but lacks the scope is named explicitly. Avoids the silent
-		// retry loop that previously gave operators nothing to act on.
-		rejectedMsg, err := NewMessage(MsgTypeRegistered, "", RegisteredPayload{Success: false, Message: "agent token not authorized for command execution: generate a fresh install command with commands enabled (Settings > Infrastructure > Add Pulse Agent) and re-run it on this host. The existing token cannot be upgraded in place."})
+		// retry loop that previously gave operators nothing to act on. A
+		// reinstall can leave the superseded install token bound to the same
+		// agent, which refuses every later registration; re-enrolling again
+		// only mints another token, so the message also names that recourse
+		// (#1891). The server log carries the bound token's ID and name.
+		rejectedMsg, err := NewMessage(MsgTypeRegistered, "", RegisteredPayload{Success: false, Message: "agent token not authorized for command execution: generate a fresh install command with commands enabled (Settings > Infrastructure > Add Pulse Agent) and re-run it on this host. The existing token cannot be upgraded in place. If this host was already reinstalled that way and is still refused, an older token is still bound to this agent: the Pulse server log names it; revoke it in Settings > Security > API Access and this agent is admitted on its next reconnect."})
 		if err != nil {
 			log.Warn().Err(err).Str("agent_id", reg.AgentID).Msg("Failed to encode rejection message")
 			conn.Close()

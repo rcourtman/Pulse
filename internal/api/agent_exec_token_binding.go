@@ -229,12 +229,30 @@ func (r *Router) admitAgentExecTokenAlreadyLocked(token string, requestedID stri
 	// command-agent identity.
 	if (decision.admit || decision.firstBind || decision.legacyMigrate || decision.backfillID) &&
 		r.agentExecIdentityHeldByAnotherToken(organizationID, record, requestedID) {
-		log.Warn().
+		// Name the other tokens bound to this identity. After a reinstall the
+		// superseded install token keeps its binding, so the agent is refused
+		// with advice to reinstall, which mints yet another token; revoking
+		// the token named here is what clears the conflict (#1891). IDs and
+		// names only, never credential material.
+		holders := r.agentExecDurableIdentityHolders(organizationID, record, requestedID)
+		holderIDs := make([]string, 0, len(holders))
+		holderNames := make([]string, 0, len(holders))
+		for _, holder := range holders {
+			holderIDs = append(holderIDs, holder.ID)
+			holderNames = append(holderNames, holder.Name)
+		}
+		event := log.Warn().
 			Str("token_id", tokenID).
 			Str("organization_id", organizationID).
 			Str("requested_id", requestedID).
-			Str("requested_hostname", requestedHost).
-			Msg("Agent exec token refused: the registering agent identity belongs to another token or ambiguous token ID")
+			Str("requested_hostname", requestedHost)
+		if len(holders) > 0 {
+			event.Strs("bound_by_token_ids", holderIDs).
+				Strs("bound_by_token_names", holderNames).
+				Msg("Agent exec token refused: another unexpired agent token is still bound to this agent identity; if this host was reinstalled, revoke the superseded token (Settings > Security > API Access) instead of reinstalling again")
+		} else {
+			event.Msg("Agent exec token refused: the registering agent identity belongs to another token or ambiguous token ID")
+		}
 		return agentexec.AgentAdmission{}, false
 	}
 
@@ -500,6 +518,15 @@ func (r *Router) agentExecIdentityHeldByAnotherToken(organizationID string, reco
 		}
 	}
 
+	return len(r.agentExecDurableIdentityHolders(organizationID, record, agentID)) > 0
+}
+
+// agentExecDurableIdentityHolders returns the other unexpired tokens of this
+// organization whose durable binding names agentID: the holders the ownership
+// check falls back to. A pending (unactivated) action-runner credential is not
+// one. The caller holds config.Mu.
+func (r *Router) agentExecDurableIdentityHolders(organizationID string, record *config.APITokenRecord, agentID string) []*config.APITokenRecord {
+	var holders []*config.APITokenRecord
 	for index := range r.config.APITokens {
 		other := &r.config.APITokens[index]
 		if other == record || other.IsExpired() ||
@@ -518,10 +545,10 @@ func (r *Router) agentExecIdentityHeldByAnotherToken(organizationID string, reco
 			otherOrganizationID = strings.TrimSpace(orgs[0])
 		}
 		if otherOrganizationID == organizationID {
-			return true
+			holders = append(holders, other)
 		}
 	}
-	return false
+	return holders
 }
 
 // recordReportedAgentIdentity is the reporting-side identity binding. After an

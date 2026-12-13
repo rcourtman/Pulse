@@ -840,6 +840,49 @@ func TestUnusedInstallTokenCannotBindAnotherTokensCommandIdentity(t *testing.T) 
 	if _, ok := runtime.router.admitAgentExecToken(reinstall.Token, nasID, nasHostname); !ok {
 		t.Fatal("a reinstalled agent was refused the identity the report path handed to its token after the old session closed")
 	}
+
+	// That first bind leaves nas01's superseded token bound to the same ID,
+	// and conflicting durable ownership is refused even for the live holder,
+	// so the reinstall's next registration is refused while the superseded
+	// token stays unexpired (#1891). Reinstalling again only mints another
+	// token. The refusal must name the token still bound, without credential
+	// material, and revoking that token must be enough to recover.
+	if got := boundAgentID(reinstall); got != nasID {
+		t.Fatalf("reinstall token bound %q after admission, want %q", got, nasID)
+	}
+	logs := captureTestLogs(t)
+	if _, ok := runtime.router.admitAgentExecToken(reinstall.Token, nasID, nasHostname); ok {
+		t.Fatal("a registration was admitted while two unexpired tokens are bound to the same agent identity")
+	}
+	refusal := logs.String()
+	if !strings.Contains(refusal, nas.Record.ID) || !strings.Contains(refusal, "revoke the superseded token") {
+		t.Fatalf("refusal does not name the superseded token %s or the recourse:\n%s", nas.Record.ID, refusal)
+	}
+	if strings.Contains(refusal, nas.Token) || strings.Contains(refusal, reinstall.Token) {
+		t.Fatal("refusal log carries raw token material")
+	}
+
+	if rec := serveHostRemovalLifecycleRequest(t, runtime, http.MethodDelete, "/api/security/tokens/"+nas.Record.ID, adminRaw, nil); rec.Code != http.StatusNoContent && rec.Code != http.StatusOK {
+		t.Fatalf("revoke superseded token = %d: %s", rec.Code, rec.Body.String())
+	}
+	if _, ok := runtime.router.admitAgentExecToken(reinstall.Token, nasID, nasHostname); !ok {
+		t.Fatal("the reinstall token was still refused after the superseded token was revoked")
+	}
+	reinstallConn, _, err := websocket.DefaultDialer.Dial(wsURL, wsHeadersForHTTP(t, wsServer.URL))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = reinstallConn.Close() })
+	reinstallReg, err := agentexec.NewMessage(agentexec.MsgTypeAgentRegister, "", agentexec.AgentRegisterPayload{
+		AgentID:  nasID,
+		Hostname: nasHostname,
+		Token:    reinstall.Token,
+	})
+	require.NoError(t, err)
+	require.NoError(t, reinstallConn.WriteJSON(reinstallReg))
+	var reinstallAck agentexec.Message
+	require.NoError(t, reinstallConn.ReadJSON(&reinstallAck))
+	var reinstallAckPayload agentexec.RegisteredPayload
+	require.NoError(t, json.Unmarshal(reinstallAck.Payload, &reinstallAckPayload))
+	require.True(t, reinstallAckPayload.Success, "reinstalled agent's command channel was refused after the superseded token was revoked: %s", reinstallAckPayload.Message)
 }
 
 // A monitoring-only install token never binds a command channel, so it keeps
