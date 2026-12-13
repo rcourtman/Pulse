@@ -215,9 +215,14 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
             "that provider's own `lastSeen` timestamp",
             "ignoring unset or pre-2000 zero timestamps",
             "live-ticking `Stale · <age>` cue",
+            "`Collection error · <age>`",
+            "`Collection error` when no age is available",
+            "`error`, `failed`, or `unauthorized` status or an error before a status is established",
+            "explicit `stale` status keeps quiet staleness even if an older error lingers",
             "healthy rows stay unsubscribed from the clock",
             "**Readings are stale** warning notice whose silence age ticks live without re-announcing the status region (`aria-live=\"off\"`)",
             "`Last value received <age> ago.`",
+            "`Last value received before collection failed.`",
             "`Last value received before polling stopped.`",
             "keeping active linked-agent disk readings separate",
         ):
@@ -227,11 +232,14 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
         hook = (ROOT / "frontend-modern/src/hooks/useWorkloads.ts").read_text(encoding="utf-8")
         for marker in (
             "const MIN_VALID_PROVIDER_LAST_SEEN_MS = Date.UTC(2000, 0, 1);",
+            "const FAILED_WORKLOAD_SOURCE_STATUS = /^(error|failed|unauthorized)$/i;",
+            "const UNESTABLISHED_WORKLOAD_SOURCE_STATUS = /^(|pending|unknown)$/i;",
             "export const resolveWorkloadStalePresentation =",
             "const WORKLOAD_COLLECTION_ERROR_LABEL = 'Collection error';",
             "stale.kind === 'collection-error' ? WORKLOAD_COLLECTION_ERROR_LABEL : 'Stale';",
             "const badge = age ? `${badgePrefix} · ${age}` : stale.label;",
             "`Last value received ${age} ago.`",
+            "'Last value received before collection failed.'",
             "'Last value received before polling stopped.'",
         ):
             with self.subTest(hook_marker=marker):
@@ -243,6 +251,7 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
         for marker in (
             "function LiveStaleStatusDot(",
             "function WorkloadStaleCue(",
+            "data-workload-stale-kind={props.stale.kind ?? 'stale'}",
             "resolveWorkloadStalePresentation(stale, now())",
         ):
             with self.subTest(row_marker=marker):
@@ -260,6 +269,55 @@ class GuestDiskReadingDocsTest(unittest.TestCase):
         ):
             with self.subTest(drawer_marker=marker):
                 self.assertIn(marker, drawer)
+
+    def test_proxmox_overview_and_workload_collection_error_help_matches_source(self):
+        for name in ("FAQ.md", "VM_DISK_MONITORING.md", "UNIFIED_RESOURCES.md"):
+            with self.subTest(mirror=name):
+                self.assertEqual(
+                    (ROOT / "docs" / name).read_bytes(),
+                    (ROOT / "frontend-modern/public/docs" / name).read_bytes(),
+                )
+
+        faq = " ".join((ROOT / "docs/FAQ.md").read_text(encoding="utf-8").split())
+        for phrase in (
+            "naming up to three failing nodes longest silence first with each node's own Proxmox VE reading age",
+            "distinguishing same-named nodes by connection, cluster, or node ID, or showing `Affected: N guest(s).` when only guests fail",
+            "explicit `error`, `failed`, or `unauthorized` status (or an error before status is established), affected workload rows instead show `Collection error · <age>` / `Collection error`",
+            "deferred History without an age shows `Last value received before collection failed.`",
+        ):
+            with self.subTest(doc="FAQ.md", phrase=phrase):
+                self.assertIn(phrase, faq)
+
+        unified = " ".join(
+            (ROOT / "docs/UNIFIED_RESOURCES.md").read_text(encoding="utf-8").split()
+        )
+        for phrase in (
+            "Both warnings add a detail line (`Last Proxmox VE reading: ...`) naming up to three affected nodes longest silence first with each node's own Proxmox VE reading age",
+            "distinguishing same-named nodes by connection, cluster, or node ID, or showing `Affected: N guest(s).` when only guests are affected",
+        ):
+            with self.subTest(doc="UNIFIED_RESOURCES.md", phrase=phrase):
+                self.assertIn(phrase, unified)
+
+        pve_surface = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx"
+        ).read_text(encoding="utf-8")
+        pve_summary = (
+            ROOT / "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "describeFailedProxmoxVeReadings(summary, relativeTimeNow())",
+            'data-testid="pve-overview-collection-detail"',
+        ):
+            with self.subTest(surface_marker=marker):
+                self.assertIn(marker, pve_surface)
+        for marker in (
+            "export const describeFailedProxmoxVeReadings =",
+            "summary.collectionErrorNodes",
+            "summary.collectionErrorGuestCount",
+            "`ID: ${node.id}`",
+        ):
+            with self.subTest(summary_marker=marker):
+                self.assertIn(marker, pve_summary)
 
 
 if __name__ == "__main__":
