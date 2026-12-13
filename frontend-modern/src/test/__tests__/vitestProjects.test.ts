@@ -8,6 +8,7 @@ import {
   partitionVitestFiles,
   stripSolidAutoJestDom,
 } from '../../../vitest.projects';
+import { needsFastWaitForForSource } from '../../../vitest.setup.helpers';
 
 const tempDirs: string[] = [];
 
@@ -120,12 +121,40 @@ describe('vitest project partitioning and conditional setup helpers', () => {
     expect(nodeFiles).toEqual(['src/api/__tests__/factoryMocked.test.ts']);
   });
 
-  it('detects jest-dom matcher usage and TSX files conservatively', () => {
-    expect(needsJestDomForSource('src/components/Foo.test.tsx', 'expect(1).toBe(1)')).toBe(true);
+  it('detects jest-dom matcher and waitFor usage from source across both TS and TSX files', () => {
+    expect(needsJestDomForSource('src/components/Foo.test.tsx', 'expect(1).toBe(1)')).toBe(false);
+    expect(
+      needsJestDomForSource('src/components/Foo.test.tsx', 'expect(el).toBeInTheDocument()'),
+    ).toBe(true);
     expect(needsJestDomForSource('src/utils/bar.test.ts', 'expect(el).toBeInTheDocument()')).toBe(
       true,
     );
     expect(needsJestDomForSource('src/utils/bar.test.ts', 'expect(add(1, 2)).toBe(3)')).toBe(false);
+
+    expect(
+      needsFastWaitForForSource(
+        'src/components/Foo.test.tsx',
+        "import { render, screen } from '@solidjs/testing-library';\nexpect(screen.getByText('ok')).toBeTruthy();",
+      ),
+    ).toBe(false);
+    expect(
+      needsFastWaitForForSource(
+        'src/components/Foo.test.tsx',
+        'await waitFor(() => expect(ready()).toBe(true));',
+      ),
+    ).toBe(true);
+    expect(
+      needsFastWaitForForSource(
+        'src/components/Foo.test.tsx',
+        "await screen.findByText('Loaded');",
+      ),
+    ).toBe(true);
+    expect(
+      needsFastWaitForForSource(
+        'src/utils/bar.test.ts',
+        'await waitForElementToBeRemoved(() => el);',
+      ),
+    ).toBe(true);
   });
 
   it('detects non-English locale tests while skipping English-only tests', () => {
@@ -586,5 +615,39 @@ describe('vitest project partitioning and conditional setup helpers', () => {
 
     const { jsdomSolidSharedFiles } = partitionVitestFiles(root);
     expect(jsdomSolidSharedFiles).toEqual(['src/components/__tests__/ShellCard.test.tsx']);
+  });
+
+  it('shares self-cleaning localStorage.ts consumers and ignores unsafe tokens in test comments while honoring @vitest-environment pragmas', () => {
+    const root = createFixtureRoot({
+      'src/utils/localStorage.ts': [
+        'export const STORAGE_KEYS = { MODE: "mode" } as const;',
+        'export function readMode() { return localStorage.getItem(STORAGE_KEYS.MODE); }',
+      ].join('\n'),
+      'src/components/ModeBadge.tsx': [
+        'import { STORAGE_KEYS } from "@/utils/localStorage";',
+        'export function ModeBadge() { return <span>{STORAGE_KEYS.MODE}</span>; }',
+      ].join('\n'),
+      'src/components/__tests__/ModeBadge.test.tsx': [
+        '// Mentions window.location and vi.mock in prose only.',
+        'import { render } from "@solidjs/testing-library";',
+        'import { ModeBadge } from "../ModeBadge";',
+        'export const check = () => render(() => <ModeBadge />);',
+      ].join('\n'),
+      'src/components/__tests__/ModeBadgeExplicitEnv.test.tsx': [
+        '// @vitest-environment jsdom',
+        'import { render } from "@solidjs/testing-library";',
+        'import { ModeBadge } from "../ModeBadge";',
+        'export const check = () => render(() => <ModeBadge />);',
+      ].join('\n'),
+      'src/utils/__tests__/storageKeysComment.test.ts': [
+        '// Prose mentions process.env and vi.mock.',
+        'import { STORAGE_KEYS } from "@/utils/localStorage";',
+        'export const key = STORAGE_KEYS.MODE;',
+      ].join('\n'),
+    });
+
+    const { nodeSharedFiles, jsdomSolidSharedFiles } = partitionVitestFiles(root);
+    expect(nodeSharedFiles).toEqual(['src/utils/__tests__/storageKeysComment.test.ts']);
+    expect(jsdomSolidSharedFiles).toEqual(['src/components/__tests__/ModeBadge.test.tsx']);
   });
 });
