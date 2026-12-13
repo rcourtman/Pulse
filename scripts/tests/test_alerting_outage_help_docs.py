@@ -1394,6 +1394,49 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, bullet)
 
+    def test_resource_maintenance_window_scope_and_startup_continuity_help(self):
+        alerting_doc = DOC.read_text(encoding="utf-8")
+        self.assertEqual(alerting_doc, SHIPPED.read_text(encoding="utf-8"))
+        section = " ".join(
+            alerting_doc.split("## Control reminders and handle an incident\n", 1)[1]
+            .split("\n## ", 1)[0]
+            .split()
+        )
+        ui_source = (
+            ROOT
+            / "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx"
+        ).read_text(encoding="utf-8")
+        intent_pub = (
+            ROOT / "internal/monitoring/alert_intent_publication.go"
+        ).read_text(encoding="utf-8")
+        adapter = (
+            ROOT / "internal/unifiedresources/monitor_adapter.go"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "Operator overrides",
+            "This resource only",
+            "This resource and descendants",
+            "With descendants, everything under this resource is covered too, including resources added later: alerts are silenced and new Patrol findings dismissed.",
+        ):
+            with self.subTest(ui_marker=marker):
+                self.assertIn(marker, ui_source)
+        self.assertIn("ensurePVEGuestsPublishedForAlerts(", intent_pub)
+        self.assertIn("ensurePVENodesPublishedForAlerts(", intent_pub)
+        self.assertIn("resolveUnpublishedAlertParentID(", adapter)
+        self.assertIn("resolveDockerHostCanonicalID(", adapter)
+
+        for phrase in (
+            "lives under **Operator overrides** in a resource's details drawer",
+            "**This resource only** pauses alerts on that exact resource without inheriting to child workloads.",
+            "**This resource and descendants** covers the resource and everything under it, including resources added later",
+            "Proxmox VMs and containers under a node, PBS datastores, and Docker containers running on a covered host or linked Proxmox VM/node",
+            "silencing alerts and dismissing new Patrol findings while monitoring continues.",
+            "preserves descendant maintenance suppression across startup polls if rebooting a host restarts Pulse itself.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()
