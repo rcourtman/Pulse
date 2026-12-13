@@ -531,6 +531,47 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
         self.assertIn("check the remote watchdog for the failure signal", self.guide)
         self.assertIn("Last success is the last accepted healthy heartbeat", self.guide)
 
+    def test_tenant_outbound_metadata_and_special_use_ranges_match_source(self) -> None:
+        multi_tenant_doc = ROOT / "docs/MULTI_TENANT.md"
+        multi_tenant_mirror = ROOT / "frontend-modern/public/docs/MULTI_TENANT.md"
+        self.assertEqual(multi_tenant_doc.read_bytes(), multi_tenant_mirror.read_bytes())
+        multi_tenant_guide = plain(multi_tenant_doc.read_text(encoding="utf-8"))
+
+        tenant_outbound = (ROOT / "internal/securityutil/tenant_outbound.go").read_text(encoding="utf-8")
+        outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+
+        self.assertIn("TreatSpecialUseAsPrivate: true", tenant_outbound)
+        for marker in (
+            '"169.254.169.0/24"',
+            '"169.254.170.0/24"',
+            '"fd00:ec2::/64"',
+            '"fd20:ce::254"',
+            '"100.100.100.200"',
+            '"192.0.0.192"',
+            '"168.63.129.16"',
+            "TreatSpecialUseAsPrivate",
+        ):
+            with self.subTest(runtime_marker=marker):
+                self.assertIn(marker, outbound_http)
+
+        for phrase in (
+            "169.254.169.0/24",
+            "169.254.170.0/24",
+            "fd00:ec2::/64",
+            "fd20:ce::254",
+            "100.100.100.200",
+            "192.0.0.192",
+            "168.63.129.16",
+            "100.64.0.0/10",
+            "192.0.0.0/24",
+            "198.18.0.0/15",
+            "240.0.0.0/4",
+        ):
+            with self.subTest(availability_phrase=phrase):
+                self.assertIn(phrase, self.guide)
+            with self.subTest(multi_tenant_phrase=phrase):
+                self.assertIn(phrase, multi_tenant_guide)
+
 
 if __name__ == "__main__":
     unittest.main()

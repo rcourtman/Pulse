@@ -854,6 +854,32 @@ class OIDCSessionDocsTest(unittest.TestCase):
         ):
             self.assertIn(marker, origins)
 
+    def test_oidc_idp_request_timeout_matches_runtime(self):
+        troubleshoot = guide_section("## 🔧 Troubleshooting", "### Safe diagnosis")
+        for phrase in (
+            "IdP request or key-refresh timeout",
+            "15-second per-request timeout",
+            "OIDC discovery, JWKS key refreshes, token exchanges, and token refreshes",
+            "matching the 15-second sign-in callback deadline",
+            "both default and custom CA bundle clients",
+            "retries a fresh fetch automatically without restarting Pulse",
+            "15-second OIDC IdP request timeout",
+            "A stalled `jwks_uri` refresh times out instead of blocking later sign-ins until Pulse restarts.",
+        ):
+            self.assertIn(phrase, troubleshoot)
+
+        oidc_service = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        for marker in (
+            "const oidcHTTPClientTimeout = 15 * time.Second",
+            "newOIDCHTTPClient(cfg.CABundle, httpTimeout)",
+            "newSSOHTTPClient(timeout, nil)",
+            "newSSOHTTPClient(timeout, tlsConfig)",
+        ):
+            self.assertIn(marker, oidc_service)
+
+        oidc_handlers = (ROOT / "internal/api/oidc_handlers.go").read_text(encoding="utf-8")
+        self.assertIn("context.WithTimeout(req.Context(), 15*time.Second)", oidc_handlers)
+
     def test_served_guide_matches_source(self):
         self.assertEqual(GUIDE.read_bytes(), (ROOT / "frontend-modern/public/docs/OIDC.md").read_bytes())
         self.assertEqual(

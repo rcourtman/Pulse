@@ -203,6 +203,24 @@ class AgentProfileDocsTest(unittest.TestCase):
         cluster_sensors = (ROOT / "internal/hostagent/cluster_sensors.go").read_text(encoding="utf-8")
         self.assertIn("a.cfg.DisableClusterPeerSensors", cluster_sensors)
 
+    def test_centralized_management_documents_superseded_token_reinstall_recovery(self):
+        guide = " ".join((ROOT / "docs/CENTRALIZED_MANAGEMENT.md").read_text(encoding="utf-8").split())
+        mirror = " ".join(
+            (ROOT / "frontend-modern/public/docs/CENTRALIZED_MANAGEMENT.md").read_text(encoding="utf-8").split()
+        )
+        self.assertEqual(guide, mirror)
+        for marker in (
+            "bound_by_token_ids",
+            "bound_by_token_names",
+            "revoke the superseded token in **Settings → Security → API Access**",
+            "admitted on its next reconnect",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, guide)
+        binding_src = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        self.assertIn('"bound_by_token_ids"', binding_src)
+        self.assertIn('"bound_by_token_names"', binding_src)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -513,7 +513,7 @@ Pulse supports **OIDC** and **SAML** SSO providers with multi-provider configura
 - **SAML**: For enterprise IdPs that use SAML assertions. See the [SAML 2.0 SSO guide](docs/OIDC.md#saml-20-single-sign-on).
 - Multiple providers can be enabled simultaneously; the login page shows all available SSO buttons.
 - Configure via **Settings → Security → Single Sign-On** (admin required).
-- **Server-side outbound network boundaries**: OIDC discovery, JWKS, token, and userinfo fetches, SAML metadata downloads, and provider connection tests allow public and private LAN/VLAN addresses over `http://` or `https://`, but by default block loopback (`127.0.0.0/8`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host gateways such as `169.254.1.1`), cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`, `metadata.goog`), multicast, unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding blocked IPv4 destinations. Every redirect hop is re-checked and redirects must stay on the same origin (same scheme, host, and effective port). See [Outbound network boundaries for IdP fetches](docs/OIDC.md#outbound-network-boundaries-for-idp-fetches).
+- **Server-side outbound network boundaries**: OIDC discovery, JWKS, token, and userinfo fetches, SAML metadata downloads, and provider connection tests allow public and private LAN/VLAN addresses over `http://` or `https://`, but by default block loopback (`127.0.0.0/8`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host gateways such as `169.254.1.1`), multicast, unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding blocked IPv4 destinations. Cloud metadata and platform credential endpoints (`169.254.169.254`, `169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `metadata.google.internal`, and `metadata.goog`, including trailing-dot forms) are always blocked ahead of every allow flag. On hosted Pulse Cloud tenant workspaces, private-network refusals also block shared and special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, and `240.0.0.0/4`) across tenant connections, availability checks, address probes, and SMTP targets. Self-hosted organizations and public-only audit webhooks keep their existing behaviour. Every redirect hop is re-checked and redirects must stay on the same origin (same scheme, host, and effective port). OIDC IdP requests (discovery, JWKS key refresh, token exchange, and token refresh) also enforce a 15-second HTTP client timeout on both the default and custom CA bundle clients so an unanswered `jwks_uri` request fails rather than blocking subsequent sign-ins until restart. See [Outbound network boundaries for IdP fetches](docs/OIDC.md#outbound-network-boundaries-for-idp-fetches).
 
 See `docs/OIDC.md` for OIDC and SAML configuration, and `docs/PROXY_AUTH.md` for proxy-based auth (Authentik, Authelia, Cloudflare).
 
@@ -756,7 +756,13 @@ intended Pulse destination:
 **Command-enabled install tokens:** when an API token requests an agent
 install token with remote commands enabled, Pulse requires `agent:exec` on
 the calling token in addition to `settings:write`, so a settings-only token
-cannot mint a command-capable credential.
+cannot mint a command-capable credential. If a commands-enabled reinstall is
+later refused because another unexpired token is still bound to the same agent
+identity under exclusive ownership, the server warning names the conflicting
+token IDs and names (`bound_by_token_ids`, `bound_by_token_names`, never raw
+token material). Revoke the superseded token in **Settings → Security → API
+Access** so the running agent is admitted on its next reconnect instead of
+reinstalling again.
 
 Manage long-lived tokens in **Settings → Security → API Access**,
 using the [API token guidance](docs/CONFIGURATION.md#-api-tokens). The legacy
