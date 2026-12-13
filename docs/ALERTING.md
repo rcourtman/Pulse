@@ -330,10 +330,20 @@ repair a workload or retry a failed notification.
 
 Quiet hours are also delivery controls. Non-critical notifications are held;
 critical notifications remain eligible unless you explicitly suppress their
-categories. Resource maintenance is separate and applies to the selected
-resource scope. See [quiet hours](CONFIGURATION.md#quiet-hours-and-notification-holds)
+categories. See [quiet hours](CONFIGURATION.md#quiet-hours-and-notification-holds)
 and [incident actions](CONFIGURATION.md#acknowledge-and-snooze-existing-alerts)
 before relying on a hold during maintenance.
+
+Resource maintenance is separate and lives under **Operator overrides** in a
+resource's details drawer, where you can set a one-off or recurring window.
+**This resource only** pauses alerts on that exact resource without inheriting
+to child workloads. **This resource and descendants** covers the resource and
+everything under it, including resources added later (such as Proxmox VMs and
+containers under a node, PBS datastores, and Docker containers running on a
+covered host or linked Proxmox VM/node), silencing alerts and dismissing new
+Patrol findings while monitoring continues. Pulse preserves descendant
+maintenance suppression across startup polls if rebooting a host restarts Pulse
+itself.
 
 ## Confirm recovery separately
 
