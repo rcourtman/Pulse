@@ -345,15 +345,15 @@ class ProductionRolloutDocsTest(unittest.TestCase):
                 self.assertIn(phrase, text)
 
         sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
-        self.assertIn('AllowedSchemes:  []string{"http", "https"}', sso_outbound)
-        self.assertIn("AllowPrivateIPs: true", sso_outbound)
-        self.assertIn("AllowLoopback:   allowLoopbackSSOFetch", sso_outbound)
+        self.assertIn('AllowedSchemes:      []string{"http", "https"}', sso_outbound)
+        self.assertIn("AllowPrivateIPs:     true", sso_outbound)
+        self.assertIn("AllowLoopback:       allowLoopbackSSOFetch", sso_outbound)
 
         outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
         for token in (
             'ip.IsLoopback() && !opts.AllowLoopback',
             'ip.Equal(net.ParseIP("169.254.169.254"))',
-            'ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()',
+            '(ip.IsLinkLocalUnicast() && !localAddressOrigin) || ip.IsLinkLocalMulticast()',
             'case "metadata.google.internal", "metadata.goog":',
             'EmbeddedIPv4Candidates(ip)',
             'redirects must stay on the same origin',

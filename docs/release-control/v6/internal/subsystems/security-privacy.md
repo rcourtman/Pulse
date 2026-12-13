@@ -1293,6 +1293,35 @@ both the fetch and connection paths. Proof:
 and `TestOutboundPolicy_RefusesFullyQualifiedMetadataHostnames` in
 `pkg/securityutil/outbound_http_test.go`.
 
+### Same-host SSO providers use an origin-scoped, environment-only opt-in (13 December 2026)
+
+`RestrictedOutboundHTTPOptions.LocalAddressOrigins`, owned by
+`pkg/securityutil/local_address_origins.go`, admits loopback and link-local
+unicast destinations for exact `https://` origins only (scheme, lowercase host
+without a trailing dot, effective port). It is not a client-wide flag:
+`validateOutboundIPFor` relaxes only those two checks, after the never-allowed
+metadata set, and multicast, unspecified and every other refusal still apply,
+including through IPv6 transition forms. URL validation and the round tripper
+match scheme, host and port, and the pinned dialer matches host and port
+behind them. Redirects stay same-origin and TLS verification is unchanged.
+`ParseLocalAddressOrigin` refuses `http://`, userinfo, paths, queries,
+fragments, wildcards, zones, metadata hostnames and never-allowed literals.
+
+The only caller is SSO (`internal/api/sso_outbound.go`): OIDC discovery, JWKS,
+token and userinfo, SAML metadata and provider tests. The set comes from the
+operator-controlled `PULSE_SSO_TRUSTED_ORIGINS` server environment variable,
+with no API, UI or persisted setting. Invalid entries are logged and ignored,
+accepted origins are logged, and `PULSE_HOSTED_MODE` disables it so a Pulse
+Cloud tenant cannot widen its reach. `allowLoopbackSSOFetch` stays test-only.
+AI providers, webhooks, connection probes and tenant LAN policy do not set the
+option. This answers #5803 (rootless Podman `host-gateway` resolving to
+`169.254.1.1`). Proof: `pkg/securityutil/local_address_origins_test.go` (parsing,
+the per-origin relaxation, the metadata floor, and a real TLS loopback request
+that fails for other origins and on a certificate-name mismatch),
+`internal/api/sso_trusted_origins_test.go` (environment parsing and the
+hosted-mode refusal) and `scripts/tests/test_oidc_session_docs.py` (operator
+guidance in `docs/OIDC.md` and its served mirror).
+
 ### Reporting usage remains content-free and distinguishable from missing measurements
 
 `internal/config/reporting_activity.go` is the canonical durable count store.
@@ -2057,6 +2086,7 @@ retain null counts for unmeasured/older installs and reject extra content.
 59. `internal/telemetry/patrol_investigation_runs.go`
 60. `internal/config/infrastructure_map_activity_tally.go`
 61. `internal/config/infrastructure_map_topology_tally.go`
+62. `pkg/securityutil/local_address_origins.go`
 
 
 ## Shared Boundaries

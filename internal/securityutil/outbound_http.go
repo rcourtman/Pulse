@@ -11,6 +11,12 @@ import (
 
 type RestrictedOutboundHTTPOptions = pubsec.RestrictedOutboundHTTPOptions
 
+type LocalAddressOriginSet = pubsec.LocalAddressOriginSet
+
+func ParseLocalAddressOrigins(raw string) (LocalAddressOriginSet, []error) {
+	return pubsec.ParseLocalAddressOrigins(raw)
+}
+
 func ValidateOutboundFetchURL(ctx context.Context, raw string, opts RestrictedOutboundHTTPOptions) (*url.URL, error) {
 	return pubsec.ValidateOutboundFetchURL(ctx, raw, opts)
 }
