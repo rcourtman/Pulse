@@ -493,6 +493,51 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(disk_marker=marker):
                 self.assertIn(marker, disk_pres)
 
+    def test_unified_resources_documents_failed_poll_and_kubernetes_collection_row_labels(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "affected storage pool rows show **Poll failed** with the last reading age when known (without hiding the pool state or an open alert, and keeping the reported poll error in the expanded row)",
+            "affected physical disk rows and linked guest physical disks show **Poll failed** instead of **Stale** or **Stale data** (with the last reading age when known and without hiding **Replace Now** or **Needs Attention**), while the expanded disk drawer leads with **Poll failed.** and the reported poll error.",
+            "rows whose Proxmox VE source reports an explicit collection failure show **Poll failed** (`Poll failed · <age>` when an age is known) instead of **Stale** or **Stale data**, matching `poll failed` in search without hiding **Failed** job verdicts or quiet **Stale** controls.",
+            "On Kubernetes clusters, nodes, pods, and deployments whose Kubernetes source is in collection error or degraded state, rows show the specific **Collection error** or **Collection degraded** status label with a live age derived from `sourceStatus.kubernetes.lastSeen` (rather than a generic **Degraded** label or a duplicate inline freshness cue)",
+            "keep native non-healthy statuses (`NotReady`, `CrashLoopBackOff`, `Failed`, `Pending`, `Unschedulable`, `Offline`, and replica shortfalls) visible alongside the inline freshness cue",
+            "include `Last Kubernetes report: <age> ago.` in open drawer notices without borrowing unrelated `health.telemetry_stale` ages.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        pool_row = doc_text(
+            "frontend-modern/src/features/storageBackups/rowPresentation.ts"
+        )
+        self.assertIn("const STORAGE_POOL_POLL_FAILED = 'Poll failed';", pool_row)
+
+        disk_pres = doc_text(
+            "frontend-modern/src/features/storageBackups/diskPresentation.ts"
+        )
+        self.assertIn("export const PHYSICAL_DISK_POLL_FAILED = 'Poll failed';", disk_pres)
+
+        repl_table = doc_text(
+            "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+        )
+        for marker in (
+            "`Poll failed · ${age}`",
+            "compactBadge: collectionFailed ? 'Poll failed' : 'Stale'",
+        ):
+            with self.subTest(repl_marker=marker):
+                self.assertIn(marker, repl_table)
+
+        k8s_model = doc_text(
+            "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+        )
+        for marker in (
+            "KUBERNETES_COLLECTION_DEGRADED_LABEL",
+            "KUBERNETES_COLLECTION_ERROR_LABEL",
+            "const lastReadingMs = getSourceLastReadingMs(resource, 'kubernetes');",
+            "Last Kubernetes report: ${age} ago.",
+        ):
+            with self.subTest(k8s_marker=marker):
+                self.assertIn(marker, k8s_model)
+
 
 if __name__ == "__main__":
     unittest.main()
