@@ -666,7 +666,14 @@ Backup jobs headers) rather than quiet staleness, whereas an operator-suppressed
 PBS server shows **Alerts muted**, **Expected offline**, or **Retired** on its
 server header (with a direct **Resume monitoring** control for muted and
 expected-offline servers) without disabling polling or requiring connection
-recreation.
+recreation. Across Proxmox VE and vSphere workload tables, TrueNAS **Health
+Alerts**, and VMware/vSphere **Health Signals**, explicit provider poll failures
+show **Collection error** rather than quiet **Stale data** so you can match
+failed Scheduler Health rows directly to impaired UI surfaces. For Docker hosts
+with image-update checks enabled, registry lookups share a two-minute per-cycle
+budget (at most 60 seconds per lookup), defer remaining lookups with an unknown
+update status, and fail an incomplete collection cycle rather than replacing
+the host's last complete container inventory with a truncated report.
 
 Treat the backup count as the entries Pulse has listed, not the total on PBS.
 If an expected snapshot is missing from Pulse, check the same datastore and

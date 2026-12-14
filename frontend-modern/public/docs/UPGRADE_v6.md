@@ -182,7 +182,11 @@ historical choice is not a safe downgrade procedure for a current installation.
 - Choose a maintenance window: updates interrupt monitoring and alert delivery.
   Arrange independent coverage. Do not update during a backup, freeze/thaw or
   an unresponsive-workload incident; use the [backup safety precaution](VM_DISK_MONITORING.md#backup-safety)
-  before restoring paused monitoring.
+  before restoring paused monitoring. When rebooting a host that runs Pulse
+  itself, active `resource_and_descendants` maintenance windows on current
+  builds publish missing Proxmox VE/PBS poll resources before alert evaluation
+  and resolve unpublished Docker container ancestry across host continuity and
+  linked Proxmox VMs or nodes so startup alerts stay suppressed.
 - Open **Settings → System → Updates** and review the upgrade checks on the
   update plan (`GET /api/updates/plan`). Alongside the server update path and
   agent continuity checks, Pulse checks `agent-migration-security` (warning
@@ -317,13 +321,22 @@ command, URL or report.
   still starting or unreachable from this browser.`), with **Open
   troubleshooting guide** linked to the static `/docs/TROUBLESHOOTING.md` file.
   A green connection badge or response from `/api/health` does not prove every
-  collector recovered. Read-only `GET /api/monitoring/scheduler/health` and
-  `GET /api/resources` can supplement, not replace, those observations.
+  collector recovered. Check for explicit **Collection error** or **Poll
+  failed** badges across Proxmox, TrueNAS, vSphere, Docker, and Kubernetes
+  (including TrueNAS **Health Alerts** and VMware/vSphere **Health Signals**
+  tables) rather than assuming quiet staleness. Read-only
+  `GET /api/monitoring/scheduler/health` and `GET /api/resources` can
+  supplement, not replace, those observations.
 - Check ordinary notification delivery already observed and its destination/
   resource identity. A successful Test does not prove ordinary delivery; do not
   send a Test, trigger an alert or replay a queue just to complete this checklist.
 - Check agents individually where used. A current server does not prove that
-  every installed agent upgraded, authenticated or resumed reporting. On Windows,
+  every installed agent upgraded, authenticated or resumed reporting. If
+  `/api/auto-register` requests pile up after an upgrade on a fleet whose short
+  hostnames do not resolve on the Pulse host, current builds resolve configured
+  hostnames in bounded parallel lookups outside the registration lock (2-second
+  timeout per lookup, dropping cancelled waiters), while on `v6.10.0` adding
+  those hostnames to DNS or `/etc/hosts` prevents the queue from backing up. On Windows,
   if an agent's automatic update fails with `downloaded executable --version failed`
   and `Access is denied` on a `pulse-agent-*.tmp` path, keep endpoint protection
   and TLS verification enabled and follow
