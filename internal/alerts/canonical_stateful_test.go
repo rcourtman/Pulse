@@ -233,6 +233,7 @@ func TestStatefulAlertReFireCooldown(t *testing.T) {
 // threshold resolver. Exercise hysteresis and recurrence across SQLite reopen,
 // including a same-named datastore on another PBS instance.
 func TestPBSDatastoreOverrideLifecycleAcrossRestart(t *testing.T) {
+	t.Parallel()
 	for _, legacySnapshot := range []bool{false, true} {
 		name := "persisted aliases"
 		if legacySnapshot {
@@ -462,6 +463,7 @@ func TestCheckDiskHealthWearoutFlappingDoesNotRepeatNotifications(t *testing.T) 
 // PBS inventory is deliberately evaluated after the production restore timer,
 // matching a restart whose first successful backup check is still pending.
 func TestRestoredBackupRequiresFreshEvaluation(t *testing.T) {
+	t.Parallel()
 	for _, sqlite := range []bool{false, true} {
 		name := "recovery-mirror"
 		if sqlite {
@@ -623,6 +625,7 @@ func TestRestoredBackupRevalidationDeliversOverdueOccurrence(t *testing.T) {
 	t.Parallel()
 	for _, sqlite := range []bool{false, true} {
 		t.Run(fmt.Sprintf("sqlite=%t", sqlite), func(t *testing.T) {
+			t.Parallel()
 			m, rollups, restored := restartOverdueBackup(t, sqlite, nil)
 			delivered := make(chan *Alert, 4)
 			m.SetAlertCallback(func(a *Alert) { delivered <- a })
@@ -712,6 +715,7 @@ func TestRestoredBackupRevalidationRespectsAcknowledgementAndCooldown(t *testing
 	t.Parallel()
 	for _, policy := range []string{"acknowledged", "cooldown", "first-notification-only", "snoozed"} {
 		t.Run(policy, func(t *testing.T) {
+			t.Parallel()
 			m, rollups, restored := restartOverdueBackup(t, false, func(a *Alert) {
 				if policy == "acknowledged" {
 					a.Acknowledged = true

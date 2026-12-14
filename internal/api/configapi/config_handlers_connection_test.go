@@ -235,66 +235,72 @@ func TestHandleTestNodePBSIsADirectProbeWithoutChangingRuntimeHealth(t *testing.
 
 func TestHandleTestNodeUsesEditedTLSWithoutChangingSavedConfiguration(t *testing.T) {
 	t.Parallel()
+	wrongFingerprint := strings.Repeat("00", sha256.Size)
 	for _, platform := range []string{"pve", "pbs", "pmg"} {
 		t.Run(platform, func(t *testing.T) {
-			var authenticated atomic.Bool
-			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if strings.Contains(r.Header.Get("Authorization"), "stored-secret") {
-					authenticated.Store(true)
-				}
-				w.Header().Set("Content-Type", "application/json")
-				if r.URL.Path == "/api2/json/access/ticket" {
-					var login map[string]string
-					if err := json.NewDecoder(r.Body).Decode(&login); err != nil {
-						t.Error(err)
-					}
-					if login["password"] == "stored-secret" {
-						authenticated.Store(true)
-					}
-					_, _ = w.Write([]byte(`{"data":{"ticket":"test-ticket","CSRFPreventionToken":"test-csrf"}}`))
-					return
-				}
-				if platform == "pmg" {
-					_, _ = w.Write([]byte(`{"data":{"version":"8.2","release":"1"}}`))
-					return
-				}
-				_, _ = w.Write([]byte(`{"data":[]}`))
-			}))
-			defer server.Close()
-			fingerprint := fmt.Sprintf("%x", sha256.Sum256(server.Certificate().Raw))
-			wrongFingerprint := strings.Repeat("00", sha256.Size)
-
+			t.Parallel()
 			for _, tc := range []struct {
 				name        string
 				savedVerify bool
-				savedPin    string
-				body        string
+				savedPin    func(fingerprint string) string
+				body        func(fingerprint string) string
 				wantStatus  int
 			}{
-				{"edited fingerprint", true, "", fmt.Sprintf(`{"verifySSL":true,"fingerprint":%q}`, fingerprint), http.StatusOK},
-				{"edited verification and cleared fingerprint", true, wrongFingerprint, `{"verifySSL":false,"fingerprint":""}`, http.StatusOK},
-				{"edited strict verification", false, "", `{"verifySSL":true,"fingerprint":""}`, http.StatusBadRequest},
-				{"cleared saved fingerprint", true, fingerprint, `{"fingerprint":""}`, http.StatusBadRequest},
-				{"omitted verification retains saved value", true, "", fmt.Sprintf(`{"fingerprint":%q}`, fingerprint), http.StatusOK},
-				{"omitted fingerprint retains saved pin", false, wrongFingerprint, `{"verifySSL":false}`, http.StatusBadRequest},
-				{"empty body retains saved TLS", true, fingerprint, "", http.StatusOK},
-				{"empty object retains saved TLS", true, fingerprint, `{}`, http.StatusOK},
-				{"invalid JSON rejected", false, "", `{`, http.StatusBadRequest},
-				{"invalid TLS type rejected", false, "", `{"verifySSL":"false"}`, http.StatusBadRequest},
-				{"trailing JSON rejected", false, "", `{} {}`, http.StatusBadRequest},
-				{"unknown fields rejected", false, "", `{"password":"replacement"}`, http.StatusBadRequest},
-				{"oversized body rejected", false, "", `{"fingerprint":"` + strings.Repeat("a", 32*1024) + `"}`, http.StatusBadRequest},
+				{"edited fingerprint", true, nil, func(fp string) string { return fmt.Sprintf(`{"verifySSL":true,"fingerprint":%q}`, fp) }, http.StatusOK},
+				{"edited verification and cleared fingerprint", true, func(string) string { return wrongFingerprint }, func(string) string { return `{"verifySSL":false,"fingerprint":""}` }, http.StatusOK},
+				{"edited strict verification", false, nil, func(string) string { return `{"verifySSL":true,"fingerprint":""}` }, http.StatusBadRequest},
+				{"cleared saved fingerprint", true, func(fp string) string { return fp }, func(string) string { return `{"fingerprint":""}` }, http.StatusBadRequest},
+				{"omitted verification retains saved value", true, nil, func(fp string) string { return fmt.Sprintf(`{"fingerprint":%q}`, fp) }, http.StatusOK},
+				{"omitted fingerprint retains saved pin", false, func(string) string { return wrongFingerprint }, func(string) string { return `{"verifySSL":false}` }, http.StatusBadRequest},
+				{"empty body retains saved TLS", true, func(fp string) string { return fp }, func(string) string { return "" }, http.StatusOK},
+				{"empty object retains saved TLS", true, func(fp string) string { return fp }, func(string) string { return `{}` }, http.StatusOK},
+				{"invalid JSON rejected", false, nil, func(string) string { return `{` }, http.StatusBadRequest},
+				{"invalid TLS type rejected", false, nil, func(string) string { return `{"verifySSL":"false"}` }, http.StatusBadRequest},
+				{"trailing JSON rejected", false, nil, func(string) string { return `{} {}` }, http.StatusBadRequest},
+				{"unknown fields rejected", false, nil, func(string) string { return `{"password":"replacement"}` }, http.StatusBadRequest},
+				{"oversized body rejected", false, nil, func(string) string { return `{"fingerprint":"` + strings.Repeat("a", 32*1024) + `"}` }, http.StatusBadRequest},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					authenticated.Store(false)
+					t.Parallel()
+					var authenticated atomic.Bool
+					server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						if strings.Contains(r.Header.Get("Authorization"), "stored-secret") {
+							authenticated.Store(true)
+						}
+						w.Header().Set("Content-Type", "application/json")
+						if r.URL.Path == "/api2/json/access/ticket" {
+							var login map[string]string
+							if err := json.NewDecoder(r.Body).Decode(&login); err != nil {
+								t.Error(err)
+							}
+							if login["password"] == "stored-secret" {
+								authenticated.Store(true)
+							}
+							_, _ = w.Write([]byte(`{"data":{"ticket":"test-ticket","CSRFPreventionToken":"test-csrf"}}`))
+							return
+						}
+						if platform == "pmg" {
+							_, _ = w.Write([]byte(`{"data":{"version":"8.2","release":"1"}}`))
+							return
+						}
+						_, _ = w.Write([]byte(`{"data":[]}`))
+					}))
+					defer server.Close()
+					fingerprint := fmt.Sprintf("%x", sha256.Sum256(server.Certificate().Raw))
+					savedPin := ""
+					if tc.savedPin != nil {
+						savedPin = tc.savedPin(fingerprint)
+					}
+					body := tc.body(fingerprint)
+
 					cfg := &config.Config{DataPath: t.TempDir()}
 					switch platform {
 					case "pve":
-						cfg.PVEInstances = []config.PVEInstance{{Name: "saved", Host: server.URL, TokenName: "root@pam!pulse", TokenValue: "stored-secret", VerifySSL: tc.savedVerify, Fingerprint: tc.savedPin}}
+						cfg.PVEInstances = []config.PVEInstance{{Name: "saved", Host: server.URL, TokenName: "root@pam!pulse", TokenValue: "stored-secret", VerifySSL: tc.savedVerify, Fingerprint: savedPin}}
 					case "pbs":
-						cfg.PBSInstances = []config.PBSInstance{{Name: "saved", Host: server.URL, TokenName: "root@pam!pulse", TokenValue: "stored-secret", VerifySSL: tc.savedVerify, Fingerprint: tc.savedPin}}
+						cfg.PBSInstances = []config.PBSInstance{{Name: "saved", Host: server.URL, TokenName: "root@pam!pulse", TokenValue: "stored-secret", VerifySSL: tc.savedVerify, Fingerprint: savedPin}}
 					case "pmg":
-						cfg.PMGInstances = []config.PMGInstance{{Name: "saved", Host: server.URL, User: "root@pam", Password: "stored-secret", VerifySSL: tc.savedVerify, Fingerprint: tc.savedPin}}
+						cfg.PMGInstances = []config.PMGInstance{{Name: "saved", Host: server.URL, User: "root@pam", Password: "stored-secret", VerifySSL: tc.savedVerify, Fingerprint: savedPin}}
 					}
 					handler := newTestConfigHandlers(t, cfg)
 					before, err := json.Marshal(cfg)
@@ -303,7 +309,7 @@ func TestHandleTestNodeUsesEditedTLSWithoutChangingSavedConfiguration(t *testing
 					}
 					beforeHealth := handler.defaultMonitor.SchedulerHealth()
 					beforeStatuses := handler.defaultMonitor.GetConnectionStatuses()
-					req := httptest.NewRequest(http.MethodPost, "/api/config/nodes/"+platform+"-0/test", strings.NewReader(tc.body))
+					req := httptest.NewRequest(http.MethodPost, "/api/config/nodes/"+platform+"-0/test", strings.NewReader(body))
 					rec := httptest.NewRecorder()
 					handler.HandleTestNode(rec, req)
 					if rec.Code != tc.wantStatus {

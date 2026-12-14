@@ -17,6 +17,7 @@ import (
 //  4. The callback runs without the alerts manager lock held: it is safe
 //     to take the manager's own mutex from inside the callback.
 func TestFlappingDetectedCallback(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	var (
@@ -132,6 +133,7 @@ func TestFlappingDetectedCallback(t *testing.T) {
 // not fired when flapping detection is disabled in config -- the early return
 // in checkFlappingLocked must not surface a phantom transition.
 func TestFlappingDetectedCallbackNotInvokedWhenDisabled(t *testing.T) {
+	t.Parallel()
 	m := newTestManager(t)
 
 	var calls int32

@@ -329,6 +329,7 @@ func TestProcessNotificationDeadLettersDeterministicFailureImmediately(t *testin
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			nq, err := NewNotificationQueue(t.TempDir())
 			if err != nil {
 				t.Fatalf("NewNotificationQueue: %v", err)
