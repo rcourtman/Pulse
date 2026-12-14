@@ -38,6 +38,12 @@ An incomplete measurement omits the field but can still retain raw traffic
 observations. Setting PULSE_MEMORY_GATE=0
 reports memory without failing on growth, for an estate whose noise is not yet
 known.
+
+The candidate-build file says what the candidate binary was built from. For a
+modules build (the baseline source with the candidate's go.mod and go.sum) the
+summary says so and result.json carries candidate_build; an ordinary source
+build keeps its original output. Identical module files make the pair two
+builds of the same source, which measures run-to-run variation instead.
 """
 
 from __future__ import annotations
@@ -194,6 +200,36 @@ def read_estate(out: Path) -> str:
         return (out / "estate").read_text().strip() or "mock"
     except OSError:
         return "mock"
+
+
+CANDIDATE_BUILDS = ("source", "modules-changed", "modules-identical")
+
+
+def read_candidate_build(out: Path) -> str:
+    """Return what the candidate was built from; unreadable means unknown."""
+    try:
+        build = (out / "candidate-build").read_text().strip()
+    except OSError:
+        return "source"
+    return build if build in CANDIDATE_BUILDS else "unknown"
+
+
+def candidate_build_lines(build: str, source: dict) -> list[str]:
+    if build == "source":
+        return []
+    tag = source.get("sources", {}).get("baseline", {}).get("tag")
+    candidate_sha = source.get("sources", {}).get("candidate", {}).get("sha")
+    baseline_name = f"`{tag}` source" if tag else "baseline source"
+    modules_from = f"`{candidate_sha}`" if candidate_sha else "the candidate tree"
+    if build == "unknown":
+        return ["", "The candidate build record is unreadable, so this pair's candidate binary is not identified."]
+    lines = ["", f"Candidate binary: the {baseline_name} built with the Go module requirements "
+                 f"(`go.mod`, `go.sum`) from {modules_from}. A difference here comes from "
+                 "dependency or toolchain changes, not Pulse code."]
+    if build == "modules-identical":
+        lines += ["", "Both builds declare identical module files, so this pair is two builds of the "
+                      "same source: it measures run-to-run variation, not a dependency change."]
+    return lines
 
 
 def read_agent_stats(out: Path, label: str) -> dict | None:
@@ -850,6 +886,7 @@ def main(argv: list[str]) -> int:
     slack_kib = float(os.environ.get("PULSE_MEMORY_SLACK_MIB", "16")) * 1024
     gated = os.environ.get("PULSE_MEMORY_GATE", "1") != "0"
     estate = read_estate(out)
+    candidate_build = read_candidate_build(out)
     clk_tck = read_clk_tck(out)
     start = duration * 2 // 3
     max_gap = 2 * interval
@@ -882,6 +919,9 @@ def main(argv: list[str]) -> int:
     heading = [f"## Pulse memory: candidate against baseline ({estate} estate)"]
     if source:
         heading += ["", f"Baseline: `{tag}` at `{baseline_sha}`. Candidate: `{candidate_sha}`."]
+    heading += candidate_build_lines(candidate_build, source)
+    if candidate_build != "source":
+        source = {**source, "candidate_build": candidate_build}
     baseline_agents = read_agent_stats(out, "baseline") if estate == "agents" else None
     candidate_agents = read_agent_stats(out, "candidate") if estate == "agents" else None
     if estate == "agents":

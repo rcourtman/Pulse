@@ -21,6 +21,8 @@ LIGHTWEIGHT = {"ref": f"refs/tags/{TAG}", "object": {"type": "commit", "sha": SH
 ANNOTATED = {"ref": f"refs/tags/{TAG}", "object": {"type": "tag", "sha": TAG_SHA}}
 PEELED = {"tag": TAG, "sha": TAG_SHA, "object": {"type": "commit", "sha": SHA}}
 CANONICAL_MAIN = "github.repository == 'rcourtman/Pulse' && github.ref == 'refs/heads/main'"
+ESTATE_JOBS = (("compare", "memory"), ("compare-agents", "memory-agents"),
+               ("compare-agent-modules", "memory-agent-modules"), ("compare-proxmox", "memory-proxmox"))
 
 
 class MemoryWatchSources(unittest.TestCase):
@@ -106,8 +108,7 @@ class MemoryWatchSources(unittest.TestCase):
         self.assertEqual(reporter["permissions"], {"contents": "read", "issues": "write"})
 
     def test_all_estate_uploads_keep_raw_worker_wait_evidence(self):
-        for job_name, resource in (("compare", "memory"), ("compare-agents", "memory-agents"),
-                                   ("compare-proxmox", "memory-proxmox")):
+        for job_name, resource in ESTATE_JOBS:
             with self.subTest(job=job_name):
                 upload, = [step for step in self.jobs[job_name]["steps"]
                            if step.get("uses", "").startswith("actions/upload-artifact@")]
@@ -118,8 +119,7 @@ class MemoryWatchSources(unittest.TestCase):
                     self.assertIn(f"${{{{ runner.temp }}}}/{resource}/run-{side}-wait.json", paths)
 
     def test_all_estates_retain_binary_compilers_even_without_a_measurement_summary(self):
-        for job_name, resource in (("compare", "memory"), ("compare-agents", "memory-agents"),
-                                   ("compare-proxmox", "memory-proxmox")):
+        for job_name, resource in ESTATE_JOBS:
             with self.subTest(job=job_name), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 (root / "candidate").symlink_to(ROOT, target_is_directory=True)
@@ -230,8 +230,7 @@ class MemoryWatchSources(unittest.TestCase):
     def test_all_estates_use_the_same_pair_and_require_its_identity(self):
         stable_sha = "${{ needs.resolve-stable.outputs.sha }}"
         stable_tag = "${{ needs.resolve-stable.outputs.tag }}"
-        for job_name, resource in (("compare", "memory"), ("compare-agents", "memory-agents"),
-                                   ("compare-proxmox", "memory-proxmox")):
+        for job_name, resource in ESTATE_JOBS:
             with self.subTest(job=job_name), tempfile.TemporaryDirectory() as tmp:
                 job = self.jobs[job_name]
                 self.assertEqual(job["needs"], "resolve-stable")
@@ -279,7 +278,7 @@ class MemoryWatchSources(unittest.TestCase):
             step for step in self.jobs["compare"]["steps"]
             if step.get("name") == "Checkout verified stable baseline"
         ]
-        for job_name in ("compare-agents", "compare-proxmox"):
+        for job_name in ("compare-agents", "compare-agent-modules", "compare-proxmox"):
             other, = [
                 step for step in self.jobs[job_name]["steps"]
                 if step.get("name") == "Checkout verified stable baseline"
@@ -344,6 +343,26 @@ class MemoryWatchSources(unittest.TestCase):
                 result, calls = run_baseline_checkout(tag, expected_sha, precreate_baseline=precreate)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(calls, [])
+
+    def test_only_the_module_job_builds_stable_source_with_mains_modules(self):
+        for job_name, _ in ESTATE_JOBS:
+            with self.subTest(job=job_name):
+                step, = [step for step in self.jobs[job_name]["steps"] if step["name"].startswith("Measure both builds")]
+                build = step["env"].get("PULSE_MEMORY_CANDIDATE_BUILD")
+                if job_name != "compare-agent-modules":
+                    self.assertIsNone(build)
+                    continue
+                self.assertEqual(build, "modules")
+                agents, = [step for step in self.jobs["compare-agents"]["steps"]
+                           if step["name"].startswith("Measure both builds")]
+                # Same estate, duration and non-gating report as compare-agents.
+                self.assertEqual({key: value for key, value in step["env"].items()
+                                  if key != "PULSE_MEMORY_CANDIDATE_BUILD"}, agents["env"])
+                upload, = [step for step in self.jobs[job_name]["steps"]
+                           if step.get("uses", "").startswith("actions/upload-artifact@")]
+                self.assertIn("${{ runner.temp }}/memory-agent-modules/candidate-build",
+                              upload["with"]["path"].splitlines())
+        self.assertNotIn("compare-agent-modules", self.jobs["report-scheduled-result"]["needs"])
 
     def test_resolution_failure_remains_a_scheduled_watch_failure(self):
         reporter = self.jobs["report-scheduled-result"]
