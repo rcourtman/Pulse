@@ -44,3 +44,30 @@ func (n *retainedFloat64) Scan(src any) error {
 	*n = retainedFloat64(compatible.Float64)
 	return nil
 }
+
+type retainedOptionalString string
+
+func (s *retainedOptionalString) Scan(src any) error {
+	if src == nil {
+		*s = ""
+		return nil
+	}
+	switch value := src.(type) {
+	case string:
+		*s = retainedOptionalString(value)
+		return nil
+	case []byte:
+		*s = retainedOptionalString(value)
+		return nil
+	}
+	var compatible sql.NullString
+	if err := compatible.Scan(src); err != nil {
+		return err
+	}
+	if !compatible.Valid {
+		*s = ""
+		return nil
+	}
+	*s = retainedOptionalString(compatible.String)
+	return nil
+}
