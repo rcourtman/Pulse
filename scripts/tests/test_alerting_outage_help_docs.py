@@ -1407,6 +1407,19 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 self.assertIn(f'"{host}"', floor)
                 self.assertIn(f"`{host}`", webhooks_doc)
         self.assertIn("refused ahead of the allowlist whatever it contains", webhooks_doc)
+        # Only a link-local literal in the URL is refused unconditionally; a
+        # link-local DNS answer goes through the private-range allowlist, so the
+        # Help must not claim every link-local address is refused.
+        self.assertIn(
+            "A URL that names a link-local address (`169.254.0.0/16` or IPv6 link-local) directly is also refused",
+            webhooks_doc,
+        )
+        self.assertNotIn("Link-local addresses (`169.254.0.0/16` and IPv6 link-local) are also refused", webhooks_doc)
+        self.assertIn(
+            "if ip := net.ParseIP(host); ip != nil && (ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()) {",
+            ssrf,
+        )
+        self.assertIn('"169.254.0.0/16",  // Link-local', ssrf)
         self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip)", ssrf)
         self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip)", delivery)
         self.assertIn("if isCloudMetadataWebhookHost(host) {", ssrf)
