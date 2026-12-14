@@ -110,7 +110,6 @@ func wantMonitoringWebSocketClosed(t *testing.T, conn *gorillaws.Conn) {
 }
 
 func TestMonitoringWebSocketRejectsWithdrawnTokenAuthority(t *testing.T) {
-	t.Parallel()
 	for _, transport := range []string{"header", "bearer", "query"} {
 		for _, change := range []string{"revoked", "expired", "read_scope_removed", "org_rebound", "identity_replaced", "principal_replaced", "invalid_role"} {
 			t.Run(transport+"/"+change, func(t *testing.T) {

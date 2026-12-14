@@ -22,7 +22,8 @@ import (
 // shell command is executed: the synthetic peer only reads/signature-checks a
 // command frame and supplies a fixed result.
 func TestCommandApprovalDurabilityAtAgentDispatch(t *testing.T) {
-	t.Parallel()
+	// Mutates the process-global approval store via installCommandAuthorizationStoreAt
+	// and approval.SetStore; must stay serial against Router cleanups.
 	for _, scenario := range []string{"saved_before_frame", "failed_save_no_frame", "mismatched_host_target_no_frame"} {
 		t.Run(scenario, func(t *testing.T) {
 			failPublication := scenario == "failed_save_no_frame"
