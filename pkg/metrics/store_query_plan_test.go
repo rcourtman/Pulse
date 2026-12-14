@@ -958,3 +958,80 @@ func TestRetainedNumberedAssemblyMatchesSingleResourceReads(t *testing.T) {
 		})
 	}
 }
+
+func TestRetainedPackedKnownMetricsPreservesCustomAndOverflow(t *testing.T) {
+	t.Parallel()
+	for _, clustered := range []bool{false, true} {
+		t.Run(fmt.Sprintf("clustered=%t", clustered), func(t *testing.T) {
+			t.Parallel()
+			db := newPlanTestDB(t)
+			if clustered {
+				if _, err := db.Exec(`DROP TABLE metrics; CREATE TABLE metrics (` + metricsTableColumns + `) WITHOUT ROWID; CREATE INDEX idx_metrics_tier_time ON metrics(tier,timestamp)`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			store := &Store{db: pdb.Wrap(db, "packed-known-metrics")}
+			store.clusteredMetrics.Store(clustered)
+			ids := []string{"b':p2", "a:p4", "empty"}
+			metricNames := []string{"cpu", "memory", "netin", "custom_metric", ":p4"}
+			const maximum = int64(^uint64(0) >> 1)
+			const minimum = -maximum - 1
+			slotWidth := int64(len(ids)) * int64(len(retainedKnownMetrics)+1)
+			cases := []struct {
+				name   string
+				start  int64
+				packed bool
+			}{
+				{name: "negative epoch", start: -100, packed: true},
+				{name: "ordinary epoch", start: 1_800_003_600, packed: true},
+				{name: "near positive bound", start: (maximum-slotWidth+1)/slotWidth - 2, packed: true},
+				{name: "positive overflow", start: (maximum - slotWidth + 1) / slotWidth, packed: false},
+				{name: "near negative bound", start: minimum / slotWidth, packed: true},
+				{name: "negative overflow", start: minimum/slotWidth - 1, packed: false},
+			}
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					start := time.Unix(tc.start, 0)
+					end := time.Unix(tc.start+2, 0)
+					if got := retainedQueryUsesPackedKnownMetrics(len(ids), 0, start, end, 0, false, true); got != tc.packed {
+						t.Fatalf("packed=%t want %t", got, tc.packed)
+					}
+					for i, id := range ids[:2] {
+						for j, metric := range metricNames {
+							for offset := int64(0); offset <= 2; offset++ {
+								if _, err := db.Exec(`INSERT OR REPLACE INTO metrics(resource_type,resource_id,metric_type,tier,timestamp,value) VALUES ('node',?,?,'raw',?,?)`, id, metric, tc.start+offset, float64(i*100+j*10)+float64(offset)/2); err != nil {
+									t.Fatal(err)
+								}
+							}
+						}
+					}
+					full, err := store.QueryMetricTypesBatch("node", ids, nil, start, end, 0)
+					if err != nil {
+						t.Fatal(err)
+					}
+					values, err := store.QueryMetricValuesBatch("node", ids, nil, start, end, 0)
+					if err != nil {
+						t.Fatal(err)
+					}
+					assertMetricValueProjection(t, full, values)
+					if len(values) != 2 {
+						t.Fatalf("unexpected non-empty resources: %d", len(values))
+					}
+					for _, id := range ids[:2] {
+						for _, metric := range metricNames {
+							pts := values[id][metric]
+							if len(pts) != 3 {
+								t.Fatalf("%s/%s got %d points want 3", id, metric, len(pts))
+							}
+							for idx, pt := range pts {
+								if pt.Timestamp.Unix() != tc.start+int64(idx) {
+									t.Fatalf("bad timestamp: %v", pt.Timestamp.Unix())
+								}
+							}
+						}
+					}
+				})
+			}
+		})
+	}
+}

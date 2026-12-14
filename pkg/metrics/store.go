@@ -2356,7 +2356,42 @@ type retainedQueryShape struct {
 	aggregate, groupSeries bool
 	valuesOnly, clustered  bool
 	packedSeries           bool
+	packedKnownMetrics     bool
 	exactWindow            bool
+}
+
+var (
+	retainedKnownMetrics = [...]string{
+		"cpu", "memory", "memoryused", "disk",
+		"diskread", "diskwrite", "netin", "netout",
+		"usage", "used", "total", "avail",
+		"temperature", "gpu", "gpu_memory", "gpu_temperature",
+	}
+	retainedKnownMetricIndexSQLCase  = buildRetainedKnownMetricIndexSQLCase()
+	retainedKnownMetricCustomSQLCase = buildRetainedKnownMetricCustomSQLCase()
+)
+
+func buildRetainedKnownMetricIndexSQLCase() string {
+	var b strings.Builder
+	b.WriteString("CASE m.metric_type")
+	for i, name := range retainedKnownMetrics {
+		fmt.Fprintf(&b, " WHEN '%s' THEN %d", name, i)
+	}
+	fmt.Fprintf(&b, " ELSE %d END", len(retainedKnownMetrics))
+	return b.String()
+}
+
+func buildRetainedKnownMetricCustomSQLCase() string {
+	var b strings.Builder
+	b.WriteString("CASE WHEN m.metric_type IN (")
+	for i, name := range retainedKnownMetrics {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, "'%s'", name)
+	}
+	b.WriteString(") THEN NULL ELSE m.metric_type END")
+	return b.String()
 }
 
 func retainedQuerySecondBounds(start, end time.Time, exactWindow bool) (int64, int64) {
@@ -2400,6 +2435,7 @@ func (s *Store) retainedQuerySQL(resourceType string, resourceIDs, metricTypes [
 func (s *Store) retainedQuerySQLForIndex(index string, resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly, exactWindow bool) (string, []interface{}) {
 	shape := retainedQueryShape{resources: len(resourceIDs), metrics: len(metricTypes), aggregate: stepSecs > 1, groupSeries: groupSeries, valuesOnly: valuesOnly, clustered: index == clusteredMetricsIndex, exactWindow: exactWindow}
 	shape.packedSeries = retainedQueryUsesPackedSeries(len(resourceIDs), len(metricTypes), start, end, stepSecs, groupSeries, valuesOnly)
+	shape.packedKnownMetrics = retainedQueryUsesPackedKnownMetrics(len(resourceIDs), len(metricTypes), start, end, stepSecs, groupSeries, valuesOnly)
 	cacheable := len(tiers) <= len(shape.tiers)
 	copy(shape.tiers[:], tiers)
 	if cacheable {
@@ -2459,11 +2495,25 @@ func retainedQueryUsesPackedSeries(resources, metrics int, start, end time.Time,
 		end.Unix() <= (math.MaxInt64-series+1)/series
 }
 
+func retainedQueryUsesPackedKnownMetrics(resources, metrics int, start, end time.Time, stepSecs int64, groupSeries, valuesOnly bool) bool {
+	if !valuesOnly || metrics != 0 || !retainedQueryUsesResourceOrdinals(resources, stepSecs, groupSeries) {
+		return false
+	}
+	slotCount := int64(len(retainedKnownMetrics) + 1)
+	if slotCount > math.MaxInt64/int64(resources) {
+		return false
+	}
+	series := int64(resources) * slotCount
+	return end.Unix() >= start.Unix() && start.Unix() >= math.MinInt64/series &&
+		end.Unix() <= (math.MaxInt64-series+1)/series
+}
+
 func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly, exactWindow bool) (string, []interface{}) {
 	params := retainedQueryParameters(resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, exactWindow)
 	resourceOrdinals := retainedQueryUsesResourceOrdinals(len(resourceIDs), stepSecs, groupSeries)
 	seriesOrdinals := resourceOrdinals && len(metricTypes) > 1
 	packedSeries := retainedQueryUsesPackedSeries(len(resourceIDs), len(metricTypes), start, end, stepSecs, groupSeries, valuesOnly)
+	packedKnownMetrics := retainedQueryUsesPackedKnownMetrics(len(resourceIDs), len(metricTypes), start, end, stepSecs, groupSeries, valuesOnly)
 	var seriesExpression string
 	identityColumns := ""
 	if len(resourceIDs) != 1 {
@@ -2477,13 +2527,15 @@ func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, m
 			}
 			seriesExpression = fmt.Sprintf("(r.resource_number * %d + CASE m.metric_type %s END)", len(metricTypes), strings.Join(metricCases, " "))
 			identityColumns = seriesExpression + " AS series_number, "
-		} else if resourceOrdinals {
-			identityColumns += "r.resource_number, "
-		} else {
-			identityColumns += "resource_id, "
+		} else if !packedKnownMetrics {
+			if resourceOrdinals {
+				identityColumns += "r.resource_number, "
+			} else {
+				identityColumns += "resource_id, "
+			}
 		}
 	}
-	if len(metricTypes) != 1 && !seriesOrdinals {
+	if len(metricTypes) != 1 && !seriesOrdinals && !packedKnownMetrics {
 		identityColumns += "metric_type, "
 	}
 	// Reuse SQLite's named bindings across every branch and overlap probe.
@@ -2525,6 +2577,10 @@ func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, m
 	projection := identityColumns + `m.timestamp, m.value`
 	if packedSeries {
 		projection = fmt.Sprintf("(m.timestamp * %d + %s) AS series_sample, m.value", len(resourceIDs)*len(metricTypes), seriesExpression)
+	} else if packedKnownMetrics {
+		slotCount := len(retainedKnownMetrics) + 1
+		projection = fmt.Sprintf("(m.timestamp * %d + r.resource_number * %d + %s) AS series_sample, %s AS custom_metric, m.value",
+			len(resourceIDs)*slotCount, slotCount, retainedKnownMetricIndexSQLCase, retainedKnownMetricCustomSQLCase)
 	}
 	if !valuesOnly {
 		projection += `, m.min_value, m.max_value`
@@ -2735,7 +2791,10 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 	resourceOrdinals := retainedQueryUsesResourceOrdinals(len(resourceIDs), queryStep, streamBuckets)
 	seriesOrdinals := resourceOrdinals && len(metricTypes) > 1
 	packedSeries := retainedQueryUsesPackedSeries(len(resourceIDs), len(metricTypes), start, end, queryStep, streamBuckets, projection.valuesOnly)
+	packedKnownMetrics := retainedQueryUsesPackedKnownMetrics(len(resourceIDs), len(metricTypes), start, end, queryStep, streamBuckets, projection.valuesOnly)
 	seriesWidth := int64(len(resourceIDs)) * int64(len(metricTypes))
+	knownSlotCount := len(retainedKnownMetrics) + 1
+	knownSeriesWidth := int64(len(resourceIDs)) * int64(knownSlotCount)
 
 	queryRows := func() (*sql.Rows, error) { return tx.Query(sqlQuery, params...) }
 	if tx == nil {
@@ -2769,7 +2828,7 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 	defer rows.Close()
 
 	result := make(map[string]map[string][]T, len(resourceIDs))
-	seriesCapacity := estimateQueryAllBatchSeriesCapacity(start, end, stepSecs)
+	seriesCapacity := estimateRetainedSeriesCapacity(start, end, stepSecs, tiers)
 	// Filtered raw fleets already return a statement-local series number.
 	// Accumulate by that number directly: time-major rows interleave metrics,
 	// so resolving strings and flushing nested maps on every row defeats the
@@ -2777,6 +2836,10 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 	var numberedSeries [][]T
 	if seriesOrdinals && len(resourceIDs)*len(metricTypes) <= maxRetainedNumberedSeries {
 		numberedSeries = make([][]T, len(resourceIDs)*len(metricTypes))
+	}
+	var knownNumberedSeries [][]T
+	if packedKnownMetrics && len(resourceIDs)*len(retainedKnownMetrics) <= maxRetainedNumberedSeries {
+		knownNumberedSeries = make([][]T, len(resourceIDs)*len(retainedKnownMetrics))
 	}
 
 	// Consecutive points in one series append directly to its slice. Flush on
@@ -2828,6 +2891,7 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 	}
 	var resourceID, metricType string
 	var resourceNumber retainedInt64
+	var customMetric retainedOptionalString
 	var ts retainedInt64
 	var value retainedFloat64
 	var p MetricPoint
@@ -2842,10 +2906,12 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 	}
 	if len(metricTypes) == 1 {
 		metricType = metricTypes[0]
+	} else if packedKnownMetrics {
+		destinations = append(destinations, &customMetric)
 	} else if !seriesOrdinals {
 		destinations = append(destinations, &metricType)
 	}
-	if !packedSeries {
+	if !packedSeries && !packedKnownMetrics {
 		destinations = append(destinations, &ts)
 	}
 	destinations = append(destinations, &value)
@@ -2857,7 +2923,37 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 			log.Warn().Err(err).Msg("Failed to scan batch metric row")
 			continue
 		}
-		if packedSeries {
+		if packedKnownMetrics {
+			encoded := int64(resourceNumber)
+			ts = retainedInt64(encoded / knownSeriesWidth)
+			slot := encoded % knownSeriesWidth
+			if slot < 0 {
+				slot += knownSeriesWidth
+				ts--
+			}
+			resIdx := int(slot / int64(knownSlotCount))
+			metricIdx := int(slot % int64(knownSlotCount))
+			if resIdx < 0 || resIdx >= len(resourceIDs) || metricIdx < 0 || metricIdx >= knownSlotCount {
+				return nil, fmt.Errorf("invalid retained packed known series slot %d", slot)
+			}
+			resourceID = resourceIDs[resIdx]
+			if metricIdx < len(retainedKnownMetrics) {
+				p.Value = float64(value)
+				p.Timestamp = time.Unix(int64(ts), 0)
+				if knownNumberedSeries != nil {
+					flatIdx := resIdx*len(retainedKnownMetrics) + metricIdx
+					points := knownNumberedSeries[flatIdx]
+					if points == nil && seriesCapacity > 0 {
+						points = make([]T, 0, seriesCapacity)
+					}
+					knownNumberedSeries[flatIdx] = append(points, projection.point(p))
+				} else {
+					appendPoint(resourceID, retainedKnownMetrics[metricIdx], p)
+				}
+				continue
+			}
+			metricType = string(customMetric)
+		} else if packedSeries {
 			encoded := int64(resourceNumber)
 			ts = retainedInt64(encoded / seriesWidth)
 			resourceNumber = retainedInt64(encoded % seriesWidth)
@@ -2868,7 +2964,7 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 				ts--
 			}
 		}
-		if resourceOrdinals {
+		if resourceOrdinals && !packedKnownMetrics {
 			resourceIndex := resourceNumber
 			if seriesOrdinals {
 				if resourceNumber < 0 || resourceNumber >= retainedInt64(len(resourceIDs)*len(metricTypes)) {
@@ -2897,7 +2993,11 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 		if !streamBuckets {
 			p.Timestamp = time.Unix(int64(ts), 0)
 			if numberedSeries != nil {
-				numberedSeries[resourceNumber] = append(numberedSeries[resourceNumber], projection.point(p))
+				points := numberedSeries[resourceNumber]
+				if points == nil && seriesCapacity > 0 {
+					points = make([]T, 0, seriesCapacity)
+				}
+				numberedSeries[resourceNumber] = append(points, projection.point(p))
 			} else {
 				appendPoint(resourceID, metricType, p)
 			}
@@ -2931,10 +3031,22 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 		id := resourceIDs[number/len(metricTypes)]
 		metrics := result[id]
 		if metrics == nil {
-			metrics = make(map[string][]T, len(metricTypes))
+			metrics = make(map[string][]T, 8)
 			result[id] = metrics
 		}
 		metrics[metricTypes[number%len(metricTypes)]] = points
+	}
+	for number, points := range knownNumberedSeries {
+		if len(points) == 0 {
+			continue
+		}
+		id := resourceIDs[number/len(retainedKnownMetrics)]
+		metrics := result[id]
+		if metrics == nil {
+			metrics = make(map[string][]T, 8)
+			result[id] = metrics
+		}
+		metrics[retainedKnownMetrics[number%len(retainedKnownMetrics)]] = points
 	}
 	if resourceOrdinals {
 		for _, metrics := range result {
@@ -2949,6 +3061,36 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 		projectDockerObservations(result)
 	}
 	return result, nil
+}
+
+func estimateRetainedSeriesCapacity(start, end time.Time, stepSecs int64, tiers []Tier) int {
+	if stepSecs > 1 {
+		return estimateQueryAllBatchSeriesCapacity(start, end, stepSecs)
+	}
+	if !end.After(start) || len(tiers) == 0 {
+		return 0
+	}
+	var cadence time.Duration
+	maxCap := 1024
+	switch tiers[0] {
+	case TierMinute:
+		cadence = time.Minute
+	case TierHourly:
+		cadence = time.Hour
+	case TierDaily:
+		cadence = 24 * time.Hour
+	default:
+		cadence = 30 * time.Second
+		maxCap = 256
+	}
+	buckets := int(end.Sub(start)/cadence) + 2
+	if buckets < 1 {
+		return 1
+	}
+	if buckets > maxCap {
+		return maxCap
+	}
+	return buckets
 }
 
 func estimateQueryAllBatchSeriesCapacity(start, end time.Time, stepSecs int64) int {
