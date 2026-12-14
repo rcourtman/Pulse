@@ -323,6 +323,27 @@ class MSPConnectionDocsTest(unittest.TestCase):
         self.assertIn('const ssoTrustedOriginsEnv = "PULSE_SSO_TRUSTED_ORIGINS"', sso_outbound)
         self.assertIn("Ignoring SSO trusted origins in hosted mode", sso_outbound)
 
+    def test_msp_per_client_alert_routing_documents_webhook_metadata_floor(self):
+        doc_path = ROOT / "docs/MSP.md"
+        mirror_path = ROOT / "frontend-modern/public/docs/MSP.md"
+        self.assertEqual(doc_path.read_bytes(), mirror_path.read_bytes())
+
+        text = " ".join(doc_path.read_text(encoding="utf-8").split())
+        for phrase in (
+            "Even when a private range is allowlisted, cloud metadata and platform credential endpoints",
+            "remain refused ahead of the allowlist at both URL validation and dial time",
+            "IPv4-mapped and NAT64/6to4/Teredo transition forms and resolved DNS answers",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        webhook_ssrf = (ROOT / "internal/notifications/webhook_ssrf.go").read_text(encoding="utf-8")
+        self.assertIn("if isCloudMetadataWebhookHost(host)", webhook_ssrf)
+        self.assertIn("if pkgsecurityutil.IsCloudMetadataIP(ip)", webhook_ssrf)
+        webhook_delivery = (ROOT / "internal/notifications/webhook_delivery.go").read_text(encoding="utf-8")
+        self.assertIn("if pkgsecurityutil.IsCloudMetadataHostname(host)", webhook_delivery)
+        self.assertIn("if pkgsecurityutil.IsCloudMetadataIP(ip)", webhook_delivery)
+
 
 if __name__ == "__main__":
     unittest.main()

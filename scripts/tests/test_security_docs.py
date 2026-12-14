@@ -1075,6 +1075,36 @@ class SecurityDocsTest(unittest.TestCase):
         self.assertIn('const ssoTrustedOriginsEnv = "PULSE_SSO_TRUSTED_ORIGINS"', sso_outbound_go)
         self.assertIn("Ignoring SSO trusted origins in hosted mode", sso_outbound_go)
 
+    def test_security_guides_cover_webhook_and_companion_cloud_metadata_floor(self):
+        for rel_src, rel_mirror in (
+            ("SECURITY.md", "frontend-modern/public/docs/SECURITY.md"),
+            ("docs/PRODUCTION_SECURITY.md", "frontend-modern/public/docs/PRODUCTION_SECURITY.md"),
+        ):
+            src = ROOT / rel_src
+            mirror = ROOT / rel_mirror
+            self.assertEqual(src.read_bytes(), mirror.read_bytes())
+            guide_norm = " ".join(src.read_text(encoding="utf-8").split())
+            for phrase in (
+                "Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks enforce",
+                "ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and dial time",
+                "Cloud Companion off-site webhooks also refuse private, loopback, link-local, and special-use internal ranges",
+            ):
+                with self.subTest(doc=rel_src, phrase=phrase):
+                    self.assertIn(phrase, guide_norm)
+
+        outbound_go = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        self.assertIn("func IsCloudMetadataIP(", outbound_go)
+        self.assertIn("func IsCloudMetadataHostname(", outbound_go)
+        webhook_ssrf = (ROOT / "internal/notifications/webhook_ssrf.go").read_text(encoding="utf-8")
+        self.assertIn("if isCloudMetadataWebhookHost(host)", webhook_ssrf)
+        self.assertIn("if pkgsecurityutil.IsCloudMetadataIP(ip)", webhook_ssrf)
+        webhook_delivery = (ROOT / "internal/notifications/webhook_delivery.go").read_text(encoding="utf-8")
+        self.assertIn("if pkgsecurityutil.IsCloudMetadataHostname(host)", webhook_delivery)
+        self.assertIn("if pkgsecurityutil.IsCloudMetadataIP(ip)", webhook_delivery)
+        companion_go = (ROOT / "internal/api/companion_handlers.go").read_text(encoding="utf-8")
+        self.assertIn("pkgsecurityutil.IsCloudMetadataHostname(lowerHost)", companion_go)
+        self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip) || pkgsecurityutil.IsSpecialUseInternalIP(ip)", companion_go)
+
 
 if __name__ == "__main__":
     unittest.main()
