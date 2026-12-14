@@ -15,6 +15,7 @@ import (
 )
 
 func TestWaitForResourcesMatchingIncludesLaterPages(t *testing.T) {
+	t.Parallel()
 	var pages []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/resources" || r.URL.Query().Get("limit") != "100" {
@@ -52,6 +53,7 @@ func TestWaitForResourcesMatchingIncludesLaterPages(t *testing.T) {
 }
 
 func TestResourcesDoesNotReturnPartialInventoryWhenLaterPageFails(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("page") == "1" {
 			_, _ = w.Write([]byte(`{"data":[{"id":"first"}],"meta":{"totalPages":2}}`))
@@ -71,6 +73,7 @@ func TestResourcesDoesNotReturnPartialInventoryWhenLaterPageFails(t *testing.T) 
 }
 
 func TestTriggerAndWaitAssociatesExactNewScopedRun(t *testing.T) {
+	t.Parallel()
 	var triggered atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -106,6 +109,7 @@ func TestTriggerAndWaitAssociatesExactNewScopedRun(t *testing.T) {
 }
 
 func TestTriggerAndWaitRetriesHonestBusyAdmission(t *testing.T) {
+	t.Parallel()
 	var attempts atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -187,6 +191,7 @@ func TestValidateCollectedScenarioProjectionRequiresNegativeControlBaseline(t *t
 }
 
 func TestWaitForResourcesMatchingPollsPastStaleState(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -219,12 +224,14 @@ func TestWaitForResourcesMatchingPollsPastStaleState(t *testing.T) {
 }
 
 func TestNewPulseClientRejectsCredentialsInReportableBaseURL(t *testing.T) {
+	t.Parallel()
 	if _, err := NewPulseClient(ClientConfig{BaseURL: "https://admin:secret@example.test"}); err == nil {
 		t.Fatal("base URL credentials must be rejected rather than persisted in reports")
 	}
 }
 
 func TestOverridePatrolModelTemporarilyEnablesAndRestoresSubscriptionRoute(t *testing.T) {
+	t.Parallel()
 	requests := make([]map[string]any, 0, 2)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -263,6 +270,7 @@ func TestOverridePatrolModelTemporarilyEnablesAndRestoresSubscriptionRoute(t *te
 }
 
 func TestAcquirePatrolModelSuitePinsOneRouteAndUsesFreshAsyncPreflight(t *testing.T) {
+	t.Parallel()
 	currentModel := "ollama:qwen3:8b"
 	codexEnabled := false
 	assistantEnabled := false
@@ -377,6 +385,7 @@ func TestPatrolModelSuiteAcquisitionTimeoutIsRouteAware(t *testing.T) {
 }
 
 func TestAcquirePatrolModelSuitePreflightsConfiguredRouteOnceWithoutSettingsWrite(t *testing.T) {
+	t.Parallel()
 	updates := 0
 	preflightPosts := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -417,6 +426,7 @@ func TestAcquirePatrolModelSuitePreflightsConfiguredRouteOnceWithoutSettingsWrit
 }
 
 func TestAcquirePatrolModelSuiteRequiresFreshEvidenceWhenEnablingSameSubscriptionRoute(t *testing.T) {
+	t.Parallel()
 	codexEnabled := false
 	preflightSuccess := false
 	updates := 0
@@ -472,6 +482,7 @@ func TestAcquirePatrolModelSuiteRequiresFreshEvidenceWhenEnablingSameSubscriptio
 }
 
 func TestAcquirePatrolModelSuiteReturnsOneFreshFailureAndRestoresRoute(t *testing.T) {
+	t.Parallel()
 	currentModel := "ollama:qwen3:8b"
 	updates := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -519,6 +530,7 @@ func TestAcquirePatrolModelSuiteReturnsOneFreshFailureAndRestoresRoute(t *testin
 }
 
 func TestDecideActionBindsExactPlanHash(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/actions/action-1/decision" || r.Method != http.MethodPost {
 			http.NotFound(w, r)

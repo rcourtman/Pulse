@@ -100,9 +100,11 @@ func (r *steadyAlertRig) ageLastNotification(minutes int) {
 // once. Flapping is an alert that keeps firing and clearing, so a steady alert
 // must never be declared flapping, however often Pulse tries to deliver it.
 func TestSteadyAlertIsNotDeclaredFlapping(t *testing.T) {
+	t.Parallel()
 	const polls = 12
 
 	t.Run("delivery turned on", func(t *testing.T) {
+		t.Parallel()
 		rig := newSteadyAlertRig(t, ActivationActive, 5)
 		for i := 0; i < polls; i++ {
 			rig.poll(90)
@@ -118,6 +120,7 @@ func TestSteadyAlertIsNotDeclaredFlapping(t *testing.T) {
 	})
 
 	t.Run("delivery not turned on yet", func(t *testing.T) {
+		t.Parallel()
 		rig := newSteadyAlertRig(t, ActivationPending, 5)
 		for i := 0; i < polls; i++ {
 			rig.poll(90)
@@ -149,6 +152,7 @@ func TestSteadyAlertIsNotDeclaredFlapping(t *testing.T) {
 	// A flapping hold also stops the alert's own evaluation, so an alert held
 	// by mistake stayed on screen after the reading had dropped.
 	t.Run("delivery not turned on yet, then the reading drops", func(t *testing.T) {
+		t.Parallel()
 		rig := newSteadyAlertRig(t, ActivationPending, 5)
 		for i := 0; i < polls; i++ {
 			rig.poll(90)
@@ -160,6 +164,7 @@ func TestSteadyAlertIsNotDeclaredFlapping(t *testing.T) {
 	})
 
 	t.Run("delivery turned on with one-minute reminders", func(t *testing.T) {
+		t.Parallel()
 		rig := newSteadyAlertRig(t, ActivationActive, 1)
 		const reminders = 6
 		rig.poll(90)
