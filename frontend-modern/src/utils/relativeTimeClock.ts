@@ -32,6 +32,7 @@ export interface ServerDateHeaderOptions {
 }
 
 let serverClockOffsetMs = 0;
+const [serverClockOffsetSignal, setServerClockOffsetSignal] = createSignal(0);
 
 // The tick only tells readers to re-read; every read returns the server-anchored
 // wall clock. A cell that mounts between ticks would otherwise measure from up
@@ -43,6 +44,14 @@ let timer: ReturnType<typeof setInterval> | undefined;
 
 export function getServerClockOffsetMs(): number {
   return serverClockOffsetMs;
+}
+
+// Reactive offset accessor for views that schedule their own expiry timers
+// (such as the Infrastructure Map) and need to re-evaluate immediately when
+// live HTTP Date or WebSocket pong samples reveal browser clock skew without
+// subscribing to the periodic 30-second relative-time tick.
+export function useServerClockOffsetMs(): () => number {
+  return serverClockOffsetSignal;
 }
 
 export function getServerNow(): number {
@@ -94,6 +103,7 @@ export function observeServerClockSample(
   }
 
   serverClockOffsetMs = nextOffsetMs;
+  setServerClockOffsetSignal(nextOffsetMs);
   if (readers > 0) {
     setTick((count) => count + 1);
   }
@@ -132,6 +142,7 @@ export function resetServerClockOffset(): void {
     return;
   }
   serverClockOffsetMs = 0;
+  setServerClockOffsetSignal(0);
   if (readers > 0) {
     setTick((count) => count + 1);
   }

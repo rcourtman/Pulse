@@ -3,6 +3,7 @@ import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
+import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { AgentsMachinesTable } from '../AgentsMachinesTable';
 import { StandaloneVirtualMachinesTable } from '../StandaloneVirtualMachinesTable';
 import {
@@ -746,5 +747,70 @@ describe('StandaloneVirtualMachinesTable stale telemetry presentation', () => {
     expect(screen.getByTestId('standalone-vm-stale-notice-detail')).toHaveTextContent(
       /\(43m ago\)/,
     );
+  });
+
+  it('anchors default standalone staleness evaluation to synced server time under skewed browser clocks', () => {
+    const serverMs = Date.parse('2026-12-14T18:49:12.000Z');
+    const skewedFastMs = serverMs + 3_600_000;
+    vi.setSystemTime(skewedFastMs);
+
+    try {
+      const liveAgent = makeMachine({
+        id: 'agent:skew-live',
+        name: 'skew-live',
+        lastSeen: serverMs - 30_000,
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(serverMs - 30_000).toISOString() },
+        },
+        agent: {
+          agentVersion: '6.10.0',
+          stale: false,
+          lastReportAt: new Date(serverMs - 30_000).toISOString(),
+        },
+      });
+      const staleAgent = makeMachine({
+        id: 'agent:skew-stale',
+        name: 'skew-stale',
+        lastSeen: serverMs - 25 * 60_000,
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(serverMs - 25 * 60_000).toISOString() },
+        },
+        agent: {
+          agentVersion: '6.10.0',
+          stale: false,
+          lastReportAt: new Date(serverMs - 25 * 60_000).toISOString(),
+        },
+      });
+
+      // Before sync, +1h fast clock falsely marks liveAgent stale.
+      expect(getStandaloneMachineStaleness(liveAgent)?.badge).toBe('Stale · 1h');
+
+      observeServerDateHeader('Mon, 14 Dec 2026 18:49:12 GMT', {
+        requestStartedAtMs: skewedFastMs - 20,
+        responseReceivedAtMs: skewedFastMs,
+      });
+
+      expect(getStandaloneMachineStaleness(liveAgent)).toBeNull();
+      expect(getStandaloneMachineStaleness(staleAgent)?.badge).toBe('Stale · 25m');
+      expect(
+        describeStaleStandaloneMachines([
+          { name: 'skew-stale', age: null, lastReadingMs: serverMs - 25 * 60_000 },
+        ]),
+      ).toContain('skew-stale (25m)');
+
+      // Under a -1h slow clock, synced server time still detects genuine staleness.
+      resetServerClockOffset();
+      const skewedSlowMs = serverMs - 3_600_000;
+      vi.setSystemTime(skewedSlowMs);
+      expect(getStandaloneMachineStaleness(staleAgent)).toBeNull();
+
+      observeServerDateHeader('Mon, 14 Dec 2026 18:49:12 GMT', {
+        requestStartedAtMs: skewedSlowMs - 20,
+        responseReceivedAtMs: skewedSlowMs,
+      });
+      expect(getStandaloneMachineStaleness(staleAgent)?.badge).toBe('Stale · 25m');
+    } finally {
+      resetServerClockOffset();
+    }
   });
 });

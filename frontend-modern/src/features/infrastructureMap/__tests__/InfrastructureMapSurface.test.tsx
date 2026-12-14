@@ -12,7 +12,10 @@ import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabil
 import type { SecurityStatusSettingsCapabilities } from '@/types/config';
 import type { Resource } from '@/types/resource';
 import { InfrastructureMap } from '@/pages/InfrastructureMap';
+import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { showError, showSuccess } from '@/utils/toast';
+import { formatBackupAge } from '../InfrastructureMapDrawer';
+import { buildInfrastructureMapModel } from '../infrastructureMapModel';
 import {
   fitServiceDiagram,
   fitServiceDiagramToWidth,
@@ -3882,5 +3885,85 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     fireEvent.click(screen.getByRole('button', { name: /Clear filters/i }));
     setList(makeSnapshot('healthy'));
     expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
+  });
+
+  it('anchors map freshness, live traffic expiry, and backup ages to synced server time under skewed browser clocks', () => {
+    const serverMs = Date.parse('2026-12-14T18:49:12.000Z');
+    const skewedFastMs = serverMs + 3_600_000;
+    vi.useFakeTimers({ now: skewedFastMs });
+
+    try {
+      const makeEstate = (lastSeenMs: number): Resource[] => [
+        resource({
+          id: 'pve-clock',
+          type: 'agent',
+          name: 'pve-clock',
+          platformType: 'proxmox-pve',
+          status: 'online',
+          lastSeen: lastSeenMs,
+          health: { verdict: 'ok', reasons: [] },
+          sourceStatus: { proxmox: { status: 'online' } },
+        }),
+        resource({
+          id: 'vm-clock',
+          type: 'vm',
+          name: 'web-gateway',
+          platformType: 'proxmox-pve',
+          parentId: 'pve-clock',
+          status: 'running',
+          lastSeen: lastSeenMs,
+          health: { verdict: 'ok', reasons: [] },
+          sourceStatus: { proxmox: { status: 'online' } },
+          network: { rxBytes: 42_000_000, txBytes: 18_000_000, observedAt: lastSeenMs },
+        }),
+      ];
+
+      const [list, setList] = createSignal<Resource[]>(makeEstate(serverMs - 15_000));
+      resourcesMock.read = list;
+
+      render(() => <InfrastructureMapSurface />);
+
+      // Before syncing server time, the +1h skewed browser falsely flags the live estate stale
+      // and reports "Last sample 1h ago".
+      expect(screen.getByTestId('infrastructure-map-stale-notice')).toHaveTextContent(
+        'Map readings are stale.',
+      );
+      expect(screen.getByText(/Last sample 1h ago/i)).toBeInTheDocument();
+
+      // Syncing from a live HTTP Date header clears the false stale banner immediately
+      // and restores live traffic indicators.
+      observeServerDateHeader('Mon, 14 Dec 2026 18:49:12 GMT', {
+        requestStartedAtMs: skewedFastMs - 20,
+        responseReceivedAtMs: skewedFastMs,
+      });
+      expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Last sample 1h ago/i)).not.toBeInTheDocument();
+      expect(buildInfrastructureMapModel(list()).liveSamplesExpired).toBeFalsy();
+      expect(formatBackupAge(new Date(serverMs - 20 * 60_000).toISOString())).toBe(
+        'Backed up <1h ago',
+      );
+
+      // Under a -1h slow browser clock, syncing truthfully restores the stale banner and 25m sample age.
+      cleanup();
+      resetServerClockOffset();
+      const skewedSlowMs = serverMs - 3_600_000;
+      vi.setSystemTime(skewedSlowMs);
+      setList(makeEstate(serverMs - 25 * 60_000));
+      render(() => <InfrastructureMapSurface />);
+      expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
+
+      observeServerDateHeader('Mon, 14 Dec 2026 18:49:12 GMT', {
+        requestStartedAtMs: skewedSlowMs - 20,
+        responseReceivedAtMs: skewedSlowMs,
+      });
+      expect(screen.getByTestId('infrastructure-map-stale-notice')).toHaveTextContent(
+        'Map readings are stale.',
+      );
+      expect(screen.getByText(/Last sample 25m ago/i)).toBeInTheDocument();
+      expect(buildInfrastructureMapModel(list()).liveSamplesExpired).toBe(true);
+    } finally {
+      resetServerClockOffset();
+      vi.useRealTimers();
+    }
   });
 });

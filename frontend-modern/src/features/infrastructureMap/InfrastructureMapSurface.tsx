@@ -50,6 +50,7 @@ import {
 import { MAP_DOC_URL } from '@/utils/docsLinks';
 import type { Resource } from '@/types/resource';
 import { formatBytes, formatSpeed } from '@/utils/format';
+import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { showError, showSuccess } from '@/utils/toast';
 import type { MapNavigation } from './useMapNavigation';
@@ -769,7 +770,17 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
   // Counted once per browser session. Nothing on the map is sent.
   onMount(recordInfrastructureMapOpen);
 
-  const [freshnessNowMs, setFreshnessNowMs] = createSignal(Date.now());
+  const serverClockOffsetMs = useServerClockOffsetMs();
+  const [freshnessNowMs, setFreshnessNowMs] = createSignal(getServerNow());
+  createEffect(
+    on(
+      serverClockOffsetMs,
+      () => {
+        setFreshnessNowMs(getServerNow());
+      },
+      { defer: true },
+    ),
+  );
   const nextExpiryDeadlineMs = createMemo<number | undefined>(() => {
     const now = freshnessNowMs();
     let earliest: number | undefined;
@@ -844,18 +855,20 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     namesHidden() ? anonymizeInfrastructureMapModel(liveModel()) : liveModel(),
   );
   const isEstateStale = createMemo(() => Boolean(liveModel().liveSamplesExpired));
-  // Schedule the next single-shot expiry transition only when the earliest unexpired deadline changes.
+  // Schedule the next single-shot expiry transition only when the earliest unexpired deadline
+  // or the synced server clock offset changes.
   createEffect(() => {
+    serverClockOffsetMs();
     const deadline = nextExpiryDeadlineMs();
     if (deadline === undefined) return;
-    const delay = Math.max(50, deadline - Date.now() + 50);
-    const timer = setTimeout(() => setFreshnessNowMs(Date.now()), delay);
+    const delay = Math.max(50, deadline - getServerNow() + 50);
+    const timer = setTimeout(() => setFreshnessNowMs(getServerNow()), delay);
     onCleanup(() => clearTimeout(timer));
   });
   // Keep the stale-sample age badge ticking undisturbed across metadata updates while the estate stays stale.
   createEffect(() => {
     if (!isEstateStale()) return;
-    const interval = setInterval(() => setFreshnessNowMs(Date.now()), 15_000);
+    const interval = setInterval(() => setFreshnessNowMs(getServerNow()), 15_000);
     onCleanup(() => clearInterval(interval));
   });
   const toggleNamesHidden = () => {

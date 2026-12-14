@@ -1,5 +1,6 @@
 import type { Resource } from '@/types/resource';
 import { formatRelativeTime } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { getResourceSourceStatus, hasImpairedResourceSource } from '@/utils/resourceSourceHealth';
 import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -75,7 +76,7 @@ const formatCompactSilenceAge = (lastReadingMs: number, nowMs: number): string |
 export const resolveResourceStaleAge = (
   lastSeen: unknown,
   reportedAge: string | null | undefined,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): ResolvedResourceStaleAge => {
   const lastReadingMs = parseValidStaleTimestampMs(lastSeen);
   if (lastReadingMs !== null) {
@@ -239,7 +240,7 @@ export const getKubernetesSourceFreshnessKind = (
 
 export const getKubernetesSourceFreshnessNotice = (
   resource: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): KubernetesSourceFreshnessNotice | null => {
   const kind = getKubernetesSourceFreshnessKind(resource);
   if (!kind) return null;
@@ -284,7 +285,7 @@ export const getKubernetesSourceFreshnessNotice = (
 export const getPlatformResourceStaleNotice = (
   platform: PlatformStaleNoticePlatform,
   resource: Resource | undefined | null,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): PlatformResourceStaleNotice | null => {
   if (!resource) return null;
 

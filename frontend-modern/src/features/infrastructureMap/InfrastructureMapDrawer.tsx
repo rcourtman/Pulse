@@ -24,7 +24,7 @@ import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { useDialogState } from '@/components/shared/useDialogState';
 import { formatSpeed } from '@/utils/format';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { MAP_DOCKED_QUERY } from './useMapNavigation';
 import type { MapInspectTarget } from './infrastructureMapLayout';
@@ -179,7 +179,7 @@ export const formatCompactUptime = (seconds?: number): string => {
   return `Up ${Math.floor(seconds / 86400)}d`;
 };
 
-export const formatBackupAge = (iso?: string, nowMs = Date.now()): string => {
+export const formatBackupAge = (iso?: string, nowMs = getServerNow()): string => {
   if (!iso) return '';
   const parsed = Date.parse(iso);
   if (!Number.isFinite(parsed)) return '';
