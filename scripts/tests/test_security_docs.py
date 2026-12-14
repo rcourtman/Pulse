@@ -1131,8 +1131,17 @@ class SecurityDocsTest(unittest.TestCase):
         self.assertIn("./pkg/securityutil", script)
         for test_name in (
             "TestHandleUpdateRuntimeBrandingRequiresWhiteLabelEntitlement",
+            "TestHandleUserRoleActions",
             "TestLogStreamRejectsWithdrawnTokenAuthority",
             "TestOIDCServiceRecoversAfterHungJWKSRequest",
+            "TestRBACAdminResetRequestLifetime",
+            "TestRBACEndpointsRequireAuthInAPIMode",
+            "TestRBACHandlersReportLegacyMigrationFailure",
+            "TestRBACHandlersReportSQLiteReadFailure",
+            "TestRBACIntegrityCheck_RejectsCrossTenantQueryOrgID",
+            "TestRBACIntegrityQueryRejectsDamagedSelection",
+            "TestRBACUserActionPathsRejectBeforeStoreAndBody",
+            "TestResetAdminRoleEndpoint_RejectsCrossTenantBodyOrgID",
             "TestSAMLSPPathsStayOnPublicAuthority",
             "TestSSOOutboundHTTPOptions_TrustedOrigins",
             "TestSSOProviderWritesRequireInstanceWideToken",
@@ -1142,6 +1151,36 @@ class SecurityDocsTest(unittest.TestCase):
         ):
             with self.subTest(test_name=test_name):
                 self.assertIn(test_name, script)
+
+    def test_security_review_packet_covers_rbac_boundaries_and_deduplicates_entries(self):
+        review_src = ROOT / "docs/SECURITY_REVIEW.md"
+        review_mirror = ROOT / "frontend-modern/public/docs/SECURITY_REVIEW.md"
+        packet_src = ROOT / "docs/security-review/AUTH_CREDENTIAL_REVIEW.md"
+        packet_mirror = ROOT / "frontend-modern/public/docs/security-review/AUTH_CREDENTIAL_REVIEW.md"
+        self.assertEqual(review_src.read_bytes(), review_mirror.read_bytes())
+        self.assertEqual(packet_src.read_bytes(), packet_mirror.read_bytes())
+
+        review_text = review_src.read_text(encoding="utf-8")
+        self.assertEqual(review_text.count("- `pkg/securityutil/outbound_http.go`"), 1)
+
+        for label, path in (
+            ("docs/SECURITY_REVIEW.md", review_src),
+            ("docs/security-review/AUTH_CREDENTIAL_REVIEW.md", packet_src),
+        ):
+            norm = " ".join(path.read_text(encoding="utf-8").split())
+            for phrase in (
+                "rbac_store_unavailable",
+                "self_modification_denied",
+                "self_deprovision_denied",
+                "/api/admin/rbac/integrity",
+                "/api/admin/rbac/reset-admin",
+                "request_cancelled",
+                "`internal/api/access_control_handlers.go`",
+                "`internal/api/access_admin_handlers.go`",
+                "`internal/api/access_admin_recovery.go`",
+            ):
+                with self.subTest(doc=label, phrase=phrase):
+                    self.assertIn(phrase, norm)
 
 
 if __name__ == "__main__":

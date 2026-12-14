@@ -20,6 +20,7 @@ Test against a named commit so that every observation can be reproduced.
 - API token generation, hashing, comparison, scope enforcement, and revocation
 - Live session and API-token withdrawal enforcement across request-body reads, SSE log streams, ZIP support-bundle downloads, and WebSocket connections
 - Organization binding, narrow organization-owner `PUT /api/runtime/branding` (`white_label` entitlement without instance-admin `/api/system/settings/update` access), and cross-tenant denial behavior
+- RBAC fail-closed store handling (HTTP `503` `rbac_store_unavailable` on read or rejected legacy migration failures), case-insensitive self-modification (`403` `self_modification_denied`) and self-deprovision (`403` `self_deprovision_denied`) refusals with session-revocation-before-delete ordering, instance-wide RBAC route authority, and break-glass `/api/admin/rbac/integrity` plus `/api/admin/rbac/reset-admin` recovery boundaries
 - Proxy authentication, forwarded request boundaries, and exact-origin CSRF checks on proxy-auth, Basic, and API-token browser writes
 - OIDC and SAML 2.0 authentication boundaries, including SP-initiated SAML login cookie binding, single-use replay rejection, default-off `allowIdpInitiated`, validated SP-initiated SLO, issuer-scoped SSO principals, fail-closed group-role mapping replacement, the 15-second OIDC IdP HTTP client timeout across default and custom-CA clients, and the host-only `PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in for same-host loopback and link-local unicast SSO fetches (ignored in hosted Pulse Cloud mode)
 - Authorization for configuration export and import
@@ -84,17 +85,31 @@ unnecessary secret exposure that would increase the impact of host compromise.
   the `white_label` entitlement and `settings:write`, stay bounded to the
   branding fields (256 KiB payload limit), and do not grant access to
   instance-admin `/api/system/settings/update`.
+- RBAC management routes (`/api/admin/roles*` and `/api/admin/users*`) require
+  instance-wide authority, fail closed with HTTP `503` `rbac_store_unavailable`
+  when store reads or legacy migration fail, refuse case-insensitive
+  self-modification (`403` `self_modification_denied`) and self-deprovision
+  (`403` `self_deprovision_denied`), and revoke active user sessions before
+  deleting the RBAC assignment. Break-glass `/api/admin/rbac/integrity` and
+  `/api/admin/rbac/reset-admin` reject cross-tenant `org_id` values (`403`),
+  enforce a 4 KiB JSON cap and constant-time single-use recovery token on
+  `reset-admin`, and return HTTP `408` `request_cancelled` without consuming
+  the token when cancelled before validation.
 
 ## Source map
 
 Authentication and authorization:
 
+- `internal/api/access_admin_handlers.go`
+- `internal/api/access_admin_recovery.go`
+- `internal/api/access_control_handlers.go`
 - `internal/api/auth.go`
 - `internal/api/auth_principal_identity.go`
 - `internal/api/authorization.go`
 - `internal/api/csrf_store.go`
 - `internal/api/router.go`
 - `internal/api/router_routes_auth_security.go`
+- `internal/api/router_routes_licensing.go`
 - `internal/api/router_routes_registration.go`
 - `internal/api/runtime_branding.go`
 - `internal/api/runtime_branding_test.go`
@@ -123,6 +138,13 @@ Authentication and authorization:
 - `internal/api/oidc_jwks_timeout_test.go`
 - `internal/api/oidc_legacy_callback_recovery_test.go`
 - `internal/api/proxy_csrf_origin_test.go`
+- `internal/api/rbac_admin_handlers_test.go`
+- `internal/api/rbac_admin_recovery_test.go`
+- `internal/api/rbac_admin_request_lifetime_test.go`
+- `internal/api/rbac_handlers_test.go`
+- `internal/api/rbac_integrity_query_test.go`
+- `internal/api/rbac_reporting_auth_test.go`
+- `internal/api/rbac_user_action_paths_test.go`
 - `internal/api/router_csrf_middleware_test.go`
 - `internal/api/saml_callback_policy_test.go`
 - `internal/api/saml_sp_boundaries_test.go`
