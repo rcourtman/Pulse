@@ -663,6 +663,15 @@ Changing an OpenAI, Z.ai, or Ollama provider's base URL to a different server
 origin requires re-entering its saved API key or password so Pulse never
 replays a write-only credential to another server.
 
+Custom Ollama and OpenAI-compatible base URLs accept `http://` and `https://`
+targets on loopback and private LAN networks so local model servers work, while
+still blocking link-local, multicast, and unspecified addresses. Cloud metadata
+and instance-credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`,
+`fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`,
+`168.63.129.16`, and `metadata.google.internal` / `metadata.goog` with or
+without a trailing dot, including IPv4-mapped and IPv6 transition forms) are
+always blocked ahead of every allow flag.
+
 ### Local subscription-agent routes
 
 The local subscription routes are explicit, same-machine transports for
