@@ -79,3 +79,11 @@ jobs:
           python3 scripts/tests/test_relay_and_map_docs.py
           python3 scripts/tests/test_reporting_schedule_docs.py
           python3 scripts/tests/test_workplace_help_docs.py
+          python3 scripts/tests/test_alert_intent_policy_api_docs.py
+          python3 scripts/tests/test_api_maintenance_and_registration_docs.py
+          python3 scripts/tests/test_auto_update_channels_and_pro_docs.py
+          python3 scripts/tests/test_cloud_companion_and_patrol_help_docs.py
+          python3 scripts/tests/test_metrics_data_flow_docs.py
+          python3 scripts/tests/test_pro_and_ops_auto_update_docs.py
+          python3 scripts/tests/test_system_settings_auto_update_api_docs.py
+          python3 scripts/tests/test_unified_resources_help_docs.py
