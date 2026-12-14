@@ -377,7 +377,11 @@ class E2EImageWorkflowTest(unittest.TestCase):
 
     def assert_workflow(self, workflow):
         producer = job_block(workflow, "test-images")
-        self.assertIn("needs: tier-selection", producer)
+        self.assertIn("needs: scope", producer)
+        self.assertIn(
+            "if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'",
+            producer,
+        )
         self.assertIn("timeout-minutes: 30", producer)
         self.assertIn('python3 scripts/e2e_test_images.py build "$RUNNER_TEMP/pulse-e2e-images"', producer)
         self.assertIn("artifact-id: ${{ steps.images.outputs.artifact-id }}", producer)
@@ -451,6 +455,8 @@ class E2EImageWorkflowTest(unittest.TestCase):
         source = WORKFLOW.read_text()
         for old, new in (
             ("needs: [tier-selection, test-images]", "needs: tier-selection"),
+            ("  test-images:\n    name: Build source-bound E2E images once\n    needs: scope\n    if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'\n",
+             "  test-images:\n    name: Build source-bound E2E images once\n    needs: scope\n"),
             ("artifact-ids: ${{ needs.test-images.outputs.artifact-id }}", "name: latest-test-images"),
             ('python3 scripts/e2e_test_images.py load "$RUNNER_TEMP/pulse-e2e-images"', 'docker build -t pulse:test .'),
             ('python3 scripts/e2e_test_images.py load "$RUNNER_TEMP/pulse-e2e-images"', 'python3 scripts/e2e_test_images.py load "$RUNNER_TEMP/pulse-e2e-images" || true'),

@@ -765,7 +765,7 @@ class WorkflowScopeTest(unittest.TestCase):
         self.assertIn("timeout-minutes: 5", scope)
         self.assertIn('proof_only=$(python3 scripts/ci_browser_proof_only.py --base "$DIFF_BASE" --head "$DIFF_HEAD")', scope)
         self.assertNotIn("continue-on-error", scope)
-        for name in ("tier-selection", "offline-org-provisioning"):
+        for name in ("tier-selection", "offline-org-provisioning", "test-images"):
             job = job_block(e2e, name)
             self.assertIn("needs: scope", job)
             self.assertIn("if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'", job)

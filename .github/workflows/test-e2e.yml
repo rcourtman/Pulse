@@ -275,7 +275,8 @@ jobs:
 
   test-images:
     name: Build source-bound E2E images once
-    needs: tier-selection
+    needs: scope
+    if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
