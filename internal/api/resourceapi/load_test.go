@@ -190,3 +190,8 @@ func resourceLoadPercentile(durations []time.Duration, percentile float64) time.
 type resourceLoadStateProvider struct{ state *models.State }
 
 func (p *resourceLoadStateProvider) ReadSnapshot() models.StateSnapshot { return p.state.GetSnapshot() }
+
+func (p *resourceLoadStateProvider) ActiveAlertsSnapshot() []models.Alert {
+	alerts, _ := p.state.GetActiveAlertsAndLastUpdate()
+	return alerts
+}
