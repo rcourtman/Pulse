@@ -230,7 +230,6 @@ func (p *shutdownStreamProbe) requireClean(t *testing.T) {
 
 // Shutdown while a progress write is blocked on the stalled peer.
 func TestUpdateStreamChainShutdownInterruptsBlockedWrite(t *testing.T) {
-	t.Parallel()
 	s := newShutdownStreamServer(t)
 	s.dialStream(true)
 	probe, done := s.stream(0)
@@ -247,7 +246,6 @@ func TestUpdateStreamChainShutdownInterruptsBlockedWrite(t *testing.T) {
 // Shutdown while the connection preamble itself is blocked, before the
 // handler has reached its wait for the client to go away.
 func TestUpdateStreamChainShutdownInterruptsBlockedPreamble(t *testing.T) {
-	t.Parallel()
 	s := newShutdownStreamServer(t)
 	// The preamble carries the current status, so make that too large to
 	// fit the socket buffers before the reader connects.
@@ -277,7 +275,6 @@ func TestUpdateStreamChainShutdownInterruptsBlockedPreamble(t *testing.T) {
 // production 15-second recheck must end the read without waiting for the
 // stalled peer.
 func TestUpdateStreamChainWithdrawalInterruptsBlockedWrite(t *testing.T) {
-	t.Parallel()
 	s := newShutdownStreamServer(t)
 	s.dialStream(true)
 	probe, done := s.stream(0)
@@ -297,7 +294,6 @@ func TestUpdateStreamChainWithdrawalInterruptsBlockedWrite(t *testing.T) {
 // The peer goes away while a write is blocked; later broadcasts and
 // heartbeats must not reach the finished response.
 func TestUpdateStreamChainClientDisconnectWithBlockedWrite(t *testing.T) {
-	t.Parallel()
 	s := newShutdownStreamServer(t)
 	conn := s.dialStream(true)
 	probe, done := s.stream(0)
