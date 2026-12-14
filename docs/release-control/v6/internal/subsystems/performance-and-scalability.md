@@ -791,6 +791,7 @@ parity and consuming browser evidence remain separate acceptance obligations.
    1b. `pkg/metrics/clustered_layout_test.go`
    1c. `pkg/metrics/identity_index_test.go`
    1d. `pkg/metrics/issue1124_write_amplification_test.go`
+   1e. `pkg/metrics/store_write_order_test.go`
 2. `pkg/metrics/store_query_plan_test.go`
 3. `pkg/metrics/store_slo_test.go`
 4. `pkg/metrics/store_additional_test.go`
@@ -2912,6 +2913,19 @@ WAL checkpoints more aggressive again, reopens duplicate-write failures,
 removes the bounded rollup-window checkpointing, or removes the metrics DB
 path/cadence controls must re-prove the metrics-store hot path with the owned
 store tests rather than assuming the earlier vacuum fixes are sufficient.
+Each flush transaction inserts its coalesced batch in that primary-key order
+(resource type, resource id, tier, timestamp, metric type), compared with
+SQLite's BINARY collation and stored Unix seconds. Samples otherwise arrive
+interleaved by report. A minute's batch on a busy estate then dirties more
+pages than the bounded 2000 KiB page cache, so SQLite spills them to the WAL
+mid-transaction and writes them again when later rows land on them. With 30
+agents and 240 containers, key order cut WAL bytes per minute flush from
+about 8.8 MB to 5.3 MB (39%), the same as a 16 MiB cache, without raising
+resident memory (#1803, #1966). Do not insert in arrival order, or raise the
+page cache, to recover that write volume.
+`pkg/metrics/store_write_order_test.go` checks that the Go ordering matches
+SQLite's key order for mixed case, prefix and multi-byte identifiers,
+sub-second timestamps and mixed tiers, and that every row is written.
 Metric identity, stored values and every range read share the time-major
 `PRIMARY KEY(resource_type, resource_id, tier, timestamp, metric_type)` of
 `metrics WITHOUT ROWID`. The primary table itself supplies the samples; a
