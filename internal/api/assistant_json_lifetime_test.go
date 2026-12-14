@@ -143,10 +143,12 @@ func readAssistantJSONResult(t *testing.T, result <-chan assistantJSONResult, vi
 }
 
 func TestAssistantJSONWithdrawAuthority(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"execute", "kubernetes"} {
 		for _, transport := range []string{"header", "bearer"} {
 			for _, change := range []string{"revoked", "expired", "scope_removed", "org_removed", "credential_replaced", "principal_replaced", "invalid_role", "instance_removed"} {
 				t.Run(kind+"/"+transport+"/"+change, func(t *testing.T) {
+					t.Parallel()
 					f := newAssistantJSONFixture(t, kind, []string{config.ScopeAIExecute})
 					control := f.begin(t, "control", assistantControlToken, "header")
 					primary := f.begin(t, "primary", f.token, transport)
@@ -226,8 +228,10 @@ func TestAssistantJSONPreserveReaders(t *testing.T) {
 }
 
 func TestAssistantJSONPreserveRequestCancellation(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"execute", "kubernetes"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			f := newAssistantJSONFixture(t, kind, []string{config.ScopeAIExecute})
 			req := f.request(t, "primary", f.token, "header")
 			ctx, cancel := context.WithCancel(req.Context())
@@ -263,6 +267,7 @@ func TestAssistantJSONPreserveRequestCancellation(t *testing.T) {
 }
 
 func TestAssistantJSONRetainLicenseGate(t *testing.T) {
+	t.Parallel()
 	f := newAssistantJSONFixture(t, "kubernetes", []string{config.ScopeAIExecute})
 	f.licensed.Store(false)
 	response, err := f.server.Client().Do(f.request(t, "primary", f.token, "header"))

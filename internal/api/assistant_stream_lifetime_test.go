@@ -250,10 +250,12 @@ func assistantScope(kind string) string {
 }
 
 func TestAssistantStreamsWithdrawAuthority(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"execute", "investigate-alert", "chat"} {
 		for _, transport := range []string{"header", "bearer"} {
 			for _, change := range []string{"revoked", "expired", "scope_removed", "org_removed", "credential_replaced", "principal_replaced", "invalid_role"} {
 				t.Run(kind+"/"+transport+"/"+change, func(t *testing.T) {
+					t.Parallel()
 					f := newAssistantStreamFixture(t, kind, []string{assistantScope(kind)})
 					control := f.open(t, "control", assistantControlToken, "header")
 					primary := f.open(t, "primary", f.token, transport)
@@ -343,8 +345,10 @@ func TestAssistantStreamsPreserveScopeAlternativesAndNonTokenReaders(t *testing.
 }
 
 func TestAssistantStreamsRetainAdminAndLicenseGates(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"execute", "investigate-alert"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			f := newAssistantStreamFixture(t, kind, []string{config.ScopeAIExecute})
 			response := f.open(t, "primary", f.token, "header")
 			config.Mu.Lock()
@@ -364,6 +368,7 @@ func TestAssistantStreamsRetainAdminAndLicenseGates(t *testing.T) {
 		})
 	}
 	t.Run("extension-license", func(t *testing.T) {
+		t.Parallel()
 		f := newAssistantStreamFixture(t, "investigate-alert", []string{config.ScopeAIExecute})
 		f.licensed.Store(false)
 		response, err := f.server.Client().Do(f.request(t, "primary", f.token, "header"))
@@ -381,8 +386,10 @@ func TestAssistantStreamsRetainAdminAndLicenseGates(t *testing.T) {
 // handlers deliberately run independently of the browser; chat deliberately
 // cancels with its request. Exercise the real idle writer, not a new short timer.
 func TestAssistantStreamsPreserveExecutionLifetimes(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"execute", "investigate-alert", "chat"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			f := newAssistantStreamFixture(t, kind, []string{assistantScope(kind)})
 			response := f.open(t, "primary", f.token, "header")
 			config.Mu.Lock()
@@ -411,8 +418,10 @@ func TestAssistantStreamsPreserveExecutionLifetimes(t *testing.T) {
 }
 
 func TestAssistantStreamsClearNativeServerDeadline(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"execute", "investigate-alert", "chat"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			f := newAssistantStreamFixture(t, kind, []string{assistantScope(kind)}, 100*time.Millisecond)
 			response := f.open(t, "primary", f.token, "header")
 			// The initial HTTP deadline has passed, but this stream was

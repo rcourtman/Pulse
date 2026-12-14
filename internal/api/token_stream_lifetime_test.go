@@ -261,10 +261,12 @@ func (f *protectedReadFixture) assertJobAndSubscription(t *testing.T, kind strin
 }
 
 func TestProtectedReadStreamsWithdrawAuthority(t *testing.T) {
+	t.Parallel()
 	for _, kind := range protectedReadKinds {
 		for _, transport := range []string{"header", "bearer"} {
 			for _, change := range []string{"revoked", "expired", "scope_removed", "org_access_removed", "credential_replaced", "principal_replaced", "invalid_role"} {
 				t.Run(kind+"/"+transport+"/"+change, func(t *testing.T) {
+					t.Parallel()
 					scope := config.ScopeSettingsRead
 					if kind == "patrol" {
 						scope = config.ScopeAIExecute
@@ -317,8 +319,10 @@ func TestProtectedReadStreamsWithdrawAuthority(t *testing.T) {
 }
 
 func TestProtectedReadStreamsDurableDeletion(t *testing.T) {
+	t.Parallel()
 	for _, kind := range protectedReadKinds {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			f := newProtectedReadFixture(t, []string{config.ScopeSettingsRead, config.ScopeAIExecute})
 			primary := f.open(t, kind, scopedReadToken, "header")
 			control := f.open(t, kind, scopedReadControl, "header")
@@ -352,6 +356,7 @@ func TestProtectedReadStreamsDurableDeletion(t *testing.T) {
 }
 
 func TestProtectedReadStreamsIdleWithdrawal(t *testing.T) {
+	t.Parallel()
 	f := newProtectedReadFixture(t, []string{config.ScopeSettingsRead, config.ScopeAIExecute})
 	readers := make(map[string]*bufio.Reader)
 	for _, kind := range protectedReadKinds {
@@ -392,6 +397,7 @@ func TestProtectedReadStreamsPreserveSessionAndProxy(t *testing.T) {
 }
 
 func TestProtectedReadStreamsRetainAdmissionPolicy(t *testing.T) {
+	t.Parallel()
 	f := newProtectedReadFixture(t, []string{config.ScopeSettingsRead, config.ScopeAIExecute})
 	for _, kind := range protectedReadKinds {
 		for _, raw := range []string{"", scopedReadMonitor} {
@@ -430,8 +436,10 @@ func TestProtectedReadStreamsRetainAdmissionPolicy(t *testing.T) {
 }
 
 func TestProtectedReadStreamsKeepOrgAndInstanceSplit(t *testing.T) {
+	t.Parallel()
 	for _, kind := range protectedReadKinds {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			f := newProtectedReadFixture(t, []string{config.ScopeSettingsRead, config.ScopeAIExecute})
 			reader := f.open(t, kind, scopedReadToken, "header")
 			config.Mu.Lock()
