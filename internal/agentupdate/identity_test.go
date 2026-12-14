@@ -104,7 +104,34 @@ func assertDownloadedIdentityRefusalAtomic(t *testing.T, o identitytest.Options,
 }
 
 func TestDownloadedIdentityRefusalIsAtomic(t *testing.T) {
-	for _, platform := range []goOS{goOSLinux, goOSWindows} {
+	type refusalCase struct {
+		o      identitytest.Options
+		reason string
+	}
+	platforms := []goOS{goOSLinux, goOSWindows}
+	casesByPlatform := make(map[goOS][]refusalCase, len(platforms))
+	for _, platform := range platforms {
+		casesByPlatform[platform] = []refusalCase{
+			{identitytest.Options{Version: "v6.2.0-rc.8", Target: string(platform) + "-amd64"}, "stale build"},
+			{identitytest.Options{Version: "v6.2.10", Target: string(platform) + "-amd64"}, "stale build"},
+			{identitytest.Options{Version: "v6.2.0", Target: string(platform) + "-amd64", Extra: "v6.2.1"}, "stale build"},
+			{identitytest.Options{Version: "v6.2.1", Target: string(platform) + "-arm64"}, "executable target"},
+		}
+	}
+	// Pre-build the cross-target fixtures concurrently before running the serial
+	// global-hook assertions; identitytest.Build caches builds process-wide.
+	t.Run("prewarm_fixtures", func(t *testing.T) {
+		for _, platform := range platforms {
+			for _, tc := range casesByPlatform[platform] {
+				opts := tc.o
+				t.Run(opts.Target+"_"+opts.Version+"_"+opts.Extra, func(t *testing.T) {
+					t.Parallel()
+					identitytest.Build(t, opts)
+				})
+			}
+		}
+	})
+	for _, platform := range platforms {
 		t.Run(string(platform), func(t *testing.T) {
 			originalOS, originalInfo := runtimeGOOS, readBuildInfoFn
 			t.Cleanup(func() { runtimeGOOS, readBuildInfoFn = originalOS, originalInfo })
@@ -112,15 +139,7 @@ func TestDownloadedIdentityRefusalIsAtomic(t *testing.T) {
 			readBuildInfoFn = func() (*debug.BuildInfo, bool) {
 				return &debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "GOOS", Value: string(platform)}, {Key: "GOARCH", Value: "amd64"}}}, true
 			}
-			for _, tc := range []struct {
-				o      identitytest.Options
-				reason string
-			}{
-				{identitytest.Options{Version: "v6.2.0-rc.8", Target: string(platform) + "-amd64"}, "stale build"},
-				{identitytest.Options{Version: "v6.2.10", Target: string(platform) + "-amd64"}, "stale build"},
-				{identitytest.Options{Version: "v6.2.0", Target: string(platform) + "-amd64", Extra: "v6.2.1"}, "stale build"},
-				{identitytest.Options{Version: "v6.2.1", Target: string(platform) + "-arm64"}, "executable target"},
-			} {
+			for _, tc := range casesByPlatform[platform] {
 				assertDownloadedIdentityRefusalAtomic(t, tc.o, tc.reason)
 			}
 		})
