@@ -1834,6 +1834,7 @@ const incidentSearchHaystack = (row: TrueNASIncidentRow): string => {
     row.category,
     row.action,
     staleNotice?.label,
+    staleNotice ? 'Stale data' : undefined,
     staleNotice?.detail,
     ...(row.resource.tags ?? []),
   ]);

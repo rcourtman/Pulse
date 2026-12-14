@@ -337,6 +337,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "**Health Signals** on **VMware → Overview** and **VMware → Health**",
             "**Health Alerts** on **TrueNAS → Overview**",
             "**Active Alerts** on **Docker → Overview** and **Kubernetes → Overview**",
+            "VMware **Health Signals** and TrueNAS **Health Alerts** rows from a source reporting an explicit `error`, `failed`, or `unauthorized` collection failure likewise read **Collection error** with the live last-reading age when known rather than borrowing an unrelated impaired source's staleness age",
             "Kubernetes **Active Alerts** rows from a Kubernetes source reporting an explicit collection failure or degraded status read **Collection error** or **Collection degraded** with the live last-reading age derived strictly from the Kubernetes source's own `lastSeen` timestamp when valid rather than borrowing unrelated host-agent or resource-wide staleness ages",
             "`This alert reflects the last report received and may no longer be current.`",
             "`Activity records reflect the last report received and newer vCenter tasks or events may be missing.`",
@@ -349,7 +350,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Health Alerts** on **TrueNAS → Overview** (`/truenas/overview`)",
             "**Critical**, **Warning**, and **Info** severity indicators",
-            "show an amber **Stale data** cue beneath the affected resource name",
+            "show an amber **Stale data** cue beneath the affected resource name when polling is quiet",
+            "or **Collection error** (`Collection error · <age>` when report age is known, without borrowing an unrelated impaired source's staleness age) when TrueNAS explicitly reports `error`, `failed`, or `unauthorized`",
             "match stale labels and collection-error text in search",
             "`This alert reflects the last report received and may no longer be current.`",
         ):
@@ -369,6 +371,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             self.assertIn(marker, alerts_table)
         for marker in (
             "export const getPlatformResourceStaleNotice =",
+            "PROVIDER_COLLECTION_ERROR_LABEL",
             "if (platform === 'kubernetes')",
             "KUBERNETES_COLLECTION_ERROR_LABEL",
             "KUBERNETES_COLLECTION_DEGRADED_LABEL",

@@ -199,8 +199,8 @@ describe('TrueNASAlertsTable', () => {
     );
   });
 
-  it('surfaces stale-reading cue, search match, and drawer notice on impaired TrueNAS alerts and clears them on recovery', async () => {
-    const staleDisk = makeDisk({
+  it('surfaces collection-error cue, search matches, and drawer notice on failing TrueNAS alerts and clears them on recovery', async () => {
+    const failedDisk = makeDisk({
       sourceStatus: {
         truenas: { status: 'error', error: 'websocket handshake timed out' },
       },
@@ -208,6 +208,28 @@ describe('TrueNASAlertsTable', () => {
         verdict: 'stale',
         reasons: [{ code: 'telemetry_stale', detail: '22m' }],
       },
+    });
+    const unauthorizedDisk = makeDisk({
+      id: 'disk-sde',
+      name: 'sde',
+      displayName: 'sde',
+      sourceStatus: {
+        truenas: { status: 'unauthorized', lastSeen: '0001-01-01T00:00:00Z' },
+        agent: { status: 'stale' },
+      },
+      health: {
+        verdict: 'stale',
+        reasons: [{ code: 'telemetry_stale', detail: '43m' }],
+      },
+      incidents: [
+        {
+          code: 'smart',
+          severity: 'warning',
+          source: 'SMART',
+          summary: 'Device /dev/sde pending sectors.',
+          startedAt: '2026-05-21T16:08:00Z',
+        },
+      ],
     });
     const freshDisk = makeDisk({
       id: 'disk-sdd',
@@ -224,10 +246,11 @@ describe('TrueNASAlertsTable', () => {
         },
       ],
     });
-    const [resources, setResources] = createSignal([staleDisk, freshDisk]);
+    const [resources, setResources] = createSignal([failedDisk, unauthorizedDisk, freshDisk]);
     const rows = buildTrueNASIncidentRows(resources());
     expect(filterTrueNASIncidents(rows, 'websocket handshake timed out', 'all')).toHaveLength(1);
-    expect(filterTrueNASIncidents(rows, 'stale data', 'all')).toHaveLength(1);
+    expect(filterTrueNASIncidents(rows, 'collection error', 'all')).toHaveLength(2);
+    expect(filterTrueNASIncidents(rows, 'stale data', 'all')).toHaveLength(2);
 
     renderInRouter(() => (
       <TrueNASAlertsTable
@@ -240,23 +263,33 @@ describe('TrueNASAlertsTable', () => {
       />
     ));
 
-    const staleRow = screen.getByText('Device /dev/sdc has SMART test failures.').closest('tr')!;
+    const failedRow = screen.getByText('Device /dev/sdc has SMART test failures.').closest('tr')!;
+    const unauthorizedRow = screen.getByText('Device /dev/sde pending sectors.').closest('tr')!;
     const freshRow = screen.getByText('Device /dev/sdd temperature warning.').closest('tr')!;
-    expect(within(staleRow).getByText('Stale data · 22m')).toHaveAttribute(
+    const failedCue = within(failedRow).getByText('Collection error · 22m');
+    expect(failedCue).toHaveAttribute('data-platform-alert-stale', 'truenas');
+    expect(failedCue).toHaveClass('whitespace-normal');
+    expect(within(unauthorizedRow).getByText('Collection error')).toHaveAttribute(
       'data-platform-alert-stale',
       'truenas',
     );
-    expect(within(freshRow).queryByText(/Stale data/)).not.toBeInTheDocument();
+    expect(within(unauthorizedRow).queryByText(/43m/)).not.toBeInTheDocument();
+    expect(within(freshRow).queryByText(/Stale data|Collection error/)).not.toBeInTheDocument();
 
-    await fireEvent.click(staleRow);
+    await fireEvent.click(failedRow);
     const notice = screen.getByTestId('truenas-alert-stale-readings-notice');
-    expect(notice).toHaveTextContent('Stale data.');
+    expect(notice).toHaveTextContent('Collection error.');
     expect(notice).toHaveTextContent('TrueNAS collection error: websocket handshake timed out');
     expect(notice).toHaveTextContent('last report 22m ago');
 
     setResources([
       makeDisk({
-        ...staleDisk,
+        ...failedDisk,
+        sourceStatus: { truenas: { status: 'online' } },
+        health: { verdict: 'attention', reasons: [] },
+      }),
+      makeDisk({
+        ...unauthorizedDisk,
         sourceStatus: { truenas: { status: 'online' } },
         health: { verdict: 'attention', reasons: [] },
       }),
@@ -264,7 +297,7 @@ describe('TrueNASAlertsTable', () => {
     ]);
 
     await waitFor(() => {
-      expect(screen.queryByText(/Stale data/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Stale data|Collection error/)).not.toBeInTheDocument();
       expect(screen.queryByTestId('truenas-alert-stale-readings-notice')).not.toBeInTheDocument();
     });
   });
