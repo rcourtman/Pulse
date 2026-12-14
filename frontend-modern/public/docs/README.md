@@ -33,7 +33,9 @@ them locally and keep credentials and private details out.
   Go straight to [Stalled dashboard or stale readings](TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled),
   [Platform stale-reading banners](UNIFIED_RESOURCES.md#platform-stale-reading-banners),
   [Saved settings access](TROUBLESHOOTING.md#signed-in-but-saved-infrastructure-settings-are-unavailable),
+  [Agent reinstall token conflict](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked),
   [Backup and guest safety](VM_DISK_MONITORING.md#backup-safety),
+  [Un-muting a PBS server](PBS.md#un-muting-an-api-only-pbs-server),
   [Missing TrueNAS readings](TRUENAS.md#stale-truenas-data), or
   [Missing alert notifications](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing).
 

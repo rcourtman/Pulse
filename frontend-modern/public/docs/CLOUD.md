@@ -64,6 +64,14 @@ the download fails, and inspect the saved script before running it. Keep TLS
 verification enabled; do not pipe an unchecked response into a privileged shell
 or substitute the top-level GitHub server installer.
 
+If an agent reinstall is refused because an older unexpired token is still bound
+to that agent ID, check the server warning for `bound_by_token_ids` and
+`bound_by_token_names` (never raw token secrets). Open **Settings → Security →
+API Access** and revoke the superseded token so the running agent is admitted on
+its next reconnect, without recreating the workspace or rotating unrelated
+tokens. See
+[Commands enabled but remote control blocked](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked).
+
 ### 3. Add Proxmox / TrueNAS Connections
 
 Add your Proxmox VE, PBS, PMG, or TrueNAS systems via **Settings → Infrastructure** (**Add infrastructure**). For Proxmox VE and Proxmox Backup Server hosts on private networks, hosted Pulse Cloud workspaces use outbound Pulse agents and zero-VPN Proxmox/PBS proxying rather than inbound firewall ports (see [MSP Multi-Client Management](MSP.md)).
@@ -164,6 +172,11 @@ stop before importing rather than cancel the source or run two connected copies.
 
 - Verify destination-local login, imported SSO mappings and the new callback
   address. Imported settings do not override every deployment-managed value.
+  OIDC discovery, JWKS key refreshes, token exchanges, and token refreshes use a
+  15-second per-request HTTP client timeout on both default and custom CA bundle
+  clients, so a stalled IdP endpoint fails after 15 seconds and retries on the
+  next sign-in without restarting Pulse. Cloud metadata and credential endpoints
+  remain blocked ahead of every allow flag. See [OIDC and SSO](OIDC.md).
 - Keep HTTPS verification enabled for both the new installer download and the
   agent connection. An old endpoint's custom CA or certificate pin is not
   automatically trust for the new endpoint; follow the retargeting guide.
