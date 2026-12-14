@@ -235,6 +235,54 @@ func metricsFromContainer(ct models.Container) *ResourceMetrics {
 	)
 }
 
+type vmCoreMetricSlab struct {
+	metrics   ResourceMetrics
+	cpu       MetricValue
+	memory    MetricValue
+	disk      MetricValue
+	memUsed   int64
+	memTotal  int64
+	diskUsed  int64
+	diskTotal int64
+}
+
+type vmFullMetricSlab struct {
+	core      vmCoreMetricSlab
+	netIn     MetricValue
+	netOut    MetricValue
+	diskRead  MetricValue
+	diskWrite MetricValue
+}
+
+func populateVMCoreMetrics(
+	slab *vmCoreMetricSlab,
+	cpu float64,
+	memory models.Memory,
+	disk models.Disk,
+	source DataSource,
+) {
+	cpuPercent := ProxmoxGuestCPUPercent(cpu)
+	slab.cpu = MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: source}
+	slab.metrics.CPU = &slab.cpu
+	if memory.Total > 0 && memory.HasKnownUsage() {
+		slab.memUsed = memory.Used
+		slab.memTotal = memory.Total
+		slab.memory = MetricValue{Used: &slab.memUsed, Total: &slab.memTotal, Percent: memory.Usage, Unit: "bytes", Source: source, Observation: memory.Observation}
+		slab.metrics.Memory = &slab.memory
+	}
+	if hasObservedDiskUsage(disk) {
+		slab.diskUsed = disk.Used
+		slab.diskTotal = disk.Total
+		slab.disk = MetricValue{Used: &slab.diskUsed, Total: &slab.diskTotal, Percent: disk.Usage, Unit: "bytes", Source: source}
+		slab.metrics.Disk = &slab.disk
+	}
+}
+
+type vmCPUMetricSlab struct {
+	metrics ResourceMetrics
+	cpu     MetricValue
+}
+
 func buildVMMetricPayload(
 	cpu float64,
 	memory models.Memory,
@@ -243,17 +291,43 @@ func buildVMMetricPayload(
 	rateValidity models.IORateValidity,
 	source DataSource,
 ) *ResourceMetrics {
-	metrics := &ResourceMetrics{}
-	cpuPercent := ProxmoxGuestCPUPercent(cpu)
-	metrics.CPU = &MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: source}
-	if memory.Total > 0 && memory.HasKnownUsage() {
-		metrics.Memory = &MetricValue{Used: &memory.Used, Total: &memory.Total, Percent: memory.Usage, Unit: "bytes", Source: source, Observation: memory.Observation}
+	effective := rateValidity.EffectiveForRates(diskRead, diskWrite, netIn, netOut)
+	hasMem := memory.Total > 0 && memory.HasKnownUsage()
+	hasDisk := hasObservedDiskUsage(disk)
+	hasIO := effective.NetworkIn || effective.NetworkOut || effective.DiskRead || effective.DiskWrite
+	if !hasMem && !hasDisk && !hasIO {
+		slab := &vmCPUMetricSlab{}
+		cpuPercent := ProxmoxGuestCPUPercent(cpu)
+		slab.cpu = MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: source}
+		slab.metrics.CPU = &slab.cpu
+		return &slab.metrics
 	}
-	if hasObservedDiskUsage(disk) {
-		metrics.Disk = &MetricValue{Used: &disk.Used, Total: &disk.Total, Percent: disk.Usage, Unit: "bytes", Source: source}
+	if !hasIO {
+		slab := &vmCoreMetricSlab{}
+		populateVMCoreMetrics(slab, cpu, memory, disk, source)
+		return &slab.metrics
 	}
-	setNetworkAndDiskIOMetricsVM(metrics, netIn, netOut, diskRead, diskWrite, rateValidity, source)
-	return metrics
+	// Pack ResourceMetrics, active MetricValue structs, and integer Used/Total
+	// scalars into one contiguous heap slab per VM/container ingest.
+	slab := &vmFullMetricSlab{}
+	populateVMCoreMetrics(&slab.core, cpu, memory, disk, source)
+	if effective.NetworkIn {
+		slab.netIn = MetricValue{Value: float64(netIn), Unit: "bytes/s", Source: source}
+		slab.core.metrics.NetIn = &slab.netIn
+	}
+	if effective.NetworkOut {
+		slab.netOut = MetricValue{Value: float64(netOut), Unit: "bytes/s", Source: source}
+		slab.core.metrics.NetOut = &slab.netOut
+	}
+	if effective.DiskRead {
+		slab.diskRead = MetricValue{Value: float64(diskRead), Unit: "bytes/s", Source: source}
+		slab.core.metrics.DiskRead = &slab.diskRead
+	}
+	if effective.DiskWrite {
+		slab.diskWrite = MetricValue{Value: float64(diskWrite), Unit: "bytes/s", Source: source}
+		slab.core.metrics.DiskWrite = &slab.diskWrite
+	}
+	return &slab.core.metrics
 }
 
 func metricsFromStorage(storage models.Storage) *ResourceMetrics {
@@ -899,21 +973,5 @@ func setNetworkAndDiskIOMetricsHost(metrics *ResourceMetrics, netIn, netOut, dis
 	}
 	if diskWrite > 0 {
 		metrics.DiskWrite = &MetricValue{Value: diskWrite, Unit: "bytes/s", Source: source}
-	}
-}
-
-func setNetworkAndDiskIOMetricsVM(metrics *ResourceMetrics, netIn, netOut, diskRead, diskWrite int64, validity models.IORateValidity, source DataSource) {
-	effective := validity.EffectiveForRates(diskRead, diskWrite, netIn, netOut)
-	if effective.NetworkIn {
-		metrics.NetIn = &MetricValue{Value: float64(netIn), Unit: "bytes/s", Source: source}
-	}
-	if effective.NetworkOut {
-		metrics.NetOut = &MetricValue{Value: float64(netOut), Unit: "bytes/s", Source: source}
-	}
-	if effective.DiskRead {
-		metrics.DiskRead = &MetricValue{Value: float64(diskRead), Unit: "bytes/s", Source: source}
-	}
-	if effective.DiskWrite {
-		metrics.DiskWrite = &MetricValue{Value: float64(diskWrite), Unit: "bytes/s", Source: source}
 	}
 }

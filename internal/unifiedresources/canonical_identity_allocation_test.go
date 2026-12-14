@@ -149,13 +149,13 @@ func TestCanonicalAliasesAllocateOnlyTheResult(t *testing.T) {
 		Identity: ResourceIdentity{MachineID: "machine-1", Hostnames: []string{"pve1", "pve1.lab.example"}},
 		Proxmox:  &ProxmoxData{SourceID: "lab-pve1", NodeName: "pve1", NodeIdentity: "lab/pve1"},
 	}
-	primaryID, platformID, hostname := canonicalPrimaryID(resource), canonicalPlatformID(resource), canonicalHostname(resource)
-	aliases := canonicalAliases(resource, primaryID, platformID, hostname)
+	primaryID, platformID, hostname := canonicalPrimaryID(&resource), canonicalPlatformID(&resource), canonicalHostname(&resource)
+	aliases := canonicalAliases(&resource, primaryID, platformID, hostname)
 	if want := []string{"node:lab-pve1", "pve1", "machine-1", "node-1", "pve1.lab.example", "lab/pve1"}; len(aliases) != len(want) {
 		t.Fatalf("aliases %q, want the %d identities %q", aliases, len(want), want)
 	}
 	allocs := testing.AllocsPerRun(100, func() {
-		_ = canonicalAliases(resource, primaryID, platformID, hostname)
+		_ = canonicalAliases(&resource, primaryID, platformID, hostname)
 	})
 	if allocs > 1 {
 		t.Fatalf("canonical aliases for a Proxmox node allocated %.0f times, want at most 1", allocs)
