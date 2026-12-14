@@ -1054,6 +1054,27 @@ class SecurityDocsTest(unittest.TestCase):
         local_origins_go = (ROOT / "pkg/securityutil/local_address_origins.go").read_text(encoding="utf-8")
         self.assertIn("func ParseLocalAddressOrigins(", local_origins_go)
 
+    def test_root_security_guide_covers_sso_trusted_origins(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/SECURITY.md").read_bytes(),
+        )
+        guide_norm = " ".join(DOC.read_text(encoding="utf-8").split())
+        for phrase in (
+            "PULSE_SSO_TRUSTED_ORIGINS",
+            "host environment variable only",
+            "opt in exact `https://` origins",
+            "keeping TLS verification, same-origin redirects, and the cloud metadata block enforced",
+            "add the provider host to `NO_PROXY` if `HTTP_PROXY` or `HTTPS_PROXY` is set",
+            "hosted Pulse Cloud ignores this variable",
+        ):
+            with self.subTest(doc="SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, guide_norm)
+
+        sso_outbound_go = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        self.assertIn('const ssoTrustedOriginsEnv = "PULSE_SSO_TRUSTED_ORIGINS"', sso_outbound_go)
+        self.assertIn("Ignoring SSO trusted origins in hosted mode", sso_outbound_go)
+
 
 if __name__ == "__main__":
     unittest.main()
