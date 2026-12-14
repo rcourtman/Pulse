@@ -913,7 +913,7 @@ describe('docsLinks', () => {
     expect(apiReference).toContain('`DELETE /api/admin/users/{username}`');
     expect(apiReference).toContain('`displayName`, `email`, `providerType`, `providerId`');
     expect(rbacGuide).toMatch(/revokes its active\s+sessions/);
-    expect(rbacGuide).toMatch(/Removal does not disable\s+the upstream IdP account/);
+    expect(rbacGuide).toMatch(/Removal\s+does\s+not\s+disable\s+the\s+upstream\s+IdP\s+account/);
   });
 
   it('ships the Community SSO and Pro RBAC role boundary', () => {
