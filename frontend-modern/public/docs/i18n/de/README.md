@@ -187,8 +187,13 @@ löschen oder Freeze deaktivieren, um ein Monitoringproblem zu testen.
 - [Configuration](../../CONFIGURATION.md) für Authentifizierung,
   Benachrichtigungen und Systemeinstellungen.
 - [Troubleshooting](../../TROUBLESHOOTING.md) für Logs und häufige Probleme,
-  einschließlich [Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled)
-  und [Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners).
+  einschließlich [Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled),
+  [Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners),
+  [Saved settings access](../../TROUBLESHOOTING.md#signed-in-but-saved-infrastructure-settings-are-unavailable),
+  [Agent reinstall token conflict](../../UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked),
+  [Un-muting a PBS server](../../PBS.md#un-muting-an-api-only-pbs-server),
+  [Missing TrueNAS readings](../../TRUENAS.md#stale-truenas-data)
+  und [Missing alert notifications](../../TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing).
 - [Agent Security](../../AGENT_SECURITY.md) für Agent-Rechte,
   Proxmox-API-only-Optionen und Signaturprüfung.
 - [Plans and entitlements](../../PULSE_PRO.md) für Community, Pro, Business,

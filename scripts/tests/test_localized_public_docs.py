@@ -164,19 +164,23 @@ class LocalizedPublicDocsTest(unittest.TestCase):
         docs_index = " ".join(read("docs/README.md").split())
         self.assertIn("Pro and Business remote observation locations", docs_index)
         self.assertIn("relevant Pro or Business capabilities", docs_index)
+        troubleshooting_quick_links = (
+            "[Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled)",
+            "[Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners)",
+            "[Saved settings access](../../TROUBLESHOOTING.md#signed-in-but-saved-infrastructure-settings-are-unavailable)",
+            "[Agent reinstall token conflict](../../UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked)",
+            "[Un-muting a PBS server](../../PBS.md#un-muting-an-api-only-pbs-server)",
+            "[Missing TrueNAS readings](../../TRUENAS.md#stale-truenas-data)",
+            "[Missing alert notifications](../../TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing)",
+        )
         for rel in LOCALIZED_DOCS:
             content = read(rel)
             prose = " ".join(content.split())
             with self.subTest(path=rel):
                 self.assertIn("Business", prose)
-                self.assertIn(
-                    "[Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled)",
-                    content,
-                )
-                self.assertIn(
-                    "[Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners)",
-                    content,
-                )
+                for link in troubleshooting_quick_links:
+                    with self.subTest(path=rel, link=link):
+                        self.assertIn(link, content)
 
 
 if __name__ == "__main__":
