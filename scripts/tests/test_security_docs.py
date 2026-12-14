@@ -1126,6 +1126,23 @@ class SecurityDocsTest(unittest.TestCase):
             with self.subTest(doc="docs/SECURITY_REVIEW.md", phrase=phrase):
                 self.assertIn(phrase, review_norm)
 
+    def test_security_review_baseline_script_runs_documented_boundaries(self):
+        script = (ROOT / "scripts/security_review_auth_credentials.sh").read_text(encoding="utf-8")
+        self.assertIn("./pkg/securityutil", script)
+        for test_name in (
+            "TestHandleUpdateRuntimeBrandingRequiresWhiteLabelEntitlement",
+            "TestLogStreamRejectsWithdrawnTokenAuthority",
+            "TestOIDCServiceRecoversAfterHungJWKSRequest",
+            "TestSAMLSPPathsStayOnPublicAuthority",
+            "TestSSOOutboundHTTPOptions_TrustedOrigins",
+            "TestSSOProviderWritesRequireInstanceWideToken",
+            "TestSessionReadLogoutJSON",
+            "TestSessionReadLogoutWebSocket",
+            "TestSupportBundleMediaDoesNotWidenAssistantResults",
+        ):
+            with self.subTest(test_name=test_name):
+                self.assertIn(test_name, script)
+
 
 if __name__ == "__main__":
     unittest.main()
