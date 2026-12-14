@@ -20,11 +20,16 @@ func normalizeSourceID(sourceID string) string {
 // id := fmt.Sprintf("%s-%s", resourceType, hex(sha256(stable)[:8]))
 // An agent disk hashes its hardware ID without the host its source ID
 // carries (sourceSpecificIDKey).
+//
+// Every snapshot rebuild derives one of these per container, guest and disk, so
+// it is built by concatenation rather than fmt. The bytes must not change:
+// persisted overrides, links and alert history are keyed by the result.
 func SourceSpecificID(resourceType ResourceType, source DataSource, sourceID string) string {
 	resourceType = CanonicalResourceType(resourceType)
-	stable := fmt.Sprintf("%s:%s", source, sourceSpecificIDKey(resourceType, source, sourceID))
-	hash := sha256.Sum256([]byte(stable))
-	return fmt.Sprintf("%s-%s", resourceType, hex.EncodeToString(hash[:8]))
+	hash := sha256.Sum256([]byte(string(source) + ":" + sourceSpecificIDKey(resourceType, source, sourceID)))
+	var encoded [16]byte
+	hex.Encode(encoded[:], hash[:8])
+	return string(resourceType) + "-" + string(encoded[:])
 }
 
 // MachineIdentityCanonicalID returns the canonical ID the registry mints for
