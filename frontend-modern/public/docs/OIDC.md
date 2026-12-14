@@ -305,6 +305,7 @@ When Pulse fetches OIDC discovery, JWKS, token, or userinfo endpoints, downloads
 - **Blocked by default:** loopback (`127.0.0.0/8`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`), cloud metadata and credential endpoints (`169.254.169.254` and the rest of `169.254.169.0/24` and `169.254.170.0/24`, AWS `fd00:ec2::/64`, GCP `fd20:ce::254`, Alibaba `100.100.100.200`, Oracle `192.0.0.192`, Azure `168.63.129.16`, `metadata.google.internal`, `metadata.goog`), multicast, unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding any blocked IPv4 destination.
 - **Same-origin redirects only:** every redirect hop is re-checked against the same IP policy and must keep the same scheme, host, and effective port (`redirects must stay on the same origin`). Configure the final `https://` issuer or metadata URL directly rather than relying on an `http://` to `https://` or cross-host redirect.
 - **15-second OIDC IdP request timeout:** OIDC discovery, JWKS key refresh, token exchange, and token refresh requests use a 15-second HTTP client timeout (matching the 15-second callback deadline) on both default and custom CA bundle clients. A stalled `jwks_uri` refresh times out instead of blocking later sign-ins until Pulse restarts.
+- **30-second SAML metadata fetch timeout and 1 MiB cap:** SAML IdP metadata downloads from **IdP Metadata URL** use a 30-second HTTP client timeout and read at most 1 MiB of XML.
 
 If your identity provider runs on the same machine as Pulse (for example in Docker or rootless Podman), a hostname resolving only to loopback or a link-local host gateway (such as `169.254.1.1`) is rejected by default. Where you can, reach the provider over a routable private LAN/VLAN or shared container-network address instead, and keep TLS verification enabled.
 
@@ -406,6 +407,15 @@ browser session as in [Quick Start](#-quick-start).
 
 Changing either source does not revoke existing sessions. Follow
 [Changing or removing access](#changing-or-removing-access) for that separate job.
+
+### Provider management authority
+
+Managing saved SSO providers controls who can sign in and which roles (including `admin`) they receive, so Pulse enforces separate read, test, and write boundaries on `/api/security/sso/providers*`:
+
+- **Browser and proxy sessions:** All SSO management endpoints require user-administrator authority (`admin` permission on users).
+- **Reading providers and previewing SAML metadata:** `GET /api/security/sso/providers`, `GET /api/security/sso/providers/{id}`, and `POST /api/security/sso/providers/metadata/preview` require `settings:read` for API tokens.
+- **Testing a provider connection:** `POST /api/security/sso/providers/test` requires `settings:write` for API tokens.
+- **Creating, updating, or deleting providers:** `POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that is unbound or bound only to the `default` organization. A narrower `settings:write` token or a token bound to a non-default organization is refused with HTTP 403.
 
 ### `invalid_client` after saving an OIDC provider
 

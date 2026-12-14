@@ -891,6 +891,47 @@ class OIDCSessionDocsTest(unittest.TestCase):
         oidc_handlers = (ROOT / "internal/api/oidc_handlers.go").read_text(encoding="utf-8")
         self.assertIn("context.WithTimeout(req.Context(), 15*time.Second)", oidc_handlers)
 
+    def test_sso_management_authority_and_saml_fetch_limits_match_runtime(self):
+        outbound = guide_section("### Outbound network boundaries for IdP fetches", "### Safe diagnosis")
+        for phrase in (
+            "30-second SAML metadata fetch timeout and 1 MiB cap",
+            "SAML IdP metadata downloads from **IdP Metadata URL** use a 30-second HTTP client timeout and read at most 1 MiB of XML.",
+        ):
+            self.assertIn(phrase, outbound)
+
+        authority = guide_section(
+            "### Provider management authority",
+            "### `invalid_client` after saving an OIDC provider",
+        )
+        for phrase in (
+            "`admin` permission on users",
+            "`GET /api/security/sso/providers`, `GET /api/security/sso/providers/{id}`, and `POST /api/security/sso/providers/metadata/preview` require `settings:read`",
+            "`POST /api/security/sso/providers/test` requires `settings:write`",
+            "`POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that is unbound or bound only to the `default` organization.",
+            "A narrower `settings:write` token or a token bound to a non-default organization is refused with HTTP 403.",
+        ):
+            self.assertIn(phrase, authority)
+
+        saml_service = (ROOT / "internal/api/saml_service.go").read_text(encoding="utf-8")
+        self.assertIn("return newSSOHTTPClient(30*time.Second, nil)", saml_service)
+        self.assertIn("io.LimitReader(resp.Body, 1<<20)", saml_service)
+
+        routes = (ROOT / "internal/api/router_routes_auth_security.go").read_text(encoding="utf-8")
+        for marker in (
+            'r.mux.HandleFunc("/api/security/sso/providers/test", RequirePermission(r.config, r.authorizer, auth.ActionAdmin, auth.ResourceUsers,',
+            'r.mux.HandleFunc("/api/security/sso/providers/metadata/preview", RequirePermission(r.config, r.authorizer, auth.ActionAdmin, auth.ResourceUsers,',
+            "if !ensureSSOProviderWrite(r.config, w, req)",
+        ):
+            self.assertIn(marker, routes)
+
+        security_setup = (ROOT / "internal/api/security_setup_fix.go").read_text(encoding="utf-8")
+        for marker in (
+            "func ensureSSOProviderWrite(",
+            "!tokenHasInstanceWideAuthority(callerToken)",
+            "http.StatusForbidden",
+        ):
+            self.assertIn(marker, security_setup)
+
     def test_served_guide_matches_source(self):
         self.assertEqual(GUIDE.read_bytes(), (ROOT / "frontend-modern/public/docs/OIDC.md").read_bytes())
         self.assertEqual(
