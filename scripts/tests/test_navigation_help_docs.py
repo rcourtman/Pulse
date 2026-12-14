@@ -148,7 +148,7 @@ class NavigationHelpDocsTest(unittest.TestCase):
             "order",
         ):
             with self.subTest(query_param=param):
-                self.assertIn(f'r.URL.Query().Get("{param}")', resources_go)
+                self.assertIn(f'query.Get("{param}")', resources_go)
                 self.assertIn(f"| `{param}` |", guide)
 
     def test_migration_unified_nav_includes_availability_actions_and_shortcut(self):

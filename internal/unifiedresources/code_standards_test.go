@@ -2033,7 +2033,7 @@ func TestResourceAPIHotPathUsesSharedPresentationSnapshot(t *testing.T) {
 		t.Fatalf("%s: expected HandleListResources and HandleStats to share the cached presentation snapshot for the registry generation", normalizedPath)
 	}
 	if !strings.Contains(source, "allResources := sharedResources") ||
-		!strings.Contains(source, "paged = unified.AttachResourceHealth(paged,") ||
+		!strings.Contains(source, "unified.AttachResourceHealthInPlace(paged,") ||
 		!strings.Contains(source, "h.applyActionAvailability(r.Context(), paged)") {
 		t.Fatalf("%s: expected read-only shared selection and live request-owned page decoration", normalizedPath)
 	}
