@@ -291,6 +291,15 @@ timestamps and backend staleness ages.
 The rest are counted as `more gateway` / `more gateways` or `more system` /
 `more systems`.
 
+In **TrueNAS → Health Alerts** and **VMware / vSphere → Health Signals**,
+explicit provider collection failures (`error`, `failed`, or `unauthorized`)
+label affected rows **Collection error** (`Collection error · <age>` when a
+valid provider `lastSeen` timestamp is present, without borrowing an unrelated
+impaired source's aggregate `telemetry_stale` age when `lastSeen` is absent)
+instead of **Stale data**. Both `collection error` and `stale data` match
+affected alert rows in search, while quiet staleness continues to show **Stale
+data**.
+
 **Kubernetes** (`/kubernetes/*`) shows its page-level warning across all seven
 tabs, including direct bookmarks. Check which warning you see:
 
@@ -330,6 +339,14 @@ network attachment cards, open drawers, host drawers, and Docker **Active Alerts
 fault **Collection error** (`Collection error · <age>` when a valid Docker `lastSeen` timestamp is
 present, ticking live without adopting unrelated agent or resource-wide staleness ages) rather than
 **Stale data**, while preserving worse container, Swarm, and alert verdicts.
+
+During Docker collection, registry image-update lookups share a 2-minute
+per-cycle budget (capped at 60 seconds per lookup). Lookups not started before
+that budget ends are deferred to a later cycle and leave the container's update
+status unknown while still reporting the container. If the collection cycle
+deadline expires before inventory gathering completes, the agent fails the
+cycle instead of sending a partial report so Pulse keeps the last complete
+inventory rather than dropping late-collected containers, networks, or volumes.
 
 ### Disks and storage pools
 
