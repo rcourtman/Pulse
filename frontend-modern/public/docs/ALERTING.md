@@ -402,7 +402,20 @@ Pulse needs its server and an outbound connection to send notifications.
 Configure the **External watchdog** under **Alerts → Notifications** with an
 independent Healthchecks-compatible service outside the power and network
 failure you want to detect. External watchdog ping URLs are capped at
-**2,048 characters**. The [watchdog setup and verification recipe](TROUBLESHOOTING.md#no-alert-when-pulse-power-or-internet-goes-down)
+**2,048 characters** and must be absolute `http` or `https` base success URLs,
+without embedded user credentials, URL fragments, or `/start`, `/fail`, or
+`/log` path suffixes (Pulse appends `/fail` itself when signalling a stall). To keep the watchdog
+independent of the Pulse host, Pulse rejects `localhost`, `*.localhost`,
+loopback, unspecified, link-local, and its own local interface addresses both
+when saving literal IPs and after DNS resolution at dial time, while still
+allowing separately hosted LAN or private-network watchdogs. Watchdog pings
+bypass process-wide HTTP proxy environment settings and refuse HTTP redirects
+so the secret ping URL path is not exposed to an environment proxy or forwarded
+to another origin. Pulse stores the saved ping URL encrypted, omits it from
+`GET /api/alerts/deadman/status`, and returns only a redacted placeholder
+(`***REDACTED***`) with `configured: true` from `GET /api/alerts/deadman/config`
+(re-submitting that placeholder in `PUT /api/alerts/deadman/config` keeps the
+existing URL unchanged). The [watchdog setup and verification recipe](TROUBLESHOOTING.md#no-alert-when-pulse-power-or-internet-goes-down)
 explains heartbeat timing and a controlled outage test.
 
 For website, port and device reachability, use [availability checks](AVAILABILITY.md).

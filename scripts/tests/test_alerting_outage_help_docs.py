@@ -1584,6 +1584,59 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+    def test_external_watchdog_url_host_proxy_redirect_and_redaction_rules_match_runtime(self):
+        section = " ".join(outage_section().split())
+        deadman_cfg = (
+            ROOT / "internal/notifications/deadman_config.go"
+        ).read_text(encoding="utf-8")
+        deadman_runtime = (
+            ROOT / "internal/monitoring/deadman.go"
+        ).read_text(encoding="utf-8")
+        alerts_api = (
+            ROOT / "internal/api/alerting/alerts.go"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "const MaxDeadManPingURLLength = 2048",
+            'parsed.Scheme != "http" && parsed.Scheme != "https"',
+            "parsed.User != nil",
+            'parsed.Fragment != ""',
+            '[]string{"/start", "/fail", "/log"}',
+            'hostname == "localhost" || strings.HasSuffix(hostname, ".localhost")',
+            "ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()",
+            "net.InterfaceAddrs()",
+        ):
+            with self.subTest(deadman_config_marker=marker):
+                self.assertIn(marker, deadman_cfg)
+
+        for marker in (
+            "transport.Proxy = nil",
+            "transport.DialContext = deadManDialContext",
+            "return http.ErrUseLastResponse",
+            "notifications.IsDeadManSameHostIP(ip)",
+        ):
+            with self.subTest(deadman_runtime_marker=marker):
+                self.assertIn(marker, deadman_runtime)
+
+        for marker in (
+            'const deadManRedactedPingURL = "***REDACTED***"',
+            "func (h *AlertHandlers) GetDeadManStatus(",
+            "func (h *AlertHandlers) GetDeadManConfig(",
+            "func (h *AlertHandlers) UpdateDeadManConfig(",
+            "if pingURL == deadManRedactedPingURL {",
+        ):
+            with self.subTest(alerts_api_marker=marker):
+                self.assertIn(marker, alerts_api)
+
+        for phrase in (
+            "External watchdog ping URLs are capped at **2,048 characters** and must be absolute `http` or `https` base success URLs, without embedded user credentials, URL fragments, or `/start`, `/fail`, or `/log` path suffixes (Pulse appends `/fail` itself when signalling a stall).",
+            "Pulse rejects `localhost`, `*.localhost`, loopback, unspecified, link-local, and its own local interface addresses both when saving literal IPs and after DNS resolution at dial time, while still allowing separately hosted LAN or private-network watchdogs.",
+            "Watchdog pings bypass process-wide HTTP proxy environment settings and refuse HTTP redirects so the secret ping URL path is not exposed to an environment proxy or forwarded to another origin.",
+            "Pulse stores the saved ping URL encrypted, omits it from `GET /api/alerts/deadman/status`, and returns only a redacted placeholder (`***REDACTED***`) with `configured: true` from `GET /api/alerts/deadman/config` (re-submitting that placeholder in `PUT /api/alerts/deadman/config` keeps the existing URL unchanged).",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()
