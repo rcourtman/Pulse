@@ -154,25 +154,39 @@ Starting points:
 Confirm that network discovery is disabled by default, probes only the
 documented Proxmox ports, honors subnet allowlists and blocklists, and applies
 host, concurrency, and timeout bounds. Review outbound URL validation and SSRF
-protections for integrations and probes, including the never-allowed cloud
+protections for integrations, probes, alert webhooks, Apprise HTTP endpoints,
+and Cloud Companion off-site webhooks, including the never-allowed cloud
 metadata and credential endpoint floor (`169.254.169.0/24`, `169.254.170.0/24`,
 `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`,
-`168.63.129.16`, IPv4-mapped/NAT64 forms, and metadata hostnames) enforced
-ahead of every allow flag, and Pulse Cloud hosted-tenant outbound refusals
-covering private, loopback, link-local, and shared/special-use internal ranges
-(`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`) while keeping
-self-hosted orgs and public-only audit webhooks intact, and the host-only
-`PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in for same-host loopback and
-link-local unicast SSO fetches (leaving other outbound callers unchanged,
-binding dialer relaxation to the round tripper's matched IDNA ASCII origin
-context so plain-HTTP and HTTP-proxy dials never relax, and keeping hosted
-Pulse Cloud tenants on the default boundary).
+`168.63.129.16`, IPv4-mapped/NAT64 forms plus `6to4`/`Teredo` embedded IPv4
+forms, and metadata hostnames including trailing-dot FQDNs) enforced ahead of
+every allow flag and ahead of **Allowed Private IP Ranges for Webhooks** at
+both URL validation and pinned dial time (with URL link-local literals parsed
+via `net.IP` refused unconditionally), Cloud Companion off-site webhook
+validation sharing the same cloud metadata floor and refusing private,
+loopback, link-local, and shared/special-use internal ranges, Pulse Cloud
+hosted-tenant outbound refusals covering private, loopback, link-local, and
+shared/special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`,
+`198.18.0.0/15`, `240.0.0.0/4`) while keeping self-hosted orgs and public-only
+audit webhooks intact, and the host-only `PULSE_SSO_TRUSTED_ORIGINS` exact
+`https://` opt-in for same-host loopback and link-local unicast SSO fetches
+(leaving other outbound callers unchanged, binding dialer relaxation to the
+round tripper's matched IDNA ASCII origin context so plain-HTTP and HTTP-proxy
+dials never relax, and keeping hosted Pulse Cloud tenants on the default
+boundary).
 
 Starting points:
 
 - `internal/config/config.go`
 - `internal/discovery/`
 - `pkg/discovery/`
+- `pkg/securityutil/outbound_http.go`
+- `pkg/securityutil/cloud_metadata_test.go`
+- `internal/notifications/webhook_ssrf.go`
+- `internal/notifications/webhook_delivery.go`
+- `internal/notifications/webhook_metadata_floor_test.go`
+- `internal/api/companion_handlers.go`
+- `internal/api/companion_webhook_validation_test.go`
 - `internal/api/sso_outbound.go`
 - `internal/api/sso_trusted_origins_test.go`
 - `internal/securityutil/connection_outbound.go`

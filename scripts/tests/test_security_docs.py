@@ -1105,6 +1105,27 @@ class SecurityDocsTest(unittest.TestCase):
         self.assertIn("pkgsecurityutil.IsCloudMetadataHostname(lowerHost)", companion_go)
         self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip) || pkgsecurityutil.IsSpecialUseInternalIP(ip)", companion_go)
 
+        review_src = ROOT / "docs/SECURITY_REVIEW.md"
+        review_mirror = ROOT / "frontend-modern/public/docs/SECURITY_REVIEW.md"
+        self.assertEqual(review_src.read_bytes(), review_mirror.read_bytes())
+        review_norm = " ".join(review_src.read_text(encoding="utf-8").split())
+        for phrase in (
+            "alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks",
+            "ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and pinned dial time",
+            "`6to4`/`Teredo` embedded IPv4 forms",
+            "trailing-dot FQDNs",
+            "URL link-local literals parsed via `net.IP` refused unconditionally",
+            "`pkg/securityutil/outbound_http.go`",
+            "`pkg/securityutil/cloud_metadata_test.go`",
+            "`internal/notifications/webhook_ssrf.go`",
+            "`internal/notifications/webhook_delivery.go`",
+            "`internal/notifications/webhook_metadata_floor_test.go`",
+            "`internal/api/companion_handlers.go`",
+            "`internal/api/companion_webhook_validation_test.go`",
+        ):
+            with self.subTest(doc="docs/SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
 
 if __name__ == "__main__":
     unittest.main()

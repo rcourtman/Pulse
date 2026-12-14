@@ -217,6 +217,20 @@ class CloudMigrationDocsTest(unittest.TestCase):
         oidc_go = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
         self.assertIn("const oidcHTTPClientTimeout = 15 * time.Second", oidc_go)
 
+        cloud_src = ROOT / "docs/CLOUD.md"
+        cloud_mirror = ROOT / "frontend-modern/public/docs/CLOUD.md"
+        self.assertEqual(cloud_src.read_bytes(), cloud_mirror.read_bytes())
+        cloud_norm = " ".join(cloud_src.read_text(encoding="utf-8").split())
+        for phrase in (
+            "Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks also enforce the shared cloud metadata and credential endpoint floor ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and dial time",
+            "Cloud Companion off-site webhooks refuse private, loopback, link-local, and shared/special-use internal ranges",
+        ):
+            with self.subTest(doc="docs/CLOUD.md", phrase=phrase):
+                self.assertIn(phrase, cloud_norm)
+
+        companion_go = (ROOT / "internal/api/companion_handlers.go").read_text(encoding="utf-8")
+        self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip) || pkgsecurityutil.IsSpecialUseInternalIP(ip)", companion_go)
+
     def test_cloud_and_deployment_guides_document_sso_trusted_origins_boundary(self):
         sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
         self.assertIn("PULSE_SSO_TRUSTED_ORIGINS", sso_outbound)
