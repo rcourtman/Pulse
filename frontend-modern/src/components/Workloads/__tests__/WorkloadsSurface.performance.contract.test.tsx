@@ -230,6 +230,7 @@ vi.mock('../GuestRow', () => {
     GuestRow: (props: {
       guest: { id?: string; name: string };
       isExpanded?: boolean;
+      parentNodeOnline?: boolean;
       nestedWorkloadContext?: { label: string; count: number };
       onClick?: () => void;
     }) => {
@@ -240,7 +241,11 @@ vi.mock('../GuestRow', () => {
         guestRowUnmountCount += 1;
       });
       return (
-        <tr data-guest-id={props.guest.id} data-testid={`guest-row-${props.guest.name}`}>
+        <tr
+          data-guest-id={props.guest.id}
+          data-testid={`guest-row-${props.guest.name}`}
+          data-parent-node-online={String(props.parentNodeOnline !== false)}
+        >
           <td>
             <button
               type="button"
@@ -465,6 +470,109 @@ describe('Workloads performance contract', () => {
       expect(dividers[0].querySelector('[role="img"][aria-label]')).not.toBeNull();
       expect(dividers[1].textContent).toContain('node-b');
       expect(dividers[1].querySelector('[role="img"][aria-label]')).toBeNull();
+    });
+
+    it('keeps guests readable under collection-errored parent nodes while still marking guests under a confirmed offline node as Node offline', async () => {
+      mockLocationSearch = '?type=all';
+      mockInfrastructureResources = [
+        {
+          id: 'agent-node-err',
+          type: 'agent',
+          name: 'pve-err',
+          platformType: 'proxmox-pve',
+          status: 'online',
+          uptime: 7200,
+          proxmox: { instance: 'pve-err', node: 'pve-err', connectionHealth: 'error' },
+        } as Resource,
+        {
+          id: 'agent-node-unauth',
+          type: 'agent',
+          name: 'pve-unauth',
+          platformType: 'proxmox-pve',
+          status: 'online',
+          uptime: 7200,
+          proxmox: { instance: 'pve-unauth', node: 'pve-unauth', connectionHealth: 'unauthorized' },
+        } as Resource,
+        {
+          id: 'agent-node-off',
+          type: 'agent',
+          name: 'pve-off',
+          platformType: 'proxmox-pve',
+          status: 'offline',
+          uptime: 0,
+          proxmox: { instance: 'pve-off', node: 'pve-off', connectionHealth: 'offline' },
+        } as Resource,
+      ];
+      mockWorkloads = [
+        makeGuest(1, {
+          name: 'vm-under-err',
+          node: 'pve-err',
+          instance: 'pve-err',
+          status: 'running',
+          telemetryStale: {
+            kind: 'collection-error',
+            label: 'Collection error',
+            age: '14m',
+            detail:
+              'Proxmox collection error: dial tcp timeout (last report 14m ago). Showing the last values received.',
+          },
+        }),
+        makeGuest(2, {
+          name: 'vm-under-unauth',
+          node: 'pve-unauth',
+          instance: 'pve-unauth',
+          status: 'running',
+          telemetryStale: {
+            kind: 'collection-error',
+            label: 'Collection error',
+            age: '25m',
+            detail:
+              'Proxmox collection error: 401 Unauthorized (last report 25m ago). Showing the last values received.',
+          },
+        }),
+        makeGuest(5, {
+          name: 'vm-under-off',
+          node: 'pve-off',
+          instance: 'pve-off',
+          type: 'vm',
+          workloadType: 'vm',
+          status: 'running',
+        }),
+      ];
+
+      const { container } = render(() => (
+        <PageOwnedWorkloadsSurface forcedGroupingMode="grouped" />
+      ));
+
+      await waitFor(() => {
+        expect(
+          document.querySelector('[data-testid="guest-row-vm-under-err"]'),
+        ).toBeInTheDocument();
+        expect(
+          document.querySelector('[data-testid="guest-row-vm-under-unauth"]'),
+        ).toBeInTheDocument();
+        expect(
+          document.querySelector('[data-testid="guest-row-vm-under-off"]'),
+        ).toBeInTheDocument();
+      });
+
+      const errHeaders = container.querySelectorAll('[data-node-group-collection-error]');
+      expect(errHeaders).toHaveLength(2);
+      expect(errHeaders[0]).toHaveTextContent('Collection error');
+      expect(errHeaders[1]).toHaveTextContent('Collection error');
+
+      expect(document.querySelector('[data-testid="guest-row-vm-under-err"]')).toHaveAttribute(
+        'data-parent-node-online',
+        'true',
+      );
+      expect(document.querySelector('[data-testid="guest-row-vm-under-unauth"]')).toHaveAttribute(
+        'data-parent-node-online',
+        'true',
+      );
+      expect(document.querySelector('[data-testid="guest-row-vm-under-off"]')).toHaveAttribute(
+        'data-parent-node-online',
+        'false',
+      );
     });
 
     it('keeps the workloads route visible when websocket connectivity degrades but REST workload data is healthy', async () => {

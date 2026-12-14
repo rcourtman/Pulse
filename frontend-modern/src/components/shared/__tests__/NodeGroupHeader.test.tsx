@@ -76,7 +76,7 @@ describe('NodeGroupHeader', () => {
       />
     ));
 
-    for (const value of ['stale', 'offline', 'online']) {
+    for (const value of ['stale', 'error', 'failed', 'unauthorized', 'offline', 'online']) {
       setHealth(value);
       expect(
         screen.getByRole('img', { name: value[0].toUpperCase() + value.slice(1) }),
@@ -86,11 +86,30 @@ describe('NodeGroupHeader', () => {
       expect(screen.getByText('Agent')).toBeInTheDocument();
       expect(container.querySelector('.opacity-60')).toBeNull();
       expect(screen.queryByText('Stale data') !== null).toBe(value === 'stale');
+      expect(screen.queryByText('Collection error') !== null).toBe(
+        value === 'error' || value === 'failed' || value === 'unauthorized',
+      );
       expect(screen.getByRole('link', { name: 'Open web interface for pve1' })).toHaveAttribute(
         'href',
         'https://pve1:8006',
       );
     }
+  });
+
+  it('does not show a green Online dot when an otherwise online node has unauthorized connection health', () => {
+    render(() => (
+      <NodeGroupHeader
+        node={makeNode({
+          status: 'online',
+          connectionHealth: 'unauthorized',
+          uptime: 7200,
+        })}
+      />
+    ));
+
+    expect(screen.getByRole('img', { name: 'Unauthorized' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Online' })).not.toBeInTheDocument();
+    expect(screen.getByText('Collection error')).toBeInTheDocument();
   });
 
   it('keeps hardware inventory off the grouped workload header', () => {

@@ -1378,4 +1378,54 @@ describe('memory selection preserves displayed observation provenance', () => {
       stopped: 1,
     });
   });
+
+  it('matches both collection error and stale data search terms for collection-error workloads', () => {
+    const guests = [
+      makeGuest(1, {
+        id: 'err-vm',
+        name: 'billing-api',
+        status: 'running',
+        resourceStatus: 'running',
+        telemetryStale: {
+          kind: 'collection-error',
+          label: 'Collection error',
+          age: '25m',
+          error: '401 Unauthorized',
+          detail:
+            'Proxmox collection error: 401 Unauthorized (last report 25m ago). Showing the last values received.',
+        },
+      }),
+      makeGuest(2, {
+        id: 'quiet-stale-vm',
+        name: 'archive-db',
+        status: 'running',
+        resourceStatus: 'running',
+        telemetryStale: {
+          label: 'Stale data',
+          age: '18m',
+          detail: 'No Proxmox report for 18m. Showing the last values received.',
+        },
+      }),
+      makeGuest(3, {
+        id: 'fresh-vm',
+        name: 'app-web-01',
+        status: 'running',
+        resourceStatus: 'running',
+      }),
+    ];
+
+    const search = (searchTerm: string) =>
+      filterWorkloads({
+        guests,
+        viewMode: 'all',
+        statusMode: 'all',
+        searchTerm,
+        selectedNode: null,
+        selectedHostHint: null,
+        selectedKubernetesContext: null,
+      }).map((row) => row.id);
+
+    expect(search('collection error')).toEqual(['err-vm']);
+    expect(search('stale data')).toEqual(['err-vm', 'quiet-stale-vm']);
+  });
 });

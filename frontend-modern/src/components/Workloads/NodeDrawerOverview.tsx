@@ -31,6 +31,7 @@ import { formatBytes, formatRelativeTime, normalizeDiskArray } from '@/utils/for
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
 import { getMemoryObservationPresentation } from '@/utils/memoryObservation';
 import { getProxmoxUpdateEvidencePresentation } from '@/utils/proxmoxUpdateEvidence';
+import { COLLECTION_ERROR_NODE_CONNECTIONS } from '@/utils/status';
 import { formatTemperature, getTemperatureTextClass } from '@/utils/temperature';
 
 import { nodeHardwareModel } from '@/features/proxmox/nodeHardwareSummary';
@@ -538,17 +539,15 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
     collectDrawerExceptionRows([...overviewSections(), ...technicalSections()]),
   );
 
-  // The table withholds readings from an offline or stale node; the charts do
-  // the same instead of presenting the last numbers as live.
+  // The table withholds readings from an offline, collection-errored, or stale
+  // node; the charts do the same instead of presenting the last numbers as live.
   const liveReadingsWithheld = (): string | null => {
     const health = (props.node.connectionHealth || '').trim().toLowerCase();
     if (props.node.status === 'offline') return 'Node is offline. Showing its history only.';
-    if (
-      props.node.status === 'unknown' ||
-      health === 'error' ||
-      health === 'degraded' ||
-      health === 'stale'
-    ) {
+    if (COLLECTION_ERROR_NODE_CONNECTIONS.has(health)) {
+      return 'Proxmox collection failed for this node. Showing its history only.';
+    }
+    if (props.node.status === 'unknown' || health === 'degraded' || health === 'stale') {
       return 'Proxmox readings for this node are stale. Showing its history only.';
     }
     return null;

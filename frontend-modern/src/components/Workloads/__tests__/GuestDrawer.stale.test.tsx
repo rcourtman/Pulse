@@ -226,4 +226,33 @@ describe('GuestDrawer and NodeGroupHeader stale telemetry presentation', () => {
       vi.useRealTimers();
     }
   });
+
+  it('leads with Collection error in drawer notice and deferred History messages for explicit collection failures', async () => {
+    const failed = {
+      label: 'Collection error',
+      kind: 'collection-error' as const,
+      age: '12m',
+      error: '401 Unauthorized',
+      detail:
+        'Proxmox collection error: 401 Unauthorized (last report 12m ago). Showing the last values received.',
+    };
+    const [guest, setGuest] = createSignal(makeGuest({ telemetryStale: failed }));
+    render(() => <GuestDrawer guest={guest()} onClose={() => {}} />);
+
+    const notice = screen.getByTestId('guest-telemetry-stale-notice');
+    expect(notice).toBeVisible();
+    expect(notice).toHaveTextContent('Collection error');
+    expect(notice).not.toHaveTextContent('Readings are stale');
+    expect(notice).toHaveTextContent('401 Unauthorized');
+
+    await waitFor(() => {
+      const historyRegion = screen.getByTestId('guest-history-region');
+      const cpuDeferred = historyRegion.querySelector('[data-history-deferred="cpu"]');
+      expect(cpuDeferred).not.toBeNull();
+      expect(cpuDeferred).toHaveTextContent('Collection error. Last value received 12m ago.');
+    });
+
+    setGuest(makeGuest({ telemetryStale: undefined }));
+    expect(screen.queryByTestId('guest-telemetry-stale-notice')).toBeNull();
+  });
 });

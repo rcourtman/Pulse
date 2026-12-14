@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "8280ce8c5deef9b63dbe5b5874fff9e6d573fbb6",
+  "verified_at": "2026-12-14T01:21:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts",
+    "frontend-modern/src/components/shared/NodeGroupHeader.tsx",
+    "frontend-modern/src/hooks/useWorkloads.ts",
+    "frontend-modern/src/utils/status.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "df3cd902adddaa54eefbdc7d50efd33fa27271268699dd589eb65c26ab28fd6c",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx": "0ff49fba733c88859310233eb97068534372d7ddf42f0800b0206fa6501e2864",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts": "c73a190dfccab60f31e387107b275b78a1dd1ef2fb9bd7e621f83625fa6094ee",
+    "frontend-modern/src/components/shared/NodeGroupHeader.tsx": "d322cad09d3ed477a2ecda945a4d738ddeebf291f4c1a0de123e9e99268d83c1",
+    "frontend-modern/src/hooks/useWorkloads.ts": "232e4fc0236f55ab3274a6a79d9d03c4d5e5f16f5814a698086b3bf2b19dcb67",
+    "frontend-modern/src/utils/status.ts": "94af8c6d72e9938eda44e51f3d68a2cf7006b0987eaf166e079d55924c758398"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 8280ce8c5d vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 light/dark with 0 console errors, 0 page errors, and 0px horizontal overflow across all 18 captured screenshots (9 before/after pairs) visually inspected",
+    "Grouped Proxmox VE Guests table with healthy (pve-prod-1 + app-web-01), unauthorized collection-error (pve-edge-2 + billing-api 25m), error collection-error with retained host state (pve-err-3 + auth-worker unaged + hybrid-err-vm with 2h stale pulse-agent), quiet stale (pve-stale-4 + archive-db 42m), and confirmed offline (pve-off-5 + legacy-mail): after fixes false-green Online dot on pve-edge-2 to amber Unauthorized with Collection error badge, adds Collection error badge on pve-err-3 while keeping auth-worker and hybrid-err-vm readable instead of dimming as Node offline, prevents hybrid-err-vm from borrowing pulse-agent 2h age, and keeps legacy-mail under pve-off-5 marked Node offline",
+    "Expanded GuestDrawer on billing-api leads warning notice with Collection error instead of Readings are stale and prefixes aged deferred History lines with Collection error. Last value received 25m ago.",
+    "Expanded NodeDrawerOverview on unauthorized pve-edge-2 withholds live readings with Proxmox collection failed for this node. Showing its history only. instead of rendering stale CPU 0.0% current",
+    "Guests search for stale data matches all 4 impaired workloads (billing-api, auth-worker, hybrid-err-vm, archive-db) vs 1 before, while collection error matches only the 3 collection-error workloads"
+  ],
+  "interactions": [
+    "Loaded /proxmox/overview at 1440x900 and 390x844 in light and dark themes and scrolled #proxmox-guests-section into view to compare before and after NodeGroupHeader badges, status dots, guest readability, and stale cues",
+    "Clicked billing-api row at 1440x900 light and 390x844 light to expand GuestDrawer and verify Collection error notice heading and deferred History wording",
+    "Clicked pve-edge-2 disclosure button in Proxmox Nodes table at 1440x900 light and 390x844 light to open NodeDrawerOverview and verify live readings are withheld with the collection-failed notice",
+    "Typed stale data and collection error into the Guests search input at 1440x900 light to verify both terms match collection-error workloads while excluding healthy and confirmed-offline rows"
+  ]
+}
