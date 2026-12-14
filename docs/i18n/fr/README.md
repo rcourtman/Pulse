@@ -193,8 +193,13 @@ sauvegarde et ne désactivez pas le gel pour tester un problème de supervision.
 - [Configuration](../../CONFIGURATION.md) pour l'authentification, les
   notifications et les paramètres système.
 - [Troubleshooting](../../TROUBLESHOOTING.md) pour les journaux et les problèmes
-  courants, dont [Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled)
-  et [Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners).
+  courants, dont [Stalled dashboard or stale readings](../../TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled),
+  [Platform stale-reading banners](../../UNIFIED_RESOURCES.md#platform-stale-reading-banners),
+  [Saved settings access](../../TROUBLESHOOTING.md#signed-in-but-saved-infrastructure-settings-are-unavailable),
+  [Agent reinstall token conflict](../../UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked),
+  [Un-muting a PBS server](../../PBS.md#un-muting-an-api-only-pbs-server),
+  [Missing TrueNAS readings](../../TRUENAS.md#stale-truenas-data)
+  et [Missing alert notifications](../../TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing).
 - [Agent Security](../../AGENT_SECURITY.md) pour les privilèges des agents, les
   options Proxmox API-only et la vérification des signatures.
 - [Plans and entitlements](../../PULSE_PRO.md) pour Community, Pro, Business,
