@@ -1398,13 +1398,10 @@ func (r *Service) HandleWorkloadCharts(w http.ResponseWriter, req *http.Request)
 		return
 	}
 
-	query := req.URL.Query()
-	timeRange := query.Get("range")
+	timeRange, selectedNodeID, maxPointsRaw := parseWorkloadChartsQueryParams(req.URL.RawQuery)
 	if timeRange == "" {
 		timeRange = "1h"
 	}
-	selectedNodeID := strings.TrimSpace(query.Get("node"))
-	maxPointsRaw := query.Get("maxPoints")
 	maxPoints := parseWorkloadMaxPoints(maxPointsRaw)
 	duration := parseChartsRangeDuration(timeRange)
 
@@ -1455,6 +1452,44 @@ func (r *Service) HandleWorkloadCharts(w http.ResponseWriter, req *http.Request)
 	if err := r.WriteHistoryPayload(w, req, v.([]byte), duration); err != nil {
 		log.Error().Err(err).Msg("Failed to write workload chart data response")
 	}
+}
+
+func parseWorkloadChartsQueryParams(rawQuery string) (timeRange, selectedNodeID, maxPointsRaw string) {
+	if rawQuery == "" {
+		return "", "", ""
+	}
+	// Slow path for percent/plus escaping or semicolon syntax matching url.ParseQuery.
+	if strings.IndexAny(rawQuery, "%+;") >= 0 {
+		query, _ := url.ParseQuery(rawQuery)
+		return query.Get("range"), strings.TrimSpace(query.Get("node")), query.Get("maxPoints")
+	}
+	var hasRange, hasNode, hasMaxPoints bool
+	for rawQuery != "" {
+		var part string
+		part, rawQuery, _ = strings.Cut(rawQuery, "&")
+		if part == "" {
+			continue
+		}
+		key, val, _ := strings.Cut(part, "=")
+		switch key {
+		case "range":
+			if !hasRange {
+				timeRange = val
+				hasRange = true
+			}
+		case "node":
+			if !hasNode {
+				selectedNodeID = strings.TrimSpace(val)
+				hasNode = true
+			}
+		case "maxPoints":
+			if !hasMaxPoints {
+				maxPointsRaw = val
+				hasMaxPoints = true
+			}
+		}
+	}
+	return timeRange, selectedNodeID, maxPointsRaw
 }
 
 // buildWorkloadChartsResponse runs the heavy compute path for handleWorkloadCharts
