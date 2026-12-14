@@ -209,7 +209,10 @@ historical choice is not a safe downgrade procedure for a current installation.
   [SSO outbound network and redirect boundaries](#sso-outbound-network-and-redirect-boundaries)
   before upgrading: v6 blocks loopback and link-local addresses (including
   rootless Podman `pasta` host gateways such as `169.254.1.1`) and cross-origin
-  redirects on server-side IdP fetches by default.
+  redirects on server-side IdP fetches by default. Same-host loopback or
+  link-local routes require either a routable LAN/container-network address or
+  opting in the exact `https://` origin with `PULSE_SSO_TRUSTED_ORIGINS` on
+  self-hosted servers.
 - Review [API changes](#api-changes) for existing integrations and
   [paid licensing connectivity](#breaking-change-paid-licensing-requires-connectivity)
   before changing a paid installation. Preserve the private Pro runtime.
@@ -607,7 +610,12 @@ If an existing v5 setup reached a same-host identity provider through loopback
 or a link-local gateway, or relied on an `http://` to `https://` or cross-host
 redirect, configure the final `https://` issuer or metadata URL directly and
 reach the provider over a routable private LAN/VLAN or shared container-network
-address while keeping TLS verification enabled. See
+address while keeping TLS verification enabled. On a self-hosted server where
+loopback or a link-local host gateway is the only route, set
+`PULSE_SSO_TRUSTED_ORIGINS` to the provider's exact `https://` origin(s) and
+restart Pulse (TLS verification and same-origin redirects stay on, cloud
+metadata endpoints remain blocked, add the host to `NO_PROXY` when an HTTP
+proxy is set, and hosted Pulse Cloud ignores the variable). See
 [Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches).
 
 ### API Changes
