@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify scripts/compile-go-tests.sh warms lifecycle fixture build objects safely."""
 
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import shutil
@@ -12,6 +13,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 COMPILER = ROOT / "scripts/compile-go-tests.sh"
 SELECTOR = ROOT / "scripts/select-go-test-compile-packages.py"
+FIXTURE_WORKERS = max(1, min(4, os.cpu_count() or 2))
 
 
 class LifecycleFixtureCacheWarmupTest(unittest.TestCase):
@@ -31,11 +33,14 @@ class LifecycleFixtureCacheWarmupTest(unittest.TestCase):
             "GOWORK": "off",
             "GOPROXY": "off",
         }
-        for args, extra in (
+        warmup_commands = (
             (["go", "build", "-race", "os", "testing", "testing/internal/testdeps"], {}),
             (["go", "build", "os", "testing", "testing/internal/testdeps"], {}),
             (["go", "build", "-trimpath", "-buildvcs=false", "os"], {"CGO_ENABLED": "0", "GOFLAGS": ""}),
-        ):
+        )
+
+        def warm_one(command):
+            args, extra = command
             subprocess.run(
                 args,
                 cwd=cls._stdlib_temp.name,
@@ -45,6 +50,9 @@ class LifecycleFixtureCacheWarmupTest(unittest.TestCase):
                 text=True,
                 timeout=120,
             )
+
+        with ThreadPoolExecutor(max_workers=min(len(warmup_commands), FIXTURE_WORKERS)) as pool:
+            list(pool.map(warm_one, warmup_commands))
 
     @classmethod
     def tearDownClass(cls):
@@ -165,6 +173,27 @@ func TestPMGPlaceholder(t *testing.T) {
             **extra,
         }
 
+    def assert_cached_rebuilds(self, checks, sentinel_prefix):
+        def run_check(item):
+            idx, (args, extra_env) = item
+            rebuild_sentinel = Path(self.temp.name) / f"{sentinel_prefix}-{idx}"
+            rebuild = subprocess.run(
+                args,
+                cwd=self.root,
+                env=self.base_env(rebuild_sentinel, **extra_env),
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            return args, rebuild
+
+        with ThreadPoolExecutor(max_workers=min(len(checks), FIXTURE_WORKERS)) as pool:
+            results = list(pool.map(run_check, enumerate(checks)))
+        for args, rebuild in results:
+            with self.subTest(args=args):
+                self.assertEqual(rebuild.returncode, 0, rebuild.stdout + rebuild.stderr)
+                self.assertNotIn("compile -o", rebuild.stderr)
+
     def test_full_compile_warms_lifecycle_fixture_objects_without_execution(self):
         sentinel = Path(self.temp.name) / "sentinel"
         result = subprocess.run(
@@ -185,24 +214,15 @@ func TestPMGPlaceholder(t *testing.T) {
         # package objects rather than recompiling internal/shared or main.
         out_dir = Path(self.temp.name) / "out"
         out_dir.mkdir()
-        for args, extra_env in (
-            (["go", "build", "-x", "-tags=pulse_lifecycle_fixture", "-o", str(out_dir / "pulse-agent"), "./cmd/pulse-agent"], {}),
-            (["go", "build", "-x", "-o", str(out_dir / "pulse-agent-runner"), "./cmd/pulse-agent-runner"], {}),
-            (["go", "build", "-x", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", str(out_dir / "pulse-agent-trimpath"), "./cmd/pulse-agent"], {"CGO_ENABLED": "0", "GOFLAGS": ""}),
-            (["go", "test", "-x", "-race=false", "-count=1", "-run=^TestPMGPlaceholder$", "./internal/monitoring"], {}),
-        ):
-            with self.subTest(args=args):
-                rebuild_sentinel = Path(self.temp.name) / "rebuild-sentinel"
-                rebuild = subprocess.run(
-                    args,
-                    cwd=self.root,
-                    env=self.base_env(rebuild_sentinel, **extra_env),
-                    capture_output=True,
-                    text=True,
-                    timeout=60,
-                )
-                self.assertEqual(rebuild.returncode, 0, rebuild.stdout + rebuild.stderr)
-                self.assertNotIn("compile -o", rebuild.stderr)
+        self.assert_cached_rebuilds(
+            (
+                (["go", "build", "-x", "-tags=pulse_lifecycle_fixture", "-o", str(out_dir / "pulse-agent"), "./cmd/pulse-agent"], {}),
+                (["go", "build", "-x", "-o", str(out_dir / "pulse-agent-runner"), "./cmd/pulse-agent-runner"], {}),
+                (["go", "build", "-x", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", str(out_dir / "pulse-agent-trimpath"), "./cmd/pulse-agent"], {"CGO_ENABLED": "0", "GOFLAGS": ""}),
+                (["go", "test", "-x", "-race=false", "-count=1", "-run=^TestPMGPlaceholder$", "./internal/monitoring"], {}),
+            ),
+            sentinel_prefix="rebuild-sentinel",
+        )
 
     def test_broken_lifecycle_fixture_tag_file_is_rejected_even_under_dry_run_goflags(self):
         self.write(
@@ -303,24 +323,15 @@ func TestAdded(t *testing.T) {}
         # lifecycle fixture builds without recompiling packages.
         out_dir = Path(self.temp.name) / "out-after-prune"
         out_dir.mkdir()
-        for args, extra_env in (
-            (["go", "test", "-race", "-x", "-vet=off", "-count=1", "-run=^TestPlaceholder$", "./cmd/pulse-agent"], {"GORACE": "atexit_sleep_ms=0"}),
-            (["go", "build", "-x", "-tags=pulse_lifecycle_fixture", "-o", str(out_dir / "pulse-agent"), "./cmd/pulse-agent"], {}),
-            (["go", "build", "-x", "-o", str(out_dir / "pulse-agent-runner"), "./cmd/pulse-agent-runner"], {}),
-            (["go", "test", "-x", "-race=false", "-count=1", "-run=^TestPMGPlaceholder$", "./internal/monitoring"], {}),
-        ):
-            with self.subTest(args=args):
-                rebuild_sentinel = Path(self.temp.name) / "rebuild-sentinel"
-                rebuild = subprocess.run(
-                    args,
-                    cwd=self.root,
-                    env=self.base_env(rebuild_sentinel, **extra_env),
-                    capture_output=True,
-                    text=True,
-                    timeout=60,
-                )
-                self.assertEqual(rebuild.returncode, 0, rebuild.stdout + rebuild.stderr)
-                self.assertNotIn("compile -o", rebuild.stderr)
+        self.assert_cached_rebuilds(
+            (
+                (["go", "test", "-race", "-x", "-vet=off", "-count=1", "-run=^TestPlaceholder$", "./cmd/pulse-agent"], {"GORACE": "atexit_sleep_ms=0"}),
+                (["go", "build", "-x", "-tags=pulse_lifecycle_fixture", "-o", str(out_dir / "pulse-agent"), "./cmd/pulse-agent"], {}),
+                (["go", "build", "-x", "-o", str(out_dir / "pulse-agent-runner"), "./cmd/pulse-agent-runner"], {}),
+                (["go", "test", "-x", "-race=false", "-count=1", "-run=^TestPMGPlaceholder$", "./internal/monitoring"], {}),
+            ),
+            sentinel_prefix="rebuild-after-prune-sentinel",
+        )
 
     def test_local_and_test_only_compiles_preserve_existing_gocache_entries(self):
         sentinel = Path(self.temp.name) / "sentinel"
