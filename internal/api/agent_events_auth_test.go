@@ -253,6 +253,7 @@ func TestAgentEventTokenRefreshKeepsBoundedContext(t *testing.T) {
 }
 
 func TestAgentEventTokenLifecycleRejectsWithdrawnAuthority(t *testing.T) {
+	t.Parallel()
 	for _, transport := range []string{"header", "bearer"} {
 		for _, change := range []string{"revoked", "expired", "read_scope_removed", "org_rebound", "identity_replaced", "principal_replaced", "invalid_role"} {
 			t.Run(transport+"/"+change, func(t *testing.T) {
@@ -296,6 +297,7 @@ func TestAgentEventTokenLifecycleRejectsWithdrawnAuthority(t *testing.T) {
 }
 
 func TestAgentEventTokenLifecycleClosesIdleStream(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"revoke", "natural_expiry"} {
 		t.Run(change, func(t *testing.T) {
 			_, cfg, server := newAgentLifecycleRouter(t, 10*time.Millisecond)
@@ -417,6 +419,7 @@ func (c agentLifecycleMCPClient) Do(req *http.Request) (*http.Response, error) {
 // Use the same SSE-to-MCP consumer the shipped pulse-mcp adapter calls, but
 // against the real registered API route, not a fixture-only SSE producer.
 func TestAgentEventTokenLifecycleMCPConsumer(t *testing.T) {
+	t.Parallel()
 	router, cfg, server := newAgentLifecycleRouter(t, time.Hour)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
