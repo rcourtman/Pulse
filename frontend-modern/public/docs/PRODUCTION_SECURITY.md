@@ -83,6 +83,10 @@ The fresh-install posture limits that boundary:
   checks and forwards `X-Registry-Auth` only to the local Docker daemon (never
   to the Pulse server) unless disabled locally with
   `--disable-registry-credentials` or `PULSE_DISABLE_REGISTRY_CREDENTIALS=true`.
+  Registry update lookups share a 2-minute per-cycle budget (at most 60 seconds
+  per lookup), deferring unstarted lookups with an unknown update status, and a
+  collection cycle whose context expires before inventory completes fails
+  instead of sending a partial container list.
 
 Both host-local opt-outs stay on the host and cannot be overridden by a
 centralized agent profile.
@@ -164,17 +168,28 @@ Normal network paths are:
 
 Server-side OIDC discovery, JWKS, token, and userinfo fetches, SAML metadata
 downloads, and SSO connection tests validate both the configured URL and its
-resolved IP addresses before dialing. Public and private LAN/VLAN addresses are
-allowed by default, while loopback (`127.0.0.0/8`, `::1`), link-local
-(`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host gateways
-such as `169.254.1.1`), cloud metadata endpoints (`169.254.169.254`,
-`metadata.google.internal`, `metadata.goog`) and related cloud platform and
-credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`, AWS
-`fd00:ec2::/64`, GCP `fd20:ce::254`, Alibaba `100.100.100.200`, Oracle
-`192.0.0.192`, and Azure `168.63.129.16`), multicast, unspecified addresses
-(`0.0.0.0`, `::`), and IPv6 transition addresses embedding any blocked IPv4
-destination are blocked by default. Redirects must stay on the same scheme,
-host, and effective port (`redirects must stay on the same origin`). See
+resolved IP addresses before dialing. All cloud metadata endpoints
+(`169.254.169.254`, `metadata.google.internal`, `metadata.goog`) and related
+cloud platform and credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`,
+AWS `fd00:ec2::/64`, GCP `fd20:ce::254`, Alibaba `100.100.100.200`, Oracle
+`192.0.0.192`, and Azure `168.63.129.16`), including trailing-dot hostnames and
+IPv4-mapped or transition IPv6 forms, are blocked **unconditionally ahead of
+every outbound allow option**. Public and private LAN/VLAN addresses are
+allowed by default for self-hosted instances, while loopback (`127.0.0.0/8`,
+`::1`), other link-local (`169.254.0.0/16`, `fe80::/10`, including rootless
+Podman `pasta` host gateways such as `169.254.1.1`), multicast, unspecified
+addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding any
+blocked IPv4 destination are blocked by default. OIDC IdP requests (discovery,
+JWKS refresh, code exchange, and token refresh, on both default and custom CA
+clients) enforce a 15-second HTTP client timeout so a stalled IdP cannot block
+subsequent sign-ins until restart. Redirects must stay on the same scheme,
+host, and effective port (`redirects must stay on the same origin`). In hosted
+**Pulse Cloud**, tenant outbound checks (connections, availability checks,
+address probes, and SMTP targets) also refuse private RFC 1918 / `fc00::/7`
+networks and shared or special-use internal ranges (`100.64.0.0/10`,
+`192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`), while self-hosted
+organizations retain private LAN/VLAN access and public-only audit webhooks
+keep their existing behaviour. See
 [Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches).
 
 For agents crossing an untrusted network, use HTTPS and consider the
@@ -192,7 +207,14 @@ and management API. Note that split-port agent ingest currently routes
   cannot be recovered.
 - Use a separate API token for each platform or trust boundary. Grant only the
   permissions Pulse needs, and rotate a token before revoking the credential
-  currently used by a live connection or agent.
+  currently used by a live connection or agent. For a commands-enabled agent
+  (`agent:exec`), token-to-agent ownership is exclusive: if an older unexpired
+  token remains bound to the same agent ID after a reinstall or rotation, the
+  server refuses the new command-channel registration and logs the conflicting
+  token IDs and names (`bound_by_token_ids`, `bound_by_token_names`, never raw
+  token secrets). Revoke the superseded token in **Settings → Security → API
+  Access** instead of reinstalling again so the running agent is admitted on
+  its next reconnect.
 - Do not put host SSH private keys in a Pulse Docker or LXC container. Pulse
   logs a security warning when it collects temperatures over SSH from a
   container but still uses the key; use API-only monitoring or a host-local

@@ -504,6 +504,52 @@ class ProductionRolloutDocsTest(unittest.TestCase):
         self.assertIn('case "/api/agent/ws",', server_go)
         self.assertNotIn('"/api/agent/proxmox-proxy/ws"', server_go)
 
+    def test_outbound_floor_oidc_timeout_token_binding_and_registry_budget_match_runtime(self):
+        root_agent = section("## What trusting a root agent means")
+        for phrase in (
+            "2-minute per-cycle budget (at most 60 seconds per lookup)",
+            "deferring unstarted lookups with an unknown update status",
+            "fails instead of sending a partial container list",
+        ):
+            with self.subTest(section="root_agent", phrase=phrase):
+                self.assertIn(phrase, root_agent)
+
+        network = section("## Discovery and network access")
+        for phrase in (
+            "**unconditionally ahead of every outbound allow option**",
+            "enforce a 15-second HTTP client timeout",
+            "In hosted **Pulse Cloud**, tenant outbound checks",
+            "`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`",
+        ):
+            with self.subTest(section="network", phrase=phrase):
+                self.assertIn(phrase, network)
+
+        creds = section("## Credentials, authentication, and data")
+        for phrase in (
+            "token-to-agent ownership is exclusive",
+            "`bound_by_token_ids`, `bound_by_token_names`",
+            "**Settings → Security → API Access**",
+            "instead of reinstalling again",
+        ):
+            with self.subTest(section="creds", phrase=phrase):
+                self.assertIn(phrase, creds)
+
+        outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        self.assertIn("TreatSpecialUseAsPrivate bool", outbound_http)
+        self.assertIn("IsSpecialUseInternalIP(ip)", outbound_http)
+
+        oidc_go = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        self.assertIn("const oidcHTTPClientTimeout = 15 * time.Second", oidc_go)
+
+        binding_go = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        self.assertIn('"bound_by_token_ids"', binding_go)
+        self.assertIn('"bound_by_token_names"', binding_go)
+
+        budget_go = (ROOT / "internal/dockeragent/registry_check_budget.go").read_text(encoding="utf-8")
+        self.assertIn("dockerRegistryCheckCycleBudget = 2 * time.Minute", budget_go)
+        self.assertIn("dockerRegistryCheckTimeout = 60 * time.Second", budget_go)
+        self.assertIn("var errCollectCycleIncomplete", budget_go)
+
 
 if __name__ == "__main__":
     unittest.main()
