@@ -163,6 +163,35 @@ If agents reach the central server over per-client VPN tunnels instead of the
 public internet, the same split still applies: expose only the agent port into
 the tunnels and keep the management port out of them.
 
+### Outbound boundaries (hosted vs self-hosted MSP)
+
+Tenant outbound connections follow different rules depending on whether the
+control plane runs on Pulse Cloud or on your own host:
+
+- **Pulse Cloud hosted MSP (`PULSE_HOSTED_MODE`):** Tenant connections,
+  availability checks, address probes, and SMTP targets refuse private networks
+  (`RFC 1918`, `fc00::/7`), loopback, link-local, shared and special-use
+  internal ranges (`100.64.0.0/10` such as CGNAT/Tailscale, `192.0.0.0/24`,
+  `198.18.0.0/15`, `240.0.0.0/4`), cloud metadata and platform-credential
+  endpoints (`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`,
+  `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`,
+  `metadata.google.internal`, `metadata.goog`), and IPv6 transition addresses
+  embedding any blocked IPv4 destination. Use outbound agent reporting and the
+  zero-VPN [outbound agent proxy](#connecting-proxmox-or-pbs-without-a-vpn-outbound-agent-proxy)
+  rather than direct private-IP polling.
+- **Provider-hosted MSP and self-hosted shared-process organizations:** Private
+  and overlay networks remain reachable through your VPN or tunnel, while tenant
+  administrators remain blocked from loopback, link-local, and those cloud
+  metadata and credential endpoints.
+- **OIDC and SAML identity-provider fetches:** OIDC discovery, JWKS key
+  refreshes, token exchanges, and token refreshes apply a 15-second per-request
+  timeout on both default and custom CA clients. On self-hosted deployments, an
+  operator can allow specific exact `https://` loopback or link-local origins
+  with `PULSE_SSO_TRUSTED_ORIGINS` (see
+  [Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches)).
+  In hosted Pulse Cloud workspaces, `PULSE_SSO_TRUSTED_ORIGINS` is ignored and
+  IdP fetches keep the default outbound boundary.
+
 ### Validation checklist (run after setup, repeat after network changes)
 
 Use your actual HTTPS addresses and keep certificate verification enabled.

@@ -420,6 +420,25 @@ class WebhookVerificationDocsTest(unittest.TestCase):
                 self.assertIn(phrase, text)
         self.assertNotIn("Use the Generic webhook for systems that accept custom inbound payloads, including ConnectWise", text)
 
+    def test_audit_webhook_setup_tracks_transition_addresses_and_overlay_boundary(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_bytes(),
+        )
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        for phrase in (
+            "IPv6 transition addresses (NAT64, 6to4, Teredo, ISATAP) embedding blocked IPv4 destinations",
+            "does not apply Pulse Cloud's tenant-only special-use block",
+            "non-metadata receiver in `100.64.0.0/10`",
+            "(AUDIT_LOGGING.md#audit-webhook-destination-rules)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        audit_webhook = (ROOT / "pkg/audit/webhook.go").read_text(encoding="utf-8")
+        self.assertIn("securityutil.EmbeddedIPv4Candidates(ip)", audit_webhook)
+        self.assertNotIn("TreatSpecialUseAsPrivate", audit_webhook)
+
 
 if __name__ == "__main__":
     unittest.main()
