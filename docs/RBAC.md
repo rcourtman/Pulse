@@ -320,6 +320,7 @@ How it works:
 - Logins that assign at least one role are logged to the [audit log](AUDIT_LOGGING.md) as `sso_oidc_role_assignment` events for OIDC providers and `saml_role_assignment` events for SAML providers. A login that clears a user's roles does not write either event.
 - If a configured group mapping references a deleted or missing role, Pulse replaces the user's saved roles with only the mapped roles that exist, and refuses sign-in (`session_failed`) if saved roles cannot be replaced.
 - Removing all group role mappings from a provider clears roles that an earlier mapping saved on the user's next login, while keeping roles assigned manually by an administrator.
+- OIDC provider requests (discovery, code exchange, token refresh, and JWKS key refresh, on both default and custom CA bundle clients) enforce a 15-second HTTP timeout so a stalled `jwks_uri` fetch fails cleanly and lets the next login fetch fresh keys rather than blocking sign-ins and role sync until restart. Those requests use Pulse's restricted SSO outbound transport, which allows private LAN identity providers while blocking loopback, link-local, multicast, unspecified, and all cloud metadata/credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, and `metadata.google.internal` / `metadata.goog` with or without a trailing dot).
 
 See [OIDC documentation](OIDC.md#group-to-role-mapping) for full configuration details.
 
