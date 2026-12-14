@@ -1143,6 +1143,25 @@ exec bash "$@"
         self.assertIn("Candidate run did not complete successfully (worker wait status 1; load driver wait status 42)", text)
         self.assertNotIn("No steady-state RSS regression", text)
 
+    def test_failed_multi_driver_run_names_only_a_known_driver_with_a_driver_status(self):
+        full = samples(130000, 25, 0)
+        for record, expected in (
+            ({"driver_wait_status": 1, "driver": "agents"}, {"driver_wait_status": 1, "driver": "agents"}),
+            ({"driver_wait_status": 1, "driver": "shell"}, {"driver_wait_status": 1}),
+            ({"pulse_wait_status_before_stop": 2, "driver": "proxmox"}, {"pulse_wait_status_before_stop": 2}),
+        ):
+            with self.subTest(record=record):
+                code, result, text = self.run_summary(
+                    full, full, estate="mixed", wait_statuses=(0, 1),
+                    child_wait_statuses={"candidate": record},
+                )
+                self.assertEqual(code, 1)
+                self.assertEqual(result["failed_runs"]["candidate"], {"worker_wait_status": 1, **expected})
+                if "driver" in expected:
+                    self.assertIn("agents load driver wait status 1", text)
+                else:
+                    self.assertNotIn("shell", text)
+
     def test_worker_failure_without_child_observation_remains_incomplete(self):
         full = samples(131072, 25, 0)
         code, result, text = self.run_summary(
@@ -1362,14 +1381,19 @@ exec bash "$@"
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 observation = json.loads((output / "result.json").read_text())
                 self.assertEqual(observation["status"], "incomplete")
-                self.assertEqual(observation["failed_runs"], {
+                failed_runs = observation["failed_runs"]
+                drivers = ("agents", "proxmox") if estate == "mixed" else (estate,)
+                if estate == "mixed":
+                    # Either driver may be seen first; the record names it.
+                    for side in failed_runs:
+                        self.assertIn(failed_runs[side].pop("driver"), drivers)
+                self.assertEqual(failed_runs, {
                     side: {"worker_wait_status": 1, "driver_wait_status_before_stop": status}
                     for side, status in (("baseline", 0), ("candidate", 42))
                 })
                 self.assertNotIn("regressed", observation)
                 self.assertFalse((output / "unexpected-profile").exists())
                 self.assertFalse((output / "unexpected-inventory").exists())
-                drivers = ("agents", "proxmox") if estate == "mixed" else (estate,)
                 for side, status in (("baseline", 0), ("candidate", 42)):
                     self.assertTrue(any(
                         f"{side} {driver} load driver exited before the watch stopped it (wait status {status})"
@@ -1418,9 +1442,11 @@ exec bash "$@"
             observation = json.loads((output / "result.json").read_text())
             self.assertEqual(observation["status"], "incomplete")
             self.assertEqual(observation["failed_runs"], {
-                side: {"worker_wait_status": 1, "driver_wait_status_before_stop": 42}
+                side: {"worker_wait_status": 1, "driver_wait_status_before_stop": 42, "driver": "agents"}
                 for side in ("baseline", "candidate")
             })
+            self.assertIn("agents load driver wait status before the watch's stop 42",
+                          (output / "summary.md").read_text())
             for side in ("baseline", "candidate"):
                 self.assertTrue((output / f"proxmox-stopped-{side}").exists())
                 self.assertIn(f"{side} agents load driver exited before the watch stopped it (wait status 42)",
@@ -1713,8 +1739,9 @@ exec bash "$@"
                 self.assertIn("256.0 MiB at 8 s", (output / "summary.md").read_text())
                 if failure_field is not None:
                     self.assertEqual(observation["status"], "incomplete")
+                    named = {"driver": "agents"} if mode == "mixed-agents-fail" else {}
                     self.assertEqual(observation["failed_runs"], {
-                        "candidate": {"worker_wait_status": 1, failure_field: 42},
+                        "candidate": {"worker_wait_status": 1, failure_field: 42, **named},
                     })
                     self.assertNotIn("regressed", observation)
                     self.assertEqual(observation["process_rss_high_water_observations"], {

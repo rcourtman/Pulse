@@ -13,6 +13,8 @@ from failing it.
 
 The watch passes its two worker wait statuses. A failed worker makes the
 comparison incomplete even if its sample timestamps cover the window.
+A failed mixed-estate worker also names the load driver whose wait status
+it reports, since either driver can end that run.
 
 The verdict uses resident memory independently of the optional mapping
 breakdown. Class medians are not estimated from a partially observed window.
@@ -79,6 +81,7 @@ ESTATES = {
              "(35 guests) and 2 PBS servers, with each driver's connected dashboard",
 }
 # Which load drivers each estate runs against its Pulse.
+LOAD_DRIVERS = ("agents", "proxmox")
 AGENT_ESTATES = ("agents", "mixed")
 PROXMOX_ESTATES = ("proxmox", "mixed")
 SECONDS_PER_DAY = 86400
@@ -851,7 +854,7 @@ def write_observation(out: Path, summary: str, result: dict) -> None:
     print(summary)
 
 
-def read_child_wait_statuses(out: Path, label: str) -> dict[str, int]:
+def read_child_wait_statuses(out: Path, label: str) -> dict[str, int | str]:
     try:
         data = json.loads((out / f"run-{label}-wait.json").read_text())
     except (OSError, ValueError):
@@ -863,6 +866,9 @@ def read_child_wait_statuses(out: Path, label: str) -> dict[str, int]:
         status = data.get(key)
         if type(status) is int and 0 <= status <= 255:
             observed[key] = status
+    # A multi-driver run names the driver whose status it reports.
+    if data.get("driver") in LOAD_DRIVERS and any(key.startswith("driver_") for key in observed):
+        observed["driver"] = data["driver"]
     return observed
 
 
@@ -918,7 +924,11 @@ def main(argv: list[str]) -> int:
             continue
         observed = read_child_wait_statuses(out, label)
         failed_runs[label] = {"worker_wait_status": status, **observed}
-        details = ", ".join(f"{CHILD_WAIT_LABELS[key]} {value}" for key, value in observed.items())
+        driver = observed.pop("driver", None)
+        details = ", ".join(
+            f"{driver + ' ' if driver and key.startswith('driver_') else ''}{CHILD_WAIT_LABELS[key]} {value}"
+            for key, value in observed.items()
+        )
         incomplete.append(
             f"- {label.capitalize()} run did not complete successfully "
             f"(worker wait status {status}; {details or 'no child wait status observed'})."

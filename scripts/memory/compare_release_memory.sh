@@ -299,7 +299,7 @@ run_tree() {
     remaining=$(( DURATION - now ))
     sleep "$(( remaining < INTERVAL ? remaining : INTERVAL ))"
   done
-  local driver_status=null driver_before_stop=null backups_readback="" failed_driver="" status
+  local driver_status=null driver_before_stop=null backups_readback="" failed_driver="" status driver_name=null
   local heap="${OUT_DIR}/heap-${label}.pb.gz"
   if (( USES_PROXMOX && ! driver_ended_early )); then
     capture_heap "${pid}" "${port}" "${heap}"
@@ -362,10 +362,25 @@ run_tree() {
     echo "${label} returned unexpected wait status ${pulse_status} after the watch requested TERM; see ${log}" >&2
   fi
 
+  # With more than one driver, name the one whose status is reported, so the
+  # summary can say which workload stopped. Single-driver records are unchanged.
+  if (( ${#driver_pids[@]} > 1 )); then
+    if (( driver_ended_early )); then
+      driver_name="\"${driver_names[early_driver]}\""
+    elif [[ -n "${failed_driver}" ]]; then
+      driver_name="\"${failed_driver}\""
+    fi
+  fi
+
   # This is the only stdout from each measurement worker. The parent binds
   # this observation to the corresponding worker's wait status.
-  printf '{"pulse_wait_status_before_stop":%s,"pulse_wait_status_after_stop_request":%s,"driver_wait_status_before_stop":%s,"driver_wait_status":%s}\n' \
-    "${before_stop}" "${after_stop_request}" "${driver_before_stop}" "${driver_status}"
+  if [[ "${driver_name}" == null ]]; then
+    printf '{"pulse_wait_status_before_stop":%s,"pulse_wait_status_after_stop_request":%s,"driver_wait_status_before_stop":%s,"driver_wait_status":%s}\n' \
+      "${before_stop}" "${after_stop_request}" "${driver_before_stop}" "${driver_status}"
+  else
+    printf '{"pulse_wait_status_before_stop":%s,"pulse_wait_status_after_stop_request":%s,"driver_wait_status_before_stop":%s,"driver_wait_status":%s,"driver":%s}\n' \
+      "${before_stop}" "${after_stop_request}" "${driver_before_stop}" "${driver_status}" "${driver_name}"
+  fi
   if (( driver_ended_early )); then
     echo "${label} ${driver_names[early_driver]} load driver exited before the watch stopped it (wait status ${driver_before_stop}); see ${OUT_DIR}/${driver_names[early_driver]}-${label}.log" >&2
     return 1
