@@ -1378,4 +1378,35 @@ describe('memory selection preserves displayed observation provenance', () => {
       stopped: 1,
     });
   });
+
+  it('matches collection-error workloads by both collection error and stale data search terms', () => {
+    const failedGuest = makeGuest(10, {
+      id: 'failed-auth-vm',
+      status: 'running',
+      resourceStatus: 'running',
+      telemetryStale: {
+        label: 'Collection error',
+        kind: 'collection-error',
+        detail: 'vCenter authentication failed. Showing the last values received.',
+      },
+    });
+    const freshGuest = makeGuest(11, {
+      id: 'healthy-vm',
+      status: 'running',
+      resourceStatus: 'running',
+    });
+    const run = (searchTerm: string) =>
+      filterWorkloads({
+        guests: [failedGuest, freshGuest],
+        viewMode: 'all',
+        statusMode: 'all',
+        searchTerm,
+        selectedNode: null,
+        selectedHostHint: null,
+        selectedKubernetesContext: null,
+      }).map((row) => row.id);
+
+    expect(run('collection error')).toEqual(['failed-auth-vm']);
+    expect(run('stale data')).toEqual(['failed-auth-vm']);
+  });
 });

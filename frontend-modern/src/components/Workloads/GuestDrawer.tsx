@@ -151,7 +151,12 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
       <Show when={liveTelemetryStale()}>
         {(stale) => (
           <InlineNotice tone="warning" role="status" data-testid="guest-telemetry-stale-notice">
-            <p class="font-medium">Readings are stale</p>
+            <Show
+              when={props.guest.telemetryStale?.kind === 'collection-error'}
+              fallback={<p class="font-medium">Readings are stale</p>}
+            >
+              <p class="font-medium">Collection error</p>
+            </Show>
             <p aria-live="off">{stale().detail}</p>
           </InlineNotice>
         )}

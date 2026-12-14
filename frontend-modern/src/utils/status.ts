@@ -127,13 +127,20 @@ export function isConnectedHealthStatus(value?: string | null): boolean {
   return normalized === ONLINE_STATUS || normalized === RUNNING_STATUS || normalized === 'healthy';
 }
 
+export const COLLECTION_ERROR_NODE_CONNECTIONS = new Set(['error', 'failed', 'unauthorized']);
+
 export function isNodeOnline(node: Partial<Node> | undefined | null): boolean {
   if (!node) return false;
   if (node.status !== ONLINE_STATUS) return false;
   if ((node.uptime ?? 0) <= 0) return false;
   const connection = (node as Node).connectionHealth;
   const normalizedConnection = normalize(connection);
-  if (normalizedConnection === 'offline' || normalizedConnection === 'error') return false;
+  if (
+    normalizedConnection === 'offline' ||
+    COLLECTION_ERROR_NODE_CONNECTIONS.has(normalizedConnection)
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -152,6 +159,14 @@ export function getNodeStatusIndicator(node: Partial<Node> | undefined | null): 
   const connection = normalize((node as Node).connectionHealth);
   const status = normalize(node.status);
   const uptime = node.uptime ?? 0;
+
+  if (
+    COLLECTION_ERROR_NODE_CONNECTIONS.has(connection) &&
+    uptime > 0 &&
+    !OFFLINE_HEALTH_STATUSES.has(status)
+  ) {
+    return { variant: 'warning', label: formatStatusLabel(connection, 'Collection error') };
+  }
 
   if (
     OFFLINE_HEALTH_STATUSES.has(connection) ||
