@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"golang.org/x/net/idna"
 )
 
 // LocalAddressOriginSet is a set of exact https origins whose requests may
@@ -25,9 +27,34 @@ func (s LocalAddressOriginSet) Origins() []string {
 	return append([]string(nil), s.origins...)
 }
 
+// localAddressOriginKey returns the host:port key used for configured
+// origins, for the round tripper's decision and for the dialer. net/http
+// shares pooled connections between URLs whose hosts have the same IDNA
+// ASCII form, so a Unicode host is keyed by that form too: trust must be the
+// same for every URL that can reuse a relaxed connection. A host with no
+// valid ASCII form gets an empty key, which matches nothing.
 func localAddressOriginKey(host, port string) string {
 	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if host == "" {
+		return ""
+	}
+	if !isASCII(host) {
+		ascii, err := idna.Lookup.ToASCII(host)
+		if err != nil || ascii == "" {
+			return ""
+		}
+		host = strings.ToLower(ascii)
+	}
 	return net.JoinHostPort(host, port)
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 // allowsURL reports whether u is an https request to one of the origins.
@@ -83,6 +110,13 @@ func ParseLocalAddressOrigin(raw string) (string, error) {
 	}
 	if strings.ContainsAny(host, "*%") {
 		return "", fmt.Errorf("origin %q must name one exact host", trimmed)
+	}
+	if !isASCII(host) {
+		ascii, err := idna.Lookup.ToASCII(host)
+		if err != nil || ascii == "" {
+			return "", fmt.Errorf("origin %q has an invalid internationalized host name", trimmed)
+		}
+		host = strings.ToLower(ascii)
 	}
 	if isMetadataServiceHostname(host) {
 		return "", fmt.Errorf("origin %q is a cloud metadata service", trimmed)

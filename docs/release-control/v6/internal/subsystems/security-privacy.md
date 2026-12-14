@@ -1297,8 +1297,12 @@ and `TestOutboundPolicy_RefusesFullyQualifiedMetadataHostnames` in
 
 `RestrictedOutboundHTTPOptions.LocalAddressOrigins`, owned by
 `pkg/securityutil/local_address_origins.go`, admits loopback and link-local
-unicast destinations for exact `https://` origins only (scheme, lowercase host
-without a trailing dot, effective port). It is not a client-wide flag:
+unicast destinations for exact `https://` origins only (scheme, lowercase
+IDNA-ASCII host without a trailing dot, effective port; userinfo, path and
+query never change the decision). Spellings `net/http` pools onto one
+connection (Unicode and punycode hosts, an explicit or implied default port)
+get the same decision, so a relaxed pooled connection is never reused by a
+request the origin set did not match. It is not a client-wide flag:
 `validateOutboundIPFor` relaxes only those two checks, after the never-allowed
 metadata set, and multicast, unspecified and every other refusal still apply,
 including through IPv6 transition forms. URL validation and the round tripper
@@ -1332,7 +1336,7 @@ the per-origin relaxation, the metadata floor, a real TLS loopback request
 that fails for other origins and on a certificate-name mismatch, a plain-http
 request to the trusted host and port resolving to loopback and a public
 address that never reaches a loopback listener, and the dialer's
-decision-matching rules),
+decision-matching rules including pooled-spelling consistency),
 `internal/api/sso_trusted_origins_test.go` (environment parsing and the
 hosted-mode refusal) and `scripts/tests/test_oidc_session_docs.py` (operator
 guidance in `docs/OIDC.md` and its served mirror).

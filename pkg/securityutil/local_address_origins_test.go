@@ -24,6 +24,7 @@ func TestParseLocalAddressOrigin(t *testing.T) {
 		"https://[::1]:8443":           "https://[::1]:8443",
 		"https://[fe80::1]":            "https://[fe80::1]",
 		"HTTPS://auth.example.com":     "https://auth.example.com",
+		"https://Bücher.example":       "https://xn--bcher-kva.example",
 	}
 	for raw, want := range valid {
 		got, err := ParseLocalAddressOrigin(raw)
@@ -259,7 +260,7 @@ func TestRestrictedOutboundHTTPClient_PlainHTTPToTrustedHostPortNeverDialsLoopba
 }
 
 func TestDialAllowsLocalAddressOrigin_RequiresMatchingRoundTripDecision(t *testing.T) {
-	origins := mustLocalAddressOrigins(t, "https://auth.example.com, https://idp.internal:9443")
+	origins := mustLocalAddressOrigins(t, "https://auth.example.com, https://idp.internal:9443, https://xn--bcher-kva.example")
 	marked := func(rawURL string) context.Context {
 		req, err := http.NewRequest(http.MethodGet, rawURL, nil)
 		if err != nil {
@@ -281,6 +282,12 @@ func TestDialAllowsLocalAddressOrigin_RequiresMatchingRoundTripDecision(t *testi
 		{"decision for another trusted origin", marked("https://idp.internal:9443/"), "auth.example.com", "443", false},
 		{"decision for an untrusted port", marked("https://auth.example.com:8443/"), "auth.example.com", "8443", false},
 		{"proxy dial after a matched request", marked("https://auth.example.com/token"), "proxy.example.com", "3128", false},
+		// Spellings net/http pools together get the same decision, so a relaxed
+		// pooled connection is never reused by a request trust did not match.
+		{"explicit default port", marked("https://auth.example.com:443/token"), "auth.example.com", "443", true},
+		{"userinfo does not change the origin", marked("https://user@auth.example.com/token"), "auth.example.com", "443", true},
+		{"unicode spelling of a punycode origin", marked("https://bücher.example/jwks"), "xn--bcher-kva.example", "443", true},
+		{"punycode spelling", marked("https://xn--bcher-kva.example/jwks"), "xn--bcher-kva.example", "443", true},
 	}
 	for _, tc := range cases {
 		if got := dialAllowsLocalAddressOrigin(tc.ctx, origins, tc.host, tc.port); got != tc.want {
