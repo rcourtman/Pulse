@@ -905,6 +905,104 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertIn("Candidate: PVE/PBS polling evidence is unavailable.", text)
         self.assertIn("Reported only: this estate does not gate.", text)
 
+    def test_module_only_candidate_is_named_and_retained(self):
+        for build, identical in (("modules-changed", False), ("modules-identical", True)):
+            with self.subTest(build=build):
+                code, result, text = self.run_summary(
+                    samples(131072, 25, 0), samples(131072, 25, 0), estate="agents",
+                    env={"PULSE_MEMORY_GATE": "0"}, wait_statuses=(0, 0, *SOURCE_ARGS),
+                    profiles={"candidate-build": build + "\n"},
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual(result["candidate_build"], build)
+                self.assertEqual(result["sources"]["candidate"], {"sha": CANDIDATE_SHA})
+                self.assertIn(f"the `{STABLE_TAG}` source built with the Go module requirements", text)
+                self.assertIn(f"from `{CANDIDATE_SHA}`", text)
+                self.assertIs("measures run-to-run variation" in text, identical)
+
+        # An incomplete module-only pair still says what the candidate was.
+        _, result, text = self.run_summary(
+            samples(131072, 25, 0), "", wait_statuses=(0, 1, *SOURCE_ARGS),
+            profiles={"candidate-build": "modules-changed\n"},
+        )
+        self.assertEqual(result["status"], "incomplete")
+        self.assertEqual(result["candidate_build"], "modules-changed")
+        self.assertIn("Go module requirements", text)
+
+    def test_source_build_output_is_unchanged_and_unknown_build_is_not_guessed(self):
+        _, result, text = self.run_summary(samples(131072, 25, 0), samples(131072, 25, 0),
+                                           profiles={"candidate-build": "source\n"})
+        self.assertNotIn("candidate_build", result)
+        self.assertNotIn("Candidate binary", text)
+        _, result, text = self.run_summary(samples(131072, 25, 0), samples(131072, 25, 0),
+                                           profiles={"candidate-build": "../main\n"})
+        self.assertEqual(result["candidate_build"], "unknown")
+        self.assertIn("candidate binary is not identified", text)
+
+    def test_modules_build_uses_the_baseline_source_and_copied_candidate_module_files(self):
+        for identical in (False, True):
+            with self.subTest(identical=identical), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                stable, main, output = (root / name for name in ("stable", "main", "out"))
+                stable.mkdir()
+                main.mkdir()
+                (stable / "go.mod").write_text("module example\nrequire dep v1.0.0\n")
+                (stable / "go.sum").write_text("dep v1.0.0 h1:old\n")
+                (main / "go.mod").write_text("module example\nrequire dep v1.0.0\n" if identical
+                                             else "module example\nrequire dep v1.1.0\n")
+                (main / "go.sum").write_text("dep v1.0.0 h1:old\n" if identical else "dep v1.1.0 h1:new\n")
+                originals = {path: path.read_bytes() for path in
+                             (stable / "go.mod", stable / "go.sum", main / "go.mod", main / "go.sum")}
+                # Record each build, then stop after the candidate build: this
+                # checks build inputs, not a measurement.
+                shims = r'''go() {
+  [[ "$1" == build && "$2" == -o ]] || return 80
+  printf '%s|%s\n' "$PWD" "${*:4}" >> "$PULSE_TEST_BUILDS"
+  [[ "$3" != */pulse-candidate ]] || return 93
+}
+export -f go
+exec bash "$@"
+'''
+                builds = root / "builds"
+                result = subprocess.run(
+                    ["bash", "-c", SOURCE_GIT_SHIM + shims, "memory-fixture",
+                     str(ROOT / "scripts/memory/compare_release_memory.sh"),
+                     str(stable), str(main), str(output), *SOURCE_ARGS],
+                    env={**os.environ, **source_env(), "PULSE_TEST_BUILDS": str(builds),
+                         "PULSE_FOOTPRINT_ESTATE": "agents", "PULSE_MEMORY_CANDIDATE_BUILD": "modules"},
+                    text=True, capture_output=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, 93, result.stdout + result.stderr)
+                modules = output / "candidate-modules"
+                self.assertEqual(builds.read_text().splitlines(), [
+                    f"{stable}|./cmd/pulse",
+                    f"{stable}|-modfile={modules}/go.mod ./cmd/pulse",
+                ])
+                self.assertEqual((modules / "go.mod").read_bytes(), originals[main / "go.mod"])
+                self.assertEqual((modules / "go.sum").read_bytes(), originals[main / "go.sum"])
+                self.assertEqual((output / "candidate-build").read_text(),
+                                 "modules-identical\n" if identical else "modules-changed\n")
+                for path, data in originals.items():
+                    self.assertEqual(path.read_bytes(), data)
+
+    def test_unknown_candidate_build_is_refused_before_any_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stable, main, output = [Path(tmp) / name for name in ("stable", "main", "out")]
+            stable.mkdir()
+            main.mkdir()
+            result = subprocess.run(
+                ["bash", "-c", SOURCE_GIT_SHIM +
+                 'go() { echo "unexpected build" >&2; return 92; }; export -f go; exec bash "$@"', "memory-fixture",
+                 str(ROOT / "scripts/memory/compare_release_memory.sh"), str(stable), str(main),
+                 str(output), *SOURCE_ARGS],
+                env={**os.environ, **source_env(), "PULSE_MEMORY_CANDIDATE_BUILD": "vendor"},
+                text=True, capture_output=True, timeout=5,
+            )
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("Unknown PULSE_MEMORY_CANDIDATE_BUILD", result.stderr)
+            self.assertNotIn("unexpected build", result.stderr)
+            self.assertFalse(output.exists())
+
     def test_mock_estate_is_the_default(self):
         _, result, text = self.run_summary(samples(130000, 25, 0), samples(130000, 25, 0))
         self.assertEqual(result["estate"], "mock")

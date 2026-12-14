@@ -39,6 +39,15 @@
 #           2 Proxmox Backup Server instances (~5,250 snapshots total), and one
 #           connected dashboard (#1803). Exercises PVE/PBS polling, recovery.db
 #           ingestion, posture refreshes, and backup state cloning.
+#
+# PULSE_MEMORY_CANDIDATE_BUILD picks what the candidate binary is built from:
+#   source  (default) the candidate tree.
+#   modules the baseline tree's source, built with the candidate tree's go.mod
+#           and go.sum (go build -modfile). Paired with an ordinary source run,
+#           this separates a dependency or toolchain bump from code changes.
+#           When both trees declare identical module files, the pair is two
+#           builds of the same source and measures run-to-run variation.
+#           Both checkouts stay unmodified, so the source binding still holds.
 
 set -euo pipefail
 
@@ -53,6 +62,14 @@ DURATION="${PULSE_MEMORY_DURATION:-900}"
 INTERVAL="${PULSE_MEMORY_INTERVAL:-15}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ESTATE="${PULSE_FOOTPRINT_ESTATE:-mock}"
+CANDIDATE_BUILD="${PULSE_MEMORY_CANDIDATE_BUILD:-source}"
+case "${CANDIDATE_BUILD}" in
+  source|modules) ;;
+  *)
+    echo "Unknown PULSE_MEMORY_CANDIDATE_BUILD '${CANDIDATE_BUILD}'; use source or modules" >&2
+    exit 2
+    ;;
+esac
 
 # The hosted watch passes the pair selected before any estate job starts.
 # Verify the actual checkouts before creating build inputs or reporting a pair.
@@ -131,7 +148,7 @@ build_tree() {
   local dist="${tree}/internal/api/frontend-modern/dist"
   mkdir -p "${dist}"
   [[ -e "${dist}/index.html" ]] || printf '<!doctype html><title>pulse</title>\n' > "${dist}/index.html"
-  (cd "${tree}" && CGO_ENABLED=0 go build -o "${OUT_DIR}/pulse-${label}" ./cmd/pulse)
+  (cd "${tree}" && CGO_ENABLED=0 go build -o "${OUT_DIR}/pulse-${label}" "${@:3}" ./cmd/pulse)
 }
 
 # Resident KiB by mapping class: Go heap, other Go runtime, unnamed anonymous,
@@ -324,7 +341,24 @@ run_tree() {
 }
 
 build_tree baseline "${BASELINE_DIR}"
-build_tree candidate "${CANDIDATE_DIR}"
+if [[ "${CANDIDATE_BUILD}" == modules ]]; then
+  # go reads go.sum beside the -modfile path. Copy both so the build cannot
+  # see, or write into, either checkout's module files.
+  modules_dir="${OUT_DIR}/candidate-modules"
+  mkdir -- "${modules_dir}"
+  cp -- "${CANDIDATE_DIR}/go.mod" "${modules_dir}/go.mod"
+  cp -- "${CANDIDATE_DIR}/go.sum" "${modules_dir}/go.sum"
+  if cmp -s "${BASELINE_DIR}/go.mod" "${modules_dir}/go.mod" &&
+     cmp -s "${BASELINE_DIR}/go.sum" "${modules_dir}/go.sum"; then
+    printf 'modules-identical\n' > "${OUT_DIR}/candidate-build"
+  else
+    printf 'modules-changed\n' > "${OUT_DIR}/candidate-build"
+  fi
+  build_tree candidate "${BASELINE_DIR}" -modfile="${modules_dir}/go.mod"
+else
+  printf 'source\n' > "${OUT_DIR}/candidate-build"
+  build_tree candidate "${CANDIDATE_DIR}"
+fi
 
 # Give both drivers identical archive ages, filenames and response bytes,
 # even if the two workers start on different seconds.

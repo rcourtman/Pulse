@@ -196,7 +196,7 @@ one that passed. It uploads nothing and gates nothing.
 `memory-regression.yml` compares Pulse's memory with the latest stable release,
 daily at 04:41 UTC and on manual dispatch, both on `rcourtman/Pulse` `main`
 only. It requires an immutable published stable release and pins its tag's
-commit once before the estate jobs start. All three comparisons check out the
+commit once before the estate jobs start. All four comparisons check out the
 workflow event's exact candidate commit, configure Go without caching, and
 fetch the pinned stable release tag from `rcourtman/Pulse` into `baseline`
 after verifying that the fetched tag resolves to the pinned commit. Their
@@ -220,7 +220,7 @@ affected side, sample coverage and observed wait statuses. If the last RSS
 sample for a side includes a usable process high-water mark, they also retain
 that reading and its elapsed time. Partial peaks have no delta and are not a
 comparison or a cgroup measurement. Wait statuses do
-not identify the cause of a stop or establish a cgroup OOM kill. All three
+not identify the cause of a stop or establish a cgroup OOM kill. All four
 estate artifacts also retain `worker-waits.json`, which binds the parent's two
 worker wait statuses to the checked source pair, and the raw `run-*-wait.json`
 files for observations from inside each worker. The parent writes its record
@@ -272,6 +272,19 @@ these counts do not establish uninterrupted delivery or recovery on a real
 estate. The job reports memory, CPU and
 writes without gating, and uploads `memory-regression-agents`. The scheduled
 issue reporter reads only the mock job.
+
+Its `compare-agent-modules` job repeats the agent estate with one change: the
+candidate binary is the pinned stable release source built with `main`'s
+`go.mod` and `go.sum` (`PULSE_MEMORY_CANDIDATE_BUILD=modules`). The script
+copies those two files into the output directory and passes them to
+`go build -modfile`, so neither checkout changes and the source pair binding
+still holds. Both builds run the same Pulse code, so a difference comes from
+dependency and toolchain requirements rather than Pulse changes. Comparing this
+result with `compare-agents` separates the two for #1803. When the module files
+are identical, the job measures run-to-run variation between two builds of
+the same source. The summary, `result.json` and the `candidate-build` file in
+`memory-regression-agent-modules` record which case ran. The job does not gate
+and the scheduled issue reporter does not read it.
 
 Its `compare-proxmox` job runs the same non-gating comparison on a third estate:
 a real, non-mock Pulse polling a synthetic 3-node Proxmox VE cluster (35 guests),
