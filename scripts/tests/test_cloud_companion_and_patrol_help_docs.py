@@ -196,6 +196,31 @@ class CloudCompanionAndPatrolHelpDocsTest(unittest.TestCase):
             with self.subTest(source=rel, marker=marker):
                 self.assertIn(marker, (ROOT / rel).read_text(encoding="utf-8"))
 
+    def test_ai_fetch_url_network_restrictions_match_service_source(self) -> None:
+        ai_norm = " ".join((DOCS_DIR / "AI.md").read_text(encoding="utf-8").split())
+        for phrase in (
+            "Pulse blocks AI tool HTTP fetches (`fetch_url`) to `localhost`, loopback, link-local, multicast, unspecified, private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), and special-use internal IPv4 ranges (`0.0.0.0/8`, CGNAT/overlay `100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, and `240.0.0.0/4`), including IPv6 transition addresses (NAT64, 6to4, Teredo, ISATAP) that embed those destinations, by default.",
+            "Only `http://` and `https://` URLs without embedded credentials (`user:pass@`) or fragments are permitted, redirects are capped at `3` hops and re-validated on each hop, and responses are truncated at `64KB`.",
+            "`PULSE_AI_ALLOW_LOOPBACK=true`",
+            "`PULSE_AI_ALLOW_PRIVATE_IPS=true`",
+        ):
+            with self.subTest(ai_fetch_phrase=phrase):
+                self.assertIn(phrase, ai_norm)
+
+        service_go = (ROOT / "internal/ai/service.go").read_text(encoding="utf-8")
+        for marker in (
+            'if os.Getenv("PULSE_AI_ALLOW_PRIVATE_IPS") == "true"',
+            'if ip.IsLoopback() && os.Getenv("PULSE_AI_ALLOW_LOOPBACK") == "true"',
+            "if ip.IsPrivate() || securityutil.IsSpecialUseInternalIP(ip)",
+            "securityutil.EmbeddedIPv4Candidates(ip)",
+            "if len(via) >= 3",
+            "const maxSize = 64 * 1024",
+            'if parsed.User != nil',
+            'if parsed.Fragment != ""',
+        ):
+            with self.subTest(service_marker=marker):
+                self.assertIn(marker, service_go)
+
 
 if __name__ == "__main__":
     unittest.main()

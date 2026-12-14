@@ -952,11 +952,22 @@ If you enable execution features, ensure agent tokens and scopes are appropriate
 
 ### Advanced Network Restrictions
 
-Pulse blocks AI tool HTTP fetches to loopback and link-local addresses by default. For local development:
+Pulse blocks AI tool HTTP fetches (`fetch_url`) to `localhost`, loopback,
+link-local, multicast, unspecified, private (`10.0.0.0/8`, `172.16.0.0/12`,
+`192.168.0.0/16`, `fc00::/7`), and special-use internal IPv4 ranges
+(`0.0.0.0/8`, CGNAT/overlay `100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`,
+and `240.0.0.0/4`), including IPv6 transition addresses (NAT64, 6to4, Teredo,
+ISATAP) that embed those destinations, by default. Only `http://` and
+`https://` URLs without embedded credentials (`user:pass@`) or fragments are
+permitted, redirects are capped at `3` hops and re-validated on each hop, and
+responses are truncated at `64KB`.
 
-- `PULSE_AI_ALLOW_LOOPBACK=true`
+For trusted local development or private-network environments only:
 
-Use this only in trusted environments.
+- `PULSE_AI_ALLOW_LOOPBACK=true`: permits loopback IP targets (link-local, multicast, and unspecified addresses remain blocked).
+- `PULSE_AI_ALLOW_PRIVATE_IPS=true`: permits private RFC1918/ULA and special-use internal IP targets (loopback, link-local, multicast, and unspecified addresses remain blocked unless separately allowed).
+
+Use these overrides only in trusted environments.
 
 ---
 
