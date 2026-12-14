@@ -1,8 +1,9 @@
 {
   "version": 1,
-  "verified_at": "2026-12-14T02:44:12Z",
-  "base_sha": "5978b9fba0f0ff6809e0fdbbd20a71043963d05e",
-  "verified_files": [
+  "base_sha": "e3c67bda50cf4c02444d87b75dd2ea617c930c67",
+  "verified_at": "2026-12-14T02:44:11Z",
+  "result": "passed",
+  "changed_paths": [
     "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
     "frontend-modern/src/components/Workloads/workloadSelectors.ts",
     "frontend-modern/src/components/shared/NodeGroupHeader.tsx",
@@ -31,7 +32,7 @@
   ],
   "states": [
     "Paired production builds of base 5978b9fba0 vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 light/dark with 0 console errors, 0 page errors, and 0px horizontal overflow across all 14 captured screenshots (7 before/after pairs) visually inspected",
-    "Grouped Proxmox VE Guests table with healthy (pve-prod-1 + app-web-01), unauthorized collection-error (pve-edge-2 + billing-api 25m), error collection-error with retained host state (pve-err-3 + auth-worker unaged + hybrid-err-vm with 2h stale pulse-agent), confirmed offline (pve-off-4 + down-vm), and quiet stale (pve-remote-5 + archive-db 42m): after replaces pve-edge-2 false-green dot with amber Unauthorized dot, adds amber Collection error badges to pve-edge-2 and pve-err-3 headers, keeps auth-worker and hybrid-err-vm readable instead of dimming as Node offline while keeping down-vm dimmed as Node offline, prevents hybrid-err-vm from borrowing the unrelated 2h pulse-agent staleness age, and preserves pve-remote-5 Stale data / archive-db Stale \u00b7 42m and pve-prod-1 healthy",
+    "Grouped Proxmox VE Guests table with healthy (pve-prod-1 + app-web-01), unauthorized collection-error (pve-edge-2 + billing-api 25m), error collection-error with retained host state (pve-err-3 + auth-worker unaged + hybrid-err-vm with 2h stale pulse-agent), confirmed offline (pve-off-4 + down-vm), and quiet stale (pve-remote-5 + archive-db 42m): after replaces pve-edge-2 false-green dot with amber Unauthorized dot, adds amber Collection error badges to pve-edge-2 and pve-err-3 headers, keeps auth-worker and hybrid-err-vm readable instead of dimming as Node offline while keeping down-vm dimmed as Node offline, prevents hybrid-err-vm from borrowing the unrelated 2h pulse-agent staleness age, and preserves pve-remote-5 Stale data / archive-db Stale · 42m and pve-prod-1 healthy",
     "Expanded billing-api guest drawer at 1440x900 light and 390x844 light: after replaces Readings are stale heading with Collection error and prefixes deferred CPU History notice with Collection error. Last value received 25m ago.",
     "Proxmox Guests search at 1440x900 light: searching stale data matches all 3 collection-error rows (billing-api, auth-worker, hybrid-err-vm) alongside quiet-stale archive-db (4 guests vs 1 before), while searching collection error matches only the 3 collection-error rows"
   ],
