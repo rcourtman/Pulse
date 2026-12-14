@@ -1921,9 +1921,17 @@ func resourceFromVM(vm models.VM) (Resource, ResourceIdentity) {
 		resource.Status = incidentsStatus(resource.Status, resource.Incidents)
 	}
 	resource.Capabilities = proxmoxGuestLifecycleCapabilities("vm", "qemu", vm.Status, vm.Template, vm.Lock)
+	hostnames := []string{}
+	if name := strings.TrimSpace(vm.Name); name != "" {
+		hostnames = []string{name}
+	}
+	ipAddresses := []string{}
+	if len(vm.IPAddresses) > 0 {
+		ipAddresses = uniqueStrings(vm.IPAddresses)
+	}
 	identity := ResourceIdentity{
-		Hostnames:       uniqueStrings([]string{vm.Name}),
-		IPAddresses:     uniqueStrings(vm.IPAddresses),
+		Hostnames:       hostnames,
+		IPAddresses:     ipAddresses,
 		ProxmoxGuestKey: ProxmoxGuestIdentityKey(vm.Instance, vm.VMID),
 		ProxmoxGuestUID: strings.TrimSpace(vm.GuestUID),
 	}
@@ -1990,23 +1998,59 @@ func resourceFromContainer(ct models.Container) (Resource, ResourceIdentity) {
 		Tags:       ct.Tags,
 	}
 	resource.Capabilities = proxmoxGuestLifecycleCapabilities("ct", "lxc", ct.Status, ct.Template, ct.Lock)
+	hostnames := []string{}
+	if name := strings.TrimSpace(ct.Name); name != "" {
+		hostnames = []string{name}
+	}
+	ipAddresses := []string{}
+	if len(ct.IPAddresses) > 0 {
+		ipAddresses = uniqueStrings(ct.IPAddresses)
+	}
 	identity := ResourceIdentity{
-		Hostnames:       uniqueStrings([]string{ct.Name}),
-		IPAddresses:     uniqueStrings(ct.IPAddresses),
+		Hostnames:       hostnames,
+		IPAddresses:     ipAddresses,
 		ProxmoxGuestKey: ProxmoxGuestIdentityKey(ct.Instance, ct.VMID),
 		ProxmoxGuestUID: strings.TrimSpace(ct.GuestUID),
 	}
 	return resource, identity
 }
 
+var (
+	proxmoxVMRunningCapabilities = []ResourceCapability{
+		{Name: "shutdown", Type: CapabilityTypeCommon, Description: "Gracefully shut down this Proxmox VM", MinimumApprovalLevel: ApprovalAdmin, Platform: "qemu", InternalHandler: "proxmox.vm.lifecycle"},
+		{Name: "reboot", Type: CapabilityTypeCommon, Description: "Reboot this Proxmox VM", MinimumApprovalLevel: ApprovalAdmin, Platform: "qemu", InternalHandler: "proxmox.vm.lifecycle"},
+		{Name: "stop", Type: CapabilityTypeCommon, Description: "Hard stop this Proxmox VM", MinimumApprovalLevel: ApprovalAdmin, Platform: "qemu", InternalHandler: "proxmox.vm.lifecycle"},
+	}
+	proxmoxVMStoppedCapabilities = []ResourceCapability{
+		{Name: "start", Type: CapabilityTypeCommon, Description: "Start this Proxmox VM", MinimumApprovalLevel: ApprovalAdmin, Platform: "qemu", InternalHandler: "proxmox.vm.lifecycle"},
+	}
+	proxmoxLXCRunningCapabilities = []ResourceCapability{
+		{Name: "shutdown", Type: CapabilityTypeCommon, Description: "Gracefully shut down this Proxmox LXC", MinimumApprovalLevel: ApprovalAdmin, Platform: "lxc", InternalHandler: "proxmox.ct.lifecycle"},
+		{Name: "reboot", Type: CapabilityTypeCommon, Description: "Reboot this Proxmox LXC", MinimumApprovalLevel: ApprovalAdmin, Platform: "lxc", InternalHandler: "proxmox.ct.lifecycle"},
+		{Name: "stop", Type: CapabilityTypeCommon, Description: "Hard stop this Proxmox LXC", MinimumApprovalLevel: ApprovalAdmin, Platform: "lxc", InternalHandler: "proxmox.ct.lifecycle"},
+	}
+	proxmoxLXCStoppedCapabilities = []ResourceCapability{
+		{Name: "start", Type: CapabilityTypeCommon, Description: "Start this Proxmox LXC", MinimumApprovalLevel: ApprovalAdmin, Platform: "lxc", InternalHandler: "proxmox.ct.lifecycle"},
+	}
+)
+
+func cloneCapabilities(src []ResourceCapability) []ResourceCapability {
+	out := make([]ResourceCapability, len(src))
+	copy(out, src)
+	return out
+}
+
 func proxmoxGuestLifecycleCapabilities(kind, platform, status string, template bool, lock string) []ResourceCapability {
 	if template || strings.TrimSpace(lock) != "" {
 		return nil
 	}
+	trimmedPlatform := strings.TrimSpace(platform)
+	isVM := false
 	handler := ""
 	subject := ""
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "vm", "qemu":
+		isVM = true
 		handler = "proxmox.vm.lifecycle"
 		subject = "VM"
 	case "ct", "lxc", "container":
@@ -2016,15 +2060,32 @@ func proxmoxGuestLifecycleCapabilities(kind, platform, status string, template b
 		return nil
 	}
 
-	status = strings.ToLower(strings.TrimSpace(status))
-	operations := []string{}
-	switch status {
+	running := false
+	switch strings.ToLower(strings.TrimSpace(status)) {
 	case "running", "online":
-		operations = []string{"shutdown", "reboot", "stop"}
+		running = true
 	case "stopped", "offline":
-		operations = []string{"start"}
+		running = false
 	default:
 		return nil
+	}
+
+	if isVM && trimmedPlatform == "qemu" {
+		if running {
+			return cloneCapabilities(proxmoxVMRunningCapabilities)
+		}
+		return cloneCapabilities(proxmoxVMStoppedCapabilities)
+	}
+	if !isVM && trimmedPlatform == "lxc" {
+		if running {
+			return cloneCapabilities(proxmoxLXCRunningCapabilities)
+		}
+		return cloneCapabilities(proxmoxLXCStoppedCapabilities)
+	}
+
+	operations := []string{"start"}
+	if running {
+		operations = []string{"shutdown", "reboot", "stop"}
 	}
 
 	capabilities := make([]ResourceCapability, 0, len(operations))
@@ -2034,7 +2095,7 @@ func proxmoxGuestLifecycleCapabilities(kind, platform, status string, template b
 			Type:                 CapabilityTypeCommon,
 			Description:          proxmoxGuestLifecycleDescription(subject, operation),
 			MinimumApprovalLevel: ApprovalAdmin,
-			Platform:             strings.TrimSpace(platform),
+			Platform:             trimmedPlatform,
 			InternalHandler:      handler,
 		})
 	}
@@ -4171,7 +4232,44 @@ func aggregatePMGQueue(nodes []models.PMGNodeStatus) models.PMGQueueStatus {
 }
 
 func uniqueStrings(values []string) []string {
-	seen := make(map[string]struct{})
+	if len(values) == 0 {
+		return []string{}
+	}
+	if len(values) == 1 {
+		v := strings.TrimSpace(values[0])
+		if v == "" {
+			return []string{}
+		}
+		return []string{v}
+	}
+	if len(values) <= 8 {
+		var buf [8]string
+		n := 0
+		for _, v := range values {
+			v = strings.TrimSpace(v)
+			if v == "" {
+				continue
+			}
+			dup := false
+			for _, prev := range buf[:n] {
+				if prev == v {
+					dup = true
+					break
+				}
+			}
+			if !dup {
+				buf[n] = v
+				n++
+			}
+		}
+		if n == 0 {
+			return []string{}
+		}
+		out := make([]string, n)
+		copy(out, buf[:n])
+		return out
+	}
+	seen := make(map[string]struct{}, len(values))
 	out := make([]string, 0, len(values))
 	for _, v := range values {
 		v = strings.TrimSpace(v)

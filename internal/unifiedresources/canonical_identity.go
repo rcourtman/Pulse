@@ -7,15 +7,20 @@ func RefreshCanonicalIdentity(resource *Resource) {
 		return
 	}
 
-	displayName := firstTrimmed(resource.Name, canonicalHostname(*resource), resource.ID)
-	hostname := canonicalHostname(*resource)
-	platformID := canonicalPlatformID(*resource)
-	primaryID := canonicalPrimaryID(*resource)
-	aliases := canonicalAliases(*resource, primaryID, platformID, hostname)
+	hostname := canonicalHostname(resource)
+	displayName := firstTrimmed(resource.Name, hostname, resource.ID)
+	platformID := canonicalPlatformID(resource)
+	primaryID := canonicalPrimaryID(resource)
+	aliases := canonicalAliases(resource, primaryID, platformID, hostname)
 
 	if displayName == "" && hostname == "" && platformID == "" && primaryID == "" && len(aliases) == 0 {
 		resource.Canonical = nil
 		return
+	}
+
+	supersededIDs := []string{}
+	if len(resource.SupersededCanonicalIDs) > 0 {
+		supersededIDs = uniqueTrimmed(resource.SupersededCanonicalIDs...)
 	}
 
 	resource.Canonical = &CanonicalIdentity{
@@ -24,22 +29,23 @@ func RefreshCanonicalIdentity(resource *Resource) {
 		PlatformID:    platformID,
 		PrimaryID:     primaryID,
 		Aliases:       aliases,
-		SupersededIDs: uniqueTrimmed(resource.SupersededCanonicalIDs...),
+		SupersededIDs: supersededIDs,
 	}
 }
 
-func canonicalPrimaryID(resource Resource) string {
+func canonicalPrimaryID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if nodeID := canonicalProxmoxNodePrimaryID(resource); nodeID != "" {
 		return nodeID
 	}
 	if isDockerChildResource(resource) {
-		for _, target := range []interface {
-			GetResourceType() string
-			GetResourceID() string
-		}{resource.MetricsTarget, resource.DiscoveryTarget} {
-			if id := dockerChildTargetID(resource, target); id != "" {
-				return string(CanonicalResourceType(resource.Type)) + ":" + id
-			}
+		if id := dockerChildTargetID(resource, resource.MetricsTarget); id != "" {
+			return string(CanonicalResourceType(resource.Type)) + ":" + id
+		}
+		if id := dockerChildTargetID(resource, resource.DiscoveryTarget); id != "" {
+			return string(CanonicalResourceType(resource.Type)) + ":" + id
 		}
 		if identity := canonicalDockerSwarmNodePrimaryID(resource); identity != "" {
 			return identity
@@ -79,7 +85,10 @@ func canonicalPrimaryID(resource Resource) string {
 	return strings.TrimSpace(resource.ID)
 }
 
-func canonicalProxmoxNodePrimaryID(resource Resource) string {
+func canonicalProxmoxNodePrimaryID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if CanonicalResourceType(resource.Type) != ResourceTypeAgent || resource.Proxmox == nil {
 		return ""
 	}
@@ -90,7 +99,7 @@ func canonicalProxmoxNodePrimaryID(resource Resource) string {
 	return "node:" + sourceID
 }
 
-func canonicalAliases(resource Resource, primaryID, platformID, hostname string) []string {
+func canonicalAliases(resource *Resource, primaryID, platformID, hostname string) []string {
 	// Every resource offers about two dozen optional alias candidates.
 	// uniqueTrimmed copies the survivors into its own slice, so gather the
 	// candidates on the stack instead of allocating and twice regrowing a
@@ -170,7 +179,10 @@ func canonicalAliases(resource Resource, primaryID, platformID, hostname string)
 	return uniqueTrimmed(values...)
 }
 
-func canonicalPlatformID(resource Resource) string {
+func canonicalPlatformID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if isDockerChildResource(resource) {
 		return firstTrimmed(
 			dockerChildTargetID(resource, resource.MetricsTarget),
@@ -192,7 +204,10 @@ func canonicalPlatformID(resource Resource) string {
 	)
 }
 
-func canonicalHostname(resource Resource) string {
+func canonicalHostname(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if isDockerChildResource(resource) {
 		return firstIdentityHostname(resource.Identity)
 	}
@@ -207,7 +222,10 @@ func canonicalHostname(resource Resource) string {
 	)
 }
 
-func isDockerChildResource(resource Resource) bool {
+func isDockerChildResource(resource *Resource) bool {
+	if resource == nil {
+		return false
+	}
 	if resource.Docker == nil {
 		return false
 	}
@@ -220,7 +238,7 @@ func isDockerChildResource(resource Resource) bool {
 	return false
 }
 
-func dockerChildTargetID(resource Resource, target interface {
+func dockerChildTargetID(resource *Resource, target interface {
 	GetResourceType() string
 	GetResourceID() string
 }) string {
@@ -239,63 +257,90 @@ func dockerChildTargetID(resource Resource, target interface {
 	return id
 }
 
-func canonicalProxmoxNodeName(resource Resource) string {
+func canonicalProxmoxNodeName(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.Proxmox == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.Proxmox.NodeName)
 }
 
-func canonicalAgentHostname(resource Resource) string {
+func canonicalAgentHostname(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.Agent == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.Agent.Hostname)
 }
 
-func canonicalDockerHostname(resource Resource) string {
+func canonicalDockerHostname(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.Docker == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.Docker.Hostname)
 }
 
-func canonicalPBSHostname(resource Resource) string {
+func canonicalPBSHostname(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.PBS == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.PBS.Hostname)
 }
 
-func canonicalPMGHostname(resource Resource) string {
+func canonicalPMGHostname(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.PMG == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.PMG.Hostname)
 }
 
-func canonicalTrueNASHostname(resource Resource) string {
+func canonicalTrueNASHostname(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.TrueNAS == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.TrueNAS.Hostname)
 }
 
-func canonicalAvailabilityTargetID(resource Resource) string {
+func canonicalAvailabilityTargetID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.Availability == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.Availability.TargetID)
 }
 
-func canonicalAvailabilityAddress(resource Resource) string {
+func canonicalAvailabilityAddress(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.Availability == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.Availability.Address)
 }
 
-func canonicalKubernetesPlatformID(resource Resource) string {
+func canonicalKubernetesPlatformID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.Kubernetes == nil {
 		return ""
 	}
@@ -308,7 +353,10 @@ func canonicalKubernetesPlatformID(resource Resource) string {
 	)
 }
 
-func canonicalAgentID(resource Resource) string {
+func canonicalAgentID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.Agent != nil {
 		if id := strings.TrimSpace(resource.Agent.AgentID); id != "" {
 			return id
@@ -327,7 +375,10 @@ func canonicalAgentID(resource Resource) string {
 	return ""
 }
 
-func canonicalDockerRuntimeID(resource Resource) string {
+func canonicalDockerRuntimeID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.Docker != nil {
 		if id := strings.TrimSpace(resource.Docker.HostSourceID); id != "" {
 			return id
@@ -336,7 +387,10 @@ func canonicalDockerRuntimeID(resource Resource) string {
 	return ""
 }
 
-func canonicalDockerSwarmNodePrimaryID(resource Resource) string {
+func canonicalDockerSwarmNodePrimaryID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if CanonicalResourceType(resource.Type) != ResourceTypeDockerSwarmNode || resource.Docker == nil {
 		return ""
 	}
@@ -351,42 +405,60 @@ func canonicalDockerSwarmNodePrimaryID(resource Resource) string {
 	return "docker-swarm-node:" + scope + ":" + nodeID
 }
 
-func canonicalDockerNodeID(resource Resource) string {
+func canonicalDockerNodeID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.Docker == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.Docker.NodeID)
 }
 
-func canonicalDockerNodeName(resource Resource) string {
+func canonicalDockerNodeName(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.Docker == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.Docker.NodeName)
 }
 
-func canonicalKubernetesClusterID(resource Resource) string {
+func canonicalKubernetesClusterID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.Kubernetes == nil {
 		return ""
 	}
 	return firstTrimmed(resource.Kubernetes.ClusterID)
 }
 
-func canonicalPBSInstanceID(resource Resource) string {
+func canonicalPBSInstanceID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.PBS == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.PBS.InstanceID)
 }
 
-func canonicalPMGInstanceID(resource Resource) string {
+func canonicalPMGInstanceID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.PMG == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.PMG.InstanceID)
 }
 
-func canonicalVMwarePrimaryID(resource Resource) string {
+func canonicalVMwarePrimaryID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.VMware == nil {
 		return ""
 	}
@@ -405,14 +477,20 @@ func canonicalVMwarePrimaryID(resource Resource) string {
 	return "vmware:" + entityType + ":" + managedObjectID
 }
 
-func canonicalVMwareManagedObjectID(resource Resource) string {
+func canonicalVMwareManagedObjectID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.VMware == nil {
 		return ""
 	}
 	return strings.TrimSpace(resource.VMware.ManagedObjectID)
 }
 
-func canonicalVMwareHostUUID(resource Resource) string {
+func canonicalVMwareHostUUID(resource *Resource) string {
+	if resource == nil {
+		return ""
+	}
 	if resource.VMware == nil {
 		return ""
 	}

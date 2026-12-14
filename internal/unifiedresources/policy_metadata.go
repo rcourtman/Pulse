@@ -383,7 +383,7 @@ func resourceSummaryType(resource Resource) string {
 }
 
 func resourceHasHostname(resource Resource) bool {
-	if canonicalHostname(resource) != "" {
+	if canonicalHostname(&resource) != "" {
 		return true
 	}
 	return strings.TrimSpace(resource.Name) != ""

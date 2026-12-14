@@ -467,26 +467,26 @@ func topLevelSystemExactHosts(resource *Resource) map[string]struct{} {
 		}
 	}
 	if resource.Agent != nil {
-		add(canonicalAgentHostname(*resource))
+		add(canonicalAgentHostname(resource))
 	}
 	if resource.Docker != nil {
-		add(canonicalDockerHostname(*resource))
+		add(canonicalDockerHostname(resource))
 	}
 	if resource.PBS != nil {
-		add(canonicalPBSHostname(*resource))
+		add(canonicalPBSHostname(resource))
 		add(extractHostname(strings.TrimSpace(resource.PBS.HostURL)))
 	}
 	if resource.PMG != nil {
-		add(canonicalPMGHostname(*resource))
+		add(canonicalPMGHostname(resource))
 	}
 	if resource.TrueNAS != nil {
-		add(canonicalTrueNASHostname(*resource))
+		add(canonicalTrueNASHostname(resource))
 	}
 	if resource.VMware != nil {
 		add(canonicalVMwareHostname(*resource))
 	}
 	if resource.Proxmox != nil {
-		add(canonicalProxmoxNodeName(*resource))
+		add(canonicalProxmoxNodeName(resource))
 		add(extractHostname(strings.TrimSpace(resource.Proxmox.HostURL)))
 	}
 	if resource.Kubernetes != nil {
