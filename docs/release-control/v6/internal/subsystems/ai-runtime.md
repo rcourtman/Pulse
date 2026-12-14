@@ -5417,6 +5417,12 @@ boundary. Ollama keeps supporting remote or local instances, but
 route requests through the shared restricted outbound HTTP transport so
 metadata, link-local, and redirect-escape paths do not bypass the runtime's
 egress guardrails.
+`internal/api/ai_handlers.go` validates every non-empty saved base URL override
+(`ollama_base_url`, `openai_base_url`, and `zai_base_url`) through
+`securityutil.NormalizeHTTPBaseURL` before it is persisted, so a non-HTTP(S)
+scheme, embedded userinfo, query string, fragment, or non-host-local path is
+refused with HTTP 400 instead of reaching provider construction or the
+secret-following origin comparison.
 That same operator-facing vocabulary rule applies to the runtime usage surface:
 `frontend-modern/src/components/AI/AICostDashboard.tsx` must present provider
 usage and spend backing Pulse Assistant and Patrol rather than generic `AI`
