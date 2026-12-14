@@ -124,7 +124,12 @@ scheduled poll or agent report, including normal retry delays.
   On Docker hosts whose agent runs this release, image-update registry lookups
   share a two-minute per-cycle budget (at most 60 seconds per lookup), and an
   incomplete cycle fails rather than sending a partial container list, so a slow
-  registry does not drop containers from the host.
+  registry does not drop containers from the host. If you reinstalled an agent
+  and commands or re-registration fail because an older bound token still owns
+  the host, the server warning names the conflicting token IDs and names
+  (`bound_by_token_ids` and `bound_by_token_names`) so you can revoke the old
+  token in **Settings → Security → API Access** instead of reinstalling again
+  (see [Commands enabled, but remote control is blocked](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked)).
 - **Alerts:** In **Alerts → Overview**, look for the live summary on an open
   threshold alert to change after restart, for example to **now, recovering**.
   **Last reading:** marks a stale value. A saved alert message, an unchanged
@@ -137,11 +142,14 @@ scheduled poll or agent report, including normal retry delays.
   with direct **Resume monitoring** / **Resume normal monitoring** controls in
   Backups and Alerts). If a notification was due,
   [check delivery separately](ALERTING.md#choose-where-notifications-go): in
-  **Alerts → Destinations**, non-retryable delivery failures are tagged
-  **Not retried**, while bursts hitting Pulse's local email per-minute rate
-  limit are queued to retry after the one-minute window resets rather than
-  dead-lettering immediately. Don't trigger an alert or send a Test just to
-  check the update.
+  **Alerts → Notifications** (`/alerts/notifications`), non-retryable delivery
+  failures are tagged **Not retried**, while bursts hitting Pulse's local email
+  per-minute rate limit are queued to retry after the one-minute window resets
+  rather than dead-lettering immediately. Notification webhooks also enforce
+  Pulse's cloud metadata and credential endpoint floor ahead of any private-CIDR
+  allowlist in **Settings → System → Network → Webhook Security → Allowed
+  Private IP Ranges for Webhooks** (see [Webhooks](WEBHOOKS.md)). Don't trigger
+  an alert or send a Test just to check the update.
 
 If Pulse runs in a memory-limited Proxmox LXC, check that the same guests and
 any backup datastores you already monitor report again. Before widening the

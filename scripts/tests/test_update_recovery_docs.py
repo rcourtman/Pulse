@@ -951,6 +951,28 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             (ROOT / "frontend-modern/public/docs/AUTO_UPDATE.md").read_bytes(),
         )
 
+    def test_post_upgrade_monitoring_checks_match_notifications_token_and_webhook_runtime(self):
+        resumed = " ".join(section("AUTO_UPDATE", "Check that monitoring resumed", "###").split())
+        self.assertNotIn("Alerts → Destinations", resumed)
+        for phrase in (
+            "**Alerts → Notifications** (`/alerts/notifications`)",
+            "`bound_by_token_ids` and `bound_by_token_names`",
+            "**Settings → Security → API Access**",
+            "UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked",
+            "cloud metadata and credential endpoint floor ahead of any private-CIDR allowlist",
+            "**Settings → System → Network → Webhook Security → Allowed Private IP Ranges for Webhooks**",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, resumed)
+
+        webhook_ssrf = (ROOT / "internal/notifications/webhook_ssrf.go").read_text(encoding="utf-8")
+        self.assertIn("isCloudMetadataWebhookHost(host)", webhook_ssrf)
+        self.assertIn("Allowed Private IP Ranges for Webhooks", webhook_ssrf)
+        overview_tab = (ROOT / "frontend-modern/src/features/alerts/OverviewTab.tsx").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("/alerts/notifications#notification-delivery-activity", overview_tab)
+
 
 if __name__ == "__main__":
     unittest.main()
