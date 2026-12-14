@@ -145,7 +145,10 @@ The helper sends one request with five-second connection and twenty-second
 total limits. It prints only HTTP status and saves each response in a new
 owner-only file. Inspect errors and results privately. Share only a relevant
 redacted excerpt, not full responses, header files or tokens.
-HTTP 401/402/403, redirects and transport errors are not an empty role or user list.
+HTTP 401/402/403, HTTP 503 (`rbac_store_unavailable`), redirects and transport errors are not an empty role or user list.
+When the RBAC store cannot be read or a legacy RBAC migration was rejected, `/api/admin/roles*` and `/api/admin/users*` fail closed with HTTP `503` (`rbac_store_unavailable`) rather than serving an incomplete list or accepting edits over unmigrated data. Check the server logs before retrying.
+
+Role IDs must match `^[a-zA-Z0-9_-]{1,64}$` (`400 invalid_role_id`), and `POST /api/admin/roles` rejects an ID in the URL path (`400 invalid_request`). Role create/update and user-role assignment request bodies are capped at 64 KiB (`400 invalid_json`). Usernames in `/api/admin/users/{username}*` must match `^[a-zA-Z0-9._@+:-]{1,256}$` and be URL-encoded as one path segment. Only `/api/admin/users/{username}` (`GET`, `DELETE`), `/api/admin/users/{username}/roles` (`GET`, `PUT`, `POST`), and `/api/admin/users/{username}/permissions` (`GET`) are admitted (unknown suffixes return `404` and unsupported methods return `405` with an `Allow` header).
 
 **Run one operation at a time.** Keep admin recovery access. Role deletion can
 remove grants or lift deny rules. Check assignments in **Users** first.
@@ -252,7 +255,7 @@ pulse_api PUT /api/admin/users/jane/roles <<'JSON'
 JSON
 ```
 
-Note: Users cannot modify their own role assignments (self-escalation prevention).
+Note: Users cannot modify their own role assignments (self-escalation prevention: `PUT` or `POST /api/admin/users/{username}/roles` against your own identity is refused case-insensitively with HTTP `403` `self_modification_denied` and logged as `user_roles_self_modify_denied`). Read-only `GET /api/admin/users/{username}` and `GET /api/admin/users/{username}/permissions` remain allowed on your own identity.
 
 ### License Seat Limits
 
@@ -293,8 +296,37 @@ pulse_api DELETE /api/admin/users/jane
 ```
 
 This removes the Pulse identity and all role assignments and revokes its active
-sessions. You cannot remove your own current identity. Removal does not disable
-the upstream IdP account; a later authorized SSO login recreates the record.
+sessions. Pulse revokes the user's active sessions **before** deleting the RBAC
+assignment so a storage failure cannot leave an authenticated session alive
+after the RBAC identity is gone. If deletion fails after session revocation,
+Pulse logs `user_deprovision_failed` and returns HTTP `503`
+(`rbac_store_unavailable`). You cannot remove your own current identity (refused
+case-insensitively with HTTP `403` `self_deprovision_denied` and logged as
+`user_deprovision_self_denied`). Removal does not disable the upstream IdP
+account. A later authorized SSO login recreates the record.
+
+### RBAC Integrity and Break-Glass Admin Recovery
+
+Both `/api/admin/rbac/integrity` and `/api/admin/rbac/reset-admin` require
+licensed `rbac`, `admin` permission on `users`, instance-administrator
+authority, and an instance-wide (`*`) token when called with an API token. Both
+reach the RBAC provider directly so they remain available even when a rejected
+legacy migration causes `/api/admin/roles*` and `/api/admin/users*` to fail
+closed with HTTP `503` (`rbac_store_unavailable`).
+
+- **`GET /api/admin/rbac/integrity`** checks RBAC data integrity for the
+  authenticated context organization (or an explicit `org_id` query parameter
+  matching that context organization). Supplying `org_id` more than once returns
+  HTTP `400` (`invalid_query`), a malformed ID returns HTTP `400`
+  (`invalid_org_id`), and requesting a different organization returns HTTP `403`
+  (`access_denied`).
+- **`POST /api/admin/rbac/reset-admin`** performs a break-glass administrator
+  role reset from a JSON body capped at 4 KiB containing `username`, a
+  single-use `recovery_token` validated in constant time (HTTP `403`
+  `invalid_token` when invalid or expired), and an optional `org_id` matching
+  the authenticated context organization (HTTP `403` `access_denied` otherwise).
+  If the request ends before token validation begins, Pulse returns HTTP `408`
+  (`request_cancelled`) without consuming the one-use recovery token.
 
 ---
 
@@ -339,7 +371,7 @@ In Enterprise/internal multi-organization deployments, each organization has its
 
 These organization roles are separate from the RBAC custom roles described above. Organization roles control access within a specific internal organization, while RBAC roles control access to Pulse features globally.
 
-Organization owners and admins manage organization-scoped infrastructure, alert rules, notification destinations (in a signed-in session), and, when the runtime carries the `white_label` entitlement, application and report branding via `PUT /api/runtime/branding` without gaining instance-admin access to `/api/system/settings/update`, host LAN discovery (`/api/discover`, reflected by `settingsCapabilities.discoveryRead` on `/api/security/status`), or instance-wide RBAC administration (`/api/admin/roles*`, `/api/admin/users*`). Pending action approval queues (`/api/ai/approvals`, `/api/actions/pending`) require the `approve` capability on `actions` (reflected by `settingsCapabilities.actionApprove`).
+Organization owners and admins manage organization-scoped infrastructure, alert rules, notification destinations (in a signed-in session), organization-scoped Advanced Reporting (`/api/admin/reports/*`: `settings:read` with `read` on `nodes` for catalog, generation, exports, and listing schedules, and `settings:write` with `admin` on `nodes` for schedule changes, with the `advanced_reporting` entitlement required beyond `/api/admin/reports/catalog`), and, when the runtime carries the `white_label` entitlement, application and report branding via `PUT /api/runtime/branding` without gaining instance-admin access to `/api/system/settings/update`, host LAN discovery (`/api/discover`, reflected by `settingsCapabilities.discoveryRead` on `/api/security/status`), audit log and audit webhook administration (`/api/audit*`, `/api/admin/webhooks/audit`), or instance-wide RBAC administration (`/api/admin/roles*`, `/api/admin/users*`, `/api/admin/rbac/integrity`, `/api/admin/rbac/reset-admin`). Pending action approval queues (`/api/ai/approvals`, `/api/actions/pending`) require the `approve` capability on `actions` (reflected by `settingsCapabilities.actionApprove`).
 
 Provider-hosted MSP uses a different boundary: each client workspace is its own isolated Pulse runtime. RBAC inside that runtime controls access for that client, and the provider control plane handles account-level staff access and handoff.
 
