@@ -4971,6 +4971,7 @@ those checks without them. Administrator sessions keep the complete read.
    protocol adapter term and must not reappear as a lifecycle command ownership
    or approved-fix execution dependency.
    The same shared-helper rule now covers SSO outbound discovery and metadata fetches plus credential-file loads in `internal/api/sso_outbound.go`, `internal/api/saml_service.go`, and `internal/api/oidc_service.go`: lifecycle-adjacent setup or auth work may depend on that shared trust boundary, but it must not fork a second HTTP client, redirect policy, file-read rule, or SSO entitlement interpretation inside lifecycle-local flows. SAML and multi-provider SSO availability remains API/security-owned Community-tier behavior, not an agent lifecycle setup gate.
+   The `PULSE_SSO_TRUSTED_ORIGINS` loopback/link-local opt-in in that file applies only to SSO identity-provider fetches: lifecycle setup, install, enrollment and update flows must not read that variable or pass `LocalAddressOrigins` to their own outbound clients, so a trusted SSO origin never widens where lifecycle work can connect.
    The same shared-helper rule also covers organization membership and
    cross-organization sharing transport in `internal/api/org_handlers.go` plus
    adjacent route wiring. Lifecycle surfaces may coexist on the same settings

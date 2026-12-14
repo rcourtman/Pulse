@@ -1293,6 +1293,54 @@ both the fetch and connection paths. Proof:
 and `TestOutboundPolicy_RefusesFullyQualifiedMetadataHostnames` in
 `pkg/securityutil/outbound_http_test.go`.
 
+### Same-host SSO providers use an origin-scoped, environment-only opt-in (13 December 2026)
+
+`RestrictedOutboundHTTPOptions.LocalAddressOrigins`, owned by
+`pkg/securityutil/local_address_origins.go`, admits loopback and link-local
+unicast destinations for exact `https://` origins only (scheme, lowercase
+IDNA-ASCII host without a trailing dot, effective port; userinfo, path and
+query never change the decision). Spellings `net/http` pools onto one
+connection (Unicode and punycode hosts, an explicit or implied default port)
+get the same decision, so a relaxed pooled connection is never reused by a
+request the origin set did not match. It is not a client-wide flag:
+`validateOutboundIPFor` relaxes only those two checks, after the never-allowed
+metadata set, and multicast, unspecified and every other refusal still apply,
+including through IPv6 transition forms. URL validation and the round tripper
+match scheme, host and port. The pinned dialer sees only host and port, so it
+never relaxes on those alone: the round tripper records its full-origin
+decision in the request context (`withLocalAddressOriginDecision`), and
+`dialAllowsLocalAddressOrigin` relaxes only when that decision is present for
+the same host and port. A plain `http://` request to a trusted origin's host
+and port whose name resolves to both a local and a public address is therefore
+dialled only to the public address, and a dial to an HTTP proxy never relaxes.
+Redirects stay same-origin and TLS verification is unchanged. TLS binds a
+local destination to the configured name but is not an operator-only trust
+anchor: OIDC roots are the system pool plus the provider's `caBundle`, an
+on-disk PEM path that any user with SSO provider management permission can
+select through the SSO provider API
+(`OIDC_CA_BUNDLE` for the legacy environment provider). Which origins may use
+local addresses is decided only by the server environment variable below.
+`ParseLocalAddressOrigin` refuses `http://`, userinfo, paths, queries,
+fragments, wildcards, zones, metadata hostnames and never-allowed literals.
+
+The only caller is SSO (`internal/api/sso_outbound.go`): OIDC discovery, JWKS,
+token and userinfo, SAML metadata and provider tests. The set comes from the
+operator-controlled `PULSE_SSO_TRUSTED_ORIGINS` server environment variable,
+with no API, UI or persisted setting. Invalid entries are logged and ignored,
+accepted origins are logged, and `PULSE_HOSTED_MODE` disables it so a Pulse
+Cloud tenant cannot widen its reach. `allowLoopbackSSOFetch` stays test-only.
+AI providers, webhooks, connection probes and tenant LAN policy do not set the
+option. This answers #5803 (rootless Podman `host-gateway` resolving to
+`169.254.1.1`). Proof: `pkg/securityutil/local_address_origins_test.go` (parsing,
+the per-origin relaxation, the metadata floor, a real TLS loopback request
+that fails for other origins and on a certificate-name mismatch, a plain-http
+request to the trusted host and port resolving to loopback and a public
+address that never reaches a loopback listener, and the dialer's
+decision-matching rules including pooled-spelling consistency),
+`internal/api/sso_trusted_origins_test.go` (environment parsing and the
+hosted-mode refusal) and `scripts/tests/test_oidc_session_docs.py` (operator
+guidance in `docs/OIDC.md` and its served mirror).
+
 ### Reporting usage remains content-free and distinguishable from missing measurements
 
 `internal/config/reporting_activity.go` is the canonical durable count store.
@@ -2057,6 +2105,7 @@ retain null counts for unmeasured/older installs and reject extra content.
 59. `internal/telemetry/patrol_investigation_runs.go`
 60. `internal/config/infrastructure_map_activity_tally.go`
 61. `internal/config/infrastructure_map_topology_tally.go`
+62. `pkg/securityutil/local_address_origins.go`
 
 
 ## Shared Boundaries

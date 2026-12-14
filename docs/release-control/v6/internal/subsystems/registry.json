@@ -8422,6 +8422,7 @@
         "pkg/auth/rbac_manager.go",
         "pkg/auth/sqlite_manager.go",
         "pkg/extensions/audit_admin.go",
+        "pkg/securityutil/local_address_origins.go",
         "pkg/securityutil/outbound_http.go",
         "pkg/securityutil/pinned_dial.go",
         "pkg/server/server.go",
@@ -8443,6 +8444,7 @@
             "label": "restricted outbound policy and pinned connection proof",
             "match_prefixes": [],
             "match_files": [
+              "pkg/securityutil/local_address_origins.go",
               "pkg/securityutil/outbound_http.go",
               "pkg/securityutil/pinned_dial.go"
             ],
@@ -8450,6 +8452,7 @@
             "test_prefixes": [],
             "exact_files": [
               "internal/notifications/pinned_connectivity_linux_test.go",
+              "pkg/securityutil/local_address_origins_test.go",
               "pkg/securityutil/outbound_http_test.go",
               "pkg/securityutil/pinned_dial_test.go"
             ]

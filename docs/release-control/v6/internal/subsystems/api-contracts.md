@@ -7184,6 +7184,11 @@ SSO certificate/key file reads are privileged operator configuration and must
 pass the bounded non-symlink regular-file boundary in
 `internal/api/sso_outbound.go`. Cloud handoff redirects consume the shared
 host-local redirect validator rather than carrying route-local prefix checks.
+SSO identity-provider fetches take loopback and link-local permission only
+from the `PULSE_SSO_TRUSTED_ORIGINS` server environment variable, read in
+`internal/api/sso_outbound.go` and ignored in hosted mode. No SSO provider
+request body, settings response or route may add, read back or widen those
+origins; provider configuration keeps the default outbound boundary.
 
 A handler that performs a caller-requested write behind a route whose mux
 pattern carries no method must refuse `GET` and `HEAD` itself.
