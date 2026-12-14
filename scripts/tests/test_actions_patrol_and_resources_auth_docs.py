@@ -104,16 +104,30 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         self.assertIn("Writing a dismissal note requires permission to execute actions", ai_handlers)
         self.assertIn("operatorStateRemediationDenied", op_state)
 
+        security_setup = (ROOT / "internal/api/security_setup_fix.go").read_text(encoding="utf-8")
+        self.assertIn("refuseOrgBoundToken(w, req, record)", security_setup)
+        self.assertIn('HandleFunc("/api/ai/patrol/autonomy", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite,', ai_router)
+        self.assertIn('HandleFunc("/api/ai/patrol/autonomy/acknowledgements", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite,', ai_router)
+        self.assertIn('HandleFunc("/api/settings/ai", RequirePermission(r.config, r.authorizer, auth.ActionRead, auth.ResourceSettings, RequireScope(config.ScopeSettingsRead,', ai_router)
+        self.assertIn('HandleFunc("/api/settings/ai/update", RequirePermission(r.config, r.authorizer, auth.ActionWrite, auth.ResourceSettings, RequireScope(config.ScopeSettingsWrite,', ai_router)
+        self.assertIn("ensureSettingsReadScope(h.getConfig(r.Context()), w, r)", ai_handlers)
+
         for token in (
             "PUT` or `DELETE /api/resources/{id}/operator-state` requires `monitoring:write` for API tokens",
             "explicit `approve` action grant",
+            "**instance-wide** (unbound or `default`-bound) administrator API token with `settings:write`",
+            "API tokens bound to a non-default organization or browser sessions without instance-administrator privileges are refused with HTTP `403` (`Admin privileges required`)",
+            "Both acknowledgement endpoints require instance-administrator access, `settings:write`, and a human browser session rather than an API token",
+            "`GET /api/settings/ai` (which also requires an instance-wide token with `settings:read` or an instance-administrator session with settings read permission)",
             "`GET /api/ai/patrol/cost-preview` and `GET /api/ai/patrol/model-guidance` require `settings:read`",
             "`GET /api/ai/cost/summary` and `GET /api/ai/cost/export` require an instance administrator with `settings:read`",
             "`POST /api/ai/cost/reset` requires an instance administrator with `settings:write`",
+            "For API tokens, `/api/ai/cost/summary`, `/api/ai/cost/export`, and `/api/ai/cost/reset` require an instance-wide (unbound or `default`-bound) token and refuse non-default organization-bound tokens with HTTP `403` (`Admin privileges required`)",
             "Host-command tool output (`include=tool_calls` and stream tool output) is withheld unless the caller also holds `execute` action authority",
             "`DELETE /api/ai/patrol/findings` and standing suppression rules",
             "`POST /api/ai/patrol/run` requires an instance administrator with `ai:execute`",
             "`POST /api/ai/patrol/preflight` and `POST /api/ai/patrol/readiness` require an instance administrator with settings write permission and `settings:write`",
+            "For API tokens, all three routes require an instance-wide (unbound or `default`-bound) token and refuse non-default organization-bound tokens with HTTP `403` (`Admin privileges required`)",
             "Prompt-context notes and objectives",
             "`action_capability_denied`",
         ):
