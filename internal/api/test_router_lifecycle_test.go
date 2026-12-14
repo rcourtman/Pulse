@@ -58,6 +58,7 @@ func TestStoppedRouterBecomesUnreachable(t *testing.T) {
 // test binary exits, which is what grew the package's peak memory past the
 // release runner's limit.
 func TestPackageTestsBuildRoutersThroughLifecycleHelper(t *testing.T) {
+	t.Parallel()
 	const helperFile = "test_router_lifecycle_test.go"
 	direct := regexp.MustCompile(`(^|[^.\w])NewRouter\(`)
 

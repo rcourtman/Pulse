@@ -110,6 +110,7 @@ func wantMonitoringWebSocketClosed(t *testing.T, conn *gorillaws.Conn) {
 }
 
 func TestMonitoringWebSocketRejectsWithdrawnTokenAuthority(t *testing.T) {
+	t.Parallel()
 	for _, transport := range []string{"header", "bearer", "query"} {
 		for _, change := range []string{"revoked", "expired", "read_scope_removed", "org_rebound", "identity_replaced", "principal_replaced", "invalid_role"} {
 			t.Run(transport+"/"+change, func(t *testing.T) {
@@ -205,6 +206,7 @@ func TestMonitoringWebSocketPreservesAllowedTokenAndSession(t *testing.T) {
 // The socket uses the same current-owner resolution as normal authentication,
 // without starting a monitored tenant or opening an appliance/database runtime.
 func TestMonitoringWebSocketAuthorizationUsesLiveTenantWithoutMutatingRequest(t *testing.T) {
+	t.Parallel()
 	const orgID = "socket-tenant"
 	token := newTokenRecord(t, monitoringWebSocketToken, []string{config.ScopeMonitoringRead}, nil)
 	token.OrgID = orgID

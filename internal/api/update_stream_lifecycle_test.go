@@ -188,6 +188,7 @@ func requireStreamReturn(t *testing.T, label string, done <-chan struct{}) {
 // for the stalled peer, and the handler it releases must not return its
 // ResponseWriter while the broadcaster is still writing to it.
 func TestUpdateStreamServerShutdownWithHeldWrite(t *testing.T) {
+	t.Parallel()
 	s := newStreamLifecycleServer(t)
 	s.openStalledStream()
 	probe, handlerDone := s.stream(0)
@@ -203,6 +204,7 @@ func TestUpdateStreamServerShutdownWithHeldWrite(t *testing.T) {
 
 // The browser goes away while a write is blocked.
 func TestUpdateStreamClientDisconnectWithHeldWrite(t *testing.T) {
+	t.Parallel()
 	s := newStreamLifecycleServer(t)
 	conn := s.openStalledStream()
 	probe, handlerDone := s.stream(0)
@@ -219,6 +221,7 @@ func TestUpdateStreamClientDisconnectWithHeldWrite(t *testing.T) {
 // A stalled stream must not hold heartbeats back from a healthy stream, and
 // a (re)connecting stream starts from the current status.
 func TestUpdateStreamHeartbeatIsolationAndReconnect(t *testing.T) {
+	t.Parallel()
 	s := newStreamLifecycleServer(t)
 	s.openStalledStream()
 	stalled, _ := s.stream(0)
