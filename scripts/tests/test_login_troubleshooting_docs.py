@@ -150,6 +150,43 @@ class LoginTroubleshootingDocsTest(unittest.TestCase):
             (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes(),
         )
 
+    def test_proxy_auth_origin_checks_match_router_and_served_copy(self):
+        doc_path = ROOT / "docs/PROXY_AUTH.md"
+        mirror_path = ROOT / "frontend-modern/public/docs/PROXY_AUTH.md"
+        self.assertEqual(doc_path.read_bytes(), mirror_path.read_bytes())
+
+        doc = doc_path.read_text(encoding="utf-8")
+        origin_section = doc.split("### Origin checks on proxy-authenticated writes\n", 1)[1].split(
+            "\n## ", 1
+        )[0]
+        for expected in (
+            "non-exempt `/api/` requests carrying valid proxy-auth headers",
+            "`Sec-Fetch-Site: cross-site`",
+            "including reads",
+            "`X-Requested-With: XMLHttpRequest`",
+            "`Sec-Fetch-Site: same-site`",
+            "admits safe reads (`GET`, `HEAD`, `OPTIONS`)",
+            "HTTP Basic credentials (`Authorization: Basic ...`) or an API token",
+            "`ALLOWED_ORIGINS` admits an exact listed origin for Basic auth",
+            "`*` does not grant credentialed access",
+            "any CORS grant (including `*`) for API tokens",
+            "`PULSE_TRUSTED_PROXY_CIDRS`",
+            "`X-CSRF-Token`",
+        ):
+            with self.subTest(statement=expected):
+                self.assertIn(expected, origin_section)
+
+        router = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        for marker in (
+            'isValidProxyAuthRequest(r.config, req) && isCrossSiteBrowserRequest(req)',
+            '!originMayUseCredentials && isCrossSiteBasicAuthWrite(req)',
+            '!originHasCORSGrant && isCrossSiteAPITokenWrite(req)',
+            'case "cross-site":',
+            'if requestIsPulseWebClient(req)',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, router)
+
 
 if __name__ == "__main__":
     unittest.main()
