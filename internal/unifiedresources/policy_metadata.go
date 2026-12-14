@@ -105,11 +105,17 @@ func RefreshCanonicalMetadataSlice(resources []Resource) []Resource {
 	}
 
 	out := make([]Resource, len(resources))
-	for i, resource := range resources {
-		out[i] = resource
-		RefreshCanonicalMetadata(&out[i])
-	}
+	copy(out, resources)
+	RefreshCanonicalMetadataInPlace(out)
 	return out
+}
+
+// RefreshCanonicalMetadataInPlace refreshes canonical identity and policy
+// metadata directly on a caller-owned slice without allocating a copy.
+func RefreshCanonicalMetadataInPlace(resources []Resource) {
+	for i := range resources {
+		RefreshCanonicalMetadata(&resources[i])
+	}
 }
 
 // Borrow the detached resource for this read-only scan. A full value copy on

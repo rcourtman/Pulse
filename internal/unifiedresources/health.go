@@ -129,11 +129,17 @@ func AttachResourceHealth(resources []Resource, alerts []ResourceHealthAlert, no
 	}
 	out := make([]Resource, len(resources))
 	copy(out, resources)
-	for i := range out {
-		health := EvaluateResourceHealth(out[i], alerts, now)
-		out[i].Health = &health
-	}
+	AttachResourceHealthInPlace(out, alerts, now)
 	return out
+}
+
+// AttachResourceHealthInPlace evaluates and attaches health envelopes directly
+// onto a caller-owned slice without allocating a copy.
+func AttachResourceHealthInPlace(resources []Resource, alerts []ResourceHealthAlert, now time.Time) {
+	for i := range resources {
+		health := EvaluateResourceHealth(resources[i], alerts, now)
+		resources[i].Health = &health
+	}
 }
 
 func healthWithReason(verdict ResourceHealthVerdict, code, detail string) ResourceHealth {
@@ -144,6 +150,9 @@ func healthWithReason(verdict ResourceHealthVerdict, code, detail string) Resour
 }
 
 func matchingResourceHealthAlerts(resource Resource, alerts []ResourceHealthAlert) []ResourceHealthAlert {
+	if len(alerts) == 0 {
+		return nil
+	}
 	ids := map[string]struct{}{}
 	add := func(value string) {
 		if normalized := strings.TrimSpace(value); normalized != "" {
