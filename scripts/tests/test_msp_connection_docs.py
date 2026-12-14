@@ -254,6 +254,42 @@ class MSPConnectionDocsTest(unittest.TestCase):
         self.assertIn("badge-stale", shell_view)
         self.assertIn("Last agent ", shell_view)
 
+    def test_pulse_pro_help_tracks_oidc_timeout_outbound_floor_and_portal_staleness(self):
+        doc_path = ROOT / "docs/PULSE_PRO.md"
+        mirror_path = ROOT / "frontend-modern/public/docs/PULSE_PRO.md"
+        self.assertEqual(doc_path.read_bytes(), mirror_path.read_bytes())
+
+        text = " ".join(doc_path.read_text(encoding="utf-8").split())
+        for phrase in (
+            "15-second HTTP client timeout on both default and custom CA clients",
+            "`169.254.169.0/24`",
+            "`169.254.170.0/24`",
+            "`fd00:ec2::/64`",
+            "`fd20:ce::254`",
+            "`100.100.100.200`",
+            "`192.0.0.192`",
+            "`168.63.129.16`",
+            "`100.64.0.0/10`",
+            "`192.0.0.0/24`",
+            "`198.18.0.0/15`",
+            "`240.0.0.0/4`",
+            "Self-hosted organisations keep private-network access while still refusing those cloud metadata and credential endpoints.",
+            "shows reporting-agent recency (`last_agent_seen_at`)",
+            "health checks are older than 5 minutes as **Stale** (`Stale · <age>`) instead of **Healthy**",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        oidc_src = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        self.assertIn("oidcHTTPClientTimeout = 15 * time.Second", oidc_src)
+
+        outbound_src = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for cidr in ("169.254.169.0/24", "169.254.170.0/24", "fd00:ec2::/64", "168.63.129.16"):
+            self.assertIn(cidr, outbound_src)
+
+        tenant_outbound = (ROOT / "internal/securityutil/tenant_outbound.go").read_text(encoding="utf-8")
+        self.assertIn("TreatSpecialUseAsPrivate: true", tenant_outbound)
+
 
 if __name__ == "__main__":
     unittest.main()
