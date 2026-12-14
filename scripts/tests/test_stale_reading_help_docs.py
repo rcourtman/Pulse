@@ -358,6 +358,14 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="TRUENAS.md", phrase=phrase):
                 self.assertIn(phrase, truenas)
 
+        unified = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "In **TrueNAS → Overview** **Health Alerts**, rows whose TrueNAS source reports an explicit collection failure (`error`, `failed`, or `unauthorized`) show **Collection error** (`Collection error · <age>` when report age is known, without borrowing an unrelated impaired source's staleness age) instead of **Stale data**, while keeping both `collection error` and `stale data` searchable.",
+            "In **vSphere → Overview** and **vSphere → Health** **Health Signals**, rows whose vCenter source reports an explicit collection failure (`error`, `failed`, or `unauthorized`) likewise show **Collection error** (`Collection error · <age>` when report age is known, without borrowing an unrelated impaired source's staleness age) instead of **Stale data**, while keeping both `collection error` and `stale data` searchable.",
+        ):
+            with self.subTest(doc="UNIFIED_RESOURCES.md", phrase=phrase):
+                self.assertIn(phrase, unified)
+
         alerts_table = doc_text("frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx")
         staleness = doc_text("frontend-modern/src/features/platformPage/resourceStaleness.ts")
         activity = doc_text("frontend-modern/src/features/vmware/VsphereActivityTable.tsx")
