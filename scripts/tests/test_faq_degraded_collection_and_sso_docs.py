@@ -180,12 +180,60 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
             .split("### Can I use Single Sign-On (SSO)?\n", 1)[1]
             .split("\n---", 1)[0]
         )
-        self.assertIn(
+        for phrase in (
             "[Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches)",
-            faq,
-        )
+            "always blocks cloud metadata and credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `metadata.google.internal`, and `metadata.goog`, with or without a trailing dot) ahead of every allow option",
+            "On hosted Pulse Cloud, tenant outbound requests also refuse private and shared/special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`)",
+            "15-second HTTP client timeout on both default and custom CA bundle clients",
+            "stalled `jwks_uri` or token endpoint fails cleanly and the next sign-in retries without restarting Pulse",
+        ):
+            with self.subTest(doc="FAQ.md (SSO)", phrase=phrase):
+                self.assertIn(phrase, faq)
+
         oidc = (ROOT / "docs/OIDC.md").read_text(encoding="utf-8")
         self.assertIn("### Outbound network boundaries for IdP fetches", oidc)
+
+        outbound_src = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        for marker in (
+            "169.254.169.0/24",
+            "169.254.170.0/24",
+            "fd00:ec2::/64",
+            "fd20:ce::254",
+            "100.100.100.200",
+            "192.0.0.192",
+            "168.63.129.16",
+            "TreatSpecialUseAsPrivate",
+        ):
+            with self.subTest(source="outbound_http.go", marker=marker):
+                self.assertIn(marker, outbound_src)
+
+        tenant_src = (ROOT / "internal/securityutil/tenant_outbound.go").read_text(encoding="utf-8")
+        self.assertIn("TreatSpecialUseAsPrivate: true", tenant_src)
+
+        oidc_src = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        self.assertIn("oidcHTTPClientTimeout", oidc_src)
+
+    def test_faq_documents_superseded_bound_token_reinstall_recovery(self):
+        agent_section = norm(
+            (ROOT / "docs/FAQ.md")
+            .read_text(encoding="utf-8")
+            .split("### Does updating the Pulse server update every agent immediately?\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "If a commands-enabled reinstall is refused because an older unexpired token is still bound to that host's agent ID",
+            "`Agent exec token refused`",
+            "`bound_by_token_ids` and `bound_by_token_names`",
+            "revoke the superseded token in **Settings → Security → API Access**",
+            "[Agent Security](AGENT_SECURITY.md)",
+        ):
+            with self.subTest(doc="FAQ.md (agent reinstall)", phrase=phrase):
+                self.assertIn(phrase, agent_section)
+
+        binding_src = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        for marker in ("bound_by_token_ids", "bound_by_token_names"):
+            with self.subTest(source="agent_exec_token_binding.go", marker=marker):
+                self.assertIn(marker, binding_src)
 
     def test_faq_documents_muted_resource_restore_controls(self):
         faq_section = norm(
