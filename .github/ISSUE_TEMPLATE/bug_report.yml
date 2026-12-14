@@ -31,9 +31,9 @@ body:
         <details>
         <summary>Dashboard stuck or readings stopped</summary>
 
-        Say whether you saw **Connecting to Pulse** or the dashboard opened but readings stopped changing. If known, give the last time you saw fresh readings and its time zone. Say whether one source or several stopped.
+        Say whether you saw **Connecting to Pulse** or the dashboard opened but readings stopped changing. Note whether the affected page showed an explicit **Collection error** or **Poll failed** badge/banner or a quiet **Stale** / **Stale data** notice. If known, give the last time you saw fresh readings and its time zone. Say whether one source or several stopped.
 
-        If you already saw agent reports timing out, say so separately from whether the agent's **Last seen** or its readings changed in Pulse. If you already expected a particular alert during the gap, say what should have triggered it and whether it appeared in Pulse. No new alerts alone doesn't tell us whether alert checks stopped. Don't trigger a test alert for this report.
+        If you already saw agent reports timing out, `/api/auto-register` queueing, or an agent reinstall rejected for a conflicting bound API token, say so separately from whether the agent's **Last seen** or its readings changed in Pulse. If you already expected a particular alert during the gap, say what should have triggered it and whether it appeared in Pulse. No new alerts alone doesn't tell us whether alert checks stopped. Don't trigger a test alert for this report.
 
         If you already have a Pulse health check from the same time, give only its status. HTTP 200 means Pulse answered, not that it was collecting data. Use what you saw or write "unknown". Do not run Diagnostics, restart Pulse or take a process dump just to report it. Keep full responses, network exports and dumps private.
 
@@ -185,7 +185,7 @@ body:
         <details>
         <summary>Notification delivery: Test versus ordinary alerts</summary>
 
-        For notification reports, distinguish an already-observed **Test** result from ordinary alert delivery: single, grouped/digest or resolved. Give the destination type (such as email or Telegram), built-in or custom template, original time and redacted error or missing host/resource context where known. A successful Test does not establish ordinary delivery or correct identity.
+        For notification reports, distinguish an already-observed **Test** result from ordinary alert delivery: single, grouped/digest or resolved. Give the destination type (such as email or Telegram), built-in or custom template, original time and redacted error or missing host/resource context where known. Note whether **Alerts → Destinations** tagged the failure **Not retried**, whether the affected resource showed **Alerts muted**, **Expected offline**, or **Retired**, or whether Pulse restarted during an active maintenance window. A successful Test does not establish ordinary delivery or correct identity.
         Use existing messages and queue details only; blank or "unknown" is valid. Do not send a Test, trigger an alert, retry/replay a queued message, clear the queue or change notification settings just to complete this report. Keep destination addresses, webhook URLs, chat IDs, tokens and full notification settings or payloads private.
 
         </details>
@@ -235,9 +235,9 @@ body:
         <details>
         <summary>Single sign-on: setup check versus a new sign-in</summary>
 
-        Name the provider software (for example, Authentik with OIDC), not your private address. Say which step failed: saving the provider, its **Test** button, signing in at the provider, returning to Pulse, or getting the expected access after sign-in. A passing **Test** or a session that was already open does not show that a new sign-in works.
+        Name the provider software (for example, Authentik with OIDC), not your private address. Say whether the provider runs on the same host or a private network address (and whether `PULSE_SSO_TRUSTED_ORIGINS` or `NO_PROXY` is set) or on an external address, and which step failed: saving the provider, its **Test** button, signing in at the provider, returning to Pulse, or getting the expected access after sign-in. A passing **Test** or a session that was already open does not show that a new sign-in works.
 
-        If it broke after editing the provider, say what changed (for example, a role mapping) or whether you saved without changing anything. For OIDC, say whether you left the client secret field blank or entered a value, but never include the value. Give the original time and redacted error if known. Keep cookies, tokens, full return URLs and SAML responses private.
+        If it broke after editing the provider, say what changed (for example, a role mapping) or whether you saved without changing anything. For OIDC, say whether you left the client secret field blank or entered a value, but never include the value. Give the original time and redacted error (such as a blocked private address or IdP timeout) if known. Keep cookies, tokens, full return URLs and SAML responses private.
 
         Keep any working administrator session open. Use what you already saw or write "unknown". Do not sign out, save again, run **Test** or repeat the sign-in just to file this report.
 
