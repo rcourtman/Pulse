@@ -976,7 +976,7 @@ func TestRetainedPackedKnownMetricsPreservesCustomAndOverflow(t *testing.T) {
 			metricNames := []string{"cpu", "memory", "netin", "custom_metric", ":p4"}
 			const maximum = int64(^uint64(0) >> 1)
 			const minimum = -maximum - 1
-			slotWidth := int64(len(ids)) * int64(len(retainedKnownMetrics)+1)
+			slotWidth := int64(len(ids)) * int64(len(retainedKnownMetrics))
 			cases := []struct {
 				name   string
 				start  int64

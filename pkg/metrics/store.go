@@ -2360,38 +2360,8 @@ type retainedQueryShape struct {
 	exactWindow            bool
 }
 
-var (
-	retainedKnownMetrics = [...]string{
-		"cpu", "memory", "memoryused", "disk",
-		"diskread", "diskwrite", "netin", "netout",
-		"usage", "used", "total", "avail",
-		"temperature", "gpu", "gpu_memory", "gpu_temperature",
-	}
-	retainedKnownMetricIndexSQLCase  = buildRetainedKnownMetricIndexSQLCase()
-	retainedKnownMetricCustomSQLCase = buildRetainedKnownMetricCustomSQLCase()
-)
-
-func buildRetainedKnownMetricIndexSQLCase() string {
-	var b strings.Builder
-	b.WriteString("CASE m.metric_type")
-	for i, name := range retainedKnownMetrics {
-		fmt.Fprintf(&b, " WHEN '%s' THEN %d", name, i)
-	}
-	fmt.Fprintf(&b, " ELSE %d END", len(retainedKnownMetrics))
-	return b.String()
-}
-
-func buildRetainedKnownMetricCustomSQLCase() string {
-	var b strings.Builder
-	b.WriteString("CASE WHEN m.metric_type IN (")
-	for i, name := range retainedKnownMetrics {
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		fmt.Fprintf(&b, "'%s'", name)
-	}
-	b.WriteString(") THEN NULL ELSE m.metric_type END")
-	return b.String()
+var retainedKnownMetrics = [...]string{
+	"cpu", "memory", "disk", "netin", "netout",
 }
 
 func retainedQuerySecondBounds(start, end time.Time, exactWindow bool) (int64, int64) {
@@ -2499,7 +2469,7 @@ func retainedQueryUsesPackedKnownMetrics(resources, metrics int, start, end time
 	if !valuesOnly || metrics != 0 || !retainedQueryUsesResourceOrdinals(resources, stepSecs, groupSeries) {
 		return false
 	}
-	slotCount := int64(len(retainedKnownMetrics) + 1)
+	slotCount := int64(len(retainedKnownMetrics))
 	if slotCount > math.MaxInt64/int64(resources) {
 		return false
 	}
@@ -2578,9 +2548,15 @@ func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, m
 	if packedSeries {
 		projection = fmt.Sprintf("(m.timestamp * %d + %s) AS series_sample, m.value", len(resourceIDs)*len(metricTypes), seriesExpression)
 	} else if packedKnownMetrics {
-		slotCount := len(retainedKnownMetrics) + 1
-		projection = fmt.Sprintf("(m.timestamp * %d + r.resource_number * %d + %s) AS series_sample, %s AS custom_metric, m.value",
-			len(resourceIDs)*slotCount, slotCount, retainedKnownMetricIndexSQLCase, retainedKnownMetricCustomSQLCase)
+		slotCount := len(retainedKnownMetrics)
+		knownWidth := len(resourceIDs) * slotCount
+		var caseBuilder strings.Builder
+		caseBuilder.WriteString("CASE m.metric_type")
+		for i, name := range retainedKnownMetrics {
+			fmt.Fprintf(&caseBuilder, " WHEN '%s' THEN m.timestamp * %d + r.resource_number * %d + %d", name, knownWidth, slotCount, i)
+		}
+		fmt.Fprintf(&caseBuilder, " ELSE (m.timestamp * %d + r.resource_number) || ':' || m.metric_type END AS series_sample, m.value", len(resourceIDs))
+		projection = caseBuilder.String()
 	}
 	if !valuesOnly {
 		projection += `, m.min_value, m.max_value`
@@ -2793,7 +2769,7 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 	packedSeries := retainedQueryUsesPackedSeries(len(resourceIDs), len(metricTypes), start, end, queryStep, streamBuckets, projection.valuesOnly)
 	packedKnownMetrics := retainedQueryUsesPackedKnownMetrics(len(resourceIDs), len(metricTypes), start, end, queryStep, streamBuckets, projection.valuesOnly)
 	seriesWidth := int64(len(resourceIDs)) * int64(len(metricTypes))
-	knownSlotCount := len(retainedKnownMetrics) + 1
+	knownSlotCount := len(retainedKnownMetrics)
 	knownSeriesWidth := int64(len(resourceIDs)) * int64(knownSlotCount)
 
 	queryRows := func() (*sql.Rows, error) { return tx.Query(sqlQuery, params...) }
@@ -2891,7 +2867,7 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 	}
 	var resourceID, metricType string
 	var resourceNumber retainedInt64
-	var customMetric retainedOptionalString
+	var packedSample retainedPackedSample
 	var ts retainedInt64
 	var value retainedFloat64
 	var p MetricPoint
@@ -2899,6 +2875,8 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 	destinations := make([]interface{}, 0, 6)
 	if len(resourceIDs) == 1 {
 		resourceID = resourceIDs[0]
+	} else if packedKnownMetrics {
+		destinations = append(destinations, &packedSample)
 	} else if resourceOrdinals {
 		destinations = append(destinations, &resourceNumber)
 	} else {
@@ -2906,9 +2884,7 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 	}
 	if len(metricTypes) == 1 {
 		metricType = metricTypes[0]
-	} else if packedKnownMetrics {
-		destinations = append(destinations, &customMetric)
-	} else if !seriesOrdinals {
+	} else if !seriesOrdinals && !packedKnownMetrics {
 		destinations = append(destinations, &metricType)
 	}
 	if !packedSeries && !packedKnownMetrics {
@@ -2924,35 +2900,53 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 			continue
 		}
 		if packedKnownMetrics {
-			encoded := int64(resourceNumber)
-			ts = retainedInt64(encoded / knownSeriesWidth)
-			slot := encoded % knownSeriesWidth
-			if slot < 0 {
-				slot += knownSeriesWidth
-				ts--
-			}
-			resIdx := int(slot / int64(knownSlotCount))
-			metricIdx := int(slot % int64(knownSlotCount))
-			if resIdx < 0 || resIdx >= len(resourceIDs) || metricIdx < 0 || metricIdx >= knownSlotCount {
-				return nil, fmt.Errorf("invalid retained packed known series slot %d", slot)
-			}
-			resourceID = resourceIDs[resIdx]
-			if metricIdx < len(retainedKnownMetrics) {
+			if !packedSample.isCustom {
+				encoded := packedSample.packed
+				ts = retainedInt64(encoded / knownSeriesWidth)
+				slot := encoded % knownSeriesWidth
+				if slot < 0 {
+					slot += knownSeriesWidth
+					ts--
+				}
+				resIdx := int(slot / int64(knownSlotCount))
+				metricIdx := int(slot % int64(knownSlotCount))
+				if resIdx < 0 || resIdx >= len(resourceIDs) || metricIdx < 0 || metricIdx >= knownSlotCount {
+					return nil, fmt.Errorf("invalid retained packed known series slot %d", slot)
+				}
 				p.Value = float64(value)
 				p.Timestamp = time.Unix(int64(ts), 0)
 				if knownNumberedSeries != nil {
-					flatIdx := resIdx*len(retainedKnownMetrics) + metricIdx
+					flatIdx := resIdx*knownSlotCount + metricIdx
 					points := knownNumberedSeries[flatIdx]
 					if points == nil && seriesCapacity > 0 {
 						points = make([]T, 0, seriesCapacity)
 					}
 					knownNumberedSeries[flatIdx] = append(points, projection.point(p))
 				} else {
-					appendPoint(resourceID, retainedKnownMetrics[metricIdx], p)
+					appendPoint(resourceIDs[resIdx], retainedKnownMetrics[metricIdx], p)
 				}
 				continue
 			}
-			metricType = string(customMetric)
+			numStr, name, ok := strings.Cut(packedSample.custom, ":")
+			if !ok {
+				return nil, fmt.Errorf("invalid retained custom sample key %q", packedSample.custom)
+			}
+			encoded, err := strconv.ParseInt(numStr, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("invalid retained custom sample ordinal %q: %w", numStr, err)
+			}
+			resWidth := int64(len(resourceIDs))
+			ts = retainedInt64(encoded / resWidth)
+			resIdx := encoded % resWidth
+			if resIdx < 0 {
+				resIdx += resWidth
+				ts--
+			}
+			if resIdx < 0 || resIdx >= resWidth {
+				return nil, fmt.Errorf("invalid retained custom resource index %d", resIdx)
+			}
+			resourceID = resourceIDs[resIdx]
+			metricType = name
 		} else if packedSeries {
 			encoded := int64(resourceNumber)
 			ts = retainedInt64(encoded / seriesWidth)
