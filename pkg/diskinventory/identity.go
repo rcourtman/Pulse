@@ -70,15 +70,20 @@ func IsUsableHardwareID(value string) bool {
 		}
 		digits = trimmed
 	}
-	compact := strings.NewReplacer("-", "", ":", "", ".", "", " ", "").Replace(digits)
-	if compact == "" {
-		return false
-	}
+	hasChars := false
 	allZero := true
 	allF := true
-	for _, char := range compact {
+	for _, char := range digits {
+		switch char {
+		case '-', ':', '.', ' ':
+			continue
+		}
+		hasChars = true
 		allZero = allZero && char == '0'
 		allF = allF && char == 'F'
+	}
+	if !hasChars {
+		return false
 	}
 	return !allZero && !allF
 }

@@ -158,7 +158,11 @@ func refreshPresentationProxmoxChildActionAgents(resources []Resource) []Resourc
 		if !ok {
 			continue
 		}
-		attachLinkedAgentID(resources[i].Proxmox, linkedAgentIDFromResource(&resources[parentIndex]))
+		if linkedAgentID := linkedAgentIDFromResource(&resources[parentIndex]); linkedAgentID != "" && resources[i].Proxmox.LinkedAgentID != linkedAgentID {
+			proxmox := *resources[i].Proxmox
+			proxmox.LinkedAgentID = linkedAgentID
+			resources[i].Proxmox = &proxmox
+		}
 	}
 	return resources
 }
@@ -528,6 +532,7 @@ func mergePresentationHostResources(left, right Resource, thresholds map[DataSou
 		merged.UpdatedAt = secondary.UpdatedAt
 	}
 	merged.Status = betterPresentationStatus(merged.Status, secondary.Status)
+	RefreshCanonicalMetadata(&merged)
 	return merged
 }
 

@@ -180,8 +180,11 @@ type ResourceRegistry struct {
 	// Canonical metadata has its own dirty flag: List must not build every
 	// typed view just to refresh it. Both are invalidated at mutation time,
 	// including the intervals between records in a batch.
+	mutationSeq            uint64
 	canonicalMetadataDirty bool
 	viewsDirty             bool
+	cachedReadOnlyList     []Resource
+	cachedReadOnlyTargets  map[string]MetricsTarget
 	cachedVMs              []*VMView
 	cachedLXC              []*ContainerView
 	cachedNodes            []*NodeView
@@ -256,8 +259,11 @@ func (rr *ResourceRegistry) invalidateSourceTargetsLocked() {
 // Caller holds rr.mu for writing. No timestamp or caller-supplied derived
 // metadata is evidence that a resource has survived a mutation unchanged.
 func (rr *ResourceRegistry) invalidateViewsLocked() {
+	rr.mutationSeq++
 	rr.viewsDirty = true
 	rr.canonicalMetadataDirty = true
+	rr.cachedReadOnlyList = nil
+	rr.cachedReadOnlyTargets = nil
 }
 
 func (rr *ResourceRegistry) ensureCanonicalMetadataLocked() {
@@ -1603,6 +1609,50 @@ func (rr *ResourceRegistry) List() []Resource {
 // before a missing target is attached, just as with individual target lookups.
 func (rr *ResourceRegistry) ListWithMetricsTargets() ([]Resource, map[string]MetricsTarget) {
 	return rr.listMaterialized(true)
+}
+
+// ListReadOnlyWithMetricsTargets returns a shallow copy of the current materialized
+// resource slice, a read-only metrics target map, and the registry mutation sequence
+// for that generation. Callers may modify top-level fields of elements in the returned
+// slice but must treat nested pointers, slices, and maps as read-only.
+func (rr *ResourceRegistry) ListReadOnlyWithMetricsTargets() ([]Resource, map[string]MetricsTarget, uint64) {
+	rr.mu.RLock()
+	if !rr.canonicalMetadataDirty && rr.cachedReadOnlyList != nil {
+		out := make([]Resource, len(rr.cachedReadOnlyList))
+		copy(out, rr.cachedReadOnlyList)
+		targets := rr.cachedReadOnlyTargets
+		seq := rr.mutationSeq
+		rr.mu.RUnlock()
+		return out, targets, seq
+	}
+	rr.mu.RUnlock()
+
+	rr.mu.Lock()
+	rr.ensureCanonicalMetadataLocked()
+	if rr.cachedReadOnlyList == nil {
+		sourceTargets := rr.cachedSourceTargets
+		if rr.viewsDirty || sourceTargets == nil {
+			sourceTargets = rr.buildSourceTargetsIndexLocked()
+			rr.cachedSourceTargets = sourceTargets
+		}
+		cached := make([]Resource, 0, len(rr.resources))
+		targets := make(map[string]MetricsTarget, len(rr.resources))
+		for _, r := range rr.resources {
+			cached = append(cached, cloneMaterializedResource(r))
+			if target := rr.metricsTargetFromSourceTargets(r, sourceTargets[r.ID]); target != nil {
+				targets[r.ID] = *target
+			}
+		}
+		sortResourcesByName(cached)
+		rr.cachedReadOnlyList = cached
+		rr.cachedReadOnlyTargets = targets
+	}
+	out := make([]Resource, len(rr.cachedReadOnlyList))
+	copy(out, rr.cachedReadOnlyList)
+	targets := rr.cachedReadOnlyTargets
+	seq := rr.mutationSeq
+	rr.mu.Unlock()
+	return out, targets, seq
 }
 
 func (rr *ResourceRegistry) listMaterialized(withTargets bool) ([]Resource, map[string]MetricsTarget) {

@@ -118,27 +118,21 @@ func buildFrontendStateSnapshot(state models.StateFrontend) (*clientStateSnapsho
 	snapshot.resources = make(map[string]json.RawMessage, len(resources))
 	snapshot.resourceOrder = make([]string, 0, len(resources))
 	for i := range resources {
+		id := resources[i].ID
+		if id == "" {
+			return nil, fmt.Errorf("state resource entry is missing id")
+		}
+		if _, exists := snapshot.resources[id]; exists {
+			return nil, fmt.Errorf("state resource id %q is duplicated", id)
+		}
+		// models.ResourceFrontend is a concrete struct whose json:"id" field is
+		// read directly, avoiding an extra json.Unmarshal per row.
 		encoded, err := json.Marshal(&resources[i])
 		if err != nil {
 			return nil, fmt.Errorf("marshal state resource: %w", err)
 		}
-		// Identity still comes from EVERY encoded entry, never a source-ID hint.
-		// json.Marshal owns this buffer; it can be retained directly as immutable
-		// snapshot data without whole-state and RawMessage decoding copies.
-		var identity struct {
-			ID string `json:"id"`
-		}
-		if err := json.Unmarshal(encoded, &identity); err != nil {
-			return nil, fmt.Errorf("decode state resource identity: %w", err)
-		}
-		if identity.ID == "" {
-			return nil, fmt.Errorf("state resource entry is missing id")
-		}
-		if _, exists := snapshot.resources[identity.ID]; exists {
-			return nil, fmt.Errorf("state resource id %q is duplicated", identity.ID)
-		}
-		snapshot.resources[identity.ID] = encoded
-		snapshot.resourceOrder = append(snapshot.resourceOrder, identity.ID)
+		snapshot.resources[id] = encoded
+		snapshot.resourceOrder = append(snapshot.resourceOrder, id)
 	}
 	return snapshot, nil
 }
