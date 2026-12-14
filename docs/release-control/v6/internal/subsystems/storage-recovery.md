@@ -3861,6 +3861,7 @@ recovery scope, or a storage/recovery-owned secret source.
    canonical Docker host, agent, or workload rows when sharing the unified
    resource endpoint.
    That same adjacent API boundary now also owns SSO outbound discovery and metadata fetch trust: storage- and recovery-adjacent surfaces may share `internal/api/sso_outbound.go`, `internal/api/saml_service.go`, and `internal/api/oidc_service.go`, but they must not fork separate metadata/discovery HTTP clients, redirect policies, or credential-file read rules when they depend on shared backend auth helpers.
+   The `PULSE_SSO_TRUSTED_ORIGINS` loopback/link-local opt-in in `internal/api/sso_outbound.go` stays scoped to SSO identity-provider fetches: storage, backup and recovery probes must not read that variable or pass `LocalAddressOrigins` to their own outbound clients, so a trusted SSO origin never widens where storage or recovery work can connect.
    That same adjacent security-status boundary now also owns paid prompt
    suppression for storage/recovery-adjacent primitives. History and recovery
    copy may describe unavailable local capability, but ordinary self-hosted v6

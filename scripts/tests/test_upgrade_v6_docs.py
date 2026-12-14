@@ -288,9 +288,9 @@ class UpgradeV6DocsTest(unittest.TestCase):
 
         sso_outbound = (ROOT / 'internal/api/sso_outbound.go').read_text(encoding='utf-8')
         for marker in (
-            'AllowedSchemes:  []string{"http", "https"}',
-            'AllowPrivateIPs: true',
-            'AllowLoopback:   allowLoopbackSSOFetch',
+            'AllowedSchemes:      []string{"http", "https"}',
+            'AllowPrivateIPs:     true',
+            'AllowLoopback:       allowLoopbackSSOFetch',
         ):
             self.assertIn(marker, sso_outbound)
 
