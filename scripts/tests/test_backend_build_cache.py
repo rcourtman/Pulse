@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 import yaml
@@ -521,6 +522,81 @@ func TestTrailing(t *testing.T) { record(t) }
             self.assertTrue(json.loads(passing_result.stdout.splitlines()[-1])["started"])
             self.assertNotIn("(cached)", passing_result.stdout)
             self.assertEqual(passing_events.read_text().splitlines(), ["TestPassing"])
+
+    @unittest.skipUnless(shutil.which("go"), "native cache fixture requires Go (provided by script-smoke CI)")
+    def test_ci_full_compile_preserves_warm_non_race_cache_when_trim_is_due(self):
+        # A restored CI GOCACHE frequently carries a trim.txt older than 24h.
+        # Backdating entries past Go's 5-day TrimLimit caused go test -race's
+        # own cache.Trim() to wipe cached non-race fixture objects before the
+        # subsequent go build steps ran.
+        with tempfile.TemporaryDirectory(prefix="gocache-trim-") as temporary:
+            temp = Path(temporary)
+            root = temp / "repo"
+            gocache = temp / "gocache"
+            gocache.mkdir()
+            (root / "scripts").mkdir(parents=True)
+            for script in ("compile-go-tests.sh", "select-go-test-compile-packages.py"):
+                shutil.copyfile(ROOT / "scripts" / script, root / "scripts" / script)
+            (root / "go.mod").write_text("module example.com/trimfixture\n\ngo 1.24\n")
+            for rel, body in (
+                ("cmd/pulse-agent/main.go", 'package main\nfunc main() {}\n'),
+                ("cmd/pulse-agent/main_test.go", 'package main\nimport "testing"\nfunc TestAgent(t *testing.T) {}\n'),
+                ("cmd/pulse-agent-runner/main.go", 'package main\nfunc main() {}\n'),
+                ("internal/monitoring/pmg_polling_reads_test.go", 'package monitoring\nimport "testing"\nfunc TestPMG(t *testing.T) {}\n'),
+            ):
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(body)
+
+            base_env = {
+                **os.environ,
+                "GOCACHE": str(gocache),
+                "GOWORK": "off",
+                "GOPROXY": "off",
+                "GOSUMDB": "off",
+                "GOTOOLCHAIN": "local",
+                "GOMAXPROCS": "2",
+            }
+            base_env.pop("GOFLAGS", None)
+            base_env.pop("GITHUB_ACTIONS", None)
+            base_env.pop("PULSE_GO_COMPILE_PRUNE_CACHE", None)
+
+            warm = subprocess.run(
+                ["bash", str(root / "scripts/compile-go-tests.sh")],
+                cwd=root,
+                env=base_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            self.assertEqual(warm.returncode, 0, warm.stdout + warm.stderr)
+
+            stale = gocache / "00" / "stale-entry-from-prior-commit-d"
+            stale.parent.mkdir(parents=True, exist_ok=True)
+            stale.write_bytes(b"stale-payload" * 64)
+            # Simulate a cache restored from >24h ago so go test triggers cache.Trim().
+            old_trim = int(time.time()) - 30 * 3600
+            trim_txt = gocache / "trim.txt"
+            trim_txt.write_text(f"{old_trim}\n")
+            os.utime(trim_txt, (old_trim, old_trim))
+
+            rerun = subprocess.run(
+                ["bash", str(root / "scripts/compile-go-tests.sh")],
+                cwd=root,
+                env={**base_env, "GITHUB_ACTIONS": "true", "GOFLAGS": "-x"},
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            self.assertEqual(rerun.returncode, 0, rerun.stdout + rerun.stderr)
+            self.assertFalse(stale.exists(), "stale cache entry should be pruned")
+            self.assertIn("Pruned ", rerun.stdout)
+            self.assertNotIn("Pruned 0 stale Go build cache files", rerun.stdout)
+            self.assertNotIn(
+                "compile -o",
+                rerun.stderr,
+                "go test cache.Trim() wiped warm non-race objects before later precompile steps",
+            )
 
 
 if __name__ == "__main__":
