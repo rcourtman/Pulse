@@ -217,6 +217,30 @@ class CloudMigrationDocsTest(unittest.TestCase):
         oidc_go = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
         self.assertIn("const oidcHTTPClientTimeout = 15 * time.Second", oidc_go)
 
+    def test_cloud_and_deployment_guides_document_sso_trusted_origins_boundary(self):
+        sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        self.assertIn("PULSE_SSO_TRUSTED_ORIGINS", sso_outbound)
+        for doc_name in (
+            "CLOUD.md",
+            "MULTI_TENANT.md",
+            "DEPLOYMENT_MODELS.md",
+            "PULSE_PRO.md",
+            "MIGRATION.md",
+        ):
+            canonical = (ROOT / "docs" / doc_name).read_text(encoding="utf-8")
+            mirror = (ROOT / "frontend-modern/public/docs" / doc_name).read_text(encoding="utf-8")
+            with self.subTest(doc=doc_name):
+                self.assertEqual(canonical, mirror)
+                flat = " ".join(canonical.split())
+                self.assertIn("PULSE_SSO_TRUSTED_ORIGINS", flat)
+                self.assertIn("pulse cloud", flat.lower())
+                self.assertTrue(
+                    "ignores `pulse_sso_trusted_origins`" in flat.lower()
+                    or "`pulse_sso_trusted_origins` is ignored" in flat.lower()
+                    or "ignored in hosted pulse cloud" in flat.lower(),
+                    f"{doc_name} must state that hosted Pulse Cloud ignores PULSE_SSO_TRUSTED_ORIGINS",
+                )
+
     def test_docs_index_links_agent_token_conflict_and_pbs_unmute_recovery(self):
         docs_readme = (ROOT / "docs/README.md").read_text(encoding="utf-8")
         self.assertEqual(
