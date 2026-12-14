@@ -8,18 +8,22 @@ import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSusp
 import type { Node } from '@/types/api';
 import type { WorkloadGuest } from '@/types/workloads';
 
+const getMetricsHistoryMock = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    resourceType: 'vm',
+    resourceId: 'prod-pve-stale-101',
+    range: '24h',
+    metrics: {},
+  }),
+);
+
 vi.mock('@/api/charts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/charts')>();
   return {
     ...actual,
     ChartsAPI: {
       ...actual.ChartsAPI,
-      getMetricsHistory: vi.fn().mockResolvedValue({
-        resourceType: 'vm',
-        resourceId: 'prod-pve-stale-101',
-        range: '24h',
-        metrics: {},
-      }),
+      getMetricsHistory: getMetricsHistoryMock,
     },
   };
 });
@@ -254,5 +258,34 @@ describe('GuestDrawer and NodeGroupHeader stale telemetry presentation', () => {
 
     setGuest(makeGuest({ telemetryStale: undefined }));
     expect(screen.queryByTestId('guest-telemetry-stale-notice')).not.toBeInTheDocument();
+  });
+
+  it('withdraws live-sourced history snapshots when workload telemetry is stale or collection-errored', async () => {
+    getMetricsHistoryMock.mockResolvedValueOnce({
+      resourceType: 'vm',
+      resourceId: 'prod-pve-stale-101',
+      range: '24h',
+      start: Date.parse('2026-12-13T18:00:00Z'),
+      end: Date.parse('2026-12-14T18:00:00Z'),
+      source: 'live',
+      metrics: {
+        cpu: [{ timestamp: Date.parse('2026-12-14T17:59:00Z'), value: 42 }],
+      },
+    });
+    const failed = {
+      label: 'Collection error',
+      kind: 'collection-error' as const,
+      age: '12m',
+      error: '401 Unauthorized',
+      detail:
+        'Proxmox collection error: 401 Unauthorized (last report 12m ago). Showing the last values received.',
+    };
+    render(() => <GuestDrawer guest={makeGuest({ telemetryStale: failed })} onClose={() => {}} />);
+
+    await waitFor(() => {
+      const historyRegion = screen.getByTestId('guest-history-region');
+      expect(historyRegion.querySelector('[data-history-deferred="cpu"]')).not.toBeNull();
+      expect(historyRegion.querySelector('[data-history-current]')).toBeNull();
+    });
   });
 });

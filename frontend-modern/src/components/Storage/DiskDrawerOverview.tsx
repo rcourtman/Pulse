@@ -179,6 +179,7 @@ export const DiskDrawerOverview: Component<DiskDrawerOverviewProps> = (props) =>
             onRangeChange={props.onHistoryRangeChange}
             windowControl={props.historyWindow}
             enabled={props.historyEnabled ?? true}
+            liveReadingsAvailable={props.diskData.freshness !== 'stale'}
             groups={historyGroups()}
             currentMetrics={getDiskDrawerCurrentMetrics(props.diskData)}
             deferredMetrics={getDiskDrawerDeferredMetrics(props.diskData, staleNow())}

@@ -452,6 +452,32 @@ describe('resourceDetailMappers', () => {
 
       expect(node?.linkedAgentId).toBe('agent-canonical');
     });
+
+    it('preserves explicit Proxmox connectionHealth and sourceStatus ahead of online resource status', () => {
+      const base = createHybridHostResource();
+      const fromPlatformData = toNodeFromProxmox({
+        ...base,
+        status: 'online',
+        platformData: {
+          ...base.platformData,
+          proxmox: {
+            ...(base.platformData?.proxmox as Record<string, unknown>),
+            connectionHealth: 'failed',
+          },
+        },
+      } as Resource);
+      expect(fromPlatformData?.connectionHealth).toBe('failed');
+
+      const fromSourceStatus = toNodeFromProxmox({
+        ...base,
+        status: 'online',
+        sourceStatus: {
+          proxmox: { status: 'unauthorized', error: 'HTTP 401' },
+          agent: { status: 'online' },
+        },
+      } as Resource);
+      expect(fromSourceStatus?.connectionHealth).toBe('unauthorized');
+    });
   });
 
   describe('toAgentFromResource', () => {

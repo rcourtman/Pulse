@@ -481,4 +481,18 @@ describe('StoragePoolDrawer', () => {
       vi.useRealTimers();
     }
   });
+
+  it('withholds live-sourced chart replies when pool freshness is stale', () => {
+    historySpy.mockClear();
+    const [record, setRecord] = createSignal(makeRecord({ freshness: 'stale' }));
+    renderOverview(record);
+    expect(historySpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ liveReadingsAvailable: false }),
+    );
+
+    setRecord(makeRecord({ freshness: 'fresh' }));
+    expect(historySpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ liveReadingsAvailable: true }),
+    );
+  });
 });

@@ -18,6 +18,7 @@ import { formatTemperature } from '@/utils/temperature';
 import { getPhysicalDiskTemperaturePresentation } from '@/features/storageBackups/diskTemperaturePresentation';
 import { formatBytes } from '@/utils/format';
 import { getActionableAgentIdFromResource } from '@/utils/agentResources';
+import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import {
   getPreferredInfrastructureDisplayName,
   getPreferredResourceHostname,
@@ -28,6 +29,7 @@ export { getSourceTypeLabel as formatSourceType } from '@/utils/sourceTypePresen
 type ProxmoxPlatformData = {
   nodeName?: string;
   clusterName?: string;
+  connectionHealth?: string;
   vmid?: number;
   memory?: Partial<Memory>;
   pveVersion?: string;
@@ -254,6 +256,12 @@ export const toNodeFromProxmox = (resource: Resource): Node | null => {
   const linkedAgentId =
     asString((platformData as { linkedAgentId?: unknown } | undefined)?.linkedAgentId) ||
     getActionableAgentIdFromResource(resource);
+  const connectionHealth =
+    asString(proxmox.connectionHealth) ||
+    asString(resource.proxmox?.connectionHealth) ||
+    asString(getResourceSourceStatus(resource, 'proxmox')?.status) ||
+    resource.status ||
+    'unknown';
 
   return {
     id: resource.id,
@@ -277,7 +285,7 @@ export const toNodeFromProxmox = (resource: Resource): Node | null => {
       mhz: '0',
     },
     lastSeen,
-    connectionHealth: resource.status ?? 'unknown',
+    connectionHealth,
     linkedAgentId,
   } as Node;
 };

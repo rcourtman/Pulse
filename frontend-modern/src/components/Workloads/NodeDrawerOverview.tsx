@@ -2,6 +2,7 @@ import { For, Show, Suspense, createMemo, lazy } from 'solid-js';
 
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { HelpIcon } from '@/components/shared/HelpIcon';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import {
   TechnicalDetailsDisclosure,
   TechnicalDetailsSection,
@@ -538,18 +539,33 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
     collectDrawerExceptionRows([...overviewSections(), ...technicalSections()]),
   );
 
-  // The table withholds readings from an offline or stale node; the charts do
-  // the same instead of presenting the last numbers as live.
-  const liveReadingsWithheld = (): string | null => {
+  // The table withholds readings from an offline, collection-errored, or stale
+  // node; the charts do the same instead of presenting the last numbers as live.
+  const liveReadingsWithheld = (): {
+    kind: 'offline' | 'collection-error' | 'stale';
+    message: string;
+  } | null => {
     const health = (props.node.connectionHealth || '').trim().toLowerCase();
-    if (props.node.status === 'offline') return 'Node is offline. Showing its history only.';
-    if (
-      props.node.status === 'unknown' ||
-      health === 'error' ||
-      health === 'degraded' ||
-      health === 'stale'
-    ) {
-      return 'Proxmox readings for this node are stale. Showing its history only.';
+    if (props.node.status === 'offline') {
+      return { kind: 'offline', message: 'Node is offline. Showing its history only.' };
+    }
+    if (health === 'unauthorized') {
+      return {
+        kind: 'collection-error',
+        message: 'Proxmox authentication failed for this node. Showing its history only.',
+      };
+    }
+    if (health === 'error' || health === 'failed') {
+      return {
+        kind: 'collection-error',
+        message: 'Proxmox collection error for this node. Showing its history only.',
+      };
+    }
+    if (props.node.status === 'unknown' || health === 'degraded' || health === 'stale') {
+      return {
+        kind: 'stale',
+        message: 'Proxmox readings for this node are stale. Showing its history only.',
+      };
     }
     return null;
   };
@@ -660,14 +676,27 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
         coveredMessages={attentionItems().map((item) => item.message)}
       />
 
+      <Show when={liveReadingsWithheld()}>
+        {(notice) => (
+          <Show
+            when={notice().kind !== 'offline'}
+            fallback={
+              <p data-testid="node-drawer-readings-withheld" class="text-xs text-muted">
+                {notice().message}
+              </p>
+            }
+          >
+            <InlineNotice tone="warning" role="status" data-testid="node-drawer-readings-withheld">
+              <p class="font-medium">
+                {notice().kind === 'collection-error' ? 'Collection error' : 'Readings are stale'}
+              </p>
+              <p>{notice().message}</p>
+            </InlineNotice>
+          </Show>
+        )}
+      </Show>
+
       <Show when={props.historyTarget}>
-        <Show when={liveReadingsWithheld()}>
-          {(message) => (
-            <p data-testid="node-drawer-readings-withheld" class="text-xs text-muted">
-              {message()}
-            </p>
-          )}
-        </Show>
         <Suspense fallback={<div class="h-48" aria-hidden="true" />}>
           <GuestDrawerHistory
             target={props.historyTarget ?? null}
@@ -675,6 +704,7 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
             onRangeChange={props.onHistoryRangeChange}
             windowControl={props.historyWindow}
             enabled={props.historyEnabled ?? true}
+            liveReadingsAvailable={!liveReadingsWithheld()}
             groups={props.historyGroups}
             currentMetrics={liveMetrics()}
             deferredMetrics={deferredMetrics()}

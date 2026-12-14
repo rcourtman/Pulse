@@ -428,4 +428,24 @@ describe('DiskDrawer', () => {
       vi.useRealTimers();
     }
   });
+
+  it('withholds live-sourced chart replies when physical disk telemetry is stale or poll-failed', () => {
+    historySpy.mockClear();
+    const [disk, setDisk] = createSignal<Resource>({
+      ...buildDisk(),
+      sourceStatus: {
+        proxmox: { status: 'failed', error: 'smartctl timeout', lastSeen: '2026-12-14T17:40:00Z' },
+      },
+    } as unknown as Resource);
+    render(() => <DiskDrawer disk={disk()} onClose={() => {}} />);
+
+    expect(historySpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ liveReadingsAvailable: false }),
+    );
+
+    setDisk(buildDisk());
+    expect(historySpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ liveReadingsAvailable: true }),
+    );
+  });
 });

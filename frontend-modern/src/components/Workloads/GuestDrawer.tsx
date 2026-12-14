@@ -205,6 +205,7 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
           historyRange={historyRange()}
           historyWindow={historyWindow}
           historyEnabled={activeTab() === 'overview'}
+          liveReadingsAvailable={!props.guest.telemetryStale || Boolean(props.guest.disksFromAgent)}
           currentMetrics={historyCurrentMetrics()}
           deferredMetrics={historyDeferredMetrics()}
         />

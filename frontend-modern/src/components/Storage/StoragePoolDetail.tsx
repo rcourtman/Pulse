@@ -200,6 +200,7 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
           onRangeChange={props.onHistoryRangeChange}
           windowControl={props.historyWindow}
           enabled={props.historyEnabled ?? true}
+          liveReadingsAvailable={props.record.freshness !== 'stale'}
           groups={STORAGE_POOL_DRAWER_HISTORY_GROUPS}
           currentMetrics={getStoragePoolDrawerCurrentMetrics(props.record)}
           deferredMetrics={getStoragePoolDrawerDeferredMetrics(props.record)}

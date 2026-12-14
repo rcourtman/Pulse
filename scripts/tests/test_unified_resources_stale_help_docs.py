@@ -644,6 +644,36 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(recoverable_marker=marker):
                 self.assertIn(marker, recoverable_table)
 
+    def test_unified_resources_documents_proxmox_node_and_storage_drawer_live_withholding(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "Opening a Proxmox VE node drawer shows an amber **Collection error** notice (`Proxmox collection error for this node. Showing its history only.` for `error` or `failed`, and `Proxmox authentication failed for this node. Showing its history only.` for `unauthorized`) or **Readings are stale** notice (`Proxmox readings for this node are stale. Showing its history only.` for `stale`, `degraded`, or `unknown`), withholds stale live readings and live-sourced chart snapshots in favour of stored history (including when a node is offline), and shows capacity-only RAM and root disk facts until live collection recovers.",
+            "Both storage pool and physical disk drawers withhold live-sourced chart snapshots while readings are stale or poll-failed so retained metrics stay deferred rather than reading as live.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        node_drawer = doc_text(
+            "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx"
+        )
+        for marker in (
+            "Proxmox authentication failed for this node. Showing its history only.",
+            "Proxmox collection error for this node. Showing its history only.",
+            "Proxmox readings for this node are stale. Showing its history only.",
+            "liveReadingsAvailable={!liveReadingsWithheld()}",
+        ):
+            with self.subTest(node_marker=marker):
+                self.assertIn(marker, node_drawer)
+
+        self.assertIn(
+            "liveReadingsAvailable={props.record.freshness !== 'stale'}",
+            doc_text("frontend-modern/src/components/Storage/StoragePoolDetail.tsx"),
+        )
+        self.assertIn(
+            "liveReadingsAvailable={props.diskData.freshness !== 'stale'}",
+            doc_text("frontend-modern/src/components/Storage/DiskDrawerOverview.tsx"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

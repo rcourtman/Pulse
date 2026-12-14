@@ -100,6 +100,8 @@ interface GuestDrawerOverviewProps {
   historyWindow?: HistoryWindowControl;
   /** True while Overview is the visible tab; hidden charts do not poll. */
   historyEnabled?: boolean;
+  /** False when cached or live-sourced chart replies must be withdrawn. */
+  liveReadingsAvailable?: boolean;
   currentMetrics?: Record<string, number | undefined>;
   deferredMetrics?: Record<string, GuestDrawerHistoryDeferredMetric | undefined>;
 }
@@ -486,6 +488,7 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
             onRangeChange={props.onHistoryRangeChange}
             windowControl={props.historyWindow}
             enabled={props.historyEnabled ?? true}
+            liveReadingsAvailable={props.liveReadingsAvailable}
             currentMetrics={props.currentMetrics}
             deferredMetrics={props.deferredMetrics}
             alerts={chartAlerts()}
