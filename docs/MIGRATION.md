@@ -112,7 +112,13 @@ deployment, an instance administrator can import a backup that requires
 private-network, loopback or Apprise CLI targets. On Hosted Pulse Cloud, monitor
 private-network targets through outbound-reporting agents instead. Restricted
 outbound HTTP clients refuse cloud metadata endpoints under every outbound
-option.
+option. Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site
+webhooks enforce that same shared cloud metadata and platform-credential floor
+ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and
+dial time (covering literals, IPv4-mapped and NAT64/6to4/Teredo transition
+forms, trailing-dot metadata hostnames, and resolved DNS answers), and Cloud
+Companion off-site webhooks also refuse private, loopback, link-local, and
+special-use internal ranges.
 
 **The archive passphrase is not a sign-in credential.** It decrypts the file;
 it does not grant permission to export or replace settings. Export can contain

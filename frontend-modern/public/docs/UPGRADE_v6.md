@@ -631,6 +631,16 @@ metadata endpoints remain blocked, add the host to `NO_PROXY` when an HTTP
 proxy is set, and hosted Pulse Cloud ignores the variable). See
 [Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches).
 
+Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks
+enforce the same shared cloud metadata and platform-credential floor ahead of
+**Allowed Private IP Ranges for Webhooks** at both URL validation and dial time
+(covering literals, IPv4-mapped and NAT64/6to4/Teredo transition forms,
+trailing-dot metadata hostnames, and resolved DNS answers), so allowlisting a
+broad range such as `169.254.0.0/16` does not admit cloud metadata endpoints.
+Cloud Companion off-site webhooks also refuse private, loopback, link-local, and
+special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`,
+`240.0.0.0/4`).
+
 ### API Changes
 
 Unified Resources is now the canonical model and endpoint family:

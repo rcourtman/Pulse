@@ -533,5 +533,35 @@ class UpgradeV6DocsTest(unittest.TestCase):
             with self.subTest(source=source_name, marker=marker):
                 self.assertIn(marker, content)
 
+    def test_webhook_and_companion_metadata_floor_docs_match_runtime(self):
+        for rel in ('PULSE_PRO.md', 'MIGRATION.md', 'UPGRADE_v6.md'):
+            canonical = ROOT / 'docs' / rel
+            shipped = ROOT / 'frontend-modern/public/docs' / rel
+            with self.subTest(guide=rel):
+                self.assertEqual(canonical.read_bytes(), shipped.read_bytes())
+                text = prose(canonical.read_text(encoding='utf-8'))
+                for phrase in (
+                    'Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks enforce',
+                    'Allowed Private IP Ranges for Webhooks',
+                    'at both URL validation and dial time',
+                    'trailing-dot metadata hostnames, and resolved DNS answers',
+                    'Cloud Companion off-site webhooks also refuse private, loopback, link-local, and special-use internal ranges',
+                ):
+                    self.assertIn(phrase, text)
+
+        webhook_ssrf = (ROOT / 'internal/notifications/webhook_ssrf.go').read_text(encoding='utf-8')
+        webhook_delivery = (ROOT / 'internal/notifications/webhook_delivery.go').read_text(encoding='utf-8')
+        companion = (ROOT / 'internal/api/companion_handlers.go').read_text(encoding='utf-8')
+        for source_name, content, marker in (
+            ('webhook_ssrf.go', webhook_ssrf, 'pkgsecurityutil.IsCloudMetadataIP(ip)'),
+            ('webhook_ssrf.go', webhook_ssrf, 'pkgsecurityutil.IsCloudMetadataHostname(host)'),
+            ('webhook_delivery.go', webhook_delivery, 'pkgsecurityutil.IsCloudMetadataHostname(host)'),
+            ('webhook_delivery.go', webhook_delivery, 'pkgsecurityutil.IsCloudMetadataIP(ip)'),
+            ('companion_handlers.go', companion, 'pkgsecurityutil.IsCloudMetadataHostname(lowerHost)'),
+            ('companion_handlers.go', companion, 'pkgsecurityutil.IsSpecialUseInternalIP(ip)'),
+        ):
+            with self.subTest(source=source_name, marker=marker):
+                self.assertIn(marker, content)
+
 if __name__ == '__main__':
     unittest.main()
