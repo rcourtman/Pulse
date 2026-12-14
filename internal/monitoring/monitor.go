@@ -4875,6 +4875,40 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshot(snapshot models.StateS
 // The clock is sampled at the same post-read health-evaluation boundary as
 // ordinary broadcasts. Tests can compare complete projections at one instant
 // without mistaking a naturally advancing health-age label for lost content.
+func (m *Monitor) applyBroadcastProjectionCacheEntry(
+	entry *broadcastProjectionCacheEntry,
+	frontendState models.StateFrontend,
+	healthAlerts []unifiedresources.ResourceHealthAlert,
+	now time.Time,
+	freshness time.Time,
+	recomputeHealth bool,
+) models.StateFrontend {
+	outRows := cloneBroadcastFrontendRows(entry.baseRows)
+	catalogs := cloneBroadcastResourceCatalogs(entry.baseCatalogs)
+	if recomputeHealth {
+		for i := range entry.coalesced {
+			health := unifiedresources.EvaluateResourceHealth(entry.coalesced[i], healthAlerts, now)
+			if !sameResourceHealth(health, entry.baseHealths[i]) {
+				outRows[entry.coalescedToSorted[i]].Health = monitorRawJSON(&health)
+			}
+		}
+	}
+	applyBroadcastActionRefusalsToRows(m, entry, outRows, &catalogs)
+	frontendState.Resources = outRows
+	frontendState.CapabilityCatalog = catalogs.capabilities
+	frontendState.ActionReadinessCatalog = catalogs.actionReadiness
+	frontendState.PolicyCatalog = catalogs.policies
+	frontendState.AISafeSummaryCatalog = catalogs.aiSafeSummaries
+	frontendState.ConnectedInfrastructure = cloneConnectedInfrastructure(entry.connectedInfra)
+	if freshness.IsZero() {
+		freshness = entry.fallbackFreshness
+	}
+	if !freshness.IsZero() {
+		frontendState.LastUpdate = freshness.UnixMilli()
+	}
+	return frontendState
+}
+
 func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot models.StateSnapshot, scope mockModeScope, healthClock func() time.Time) models.StateFrontend {
 	frontendState := buildFrontendStateFromSnapshot(snapshot)
 	m.updateResourceStoreForBroadcastRead(snapshot, scope)
@@ -4883,17 +4917,46 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot mode
 			frontendState.ActiveAlerts = liveAlerts
 		}
 	}
-	unifiedView := m.currentUnifiedStateView()
 	healthAlerts := resourceHealthAlerts(frontendState.ActiveAlerts)
+
+	var hmStore *config.HostMetadataStore
+	var gmStore *config.GuestMetadataStore
+	var dmStore *config.DockerMetadataStore
+	if m != nil {
+		m.mu.RLock()
+		store := m.resourceStore
+		state := m.state
+		hmStore = m.hostMetadataStore
+		gmStore = m.guestMetadataStore
+		dmStore = m.dockerMetadataStore
+		m.mu.RUnlock()
+
+		if !mock.IsMockEnabled() && len(m.recentStandaloneHostContinuityEntries()) == 0 {
+			if peeker, ok := store.(unifiedResourceReadGenerationPeeker); ok {
+				if gen, staleThresholds, warm := peeker.PeekReadGenerationAndStaleThresholds(); warm && gen.Registry != nil {
+					key := broadcastProjectionCacheKey{
+						readGeneration:  gen,
+						hostMetaStore:   hmStore,
+						hostMetaVer:     hmStore.Version(),
+						guestMetaStore:  gmStore,
+						guestMetaVer:    gmStore.Version(),
+						dockerMetaStore: dmStore,
+						dockerMetaVer:   dmStore.Version(),
+					}
+					if entry := m.broadcastProjectionCache.lookup(key, staleThresholds, snapshot); entry != nil {
+						now := healthClock().UTC()
+						freshness := unifiedResourceFreshness(store, state)
+						return m.applyBroadcastProjectionCacheEntry(entry, frontendState, healthAlerts, now, freshness, true)
+					}
+				}
+			}
+		}
+	}
+
+	unifiedView := m.currentUnifiedStateView()
 	now := healthClock().UTC()
 
 	if m != nil && !unifiedView.mockMode && unifiedView.readGeneration.Registry != nil {
-		m.mu.RLock()
-		hmStore := m.hostMetadataStore
-		gmStore := m.guestMetadataStore
-		dmStore := m.dockerMetadataStore
-		m.mu.RUnlock()
-
 		key := broadcastProjectionCacheKey{
 			readGeneration:  unifiedView.readGeneration,
 			hostMetaStore:   hmStore,
@@ -4904,25 +4967,7 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot mode
 			dockerMetaVer:   dmStore.Version(),
 		}
 		if entry := m.broadcastProjectionCache.lookup(key, unifiedView.staleThresholds, snapshot); entry != nil {
-			outRows := cloneBroadcastFrontendRows(entry.baseRows)
-			catalogs := cloneBroadcastResourceCatalogs(entry.baseCatalogs)
-			for i := range entry.coalesced {
-				health := unifiedresources.EvaluateResourceHealth(entry.coalesced[i], healthAlerts, now)
-				if !sameResourceHealth(health, entry.baseHealths[i]) {
-					outRows[entry.coalescedToSorted[i]].Health = monitorRawJSON(&health)
-				}
-			}
-			applyBroadcastActionRefusalsToRows(m, entry, outRows, &catalogs)
-			frontendState.Resources = outRows
-			frontendState.CapabilityCatalog = catalogs.capabilities
-			frontendState.ActionReadinessCatalog = catalogs.actionReadiness
-			frontendState.PolicyCatalog = catalogs.policies
-			frontendState.AISafeSummaryCatalog = catalogs.aiSafeSummaries
-			frontendState.ConnectedInfrastructure = cloneConnectedInfrastructure(entry.connectedInfra)
-			if !unifiedView.freshness.IsZero() {
-				frontendState.LastUpdate = unifiedView.freshness.UnixMilli()
-			}
-			return frontendState
+			return m.applyBroadcastProjectionCacheEntry(entry, frontendState, healthAlerts, now, unifiedView.freshness, true)
 		}
 
 		metricsTargetResolver := unifiedView.metricsTargets
@@ -4950,22 +4995,10 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot mode
 			baseCatalogs,
 			baseHealths,
 			connectedInfra,
+			latestUnifiedResourceLastSeen(unifiedView.resources),
 		)
 		m.broadcastProjectionCache.store(entry)
-
-		outRows := cloneBroadcastFrontendRows(entry.baseRows)
-		catalogs := cloneBroadcastResourceCatalogs(entry.baseCatalogs)
-		applyBroadcastActionRefusalsToRows(m, entry, outRows, &catalogs)
-		frontendState.Resources = outRows
-		frontendState.CapabilityCatalog = catalogs.capabilities
-		frontendState.ActionReadinessCatalog = catalogs.actionReadiness
-		frontendState.PolicyCatalog = catalogs.policies
-		frontendState.AISafeSummaryCatalog = catalogs.aiSafeSummaries
-		frontendState.ConnectedInfrastructure = cloneConnectedInfrastructure(entry.connectedInfra)
-		if !unifiedView.freshness.IsZero() {
-			frontendState.LastUpdate = unifiedView.freshness.UnixMilli()
-		}
-		return frontendState
+		return m.applyBroadcastProjectionCacheEntry(entry, frontendState, healthAlerts, now, unifiedView.freshness, false)
 	}
 
 	metricsTargetResolver := unifiedView.metricsTargets

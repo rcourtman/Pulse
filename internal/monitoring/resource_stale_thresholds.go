@@ -317,6 +317,10 @@ type unifiedResourceReadOnlyThresholdProjectionLister interface {
 	GetAllReadOnlyWithMetricsTargetsAndStaleThresholds() ([]unifiedresources.Resource, map[string]unifiedresources.MetricsTarget, map[unifiedresources.DataSource]time.Duration, unifiedresources.ReadGeneration)
 }
 
+type unifiedResourceReadGenerationPeeker interface {
+	PeekReadGenerationAndStaleThresholds() (unifiedresources.ReadGeneration, map[unifiedresources.DataSource]time.Duration, bool)
+}
+
 // unifiedProjectionResourcesWithStaleThresholds lists a read state with the
 // thresholds the listed generation was judged by: the resource store's
 // configured ones, or nil (the registry defaults) for a read state that

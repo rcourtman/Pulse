@@ -39,6 +39,7 @@ type broadcastProjectionCacheEntry struct {
 	baseCatalogs              broadcastResourceCatalogs
 	baseHealths               []unifiedresources.ResourceHealth
 	connectedInfra            []models.ConnectedInfrastructureItemFrontend
+	fallbackFreshness         time.Time
 }
 
 func (c *broadcastProjectionCache) lookup(
@@ -79,6 +80,7 @@ func newBroadcastProjectionCacheEntry(
 	baseCatalogs broadcastResourceCatalogs,
 	baseHealths []unifiedresources.ResourceHealth,
 	connectedInfra []models.ConnectedInfrastructureItemFrontend,
+	fallbackFreshness time.Time,
 ) *broadcastProjectionCacheEntry {
 	var thresholdsCopy map[unifiedresources.DataSource]time.Duration
 	if staleThresholds != nil {
@@ -96,6 +98,7 @@ func newBroadcastProjectionCacheEntry(
 		baseCatalogs:              baseCatalogs,
 		baseHealths:               baseHealths,
 		connectedInfra:            connectedInfra,
+		fallbackFreshness:         fallbackFreshness,
 	}
 }
 
