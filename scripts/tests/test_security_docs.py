@@ -1012,6 +1012,48 @@ class SecurityDocsTest(unittest.TestCase):
         binding_go = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
         self.assertIn('"bound_by_token_ids"', binding_go)
 
+    def test_security_review_and_auth_packet_cover_sso_trusted_origins_and_oidc_timeout(self):
+        review_doc = ROOT / "docs/SECURITY_REVIEW.md"
+        auth_packet_doc = ROOT / "docs/security-review/AUTH_CREDENTIAL_REVIEW.md"
+        for src in (review_doc, auth_packet_doc):
+            mirror = ROOT / "frontend-modern/public" / src.relative_to(ROOT)
+            self.assertEqual(src.read_bytes(), mirror.read_bytes(), f"mirror mismatch for {src}")
+
+        review_norm = " ".join(review_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "host-only `PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in for same-host loopback and link-local unicast SSO providers",
+            "keys origins by IDNA ASCII host to match `net/http` connection pooling",
+            "binds dialer relaxation to the round tripper's matched origin context",
+            "ignored in hosted Pulse Cloud mode",
+            "`internal/api/sso_outbound.go`",
+            "`internal/api/sso_trusted_origins_test.go`",
+            "`pkg/securityutil/local_address_origins.go`",
+            "`pkg/securityutil/local_address_origins_test.go`",
+        ):
+            with self.subTest(doc="SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+        packet_norm = " ".join(auth_packet_doc.read_text(encoding="utf-8").split())
+        for phrase in (
+            "15-second OIDC IdP HTTP client timeout across default and custom-CA clients",
+            "host-only `PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in for same-host loopback and link-local unicast SSO fetches (ignored in hosted Pulse Cloud mode)",
+            "OIDC IdP discovery, JWKS refresh, code exchange, and refresh requests enforce a 15-second HTTP client timeout on both default and custom-CA clients",
+            "host-configured `PULSE_SSO_TRUSTED_ORIGINS` relaxes loopback and link-local unicast checks only for exact IDNA ASCII `https://` SSO origins bound to the round tripper's request context",
+            "`internal/api/sso_outbound.go`",
+            "`internal/api/oidc_jwks_timeout_test.go`",
+            "`internal/api/sso_trusted_origins_test.go`",
+            "`pkg/securityutil/local_address_origins.go`",
+            "`pkg/securityutil/local_address_origins_test.go`",
+        ):
+            with self.subTest(doc="AUTH_CREDENTIAL_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, packet_norm)
+
+        sso_outbound_go = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        self.assertIn('const ssoTrustedOriginsEnv = "PULSE_SSO_TRUSTED_ORIGINS"', sso_outbound_go)
+        self.assertIn("LocalAddressOrigins: ssoTrustedOrigins()", sso_outbound_go)
+        local_origins_go = (ROOT / "pkg/securityutil/local_address_origins.go").read_text(encoding="utf-8")
+        self.assertIn("func ParseLocalAddressOrigins(", local_origins_go)
+
 
 if __name__ == "__main__":
     unittest.main()

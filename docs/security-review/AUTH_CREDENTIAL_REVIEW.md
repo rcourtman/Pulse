@@ -21,7 +21,7 @@ Test against a named commit so that every observation can be reproduced.
 - Live session and API-token withdrawal enforcement across request-body reads, SSE log streams, ZIP support-bundle downloads, and WebSocket connections
 - Organization binding, narrow organization-owner `PUT /api/runtime/branding` (`white_label` entitlement without instance-admin `/api/system/settings/update` access), and cross-tenant denial behavior
 - Proxy authentication, forwarded request boundaries, and exact-origin CSRF checks on proxy-auth, Basic, and API-token browser writes
-- OIDC and SAML 2.0 authentication boundaries, including SP-initiated SAML login cookie binding, single-use replay rejection, default-off `allowIdpInitiated`, validated SP-initiated SLO, issuer-scoped SSO principals, and fail-closed group-role mapping replacement
+- OIDC and SAML 2.0 authentication boundaries, including SP-initiated SAML login cookie binding, single-use replay rejection, default-off `allowIdpInitiated`, validated SP-initiated SLO, issuer-scoped SSO principals, fail-closed group-role mapping replacement, the 15-second OIDC IdP HTTP client timeout across default and custom-CA clients, and the host-only `PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in for same-host loopback and link-local unicast SSO fetches (ignored in hosted Pulse Cloud mode)
 - Authorization for configuration export and import
 - Encryption key creation, permissions, migration, and validation
 - AES-GCM encryption and decryption behavior
@@ -61,6 +61,7 @@ unnecessary secret exposure that would increase the impact of host compromise.
 - Browser session writes enforce `X-CSRF-Token` against live server-side session tokens, and cross-site browser writes using proxy-auth, Basic, or API-token credentials enforce exact-origin checks.
 - Logged-out sessions and revoked or narrowed tokens lose access promptly on in-flight request bodies, SSE streams, ZIP support-bundle downloads, and open WebSocket connections.
 - SP-initiated SAML responses are accepted at most once from the initiating browser within their 10-minute window, IdP-initiated assertions stay disabled by default, and repointing an SSO provider to a different issuer does not transfer saved roles across issuer-scoped principals.
+- OIDC IdP discovery, JWKS refresh, code exchange, and refresh requests enforce a 15-second HTTP client timeout on both default and custom-CA clients, and host-configured `PULSE_SSO_TRUSTED_ORIGINS` relaxes loopback and link-local unicast checks only for exact IDNA ASCII `https://` SSO origins bound to the round tripper's request context while keeping TLS verification, same-origin redirects, unconditional cloud metadata refusals, and hosted Pulse Cloud defaults intact.
 - Organization selection cannot bypass tenant authorization.
 - Management operations require management authority.
 - Export and import authorization happens before request bodies are consumed
@@ -114,10 +115,12 @@ Authentication and authorization:
 - `internal/api/saml_service.go`
 - `internal/api/sso_load_state.go`
 - `internal/api/sso_management_admission.go`
+- `internal/api/sso_outbound.go`
 - `internal/config/sso.go`
 - `internal/api/api_token_scope_transport_integration_test.go`
 - `internal/api/log_bundle_authority_test.go`
 - `internal/api/log_stream_auth_test.go`
+- `internal/api/oidc_jwks_timeout_test.go`
 - `internal/api/oidc_legacy_callback_recovery_test.go`
 - `internal/api/proxy_csrf_origin_test.go`
 - `internal/api/router_csrf_middleware_test.go`
@@ -129,8 +132,11 @@ Authentication and authorization:
 - `internal/api/saml_service_test.go`
 - `internal/api/sso_oidc_issuer_test.go`
 - `internal/api/sso_provider_write_authority_test.go`
+- `internal/api/sso_trusted_origins_test.go`
 - `internal/api/middleware_tenant_authorization_test.go`
 - `pkg/auth/`
+- `pkg/securityutil/local_address_origins.go`
+- `pkg/securityutil/local_address_origins_test.go`
 
 Credential storage, diagnostics redaction, and configuration transfer:
 
