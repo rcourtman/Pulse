@@ -30,24 +30,32 @@ SPEC.loader.exec_module(SCOPE)
 SUITE = "scripts/tests/test_oidc_session_docs.py"
 GUIDES = ("docs/OIDC.md", "frontend-modern/public/docs/OIDC.md")
 HELP_TEST = "frontend-modern/src/features/docs/__tests__/oidcSetupDocs.test.ts"
-STATIC_HELP_CASES = {
-    "ACTIONS": "scripts/tests/test_actions_patrol_and_resources_auth_docs.py",
-    "AI_PATROL": "scripts/tests/test_patrol_filesystem_verdict_help_docs.py",
-    "AI_PATROL_QUALIFICATION": "scripts/tests/test_patrol_qualification_and_metrics_docs.py",
-    "API": "scripts/tests/test_api_business_branding_docs.py",
-    "AUTO_UPDATE": "scripts/tests/test_agent_update_and_availability_auth_docs.py",
-    "CENTRALIZED_MANAGEMENT": "scripts/tests/test_workplace_help_docs.py",
-    "FAQ": "scripts/tests/test_faq_degraded_collection_and_sso_docs.py",
-    "KUBERNETES": "scripts/tests/test_kubernetes_cluster_health_help_docs.py",
-    "MAP": "scripts/tests/test_map_stale_help_docs.py",
-    "MSP": "scripts/tests/test_reporting_schedule_docs.py",
-    "MULTI_TENANT": "scripts/tests/test_alerting_and_org_auth_docs.py",
-    "RBAC": "scripts/tests/test_rbac_seat_limit_docs.py",
-    "RECOVERY": "scripts/tests/test_recovery_stale_help_docs.py",
-    "RELAY": "scripts/tests/test_relay_and_map_docs.py",
-    "UNIFIED_RESOURCES": "scripts/tests/test_unified_resources_stale_help_docs.py",
-    "ZFS_MONITORING": "scripts/tests/test_physical_disk_stale_help_docs.py",
-}
+STATIC_HELP_CASES = (
+    ("ACTIONS", "scripts/tests/test_actions_patrol_and_resources_auth_docs.py"),
+    ("AI_PATROL", "scripts/tests/test_patrol_filesystem_verdict_help_docs.py"),
+    ("AI_PATROL_QUALIFICATION", "scripts/tests/test_patrol_qualification_and_metrics_docs.py"),
+    ("API", "scripts/tests/test_api_business_branding_docs.py"),
+    ("API", "scripts/tests/test_alert_intent_policy_api_docs.py"),
+    ("API", "scripts/tests/test_api_maintenance_and_registration_docs.py"),
+    ("API", "scripts/tests/test_system_settings_auto_update_api_docs.py"),
+    ("AUTO_UPDATE", "scripts/tests/test_agent_update_and_availability_auth_docs.py"),
+    ("AUTO_UPDATE", "scripts/tests/test_auto_update_channels_and_pro_docs.py"),
+    ("AUTO_UPDATE", "scripts/tests/test_pro_and_ops_auto_update_docs.py"),
+    ("CENTRALIZED_MANAGEMENT", "scripts/tests/test_workplace_help_docs.py"),
+    ("CLOUD_COMPANION", "scripts/tests/test_cloud_companion_and_patrol_help_docs.py"),
+    ("FAQ", "scripts/tests/test_faq_degraded_collection_and_sso_docs.py"),
+    ("KUBERNETES", "scripts/tests/test_kubernetes_cluster_health_help_docs.py"),
+    ("MAP", "scripts/tests/test_map_stale_help_docs.py"),
+    ("MSP", "scripts/tests/test_reporting_schedule_docs.py"),
+    ("MULTI_TENANT", "scripts/tests/test_alerting_and_org_auth_docs.py"),
+    ("RBAC", "scripts/tests/test_rbac_seat_limit_docs.py"),
+    ("RECOVERY", "scripts/tests/test_recovery_stale_help_docs.py"),
+    ("RELAY", "scripts/tests/test_relay_and_map_docs.py"),
+    ("UNIFIED_RESOURCES", "scripts/tests/test_unified_resources_help_docs.py"),
+    ("UNIFIED_RESOURCES", "scripts/tests/test_unified_resources_stale_help_docs.py"),
+    ("ZFS_MONITORING", "scripts/tests/test_physical_disk_stale_help_docs.py"),
+    ("monitoring/METRICS_DATA_FLOW", "scripts/tests/test_metrics_data_flow_docs.py"),
+)
 DIAGNOSTICS = (
     "scripts/tests/test_troubleshooting_logs.py",
     "scripts/tests/test_vm_disk_diagnostics.py",
@@ -217,7 +225,7 @@ class OwningChecksTest(unittest.TestCase):
         self.assertIn("        if: github.event_name == 'pull_request'\n", step)
         self.assertNotIn("continue-on-error:", source)
         commands = step.split("        run: |\n", 1)[1].splitlines()
-        for suite in STATIC_HELP_CASES.values():
+        for _, suite in STATIC_HELP_CASES:
             self.assertIn(suite.encode(), SCOPE.DOC_SUITES)
             self.assertIn(f"          python3 {suite}", commands)
 
@@ -357,17 +365,17 @@ class GitClassifierTest(unittest.TestCase):
         self.assertIn("Summary: 2/2 passed", result.stdout)
 
     def test_static_help_witnesses_route_without_hiding_mixed_source(self):
-        for guide, suite in STATIC_HELP_CASES.items():
-            with self.subTest(guide=guide):
+        for guide, suite in STATIC_HELP_CASES:
+            with self.subTest(guide=guide, suite=suite):
                 base = self.git("rev-parse", "HEAD")
-                self.write(suite, "# Static documentation witness\n")
-                self.write(f"docs/{guide}.md", "# Documented status\n")
-                self.write(f"frontend-modern/public/docs/{guide}.md", "# Documented status\n")
+                self.write(suite, f"# Static documentation witness ({suite})\n")
+                self.write(f"docs/{guide}.md", f"# Documented status ({suite})\n")
+                self.write(f"frontend-modern/public/docs/{guide}.md", f"# Documented status ({suite})\n")
                 docs = self.commit()
                 self.assertEqual(self.classify(base, docs)["code"], "false")
                 self.assertEqual(self.classify(base, docs, event="push")["code"], "false")
                 self.assertEqual(self.classify(base, docs, branch="release/v6.4")["code"], "true")
-                self.write("internal/api/server.go", f"package api // {guide}\n")
+                self.write("internal/api/server.go", f"package api // {guide} {suite}\n")
                 mixed = self.commit()
                 self.assertEqual(self.classify(base, mixed)["code"], "true")
 
