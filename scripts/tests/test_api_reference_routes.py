@@ -219,13 +219,19 @@ ROUTE_ANCHORS = [
      'r.mux.HandleFunc("/api/system/settings/telemetry-reset-id", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.systemSettingsHandler.HandleResetTelemetryID)))'),
     ("`GET /api/license/monitored-system-ledger`:",
      "internal/api/router_routes_licensing.go",
-     'r.mux.HandleFunc("GET /api/license/monitored-system-ledger", RequireAuth(r.config, r.handleMonitoredSystemLedger))'),
+     'r.mux.HandleFunc("GET /api/license/monitored-system-ledger", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleMonitoredSystemLedger)))'),
     ("`POST /api/license/monitored-system-ledger/preview`:",
      "internal/api/router_routes_licensing.go",
-     'r.mux.HandleFunc("POST /api/license/monitored-system-ledger/preview", RequireAuth(r.config, r.handleMonitoredSystemLedgerPreview))'),
+     'r.mux.HandleFunc("POST /api/license/monitored-system-ledger/preview", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleMonitoredSystemLedgerPreview)))'),
     ("`POST /api/license/monitored-system-ledger/explain`:",
      "internal/api/router_routes_licensing.go",
-     'r.mux.HandleFunc("POST /api/license/monitored-system-ledger/explain", RequireAuth(r.config, r.handleMonitoredSystemLedgerExplain))'),
+     'r.mux.HandleFunc("POST /api/license/monitored-system-ledger/explain", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleMonitoredSystemLedgerExplain)))'),
+    ("### Monitored System Ledger (Authenticated, `monitoring:read`)",
+     "internal/api/router_routes_licensing.go",
+     'r.mux.HandleFunc("GET /api/license/monitored-system-ledger", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead,'),
+    ("### License Status (Admin, `settings:read`)",
+     "internal/api/router_routes_licensing.go",
+     'r.mux.HandleFunc("/api/license/status", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.licenseHandlers.HandleLicenseStatus)))'),
 ]
 
 
