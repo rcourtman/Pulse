@@ -1433,9 +1433,19 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "For a receiver on the Pulse machine itself, add `127.0.0.1`.",
             "[Webhooks guide](WEBHOOKS.md)",
             "Cloud metadata addresses stay blocked.",
+            "Even if you allowlist a covering private or link-local range, Pulse refuses cloud metadata and credential endpoints at both URL validation and dial time.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, bullet)
+
+        alerting_norm = " ".join(DOC.read_text(encoding="utf-8").split())
+        self.assertEqual(DOC.read_bytes(), SHIPPED.read_bytes())
+        for phrase in (
+            "Both alert webhooks and Apprise HTTP endpoints enforce the shared cloud metadata and credential endpoint floor",
+            "ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and dial time.",
+        ):
+            with self.subTest(doc="docs/ALERTING.md", phrase=phrase):
+                self.assertIn(phrase, alerting_norm)
 
     def test_resource_maintenance_window_scope_and_startup_continuity_help(self):
         alerting_doc = DOC.read_text(encoding="utf-8")

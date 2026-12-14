@@ -139,9 +139,14 @@ most 1024 bytes) so unusual resource names cannot break grouped deliveries.
 Pulse always runs `apprise` from `PATH` (ignoring custom CLI binary paths) and
 discards any configured target starting with `-` so it cannot be parsed as a
 CLI flag. Across both Apprise CLI and HTTP modes, the delivery timeout defaults
-to **15 seconds** and is clamped between **5 and 120 seconds**. Apprise HTTP
-mode uses the same DNS-pinned, non-proxied HTTP transport and private-IP
-allowlist as alert webhooks and ignores `HTTP_PROXY` and `HTTPS_PROXY`.
+to **15 seconds** and is clamped between **5 and 120 seconds**. Apprise HTTP mode uses the same DNS-pinned, non-proxied HTTP transport and
+private-IP allowlist as alert webhooks and ignores `HTTP_PROXY` and
+`HTTPS_PROXY`. Both alert webhooks and Apprise HTTP endpoints enforce the
+shared cloud metadata and credential endpoint floor (`169.254.169.0/24`,
+`169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`,
+`192.0.0.192`, `168.63.129.16`, `metadata.google.internal`, `metadata.goog`,
+and IPv6 transition forms) ahead of **Allowed Private IP Ranges for Webhooks**
+at both URL validation and dial time.
 
 Managing notification destinations and rehearsals (`/api/notifications/*`)
 requires an instance administrator or an organization owner or admin in a
@@ -254,7 +259,9 @@ before deciding whether to retry.
   for Webhooks** under **Settings → System → Network → Webhook Security**, then
   save. For a receiver on the Pulse machine itself, add `127.0.0.1`. The
   [Webhooks guide](WEBHOOKS.md) covers `::1` and Docker. Cloud metadata
-  addresses stay blocked.
+  addresses stay blocked. Even if you allowlist a covering private or
+  link-local range, Pulse refuses cloud metadata and credential endpoints at
+  both URL validation and dial time.
 - **Rejected by destination:** the server answered but refused the message,
   such as an HTTP 400 or 404, or a mail server refusing a recipient. Check the
   URL path, recipient and any custom payload template.
