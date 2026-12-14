@@ -237,6 +237,20 @@ its **Last success**. Concurrent shutdown or configuration replacement cancels
 superseded watchdog cycles so an in-flight heartbeat cannot overwrite a clean
 shutdown record or the new destination's status.
 
+The watchdog ping URL must be an `http://` or `https://` base success URL
+(up to 2,048 characters) with no embedded user credentials, URL fragment, or
+trailing `/start`, `/fail`, or `/log` suffix. Pulse rejects `localhost`,
+`.localhost`, loopback, link-local, unspecified, and the Pulse host's own
+network interface addresses both when saving and again after DNS resolution at
+dial time, while still allowing a separately hosted LAN watchdog on a private
+network. Heartbeat requests use a 10-second timeout, bypass HTTP proxy
+environment variables, and do not follow HTTP redirects so the secret ping path
+cannot be forwarded to another proxy or origin. `GET /api/alerts/deadman/config`
+returns `***REDACTED***` rather than echoing the saved ping URL, and
+`GET /api/alerts/deadman/status` omits the URL and its fingerprint. Saving or
+clearing the watchdog URL (`PUT /api/alerts/deadman/config`) requires an
+organization administrator or an explicit RBAC alerts-write grant.
+
 ## Check that DNS answers correctly
 
 Choose the **DNS resolution** protocol (or the **DNS resolver (Pi-hole / AdGuard / Unbound)** preset) to verify that a resolver such as Pi-hole, AdGuard Home, Technitium, or Unbound answers queries correctly.

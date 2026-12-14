@@ -572,6 +572,47 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             with self.subTest(multi_tenant_phrase=phrase):
                 self.assertIn(phrase, multi_tenant_guide)
 
+    def test_external_watchdog_url_redaction_and_auth_rules_match_source(self) -> None:
+        deadman_cfg = (ROOT / "internal/notifications/deadman_config.go").read_text(encoding="utf-8")
+        deadman_go = (ROOT / "internal/monitoring/deadman.go").read_text(encoding="utf-8")
+        alerts_go = (ROOT / "internal/api/alerting/alerts.go").read_text(encoding="utf-8")
+        routes_go = (ROOT / "internal/api/router_routes_monitoring.go").read_text(encoding="utf-8")
+
+        for marker in (
+            "const MaxDeadManPingURLLength = 2048",
+            '[]string{"/start", "/fail", "/log"}',
+            "IsDeadManSameHostIP",
+        ):
+            with self.subTest(deadman_cfg_marker=marker):
+                self.assertIn(marker, deadman_cfg)
+
+        for marker in (
+            "deadManRequestTimeout               = 10 * time.Second",
+            "transport.Proxy = nil",
+            "return http.ErrUseLastResponse",
+            "transport.DialContext = deadManDialContext",
+        ):
+            with self.subTest(deadman_go_marker=marker):
+                self.assertIn(marker, deadman_go)
+
+        self.assertIn('const deadManRedactedPingURL = "***REDACTED***"', alerts_go)
+        self.assertIn('case "config", "deadman/config", "intent-policies":', routes_go)
+        self.assertIn("requireAlertPolicyManager", routes_go)
+        self.assertIn("`***REDACTED***`", self.doc)
+
+        for phrase in (
+            "base success URL (up to 2,048 characters)",
+            "trailing /start, /fail, or /log suffix",
+            "Pulse rejects localhost, .localhost, loopback, link-local, unspecified, and the Pulse host's own network interface addresses",
+            "10-second timeout, bypass HTTP proxy environment variables, and do not follow HTTP redirects",
+            "GET /api/alerts/deadman/config returns",
+            "GET /api/alerts/deadman/status omits the URL and its fingerprint",
+            "PUT /api/alerts/deadman/config",
+            "organization administrator or an explicit RBAC alerts-write grant",
+        ):
+            with self.subTest(watchdog_phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
 
 if __name__ == "__main__":
     unittest.main()
