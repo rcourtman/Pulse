@@ -584,7 +584,7 @@ class AuthenticationDiagnosticDocsTest(unittest.TestCase):
             "403 `CSRF origin validation failed`",
             "csrf_failure",
             "Sec-Fetch-Site: same-site",
-            "matches Pulse's exact scheme, host and port",
+            "matches Pulse's exact scheme, host, and port",
             "opaque `null` origin is rejected",
             "PULSE_TRUSTED_PROXY_CIDRS",
             "REVERSE_PROXY.md#before-configuring-the-proxy",
