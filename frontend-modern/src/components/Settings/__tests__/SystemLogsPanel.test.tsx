@@ -1,8 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DiagnosticsPanel } from '../DiagnosticsPanel';
 import { SystemLogsPanel } from '../SystemLogsPanel';
-import diagnosticsPanelSource from '../DiagnosticsPanel.tsx?raw';
-import systemLogsPanelSource from '../SystemLogsPanel.tsx?raw';
 
 let mockLogs: string[] = [];
 
@@ -28,6 +27,18 @@ vi.mock('../useSystemLogsPanelState', () => ({
   }),
 }));
 
+vi.mock('../useDiagnosticsPanelState', () => ({
+  useDiagnosticsPanelState: () => ({
+    diagnosticsData: () => null,
+    error: () => '',
+    exportDiagnostics: vi.fn(),
+    exportLoading: () => false,
+    loading: () => false,
+    notice: () => '',
+    runDiagnostics: vi.fn(),
+  }),
+}));
+
 afterEach(() => {
   mockLogs = [];
   cleanup();
@@ -35,14 +46,35 @@ afterEach(() => {
 
 describe('SystemLogsPanel architecture', () => {
   it('keeps support-page controls touch-sized on phones', () => {
-    expect(diagnosticsPanelSource).toContain('min-h-11 sm:min-h-9 min-w-11 sm:min-w-10');
-    expect(diagnosticsPanelSource).toContain('flex min-h-11 sm:min-h-9 items-center');
-    expect(systemLogsPanelSource).toContain('form-select min-h-11 sm:min-h-9');
-    expect(systemLogsPanelSource).toContain('min-h-11 sm:min-h-9 min-w-11 sm:min-w-9');
+    render(() => <DiagnosticsPanel />);
+    const [runDiagnostics] = screen.getAllByRole('button', { name: /Run diagnostics/i });
+    expect(runDiagnostics).toHaveClass('min-h-11', 'sm:min-h-9', 'min-w-11', 'sm:min-w-10');
+    cleanup();
+
+    render(() => <SystemLogsPanel />);
+    expect(screen.getByRole('combobox', { name: 'Server Log Level:' })).toHaveClass(
+      'form-select',
+      'min-h-11',
+      'sm:min-h-9',
+    );
+    expect(screen.getByRole('button', { name: 'Pause Stream' })).toHaveClass(
+      'min-h-11',
+      'sm:min-h-9',
+      'min-w-11',
+      'sm:min-w-9',
+    );
+    expect(screen.getByRole('button', { name: 'Clear Log Output' })).toHaveClass(
+      'min-h-11',
+      'sm:min-h-9',
+      'min-w-11',
+      'sm:min-w-9',
+    );
   });
 
   it('keeps new log lines immediately readable', () => {
-    expect(systemLogsPanelSource).not.toContain('animate-enter');
+    mockLogs = ['2026-11-23T19:00:00Z INFO scheduler started'];
+    const { container } = render(() => <SystemLogsPanel />);
+    expect(container.querySelectorAll('.animate-enter')).toHaveLength(0);
   });
 
   it('preserves accessible scope and privacy descriptions on the composed controls', () => {
@@ -66,11 +98,17 @@ describe('SystemLogsPanel architecture', () => {
   });
 
   it('uses explicit dark-surface border and hover contrast inside the terminal and styles Diagnostics link', () => {
-    expect(systemLogsPanelSource).toContain('border-slate-800/80');
-    expect(systemLogsPanelSource).toContain('hover:bg-slate-900/70');
-    expect(systemLogsPanelSource).not.toContain('border-border-subtle');
-    expect(diagnosticsPanelSource).not.toContain('text-link');
-    expect(diagnosticsPanelSource).toContain('text-blue-600 dark:text-blue-400 hover:underline');
+    mockLogs = ['2026-11-23T19:00:00Z INFO scheduler started'];
+    render(() => <SystemLogsPanel />);
+    const logRow = screen.getByText(/scheduler started/).closest('div');
+    expect(logRow).toHaveClass('border-slate-800/80', 'hover:bg-slate-900/70');
+    expect(logRow).not.toHaveClass('border-border-subtle');
+    cleanup();
+
+    render(() => <DiagnosticsPanel />);
+    const helpLink = screen.getByRole('link', { name: 'Safe diagnostics and sharing' });
+    expect(helpLink).toHaveClass('text-blue-600', 'dark:text-blue-400', 'hover:underline');
+    expect(helpLink).not.toHaveClass('text-link');
   });
 
   it('filters streamed log lines client-side and allows clearing the filter', () => {

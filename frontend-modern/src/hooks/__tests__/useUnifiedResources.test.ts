@@ -5,7 +5,6 @@ import { buildProxmoxPageModel } from '@/features/proxmox/proxmoxPageModel';
 import { getDockerContainerLifecycleDisabledReason } from '@/features/docker/dockerContainerLifecycleActions';
 import type { State } from '@/types/api';
 import type { Resource } from '@/types/resource';
-import useUnifiedResourcesSource from '../useUnifiedResources.ts?raw';
 import { RESOURCE_METADATA_CHANGED_EVENT } from '@/utils/resourceMetadataEvents';
 
 type UseUnifiedResourcesModule = typeof import('@/hooks/useUnifiedResources');
@@ -3816,8 +3815,22 @@ describe('useUnifiedResources', () => {
     for (const cleanup of disposals) cleanup();
   });
 
-  it('uses the shared org scope helper for cache and fetch state', () => {
-    expect(useUnifiedResourcesSource).toContain('normalizeOrgScope(getOrgID())');
-    expect(useUnifiedResourcesSource).not.toContain("const DEFAULT_ORG_SCOPE = 'default'");
+  it('uses the shared org scope helper for cache and fetch state', async () => {
+    apiFetchMock.mockResolvedValue(resourceResponse([v2Resource]));
+    eventBus.emit('org_switched', 'default');
+    let dispose!: () => void;
+    let hook!: ReturnType<typeof useUnifiedResources>;
+    createRoot((d) => {
+      dispose = d;
+      hook = useUnifiedResources({ query: 'type=node', cacheKey: 'nodes-scope-norm' });
+    });
+    await waitForResourceCount(() => hook.resources().length);
+    const callsAfterDefault = apiFetchMock.mock.calls.length;
+
+    eventBus.emit('org_switched', '   ');
+    await flushAsync();
+    expect(hook.resources()).toHaveLength(1);
+    expect(apiFetchMock.mock.calls.length).toBe(callsAfterDefault);
+    dispose();
   });
 });

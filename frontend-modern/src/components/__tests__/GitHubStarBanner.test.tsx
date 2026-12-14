@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
-import gitHubStarBannerSource from '../GitHubStarBanner.tsx?raw';
 
 type BannerResource = { id: string; name: string };
 
@@ -213,10 +212,14 @@ describe('GitHubStarBanner', () => {
     );
     expect(localStorage.getItem(DISMISSED_KEY)).toBe('true');
   });
-});
 
-describe('GitHubStarBanner mobile navigation clearance', () => {
-  it('reads the published bottom navigation height', () => {
-    expect(gitHubStarBannerSource).toContain('bottom-(--pulse-mobile-nav-height)');
+  it('reads the published bottom navigation height', async () => {
+    seedEligibleEngagement();
+    setResourceCount(3);
+    await renderBanner();
+
+    const heading = await screen.findByText('Enjoying Pulse?');
+    const banner = heading.closest('section');
+    expect(banner).toHaveClass('bottom-(--pulse-mobile-nav-height)');
   });
 });

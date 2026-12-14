@@ -9,7 +9,6 @@ import {
   Suspense,
 } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import useWorkloadsSource from '../useWorkloads.ts?raw';
 import { guestDiskDeferrals } from '@/components/Workloads/__fixtures__/guestDiskDeferrals';
 import type { VM } from '@/types/api';
 import type { Resource } from '@/types/resource';
@@ -2029,10 +2028,27 @@ describe('useWorkloads', () => {
     dispose();
   });
 
-  it('normalizes org scope through the shared helper', () => {
-    expect(useWorkloadsSource).toContain('normalizeOrgScope(getOrgID())');
-    expect(useWorkloadsSource).not.toContain("const DEFAULT_ORG_SCOPE = 'default'");
-    expect(useWorkloadsSource).not.toContain('const normalizeOrgScope =');
+  it('normalizes org scope through the shared helper', async () => {
+    eventBus.emit('org_switched', 'default');
+    apiFetchJSONMock.mockResolvedValue({
+      data: [sampleResource],
+      meta: { totalPages: 1 },
+    });
+    let dispose = () => {};
+    let result: ReturnType<typeof useWorkloads> | undefined;
+    createRoot((d) => {
+      dispose = d;
+      result = useWorkloads();
+    });
+    await flushAsync();
+    await waitForWorkloadCount(() => result!.workloads().length);
+    const callsAfterDefault = apiFetchJSONMock.mock.calls.length;
+
+    eventBus.emit('org_switched', '   ');
+    await flushAsync();
+    expect(result!.workloads()).toHaveLength(1);
+    expect(apiFetchJSONMock.mock.calls.length).toBe(callsAfterDefault);
+    dispose();
   });
 
   it.each(['api', 'snapshot'] as const)(

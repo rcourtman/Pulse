@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PlatformWindowedRows } from '../PlatformWindowedRows';
 import { PlatformWindowedList } from '../PlatformWindowedList';
-import platformWindowedItemsSource from '../usePlatformWindowedItems.ts?raw';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import {
   PlatformSortableTableHead,
@@ -17,8 +16,21 @@ describe('PlatformWindowedRows', () => {
   afterEach(cleanup);
 
   it('keeps phone touch scrolling on the browser-native page path', () => {
-    expect(platformWindowedItemsSource).toContain('bindWindowedPageScrollEvents');
-    expect(platformWindowedItemsSource).not.toContain("addEventListener('touch");
+    const addEventListenerSpy = vi.spyOn(window, 'addEventListener');
+    const items = () => Array.from({ length: 1_000 }, (_, index) => index);
+    render(() => (
+      <table>
+        <tbody>
+          <PlatformWindowedRows items={items}>
+            {(item) => <tr data-row-id={item} />}
+          </PlatformWindowedRows>
+        </tbody>
+      </table>
+    ));
+
+    const eventTypes = addEventListenerSpy.mock.calls.map(([eventType]) => String(eventType));
+    expect(eventTypes).toEqual(expect.arrayContaining(['scroll', 'wheel', 'resize']));
+    expect(eventTypes.some((eventType) => eventType.startsWith('touch'))).toBe(false);
   });
 
   it('mounts small tables in full without virtual spacer rows', () => {
