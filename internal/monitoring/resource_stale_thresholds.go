@@ -313,6 +313,10 @@ type unifiedResourceThresholdProjectionLister interface {
 	GetAllWithMetricsTargetsAndStaleThresholds() ([]unifiedresources.Resource, map[string]unifiedresources.MetricsTarget, map[unifiedresources.DataSource]time.Duration)
 }
 
+type unifiedResourceReadOnlyThresholdProjectionLister interface {
+	GetAllReadOnlyWithMetricsTargetsAndStaleThresholds() ([]unifiedresources.Resource, map[string]unifiedresources.MetricsTarget, map[unifiedresources.DataSource]time.Duration, uint64)
+}
+
 // unifiedProjectionResourcesWithStaleThresholds lists a read state with the
 // thresholds the listed generation was judged by: the resource store's
 // configured ones, or nil (the registry defaults) for a read state that
@@ -320,6 +324,10 @@ type unifiedResourceThresholdProjectionLister interface {
 func unifiedProjectionResourcesWithStaleThresholds(
 	lister unifiedResourceReadStateLister,
 ) ([]unifiedresources.Resource, MetricsTargetResourceStore, map[unifiedresources.DataSource]time.Duration) {
+	if projection, ok := lister.(unifiedResourceReadOnlyThresholdProjectionLister); ok {
+		resources, targets, thresholds, _ := projection.GetAllReadOnlyWithMetricsTargetsAndStaleThresholds()
+		return resources, projectionMetricsTargets(targets), thresholds
+	}
 	if projection, ok := lister.(unifiedResourceThresholdProjectionLister); ok {
 		resources, targets, thresholds := projection.GetAllWithMetricsTargetsAndStaleThresholds()
 		return resources, projectionMetricsTargets(targets), thresholds

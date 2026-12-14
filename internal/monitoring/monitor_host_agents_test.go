@@ -8697,6 +8697,10 @@ func (s *broadcastProjectionCountingStore) GetAllWithMetricsTargetsAndStaleThres
 	s.reads++
 	return s.MonitorAdapter.GetAllWithMetricsTargetsAndStaleThresholds()
 }
+func (s *broadcastProjectionCountingStore) GetAllReadOnlyWithMetricsTargetsAndStaleThresholds() ([]unifiedresources.Resource, map[string]unifiedresources.MetricsTarget, map[unifiedresources.DataSource]time.Duration, uint64) {
+	s.reads++
+	return s.MonitorAdapter.GetAllReadOnlyWithMetricsTargetsAndStaleThresholds()
+}
 func (*broadcastProjectionCountingStore) TryReplaceRegistryForRead(models.StateSnapshot, time.Duration, func() map[unifiedresources.DataSource][]unifiedresources.IngestRecord) bool {
 	return false
 }

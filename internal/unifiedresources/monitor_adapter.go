@@ -1056,6 +1056,18 @@ func (a *MonitorAdapter) GetAllWithMetricsTargetsAndStaleThresholds() ([]Resourc
 	return resources, targets, thresholds
 }
 
+// GetAllReadOnlyWithMetricsTargetsAndStaleThresholds returns a shallow slice copy of
+// the generation-cached materialized resources alongside read-only targets, thresholds,
+// and registry generation sequence.
+func (a *MonitorAdapter) GetAllReadOnlyWithMetricsTargetsAndStaleThresholds() ([]Resource, map[string]MetricsTarget, map[DataSource]time.Duration, uint64) {
+	registry, thresholds := a.currentRegistryAndStaleThresholds()
+	if registry == nil {
+		return nil, nil, nil, 0
+	}
+	resources, targets, seq := registry.ListReadOnlyWithMetricsTargets()
+	return resources, targets, thresholds, seq
+}
+
 func (a *MonitorAdapter) unifiedAIAdapter() *UnifiedAIAdapter {
 	registry := a.currentRegistry()
 	if registry == nil {

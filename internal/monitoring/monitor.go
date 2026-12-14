@@ -7471,11 +7471,19 @@ func convertPresentationResourcesForBroadcast(allResources []unifiedresources.Re
 		policies:        make(map[string]json.RawMessage),
 		aiSafeSummaries: make(map[string]string),
 	}
+	capIDByRaw := make(map[string]string, 8)
+	policyIDByRaw := make(map[string]string, 8)
+	summaryIDByText := make(map[string]string, 16)
 	for i, r := range allResources {
 		input := monitorResourceToConvertInput(r)
 		if len(input.Capabilities) > 0 {
-			id := capabilityCatalogID(input.Capabilities)
-			catalogs.capabilities[id] = input.Capabilities
+			rawKey := string(input.Capabilities)
+			id, ok := capIDByRaw[rawKey]
+			if !ok {
+				id = capabilityCatalogID(input.Capabilities)
+				capIDByRaw[rawKey] = id
+				catalogs.capabilities[id] = input.Capabilities
+			}
 			input.CapabilitiesRef = id
 			input.Capabilities = nil
 		}
@@ -7488,14 +7496,23 @@ func convertPresentationResourcesForBroadcast(allResources []unifiedresources.Re
 		// estates carry a handful of distinct postures and templated summary
 		// strings, so refs replace per-resource inline duplication.
 		if len(input.Policy) > 0 {
-			id := capabilityCatalogID(input.Policy)
-			catalogs.policies[id] = input.Policy
+			rawKey := string(input.Policy)
+			id, ok := policyIDByRaw[rawKey]
+			if !ok {
+				id = capabilityCatalogID(input.Policy)
+				policyIDByRaw[rawKey] = id
+				catalogs.policies[id] = input.Policy
+			}
 			input.PolicyRef = id
 			input.Policy = nil
 		}
 		if input.AISafeSummary != "" {
-			id := capabilityCatalogID(json.RawMessage(input.AISafeSummary))
-			catalogs.aiSafeSummaries[id] = input.AISafeSummary
+			id, ok := summaryIDByText[input.AISafeSummary]
+			if !ok {
+				id = capabilityCatalogID(json.RawMessage(input.AISafeSummary))
+				summaryIDByText[input.AISafeSummary] = id
+				catalogs.aiSafeSummaries[id] = input.AISafeSummary
+			}
 			input.AISafeSummaryRef = id
 			input.AISafeSummary = ""
 		}
@@ -7606,13 +7623,22 @@ func validBroadcastMetricsTarget(
 
 func monitorResourceToConvertInput(resource unifiedresources.Resource) models.ResourceConvertInput {
 	resourceType := monitorFrontendResourceType(&resource)
+	targetChanged := false
 	if resource.DiscoveryTarget == nil {
-		resource.DiscoveryTarget = monitorDiscoveryTarget(&resource, resourceType)
+		if target := monitorDiscoveryTarget(&resource, resourceType); target != nil {
+			resource.DiscoveryTarget = target
+			targetChanged = true
+		}
 	}
 	if resource.MetricsTarget == nil {
-		resource.MetricsTarget = monitorMetricsTarget(&resource, resourceType)
+		if target := monitorMetricsTarget(&resource, resourceType); target != nil {
+			resource.MetricsTarget = target
+			targetChanged = true
+		}
 	}
-	unifiedresources.RefreshCanonicalMetadata(&resource)
+	if targetChanged || resource.Canonical == nil || resource.Policy == nil {
+		unifiedresources.RefreshCanonicalMetadata(&resource)
+	}
 	slimResourceForBroadcast(&resource)
 	name, displayName := monitorFrontendNames(&resource, resourceType)
 	platformID := monitorPlatformID(&resource, resourceType)
@@ -7769,7 +7795,9 @@ func slimResourceForBroadcast(resource *unifiedresources.Resource) {
 			}
 			aliases = append(aliases, alias)
 		}
-		canonical.Aliases = aliases
+		copiedCanonical := *canonical
+		copiedCanonical.Aliases = aliases
+		resource.Canonical = &copiedCanonical
 	}
 	if isDefaultBroadcastResourcePolicy(resource.Policy) {
 		resource.Policy = nil
