@@ -147,7 +147,7 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
         for phrase in (
             "**TrueNAS collection failed**",
             "`Health alerts may be missing or out of date. Check the affected TrueNAS connections in Settings, even if the Pulse agent is online.`",
-            "affected **Systems** rows show **Collection error**",
+            "affected **Systems** and **Health Alerts** rows show **Collection error**",
             "**How to check TrueNAS polling**",
             "[Stale TrueNAS data](TRUENAS.md#stale-truenas-data)",
         ):
