@@ -3,6 +3,7 @@
 
 import { logger } from '@/utils/logger';
 import { STORAGE_KEYS } from '@/utils/localStorage';
+import { getServerNow, observeServerDateHeader } from '@/utils/relativeTimeClock';
 
 const AUTH_STORAGE_KEY = STORAGE_KEYS.AUTH;
 const AUTH_USER_STORAGE_KEY = STORAGE_KEYS.AUTH_USER;
@@ -17,6 +18,38 @@ const MAX_API_ERROR_CODE_LENGTH = 128;
 const MAX_API_ERROR_DETAIL_KEY_LENGTH = 128;
 const MAX_API_ERROR_DETAIL_VALUE_LENGTH = 2048;
 const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE']);
+
+const isSameOriginRequestUrl = (url: string): boolean => {
+  if (url.startsWith('/') && !url.startsWith('//')) {
+    return true;
+  }
+  if (typeof window === 'undefined' || !window.location?.origin) {
+    return false;
+  }
+  try {
+    return new URL(url, window.location.origin).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+};
+
+const fetchWithServerClockSync = async (url: string, init?: RequestInit): Promise<Response> => {
+  const requestStartedAtMs = Date.now();
+  const response = await fetch(url, init);
+  if (
+    isSameOriginRequestUrl(url) &&
+    response &&
+    response.type !== 'opaque' &&
+    typeof response.headers?.get === 'function'
+  ) {
+    observeServerDateHeader(response.headers.get('Date'), {
+      requestStartedAtMs,
+      responseReceivedAtMs: Date.now(),
+      ageHeader: response.headers.get('Age'),
+    });
+  }
+  return response;
+};
 
 const sanitizeBoundedText = (value: unknown, maxLength: number): string | null => {
   if (typeof value !== 'string') {
@@ -587,7 +620,7 @@ class ApiClient {
 
     try {
       // Make a simple GET request to trigger CSRF cookie issuance
-      const response = await fetch('/api/health', {
+      const response = await fetchWithServerClockSync('/api/health', {
         method: 'GET',
         credentials: 'include',
       });
@@ -697,7 +730,7 @@ class ApiClient {
       ((expectedOrgID !== undefined || !retry) &&
         (fetchOptions.signal?.aborted ||
           (expectedOrgID !== undefined && (this.getOrgID() || 'default') !== expectedOrgID)));
-    let response = await fetch(url, finalOptions);
+    let response = await fetchWithServerClockSync(url, finalOptions);
     if (responseIsRetired()) return response;
 
     // Session-preferred reads intentionally omit the API token on their first
@@ -712,7 +745,7 @@ class ApiClient {
       this.apiToken &&
       IDEMPOTENT_METHODS.has(method)
     ) {
-      response = await fetch(url, {
+      response = await fetchWithServerClockSync(url, {
         ...finalOptions,
         headers: {
           ...finalHeaders,
@@ -761,7 +794,7 @@ class ApiClient {
         this.setOrgID(null);
         const retryHeaders: Record<string, string> = { ...finalHeaders };
         delete retryHeaders[ORG_HEADER_NAME];
-        return await fetch(url, {
+        return await fetchWithServerClockSync(url, {
           ...fetchOptions,
           headers: retryHeaders,
           credentials: 'include',
@@ -820,7 +853,7 @@ class ApiClient {
         this.csrfToken = refreshedToken;
         logger.debug(`[apiClient] Retrying ${method} ${url} with refreshed CSRF token`);
         finalHeaders['X-CSRF-Token'] = refreshedToken;
-        const retryResponse = await fetch(url, {
+        const retryResponse = await fetchWithServerClockSync(url, {
           ...fetchOptions,
           headers: finalHeaders,
           credentials: 'include',
@@ -846,7 +879,7 @@ class ApiClient {
           } else {
             const retryAt = Date.parse(normalized);
             if (!Number.isNaN(retryAt)) {
-              const waitMs = retryAt - Date.now();
+              const waitMs = retryAt - getServerNow();
               if (waitMs > 0 && waitMs <= 120_000) {
                 waitTime = waitMs;
               }
@@ -867,7 +900,7 @@ class ApiClient {
       }
 
       if (responseIsRetired()) return response;
-      return await fetch(url, {
+      return await fetchWithServerClockSync(url, {
         ...fetchOptions,
         headers: finalHeaders,
         credentials: 'include',
