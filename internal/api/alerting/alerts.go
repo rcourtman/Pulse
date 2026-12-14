@@ -22,6 +22,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
@@ -300,6 +301,15 @@ func (h *AlertHandlers) UpdateDeadManConfig(w http.ResponseWriter, r *http.Reque
 	if err := notifications.ValidateDeadManPingURL(config.PingURL); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
+	}
+	// The watchdog worker pings this URL from the Pulse server, so an
+	// organization administrator without instance authority is held to the
+	// tenant outbound policy (no private networks on Pulse Cloud).
+	if config.PingURL != "" {
+		if err := securityutil.CheckTenantOutboundDestination(r.Context(), config.PingURL); err != nil {
+			http.Error(w, securityutil.TenantOutboundRefusalMessage(r.Context(), err), http.StatusForbidden)
+			return
+		}
 	}
 	if err := monitor.UpdateDeadManConfig(config); err != nil {
 		log.Error().Err(err).Msg("Failed to update dead-man configuration")

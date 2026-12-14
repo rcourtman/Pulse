@@ -11603,3 +11603,15 @@ and `refreshUnifiedResourceReadWithin` carries `maxAge=0` through
 the fence marks the registry stale so the first live read replaces it.
 Verified by `TestBuildRegistryWithProvenanceTracksTransitionsAndCache` and
 `TestMonitorUnifiedResourceSnapshotProvenanceDuringAndAfterDisable`.
+
+### External watchdog delivery refuses cloud metadata destinations (14 December 2026)
+
+`deadManDialContext` in `internal/monitoring/deadman.go` refuses cloud metadata
+hostnames before resolution and holds every resolved address to
+`notifications.IsDeadManForbiddenIP` before dialing: cloud metadata, credential
+and platform service addresses, and same-host addresses including those
+embedded in NAT64, 6to4, Teredo and ISATAP addresses. Separately hosted
+private-network watchdogs remain supported, and the dialer still connects only
+to the checked addresses. Verified by
+`TestDeadManDialRejectsCloudMetadataDestinations` in
+`internal/monitoring/deadman_test.go`.

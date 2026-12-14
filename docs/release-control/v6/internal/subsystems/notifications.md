@@ -2282,3 +2282,16 @@ without a server URL. The policy lives in
 `TestSavedWebhookValuesStayWithTheirAddress` in
 `internal/api/alerting/saved_credential_destination_test.go` pin update and
 Test for each destination.
+
+### External watchdog ping URLs never target metadata services or Pulse itself
+
+`ValidateDeadManPingURL` in `internal/notifications/deadman_config.go` refuses
+cloud metadata hostnames (`metadata.google.internal`, `metadata.goog`) and
+literal cloud metadata, credential and platform service addresses (for example
+169.254.169.254, 168.63.129.16, 100.100.100.200, 192.0.0.192, fd00:ec2::254)
+with a message that never echoes the URL. `IsDeadManSameHostIP` also judges the
+IPv4 destination embedded in NAT64, 6to4, Teredo and ISATAP addresses, and
+`IsDeadManForbiddenIP` combines both checks for delivery-time use. Private LAN
+watchdogs on another host stay valid. `TestValidateDeadManPingURL` and
+`TestIsDeadManForbiddenIP` in `internal/notifications/deadman_config_test.go`
+pin the refusals and the private-network control.

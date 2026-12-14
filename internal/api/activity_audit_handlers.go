@@ -16,6 +16,7 @@ import (
 
 	unifiedresources "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/audit"
+	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -420,6 +421,11 @@ func validateWebhookURL(rawURL string) error {
 		return nil
 	}
 
+	// Cloud metadata service names are refused in any case or trailing-dot form.
+	if pkgsecurityutil.IsCloudMetadataHostname(hostname) {
+		return fmt.Errorf("internal hostnames are not allowed")
+	}
+
 	// Block common internal hostnames
 	lowerHost := strings.ToLower(hostname)
 	blockedPatterns := []string{
@@ -456,6 +462,12 @@ func validateWebhookURL(rawURL string) error {
 
 // isPrivateOrReservedIP checks if an IP is private, loopback, or reserved.
 func isPrivateOrReservedIP(ip net.IP) bool {
+	// Cloud metadata, credential and platform service addresses include
+	// globally routable ones (168.63.129.16) and ones outside the ranges below
+	// (100.100.100.200, 192.0.0.192), so check the shared floor first.
+	if pkgsecurityutil.IsCloudMetadataIP(ip) {
+		return true
+	}
 	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
 		return true
 	}
@@ -468,6 +480,14 @@ func isPrivateOrReservedIP(ip net.IP) bool {
 		}
 		// 0.0.0.0/8
 		if ip4[0] == 0 {
+			return true
+		}
+	}
+
+	// NAT64, 6to4, Teredo and ISATAP addresses tunnel to an embedded IPv4
+	// destination that none of the checks above can see.
+	for _, embedded := range pkgsecurityutil.EmbeddedIPv4Candidates(ip) {
+		if isPrivateOrReservedIP(embedded) {
 			return true
 		}
 	}

@@ -13945,6 +13945,13 @@ response boundary. `PUT /api/alerts/deadman/config` requires monitoring-write
 scope, accepts the sentinel as preserve, an empty string as explicit removal,
 or a validated replacement URL, and reports success only after encrypted
 persistence commits. Validation and persistence errors never echo the URL.
+Validation refuses cloud metadata hostnames and addresses for every caller
+(HTTP 400). `/api/alerts/` carries `withTenantOutboundPolicy`, so an
+organization administrator without instance authority is also held to
+`CheckTenantOutboundDestination` and receives HTTP 403 before persistence for
+a refused URL (private addresses only on Pulse Cloud). Instance administrators
+and self-hosted private watchdogs are unchanged
+(`TestDeadManConfigurationHonoursTenantOutboundPolicy`).
 
 `GET /api/alerts/deadman/status` requires monitoring-read scope and returns the
 tenant-scoped operational read model: configured flag, state, heartbeat and

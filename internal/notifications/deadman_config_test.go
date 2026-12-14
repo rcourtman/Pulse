@@ -30,6 +30,17 @@ func TestValidateDeadManPingURL(t *testing.T) {
 		{name: "IPv6 loopback", value: "http://[::1]/ping/token", wantErr: true},
 		{name: "unspecified", value: "http://0.0.0.0/ping/token", wantErr: true},
 		{name: "link local", value: "http://169.254.20.10/ping/token", wantErr: true},
+		{name: "AWS metadata", value: "http://169.254.169.254/ping/token", wantErr: true},
+		{name: "Azure wireserver", value: "http://168.63.129.16/ping/token", wantErr: true},
+		{name: "Alibaba metadata", value: "http://100.100.100.200/ping/token", wantErr: true},
+		{name: "Oracle metadata", value: "http://192.0.0.192/ping/token", wantErr: true},
+		{name: "AWS IPv6 metadata", value: "http://[fd00:ec2::254]/ping/token", wantErr: true},
+		{name: "NAT64 metadata", value: "http://[64:ff9b::a83f:8110]/ping/token", wantErr: true},
+		{name: "GCP metadata name", value: "http://metadata.google.internal/ping/token", wantErr: true},
+		{name: "GCP metadata short name", value: "http://METADATA.GOOG./ping/token", wantErr: true},
+		{name: "NAT64 loopback", value: "http://[64:ff9b::7f00:1]/ping/token", wantErr: true},
+		{name: "6to4 loopback", value: "http://[2002:7f00:1::1]/ping/token", wantErr: true},
+		{name: "NAT64 LAN host", value: "http://[64:ff9b::c0a8:320c]/ping/token"},
 		{name: "failure suffix", value: "https://watchdog.example.com/ping/token/fail", wantErr: true},
 		{name: "failure suffix slash", value: "https://watchdog.example.com/ping/token/fail/", wantErr: true},
 		{name: "start suffix", value: "https://watchdog.example.com/ping/token/start", wantErr: true},
@@ -104,4 +115,37 @@ func TestValidateDeadManPingURLRejectsPulseInterfaceAddress(t *testing.T) {
 		return
 	}
 	t.Skip("no non-loopback interface address available")
+}
+
+func TestIsDeadManForbiddenIP(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		ip        string
+		forbidden bool
+		reason    string
+	}{
+		{ip: "169.254.169.254", forbidden: true, reason: "cloud metadata service address"},
+		{ip: "168.63.129.16", forbidden: true, reason: "cloud metadata service address"},
+		{ip: "100.100.100.200", forbidden: true, reason: "cloud metadata service address"},
+		{ip: "192.0.0.192", forbidden: true, reason: "cloud metadata service address"},
+		{ip: "fd20:ce::254", forbidden: true, reason: "cloud metadata service address"},
+		{ip: "64:ff9b::a9fe:a9fe", forbidden: true, reason: "cloud metadata service address"},
+		{ip: "127.0.0.1", forbidden: true, reason: "same-host address"},
+		{ip: "64:ff9b::7f00:1", forbidden: true, reason: "same-host address"},
+		{ip: "10.213.47.91"},
+		{ip: "192.168.50.12"},
+		{ip: "203.0.113.7"},
+	}
+	for _, test := range tests {
+		t.Run(test.ip, func(t *testing.T) {
+			t.Parallel()
+			forbidden, reason, err := IsDeadManForbiddenIP(net.ParseIP(test.ip))
+			if err != nil {
+				t.Fatalf("IsDeadManForbiddenIP(%s): %v", test.ip, err)
+			}
+			if forbidden != test.forbidden || reason != test.reason {
+				t.Fatalf("IsDeadManForbiddenIP(%s) = (%v, %q), want (%v, %q)", test.ip, forbidden, reason, test.forbidden, test.reason)
+			}
+		})
+	}
 }

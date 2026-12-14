@@ -9112,3 +9112,21 @@ Patrol, and governed action boundaries are unchanged. Verified by
 `frontend-modern/src/App.tsx` mounts `PaymentFailedBanner` with the other
 admin-only global banners. It reads commercial posture only. AI runtime
 patrol, action catalog, and sidecar extension boundaries are unchanged.
+
+### `fetch_url` cloud metadata floor and pre-connect refusal (14 December 2026)
+
+The native Assistant `fetch_url` tool refuses cloud metadata, credential and
+platform service destinations (`pkg/securityutil.IsCloudMetadataIP` and
+`IsCloudMetadataHostname`, including IPv6 transition addresses that embed one)
+in URL parsing, on every redirect and at dial time, ahead of
+`PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS`; neither flag
+relaxes it. The transport dialer (`fetchURLDialContext` in
+`internal/ai/service.go`) resolves and checks every address before any TCP
+connection and then dials only those checked addresses
+(`securityutil.DialPinnedIPs`), so a refused destination never receives a
+connection and DNS cannot change between check and connect. Loopback and
+private escape-hatch semantics are otherwise unchanged. Verified by
+`TestIsBlockedFetchIP_CloudMetadataFloorIgnoresEscapeHatches`,
+`TestIsBlockedFetchHost_CloudMetadataNames`,
+`TestFetchURLDialContext_RefusesBeforeConnecting` and the metadata cases in
+`TestParseAndValidateFetchURL` (`internal/ai/service_tools_test.go`).

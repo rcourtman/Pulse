@@ -1413,3 +1413,45 @@ func TestHandleExportAuditCSVUsesLiteralProjection(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateWebhookURLRejectsCloudMetadataAndTransitionDestinations(t *testing.T) {
+	origResolver := resolveWebhookIPs
+	resolveWebhookIPs = func(_ context.Context, host string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("93.184.216.34")}}, nil
+	}
+	t.Cleanup(func() {
+		resolveWebhookIPs = origResolver
+	})
+
+	for _, raw := range []string{
+		"http://168.63.129.16/hook",
+		"http://100.100.100.200/hook",
+		"http://192.0.0.192/hook",
+		"http://[fd20:ce::254]/hook",
+		"https://metadata.goog/hook",
+		"https://METADATA.GOOG./hook",
+		"http://[64:ff9b::a00:1]/hook",     // NAT64 -> 10.0.0.1
+		"http://[2002:7f00:1::1]/hook",     // 6to4 -> 127.0.0.1
+		"http://[64:ff9b::a9fe:a9fe]/hook", // NAT64 -> 169.254.169.254
+	} {
+		if err := validateWebhookURL(raw); err == nil {
+			t.Errorf("validateWebhookURL(%q) accepted an internal destination", raw)
+		}
+	}
+
+	for _, raw := range []string{"64:ff9b::a00:1", "2002:c0a8:101::1", "168.63.129.16", "fd00:ec2::254"} {
+		if !isPrivateOrReservedIP(net.ParseIP(raw)) {
+			t.Errorf("isPrivateOrReservedIP(%s) = false, want true", raw)
+		}
+	}
+	if isPrivateOrReservedIP(net.ParseIP("64:ff9b::808:808")) {
+		t.Error("NAT64-wrapped public 8.8.8.8 was treated as reserved")
+	}
+
+	resolveWebhookIPs = func(_ context.Context, host string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("64:ff9b::a00:1")}}, nil
+	}
+	if err := validateWebhookURL("https://hooks.example.com/audit"); err == nil {
+		t.Error("hostname resolving to NAT64-wrapped private address was accepted")
+	}
+}

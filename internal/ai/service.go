@@ -3571,28 +3571,7 @@ func (s *Service) fetchURL(ctx context.Context, urlStr string) (string, error) {
 	client := &http.Client{
 		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
-			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				// Use a dialer with reasonable timeout
-				d := net.Dialer{
-					Timeout: 10 * time.Second,
-				}
-				conn, err := d.DialContext(ctx, network, addr)
-				if err != nil {
-					return nil, err
-				}
-
-				// Validate the actual connected IP address
-				// This prevents DNS rebinding attacks
-				if tcpConn, ok := conn.(*net.TCPConn); ok {
-					remoteAddr := tcpConn.RemoteAddr().(*net.TCPAddr)
-					if isBlockedFetchIP(remoteAddr.IP) {
-						conn.Close()
-						return nil, fmt.Errorf("URL resolves to blocked IP address: %s", remoteAddr.IP)
-					}
-				}
-
-				return conn, nil
-			},
+			DialContext:       fetchURLDialContext,
 			DisableKeepAlives: true, // One-off requests
 		},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -3697,16 +3676,76 @@ func parseAndValidateFetchURL(ctx context.Context, urlStr string) (*url.URL, err
 	return parsed, nil
 }
 
+// fetchURLDialTimeout bounds each fetch_url TCP connection attempt.
+const fetchURLDialTimeout = 10 * time.Second
+
+// fetchURLDialContext resolves and checks every address for the destination
+// before any TCP connection is made, then dials only those checked numeric
+// addresses. Checking first keeps a refused destination (a cloud metadata
+// service, say) from ever receiving a connection, and dialing the checked
+// addresses closes the DNS rebinding window between check and connect.
+func fetchURLDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, fmt.Errorf("invalid dial address: %w", err)
+	}
+	if isBlockedFetchHost(host) {
+		return nil, fmt.Errorf("URL host is blocked")
+	}
+
+	var ips []net.IP
+	if ip := net.ParseIP(host); ip != nil {
+		ips = []net.IP{ip}
+	} else {
+		addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		if err != nil {
+			return nil, fmt.Errorf("failed to resolve host: %w", err)
+		}
+		for _, a := range addrs {
+			ips = append(ips, a.IP)
+		}
+	}
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("failed to resolve host: no addresses")
+	}
+	for _, ip := range ips {
+		if isBlockedFetchIP(ip) {
+			return nil, fmt.Errorf("URL resolves to blocked IP address: %s", ip)
+		}
+	}
+
+	conn, err := securityutil.DialPinnedIPs(ctx, network, port, ips, fetchURLDialTimeout)
+	if err != nil {
+		return nil, err
+	}
+	// Defence in depth: hold the address actually connected to the same policy.
+	if tcpAddr, ok := conn.RemoteAddr().(*net.TCPAddr); ok && isBlockedFetchIP(tcpAddr.IP) {
+		conn.Close()
+		return nil, fmt.Errorf("URL resolves to blocked IP address: %s", tcpAddr.IP)
+	}
+	return conn, nil
+}
+
 func isBlockedFetchHost(host string) bool {
 	h := strings.TrimSpace(strings.ToLower(host))
 	if h == "localhost" || h == "localhost." {
 		return true
 	}
-	return false
+	// Cloud metadata names are refused regardless of PULSE_AI_ALLOW_* flags,
+	// matching every other outbound guard in Pulse.
+	return securityutil.IsCloudMetadataHostname(h)
 }
 
 func isBlockedFetchIP(ip net.IP) bool {
 	if ip == nil {
+		return true
+	}
+	// SECURITY: cloud metadata, credential and platform service addresses
+	// (including IPv6 transition addresses embedding one) are refused ahead of
+	// both PULSE_AI_ALLOW_LOOPBACK and PULSE_AI_ALLOW_PRIVATE_IPS. Several sit
+	// in ranges those flags open (100.100.100.200, 192.0.0.192, fd00:ec2::254)
+	// and 168.63.129.16 is ordinary global unicast.
+	if securityutil.IsCloudMetadataIP(ip) {
 		return true
 	}
 	if ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
