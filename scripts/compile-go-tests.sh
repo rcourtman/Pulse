@@ -35,14 +35,20 @@ if [[ "$selection" == ./... ]]; then
     # only untouched stale entries after all precompilations succeed. Never
     # touch a local developer's GOCACHE or narrow test-only compiles.
     prune_gocache=""
+    prune_backdate_ts=""
     if [[ "${GITHUB_ACTIONS:-}" == "true" || "${PULSE_GO_COMPILE_PRUNE_CACHE:-}" == "1" ]]; then
         candidate_gocache="$(go env GOCACHE 2>/dev/null || true)"
         if [[ -n "$candidate_gocache" && "$candidate_gocache" != "off" && -d "$candidate_gocache" ]]; then
             prune_gocache="$candidate_gocache"
-            python3 - "$prune_gocache" <<'PY'
-import os, sys
+            prune_backdate_ts="$(python3 - "$prune_gocache" <<'PY'
+import os, sys, time
 root = sys.argv[1]
-old_ts = 946684800  # 2000-01-01T00:00:00Z
+# Backdate by 48 hours: older than Go's 1-hour cache-hit mtime refresh
+# threshold (so every entry read during precompilation is refreshed to now),
+# yet well inside Go's 5-day TrimLimit (so go test's cache.Trim() on a >24h
+# restored trim.txt cannot wipe cached non-race fixture objects before the
+# later go build steps run).
+old_ts = int(time.time()) - 48 * 3600
 hex_chars = frozenset("0123456789abcdef")
 with os.scandir(root) as dirs:
     for d in dirs:
@@ -54,7 +60,9 @@ with os.scandir(root) as dirs:
                             os.utime(f.path, (old_ts, old_ts))
                         except FileNotFoundError:
                             pass
+print(old_ts)
 PY
+)"
         fi
     fi
     echo 'Compiling all Go race-test binaries; no test binary will execute.'
@@ -81,11 +89,11 @@ PY
         echo 'Precompiling non-race internal/monitoring test binary into the Go build cache (no execution).'
         go test -race=false -vet=off -count=1 -exec /bin/true -n=false ./internal/monitoring
     fi
-    if [[ -n "$prune_gocache" ]]; then
-        python3 - "$prune_gocache" <<'PY'
+    if [[ -n "$prune_gocache" && -n "$prune_backdate_ts" ]]; then
+        python3 - "$prune_gocache" "$prune_backdate_ts" <<'PY'
 import os, sys
 root = sys.argv[1]
-cutoff = 946684800 + 3600
+cutoff = int(sys.argv[2]) + 3600
 hex_chars = frozenset("0123456789abcdef")
 pruned = pruned_bytes = kept = kept_bytes = 0
 with os.scandir(root) as dirs:
