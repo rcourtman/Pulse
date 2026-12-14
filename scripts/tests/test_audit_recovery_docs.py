@@ -369,6 +369,22 @@ class AuditWebhookDocsTest(unittest.TestCase):
         self.assertIn('keyPath := filepath.Join(dataDir, ".audit-signing.key")', signer)
         self.assertIn("cryptoMgr.Decrypt(data)", signer)
 
+    def test_audit_logging_guide_separates_notification_webhook_allowlist_and_metadata_floor(self):
+        audit_doc = (ROOT / "docs/AUDIT_LOGGING.md").read_text(encoding="utf-8")
+        audit_mirror = (ROOT / "frontend-modern/public/docs/AUDIT_LOGGING.md").read_text(encoding="utf-8")
+        self.assertEqual(audit_doc, audit_mirror)
+        normalized = " ".join(audit_doc.split())
+        for phrase in (
+            "### Audit Webhook Destination Rules",
+            "**Separate from notification webhook allowlists:**",
+            "**Settings → System → Network → Webhook Security → Allowed Private IP Ranges for Webhooks**",
+            "applies only to alert notification webhooks and does not relax this audit webhook restriction",
+            "Neither path permits cloud metadata or credential endpoints ahead of any operator allowlist.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+        self.assertNotIn("WebhookAllowedCIDRs", self.sender)
+
 
 if __name__ == "__main__":
     unittest.main()
