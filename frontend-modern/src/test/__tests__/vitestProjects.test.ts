@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  enableVitestCompileCache,
   needsJestDomForSource,
   needsNonEnglishLocalesForSource,
   partitionVitestFiles,
@@ -649,5 +650,42 @@ describe('vitest project partitioning and conditional setup helpers', () => {
     const { nodeSharedFiles, jsdomSolidSharedFiles } = partitionVitestFiles(root);
     expect(nodeSharedFiles).toEqual(['src/utils/__tests__/storageKeysComment.test.ts']);
     expect(jsdomSolidSharedFiles).toEqual(['src/components/__tests__/ModeBadge.test.tsx']);
+  });
+
+  it('enables Node compile cache for Vitest workers while honoring explicit overrides and opt-out', () => {
+    const enabledDirs: string[] = [];
+    const defaultEnv: NodeJS.ProcessEnv = {};
+    expect(
+      enableVitestCompileCache(defaultEnv, '/tmp/default-vitest-cc', (dir) => {
+        enabledDirs.push(dir);
+      }),
+    ).toBe('/tmp/default-vitest-cc');
+    expect(defaultEnv.NODE_COMPILE_CACHE).toBe('/tmp/default-vitest-cc');
+    expect(enabledDirs).toEqual(['/tmp/default-vitest-cc']);
+
+    const explicitEnv: NodeJS.ProcessEnv = { NODE_COMPILE_CACHE: '/tmp/custom-vitest-cc' };
+    expect(
+      enableVitestCompileCache(explicitEnv, '/tmp/default-vitest-cc', (dir) => {
+        enabledDirs.push(dir);
+      }),
+    ).toBe('/tmp/custom-vitest-cc');
+    expect(explicitEnv.NODE_COMPILE_CACHE).toBe('/tmp/custom-vitest-cc');
+    expect(enabledDirs).toEqual(['/tmp/default-vitest-cc', '/tmp/custom-vitest-cc']);
+
+    const disabledEnv: NodeJS.ProcessEnv = { NODE_DISABLE_COMPILE_CACHE: '1' };
+    expect(
+      enableVitestCompileCache(disabledEnv, '/tmp/default-vitest-cc', (dir) => {
+        enabledDirs.push(dir);
+      }),
+    ).toBeNull();
+    expect(disabledEnv.NODE_COMPILE_CACHE).toBeUndefined();
+
+    const failingEnv: NodeJS.ProcessEnv = {};
+    expect(
+      enableVitestCompileCache(failingEnv, '/tmp/readonly-vitest-cc', () => {
+        throw new Error('EACCES');
+      }),
+    ).toBe('/tmp/readonly-vitest-cc');
+    expect(failingEnv.NODE_COMPILE_CACHE).toBe('/tmp/readonly-vitest-cc');
   });
 });

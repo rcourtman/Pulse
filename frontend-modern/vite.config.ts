@@ -7,6 +7,7 @@ import { URL } from 'node:url';
 import { configDefaults } from 'vitest/config';
 import { createLucideTestPlugin } from './vitest.lucide';
 import {
+  enableVitestCompileCache,
   partitionVitestFiles,
   stripSolidAutoJestDom,
   type SolidConfigPluginLike,
@@ -333,6 +334,7 @@ export default defineConfig(({ mode }) => ({
     if (mode !== 'test') {
       return shared;
     }
+    enableVitestCompileCache();
     const {
       nodeFiles,
       nodeSharedFiles,
