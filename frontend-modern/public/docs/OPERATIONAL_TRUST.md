@@ -247,7 +247,12 @@ unavailable, the locked amber **Update** pill reflects why:
   with tooltip and accessible label
   `Update available. Command channel to <host> is offline. Open Help for the connection checks.`
   so you can check the connection state instead of reinstalling the agent or
-  retrying blindly.
+  retrying blindly. If a reinstall with a new token is still refused on
+  reconnect because an older unexpired token remains bound to the same agent
+  ID, check the server warning (`bound_by_token_ids`, `bound_by_token_names`)
+  and revoke the superseded token in **Settings → Security → API Access** so
+  the running agent is admitted on its next reconnect without reinstalling
+  again.
 - When remote commands are disabled on the host (`command_agent_disconnected`
   with commands off), operators with infrastructure settings access in an
   interactive session see `Update available. Click to enable remote commands on <host>.`
@@ -557,14 +562,23 @@ change to a workload, notification queue or alert lifecycle.
    and inspect its resource, lifecycle, evidence and protection detail. An
    empty queue does not establish complete or healthy collection.
 3. Confirm that retained evidence still shows its observation time and any
-   stale, denied, partial or unknown state. Do not disconnect a collector or
+   stale, denied, partial or unknown state. Distinguish explicit **Collection
+   error** or **Poll failed** cues (shown on Proxmox VE, PBS, Ceph, Storage,
+   Replication, Physical Disks, PMG, Docker, Kubernetes, TrueNAS Health Alerts,
+   VMware/vSphere Health Signals, Infrastructure Map, `/portal`, and Workload
+   rows, headers, and drawers when collection fails) from quiet **Stale** or
+   **Stale data** cues, with each impaired surface deriving its last-reading
+   age from its own provider's `lastSeen` rather than borrowing an unrelated
+   impaired source's staleness age. Do not disconnect a collector or
    induce a fault to obtain a test case. A successful task or action is not
    fresh detector evidence of recovery, guest thaw or a tested restore.
 4. Inspect **Recent delivery activity** in **Alerts → Notifications**
    (`/alerts/notifications`) and existing failed delivery details, if any
-   (completed deliveries show a **Sent** badge, and non-retryable failure causes
+   (completed deliveries show a **Sent** badge, non-retryable failure causes
    are tagged **Not retried** with a shared explanation rather than queued for
-   retry), while using **Alerts → History** (`/alerts/history`) for fired and resolved
+   retry, and locally rate-limited email deliveries are deferred until the
+   one-minute rate window resets rather than dead-lettered immediately), while
+   using **Alerts → History** (`/alerts/history`) for fired and resolved
    alert timelines. Compare the original alert, queued attempt and
    recipient's actual message separately: Test success does not establish
    ordinary, grouped or resolved delivery. Use the

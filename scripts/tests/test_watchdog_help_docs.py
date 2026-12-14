@@ -618,7 +618,7 @@ class WatchdogHelpDocsTest(unittest.TestCase):
                     "when due scheduled polls sit unclaimed past the poll stall budget without a worker dequeueing or returning work, Pulse withholds a healthy heartbeat and sends /fail",
                     "aged from the continuous due backlog rather than the heap head, while an empty or future-only queue stays healthy",
                     "Pulse also re-reads monitoring progress before every watchdog HTTP attempt, including retries after a transient delivery failure, so an expired healthy sample never renews the external heartbeat and a recovered monitor stops sending /fail.",
-                    "completed deliveries show a Sent badge, and non-retryable failure causes are tagged Not retried with a shared explanation rather than queued for retry",
+                    "completed deliveries show a Sent badge, non-retryable failure causes are tagged Not retried with a shared explanation rather than queued for retry, and locally rate-limited email deliveries are deferred until the one-minute rate window resets rather than dead-lettered immediately",
                 ),
             ),
         ):
@@ -626,6 +626,36 @@ class WatchdogHelpDocsTest(unittest.TestCase):
             for phrase in phrases:
                 with self.subTest(doc=rel_path, phrase=phrase):
                     self.assertIn(phrase, text)
+
+    def test_operational_trust_aligns_collection_errors_superseded_tokens_and_smtp_rate_limit(
+        self,
+    ) -> None:
+        trust_doc = ROOT / "docs/OPERATIONAL_TRUST.md"
+        trust_mirror = ROOT / "frontend-modern/public/docs/OPERATIONAL_TRUST.md"
+        self.assertEqual(trust_doc.read_bytes(), trust_mirror.read_bytes())
+
+        token_binding_src = (
+            ROOT / "internal/api/agent_exec_token_binding.go"
+        ).read_text(encoding="utf-8")
+        email_src = (
+            ROOT / "internal/notifications/email_enhanced.go"
+        ).read_text(encoding="utf-8")
+        for token in ("bound_by_token_ids", "bound_by_token_names"):
+            with self.subTest(binding_token=token):
+                self.assertIn(token, token_binding_src)
+        self.assertIn("FailfWithClassAndRetryAfter(NotificationFailureRateLimited", email_src)
+
+        trust_text = plain(trust_doc.read_text(encoding="utf-8"))
+        for phrase in (
+            "bound_by_token_ids, bound_by_token_names",
+            "revoke the superseded token in Settings → Security → API Access so the running agent is admitted on its next reconnect without reinstalling again",
+            "Distinguish explicit Collection error or Poll failed cues",
+            "TrueNAS Health Alerts, VMware/vSphere Health Signals, Infrastructure Map, /portal, and Workload rows, headers, and drawers when collection fails",
+            "deriving its last-reading age from its own provider's lastSeen rather than borrowing an unrelated impaired source's staleness age",
+            "locally rate-limited email deliveries are deferred until the one-minute rate window resets rather than dead-lettered immediately",
+        ):
+            with self.subTest(trust_phrase=phrase):
+                self.assertIn(phrase, trust_text)
 
 
 if __name__ == "__main__":
