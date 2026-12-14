@@ -76,7 +76,7 @@ tokens. See
 
 Add your Proxmox VE, PBS, PMG, or TrueNAS systems via **Settings → Infrastructure** (**Add infrastructure**). For Proxmox VE and Proxmox Backup Server hosts on private networks, hosted Pulse Cloud workspaces use outbound Pulse agents and zero-VPN Proxmox/PBS proxying rather than inbound firewall ports (see [MSP Multi-Client Management](MSP.md)).
 
-Hosted Pulse Cloud workspaces refuse direct outbound connections, availability checks, address probes, and SMTP targets pointing to private networks, loopback, link-local, cloud metadata, or shared/special-use internal ranges (`100.64.0.0/10` such as carrier-grade NAT or Tailscale overlays, `192.0.0.0/24`, `198.18.0.0/15`, and `240.0.0.0/4`). Use outbound Pulse agents for private or overlay-network infrastructure, and public endpoints for direct checks or SMTP.
+Hosted Pulse Cloud workspaces refuse direct outbound connections, availability checks, address probes, and SMTP targets pointing to private networks, loopback, link-local, cloud metadata, or shared/special-use internal ranges (`100.64.0.0/10` such as carrier-grade NAT or Tailscale overlays, `192.0.0.0/24`, `198.18.0.0/15`, and `240.0.0.0/4`). Hosted Pulse Cloud also ignores `PULSE_SSO_TRUSTED_ORIGINS`, so SSO providers must be reachable on public endpoints rather than loopback or link-local addresses. Use outbound Pulse agents for private or overlay-network infrastructure, and public endpoints for direct checks, SSO, or SMTP.
 
 ### 4. Phone Alerts and Existing Mobile Pairings
 
@@ -175,8 +175,14 @@ stop before importing rather than cancel the source or run two connected copies.
   OIDC discovery, JWKS key refreshes, token exchanges, and token refreshes use a
   15-second per-request HTTP client timeout on both default and custom CA bundle
   clients, so a stalled IdP endpoint fails after 15 seconds and retries on the
-  next sign-in without restarting Pulse. Cloud metadata and credential endpoints
-  remain blocked ahead of every allow flag. See [OIDC and SSO](OIDC.md).
+  next sign-in without restarting Pulse. On self-hosted destinations where a
+  same-host SSO provider is reachable only over loopback or a link-local host
+  gateway (such as rootless Podman `169.254.1.1`), set
+  `PULSE_SSO_TRUSTED_ORIGINS` to the provider's exact `https://` origin (and add
+  its host to `NO_PROXY` when `HTTP_PROXY` or `HTTPS_PROXY` is set). Hosted
+  Pulse Cloud ignores `PULSE_SSO_TRUSTED_ORIGINS`. Cloud metadata and credential
+  endpoints remain blocked ahead of every allow flag. See
+  [OIDC and SSO](OIDC.md).
 - Keep HTTPS verification enabled for both the new installer download and the
   agent connection. An old endpoint's custom CA or certificate pin is not
   automatically trust for the new endpoint; follow the retargeting guide.

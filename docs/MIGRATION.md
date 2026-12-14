@@ -244,7 +244,11 @@ turning off backup polling does not stop guest-agent collection.
 - **Login and permissions:** verify destination-local administrator access and
   any imported SSO provider, group mappings and callback address. Re-create
   custom roles and supply external CA/certificate files if needed. Environment
-  overrides can take precedence over imported settings.
+  overrides can take precedence over imported settings, and host-level settings
+  such as `PULSE_SSO_TRUSTED_ORIGINS` (for self-hosted same-host loopback or
+  link-local `https://` SSO providers, plus `NO_PROXY` when an HTTP proxy is
+  configured) are not stored in the backup archive and must be set on the new
+  self-hosted server. Hosted Pulse Cloud ignores `PULSE_SSO_TRUSTED_ORIGINS`.
 - **Connections and history:** check every expected platform, guest and backup
   against a fresh observation, not a cached row. Re-create excluded TrueNAS,
   vSphere and Machine Availability connections. Missing historical data after
