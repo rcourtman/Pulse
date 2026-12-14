@@ -2067,8 +2067,8 @@ func TestCanonicalResourceOrderingContractsStayShared(t *testing.T) {
 	if !strings.Contains(string(resourcesSource), "unified.CompareResourcesByCanonicalName") {
 		t.Fatalf("%s: /api/resources must route deterministic list ordering through unified.CompareResourcesByCanonicalName", filepath.ToSlash(resourcesPath))
 	}
-	if !strings.Contains(string(registrySource), "sortResourcesByName(out)") {
-		t.Fatalf("%s: ResourceRegistry.List() must normalize map iteration through sortResourcesByName(out)", filepath.ToSlash(registryPath))
+	if !strings.Contains(string(registrySource), "sortResourcePtrsByName(ptrs)") {
+		t.Fatalf("%s: ResourceRegistry.List() must normalize map iteration through sortResourcePtrsByName(ptrs)", filepath.ToSlash(registryPath))
 	}
 	if !strings.Contains(string(registrySource), "sortNamedResourceViewsByName(rr.cachedStorage)") {
 		t.Fatalf("%s: cached unified resource views must share the canonical deterministic name ordering helper", filepath.ToSlash(registryPath))

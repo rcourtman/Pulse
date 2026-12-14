@@ -1656,15 +1656,19 @@ func (rr *ResourceRegistry) ListReadOnlyWithMetricsTargets() ([]Resource, map[st
 			sourceTargets = rr.buildSourceTargetsIndexLocked()
 			rr.cachedSourceTargets = sourceTargets
 		}
-		cached := make([]Resource, 0, len(rr.resources))
+		ptrs := make([]*Resource, 0, len(rr.resources))
 		targets := make(map[string]MetricsTarget, len(rr.resources))
 		for _, r := range rr.resources {
-			cached = append(cached, cloneMaterializedResource(r))
+			ptrs = append(ptrs, r)
 			if target := rr.metricsTargetFromSourceTargets(r, sourceTargets[r.ID]); target != nil {
 				targets[r.ID] = *target
 			}
 		}
-		sortResourcesByName(cached)
+		sortResourcePtrsByName(ptrs)
+		cached := make([]Resource, len(ptrs))
+		for i, r := range ptrs {
+			cached[i] = cloneMaterializedResource(r)
+		}
 		rr.cachedReadOnlyList = cached
 		rr.cachedReadOnlyTargets = targets
 	}
@@ -1697,17 +1701,21 @@ func (rr *ResourceRegistry) listMaterialized(withTargets bool) ([]Resource, map[
 			}
 			targets = make(map[string]MetricsTarget, len(rr.resources))
 		}
-		out := make([]Resource, 0, len(rr.resources))
+		ptrs := make([]*Resource, 0, len(rr.resources))
 		for _, r := range rr.resources {
-			out = append(out, cloneMaterializedResource(r))
+			ptrs = append(ptrs, r)
 			if withTargets {
 				if target := rr.metricsTargetFromSourceTargets(r, sourceTargets[r.ID]); target != nil {
 					targets[r.ID] = *target
 				}
 			}
 		}
+		sortResourcePtrsByName(ptrs)
+		out := make([]Resource, len(ptrs))
+		for i, r := range ptrs {
+			out[i] = cloneMaterializedResource(r)
+		}
 		rr.mu.RUnlock()
-		sortResourcesByName(out)
 		return out, targets
 	}
 }
@@ -7673,16 +7681,46 @@ func (rr *ResourceRegistry) exclusionNamesLocked(id string) bool {
 	return named
 }
 
+func sortResourcePtrsByName(resources []*Resource) {
+	if len(resources) < 2 {
+		return
+	}
+	keys := make([]resourceNameSortKey, len(resources))
+	for i, r := range resources {
+		if r != nil {
+			keys[i] = resourceNameSortKey{canonicalResourceNameKey(r.Name), r.Type, r.ID}
+		}
+	}
+	sort.Stable(resourcePtrNameSort{resources, keys})
+}
+
 // Stable ordering helper for deterministic output.
 func sortResourcesByName(resources []Resource) {
 	if len(resources) < 2 {
 		return
 	}
 	keys := make([]resourceNameSortKey, len(resources))
+	order := make([]int, len(resources))
 	for i := range resources {
+		order[i] = i
 		keys[i] = resourceNameSortKey{canonicalResourceNameKey(resources[i].Name), resources[i].Type, resources[i].ID}
 	}
-	sort.Stable(resourceNameSort{resources, keys})
+	sort.Stable(resourceIndexNameSort{order, keys})
+	alreadyOrdered := true
+	for i, idx := range order {
+		if i != idx {
+			alreadyOrdered = false
+			break
+		}
+	}
+	if alreadyOrdered {
+		return
+	}
+	reordered := make([]Resource, len(resources))
+	for i, idx := range order {
+		reordered[i] = resources[idx]
+	}
+	copy(resources, reordered)
 }
 
 type namedResourceView interface {
