@@ -316,6 +316,15 @@ the live fixture rather than its teardown. The
 PBS comparison checks counts by instance and datastore: equal totals with a
 different breakdown, or no complete breakdown, limit the comparison. These
 counts do not prove fresh reads or identify individual snapshots.
+The first synthetic LXC holds memory between 91% and 94%, above Pulse's
+default 85% guest memory trigger, so the same estate keeps a threshold alert
+open while PVE and PBS polling run. In the steady RSS window, that alert's live
+`metricStatus` on the dashboard must advance at least twice, with changing
+values, no evaluation stamped after the frame that carried it, and no gap
+over 60 seconds including both edges; otherwise the driver fails. An alert
+opened before sampling and re-sent unchanged does not count. This shows
+threshold evaluation in the polling estate, not notification delivery or
+agent registration.
 This does not change the watch's thresholds or make this estate gating. The
 observations are synthetic, not an installed LXC memory test.
 

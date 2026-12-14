@@ -481,6 +481,53 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
                       " 35/35 sighted; 1 with a gap over 60 s; longest 150 s in 300 s |", text)
         self.assertIn("a gap does not identify where observation stopped", text)
 
+    def test_stalled_memory_alert_evaluation_limits_the_proxmox_comparison(self):
+        evaluated = {"window_s": 300, "limit_s": 60, "evaluations": 59, "distinct_values": 3, "alerts": 1,
+                     "longest_gap_ms": 5000, "complete": True}
+        baseline = {
+            "pve_nodes": 3, "guests": 35, "pbs_instances": 0, "total_pbs_snapshots": 0,
+            "snapshots_per_group": 50, "pve_requests": 914, "pbs_requests": 0,
+            "dashboard": {"connects": 1, "messages": 60, "bytes": 1024},
+            "pve_steady_poll_sightings": {
+                "guests_with_sightings": 35, "guests_over_limit": [], "limit_s": 60,
+                "longest_gap_ms": 10000, "window_s": 300,
+            },
+            "pve_archive_inventory": archive_stats(),
+            "alert_canary": "lxc/ct-107",
+            "alert_steady_evaluations": evaluated,
+        }
+        candidate = dict(baseline, alert_steady_evaluations=dict(
+            evaluated, evaluations=1, distinct_values=1, longest_gap_ms=280000, complete=False,
+        ))
+        full = samples(131072, 25, 0)
+        code, result, text = self.run_summary(
+            full, full, estate="proxmox", proxmox={"baseline": baseline, "candidate": candidate},
+            env={"PULSE_MEMORY_GATE": "0"}, wait_statuses=(0, 0),
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(result["proxmox_comparison_limits"]["steady_polling"], [
+            "Candidate: The open memory alert for lxc/ct-107 was not re-evaluated with changing values "
+            "within 60 s throughout the RSS window.",
+        ])
+        self.assertIn("| Open memory alert evaluations during steady RSS sampling |"
+                      " 59 for lxc/ct-107 (distinct values: 3); longest gap 5 s in 300 s |"
+                      " 1 for lxc/ct-107 (distinct values: 1); longest gap 280 s in 300 s |", text)
+        self.assertIn("This RSS change does not establish memory use under equivalent polling.", text)
+
+        missing = dict(baseline, alert_steady_evaluations=None)
+        _, missing_result, _ = self.run_summary(
+            full, full, estate="proxmox", proxmox={"baseline": missing, "candidate": baseline},
+            env={"PULSE_MEMORY_GATE": "0"}, wait_statuses=(0, 0),
+        )
+        self.assertEqual(missing_result["proxmox_comparison_limits"]["steady_polling"], [
+            "Baseline: Memory alert evaluation evidence is unavailable for the RSS window.",
+        ])
+        _, intact_result, _ = self.run_summary(
+            full, full, estate="proxmox", proxmox={"baseline": baseline, "candidate": baseline},
+            env={"PULSE_MEMORY_GATE": "0"}, wait_statuses=(0, 0),
+        )
+        self.assertEqual(intact_result["proxmox_comparison_limits"]["steady_polling"], [])
+
     def test_steady_pbs_datastore_gap_is_visible_even_when_snapshot_coverage_matches(self):
         primary = {"store-fast": {"responses": 10, "longest_gap_ms": 30000, "applied_used_values": 10, "longest_applied_gap_ms": 40000},
                    "store-archive": {"responses": 10, "longest_gap_ms": 31000, "applied_used_values": 10, "longest_applied_gap_ms": 40000}}
