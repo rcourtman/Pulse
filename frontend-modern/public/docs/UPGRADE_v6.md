@@ -585,13 +585,23 @@ configured URL and its resolved IP addresses:
   or `https://`.
 - **Blocked by default:** loopback (`127.0.0.0/8`, `::1`), link-local
   (`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host
-  gateways such as `169.254.1.1`), cloud metadata endpoints
-  (`169.254.169.254`, `metadata.google.internal`, `metadata.goog`), multicast,
-  and unspecified addresses (`0.0.0.0`, `::`). From v6.2.0, IPv6 transition
-  addresses embedding any blocked IPv4 destination are blocked too.
+  gateways such as `169.254.1.1`), cloud metadata and credential endpoints
+  (`169.254.169.254` and the rest of `169.254.169.0/24` and `169.254.170.0/24`,
+  AWS `fd00:ec2::/64`, GCP `fd20:ce::254`, Alibaba `100.100.100.200`, Oracle
+  `192.0.0.192`, Azure `168.63.129.16`, `metadata.google.internal`, and
+  `metadata.goog`, including trailing-dot forms, which are refused regardless
+  of any outbound allow option), multicast, and unspecified addresses (`0.0.0.0`,
+  `::`). From v6.2.0, IPv6 transition addresses embedding any blocked IPv4
+  destination are blocked too.
 - **Same-origin redirects only:** every redirect hop is re-checked against the
   same IP policy and must keep the same scheme, host, and effective port
   (`redirects must stay on the same origin`).
+- **15-second OIDC IdP request timeout:** OIDC discovery, JWKS key refresh,
+  token exchange, and token refresh requests use a 15-second HTTP client
+  timeout (matching the 15-second sign-in callback deadline) on both default and
+  custom CA bundle clients. If an identity provider's `jwks_uri` or token
+  endpoint stalls and fails after 15 seconds, the next sign-in retries a fresh
+  fetch automatically without restarting Pulse.
 
 If an existing v5 setup reached a same-host identity provider through loopback
 or a link-local gateway, or relied on an `http://` to `https://` or cross-host
