@@ -387,6 +387,7 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
             "**Authentication failure**, **Configuration problem**, **Rejected by destination**, and **TLS failure**",
             "**Not retried**",
             "**Allowed Private IP Ranges for Webhooks** under **Settings → System → Network → Webhook Security**",
+            "Cloud metadata and platform credential endpoints (and literal link-local URLs) stay refused ahead of **Allowed Private IP Ranges for Webhooks** whatever the list contains.",
             "**60 emails per minute**",
             "`rate_limited` (`local rate limit exceeded`)",
             "one-minute window reset (rounded up to a whole second)",
@@ -408,6 +409,16 @@ class FaqDegradedCollectionAndSsoDocsTest(unittest.TestCase):
         ):
             with self.subTest(source="email_enhanced.go", marker=marker):
                 self.assertIn(marker, email_source)
+
+        webhook_ssrf = (
+            ROOT / "internal/notifications/webhook_ssrf.go"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "isCloudMetadataWebhookHost(host)",
+            "pkgsecurityutil.IsCloudMetadataIP(ip)",
+        ):
+            with self.subTest(source="webhook_ssrf.go", marker=marker):
+                self.assertIn(marker, webhook_ssrf)
 
 
 if __name__ == "__main__":
