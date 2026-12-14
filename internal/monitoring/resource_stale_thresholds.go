@@ -314,7 +314,7 @@ type unifiedResourceThresholdProjectionLister interface {
 }
 
 type unifiedResourceReadOnlyThresholdProjectionLister interface {
-	GetAllReadOnlyWithMetricsTargetsAndStaleThresholds() ([]unifiedresources.Resource, map[string]unifiedresources.MetricsTarget, map[unifiedresources.DataSource]time.Duration, uint64)
+	GetAllReadOnlyWithMetricsTargetsAndStaleThresholds() ([]unifiedresources.Resource, map[string]unifiedresources.MetricsTarget, map[unifiedresources.DataSource]time.Duration, unifiedresources.ReadGeneration)
 }
 
 // unifiedProjectionResourcesWithStaleThresholds lists a read state with the
@@ -323,17 +323,17 @@ type unifiedResourceReadOnlyThresholdProjectionLister interface {
 // reports none, such as a view built from mock fixtures or a bare snapshot.
 func unifiedProjectionResourcesWithStaleThresholds(
 	lister unifiedResourceReadStateLister,
-) ([]unifiedresources.Resource, MetricsTargetResourceStore, map[unifiedresources.DataSource]time.Duration) {
+) ([]unifiedresources.Resource, MetricsTargetResourceStore, map[unifiedresources.DataSource]time.Duration, unifiedresources.ReadGeneration) {
 	if projection, ok := lister.(unifiedResourceReadOnlyThresholdProjectionLister); ok {
-		resources, targets, thresholds, _ := projection.GetAllReadOnlyWithMetricsTargetsAndStaleThresholds()
-		return resources, projectionMetricsTargets(targets), thresholds
+		resources, targets, thresholds, gen := projection.GetAllReadOnlyWithMetricsTargetsAndStaleThresholds()
+		return resources, projectionMetricsTargets(targets), thresholds, gen
 	}
 	if projection, ok := lister.(unifiedResourceThresholdProjectionLister); ok {
 		resources, targets, thresholds := projection.GetAllWithMetricsTargetsAndStaleThresholds()
-		return resources, projectionMetricsTargets(targets), thresholds
+		return resources, projectionMetricsTargets(targets), thresholds, unifiedresources.ReadGeneration{}
 	}
 	resources, targets := unifiedProjectionResources(lister)
-	return resources, targets, nil
+	return resources, targets, nil, unifiedresources.ReadGeneration{}
 }
 
 func (m *Monitor) resourceStaleThresholds() map[unifiedresources.DataSource]time.Duration {

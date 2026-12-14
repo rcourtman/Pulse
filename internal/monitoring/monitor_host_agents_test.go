@@ -8697,7 +8697,7 @@ func (s *broadcastProjectionCountingStore) GetAllWithMetricsTargetsAndStaleThres
 	s.reads++
 	return s.MonitorAdapter.GetAllWithMetricsTargetsAndStaleThresholds()
 }
-func (s *broadcastProjectionCountingStore) GetAllReadOnlyWithMetricsTargetsAndStaleThresholds() ([]unifiedresources.Resource, map[string]unifiedresources.MetricsTarget, map[unifiedresources.DataSource]time.Duration, uint64) {
+func (s *broadcastProjectionCountingStore) GetAllReadOnlyWithMetricsTargetsAndStaleThresholds() ([]unifiedresources.Resource, map[string]unifiedresources.MetricsTarget, map[unifiedresources.DataSource]time.Duration, unifiedresources.ReadGeneration) {
 	s.reads++
 	return s.MonitorAdapter.GetAllReadOnlyWithMetricsTargetsAndStaleThresholds()
 }
