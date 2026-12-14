@@ -91,6 +91,20 @@ Availability success is time-bounded. A stale successful observation is
 `stale`, not healthy. A failure enters the same alert lifecycle and Patrol
 attention queue as other detectors.
 
+To keep browser clock skew (such as a workstation whose daylight saving time or
+UTC clock sits an hour off from the Pulse server) from marking live checks
+falsely stale or hiding genuinely stale checks, the web UI anchors relative
+ages and client-side freshness checks to live Pulse server wall time derived
+from same-origin non-cached HTTP `Date` response headers and live WebSocket
+`pong` timestamps. It deliberately avoids anchoring to monitoring snapshot
+`lastUpdate` timestamps so a stalled monitoring loop cannot mask real
+staleness. A hysteresis deadband (engaging above 2.5 seconds of measured skew
+and releasing below 1.5 seconds) keeps NTP-synced browsers at an exact `0 ms`
+offset. On earlier releases before server-clock anchoring (including v6.10.0),
+the browser compares timestamps against raw local browser time, so syncing the
+viewing machine's UTC clock and DST settings clears false staleness on those
+releases.
+
 Across **Machines** (`/standalone/machines`), **Machines → VMs**
 (`/standalone/vms`), and **Availability** (`/availability`), pressing `Escape`
 closes the expanded inline detail drawer while leaving open dialogs or external
