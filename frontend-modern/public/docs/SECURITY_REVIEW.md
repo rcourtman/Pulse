@@ -34,7 +34,14 @@ scopes, live session and token withdrawal enforcement across request bodies,
 streams, downloads, and WebSockets, SAML 2.0 and OIDC SSO boundaries (including
 the 15-second HTTP client timeout on OIDC IdP discovery, JWKS refresh, code
 exchange, and refresh requests across both default and custom-CA clients so a
-hung JWKS fetch fails instead of wedging logins),
+hung JWKS fetch fails instead of wedging logins, and the host-only
+`PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in for same-host loopback and
+link-local unicast SSO providers that keeps TLS verification and same-origin
+redirects enabled, keys origins by IDNA ASCII host to match `net/http`
+connection pooling, binds dialer relaxation to the round tripper's matched
+origin context, logs and ignores invalid entries, keeps cloud metadata and
+credential endpoints refused unconditionally, and is ignored in hosted Pulse
+Cloud mode),
 organization binding, narrow organization-owner `PUT /api/runtime/branding`
 (`white_label` entitlement without instance-admin `/api/system/settings/update`
 access), and denial behavior. Confirm that a credential valid for
@@ -50,6 +57,8 @@ Starting points:
 - `internal/api/oidc_service.go`
 - `internal/api/oidc_service_test.go`
 - `internal/api/oidc_jwks_timeout_test.go`
+- `internal/api/sso_outbound.go`
+- `internal/api/sso_trusted_origins_test.go`
 - `internal/api/request_body_authority.go`
 - `internal/api/runtime_branding.go`
 - `internal/api/runtime_branding_test.go`
@@ -152,18 +161,27 @@ metadata and credential endpoint floor (`169.254.169.0/24`, `169.254.170.0/24`,
 ahead of every allow flag, and Pulse Cloud hosted-tenant outbound refusals
 covering private, loopback, link-local, and shared/special-use internal ranges
 (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`) while keeping
-self-hosted orgs and public-only audit webhooks intact.
+self-hosted orgs and public-only audit webhooks intact, and the host-only
+`PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in for same-host loopback and
+link-local unicast SSO fetches (leaving other outbound callers unchanged,
+binding dialer relaxation to the round tripper's matched IDNA ASCII origin
+context so plain-HTTP and HTTP-proxy dials never relax, and keeping hosted
+Pulse Cloud tenants on the default boundary).
 
 Starting points:
 
 - `internal/config/config.go`
 - `internal/discovery/`
 - `pkg/discovery/`
+- `internal/api/sso_outbound.go`
+- `internal/api/sso_trusted_origins_test.go`
 - `internal/securityutil/connection_outbound.go`
 - `internal/securityutil/connection_outbound_test.go`
 - `internal/securityutil/outbound_http.go`
 - `internal/securityutil/tenant_outbound.go`
 - `internal/securityutil/tenant_outbound_test.go`
+- `pkg/securityutil/local_address_origins.go`
+- `pkg/securityutil/local_address_origins_test.go`
 - `pkg/securityutil/outbound_http.go`
 - `pkg/securityutil/outbound_http_test.go`
 
