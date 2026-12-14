@@ -232,6 +232,9 @@ ROUTE_ANCHORS = [
     ("### License Status (Admin, `settings:read`)",
      "internal/api/router_routes_licensing.go",
      'r.mux.HandleFunc("/api/license/status", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.licenseHandlers.HandleLicenseStatus)))'),
+    ("- API tokens without `settings:read` still receive the plan, capabilities, limits and trial state from `GET /api/license/entitlements`, but the licensee fields are omitted",
+     "internal/api/subscription_entitlements.go",
+     "if token := getAPITokenRecordFromRequest(r); token != nil && !token.HasScope(config.ScopeSettingsRead) {"),
 ]
 
 

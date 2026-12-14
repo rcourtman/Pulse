@@ -2319,6 +2319,7 @@ Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` b
 
 ### Entitlements and Commercial Posture (Authenticated)
 - `GET /api/license/entitlements`: returns the normalized entitlement payload, plan version, usage limits, runtime identity, and `payment_failed` flag for the current tenant.
+- API tokens without `settings:read` still receive the plan, capabilities, limits and trial state from `GET /api/license/entitlements`, but the licensee fields are omitted: `licensed_email`, `expires_at`, `days_remaining`, `in_grace_period`, `grace_period_end` and `payment_failed`. Browser sessions and `settings:read` tokens receive the full payload. `GET /api/license/commercial-posture` stays readable by every authenticated caller because the payment banner uses it, and it contains no licensee email.
 - `GET /api/license/commercial-posture`: returns the non-billing commercial posture derived from the current tenant's entitlement state, including `payment_failed` and `payment_grace_end` (RFC 3339 timestamp when paid features stop if payment does not recover, with no payment amount, card, or invoice details).
 
 ### Monitored System Ledger (Authenticated, `monitoring:read`)
