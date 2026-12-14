@@ -162,7 +162,36 @@ func parseMetricsHistoryDuration(timeRange string) (time.Duration, error) {
 //     "docker-host", "k8s", "storage", or "disk" (required)
 //   - resourceId: the resource identifier (required)
 //   - metric: "cpu", "memory", "disk", etc. (optional, omit for all metrics)
-//   - range: positive duration up to 365d, or empty for the default "24h"
+type metricsHistoryPoint struct {
+	Timestamp int64   `json:"timestamp"`
+	Value     float64 `json:"value"`
+	Min       float64 `json:"min"`
+	Max       float64 `json:"max"`
+}
+
+type metricsHistorySingleResponse struct {
+	ResourceType string                `json:"resourceType"`
+	ResourceID   string                `json:"resourceId"`
+	Metric       string                `json:"metric"`
+	Range        string                `json:"range"`
+	Start        int64                 `json:"start"`
+	End          int64                 `json:"end"`
+	Points       []metricsHistoryPoint `json:"points"`
+	Source       string                `json:"source"`
+}
+
+type metricsHistoryAllResponse struct {
+	ResourceType  string                           `json:"resourceType"`
+	ResourceID    string                           `json:"resourceId"`
+	Range         string                           `json:"range"`
+	Start         int64                            `json:"start"`
+	End           int64                            `json:"end"`
+	Metrics       map[string][]metricsHistoryPoint `json:"metrics"`
+	Source        string                           `json:"source,omitempty"`
+	MetricSources map[string]string                `json:"metricSources,omitempty"`
+}
+
+// - range: positive duration up to 365d, or empty for the default "24h"
 func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -311,9 +340,9 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 		}
 		return b
 	}
-	buildHistoryPoints := func(points []monitoring.MetricPoint, bucketSecs int64) []map[string]interface{} {
+	buildHistoryPoints := func(points []monitoring.MetricPoint, bucketSecs int64) []metricsHistoryPoint {
 		if len(points) == 0 {
-			return []map[string]interface{}{}
+			return []metricsHistoryPoint{}
 		}
 		if hasCustomWindow {
 			within := make([]monitoring.MetricPoint, 0, len(points))
@@ -324,7 +353,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			}
 			points = within
 			if len(points) == 0 {
-				return []map[string]interface{}{}
+				return []metricsHistoryPoint{}
 			}
 			if requestedMaxPoints > 0 && len(points) > requestedMaxPoints {
 				minTs, maxTs := points[0].Timestamp.Unix(), points[0].Timestamp.Unix()
@@ -344,14 +373,14 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			}
 		}
 		if bucketSecs <= 1 {
-			apiPoints := make([]map[string]interface{}, 0, len(points))
-			for _, p := range points {
-				apiPoints = append(apiPoints, map[string]interface{}{
-					"timestamp": p.Timestamp.UnixMilli(),
-					"value":     p.Value,
-					"min":       p.Value,
-					"max":       p.Value,
-				})
+			apiPoints := make([]metricsHistoryPoint, len(points))
+			for i, p := range points {
+				apiPoints[i] = metricsHistoryPoint{
+					Timestamp: p.Timestamp.UnixMilli(),
+					Value:     p.Value,
+					Min:       p.Value,
+					Max:       p.Value,
+				}
 			}
 			return apiPoints
 		}
@@ -363,7 +392,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			max   float64
 		}
 
-		buckets := make(map[int64]*bucket)
+		buckets := make(map[int64]bucket)
 		for _, p := range points {
 			ts := p.Timestamp.Unix()
 			if ts <= 0 {
@@ -372,23 +401,23 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			bucketStart := (ts / bucketSecs) * bucketSecs
 			b, ok := buckets[bucketStart]
 			if !ok {
-				b = &bucket{
+				b = bucket{
 					sum:   p.Value,
 					count: 1,
 					min:   p.Value,
 					max:   p.Value,
 				}
-				buckets[bucketStart] = b
-				continue
+			} else {
+				b.sum += p.Value
+				b.count++
+				if p.Value < b.min {
+					b.min = p.Value
+				}
+				if p.Value > b.max {
+					b.max = p.Value
+				}
 			}
-			b.sum += p.Value
-			b.count++
-			if p.Value < b.min {
-				b.min = p.Value
-			}
-			if p.Value > b.max {
-				b.max = p.Value
-			}
+			buckets[bucketStart] = b
 		}
 
 		keys := make([]int64, 0, len(buckets))
@@ -397,7 +426,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 		}
 		sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 
-		apiPoints := make([]map[string]interface{}, 0, len(keys))
+		apiPoints := make([]metricsHistoryPoint, 0, len(keys))
 		for _, k := range keys {
 			b := buckets[k]
 			if b.count == 0 {
@@ -411,26 +440,26 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 					tsMs = endMs
 				}
 			}
-			apiPoints = append(apiPoints, map[string]interface{}{
-				"timestamp": tsMs,
-				"value":     b.sum / float64(b.count),
-				"min":       b.min,
-				"max":       b.max,
+			apiPoints = append(apiPoints, metricsHistoryPoint{
+				Timestamp: tsMs,
+				Value:     b.sum / float64(b.count),
+				Min:       b.min,
+				Max:       b.max,
 			})
 		}
 		return apiPoints
 	}
-	buildStoreHistoryPoints := func(points []metricstore.MetricPoint) []map[string]interface{} {
+	buildStoreHistoryPoints := func(points []metricstore.MetricPoint) []metricsHistoryPoint {
 		if len(points) == 0 {
-			return []map[string]interface{}{}
+			return []metricsHistoryPoint{}
 		}
-		apiPoints := make([]map[string]interface{}, len(points))
+		apiPoints := make([]metricsHistoryPoint, len(points))
 		for i, p := range points {
-			apiPoints[i] = map[string]interface{}{
-				"timestamp": p.Timestamp.UnixMilli(),
-				"value":     p.Value,
-				"min":       p.Min,
-				"max":       p.Max,
+			apiPoints[i] = metricsHistoryPoint{
+				Timestamp: p.Timestamp.UnixMilli(),
+				Value:     p.Value,
+				Min:       p.Min,
+				Max:       p.Max,
 			}
 		}
 		return apiPoints
@@ -1046,11 +1075,11 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 		observerEarliest = start
 	}
 
-	fallbackSingle := func() ([]map[string]interface{}, string, bool) {
+	fallbackSingle := func() ([]metricsHistoryPoint, string, bool) {
 		if !fallbackAllowed || metricType == "" {
 			return nil, "", false
 		}
-		liveFallback := func() ([]map[string]interface{}, string, bool) {
+		liveFallback := func() ([]metricsHistoryPoint, string, bool) {
 			if hasCustomWindow {
 				return nil, "", false
 			}
@@ -1205,7 +1234,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 		}
 	}
 
-	fallbackAll := func() (map[string][]map[string]interface{}, string, map[string]string) {
+	fallbackAll := func() (map[string][]metricsHistoryPoint, string, map[string]string) {
 		if !fallbackAllowed || metricType != "" {
 			return nil, "", nil
 		}
@@ -1317,7 +1346,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			}
 		}
 
-		apiData := make(map[string][]map[string]interface{})
+		apiData := make(map[string][]metricsHistoryPoint, len(metrics))
 		if guestHistory {
 			source = guestChartSource()
 		}
@@ -1343,15 +1372,34 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 		return apiData, source, diskSources
 	}
 
-	allHistoryResponse := func(data map[string][]map[string]interface{}, source string, diskSources map[string]string) map[string]interface{} {
-		response := map[string]interface{}{
-			"resourceType": responseResourceType,
-			"resourceId":   resourceID,
-			"range":        timeRange,
-			"start":        start.UnixMilli(),
-			"end":          end.UnixMilli(),
-			"metrics":      data,
-			"source":       source,
+	singleHistoryResponse := func(points []metricsHistoryPoint, source string) metricsHistorySingleResponse {
+		if points == nil {
+			points = []metricsHistoryPoint{}
+		}
+		return metricsHistorySingleResponse{
+			ResourceType: responseResourceType,
+			ResourceID:   resourceID,
+			Metric:       metricType,
+			Range:        timeRange,
+			Start:        start.UnixMilli(),
+			End:          end.UnixMilli(),
+			Points:       points,
+			Source:       source,
+		}
+	}
+
+	allHistoryResponse := func(data map[string][]metricsHistoryPoint, source string, diskSources map[string]string) metricsHistoryAllResponse {
+		if data == nil {
+			data = map[string][]metricsHistoryPoint{}
+		}
+		response := metricsHistoryAllResponse{
+			ResourceType: responseResourceType,
+			ResourceID:   resourceID,
+			Range:        timeRange,
+			Start:        start.UnixMilli(),
+			End:          end.UnixMilli(),
+			Metrics:      data,
+			Source:       source,
 		}
 		// Keep the existing hint for uniform stored history or genuine
 		// memory-only fallback. A ring series can also be chosen over sparse
@@ -1374,11 +1422,11 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			return response
 		}
 		if common == historySourceStore || (common == historySourceMemory && source != historySourceStore) {
-			response["source"] = common
+			response.Source = common
 			return response
 		}
-		delete(response, "source")
-		response["metricSources"] = diskSources
+		response.Source = ""
+		response.MetricSources = diskSources
 		return response
 	}
 
@@ -1388,30 +1436,18 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 	// a legacy row can still expose only a sparse point while demo backfill keeps
 	// the store busy.
 	if mock.IsMockEnabled() && runtimeResourceType == "storage" {
-		response := map[string]interface{}{
-			"resourceType": responseResourceType,
-			"resourceId":   resourceID,
-			"range":        timeRange,
-			"start":        start.UnixMilli(),
-			"end":          end.UnixMilli(),
-		}
 		if metricType != "" {
 			if apiPoints, source, ok := fallbackSingle(); ok {
-				response["metric"] = metricType
-				response["points"] = apiPoints
-				response["source"] = source
 				w.Header().Set("Content-Type", "application/json")
-				if err := r.ensureChartService().WriteHistoryJSONWithEarliest(w, req, response, duration, observerEarliest); err != nil {
+				if err := r.ensureChartService().WriteHistoryJSONWithEarliest(w, req, singleHistoryResponse(apiPoints, source), duration, observerEarliest); err != nil {
 					log.Error().Err(err).Msg("Failed to encode metrics history response")
 					http.Error(w, "Internal server error", http.StatusInternalServerError)
 				}
 				return
 			}
 		} else if apiData, source, _ := fallbackAll(); len(apiData) > 0 {
-			response["metrics"] = apiData
-			response["source"] = source
 			w.Header().Set("Content-Type", "application/json")
-			if err := r.ensureChartService().WriteHistoryJSONWithEarliest(w, req, response, duration, observerEarliest); err != nil {
+			if err := r.ensureChartService().WriteHistoryJSONWithEarliest(w, req, allHistoryResponse(apiData, source, nil), duration, observerEarliest); err != nil {
 				log.Error().Err(err).Msg("Failed to encode metrics history response")
 				http.Error(w, "Internal server error", http.StatusInternalServerError)
 			}
@@ -1471,16 +1507,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 					Str("metric", metricType).
 					Str("source", source).
 					Msg("Metrics store unavailable; serving history from fallback source")
-				response := map[string]interface{}{
-					"resourceType": responseResourceType,
-					"resourceId":   resourceID,
-					"metric":       metricType,
-					"range":        timeRange,
-					"start":        start.UnixMilli(),
-					"end":          end.UnixMilli(),
-					"points":       apiPoints,
-					"source":       source,
-				}
+				response := singleHistoryResponse(apiPoints, source)
 				w.Header().Set("Content-Type", "application/json")
 				if err := r.ensureChartService().WriteHistoryJSONWithEarliest(w, req, response, duration, observerEarliest); err != nil {
 					log.Error().Err(err).Msg("Failed to encode metrics history response")
@@ -1517,7 +1544,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 	// supplement only a better series, after successful store and access checks.
 	// Keep the issued window and ordinary aggregation contract, and never replace
 	// independent metrics or turn a failed store read into a successful fallback.
-	supplementDiskTemperature := func(current []metricstore.MetricPoint) ([]map[string]interface{}, string) {
+	supplementDiskTemperature := func(current []metricstore.MetricPoint) ([]metricsHistoryPoint, string) {
 		if !fallbackAllowed || runtimeResourceType != "disk" || mock.IsMockEnabled() {
 			return nil, ""
 		}
@@ -1542,7 +1569,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 		if len(current) > 1 {
 			currentSpan = current[len(current)-1].Timestamp.UnixMilli() - current[0].Timestamp.UnixMilli()
 		}
-		candidateSpan := apiPoints[len(apiPoints)-1]["timestamp"].(int64) - apiPoints[0]["timestamp"].(int64)
+		candidateSpan := apiPoints[len(apiPoints)-1].Timestamp - apiPoints[0].Timestamp
 		if candidateSpan > currentSpan || (candidateSpan == currentSpan && len(apiPoints) > len(current)) {
 			return apiPoints, source
 		}
@@ -1575,16 +1602,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 					Str("metric", metricType).
 					Str("source", source).
 					Msg("Metrics store empty; serving history from fallback source")
-				response = map[string]interface{}{
-					"resourceType": responseResourceType,
-					"resourceId":   resourceID,
-					"metric":       metricType,
-					"range":        timeRange,
-					"start":        start.UnixMilli(),
-					"end":          end.UnixMilli(),
-					"points":       apiPoints,
-					"source":       source,
-				}
+				response = singleHistoryResponse(apiPoints, source)
 			}
 		}
 
@@ -1593,16 +1611,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 				if origin == "" {
 					origin = historySourceMemory
 				}
-				response = map[string]interface{}{
-					"resourceType": responseResourceType,
-					"resourceId":   resourceID,
-					"metric":       metricType,
-					"range":        timeRange,
-					"start":        start.UnixMilli(),
-					"end":          end.UnixMilli(),
-					"points":       apiPoints,
-					"source":       origin,
-				}
+				response = singleHistoryResponse(apiPoints, origin)
 			}
 		}
 
@@ -1639,34 +1648,14 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 				}
 				if len(series) > len(points) {
 					source = historySourceMock
-					response = map[string]interface{}{
-						"resourceType": responseResourceType,
-						"resourceId":   resourceID,
-						"metric":       metricType,
-						"range":        timeRange,
-						"start":        start.UnixMilli(),
-						"end":          end.UnixMilli(),
-						"points":       buildHistoryPoints(series, stepSecs),
-						"source":       source,
-					}
+					response = singleHistoryResponse(buildHistoryPoints(series, stepSecs), source)
 				}
 			}
 		}
 
 		// Convert to frontend format (timestamps in milliseconds)
 		if response == nil {
-			apiPoints := buildStoreHistoryPoints(points)
-
-			response = map[string]interface{}{
-				"resourceType": responseResourceType,
-				"resourceId":   resourceID,
-				"metric":       metricType,
-				"range":        timeRange,
-				"start":        start.UnixMilli(),
-				"end":          end.UnixMilli(),
-				"points":       apiPoints,
-				"source":       source,
-			}
+			response = singleHistoryResponse(buildStoreHistoryPoints(points), source)
 		}
 	} else {
 		source := historySourceStore
@@ -1696,7 +1685,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 
 		// Convert to frontend format
 		if response == nil {
-			apiData := make(map[string][]map[string]interface{})
+			apiData := make(map[string][]metricsHistoryPoint, len(metricsMap))
 			mixedHostHistory := false
 			var diskSources map[string]string
 			for metric, points := range metricsMap {
@@ -1787,7 +1776,7 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 				// The optional hint describes no single origin in this reply:
 				// stored CPU/capacity survives beside native or ring I/O. Calling
 				// all of it "memory" falsely says the history store has no data.
-				delete(all, "source")
+				all.Source = ""
 			}
 			response = all
 		}
