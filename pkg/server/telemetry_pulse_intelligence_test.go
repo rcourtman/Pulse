@@ -11,6 +11,7 @@ import (
 )
 
 func TestApplyPulseIntelligenceTelemetrySnapshot_AggregatesContentFreeLoopCounts(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 20, 9, 30, 0, 0, time.UTC)
 	recent := now.Add(-2 * time.Hour)
 	old := now.Add(-(telemetry.PulseIntelligenceTelemetryWindow + time.Hour))
@@ -303,6 +304,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_AggregatesContentFreeLoopCounts
 }
 
 func TestApplyPulseIntelligenceTelemetrySnapshot_OperationsLoopStarterIsActiveNotComplete(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 20, 9, 30, 0, 0, time.UTC)
 	persistence := config.NewConfigPersistence(t.TempDir())
 	if err := persistence.SaveWorkflowPromptActivityHistory([]config.WorkflowPromptActivityRecord{{
@@ -352,6 +354,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_OperationsLoopStarterIsActiveNo
 }
 
 func TestApplyPulseIntelligenceAdoptionSnapshot_PatrolControlResolvedRequiresStatusProof(t *testing.T) {
+	t.Parallel()
 	base := telemetry.Snapshot{
 		PulseIntelligencePatrolControlOperationsLoopStarterRequests30d: 1,
 		PulseIntelligencePatrolNewFindings30d:                          1,
@@ -435,6 +438,7 @@ func TestApplyPulseIntelligenceAdoptionSnapshot_PatrolControlResolvedRequiresSta
 }
 
 func TestApplyPulseIntelligenceAdoptionSnapshot_PatrolControlCompletedIncludesRejectedDecision(t *testing.T) {
+	t.Parallel()
 	base := telemetry.Snapshot{
 		PulseIntelligencePatrolControlOperationsLoopStarterRequests30d: 1,
 		PulseIntelligencePatrolNewFindings30d:                          1,
@@ -524,6 +528,7 @@ func TestApplyPulseIntelligenceAdoptionSnapshot_PatrolControlCompletedIncludesRe
 }
 
 func TestApplyPulseIntelligenceAdoptionSnapshot_PaidPatrolControlCohortsRequirePaidLicense(t *testing.T) {
+	t.Parallel()
 	verified := telemetry.Snapshot{
 		PulseIntelligencePatrolControlOperationsLoopStarterRequests30d: 1,
 		PulseIntelligencePatrolNewFindings30d:                          1,
@@ -595,6 +600,7 @@ func TestApplyPulseIntelligenceAdoptionSnapshot_PaidPatrolControlCohortsRequireP
 }
 
 func TestPulseIntelligenceExternalAgentActivityRecognizesContentFreeCollaboration(t *testing.T) {
+	t.Parallel()
 	if pulseIntelligenceExternalAgentActivity(nil) {
 		t.Fatal("nil snapshot should not report external-agent activity")
 	}
@@ -611,6 +617,7 @@ func TestPulseIntelligenceExternalAgentActivityRecognizesContentFreeCollaboratio
 }
 
 func TestApplyPulseIntelligenceTelemetrySnapshot_DoesNotPromoteOrdinaryAIToken(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 20, 9, 30, 0, 0, time.UTC)
 	lastUsed := now.Add(-time.Hour)
 	cfg := &config.Config{
@@ -635,6 +642,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_DoesNotPromoteOrdinaryAIToken(t
 }
 
 func TestApplyPulseIntelligenceTelemetrySnapshot_PromotesReadOnlyMCPTokenAsConfiguredOnly(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 20, 9, 30, 0, 0, time.UTC)
 	expiredAt := now.Add(-time.Minute)
 	cfg := &config.Config{
@@ -666,6 +674,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_PromotesReadOnlyMCPTokenAsConfi
 }
 
 func TestApplyPulseIntelligenceTelemetrySnapshot_PromotesFullMCPTokenAsOperationsLoopReady(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 20, 9, 30, 0, 0, time.UTC)
 	cfg := &config.Config{
 		APITokens: []config.APITokenRecord{
@@ -686,6 +695,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_PromotesFullMCPTokenAsOperation
 }
 
 func TestApplyPulseIntelligenceTelemetrySnapshot_DoesNotCombinePartialMCPTokensForOperationsLoopReadiness(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 20, 9, 30, 0, 0, time.UTC)
 	surfaceScopes := pulseIntelligenceExternalAgentSurfaceScopes(agentcapabilities.CanonicalManifest())
 	if len(surfaceScopes) < 2 {
@@ -710,6 +720,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_DoesNotCombinePartialMCPTokensF
 }
 
 func TestApplyPulseIntelligenceTelemetrySnapshot_DoesNotInferExternalAgentUsageFromGenericTokenLastUse(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 20, 9, 30, 0, 0, time.UTC)
 	lastUsed := now.Add(-time.Hour)
 	cfg := &config.Config{
@@ -740,6 +751,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_DoesNotInferExternalAgentUsageF
 }
 
 func TestApplyPulseIntelligenceTelemetrySnapshot_DerivesConfiguredWithoutRecentActivity(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 6, 20, 9, 30, 0, 0, time.UTC)
 
 	snap := telemetry.Snapshot{
@@ -770,6 +782,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_DerivesConfiguredWithoutRecentA
 }
 
 func TestApplyPulseIntelligenceAdoptionSnapshot_SourceSpecificLoopEvidence(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name                  string
 		snap                  telemetry.Snapshot
@@ -856,6 +869,7 @@ func TestApplyPulseIntelligenceAdoptionSnapshot_SourceSpecificLoopEvidence(t *te
 }
 
 func TestApplyPulseIntelligenceAdoptionSnapshot_CompleteLoopRequiresIssueEvidenceCollaborationAndDecision(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		snap         telemetry.Snapshot
@@ -1095,6 +1109,7 @@ func TestApplyPulseIntelligenceAdoptionSnapshot_CompleteLoopRequiresIssueEvidenc
 // Patrol run volume must reflect every run in the window, not the operator
 // history cap the runs are stored under.
 func TestApplyPulseIntelligencePatrolRunSnapshotIgnoresHistoryCap(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	since := now.AddDate(0, 0, -30)
@@ -1125,6 +1140,7 @@ func TestApplyPulseIntelligencePatrolRunSnapshotIgnoresHistoryCap(t *testing.T) 
 
 // Both activity volumes must survive trimming the operator-facing history.
 func TestApplyPulseIntelligencePatrolRunSnapshotPreservesNewFindingsBeyondHistoryCap(t *testing.T) {
+	t.Parallel()
 	persistence := config.NewConfigPersistence(t.TempDir())
 	now := time.Now().UTC()
 	since := now.AddDate(0, 0, -30)
@@ -1168,6 +1184,7 @@ func TestApplyPulseIntelligencePatrolRunSnapshotPreservesNewFindingsBeyondHistor
 // ping unchanged, so a blocked install is distinguishable in the fleet from
 // one whose Patrol runs and finds nothing.
 func TestApplyPulseIntelligenceTelemetrySnapshotCarriesPatrolBlockedCause(t *testing.T) {
+	t.Parallel()
 	snap := &telemetry.Snapshot{}
 	actionSnapshot := telemetry.PulseIntelligenceActionSnapshot{
 		PatrolBlockedCause: "provider_not_configured",
@@ -1179,6 +1196,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshotCarriesPatrolBlockedCause(t *tes
 }
 
 func TestApplyPulseIntelligenceTelemetrySnapshotSchemaV17DefaultsWithoutPersistence(t *testing.T) {
+	t.Parallel()
 	snap := &telemetry.Snapshot{}
 	applyPulseIntelligenceTelemetrySnapshot(snap, nil, nil, telemetry.PulseIntelligenceActionSnapshot{}, time.Now().UTC())
 	if snap.AIProviderClass != telemetry.AIProviderClassNone {
@@ -1200,6 +1218,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshotSchemaV17DefaultsWithoutPersiste
 }
 
 func TestApplyAIConfigTelemetrySnapshot_LeavesNetworkDiscoveryFlagAlone(t *testing.T) {
+	t.Parallel()
 	aiCfg := &config.AIConfig{Enabled: true, Model: "anthropic:claude-sonnet-4"}
 	for _, networkDiscovery := range []bool{false, true} {
 		snap := telemetry.Snapshot{DiscoveryEnabled: networkDiscovery}
@@ -1221,6 +1240,7 @@ func TestApplyAIConfigTelemetrySnapshot_LeavesNetworkDiscoveryFlagAlone(t *testi
 }
 
 func TestPatrolInvestigationTelemetryUsesIndependentInstallationLedger(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	p := config.NewConfigPersistence(t.TempDir())
 	if err := p.EnsurePatrolInvestigationTelemetry(now.Add(-48 * time.Hour)); err != nil {
