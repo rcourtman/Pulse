@@ -642,18 +642,24 @@ Configure providers in the UI: **Settings → Pulse Intelligence → Provider & 
 ### Supported Providers
 
 - **Anthropic** (API key)
-- **OpenAI**
+- **OpenAI** (with optional `openai_base_url` override)
 - **OpenRouter**
 - **DeepSeek**
 - **Google Gemini**
-- **Ollama** (self-hosted, with tool/function calling support)
+- **Z.ai** (GLM models via the OpenAI-compatible API, with optional `zai_base_url` override)
+- **Groq**
+- **Mistral**
+- **Cerebras**
+- **Together AI**
+- **Fireworks AI**
+- **Ollama** (self-hosted, with tool/function calling support and optional `ollama_base_url` override)
 - **Codex subscription (local)** — uses an installed Codex CLI signed in with
   ChatGPT; no OpenAI API key is required or forwarded
 - **Claude subscription (local)** — uses an installed Claude CLI signed in
   with a Claude plan; no Anthropic API key is required or forwarded
-- **OpenAI-compatible base URL** (llama.cpp, LocalAI, LM Studio, and other
-  compatible servers; the API key is optional when the custom endpoint is
-  intentionally keyless)
+- **OpenAI-compatible base URL** (via `openai_base_url` for llama.cpp, LocalAI,
+  LM Studio, and other compatible servers. The API key is optional when the
+  custom endpoint is intentionally keyless)
 
 Legacy Anthropic OAuth fields may still appear in stored settings so existing
 installs can disconnect and clear old tokens, but Anthropic OAuth is not a
@@ -663,10 +669,11 @@ Changing an OpenAI, Z.ai, or Ollama provider's base URL to a different server
 origin requires re-entering its saved API key or password so Pulse never
 replays a write-only credential to another server.
 
-Custom Ollama and OpenAI-compatible base URLs accept `http://` and `https://`
-targets on loopback and private LAN networks so local model servers work, while
-still blocking link-local, multicast, and unspecified addresses. Cloud metadata
-and instance-credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`,
+Custom Ollama (`ollama_base_url`) and OpenAI-compatible (`openai_base_url`,
+`zai_base_url`) base URLs accept `http://` and `https://` targets on loopback
+and private LAN networks so local model servers work, while still blocking
+link-local, multicast, and unspecified addresses. Cloud metadata and
+instance-credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`,
 `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`,
 `168.63.129.16`, and `metadata.google.internal` / `metadata.goog` with or
 without a trailing dot, including IPv4-mapped and IPv6 transition forms) are
