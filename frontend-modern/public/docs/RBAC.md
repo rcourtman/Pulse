@@ -302,8 +302,8 @@ after the RBAC identity is gone. If deletion fails after session revocation,
 Pulse logs `user_deprovision_failed` and returns HTTP `503`
 (`rbac_store_unavailable`). You cannot remove your own current identity (refused
 case-insensitively with HTTP `403` `self_deprovision_denied` and logged as
-`user_deprovision_self_denied`). Removal does not disable the upstream IdP
-account. A later authorized SSO login recreates the record.
+`user_deprovision_self_denied`). Removal does not disable the upstream IdP account.
+A later authorized SSO login recreates the record.
 
 ### RBAC Integrity and Break-Glass Admin Recovery
 
