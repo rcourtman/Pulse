@@ -449,7 +449,8 @@ only with those distinctions, without installing another agent.
 When a workload's primary provider stops reporting fresh readings, **Workloads**
 derives the silence age from that provider's own `lastSeen` timestamp (ignoring
 unset or pre-2000 zero timestamps, and falling back to any backend-reported
-`telemetry_stale` age or generic `Stale data` label when unset). Affected rows
+`telemetry_stale` age when no unrelated source is impaired or generic `Stale
+data` label when unset). Affected rows
 show a live-ticking `Stale · <age>` cue (or `Stale data` when no age is
 available) for quiet staleness, or `Collection error · <age>` (or `Collection
 error` when no age is available) when the primary provider reports an explicit
@@ -458,12 +459,14 @@ established (an explicit `stale` status keeps quiet staleness even if an older
 error lingers), and update their tooltip and status-dot label as the outage
 lengthens, while healthy rows stay unsubscribed from the clock. Opening the
 guest drawer shows a **Readings are stale** warning notice whose silence age
-ticks live without re-announcing the status region (`aria-live="off"`),
-alongside live-ticking deferred-metric notices (`Last value received <age>
-ago.`, `Last value received before collection failed.` for explicit collection
-errors when unset, or `Last value received before polling stopped.` when unset)
-for provider-backed metrics while keeping active linked-agent disk readings
-separate.
+ticks live without re-announcing the status region (`aria-live="off"`) for
+quiet staleness (or a **Collection error** heading for explicit collection
+failures), alongside live-ticking deferred-metric notices (`Last value received
+<age> ago.` or `Last value received before polling stopped.` when unset for
+quiet staleness, or `Collection error. Last value received <age> ago.` or `Last
+value received before collection failed.` for explicit collection errors when
+unset) for provider-backed metrics while keeping active linked-agent disk
+readings separate.
 
 Linked physical disks shown in a guest drawer follow the same freshness rules
 when their host agent or Proxmox source stops updating. On **Storage → Physical
