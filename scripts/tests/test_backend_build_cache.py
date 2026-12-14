@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Build objects accelerate CI; they must never become a test verdict."""
 
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -27,13 +26,13 @@ SAVE = "Save backend race build objects"
 COMPILE = "Compile affected Go race-test binaries without executing them"
 
 
-FIXTURE_WORKERS = max(1, min(4, os.cpu_count() or 2))
-
-
 def fixture_go_environment():
     # Only these tiny, synchronous fixture programs omit the race runtime's
     # default one-second successful-exit sleep. Detection, failure exits and
     # the actual production worker/workflow commands stay unchanged.
+    # Keep native Go fixture sub-cases sequential: scripts/run-script-tests.py
+    # already runs 4 smoke suites concurrently on 4-vCPU CI runners, and inner
+    # parallelism duplicates cold race stdlib builds and oversubscribes CPU.
     return {**os.environ, "GORACE": "atexit_sleep_ms=0"}
 
 
@@ -233,50 +232,42 @@ result = worker.run_task(('example.com/ordinarycache',
 print(json.dumps(result))
 raise SystemExit(result['exit'])
 """
-        flag_cases = ("-mod=readonly", "-mod=readonly -count=0 -p=8")
+        with tempfile.TemporaryDirectory(prefix="ordinary Go cache ") as temporary:
+            root = Path(temporary)
+            marker = root / "external fixture"
+            (root / "go.mod").write_text("module example.com/ordinarycache\n\ngo 1.23\n")
+            (root / "fixture_test.go").write_text(
+                'package ordinarycache\nimport ("os/exec"; "testing")\n'
+                'func TestExternalFixture(t *testing.T) {\n'
+                ' b, err := exec.Command("/bin/cat", ' + json.dumps(str(marker)) + ').Output()\n'
+                ' if err != nil {t.Fatal(err)}\n'
+                ' if string(b) != "current fixture\\n" {t.Fatal("external fixture changed")}\n}\n'
+            )
+            for flags in ("-mod=readonly", "-mod=readonly -count=0 -p=8"):
+                with self.subTest(inherited_flags=flags):
+                    environment = {**fixture_go_environment(), "GOWORK": "off", "GOPROXY": "off",
+                                   "GOSUMDB": "off", "GOTOOLCHAIN": "local",
+                                   "GOMAXPROCS": "2", "GOFLAGS": flags}
 
-        def run_flag_case(flags):
-            with tempfile.TemporaryDirectory(prefix="ordinary Go cache ") as temporary:
-                root = Path(temporary)
-                marker = root / "external fixture"
-                (root / "go.mod").write_text("module example.com/ordinarycache\n\ngo 1.23\n")
-                (root / "fixture_test.go").write_text(
-                    'package ordinarycache\nimport ("os/exec"; "testing")\n'
-                    'func TestExternalFixture(t *testing.T) {\n'
-                    ' b, err := exec.Command("/bin/cat", ' + json.dumps(str(marker)) + ').Output()\n'
-                    ' if err != nil {t.Fatal(err)}\n'
-                    ' if string(b) != "current fixture\\n" {t.Fatal("external fixture changed")}\n}\n'
-                )
-                environment = {**fixture_go_environment(), "GOWORK": "off", "GOPROXY": "off",
-                               "GOSUMDB": "off", "GOTOOLCHAIN": "local",
-                               "GOMAXPROCS": "2", "GOFLAGS": flags}
+                    def execute():
+                        return subprocess.run(
+                            [sys.executable, "-I", "-c", driver,
+                             str(ROOT / "scripts/release_control/run_go_rest_shard.py"), str(root)],
+                            cwd=root, env=environment, capture_output=True, text=True, timeout=120,
+                        )
 
-                def execute():
-                    return subprocess.run(
-                        [sys.executable, "-I", "-c", driver,
-                         str(ROOT / "scripts/release_control/run_go_rest_shard.py"), str(root)],
-                        cwd=root, env=environment, capture_output=True, text=True, timeout=120,
-                    )
-
-                marker.write_text("current fixture\n")
-                first = execute()
-                marker.write_text("changed fixture\n")
-                changed = execute()
-                return flags, first, changed
-
-        with ThreadPoolExecutor(max_workers=min(FIXTURE_WORKERS, len(flag_cases))) as pool:
-            results = list(pool.map(run_flag_case, flag_cases))
-
-        for flags, first, changed in results:
-            with self.subTest(inherited_flags=flags):
-                self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-                self.assertNotIn("(cached)", first.stdout)
-                self.assertNotEqual(changed.returncode, 0, changed.stdout + changed.stderr)
-                self.assertIn("external fixture changed", changed.stdout)
-                self.assertNotIn("(cached)", changed.stdout)
-                observation = json.loads(changed.stdout.splitlines()[-1])
-                self.assertTrue(observation["started"])
-                self.assertEqual(observation["exit"], changed.returncode)
+                    marker.write_text("current fixture\n")
+                    first = execute()
+                    self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+                    self.assertNotIn("(cached)", first.stdout)
+                    marker.write_text("changed fixture\n")
+                    changed = execute()
+                    self.assertNotEqual(changed.returncode, 0, changed.stdout + changed.stderr)
+                    self.assertIn("external fixture changed", changed.stdout)
+                    self.assertNotIn("(cached)", changed.stdout)
+                    observation = json.loads(changed.stdout.splitlines()[-1])
+                    self.assertTrue(observation["started"])
+                    self.assertEqual(observation["exit"], changed.returncode)
 
     @unittest.skipUnless(shutil.which("go"), "native cache fixture requires Go (provided by script-smoke CI)")
     def test_real_api_workflow_reexecutes_tests_after_an_external_fixture_changes(self):
@@ -287,15 +278,8 @@ raise SystemExit(result['exit'])
         steps = self.jobs["backend-api"]["steps"]
         script = next(step["run"] for step in steps
                       if step.get("name", "").startswith("Go unit tests (internal/api shard"))
-        combinations = [
-            (filter_kind, flags)
-            for filter_kind in ("run", "skip")
-            for flags in ("-mod=readonly", "-mod=readonly -count=0")
-        ]
-
-        def run_combination(combo):
-            filter_kind, flags = combo
-            with tempfile.TemporaryDirectory(prefix="API Go cache ") as temporary:
+        for filter_kind in ("run", "skip"):
+            with self.subTest(filter_kind=filter_kind), tempfile.TemporaryDirectory(prefix="API Go cache ") as temporary:
                 root = Path(temporary)
                 marker = root / "external fixture"
                 package = root / "internal/api"
@@ -307,7 +291,7 @@ raise SystemExit(result['exit'])
                 # shard zero. A long root chooses the shorter -skip pattern.
                 selected_pattern = "^(" + required + ")$"
                 other_pattern = "^(" + "|".join(controls) + ")$"
-                pattern_shorter = len(selected_pattern) < len(other_pattern)
+                self.assertEqual(len(selected_pattern) < len(other_pattern), filter_kind == "run")
                 (package / "cache_test.go").write_text(
                     'package api\nimport ("os/exec"; "testing")\n'
                     'func ' + required + '(t *testing.T) {\n'
@@ -320,44 +304,35 @@ raise SystemExit(result['exit'])
                 for name in ("select-internal-api-shard.sh", "internal-api-test-seconds.txt",
                              "record-internal-api-test-seconds.py"):
                     shutil.copyfile(ROOT / ".github/scripts" / name, scripts / name)
-                receipts = root / "receipts"
-                environment = {**fixture_go_environment(), "GOWORK": "off", "GOENV": "off",
-                               "GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local",
-                               "GOMAXPROCS": "2", "GOFLAGS": flags,
-                               "API_SHARD_COUNT": "5", "API_SHARD_INDEX": "0",
-                               "RUNNER_TEMP": str(receipts)}
+                for flags in ("-mod=readonly", "-mod=readonly -count=0"):
+                    with self.subTest(inherited_flags=flags):
+                        receipts = root / "receipts"
+                        environment = {**fixture_go_environment(), "GOWORK": "off", "GOENV": "off",
+                                       "GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local",
+                                       "GOMAXPROCS": "2", "GOFLAGS": flags,
+                                       "API_SHARD_COUNT": "5", "API_SHARD_INDEX": "0",
+                                       "RUNNER_TEMP": str(receipts)}
 
-                def execute():
-                    return subprocess.run(["bash", "-euo", "pipefail", "-c", script],
-                                          cwd=root, env=environment, capture_output=True,
-                                          text=True, timeout=120)
+                        def execute():
+                            return subprocess.run(["bash", "-euo", "pipefail", "-c", script],
+                                                  cwd=root, env=environment, capture_output=True,
+                                                  text=True, timeout=120)
 
-                marker.write_text("current fixture\n")
-                first = execute()
-                selected_path = receipts / "internal-api-test-seconds/api-0.selected"
-                selected_lines = selected_path.read_text().splitlines() if selected_path.exists() else None
-                marker.write_text("changed fixture\n")
-                changed = execute()
-                index_path = receipts / "internal-api-test-seconds/api-0.txt.failures.json"
-                index = json.loads(index_path.read_text()) if index_path.exists() else None
-                return filter_kind, flags, required, pattern_shorter, first, selected_lines, changed, index
-
-        with ThreadPoolExecutor(max_workers=min(FIXTURE_WORKERS, len(combinations))) as pool:
-            results = list(pool.map(run_combination, combinations))
-
-        for filter_kind, flags, required, pattern_shorter, first, selected_lines, changed, index in results:
-            with self.subTest(filter_kind=filter_kind, inherited_flags=flags):
-                self.assertEqual(pattern_shorter, filter_kind == "run")
-                self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-                self.assertNotIn("(cached)", first.stdout)
-                self.assertEqual(selected_lines, [required])
-                self.assertNotEqual(changed.returncode, 0, changed.stdout + changed.stderr)
-                self.assertIn("external fixture changed", changed.stdout)
-                self.assertNotIn("(cached)", changed.stdout)
-                self.assertIsNotNone(index)
-                self.assertEqual(index["failed_top_level_tests"]["names"], [required])
-                self.assertEqual(index["missing_selected_tests"]["names"], [])
-                self.assertEqual(index["completed_top_level_test_count"], 1)
+                        marker.write_text("current fixture\n")
+                        first = execute()
+                        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+                        self.assertNotIn("(cached)", first.stdout)
+                        selected = receipts / "internal-api-test-seconds/api-0.selected"
+                        self.assertEqual(selected.read_text().splitlines(), [required])
+                        marker.write_text("changed fixture\n")
+                        changed = execute()
+                        self.assertNotEqual(changed.returncode, 0, changed.stdout + changed.stderr)
+                        self.assertIn("external fixture changed", changed.stdout)
+                        self.assertNotIn("(cached)", changed.stdout)
+                        index = json.loads((receipts / "internal-api-test-seconds/api-0.txt.failures.json").read_text())
+                        self.assertEqual(index["failed_top_level_tests"]["names"], [required])
+                        self.assertEqual(index["missing_selected_tests"]["names"], [])
+                        self.assertEqual(index["completed_top_level_test_count"], 1)
 
     @unittest.skipUnless(shutil.which("go"), "native execution fixture requires Go (provided by script-smoke CI)")
     def test_real_ordinary_worker_reconciles_listed_roots_with_completed_execution(self):
@@ -372,7 +347,6 @@ result = worker.run_task(('example.invalid/ordinarycoverage' + sys.argv[4],
 print('OBSERVATION=' + json.dumps(result))
 raise SystemExit(0 if result['exit'] == result.get('coverage_exit') == 0 else 1)
 '''
-        modes = ('pass', 'missing', 'partial', 'skip', 'fail', 'empty')
         with tempfile.TemporaryDirectory(prefix="ordinary root coverage ") as temporary:
             root = Path(temporary)
             (root / 'go.mod').write_text('module example.invalid/ordinarycoverage\n\ngo 1.24\n')
@@ -396,23 +370,16 @@ func TestRequired(t *testing.T) {
 ''')
             (root / 'empty').mkdir()
             (root / 'empty/empty.go').write_text('package empty\nconst Value = 1\n')
-
-            def run_mode(mode):
-                output = root / mode
-                result = subprocess.run(
-                    [sys.executable, '-I', '-c', driver, str(ROOT / 'scripts/release_control/run_go_rest_shard.py'),
-                     str(root), str(output), '/empty' if mode == 'empty' else ''],
-                    cwd=root, env={**fixture_go_environment(), 'COVERAGE_MODE': mode, 'GOTOOLCHAIN': 'local',
-                                  'GOWORK': 'off', 'GOENV': 'off', 'GOPROXY': 'off', 'GOSUMDB': 'off',
-                                  'GOMAXPROCS': '2', 'GOFLAGS': '-mod=readonly -json=true'},
-                    capture_output=True, text=True, timeout=120)
-                return mode, output, result
-
-            with ThreadPoolExecutor(max_workers=min(FIXTURE_WORKERS, len(modes))) as pool:
-                results = list(pool.map(run_mode, modes))
-
-            for mode, output, result in results:
+            for mode in ('pass', 'missing', 'partial', 'skip', 'fail', 'empty'):
                 with self.subTest(mode=mode):
+                    output = root / mode
+                    result = subprocess.run(
+                        [sys.executable, '-I', '-c', driver, str(ROOT / 'scripts/release_control/run_go_rest_shard.py'),
+                         str(root), str(output), '/empty' if mode == 'empty' else ''],
+                        cwd=root, env={**fixture_go_environment(), 'COVERAGE_MODE': mode, 'GOTOOLCHAIN': 'local',
+                                      'GOWORK': 'off', 'GOENV': 'off', 'GOPROXY': 'off', 'GOSUMDB': 'off',
+                                      'GOMAXPROCS': '2', 'GOFLAGS': '-mod=readonly -json=true'},
+                        capture_output=True, text=True, timeout=120)
                     self.assertEqual(result.returncode, 1 if mode in ('missing', 'partial', 'fail') else 0,
                                      result.stdout + result.stderr)
                     observation = json.loads(next(line.split('=', 1)[1] for line in result.stdout.splitlines()
@@ -483,30 +450,18 @@ func TestTrailing(t *testing.T) { record(t) }
                      "-short", "-failfast", "-exec=/bin/true", "'-run=^TestPassing$'",
                      "-test.run=^TestPassing$", "-fuzz=FuzzAbsent", "-c", "-n",
                      "-c=true -n=true -run=^TestPassing$ -list=. -exec=/bin/true")
-            tasks = [(f"events-{index}", flags, "") for index, flags in enumerate(cases)]
-            # Use the same real worker with an all-passing package, not an
-            # alternate test command or a blanket failing adapter.
-            tasks.append(("events-passing", cases[-1], "/passing"))
-
-            def run_case(task):
-                events_name, flags, subpkg = task
-                events = root / events_name
-                environment = {**fixture_go_environment(), "GOWORK": "off", "GOPROXY": "off",
-                               "GOSUMDB": "off", "GOTOOLCHAIN": "local",
-                               "GOMAXPROCS": "2", "FIXTURE_EVENTS": str(events),
-                               "GOFLAGS": "-mod=readonly " + flags}
-                result = subprocess.run(
-                    [sys.executable, "-I", "-c", driver,
-                     str(ROOT / "scripts/release_control/run_go_rest_shard.py"), str(root), subpkg],
-                    cwd=root, env=environment, capture_output=True, text=True, timeout=120,
-                )
-                return flags, subpkg, events, result
-
-            with ThreadPoolExecutor(max_workers=FIXTURE_WORKERS) as pool:
-                results = list(pool.map(run_case, tasks))
-
-            for flags, subpkg, events, result in results[:-1]:
+            for index, flags in enumerate(cases):
                 with self.subTest(inherited_flags=flags):
+                    events = root / f"events-{index}"
+                    environment = {**fixture_go_environment(), "GOWORK": "off", "GOPROXY": "off",
+                                   "GOSUMDB": "off", "GOTOOLCHAIN": "local",
+                                   "GOMAXPROCS": "2", "FIXTURE_EVENTS": str(events),
+                                   "GOFLAGS": "-mod=readonly " + flags}
+                    result = subprocess.run(
+                        [sys.executable, "-I", "-c", driver,
+                         str(ROOT / "scripts/release_control/run_go_rest_shard.py"), str(root), ""],
+                        cwd=root, env=environment, capture_output=True, text=True, timeout=120,
+                    )
                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn("required execution witness", result.stdout)
                     self.assertNotIn("(cached)", result.stdout)
@@ -516,11 +471,17 @@ func TestTrailing(t *testing.T) { record(t) }
                     self.assertTrue(observation["started"])
                     self.assertEqual(observation["exit"], result.returncode)
 
-            _, _, passing_events, passing_result = results[-1]
-            self.assertEqual(passing_result.returncode, 0, passing_result.stdout + passing_result.stderr)
-            self.assertTrue(json.loads(passing_result.stdout.splitlines()[-1])["started"])
-            self.assertNotIn("(cached)", passing_result.stdout)
-            self.assertEqual(passing_events.read_text().splitlines(), ["TestPassing"])
+            # Use the same real worker with an all-passing package, not an
+            # alternate test command or a blanket failing adapter.
+            result = subprocess.run(
+                [sys.executable, "-I", "-c", driver,
+                 str(ROOT / "scripts/release_control/run_go_rest_shard.py"), str(root), "/passing"],
+                cwd=root, env=environment, capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue(json.loads(result.stdout.splitlines()[-1])["started"])
+            self.assertNotIn("(cached)", result.stdout)
+            self.assertEqual(events.read_text().splitlines(), ["TestPassing"])
 
 
 if __name__ == "__main__":
