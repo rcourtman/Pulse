@@ -187,6 +187,49 @@ class CloudMigrationDocsTest(unittest.TestCase):
             with self.subTest(boundary=boundary):
                 self.assertIn(boundary, text)
 
+    def test_cloud_guide_documents_superseded_token_recovery_and_oidc_timeout(self):
+        agents_section = section(guide(), "2. Connect Agents", "###")
+        for phrase in (
+            "bound_by_token_ids",
+            "bound_by_token_names",
+            "Settings → Security → API Access",
+            "revoke the superseded token",
+            "UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked",
+        ):
+            with self.subTest(section="agents", phrase=phrase):
+                self.assertIn(phrase, agents_section)
+
+        verify_section = section(guide(), "Verify the move before retiring the source", "###")
+        for phrase in (
+            "15-second per-request HTTP client timeout",
+            "both default and custom CA bundle clients",
+            "stalled IdP endpoint fails after 15 seconds",
+            "without restarting Pulse",
+            "Cloud metadata and credential endpoints remain blocked ahead of every allow flag",
+            "[OIDC and SSO](OIDC.md)",
+        ):
+            with self.subTest(section="verify", phrase=phrase):
+                self.assertIn(phrase, verify_section)
+
+        binding_go = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        self.assertIn('"bound_by_token_ids"', binding_go)
+        self.assertIn('"bound_by_token_names"', binding_go)
+        oidc_go = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        self.assertIn("const oidcHTTPClientTimeout = 15 * time.Second", oidc_go)
+
+    def test_docs_index_links_agent_token_conflict_and_pbs_unmute_recovery(self):
+        docs_readme = (ROOT / "docs/README.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            docs_readme,
+            (ROOT / "frontend-modern/public/docs/README.md").read_text(encoding="utf-8"),
+        )
+        for link in (
+            "[Agent reinstall token conflict](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked)",
+            "[Un-muting a PBS server](PBS.md#un-muting-an-api-only-pbs-server)",
+        ):
+            with self.subTest(link=link):
+                self.assertIn(link, docs_readme)
+
 
 if __name__ == "__main__":
     unittest.main()
