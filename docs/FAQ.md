@@ -376,7 +376,12 @@ requests, always blocks cloud metadata and credential endpoints
 (`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`,
 `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `metadata.google.internal`,
 and `metadata.goog`, with or without a trailing dot) ahead of every allow
-option, and only follows same-origin redirects. On hosted Pulse Cloud, tenant
+option, and only follows same-origin redirects. On self-hosted servers where a
+same-host provider is reachable only on loopback or a link-local host gateway
+(such as rootless Podman `169.254.1.1`), you can opt in its exact `https://`
+origin(s) with `PULSE_SSO_TRUSTED_ORIGINS` and restart Pulse while keeping TLS
+verification and same-origin redirects on (add the host to `NO_PROXY` if an
+HTTP proxy is set, and hosted Pulse Cloud ignores it). On hosted Pulse Cloud, tenant
 outbound requests also refuse private and shared/special-use internal ranges
 (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`). OIDC
 discovery, JWKS key refresh, token exchange, and token refresh requests enforce

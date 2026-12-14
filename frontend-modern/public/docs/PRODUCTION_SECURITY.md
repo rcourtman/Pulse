@@ -179,7 +179,13 @@ allowed by default for self-hosted instances, while loopback (`127.0.0.0/8`,
 `::1`), other link-local (`169.254.0.0/16`, `fe80::/10`, including rootless
 Podman `pasta` host gateways such as `169.254.1.1`), multicast, unspecified
 addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding any
-blocked IPv4 destination are blocked by default. OIDC IdP requests (discovery,
+blocked IPv4 destination are blocked by default. On self-hosted servers where a
+same-host SSO provider is reachable only over loopback or a link-local host
+gateway, `PULSE_SSO_TRUSTED_ORIGINS` can opt in exact `https://` origins for
+server-side SSO fetches only while keeping TLS verification, same-origin
+redirects, and the unconditional cloud-metadata block active (add the host to
+`NO_PROXY` if an HTTP proxy is configured, and hosted Pulse Cloud ignores this
+variable). OIDC IdP requests (discovery,
 JWKS refresh, code exchange, and token refresh, on both default and custom CA
 clients) enforce a 15-second HTTP client timeout so a stalled IdP cannot block
 subsequent sign-ins until restart. Redirects must stay on the same scheme,
