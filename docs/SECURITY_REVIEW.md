@@ -44,12 +44,24 @@ credential endpoints refused unconditionally, and is ignored in hosted Pulse
 Cloud mode),
 organization binding, narrow organization-owner `PUT /api/runtime/branding`
 (`white_label` entitlement without instance-admin `/api/system/settings/update`
-access), and denial behavior. Confirm that a credential valid for
-one route or organization cannot acquire management, agent, or cross-tenant
-authority elsewhere, and cannot keep reading after logout or revocation.
+access), RBAC fail-closed store handling (HTTP `503` `rbac_store_unavailable`
+on store read or rejected legacy migration failures), case-insensitive
+self-modification (`403` `self_modification_denied`) and self-deprovision
+(`403` `self_deprovision_denied`) refusals with session revocation before RBAC
+assignment deletion, instance-wide RBAC route authority, break-glass
+`/api/admin/rbac/integrity` and `/api/admin/rbac/reset-admin` recovery
+boundaries (4 KiB JSON cap, constant-time single-use recovery token, HTTP `408`
+`request_cancelled` without consuming the token on pre-validation cancellation,
+and cross-tenant `org_id` rejection), and denial behavior. Confirm that a
+credential valid for one route or organization cannot acquire management,
+agent, or cross-tenant authority elsewhere, and cannot keep reading after
+logout or revocation.
 
 Starting points:
 
+- `internal/api/access_admin_handlers.go`
+- `internal/api/access_admin_recovery.go`
+- `internal/api/access_control_handlers.go`
 - `internal/api/auth.go`
 - `internal/api/authorization.go`
 - `internal/api/csrf_store.go`
@@ -60,6 +72,7 @@ Starting points:
 - `internal/api/sso_outbound.go`
 - `internal/api/sso_trusted_origins_test.go`
 - `internal/api/request_body_authority.go`
+- `internal/api/router_routes_licensing.go`
 - `internal/api/runtime_branding.go`
 - `internal/api/runtime_branding_test.go`
 - `internal/api/session_read_authority.go`
@@ -69,6 +82,13 @@ Starting points:
 - `internal/api/api_token_scope_transport_integration_test.go`
 - `internal/api/middleware_tenant_authorization_test.go`
 - `internal/api/proxy_csrf_origin_test.go`
+- `internal/api/rbac_admin_handlers_test.go`
+- `internal/api/rbac_admin_recovery_test.go`
+- `internal/api/rbac_admin_request_lifetime_test.go`
+- `internal/api/rbac_handlers_test.go`
+- `internal/api/rbac_integrity_query_test.go`
+- `internal/api/rbac_reporting_auth_test.go`
+- `internal/api/rbac_user_action_paths_test.go`
 - `internal/api/saml_sp_boundaries_test.go`
 - `internal/api/session_read_logout_test.go`
 - `pkg/auth/`
@@ -196,7 +216,6 @@ Starting points:
 - `internal/securityutil/tenant_outbound_test.go`
 - `pkg/securityutil/local_address_origins.go`
 - `pkg/securityutil/local_address_origins_test.go`
-- `pkg/securityutil/outbound_http.go`
 - `pkg/securityutil/outbound_http_test.go`
 
 ### 6. Container and host separation
