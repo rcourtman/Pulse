@@ -376,7 +376,13 @@ Webhook targets on private IPs (a Gotify server reached over a VPN tunnel,
 for example) are blocked by default for SSRF safety. Allow them once in
 **Settings → System → Network → Webhook Security**; the allowlist is
 instance-wide and applies to every organization, including ones created
-later. A provider opening a client runtime cannot reach system settings, so the
+later. Even when a private range is allowlisted, cloud metadata and platform
+credential endpoints (`169.254.169.254`, `169.254.169.0/24`, `169.254.170.0/24`,
+`fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`,
+`168.63.129.16`, `metadata.google.internal`, and `metadata.goog`, including
+IPv4-mapped and NAT64/6to4/Teredo transition forms and resolved DNS answers)
+remain refused ahead of the allowlist at both URL validation and dial time. A
+provider opening a client runtime cannot reach system settings, so the
 provider bundle can't send to private addresses yet. Use a public HTTPS endpoint.
 
 Apprise command-line delivery is also limited to instance administrators,
