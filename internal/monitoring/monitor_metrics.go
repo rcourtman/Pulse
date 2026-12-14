@@ -117,6 +117,147 @@ func (m *Monitor) GetGuestMetrics(guestID string, duration time.Duration) map[st
 	return best
 }
 
+func (m *Monitor) getGuestMetricsFiltered(guestID string, metricTypes []string, duration time.Duration) map[string][]MetricPoint {
+	if m == nil || m.metricsHistory == nil {
+		return map[string][]MetricPoint{}
+	}
+
+	candidates := monitorGuestMetricKeyCandidates(guestID)
+	best := map[string][]MetricPoint{}
+	bestSpan := time.Duration(0)
+	bestPoints := 0
+	selected := false
+
+	for _, candidate := range candidates {
+		result := m.metricsHistory.GetGuestMetricsFiltered(candidate, metricTypes, duration)
+		span := chartMapCoverageSpan(result)
+		points := monitorMetricMapPointCount(result)
+		if !selected || span > bestSpan || (span == bestSpan && points > bestPoints) {
+			best = result
+			bestSpan = span
+			bestPoints = points
+			selected = true
+		}
+	}
+
+	if siblingKeys := m.proxmoxGuestMetricSiblingKeys("", guestID); len(siblingKeys) > 0 {
+		for _, siblingKey := range siblingKeys {
+			sibling := m.metricsHistory.GetGuestMetricsFiltered(siblingKey, metricTypes, duration)
+			if len(sibling) == 0 {
+				continue
+			}
+			best = spliceGuestMetricHistory(best, sibling)
+		}
+	}
+
+	return best
+}
+
+func chartMetricTypesCanonical(metricTypes []string) bool {
+	for i, metricType := range metricTypes {
+		if metricType == "" {
+			return false
+		}
+		for j := 0; j < len(metricType); j++ {
+			c := metricType[j]
+			if (c >= 'A' && c <= 'Z') || c <= ' ' {
+				return false
+			}
+		}
+		for j := 0; j < i; j++ {
+			if metricTypes[j] == metricType {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (m *Monitor) hasInMemoryProxmoxGuestSiblingHistory(resourceType, resourceID string) bool {
+	if m == nil || m.metricsHistory == nil {
+		return false
+	}
+	normalizedType := strings.TrimSpace(resourceType)
+	if normalizedType != "" && normalizedType != "vm" && normalizedType != "container" {
+		return false
+	}
+	instance, currentNode, vmid, ok := unifiedresources.ParseProxmoxGuestSourceID(resourceID)
+	if !ok {
+		return false
+	}
+	readState := m.GetUnifiedReadState()
+	if readState == nil {
+		return false
+	}
+	if normalizedType == "" || normalizedType == "vm" {
+		expectedID := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeVM, instance, vmid)
+		for _, vm := range readState.VMs() {
+			if vm == nil || vm.VMID() != vmid || !strings.EqualFold(vm.Instance(), instance) {
+				continue
+			}
+			if expectedID != "" && vm.ID() != expectedID {
+				return false
+			}
+		}
+	}
+	if normalizedType == "" || normalizedType == "container" {
+		expectedID := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeSystemContainer, instance, vmid)
+		for _, ct := range readState.Containers() {
+			if ct == nil || ct.VMID() != vmid || !strings.EqualFold(ct.Instance(), instance) {
+				continue
+			}
+			if expectedID != "" && ct.ID() != expectedID {
+				return false
+			}
+		}
+	}
+
+	m.metricsHistory.mu.RLock()
+	defer m.metricsHistory.mu.RUnlock()
+	for _, node := range readState.Nodes() {
+		if node == nil || !strings.EqualFold(node.Instance(), instance) {
+			continue
+		}
+		nodeName := strings.TrimSpace(node.NodeName())
+		if nodeName == "" || strings.EqualFold(nodeName, currentNode) {
+			continue
+		}
+		if m.metricsHistory.guestMetrics[makeGuestID(instance, nodeName, vmid)] != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// VisitInMemoryGuestMetricsForChart reads chart metrics directly from in-memory
+// history without intermediate slice/map copies when in-memory history satisfies
+// coverage requirements and no mock or Proxmox migration splicing is needed.
+func (m *Monitor) VisitInMemoryGuestMetricsForChart(
+	sqlResourceType string,
+	req GuestChartRequest,
+	duration time.Duration,
+	metricTypes []string,
+	visit func(metricType string, points []MetricPoint),
+) bool {
+	if m == nil || m.metricsHistory == nil || visit == nil || mock.IsMockEnabled() {
+		return false
+	}
+	if m.hasInMemoryProxmoxGuestSiblingHistory(sqlResourceType, req.SQLResourceID) ||
+		(req.InMemoryKey != req.SQLResourceID && m.hasInMemoryProxmoxGuestSiblingHistory("", req.InMemoryKey)) {
+		return false
+	}
+	requestedMetricTypes := metricTypes
+	if !chartMetricTypesCanonical(metricTypes) {
+		requestedMetricTypes = normalizeChartMetricTypes(metricTypes)
+	}
+	if !m.shouldLoadGuestChartInMemory(req.InMemoryKey, requestedMetricTypes, duration) {
+		return false
+	}
+	key := strings.TrimSpace(req.InMemoryKey)
+	requireCoverage := m.metricsStore != nil || len(m.supplementalProviderSnapshot()) > 0
+	return m.metricsHistory.VisitGuestMetricsIfCovered(key, requestedMetricTypes, duration, requireCoverage, visit)
+}
+
 // GetGuestMetricsInRange returns in-memory historical metrics for a guest within [start, end] inclusive.
 func (m *Monitor) GetGuestMetricsInRange(guestID string, start, end time.Time) map[string][]MetricPoint {
 	if m == nil || m.metricsHistory == nil {
@@ -824,7 +965,7 @@ func (m *Monitor) GetGuestMetricsForChartBatch(
 	for _, req := range requests {
 		inMemory := map[string][]MetricPoint{}
 		if m.shouldLoadGuestChartInMemory(req.InMemoryKey, requestedMetricTypes, duration) {
-			inMemory = filterChartMetricMap(m.GetGuestMetrics(req.InMemoryKey, duration), requestedMetricTypes)
+			inMemory = m.getGuestMetricsFiltered(req.InMemoryKey, requestedMetricTypes, duration)
 		}
 		result[req.SQLResourceID] = inMemory
 		if hasSufficientChartMapCoverage(inMemory, duration) {
