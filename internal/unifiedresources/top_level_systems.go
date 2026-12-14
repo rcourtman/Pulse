@@ -1133,16 +1133,11 @@ func topLevelSystemMinSetValue(values map[string]struct{}) string {
 }
 
 func topLevelSystemSortedSet(values map[string]struct{}) []string {
-	if len(values) == 0 {
-		return []string{}
-	}
 	out := make([]string, 0, len(values))
 	for value := range values {
 		out = append(out, value)
 	}
-	if len(out) > 1 {
-		sort.Strings(out)
-	}
+	sort.Strings(out)
 	return out
 }
 
