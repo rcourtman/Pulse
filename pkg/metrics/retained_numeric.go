@@ -45,19 +45,28 @@ func (n *retainedFloat64) Scan(src any) error {
 	return nil
 }
 
-type retainedOptionalString string
+type retainedPackedSample struct {
+	packed   int64
+	custom   string
+	isCustom bool
+}
 
-func (s *retainedOptionalString) Scan(src any) error {
-	if src == nil {
-		*s = ""
-		return nil
-	}
+func (s *retainedPackedSample) Scan(src any) error {
 	switch value := src.(type) {
+	case int64:
+		s.packed = value
+		s.custom = ""
+		s.isCustom = false
+		return nil
 	case string:
-		*s = retainedOptionalString(value)
+		s.packed = 0
+		s.custom = value
+		s.isCustom = true
 		return nil
 	case []byte:
-		*s = retainedOptionalString(value)
+		s.packed = 0
+		s.custom = string(value)
+		s.isCustom = true
 		return nil
 	}
 	var compatible sql.NullString
@@ -65,9 +74,10 @@ func (s *retainedOptionalString) Scan(src any) error {
 		return err
 	}
 	if !compatible.Valid {
-		*s = ""
-		return nil
+		return fmt.Errorf("converting NULL to packed sample is unsupported")
 	}
-	*s = retainedOptionalString(compatible.String)
+	s.packed = 0
+	s.custom = compatible.String
+	s.isCustom = true
 	return nil
 }
