@@ -528,6 +528,85 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         )
         self.assertEqual(intact_result["proxmox_comparison_limits"]["steady_polling"], [])
 
+    def mixed_fixture(self):
+        agents = {
+            "agents": 30, "docker_agents": 6, "containers_per_docker_agent": 40, "interval_s": 30,
+            "accepted": {"host": 900, "docker": 180}, "failed": {"host": 0, "docker": 0},
+            "dashboard": {"connects": 1, "messages": 452, "bytes": 3 * 1024 * 1024,
+                          "state_messages": 450, "state_updates": 449},
+        }
+        proxmox = {
+            "pve_nodes": 3, "guests": 35, "pbs_instances": 2, "total_pbs_snapshots": 5200,
+            "snapshots_per_group": 50, "pve_requests": 914, "pbs_requests": 210,
+            "dashboard": {"connects": 1, "messages": 60, "bytes": 1024},
+            "pve_steady_poll_sightings": {
+                "guests_with_sightings": 35, "guests_over_limit": [], "limit_s": 60,
+                "longest_gap_ms": 10000, "window_s": 300,
+            },
+            "alert_canary": "lxc/ct-107",
+            "alert_steady_evaluations": {"window_s": 300, "limit_s": 60, "evaluations": 59, "distinct_values": 3,
+                                         "alerts": 1, "longest_gap_ms": 5000, "complete": True},
+        }
+        return agents, proxmox
+
+    def test_mixed_estate_reports_both_drivers_and_does_not_gate(self):
+        agents, proxmox = self.mixed_fixture()
+        code, result, text = self.run_summary(
+            samples(130000, 25, 0), samples(170000, 25, 0), estate="mixed",
+            agents={"baseline": agents, "candidate": agents},
+            proxmox={"baseline": proxmox, "candidate": proxmox}, wait_statuses=(0, 0),
+            profiles={"collected-inuse_space.txt": "live fixture"}, env={"PULSE_MEMORY_GATE": "0"},
+        )
+        # Growth past both thresholds is an observation, as in the Proxmox
+        # estate; the watch runs it ungated until its noise is known.
+        self.assertEqual(code, 0)
+        self.assertEqual(result["status"], "measured")
+        self.assertTrue(result["exceeded"])
+        self.assertFalse(result["regressed"])
+        self.assertEqual(result["estate"], "mixed")
+        self.assertEqual(result["baseline_agents"], agents)
+        self.assertEqual(result["candidate_proxmox"], proxmox)
+        self.assertIn("(mixed estate)", text)
+        self.assertIn(summary.ESTATES["mixed"], text)
+        self.assertIn("**Steady-state process RSS observation:**", text)
+        self.assertIn("Reported only: this estate does not gate.", text)
+        self.assertNotIn("Steady-state RSS regression", text)
+        self.assertIn("| Host reports accepted | 900 | 900 |", text)
+        self.assertIn("| Open memory alert evaluations during steady RSS sampling |", text)
+        self.assertIn("Surviving bytes:\n\n```\nlive fixture", text)
+        # Each driver's own limits stay attached to the one RSS observation.
+        self.assertIn("Host state-advance counts are unavailable", "\n".join(result["agent_comparison_limits"]))
+        self.assertEqual(set(result["proxmox_comparison_limits"]), {
+            "steady_polling", "steady_pbs_snapshot_listings", "post_sample_backups_inventory",
+            "steady_pbs_applied_status",
+        })
+        self.assertEqual(result["proxmox_comparison_limits"]["steady_polling"],
+                         summary.proxmox_polling_limits("Baseline", proxmox, 300)
+                         + summary.proxmox_polling_limits("Candidate", proxmox, 300)
+                         + summary.paired_polling_limits(proxmox, proxmox, 300))
+        self.assertNotIn("Mock mode keeps", text)
+
+    def test_incomplete_mixed_measurement_keeps_both_drivers_traffic(self):
+        agents, proxmox = self.mixed_fixture()
+        code, result, text = self.run_summary(
+            samples(130000, 25, 0), samples(98304, 25, 0), estate="mixed",
+            agents={"baseline": agents, "candidate": agents}, proxmox={"baseline": proxmox},
+            env={"PULSE_MEMORY_GATE": "0"}, wait_statuses=(0, 1),
+            child_wait_statuses={"candidate": {"driver_wait_status": 1}},
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(result["status"], "incomplete")
+        self.assertNotIn("rss_growth_kib", result)
+        self.assertNotIn("proxmox_comparison_limits", result)
+        self.assertEqual(result["candidate_agents"], agents)
+        self.assertEqual(result["baseline_proxmox"], proxmox)
+        self.assertIsNone(result["candidate_proxmox"])
+        self.assertIn("agent_comparison_limits", result)
+        self.assertIn("Candidate run did not complete successfully", text)
+        self.assertIn("### Agent traffic", text)
+        self.assertIn("Traffic observations only", text)
+        self.assertNotIn("Steady-state process RSS observation", text)
+
     def test_steady_pbs_datastore_gap_is_visible_even_when_snapshot_coverage_matches(self):
         primary = {"store-fast": {"responses": 10, "longest_gap_ms": 30000, "applied_used_values": 10, "longest_applied_gap_ms": 40000},
                    "store-archive": {"responses": 10, "longest_gap_ms": 31000, "applied_used_values": 10, "longest_applied_gap_ms": 40000}}
@@ -1248,7 +1327,7 @@ class ReleaseMemoryLauncherTests(unittest.TestCase):
     def test_finished_load_drivers_stop_sampling_and_keep_their_actual_wait_status(self):
         # Both drivers exit long before the requested window. One exits zero:
         # it is still missing the workload that the RSS window is meant to measure.
-        for estate in ("agents", "proxmox"):
+        for estate in ("agents", "proxmox", "mixed"):
             with self.subTest(estate=estate), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 baseline, candidate, output = (root / name for name in ("stable", "main", "out"))
@@ -1290,11 +1369,65 @@ exec bash "$@"
                 self.assertNotIn("regressed", observation)
                 self.assertFalse((output / "unexpected-profile").exists())
                 self.assertFalse((output / "unexpected-inventory").exists())
+                drivers = ("agents", "proxmox") if estate == "mixed" else (estate,)
                 for side, status in (("baseline", 0), ("candidate", 42)):
-                    self.assertIn(f"{side} load driver exited before the watch stopped it (wait status {status})",
-                                  result.stderr)
+                    self.assertTrue(any(
+                        f"{side} {driver} load driver exited before the watch stopped it (wait status {status})"
+                        in result.stderr for driver in drivers), result.stderr)
                     self.assertIn(f"load driver wait status before the watch's stop {status}",
                                   (output / "summary.md").read_text())
+
+    def test_mixed_estate_stops_the_remaining_driver_when_its_peer_exits_early(self):
+        # The agent driver exits while the Proxmox fixture would keep serving
+        # until its own deadline. The run must end now, stop that peer and
+        # name the driver that ended the workload.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            baseline, candidate, output = (root / name for name in ("stable", "main", "out"))
+            baseline.mkdir()
+            candidate.mkdir()
+            shims = r'''go() {
+  [[ "$1" == build && "$2" == -o ]] || return 80
+  printf '#!/bin/bash\nexec sleep 8\n' > "$3"
+  chmod +x "$3"
+}
+curl() { : > "$PULSE_TEST_OUT/unexpected-profile"; return 80; }
+python3() {
+  case "$1" in
+    */agent_load.py) command sleep 0.3; exit 42 ;;
+    */proxmox_load.py)
+      trap ': > "$PULSE_TEST_OUT/proxmox-stopped-$label"; exit 0' TERM
+      while :; do command sleep 0.05; done ;;
+    */read_backups_inventory.py) : > "$PULSE_TEST_OUT/unexpected-inventory"; return 81 ;;
+    *) command python3 "$@" ;;
+  esac
+}
+export -f go curl python3
+exec bash "$@"
+'''
+            result = subprocess.run(
+                ["bash", "-c", SOURCE_GIT_SHIM + shims, "memory-fixture",
+                 str(ROOT / "scripts/memory/compare_release_memory.sh"),
+                 str(baseline), str(candidate), str(output), *SOURCE_ARGS],
+                env={**os.environ, **source_env(), "PULSE_TEST_OUT": str(output),
+                     "PULSE_FOOTPRINT_ESTATE": "mixed",
+                     "PULSE_MEMORY_DURATION": "60", "PULSE_MEMORY_INTERVAL": "1"},
+                text=True, capture_output=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            observation = json.loads((output / "result.json").read_text())
+            self.assertEqual(observation["status"], "incomplete")
+            self.assertEqual(observation["failed_runs"], {
+                side: {"worker_wait_status": 1, "driver_wait_status_before_stop": 42}
+                for side in ("baseline", "candidate")
+            })
+            for side in ("baseline", "candidate"):
+                self.assertTrue((output / f"proxmox-stopped-{side}").exists())
+                self.assertIn(f"{side} agents load driver exited before the watch stopped it (wait status 42)",
+                              result.stderr)
+                self.assertFalse((output / f"proxmox-backups-{side}.json").exists())
+            self.assertFalse((output / "unexpected-profile").exists())
+            self.assertFalse((output / "unexpected-inventory").exists())
 
     def test_existing_output_directory_is_not_reused(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1404,9 +1537,13 @@ exec bash "$@"
             ("unexpected-stop-status", 1, "pulse_wait_status_after_stop_request"),
             ("normal-term", 0, None),
             ("proxmox-driver-fails", 1, "driver_wait_status"),
+            ("mixed-normal", 0, None),
+            ("mixed-agents-fail", 1, "driver_wait_status"),
             ("unreadable-smaps", 0, None),
             ("empty-smaps", 0, None),
         ):
+            estate = ("mixed" if mode.startswith("mixed-") else
+                      "proxmox" if mode in ("normal-term", "proxmox-driver-fails") else "mock")
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 baseline, candidate, output = [root / name for name in ("stable", "main", "out")]
@@ -1458,7 +1595,7 @@ date() {
   done
   [[ -f "$data/ready" ]] || return 1
   [[ ! -f "$data/clock" ]] || read -r tick < "$data/clock"
-  if [[ "$PULSE_FOOTPRINT_ESTATE" == proxmox && "$tick" == 108 ]]; then
+  if [[ "$PULSE_FOOTPRINT_ESTATE" == proxmox || "$PULSE_FOOTPRINT_ESTATE" == mixed ]] && [[ "$tick" == 108 ]]; then
     for ((i=0; i<100; i++)); do
       [[ -f "$data/upstreams-ready" ]] && break
       command sleep 0.02
@@ -1513,6 +1650,13 @@ curl() {
   return 28
 }
 python3() {
+  if [[ "$1" == */agent_load.py ]]; then
+    printf '%s\n' "$@" > "$PULSE_TEST_OUT/agents-args-$label"
+    trap 'printf "stopped\n" > "$data/agents-stopped"
+          [[ "$label:$PULSE_TEST_MODE" != candidate:mixed-agents-fail ]] || exit 42
+          exit 0' TERM
+    while :; do command sleep 0.02; done
+  fi
   if [[ "$1" == */proxmox_load.py ]]; then
     # The poll decoder is tested separately. Here capture the actual
     # launcher's requested observation window under the controlled clock.
@@ -1548,7 +1692,7 @@ exec bash "$@"
                     env={**os.environ, **source_env(), "PULSE_TEST_BINARY": str(fixture),
                          "PULSE_TEST_SMAPS": str(smaps),
                          "PULSE_TEST_OUT": str(output), "PULSE_TEST_MODE": mode,
-                         "PULSE_FOOTPRINT_ESTATE": "proxmox" if mode in ("normal-term", "proxmox-driver-fails") else "mock",
+                         "PULSE_FOOTPRINT_ESTATE": estate,
                          "PULSE_MEMORY_GATE": "0", "PULSE_MEMORY_DURATION": "8", "PULSE_MEMORY_INTERVAL": "1"},
                     text=True, capture_output=True, timeout=25,
                 )
@@ -1579,6 +1723,8 @@ exec bash "$@"
                     })
                     self.assertIn("load failed (exit 42)" if failure_field == "driver_wait_status"
                                   else "wait status 42", result.stderr)
+                    if mode == "mixed-agents-fail":
+                        self.assertIn("candidate agents load failed (exit 42)", result.stderr)
                 else:
                     self.assertEqual(observation["status"], "measured")
                     self.assertNotIn("failed_runs", observation)
@@ -1592,7 +1738,18 @@ exec bash "$@"
                         self.assertEqual(row[2:6], [""] * 4)
                         self.assertEqual(row[7:], ["1024", "2048", "163840"])
                 for side in ("baseline", "candidate"):
-                    if mode in ("normal-term", "proxmox-driver-fails"):
+                    collected = output / f"collected-{side}.pb.gz.partial"
+                    if estate == "mixed":
+                        # Both drivers share the window and the post-sample stop.
+                        args = (output / f"agents-args-{side}").read_text().splitlines()
+                        self.assertEqual(args[args.index("--steady-since") + 1], "105")
+                        self.assertEqual(args[args.index("--sample-until") + 1], "108")
+                        self.assertTrue((output / f"data-{side}" / "agents-stopped").exists())
+                        agents_failed = mode == "mixed-agents-fail" and side == "candidate"
+                        self.assertEqual(collected.exists(), not agents_failed)
+                    else:
+                        self.assertFalse(collected.exists())
+                    if estate != "mock":
                         args = (output / f"proxmox-args-{side}").read_text().splitlines()
                         self.assertEqual(args[args.index("--steady-since") + 1], "105")
                         self.assertEqual(args[args.index("--sample-until") + 1], "108")
@@ -1600,7 +1757,7 @@ exec bash "$@"
                         self.assertTrue((output / f"data-{side}" / "upstreams-stopped").exists())
                         self.assertTrue((output / f"data-{side}" / "inventory-read").exists())
                         path = output / f"proxmox-backups-{side}.json"
-                        if mode == "proxmox-driver-fails" and side == "candidate":
+                        if mode in ("proxmox-driver-fails", "mixed-agents-fail") and side == "candidate":
                             self.assertFalse(path.exists())
                         else:
                             self.assertEqual(json.loads(path.read_text())["pbs"],

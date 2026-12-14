@@ -35,7 +35,9 @@ post-sample Backups inventory limits as the Markdown report, under
 proxmox_comparison_limits. Empty lists
 mean those checks raised no limits, not that the workloads were equivalent.
 An incomplete measurement omits the field but can still retain raw traffic
-observations. Setting PULSE_MEMORY_GATE=0
+observations. The mixed estate runs both drivers against one Pulse, so its
+summary carries both drivers' evidence and limits, and like the Proxmox estate
+states RSS change as an observation. Setting PULSE_MEMORY_GATE=0
 reports memory without failing on growth, for an estate whose noise is not yet
 known.
 
@@ -73,7 +75,12 @@ ESTATES = {
     "mock": "the fixed small mock estate (2 nodes, 24 guests, a Docker host with 10 containers)",
     "agents": "a real Pulse fed by synthetic Unified Agents and one connected dashboard",
     "proxmox": "a real Pulse polling a synthetic 3-node Proxmox VE cluster (35 guests), 2 PBS servers, and one connected dashboard",
+    "mixed": "one real Pulse fed by synthetic Unified Agents while it polls a synthetic 3-node Proxmox VE cluster "
+             "(35 guests) and 2 PBS servers, with each driver's connected dashboard",
 }
+# Which load drivers each estate runs against its Pulse.
+AGENT_ESTATES = ("agents", "mixed")
+PROXMOX_ESTATES = ("proxmox", "mixed")
 SECONDS_PER_DAY = 86400
 MIB = 1024 * 1024
 CHILD_WAIT_LABELS = {
@@ -922,17 +929,18 @@ def main(argv: list[str]) -> int:
     heading += candidate_build_lines(candidate_build, source)
     if candidate_build != "source":
         source = {**source, "candidate_build": candidate_build}
-    baseline_agents = read_agent_stats(out, "baseline") if estate == "agents" else None
-    candidate_agents = read_agent_stats(out, "candidate") if estate == "agents" else None
-    if estate == "agents":
+    uses_agents, uses_proxmox = estate in AGENT_ESTATES, estate in PROXMOX_ESTATES
+    baseline_agents = read_agent_stats(out, "baseline") if uses_agents else None
+    candidate_agents = read_agent_stats(out, "candidate") if uses_agents else None
+    if uses_agents:
         agent_evidence = agent_lines(baseline_agents, candidate_agents, duration - start)
         advance_lines, agent_limits = agent_state_advance_report(baseline_agents, candidate_agents, duration - start)
         if baseline_agents is None and candidate_agents is None:
             agent_evidence += ["", "| | Baseline | Candidate |", "|---|---:|---:|"]
         agent_evidence += advance_lines
-    baseline_proxmox = read_proxmox_stats(out, "baseline") if estate == "proxmox" else None
-    candidate_proxmox = read_proxmox_stats(out, "candidate") if estate == "proxmox" else None
-    if estate == "proxmox":
+    baseline_proxmox = read_proxmox_stats(out, "baseline") if uses_proxmox else None
+    candidate_proxmox = read_proxmox_stats(out, "candidate") if uses_proxmox else None
+    if uses_proxmox:
         proxmox_lines, snapshot_limits = proxmox_report(baseline_proxmox, candidate_proxmox, duration - start)
     if incomplete:
         result = {"status": "incomplete", "estate": estate, "sampling": sampling,
@@ -957,15 +965,15 @@ def main(argv: list[str]) -> int:
         if failed_runs:
             result["failed_runs"] = failed_runs
         load = []
-        if estate == "agents":
+        if uses_agents:
             result.update(baseline_agents=baseline_agents, candidate_agents=candidate_agents,
                           agent_comparison_limits=agent_limits)
-            load = agent_evidence
-        elif estate == "proxmox":
+            load += agent_evidence
+        if uses_proxmox:
             result.update(baseline_proxmox=baseline_proxmox, candidate_proxmox=candidate_proxmox)
-            load = ["", "**Traffic observations only:** fixture responses and dashboard sightings do not "
-                    "establish an RSS comparison.",
-                    *proxmox_lines]
+            load += ["", "**Traffic observations only:** fixture responses and dashboard sightings do not "
+                     "establish an RSS comparison.",
+                     *proxmox_lines]
         write_observation(out, "\n".join([
             *heading, "", f"**Incomplete measurement:** no comparison for the planned {start}–{duration} s window.",
             "", *incomplete, *peak_lines, *load, "",
@@ -1004,7 +1012,7 @@ def main(argv: list[str]) -> int:
     if any(baseline[column] is None or candidate[column] is None for column in COLUMNS[1:]):
         lines += ["", "Mapping breakdown is unavailable for at least one sample in that run's window. "
                   "The verdict uses the separately measured resident memory."]
-    if estate == "proxmox" or (estate == "agents" and not gated):
+    if uses_proxmox or (uses_agents and not gated):
         threshold = "past" if exceeded else "not past"
         verdict = (
             f"**Steady-state process RSS observation:** resident memory changed "
@@ -1025,9 +1033,9 @@ def main(argv: list[str]) -> int:
         verdict = f"No steady-state RSS regression: resident memory changed {growth / 1024:+.1f} MiB ({growth_pct:+.1f}%)."
     lines += ["", verdict]
     comparison = {}
-    if estate == "agents":
+    if uses_agents:
         comparison["agent_comparison_limits"] = agent_limits
-    if estate == "proxmox":
+    if uses_proxmox:
         polling_limits = (proxmox_polling_limits("Baseline", baseline_proxmox, duration - start)
                           + proxmox_polling_limits("Candidate", candidate_proxmox, duration - start))
         polling_limits += paired_polling_limits(baseline_proxmox, candidate_proxmox, duration - start)
@@ -1085,15 +1093,15 @@ def main(argv: list[str]) -> int:
     for key, (label, unit) in ACTIVITY_LABELS.items():
         base, cand = baseline_activity[key], candidate_activity[key]
         lines.append(f"| {label} | {unit} | {format_rate(base)} | {format_rate(cand)} | {format_change(base, cand)} |")
-    if estate == "agents":
+    if uses_agents:
         lines += agent_evidence
-    elif estate == "proxmox":
+    if uses_proxmox:
         lines += proxmox_lines
     growth_file = out / "heap-growth.txt"
     if growth_file.exists() and growth_file.stat().st_size:
         top = growth_file.read_text().splitlines()[:30]
         lines += ["", "Heap growth by function (candidate minus baseline, in-use space):", "", "```", *top, "```"]
-    if estate == "agents":
+    if uses_agents:
         lines += [
             "",
             "Agent profiles after driver shutdown and forced GC (candidate minus baseline).",
