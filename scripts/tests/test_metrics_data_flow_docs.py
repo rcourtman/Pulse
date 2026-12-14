@@ -374,6 +374,46 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, guide_norm)
 
+    def test_truenas_vsphere_alert_errors_and_docker_registry_budget_match_source(
+        self,
+    ) -> None:
+        guide_norm = " ".join(METRICS_DATA_FLOW_DOC.read_text(encoding="utf-8").split())
+        resource_staleness_src = (
+            ROOT / "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+        ).read_text(encoding="utf-8")
+        truenas_model_src = (
+            ROOT / "frontend-modern/src/features/truenas/truenasPageModel.ts"
+        ).read_text(encoding="utf-8")
+        vmware_model_src = (
+            ROOT / "frontend-modern/src/features/vmware/vmwarePageModel.ts"
+        ).read_text(encoding="utf-8")
+        docker_budget_src = (
+            ROOT / "internal/dockeragent/registry_check_budget.go"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn(
+            "export const PROVIDER_COLLECTION_ERROR_LABEL = 'Collection error';",
+            resource_staleness_src,
+        )
+        self.assertIn("hasUnrelatedImpairedSourceFor(resource, targetSource", resource_staleness_src)
+        self.assertIn("staleNotice ? 'Stale data' : undefined", truenas_model_src)
+        self.assertIn("staleNotice ? 'Stale data' : undefined", vmware_model_src)
+        self.assertIn("dockerRegistryCheckCycleBudget = 2 * time.Minute", docker_budget_src)
+        self.assertIn("dockerRegistryCheckTimeout = 60 * time.Second", docker_budget_src)
+        self.assertIn('errCollectCycleIncomplete = errors.New("docker collection cycle incomplete")', docker_budget_src)
+
+        for phrase in (
+            "In **TrueNAS → Health Alerts** and **VMware / vSphere → Health Signals**",
+            "explicit provider collection failures (`error`, `failed`, or `unauthorized`)",
+            "without borrowing an unrelated impaired source's aggregate `telemetry_stale` age when `lastSeen` is absent",
+            "Both `collection error` and `stale data` match affected alert rows in search",
+            "registry image-update lookups share a 2-minute per-cycle budget (capped at 60 seconds per lookup)",
+            "deferred to a later cycle and leave the container's update status unknown while still reporting the container",
+            "fails the cycle instead of sending a partial report so Pulse keeps the last complete inventory",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide_norm)
+
 
 if __name__ == "__main__":
     unittest.main()
