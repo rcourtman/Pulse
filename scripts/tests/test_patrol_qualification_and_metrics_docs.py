@@ -147,6 +147,73 @@ class TestPatrolQualificationAndMetricsDocs(unittest.TestCase):
         self.assertIn("min(8, len(names))", dns_go)
         self.assertIn("case <-ctx.Done():", dns_go)
 
+    def test_patrol_architecture_doc_matches_coverage_filesystems_scoping_and_handoff(self) -> None:
+        source_doc = (ROOT / "docs/PATROL_ARCHITECTURE.md").read_text(encoding="utf-8")
+        shipped_doc = (
+            ROOT / "frontend-modern/public/docs/PATROL_ARCHITECTURE.md"
+        ).read_text(encoding="utf-8")
+        self.assertEqual(source_doc, shipped_doc)
+        normalized = " ".join(source_doc.split())
+
+        patrol_run = (ROOT / "internal/ai/patrol_run.go").read_text(encoding="utf-8")
+        self.assertIn('const patrolRunErrorNoResources = "no_resources"', patrol_run)
+        self.assertIn('const patrolNoResourcesSummary = "No resources checked"', patrol_run)
+        self.assertIn("p.resourcesChecked > 0", patrol_run)
+
+        history_go = (ROOT / "internal/ai/patrol_history_persistence.go").read_text(encoding="utf-8")
+        self.assertIn("func correctEmptyPatrolVerdict(", history_go)
+
+        fs_go = (ROOT / "internal/ai/patrol_host_filesystems.go").read_text(encoding="utf-8")
+        self.assertIn("func patrolHostFilesystemReadings(", fs_go)
+        self.assertIn("GetHostFilesystemPolicy(", fs_go)
+
+        executor_go = (ROOT / "internal/ai/tools/executor.go").read_text(encoding="utf-8")
+        self.assertIn("func (e *PulseToolExecutor) IntegrationPresence() IntegrationPresence", executor_go)
+
+        telemetry_go = (ROOT / "internal/config/patrol_investigation_telemetry.go").read_text(encoding="utf-8")
+        self.assertIn("func investigationMeasurementHandoff(", telemetry_go)
+
+        for required in (
+            '`errorCode: "no_resources"`',
+            '`"No resources checked"`',
+            "`correctEmptyPatrolVerdict`",
+            "`PatrolService.GetStatus`",
+            "`patrolHostFilesystemReadings`",
+            "`GetHostFilesystemPolicy`",
+            "`PulseToolExecutor.IntegrationPresence()`",
+            "`ConfiguredIntegrations`",
+            "`PatrolAnalyzeDocker`",
+            "`PatrolAnalyzeStorage`",
+            "`investigationMeasurementHandoff`",
+            "`HandoffReason`",
+        ):
+            self.assertIn(required, normalized)
+
+    def test_patrol_qualification_doc_matches_local_model_provenance_flags(self) -> None:
+        source_doc = (ROOT / "docs/AI_PATROL_QUALIFICATION.md").read_text(encoding="utf-8")
+        shipped_doc = (
+            ROOT / "frontend-modern/public/docs/AI_PATROL_QUALIFICATION.md"
+        ).read_text(encoding="utf-8")
+        self.assertEqual(source_doc, shipped_doc)
+        normalized = " ".join(source_doc.split())
+
+        qualify_main = (ROOT / "cmd/patrol-qualify/main.go").read_text(encoding="utf-8")
+        self.assertIn('"hardware-class"', qualify_main)
+        self.assertIn('"cold-start-latency-ms"', qualify_main)
+        self.assertIn('"warm-latency-ms"', qualify_main)
+
+        for required in (
+            "local model provenance",
+            "model fingerprint",
+            "quantization level",
+            "`llama.cpp`",
+            "`models.dev`",
+            "`-hardware-class`",
+            "`-cold-start-latency-ms`",
+            "`-warm-latency-ms`",
+        ):
+            self.assertIn(required, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()
