@@ -21,14 +21,17 @@ type TopLevelSystemResolver struct {
 }
 
 type topLevelSystemResolvedGroup struct {
-	id           string
-	resources    []*Resource
-	exactHosts   map[string]struct{}
-	exactIPs     map[string]struct{}
-	strongIDs    map[string]struct{}
-	priority     int
-	attachByHost bool
-	explanation  MonitoredSystemGroupingExplanation
+	id            string
+	resources     []*Resource
+	exactHosts    map[string]struct{}
+	exactIPs      map[string]struct{}
+	strongIDs     map[string]struct{}
+	priority      int
+	attachByHost  bool
+	hostsShared   bool
+	ipsShared     bool
+	strongsShared bool
+	explanation   MonitoredSystemGroupingExplanation
 }
 
 type topLevelSystemNode struct {
@@ -142,35 +145,46 @@ func ResolveTopLevelSystems(resources []Resource) TopLevelSystemResolver {
 	}
 
 	for {
-		initialGroups := buildTopLevelSystemResolvedGroups(nodes, parent, groupEvidence)
+		initialGroups := buildTopLevelSystemResolvedGroupsState(nodes, parent, groupEvidence, false)
 		bestPriority := int(^uint(0) >> 1)
 		for _, group := range initialGroups {
 			if group.priority < bestPriority {
 				bestPriority = group.priority
 			}
 		}
-		ownerIndex := buildTopLevelSystemFallbackIndex(initialGroups)
-		attached := false
+		hasAttachCandidate := false
+		for _, group := range initialGroups {
+			if group.attachByHost && group.priority > bestPriority {
+				hasAttachCandidate = true
+				break
+			}
+		}
 
-		// Roots are node indices. Visit them in node order so sibling
-		// attachments append their evidence to a shared owner consistently.
-		for groupRoot := range nodes {
-			group, ok := initialGroups[groupRoot]
-			if !ok || !group.attachByHost || group.priority <= bestPriority {
-				continue
+		attached := false
+		if hasAttachCandidate {
+			ownerIndex := buildTopLevelSystemFallbackIndex(initialGroups)
+
+			// Roots are node indices. Visit them in node order so sibling
+			// attachments append their evidence to a shared owner consistently.
+			for groupRoot := range nodes {
+				group, ok := initialGroups[groupRoot]
+				if !ok || !group.attachByHost || group.priority <= bestPriority {
+					continue
+				}
+				target, ok := uniqueBetterTopLevelSystemTarget(groupRoot, group, ownerIndex, initialGroups)
+				if !ok {
+					continue
+				}
+				union(groupRoot, target.root, target.evidence)
+				attached = true
 			}
-			target, ok := uniqueBetterTopLevelSystemTarget(groupRoot, group, ownerIndex, initialGroups)
-			if !ok {
-				continue
-			}
-			union(groupRoot, target.root, target.evidence)
-			attached = true
 		}
 
 		if !attached {
-			finalGroups := buildTopLevelSystemResolvedGroups(nodes, parent, groupEvidence)
-			orderedGroups := make([]topLevelSystemResolvedGroup, 0, len(finalGroups))
-			for _, group := range finalGroups {
+			orderedGroups := make([]topLevelSystemResolvedGroup, 0, len(initialGroups))
+			for root, group := range initialGroups {
+				group.id = topLevelSystemGroupID(group)
+				group.explanation = topLevelSystemGroupingExplanation(group, groupEvidence[root])
 				orderedGroups = append(orderedGroups, group)
 			}
 			sort.Slice(orderedGroups, func(i, j int) bool {
@@ -234,6 +248,37 @@ func buildTopLevelSystemResolvedGroups(
 	parent []int,
 	groupEvidence map[int][]topLevelSystemGroupingEvidence,
 ) map[int]topLevelSystemResolvedGroup {
+	return buildTopLevelSystemResolvedGroupsState(nodes, parent, groupEvidence, true)
+}
+
+func mergeTopLevelSet(dst map[string]struct{}, shared *bool, src map[string]struct{}) map[string]struct{} {
+	if len(src) == 0 {
+		return dst
+	}
+	if len(dst) == 0 {
+		*shared = true
+		return src
+	}
+	if *shared {
+		cloned := make(map[string]struct{}, len(dst)+len(src))
+		for k := range dst {
+			cloned[k] = struct{}{}
+		}
+		dst = cloned
+		*shared = false
+	}
+	for k := range src {
+		dst[k] = struct{}{}
+	}
+	return dst
+}
+
+func buildTopLevelSystemResolvedGroupsState(
+	nodes []topLevelSystemNode,
+	parent []int,
+	groupEvidence map[int][]topLevelSystemGroupingEvidence,
+	finalize bool,
+) map[int]topLevelSystemResolvedGroup {
 	find := func(id int) int {
 		for parent[id] != id {
 			parent[id] = parent[parent[id]]
@@ -242,18 +287,24 @@ func buildTopLevelSystemResolvedGroups(
 		return id
 	}
 
-	groupIndex := make(map[int]*topLevelSystemResolvedGroup)
+	groupIndex := make(map[int]*topLevelSystemResolvedGroup, len(nodes))
 	for i := range nodes {
 		root := find(i)
 		group := groupIndex[root]
 		if group == nil {
 			group = &topLevelSystemResolvedGroup{
-				exactHosts: make(map[string]struct{}),
-				exactIPs:   make(map[string]struct{}),
-				strongIDs:  make(map[string]struct{}),
-				priority:   nodes[i].priority,
+				resources:     []*Resource{nodes[i].resource},
+				exactHosts:    nodes[i].exactHosts,
+				exactIPs:      nodes[i].exactIPs,
+				strongIDs:     nodes[i].strongIDs,
+				priority:      nodes[i].priority,
+				attachByHost:  nodes[i].attachByHost,
+				hostsShared:   len(nodes[i].exactHosts) > 0,
+				ipsShared:     len(nodes[i].exactIPs) > 0,
+				strongsShared: len(nodes[i].strongIDs) > 0,
 			}
 			groupIndex[root] = group
+			continue
 		}
 		group.resources = append(group.resources, nodes[i].resource)
 		if nodes[i].priority < group.priority {
@@ -262,25 +313,67 @@ func buildTopLevelSystemResolvedGroups(
 		if nodes[i].attachByHost {
 			group.attachByHost = true
 		}
-		for host := range nodes[i].exactHosts {
-			group.exactHosts[host] = struct{}{}
-		}
-		for ip := range nodes[i].exactIPs {
-			group.exactIPs[ip] = struct{}{}
-		}
-		for strongID := range nodes[i].strongIDs {
-			group.strongIDs[strongID] = struct{}{}
-		}
+		group.exactHosts = mergeTopLevelSet(group.exactHosts, &group.hostsShared, nodes[i].exactHosts)
+		group.exactIPs = mergeTopLevelSet(group.exactIPs, &group.ipsShared, nodes[i].exactIPs)
+		group.strongIDs = mergeTopLevelSet(group.strongIDs, &group.strongsShared, nodes[i].strongIDs)
 	}
 
 	groups := make(map[int]topLevelSystemResolvedGroup, len(groupIndex))
 	for root, group := range groupIndex {
-		group.id = topLevelSystemGroupID(*group)
-		group.explanation = topLevelSystemGroupingExplanation(*group, groupEvidence[root])
+		if finalize {
+			group.id = topLevelSystemGroupID(*group)
+			group.explanation = topLevelSystemGroupingExplanation(*group, groupEvidence[root])
+		}
 		groups[root] = *group
 	}
 
 	return groups
+}
+
+func appendUniqueTrimmedSet(existing []string, extra map[string]struct{}) []string {
+	if len(existing) == 0 && len(extra) == 0 {
+		return []string{}
+	}
+	// Fast stack-backed dedup for the common small-cardinality case.
+	if len(existing)+len(extra) <= 8 {
+		var buf [8]string
+		n := 0
+		add := func(v string) {
+			v = strings.TrimSpace(v)
+			if v == "" {
+				return
+			}
+			for _, prev := range buf[:n] {
+				if prev == v {
+					return
+				}
+			}
+			buf[n] = v
+			n++
+		}
+		for _, v := range existing {
+			add(v)
+		}
+		if len(extra) == 1 {
+			for v := range extra {
+				add(v)
+			}
+		} else if len(extra) > 1 {
+			for _, v := range topLevelSystemSortedSet(extra) {
+				add(v)
+			}
+		}
+		if n == 0 {
+			return []string{}
+		}
+		out := make([]string, n)
+		copy(out, buf[:n])
+		return out
+	}
+	values := make([]string, 0, len(existing)+len(extra))
+	values = append(values, existing...)
+	values = append(values, topLevelSystemSortedSet(extra)...)
+	return uniqueStrings(values)
 }
 
 func buildTopLevelSystemNode(resource *Resource) topLevelSystemNode {
@@ -288,20 +381,21 @@ func buildTopLevelSystemNode(resource *Resource) topLevelSystemNode {
 		return topLevelSystemNode{}
 	}
 
-	exactHosts := topLevelSystemExactHosts(*resource)
-	exactIPs := topLevelSystemExactIPs(*resource)
-	identity := cloneResourceIdentity(resource.Identity)
-	identity.Hostnames = uniqueStrings(append(cloneStringSlice(identity.Hostnames), topLevelSystemSortedSet(exactHosts)...))
-	identity.IPAddresses = uniqueStrings(append(cloneStringSlice(identity.IPAddresses), topLevelSystemSortedSet(exactIPs)...))
+	exactHosts := topLevelSystemExactHosts(resource)
+	exactIPs := topLevelSystemExactIPs(resource)
+	identity := resource.Identity
+	identity.MACAddresses = cloneStringSlice(identity.MACAddresses)
+	identity.Hostnames = appendUniqueTrimmedSet(identity.Hostnames, exactHosts)
+	identity.IPAddresses = appendUniqueTrimmedSet(identity.IPAddresses, exactIPs)
 
 	return topLevelSystemNode{
 		resource:     resource,
 		identity:     identity,
-		strongIDs:    topLevelSystemStrongIDs(*resource),
+		strongIDs:    topLevelSystemStrongIDs(resource),
 		exactHosts:   exactHosts,
 		exactIPs:     exactIPs,
 		priority:     monitoredSystemResourcePriority(resource),
-		attachByHost: monitoredSystemResourceAllowsHostAttachment(resource),
+		attachByHost: monitoredSystemAllowsHostAttachmentFromSets(resource.Type, exactHosts, exactIPs),
 	}
 }
 
@@ -312,100 +406,127 @@ func buildTopLevelSystemNode(resource *Resource) topLevelSystemNode {
 // - monitoredSystemCandidateStrongIDs when candidate matching is exposed
 // - TestResolveTopLevelSystemsTopLevelSourceMatrix
 // - TestResolveTopLevelSystemsMixedEnvironmentCharacterization
-func topLevelSystemStrongIDs(resource Resource) map[string]struct{} {
-	ids := make(map[string]struct{})
+func topLevelSystemStrongIDs(resource *Resource) map[string]struct{} {
+	if resource == nil {
+		return nil
+	}
+	var ids map[string]struct{}
+	add := func(prefix, raw string) {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			return
+		}
+		if ids == nil {
+			ids = make(map[string]struct{}, 4)
+		}
+		ids[prefix+trimmed] = struct{}{}
+	}
 
 	if canonical := resource.Canonical; canonical != nil {
-		if primaryID := strings.TrimSpace(canonical.PrimaryID); primaryID != "" {
-			ids["primary:"+primaryID] = struct{}{}
-		}
+		add("primary:", canonical.PrimaryID)
 	}
-
-	if resourceID := strings.TrimSpace(resource.ID); resourceID != "" {
-		ids["resource:"+resourceID] = struct{}{}
-	}
-	if machineID := strings.TrimSpace(resource.Identity.MachineID); machineID != "" {
-		ids["machine:"+machineID] = struct{}{}
-	}
+	add("resource:", resource.ID)
+	add("machine:", resource.Identity.MachineID)
 	if resource.Agent != nil {
-		if agentID := strings.TrimSpace(resource.Agent.AgentID); agentID != "" {
-			ids["agent:"+agentID] = struct{}{}
-		}
+		add("agent:", resource.Agent.AgentID)
 	}
 	if resource.Docker != nil {
-		if hostSourceID := strings.TrimSpace(resource.Docker.HostSourceID); hostSourceID != "" {
-			ids["docker:"+hostSourceID] = struct{}{}
-		}
-		if agentID := strings.TrimSpace(resource.Docker.AgentID); agentID != "" {
-			ids["agent:"+agentID] = struct{}{}
-		}
+		add("docker:", resource.Docker.HostSourceID)
+		add("agent:", resource.Docker.AgentID)
 	}
 	if resource.Proxmox != nil {
-		if sourceID := strings.TrimSpace(resource.Proxmox.SourceID); sourceID != "" {
-			ids["proxmox:"+sourceID] = struct{}{}
-		}
+		add("proxmox:", resource.Proxmox.SourceID)
 	}
 	if resource.PBS != nil {
-		if instanceID := strings.TrimSpace(resource.PBS.InstanceID); instanceID != "" {
-			ids["pbs:"+instanceID] = struct{}{}
-		}
+		add("pbs:", resource.PBS.InstanceID)
 	}
 	if resource.PMG != nil {
-		if instanceID := strings.TrimSpace(resource.PMG.InstanceID); instanceID != "" {
-			ids["pmg:"+instanceID] = struct{}{}
-		}
+		add("pmg:", resource.PMG.InstanceID)
 	}
 	if resource.Kubernetes != nil {
-		if clusterID := strings.TrimSpace(resource.Kubernetes.ClusterID); clusterID != "" {
-			ids["k8s:"+clusterID] = struct{}{}
-		}
+		add("k8s:", resource.Kubernetes.ClusterID)
 	}
 	if resource.VMware != nil {
-		if hostUUID := strings.TrimSpace(resource.VMware.HostUUID); hostUUID != "" {
-			ids["vmware-host:"+hostUUID] = struct{}{}
-		}
+		add("vmware-host:", resource.VMware.HostUUID)
 	}
 
 	return ids
 }
 
-func topLevelSystemExactHosts(resource Resource) map[string]struct{} {
-	hosts := make(map[string]struct{})
-	for _, candidate := range []string{
-		canonicalAgentHostname(resource),
-		canonicalDockerHostname(resource),
-		canonicalPBSHostname(resource),
-		canonicalPMGHostname(resource),
-		canonicalTrueNASHostname(resource),
-		canonicalVMwareHostname(resource),
-		canonicalProxmoxNodeName(resource),
-		extractHostname(firstTrimmed(topLevelSystemProxmoxHostURL(resource))),
-		extractHostname(firstTrimmed(topLevelSystemPBSHostURL(resource))),
-		extractHostname(firstTrimmed(topLevelSystemKubernetesServer(resource))),
-		firstTrimmed(topLevelSystemCanonicalHostname(resource)),
-	} {
+func topLevelSystemExactHosts(resource *Resource) map[string]struct{} {
+	if resource == nil {
+		return nil
+	}
+	var hosts map[string]struct{}
+	add := func(candidate string) {
 		if normalized := topLevelSystemNormalizeHost(candidate); normalized != "" {
+			if hosts == nil {
+				hosts = make(map[string]struct{}, 4)
+			}
 			hosts[normalized] = struct{}{}
 		}
+	}
+	if resource.Agent != nil {
+		add(canonicalAgentHostname(*resource))
+	}
+	if resource.Docker != nil {
+		add(canonicalDockerHostname(*resource))
+	}
+	if resource.PBS != nil {
+		add(canonicalPBSHostname(*resource))
+		add(extractHostname(strings.TrimSpace(resource.PBS.HostURL)))
+	}
+	if resource.PMG != nil {
+		add(canonicalPMGHostname(*resource))
+	}
+	if resource.TrueNAS != nil {
+		add(canonicalTrueNASHostname(*resource))
+	}
+	if resource.VMware != nil {
+		add(canonicalVMwareHostname(*resource))
+	}
+	if resource.Proxmox != nil {
+		add(canonicalProxmoxNodeName(*resource))
+		add(extractHostname(strings.TrimSpace(resource.Proxmox.HostURL)))
+	}
+	if resource.Kubernetes != nil {
+		add(extractHostname(strings.TrimSpace(resource.Kubernetes.Server)))
+	}
+	if resource.Canonical != nil {
+		add(strings.TrimSpace(resource.Canonical.Hostname))
 	}
 	return hosts
 }
 
-func topLevelSystemExactIPs(resource Resource) map[string]struct{} {
-	ips := make(map[string]struct{})
-	for _, candidate := range resource.Identity.IPAddresses {
+func topLevelSystemExactIPs(resource *Resource) map[string]struct{} {
+	if resource == nil {
+		return nil
+	}
+	var ips map[string]struct{}
+	addIP := func(candidate string) {
 		if normalized := NormalizeIP(candidate); normalized != "" && !isNonUniqueIP(normalized) {
+			if ips == nil {
+				ips = make(map[string]struct{}, 2)
+			}
 			ips[normalized] = struct{}{}
 		}
 	}
-	for _, raw := range []string{
-		firstTrimmed(topLevelSystemProxmoxHostURL(resource)),
-		firstTrimmed(topLevelSystemPBSHostURL(resource)),
-		firstTrimmed(topLevelSystemKubernetesServer(resource)),
-	} {
-		host := extractHostname(raw)
-		if normalized := NormalizeIP(host); normalized != "" && !isNonUniqueIP(normalized) {
-			ips[normalized] = struct{}{}
+	for _, candidate := range resource.Identity.IPAddresses {
+		addIP(candidate)
+	}
+	if resource.Proxmox != nil {
+		if raw := strings.TrimSpace(resource.Proxmox.HostURL); raw != "" {
+			addIP(extractHostname(raw))
+		}
+	}
+	if resource.PBS != nil {
+		if raw := strings.TrimSpace(resource.PBS.HostURL); raw != "" {
+			addIP(extractHostname(raw))
+		}
+	}
+	if resource.Kubernetes != nil {
+		if raw := strings.TrimSpace(resource.Kubernetes.Server); raw != "" {
+			addIP(extractHostname(raw))
 		}
 	}
 	return ips
@@ -576,19 +697,27 @@ func monitoredSystemResourceAllowsHostAttachment(resource *Resource) bool {
 	if resource == nil {
 		return false
 	}
+	if CanonicalResourceType(resource.Type) == ResourceTypeK8sCluster {
+		return false
+	}
+	hosts := topLevelSystemExactHosts(resource)
+	ips := topLevelSystemExactIPs(resource)
+	return monitoredSystemAllowsHostAttachmentFromSets(resource.Type, hosts, ips)
+}
 
-	hosts := topLevelSystemExactHosts(*resource)
-	ips := topLevelSystemExactIPs(*resource)
-	candidate := MonitoredSystemCandidate{
-		Type: CanonicalResourceType(resource.Type),
+func monitoredSystemAllowsHostAttachmentFromSets(resourceType ResourceType, hosts, ips map[string]struct{}) bool {
+	canonicalType := CanonicalResourceType(resourceType)
+	if canonicalType == ResourceTypeK8sCluster {
+		return false
 	}
-	if orderedHosts := topLevelSystemSortedSet(hosts); len(orderedHosts) > 0 {
-		candidate.Hostname = orderedHosts[0]
+	if len(hosts) == 0 && len(ips) == 0 {
+		return false
 	}
-	if orderedIPs := topLevelSystemSortedSet(ips); len(orderedIPs) > 0 {
-		candidate.HostURL = orderedIPs[0]
-	}
-	return monitoredSystemCandidateAllowsHostAttachment(candidate)
+	return monitoredSystemCandidateAllowsHostAttachment(MonitoredSystemCandidate{
+		Type:     canonicalType,
+		Hostname: topLevelSystemMinSetValue(hosts),
+		HostURL:  topLevelSystemMinSetValue(ips),
+	})
 }
 
 func monitoredSystemCandidateAllowsHostAttachment(candidate MonitoredSystemCandidate) bool {
@@ -613,18 +742,15 @@ func monitoredSystemCandidateAllowsHostAttachment(candidate MonitoredSystemCandi
 }
 
 func topLevelSystemGroupID(group topLevelSystemResolvedGroup) string {
-	orderedStrongIDs := topLevelSystemOrderedStrongIDs(group.strongIDs)
-	if len(orderedStrongIDs) > 0 {
-		return orderedStrongIDs[0]
+	if bestStrongID := topLevelSystemBestStrongID(group.strongIDs); bestStrongID != "" {
+		return bestStrongID
 	}
 
-	orderedHosts := topLevelSystemSortedSet(group.exactHosts)
-	if len(orderedHosts) > 0 {
-		return "host:" + orderedHosts[0]
+	if minHost := topLevelSystemMinSetValue(group.exactHosts); minHost != "" {
+		return "host:" + minHost
 	}
-	orderedIPs := topLevelSystemSortedSet(group.exactIPs)
-	if len(orderedIPs) > 0 {
-		return "ip:" + orderedIPs[0]
+	if minIP := topLevelSystemMinSetValue(group.exactIPs); minIP != "" {
+		return "ip:" + minIP
 	}
 
 	preferred := preferredMonitoredSystemResource(group.resources)
@@ -636,16 +762,37 @@ func topLevelSystemGroupID(group topLevelSystemResolvedGroup) string {
 	return "resource:unknown"
 }
 
+func topLevelSystemStrongIDLess(left, right string) bool {
+	leftPrefix, leftValue := topLevelSystemSplitStrongID(left)
+	rightPrefix, rightValue := topLevelSystemSplitStrongID(right)
+	leftPrio := topLevelSystemStrongIDPriority(leftPrefix)
+	rightPrio := topLevelSystemStrongIDPriority(rightPrefix)
+	if leftPrio != rightPrio {
+		return leftPrio < rightPrio
+	}
+	if leftValue != rightValue {
+		return leftValue < rightValue
+	}
+	return left < right
+}
+
+func topLevelSystemBestStrongID(values map[string]struct{}) string {
+	best := ""
+	for value := range values {
+		if best == "" || topLevelSystemStrongIDLess(value, best) {
+			best = value
+		}
+	}
+	return best
+}
+
 func topLevelSystemOrderedStrongIDs(values map[string]struct{}) []string {
 	ordered := topLevelSystemSortedSet(values)
-	sort.SliceStable(ordered, func(i, j int) bool {
-		leftPrefix, leftValue := topLevelSystemSplitStrongID(ordered[i])
-		rightPrefix, rightValue := topLevelSystemSplitStrongID(ordered[j])
-		if topLevelSystemStrongIDPriority(leftPrefix) != topLevelSystemStrongIDPriority(rightPrefix) {
-			return topLevelSystemStrongIDPriority(leftPrefix) < topLevelSystemStrongIDPriority(rightPrefix)
-		}
-		return leftValue < rightValue
-	})
+	if len(ordered) > 1 {
+		sort.SliceStable(ordered, func(i, j int) bool {
+			return topLevelSystemStrongIDLess(ordered[i], ordered[j])
+		})
+	}
 	return ordered
 }
 
@@ -677,11 +824,11 @@ func topLevelSystemStrongIDPriority(prefix string) int {
 }
 
 func topLevelSystemSplitStrongID(value string) (string, string) {
-	parts := strings.SplitN(value, ":", 2)
-	if len(parts) != 2 {
+	prefix, rest, ok := strings.Cut(value, ":")
+	if !ok {
 		return value, ""
 	}
-	return parts[0], parts[1]
+	return prefix, rest
 }
 
 func topLevelSystemGroupingExplanation(
@@ -973,12 +1120,29 @@ func topLevelSystemMaxInt(left, right int) int {
 	return right
 }
 
+func topLevelSystemMinSetValue(values map[string]struct{}) string {
+	minVal := ""
+	first := true
+	for value := range values {
+		if first || value < minVal {
+			minVal = value
+			first = false
+		}
+	}
+	return minVal
+}
+
 func topLevelSystemSortedSet(values map[string]struct{}) []string {
+	if len(values) == 0 {
+		return []string{}
+	}
 	out := make([]string, 0, len(values))
 	for value := range values {
 		out = append(out, value)
 	}
-	sort.Strings(out)
+	if len(out) > 1 {
+		sort.Strings(out)
+	}
 	return out
 }
 
@@ -1032,34 +1196,6 @@ func topLevelSystemHostMatchValue(left, right string) string {
 		return left
 	}
 	return right
-}
-
-func topLevelSystemProxmoxHostURL(resource Resource) string {
-	if resource.Proxmox == nil {
-		return ""
-	}
-	return strings.TrimSpace(resource.Proxmox.HostURL)
-}
-
-func topLevelSystemPBSHostURL(resource Resource) string {
-	if resource.PBS == nil {
-		return ""
-	}
-	return strings.TrimSpace(resource.PBS.HostURL)
-}
-
-func topLevelSystemKubernetesServer(resource Resource) string {
-	if resource.Kubernetes == nil {
-		return ""
-	}
-	return strings.TrimSpace(resource.Kubernetes.Server)
-}
-
-func topLevelSystemCanonicalHostname(resource Resource) string {
-	if resource.Canonical == nil {
-		return ""
-	}
-	return strings.TrimSpace(resource.Canonical.Hostname)
 }
 
 func canonicalVMwareHostname(resource Resource) string {

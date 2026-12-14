@@ -7716,11 +7716,25 @@ func sortResourcesByName(resources []Resource) {
 	if alreadyOrdered {
 		return
 	}
-	reordered := make([]Resource, len(resources))
-	for i, idx := range order {
-		reordered[i] = resources[idx]
+	// Permute in place along disjoint cycles of order to avoid a second full-slice allocation.
+	for i := range order {
+		if order[i] < 0 || order[i] == i {
+			order[i] = -1
+			continue
+		}
+		tmp := resources[i]
+		curr := i
+		for {
+			next := order[curr]
+			order[curr] = -1
+			if next == i {
+				resources[curr] = tmp
+				break
+			}
+			resources[curr] = resources[next]
+			curr = next
+		}
 	}
-	copy(resources, reordered)
 }
 
 type namedResourceView interface {

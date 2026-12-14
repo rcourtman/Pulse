@@ -468,13 +468,14 @@ func firstTrimmed(values ...string) string {
 
 func uniqueTrimmed(values ...string) []string {
 	// Canonical aliases usually contain only a handful of non-empty unique
-	// identities among many optional inputs. Do not allocate a map sized for
-	// every placeholder, or retain that capacity in each row's alias slice.
-	// A bounded stack scan handles the common case; larger vocabularies use
-	// the same lowercased-key map semantics without quadratic growth.
+	// identities among many optional inputs. Keep small outputs on the stack
+	// until return so rows allocate exact capacity, and switch to a map when
+	// distinct keys exceed the stack window.
 	var smallKeys [8]string
+	var smallAliases [8]string
+	smallCount := 0
+	var aliases []string
 	var seen map[string]struct{}
-	aliases := make([]string, 0, min(len(values), len(smallKeys)))
 	for _, value := range values {
 		trimmed := strings.TrimSpace(value)
 		if trimmed == "" {
@@ -485,32 +486,44 @@ func uniqueTrimmed(values ...string) []string {
 			if _, ok := seen[key]; ok {
 				continue
 			}
-		} else {
-			duplicate := false
-			for _, previous := range smallKeys[:len(aliases)] {
-				if previous == key {
-					duplicate = true
-					break
-				}
-			}
-			if duplicate {
-				continue
-			}
-			if len(aliases) < len(smallKeys) {
-				smallKeys[len(aliases)] = key
-			} else {
-				seen = make(map[string]struct{}, min(len(values), 64))
-				for _, previous := range smallKeys {
-					seen[previous] = struct{}{}
-				}
-			}
-		}
-		if seen != nil {
 			seen[key] = struct{}{}
+			aliases = append(aliases, trimmed)
+			continue
 		}
-		aliases = append(aliases, trimmed)
+		duplicate := false
+		for _, previous := range smallKeys[:smallCount] {
+			if previous == key {
+				duplicate = true
+				break
+			}
+		}
+		if duplicate {
+			continue
+		}
+		if smallCount < len(smallKeys) {
+			smallKeys[smallCount] = key
+			smallAliases[smallCount] = trimmed
+			smallCount++
+			continue
+		}
+		seen = make(map[string]struct{}, min(len(values), 64))
+		for _, previous := range smallKeys {
+			seen[previous] = struct{}{}
+		}
+		seen[key] = struct{}{}
+		aliases = make([]string, smallCount+1, max(smallCount+1, min(len(values), 16)))
+		copy(aliases, smallAliases[:smallCount])
+		aliases[smallCount] = trimmed
 	}
-	return aliases
+	if seen != nil {
+		return aliases
+	}
+	if smallCount == 0 {
+		return []string{}
+	}
+	out := make([]string, smallCount)
+	copy(out, smallAliases[:smallCount])
+	return out
 }
 
 func (target *DiscoveryTarget) GetResourceType() string {
