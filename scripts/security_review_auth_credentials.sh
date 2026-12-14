@@ -11,8 +11,8 @@ printf 'Pulse authentication and credential review baseline\n'
 printf 'Commit: %s\n' "$(git rev-parse HEAD)"
 go version
 
-printf '\nRunning cryptography, authentication, and configuration package tests\n'
-go test ./internal/crypto ./pkg/auth ./internal/config -count=1
+printf '\nRunning cryptography, authentication, configuration, and outbound-security package tests\n'
+go test ./internal/crypto ./pkg/auth ./internal/config ./pkg/securityutil -count=1
 
 printf '\nVerifying the required API security regression inventory\n'
 ./scripts/ensure_test_assets.sh
@@ -38,25 +38,34 @@ required_api_tests=(
   TestDeniedConfigTransferDoesNotMutateOrReload
   TestHandleChangePassword_InvalidatesSessionsDocker
   TestHandleLogout_Post
+  TestHandleUpdateRuntimeBrandingRequiresWhiteLabelEntitlement
   TestLimitedAPITokenCannotCreateBroaderToken
+  TestLogStreamRejectsWithdrawnTokenAuthority
   TestNewOIDCHTTPClient_BlocksCrossOriginRedirects
   TestOIDCServiceAuthCodeURLIncludesPKCE
+  TestOIDCServiceRecoversAfterHungJWKSRequest
   TestProxyAuthNonAdminCannotEscalateWithToken
   TestRequireAuth_ProxyAuthInvalidSecretRejects
   TestRevokedAPITokenImmediatelyLosesAccess
   TestRouterCSRFBlocksCrossSiteProxyAuthMutation
   TestRouterCSRFEnforcedForSessionRequests
+  TestSAMLSPPathsStayOnPublicAuthority
   TestSecurityStatusMatchesConfigTransferPolicy
   TestSecurityTokens_Create_RejectsScopeEscalationForTokenCaller
   TestSecurityTokens_DeleteFailsAuthImmediately
   TestSecurityTokens_ExpiredTokenRejectedAtHTTPLayer
   TestSecurityTokens_ListCreateDelete
   TestSecurityTokens_RotateRejectsScopeEscalation
+  TestSessionReadLogoutJSON
+  TestSessionReadLogoutWebSocket
   TestSessionStore_CreateAndValidate
   TestSessionStore_Load_MigratesLegacyFormat
   TestSessionStore_Persistence
   TestSessionStore_ValidateSession_Expired
   TestSSOOIDCCallbackProviderMismatchStillRejected
+  TestSSOOutboundHTTPOptions_TrustedOrigins
+  TestSSOProviderWritesRequireInstanceWideToken
+  TestSupportBundleMediaDoesNotWidenAssistantResults
   TestTenantMiddleware_AuthorizationAllowed
   TestTenantMiddleware_AuthorizationDenied
   TestTenantMiddleware_DefaultOrgAuthorizationDenied
