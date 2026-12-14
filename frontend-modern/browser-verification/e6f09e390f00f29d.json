@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "6beac05669ccafe1cb1f27cb4a1bb4144824bb0a",
+  "verified_at": "2026-12-14T03:26:21Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx": "279f57497a66d449d6da4e464055bc6992c8ca4ee592fe0f517768735de82492",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "d45697b2a1f0a82c9426b4bf3b88b12536882077398b125aba00a3d3426dc860",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "c47afaf2cf2a77b65d2289a0c096eeaec44063445ecec59f750bd7020fac2242",
+    "frontend-modern/src/features/vmware/vmwarePageModel.ts": "7a32667587bc4ae34ad850b43cf96e955ac6eda2b87f5311b97a1ae02d73135d"
+  },
+  "routes": [
+    "/truenas/overview",
+    "/vmware/health"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 6beac05669 vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 light/dark with 0 console errors, 0 page errors, 0px horizontal overflow, and 0 clipped row cues across all 18 captured screenshots (9 before/after pairs) directly inspected",
+    "/truenas/overview Health Alerts with mixed explicit error (sdc, 22m), unaged unauthorized with unrelated stale agent (tank-dr, 43m agent age), quiet stale (archive-pool, 35m), and healthy online (sdd): after labels sdc as Collection error · 22m (matching nas-edge-01 in Systems above it) and its open drawer as Collection error. TrueNAS collection error: websocket handshake timed out (last report 22m ago)., labels tank-dr as Collection error without borrowing the unrelated 43m agent age, preserves archive-pool as Stale data · 35m, and keeps sdd clean without clipping at 390x844",
+    "/vmware/health Health Signals with mixed explicit error (esxi-edge-01, 18m), unaged unauthorized with unrelated stale agent (esxi-dr-02, 43m agent age), quiet stale (esxi-archive-03, 31m), and healthy online (esxi-prod-04): after labels esxi-edge-01 as Collection error · 18m and its open drawer as Collection error. vCenter collection error: vCenter session expired (last report 18m ago). matching the Some vSphere collections failed banner, labels esxi-dr-02 as Collection error without borrowing 43m, preserves esxi-archive-03 as Stale data · 31m, and keeps esxi-prod-04 clean without clipping at 390x844",
+    "/vmware/health search for collection error narrows 4 signals to both collection-error rows (esxi-edge-01 and unauthorized esxi-dr-02) where baseline matched only 1 of 4, while excluding quiet stale and healthy rows"
+  ],
+  "interactions": [
+    "Loaded /truenas/overview at 1440x900 and 390x844 in light and dark themes, expanded the failing sdc Health Alerts row on desktop to compare before/after row cues and inline drawer notices",
+    "Loaded /vmware/health at 1440x900 and 390x844 in light and dark themes, expanded the failing esxi-edge-01 Health Signals row on desktop to compare before/after banner alignment, row cues, and inline drawer notices",
+    "Typed collection error into Search vSphere health at 1440x900 light to verify both explicit error and unauthorized rows match while quiet stale and online rows are filtered out"
+  ]
+}

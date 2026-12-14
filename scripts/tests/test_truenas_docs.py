@@ -897,6 +897,7 @@ class TrueNASDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         for phrase in (
             "appending a live-ticking silence age as `Stale data · <age>` when report age is known",
+            "or **Collection error** (`Collection error · <age>` when report age is known, without borrowing an unrelated impaired source's staleness age) when TrueNAS explicitly reports `error`, `failed`, or `unauthorized`",
             "whose silence age ticks live and clears automatically when live polling recovers",
         ):
             with self.subTest(phrase=phrase):
