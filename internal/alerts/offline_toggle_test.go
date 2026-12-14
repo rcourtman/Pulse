@@ -44,6 +44,7 @@ func TestDisableAllNodesOfflinePreventsOfflineAlert(t *testing.T) {
 }
 
 func TestUpdateConfigClearsExistingNodeOfflineAlerts(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 
 	manager.mu.Lock()
@@ -81,6 +82,7 @@ func TestUpdateConfigClearsExistingNodeOfflineAlerts(t *testing.T) {
 }
 
 func TestUpdateConfigClearsDockerContainerAlertsWhenDisabled(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 
 	containerResourceID := "docker:host-1/container-1"
@@ -126,6 +128,7 @@ func TestUpdateConfigClearsDockerContainerAlertsWhenDisabled(t *testing.T) {
 }
 
 func TestUpdateConfigClearsDockerServiceAlertsWhenDisabled(t *testing.T) {
+	t.Parallel()
 	manager := newTestManager(t)
 
 	serviceResourceID := "docker:host-2/service/frontend"
