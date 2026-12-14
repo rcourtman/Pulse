@@ -499,5 +499,39 @@ class UpgradeV6DocsTest(unittest.TestCase):
             with self.subTest(source=source_name, marker=marker):
                 self.assertIn(marker, content)
 
+    def test_upgrade_maintenance_collection_error_and_auto_register_docs_match_runtime(self):
+        shipped = ROOT / 'frontend-modern/public/docs/UPGRADE_v6.md'
+        self.assertEqual(GUIDE.read_bytes(), shipped.read_bytes())
+
+        before = prose(section('Before You Upgrade', '##'))
+        checklist = prose(section('Post-Upgrade Checklist', '##'))
+
+        for phrase in (
+            'active `resource_and_descendants` maintenance windows on current builds publish missing Proxmox VE/PBS poll resources before alert evaluation and resolve unpublished Docker container ancestry across host continuity and linked Proxmox VMs or nodes so startup alerts stay suppressed.',
+        ):
+            with self.subTest(before_phrase=phrase):
+                self.assertIn(phrase, before)
+
+        for phrase in (
+            'Check for explicit **Collection error** or **Poll failed** badges across Proxmox, TrueNAS, vSphere, Docker, and Kubernetes (including TrueNAS **Health Alerts** and VMware/vSphere **Health Signals** tables) rather than assuming quiet staleness.',
+            'If `/api/auto-register` requests pile up after an upgrade on a fleet whose short hostnames do not resolve on the Pulse host, current builds resolve configured hostnames in bounded parallel lookups outside the registration lock (2-second timeout per lookup, dropping cancelled waiters), while on `v6.10.0` adding those hostnames to DNS or `/etc/hosts` prevents the queue from backing up.',
+        ):
+            with self.subTest(checklist_phrase=phrase):
+                self.assertIn(phrase, checklist)
+
+        alert_pub = (ROOT / 'internal/monitoring/alert_intent_publication.go').read_text(encoding='utf-8')
+        reg_dns = (ROOT / 'internal/api/configapi/registration_dns.go').read_text(encoding='utf-8')
+        resource_staleness = (
+            ROOT / 'frontend-modern/src/features/platformPage/resourceStaleness.ts'
+        ).read_text(encoding='utf-8')
+        for source_name, content, marker in (
+            ('alert_intent_publication.go', alert_pub, 'func (m *Monitor) ensurePVEGuestsPublishedForAlerts('),
+            ('alert_intent_publication.go', alert_pub, 'func (m *Monitor) ensurePBSInstancePublishedForAlerts('),
+            ('registration_dns.go', reg_dns, 'context.WithTimeout(ctx, 2*time.Second)'),
+            ('resourceStaleness.ts', resource_staleness, 'Collection error'),
+        ):
+            with self.subTest(source=source_name, marker=marker):
+                self.assertIn(marker, content)
+
 if __name__ == '__main__':
     unittest.main()

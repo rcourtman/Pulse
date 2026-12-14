@@ -469,6 +469,26 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
             with self.subTest(sched_doc_phrase=phrase):
                 self.assertIn(phrase, sched_doc)
 
+    def test_collection_error_and_docker_registry_budget_docs_match_runtime(self) -> None:
+        sched_doc = " ".join(SCHEDULER_DOC.read_text(encoding="utf-8").split())
+        resource_staleness = (
+            ROOT / "frontend-modern/src/features/platformPage/resourceStaleness.ts"
+        ).read_text(encoding="utf-8")
+        registry_budget = (
+            ROOT / "internal/dockeragent/registry_check_budget.go"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("Collection error", resource_staleness)
+        self.assertIn("dockerRegistryCheckCycleBudget = 2 * time.Minute", registry_budget)
+        self.assertIn("dockerRegistryCheckTimeout = 60 * time.Second", registry_budget)
+
+        for phrase in (
+            "Across Proxmox VE and vSphere workload tables, TrueNAS **Health Alerts**, and VMware/vSphere **Health Signals**, explicit provider poll failures show **Collection error** rather than quiet **Stale data**",
+            "registry lookups share a two-minute per-cycle budget (at most 60 seconds per lookup), defer remaining lookups with an unknown update status, and fail an incomplete collection cycle rather than replacing the host's last complete container inventory with a truncated report.",
+        ):
+            with self.subTest(sched_doc_phrase=phrase):
+                self.assertIn(phrase, sched_doc)
+
     def test_in_app_links_target_real_shipped_docs_and_headings(self) -> None:
         section = scheduler_section()
         links = re.findall(r"\[[^\]]+\]\(([^)]+)\)", section)
