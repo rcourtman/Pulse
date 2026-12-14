@@ -731,9 +731,15 @@ fixed browser timer:
   `role="status"`), **Last reported** (**Healthy** for stale jobs whose
   last sync succeeded), **Failures**, **Route**, **Last sync**, **Next sync**
   (or **Last scheduled sync** once a stale schedule has passed) and **Last
-  polled** (when supplied by `/api/replication/jobs`). A changing relative
-  **Last sync** or elapsed schedule time follows the browser clock and is not
-  proof of a new poll.
+  polled** (when supplied by `/api/replication/jobs`). Live relative ages,
+  backup-age shields, and schedule countdowns anchor to live Pulse server wall
+  time (synchronized from same-origin non-cached HTTP `Date` headers and
+  WebSocket `pong` timestamps, never from snapshot `lastUpdate`, with a 2.5 s
+  engage and 1.5 s release deadband so synced browsers stay at 0 ms offset) so
+  a skewed workstation clock neither makes live backups or syncs look falsely
+  stale nor masks real staleness. A changing relative **Last sync** or elapsed
+  schedule time still only reflects advancing time and is not proof of a new
+  poll.
 
 When live Proxmox polling resumes, incoming node updates clear the stale
 banner, inline cues and **Stale** filter count automatically without
