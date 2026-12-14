@@ -429,6 +429,16 @@ canonical `verdict` and stable `reasons` (`code` plus optional compact
 `detail`). Consumers should use this envelope for cross-platform posture
 instead of deriving health from provider-specific status strings.
 
+Per-source collection status is reported separately in `sourceStatus`
+(`status`, `lastSeen`, and `error`). An explicit provider collection failure
+(`error`, `failed`, or `unauthorized`) is surfaced in the UI as **Collection
+error** (or **Poll failed** on Proxmox Backups) across Proxmox VE/PBS,
+Workloads, Docker, Kubernetes, Infrastructure Map, TrueNAS **Health Alerts**,
+and VMware/vSphere **Health Signals**, distinct from quiet **Stale data**
+staleness. Consumers should read each source's own `lastSeen` timestamp rather
+than borrowing an unrelated aggregate `health.reasons` (`telemetry_stale`) age
+onto a source that has no valid `lastSeen`.
+
 #### Proxmox and PBS capacity percentages
 
 For Proxmox and PBS memory and disk metrics with `unit: "bytes"`, `percent`
@@ -1728,6 +1738,14 @@ API-token callers must hold every scope on the target token.
 ### Revoke Token
 `DELETE /api/security/tokens/<id>`
 
+Revokes an API token immediately. When a commands-enabled agent reinstall is
+refused because an older unexpired token is still bound to the same agent ID
+under exclusive ownership, the server warning logs `bound_by_token_ids` and
+`bound_by_token_names` (never raw secrets). Revoke the superseded token with
+`DELETE /api/security/tokens/<id>` (or in **Settings → Security → API Access**)
+instead of reinstalling again so the running agent is admitted on its next
+reconnect.
+
 ### Validate API Token (admin session or `settings:write` token)
 `POST /api/security/validate-token`
 
@@ -2276,6 +2294,8 @@ Test/preview request contract:
 - Max request body: 32KB.
 - Unknown JSON fields are ignored. A trailing payload after the JSON object is rejected with `invalid_json`.
 - Common errors include `invalid_json`, `validation_error`, `rate_limited`. A body over the 32KB limit is silently truncated, so it fails as `invalid_json` (these endpoints do not return `body_too_large`).
+- Outbound OIDC IdP requests (discovery, JWKS, token, and userinfo) enforce a 15-second HTTP client timeout on both default and custom-CA clients.
+- Outbound SSO requests block cloud metadata and credential endpoints, and block loopback and link-local addresses by default. On self-hosted deployments where an identity provider runs on the Pulse host (for example over loopback or rootless Podman host-gateway `169.254.1.1`), set `PULSE_SSO_TRUSTED_ORIGINS` to the exact `https://` origin(s). TLS verification and same-origin redirects stay enabled, cloud metadata remains blocked, `PULSE_SSO_TRUSTED_ORIGINS` is ignored in hosted Pulse Cloud, and `NO_PROXY` should cover the provider host if an outbound proxy is configured.
 
 ---
 

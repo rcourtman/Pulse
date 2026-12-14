@@ -139,6 +139,48 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)
 
+    def test_unified_resources_documents_source_status_collection_errors(self) -> None:
+        doc = normalized(API_DOC)
+        for phrase in (
+            "Per-source collection status is reported separately in `sourceStatus`",
+            "explicit provider collection failure (`error`, `failed`, or `unauthorized`)",
+            "**Collection error**",
+            "TrueNAS **Health Alerts**",
+            "VMware/vSphere **Health Signals**",
+            "quiet **Stale data** staleness",
+            "borrowing an unrelated aggregate `health.reasons` (`telemetry_stale`) age",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+    def test_revoke_token_documents_superseded_agent_binding_recovery(self) -> None:
+        binding_src = (ROOT / "internal/api/agent_exec_token_binding.go").read_text(encoding="utf-8")
+        self.assertIn("bound_by_token_ids", binding_src)
+        self.assertIn("bound_by_token_names", binding_src)
+
+        doc = normalized(API_DOC)
+        for phrase in (
+            "`bound_by_token_ids`",
+            "`bound_by_token_names`",
+            "DELETE /api/security/tokens/<id>",
+            "Settings → Security → API Access",
+            "admitted on its next reconnect",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+    def test_sso_endpoints_document_timeout_and_trusted_origins(self) -> None:
+        doc = normalized(API_DOC)
+        for phrase in (
+            "15-second HTTP client timeout",
+            "PULSE_SSO_TRUSTED_ORIGINS",
+            "169.254.1.1",
+            "ignored in hosted Pulse Cloud",
+            "NO_PROXY",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
