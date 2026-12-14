@@ -69,6 +69,7 @@ func TestProxmoxLXCConfigPathRemainsLinuxNative(t *testing.T) {
 }
 
 func TestBuildReport(t *testing.T) {
+	t.Parallel()
 	// Setup mocks
 	fixedTime := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
 

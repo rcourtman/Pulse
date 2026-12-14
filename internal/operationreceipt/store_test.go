@@ -49,6 +49,7 @@ func openTestStore(t *testing.T, path string, config Config) *Store {
 }
 
 func TestSQLiteOperationReceiptDuplicateBindingAndTerminalReplay(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "receipts.db")
 	s := openTestStore(t, path, testConfig())
 	id := testIdentity("attempt-1")
@@ -83,12 +84,14 @@ func TestSQLiteOperationReceiptDuplicateBindingAndTerminalReplay(t *testing.T) {
 }
 
 func TestSQLiteOperationReceiptCrashBoundariesAndReopen(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name            string
 		start, complete bool
 		want            State
 	}{{"after_admit", false, false, StateInterrupted}, {"after_start_before_result", true, false, StateInterrupted}, {"after_terminal", true, true, StateTerminal}} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			path := filepath.Join(t.TempDir(), "receipts.db")
 			s := openTestStore(t, path, testConfig())
 			id := testIdentity(tc.name)
@@ -131,6 +134,7 @@ func TestSQLiteOperationReceiptCrashBoundariesAndReopen(t *testing.T) {
 }
 
 func TestSQLiteOperationReceiptCompletionRollbackLeavesUnknown(t *testing.T) {
+	t.Parallel()
 	s := openTestStore(t, filepath.Join(t.TempDir(), "receipts.db"), testConfig())
 	id := testIdentity("rollback")
 	_, _, _ = s.Admit(id)
@@ -148,6 +152,7 @@ func TestSQLiteOperationReceiptCompletionRollbackLeavesUnknown(t *testing.T) {
 }
 
 func TestSQLiteOperationReceiptCompactionRetainsReplayDenialAndCapacityForNewWork(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig()
 	cfg.MaxRecentPayloadBytes = 20
 	path := filepath.Join(t.TempDir(), "receipts.db")
@@ -191,6 +196,7 @@ func TestSQLiteOperationReceiptCompactionRetainsReplayDenialAndCapacityForNewWor
 }
 
 func TestSQLiteOperationReceiptTTLCompactionRetainsIdentityDigestTombstone(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig()
 	cfg.RecentTerminalTTL = time.Minute
 	s := openTestStore(t, filepath.Join(t.TempDir(), "receipts.db"), cfg)
@@ -211,6 +217,7 @@ func TestSQLiteOperationReceiptTTLCompactionRetainsIdentityDigestTombstone(t *te
 }
 
 func TestSQLiteOperationReceiptConcurrentDuplicateHasOneAdmission(t *testing.T) {
+	t.Parallel()
 	s := openTestStore(t, filepath.Join(t.TempDir(), "receipts.db"), testConfig())
 	id := testIdentity("concurrent")
 	var admitted atomic.Int32
@@ -236,6 +243,7 @@ func TestSQLiteOperationReceiptConcurrentDuplicateHasOneAdmission(t *testing.T) 
 }
 
 func TestSQLiteOperationReceiptConcurrentLifecycleAndCompaction(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig()
 	cfg.MaxRecentPayloadBytes = 256
 	s := openTestStore(t, filepath.Join(t.TempDir(), "receipts.db"), cfg)
@@ -279,6 +287,7 @@ func TestSQLiteOperationReceiptConcurrentLifecycleAndCompaction(t *testing.T) {
 }
 
 func TestSQLiteOperationReceiptCorruptionAndEnvelopeRefusal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "receipts.db")
 	if err := os.WriteFile(path, []byte("truncated-not-sqlite"), 0600); err != nil {
@@ -303,6 +312,7 @@ func TestSQLiteOperationReceiptCorruptionAndEnvelopeRefusal(t *testing.T) {
 }
 
 func TestSQLiteOperationReceiptRevalidatesFrozenTerminalCodecOnReadAndReopen(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig()
 	source := cfg.Validators
 	path := filepath.Join(t.TempDir(), "receipts.db")
@@ -328,6 +338,7 @@ func TestSQLiteOperationReceiptRevalidatesFrozenTerminalCodecOnReadAndReopen(t *
 }
 
 func TestOperationReceiptQueryCodecRejectsMalformedUnknownAndTrailing(t *testing.T) {
+	t.Parallel()
 	id := testIdentity("codec")
 	record := Record{Identity: id, State: StateInterrupted, AcceptedAt: time.Now().UTC(), StartedAt: time.Now().UTC()}
 	valid, _ := json.Marshal(QueryResult{Version: ProtocolVersion, Status: QueryFoundInterrupted, Record: &record})
@@ -342,6 +353,7 @@ func TestOperationReceiptQueryCodecRejectsMalformedUnknownAndTrailing(t *testing
 }
 
 func TestSQLiteOperationReceiptNotFoundIsNonAuthorizingState(t *testing.T) {
+	t.Parallel()
 	s := openTestStore(t, filepath.Join(t.TempDir(), "receipts.db"), testConfig())
 	q, err := s.Query(testIdentity("missing"))
 	if err != nil || q.Status != QueryNotFound || q.Record != nil {

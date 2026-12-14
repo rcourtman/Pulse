@@ -206,6 +206,7 @@ func TestNew_ResolvesProxmoxVEHostIdentity(t *testing.T) {
 }
 
 func TestNew_ResolvesProxmoxVEVersionFromPackageMetadata(t *testing.T) {
+	t.Parallel()
 	pveVersionCalled := false
 	mc := &mockCollector{
 		hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
@@ -585,6 +586,7 @@ func TestNewCommandClient_SetsSecureCommandDefaults(t *testing.T) {
 }
 
 func TestAgentApplyRemoteConfigUpdatesRuntimeSnapshot(t *testing.T) {
+	t.Parallel()
 	logger := zerolog.Nop()
 	commandsEnabled := false
 	agent := &Agent{
@@ -639,6 +641,7 @@ func TestAgentApplyRemoteConfigUpdatesRuntimeSnapshot(t *testing.T) {
 }
 
 func TestAgentApplyRemoteConfigKeepsPriorFingerprintWhenRestartIsRequired(t *testing.T) {
+	t.Parallel()
 	prior := &agentshost.ConfigFingerprint{Version: "host-agent-config/v1", Hash: "sha256:prior"}
 	agent := &Agent{
 		cfg:                 Config{AppliedConfig: prior},
@@ -694,6 +697,7 @@ func TestAgentApplyRemoteConfigDoesNotLogUnchangedSettings(t *testing.T) {
 }
 
 func TestAgentApplyRemoteConfigCannotPromoteMonitoringOnlyRuntime(t *testing.T) {
+	t.Parallel()
 	var logs bytes.Buffer
 	desiredCommands := true
 	prior := &agentshost.ConfigFingerprint{Version: "host-agent-config/v1", Hash: "sha256:monitoring-only"}
@@ -824,7 +828,9 @@ func TestNew_UsesPinnedServerFingerprintForHTTPTransport(t *testing.T) {
 }
 
 func TestNew_ResolvesVendorNASIdentityFromPlatformFiles(t *testing.T) {
+	t.Parallel()
 	t.Run("synology dsm from version file", func(t *testing.T) {
+		t.Parallel()
 		mc := &mockCollector{
 			goos: "linux",
 			hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
@@ -865,6 +871,7 @@ smallfixnumber="3"
 	})
 
 	t.Run("qnap quts from config file", func(t *testing.T) {
+		t.Parallel()
 		mc := &mockCollector{
 			goos: "linux",
 			hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
@@ -903,6 +910,7 @@ Platform = QNAP
 	})
 
 	t.Run("unraid from version file", func(t *testing.T) {
+		t.Parallel()
 		mc := &mockCollector{
 			goos: "linux",
 			hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
@@ -941,6 +949,7 @@ Platform = QNAP
 	})
 
 	t.Run("unraid normalizes slackware base platform", func(t *testing.T) {
+		t.Parallel()
 		mc := &mockCollector{
 			goos: "linux",
 			hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
@@ -980,6 +989,7 @@ Platform = QNAP
 	})
 
 	t.Run("unraid from os release fallback", func(t *testing.T) {
+		t.Parallel()
 		mc := &mockCollector{
 			goos: "linux",
 			hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
@@ -1055,6 +1065,7 @@ func TestNew_UsesCustomCABundleForHTTPTransport(t *testing.T) {
 }
 
 func TestNew_CarriesUpdatedFromIntoFirstV6Report(t *testing.T) {
+	t.Parallel()
 	fixedTime := time.Date(2026, time.March, 12, 9, 10, 11, 0, time.UTC)
 	mc := &mockCollector{
 		nowFn: func() time.Time { return fixedTime },

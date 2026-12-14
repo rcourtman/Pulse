@@ -2,6 +2,7 @@ package auth
 
 import (
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -162,7 +163,22 @@ func TestHashPassword(t *testing.T) {
 	t.Parallel()
 	password := "mysecretpassword123"
 
-	hash, err := HashPassword(password)
+	var (
+		hash, hash2 string
+		err, err2   error
+		wg          sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		hash, err = HashPassword(password)
+	}()
+	go func() {
+		defer wg.Done()
+		hash2, err2 = HashPassword(password)
+	}()
+	wg.Wait()
+
 	if err != nil {
 		t.Fatalf("HashPassword() error: %v", err)
 	}
@@ -178,9 +194,8 @@ func TestHashPassword(t *testing.T) {
 	}
 
 	// Same password should produce different hashes (due to salt)
-	hash2, err := HashPassword(password)
-	if err != nil {
-		t.Fatalf("HashPassword() second call error: %v", err)
+	if err2 != nil {
+		t.Fatalf("HashPassword() second call error: %v", err2)
 	}
 	if hash == hash2 {
 		t.Error("HashPassword() produced same hash twice (missing salt?)")
@@ -195,20 +210,26 @@ func TestCheckPasswordHash(t *testing.T) {
 		t.Fatalf("HashPassword() error: %v", err)
 	}
 
-	// Correct password should verify
-	if !CheckPasswordHash(password, hash) {
-		t.Error("CheckPasswordHash() returned false for correct password")
-	}
+	t.Run("correct password", func(t *testing.T) {
+		t.Parallel()
+		if !CheckPasswordHash(password, hash) {
+			t.Error("CheckPasswordHash() returned false for correct password")
+		}
+	})
 
-	// Wrong password should not verify
-	if CheckPasswordHash("wrongpassword", hash) {
-		t.Error("CheckPasswordHash() returned true for wrong password")
-	}
+	t.Run("wrong password", func(t *testing.T) {
+		t.Parallel()
+		if CheckPasswordHash("wrongpassword", hash) {
+			t.Error("CheckPasswordHash() returned true for wrong password")
+		}
+	})
 
-	// Empty password should not verify
-	if CheckPasswordHash("", hash) {
-		t.Error("CheckPasswordHash() returned true for empty password")
-	}
+	t.Run("empty password", func(t *testing.T) {
+		t.Parallel()
+		if CheckPasswordHash("", hash) {
+			t.Error("CheckPasswordHash() returned true for empty password")
+		}
+	})
 }
 
 func TestValidatePasswordComplexity(t *testing.T) {
