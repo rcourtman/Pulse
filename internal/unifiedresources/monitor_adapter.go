@@ -1059,6 +1059,21 @@ func (a *MonitorAdapter) GetAllWithMetricsTargetsAndStaleThresholds() ([]Resourc
 // GetAllReadOnlyWithMetricsTargetsAndStaleThresholds returns a shallow slice copy of
 // the generation-cached materialized resources alongside read-only targets, thresholds,
 // and the ReadGeneration token identifying that snapshot.
+// PeekReadGenerationAndStaleThresholds returns the current ReadGeneration
+// and stale thresholds without allocating a resource slice copy when the
+// registry's read-only cache is warm.
+func (a *MonitorAdapter) PeekReadGenerationAndStaleThresholds() (ReadGeneration, map[DataSource]time.Duration, bool) {
+	registry, thresholds := a.currentRegistryAndStaleThresholds()
+	if registry == nil {
+		return ReadGeneration{}, nil, false
+	}
+	gen, ok := registry.PeekReadGeneration()
+	if !ok {
+		return ReadGeneration{}, nil, false
+	}
+	return gen, thresholds, true
+}
+
 func (a *MonitorAdapter) GetAllReadOnlyWithMetricsTargetsAndStaleThresholds() ([]Resource, map[string]MetricsTarget, map[DataSource]time.Duration, ReadGeneration) {
 	registry, thresholds := a.currentRegistryAndStaleThresholds()
 	if registry == nil {

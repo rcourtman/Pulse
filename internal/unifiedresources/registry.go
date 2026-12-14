@@ -1619,6 +1619,19 @@ type ReadGeneration struct {
 	MutationSeq uint64
 }
 
+// PeekReadGeneration returns the current ReadGeneration without copying the
+// materialized resource slice when the read-only cache is warm and clean.
+func (rr *ResourceRegistry) PeekReadGeneration() (ReadGeneration, bool) {
+	rr.mu.RLock()
+	if !rr.canonicalMetadataDirty && rr.cachedReadOnlyList != nil {
+		gen := ReadGeneration{Registry: rr, MutationSeq: rr.mutationSeq}
+		rr.mu.RUnlock()
+		return gen, true
+	}
+	rr.mu.RUnlock()
+	return ReadGeneration{}, false
+}
+
 // ListReadOnlyWithMetricsTargets returns a shallow copy of the current materialized
 // resource slice, a read-only metrics target map, and the ReadGeneration token
 // for that snapshot. Callers may modify top-level fields of elements in the returned

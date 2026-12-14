@@ -574,3 +574,45 @@ func TestBroadcastProjectionCacheMetadataHealthRefusalsRemovedAndIsolation(t *te
 		t.Fatalf("caller mutation poisoned subsequent cache hit")
 	}
 }
+
+func TestBroadcastProjectionCachePeekSkipsRegistryList(t *testing.T) {
+	graph := projectionFixtureGraph(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	clock := func() time.Time { return now }
+
+	rr := projectionFixtureRegistry(graph)
+	adapter := unifiedresources.NewMonitorAdapter(rr)
+	store := &broadcastProjectionCountingStore{MonitorAdapter: adapter}
+	m := &Monitor{resourceStore: store}
+
+	// Cold miss lists registry once.
+	_ = m.buildBroadcastFrontendStateFromSnapshotWithClock(graph.State, m.mockModeFence.begin(), clock)
+	if store.reads != 1 {
+		t.Fatalf("cold reads = %d, want 1", store.reads)
+	}
+
+	// Repeated identical broadcast hits PeekReadGenerationAndStaleThresholds without listing.
+	store.reads = 0
+	_ = m.buildBroadcastFrontendStateFromSnapshotWithClock(graph.State, m.mockModeFence.begin(), clock)
+	if store.reads != 0 {
+		t.Fatalf("cache hit reads = %d, want 0 (Peek should skip ListReadOnlyWithMetricsTargets)", store.reads)
+	}
+
+	// Dirty mutation must still miss and re-list once.
+	changed := rr.List()[0]
+	changed.Tags = []string{"peek-invalidated"}
+	rr.IngestResources([]unifiedresources.Resource{changed})
+	got := m.buildBroadcastFrontendStateFromSnapshotWithClock(graph.State, m.mockModeFence.begin(), clock)
+	if store.reads != 1 {
+		t.Fatalf("dirty miss reads = %d, want 1", store.reads)
+	}
+	found := false
+	for _, r := range got.Resources {
+		if r.ID == changed.ID && len(r.Tags) == 1 && r.Tags[0] == "peek-invalidated" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected updated tag after Peek invalidation on %s", changed.ID)
+	}
+}

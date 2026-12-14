@@ -371,7 +371,7 @@ func (c *Client) safeSend(data []byte) (sent bool) {
 }
 
 func (c *Client) queueFullState(messageType string, state interface{}) (int, bool, error) {
-	snapshot, err := buildClientStateSnapshot(state)
+	snapshot, err := buildHubClientStateSnapshot(state)
 	if err != nil {
 		return 0, false, err
 	}
@@ -1411,7 +1411,7 @@ func (h *Hub) dispatchStateBroadcast(pending *Message, orgID string) {
 }
 
 func (h *Hub) dispatchCurrentStateSnapshot(state interface{}, orgID string) {
-	snapshot, err := buildClientStateSnapshot(state)
+	snapshot, err := buildHubClientStateSnapshot(state)
 	if err != nil {
 		log.Error().Err(err).Str("org_id", normalizeOrgID(orgID)).Msg("Failed to build WebSocket state delta snapshot")
 		return
