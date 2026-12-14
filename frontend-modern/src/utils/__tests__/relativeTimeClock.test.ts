@@ -1,9 +1,20 @@
-import { createRoot } from 'solid-js';
+import { createEffect, createRoot } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { RELATIVE_TIME_TICK_MS, useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { formatRelativeTime, formatTimeUntil } from '@/utils/format';
+import {
+  RELATIVE_TIME_TICK_MS,
+  SERVER_CLOCK_MAX_SAMPLE_RTT_MS,
+  getServerClockOffsetMs,
+  getServerNow,
+  observeServerClockSample,
+  observeServerDateHeader,
+  resetServerClockOffset,
+  useRelativeTimeNow,
+} from '@/utils/relativeTimeClock';
 
 afterEach(() => {
+  resetServerClockOffset();
   vi.useRealTimers();
 });
 
@@ -43,5 +54,109 @@ describe('useRelativeTimeNow', () => {
     vi.setSystemTime(new Date('2026-10-06T12:00:00Z'));
     expect(now()).toBe(Date.parse('2026-10-06T12:00:00Z'));
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps synced browsers at an exact 0ms offset across HTTP Date truncation jitter', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-14T18:49:12.800Z') });
+
+    expect(
+      observeServerDateHeader('Mon, 14 Dec 2026 18:49:12 GMT', {
+        requestStartedAtMs: Date.now() - 20,
+        responseReceivedAtMs: Date.now(),
+      }),
+    ).toBe(false);
+    expect(getServerClockOffsetMs()).toBe(0);
+    expect(getServerNow()).toBe(Date.parse('2026-12-14T18:49:12.800Z'));
+  });
+
+  it('anchors mounted readers and default formatters immediately when the browser clock is skewed', () => {
+    const serverMs = Date.parse('2026-12-14T18:49:12.000Z');
+    const skewedBrowserMs = serverMs + 3_600_000;
+    vi.useFakeTimers({ now: skewedBrowserMs });
+
+    const observed: number[] = [];
+    const { now, dispose } = createRoot((dispose) => {
+      const clock = useRelativeTimeNow();
+      createEffect(() => {
+        observed.push(clock());
+      });
+      return { now: clock, dispose };
+    });
+
+    expect(observed).toEqual([skewedBrowserMs]);
+    expect(formatRelativeTime(new Date(serverMs - 5_000).toISOString(), { compact: true })).toBe(
+      '1h ago',
+    );
+
+    expect(
+      observeServerDateHeader('Mon, 14 Dec 2026 18:49:12 GMT', {
+        requestStartedAtMs: skewedBrowserMs - 40,
+        responseReceivedAtMs: skewedBrowserMs,
+      }),
+    ).toBe(true);
+
+    expect(Math.abs(now() - serverMs)).toBeLessThanOrEqual(600);
+    expect(observed.length).toBe(2);
+    expect(formatRelativeTime(new Date(serverMs - 5_000).toISOString(), { compact: true })).toBe(
+      'just now',
+    );
+    expect(formatTimeUntil(new Date(serverMs + 5 * 60_000).toISOString(), { compact: true })).toBe(
+      'in 5m',
+    );
+
+    // Small 1s quantization jitter on subsequent samples does not re-trigger readers.
+    expect(
+      observeServerDateHeader('Mon, 14 Dec 2026 18:49:12 GMT', {
+        requestStartedAtMs: skewedBrowserMs - 10,
+        responseReceivedAtMs: skewedBrowserMs + 200,
+      }),
+    ).toBe(false);
+    expect(observed.length).toBe(2);
+
+    // Fixing the browser clock back to server time snaps the offset back to 0.
+    vi.setSystemTime(serverMs + 10_000);
+    expect(
+      observeServerDateHeader('Mon, 14 Dec 2026 18:49:22 GMT', {
+        requestStartedAtMs: serverMs + 9_980,
+        responseReceivedAtMs: serverMs + 10_000,
+      }),
+    ).toBe(true);
+    expect(getServerClockOffsetMs()).toBe(0);
+
+    dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('ignores cached responses, invalid dates, and slow RTT samples', () => {
+    const serverMs = Date.parse('2026-12-14T18:49:12.000Z');
+    const skewedBrowserMs = serverMs + 3_600_000;
+    vi.useFakeTimers({ now: skewedBrowserMs });
+
+    expect(
+      observeServerDateHeader('Mon, 14 Dec 2026 18:49:12 GMT', {
+        requestStartedAtMs: skewedBrowserMs - 20,
+        responseReceivedAtMs: skewedBrowserMs,
+        ageHeader: '45',
+      }),
+    ).toBe(false);
+    expect(
+      observeServerDateHeader('not-a-date', {
+        requestStartedAtMs: skewedBrowserMs - 20,
+        responseReceivedAtMs: skewedBrowserMs,
+      }),
+    ).toBe(false);
+    expect(
+      observeServerClockSample(Date.UTC(1970, 0, 1), {
+        requestStartedAtMs: skewedBrowserMs - 20,
+        responseReceivedAtMs: skewedBrowserMs,
+      }),
+    ).toBe(false);
+    expect(
+      observeServerClockSample(serverMs, {
+        requestStartedAtMs: skewedBrowserMs - (SERVER_CLOCK_MAX_SAMPLE_RTT_MS + 1),
+        responseReceivedAtMs: skewedBrowserMs,
+      }),
+    ).toBe(false);
+    expect(getServerClockOffsetMs()).toBe(0);
   });
 });

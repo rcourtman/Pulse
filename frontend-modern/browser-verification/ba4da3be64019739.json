@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "5a2212a4506692a81dcfd3b6c42840ddbae2ced8",
+  "verified_at": "2026-12-14T22:42:49Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/stores/websocket.ts",
+    "frontend-modern/src/utils/apiClient.ts",
+    "frontend-modern/src/utils/format.ts",
+    "frontend-modern/src/utils/relativeTimeClock.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/stores/websocket.ts": "39e472357f4f124393eafcdcf84d74044f093bf1501889b3c98171caa553cd4e",
+    "frontend-modern/src/utils/apiClient.ts": "fd31bb84b5e3a8360bb0b97674a52b60378bfe1434e44b1962eb0f680db69361",
+    "frontend-modern/src/utils/format.ts": "4280c0b4c50a16997c49c9a3ca9e87b00a3078d9aa3f7772da9bdbfbede6b8fa",
+    "frontend-modern/src/utils/relativeTimeClock.ts": "98d476278b3e34efa21ae2a643456808e7dbfdd0fcb386b478addc94d74aa040"
+  },
+  "routes": [
+    "/availability?view=table",
+    "/availability?view=fleet"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 5a2212a450 vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 light/dark with 0 console errors, 0 page errors, and 0px horizontal overflow across all 12 captured screenshots (6 before/after pairs) directly inspected",
+    "/availability?view=table under +1h fast browser clock (19:49:12Z browser vs 18:49:12Z server Date header): before marked all 4 checks amber Stale \u00b7 1h / 1h ago with 4 checks need attention; after shows the 3 live checks (Core DNS, Mail Relay, Web Gateway) green/reachable with just now and 3 healthy / 1 need attention while keeping genuinely stale Backup NAS API truthfully amber Stale \u00b7 25m / 25m ago in both light and dark themes at 1440x900 and 390x844",
+    "/availability?view=fleet under +1h fast browser clock (1440x900 light): before showed amber Stale \u00b7 1h and Checked 1h ago on all 4 tiles; after restores green reachable and Checked just now on the 3 live tiles while preserving amber Stale \u00b7 25m and Checked 25m ago on Backup NAS API",
+    "/availability?view=table under -1h slow browser clock (17:49:12Z browser vs 18:49:12Z server Date header, 1440x900 light): before falsely cleared genuinely stale Backup NAS API to healthy green just now (All 4 checks reporting normally); after truthfully restores amber Stale \u00b7 25m / 25m ago and the stale banner while keeping the 3 live checks green just now"
+  ],
+  "interactions": [
+    "Loaded /availability?view=table at 1440x900 (light and dark) and 390x844 (light and dark) with browser Date shifted +1h ahead of the server HTTP Date header and verified posture counts, stale banner, row status indicators, result tones, and relative ages",
+    "Loaded /availability?view=fleet at 1440x900 light with +1h browser clock skew and verified tile status dots, result tones, stale cues, and Checked ages",
+    "Loaded /availability?view=table at 1440x900 light with browser Date shifted -1h behind the server HTTP Date header and verified genuine staleness is restored rather than masked"
+  ]
+}

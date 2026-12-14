@@ -31,6 +31,7 @@ import {
   type ResourceChangedKeys,
 } from '@/utils/resourceStateAdapters';
 import { apiFetchJSON } from '@/utils/apiClient';
+import { observeServerClockSample } from '@/utils/relativeTimeClock';
 
 // Advertised to the server as max_message_bytes on the upgrade request; the
 // server withholds any state frame larger than this and the store recovers
@@ -596,6 +597,7 @@ export function createWebSocketStore(url: string) {
   let reconnectTimeout = 0;
   let reconnectDelayTimeout = 0;
   let lastServerActivityAt = Date.now();
+  let lastPingSentAtMs: number | null = null;
   let heartbeatInterval = 0;
   let reconnectAttempt = 0;
   let isReconnecting = false;
@@ -1543,7 +1545,22 @@ export function createWebSocketStore(url: string) {
           ws.send(JSON.stringify({ type: 'pong', data: { timestamp: Date.now() } }));
         }
       } else if (message.type === 'pong') {
-        // Server acknowledged our ping
+        // Server acknowledged our ping with its live wall-clock timestamp.
+        const rawPongTimestamp = asRecord(message.data)?.timestamp;
+        const serverPongMs = parseTimestampMs(rawPongTimestamp);
+        if (serverPongMs !== null) {
+          const isSecondsPrecision =
+            (typeof rawPongTimestamp === 'number' && rawPongTimestamp < 1_000_000_000_000) ||
+            (typeof rawPongTimestamp === 'string' &&
+              Number.isFinite(Number(rawPongTimestamp)) &&
+              Number(rawPongTimestamp) < 1_000_000_000_000);
+          observeServerClockSample(serverPongMs, {
+            requestStartedAtMs: lastPingSentAtMs,
+            responseReceivedAtMs: Date.now(),
+            precisionMs: isSecondsPrecision ? 1_000 : 0,
+          });
+        }
+        lastPingSentAtMs = null;
         logger.debug('Received pong from server');
       } else if (message.type === 'welcome') {
         // Welcome message from server
@@ -1726,6 +1743,7 @@ export function createWebSocketStore(url: string) {
       reconnectAttempt = 0; // Reset reconnect attempts on successful connection
       isReconnecting = false;
       lastServerActivityAt = Date.now();
+      lastPingSentAtMs = null;
       currentConnectionOpenedAtMs = lastServerActivityAt;
 
       // Start heartbeat to keep connection alive
@@ -1740,7 +1758,8 @@ export function createWebSocketStore(url: string) {
             socket.close(4000, 'Heartbeat timeout');
             return;
           }
-          socket.send(JSON.stringify({ type: 'ping', data: { timestamp: Date.now() } }));
+          lastPingSentAtMs = Date.now();
+          socket.send(JSON.stringify({ type: 'ping', data: { timestamp: lastPingSentAtMs } }));
         }
       }, heartbeatIntervalMs);
 
@@ -1807,6 +1826,7 @@ export function createWebSocketStore(url: string) {
 
       // Clear heartbeat interval
       clearHeartbeatInterval();
+      lastPingSentAtMs = null;
 
       if (isDisposed) {
         return;

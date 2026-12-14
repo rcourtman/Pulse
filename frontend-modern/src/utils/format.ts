@@ -1,6 +1,7 @@
 // Type-safe formatting utilities
 import type { Disk } from '@/types/api';
 import { parseBackupTimestampMs } from './backupTimestamp';
+import { getServerNow } from './relativeTimeClock';
 
 type DiskInput = {
   device?: string;
@@ -202,7 +203,7 @@ export function formatRelativeTime(
     return options?.emptyText ?? '';
   }
 
-  const diffMs = (options?.now ?? Date.now()) - inputMs;
+  const diffMs = (options?.now ?? getServerNow()) - inputMs;
   return formatTimeDiff(diffMs, options?.compact);
 }
 
@@ -218,7 +219,7 @@ export function formatRelativeTime(
  * @param options.compact - Use short format: "in 5m" instead of "in 5 mins"
  * @param options.emptyText - Text for falsy or unparseable input (default: '')
  * @param options.dueText - Text once the time has arrived or passed (default: 'now')
- * @param options.now - The time to count down from (default: Date.now()). A
+ * @param options.now - The time to count down from (default: server-anchored now). A
  *   countdown that must keep moving passes the shared relative-time clock.
  */
 export function formatTimeUntil(
@@ -227,7 +228,7 @@ export function formatTimeUntil(
 ): string {
   if (!timestamp) return options?.emptyText ?? '';
 
-  const remainingMs = relativeTimeInputMs(timestamp) - (options?.now ?? Date.now());
+  const remainingMs = relativeTimeInputMs(timestamp) - (options?.now ?? getServerNow());
   if (!Number.isFinite(remainingMs)) return options?.emptyText ?? '';
   if (remainingMs <= 0) return options?.dueText ?? 'now';
   if (remainingMs < 60_000) return 'in under a minute';
@@ -349,7 +350,7 @@ export function resolveBackupThresholds(thresholds?: BackupThresholds): {
 export function getBackupInfo(
   lastBackup: string | number | null | undefined,
   thresholds?: BackupThresholds,
-  now: number | Date = Date.now(),
+  now: number | Date = getServerNow(),
 ): BackupInfo {
   // These sentinels mean the current inventory reports no completion time,
   // not that no backup exists or that this guest has never been backed up.
