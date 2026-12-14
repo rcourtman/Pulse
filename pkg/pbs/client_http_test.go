@@ -1308,6 +1308,7 @@ type inventoryReadFailure struct{}
 func (inventoryReadFailure) Read([]byte) (int, error) { return 0, errors.New("fixture read failure") }
 
 func TestBackupInventoryRequiresCompleteBody(t *testing.T) {
+	t.Parallel()
 	for _, reader := range backupInventoryReaders() {
 		for _, failure := range []string{"read after JSON", "close", "size", "partial status"} {
 			t.Run(reader.name+"/"+failure, func(t *testing.T) {
@@ -1348,6 +1349,7 @@ func TestBackupInventoryRequiresCompleteBody(t *testing.T) {
 }
 
 func TestBackupInventoryAcceptsCompleteEmptyResponse(t *testing.T) {
+	t.Parallel()
 	for _, reader := range backupInventoryReaders() {
 		for _, body := range []string{`{"data":[]}`, ` {"data":[],"errors":null,"total":0,"metadata":{"future":"温度"}} `} {
 			t.Run(reader.name+"/"+body, func(t *testing.T) {

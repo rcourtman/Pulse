@@ -117,6 +117,7 @@ func TestSaveAPITokensRejectsUnusableCredentialRecordsBeforeWriting(t *testing.T
 }
 
 func TestConfigWatcherRetainsAuthorityThroughUnusableCredentialRecords(t *testing.T) {
+	t.Parallel()
 	for _, encrypted := range []bool{false, true} {
 		encoding := "plaintext"
 		if encrypted {
@@ -124,6 +125,7 @@ func TestConfigWatcherRetainsAuthorityThroughUnusableCredentialRecords(t *testin
 		}
 		for _, tc := range unusableAPITokenInventories() {
 			t.Run(encoding+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
 				p := NewConfigPersistence(t.TempDir())
 				created := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 				expires := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)

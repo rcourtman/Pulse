@@ -70,6 +70,7 @@ func TestPythonFixtureControlsBoundedParallelExecution(t *testing.T) {
 			probeRoot+"="+root)
 		return
 	}
+	t.Parallel()
 
 	// The first control must observe a second, independently running process.
 	// Serial execution is an explicit adverse control, not a timing speed claim.

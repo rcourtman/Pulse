@@ -48,6 +48,7 @@ func (o agentIDRecoveryObservation) String() string {
 }
 
 func TestAgentIDRecoveryObservationRetainsContextAndExit(t *testing.T) {
+	t.Parallel()
 	observed := agentIDRecoveryObservation{contextErr: context.DeadlineExceeded, err: os.ErrNotExist}
 	description := fmt.Sprintf("%+v", observed)
 	if !strings.Contains(description, "context=context deadline exceeded") ||
@@ -213,6 +214,7 @@ func TestInstallSHAgentIDRecoveryRejectsSymlinkFIFOAndOversizedState(t *testing.
 }
 
 func TestAgentIDRecoveryBudgetStartsAfterFixturePreparation(t *testing.T) {
+	t.Parallel()
 	observed := observeAgentIDRecovery(t, func() string {
 		// A deliberately slow fixture must not consume the shell's two seconds.
 		// The old caller started its context before extracting installer functions.
@@ -227,6 +229,7 @@ func TestAgentIDRecoveryBudgetStartsAfterFixturePreparation(t *testing.T) {
 }
 
 func TestAgentIDRecoveryReportsBlockedHelperAndStopsItsChild(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	path := filepath.Join(root, "agent-id")
 	childPath := filepath.Join(root, "child-pid")
@@ -270,6 +273,7 @@ read_agent_id_file_safely "` + path + `"`
 }
 
 func TestAgentIDRecoveryCancellationStopsDescendants(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	childFile := filepath.Join(t.TempDir(), "child-pid")

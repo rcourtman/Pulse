@@ -11,6 +11,7 @@ import (
 
 func testFetchFingerprintCancellation(t *testing.T) {
 	t.Run("already-cancelled-does-not-dial", func(t *testing.T) {
+		t.Parallel()
 		listener, err := net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
@@ -37,6 +38,7 @@ func testFetchFingerprintCancellation(t *testing.T) {
 	})
 	for _, mode := range []string{"cancel", "deadline"} {
 		t.Run(mode+"-closes-stalled-handshake", func(t *testing.T) {
+			t.Parallel()
 			listener, err := net.Listen("tcp4", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)

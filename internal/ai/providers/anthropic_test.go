@@ -336,6 +336,7 @@ func TestAnthropicClient_Chat_ToolResultInRequest(t *testing.T) {
 }
 
 func TestAnthropicClient_ListModels_UsesConfiguredHost(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			t.Fatalf("method = %s, want GET", r.Method)
@@ -368,6 +369,7 @@ func TestAnthropicClient_ListModels_UsesConfiguredHost(t *testing.T) {
 }
 
 func TestAnthropicClient_TestConnection_CallsListModels(t *testing.T) {
+	t.Parallel()
 	var called int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/models" {
@@ -473,6 +475,7 @@ func TestAnthropicClient_Chat_ServerToolAndWebSearchResponse(t *testing.T) {
 }
 
 func TestAnthropicClient_Chat_Retry(t *testing.T) {
+	t.Parallel()
 	var count int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		count++

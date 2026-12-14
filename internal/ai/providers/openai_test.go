@@ -148,6 +148,7 @@ func TestOpenAIClient_ChatStream_Success(t *testing.T) {
 }
 
 func TestOpenAIClient_ChatStream_RetriesTransientStartupError(t *testing.T) {
+	t.Parallel()
 	client := NewOpenAIClient("sk-test", "gpt-4", "https://example.invalid/v1", 0)
 	attempts := 0
 	client.streamClient = &http.Client{
@@ -205,6 +206,7 @@ func TestNewOpenAIClient_StreamTimeouts(t *testing.T) {
 // configured request timeout. Here the stream stays busy well past the 150ms
 // request timeout and must still complete.
 func TestOpenAIClient_ChatStream_ReasoningPhaseOutlivesRequestTimeout(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)

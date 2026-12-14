@@ -12,6 +12,7 @@ import (
 )
 
 func TestObservePeerCertificateClassifiesSelfSignedAndValidity(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 6, 12, 0, 0, 0, time.UTC)
 	leaf := issueTestCertificate(t, pkix.Name{CommonName: "pulse.local"}, []string{"pulse.local"}, now.Add(-time.Hour), now.Add(30*24*time.Hour))
 	state := &tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}}
@@ -38,6 +39,7 @@ func TestObservePeerCertificateClassifiesSelfSignedAndValidity(t *testing.T) {
 }
 
 func TestObservePeerCertificateReportsHostnameMismatch(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 8, 6, 12, 0, 0, 0, time.UTC)
 	leaf := issueTestCertificate(t, pkix.Name{CommonName: "pulse.local"}, []string{"pulse.local"}, now.Add(-time.Hour), now.Add(30*24*time.Hour))
 
@@ -51,6 +53,7 @@ func TestObservePeerCertificateReportsHostnameMismatch(t *testing.T) {
 }
 
 func TestCertificateObservationCloneOwnsDNSNames(t *testing.T) {
+	t.Parallel()
 	original := &CertificateObservation{DNSNames: []string{"pulse.local"}}
 	cloned := original.Clone()
 	cloned.DNSNames[0] = "changed.local"

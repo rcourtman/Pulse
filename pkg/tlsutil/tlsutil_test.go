@@ -17,6 +17,7 @@ import (
 )
 
 func TestFetchFingerprintCancellationContract(t *testing.T) {
+	t.Parallel()
 	testFetchFingerprintCancellation(t)
 }
 
@@ -24,6 +25,7 @@ func TestFetchFingerprintCancellationContract(t *testing.T) {
 // only for a chain and name the verifier accepts. The fixture certificate is
 // not in the system pool, so the public helper must refuse it without a result.
 func TestFetchVerifiedFingerprintRequiresTrustedPeer(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer server.Close()
 	sum := sha256.Sum256(server.Certificate().Raw)
@@ -52,6 +54,7 @@ func TestFetchVerifiedFingerprintRequiresTrustedPeer(t *testing.T) {
 }
 
 func TestCreateHTTPClientRedirectAuthorityValidation(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []struct {
 		name        string
 		verify      bool

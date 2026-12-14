@@ -8,6 +8,7 @@ import (
 )
 
 func TestAvailabilityIntervals(t *testing.T) {
+	t.Parallel()
 	store, err := NewStore(DefaultConfig(t.TempDir()))
 	if err != nil {
 		t.Fatal(err)
@@ -66,6 +67,7 @@ func TestAvailabilityIntervals(t *testing.T) {
 }
 
 func TestAvailabilityIntervalsRefuseTruncation(t *testing.T) {
+	t.Parallel()
 	store, err := NewStore(DefaultConfig(t.TempDir()))
 	if err != nil {
 		t.Fatal(err)

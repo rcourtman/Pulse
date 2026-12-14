@@ -81,9 +81,11 @@ func TestClientAcceptedHostDiagnosticsRemainUseful(t *testing.T) {
 
 // Initial authentication must obey the same caller lifetime as ordinary reads.
 func TestClientConstructionHonoursContext(t *testing.T) {
+	t.Parallel()
 	testClientConstructionHonoursContext(t)
 }
 
 func TestClientCancelledAuthResponseOwnsErrorAndSession(t *testing.T) {
+	t.Parallel()
 	testClientCancelledAuthResponseOwnsErrorAndSession(t)
 }

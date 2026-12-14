@@ -784,6 +784,7 @@ func hasMapKeyDeep(value interface{}, key string) bool {
 }
 
 func TestGeminiClient_Chat_Retry(t *testing.T) {
+	t.Parallel()
 	var count int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		count++
@@ -810,6 +811,7 @@ func TestGeminiClient_Chat_Retry(t *testing.T) {
 }
 
 func TestGeminiClient_Chat_DefaultMaxTokensAndStripPrefix(t *testing.T) {
+	t.Parallel()
 	var got geminiRequest
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&got)

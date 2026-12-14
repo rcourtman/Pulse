@@ -20,6 +20,7 @@ import (
 func testClientConstructionHonoursContext(t *testing.T) {
 	for _, mode := range []string{"password", "token"} {
 		t.Run("already-ended/"+mode, func(t *testing.T) {
+			t.Parallel()
 			var requests atomic.Int32
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requests.Add(1)
@@ -48,6 +49,7 @@ func testClientConstructionHonoursContext(t *testing.T) {
 	for _, encoding := range []string{"json", "form"} {
 		for _, end := range []string{"cancel", "deadline"} {
 			t.Run(encoding+"/"+end, func(t *testing.T) {
+				t.Parallel()
 				var logins, reads atomic.Int32
 				var blocking atomic.Bool
 				blocking.Store(true)
@@ -183,6 +185,7 @@ func testClientCancelledAuthResponseOwnsErrorAndSession(t *testing.T) {
 			{"body-read-failure", good, http.StatusOK, true},
 		} {
 			t.Run(encoding+"/"+outcome.name, func(t *testing.T) {
+				t.Parallel()
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				calls, recovering := 0, false
