@@ -221,6 +221,44 @@ class CloudCompanionAndPatrolHelpDocsTest(unittest.TestCase):
             with self.subTest(service_marker=marker):
                 self.assertIn(marker, service_go)
 
+    def test_ai_supported_providers_and_base_url_overrides_match_config(self) -> None:
+        ai_doc = (DOCS_DIR / "AI.md").read_text(encoding="utf-8")
+        ai_norm = " ".join(ai_doc.split())
+        providers_go = (ROOT / "internal/config/ai_providers.go").read_text(encoding="utf-8")
+
+        for display_name in (
+            "Anthropic",
+            "OpenAI",
+            "OpenRouter",
+            "DeepSeek",
+            "Google Gemini",
+            "Z.ai",
+            "Groq",
+            "Mistral",
+            "Cerebras",
+            "Together AI",
+            "Fireworks AI",
+            "Ollama",
+            "Codex subscription (local)",
+            "Claude subscription (local)",
+        ):
+            with self.subTest(provider=display_name):
+                self.assertRegex(
+                    providers_go,
+                    rf'DisplayName:\s+"{display_name.replace(".", r"\.").replace("(", r"\(").replace(")", r"\)")}"',
+                )
+                self.assertIn(f"- **{display_name}**", ai_doc)
+
+        for field in ("openai_base_url", "zai_base_url", "ollama_base_url"):
+            with self.subTest(base_url_field=field):
+                self.assertIn(f'"{field}"', providers_go)
+                self.assertIn(f"`{field}`", ai_norm)
+
+        self.assertIn(
+            "Custom Ollama (`ollama_base_url`) and OpenAI-compatible (`openai_base_url`, `zai_base_url`) base URLs",
+            ai_norm,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
