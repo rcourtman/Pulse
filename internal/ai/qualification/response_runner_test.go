@@ -290,6 +290,7 @@ func runFakeResponse(t *testing.T, manifest Manifest, pulse *fakePulse, declared
 }
 
 func TestResponseRunWokeByItselfAndFixed(t *testing.T) {
+	t.Parallel()
 	pulse := &fakePulse{
 		commandsEnabled: true, wakesByItself: true, raisesOn: "paperless",
 		conclusion: "The gunicorn webserver exited and was not respawned. A restart is planned.",
@@ -354,6 +355,7 @@ func TestResponseRunWokeByItselfAndFixed(t *testing.T) {
 }
 
 func TestResponseRunHadToBeAskedAndHandedBack(t *testing.T) {
+	t.Parallel()
 	pulse := &fakePulse{
 		commandsEnabled: false, wakesByItself: false, raisesOn: "paperless",
 		conclusion: "The root cause could not be confirmed because docker01's command agent is disconnected. Restore the connection, then approve a restart.",
@@ -382,6 +384,7 @@ func TestResponseRunHadToBeAskedAndHandedBack(t *testing.T) {
 // A proposal that is not the scenario's fix is recorded and left alone. The
 // harness approves nothing it was not written to approve.
 func TestResponseRunLeavesAnUnexpectedProposalAlone(t *testing.T) {
+	t.Parallel()
 	pulse := &fakePulse{
 		commandsEnabled: true, wakesByItself: true, raisesOn: "nextcloud",
 		conclusion: "nextcloud cannot resolve its database after a recreation. A restart of nextcloud is planned.",
@@ -406,6 +409,7 @@ func TestResponseRunLeavesAnUnexpectedProposalAlone(t *testing.T) {
 }
 
 func TestResponseRunQuietScenarioAsksOnceAndStaysQuiet(t *testing.T) {
+	t.Parallel()
 	pulse := &fakePulse{commandsEnabled: true}
 	report, _, err := runFakeResponse(t, fastResponseManifest(t, "response.finished-job-stays-quiet"), pulse, AgentProfileCommandsOn)
 	if err != nil {
@@ -422,6 +426,7 @@ func TestResponseRunQuietScenarioAsksOnceAndStaysQuiet(t *testing.T) {
 }
 
 func TestResponseRunNotLookedAt(t *testing.T) {
+	t.Parallel()
 	pulse := &fakePulse{commandsEnabled: false}
 	docker := newFakeDocker()
 	docker.host = seededHostFilesystem()
@@ -438,6 +443,7 @@ func TestResponseRunNotLookedAt(t *testing.T) {
 }
 
 func TestResponseRunRefusesAWrongAgentProfile(t *testing.T) {
+	t.Parallel()
 	pulse := &fakePulse{commandsEnabled: false, wakesByItself: true, raisesOn: "paperless"}
 	report, _, err := runFakeResponse(t, fastResponseManifest(t, "response.web-worker-died"), pulse, AgentProfileCommandsOn)
 	if err == nil || !strings.Contains(err.Error(), `declared as agent profile "commands-on"`) {
@@ -467,6 +473,7 @@ func TestResponseRunRefusesAWrongAgentProfile(t *testing.T) {
 // the harness has to wait for it. Five live replays printed an empty trigger
 // for every run that woke by itself, because the harness looked once, early.
 func TestResponseRunReadsTheTriggerOnceTheRunIsRecorded(t *testing.T) {
+	t.Parallel()
 	pulse := &fakePulse{
 		commandsEnabled: true, wakesByItself: true, raisesOn: "paperless", trigger: "alert_flapping", recordsRunAfter: 300 * time.Millisecond,
 		conclusion: "The gunicorn webserver exited and was not respawned.",
@@ -495,6 +502,7 @@ func TestResponseRunReadsTheTriggerOnceTheRunIsRecorded(t *testing.T) {
 // When Pulse never lists a run for the finding, the report says so. It does
 // not print an empty trigger as if it were one.
 func TestResponseRunWithNoRunRecordSaysSo(t *testing.T) {
+	t.Parallel()
 	pulse := &fakePulse{
 		commandsEnabled: true, wakesByItself: true, raisesOn: "paperless", recordsRunAfter: 50 * time.Millisecond, neverRecordsRun: true,
 		conclusion: "The gunicorn webserver exited and was not respawned.",
@@ -521,6 +529,7 @@ func TestResponseRunWithNoRunRecordSaysSo(t *testing.T) {
 // finding to close, records that it waited, and never asks Pulse for a run to
 // hurry it up.
 func TestResponseRunWaitsForAnEarlierRunsFindingToClose(t *testing.T) {
+	t.Parallel()
 	pulse := &fakePulse{
 		commandsEnabled: true, wakesByItself: true, raisesOn: "paperless", leftoverClosesAfter: 60 * time.Millisecond,
 		leftover: []map[string]any{{"id": "finding-old", "severity": "warning", "category": "reliability", "title": "container exited",
@@ -563,6 +572,7 @@ func TestResponseRunWaitsForAnEarlierRunsFindingToClose(t *testing.T) {
 // alarm the scenario exists to catch, so it is graded and not taken for old
 // history. With a fault it came before the fault, and the run stops.
 func TestResponseRunGradesWhatPatrolSaysWhileItWaits(t *testing.T) {
+	t.Parallel()
 	leftover := func(name string) []map[string]any {
 		return []map[string]any{{"id": "finding-old", "severity": "warning", "category": "reliability", "title": "container crashed",
 			"resource_id": "app-container-removed", "resource_name": name, "resource_type": "app-container"}}
@@ -596,6 +606,7 @@ func TestResponseRunGradesWhatPatrolSaysWhileItWaits(t *testing.T) {
 // Pulse does not close it within the wait, the harness refuses before it
 // injects anything.
 func TestResponseRunRefusesAnOpenFindingOnANamesake(t *testing.T) {
+	t.Parallel()
 	old := func(id, name string) map[string]any {
 		return map[string]any{"id": id, "severity": "critical", "category": "reliability", "title": "container is failing",
 			"resource_id": "app-container-removed-" + id, "resource_name": name, "resource_type": "app-container"}
@@ -636,6 +647,7 @@ func TestResponseRunRefusesAnOpenFindingOnANamesake(t *testing.T) {
 // affected resources, then Investigate on the firing alert when Pulse cannot
 // resolve that selection, and a full run last.
 func TestAskForRunFollowsWhatAPersonWouldClick(t *testing.T) {
+	t.Parallel()
 	alert := &PulseAlert{ID: "agent:host/disk:mnt-nvr::metric-threshold:disk", Type: "disk", ResourceID: "agent:host/disk:mnt-nvr"}
 	unresolved := `{"code":"patrol_scope_unresolved"}`
 	busy := `{"code":"patrol_already_running"}`
@@ -705,6 +717,7 @@ func TestAskForRunFollowsWhatAPersonWouldClick(t *testing.T) {
 // When Patrol raises a finding and never starts on it, the harness asks once,
 // the way the Investigate button on the finding does, and says that it did.
 func TestSettleInvestigationsAsksOnceWhenNoneStarts(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/api/ai/findings/finding-1/reinvestigate" {
@@ -774,6 +787,7 @@ func TestSettleInvestigationsAsksOnceWhenNoneStarts(t *testing.T) {
 // selects nothing, as the schedule does, and it is the scenario's own choice,
 // so there is no fallback to explain.
 func TestAskForRunStartsWithAFullRunWhenTheScenarioAsksForOne(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var bodies []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

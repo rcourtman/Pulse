@@ -12,6 +12,7 @@ import (
 )
 
 func TestRunner_RunPatrolScenario_Success(t *testing.T) {
+	t.Parallel()
 	// Mock state
 	running := false
 	done := false
@@ -134,6 +135,7 @@ func TestRunner_RunPatrolScenario_Success(t *testing.T) {
 }
 
 func TestRunner_RunPatrolScenario_SetupTeardown(t *testing.T) {
+	t.Parallel()
 	setupCalled := false
 	teardownCalled := false
 
@@ -182,6 +184,7 @@ func TestRunner_RunPatrolScenario_SetupTeardown(t *testing.T) {
 }
 
 func TestRunner_RunPatrolScenario_SetupFail(t *testing.T) {
+	t.Parallel()
 	runner := NewRunner(DefaultConfig())
 
 	scenario := PatrolScenario{
@@ -197,6 +200,7 @@ func TestRunner_RunPatrolScenario_SetupFail(t *testing.T) {
 }
 
 func TestRunner_RunPatrolScenario_TriggerFail(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/ai/patrol/status" {
 			json.NewEncoder(w).Encode(map[string]bool{"running": false})

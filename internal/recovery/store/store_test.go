@@ -439,6 +439,7 @@ func TestStore_ListPoints_IgnoresMalformedJSONFields(t *testing.T) {
 }
 
 func TestStoreConcurrentFirstMigration(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "recovery.db")
 	first, err := Open(path)
 	if err != nil {
@@ -477,6 +478,7 @@ func TestStoreConcurrentFirstMigration(t *testing.T) {
 }
 
 func TestStoreSchemaFailureRollsBack(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "recovery.db")
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -1459,6 +1461,7 @@ func TestStore_TrueNASReplicationSupersedesOnlyRunningTaskObservation(t *testing
 }
 
 func TestStore_TrueNASFinishedReplicationRollup(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 9, 4, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name    string
@@ -1516,6 +1519,7 @@ func TestStore_TrueNASFinishedReplicationRollup(t *testing.T) {
 }
 
 func TestStore_TrueNASSnapshotMissingTimeDoesNotAdvanceRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	at := time.Now().UTC().Truncate(time.Second)
 	created := at.Add(-24 * time.Hour)
@@ -1599,6 +1603,7 @@ func TestStore_TrueNASSnapshotMissingTimeDoesNotAdvanceRecovery(t *testing.T) {
 }
 
 func TestStore_OpenCorrectsTrueNASSnapshotCollectionTimes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	at := time.Now().UTC().Truncate(time.Second)
 	created := at.Add(-24 * time.Hour)

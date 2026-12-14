@@ -652,6 +652,7 @@ func TestStoreProtectionMetadataBackfillAddsScopeAndTypedEvidence(t *testing.T) 
 }
 
 func TestLatestProtectionObservationsKeepScopeAndTieSemantics(t *testing.T) {
+	t.Parallel()
 	s, err := Open(filepath.Join(t.TempDir(), "recovery.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -718,6 +719,7 @@ func TestLatestProtectionObservationsKeepScopeAndTieSemantics(t *testing.T) {
 }
 
 func TestLatestProtectionObservationHistoryRemainsRetained(t *testing.T) {
+	t.Parallel()
 	s := observationHistoryStore(t, 70949)
 	got, err := s.listLatestProtectionProviderObservations(context.Background())
 	if err != nil || len(got) != 2 {
@@ -733,6 +735,7 @@ func TestLatestProtectionObservationHistoryRemainsRetained(t *testing.T) {
 }
 
 func TestBackupRollupConnectionWaitingHonoursDeadline(t *testing.T) {
+	t.Parallel()
 	s := observationHistoryStore(t, 1000)
 	conn, err := s.db.Conn(context.Background())
 	if err != nil {
