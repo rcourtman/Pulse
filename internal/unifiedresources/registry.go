@@ -1611,11 +1611,19 @@ func (rr *ResourceRegistry) ListWithMetricsTargets() ([]Resource, map[string]Met
 	return rr.listMaterialized(true)
 }
 
+// ReadGeneration uniquely identifies an immutable read snapshot of a
+// ResourceRegistry so downstream projection caches can validate hits without
+// relying on timestamps.
+type ReadGeneration struct {
+	Registry    *ResourceRegistry
+	MutationSeq uint64
+}
+
 // ListReadOnlyWithMetricsTargets returns a shallow copy of the current materialized
-// resource slice, a read-only metrics target map, and the registry mutation sequence
-// for that generation. Callers may modify top-level fields of elements in the returned
+// resource slice, a read-only metrics target map, and the ReadGeneration token
+// for that snapshot. Callers may modify top-level fields of elements in the returned
 // slice but must treat nested pointers, slices, and maps as read-only.
-func (rr *ResourceRegistry) ListReadOnlyWithMetricsTargets() ([]Resource, map[string]MetricsTarget, uint64) {
+func (rr *ResourceRegistry) ListReadOnlyWithMetricsTargets() ([]Resource, map[string]MetricsTarget, ReadGeneration) {
 	rr.mu.RLock()
 	if !rr.canonicalMetadataDirty && rr.cachedReadOnlyList != nil {
 		out := make([]Resource, len(rr.cachedReadOnlyList))
@@ -1623,7 +1631,7 @@ func (rr *ResourceRegistry) ListReadOnlyWithMetricsTargets() ([]Resource, map[st
 		targets := rr.cachedReadOnlyTargets
 		seq := rr.mutationSeq
 		rr.mu.RUnlock()
-		return out, targets, seq
+		return out, targets, ReadGeneration{Registry: rr, MutationSeq: seq}
 	}
 	rr.mu.RUnlock()
 
@@ -1652,7 +1660,7 @@ func (rr *ResourceRegistry) ListReadOnlyWithMetricsTargets() ([]Resource, map[st
 	targets := rr.cachedReadOnlyTargets
 	seq := rr.mutationSeq
 	rr.mu.Unlock()
-	return out, targets, seq
+	return out, targets, ReadGeneration{Registry: rr, MutationSeq: seq}
 }
 
 func (rr *ResourceRegistry) listMaterialized(withTargets bool) ([]Resource, map[string]MetricsTarget) {

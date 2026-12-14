@@ -339,6 +339,7 @@ func (s *GuestMetadataStore) Load() error {
 	if err := json.Unmarshal(data, &s.metadata); err != nil {
 		return fmt.Errorf("failed to unmarshal metadata: %w", err)
 	}
+	s.version.Add(1)
 
 	log.Info().Int("count", len(s.metadata)).Msg("Loaded guest metadata")
 	return nil

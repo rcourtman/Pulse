@@ -171,6 +171,7 @@ func (s *HostMetadataStore) refreshFromDiskLocked() error {
 			if s.dirState != nil {
 				s.syncedVersion = s.dirState.version
 			}
+			s.version.Add(1)
 			return nil
 		}
 		s.loadErr = fmt.Errorf("failed to refresh metadata file: %w", err)
@@ -186,6 +187,7 @@ func (s *HostMetadataStore) refreshFromDiskLocked() error {
 	if s.dirState != nil {
 		s.syncedVersion = s.dirState.version
 	}
+	s.version.Add(1)
 	return nil
 }
 
@@ -231,6 +233,7 @@ func (s *HostMetadataStore) Load() error {
 			if s.dirState != nil {
 				s.syncedVersion = s.dirState.version
 			}
+			s.version.Add(1)
 			log.Debug().Str("path", filePath).Msg("Host metadata file does not exist yet")
 			return nil
 		}
@@ -248,6 +251,7 @@ func (s *HostMetadataStore) Load() error {
 	if s.dirState != nil {
 		s.syncedVersion = s.dirState.version
 	}
+	s.version.Add(1)
 
 	log.Info().
 		Int("hostCount", len(s.metadata)).

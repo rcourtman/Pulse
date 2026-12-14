@@ -145,6 +145,7 @@ func (s *DockerMetadataStore) Load() error {
 			Msg("Loaded Docker metadata (legacy format)")
 	}
 
+	s.version.Add(1)
 	return nil
 }
 

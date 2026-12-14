@@ -1377,6 +1377,7 @@ type Monitor struct {
 	operatorIntentIdentity         atomic.Pointer[operatorIntentIdentity]      // read state alert intent resolves through (monitor_alert_intent.go)
 	broadcastActionRefusals        atomic.Pointer[BroadcastActionAvailability] // attaches action refusals to broadcast rows
 	broadcastActionRefusalsVersion atomic.Uint64
+	broadcastProjectionCache       broadcastProjectionCache
 	alertResolvedAICallback        func(*alerts.Alert)
 	alertTriggeredAICallback       func(*alerts.Alert)
 	alertPushCallback              func(*alerts.Alert)
@@ -4883,6 +4884,90 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot mode
 		}
 	}
 	unifiedView := m.currentUnifiedStateView()
+	healthAlerts := resourceHealthAlerts(frontendState.ActiveAlerts)
+	now := healthClock().UTC()
+
+	if m != nil && !unifiedView.mockMode && unifiedView.readGeneration.Registry != nil {
+		m.mu.RLock()
+		hmStore := m.hostMetadataStore
+		gmStore := m.guestMetadataStore
+		dmStore := m.dockerMetadataStore
+		m.mu.RUnlock()
+
+		key := broadcastProjectionCacheKey{
+			readGeneration:  unifiedView.readGeneration,
+			hostMetaStore:   hmStore,
+			hostMetaVer:     hmStore.Version(),
+			guestMetaStore:  gmStore,
+			guestMetaVer:    gmStore.Version(),
+			dockerMetaStore: dmStore,
+			dockerMetaVer:   dmStore.Version(),
+		}
+		if entry := m.broadcastProjectionCache.lookup(key, unifiedView.staleThresholds, snapshot); entry != nil {
+			outRows := cloneBroadcastFrontendRows(entry.baseRows)
+			catalogs := cloneBroadcastResourceCatalogs(entry.baseCatalogs)
+			for i := range entry.coalesced {
+				health := unifiedresources.EvaluateResourceHealth(entry.coalesced[i], healthAlerts, now)
+				if !sameResourceHealth(health, entry.baseHealths[i]) {
+					outRows[entry.coalescedToSorted[i]].Health = monitorRawJSON(&health)
+				}
+			}
+			applyBroadcastActionRefusalsToRows(m, entry, outRows, &catalogs)
+			frontendState.Resources = outRows
+			frontendState.CapabilityCatalog = catalogs.capabilities
+			frontendState.ActionReadinessCatalog = catalogs.actionReadiness
+			frontendState.PolicyCatalog = catalogs.policies
+			frontendState.AISafeSummaryCatalog = catalogs.aiSafeSummaries
+			frontendState.ConnectedInfrastructure = cloneConnectedInfrastructure(entry.connectedInfra)
+			if !unifiedView.freshness.IsZero() {
+				frontendState.LastUpdate = unifiedView.freshness.UnixMilli()
+			}
+			return frontendState
+		}
+
+		metricsTargetResolver := unifiedView.metricsTargets
+		if metricsTargetResolver == nil {
+			metricsTargetResolver = broadcastMetricsTargetResolver(unifiedView.readState)
+		}
+		broadcastResources := m.coalesceResourcesForPresentation(unifiedView.readState, unifiedView.resources, unifiedView.staleThresholds)
+		baseHealths := make([]unifiedresources.ResourceHealth, len(broadcastResources))
+		for i := range broadcastResources {
+			m.applyPersistedMetadataToUnifiedResource(&broadcastResources[i])
+			health := unifiedresources.EvaluateResourceHealth(broadcastResources[i], healthAlerts, now)
+			baseHealths[i] = health
+			broadcastResources[i].Health = &baseHealths[i]
+		}
+		attachBroadcastMetricsTargetsInPlace(broadcastResources, metricsTargetResolver)
+		baseRows, baseCatalogs, coalescedToSorted := convertPresentationResourcesForBroadcastWithIndex(broadcastResources)
+		connectedInfra := buildConnectedInfrastructure(unifiedView.resources, broadcastResources, snapshot)
+		entry := newBroadcastProjectionCacheEntry(
+			key,
+			unifiedView.staleThresholds,
+			snapshot,
+			broadcastResources,
+			coalescedToSorted,
+			baseRows,
+			baseCatalogs,
+			baseHealths,
+			connectedInfra,
+		)
+		m.broadcastProjectionCache.store(entry)
+
+		outRows := cloneBroadcastFrontendRows(entry.baseRows)
+		catalogs := cloneBroadcastResourceCatalogs(entry.baseCatalogs)
+		applyBroadcastActionRefusalsToRows(m, entry, outRows, &catalogs)
+		frontendState.Resources = outRows
+		frontendState.CapabilityCatalog = catalogs.capabilities
+		frontendState.ActionReadinessCatalog = catalogs.actionReadiness
+		frontendState.PolicyCatalog = catalogs.policies
+		frontendState.AISafeSummaryCatalog = catalogs.aiSafeSummaries
+		frontendState.ConnectedInfrastructure = cloneConnectedInfrastructure(entry.connectedInfra)
+		if !unifiedView.freshness.IsZero() {
+			frontendState.LastUpdate = unifiedView.freshness.UnixMilli()
+		}
+		return frontendState
+	}
+
 	metricsTargetResolver := unifiedView.metricsTargets
 	if metricsTargetResolver == nil {
 		metricsTargetResolver = broadcastMetricsTargetResolver(unifiedView.readState)
@@ -4892,8 +4977,6 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot mode
 	broadcastResources := m.coalesceResourcesForPresentation(unifiedView.readState, unifiedView.resources, unifiedView.staleThresholds)
 	// Coalescing owns the outer slice. Decorate that one projection in place,
 	// not three full-resource copies; nested store data is still read-only.
-	healthAlerts := resourceHealthAlerts(frontendState.ActiveAlerts)
-	now := healthClock().UTC()
 	for i := range broadcastResources {
 		m.applyPersistedMetadataToUnifiedResource(&broadcastResources[i])
 		health := unifiedresources.EvaluateResourceHealth(broadcastResources[i], healthAlerts, now)
@@ -5685,6 +5768,7 @@ type monitorUnifiedStateView struct {
 	resources      []unifiedresources.Resource
 	mockMode       bool
 	readState      unifiedresources.ReadState
+	readGeneration unifiedresources.ReadGeneration
 	freshness      time.Time
 	metricsTargets MetricsTargetResourceStore
 	// staleThresholds are those the listed resources' registry generation
@@ -5759,8 +5843,9 @@ func (m *Monitor) unifiedStateViewWithStandaloneHostContinuity(view monitorUnifi
 		return view
 	}
 
-	resources, targets, thresholds := unifiedProjectionResourcesWithStaleThresholds(lister)
+	resources, targets, thresholds, gen := unifiedProjectionResourcesWithStaleThresholds(lister)
 	view.resources = resources
+	view.readGeneration = gen
 	view.metricsTargets = targets
 	view.staleThresholds = thresholds
 	if view.freshness.IsZero() {
@@ -7459,12 +7544,18 @@ func convertResourcesForBroadcast(
 // projection. Sorting the final rows avoids retaining a second estate-sized
 // array of conversion inputs and coalescing the same hosts a second time.
 func convertPresentationResourcesForBroadcast(allResources []unifiedresources.Resource) ([]models.ResourceFrontend, broadcastResourceCatalogs) {
+	rows, catalogs, _ := convertPresentationResourcesForBroadcastWithIndex(allResources)
+	return rows, catalogs
+}
+
+func convertPresentationResourcesForBroadcastWithIndex(allResources []unifiedresources.Resource) ([]models.ResourceFrontend, broadcastResourceCatalogs, []int) {
 	if len(allResources) == 0 {
-		return []models.ResourceFrontend{}, broadcastResourceCatalogs{}
+		return []models.ResourceFrontend{}, broadcastResourceCatalogs{}, nil
 	}
 
 	result := make([]models.ResourceFrontend, len(allResources))
 	sortKeys := make([]string, len(allResources))
+	origIndices := make([]int, len(allResources))
 	catalogs := broadcastResourceCatalogs{
 		capabilities:    make(map[string]json.RawMessage),
 		actionReadiness: make(map[string]json.RawMessage),
@@ -7472,9 +7563,11 @@ func convertPresentationResourcesForBroadcast(allResources []unifiedresources.Re
 		aiSafeSummaries: make(map[string]string),
 	}
 	capIDByRaw := make(map[string]string, 8)
+	readinessIDByRaw := make(map[string]string, 4)
 	policyIDByRaw := make(map[string]string, 8)
 	summaryIDByText := make(map[string]string, 16)
 	for i, r := range allResources {
+		origIndices[i] = i
 		input := monitorResourceToConvertInput(r)
 		if len(input.Capabilities) > 0 {
 			rawKey := string(input.Capabilities)
@@ -7488,8 +7581,13 @@ func convertPresentationResourcesForBroadcast(allResources []unifiedresources.Re
 			input.Capabilities = nil
 		}
 		if encoded := broadcastActionRefusalsJSON(r.ActionReadiness); len(encoded) > 0 {
-			id := capabilityCatalogID(encoded)
-			catalogs.actionReadiness[id] = encoded
+			rawKey := string(encoded)
+			id, ok := readinessIDByRaw[rawKey]
+			if !ok {
+				id = capabilityCatalogID(encoded)
+				readinessIDByRaw[rawKey] = id
+				catalogs.actionReadiness[id] = encoded
+			}
 			input.ActionReadinessRef = id
 		}
 		// Non-default policies and AI-safe summaries dedupe the same way:
@@ -7524,7 +7622,11 @@ func convertPresentationResourcesForBroadcast(allResources []unifiedresources.Re
 		result[i] = models.ConvertResourceToFrontend(input)
 	}
 
-	sort.Sort(broadcastFrontendSort{resources: result, keys: sortKeys})
+	sort.Sort(broadcastFrontendSort{resources: result, keys: sortKeys, indices: origIndices})
+	origToSorted := make([]int, len(allResources))
+	for sortedIdx, origIdx := range origIndices {
+		origToSorted[origIdx] = sortedIdx
+	}
 	if len(catalogs.capabilities) == 0 {
 		catalogs.capabilities = nil
 	}
@@ -7537,13 +7639,14 @@ func convertPresentationResourcesForBroadcast(allResources []unifiedresources.Re
 	if len(catalogs.aiSafeSummaries) == 0 {
 		catalogs.aiSafeSummaries = nil
 	}
-	return result, catalogs
+	return result, catalogs, origToSorted
 }
 
 // Keep each precomputed sort key beside its row while sorting in place.
 type broadcastFrontendSort struct {
 	resources []models.ResourceFrontend
 	keys      []string
+	indices   []int
 }
 
 func (s broadcastFrontendSort) Len() int { return len(s.resources) }
@@ -7556,6 +7659,7 @@ func (s broadcastFrontendSort) Less(i, j int) bool {
 func (s broadcastFrontendSort) Swap(i, j int) {
 	s.resources[i], s.resources[j] = s.resources[j], s.resources[i]
 	s.keys[i], s.keys[j] = s.keys[j], s.keys[i]
+	s.indices[i], s.indices[j] = s.indices[j], s.indices[i]
 }
 
 func broadcastMetricsTargetResolver(source interface{}) MetricsTargetResourceStore {
