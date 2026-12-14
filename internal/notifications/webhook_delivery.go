@@ -46,10 +46,18 @@ func (n *NotificationManager) createSecureWebhookClientWithURLDiagnostics(timeou
 				return nil, FailfWithClass(NotificationFailureConfiguration, "parse webhook address %q: %w", addr, err)
 			}
 
+			// Cloud metadata endpoints are refused ahead of the allowlist.
+			if pkgsecurityutil.IsCloudMetadataHostname(host) {
+				return nil, errCloudMetadataWebhook()
+			}
+
 			// Validate IP if it's already an IP
 			if ip := net.ParseIP(host); ip != nil {
 				if ip.IsUnspecified() {
 					return nil, FailfWithClass(NotificationFailureConfiguration, "blocked unspecified IP: %s", ip)
+				}
+				if pkgsecurityutil.IsCloudMetadataIP(ip) {
+					return nil, errCloudMetadataWebhook()
 				}
 				if isPrivateIP(ip) && !n.isIPInAllowlist(ip) {
 					return nil, blockedPrivateWebhookAddress("blocked private IP: %s", ip)
@@ -65,13 +73,21 @@ func (n *NotificationManager) createSecureWebhookClientWithURLDiagnostics(timeou
 
 			// Collect every permitted IP in resolution order
 			var permittedIPs []net.IP
+			sawMetadata := false
 			for _, ip := range ips {
+				if pkgsecurityutil.IsCloudMetadataIP(ip) {
+					sawMetadata = true
+					continue
+				}
 				if !isPrivateIP(ip) || n.isIPInAllowlist(ip) {
 					permittedIPs = append(permittedIPs, ip)
 				}
 			}
 
 			if len(permittedIPs) == 0 {
+				if sawMetadata {
+					return nil, errCloudMetadataWebhook()
+				}
 				return nil, blockedPrivateWebhookAddress("hostname %s resolves to blocked private IPs", host)
 			}
 

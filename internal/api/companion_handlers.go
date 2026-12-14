@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/relay"
+	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -69,21 +70,38 @@ func validateCompanionWebhookInput(raw string) (string, error) {
 	if host == "" {
 		return "", errors.New("webhook URL must include a host")
 	}
-	lowerHost := strings.ToLower(host)
-	if lowerHost == "localhost" || strings.HasSuffix(lowerHost, ".local") || strings.HasSuffix(lowerHost, ".internal") {
+	// A fully qualified name with its trailing dot resolves like the name
+	// without it, so judge the name without it.
+	lowerHost := strings.TrimSuffix(strings.ToLower(host), ".")
+	if lowerHost == "" || lowerHost == "localhost" || strings.HasSuffix(lowerHost, ".localhost") ||
+		strings.HasSuffix(lowerHost, ".local") || strings.HasSuffix(lowerHost, ".internal") ||
+		pkgsecurityutil.IsCloudMetadataHostname(lowerHost) {
 		return "", errors.New("off-site webhook URL must point to a public host")
 	}
-	if ip := net.ParseIP(host); ip != nil {
-		if ip4 := ip.To4(); ip4 != nil {
-			if ip4[0] == 0 || (ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127) || (ip4[0] == 198 && (ip4[1] == 18 || ip4[1] == 19)) {
-				return "", errors.New("off-site webhook URL must point to a public host")
-			}
-		}
-		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
-			return "", errors.New("off-site webhook URL must point to a public host")
-		}
+	if ip := net.ParseIP(host); ip != nil && !isPublicCompanionWebhookIP(ip) {
+		return "", errors.New("off-site webhook URL must point to a public host")
 	}
 	return parsed.String(), nil
+}
+
+// isPublicCompanionWebhookIP reports whether an IP literal in an off-site
+// webhook URL is a public destination. Cloud metadata and credential
+// endpoints, special-use internal ranges and IPv6 transition addresses that
+// embed a non-public IPv4 destination are refused along with private,
+// loopback, link-local, multicast and unspecified addresses.
+func isPublicCompanionWebhookIP(ip net.IP) bool {
+	if pkgsecurityutil.IsCloudMetadataIP(ip) || pkgsecurityutil.IsSpecialUseInternalIP(ip) {
+		return false
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return false
+	}
+	for _, embedded := range pkgsecurityutil.EmbeddedIPv4Candidates(ip) {
+		if !isPublicCompanionWebhookIP(embedded) {
+			return false
+		}
+	}
+	return true
 }
 
 func sanitizeCompanionInstanceLabel(raw string) string {

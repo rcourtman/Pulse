@@ -108,6 +108,33 @@ func isNeverAllowedOutboundIP(ip net.IP) bool {
 	return false
 }
 
+// IsCloudMetadataIP reports whether ip is a cloud instance metadata,
+// credential or platform service address, or an IPv6 transition address
+// (NAT64, 6to4, Teredo and friends) that embeds one. It is the same floor the
+// restricted outbound policy applies ahead of every allow flag, for guards
+// that keep their own allow lists: no operator allowlist may admit these.
+func IsCloudMetadataIP(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	if isNeverAllowedOutboundIP(ip) {
+		return true
+	}
+	for _, embedded := range EmbeddedIPv4Candidates(ip) {
+		if isNeverAllowedOutboundIP(embedded) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsCloudMetadataHostname reports the names that reach a cloud metadata
+// service through the platform resolver, in any letter case and with or
+// without the trailing dot of a fully qualified name.
+func IsCloudMetadataHostname(host string) bool {
+	return isMetadataServiceHostname(host)
+}
+
 func validateOutboundIP(ip net.IP, opts RestrictedOutboundHTTPOptions) error {
 	return validateOutboundIPFor(ip, opts, false)
 }

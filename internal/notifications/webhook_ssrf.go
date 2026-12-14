@@ -63,6 +63,14 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 		return FailfWithClass(NotificationFailureConfiguration, "webhook URLs pointing to unspecified addresses are not allowed")
 	}
 
+	// Cloud metadata and credential endpoints are refused before any allowlist
+	// is consulted: no private-range entry may admit them, whether the URL names
+	// them directly, through a metadata hostname in any case or with a trailing
+	// dot, or through an IPv6 transition address that embeds one.
+	if isCloudMetadataWebhookHost(host) {
+		return errCloudMetadataWebhook()
+	}
+
 	// Block localhost and loopback addresses (SSRF protection) unless allowlisted
 	if host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasPrefix(host, "127.") {
 		// Check if localhost is in the allowlist
@@ -76,8 +84,9 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 			Msg("localhost webhook URL allowed via allowlist")
 	}
 
-	// Block link-local addresses
-	if strings.HasPrefix(host, "169.254.") || strings.HasPrefix(host, "fe80:") {
+	// Block link-local addresses named directly. Parsing the literal catches
+	// upper-case and IPv4-mapped forms that a text prefix check would miss.
+	if ip := net.ParseIP(host); ip != nil && (ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()) {
 		return FailfWithClass(NotificationFailureConfiguration, "webhook URLs pointing to link-local addresses are not allowed")
 	}
 
@@ -90,6 +99,9 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 
 	// Check all resolved IPs for private ranges
 	for _, ip := range ips {
+		if pkgsecurityutil.IsCloudMetadataIP(ip) {
+			return errCloudMetadataWebhook()
+		}
 		if isPrivateIP(ip) {
 			// Check if this private IP is in the allowlist
 			if n.isIPInAllowlist(ip) {
@@ -108,18 +120,6 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 		}
 	}
 
-	// Block common metadata service endpoints (cloud providers)
-	metadataHosts := []string{
-		"169.254.169.254", // AWS, Azure, GCP metadata
-		"metadata.google.internal",
-		"metadata.goog",
-	}
-	for _, metadataHost := range metadataHosts {
-		if host == metadataHost {
-			return FailfWithClass(NotificationFailureConfiguration, "webhook URLs pointing to cloud metadata services are not allowed")
-		}
-	}
-
 	// Ensure hostname is not just an IP address without proper DNS
 	// This helps prevent SSRF attacks using numeric IPs to bypass filters
 	if u.Scheme == "https" && isNumericIP(host) {
@@ -129,6 +129,20 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 	}
 
 	return nil
+}
+
+// isCloudMetadataWebhookHost reports a URL host that names a cloud metadata
+// or credential endpoint by hostname or IP literal.
+func isCloudMetadataWebhookHost(host string) bool {
+	if pkgsecurityutil.IsCloudMetadataHostname(host) {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && pkgsecurityutil.IsCloudMetadataIP(ip)
+}
+
+func errCloudMetadataWebhook() error {
+	return FailfWithClass(NotificationFailureConfiguration, "webhook URLs pointing to cloud metadata services are not allowed")
 }
 
 // isPrivateIP reports whether ip, or any IPv4 destination an IPv6 transition
