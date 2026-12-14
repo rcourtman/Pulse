@@ -1133,6 +1133,15 @@ class SecurityDocsTest(unittest.TestCase):
             "TestHandleUpdateRuntimeBrandingRequiresWhiteLabelEntitlement",
             "TestLogStreamRejectsWithdrawnTokenAuthority",
             "TestOIDCServiceRecoversAfterHungJWKSRequest",
+            "TestRBACAdminJSONKeepsTenantBoundary",
+            "TestRBACAdminJSONRejectsBeforeTokenConsumption",
+            "TestRBACAdminResetEndedRequestAdmissionOrder",
+            "TestRBACEndpointsRequireAuthInAPIMode",
+            "TestRBACHandlersReportSQLiteReadFailure",
+            "TestRBACIntegrityCheck_RejectsCrossTenantQueryOrgID",
+            "TestRBACUserActionPathsRejectBeforeStoreAndBody",
+            "TestResetAdminRoleEndpoint_InvalidToken",
+            "TestResetAdminRoleEndpoint_RejectsCrossTenantBodyOrgID",
             "TestSAMLSPPathsStayOnPublicAuthority",
             "TestSSOOutboundHTTPOptions_TrustedOrigins",
             "TestSSOProviderWritesRequireInstanceWideToken",
@@ -1142,6 +1151,34 @@ class SecurityDocsTest(unittest.TestCase):
         ):
             with self.subTest(test_name=test_name):
                 self.assertIn(test_name, script)
+
+    def test_security_review_docs_cover_rbac_fail_closed_and_recovery_boundaries(self):
+        review_src = ROOT / "docs/SECURITY_REVIEW.md"
+        review_mirror = ROOT / "frontend-modern/public/docs/SECURITY_REVIEW.md"
+        auth_packet = ROOT / "docs/security-review/AUTH_CREDENTIAL_REVIEW.md"
+        self.assertEqual(review_src.read_bytes(), review_mirror.read_bytes())
+
+        review_text = review_src.read_text(encoding="utf-8")
+        self.assertEqual(review_text.count("`pkg/securityutil/outbound_http.go`"), 1)
+
+        review_norm = " ".join(review_text.split())
+        packet_norm = " ".join(auth_packet.read_text(encoding="utf-8").split())
+
+        for phrase in (
+            "`rbac_store_unavailable`",
+            "self-modification and self-deprovision refusals",
+            "`/api/admin/rbac/integrity`",
+            "`/api/admin/rbac/reset-admin`",
+            "`internal/api/access_control_handlers.go`",
+            "`internal/api/router_routes_licensing.go`",
+            "`internal/api/rbac_admin_handlers_test.go`",
+            "`internal/api/rbac_json_admission_test.go`",
+            "`internal/api/rbac_user_action_paths_test.go`",
+        ):
+            with self.subTest(doc="docs/SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+            with self.subTest(doc="docs/security-review/AUTH_CREDENTIAL_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, packet_norm)
 
 
 if __name__ == "__main__":

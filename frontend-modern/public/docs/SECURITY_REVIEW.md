@@ -44,12 +44,19 @@ credential endpoints refused unconditionally, and is ignored in hosted Pulse
 Cloud mode),
 organization binding, narrow organization-owner `PUT /api/runtime/branding`
 (`white_label` entitlement without instance-admin `/api/system/settings/update`
-access), and denial behavior. Confirm that a credential valid for
-one route or organization cannot acquire management, agent, or cross-tenant
-authority elsewhere, and cannot keep reading after logout or revocation.
+access), RBAC enforcement and break-glass recovery (fail-closed HTTP 503
+`rbac_store_unavailable` on unreadable RBAC stores, case-insensitive
+self-modification and self-deprovision refusals with session revocation before
+user deletion, instance-wide administration, and `/api/admin/rbac/integrity`
+plus `/api/admin/rbac/reset-admin` cross-tenant org rejection and JSON
+validation before recovery token consumption), and denial behavior. Confirm
+that a credential valid for one route or organization cannot acquire
+management, agent, or cross-tenant authority elsewhere, and cannot keep reading
+after logout or revocation.
 
 Starting points:
 
+- `internal/api/access_control_handlers.go`
 - `internal/api/auth.go`
 - `internal/api/authorization.go`
 - `internal/api/csrf_store.go`
@@ -57,6 +64,13 @@ Starting points:
 - `internal/api/oidc_service.go`
 - `internal/api/oidc_service_test.go`
 - `internal/api/oidc_jwks_timeout_test.go`
+- `internal/api/rbac_admin_handlers_test.go`
+- `internal/api/rbac_admin_request_lifetime_test.go`
+- `internal/api/rbac_handlers_test.go`
+- `internal/api/rbac_json_admission_test.go`
+- `internal/api/rbac_reporting_auth_test.go`
+- `internal/api/rbac_user_action_paths_test.go`
+- `internal/api/router_routes_licensing.go`
 - `internal/api/sso_outbound.go`
 - `internal/api/sso_trusted_origins_test.go`
 - `internal/api/request_body_authority.go`
@@ -72,6 +86,7 @@ Starting points:
 - `internal/api/saml_sp_boundaries_test.go`
 - `internal/api/session_read_logout_test.go`
 - `pkg/auth/`
+- `docs/RBAC.md`
 - `docs/security-review/AUTH_CREDENTIAL_REVIEW.md`
 
 ### 2. Credential storage and configuration transfer
@@ -180,7 +195,6 @@ Starting points:
 - `internal/config/config.go`
 - `internal/discovery/`
 - `pkg/discovery/`
-- `pkg/securityutil/outbound_http.go`
 - `pkg/securityutil/cloud_metadata_test.go`
 - `internal/notifications/webhook_ssrf.go`
 - `internal/notifications/webhook_delivery.go`
