@@ -268,6 +268,43 @@ class CloudMigrationDocsTest(unittest.TestCase):
             with self.subTest(link=link):
                 self.assertIn(link, docs_readme)
 
+    def test_multi_tenant_and_deployment_models_document_webhook_metadata_floor(self):
+        multi_tenant = (ROOT / "docs/MULTI_TENANT.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            multi_tenant,
+            (ROOT / "frontend-modern/public/docs/MULTI_TENANT.md").read_text(encoding="utf-8"),
+        )
+        self.assertNotIn("An instance administrator can add any address.", multi_tenant)
+        multi_flat = " ".join(multi_tenant.split())
+        for phrase in (
+            "alert webhooks, Apprise HTTP endpoints, audit webhooks, Cloud Companion off-site webhooks, and SSO fetches still enforce the shared cloud metadata and platform credential floor ahead of **Allowed Private IP Ranges for Webhooks** and `PULSE_SSO_TRUSTED_ORIGINS`",
+            "including trailing-dot hostnames, DNS answers, and IPv6 transition forms",
+        ):
+            with self.subTest(doc="MULTI_TENANT.md", phrase=phrase):
+                self.assertIn(phrase, multi_flat)
+
+        deployment_models = (ROOT / "docs/DEPLOYMENT_MODELS.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            deployment_models,
+            (ROOT / "frontend-modern/public/docs/DEPLOYMENT_MODELS.md").read_text(encoding="utf-8"),
+        )
+        deploy_flat = " ".join(deployment_models.split())
+        for phrase in (
+            "Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks enforce that same shared cloud metadata floor ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and dial time",
+            "Cloud Companion off-site webhooks also refuse private, loopback, link-local, and shared/special-use internal ranges",
+        ):
+            with self.subTest(doc="DEPLOYMENT_MODELS.md", phrase=phrase):
+                self.assertIn(phrase, deploy_flat)
+
+        webhook_ssrf = (ROOT / "internal/notifications/webhook_ssrf.go").read_text(encoding="utf-8")
+        webhook_delivery = (ROOT / "internal/notifications/webhook_delivery.go").read_text(encoding="utf-8")
+        companion_go = (ROOT / "internal/api/companion_handlers.go").read_text(encoding="utf-8")
+        self.assertIn("pkgsecurityutil.IsCloudMetadataHostname(host)", webhook_ssrf)
+        self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip)", webhook_ssrf)
+        self.assertIn("pkgsecurityutil.IsCloudMetadataHostname(host)", webhook_delivery)
+        self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip)", webhook_delivery)
+        self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip) || pkgsecurityutil.IsSpecialUseInternalIP(ip)", companion_go)
+
 
 if __name__ == "__main__":
     unittest.main()

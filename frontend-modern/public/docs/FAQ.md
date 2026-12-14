@@ -959,7 +959,10 @@ so it does not prove that live alerts or previously queued deliveries succeeded.
   destination**, and **TLS failure**) and tags them **Not retried** next to
   their count. Fix the underlying credentials, recipient, TLS certificate, or
   private-network allowlist (**Allowed Private IP Ranges for Webhooks** under
-  **Settings → System → Network → Webhook Security**) before retrying.
+  **Settings → System → Network → Webhook Security**) before retrying. Cloud
+  metadata and platform credential endpoints (and literal link-local URLs) stay
+  refused ahead of **Allowed Private IP Ranges for Webhooks** whatever the list
+  contains.
 - **Automatic retries and email bursts (`Rate limited`):** **Connectivity
   failure**, **Rate limited**, **Destination server error**, and **Unclassified
   failure** stay untagged and retry automatically. Email delivery enforces a
