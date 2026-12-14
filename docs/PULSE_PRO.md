@@ -174,7 +174,7 @@ keys and old 14-day limit remain in code without changing that policy.
 | `FeatureKubernetesAI` | `kubernetes_ai` | Kubernetes AI Analysis (Compatibility) | N | N | Y | Y | Y | Legacy compatibility gate for `/api/ai/kubernetes/analyze`. Not a primary marketed v6 Pro plan pillar. |
 | `FeatureAgentProfiles` | `agent_profiles` | Centralized Agent Profiles | N | N | Y | Y | Y | API route gating via `RequireLicenseFeature(..., agent_profiles, ...)`. |
 | `FeatureUpdateAlerts` | `update_alerts` | Update Alerts (Container/Package Updates) | Y | Y | Y | Y | Y | Included in Community tier per `TierFeatures[TierFree]`. |
-| `FeatureSSO` | `sso` | Core SSO (OIDC/SAML) | Y | Y | Y | Y | Y | OIDC and SAML SSO, including group mapping to built-in roles, are included in Community tier. |
+| `FeatureSSO` | `sso` | Core SSO (OIDC/SAML) | Y | Y | Y | Y | Y | OIDC and SAML SSO, including group mapping to built-in roles, are included in Community tier. OIDC IdP discovery, JWKS, token exchange, and refresh requests use a 15-second HTTP client timeout on both default and custom CA clients and always refuse cloud metadata and credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`). |
 | `FeatureAdvancedSSO` | `advanced_sso` | Multi-Provider SSO | Y | Y | Y | Y | Y | Compatibility capability key, retained for existing entitlement payloads and included in Community to avoid an SSO tax. |
 | `FeatureRBAC` | `rbac` | Role-Based Access Control (RBAC) | N | N | Y | Y | Y | Custom-role and manual user-assignment administration is gated via `RequireLicenseFeature(..., rbac, ...)`. Pro enforces its `max_users` seat cap (3 seated users with at least one assigned role) on `PUT/POST /api/admin/users/{username}/roles`, returning HTTP `402` (`feature: max_users`) when adding a new seated user at cap while still allowing edits to already-seated users or clearing roles. Business, Lifetime, and grandfathered licenses have unlimited seats. |
 | `FeatureAuditLogging` | `audit_logging` | Audit Logging | N | N | Y | Y | Y | API route gating for audit query, verify, and export endpoints. |
@@ -236,10 +236,12 @@ Patrol mode decides how far Pulse can go after Patrol finds something that needs
 ### Cloud
 - Hosted Pulse with Pro-level capabilities and hosted lifecycle management.
 - Cloud Enterprise adds internal multi-organization mode and multi-user mode.
+- Hosted Pulse Cloud tenant workspaces refuse outbound connections, availability checks, address probes, and SMTP targets to private networks and shared or special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`) as well as cloud metadata and credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`). Self-hosted organisations keep private-network access while still refusing those cloud metadata and credential endpoints.
 
 ### MSP
 - **Pulse Cloud hosted MSP** offers a managed control plane and provider portal (`https://cloud.pulserelay.pro/portal`) with a 14-day free trial at [cloud.pulserelay.pro/cloud/msp/signup](https://cloud.pulserelay.pro/cloud/msp/signup) across Solo (3), Starter (5), Growth (15), and Scale (40) client workspaces, with Stripe Customer Portal plan switching and org-owner white-label branding inside each client workspace.
 - **Provider-hosted MSP** is backed by a signed MSP licence, with a self-serve 60-day, two-workspace evaluation and self-serve paid plans (Solo, Starter, Growth and Scale) from **Plan** in the provider portal (see [MSP.md](MSP.md)). The provider control plane runs one isolated Pulse runtime per client workspace.
+- In both MSP deployment models, the provider portal (`/portal`) shows reporting-agent recency (`last_agent_seen_at`) and flags active client workspaces whose health checks are older than 5 minutes as **Stale** (`Stale · <age>`) instead of **Healthy**, moving them into **Review**.
 - In both MSP deployment models, each client runtime keeps its own data, alerts, webhooks, users, audit history, report settings, and custom header/PDF branding when `white_label` is granted.
 - Scale, at 40 client workspaces, is the largest MSP plan today, with no larger MSP plan today.
 
