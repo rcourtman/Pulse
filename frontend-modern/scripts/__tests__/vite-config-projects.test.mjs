@@ -2,6 +2,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
+const enableVitestCompileCacheMock = vi.hoisted(() => vi.fn(() => '/tmp/vitest-compile-cache'));
+
 const partitionVitestFilesMock = vi.hoisted(() =>
   vi.fn(() => ({
     nodeFiles: ['src/a.test.ts', 'src/b.test.ts'],
@@ -13,6 +15,7 @@ const partitionVitestFilesMock = vi.hoisted(() =>
 );
 
 vi.mock('../../vitest.projects', () => ({
+  enableVitestCompileCache: enableVitestCompileCacheMock,
   partitionVitestFiles: partitionVitestFilesMock,
   stripSolidAutoJestDom: (plugin) => plugin,
 }));
@@ -21,12 +24,14 @@ import viteConfig from '../../vite.config';
 
 describe('vite.config.ts Vitest projects', () => {
   it('defines all five inline projects without extends:true so Vitest does not re-execute vite.config.ts per project', async () => {
+    enableVitestCompileCacheMock.mockClear();
     partitionVitestFilesMock.mockClear();
 
     const resolved = await (typeof viteConfig === 'function'
       ? viteConfig({ command: 'serve', mode: 'test', isSsrBuild: false, isPreview: false })
       : viteConfig);
 
+    expect(enableVitestCompileCacheMock).toHaveBeenCalledTimes(1);
     expect(partitionVitestFilesMock).toHaveBeenCalledTimes(1);
     const projects = resolved?.test?.projects ?? [];
     expect(projects.map((project) => project.test?.name)).toEqual([
@@ -50,5 +55,18 @@ describe('vite.config.ts Vitest projects', () => {
         globals: true,
       });
     }
+  });
+
+  it('does not enable the Vitest compile cache or partition projects outside test mode', async () => {
+    enableVitestCompileCacheMock.mockClear();
+    partitionVitestFilesMock.mockClear();
+
+    const resolved = await (typeof viteConfig === 'function'
+      ? viteConfig({ command: 'build', mode: 'production', isSsrBuild: false, isPreview: false })
+      : viteConfig);
+
+    expect(enableVitestCompileCacheMock).not.toHaveBeenCalled();
+    expect(partitionVitestFilesMock).not.toHaveBeenCalled();
+    expect(resolved?.test?.projects).toBeUndefined();
   });
 });

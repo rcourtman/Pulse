@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
+import nodeModule, { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
 import {
   JEST_DOM_MATCHER_RE,
@@ -17,6 +18,40 @@ export {
 
 export interface SolidConfigPluginLike {
   config?: (userConfig: unknown, env: unknown) => Promise<unknown> | unknown;
+}
+
+/**
+ * Enable Node's built-in V8 bytecode compile cache for Vitest's isolated worker
+ * threads. Under `pool: 'threads'` with `isolate: true`, Vitest spawns a fresh
+ * worker thread per isolated test file (~600+ files), re-parsing `jsdom`,
+ * `vitest`, `solid-js`, and `@testing-library/*` from scratch each time. Setting
+ * `NODE_COMPILE_CACHE` before Vitest creates its worker pool propagates to every
+ * worker thread so bytecode is compiled once and reused across files without
+ * weakening per-file isolation.
+ */
+export function enableVitestCompileCache(
+  env: NodeJS.ProcessEnv = process.env,
+  cacheDir: string = path.join(os.tmpdir(), 'pulse-vitest-compile-cache'),
+  enableInProcess: ((dir: string) => unknown) | undefined = (
+    nodeModule as unknown as { enableCompileCache?: (dir: string) => unknown }
+  ).enableCompileCache,
+): string | null {
+  if (env.NODE_DISABLE_COMPILE_CACHE === '1') {
+    return null;
+  }
+  const resolvedDir = env.NODE_COMPILE_CACHE?.trim() || cacheDir;
+  if (!resolvedDir) {
+    return null;
+  }
+  if (!env.NODE_COMPILE_CACHE) {
+    env.NODE_COMPILE_CACHE = resolvedDir;
+  }
+  try {
+    enableInProcess?.(resolvedDir);
+  } catch {
+    // Ignore unsupported Node versions or read-only cache directories.
+  }
+  return resolvedDir;
 }
 
 /**
