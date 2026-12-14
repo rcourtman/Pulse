@@ -222,11 +222,50 @@ describe('VsphereAlertsTable', () => {
     vi.advanceTimersByTime(3 * 60 * 60 * 1000);
     expect(screen.getByText('5h ago')).toBeInTheDocument();
   });
-  it('shows stale-reading cue, search match, and drawer notice when vCenter polling is impaired and clears them on recovery', async () => {
-    const staleHost = makeHost({
+  it('shows collection-error cue, search matches, and drawer notice when vCenter polling fails and clears them on recovery', async () => {
+    const failedHost = makeHost({
       sourceStatus: {
         vmware: { status: 'error', error: 'vCenter session expired' },
       },
+    });
+    const unauthorizedHost = makeHost({
+      id: 'host-unauth',
+      name: 'esxi-dr.lab.local',
+      displayName: 'esxi-dr.lab.local',
+      sourceStatus: {
+        vmware: { status: 'unauthorized', lastSeen: '0001-01-01T00:00:00Z' },
+        agent: { status: 'stale' },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '43m' }] },
+      incidents: [
+        {
+          provider: 'vmware',
+          nativeId: 'alarm-403',
+          code: 'vmware_alarm_state',
+          severity: 'warning',
+          source: 'vmware',
+          summary: 'Host esxi-dr storage warning',
+          startedAt: '2026-05-21T14:38:00Z',
+        },
+      ],
+    });
+    const quietStaleHost = makeHost({
+      id: 'host-stale',
+      name: 'esxi-archive.lab.local',
+      displayName: 'esxi-archive.lab.local',
+      sourceStatus: { vmware: { status: 'stale' } },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '31m' }] },
+      incidents: [
+        {
+          provider: 'vmware',
+          nativeId: 'alarm-404',
+          code: 'vmware_alarm_state',
+          severity: 'warning',
+          source: 'vmware',
+          summary: 'Host esxi-archive datastore warning',
+          startedAt: '2026-05-21T14:39:00Z',
+        },
+      ],
     });
     const freshHost = makeHost({
       id: 'host-fresh',
@@ -245,10 +284,16 @@ describe('VsphereAlertsTable', () => {
         },
       ],
     });
-    const [resources, setResources] = createSignal([staleHost, freshHost]);
+    const [resources, setResources] = createSignal([
+      failedHost,
+      unauthorizedHost,
+      quietStaleHost,
+      freshHost,
+    ]);
     const rows = buildVmwareIncidentRows(resources());
     expect(filterVmwareIncidents(rows, 'vCenter session expired', 'all')).toHaveLength(1);
-    expect(filterVmwareIncidents(rows, 'stale data', 'all')).toHaveLength(1);
+    expect(filterVmwareIncidents(rows, 'collection error', 'all')).toHaveLength(2);
+    expect(filterVmwareIncidents(rows, 'stale data', 'all')).toHaveLength(3);
 
     renderInRouter(() => (
       <VsphereAlertsTable
@@ -260,20 +305,30 @@ describe('VsphereAlertsTable', () => {
       />
     ));
 
-    const staleRow = screen
+    const failedRow = screen
       .getByText('Host host-101 has VMware alarm Host connection and power state (red)')
       .closest('tr')!;
+    const unauthorizedRow = screen.getByText('Host esxi-dr storage warning').closest('tr')!;
+    const quietStaleRow = screen.getByText('Host esxi-archive datastore warning').closest('tr')!;
     const freshRow = screen.getByText('Host esxi-02 memory usage warning').closest('tr')!;
-    expect(within(staleRow).getByText('Stale data')).toHaveAttribute(
+    const failedCue = within(failedRow).getByText('Collection error');
+    expect(failedCue).toHaveAttribute('data-platform-alert-stale', 'vsphere');
+    expect(failedCue).toHaveClass('whitespace-normal');
+    expect(within(failedRow).getByTitle('Critical')).toHaveClass('bg-red-500');
+    expect(within(unauthorizedRow).getByText('Collection error')).toHaveAttribute(
       'data-platform-alert-stale',
       'vsphere',
     );
-    expect(within(staleRow).getByTitle('Critical')).toHaveClass('bg-red-500');
-    expect(within(freshRow).queryByText('Stale data')).not.toBeInTheDocument();
+    expect(within(unauthorizedRow).queryByText(/43m/)).not.toBeInTheDocument();
+    expect(within(quietStaleRow).getByText('Stale data · 31m')).toHaveAttribute(
+      'data-platform-alert-stale',
+      'vsphere',
+    );
+    expect(within(freshRow).queryByText(/Stale data|Collection error/)).not.toBeInTheDocument();
 
-    await fireEvent.click(staleRow);
+    await fireEvent.click(failedRow);
     const notice = screen.getByTestId('vsphere-alert-stale-readings-notice');
-    expect(notice).toHaveTextContent('Stale data.');
+    expect(notice).toHaveTextContent('Collection error.');
     expect(notice).toHaveTextContent('vCenter collection error: vCenter session expired.');
     expect(notice).toHaveTextContent(
       'This alert reflects the last report received and may no longer be current.',
@@ -281,14 +336,24 @@ describe('VsphereAlertsTable', () => {
 
     setResources([
       makeHost({
-        ...staleHost,
+        ...failedHost,
         sourceStatus: { vmware: { status: 'online' } },
+      }),
+      makeHost({
+        ...unauthorizedHost,
+        sourceStatus: { vmware: { status: 'online' } },
+        health: { verdict: 'attention', reasons: [] },
+      }),
+      makeHost({
+        ...quietStaleHost,
+        sourceStatus: { vmware: { status: 'online' } },
+        health: { verdict: 'attention', reasons: [] },
       }),
       freshHost,
     ]);
 
     await waitFor(() => {
-      expect(screen.queryByText('Stale data')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Stale data|Collection error/)).not.toBeInTheDocument();
       expect(screen.queryByTestId('vsphere-alert-stale-readings-notice')).not.toBeInTheDocument();
     });
   });

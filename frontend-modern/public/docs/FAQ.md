@@ -673,7 +673,11 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   **Stale data** cue beneath affected resource names when their provider or
   agent stops reporting fresh data or hits a collection error (vSphere Activity
   rows from a vCenter connection with a collection error read **Collection
-  error** instead, matching the collection-failure banner, Docker **Active
+  error** instead, matching the collection-failure banner, VMware **Health
+  Signals** and TrueNAS **Health Alerts** rows from a source reporting an
+  explicit `error`, `failed`, or `unauthorized` collection failure likewise
+  read **Collection error** with the live last-reading age when known rather
+  than borrowing an unrelated impaired source's staleness age, Docker **Active
   Alerts** rows from a Docker source reporting an explicit `error`, `failed`, or
   `unauthorized` collection failure likewise read **Collection error** with the
   live last-reading age from the Docker source's own `lastSeen` timestamp when
@@ -712,8 +716,9 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   **TrueNAS collection failed** warning (`Health alerts may be missing or out
   of date. Check the affected TrueNAS connections in Settings, even if the
   Pulse agent is online.`) appears independently alongside it until each
-  recovers, and affected **Systems** rows show **Collection error** (with live
-  last-reading age when known) instead of **Stale data**. Each warning names
+  recovers, and affected **Systems** and **Health Alerts** rows show
+  **Collection error** (with live last-reading age when known) instead of
+  **Stale data**. Each warning names
   affected systems using TrueNAS's own last reading time (or counts affected
   alerts when only **Health Alerts** rows are affected) and links **How to
   check TrueNAS polling** to

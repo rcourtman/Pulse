@@ -73,6 +73,80 @@ describe('getPlatformResourceStaleNotice', () => {
     });
   });
 
+  it('qualifies explicit TrueNAS and VMware collection errors as Collection error without borrowing unrelated ages', () => {
+    const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+    const twentyTwoMinsAgo = new Date(now - 22 * 60_000).toISOString();
+    const eighteenMinsAgo = new Date(now - 18 * 60_000).toISOString();
+
+    const trueNASError = makeResource({
+      platformType: 'truenas',
+      sourceStatus: {
+        truenas: {
+          status: 'error',
+          lastSeen: twentyTwoMinsAgo,
+          error: 'websocket handshake timed out',
+        },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '22m' }] },
+    });
+    expect(getPlatformResourceStaleNotice('truenas', trueNASError, now)).toEqual({
+      label: 'Collection error',
+      detail: 'TrueNAS collection error: websocket handshake timed out (last report 22m ago)',
+      age: '22m',
+      lastReadingMs: now - 22 * 60_000,
+    });
+    expect(getPlatformResourceStaleNotice('truenas', trueNASError, now + 60_000)?.age).toBe('23m');
+
+    const trueNASUnauthorizedWithStaleAgent = makeResource({
+      platformType: 'truenas',
+      sourceStatus: {
+        truenas: { status: 'unauthorized', lastSeen: '0001-01-01T00:00:00Z' },
+        agent: { status: 'stale', lastSeen: new Date(now - 43 * 60_000).toISOString() },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '43m' }] },
+    });
+    expect(
+      getPlatformResourceStaleNotice('truenas', trueNASUnauthorizedWithStaleAgent, now),
+    ).toEqual({
+      label: 'Collection error',
+      detail: 'TrueNAS authentication failed',
+    });
+
+    const vmwareError = makeResource({
+      platformType: 'vmware-vsphere',
+      sourceStatus: {
+        vmware: {
+          status: 'failed',
+          lastSeen: eighteenMinsAgo,
+          error: 'vCenter session expired',
+        },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '18m' }] },
+    });
+    expect(getPlatformResourceStaleNotice('vmware', vmwareError, now)).toEqual({
+      label: 'Collection error',
+      detail: 'vCenter collection error: vCenter session expired (last report 18m ago)',
+      age: '18m',
+      lastReadingMs: now - 18 * 60_000,
+    });
+    expect(getPlatformResourceStaleNotice('vmware', vmwareError, now + 60_000)?.age).toBe('19m');
+
+    const vmwareUnauthorizedWithStaleAgent = makeResource({
+      platformType: 'vmware-vsphere',
+      sourceStatus: {
+        vmware: { status: 'unauthorized', lastSeen: '0001-01-01T00:00:00Z' },
+        agent: { status: 'stale', lastSeen: new Date(now - 43 * 60_000).toISOString() },
+      },
+      health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '43m' }] },
+    });
+    expect(getPlatformResourceStaleNotice('vmware', vmwareUnauthorizedWithStaleAgent, now)).toEqual(
+      {
+        label: 'Collection error',
+        detail: 'vCenter authentication failed',
+      },
+    );
+  });
+
   it('preserves TrueNAS Stale data fallback when sourceStatus.truenas is online and health is telemetry_stale', () => {
     const onlineHealthStale = makeResource({
       sourceStatus: {

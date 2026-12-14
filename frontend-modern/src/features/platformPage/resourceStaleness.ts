@@ -93,7 +93,9 @@ export const resolveResourceStaleAge = (
 };
 
 const DOCKER_ERROR_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
+const PROVIDER_COLLECTION_ERROR_STATUSES = DOCKER_ERROR_SOURCE_STATUSES;
 export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';
+export const PROVIDER_COLLECTION_ERROR_LABEL = 'Collection error';
 const CONNECTED_PROVIDER_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
 const QUIET_PROVIDER_STATUSES = new Set(['pending', 'unknown']);
 
@@ -369,9 +371,20 @@ export const getPlatformResourceStaleNotice = (
   }
   const providerNotice = buildProviderStaleNotice(sourceEntry, providerLabel);
   if (providerNotice) {
+    const entryStatus =
+      typeof sourceEntry?.status === 'string' ? sourceEntry.status.trim().toLowerCase() : '';
+    const isCollectionError = PROVIDER_COLLECTION_ERROR_STATUSES.has(entryStatus);
+    const targetSource = platform === 'truenas' ? 'truenas' : 'vmware-vsphere';
+    // Never borrow an unrelated impaired source's aggregate telemetry_stale age
+    // onto a provider notice that has no valid lastSeen of its own.
+    const safeReportedAge = hasUnrelatedImpairedSourceFor(resource, targetSource, {
+      countSourceErrors: true,
+    })
+      ? null
+      : reportedAge;
     const { age, lastReadingMs } = resolveResourceStaleAge(
       sourceEntry?.lastSeen,
-      reportedAge,
+      safeReportedAge,
       nowMs,
     );
     const detail =
@@ -379,7 +392,7 @@ export const getPlatformResourceStaleNotice = (
         ? `${providerNotice.detail} (last report ${age} ago)`
         : providerNotice.detail;
     return {
-      label: providerNotice.badge,
+      label: isCollectionError ? PROVIDER_COLLECTION_ERROR_LABEL : providerNotice.badge,
       detail,
       ...(age ? { age } : {}),
       ...(lastReadingMs !== null ? { lastReadingMs } : {}),

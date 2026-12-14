@@ -1210,6 +1210,7 @@ const commonRowSearchFields = (row: VmwareIncidentRow | VmwareActivityRow): read
     row.resource.vmware?.clusterName,
     row.resource.vmware?.runtimeHostName,
     staleNotice?.label,
+    staleNotice ? 'Stale data' : undefined,
     staleNotice?.detail,
     ...(row.resource.tags ?? []),
   ];
