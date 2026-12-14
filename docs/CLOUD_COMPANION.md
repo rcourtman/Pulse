@@ -40,7 +40,7 @@ Your Pulse server keeps all metrics, logs, alerts, and credentials on your own m
 Pulse and the hosted relay enforce strict outbound destination checks:
 
 - Only public `https://` URLs up to `2048` characters are accepted. Embedded URL credentials (`user:pass@`) are rejected.
-- Plain `http://`, `localhost`, `.local` and `.internal` hostnames, loopback, link-local, private LAN, CGNAT (`100.64.0.0/10`), benchmark (`198.18.0.0/15`), multicast, and unspecified IP targets are blocked.
+- Plain `http://`, `localhost` (and `*.localhost`), `.local` and `.internal` hostnames, cloud metadata hostnames (`metadata.google.internal`, `metadata.goog`, with or without a trailing dot), cloud metadata and credential IPs (`169.254.169.254`, `169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`), loopback, link-local, private LAN, special-use ranges (`0.0.0.0/8`, CGNAT (`100.64.0.0/10`), `192.0.0.0/24`, benchmark (`198.18.0.0/15`), and reserved `240.0.0.0/4`), IPv6 transition addresses embedding non-public IPv4 targets, multicast, and unspecified IP targets are blocked.
 - Redirects to non-public or non-HTTPS addresses are rejected.
 
 ## Use zero-config browser remote access

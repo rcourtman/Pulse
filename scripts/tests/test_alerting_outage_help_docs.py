@@ -1386,8 +1386,29 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         # The webhook validator consults the shared cloud metadata floor before
         # any operator allowlist check, and that floor lists the metadata address.
         floor = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
-        self.assertIn('"169.254.169.254"', floor)
+        delivery = (ROOT / "internal/notifications/webhook_delivery.go").read_text(
+            encoding="utf-8"
+        )
+        for addr in (
+            "169.254.169.254",
+            "169.254.169.0/24",
+            "169.254.170.0/24",
+            "fd00:ec2::/64",
+            "fd20:ce::254",
+            "100.100.100.200",
+            "192.0.0.192",
+            "168.63.129.16",
+        ):
+            with self.subTest(metadata_addr=addr):
+                self.assertIn(f'"{addr}"', floor)
+                self.assertIn(f"`{addr}`", webhooks_doc)
+        for host in ("metadata.google.internal", "metadata.goog"):
+            with self.subTest(metadata_host=host):
+                self.assertIn(f'"{host}"', floor)
+                self.assertIn(f"`{host}`", webhooks_doc)
+        self.assertIn("refused ahead of the allowlist whatever it contains", webhooks_doc)
         self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip)", ssrf)
+        self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip)", delivery)
         self.assertIn("if isCloudMetadataWebhookHost(host) {", ssrf)
         self.assertLess(
             ssrf.index("if isCloudMetadataWebhookHost(host) {"),
