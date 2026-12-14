@@ -458,5 +458,46 @@ class UpgradeV6DocsTest(unittest.TestCase):
             with self.subTest(source=source_name, marker=marker):
                 self.assertIn(marker, content)
 
+    def test_sso_outbound_metadata_floor_and_oidc_timeout_match_runtime(self):
+        shipped = ROOT / 'frontend-modern/public/docs/UPGRADE_v6.md'
+        self.assertEqual(GUIDE.read_bytes(), shipped.read_bytes())
+
+        sso = prose(section('SSO Outbound Network and Redirect Boundaries', '###'))
+        for phrase in (
+            'cloud metadata and credential endpoints',
+            '`169.254.169.254` and the rest of `169.254.169.0/24` and `169.254.170.0/24`',
+            'AWS `fd00:ec2::/64`',
+            'GCP `fd20:ce::254`',
+            'Alibaba `100.100.100.200`',
+            'Oracle `192.0.0.192`',
+            'Azure `168.63.129.16`',
+            '`metadata.google.internal`',
+            '`metadata.goog`',
+            'including trailing-dot forms',
+            'refused regardless of any outbound allow option',
+            '15-second OIDC IdP request timeout',
+            '15-second HTTP client timeout (matching the 15-second sign-in callback deadline)',
+            'both default and custom CA bundle clients',
+            'next sign-in retries a fresh fetch automatically without restarting Pulse',
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, sso)
+
+        outbound_http = (ROOT / 'pkg/securityutil/outbound_http.go').read_text(encoding='utf-8')
+        oidc_service = (ROOT / 'internal/api/oidc_service.go').read_text(encoding='utf-8')
+        for source_name, content, marker in (
+            ('outbound_http.go', outbound_http, '"169.254.169.0/24"'),
+            ('outbound_http.go', outbound_http, '"169.254.170.0/24"'),
+            ('outbound_http.go', outbound_http, '"fd00:ec2::/64"'),
+            ('outbound_http.go', outbound_http, '"fd20:ce::254"'),
+            ('outbound_http.go', outbound_http, '"100.100.100.200"'),
+            ('outbound_http.go', outbound_http, '"192.0.0.192"'),
+            ('outbound_http.go', outbound_http, '"168.63.129.16"'),
+            ('outbound_http.go', outbound_http, 'strings.TrimSuffix(strings.TrimSpace(host), ".")'),
+            ('oidc_service.go', oidc_service, 'const oidcHTTPClientTimeout = 15 * time.Second'),
+        ):
+            with self.subTest(source=source_name, marker=marker):
+                self.assertIn(marker, content)
+
 if __name__ == '__main__':
     unittest.main()

@@ -133,6 +133,9 @@ class ServerHttpsDocsTest(unittest.TestCase):
             "`metadata.goog`",
             "IPv6 transition addresses embedding blocked IPv4 destinations",
             "Every redirect hop must stay on the same origin",
+            "15-second HTTP client timeout (matching the 15-second sign-in callback deadline)",
+            "both default and custom CA bundle clients",
+            "stalled `jwks_uri` fetch fails cleanly and the next sign-in retries automatically without restarting Pulse",
             "OIDC.md#outbound-network-boundaries-for-idp-fetches",
         ):
             with self.subTest(phrase=phrase):
@@ -145,6 +148,9 @@ class ServerHttpsDocsTest(unittest.TestCase):
             "AllowLoopback:   allowLoopbackSSOFetch",
         ):
             self.assertIn(marker, sso_outbound)
+
+        oidc_service = (ROOT / "internal/api/oidc_service.go").read_text(encoding="utf-8")
+        self.assertIn("const oidcHTTPClientTimeout = 15 * time.Second", oidc_service)
 
         outbound_http = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
         for marker in (
