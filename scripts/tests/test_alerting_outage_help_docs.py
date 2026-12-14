@@ -1383,7 +1383,16 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         # The loopback advice is the one TestWebhookGuideLocalhostReceiverMatchesValidation
         # binds to the real validator, and metadata hosts are refused unconditionally.
         self.assertIn("Add `127.0.0.1` under **Webhook Security**", webhooks_doc)
-        self.assertIn('"169.254.169.254"', ssrf)
+        # The webhook validator consults the shared cloud metadata floor before
+        # any operator allowlist check, and that floor lists the metadata address.
+        floor = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
+        self.assertIn('"169.254.169.254"', floor)
+        self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip)", ssrf)
+        self.assertIn("if isCloudMetadataWebhookHost(host) {", ssrf)
+        self.assertLess(
+            ssrf.index("if isCloudMetadataWebhookHost(host) {"),
+            ssrf.index("n.isIPInAllowlist("),
+        )
         for phrase in (
             "**Allowed Private IP Ranges for Webhooks** under **Settings → System → Network → Webhook Security**",
             "such as `192.168.1.0/24`",
