@@ -463,9 +463,16 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   telemetry recovers. When the primary provider reports an explicit `error`,
   `failed`, or `unauthorized` status (or an error before status is established),
   affected workload rows instead show `Collection error · <age>` / `Collection
-  error` and deferred History without an age shows `Last value received before
-  collection failed.`, while an explicit `stale` status keeps quiet staleness
-  even if an older error lingers.
+  error` (without borrowing an unrelated impaired source's age),
+  collection-errored parent nodes show an amber **Collection error** badge
+  (`Proxmox collection failed for this node. Workload readings below reflect
+  the last poll received.`) without dimming guests as **Node offline** when
+  retained host state is present, workload search matches both `collection
+  error` and `stale data`, expanded drawers show a **Collection error** notice,
+  and deferred History shows `Collection error. Last value received <age> ago.`
+  when an age is known while deferred History without an age shows `Last value
+  received before collection failed.`, while an explicit `stale` status keeps
+  quiet staleness even if an older error lingers.
 - **Machines** (`/standalone/machines`) keep last-known metrics visible when a
   Pulse Agent stops reporting (when `agent.stale` is true, `lastSeen` is older
   than 5 minutes, the agent source records an error or an impaired status, or
