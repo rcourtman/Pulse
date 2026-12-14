@@ -13,7 +13,6 @@ import {
   getPublicPricingUrl,
   SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_HREF,
 } from '@/utils/pricingHandoff';
-import patrolIntelligenceSurfaceSource from '@/features/patrol/PatrolIntelligenceSurface.tsx?raw';
 import { AGENT_PATROL_CONTROL_STATUS_PATH } from '@/api/agentCapabilities';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { PATROL_MANUAL_SYNC_TIMEOUT_MS } from '@/features/patrol/usePatrolIntelligenceState';
@@ -558,26 +557,6 @@ async function openPatrolActivityMode() {
 }
 
 describe('AIIntelligence entitlement gating', () => {
-  it('keeps Patrol page data sync bounded without making it a primary action', () => {
-    expect(patrolIntelligenceSurfaceSource).toContain('Review and history');
-    expect(patrolIntelligenceSurfaceSource).toContain('Actions and approvals');
-  });
-
-  it('keeps active decisions ahead of objective configuration and historical review', () => {
-    const attentionIndex = patrolIntelligenceSurfaceSource.indexOf('<PatrolAttentionWorkbench');
-    const objectivesIndex = patrolIntelligenceSurfaceSource.indexOf('<PatrolObjectivesPanel');
-    const verifiedOutcomesIndex = patrolIntelligenceSurfaceSource.indexOf('<PatrolRecentWorkPanel');
-    const weeklyDigestIndex = patrolIntelligenceSurfaceSource.indexOf('<PatrolWeeklyDigestCard');
-    const historyIndex = patrolIntelligenceSurfaceSource.indexOf('Review and history');
-
-    expect(attentionIndex).toBeGreaterThan(-1);
-    expect(objectivesIndex).toBeGreaterThan(attentionIndex);
-    expect(verifiedOutcomesIndex).toBeGreaterThan(attentionIndex);
-    expect(historyIndex).toBeGreaterThan(verifiedOutcomesIndex);
-    expect(weeklyDigestIndex).toBeGreaterThan(attentionIndex);
-    expect(weeklyDigestIndex).toBeLessThan(verifiedOutcomesIndex);
-  });
-
   beforeEach(() => {
     routerLocation.setPath('/patrol');
     resetCreateNonSuspendingQueryCacheForTest();
@@ -744,6 +723,23 @@ describe('AIIntelligence entitlement gating', () => {
     expect(screen.queryByText('External agents')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Pulse MCP' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Check now' }).length).toBeGreaterThan(0);
+  });
+
+  it('keeps active decisions ahead of objective configuration and historical review', async () => {
+    render(() => <AIIntelligence />);
+    const inboxTab = await screen.findByRole('tab', { name: 'Inbox' });
+    const protectionTab = screen.getByRole('tab', { name: 'Protection' });
+    const activityTab = screen.getByRole('tab', { name: 'Activity' });
+    expect(
+      inboxTab.compareDocumentPosition(protectionTab) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      protectionTab.compareDocumentPosition(activityTab) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await openPatrolActivityMode();
+    expect(await screen.findByRole('heading', { name: 'Review and history' })).toBeInTheDocument();
+    expect(screen.getByText('Actions and approvals')).toBeInTheDocument();
   });
 
   it('consumes Patrol control route handoffs without loading legacy loop status', async () => {

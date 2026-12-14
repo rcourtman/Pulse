@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from '@solidjs/testing-lib
 import { describe, expect, it, vi } from 'vitest';
 import { createSignal, type Component } from 'solid-js';
 import { createStableTabList, utilityNavTabEquals } from '@/components/shared/stableNavTabs';
-import mobileNavBarSource from '@/components/shared/MobileNavBar.tsx?raw';
 import {
   MobileNavBar,
   type MobileNavBarPrimaryTab,
@@ -56,9 +55,18 @@ function makeUtility(
 
 describe('MobileNavBar', () => {
   it('keeps the phone bottom nav above the safe area and hidden from the desktop breakpoint', () => {
-    // jsdom cannot resolve breakpoints or env(safe-area-inset-bottom), so the
-    // classes are the only place a regression shows.
-    expect(mobileNavBarSource).toContain('pb-safe lg:hidden');
+    render(() => (
+      <MobileNavBar
+        activeTab={() => 'standalone'}
+        primaryTabs={() => [makePrimary('standalone', 'Machines')]}
+        utilityTabs={() => []}
+        onPrimaryClick={vi.fn()}
+        onUtilityClick={vi.fn()}
+      />
+    ));
+
+    const nav = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    expect(nav).toHaveClass('pb-safe', 'lg:hidden');
   });
 
   it('renders a dedicated platform switcher and places Settings directly in the 5th slot', async () => {
@@ -396,9 +404,23 @@ describe('MobileNavBar clearance publishing', () => {
   });
 
   it('measures after mount rather than from the ref', () => {
-    // Solid runs refs before the node is in the document, where offsetHeight
-    // is 0, so publishing from the ref reports a bar of no height.
-    expect(mobileNavBarSource).toContain('onMount(');
-    expect(mobileNavBarSource).not.toMatch(/ref=\{setNavRef\}/);
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get() {
+        return this.tagName === 'NAV' && this.isConnected ? 68 : 0;
+      },
+    });
+
+    render(() => (
+      <MobileNavBar
+        activeTab={() => 'standalone'}
+        primaryTabs={() => [makePrimary('standalone', 'Machines')]}
+        utilityTabs={() => []}
+        onPrimaryClick={vi.fn()}
+        onUtilityClick={vi.fn()}
+      />
+    ));
+
+    expect(document.documentElement.style.getPropertyValue(NAV_HEIGHT_VARIABLE)).toBe('68px');
   });
 });

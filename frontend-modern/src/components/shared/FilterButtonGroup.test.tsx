@@ -4,8 +4,10 @@ import Sun from 'lucide-solid/icons/sun';
 import Moon from 'lucide-solid/icons/moon';
 import { createSignal } from 'solid-js';
 import { FilterButtonGroup, type FilterOption } from './FilterButtonGroup';
-import filterButtonGroupModelSource from './filterButtonGroupModel.ts?raw';
-import { getFilterButtonGroupCompactLabel } from './filterButtonGroupModel';
+import {
+  getFilterButtonGroupButtonClass,
+  getFilterButtonGroupCompactLabel,
+} from './filterButtonGroupModel';
 
 describe('FilterButtonGroup', () => {
   afterEach(() => {
@@ -235,9 +237,9 @@ describe('FilterButtonGroup', () => {
 
     const rangeButton = screen.getByRole('button', { name: '1d' });
     expect(rangeButton).toHaveClass('min-h-11', 'min-w-11', 'sm:min-h-0', 'sm:min-w-0');
-    expect(filterButtonGroupModelSource).toContain('sm:min-h-9');
-    expect(filterButtonGroupModelSource).toContain('sm:min-h-10');
-    expect(filterButtonGroupModelSource).toContain('sm:min-h-8');
+    expect(getFilterButtonGroupButtonClass('settings', false, false)).toContain('sm:min-h-9');
+    expect(getFilterButtonGroupButtonClass('prominent', false, false)).toContain('sm:min-h-10');
+    expect(getFilterButtonGroupButtonClass('segmented', false, false)).toContain('sm:min-h-8');
   });
 
   it('keeps visual icon labels on one compact line', () => {

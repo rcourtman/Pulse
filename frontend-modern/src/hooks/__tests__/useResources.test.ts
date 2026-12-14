@@ -4,9 +4,25 @@
  * Note: These tests focus on the logic and type conversions rather than
  * reactive behavior, which requires a full SolidJS testing environment.
  */
-import { describe, expect, it } from 'vitest';
+import { createRoot } from 'solid-js';
+import { describe, expect, it, vi } from 'vitest';
 import type { Resource, ResourceStatus } from '@/types/resource';
-import useResourcesSource from '../useResources.ts?raw';
+
+const useUnifiedResourcesMock = vi.hoisted(() =>
+  vi.fn(() => ({
+    resources: () => [],
+    refetch: vi.fn(async () => []),
+    mutate: vi.fn((next: unknown) => next),
+    loading: () => false,
+    error: () => undefined,
+  })),
+);
+
+vi.mock('@/hooks/useUnifiedResources', () => ({
+  useUnifiedResources: useUnifiedResourcesMock,
+}));
+
+import { useResources } from '../useResources';
 
 // Helper to create mock resources for testing conversion logic
 function createMockResource(overrides: Partial<Resource> = {}): Resource {
@@ -29,7 +45,17 @@ function createMockResource(overrides: Partial<Resource> = {}): Resource {
 
 describe('useResources - Resource Filtering Logic', () => {
   it('races the websocket snapshot with canonical REST hydration for all-resource consumers', () => {
-    expect(useResourcesSource).toContain("initialHydration: 'prefer-ws-then-rest'");
+    createRoot((dispose) => {
+      useResources();
+      expect(useUnifiedResourcesMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: '',
+          cacheKey: 'all-resources',
+          initialHydration: 'prefer-ws-then-rest',
+        }),
+      );
+      dispose();
+    });
   });
 
   describe('byType filtering', () => {

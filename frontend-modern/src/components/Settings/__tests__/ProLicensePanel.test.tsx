@@ -5,7 +5,8 @@ import { Route, Router } from '@solidjs/router';
 import type { LicenseEntitlements } from '@/api/license';
 import type { AgentOperationsLoopStatus } from '@/api/agentCapabilities';
 import { ProLicensePanel } from '../ProLicensePanel';
-import selfHostedCommercialRecoverySectionSource from '../SelfHostedCommercialRecoverySection.tsx?raw';
+import { SelfHostedCommercialRecoverySection } from '../SelfHostedCommercialRecoverySection';
+import { TERMS_DOC_URL } from '@/utils/docsLinks';
 import {
   getSelfHostedBillingHref,
   getPublicPricingUrl,
@@ -1875,10 +1876,24 @@ describe('ProLicensePanel', () => {
   });
 
   it('routes the terms link through the shipped docs URL', () => {
-    expect(selfHostedCommercialRecoverySectionSource).toContain('TERMS_DOC_URL');
-    expect(selfHostedCommercialRecoverySectionSource).not.toContain(
-      'https://github.com/rcourtman/Pulse/blob/main/TERMS.md',
-    );
+    render(() => (
+      <SelfHostedCommercialRecoverySection
+        open
+        licenseKey=""
+        activating={false}
+        clearing={false}
+        loading={false}
+        hasLicenseDetails={false}
+        looksLikeLegacyLicenseKey={false}
+        onLicenseKeyInput={vi.fn()}
+        onActivate={vi.fn()}
+        onClear={vi.fn()}
+      />
+    ));
+
+    const termsLink = screen.getByRole('link', { name: /terms/i });
+    expect(termsLink.getAttribute('href')).toBe(TERMS_DOC_URL);
+    expect(termsLink.getAttribute('href')).not.toContain('TERMS.md');
   });
 
   it('offers one-click in-place Pro runtime switch and shows progress when a Pro license runs on community runtime', async () => {

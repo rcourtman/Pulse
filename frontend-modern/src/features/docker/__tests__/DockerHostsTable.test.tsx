@@ -7,7 +7,6 @@ import type { Resource } from '@/types/resource';
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
 import { temperatureStore } from '@/utils/temperature';
 import { DockerHostsTable } from '../DockerHostsTable';
-import dockerHostsTableSource from '../DockerHostsTable.tsx?raw';
 
 const formatThresholds = (thresholds?: MetricDisplayThresholds | null): string =>
   thresholds ? `${thresholds.warning}/${thresholds.critical}` : '';
@@ -158,13 +157,38 @@ describe('DockerHostsTable', () => {
   });
 
   it('keeps phone host columns within 100 percent width without overflowing or wrapping metadata', () => {
-    expect(dockerHostsTableSource).toContain('platform-table-mobile-w-30');
-    expect(dockerHostsTableSource).toContain('platform-table-mobile-w-38');
-    expect(dockerHostsTableSource).toContain('platform-table-narrow-hidden');
-    expect(dockerHostsTableSource).not.toContain('min-[360px]:w-[16%]');
-    expect(dockerHostsTableSource).not.toContain('class="max-[359px]:hidden"');
-    expect(dockerHostsTableSource).not.toContain('max-[359px]:[&>a]:hidden');
-    expect(dockerHostsTableSource).not.toContain('md:hidden" title={badge().title');
+    const { container, unmount } = render(() => (
+      <DockerHostsTable
+        resources={[makeDockerHost()]}
+        emptyIcon={<span />}
+        emptyTitle="No Docker hosts"
+        emptyDescription="No hosts"
+        showToolbar={false}
+      />
+    ));
+
+    const hostHtml = container.innerHTML;
+    expect(hostHtml).toContain('platform-table-mobile-w-30');
+    expect(hostHtml).toContain('platform-table-narrow-hidden');
+    expect(hostHtml).not.toContain('min-[360px]:w-[16%]');
+    expect(hostHtml).not.toContain('max-[359px]:hidden');
+    unmount();
+
+    const { container: containerScopeDom } = render(() => (
+      <DockerHostsTable
+        resources={[makeDockerHost()]}
+        containerScope={{
+          sectionId: 'containers',
+          isSelected: () => false,
+          onShow: () => undefined,
+        }}
+        emptyIcon={<span />}
+        emptyTitle="No Docker hosts"
+        emptyDescription="No hosts"
+        showToolbar={false}
+      />
+    ));
+    expect(containerScopeDom.innerHTML).toContain('platform-table-mobile-w-38');
   });
 
   it('renders Docker hosts with a single-line Version column and shared metric bars', () => {
