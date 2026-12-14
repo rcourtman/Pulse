@@ -42,10 +42,10 @@ On Pro, an install that has never chosen a mode runs **Ask first**, so new warni
 
 **UI:** Patrol → Patrol mode
 
-**API:** Use an administrator API token with `settings:write` in the
+**API:** Use an **instance-wide** (unbound or `default`-bound) administrator API token with `settings:write` in the
 [private header file](API.md#api-token-recommended). This endpoint requires
-that scope even for GET; a `monitoring:read` token is not sufficient. For a
-one-off read, you can instead open the path in your signed-in administrator
+that scope even for GET. A `monitoring:read` token is not sufficient, and API tokens bound to a non-default organization or browser sessions without instance-administrator privileges are refused with HTTP `403` (`Admin privileges required`). For a
+one-off read, you can instead open the path in your signed-in instance-administrator
 browser without extracting its cookie. There is no shared example password
 to configure or substitute into these commands.
 
@@ -74,7 +74,7 @@ pulse_api PUT /api/ai/patrol/autonomy <<'JSON'
 JSON
 ```
 
-Activating **Autopilot** (`"autonomy_level": "full"`) via `PUT /api/ai/patrol/autonomy` also requires an active `acknowledgement_id` created in the same authenticated human session via `POST /api/ai/patrol/autonomy/acknowledgements` (and revocable via `DELETE /api/ai/patrol/autonomy/acknowledgements/{id}`). Both acknowledgement endpoints require administrator access, `settings:write`, and a human browser session rather than an API token.
+Activating **Autopilot** (`"autonomy_level": "full"`) via `PUT /api/ai/patrol/autonomy` also requires an active `acknowledgement_id` created in the same authenticated human session via `POST /api/ai/patrol/autonomy/acknowledgements` (and revocable via `DELETE /api/ai/patrol/autonomy/acknowledgements/{id}`). Both acknowledgement endpoints require instance-administrator access, `settings:write`, and a human browser session rather than an API token.
 
 The helper's loopback origin is for requests made on the Pulse host. For remote
 use, change the origin and protocol restriction **in the helper** as the API
@@ -128,9 +128,9 @@ approved ones (see [Keep a Resource Off-Limits](#keep-a-resource-off-limits)).
 ### Configuration
 
 **API only.** This intentionally changes Pulse Mobile chat action planning
-access. Use the same private administrator header file with `settings:write`;
-the token must also have permission to change settings. Read
-`control_level` from `GET /api/settings/ai` afterwards to confirm the saved
+access. Use the same private **instance-wide** (unbound or `default`-bound) administrator header file with `settings:write`.
+The token must also have permission to change settings, and non-default organization-bound tokens receive HTTP `403` (`Admin privileges required`). Read
+`control_level` from `GET /api/settings/ai` (which also requires an instance-wide token with `settings:read` or an instance-administrator session with settings read permission) afterwards to confirm the saved
 value. Do not use a write as an authentication test.
 
 Use the same `pulse_api` helper defined above, with its private response file
@@ -234,7 +234,7 @@ For current Patrol run detail, finding investigation state, and provider circuit
 
 Token usage and estimated costs are tracked per provider:
 - **UI:** Settings → Pulse Intelligence → Provider & Models → Provider Usage & Spend
-- **API:** `GET /api/ai/patrol/cost-preview` and `GET /api/ai/patrol/model-guidance` require `settings:read`. `GET /api/ai/cost/summary` and `GET /api/ai/cost/export` require an instance administrator with `settings:read`, and `POST /api/ai/cost/reset` requires an instance administrator with `settings:write`.
+- **API:** `GET /api/ai/patrol/cost-preview` and `GET /api/ai/patrol/model-guidance` require `settings:read`. `GET /api/ai/cost/summary` and `GET /api/ai/cost/export` require an instance administrator with `settings:read`, and `POST /api/ai/cost/reset` requires an instance administrator with `settings:write`. For API tokens, `/api/ai/cost/summary`, `/api/ai/cost/export`, and `/api/ai/cost/reset` require an instance-wide (unbound or `default`-bound) token and refuse non-default organization-bound tokens with HTTP `403` (`Admin privileges required`).
 - Set a 30-day budget limit (`30-day budget (USD)`) to flag spend over budget
 
 ### Patrol and Circuit Status
@@ -242,7 +242,7 @@ Token usage and estimated costs are tracked per provider:
 - **API:** `GET /api/ai/patrol/status` (`ai:execute`) for current Patrol runtime status
 - **API:** `GET /api/ai/patrol/runs`, `GET /api/ai/patrol/runs/{id}`, and `GET /api/ai/patrol/stream` (`ai:execute`) for recent Patrol run history and live streaming. Host-command tool output (`include=tool_calls` and stream tool output) is withheld unless the caller also holds `execute` action authority.
 - **API:** `GET /api/ai/patrol/findings` (`ai:execute`) for active findings and investigation status. `DELETE /api/ai/patrol/findings` and standing suppression rules (`POST /api/ai/patrol/suppress`, `POST /api/ai/patrol/suppressions`, and `DELETE /api/ai/patrol/suppressions/{id}` for non-`finding_` rules) require an organisation administrator with `ai:execute`.
-- **API:** `POST /api/ai/patrol/run` requires an instance administrator with `ai:execute`. `POST /api/ai/patrol/preflight` and `POST /api/ai/patrol/readiness` require an instance administrator with settings write permission and `settings:write`.
+- **API:** `POST /api/ai/patrol/run` requires an instance administrator with `ai:execute`. `POST /api/ai/patrol/preflight` and `POST /api/ai/patrol/readiness` require an instance administrator with settings write permission and `settings:write`. For API tokens, all three routes require an instance-wide (unbound or `default`-bound) token and refuse non-default organization-bound tokens with HTTP `403` (`Admin privileges required`).
 - **API:** `GET /api/ai/circuit/status` (`ai:execute`) for AI provider circuit breaker state
 - **Prompt-context notes and objectives:** Creating, updating, or deleting Patrol objectives (`/api/ai/patrol/objectives`), saving or modifying guest knowledge notes (`/api/ai/knowledge/save`, `/delete`, `/import`, `/clear`), setting finding notes (`/api/ai/patrol/findings/note`), and attaching free-text notes on `/api/ai/patrol/dismiss` or `/api/ai/patrol/resolve` require `execute` action authority in browser or proxy sessions (and `ai:execute` for API tokens) because that text enters Patrol's prompt context. Missing authority returns HTTP `403` (`action_capability_denied`).
 
