@@ -70,7 +70,13 @@ Open an outdated-agent notice or **Agent Doctor** at
 `/settings/infrastructure?agentDoctor=1` links still open the same page) and
 copy the correct per-host command. The surface does not remotely execute the
 update. Use **Settings → Infrastructure → Install on a host** for first installs
-and in-place agent reinstalls. See [Unified Agent](UNIFIED_AGENT.md#auto-update).
+and in-place agent reinstalls. If a commands-enabled reinstall is refused because
+an older unexpired token is still bound to that host's agent ID, check the
+`Agent exec token refused` server warning (`bound_by_token_ids` and
+`bound_by_token_names`) and revoke the superseded token in **Settings → Security
+→ API Access** so the running agent connects on its next reconnect without
+another reinstall. See [Unified Agent](UNIFIED_AGENT.md#auto-update) and
+[Agent Security](AGENT_SECURITY.md).
 
 ### Why can't I change settings in the UI?
 
@@ -365,8 +371,18 @@ Keep your independent administrator login available.
 If OIDC discovery, token exchange, JWKS, or SAML metadata fetches fail against a
 same-host or reverse-proxied identity provider, check
 [Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches):
-by default Pulse blocks loopback, link-local, and cloud-metadata addresses for
-server-side SSO requests and only follows same-origin redirects.
+Pulse blocks loopback and link-local addresses by default for server-side SSO
+requests, always blocks cloud metadata and credential endpoints
+(`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`,
+`100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `metadata.google.internal`,
+and `metadata.goog`, with or without a trailing dot) ahead of every allow
+option, and only follows same-origin redirects. On hosted Pulse Cloud, tenant
+outbound requests also refuse private and shared/special-use internal ranges
+(`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`). OIDC
+discovery, JWKS key refresh, token exchange, and token refresh requests enforce
+a 15-second HTTP client timeout on both default and custom CA bundle clients, so
+a stalled `jwks_uri` or token endpoint fails cleanly and the next sign-in
+retries without restarting Pulse.
 
 ---
 
