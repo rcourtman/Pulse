@@ -290,6 +290,39 @@ class MSPConnectionDocsTest(unittest.TestCase):
         tenant_outbound = (ROOT / "internal/securityutil/tenant_outbound.go").read_text(encoding="utf-8")
         self.assertIn("TreatSpecialUseAsPrivate: true", tenant_outbound)
 
+    def test_msp_help_tracks_hosted_vs_self_hosted_outbound_and_sso_boundaries(self):
+        doc_path = ROOT / "docs/MSP.md"
+        mirror_path = ROOT / "frontend-modern/public/docs/MSP.md"
+        self.assertEqual(doc_path.read_bytes(), mirror_path.read_bytes())
+
+        text = " ".join(doc_path.read_text(encoding="utf-8").split())
+        for phrase in (
+            "### Outbound boundaries (hosted vs self-hosted MSP)",
+            "**Pulse Cloud hosted MSP (`PULSE_HOSTED_MODE`):**",
+            "`100.64.0.0/10`",
+            "`192.0.0.0/24`",
+            "`198.18.0.0/15`",
+            "`240.0.0.0/4`",
+            "`169.254.169.0/24`",
+            "`169.254.170.0/24`",
+            "`fd00:ec2::/64`",
+            "`fd20:ce::254`",
+            "`100.100.100.200`",
+            "`192.0.0.192`",
+            "`168.63.129.16`",
+            "Provider-hosted MSP and self-hosted shared-process organizations:",
+            "15-second per-request timeout on both default and custom CA clients",
+            "`PULSE_SSO_TRUSTED_ORIGINS`",
+            "In hosted Pulse Cloud workspaces, `PULSE_SSO_TRUSTED_ORIGINS` is ignored",
+            "(OIDC.md#outbound-network-boundaries-for-idp-fetches)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+        sso_outbound = (ROOT / "internal/api/sso_outbound.go").read_text(encoding="utf-8")
+        self.assertIn('const ssoTrustedOriginsEnv = "PULSE_SSO_TRUSTED_ORIGINS"', sso_outbound)
+        self.assertIn("Ignoring SSO trusted origins in hosted mode", sso_outbound)
+
 
 if __name__ == "__main__":
     unittest.main()

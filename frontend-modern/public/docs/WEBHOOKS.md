@@ -471,10 +471,16 @@ data to clear the gate.
 2. Add a receiver you control, using HTTPS with valid certificate trust, for
    example `https://audit.example.com/ingest/pulse`. This is a placeholder, not
    a destination to send real events to. Audit delivery blocks loopback,
-   private/reserved IPs, internal hostnames and public names resolving to those
-   addresses. The alert-webhook private-network setting does not relax this
-   audit restriction. Do not bypass it by changing DNS, TLS verification or
-   network isolation; a private-only SIEM needs a separately secured, authorised
+   private/reserved IPs (`RFC 1918`, `fc00::/7`, link-local, `0.0.0.0/8`),
+   IPv6 transition addresses (NAT64, 6to4, Teredo, ISATAP) embedding blocked
+   IPv4 destinations, internal/metadata hostnames, and public names resolving to
+   those addresses. It does not apply Pulse Cloud's tenant-only special-use
+   block, so a non-metadata receiver in `100.64.0.0/10` (such as Tailscale)
+   remains deliverable. See
+   [Audit Webhook Destination Rules](AUDIT_LOGGING.md#audit-webhook-destination-rules).
+   The alert-webhook private-network setting does not relax this audit
+   restriction. Do not bypass it by changing DNS, TLS verification or network
+   isolation. A private-only SIEM needs a separately secured, authorised
    ingress design, not the `.local` URL previously shown here.
 3. Saving the URL is configuration acceptance, not a delivery test. Check the
    receiver against an already-recorded event during normal operation. Do not
