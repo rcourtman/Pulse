@@ -361,6 +361,17 @@ def pve_steady_poll_sightings(stats: dict) -> str:
     )
 
 
+def alert_steady_evaluations(stats: dict) -> str:
+    coverage = stats.get("alert_steady_evaluations")
+    if coverage is None:
+        return "n/a"
+    return (
+        f"{coverage['evaluations']} for {stats.get('alert_canary') or 'n/a'} "
+        f"(distinct values: {coverage['distinct_values']}); "
+        f"longest gap {coverage['longest_gap_ms'] / 1000:g} s in {coverage['window_s']} s"
+    )
+
+
 def pve_archive_entries(stats: dict) -> str:
     archive = stats.get("pve_archive_inventory")
     if archive is None:
@@ -510,6 +521,15 @@ def proxmox_polling_limits(label: str, stats: dict | None, window_s: int) -> lis
     elif pve["guests_with_sightings"] != stats["guests"] or pve["guests_over_limit"]:
         notes.append(f"{label}: PVE guest sightings were missing or exceeded the {pve['limit_s']} s gap limit.")
 
+    # Recorded by drivers that hold a guest past its memory trigger.
+    if "alert_steady_evaluations" in stats:
+        alerts = stats["alert_steady_evaluations"]
+        if alerts is None or alerts["window_s"] != window_s:
+            notes.append(f"{label}: Memory alert evaluation evidence is unavailable for the RSS window.")
+        elif not alerts["complete"]:
+            notes.append(f"{label}: The open memory alert for {stats.get('alert_canary')} was not re-evaluated "
+                         f"with changing values within {alerts['limit_s']} s throughout the RSS window.")
+
     archive = stats.get("pve_archive_inventory")
     if archive is None or archive["window_s"] != window_s or not archive["nodes"]:
         notes.append(f"{label}: PVE archive response evidence is unavailable for the RSS window.")
@@ -639,6 +659,7 @@ def proxmox_report(
          lambda d: (f"{d['pve_guests_recent']}/{d['guests']} (last {d['pve_guest_freshness_window_s']} s)"
                     if "pve_guests_recent" in d else "n/a")),
         ("PVE guest poll sightings during steady RSS sampling", pve_steady_poll_sightings),
+        ("Open memory alert evaluations during steady RSS sampling", alert_steady_evaluations),
         ("PVE archive entries per response", pve_archive_entries),
         ("PVE archive responses by node (all / steady)", pve_archive_responses),
         ("PBS API requests", lambda d: d["pbs_requests"]),

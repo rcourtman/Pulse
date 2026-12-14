@@ -2,6 +2,7 @@
 """Exercise PVE guest/archive and PBS snapshot coverage in the memory watch."""
 
 from collections import Counter
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -600,6 +601,147 @@ class ProxmoxMemoryLoadTests(unittest.TestCase):
             "window_s": 180, "limit_s": 60, "guests_with_sightings": 1, "longest_gap_ms": 180000,
             "guests_over_limit": ["lxc/ct-101"],
         })
+
+    def test_only_the_first_lxc_holds_memory_past_the_default_trigger(self):
+        nodes = ["pve1", "pve2", "pve3"]
+        handler, guest_refs, _ = load.make_pve_handler(
+            nodes, 6, 5, Counter(), threading.Lock(),
+            archive_as_of=END, steady_since=END - 300, sample_until=END,
+        )
+        canary = load.alert_canary(guest_refs)
+        self.assertEqual(canary, ("pve1", "ct", 107, "ct-107"))
+        with load.ThreadedHTTPServer(("127.0.0.1", 0), handler) as server:
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                def get(path):
+                    with urlopen(f"http://127.0.0.1:{server.server_port}/api2/json{path}", timeout=5) as response:
+                        return json.load(response)["data"]
+
+                for path in ("/cluster/resources?type=vm", "/nodes/pve1/lxc"):
+                    ratios = {row["vmid"]: row["mem"] / row["maxmem"] for row in get(path)}
+                    self.assertTrue(0.90 < ratios.pop(107) < 0.95, path)
+                    self.assertLess(max(ratios.values()), 0.85, path)
+                status = get("/nodes/pve1/lxc/107/status/current")
+                self.assertTrue(0.90 < status["mem"] / status["maxmem"] < 0.95)
+                other = get("/nodes/pve1/lxc/108/status/current")
+                self.assertLess(other["mem"] / other["maxmem"], 0.85)
+            finally:
+                server.shutdown()
+                worker.join(timeout=5)
+
+
+def canary_alert(alert_id="alert-mem", **status):
+    return {"id": alert_id, "type": "memory", "resourceName": "ct-107", "metricStatus": status}
+
+
+def iso(seconds, fraction=".000456789"):
+    stamp = datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    return f"{stamp}{fraction}Z"
+
+
+class AlertEvaluationWindowTests(unittest.TestCase):
+    def setUp(self):
+        self.start = END - 300
+        self.window = load.AlertEvaluationWindow(self.start, END)
+        self.stats = load.DashboardStats(alert_canary="ct-107", alert_window=self.window)
+        self.initial = False
+
+    def frame_at(self, timestamp_s, message_type, **data):
+        payload = json.dumps({"type": message_type, "data": data}).encode()
+        with patch.object(load.time, "time_ns", return_value=timestamp_s * 1_000_000_000):
+            self.initial = load.record_ws_message(1, payload, self.stats, self.initial)
+
+    def evaluate(self, offset, value, alert_id="alert-mem"):
+        self.frame_at(self.start + offset, "rawData", activeAlertsDelta={"upserts": [
+            {"id": alert_id, "metricStatus": {"observedAt": iso(self.start + offset), "value": value}},
+        ]})
+
+    def test_nanosecond_and_offset_times_parse_and_naive_or_invalid_times_do_not(self):
+        self.assertEqual(load.iso_millis("2026-12-14T05:00:01.987654321Z"), 1797224401987)
+        self.assertEqual(load.iso_millis("2026-12-14T06:00:01.5+01:00"), 1797224401500)
+        self.assertEqual(load.iso_millis("2026-12-14T05:00:01Z"), 1797224401000)
+        for value in ("2026-12-14T05:00:01", "0001-01-01T00:00:00Z", "", "soon", 1797224401000, None):
+            with self.subTest(value=value):
+                self.assertIsNone(load.iso_millis(value))
+
+    def test_repeated_changing_evaluations_throughout_the_window_are_complete(self):
+        self.frame_at(self.start - 10, "initialState", activeAlerts=[
+            canary_alert(observedAt=iso(self.start - 10), value=91.0),
+        ])
+        for offset in range(5, 300, 5):
+            self.evaluate(offset, 91.0 + (offset % 15) / 10)
+        self.assertEqual(self.window.report(END), {
+            "window_s": 300, "limit_s": 60, "evaluations": 59, "distinct_values": 3, "alerts": 1,
+            "longest_gap_ms": 5000, "complete": True,
+        })
+
+    def test_a_retained_alert_or_unchanged_reading_is_not_continued_evaluation(self):
+        # Opened before sampling and only re-sent: no evaluation in the window.
+        self.frame_at(self.start - 10, "initialState", activeAlerts=[
+            canary_alert(observedAt=iso(self.start - 10), value=91.0),
+        ])
+        self.frame_at(self.start + 100, "rawData", activeAlerts=[
+            canary_alert(observedAt=iso(self.start - 10), value=91.0),
+        ])
+        self.frame_at(self.start + 150, "rawData", activeAlertsDelta={"upserts": [
+            {"id": "alert-mem", "lastSeen": iso(self.start + 150)},
+        ]})
+        self.assertEqual(self.window.report(END)["evaluations"], 0)
+        # New times with a frozen value do not show readings being applied.
+        for offset in range(160, 300, 10):
+            self.evaluate(offset, 91.0)
+        report = self.window.report(END)
+        self.assertEqual((report["evaluations"], report["distinct_values"]), (14, 1))
+        self.assertFalse(report["complete"])
+
+    def test_other_alerts_late_frames_and_future_times_do_not_count(self):
+        self.frame_at(self.start, "initialState", activeAlerts=[
+            canary_alert(observedAt=iso(self.start), value=91.0),
+            {"id": "cpu", "type": "cpu", "resourceName": "ct-107",
+             "metricStatus": {"observedAt": iso(self.start + 20), "value": 95.0}},
+            {"id": "other", "type": "memory", "resourceName": "ct-108",
+             "metricStatus": {"observedAt": iso(self.start + 20), "value": 95.0}},
+        ])
+        self.evaluate(30, 92.0, alert_id="cpu")
+        self.evaluate(30, 92.0, alert_id="other")
+        # Status stamped after the frame that carried it, then a frame after sampling.
+        self.frame_at(self.start + 40, "rawData", activeAlertsDelta={"upserts": [
+            {"id": "alert-mem", "metricStatus": {"observedAt": iso(self.start + 41), "value": 93.0}},
+        ]})
+        self.frame_at(END + 1, "rawData", activeAlertsDelta={"upserts": [
+            {"id": "alert-mem", "metricStatus": {"observedAt": iso(END), "value": 94.0}},
+        ]})
+        self.assertEqual(self.window.report(END), {
+            "window_s": 300, "limit_s": 60, "evaluations": 1, "distinct_values": 1, "alerts": 1,
+            "longest_gap_ms": 300000, "complete": False,
+        })
+
+    def test_removed_or_withheld_alerts_cannot_be_patched_back_into_evidence(self):
+        self.frame_at(self.start, "initialState", activeAlerts=[
+            canary_alert(observedAt=iso(self.start), value=91.0),
+        ])
+        self.frame_at(self.start + 10, "rawData", activeAlertsDelta={"removed": ["alert-mem"]})
+        self.evaluate(20, 92.0)
+        self.assertEqual(self.stats.alerts["alert-mem"], {
+            "id": "alert-mem", "metricStatus": {"observedAt": iso(self.start + 20), "value": 92.0},
+        })
+        self.frame_at(self.start + 30, "stateTooLarge", supersedes="rawData")
+        self.assertEqual(self.stats.alerts, {})
+        self.evaluate(40, 93.0)
+        self.assertEqual(self.stats.alerts, {})
+        self.assertEqual(self.window.report(END)["evaluations"], 1)
+
+    def test_a_mid_window_evaluation_gap_fails_even_with_later_recovery(self):
+        self.frame_at(self.start, "initialState", activeAlerts=[
+            canary_alert(observedAt=iso(self.start), value=91.0),
+        ])
+        for offset in (*range(10, 100, 10), *range(200, 300, 10)):
+            self.evaluate(offset, 91.0 + offset / 1000)
+        report = self.window.report(END)
+        self.assertEqual(report["longest_gap_ms"], 110000)
+        self.assertFalse(report["complete"])
+        self.assertIsNone(self.window.report(END - 1))
 
 
 if __name__ == "__main__":
