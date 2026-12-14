@@ -455,6 +455,33 @@ describe('websocket store resilience', () => {
     }
   });
 
+  it('syncs the shared server clock offset from live websocket pong timestamps', async () => {
+    const serverNowMs = Date.parse('2026-12-14T18:49:12.000Z');
+    vi.setSystemTime(serverNowMs + 3_600_000);
+    const { getServerClockOffsetMs, getServerNow, resetServerClockOffset } =
+      await import('@/utils/relativeTimeClock');
+    resetServerClockOffset();
+    const { dispose } = await createStoreHarness();
+    try {
+      vi.advanceTimersByTime(1); // run onopen tick
+      expect(currentInstance).not.toBeNull();
+
+      // Advance one heartbeat so the store sends a ping, then reply with a live Unix-seconds pong.
+      vi.advanceTimersByTime(30_000);
+      const currentServerSec = Math.floor((serverNowMs + 30_001) / 1000);
+      vi.advanceTimersByTime(40);
+      currentInstance!.onmessage?.({
+        data: JSON.stringify({ type: 'pong', data: { timestamp: currentServerSec } }),
+      } as MessageEvent);
+
+      expect(getServerClockOffsetMs()).toBeLessThan(-3_590_000);
+      expect(Math.abs(getServerNow() - (serverNowMs + 30_041))).toBeLessThanOrEqual(600);
+    } finally {
+      resetServerClockOffset();
+      dispose();
+    }
+  });
+
   it('bounds cold alert uncertainty when an open socket never sends its snapshot', async () => {
     apiFetchJSONMock.mockResolvedValueOnce([]);
     const { store, dispose } = await createStoreHarness();
