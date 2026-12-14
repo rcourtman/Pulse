@@ -472,12 +472,16 @@ retry delays:
   (**Active Alerts**), TrueNAS (**Health Alerts**), and VMware (**Health
   Signals**), rows whose provider or agent went quiet show an amber **Stale
   data** cue beneath the resource name while keeping their **Critical**,
-  **Warning**, or **Info** severity indicator visible. When a Docker or
-  Kubernetes source reports an explicit collection failure, **Active Alerts**
-  rows instead show **Collection error** (or **Collection degraded** for a
-  degraded Kubernetes source) with the live age derived strictly from that
-  provider's own `lastSeen` timestamp when valid rather than borrowing
-  unrelated agent or resource-wide staleness ages. Expanding the row displays a
+  **Warning**, or **Info** severity indicator visible. When a Docker,
+  Kubernetes, TrueNAS, or VMware source reports an explicit collection failure
+  (`error`, `failed`, or `unauthorized`, plus Kubernetes `offline`,
+  `unreachable`, or `disconnected`), affected **Active Alerts**, **Health
+  Alerts**, and **Health Signals** rows instead show **Collection error** (or
+  **Collection degraded** for a degraded Kubernetes source) with the live age
+  derived from that provider's own `lastSeen` timestamp when valid rather than
+  borrowing an unrelated impaired source's staleness age. The inline cue wraps
+  cleanly on narrow screens, and alert-table search matches both `collection
+  error` and `stale data`. Expanding the row displays a
   warning notice stating that the alert reflects the last report received and
   may no longer be current, along with the last collection error when recorded.
   The cue clears automatically once live reporting resumes. A stale alert entry

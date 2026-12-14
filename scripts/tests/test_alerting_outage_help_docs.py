@@ -1507,19 +1507,26 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         staleness = (
             ROOT / "frontend-modern/src/features/platformPage/resourceStaleness.ts"
         ).read_text(encoding="utf-8")
+        alerts_table = (
+            ROOT / "frontend-modern/src/features/platformPage/PlatformAlertsTable.tsx"
+        ).read_text(encoding="utf-8")
         for marker in (
             "export const DOCKER_COLLECTION_ERROR_LABEL = 'Collection error';",
+            "export const PROVIDER_COLLECTION_ERROR_LABEL = 'Collection error';",
             "KUBERNETES_COLLECTION_ERROR_LABEL",
             "KUBERNETES_COLLECTION_DEGRADED_LABEL",
             "resolveResourceStaleAge(dockerSource?.lastSeen, null, nowMs)",
             "getResourceSourceStatus(resource, 'kubernetes')?.lastSeen",
+            "hasUnrelatedImpairedSourceFor(resource, targetSource",
         ):
             with self.subTest(staleness_marker=marker):
                 self.assertIn(marker, staleness)
+        self.assertIn("whitespace-normal", alerts_table)
 
         for phrase in (
-            "When a Docker or Kubernetes source reports an explicit collection failure, **Active Alerts** rows instead show **Collection error** (or **Collection degraded** for a degraded Kubernetes source)",
-            "with the live age derived strictly from that provider's own `lastSeen` timestamp when valid rather than borrowing unrelated agent or resource-wide staleness ages.",
+            "When a Docker, Kubernetes, TrueNAS, or VMware source reports an explicit collection failure (`error`, `failed`, or `unauthorized`, plus Kubernetes `offline`, `unreachable`, or `disconnected`), affected **Active Alerts**, **Health Alerts**, and **Health Signals** rows instead show **Collection error** (or **Collection degraded** for a degraded Kubernetes source)",
+            "with the live age derived from that provider's own `lastSeen` timestamp when valid rather than borrowing an unrelated impaired source's staleness age.",
+            "The inline cue wraps cleanly on narrow screens, and alert-table search matches both `collection error` and `stale data`.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
