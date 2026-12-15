@@ -349,6 +349,33 @@ describe('useUnifiedResources', () => {
     }
   });
 
+  it('reuses a fresh scoped projection and applies the next real update', async () => {
+    setWsState('resources', [createWsResource({ id: 'vm-1', type: 'vm', cpu: { current: 15 } })]);
+    setWsResourceChange({ version: 1, changedIds: null });
+    const mount = (query: string, cacheKey: string) =>
+      createRoot((dispose) => ({
+        dispose,
+        view: useUnifiedResources({ query, cacheKey, initialHydration: 'prefer-ws' }),
+      }));
+    const all = mount('', 'all-resources');
+    await waitForResourceCount(() => all.view.resources().length);
+    const scoped = mount('type=vm', 'scoped-guest');
+    try {
+      expect(scoped.view.resources()[0]?.id).toBe('vm-1');
+      expect(scoped.view.resourceSnapshotChange().changedIds).toEqual(new Set());
+      batch(() => {
+        setWsState('resources', 0, 'cpu', 'current', 88);
+        setWsResourceChange({ version: 2, changedIds: new Set(['vm-1']) });
+        setWsState('lastUpdate', 1738843201000);
+      });
+      await waitForValue(() => scoped.view.resources()[0]?.cpu?.current, 88);
+      expect(scoped.view.resourceSnapshotChange().changedIds).toEqual(new Set(['vm-1']));
+    } finally {
+      scoped.dispose();
+      all.dispose();
+    }
+  });
+
   it('applies sequential changed-ID revisions through the incremental route store path', async () => {
     const vm = createWsResource({
       id: 'vm-1',

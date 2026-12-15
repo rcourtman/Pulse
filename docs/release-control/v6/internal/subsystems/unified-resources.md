@@ -728,6 +728,18 @@ guest power state does not override the provider's metric admission rules.
 
 ### Websocket-first routes always obtain their REST snapshot (21 October 2026)
 
+A scoped route seeded from fresh all-resource rows inherits their realtime
+generation. When that generation is already applied, compare the projected
+row identities before reconciling the route store. An unchanged projection
+has no changed IDs. The seed never supplies a scoped REST timestamp or
+authoritative scoped facets. Real updates, reordered rows and REST
+revalidation still flow through the shared hook.
+
+The Map highlights relationships by dimming unrelated SVG marks immediately.
+The Map browser test checks the rendered opacity of the hovered guest and
+an unrelated mark. The unrelated mark must dim without a transition so the
+browser can open the guest without animating thousands of marks.
+
 Action readiness, scoped facets and other REST-only enrichment arrive only
 from the REST resource endpoints. A `prefer-ws-then-rest` route that mounted on
 a cache seeded from the websocket-fed all-resources cache (in-app navigation

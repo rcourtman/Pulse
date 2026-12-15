@@ -32,7 +32,12 @@ export function useWorkloadSelectionState(options: UseWorkloadsSelectionStateOpt
   const location = useLocation();
 
   const selectedGuestDrawerState = createGuestDrawerViewState();
-  const [selectedGuestId, setSelectedGuestIdRaw] = createSignal<string | null>(null);
+  // Give the first render the route selection. Waiting for the lookup effect
+  // would mount a window at row zero before replacing it with the target.
+  const routeReference = createMemo(() => resolveWorkloadResourceSelection(location.search));
+  const [selectedGuestId, setSelectedGuestIdRaw] = createSignal<string | null>(
+    untrack(() => (options.routeStateEnabled?.() === false ? null : routeReference())),
+  );
   const [hoveredWorkloadId, setHoveredWorkloadId] = createSignal<string | null>(null);
   let referenceLookup: AbortController | undefined;
   const [revealedGuestId, setRevealedGuestId] = createSignal<string | null>(null);
@@ -85,7 +90,6 @@ export function useWorkloadSelectionState(options: UseWorkloadsSelectionStateOpt
     preserveScrollableAncestorVerticalOffset(tableWrapperRef(), () => applySelectedGuestId(id));
   };
 
-  const routeReference = createMemo(() => resolveWorkloadResourceSelection(location.search));
   createEffect(
     on(
       [() => location.pathname, routeReference, () => options.routeStateEnabled?.() ?? true],

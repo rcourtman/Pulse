@@ -212,6 +212,7 @@ export function useWorkloadsDerivedState(options: WorkloadsWorkloadDerivedStateO
   const groupedWindowing = useGroupedTableWindowing({
     totalRowCount: () => filteredGuests().length,
     windowSize: phoneRowGeometry ? PHONE_WORKLOAD_WINDOW_SIZE : DESKTOP_WORKLOAD_WINDOW_SIZE,
+    estimatedRowHeight: phoneRowGeometry ? undefined : DESKTOP_WORKLOAD_ROW_HEIGHT,
     enableThreshold: phoneRowGeometry ? PHONE_WORKLOAD_WINDOW_SIZE : DESKTOP_WORKLOAD_WINDOW_SIZE,
     revealIndex: revealGuestIndex,
     rowIndexAtOffset: guestIndexAtVirtualOffset,
