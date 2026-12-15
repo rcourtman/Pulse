@@ -1,5 +1,6 @@
 import type { Resource } from '@/types/resource';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import type { StorageRecord, StorageAdapter, StorageAdapterContext } from './models';
 import {
   getCanonicalStoragePlatformKey,
@@ -289,7 +290,7 @@ const mapResourceStorageRecord = (resource: Resource, adapterId: string): Storag
     observedAt:
       typeof resource.lastSeen === 'number' && Number.isFinite(resource.lastSeen)
         ? resource.lastSeen
-        : Date.now(),
+        : getServerNow(),
     freshness,
     freshnessWarning,
     freshnessError,

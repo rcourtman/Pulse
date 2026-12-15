@@ -11,6 +11,7 @@ import {
 } from '@/api/resourceOperatorState';
 import { notificationStore } from '@/stores/notifications';
 import { describeResourceInventoryOwnership } from '@/utils/resourceMonitoringPolicy';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { useMenuButton } from '@/components/shared/useMenuButton';
 
 interface ResourceMonitoringPolicyActionProps {
@@ -191,7 +192,7 @@ export function ResourceMonitoringPolicyAction(props: ResourceMonitoringPolicyAc
           persisted ?? {
             canonicalId: targetResourceId,
             ...input,
-            setAt: new Date().toISOString(),
+            setAt: new Date(getServerNow()).toISOString(),
           },
         );
         setStateLoaded(true);

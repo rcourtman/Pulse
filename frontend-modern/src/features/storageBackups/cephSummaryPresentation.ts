@@ -1,5 +1,6 @@
 import type { CephCluster } from '@/types/api';
 import type { Resource } from '@/types/resource';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import type { StorageRecord } from './models';
 import {
   collectCephClusterNodes,
@@ -52,7 +53,7 @@ export const buildExplicitCephClusters = (resources: Resource[]): CephCluster[] 
         running: service.running || 0,
         total: service.total || 0,
       })),
-      lastUpdated: resource.lastSeen || Date.now(),
+      lastUpdated: resource.lastSeen || getServerNow(),
     } as CephCluster;
   });
 };
@@ -104,7 +105,7 @@ export const deriveCephClustersFromStorageRecords = (records: StorageRecord[]): 
       numPGs: Math.max(128, item.records * 64),
       pools: undefined,
       services: undefined,
-      lastUpdated: Date.now(),
+      lastUpdated: getServerNow(),
     } as CephCluster;
   });
 };

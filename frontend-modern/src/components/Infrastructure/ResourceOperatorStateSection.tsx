@@ -18,7 +18,7 @@ import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { formatRelativeTime } from '@/utils/format';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { ResourceCapability } from '@/types/resource';
 import { describeResourceInventoryOwnership } from '@/utils/resourceMonitoringPolicy';
 
@@ -469,7 +469,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   };
 
   const handleOpenScheduler = () => {
-    const now = new Date();
+    const now = new Date(getServerNow());
     const oneHourFromNow = new Date(now.getTime() + 60 * 60 * 1000);
     const current = persisted();
     // Pre-fill from the persisted window when one exists; otherwise
@@ -500,7 +500,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   };
 
   const applyPresetDuration = (hoursFromStart: number) => {
-    const start = parseLocalFromInput(scheduleStart()) ?? new Date();
+    const start = parseLocalFromInput(scheduleStart()) ?? new Date(getServerNow());
     const end = new Date(start.getTime() + hoursFromStart * 60 * 60 * 1000);
     setScheduleEnd(formatLocalForInput(end));
   };

@@ -19,6 +19,7 @@ import {
   getBackupInfo,
   type BackupThresholds,
 } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   getWorkloadGuestDiskRead,
   getWorkloadGuestDiskStatusMessage,
@@ -744,7 +745,7 @@ export const normalizeGuestDrawerTags = (tags: Guest['tags']): string[] => {
 export const getGuestDrawerBackupPresentation = (
   lastBackup: string | number | Date | null | undefined,
   thresholds?: BackupThresholds,
-  now: number | Date = Date.now(),
+  now: number | Date = getServerNow(),
 ): GuestDrawerBackupPresentation => {
   const timestamp = lastBackup instanceof Date ? lastBackup.getTime() : lastBackup;
   const info = getBackupInfo(timestamp, thresholds, now);

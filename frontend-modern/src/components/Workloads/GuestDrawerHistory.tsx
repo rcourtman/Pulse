@@ -29,6 +29,7 @@ import {
 } from '@/components/shared/historyChartModel';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import { formatCompactSpeed } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 import {
   GUEST_DRAWER_HISTORY_GROUPS,
@@ -1969,8 +1970,9 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
 
   const openWindowEditor = () => {
     const activeBounds = zoomWindow() ?? replyWindow() ?? timeBounds();
-    const startMs = activeBounds ? activeBounds.startTime : Date.now() - 3_600_000;
-    const endMs = activeBounds ? activeBounds.endTime : Date.now();
+    const serverNow = getServerNow();
+    const startMs = activeBounds ? activeBounds.startTime : serverNow - 3_600_000;
+    const endMs = activeBounds ? activeBounds.endTime : serverNow;
     const startText = toDatetimeLocalInputValue(startMs);
     const endText = toDatetimeLocalInputValue(endMs);
     const startOffset = formatUtcOffsetLabel(startMs);
@@ -2027,7 +2029,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
       setWindowDraftError('Window cannot exceed 365 days.');
       return;
     }
-    if (endMs > Date.now()) {
+    if (endMs > getServerNow()) {
       setWindowDraftError('End time cannot be in the future.');
       return;
     }
