@@ -70,6 +70,25 @@ clear value. **CPU averaging** changes the reading Pulse compares with the
 threshold. It does not set a 15-minute wait. Leave the grace field blank and
 save to inherit the delay again.
 
+In **Alerts → Thresholds → Alert intent & grace → Configure policies**, **Honor
+maintenance and intentionally-offline state** defaults to on
+(`honorOperatorState=true`), and default fields inherit field by field from
+global defaults through guest type defaults. Under **Per-resource override and
+preview**, **Saved resource overrides** lists every saved per-resource
+override, including custom signals and targets marked **Not in current
+inventory** (such as machine disks, sensors, or removed resources), so you can
+choose **Edit** to inspect or change it, or **Remove override** and **Confirm
+remove** to delete it. **Preview current policy** always evaluates the saved
+policy, and Pulse warns when unsaved default or override edits have not been
+saved yet. The preview displays where the effective grace, operator-state
+handling, and backup deferral came from (`built-in default`, `global default`,
+`<type> default`, `resource override`, or `legacy timing rule`) alongside active
+operator-state and backup contexts. Preview is available for listed resources,
+not machine disks or sensors. Accounts without alert-policy write permission can
+still inspect saved defaults and **Saved resource overrides** and run **Preview
+current policy**, while **Save defaults**, **Save override**, and **Remove
+override** are hidden.
+
 ### Built-in provider health alerts
 
 Some provider health conditions raise alerts automatically while alerting is
@@ -416,7 +435,17 @@ from an active alert card and want to resume alerts later, you can restore
 ## Confirm recovery separately
 
 Inspect fresh readings and the incident in **Overview** or **History**. A
-disabled rule or missing reading is not measured recovery.
+disabled rule or missing reading is not measured recovery. In **Alerts →
+History**, alerts that close without their underlying condition clearing never
+display as `resolved`. They carry distinct **moved to agent**, **runtime
+muted**, or **closed** badges alongside their non-recovery explanation so an
+agent handoff or muted container runtime is not mistaken for measured recovery.
+In **Alerts → Overview**, active Pulse system and availability alert cards show
+plain-language labels (**Monitoring stalled**, **Watchdog Delivery**,
+**Monitoring Interruption**, **Watchdog State**, **Notification Delivery**,
+**Backup Evaluation**, **Metrics Persistence**, and **Availability Check**) with
+direct recovery links and route resource links straight to their owning platform
+tab or resource.
 
 When recovery notifications are enabled, a destination needs a successful
 firing-delivery record for that same occurrence to receive an eligible recovery
