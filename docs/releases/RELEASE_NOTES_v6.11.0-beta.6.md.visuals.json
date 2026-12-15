@@ -1,22 +1,41 @@
 {
   "schema_version": 1,
-  "decision": "Select four focused captures covering Map, Machines VMs, workload display preferences and availability checks. All four use the current UI and deterministic mock data. Omit backup availability comparison because HEAD still restricts it to development builds. The release-note highlight needs verification before publication. Capture instructions were checked against source and tests, but were not executed in a browser.",
+  "decision": "Select six focused single-state captures covering Map with its docked inspector, Machines VMs, Pulse Business, earlier Proxmox node charts, Backup Coverage evidence, and Availability Fleet freshness. Routes, accessible labels, testids, and deterministic mock fixtures were verified against HEAD. Before/now comparison was omitted because the node drawer height changed significantly across v6.10.0..HEAD, which would misalign split overlays. The capture plan was not executed in Playwright.",
   "captures": [
     {
       "id": "infrastructure-map",
-      "title": "Explore your infrastructure on Map",
-      "description": "See how hosts, workloads, networks, storage and backups connect. Map is now available without enabling preview features.",
+      "title": "Map and docked inspector on stable installs",
+      "description": "Explore how hosts, workloads, networks, storage and backups connect, with live resource details docked beside the diagram.",
       "viewport": {
-        "width": 1440,
-        "height": 900
+        "width": 1600,
+        "height": 1050
       },
       "before": null,
       "after": {
         "route": "/map",
-        "steps": [],
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "label",
+              "value": "Infrastructure map",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "testid",
+              "value": "infrastructure-map-traffic-summary",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
         "ready": {
           "kind": "testid",
-          "value": "infrastructure-map-viewport",
+          "value": "infrastructure-map-drawer-list",
           "exact": true,
           "nth": 0
         },
@@ -30,9 +49,9 @@
       "section": "Highlights"
     },
     {
-      "id": "machines-vms",
-      "title": "See agent-reported VMs in Machines",
-      "description": "Check VM states, CPU and memory together in the newly released VMs tab.",
+      "id": "machines-virtual-machines",
+      "title": "Libvirt and XCP-ng guests in Machines",
+      "description": "The VMs tab lists guests reported by standalone agents in one table with their host, state, CPU and memory readings.",
       "viewport": {
         "width": 1280,
         "height": 800
@@ -40,10 +59,20 @@
       "before": null,
       "after": {
         "route": "/standalone/vms",
-        "steps": [],
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "text",
+              "value": "kvm-app-prod-01",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
         "ready": {
           "kind": "text",
-          "value": "kvm-app-prod-01",
+          "value": "xcp-gateway-01",
           "exact": true,
           "nth": 0
         },
@@ -57,23 +86,89 @@
       "section": "Highlights"
     },
     {
-      "id": "workloads-io-colouring",
-      "title": "Colour workload I/O by throughput",
-      "description": "Choose By rate in View preferences to distinguish disk and network activity by throughput. The colour key explains each threshold.",
+      "id": "pulse-business-plan",
+      "title": "Pulse Business in Plans & Billing",
+      "description": "The Business plan card shows unlimited seats, custom app and PDF branding, and next-business-day support.",
       "viewport": {
         "width": 1280,
         "height": 900
       },
       "before": null,
       "after": {
-        "route": "/proxmox/workloads",
+        "route": "/settings/system/billing/plan",
+        "steps": [],
+        "ready": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "proxmox-node-charts",
+      "title": "Charts open closer to the top of node details",
+      "description": "Expanding a Proxmox node puts charts near the top with time range and custom window controls beside the tabs.",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "before": null,
+      "after": {
+        "route": "/proxmox/overview",
         "steps": [
           {
             "action": "click",
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "View",
+              "name": "Expand details for",
+              "exact": false,
+              "nth": 0
+            }
+          }
+        ],
+        "ready": {
+          "kind": "testid",
+          "value": "guest-history-plot",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "node-drawer",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "What's improved"
+    },
+    {
+      "id": "backup-coverage-evidence",
+      "title": "Backup Coverage explains unprotected workloads",
+      "description": "Workloads with only guest snapshots explain why they are marked Unprotected alongside their restore point evidence.",
+      "viewport": {
+        "width": 1440,
+        "height": 980
+      },
+      "before": null,
+      "after": {
+        "route": "/proxmox/backups/coverage?q=docs-portal-01&posture=unprotected",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "text",
+              "value": "Only guest snapshots",
               "exact": true,
               "nth": 0
             }
@@ -83,32 +178,31 @@
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "By rate",
-              "exact": true,
+              "name": "Expand details for docs-portal-01",
+              "exact": false,
               "nth": 0
             }
           }
         ],
         "ready": {
           "kind": "testid",
-          "value": "io-rate-legend",
+          "value": "proxmox-coverage-detail",
           "exact": true,
           "nth": 0
         },
         "crop": {
-          "kind": "role",
-          "role": "region",
-          "name": "View preferences",
+          "kind": "testid",
+          "value": "proxmox-coverage-detail",
           "exact": true,
           "nth": 0
         }
       },
-      "section": "What's improved"
+      "section": "Proxmox, PBS and backups"
     },
     {
       "id": "availability-fleet-freshness",
-      "title": "See when availability checks last ran",
-      "description": "Fleet shows the age of each check alongside its latency or failure, making older readings easier to spot.",
+      "title": "Availability Fleet keeps check age in view",
+      "description": "Each check card shows when it last ran beside its latency or error, alongside its uptime strip and latency trend.",
       "viewport": {
         "width": 1366,
         "height": 850
@@ -126,11 +220,20 @@
               "exact": true,
               "nth": 0
             }
+          },
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "text",
+              "value": "Checkout API service",
+              "exact": true,
+              "nth": 0
+            }
           }
         ],
         "ready": {
-          "kind": "text",
-          "value": "Checkout API service",
+          "kind": "testid",
+          "value": "availability-state-strip",
           "exact": true,
           "nth": 0
         },
