@@ -26,7 +26,7 @@ func TestMonitoringMutexesAreNotReacquiredWhileHeld(t *testing.T) {
 	guards := pkg.Guards()
 	// Floors keep the guard from passing vacuously if discovery or call
 	// tracking regresses. They are well below the counts at the time of
-	// writing (over 100 guards; Monitor.mu: 207 lock sites, 427 acquiring
+	// writing (74 guards; Monitor.mu: 207 lock sites, 427 acquiring
 	// functions).
 	if len(guards) < 50 {
 		t.Fatalf("found %d mutex fields, expected the package's monitor, poller and tracker locks", len(guards))
