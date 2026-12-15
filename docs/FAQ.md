@@ -980,15 +980,18 @@ delivery activity** alongside **Failure causes (last 7 days)** when a
 uses your current saved destination settings and bypasses notification pauses,
 so it does not prove that live alerts or previously queued deliveries succeeded.
 
-- **Not retried:** Pulse stops retrying immediately for four deterministic
-  causes (**Authentication failure**, **Configuration problem**, **Rejected by
-  destination**, and **TLS failure**) and tags them **Not retried** next to
-  their count. Fix the underlying credentials, recipient, TLS certificate, or
-  private-network allowlist (**Allowed Private IP Ranges for Webhooks** under
-  **Settings → System → Network → Webhook Security**) before retrying. Cloud
-  metadata and platform credential endpoints (and literal link-local URLs) stay
-  refused ahead of **Allowed Private IP Ranges for Webhooks** whatever the list
-  contains.
+- **Not retried and cause filtering:** Pulse stops retrying immediately for four
+  deterministic causes (**Authentication failure**, **Configuration problem**,
+  **Rejected by destination**, and **TLS failure**) and tags them **Not
+  retried** next to their count in **Failure causes (last 7 days)** and on each
+  matching row in **Recent delivery activity**. Select any cause in **Failure
+  causes (last 7 days)** to filter **Recent delivery activity** to that cause,
+  and select it again to clear the filter. Fix the underlying credentials,
+  recipient, TLS certificate, or private-network allowlist (**Allowed Private IP
+  Ranges for Webhooks** under **Settings → System → Network → Webhook
+  Security**) before retrying. Cloud metadata and platform credential endpoints
+  (and literal link-local URLs) stay refused ahead of **Allowed Private IP
+  Ranges for Webhooks** whatever the list contains.
 - **Automatic retries and email bursts (`Rate limited`):** **Connectivity
   failure**, **Rate limited**, **Destination server error**, and **Unclassified
   failure** stay untagged and retry automatically. Email delivery enforces a
@@ -1003,8 +1006,10 @@ so it does not prove that live alerts or previously queued deliveries succeeded.
   save it and send one **Test** to confirm it arrives. **Retry retained
   deliveries** resends using the settings saved when those deliveries were
   originally queued and can send duplicates if a destination already accepted a
-  message. Use **Dismiss retained failures** to clear the banner without
-  resending or deleting delivery history.
+  message. Causes marked **Not retried** will fail again on retry unless the
+  problem was fixed outside Pulse, so use **Dismiss retained failures** to clear
+  the banner after updating destination settings without resending or deleting
+  delivery history.
 
 See [delivery health and status banners](ALERTING.md#read-delivery-health-and-status-banners),
 [Webhooks](WEBHOOKS.md), and

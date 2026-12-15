@@ -117,7 +117,13 @@ for the separate authority checks.
    Read back both records after saving.
 4. Observe normal config fetches and fresh reports from each affected agent.
    A saved profile, deployment-status row or successful config response is not
-   proof that every setting was applied or that readings recovered.
+   proof that every setting was applied or that readings recovered. On
+   **Machines** (`/standalone/machines`), Pulse separates an explicit **Agent
+   collection failed** banner (and per-row **Collection error** label, or
+   **Agent authentication failed** when unauthorized) from quiet **Telemetry is
+   stale** status, and anchors relative ages to server wall time rather than
+   the browser clock so a skewed local clock does not mask a recovery or invent
+   staleness.
 5. For startup-only keys, arrange an agent restart through its existing
    deployment during a suitable maintenance window, preserving its image,
    credentials and state. Do not restart, re-enrol or change a host identity
