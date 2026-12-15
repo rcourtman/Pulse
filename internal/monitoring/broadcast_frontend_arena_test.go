@@ -425,3 +425,32 @@ func TestBroadcastExtendedEncodersAndTargetsParity(t *testing.T) {
 		t.Fatal("expected distinct MetricsTarget pointers across resources")
 	}
 }
+
+var monitorPlatformPayloadSink any
+
+func TestMonitorPlatformDataDoesNotEscapeAggregateScratch(t *testing.T) {
+	resource := broadcastProxmoxWireFixture()
+	payload := monitorPlatformDataPayload(&resource, "vm", "unused", []string{"proxmox"})
+	if _, ok := payload.(*broadcastProxmoxGuest); !ok {
+		t.Fatalf("expected *broadcastProxmoxGuest payload, got %T", payload)
+	}
+	pod := unifiedresources.Resource{
+		Kubernetes: &unifiedresources.K8sData{
+			ClusterID: "c1",
+			Namespace: "default",
+			NodeName:  "n1",
+			PodPhase:  "Running",
+			Restarts:  1,
+		},
+	}
+	sources := []string{"kubernetes"}
+	res := testing.Benchmark(func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			monitorPlatformPayloadSink = monitorPlatformDataPayload(&pod, "pod", "k8s-1", sources)
+		}
+	})
+	// Escaping broadcastPlatformScratch would allocate >2 KiB per call.
+	if res.AllocedBytesPerOp() >= 512 {
+		t.Fatalf("monitorPlatformDataPayload(pod) allocated %d B/op, expected < 512 B/op", res.AllocedBytesPerOp())
+	}
+}
