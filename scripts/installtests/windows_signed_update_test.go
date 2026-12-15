@@ -377,9 +377,13 @@ for ($i=0; $i -lt 30; $i++) {
 					t.Fatal("refused update left replacement/provenance state")
 				}
 			}
-			staging, err := filepath.Glob(filepath.Join(root, "pulse-agent-*.tmp"))
-			if err != nil || len(staging) != 0 {
-				t.Fatal("refused update did not clean its staged download")
+			// Current agents stage pulse-agent-*.exe on Windows; older agents
+			// staged pulse-agent-*.tmp. Neither pattern matches pulse-agent.exe.
+			for _, pattern := range []string{"pulse-agent-*.exe", "pulse-agent-*.tmp"} {
+				staging, err := filepath.Glob(filepath.Join(root, pattern))
+				if err != nil || len(staging) != 0 {
+					t.Fatal("refused update did not clean its staged download")
+				}
 			}
 		}
 		for path, original := range saved {

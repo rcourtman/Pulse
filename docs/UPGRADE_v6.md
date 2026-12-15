@@ -338,8 +338,8 @@ command, URL or report.
   timeout per lookup, dropping cancelled waiters), while on `v6.10.0` adding
   those hostnames to DNS or `/etc/hosts` prevents the queue from backing up. On Windows,
   if an agent's automatic update fails with `downloaded executable --version failed`
-  and `Access is denied` on a `pulse-agent-*.tmp` path, keep endpoint protection
-  and TLS verification enabled and follow
+  and `Access is denied` on a `pulse-agent-*.tmp` or `pulse-agent-*.exe` path,
+  keep endpoint protection and TLS verification enabled and follow
   [Windows agent update recovery](UNIFIED_AGENT.md#agent-not-updating) (using
   **Settings → Infrastructure → Agent Doctor** so `install.ps1` prepares a `.exe`
   binary while keeping the saved agent ID and hostname, and trusting any private

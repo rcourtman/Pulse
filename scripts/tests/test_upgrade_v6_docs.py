@@ -541,7 +541,10 @@ class UpgradeV6DocsTest(unittest.TestCase):
                 self.assertEqual(canonical.read_bytes(), shipped.read_bytes())
                 text = prose(canonical.read_text(encoding='utf-8'))
                 for phrase in (
-                    'Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks enforce',
+                    # MIGRATION.md also lists External watchdog ping URLs and
+                    # audit webhooks between these two halves of the sentence.
+                    'Alert webhooks, Apprise HTTP endpoints,',
+                    'Cloud Companion off-site webhooks enforce',
                     'Allowed Private IP Ranges for Webhooks',
                     'at both URL validation and dial time',
                     'trailing-dot metadata hostnames, and resolved DNS answers',
