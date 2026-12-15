@@ -121,6 +121,13 @@ scheduled poll or agent report, including normal retry delays.
 - **Agents:** Open the host in **Machines**. Check that **Last seen** advances
   and that the agent reading you need has a new sample. A new check-in alone
   does not prove that reading arrived. Server updates do not update the agent.
+  Relative ages across **Machines** (**Last seen**), **Settings →
+  Infrastructure → Connections** activity ages, **Agent Doctor** freshness
+  targets, and stale or **Poll failed** banners are anchored to live server wall
+  time from non-cached HTTP `Date` headers and WebSocket `pong` heartbeats
+  rather than your browser's local clock, so a skewed workstation clock (such as
+  a one-hour DST offset) does not falsely mark freshly restarted connections or
+  agents as stale.
   On Docker hosts whose agent runs this release, image-update registry lookups
   share a two-minute per-cycle budget (at most 60 seconds per lookup), and an
   incomplete cycle fails rather than sending a partial container list, so a slow
