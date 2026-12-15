@@ -662,7 +662,15 @@ standalone/unresolved and are never guessed.
 
 Pulse v6 feature gating is driven by the entitlements endpoint:
 
-- `GET /api/license/entitlements`
+- `GET /api/license/entitlements` (authenticated callers receive plan,
+  capabilities, and limits, while API tokens without `settings:read` omit
+  `licensed_email`, `expires_at`, `days_remaining`, `in_grace_period`,
+  `grace_period_end`, and `payment_failed`)
+- `GET /api/license/status` requires administrator authority and `settings:read`,
+  the `/api/license/monitored-system-ledger` routes (`/explain` and `/preview`)
+  require `monitoring:read`, and `GET /api/license/commercial-posture` stays
+  readable by authenticated callers without licensee email, licence expiry, or
+  capabilities.
 
 For self-hosted v6, Pulse no longer sells monitored-system volume. Core
 monitoring stays available across Community and Pro. Relay is no longer sold;

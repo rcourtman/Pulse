@@ -1187,6 +1187,8 @@ class SecurityDocsTest(unittest.TestCase):
 
     def test_security_guides_and_review_packet_cover_license_route_scopes(self):
         for rel_src, rel_mirror in (
+            ("SECURITY.md", "frontend-modern/public/docs/SECURITY.md"),
+            ("docs/UPGRADE_v6.md", "frontend-modern/public/docs/UPGRADE_v6.md"),
             ("docs/PRODUCTION_SECURITY.md", "frontend-modern/public/docs/PRODUCTION_SECURITY.md"),
             ("docs/SECURITY_REVIEW.md", "frontend-modern/public/docs/SECURITY_REVIEW.md"),
             (
