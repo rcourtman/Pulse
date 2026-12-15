@@ -408,7 +408,11 @@ without embedded user credentials, URL fragments, or `/start`, `/fail`, or
 independent of the Pulse host, Pulse rejects `localhost`, `*.localhost`,
 loopback, unspecified, link-local, and its own local interface addresses both
 when saving literal IPs and after DNS resolution at dial time, while still
-allowing separately hosted LAN or private-network watchdogs. Watchdog pings
+allowing separately hosted LAN or private-network watchdogs. Pulse also
+rejects cloud metadata, credential and platform service hosts and addresses
+(such as `metadata.google.internal`, `169.254.169.254`, `168.63.129.16`, and
+`100.100.100.200`), including IPv4 destinations embedded in NAT64, 6to4,
+Teredo, or ISATAP IPv6 addresses. Watchdog pings
 bypass process-wide HTTP proxy environment settings and refuse HTTP redirects
 so the secret ping URL path is not exposed to an environment proxy or forwarded
 to another origin. Pulse stores the saved ping URL encrypted, omits it from
