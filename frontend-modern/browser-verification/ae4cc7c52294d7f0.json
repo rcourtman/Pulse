@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "3322bdc38f8a546334b153b627a58d00bf7e361d",
+  "verified_at": "2026-12-15T17:38:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASNetworkSharesTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASServicesTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx",
+    "frontend-modern/src/features/truenas/TrueNASVirtualMachinesTable.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx": "3482f866cde71e0fe7399b409b2ceca877c3106a23489855d42aef5bee865c0b",
+    "frontend-modern/src/features/truenas/TrueNASNetworkSharesTable.tsx": "9879f5feb0f3a97ff8e044cea52186673dcd55df51b47f138d052f9256e25f86",
+    "frontend-modern/src/features/truenas/TrueNASServicesTable.tsx": "2e71f0caa9f80d60760e1102ff252d2ad6dcc3e092135b26c71e4e96fdb693c6",
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "802a79fe0fb663f634cb72e186a2c87c013a12c58b229d089f27047697d8bec7",
+    "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx": "2a5b15739e0ce2203751ed4f4cfbcd6da65ea6391ccd6adba3213e4ae23a927f",
+    "frontend-modern/src/features/truenas/TrueNASVirtualMachinesTable.tsx": "02962c033e4da3f1dcf475f6aba161e132a10433b8f0c626fc68c20cf9f517f3",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "63ea7d8da4d90daec51354bded3ed80b214f6cd4c893dabde8723d7973ccef72"
+  },
+  "routes": [
+    "/truenas/storage",
+    "/truenas/services",
+    "/truenas/apps",
+    "/truenas/vms",
+    "/truenas/shares"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired before (8f325c0ca2) and after (3322bdc38f) captures across /truenas/services, /truenas/apps, /truenas/vms, /truenas/shares, and /truenas/storage on desktop light (1440x900) and phone dark (390x844) with concurrent error appliance (nas-01 / site-east, 3h ago), stale appliance (nas-01 / site-west, 45m ago), and healthy appliance (nas-live): Services, Apps, VMs, and Shares now render independent collection-failed and stale-reading banners with disambiguated live-ticking Last TrueNAS reading lines while Storage remains pixel-identical.",
+    "Filter-aware hiding and namesake disambiguation transitions: Running/Active status filter hides both banners on Services/Apps/VMs/Shares (after-services-desktop-light-filtered-current.png); search narrowing to error-only item keeps only the collection-failed banner and drops namesake disambiguation to nas-01 3 hours ago (after-apps-phone-dark-filtered-collection.png); search narrowing to stale-only keeps only the stale banner; search narrowing to live item hides both.",
+    "Live WebSocket rawData recovery on /truenas/services after filter and search toggles clears both banners and restores green Running rows (after-services-desktop-light-recovered.png), confirming SolidJS store proxy preservation."
+  ],
+  "interactions": [
+    "Loaded production Vite builds (before 8f325c0ca2 and after 3322bdc38f) over read-only localhost HTTP with fixed server Date header (2026-12-15T17:00:00Z), stubbed /api/resources and WebSocket initialState/rawData via pulse-worker-browser (Playwright 1.56.1 / Chromium 141.0.7390.37) with 0 console errors, 0 page errors, 0 off-origin requests, 0 API writes, and 0px horizontal overflow across all 20 viewport/tab runs.",
+    "Exercised Running/Active/All status filters (including phone Filters drawer), error/stale/live search narrowing, and live WebSocket rawData recovery, and visually inspected all 23 retained PNG captures natively with read_file."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright 1.56.1 / Chromium 141.0.7390.37 via pulse-worker-browser"
+}
