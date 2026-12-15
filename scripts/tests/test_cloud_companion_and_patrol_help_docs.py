@@ -259,6 +259,39 @@ class CloudCompanionAndPatrolHelpDocsTest(unittest.TestCase):
             ai_norm,
         )
 
+    def test_patrol_and_autonomy_help_document_server_anchored_clocks(self) -> None:
+        ai_norm = " ".join((DOCS_DIR / "AI.md").read_text(encoding="utf-8").split())
+        autonomy_norm = " ".join((DOCS_DIR / "AI_AUTONOMY.md").read_text(encoding="utf-8").split())
+
+        for phrase in (
+            "Patrol next-check countdowns, coverage staleness and readiness checks, pending approval expiry ticks, and 7-day reminder previews anchor to live Pulse server wall time",
+            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps, never snapshot `lastUpdate` timestamps",
+            "Published releases through v6.10.0 do not yet include this server-clock anchoring.",
+        ):
+            with self.subTest(ai_clock_phrase=phrase):
+                self.assertIn(phrase, ai_norm)
+
+        for phrase in (
+            "Pending approval expiry ticks and liveness checks in the UI anchor to live Pulse server wall time",
+            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps, never snapshot `lastUpdate` timestamps",
+            "Published releases through v6.10.0 do not yet include this server-clock anchoring.",
+        ):
+            with self.subTest(autonomy_clock_phrase=phrase):
+                self.assertIn(phrase, autonomy_norm)
+
+        for rel, marker in (
+            ("frontend-modern/src/components/patrol/CountdownTimer.tsx", "useServerClockOffsetMs"),
+            ("frontend-modern/src/components/patrol/CountdownTimer.tsx", "target.getTime() - getServerNow()"),
+            ("frontend-modern/src/components/patrol/ApprovalBanner.tsx", "useServerClockOffsetMs"),
+            ("frontend-modern/src/components/patrol/ApprovalBanner.tsx", "createSignal(getServerNow())"),
+            ("frontend-modern/src/features/patrol/patrolControlPresentation.ts", "const nowMs = input.nowMs ?? getServerNow();"),
+            ("frontend-modern/src/utils/patrolSummaryPresentation.ts", "nowMs: number = getServerNow()"),
+            ("frontend-modern/src/utils/approvalState.ts", "now = getServerNow()"),
+            ("frontend-modern/src/components/AI/FindingsPanel.tsx", "new Date(getServerNow() + 7 * 24 * 60 * 60 * 1000)"),
+        ):
+            with self.subTest(source=rel, marker=marker):
+                self.assertIn(marker, (ROOT / rel).read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
