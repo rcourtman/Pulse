@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createSignal } from 'solid-js';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
 
 import type { ResourceCapability } from '@/types/resource';
 
@@ -332,5 +334,259 @@ describe('ResourceOperatorStateSection read-only sessions', () => {
     });
 
     await waitFor(() => expect(monitoringSelect.value).toBe('normal'));
+  });
+});
+
+describe('ResourceOperatorStateSection safety and maintenance UX regressions', () => {
+  afterEach(() => {
+    resetCreateNonSuspendingQueryCacheForTest();
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: false,
+        readOnly: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      sessionCapabilities: { demoMode: false },
+      tokenScopes: undefined,
+    });
+    apiClientMock.apiFetchJSON.mockReset();
+  });
+
+  it('blocks blind full-record overwrites on load failure and recovers on Retry overrides', async () => {
+    apiClientMock.apiFetchJSON
+      .mockRejectedValueOnce(new Error('Database temporarily unavailable'))
+      .mockResolvedValueOnce({
+        configured: true,
+        state: {
+          canonicalId: 'host:load-error-1',
+          monitoringMode: 'muted',
+          lifecycleState: 'active',
+          intentionallyOffline: false,
+          neverAutoRemediate: true,
+          note: 'Protected production host',
+          setAt: '2026-12-15T20:00:00Z',
+          setBy: 'admin',
+        },
+      });
+
+    render(() => <ResourceOperatorStateSection resourceId="host:load-error-1" />);
+
+    const notice = await screen.findByTestId('operator-state-load-error');
+    expect(notice).toHaveTextContent('Operator overrides unavailable');
+    expect(notice).toHaveTextContent(/Editing is paused so saved maintenance windows/);
+    expect(screen.queryByRole('button', { name: 'Schedule window' })).toBeNull();
+    expect(screen.queryByLabelText('Operator note')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry overrides' }));
+
+    const noteInput = (await screen.findByLabelText('Operator note')) as HTMLTextAreaElement;
+    await waitFor(() => expect(noteInput.value).toBe('Protected production host'));
+    expect(screen.queryByTestId('operator-state-load-error')).toBeNull();
+  });
+
+  it('closes the open maintenance scheduler when switching resources and seeds valid dates on Recurring -> One time', async () => {
+    apiClientMock.apiFetchJSON.mockImplementation(async (url: string) => {
+      if (url.includes('host%3Arecurring-a')) {
+        return {
+          configured: true,
+          state: {
+            canonicalId: 'host:recurring-a',
+            monitoringMode: 'normal',
+            lifecycleState: 'active',
+            intentionallyOffline: false,
+            neverAutoRemediate: false,
+            maintenanceRecurrence: {
+              timezone: 'UTC',
+              weekdays: ['sunday', 'wednesday'],
+              startMinute: 120,
+              endMinute: 240,
+            },
+            maintenanceScope: 'resource_and_descendants',
+            maintenanceReason: 'Weekly OS patching',
+            setAt: '2026-12-14T10:00:00Z',
+            setBy: 'admin',
+          },
+        };
+      }
+      return { configured: false };
+    });
+
+    const [resourceId, setResourceId] = createSignal('host:recurring-a');
+    render(() => <ResourceOperatorStateSection resourceId={resourceId()} />);
+
+    const recurringBanner = await screen.findByText('Recurring maintenance configured.');
+    expect(recurringBanner.parentElement).toHaveTextContent('Sun, Wed from 02:00 to 04:00 UTC.');
+    expect(recurringBanner.parentElement).toHaveTextContent(
+      'This resource and its descendants are covered.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit window' }));
+    fireEvent.click(screen.getByRole('button', { name: 'One time' }));
+
+    const startInput = screen.getByLabelText('Start') as HTMLInputElement;
+    const endInput = screen.getByLabelText('End') as HTMLInputElement;
+    expect(startInput.value).not.toBe('');
+    expect(endInput.value).not.toBe('');
+    expect(screen.queryByText('Both start and end are required.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save window' })).toBeEnabled();
+
+    setResourceId('host:other-b');
+    await waitFor(() => {
+      expect(screen.queryByText('Schedule maintenance window')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Schedule window' })).toBeInTheDocument();
+    });
+  });
+
+  it('surfaces descendant scope on scheduled windows, expired windows, and read-only daily hours', async () => {
+    const start = new Date(Date.now() + 3_600_000).toISOString();
+    const end = new Date(Date.now() + 7_200_000).toISOString();
+    apiClientMock.apiFetchJSON.mockResolvedValueOnce({
+      configured: true,
+      state: {
+        canonicalId: 'host:scheduled-desc',
+        monitoringMode: 'normal',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: false,
+        maintenanceStartAt: start,
+        maintenanceEndAt: end,
+        maintenanceScope: 'resource_and_descendants',
+        maintenanceReason: 'Kernel security patching',
+        setAt: '2026-12-15T21:00:00Z',
+        setBy: 'admin',
+      },
+    });
+
+    const { unmount } = render(() => (
+      <ResourceOperatorStateSection resourceId="host:scheduled-desc" />
+    ));
+    const scheduled = await screen.findByText('Maintenance window scheduled.');
+    expect(scheduled.parentElement).toHaveTextContent(
+      'Attention on this resource and its descendants',
+    );
+    unmount();
+
+    syncSessionPresentationPolicy({ tokenScopes: ['monitoring:read'] });
+    const expiredStart = new Date(Date.now() - 7_200_000).toISOString();
+    const expiredEnd = new Date(Date.now() - 3_600_000).toISOString();
+    apiClientMock.apiFetchJSON.mockResolvedValueOnce({
+      configured: true,
+      state: {
+        canonicalId: 'host:expired-ro',
+        monitoringMode: 'normal',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: false,
+        autoRemediationPolicy: {
+          enabled: true,
+          capabilityNames: ['restart'],
+          window: { timezone: 'UTC', startMinute: 60, endMinute: 300 },
+        },
+        maintenanceStartAt: expiredStart,
+        maintenanceEndAt: expiredEnd,
+        maintenanceScope: 'resource_and_descendants',
+        maintenanceReason: 'Storage array firmware',
+        setAt: '2026-12-15T17:30:00Z',
+        setBy: 'admin',
+      },
+    });
+
+    render(() => <ResourceOperatorStateSection resourceId="host:expired-ro" />);
+    const expiredNotice = await screen.findByTestId('operator-state-expired-maintenance');
+    expect(expiredNotice).toHaveTextContent('Previous maintenance window ended.');
+    expect(expiredNotice).toHaveTextContent('and its descendants');
+    expect(expiredNotice).toHaveTextContent('Reason: Storage array firmware');
+    expect(screen.getByText('Limited (1 action, 01:00–05:00 UTC)')).toBeInTheDocument();
+  });
+
+  it('requires inline confirmation before clearing overrides and guards invalid auto-policy on schedule save', async () => {
+    const start = new Date(Date.now() + 3_600_000).toISOString();
+    const end = new Date(Date.now() + 7_200_000).toISOString();
+    apiClientMock.apiFetchJSON.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') return undefined;
+      return {
+        configured: true,
+        state: {
+          canonicalId: 'host:confirm-clear',
+          monitoringMode: 'muted',
+          lifecycleState: 'active',
+          intentionallyOffline: false,
+          neverAutoRemediate: true,
+          maintenanceStartAt: start,
+          maintenanceEndAt: end,
+          setAt: '2026-12-15T20:00:00Z',
+          setBy: 'admin',
+        },
+      };
+    });
+
+    render(() => (
+      <ResourceOperatorStateSection
+        resourceId="host:confirm-clear"
+        capabilities={RESTART_CAPABILITY}
+      />
+    ));
+
+    const clearTrigger = await screen.findByRole('button', { name: 'Clear all overrides' });
+    fireEvent.click(clearTrigger);
+
+    expect(screen.getByText('Clear all operator overrides for this resource?')).toBeInTheDocument();
+    expect(
+      apiClientMock.apiFetchJSON.mock.calls.filter(([, init]) => init?.method === 'DELETE'),
+    ).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('Clear all operator overrides for this resource?')).toBeNull();
+    expect(
+      apiClientMock.apiFetchJSON.mock.calls.filter(([, init]) => init?.method === 'DELETE'),
+    ).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all overrides' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear overrides' }));
+
+    await waitFor(() => {
+      expect(
+        apiClientMock.apiFetchJSON.mock.calls.filter(([, init]) => init?.method === 'DELETE'),
+      ).toHaveLength(1);
+    });
+  });
+
+  it('keeps Save window and Cancel window disabled while automatic-action limits have a validation error', async () => {
+    const start = new Date(Date.now() + 3_600_000).toISOString();
+    const end = new Date(Date.now() + 7_200_000).toISOString();
+    apiClientMock.apiFetchJSON.mockResolvedValue({
+      configured: true,
+      state: {
+        canonicalId: 'host:invalid-auto-draft',
+        monitoringMode: 'normal',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: false,
+        maintenanceStartAt: start,
+        maintenanceEndAt: end,
+        setAt: '2026-12-15T20:00:00Z',
+        setBy: 'admin',
+      },
+    });
+
+    render(() => (
+      <ResourceOperatorStateSection
+        resourceId="host:invalid-auto-draft"
+        capabilities={RESTART_CAPABILITY}
+      />
+    ));
+
+    const cancelWindow = await screen.findByRole('button', { name: 'Cancel window' });
+    expect(cancelWindow).toBeEnabled();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Limit automatic actions for this resource' }),
+    );
+    expect(screen.getByText('Select at least one eligible capability.')).toBeInTheDocument();
+    expect(cancelWindow).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit window' }));
+    expect(screen.getByRole('button', { name: 'Save window' })).toBeDisabled();
   });
 });
