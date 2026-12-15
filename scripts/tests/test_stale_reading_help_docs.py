@@ -2164,6 +2164,19 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         self.assertIn("temperature.current ? 'Temperature' : 'Last known temperature'", disk_drawer)
         self.assertIn("label: 'Last known temperature'", disk_detail)
 
+    def test_unified_resources_documents_whole_map_two_minute_reading_expiry(self):
+        doc = " ".join(doc_text("docs/UNIFIED_RESOURCES.md").split())
+        for phrase in (
+            "If the entire map goes two minutes without a new sample, healthy dots change to **not reporting** across both layouts, the inspector, and saved images while keeping warnings, critical findings, and off states visible, and restore reported health automatically when fresh readings arrive.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        map_model = doc_text(
+            "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts"
+        )
+        self.assertIn("export const MAP_LIVE_SAMPLE_MAX_AGE_MS = 2 * 60 * 1000;", map_model)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
