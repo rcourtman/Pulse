@@ -779,4 +779,6 @@ class NpmAuditRetryTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    from parallel_unittest_support import main_or_exit
+
+    main_or_exit(__name__)
