@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "decision": "Selected 6 high-signal screenshots covering Map with docked inspector, Machines VMs on stable, Pulse Business in Plans and Billing, a Before/Now comparison of compact resource detail charts, Workloads I/O rate colouring, and Backup Coverage unprotected evidence.",
+  "decision": "Selected 6 high-signal captures covering the major visible UI improvements in Pulse v6.11.0 across Map, Machines VMs, Plans & Billing, compact resource detail charts (Before/Now), Workloads I/O rate colouring and Availability Fleet freshness.",
   "captures": [
     {
-      "id": "map-docked-inspector",
+      "id": "infrastructure-map-docked-inspector",
       "title": "Infrastructure Map with docked inspector",
-      "description": "Map graduates to the stable channel with hosts, workloads, networks, storage, backups and a docked split-pane inspector beside the diagram.",
+      "description": "Map graduates to the stable channel with a docked inspector beside the diagram for live traffic, networks, storage and backups.",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -18,7 +18,7 @@
             "action": "wait",
             "locator": {
               "kind": "testid",
-              "value": "infrastructure-map-networks-summary",
+              "value": "infrastructure-map-viewport",
               "exact": true,
               "nth": 0
             }
@@ -27,7 +27,7 @@
             "action": "click",
             "locator": {
               "kind": "testid",
-              "value": "infrastructure-map-networks-summary",
+              "value": "infrastructure-map-traffic-summary",
               "exact": true,
               "nth": 0
             }
@@ -35,13 +35,7 @@
         ],
         "ready": {
           "kind": "testid",
-          "value": "infrastructure-map-network-list",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "infrastructure-map",
+          "value": "infrastructure-map-drawer",
           "exact": true,
           "nth": 0
         }
@@ -49,9 +43,9 @@
       "section": "Highlights"
     },
     {
-      "id": "machines-vms-stable",
-      "title": "Machines VMs tab for Libvirt and XCP-ng",
-      "description": "The VMs tab graduates to the stable channel, listing Libvirt/KVM and XCP-ng virtual machines reported by standalone agents in one table.",
+      "id": "machines-vms-tab",
+      "title": "Machines VMs tab on the stable channel",
+      "description": "Machines now lists Libvirt, KVM and XCP-ng virtual machines reported by standalone host agents on the stable channel.",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -59,20 +53,10 @@
       "before": null,
       "after": {
         "route": "/standalone/vms",
-        "steps": [
-          {
-            "action": "wait",
-            "locator": {
-              "kind": "text",
-              "value": "kvm-app-prod-01",
-              "exact": true,
-              "nth": 0
-            }
-          }
-        ],
+        "steps": [],
         "ready": {
           "kind": "text",
-          "value": "xcp-gateway-01",
+          "value": "kvm-app-prod-01",
           "exact": true,
           "nth": 0
         },
@@ -86,11 +70,11 @@
       "section": "Highlights"
     },
     {
-      "id": "pulse-business-plan",
+      "id": "plans-billing-pulse-business",
       "title": "Pulse Business in Plans & Billing",
-      "description": "Plans & Billing adds Pulse Business with unlimited seats, custom app and PDF branding, and next-business-day support.",
+      "description": "Plans & Billing now offers Pulse Business with unlimited seats, custom app and PDF branding, and next-business-day support.",
       "viewport": {
-        "width": 1280,
+        "width": 1440,
         "height": 900
       },
       "before": null,
@@ -115,33 +99,23 @@
       "section": "Highlights"
     },
     {
-      "id": "compact-resource-detail-drawer",
+      "id": "resource-drawer-compact-charts",
       "title": "Charts closer to the top of resource details",
-      "description": "Expanding a Proxmox node merges the title, tabs and time range into one compact bar so metrics charts sit near the top.",
+      "description": "Expanding a Proxmox, Docker or Storage row puts charts near the top with time controls beside the tabs and compact header chrome.",
       "viewport": {
         "width": 1440,
-        "height": 960
+        "height": 900
       },
       "before": {
-        "route": "/proxmox/overview",
+        "route": "/proxmox",
         "steps": [
-          {
-            "action": "wait",
-            "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "Expand details for",
-              "exact": false,
-              "nth": 0
-            }
-          },
           {
             "action": "click",
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Expand details for",
-              "exact": false,
+              "name": "Expand details for pve1",
+              "exact": true,
               "nth": 0
             }
           }
@@ -149,36 +123,20 @@
         "ready": {
           "kind": "testid",
           "value": "guest-history-plot",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "node-drawer",
           "exact": true,
           "nth": 0
         }
       },
       "after": {
-        "route": "/proxmox/overview",
+        "route": "/proxmox",
         "steps": [
-          {
-            "action": "wait",
-            "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "Expand details for",
-              "exact": false,
-              "nth": 0
-            }
-          },
           {
             "action": "click",
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Expand details for",
-              "exact": false,
+              "name": "Expand details for pve1",
+              "exact": true,
               "nth": 0
             }
           }
@@ -186,12 +144,6 @@
         "ready": {
           "kind": "testid",
           "value": "guest-history-plot",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "node-drawer",
           "exact": true,
           "nth": 0
         }
@@ -199,26 +151,17 @@
       "section": "What's improved"
     },
     {
-      "id": "workloads-io-rate-colours",
-      "title": "Workloads I/O rate colouring in View",
-      "description": "Open View on Workloads and switch I/O values to By rate to colour active disk and network rates by throughput.",
+      "id": "workloads-io-rate-colors",
+      "title": "Workloads I/O rate colouring",
+      "description": "Open View on Workloads to colour disk and network throughput by rate band, with an inline legend separating activity from alerts.",
       "viewport": {
-        "width": 1440,
-        "height": 1080
+        "width": 1800,
+        "height": 960
       },
       "before": null,
       "after": {
-        "route": "/proxmox/overview",
+        "route": "/proxmox",
         "steps": [
-          {
-            "action": "wait",
-            "locator": {
-              "kind": "testid",
-              "value": "workloads-table-surface",
-              "exact": true,
-              "nth": 0
-            }
-          },
           {
             "action": "click",
             "locator": {
@@ -256,51 +199,31 @@
       "section": "What's improved"
     },
     {
-      "id": "backup-coverage-evidence",
-      "title": "Backup Coverage explains unprotected workloads",
-      "description": "Unprotected rows show why a guest lacks backup coverage, and expanding docs-portal-01 reveals the evidence behind the Unprotected status.",
+      "id": "availability-fleet-freshness",
+      "title": "Availability freshness and failures in view",
+      "description": "Availability keeps each check's freshness age beside its latency or error across Table and Fleet views, with history strips and retry on errors.",
       "viewport": {
         "width": 1440,
-        "height": 980
+        "height": 900
       },
       "before": null,
       "after": {
-        "route": "/proxmox/backups/coverage?q=docs-portal-01&posture=unprotected",
-        "steps": [
-          {
-            "action": "wait",
-            "locator": {
-              "kind": "text",
-              "value": "Only guest snapshots",
-              "exact": true,
-              "nth": 0
-            }
-          },
-          {
-            "action": "click",
-            "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "Expand details for docs-portal-01",
-              "exact": false,
-              "nth": 0
-            }
-          }
-        ],
+        "route": "/availability?view=fleet",
+        "steps": [],
         "ready": {
           "kind": "testid",
-          "value": "proxmox-coverage-detail",
+          "value": "availability-fleet-grid",
           "exact": true,
           "nth": 0
         },
         "crop": {
           "kind": "testid",
-          "value": "proxmox-coverage-detail",
+          "value": "availability-page",
           "exact": true,
           "nth": 0
         }
       },
-      "section": "Proxmox, PBS and backups"
+      "section": "Monitoring and service health"
     }
   ]
 }
