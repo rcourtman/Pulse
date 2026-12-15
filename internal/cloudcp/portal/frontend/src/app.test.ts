@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { installPortalApp } from './app';
 import { createPortalRuntime } from './runtime';
+import { resetPortalServerClockOffset } from './server_clock';
 import { createPortalStore } from './store';
 import type { PortalBootstrapData } from './types';
 
@@ -42,12 +43,18 @@ const bootstrapDefaults: Omit<PortalBootstrapData, 'authenticated' | 'email' | '
 
 describe('portal app', function() {
   beforeEach(function() {
+    resetPortalServerClockOffset();
     document.body.innerHTML = `
       <div id="portal-user-info"></div>
       <div id="portal-app-root"></div>
       <div id="toast"></div>
     `;
     vi.restoreAllMocks();
+  });
+
+  afterEach(function() {
+    resetPortalServerClockOffset();
+    vi.useRealTimers();
   });
 
   it('refreshes authenticated startup bootstrap through the owned app entrypoint', async function() {
@@ -381,5 +388,105 @@ describe('portal app', function() {
     app.showToast('Could not save', true);
     expect(toast?.getAttribute('role')).toBe('alert');
     expect(toast?.getAttribute('aria-live')).toBe('assertive');
+  });
+
+  it('calibrates Clients staleness and recency from bootstrap HTTP Date under skewed browser clocks', async function() {
+    vi.useFakeTimers();
+    var serverMs = Date.parse('2026-12-15T18:49:00Z');
+    var accounts = [
+      {
+        id: 'acct_skew',
+        name: 'Northwind MSP',
+        kind: 'msp',
+        kind_label: 'MSP',
+        role: 'owner',
+        can_manage: true,
+        has_billing: true,
+        members: [],
+        workspaces: [
+          {
+            id: 'ws_fresh',
+            display_name: 'Alpine Clinics',
+            state: 'active',
+            healthy: true,
+            health_status: 'healthy' as const,
+            setup_status: 'ready' as const,
+            agent_count: 4,
+            alert_route_count: 1,
+            report_schedule_count: 1,
+            last_health_check: '2026-12-15T18:48:30Z',
+            last_agent_seen_at: '2026-12-15T18:47:00Z',
+            created_at: '2026-11-18T10:00:00Z',
+          },
+          {
+            id: 'ws_stale',
+            display_name: 'Meridian Dental',
+            state: 'active',
+            healthy: true,
+            health_status: 'healthy' as const,
+            setup_status: 'ready' as const,
+            agent_count: 3,
+            alert_route_count: 1,
+            report_schedule_count: 1,
+            last_health_check: '2026-12-15T18:31:00Z',
+            last_agent_seen_at: '2026-12-15T18:27:00Z',
+            created_at: '2026-11-22T14:30:00Z',
+          },
+        ],
+      },
+    ];
+
+    // +1h fast browser clock: Alpine Clinics must remain Healthy/Ready after bootstrap HTTP Date arrives.
+    vi.setSystemTime(serverMs + 3_600_000);
+    var storeFast = createPortalStore(bootstrapDefaults, {
+      authenticated: true,
+      email: 'owner@example.com',
+      accounts: accounts,
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({
+        'content-type': 'application/json',
+        date: new Date(serverMs).toUTCString(),
+      }),
+      json: async function() {
+        return { authenticated: true, email: 'owner@example.com', accounts: accounts };
+      },
+    }));
+
+    var appFast = installPortalApp({
+      bootstrapDefaults: bootstrapDefaults,
+      store: storeFast,
+    });
+    await appFast.startupRefresh;
+
+    var freshRow = document.querySelector('[data-workspace-row="ws_fresh"]');
+    var staleRow = document.querySelector('[data-workspace-row="ws_stale"]');
+    expect(freshRow?.textContent).toContain('Healthy');
+    expect(freshRow?.textContent).toContain('Ready');
+    expect(freshRow?.textContent).toContain('Last agent 2m ago');
+    expect(staleRow?.textContent).toContain('Stale · 18m');
+    expect(staleRow?.textContent).toContain('Review');
+    expect(staleRow?.textContent).toContain('Last agent 22m ago');
+
+    // -1h slow browser clock: Meridian Dental must still surface Stale · 18m / Review.
+    resetPortalServerClockOffset();
+    vi.setSystemTime(serverMs - 3_600_000);
+    var storeSlow = createPortalStore(bootstrapDefaults, {
+      authenticated: true,
+      email: 'owner@example.com',
+      accounts: accounts,
+    });
+    var appSlow = installPortalApp({
+      bootstrapDefaults: bootstrapDefaults,
+      store: storeSlow,
+    });
+    await appSlow.startupRefresh;
+
+    var slowStaleRow = document.querySelector('[data-workspace-row="ws_stale"]');
+    expect(slowStaleRow?.textContent).toContain('Stale · 18m');
+    expect(slowStaleRow?.textContent).toContain('Review');
+    expect(slowStaleRow?.textContent).toContain('Last agent 22m ago');
   });
 });

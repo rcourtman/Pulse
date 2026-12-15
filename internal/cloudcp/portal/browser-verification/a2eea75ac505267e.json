@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "parent": "ba124fa31c8b24d56c43d171176d23957de20d0d",
+  "content_fingerprint": "a2eea75ac505267e",
+  "verified_blobs": {
+    "internal/cloudcp/portal/dist/build_manifest.json": "d200467e3e6a25d16ef2966a73735574283b4fbb",
+    "internal/cloudcp/portal/dist/portal_app.js": "6dded8d501954f31f229d8c660d20bc73b4292b5",
+    "internal/cloudcp/portal/frontend/src/api.test.ts": "b01a788906cfbcb4a43f30b39106efbec0c337ca",
+    "internal/cloudcp/portal/frontend/src/api.ts": "a91708d52a3291bc416db2d283b67328c8df259a",
+    "internal/cloudcp/portal/frontend/src/app.test.ts": "eeeaeb9251d2d0a6fdb3e6e540f098a82a4cfaf5",
+    "internal/cloudcp/portal/frontend/src/provider_plan.test.ts": "2b4b95aeb5301d7d02f128ecd4168f71e395a5b7",
+    "internal/cloudcp/portal/frontend/src/provider_plan.ts": "fd7380fc06d2ffa5d5278917c4b7acc8fc323483",
+    "internal/cloudcp/portal/frontend/src/server_clock.test.ts": "a169af8338e64fc9ea79090c8914f07b04021089",
+    "internal/cloudcp/portal/frontend/src/server_clock.ts": "c62267717c483428304587292bcbd916572d019b",
+    "internal/cloudcp/portal/frontend/src/shell.ts": "60e36c9dc3c2abff6994b3dc99d6eb80df24dc7b",
+    "internal/cloudcp/portal/frontend/src/workspace_presentation.test.ts": "3837a304736e37521587c0ad365318dc37dec0ca",
+    "internal/cloudcp/portal/frontend/src/workspace_presentation.ts": "1f7a3466c4751c8a41c4ae3679d82c6cb74537cc"
+  },
+  "verified_at": "2026-12-15T14:31:22.134095+00:00",
+  "surface": "Embedded Pulse Account /portal Clients overview and Client onboarding panel: control-plane HTTP Date server-clock anchoring for workspace staleness, agent recency, and provider plan expiry under +1h fast and -1h slow browser clocks",
+  "command": "pulse-worker-browser /var/lib/pulse-maintainer/worker-outputs/web-product-kolz551u/capture_portal_server_clock.cjs internal/cloudcp/portal/dist internal/cloudcp/portal/templates/portal.html .tmp-browser-proof/captures portal-after",
+  "runtime": {
+    "playwright": "pulse-worker-browser",
+    "chromium": "headless"
+  },
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "checks": 12,
+  "result": "passed",
+  "fixture": "Real portal.html template, rebuilt portal_app.js/portal_app.css, loopback HTTP server returning live Date: Tue, 15 Dec 2026 18:49:00 GMT and Cache-Control: no-store, browser clocks shifted +1h fast (19:49:00Z) and -1h slow (17:49:00Z) in UTC, reserved example.com identities covering fresh healthy (Alpine Clinics, 30s), 18m-stale healthy (Meridian Dental), onboarding (Harbor Logistics, 45s), and unhealthy (Bayside Legal).",
+  "comparisons": "Under +1h fast browser clock, baseline ba124fa31c falsely flipped healthy Alpine Clinics and onboarding Harbor Logistics to amber Stale \u00b7 1h / Review (hiding the Clients in setup card and showing 0 ready / 4 to review, and flipping Alpine Clinics' drawer to Stale \u00b7 1h ago / Review workspace state). Under -1h slow browser clock, baseline falsely hid 18m-stale Meridian Dental as green Healthy / Ready with Last agent <1m ago and drawer Healthy \u00b7 <1m ago / 3 agents \u00b7 <1m ago. Final source calibrates from the live HTTP Date header and renders identical truthful states under both +1h fast and -1h slow clocks (byte-for-byte identical 1440x900 light overview 591b3bd8...): Alpine Clinics Ready/Healthy/Last agent 2m ago (drawer Healthy \u00b7 <1m ago / 4 agents \u00b7 2m ago), Meridian Dental Review/Stale \u00b7 18m/Last agent 22m ago (drawer Stale \u00b7 18m ago / 3 agents \u00b7 22m ago), Harbor Logistics Install agent/Healthy in Clients in setup, Bayside Legal Review/Unhealthy/Last agent 30m ago, with 0 console/page errors and 0px horizontal overflow across all 12 captures.",
+  "captures": {
+    "count": 12,
+    "pairs": 6,
+    "states": [
+      "fast-overview-desktop-light",
+      "fast-drawer-desktop-dark",
+      "fast-overview-phone-light",
+      "slow-overview-desktop-light",
+      "slow-drawer-desktop-dark",
+      "slow-overview-phone-dark"
+    ],
+    "location": "Worker output directory /var/lib/pulse-maintainer/worker-outputs/web-product-kolz551u/ (portal-before-*.png and portal-after-*.png); all 12 images visually inspected via read_file."
+  },
+  "limits": "Portal frontend presentation, embedded bundle, and Go portal sync/unit tests verified; full Go suite runs in publisher PR CI. Main frontend-modern guard skips internal/cloudcp/portal; this receipt independently binds its own parent and final blob hashes."
+}

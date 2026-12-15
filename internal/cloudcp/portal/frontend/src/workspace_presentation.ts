@@ -1,4 +1,5 @@
 import type { PortalWorkspaceSummary } from './types';
+import { getPortalServerDate } from './server_clock';
 
 export type WorkspaceHealthState = 'healthy' | 'stale' | 'checking' | 'unhealthy';
 export type WorkspaceSetupState = 'ready' | 'setup_path' | 'install_agents' | 'configure_outputs' | 'review';
@@ -33,7 +34,7 @@ function parseTimestampMs(value?: string): number | null {
   return Number.isNaN(ms) ? null : ms;
 }
 
-export function formatWorkspaceAge(value?: string, now = new Date()): string {
+export function formatWorkspaceAge(value?: string, now = getPortalServerDate()): string {
   var timestampMs = parseTimestampMs(value);
   if (timestampMs === null) return '';
   var elapsedMs = Math.max(0, now.getTime() - timestampMs);
@@ -46,22 +47,22 @@ export function formatWorkspaceAge(value?: string, now = new Date()): string {
   return String(days) + 'd';
 }
 
-export function workspaceHealthCheckAge(workspace: PortalWorkspaceSummary, now = new Date()): string {
+export function workspaceHealthCheckAge(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string {
   return formatWorkspaceAge(workspace.last_health_check, now);
 }
 
-export function workspaceLastAgentAge(workspace: PortalWorkspaceSummary, now = new Date()): string {
+export function workspaceLastAgentAge(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string {
   return formatWorkspaceAge(workspace.last_agent_seen_at, now);
 }
 
-export function isWorkspaceHealthCheckStale(workspace: PortalWorkspaceSummary, now = new Date()): boolean {
+export function isWorkspaceHealthCheckStale(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): boolean {
   if (String(workspace.state || '') !== 'active') return false;
   var checkedAt = parseTimestampMs(workspace.last_health_check);
   if (checkedAt === null) return false;
   return now.getTime() - checkedAt > WORKSPACE_HEALTH_STALE_MS;
 }
 
-export function workspaceHealthState(workspace: PortalWorkspaceSummary, now = new Date()): WorkspaceHealthState {
+export function workspaceHealthState(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): WorkspaceHealthState {
   var baseStatus: 'healthy' | 'checking' | 'unhealthy';
   if (workspace.health_status === 'healthy' || workspace.health_status === 'checking' || workspace.health_status === 'unhealthy') {
     baseStatus = workspace.health_status;
@@ -78,7 +79,7 @@ export function workspaceHealthState(workspace: PortalWorkspaceSummary, now = ne
   return baseStatus;
 }
 
-export function workspaceStatusCopy(workspace: PortalWorkspaceSummary, now = new Date()): string {
+export function workspaceStatusCopy(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string {
   var status = workspaceHealthState(workspace, now);
   var state = String(workspace.state || '');
   var checkAge = workspaceHealthCheckAge(workspace, now);
@@ -104,7 +105,7 @@ export function workspaceStatusCopy(workspace: PortalWorkspaceSummary, now = new
   return 'Latest health check is still pending.';
 }
 
-export function workspaceHealthLabel(workspace: PortalWorkspaceSummary, now = new Date()): string {
+export function workspaceHealthLabel(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string {
   var status = workspaceHealthState(workspace, now);
   var checkAge = workspaceHealthCheckAge(workspace, now);
   if (status === 'stale') {
@@ -115,7 +116,7 @@ export function workspaceHealthLabel(workspace: PortalWorkspaceSummary, now = ne
   return 'Checking';
 }
 
-export function workspaceHealthTitle(workspace: PortalWorkspaceSummary, now = new Date()): string {
+export function workspaceHealthTitle(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string {
   var status = workspaceHealthState(workspace, now);
   var checkAge = workspaceHealthCheckAge(workspace, now);
   if (status === 'stale') {
@@ -132,7 +133,7 @@ export function workspaceHealthTitle(workspace: PortalWorkspaceSummary, now = ne
   return 'Health check pending';
 }
 
-export function workspaceRowNote(workspace: PortalWorkspaceSummary, now = new Date()): string {
+export function workspaceRowNote(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string {
   var status = workspaceHealthState(workspace, now);
   var state = String(workspace.state || '');
   if (state === 'suspended') return 'Suspended';
@@ -178,7 +179,7 @@ export function workspaceActiveAlertLabel(workspace: PortalWorkspaceSummary): st
   return parts.join(', ');
 }
 
-export function workspaceActiveAlertsUpdatedLabel(workspace: PortalWorkspaceSummary, now = new Date()): string {
+export function workspaceActiveAlertsUpdatedLabel(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string {
   var age = formatWorkspaceAge(workspace.active_alerts_updated_at, now);
   if (!age) return 'no alert data yet';
   return 'as of ' + age + ' ago';
@@ -206,7 +207,7 @@ function explicitSetupStatus(workspace: PortalWorkspaceSummary): WorkspaceSetupS
   return '';
 }
 
-export function workspaceSetupState(workspace: PortalWorkspaceSummary, now = new Date()): WorkspaceSetupState {
+export function workspaceSetupState(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): WorkspaceSetupState {
   var state = String(workspace.state || '');
   var health = workspaceHealthState(workspace, now);
   if (state !== 'active' || health === 'unhealthy' || health === 'stale') return 'review';
@@ -231,7 +232,7 @@ export function workspaceSetupState(workspace: PortalWorkspaceSummary, now = new
   return 'setup_path';
 }
 
-export function workspaceSetupLabel(workspace: PortalWorkspaceSummary, now = new Date()): string {
+export function workspaceSetupLabel(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string {
   switch (workspaceSetupState(workspace, now)) {
     case 'ready':
       return 'Ready';
@@ -246,7 +247,7 @@ export function workspaceSetupLabel(workspace: PortalWorkspaceSummary, now = new
   }
 }
 
-export function workspaceSetupNextStep(workspace: PortalWorkspaceSummary, now = new Date()): string {
+export function workspaceSetupNextStep(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string {
   switch (workspaceSetupState(workspace, now)) {
     case 'ready':
       return 'Open the workspace when you need to work inside this client boundary.';
@@ -265,7 +266,7 @@ export function workspaceIdentityCopy(workspace: PortalWorkspaceSummary): string
   return 'Client workspace boundary: ' + workspace.display_name + '. Hostnames can repeat across clients because agents, alerts, and reports stay scoped to this workspace.';
 }
 
-export function workspaceSetupDiagnostics(workspace: PortalWorkspaceSummary, now = new Date()): string[] {
+export function workspaceSetupDiagnostics(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string[] {
   var setup = workspaceSetupState(workspace, now);
   var diagnostics: string[] = [];
   if (setup === 'ready') {
@@ -311,7 +312,7 @@ function workspaceReportScheduleCount(workspace: PortalWorkspaceSummary): unknow
   return workspace.report_schedule_count;
 }
 
-export function workspaceSetupGuide(workspace: PortalWorkspaceSummary, now = new Date()): WorkspaceSetupGuide {
+export function workspaceSetupGuide(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): WorkspaceSetupGuide {
   var setup = workspaceSetupState(workspace, now);
   if (setup === 'ready') {
     return {
@@ -360,7 +361,7 @@ export function workspaceSetupGuide(workspace: PortalWorkspaceSummary, now = new
   };
 }
 
-export function workspaceSetupSteps(workspace: PortalWorkspaceSummary, now = new Date()): WorkspaceSetupStepModel[] {
+export function workspaceSetupSteps(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): WorkspaceSetupStepModel[] {
   var setup = workspaceSetupState(workspace, now);
   var state = String(workspace.state || '');
   var isActive = state === 'active';
@@ -422,7 +423,7 @@ export function workspaceOutputsActionLabel(workspace: PortalWorkspaceSummary): 
   return workspaceNeedsAlertRoutes(workspace) ? 'Set up alerts' : 'Open reports';
 }
 
-export function workspaceGuidanceCopy(workspace: PortalWorkspaceSummary, now = new Date()): string {
+export function workspaceGuidanceCopy(workspace: PortalWorkspaceSummary, now = getPortalServerDate()): string {
   var status = workspaceHealthState(workspace, now);
   var state = String(workspace.state || '');
   if (state === 'active' && status === 'healthy') {
