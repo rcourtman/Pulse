@@ -296,10 +296,11 @@ describe('server-clock anchoring for Patrol, Approvals, Connections, Proxmox set
         targetName: 'app-db-01',
         status: 'pending',
         riskLevel: 'medium',
-        title: 'Vacuum journald logs',
+        command: 'journalctl --vacuum-time=7d',
+        context: 'Reclaims journald space on app-db-01',
         requestedAt: new Date(SERVER_NOW_MS - 60_000).toISOString(),
         expiresAt: twoHoursAhead,
-      } as ApprovalRequest,
+      },
     ]);
 
     render(() => <ApprovalBanner />);
@@ -321,10 +322,13 @@ describe('server-clock anchoring for Patrol, Approvals, Connections, Proxmox set
       runtime_state: 'active',
       interval_ms: 15 * 60 * 1000,
       last_patrol_at: tenMinAgo,
+      last_duration_ms: 42_000,
       next_patrol_at: fifteenMinAhead,
       resources_checked: 24,
       findings_count: 0,
+      fixed_count: 0,
       error_count: 0,
+      summary: { critical: 0, warning: 0, watch: 0, info: 0 },
     };
 
     const latestRun: PatrolRunRecord = {
@@ -340,10 +344,20 @@ describe('server-clock anchoring for Patrol, Approvals, Connections, Proxmox set
       guests_checked: 18,
       docker_checked: 4,
       storage_checked: 0,
+      hosts_checked: 0,
+      truenas_checked: 0,
+      pbs_checked: 0,
+      pmg_checked: 0,
+      kubernetes_checked: 0,
       new_findings: 0,
       existing_findings: 0,
+      rejected_findings: 0,
       resolved_findings: 0,
+      auto_fix_count: 0,
+      findings_summary: 'No active findings.',
       error_count: 0,
+      triage_flags: 0,
+      tool_call_count: 0,
     };
 
     // +1h fast workstation clock
@@ -365,6 +379,7 @@ describe('server-clock anchoring for Patrol, Approvals, Connections, Proxmox set
     ).toBeGreaterThan(0);
     expect(
       resolvePatrolCheckReadinessState({
+        setupRequired: false,
         patrolEnabled: true,
         latestRun,
         patrolStatus,
@@ -395,10 +410,11 @@ describe('server-clock anchoring for Patrol, Approvals, Connections, Proxmox set
       targetName: 'app-db-01',
       status: 'pending',
       riskLevel: 'medium',
-      title: 'Vacuum journald logs',
+      command: 'journalctl --vacuum-time=7d',
+      context: 'Reclaims journald space on app-db-01',
       requestedAt: tenMinAgo,
       expiresAt: fifteenMinAhead,
-    } as ApprovalRequest;
+    };
 
     expect(isLivePendingApproval(approval)).toBe(true);
     expect(getApprovalExpiryStatusLabel(approval.expiresAt)).toBe('expires 15m 0s');
@@ -412,13 +428,14 @@ describe('server-clock anchoring for Patrol, Approvals, Connections, Proxmox set
       category: 'capacity',
       resourceId: 'vm-101',
       resourceName: 'app-db-01',
+      resourceType: 'vm',
       title: 'Disk usage rising',
       description: 'Journald growing',
       detectedAt: tenMinAgo,
-      lastSeen: tenMinAgo,
+      lastSeenAt: tenMinAgo,
       investigationStatus: 'completed',
       investigationOutcome: 'fix_queued',
-    } as UnifiedFinding;
+    };
 
     expect(classifyPatrolFindingWorkType(finding, [approval])).toBe('approval');
     expect(getPatrolWorkTypeComposition([finding], 'ready', [approval]).approval).toBe(1);
@@ -432,6 +449,7 @@ describe('server-clock anchoring for Patrol, Approvals, Connections, Proxmox set
     expect(getServerNow()).toBe(SERVER_NOW_MS);
     expect(
       resolvePatrolCheckReadinessState({
+        setupRequired: false,
         patrolEnabled: true,
         latestRun,
         patrolStatus,
