@@ -93,7 +93,7 @@ func (h *LicenseHandlers) HandleEntitlements(w http.ResponseWriter, r *http.Requ
 }
 
 // withoutLicenseeBillingFields removes the licensee identity and billing state
-// that GET /api/license/status guards with settings:read. The route stays open
+// that the licence status route guards with settings:read. The route stays open
 // to every authenticated caller because plan, capabilities and limits are
 // read by monitoring tools, but an API token without settings:read (for
 // example an agent report token or a kiosk's monitoring:read token) must not
