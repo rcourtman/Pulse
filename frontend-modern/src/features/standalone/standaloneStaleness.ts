@@ -12,6 +12,7 @@ import {
 } from '@/features/platformPage/staleSourceSummary';
 import { getAgentFirstReportStatusIndicator } from '@/utils/agentResources';
 import { formatRelativeTime } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { getSimpleStatusIndicator, type StatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -133,7 +134,7 @@ export const hasExplicitBackendAgentStaleness = (machine: Resource | undefined |
 
 export const getStandaloneMachineStaleness = (
   machine: Resource | undefined | null,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
   options?: { includeClockStale?: boolean },
 ): StandaloneStaleNotice | null => {
   if (!machine || machine.type !== 'agent' || getAgentFirstReportStatusIndicator(machine)) {
@@ -187,7 +188,7 @@ export const getStandaloneMachineStaleness = (
 
 export const getStandaloneMachineStatusIndicator = (
   machine: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): StatusIndicator => {
   const base = getStandaloneResourceStatusIndicator(machine, nowMs);
   if (base.variant === 'danger' || getAgentFirstReportStatusIndicator(machine)) return base;
@@ -199,7 +200,7 @@ export const getStandaloneMachineStatusIndicator = (
 export const getStandaloneVMStaleness = (
   vm: Resource,
   parentHost?: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): StandaloneStaleNotice | null => {
   const healthStale = getResourceStaleness(vm);
   const agentHealthStale = isBackendHealthStaleForAgent(vm, healthStale);
@@ -250,7 +251,7 @@ const getItemSilenceMs = (item: StaleSourceItem, nowMs: number): number | null =
 
 const formatStaleSourceList = (
   entries: readonly StandaloneStaleSourceEntry[],
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): string => {
   const byKey = new Map<string, StaleSourceItem>();
   for (const entry of entries) {
@@ -305,7 +306,7 @@ const formatStaleSourceList = (
 
 export const describeStaleStandaloneMachinesParts = (
   entries: readonly StandaloneStaleSourceEntry[],
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): StandaloneStaleBannerParts | null => {
   const list = formatStaleSourceList(entries, nowMs);
   return list
@@ -318,7 +319,7 @@ export const describeStaleStandaloneMachinesParts = (
 
 export const describeStaleStandaloneMachines = (
   entries: readonly StandaloneStaleSourceEntry[],
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): string | null => {
   const list = formatStaleSourceList(entries, nowMs);
   return list
@@ -328,7 +329,7 @@ export const describeStaleStandaloneMachines = (
 
 export const describeStaleStandaloneVMsParts = (
   entries: readonly StandaloneStaleSourceEntry[],
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): StandaloneStaleBannerParts | null => {
   const list = formatStaleSourceList(entries, nowMs);
   return list
@@ -341,7 +342,7 @@ export const describeStaleStandaloneVMsParts = (
 
 export const describeStaleStandaloneVMs = (
   entries: readonly StandaloneStaleSourceEntry[],
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): string | null => {
   const list = formatStaleSourceList(entries, nowMs);
   return list

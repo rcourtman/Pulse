@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
+import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import {
   compareStaleSourceItems,
   describeStaleSourceItems,
@@ -269,4 +270,35 @@ it('keeps the oldest provider readings and exposes longer reported staleness unt
   expect(describeStaleSourceItems(items.slice(0, 1), NOW + 43 * MINUTE, options)).toBe(
     'Last vCenter reading: North 45 mins ago.',
   );
+});
+
+it('anchors default stale source age resolution and sorting to synced server time under browser clock skew', () => {
+  const serverMs = Date.parse('2026-12-14T18:49:12.000Z');
+  const skewedFastMs = serverMs + HOUR;
+  vi.useFakeTimers({ now: skewedFastMs });
+
+  try {
+    observeServerDateHeader('Mon, 14 Dec 2026 18:49:12 GMT', {
+      requestStartedAtMs: skewedFastMs - 20,
+      responseReceivedAtMs: skewedFastMs,
+    });
+    expect(resolveStaleSourceAge(serverMs - 25 * MINUTE, null)).toBe('25m');
+    const timestamped = {
+      id: 'ts',
+      name: 'Alpha',
+      lastReadingMs: serverMs - 20 * MINUTE,
+      reportedAge: null,
+    };
+    const reported = {
+      id: 'rep',
+      name: 'Beta',
+      lastReadingMs: null,
+      reportedAge: '30m',
+    };
+    // 30m reported silence must sort ahead of 20m timestamped silence even on a +1h skewed clock.
+    expect(compareStaleSourceItems(reported, timestamped)).toBeLessThan(0);
+  } finally {
+    resetServerClockOffset();
+    vi.useRealTimers();
+  }
 });

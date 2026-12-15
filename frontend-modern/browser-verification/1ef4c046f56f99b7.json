@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "3d9e151efa0f29cd7f96f50d0e15fe8338ce24bf",
+  "verified_at": "2026-12-14T23:43:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts",
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts",
+    "frontend-modern/src/features/storageBackups/storageStaleAge.ts",
+    "frontend-modern/src/utils/relativeTimeClock.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "7eaabf09c760327d6e0580f516d252c08a91f72a4cd6af98b79e09ae3756c143",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "83405c84850416201f320319d8cc317a6051a148f036ece75ad05c848d7bc38f",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "37d9bd59fb51214fb28094e0e16acb52a4ff9ad713af973789c6800810d2e824",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "a110bfe8205835fe9ea91bf8e6a60ea6adb1a10b71986e11d88a064520688c81",
+    "frontend-modern/src/features/platformPage/staleSourceSummary.ts": "d97bb3fea46a10ed5079bae4fd889115d21c188af16205b32b4041f10da9ce38",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts": "a5ad15729ed03c180789ddbc42265c27713d6c8bca5952f1236adae0777134c2",
+    "frontend-modern/src/features/storageBackups/storageStaleAge.ts": "742d14a2dda86c9118945b18f8ecbc9ca5fdc0ea9347cbd942e2c6baa9f17143",
+    "frontend-modern/src/utils/relativeTimeClock.ts": "9e60870592d8915dbaed245210c3dc08470c9092317901d6870facdc036758df"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 3d9e151efa vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 light/dark with 0 console errors, 0 page errors, and 0px horizontal overflow across all 12 captured screenshots (6 before/after pairs) directly inspected",
+    "/map live estate (lastSeen 15s before server Date header 18:49:12Z) under +1h fast browser clock (19:49:12Z): before falsely showed Last sample 1h ago, the amber Map readings are stale banner, and suppressed Live traffic rates at 1440x900 and 390x844 in light and dark themes; after clears the false stale banner and restores the active Live traffic pill (Busiest: web-gateway 40M/s / 18M/s, 84M/s subnet) and per-VM live flow indicators",
+    "/map genuinely stale estate (lastSeen 25m before server Date header 18:49:12Z) under -1h slow browser clock (17:49:12Z): before falsely hid the stale banner and displayed 25-minute-old traffic rates as live at 1440x900 and 390x844 light; after truthfully restores Last sample 25m ago and the amber Map readings are stale banner while suppressing expired traffic rates"
+  ],
+  "interactions": [
+    "Loaded /map at 1440x900 (light and dark) and 390x844 (light and dark) with browser Date shifted +1h ahead of the server HTTP Date header and verified live estate stale-banner suppression and live traffic restoration",
+    "Loaded /map at 1440x900 light and 390x844 light with browser Date shifted -1h behind the server HTTP Date header on a 25-minute-old estate and verified genuine staleness banner and Last sample 25m ago restoration"
+  ]
+}

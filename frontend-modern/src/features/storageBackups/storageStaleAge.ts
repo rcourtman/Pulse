@@ -1,5 +1,6 @@
 import { parseStaleReportedAgeMs } from '@/features/platformPage/staleSourceSummary';
 import { formatRelativeTime } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 // Go encodes an unset time.Time as year 1; ignore anything before 2000 so
 // zero-time placeholders never fabricate a bogus silence duration.
@@ -21,7 +22,7 @@ const formatCompactSilenceAge = (observedAtMs: number, nowMs: number): string | 
 export function resolveStorageStaleAge(
   observedAtMs: number | null | undefined,
   reportedAge: string | null | undefined,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): string | null {
   if (
     typeof observedAtMs === 'number' &&
@@ -46,7 +47,7 @@ export function resolveStorageStaleAge(
 export function formatStorageStaleRefreshSentence(
   observedAtMs: number | null | undefined,
   reportedAge: string | null | undefined,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): string {
   if (
     typeof observedAtMs === 'number' &&

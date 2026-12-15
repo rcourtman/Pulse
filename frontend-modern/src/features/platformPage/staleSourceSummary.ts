@@ -1,5 +1,6 @@
 import type { Resource } from '@/types/resource';
 import { formatRelativeTime } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getResourceStaleness } from './resourceStaleness';
@@ -97,7 +98,7 @@ const formatCompactSilenceAge = (lastReadingMs: number, nowMs: number): string |
 export const resolveStaleSourceAge = (
   lastReadingMs: number | null,
   reportedAge: string | null,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): string | null => {
   if (
     lastReadingMs !== null &&
@@ -128,7 +129,7 @@ const getStaleSilenceMs = (item: StaleSourceItem, now: number): number | null =>
 export const compareStaleSourceItems = (
   a: StaleSourceItem,
   b: StaleSourceItem,
-  now = Date.now(),
+  now = getServerNow(),
 ): number => {
   const silenceA = getStaleSilenceMs(a, now);
   const silenceB = getStaleSilenceMs(b, now);
@@ -145,7 +146,7 @@ export const summarizeStaleSourceItems = (
   resources: readonly Resource[],
   source: string,
   isStale: (resource: Resource) => boolean,
-  now = Date.now(),
+  now = getServerNow(),
 ): StaleSourceItem[] =>
   resources
     .filter(isStale)
@@ -164,7 +165,7 @@ export const summarizePartitionedStaleSourceItems = (
   source: string | ((resource: Resource) => Pick<StaleSourceItem, 'lastReadingMs' | 'reportedAge'>),
   classify: (resource: Resource) => SourceFreshnessKind | null,
   getScope?: (resource: Resource) => string | undefined,
-  now = Date.now(),
+  now = getServerNow(),
 ): { collectionError: StaleSourceItem[]; stale: StaleSourceItem[] } => {
   const matched: Array<{
     resource: Resource;

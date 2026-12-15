@@ -11,6 +11,7 @@ import {
   observeServerDateHeader,
   resetServerClockOffset,
   useRelativeTimeNow,
+  useServerClockOffsetMs,
 } from '@/utils/relativeTimeClock';
 
 afterEach(() => {
@@ -158,5 +159,36 @@ describe('useRelativeTimeNow', () => {
       }),
     ).toBe(false);
     expect(getServerClockOffsetMs()).toBe(0);
+  });
+
+  it('notifies useServerClockOffsetMs subscribers only when the offset changes', () => {
+    const serverMs = Date.parse('2026-12-14T18:49:12.000Z');
+    const skewedBrowserMs = serverMs + 3_600_000;
+    vi.useFakeTimers({ now: skewedBrowserMs });
+
+    const observed: number[] = [];
+    const dispose = createRoot((dispose) => {
+      const offset = useServerClockOffsetMs();
+      createEffect(() => {
+        observed.push(offset());
+      });
+      return dispose;
+    });
+
+    expect(observed).toEqual([0]);
+    // No 30-second interval timer should be allocated for offset-only readers.
+    expect(vi.getTimerCount()).toBe(0);
+
+    observeServerDateHeader('Mon, 14 Dec 2026 18:49:12 GMT', {
+      requestStartedAtMs: skewedBrowserMs - 20,
+      responseReceivedAtMs: skewedBrowserMs,
+    });
+    expect(observed.length).toBe(2);
+    expect(observed[1]).toBeLessThan(-3_599_000);
+
+    resetServerClockOffset();
+    expect(observed.length).toBe(3);
+    expect(observed[2]).toBe(0);
+    dispose();
   });
 });

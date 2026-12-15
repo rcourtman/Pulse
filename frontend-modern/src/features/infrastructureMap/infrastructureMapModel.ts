@@ -3,6 +3,7 @@ import type { Resource, ResourceType } from '@/types/resource';
 import { getDiskPercent, getMemoryPercent } from '@/types/resource';
 import { getAlertsForUnifiedResource } from '@/utils/alerts';
 import { formatBytes } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { LXC_DOCKER_HOST_PREFIX } from '@/utils/resourceBadgePresentation';
 import type { AvailabilityTargetKind } from '@/api/availabilityTargets';
 import { normalizeAvailabilityTargetKind } from '@/utils/availabilityTargetKinds';
@@ -2092,7 +2093,7 @@ export function buildInfrastructureMapModel(
   resources: readonly Resource[],
   options?: { nowMs?: number; activeAlerts?: Record<string, Alert> },
 ): InfrastructureMapModel {
-  const nowMs = options?.nowMs ?? Date.now();
+  const nowMs = options?.nowMs ?? getServerNow();
   const activeAlerts = options?.activeAlerts;
   let latestSampleAtMs: number | undefined;
   const byId = new Map<string, Resource>();

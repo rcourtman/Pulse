@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
+import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import {
   getPlatformResourceStaleNotice,
   hasUnrelatedImpairedSourceFor,
@@ -364,5 +365,30 @@ describe('getPlatformResourceStaleNotice', () => {
     expect(hasUnrelatedImpairedSourceFor(ownAgentError, 'agent', { countSourceErrors: true })).toBe(
       false,
     );
+  });
+
+  it('defaults silence age resolution to synced server time when the browser clock is skewed', () => {
+    const serverMs = Date.parse('2026-12-14T18:49:12.000Z');
+    const skewedFastMs = serverMs + 3_600_000;
+    vi.useFakeTimers({ now: skewedFastMs });
+
+    try {
+      observeServerDateHeader('Mon, 14 Dec 2026 18:49:12 GMT', {
+        requestStartedAtMs: skewedFastMs - 20,
+        responseReceivedAtMs: skewedFastMs,
+      });
+      const twentyFiveMinsAgo = new Date(serverMs - 25 * 60_000).toISOString();
+      expect(resolveResourceStaleAge(twentyFiveMinsAgo, null).age).toBe('25m');
+      const staleK8s = makeResource({
+        platformType: 'kubernetes',
+        sourceStatus: {
+          kubernetes: { status: 'stale', lastSeen: twentyFiveMinsAgo },
+        },
+      });
+      expect(getPlatformResourceStaleNotice('kubernetes', staleK8s)?.age).toBe('25m');
+    } finally {
+      resetServerClockOffset();
+      vi.useRealTimers();
+    }
   });
 });

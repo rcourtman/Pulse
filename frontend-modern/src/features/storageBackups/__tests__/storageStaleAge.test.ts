@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import {
   formatStorageStaleLabel,
   formatStorageStaleRefreshSentence,
@@ -51,5 +52,26 @@ describe('storageStaleAge', () => {
     expect(formatStorageStaleLabel('Stale data', '12m')).toBe('Stale data · 12m');
     expect(formatStorageStaleLabel('Stale', null)).toBe('Stale');
     expect(formatStorageStaleLabel('Stale data', null)).toBe('Stale data');
+  });
+
+  it('defaults storage stale age and refresh sentences to synced server time under browser clock skew', () => {
+    const serverMs = Date.parse('2026-12-14T18:49:12.000Z');
+    const skewedFastMs = serverMs + 3_600_000;
+    vi.useFakeTimers({ now: skewedFastMs });
+
+    try {
+      observeServerDateHeader('Mon, 14 Dec 2026 18:49:12 GMT', {
+        requestStartedAtMs: skewedFastMs - 20,
+        responseReceivedAtMs: skewedFastMs,
+      });
+      const twentyFiveMinsAgo = serverMs - 25 * 60_000;
+      expect(resolveStorageStaleAge(twentyFiveMinsAgo, null)).toBe('25m');
+      expect(formatStorageStaleRefreshSentence(twentyFiveMinsAgo, null)).toBe(
+        ' Last successful refresh 25 mins ago.',
+      );
+    } finally {
+      resetServerClockOffset();
+      vi.useRealTimers();
+    }
   });
 });
