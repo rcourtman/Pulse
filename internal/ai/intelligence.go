@@ -175,6 +175,44 @@ const (
 	intelligenceRecentRunLimit       = 10
 )
 
+// intelligenceSubsystems is a point-in-time copy of the wired subsystems.
+// Readers take it under i.mu and then work without holding the lock, so no
+// subsystem call (incident queries, timeline reads, knowledge lookups) runs
+// while i.mu is held and no helper ever needs to take i.mu a second time.
+// A second RLock in the same goroutine deadlocks once a setter is queued
+// between the two acquisitions.
+type intelligenceSubsystems struct {
+	findings                *FindingsStore
+	patterns                *patterns.Detector
+	correlations            *correlation.Detector
+	baselines               *baseline.Store
+	incidents               *memory.IncidentStore
+	knowledge               *knowledge.Store
+	changes                 *memory.ChangeDetector
+	remediations            *memory.RemediationLog
+	runHistoryStore         *PatrolRunHistoryStore
+	resourceTimelineStore   unifiedresources.ResourceStore
+	unifiedResourceProvider UnifiedResourceProvider
+}
+
+func (i *Intelligence) snapshotSubsystems() intelligenceSubsystems {
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	return intelligenceSubsystems{
+		findings:                i.findings,
+		patterns:                i.patterns,
+		correlations:            i.correlations,
+		baselines:               i.baselines,
+		incidents:               i.incidents,
+		knowledge:               i.knowledge,
+		changes:                 i.changes,
+		remediations:            i.remediations,
+		runHistoryStore:         i.runHistoryStore,
+		resourceTimelineStore:   i.resourceTimelineStore,
+		unifiedResourceProvider: i.unifiedResourceProvider,
+	}
+}
+
 // IntelligenceConfig configures the unified intelligence layer
 type IntelligenceConfig struct {
 	DataDir string
@@ -249,13 +287,12 @@ func (i *Intelligence) GetSummary() *IntelligenceSummary {
 		Timestamp: time.Now(),
 	}
 
-	i.mu.RLock()
-	findings := i.findings
-	patternsDetector := i.patterns
-	remediations := i.remediations
-	runHistoryStore := i.runHistoryStore
-	unifiedResourceProvider := i.unifiedResourceProvider
-	i.mu.RUnlock()
+	subsystems := i.snapshotSubsystems()
+	findings := subsystems.findings
+	patternsDetector := subsystems.patterns
+	remediations := subsystems.remediations
+	runHistoryStore := subsystems.runHistoryStore
+	unifiedResourceProvider := subsystems.unifiedResourceProvider
 
 	// Aggregate findings
 	if findings != nil {
@@ -289,29 +326,28 @@ func (i *Intelligence) GetSummary() *IntelligenceSummary {
 	}
 
 	// Learning stats
-	summary.Learning = i.getLearningStats()
+	summary.Learning = learningStats(subsystems)
 
 	// Calculate overall health
 	summary.OverallHealth = i.calculateOverallHealth(summary, runHistoryStore)
 
 	// Resources at risk
-	summary.ResourcesAtRisk = i.getResourcesAtRisk(5)
+	summary.ResourcesAtRisk = resourcesAtRisk(findings, 5)
 
 	return summary
 }
 
 // GetResourceIntelligence returns aggregated intelligence for a specific resource
 func (i *Intelligence) GetResourceIntelligence(resourceID string) *ResourceIntelligence {
-	i.mu.RLock()
-	defer i.mu.RUnlock()
+	subsystems := i.snapshotSubsystems()
 
 	intel := &ResourceIntelligence{
 		ResourceID: resourceID,
 	}
 
 	// Active findings
-	if i.findings != nil {
-		intel.ActiveFindings = i.findings.GetByResource(resourceID)
+	if subsystems.findings != nil {
+		intel.ActiveFindings = subsystems.findings.GetByResource(resourceID)
 		if len(intel.ActiveFindings) > 0 {
 			intel.ResourceName = intel.ActiveFindings[0].ResourceName
 			intel.ResourceType = intel.ActiveFindings[0].ResourceType
@@ -319,20 +355,20 @@ func (i *Intelligence) GetResourceIntelligence(resourceID string) *ResourceIntel
 	}
 
 	// Predictions
-	if i.patterns != nil {
-		intel.Predictions = i.patterns.GetPredictionsForResource(resourceID)
+	if subsystems.patterns != nil {
+		intel.Predictions = subsystems.patterns.GetPredictionsForResource(resourceID)
 	}
 
 	// Correlations and dependencies
-	if i.correlations != nil {
-		intel.Correlations = i.correlations.GetCorrelationsForResource(resourceID)
-		intel.Dependencies = i.correlations.GetDependsOn(resourceID)
-		intel.Dependents = i.correlations.GetDependencies(resourceID)
+	if subsystems.correlations != nil {
+		intel.Correlations = subsystems.correlations.GetCorrelationsForResource(resourceID)
+		intel.Dependencies = subsystems.correlations.GetDependsOn(resourceID)
+		intel.Dependents = subsystems.correlations.GetDependencies(resourceID)
 	}
 
 	// Baselines
-	if i.baselines != nil {
-		if rb, ok := i.baselines.GetResourceBaseline(resourceID); ok {
+	if subsystems.baselines != nil {
+		if rb, ok := subsystems.baselines.GetResourceBaseline(resourceID); ok {
 			intel.Baselines = make(map[string]*baseline.FlatBaseline)
 			for metric, mb := range rb.Metrics {
 				intel.Baselines[metric] = &baseline.FlatBaseline{
@@ -348,8 +384,8 @@ func (i *Intelligence) GetResourceIntelligence(resourceID string) *ResourceIntel
 	}
 
 	// Recent incidents
-	if i.incidents != nil {
-		page, err := i.incidents.QueryIncidents(memory.IncidentQuery{ResourceID: resourceID, Limit: 5})
+	if subsystems.incidents != nil {
+		page, err := subsystems.incidents.QueryIncidents(memory.IncidentQuery{ResourceID: resourceID, Limit: 5})
 		if err != nil {
 			intel.IncidentHistoryError = "Canonical incident history unavailable"
 		} else {
@@ -359,13 +395,13 @@ func (i *Intelligence) GetResourceIntelligence(resourceID string) *ResourceIntel
 	}
 
 	// Recent changes
-	if recentChanges := i.getRecentChangesForResource(resourceID, 5); len(recentChanges) > 0 {
+	if recentChanges := recentChangesForResource(subsystems.resourceTimelineStore, subsystems.changes, resourceID, 5); len(recentChanges) > 0 {
 		intel.RecentChanges = recentChanges
 	}
 
 	// Knowledge
-	if i.knowledge != nil {
-		if k, err := i.knowledge.GetKnowledge(resourceID); err == nil && k != nil {
+	if subsystems.knowledge != nil {
+		if k, err := subsystems.knowledge.GetKnowledge(resourceID); err == nil && k != nil {
 			intel.Knowledge = k
 			intel.NoteCount = len(k.Notes)
 			if intel.ResourceName == "" && k.GuestName != "" {
@@ -747,34 +783,34 @@ func (i *Intelligence) getUpcomingRisks(predictions []patterns.FailurePrediction
 	return upcoming
 }
 
-func (i *Intelligence) getLearningStats() LearningStats {
+func learningStats(subsystems intelligenceSubsystems) LearningStats {
 	stats := LearningStats{}
 
-	if i.knowledge != nil {
-		guests, _ := i.knowledge.ListGuests()
+	if subsystems.knowledge != nil {
+		guests, _ := subsystems.knowledge.ListGuests()
 		for _, guestID := range guests {
-			if k, err := i.knowledge.GetKnowledge(guestID); err == nil && k != nil && len(k.Notes) > 0 {
+			if k, err := subsystems.knowledge.GetKnowledge(guestID); err == nil && k != nil && len(k.Notes) > 0 {
 				stats.ResourcesWithKnowledge++
 				stats.TotalNotes += len(k.Notes)
 			}
 		}
 	}
 
-	if i.baselines != nil {
-		stats.ResourcesWithBaselines = i.baselines.ResourceCount()
+	if subsystems.baselines != nil {
+		stats.ResourcesWithBaselines = subsystems.baselines.ResourceCount()
 	}
 
-	if i.patterns != nil {
-		p := i.patterns.GetPatterns()
+	if subsystems.patterns != nil {
+		p := subsystems.patterns.GetPatterns()
 		stats.PatternsDetected = len(p)
 	}
 
-	if i.correlations != nil {
-		c := i.correlations.GetCorrelations()
+	if subsystems.correlations != nil {
+		c := subsystems.correlations.GetCorrelations()
 		stats.CorrelationsLearned = len(c)
 	}
 
-	if i.incidents != nil {
+	if subsystems.incidents != nil {
 		// Count is not available, so we skip this stat for now
 		// Could be added to IncidentStore if needed
 		stats.IncidentsTracked = 0
@@ -1244,14 +1280,14 @@ func isSuccessfulFullPatrolRun(run PatrolRunRecord) bool {
 		!strings.EqualFold(strings.TrimSpace(run.Status), "error")
 }
 
-func (i *Intelligence) getResourcesAtRisk(limit int) []ResourceRiskSummary {
-	if i.findings == nil {
+func resourcesAtRisk(findingsStore *FindingsStore, limit int) []ResourceRiskSummary {
+	if findingsStore == nil {
 		return nil
 	}
 
 	// Group findings by resource
 	byResource := make(map[string][]*Finding)
-	for _, f := range i.findings.GetActive(FindingSeverityInfo) {
+	for _, f := range findingsStore.GetActive(FindingSeverityInfo) {
 		byResource[f.ResourceID] = append(byResource[f.ResourceID], f)
 	}
 
@@ -1323,18 +1359,17 @@ func (i *Intelligence) getResourcesAtRisk(limit int) []ResourceRiskSummary {
 	return summaries
 }
 
-func (i *Intelligence) getRecentChangesForResource(resourceID string, limit int) []unifiedresources.ResourceChange {
+// recentChangesForResource reads the last day of changes for one resource
+// from the canonical timeline, falling back to patrol-local memory. It takes
+// the stores as arguments so callers pass their own snapshot and never
+// re-acquire i.mu.
+func recentChangesForResource(resourceTimelineStore unifiedresources.ResourceStore, changesDetector *memory.ChangeDetector, resourceID string, limit int) []unifiedresources.ResourceChange {
 	resourceID = strings.TrimSpace(resourceID)
 	if resourceID == "" || limit <= 0 {
 		return nil
 	}
 
 	since := time.Now().Add(-24 * time.Hour)
-
-	i.mu.RLock()
-	resourceTimelineStore := i.resourceTimelineStore
-	changesDetector := i.changes
-	i.mu.RUnlock()
 
 	if resourceTimelineStore != nil {
 		if recent, err := resourceTimelineStore.GetRecentChanges(resourceID, since, limit); err == nil && len(recent) > 0 {
