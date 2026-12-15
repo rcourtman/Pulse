@@ -71,23 +71,27 @@ func TestIsPinnedActionRef(t *testing.T) {
 
 const alpine324RuntimeDigest = "f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
 
-const go12611AlpineBuilderDigest = "ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab"
+const go12612AlpineBuilderDigest = "d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd"
 
-const go12611DevcontainerDigest = "7af425da11f4fc1a9308eb704369e3f6d1c44e35bac0f874a59ade3f20fdc07e"
+const go12612DevcontainerDigest = "5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f"
+
+const go12612OssScannerDigest = "3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff"
 
 func TestGoContainerBuildersUseGovernedToolchain(t *testing.T) {
 	t.Parallel()
-	// The devcontainer has a different OS base, but must retain the module's
-	// compiler patch. The server, control plane and mock share one Alpine image.
+	// The devcontainer and OSS scanner have different OS bases, but must retain
+	// the module's compiler patch. The server, control plane and mock share one
+	// Alpine image.
 	for _, fixture := range []struct {
 		path    string
 		pattern string
 		image   string
 	}{
-		{"Dockerfile", `(?m)^FROM --platform=linux/amd64 (\S+) AS backend-builder$`, "golang:1.26.11-alpine@sha256:" + go12611AlpineBuilderDigest},
-		{"deploy/provider-msp/Dockerfile.control-plane", `(?m)^FROM --platform=\$BUILDPLATFORM (\S+) AS builder$`, "golang:1.26.11-alpine@sha256:" + go12611AlpineBuilderDigest},
-		{"tests/integration/mock-github-server/Dockerfile", `(?m)^FROM (\S+) AS builder$`, "golang:1.26.11-alpine@sha256:" + go12611AlpineBuilderDigest},
-		{".devcontainer/Dockerfile", `(?m)^FROM (\S+)$`, "golang:1.26.11@sha256:" + go12611DevcontainerDigest},
+		{"Dockerfile", `(?m)^FROM --platform=linux/amd64 (\S+) AS backend-builder$`, "golang:1.26.12-alpine@sha256:" + go12612AlpineBuilderDigest},
+		{"deploy/provider-msp/Dockerfile.control-plane", `(?m)^FROM --platform=\$BUILDPLATFORM (\S+) AS builder$`, "golang:1.26.12-alpine@sha256:" + go12612AlpineBuilderDigest},
+		{"tests/integration/mock-github-server/Dockerfile", `(?m)^FROM (\S+) AS builder$`, "golang:1.26.12-alpine@sha256:" + go12612AlpineBuilderDigest},
+		{".devcontainer/Dockerfile", `(?m)^FROM (\S+)$`, "golang:1.26.12@sha256:" + go12612DevcontainerDigest},
+		{".oss-scanner/Dockerfile", `(?m)^FROM (\S+) AS go-toolchain$`, "golang:1.26.12-bookworm@sha256:" + go12612OssScannerDigest},
 	} {
 		t.Run(fixture.path, func(t *testing.T) {
 			contents, err := os.ReadFile(repoFile(fixture.path))
@@ -104,7 +108,7 @@ func TestGoContainerBuildersUseGovernedToolchain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`(?m)^toolchain go1\.26\.11$`).Match(module) {
+	if !regexp.MustCompile(`(?m)^toolchain go1\.26\.12$`).Match(module) {
 		t.Fatal("container compiler pins must match the governed go.mod toolchain")
 	}
 }
