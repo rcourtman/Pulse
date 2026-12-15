@@ -1,4 +1,4 @@
-import { Show } from 'solid-js';
+import { createEffect, createSignal, on, Show } from 'solid-js';
 import { hasFeature } from '@/stores/license';
 import { sessionCanReadRelaySettings } from '@/stores/sessionSettingsCapabilities';
 import { AlertAppriseDestinationsSection } from '../AlertAppriseDestinationsSection';
@@ -19,6 +19,17 @@ import type { DestinationsTabProps } from './DestinationsTab';
 
 export function DestinationsTabContent(props: DestinationsTabProps) {
   const state = useAlertDestinationsTabState(props);
+  const [selectedFailureClass, setSelectedFailureClass] = createSignal<string | null>(null);
+  createEffect(
+    on(
+      [state.deliveryNeedsAttention, state.deliveryHealthUnavailable],
+      ([needsAttention, unavailable], previous) => {
+        if (previous && ((previous[0] && !needsAttention) || (!previous[1] && unavailable))) {
+          setSelectedFailureClass(null);
+        }
+      },
+    ),
+  );
   // Destinations configured here are inert while delivery is gated off, so the
   // pause has to be visible on this surface rather than only on the overview.
   const deliveryPaused = useAlertDeliveryPausedReason();
@@ -32,6 +43,8 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
       heldEvents={state.heldEvents()}
       heldEventsUnavailable={state.heldEventsUnavailable()}
       refreshingHeldEvents={state.refreshingHeldEvents()}
+      selectedFailureClass={selectedFailureClass()}
+      onSelectFailureClass={setSelectedFailureClass}
     />
   );
 
@@ -62,6 +75,8 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
             dismissingFailures={state.dismissingTerminalFailures()}
             onRetryFailures={() => void state.retryTerminalFailures()}
             onDismissFailures={() => void state.dismissTerminalFailures()}
+            selectedFailureClass={selectedFailureClass()}
+            onSelectFailureClass={setSelectedFailureClass}
           />
           {/* Degraded delivery keeps its evidence beside the recovery controls. */}
           {deliveryLog()}

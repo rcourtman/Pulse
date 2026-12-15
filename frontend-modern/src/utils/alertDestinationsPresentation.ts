@@ -291,6 +291,26 @@ const DELIVERY_FAILURE_CLASSES_NOT_RETRIED: ReadonlySet<string> = new Set([
   'tls',
 ]);
 
+export function isDeliveryFailureClassNotRetried(failureClass?: string): boolean {
+  return Boolean(failureClass && DELIVERY_FAILURE_CLASSES_NOT_RETRIED.has(failureClass));
+}
+
+export function compareDeliveryFailureClasses(
+  leftKey: string,
+  leftCount: number,
+  rightKey: string,
+  rightCount: number,
+): number {
+  if (rightCount !== leftCount) return rightCount - leftCount;
+  const rank = (key: string) => {
+    const idx = DELIVERY_FAILURE_CLASS_ORDER.indexOf(
+      key as (typeof DELIVERY_FAILURE_CLASS_ORDER)[number],
+    );
+    return idx === -1 ? DELIVERY_FAILURE_CLASS_ORDER.length : idx;
+  };
+  return rank(leftKey) - rank(rightKey);
+}
+
 // For prose that names a single cause, outside the tagged list.
 const DELIVERY_FAILURE_NOT_RETRIED_SENTENCE =
   'Pulse does not retry these on its own, and retrying without a fix gets the same answer.';
@@ -343,16 +363,10 @@ export function getAlertDestinationsDeliveryFailureBreakdown(
   failureClassesAvailable?: boolean,
 ): AlertDeliveryFailureBreakdownItem[] {
   if (!failureClassesAvailable || !failureClasses7d) return [];
-  const rank = (key: string) => {
-    const idx = DELIVERY_FAILURE_CLASS_ORDER.indexOf(
-      key as (typeof DELIVERY_FAILURE_CLASS_ORDER)[number],
-    );
-    return idx === -1 ? DELIVERY_FAILURE_CLASS_ORDER.length : idx;
-  };
   return Object.entries(failureClasses7d)
     .filter(([, count]) => Number.isFinite(count) && count > 0)
     .sort(([leftKey, leftCount], [rightKey, rightCount]) =>
-      rightCount !== leftCount ? rightCount - leftCount : rank(leftKey) - rank(rightKey),
+      compareDeliveryFailureClasses(leftKey, leftCount, rightKey, rightCount),
     )
     .map(([failureClass, count]) => ({
       failureClass,
@@ -360,7 +374,7 @@ export function getAlertDestinationsDeliveryFailureBreakdown(
       count,
       guidance:
         DELIVERY_FAILURE_CLASS_GUIDANCE[failureClass] ?? DELIVERY_FAILURE_CLASS_GUIDANCE.unknown,
-      notRetried: DELIVERY_FAILURE_CLASSES_NOT_RETRIED.has(failureClass),
+      notRetried: isDeliveryFailureClassNotRetried(failureClass),
     }));
 }
 
@@ -520,8 +534,22 @@ export function getAlertDestinationsDeliveryReviewLabel() {
   return ALERT_DESTINATIONS_DELIVERY_REVIEW_LABEL;
 }
 
-export function getAlertDestinationsDeliveryRetryConfirmation(count: number) {
-  return `Retry ${count} retained ${count === 1 ? 'delivery' : 'deliveries'} now? A destination that accepted an earlier attempt may receive a duplicate.`;
+export function getAlertDestinationsDeliveryRetryConfirmation(
+  count: number,
+  options?: { hasNotRetried?: boolean; hasRateLimited?: boolean },
+) {
+  const parts = [
+    `Retry ${count} retained ${count === 1 ? 'delivery' : 'deliveries'} now? A destination that accepted an earlier attempt may receive a duplicate.`,
+  ];
+  if (options?.hasNotRetried) {
+    parts.push(
+      'Retained deliveries keep the settings saved when they were queued, so causes marked Not retried will fail again unless fixed outside Pulse. Dismiss them instead if you updated destination settings.',
+    );
+  }
+  if (options?.hasRateLimited) {
+    parts.push('Wait until provider rate limits clear before retrying rate-limited deliveries.');
+  }
+  return parts.join(' ');
 }
 
 export function getAlertDestinationsDeliveryDismissConfirmation(count: number) {
