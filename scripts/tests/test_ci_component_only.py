@@ -39,7 +39,11 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
         self.repo = Path(self.temp.name)
         self.git("init", "-q", "--initial-branch=main")
         self.write(".gitignore", "__pycache__/\n")
-        for name in ("scripts/ci_browser_proof_only.py", "scripts/ci_component_only.py"):
+        for name in (
+            "scripts/ci_browser_proof_only.py",
+            "scripts/ci_component_only.py",
+            "scripts/ci_docs_only.py",
+        ):
             target = self.repo / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, target)
@@ -199,6 +203,20 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                     RECEIPT,
                 ],
             ),
+            (
+                "component with companion Help guide mirror and DOC_SUITES test",
+                [
+                    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+                    "frontend-modern/src/features/alerts/__tests__/AlertOverviewAlertCard.test.tsx",
+                    "docs/ALERTING.md",
+                    "frontend-modern/public/docs/ALERTING.md",
+                    "docs/OIDC.md",
+                    "frontend-modern/public/docs/OIDC.md",
+                    "scripts/tests/test_alerting_outage_help_docs.py",
+                    "scripts/tests/test_oidc_session_docs.py",
+                    RECEIPT,
+                ],
+            ),
         )
         for label, files in admitted_sets:
             with self.subTest(label=label):
@@ -207,6 +225,33 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                     self.write(path, "export const fixture = 1;\n")
                 head = self.commit()
                 self.assertEqual(self.component_scope(self.base, head), "only=true")
+
+    def test_admits_component_with_new_static_help_witness_but_rejects_non_static(self):
+        static_witness = (
+            "import unittest\n"
+            "from pathlib import Path\n\n"
+            "class HelpWitnessTest(unittest.TestCase):\n"
+            "    def test_ok(self):\n"
+            "        self.assertTrue(Path('docs/ALERTING.md').name.endswith('.md'))\n"
+        )
+        self.git("reset", "--hard", self.base)
+        self.write("frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx", "export const ok = 1;\n")
+        self.write("docs/ALERTING.md", "# Alerting\n")
+        self.write("frontend-modern/public/docs/ALERTING.md", "# Alerting\n")
+        self.write("scripts/tests/test_new_alert_help_docs.py", static_witness)
+        self.assertEqual(self.component_scope(self.base, self.commit()), "only=true")
+
+        non_static_witness = (
+            "import subprocess\n"
+            "import unittest\n\n"
+            "class NonStaticTest(unittest.TestCase):\n"
+            "    def test_bad(self):\n"
+            "        subprocess.run(['true'], check=True)\n"
+        )
+        self.git("reset", "--hard", self.base)
+        self.write("frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx", "export const ok = 1;\n")
+        self.write("scripts/tests/test_new_alert_help_docs.py", non_static_witness)
+        self.assertEqual(self.component_scope(self.base, self.commit()), "only=false")
 
     def test_tests_and_receipts_alone_do_not_admit_component_only(self):
         for files in (
@@ -217,6 +262,11 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             [
                 "frontend-modern/src/features/platformPage/__tests__/sharedPlatformPage.headings.test.tsx",
                 "frontend-modern/src/features/platformPage/sharedPlatformPage.test.tsx",
+            ],
+            [
+                "docs/ALERTING.md",
+                "frontend-modern/public/docs/ALERTING.md",
+                "scripts/tests/test_alerting_outage_help_docs.py",
             ],
         ):
             with self.subTest(files=files):
@@ -270,6 +320,22 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             "frontend-modern/vite.config.ts",
             "frontend-modern/vitest.projects.ts",
             "frontend-modern/eslint.config.js",
+            "docs/KUBERNETES.md",
+            "frontend-modern/public/docs/KUBERNETES.md",
+            "docs/FAQ.md",
+            "frontend-modern/public/docs/FAQ.md",
+            "docs/TRUENAS.md",
+            "frontend-modern/public/docs/TRUENAS.md",
+            "docs/RBAC.md",
+            "docs/MULTI_TENANT.md",
+            "docs/API.md",
+            "docs/INSTALL.md",
+            "docs/TROUBLESHOOTING.md",
+            "docs/ISSUE_TRIAGE.md",
+            "docs/UNKNOWN_NEW_GUIDE.md",
+            "docs/release-control/v6/internal/subsystems/frontend-primitives.md",
+            "scripts/tests/test_auto_update_systemd.py",
+            "scripts/tests/test_troubleshooting_logs.py",
             "scripts/ci_component_only.py",
             ".github/workflows/build-and-test.yml",
             "frontend-modern/src/utils/bad\nPresentation.ts",
@@ -345,6 +411,58 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             [],
             "Go files skipped by component-only CI reference admitted frontend paths: "
             + ", ".join(violations),
+        )
+
+    def test_no_skipped_go_source_references_an_admitted_companion_doc_or_test(self):
+        # Any doc or script test referenced by a Go file skipped under
+        # component-only CI must stay off the fast path.
+        always_run_go_prefixes = (
+            "internal/unifiedresources/",
+            "internal/telemetry/",
+        )
+        self.assertNotIn(b"ISSUE_TRIAGE.md", ci_component_only.ADMITTED_COMPANION_DOC_SLUGS)
+        for slug in sorted(ci_component_only.ADMITTED_COMPANION_DOC_SLUGS):
+            name = slug.decode("ascii")
+            self.assertTrue(
+                (ROOT / "frontend-modern/public/docs" / name).is_file(),
+                f"admitted companion doc slug missing from shipped public/docs: {name}",
+            )
+
+        md_re = re.compile(r"\b([A-Za-z0-9_.-]+\.md)\b")
+        admin_doc_re = re.compile(r'adminDocBodies\([^,]+,\s*"([A-Za-z0-9_-]+)"')
+        script_test_re = re.compile(r"(scripts/tests/[A-Za-z0-9_.-]+\.py)")
+
+        doc_violations = []
+        test_violations = []
+        for go_file in sorted(ROOT.rglob("*.go")):
+            rel = go_file.relative_to(ROOT).as_posix()
+            if rel.startswith(always_run_go_prefixes):
+                continue
+            text = go_file.read_text(encoding="utf-8", errors="ignore")
+            referenced_slugs = {m.group(1) for m in md_re.finditer(text)}
+            referenced_slugs.update(f"{m.group(1)}.md" for m in admin_doc_re.finditer(text))
+            for slug in sorted(referenced_slugs):
+                if slug.encode("utf-8") in ci_component_only.ADMITTED_COMPANION_DOC_SLUGS:
+                    doc_violations.append(f"{rel} -> {slug}")
+            for match in script_test_re.finditer(text):
+                target = match.group(1).encode("utf-8")
+                if ci_component_only.is_admitted_companion_doc_test(target) or (
+                    ci_component_only.is_committed_static_help_witness
+                    and target.endswith(b"_docs.py")
+                ):
+                    test_violations.append(f"{rel} -> {match.group(1)}")
+
+        self.assertEqual(
+            doc_violations,
+            [],
+            "Go files skipped by component-only CI reference admitted companion docs: "
+            + ", ".join(doc_violations),
+        )
+        self.assertEqual(
+            test_violations,
+            [],
+            "Go files skipped by component-only CI reference admitted companion doc tests: "
+            + ", ".join(test_violations),
         )
 
 

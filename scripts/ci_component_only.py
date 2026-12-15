@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 from ci_browser_proof_only import COMMIT, RECEIPT
+from ci_docs_only import DOC_SUITES, is_committed_static_help_witness
 
 
 SOURCE_DIR = rb"frontend-modern/src/(?:components|features)/(?:[A-Za-z0-9_-]+/)*"
@@ -74,6 +75,50 @@ TEST = re.compile(
     + rb"[A-Za-z0-9_.-]+\.(?:test|spec)\.tsx?"
     + rb")"
 )
+# Shipped mirrored Help guides that have zero references in any Go file skipped
+# by component-only CI (enforced repo-wide by test_ci_component_only.py) and do
+# not trigger issue-triage checks. Companion Help guides and static Help doc
+# parity tests never admit component-only on their own; they ride along only
+# with an admitted frontend component change, while check_docs_mirror.py,
+# Script smoke tests, Public docs, and Core E2E still run.
+COMPANION_DOC = re.compile(
+    rb"(?:docs|frontend-modern/public/docs)/([A-Za-z0-9_-]+\.md)"
+)
+ADMITTED_COMPANION_DOC_SLUGS = frozenset(
+    {
+        b"AI_AUTONOMY.md",
+        b"AI_PATROL_QUALIFICATION.md",
+        b"AI_TRANSPARENCY.md",
+        b"ALERTING.md",
+        b"ARCHITECTURE.md",
+        b"AUDIT_LOGGING.md",
+        b"AVAILABILITY.md",
+        b"CENTRALIZED_MANAGEMENT.md",
+        b"CLOUD.md",
+        b"CLOUD_COMPANION.md",
+        b"CODE_SIGNING_POLICY.md",
+        b"CONTRIBUTING.md",
+        b"DEPLOYMENT_MODELS.md",
+        b"MAIL_GATEWAY.md",
+        b"MAP.md",
+        b"METRICS_HISTORY.md",
+        b"MIGRATION.md",
+        b"MIGRATION_UNIFIED_NAV.md",
+        b"OIDC.md",
+        b"OPERATIONAL_TRUST.md",
+        b"PRIVACY.md",
+        b"PRODUCTION_SECURITY.md",
+        b"PULSE_PRO.md",
+        b"RELAY.md",
+        b"RELEASE_PROCESS.md",
+        b"SECURITY_REVIEW.md",
+        b"STORAGE_ARCHITECTURE.md",
+        b"UNIFIED_RESOURCES.md",
+        b"VM_DISK_MONITORING.md",
+        b"WHAT_HAPPENED_OVERNIGHT.md",
+        b"ZFS_MONITORING.md",
+    }
+)
 # Include both sides of every change. A symlink, submodule, executable or
 # type change at a component-looking path is outside this contract.
 REGULAR_CHANGE = re.compile(
@@ -108,6 +153,19 @@ def is_admitted_component_test(path):
     return bool(TEST.fullmatch(path))
 
 
+def is_admitted_companion_doc(path):
+    match = COMPANION_DOC.fullmatch(path)
+    return bool(match and match.group(1) in ADMITTED_COMPANION_DOC_SLUGS)
+
+
+def is_admitted_companion_doc_test(path, head=None, is_delete=False):
+    if path in DOC_SUITES:
+        return True
+    if is_delete or head is None:
+        return False
+    return is_committed_static_help_witness(head, path)
+
+
 def component_only_diff(base, head):
     if not COMMIT.fullmatch(base) or not COMMIT.fullmatch(head):
         return False
@@ -133,7 +191,14 @@ def component_only_diff(base, head):
             return False
         if is_admitted_component_source(path):
             has_component = True
-        elif not (is_admitted_component_test(path) or RECEIPT.fullmatch(path)):
+        elif not (
+            is_admitted_component_test(path)
+            or RECEIPT.fullmatch(path)
+            or is_admitted_companion_doc(path)
+            or is_admitted_companion_doc_test(
+                path, head=head, is_delete=header.endswith(b" D")
+            )
+        ):
             return False
     return has_component
 
