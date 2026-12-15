@@ -33,6 +33,37 @@ history reload. A zero resource count alone does not identify the cause of a
 historical failure. Clients can still offer provider settings for earlier
 runs with a provider error.
 
+### Licence status and monitored-system ledger require read scopes (14 December 2026)
+
+`GET /api/license/status` requires `settings:read` for API tokens, in addition
+to instance-admin authority, matching `settings:write` on
+`/api/license/activate` and `/api/license/clear`. The response carries the
+licensee email, plan, expiry and payment state, so a token that holds only
+report or monitoring scopes receives `403 missing_scope`.
+`GET /api/license/monitored-system-ledger` and `POST
+/api/license/monitored-system-ledger/explain` and `/preview` require
+`monitoring:read`, like `/api/resources` and `/api/state`, because they list
+every counted system with its name, type, status and source. Report-only
+`agent:report`, `docker:report` and `kubernetes:report` tokens are refused.
+Browser sessions keep their existing authority, and the first-run setup token
+is full-access, so the setup Pro activation pointer is unchanged. Covered by
+`internal/api/license_route_scope_test.go` and
+`scripts/tests/test_api_reference_routes.py`.
+
+`GET /api/license/entitlements` stays open to every authenticated caller,
+because API-token clients read its plan, capabilities and limits. For an API
+token without `settings:read` it omits the licensee fields that
+`/api/license/status` guards: `licensed_email`, `expires_at`,
+`days_remaining`, `in_grace_period`, `grace_period_end` and `payment_failed`.
+Browser sessions, the full-access setup token and `settings:read` tokens get
+the full payload. The only frontend reader is the Settings plan panel, and
+`monitoring:read` kiosk tokens cannot open Settings, so no rendered surface
+changes. `GET /api/license/commercial-posture` is unchanged and stays readable
+by every authenticated caller. The global payment-failed banner, which kiosk
+sessions also render, needs it. It still returns `payment_failed`,
+`payment_grace_end`, subscription state and trial end, but no licensee email,
+licence expiry or capabilities.
+
 ### Hosted Cloud Companion admin API routes (Stage 2 Build, 1 December 2026)
 
 `internal/api/companion_handlers.go`, `router_routes_ai_relay.go`, and `frontend-modern/src/api/companion.ts` add five admin-only, `relay`-entitled routes: `GET /api/settings/companion`, `PUT /api/settings/companion`, `POST /api/settings/companion/test-alert`, `POST /api/settings/companion/browser-token`, and `DELETE /api/settings/companion/browser-token`. Responses set `Cache-Control: no-store`, redact saved webhook URLs to host-only display, validate public HTTPS webhook targets against loopback/private/link-local addresses, store only SHA-256 browser token hashes in encrypted `relay.enc`, and expose generated remote links once at creation time. Covered by `internal/api/companion_handlers_test.go`, `internal/api/route_inventory_test.go`, and `frontend-modern/src/api/__tests__/companion.test.ts`.

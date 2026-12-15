@@ -2301,7 +2301,7 @@ Test/preview request contract:
 
 ## 💳 License (Pro / Business / Enterprise / legacy Relay & Pro+ / Cloud)
 
-### License Status (Admin)
+### License Status (Admin, `settings:read`)
 `GET /api/license/status`
 Returns the current tenant's licence state, including `in_grace_period`, `grace_period_end`, and `payment_failed` (set only when the licence server declares a failed-payment grace period, `SubStateGrace`, distinct from local grace after an expired key or grant).
 
@@ -2319,12 +2319,14 @@ Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` b
 
 ### Entitlements and Commercial Posture (Authenticated)
 - `GET /api/license/entitlements`: returns the normalized entitlement payload, plan version, usage limits, runtime identity, and `payment_failed` flag for the current tenant.
+- API tokens without `settings:read` still receive the plan, capabilities, limits and trial state from `GET /api/license/entitlements`, but the licensee fields are omitted: `licensed_email`, `expires_at`, `days_remaining`, `in_grace_period`, `grace_period_end` and `payment_failed`. Browser sessions and `settings:read` tokens receive the full payload. `GET /api/license/commercial-posture` stays readable by every authenticated caller because the payment banner uses it, and it contains no licensee email.
 - `GET /api/license/commercial-posture`: returns the non-billing commercial posture derived from the current tenant's entitlement state, including `payment_failed` and `payment_grace_end` (RFC 3339 timestamp when paid features stop if payment does not recover, with no payment amount, card, or invoice details).
 
-### Monitored System Ledger (Authenticated)
+### Monitored System Ledger (Authenticated, `monitoring:read`)
 - `GET /api/license/monitored-system-ledger`: returns the canonical grouped monitored-system count ledger (`{ "systems": [...], "total": <int> }`), where each entry exposes `name`, `type`, `status` (`online`, `warning`, `offline`, `unknown`), `status_explanation`, `latest_included_signal`, `source`, and grouping `explanation` (`summary`, `reasons`, `surfaces`).
 - `POST /api/license/monitored-system-ledger/preview`: projects how adding or replacing a prospective monitored system affects the grouped count. Accepts a JSON body up to 64 KiB with required `candidate` (`source` plus at least one canonical identifier or display field) and optional `replacement`, returning `current_count`, `projected_count`, `additional_count`, `effect` (`no_change`, `attaches_existing`, `creates_new`, `creates_multiple`, `mixed_existing_and_new`, `removes_existing`, `removes_multiple`, `replaces_existing`, `replaces_multiple`, or `splits_existing`), `current_systems`, `projected_systems`, and singular `current_system` / `projected_system` when one entry matches (`400` `invalid_request` / `validation_error` on invalid input).
 - `POST /api/license/monitored-system-ledger/explain`: returns the current `ledger` together with an optional `preview` when `candidate` (and optional `replacement`) is supplied in a JSON body up to 64 KiB (an empty body returns `ledger` with `preview: null`, and supplying `replacement` without `candidate` returns `400` `validation_error`).
+- API tokens need `monitoring:read` on all three routes; report-only agent tokens receive `403`.
 - All three routes return `503` (`monitored_system_usage_unavailable`) when monitored-system inventory is unavailable and `404` in public demo mode.
 
 ### Activate License (Admin, `settings:write`)
