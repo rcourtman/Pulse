@@ -13953,6 +13953,19 @@ a refused URL (private addresses only on Pulse Cloud). Instance administrators
 and self-hosted private watchdogs are unchanged
 (`TestDeadManConfigurationHonoursTenantOutboundPolicy`).
 
+### Scheduler health is a monitoring read
+
+`GET /api/monitoring/scheduler/health` names each connection with its URL,
+poll errors, circuit-breaker state and dead-letter tasks, so an API token
+must carry `monitoring:read` (`RequireScope(config.ScopeMonitoringRead, ...)`
+inside `RequireAuth`), like the other monitoring reads. A token without it,
+such as an `agent:report` or `settings:read`-only token, receives HTTP 403
+naming the missing scope before any scheduler state is read; signed-in
+browser sessions are unchanged. `docs/API.md`,
+`docs/api/SCHEDULER_HEALTH.md` and `docs/monitoring/ADAPTIVE_POLLING.md`
+state the requirement (`TestSchedulerHealthRequiresMonitoringReadScope`,
+`scripts/tests/test_scheduler_health_api_help_docs.py`).
+
 `GET /api/alerts/deadman/status` requires monitoring-read scope and returns the
 tenant-scoped operational read model: configured flag, state, heartbeat and
 recommended-grace seconds, monitoring progress, attempt/success timestamps,

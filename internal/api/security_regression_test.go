@@ -343,6 +343,62 @@ func TestSchedulerHealthRequiresAuthInAPIMode(t *testing.T) {
 	}
 }
 
+// The scheduler snapshot discloses connection names, URLs, poll errors and
+// dead-letter tasks, so only monitoring:read tokens (and sessions) may read it.
+func TestSchedulerHealthRequiresMonitoringReadScope(t *testing.T) {
+	const (
+		readerToken   = "sched-reader-token-123.12345678"
+		reportToken   = "sched-report-token-123.12345678"
+		settingsToken = "sched-settings-token-123.12345678"
+	)
+	cfg := newTestConfigWithTokens(t,
+		newTokenRecord(t, readerToken, []string{config.ScopeMonitoringRead}, nil),
+		newTokenRecord(t, reportToken, []string{config.ScopeAgentReport}, nil),
+		newTokenRecord(t, settingsToken, []string{config.ScopeSettingsRead}, nil),
+	)
+	router := newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
+	router.monitorMu.Lock()
+	router.monitor = &monitoring.Monitor{}
+	router.monitorMu.Unlock()
+
+	cases := []struct {
+		name   string
+		method string
+		token  string
+		want   int
+	}{
+		{name: "agent report token", method: http.MethodGet, token: reportToken, want: http.StatusForbidden},
+		{name: "settings read token", method: http.MethodGet, token: settingsToken, want: http.StatusForbidden},
+		{name: "agent report token HEAD", method: http.MethodHead, token: reportToken, want: http.StatusForbidden},
+		{name: "monitoring read token", method: http.MethodGet, token: readerToken, want: http.StatusOK},
+		{name: "monitoring read token HEAD", method: http.MethodHead, token: readerToken, want: http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, "/api/monitoring/scheduler/health", nil)
+			req.Header.Set("X-API-Token", tc.token)
+			rec := httptest.NewRecorder()
+			router.Handler().ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("expected %d, got %d: %s", tc.want, rec.Code, rec.Body.String())
+			}
+			switch {
+			case tc.want == http.StatusForbidden && tc.method == http.MethodGet:
+				if !strings.Contains(rec.Body.String(), config.ScopeMonitoringRead) {
+					t.Fatalf("expected missing scope response to name %q, got %q", config.ScopeMonitoringRead, rec.Body.String())
+				}
+				if strings.Contains(rec.Body.String(), "breakers") {
+					t.Fatalf("refused response disclosed scheduler health: %q", rec.Body.String())
+				}
+			case tc.want == http.StatusOK && tc.method == http.MethodGet:
+				if !strings.Contains(rec.Body.String(), `"breakers":[]`) {
+					t.Fatalf("expected scheduler health body, got %q", rec.Body.String())
+				}
+			}
+		})
+	}
+}
+
 func TestChangePasswordRequiresAuthInAPIMode(t *testing.T) {
 	record := newTokenRecord(t, "change-pass-token-123.12345678", []string{config.ScopeSettingsWrite}, nil)
 	cfg := newTestConfigWithTokens(t, record)

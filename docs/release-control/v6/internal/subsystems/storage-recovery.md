@@ -4754,6 +4754,11 @@ embedded in IPv6 transition addresses, and `/api/alerts/` now attaches the
 tenant outbound policy so External watchdog saves by organization
 administrators are checked (14 December 2026). Neither change alters agent
 operations or storage and backup recovery.
+`/api/monitoring/scheduler/health` in
+`internal/api/router_routes_monitoring.go` now also requires
+`monitoring:read` for API tokens (15 December 2026); browser sessions are
+unchanged. The route reads scheduler state only, so neither agent
+operations nor storage and backup recovery change.
 
 Loopback trust in `internal/api/loopback_trust.go` gates authentication
 recovery, not storage or backup recovery. Requiring a local `Host` and a

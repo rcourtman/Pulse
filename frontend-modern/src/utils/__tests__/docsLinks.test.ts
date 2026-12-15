@@ -844,6 +844,18 @@ describe('docsLinks', () => {
     expect(probe).toContain('Empty-body requests keep the saved TLS settings');
   });
 
+  it('ships the scheduler health monitoring:read requirement', () => {
+    const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
+    const shipped = readFileSync(path.join(frontendRoot, 'public', 'docs', 'API.md'), 'utf8');
+    const schedulerHealth = apiReference.split('### Scheduler Health')[1].split('\n### ')[0];
+
+    expect(shipped).toBe(apiReference);
+    expect(schedulerHealth).toMatch(
+      /Requires a signed-in browser session or an API token with\s+`monitoring:read`; other tokens receive HTTP `403`\./,
+    );
+    expect(schedulerHealth).not.toContain('No specific scope is enforced.');
+  });
+
   it('ships only the chat session routes Pulse Mobile still uses', () => {
     const apiReference = readFileSync(path.join(repoRoot, 'docs', 'API.md'), 'utf8');
     const shipped = readFileSync(path.join(frontendRoot, 'public', 'docs', 'API.md'), 'utf8');
