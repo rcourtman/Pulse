@@ -11,6 +11,7 @@ import {
   getAlertOverviewSnoozedNotification,
 } from '@/utils/alertOverviewPresentation';
 import { logger } from '@/utils/logger';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 import { getCanonicalAlertId } from './identity';
 
@@ -36,7 +37,7 @@ function recordForSnooze(alert: Alert, until: string, now: string): OperationalR
   };
 }
 
-export function isAlertSnoozed(alert: Alert, now = Date.now()): boolean {
+export function isAlertSnoozed(alert: Alert, now = getServerNow()): boolean {
   const suppression = alert.operationalRecord?.suppression;
   if (alert.operationalRecord?.state !== 'suppressed' || !suppression?.expiresAt) return false;
   const expiry = Date.parse(suppression.expiresAt);
@@ -96,7 +97,7 @@ export function useAlertSnoozeState(props: {
       .alerts()
       .find((candidate) => getCanonicalAlertId(candidate) === id)?.operationalRecord;
     const untilISO = until.toISOString();
-    const optimistic = recordForSnooze(alert, untilISO, new Date().toISOString());
+    const optimistic = recordForSnooze(alert, untilISO, new Date(getServerNow()).toISOString());
     setProcessingAlert(id, true);
     setOverrides((current) => ({
       ...current,
@@ -131,7 +132,7 @@ export function useAlertSnoozeState(props: {
       ? {
           ...previous,
           state: alert.acknowledged ? ('acknowledged' as const) : ('open' as const),
-          stateChangedAt: new Date().toISOString(),
+          stateChangedAt: new Date(getServerNow()).toISOString(),
           suppression: undefined,
         }
       : undefined;

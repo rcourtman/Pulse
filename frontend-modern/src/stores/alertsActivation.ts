@@ -16,6 +16,7 @@ import {
   resolveTrueNASDiskTemperatureDisplayThresholds,
 } from '@/utils/metricThresholds';
 import { eventBus } from './events';
+import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 
 // Create signals for activation state
 const [config, setConfig] = createSignal<AlertConfig | null>(null);
@@ -145,11 +146,12 @@ const isPastObservationWindow = (): boolean => {
     return false;
   }
 
+  useServerClockOffsetMs()();
   const activationTime = new Date(cfg.activationTime);
   const windowMs = cfg.observationWindowHours * 60 * 60 * 1000;
   const expiryTime = activationTime.getTime() + windowMs;
 
-  return Date.now() > expiryTime;
+  return getServerNow() > expiryTime;
 };
 
 // Backup indicator limits for a guest: its own backup override's Fresh and

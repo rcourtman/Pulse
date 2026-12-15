@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "c71f8e44d2f67b4952cbcdec63f66ae0f9129175",
+  "verified_at": "2026-12-15T05:08:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx",
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts",
+    "frontend-modern/src/features/alerts/useAlertHistoryState.ts",
+    "frontend-modern/src/features/alerts/useAlertSnoozeState.ts",
+    "frontend-modern/src/features/alerts/useNotificationDeliveryLog.ts",
+    "frontend-modern/src/stores/alertsActivation.ts",
+    "frontend-modern/src/stores/containerUpdates.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts": "151303faf55e77a20f720aadc7263efd8e2d9f7bfb6d35abd3094044aeae26ce",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx": "a78b95d1d572237aba1fc1d51e2bf719d11520420e7c6348612f75838f4c3558",
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts": "5bbfbbda3cb2a8d5860280dd738df9da19eee5205011bf26e62fe64d7af7e632",
+    "frontend-modern/src/features/alerts/useAlertHistoryState.ts": "030019ab115d5bf5004c380366249a2dbdcca1e6f38422d74c4f25f184f87efd",
+    "frontend-modern/src/features/alerts/useAlertSnoozeState.ts": "f4308f4fffa415c2409c81f2617b2f6eda9dd332f84e3816067879baefba343a",
+    "frontend-modern/src/features/alerts/useNotificationDeliveryLog.ts": "f1b9230c1a36a1319a6e8fcdc5bdb4a5ab45f17e7676a2296ceed7155c457b6c",
+    "frontend-modern/src/stores/alertsActivation.ts": "8abdd71453d08abdc7f69c227727a38038a04425906e6425e6465d42f774cfce",
+    "frontend-modern/src/stores/containerUpdates.ts": "3c804b6aa5a8fae7c932c942b8fa1da9e2ad484337614784f30fd128d5643030"
+  },
+  "routes": [
+    "/alerts/history",
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base c71f8e44d2 vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 light/dark with 0 console errors, 0 page errors, and 0px horizontal overflow across all 6 after scenarios (12 captured PNGs / 6 before/after pairs directly inspected)",
+    "/alerts/history?period=24h under -1h slow browser clock (17:49:12Z vs HTTP Date 18:49:12Z) at 1440x900 light, 1440x900 dark, and 390x844 light: before dropped both recent alerts (app-db 15m ago, cache-01 45m ago) out of the frequency chart (last bucket empty, Range 14 Dec 17:49 -> Now); after restores the stacked red+amber bar in the right-most Now bucket (2 alerts: 1 critical, 1 warning between 17:49 - 18:49) and Range 14 Dec 18:49 -> Now",
+    "/alerts/history?period=24h under +1h fast browser clock (19:49:12Z vs HTTP Date 18:49:12Z) at 1440x900 light: before dropped the 23.5h-old web-gateway alert from both query and window (3 alerts, Range 14 Dec 19:49 -> Now) and shifted recent alerts out of the Now bucket; after restores all 4 alerts including web-gateway and renders pixel-identically to the -1h slow capture",
+    "/alerts/overview interactive Snooze flow under -1h slow browser clock (17:49:12Z vs HTTP Date 18:49:12Z) at 1440x900 light and 390x844 dark: before submitted until=18:49:12Z (already now on server) and failed with Failed to snooze alert leaving the alert unsnoozed; after submits until=19:49:12Z (serverNow + 1h), displays Alert snoozed until 15/12/2026, 19:49:12, shows the SNOOZE badge, and flips the action button to Resume"
+  ],
+  "interactions": [
+    "Loaded /alerts/history?period=24h at 1440x900 (light and dark) and 390x844 (light) with browser clock shifted -1h behind and +1h ahead of HTTP Date and verified Alert frequency buckets, Range summary, and 24h table windowing",
+    "Opened Snooze dialog on /alerts/overview and clicked For 1 hour at 1440x900 light and 390x844 dark under -1h slow browser clock, verifying POST /api/alerts/snooze payload, SNOOZE badge, and Resume button transition"
+  ]
+}

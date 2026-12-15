@@ -12,7 +12,7 @@ import {
   getAlertOverviewSnoozeOptionLabel,
   getAlertOverviewSnoozeTitle,
 } from '@/utils/alertOverviewPresentation';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 import { alertTypeDisplayLabel } from './helpers';
 import { getCanonicalAlertId } from './identity';
@@ -22,7 +22,7 @@ import type { AlertIncidentTimelineState } from './useAlertIncidentTimelineState
 
 type SnoozePreset = 'oneHour' | 'twoHours' | 'eightHours' | 'tomorrowMorning' | 'sevenDays';
 
-export function snoozePresetExpiry(preset: SnoozePreset, now = new Date()): Date {
+export function snoozePresetExpiry(preset: SnoozePreset, now = new Date(getServerNow())): Date {
   if (preset === 'tomorrowMorning') {
     const result = new Date(now);
     result.setDate(result.getDate() + 1);
