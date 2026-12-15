@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "852c6c7ef3a9a7b1efb7a7d857b34e518a17ef25",
+  "verified_at": "2026-12-15T09:27:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "77216db1686edbbce6d524e518005ae6e30354343941355520213fce58548201",
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts": "745b6f5c333358219dc7233a623b3f874f6407aae57ef8a2d20da88d43749456",
+    "frontend-modern/src/features/standalone/standaloneStaleness.ts": "055f47bf26f84277b8bf406ed38ff75c2ea4daae2957ed30f90096f260a89858"
+  },
+  "routes": [
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 852c6c7ef3 vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 light/dark and 390x844 light with 0 console errors, 0 page errors, 0px horizontal overflow, and 0 clipped row cues across all 8 captured PNGs (4 before/after pairs directly inspected)",
+    "/standalone/machines desktop light (1440x900) with mixed explicit error (edge-err-02, 12m), unauthorized (nas-auth-01, 18m), quiet stale (lab-quiet-03, 25m), and healthy online (prod-live-04): before folded all three impaired hosts into one Telemetry is stale banner, labelled edge-err-02 Stale · 12m and 6.10.0 (stale), and showed Agent has stopped reporting. in the open drawer and LATEST READINGS; after renders a separate Agent collection failed for nas-auth-01 (18m) and edge-err-02 (12m) banner alongside Telemetry is stale for lab-quiet-03 (25m), labels edge-err-02 Collection error · 12m and 6.10.0 (error), and reads Agent collection failed. in the open drawer and LATEST READINGS",
+    "/standalone/machines desktop dark (1440x900, html.dark=true) expanding unauthorized nas-auth-01: before showed Stale · 18m, 6.10.0 (stale), and Agent has stopped reporting.; after displays Collection error · 18m, 6.10.0 (error), and Agent authentication failed. Last report 18m ago. Showing last known readings. Last error: API token rejected by host agent. in both the open drawer notice and LATEST READINGS while keeping lab-quiet-03 as Stale · 25m and 6.10.0 (stale)",
+    "/standalone/machines phone light (390x844): before showed identical Stale cues for all three impaired hosts; after wraps Collection error · 12m and Collection error · 18m cleanly across two lines with 0px clipping and 0px overflow while keeping lab-quiet-03 as Stale and prod-live-04 healthy",
+    "/standalone/machines search for collection error at 1440x900 light: before returned 0 of 4 machines (No machines match current filters); after narrows 4 machines to the 2 collection-error hosts (edge-err-02 and nas-auth-01), excluding quiet stale lab-quiet-03 and live prod-live-04"
+  ],
+  "interactions": [
+    "Loaded /standalone/machines at 1440x900 light and clicked edge-err-02 to inspect separate banners, row cues, Agent (error) tag, open drawer notice, and LATEST READINGS",
+    "Loaded /standalone/machines at 1440x900 dark and clicked nas-auth-01 to inspect dark-mode contrast, Collection error row cues, and Agent authentication failed. drawer and LATEST READINGS text",
+    "Loaded /standalone/machines at 390x844 light to verify Collection error · <age> wrapping without clipping or horizontal overflow alongside Stale and healthy rows",
+    "Typed collection error into Search machines at 1440x900 light to confirm matching of collection-error hosts and exclusion of quiet stale and live hosts"
+  ]
+}
