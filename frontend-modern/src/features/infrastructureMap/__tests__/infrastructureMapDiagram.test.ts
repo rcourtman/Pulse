@@ -759,6 +759,67 @@ describe('layoutServiceDiagram', () => {
     }
   });
 
+  it('keeps small labels readable over tinted marks and on powered-off tiles', () => {
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const luminance = (channels: number[]) =>
+      channels.reduce((sum, value, i) => {
+        const c = value / 255;
+        const linear = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        return sum + linear * [0.2126, 0.7152, 0.0722][i]!;
+      }, 0);
+    const tones = ['accent', 'attention', 'critical', 'ok'] as const;
+    const scene: MapScene = {
+      width: 320,
+      height: 180,
+      nodes: [
+        ...tones.map((fill, i) => ({
+          kind: 'text' as const,
+          fill,
+          text: fill,
+          x: 0,
+          y: i * 20,
+          size: 11,
+          weight: 600 as const,
+        })),
+        {
+          kind: 'text',
+          fill: 'text',
+          text: 'Stopped',
+          dim: true,
+          x: 0,
+          y: 100,
+          size: 11,
+          weight: 400,
+        },
+        { kind: 'app', letters: '124', dim: true, x: 0, y: 110, size: 32 },
+      ],
+    };
+    for (const theme of ['light', 'dark'] as const) {
+      const palette = MAP_PALETTES[theme];
+      for (const tone of tones) {
+        const foreground = luminance(rgb(palette[`${tone}Text`]));
+        // Peak traffic wash is 22%, status pills are 18%.
+        const alpha = tone === 'accent' ? 0.22 : 0.18;
+        const background = luminance(
+          rgb(palette.surfaceAlt).map((c, i) => c * (1 - alpha) + rgb(palette[tone])[i]! * alpha),
+        );
+        expect(
+          (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const svg of [
+        renderMapSceneToSvg(scene, palette),
+        renderMapSceneBody(scene, MAP_PAGE_PALETTES[theme], () => null),
+      ]) {
+        for (const tone of tones)
+          expect(svg).toContain(`fill="${palette[`${tone}Text`]}">${tone}</text>`);
+        expect(svg).toContain('>124</text>');
+        expect(svg).toContain('>Stopped</text>');
+        expect(svg).not.toContain(' opacity=');
+      }
+    }
+  });
+
   it('sets the Internet beside the ways in when there is room and above them when not', () => {
     const dashedTile = (scene: MapScene) =>
       ofKind(scene, 'rect').find((node) => node.dashed && node.fill === 'none');

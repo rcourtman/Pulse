@@ -11,12 +11,11 @@ import type { MapHealth, MapTrafficTier } from './infrastructureMapModel';
  * platform, and the text of an SVG file built from a laid-out scene.
  */
 
-export type MapPalette = Record<MapTone | MapHealth | 'none', string>;
+type LabelTone = 'accent' | 'attention' | 'critical' | 'ok';
+export type MapPalette = Record<MapTone | MapHealth | 'none' | `${LabelTone}Text`, string>;
 
-// The theme as literal colours. Structure is the semantic tokens' values;
-// status and accent are the pairs the shared status dot and links use
-// (emerald, amber and red at 500 on light and 400 on dark, blue at 600 and
-// 400). A saved image uses these when the page's own values cannot be read.
+// A label can sit over a tint of its own colour. Use separate foregrounds
+// so improving contrast never darkens the underlying badge or traffic wash.
 export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
   light: {
     none: 'none',
@@ -27,6 +26,10 @@ export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
     text: '#0f172a',
     muted: '#475569',
     accent: '#2563eb',
+    accentText: '#1e40af',
+    attentionText: '#92400e',
+    criticalText: '#991b1b',
+    okText: '#065f46',
     net0: '#2563eb',
     net1: '#7c3aed',
     net2: '#db2777',
@@ -50,6 +53,10 @@ export const MAP_PALETTES: { light: MapPalette; dark: MapPalette } = {
     text: '#f1f5f9',
     muted: '#cbd5e1',
     accent: '#60a5fa',
+    accentText: '#93c5fd',
+    attentionText: '#fcd34d',
+    criticalText: '#fca5a5',
+    okText: '#6ee7b7',
     net0: '#60a5fa',
     net1: '#a78bfa',
     net2: '#f472b6',
@@ -210,14 +217,15 @@ const appToSvg = (
 ): string => {
   const logo = resolveMapAppLogo(node.icon);
   const corner = n(node.size * 0.2);
-  const square = `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.size)}" height="${n(node.size)}" rx="${corner}" fill="${logo ? `#${logo.hex}` : MONOGRAM_TILE}" stroke="${logo ? palette.border : MONOGRAM_EDGE}"/>`;
+  const background = logo ? `#${logo.hex}` : node.dim ? palette.surfaceAlt : MONOGRAM_TILE;
+  const square = `<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.size)}" height="${n(node.size)}" rx="${corner}" fill="${background}" stroke="${logo ? palette.border : MONOGRAM_EDGE}"/>`;
   const inset = node.size * 0.21;
   const mark = logo
     ? `<path transform="translate(${n(node.x + inset)} ${n(node.y + inset)}) scale(${n((node.size - inset * 2) / 24)})" d="${logo.d}" fill="${readsDarkOn(logo.hex) ? '#0f172a' : '#ffffff'}"/>`
-    : `<text x="${n(node.x + node.size / 2)}" y="${n(node.y + node.size * 0.65)}" font-size="${n(monogramFontSize(node.size, node.letters))}" font-weight="700" text-anchor="middle" fill="${MONOGRAM_LETTERS}">${escapeXml(node.letters)}</text>`;
+    : `<text x="${n(node.x + node.size / 2)}" y="${n(node.y + node.size * 0.65)}" font-size="${n(monogramFontSize(node.size, node.letters))}" font-weight="700" text-anchor="middle" fill="${node.dim ? palette.muted : MONOGRAM_LETTERS}">${escapeXml(node.letters)}</text>`;
   const attr = tileAttr(node, live, anonymizeTileIds);
-  if (node.dim && attr) return `<g${attr}><g opacity="0.45">${square}${mark}</g></g>`;
-  if (node.dim) return `<g opacity="0.45">${square}${mark}</g>`;
+  if (node.dim && logo && attr) return `<g${attr}><g opacity="0.45">${square}${mark}</g></g>`;
+  if (node.dim && logo) return `<g opacity="0.45">${square}${mark}</g>`;
   if (attr) return `<g${attr}>${square}${mark}</g>`;
   return square + mark;
 };
@@ -462,6 +470,15 @@ const lineToSvg = (
   return glow + path + flow + packets + head;
 };
 
+const labelColour = (node: Extract<SceneNode, { kind: 'text' }>, palette: MapPalette) => {
+  const { fill } = node;
+  if (node.dim || fill === 'off' || fill === 'stale' || fill === 'unknown') return palette.muted;
+  if (fill === 'accent' || fill === 'attention' || fill === 'critical' || fill === 'ok') {
+    return palette[`${fill}Text`];
+  }
+  return palette[fill];
+};
+
 const nodeToSvg = (
   node: SceneNode,
   palette: MapPalette,
@@ -493,13 +510,13 @@ const nodeToSvg = (
         node.dashed ? ' stroke-dasharray="4 3"' : ''
       }${attr}/>`;
     case 'text':
-      return `<text x="${n(node.x)}" y="${n(node.y)}" font-size="${n(node.size)}" font-weight="${node.weight}" fill="${palette[node.fill]}"${
+      return `<text x="${n(node.x)}" y="${n(node.y)}" font-size="${n(node.size)}" font-weight="${node.weight}" fill="${labelColour(node, palette)}"${
         node.anchor === 'end'
           ? ' text-anchor="end"'
           : node.anchor === 'middle'
             ? ' text-anchor="middle"'
             : ''
-      }${node.caps ? ' letter-spacing="0.6"' : ''}${node.dim ? ' opacity="0.6"' : ''}${attr}>${escapeXml(node.text)}</text>`;
+      }${node.caps ? ' letter-spacing="0.6"' : ''}${attr}>${escapeXml(node.text)}</text>`;
     case 'app':
       return appToSvg(node, palette, live, anonymizeTileIds);
     case 'line':

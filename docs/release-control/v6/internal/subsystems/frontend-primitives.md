@@ -9877,6 +9877,19 @@ when the next traffic reading expires later. A healthy dot becomes
 Not reporting with the stale banner and returns to the reported state on
 refresh. Neither layout infers health from a missing traffic rate.
 
+### Map keyboard focus
+
+Keyboard navigation must keep the focused SVG target visible inside the
+zoomed drawing and above the sticky inspector. The shell owns vertical
+scrolling. Pointer focus and a redraw must preserve the current scroll.
+
+### Map label contrast
+
+Use separate text colours for readings and warnings on tinted tiles.
+Keep names and initials opaque when an item is off. Use the muted theme
+colour for those labels and reserve reduced opacity for logos. Verify the
+same SVG renderer on the page and in exports, in both light and dark themes.
+
 ### Map inspector history (11 December 2026)
 
 Below the desktop breakpoint, opening the inspector adds a router entry.

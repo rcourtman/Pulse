@@ -1722,6 +1722,48 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     // the bottom inspector bar (WCAG 1.4.13 hoverability); leaving the combined
     // map + footer stage clears it.
   };
+  // Firefox can focus a child of an SVG without scrolling its enclosing
+  // page. Move only as far as needed to clear the sticky inspector. A
+  // zoomed drawing clips its own contents before the shell scrolls.
+  const revealKeyboardTarget = (element: Element) => {
+    const shell = navigation?.shell;
+    if (!shell || document.activeElement !== element) return;
+    const box = element.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const gap = 4;
+    const shift = (start: number, end: number, low: number, high: number) => {
+      if (end - start > high - low - 2 * gap) return (low + high - start - end) / 2;
+      if (start < low + gap) return low + gap - start;
+      if (end > high - gap) return high - gap - end;
+      return 0;
+    };
+    let movedY = 0;
+    if (zoom() > MIN_ZOOM && viewportRef) {
+      const clip = viewportRef.getBoundingClientRect();
+      const current = pan();
+      const next = clampPan(
+        {
+          x: current.x + shift(box.left, box.right, clip.left, clip.right),
+          y: current.y + shift(box.top, box.bottom, clip.top, clip.bottom),
+        },
+        zoom(),
+      );
+      movedY = next.y - current.y;
+      if (movedY || next.x !== current.x) setPan(next);
+    }
+    const frame = shell.getBoundingClientRect();
+    const nav =
+      parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(NAV_HEIGHT_VARIABLE),
+      ) || 0;
+    const bottom = Math.min(
+      frame.bottom,
+      window.innerHeight - nav,
+      legendRef?.getBoundingClientRect().top ?? Infinity,
+    );
+    const top = Math.max(frame.top, 0);
+    if (bottom > top) shell.scrollTop -= shift(box.top + movedY, box.bottom + movedY, top, bottom);
+  };
   const handleFocusIn = (event: FocusEvent) => {
     const found = hitFromEvent(event);
     const svg = svgElement();
@@ -1742,6 +1784,10 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     if (svg) setTabStop(svg);
     setByKeys(keyedLast);
     showFor(event);
+    if (keyedLast && !redrawingSvg && event.target instanceof Element) {
+      const target = event.target;
+      requestAnimationFrame(() => revealKeyboardTarget(target));
+    }
   };
   // Remember which tile or control opened the drawer so focus returns cleanly
   // on Escape or Close, including for SVG tiles that survive live redraws.
