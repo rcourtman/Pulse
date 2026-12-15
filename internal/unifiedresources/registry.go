@@ -240,18 +240,35 @@ type ResourceRegistry struct {
 	// slot key or a VMID-reuse UID key.
 	proxmoxGuestUIDIndex map[string]string
 
-	// resourceSlab packs freshly ingested Resource headers into 64-slot chunks.
+	// resourceSlab holds an exact-sized slab reserved by bulk ingest
+	// entrypoints when the registry is empty.
 	resourceSlab []Resource
+}
+
+func (rr *ResourceRegistry) reserveResourceSlabLocked(count int) {
+	if count <= 1 || len(rr.resources) > 0 || len(rr.resourceSlab) > 0 {
+		return
+	}
+	rr.resourceSlab = make([]Resource, count)
 }
 
 func (rr *ResourceRegistry) allocResourceSlotLocked(r Resource) *Resource {
 	if len(rr.resourceSlab) == 0 {
-		rr.resourceSlab = make([]Resource, 64)
+		slot := new(Resource)
+		*slot = r
+		return slot
 	}
 	slot := &rr.resourceSlab[0]
 	rr.resourceSlab = rr.resourceSlab[1:]
 	*slot = r
 	return slot
+}
+
+func snapshotResourceSlabLowerBound(snapshot models.StateSnapshot) int {
+	return len(snapshot.Nodes) + len(snapshot.VMs) + len(snapshot.Containers) +
+		len(snapshot.Storage) + len(snapshot.PhysicalDisks) +
+		len(snapshot.PBSInstances) + len(snapshot.PMGInstances) +
+		len(snapshot.KubernetesClusters)
 }
 
 // agentNodeCandidate pairs a resources-map key with its entry so the indexed
@@ -418,6 +435,7 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 	thresholds = rr.thresholdsOrOwn(thresholds)
 	rr.mu.Lock()
 	rr.ingestStaleThresholds = thresholds
+	rr.reserveResourceSlabLocked(snapshotResourceSlabLowerBound(snapshot))
 	rr.mu.Unlock()
 
 	hostByID := make(map[string]*models.Host, len(snapshot.Hosts))
@@ -831,6 +849,7 @@ func (rr *ResourceRegistry) ingestRecords(source DataSource, records []IngestRec
 	thresholds = rr.thresholdsOrOwn(thresholds)
 	rr.mu.Lock()
 	rr.ingestStaleThresholds = thresholds
+	rr.reserveResourceSlabLocked(len(records))
 	rr.mu.Unlock()
 
 	var successions []CanonicalIDSuccession
