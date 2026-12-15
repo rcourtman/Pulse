@@ -182,7 +182,7 @@ const SHARED_DEP_STATE_RE = new RegExp(
   `\\b(?:${BROWSER_STORAGE_ACCESS_PATTERN}|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore\\.setUnit|setKioskMode|initKioskMode|syncKioskMode|process\\.env|DOMPurify\\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\\.(?:setOptions|use))\\b`,
 );
 const TOP_LEVEL_REACTIVE_RE =
-  /^(?:(?:export\s+)?(?:const|let|var)\s+(?:[^\n]*\b(?:createSignal|createStore|createRoot)\s*[<(]|(?:\[[^\]]*\]|\{[^}]*\}|[A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*(?:createSignal|createStore|createRoot)\s*[<(])|createRoot\s*[<(])/m;
+  /^(?:(?:export\s+)?(?:const|let|var)\s+(?:\[[^\]]*\]|\{[^}]*\}|[A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*(?:createSignal|createStore|createRoot)\s*[<(]|createRoot\s*[<(])/m;
 
 // Modules whose top-level initialization guards browser globals with
 // `typeof window` so importing pure helpers (such as `t()`) does not require
