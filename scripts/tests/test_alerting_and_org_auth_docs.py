@@ -204,6 +204,31 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         settings_state = (ROOT / "frontend-modern/src/components/Settings/useSystemSettingsState.ts").read_text(encoding="utf-8")
         self.assertIn("SettingsAPI.updateRuntimeBranding(brandingPayload)", settings_state)
 
+    def test_alerting_help_documents_local_smtp_and_webhook_rate_limit_deferral(self):
+        alerting_doc = ROOT / "docs/ALERTING.md"
+        alerting_mirror = ROOT / "frontend-modern/public/docs/ALERTING.md"
+        self.assertEqual(alerting_doc.read_bytes(), alerting_mirror.read_bytes())
+
+        doc = normalized(alerting_doc)
+        for token in (
+            "local SMTP send rate limit defaulting to **60 emails per minute** when unset",
+            "stops immediately in the transport layer with `rate_limited` and hands the queue the one-minute window reset (rounded up to a whole second) as the retry delay",
+            "published releases through v6.10.0 do not yet include this window-reset deferral",
+            "**Rate limited:** either the destination provider asked Pulse to slow down, or the delivery hit Pulse's own local per-minute send cap (**60 emails per minute** by default for SMTP, or **10 requests per minute** per webhook URL)",
+            "Queued SMTP bursts past the local cap defer to the one-minute window reset (rounded up to a whole second), and webhooks retry through the queue.",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, doc)
+
+        email_go = (ROOT / "internal/notifications/email_enhanced.go").read_text(encoding="utf-8")
+        self.assertIn("NotificationFailureRateLimited", email_go)
+        self.assertIn('local rate limit exceeded: %d emails per minute', email_go)
+        self.assertIn("reset := e.rateLimit.lastSent.Add(time.Minute)", email_go)
+        self.assertIn("wait := reset.Truncate(time.Second).Add(time.Second).Sub(now)", email_go)
+
+        notif_go = (ROOT / "internal/notifications/notifications.go").read_text(encoding="utf-8")
+        self.assertIn("WebhookRateLimitMax    = 10", notif_go)
+
 
 if __name__ == "__main__":
     unittest.main()

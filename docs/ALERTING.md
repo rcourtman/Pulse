@@ -160,8 +160,13 @@ also requires an instance administrator (non-instance organization owners and
 admins receive HTTP `403` and should configure Apprise through an HTTP API
 server instead).
 
-Email delivery enforces an SMTP send rate limit defaulting to **60 emails per
-minute** when unset. Pulse negotiates `AUTH PLAIN` and falls back to
+Email delivery enforces a local SMTP send rate limit defaulting to **60 emails
+per minute** when unset. When a burst fills that per-minute window, Pulse stops
+immediately in the transport layer with `rate_limited` and hands the queue the
+one-minute window reset (rounded up to a whole second) as the retry delay, so
+bursts wait for the window to reopen instead of burning retry attempts inside
+the same minute (published releases through v6.10.0 do not yet include this
+window-reset deferral). Pulse negotiates `AUTH PLAIN` and falls back to
 `AUTH LOGIN` for mail servers (such as Microsoft 365) that advertise only
 `LOGIN`. Incident emails for the same alert occurrence share a deterministic
 RFC 5322 thread ID in `In-Reply-To` and `References` so mail clients group
@@ -275,8 +280,12 @@ before deciding whether to retry.
 - **Connectivity failure:** DNS, a firewall, a refused connection or a timeout
   between the Pulse server and the destination. Test reachability from the
   Pulse server or container, not from your browser.
-- **Rate limited:** the provider asked Pulse to slow down. Repeated tests and
-  retries make this worse.
+- **Rate limited:** either the destination provider asked Pulse to slow down, or
+  the delivery hit Pulse's own local per-minute send cap (**60 emails per
+  minute** by default for SMTP, or **10 requests per minute** per webhook URL).
+  Queued SMTP bursts past the local cap defer to the one-minute window reset
+  (rounded up to a whole second), and webhooks retry through the queue. Repeated
+  manual tests and retries still make provider throttling worse.
 - **Destination server error:** the destination reported its own fault, such
   as an HTTP 5xx or a temporary SMTP 4xx reply.
 - **Unclassified failure:** read the error in **Recent delivery activity**. This
