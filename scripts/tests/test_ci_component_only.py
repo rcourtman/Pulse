@@ -115,12 +115,14 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                 ],
             ),
             (
-                "component hook, model, and presentation helper ts",
+                "component helper ts modules and tests",
                 [
                     "frontend-modern/src/components/Workloads/useWorkloadsState.ts",
                     "frontend-modern/src/components/Alerts/alertTablePresentation.ts",
                     "frontend-modern/src/components/shared/dialogModel.ts",
                     "frontend-modern/src/components/whatsNewModel.ts",
+                    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts",
+                    "frontend-modern/src/components/Infrastructure/LazyResourceDetailDrawer.ts",
                     "frontend-modern/src/components/Workloads/__tests__/guestDrawerModel.branchcov2.test.ts",
                 ],
             ),
@@ -176,6 +178,27 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                     RECEIPT,
                 ],
             ),
+            (
+                "non-excluded api modules and tests",
+                [
+                    "frontend-modern/src/api/monitoring.ts",
+                    "frontend-modern/src/api/nodes.ts",
+                    "frontend-modern/src/api/resourceOperatorState.ts",
+                    "frontend-modern/src/api/resourceOperatorStateEvents.ts",
+                    "frontend-modern/src/api/__tests__/resourceOperatorState.test.ts",
+                    RECEIPT,
+                ],
+            ),
+            (
+                "hooks and types modules and tests",
+                [
+                    "frontend-modern/src/hooks/useUnifiedResources.ts",
+                    "frontend-modern/src/hooks/__tests__/useResources.test.ts",
+                    "frontend-modern/src/types/resource.ts",
+                    "frontend-modern/src/types/alerts.ts",
+                    RECEIPT,
+                ],
+            ),
         )
         for label, files in admitted_sets:
             with self.subTest(label=label):
@@ -209,9 +232,8 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
         self.assertEqual(self.component_scope(self.base, admitted), "only=true")
 
         excluded_paths = (
-            "frontend-modern/src/components/Settings/model.ts",
-            "frontend-modern/src/components/Settings/Model.ts",
-            "frontend-modern/src/components/Settings/usemodel.ts",
+            "frontend-modern/src/components/Settings/types.d.ts",
+            "frontend-modern/src/components/Settings/catalog.generated.ts",
             "frontend-modern/src/index.css",
             "frontend-modern/src/styles/theme.css",
             "frontend-modern/src/features/platformPage/types.d.ts",
@@ -227,12 +249,21 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             "frontend-modern/src/utils/__tests__/agentInstallCommand.test.ts",
             "frontend-modern/src/utils/__tests__/apiClient.serverClock.test.ts",
             "frontend-modern/src/utils/__tests__/workloads.test.ts",
+            "frontend-modern/src/api/agentCapabilities.ts",
+            "frontend-modern/src/api/connections.ts",
+            "frontend-modern/src/api/settings.ts",
+            "frontend-modern/src/api/generated/agentCapabilities.ts",
+            "frontend-modern/src/api/nested/monitoring.ts",
+            "frontend-modern/src/api/__tests__/agentCapabilities.test.ts",
+            "frontend-modern/src/api/__tests__/connections.test.ts",
+            "frontend-modern/src/api/__tests__/settings.test.ts",
+            "frontend-modern/src/hooks/nested/useUnifiedResources.ts",
+            "frontend-modern/src/types/nested/resource.ts",
+            "frontend-modern/src/types/ambient.d.ts",
+            "frontend-modern/src/routing/resourceLinks.ts",
             "frontend-modern/src/stores/nested/alertsActivation.ts",
             "frontend-modern/src/pages/nested/Proxmox.tsx",
             "frontend-modern/src/pages/Proxmox.ts",
-            "frontend-modern/src/api/connections.ts",
-            "frontend-modern/src/types/resource.ts",
-            "frontend-modern/src/hooks/useUnifiedResources.ts",
             "frontend-modern/src/App.tsx",
             "frontend-modern/package.json",
             "frontend-modern/package-lock.json",
@@ -282,7 +313,7 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             ("internal/api/contract_test.go", "frontend-modern/src/components/Settings/AgentIntegrationsPanel.tsx"),
         }
         literal_re = re.compile(
-            r"(?:frontend-modern/)?(src/(?:components|features|pages|stores|utils|api|hooks|types|routing)/[A-Za-z0-9_./-]+)"
+            r"(?:frontend-modern/)?(src/(?:components|features|pages|stores|utils|api|hooks|types|routing|contexts|i18n|services)/[A-Za-z0-9_./-]+)"
         )
         join_re = re.compile(r'"frontend-modern"\s*,\s*"src"((?:\s*,\s*"[^"]+")+)')
 

@@ -416,8 +416,9 @@ class GitTreeScopeTest(unittest.TestCase):
         self.assertEqual(self.component_scope(admitted, self.commit()), "only=true")
         self.assertEqual(self.component_scope(admitted, admitted), "only=false")
         self.assertEqual(self.component_scope("0" * 40, admitted), "only=false")
-        for path in ("frontend-modern/src/components/Settings/model.ts",
-                     "frontend-modern/src/types/resource.ts", "frontend-modern/package-lock.json",
+        for path in ("frontend-modern/src/components/Settings/types.d.ts",
+                     "frontend-modern/src/api/connections.ts", "frontend-modern/src/routing/resourceLinks.ts",
+                     "frontend-modern/package-lock.json",
                      "frontend-modern/src/App.tsx", "go.mod", "install.sh", "internal/api/server.go",
                      ".github/workflows/build-and-test.yml", "scripts/ci_component_only.py",
                      "frontend-modern/src/components/Bad\nName.tsx"):
