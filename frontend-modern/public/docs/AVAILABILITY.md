@@ -195,7 +195,9 @@ Seven safeguards prevent stale or skipped work from masking a stall:
   minutes) and sends `/fail` to the external watchdog. Independently of external
   watchdog configuration, Pulse also checks lock-free ingestion health every 30
   seconds and raises the recoverable in-app `metrics-persistence` warning alert
-  until writes recover cleanly. See
+  (displayed as **Metrics Persistence**, with a direct **Check metrics storage
+  health** link on its active card in **Alerts → Overview**) until writes
+  recover cleanly. See
   [Persistence Health and Stall Detection](METRICS_HISTORY.md#persistence-health-and-stall-detection).
 
 The status badge in **External watchdog** separates live heartbeats from a quiet
@@ -215,6 +217,19 @@ If you see **Monitoring stalled**, check **Consecutive failures** and any error
 shown in Pulse. Then check the remote watchdog for the failure signal and its
 notification history. **Last success** is the last accepted healthy heartbeat,
 not a receipt for the failure signal or a notification.
+
+In **Alerts → Overview**, **History**, **Delivery Log**, **Snooze**, and
+**Resource Incidents**, Pulse displays these system and probe alerts with
+plain-language labels: **Monitoring stalled** (`deadman-monitoring-stalled`),
+**Watchdog Delivery** (`deadman-delivery`), **Monitoring Interruption**
+(`deadman-interruption`), **Watchdog State** (`deadman-state`), and
+**Availability Check** (`external-probe-unavailable`). Active system alert cards
+in **Alerts → Overview** link straight to the relevant recovery surface:
+**Monitoring stalled** links to **Check monitoring progress**, **Watchdog
+Delivery** links to **Open external watchdog**
+(`/alerts/notifications#external-watchdog`), and **Monitoring Interruption** and
+**Watchdog State** link to both **Open external watchdog** and **check
+monitoring recovery steps**.
 
 After a restart, **Last interruption** records any monitoring gap of two minutes
 or longer, distinguishes a `clean restart` from an `unexpected stop`, and shows

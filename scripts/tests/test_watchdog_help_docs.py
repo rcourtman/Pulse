@@ -692,6 +692,64 @@ class WatchdogHelpDocsTest(unittest.TestCase):
             with self.subTest(alerting_phrase=phrase):
                 self.assertIn(phrase, alerting_text)
 
+    def test_system_alert_labels_and_recovery_links_match_frontend(self) -> None:
+        metrics_doc = ROOT / "docs/METRICS_HISTORY.md"
+        metrics_mirror = ROOT / "frontend-modern/public/docs/METRICS_HISTORY.md"
+        self.assertEqual(metrics_doc.read_bytes(), metrics_mirror.read_bytes())
+
+        helpers_src = (
+            ROOT / "frontend-modern/src/features/alerts/helpers.ts"
+        ).read_text(encoding="utf-8")
+        card_src = (
+            ROOT / "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx"
+        ).read_text(encoding="utf-8")
+
+        for alert_type, label in (
+            ("deadman-monitoring-stalled", "Monitoring stalled"),
+            ("deadman-delivery", "Watchdog Delivery"),
+            ("deadman-interruption", "Monitoring Interruption"),
+            ("deadman-state", "Watchdog State"),
+            ("metrics-persistence", "Metrics Persistence"),
+            ("external-probe-unavailable", "Availability Check"),
+        ):
+            with self.subTest(alert_type=alert_type):
+                self.assertIn(f"case '{alert_type}':", helpers_src)
+                self.assertIn(f"return '{label}';", helpers_src)
+
+        self.assertIn('id="external-watchdog"', self.component)
+        for token in (
+            "EXTERNAL_WATCHDOG_URL = '/alerts/notifications#external-watchdog'",
+            "Check monitoring progress",
+            "Open external watchdog",
+            "check monitoring recovery steps",
+            "Check metrics storage health",
+        ):
+            with self.subTest(card_token=token):
+                self.assertIn(token, card_src)
+
+        for phrase in (
+            "Monitoring stalled (deadman-monitoring-stalled)",
+            "Watchdog Delivery (deadman-delivery)",
+            "Monitoring Interruption (deadman-interruption)",
+            "Watchdog State (deadman-state)",
+            "Availability Check (external-probe-unavailable)",
+            "Check monitoring progress",
+            "Open external watchdog (/alerts/notifications#external-watchdog)",
+            "check monitoring recovery steps",
+            "recoverable in-app metrics-persistence warning alert (displayed as Metrics Persistence",
+            "Check metrics storage health",
+        ):
+            with self.subTest(availability_phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
+        metrics_text = plain(metrics_doc.read_text(encoding="utf-8"))
+        for phrase in (
+            "displayed as Metrics Persistence in Alerts → Overview, History, and Delivery Log",
+            "Check metrics storage health",
+        ):
+            with self.subTest(metrics_phrase=phrase):
+                self.assertIn(phrase, metrics_text)
+
 
 if __name__ == "__main__":
     unittest.main()
