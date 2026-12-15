@@ -171,21 +171,18 @@ const HOISTED_FACTORY_MOCK_RE =
 const DYNAMIC_MOCK_ESCAPE_RE = /\b(?:importOriginal|importActual|doUnmock|unmock|resetModules)\b/;
 const STATIC_ASSET_QUERY_RE = /\?(?:raw|url)$/;
 const SHARED_NODE_UNSAFE_RE =
-  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|process\.env|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore|setKioskMode|initKioskMode|syncKioskMode|createSignal|createRoot|createStore|mkdtempSync)\b|['"]node:child_process['"]|@vitest-environment/;
+  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|process\.env|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore|setKioskMode|initKioskMode|syncKioskMode|mkdtempSync)\b|['"]node:child_process['"]|@vitest-environment/;
 const SHARED_JSDOM_UNSAFE_RE =
-  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore|setKioskMode|initKioskMode|syncKioskMode|createSignal|createRoot|createStore|mkdtempSync|fetch|WebSocket|EventSource|XMLHttpRequest|ResizeObserver|IntersectionObserver|MutationObserver|matchMedia|requestAnimationFrame|cancelAnimationFrame|history\.|location\.|navigator\.|window\.|document\.(?:cookie|title|documentElement|head|body)|addEventListener|removeEventListener|dispatchEvent|customElements|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b|process\.env\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=|\bdelete\s+process\.env\b|['"](?:node:child_process|@solidjs\/testing-library|@solidjs\/router|solid-js\/web)['"]|@vitest-environment/;
+  /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore|setKioskMode|initKioskMode|syncKioskMode|mkdtempSync|fetch|WebSocket|EventSource|XMLHttpRequest|ResizeObserver|IntersectionObserver|MutationObserver|matchMedia|requestAnimationFrame|cancelAnimationFrame|history\.|location\.|navigator\.|window\.|document\.(?:cookie|title|documentElement|head|body)|addEventListener|removeEventListener|dispatchEvent|customElements|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b|process\.env\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=|\bdelete\s+process\.env\b|['"](?:node:child_process|@solidjs\/testing-library|@solidjs\/router|solid-js\/web)['"]|@vitest-environment/;
 const SHARED_SOLID_UNSAFE_RE =
   /\b(?:vi\.(?:mock|doMock|unmock|doUnmock|resetModules|stubEnv|stubGlobal|hoisted|importActual|importMock)|globalThis|global|Object\.defineProperty|console\.|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore|setKioskMode|initKioskMode|syncKioskMode|mkdtempSync|fetch|WebSocket|EventSource|XMLHttpRequest|ResizeObserver|IntersectionObserver|MutationObserver|matchMedia|requestAnimationFrame|cancelAnimationFrame|history\.|location\.|navigator\.|window\.|document\.(?:cookie|title|documentElement|head|body)|addEventListener|removeEventListener|dispatchEvent|customElements|DOMPurify\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\.(?:setOptions|use))\b|process\.env\s*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=|\bdelete\s+process\.env\b|['"](?:node:child_process|@solidjs\/router)['"]|@vitest-environment/;
 const BROWSER_STORAGE_ACCESS_PATTERN =
   '(?:localStorage|sessionStorage)\\.(?:getItem|setItem|removeItem|clear|key|length)|(?:window|globalThis)\\.(?:localStorage|sessionStorage)';
-const SHARED_NODE_DEP_STATE_RE = new RegExp(
-  `\\b(?:createSignal|createStore|${BROWSER_STORAGE_ACCESS_PATTERN}|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore\\.setUnit|setKioskMode|initKioskMode|syncKioskMode|process\\.env|DOMPurify\\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\\.(?:setOptions|use))\\b`,
-);
-const SHARED_SOLID_DEP_STATE_RE = new RegExp(
+const SHARED_DEP_STATE_RE = new RegExp(
   `\\b(?:${BROWSER_STORAGE_ACCESS_PATTERN}|setActiveLocale|setLocalePreference|loadLocaleCatalog|temperatureStore\\.setUnit|setKioskMode|initKioskMode|syncKioskMode|process\\.env|DOMPurify\\.(?:addHook|removeHook|removeAllHooks|setConfig)|marked\\.(?:setOptions|use))\\b`,
 );
 const TOP_LEVEL_REACTIVE_RE =
-  /^(?:export\s+)?(?:const|let|var)\s+[^\n]*\b(?:createSignal|createStore|createRoot)\s*[<(]/m;
+  /^(?:(?:export\s+)?(?:const|let|var)\s+(?:\[[^\]]*\]|\{[^}]*\}|[A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*(?:createSignal|createStore|createRoot)\s*[<(]|createRoot\s*[<(])/m;
 
 // Modules whose top-level initialization guards browser globals with
 // `typeof window` so importing pure helpers (such as `t()`) does not require
@@ -1293,7 +1290,11 @@ export function partitionVitestFiles(frontendRoot: string): {
       let cached = statefulDepCache.get(current);
       if (cached === undefined) {
         const depSource = stripCommentsForStateScan(readSource(current));
-        cached = rel.startsWith('src/stores/') || SHARED_NODE_DEP_STATE_RE.test(depSource);
+        cached =
+          rel.startsWith('src/stores/') ||
+          rel === 'src/utils/apiClient.ts' ||
+          SHARED_DEP_STATE_RE.test(depSource) ||
+          TOP_LEVEL_REACTIVE_RE.test(depSource);
         statefulDepCache.set(current, cached);
       }
       if (cached) return true;
@@ -1343,7 +1344,7 @@ export function partitionVitestFiles(frontendRoot: string): {
         cached =
           rel.startsWith('src/stores/') ||
           rel === 'src/utils/apiClient.ts' ||
-          SHARED_SOLID_DEP_STATE_RE.test(depSource) ||
+          SHARED_DEP_STATE_RE.test(depSource) ||
           TOP_LEVEL_REACTIVE_RE.test(depSource);
         statefulSolidDepCache.set(current, cached);
       }
@@ -1365,7 +1366,8 @@ export function partitionVitestFiles(frontendRoot: string): {
     if (/@vitest-environment/.test(source) || needsNonEnglishLocalesForSource(source)) {
       return false;
     }
-    if (SHARED_NODE_UNSAFE_RE.test(stripCommentsForStateScan(source))) {
+    const stripped = stripCommentsForStateScan(source);
+    if (SHARED_NODE_UNSAFE_RE.test(stripped) || TOP_LEVEL_REACTIVE_RE.test(stripped)) {
       return false;
     }
     return !hasStatefulSharedDep(filePath);
@@ -1380,7 +1382,8 @@ export function partitionVitestFiles(frontendRoot: string): {
     ) {
       return false;
     }
-    if (SHARED_JSDOM_UNSAFE_RE.test(stripCommentsForStateScan(source))) {
+    const stripped = stripCommentsForStateScan(source);
+    if (SHARED_JSDOM_UNSAFE_RE.test(stripped) || TOP_LEVEL_REACTIVE_RE.test(stripped)) {
       return false;
     }
     return !hasStatefulSharedDep(filePath);
