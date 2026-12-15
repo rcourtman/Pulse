@@ -550,6 +550,40 @@ class ProductionRolloutDocsTest(unittest.TestCase):
         self.assertIn("dockerRegistryCheckTimeout = 60 * time.Second", budget_go)
         self.assertIn("var errCollectCycleIncomplete", budget_go)
 
+    def test_outbound_metadata_floor_and_ai_url_validation_align_with_core_6882(self):
+        for name in ("AI.md", "PRODUCTION_SECURITY.md"):
+            with self.subTest(mirror=name):
+                self.assertEqual(
+                    (ROOT / "docs" / name).read_bytes(),
+                    (ROOT / "frontend-modern/public/docs" / name).read_bytes(),
+                )
+
+        ai_norm = " ".join((ROOT / "docs/AI.md").read_text(encoding="utf-8").split())
+        for phrase in (
+            "Custom Ollama (`ollama_base_url`) and OpenAI-compatible (`openai_base_url`, `zai_base_url`) base URLs are validated and normalized at save time without a trailing slash.",
+            "Non-HTTP(S) schemes, embedded `user:pass@` credentials, query strings, and fragments return HTTP `400` and leave the saved value untouched",
+            "are always blocked ahead of `PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS`",
+            "resolves and checks every IP address before any TCP connection and dials only the checked IPs",
+        ):
+            with self.subTest(doc="AI.md", phrase=phrase):
+                self.assertIn(phrase, ai_norm)
+
+        prod_norm = " ".join((ROOT / "docs/PRODUCTION_SECURITY.md").read_text(encoding="utf-8").split())
+        for phrase in (
+            "External watchdog ping URLs, audit webhooks, and AI `fetch_url` calls enforce that same unconditional cloud metadata floor ahead of `PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS` (including NAT64/6to4/Teredo/ISATAP transition forms).",
+            "AI `fetch_url` resolves and checks every IP before any TCP connect and dials only the checked IPs",
+            "External watchdog saves in hosted **Pulse Cloud** enforce tenant outbound policy (returning HTTP `403` without saving when refused",
+        ):
+            with self.subTest(doc="PRODUCTION_SECURITY.md", phrase=phrase):
+                self.assertIn(phrase, prod_norm)
+
+        ai_service = (ROOT / "internal/ai/service.go").read_text(encoding="utf-8")
+        self.assertIn("DialPinnedIPs", ai_service)
+        deadman_go = (ROOT / "internal/notifications/deadman_config.go").read_text(encoding="utf-8")
+        self.assertIn("IsDeadManForbiddenIP", deadman_go)
+        audit_webhook = (ROOT / "pkg/audit/webhook.go").read_text(encoding="utf-8")
+        self.assertIn("IsCloudMetadataIP", audit_webhook)
+
 
 if __name__ == "__main__":
     unittest.main()

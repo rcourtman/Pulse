@@ -332,9 +332,13 @@ not a public issue containing account evidence.
 
 ### Feature Status API
 
-You can inspect active feature gates and compiled runtime support via:
+You can inspect active feature gates, licence status, and compiled runtime support via:
+- `GET /api/license/status` (admin, `settings:read`): returns the active licence status including licensee email, plan, expiry, and payment state.
 - `GET /api/license/features` (authenticated): returns the feature map including keys like `relay`, `ai_alerts`, `ai_autofix`, `agent_profiles`, `external_probe`, and `multi_tenant` so you can conditionally enable paid workflows safely.
+- `GET /api/license/entitlements` (authenticated): returns active plan, capabilities, and limits, omitting `licensed_email`, `expires_at`, `days_remaining`, `in_grace_period`, `grace_period_end`, and `payment_failed` for API tokens without `settings:read`.
+- `GET /api/license/commercial-posture` (authenticated): returns `payment_failed`, `payment_grace_end`, subscription state, and trial end without licensee email, licence expiry, or capabilities so the global payment-failed banner works on kiosk sessions.
 - `GET /api/license/runtime-capabilities` (authenticated): returns the active `capabilities`, `limits` (including `max_users` when a finite seat cap applies, and omitted on unlimited Business, Lifetime, Community, and grandfathered licenses), `hosted_mode` (plus `cloud_portal_url` when running in a hosted workspace so the UI renders the top-left **Portal** return link), `runtime` build identity (`community` or `pro`), and any `blocked_capabilities` that are licensed but require the Pulse Pro runtime binary.
+- `GET /api/license/monitored-system-ledger`, `POST /api/license/monitored-system-ledger/explain`, and `POST /api/license/monitored-system-ledger/preview` (`monitoring:read`): return and explain the counted monitored-system ledger without exposing it to report-only agent tokens.
 - `GET /api/updates/pro-runtime` (admin, `settings:read`): reports whether an activated Community install can switch in place or via digest-pinned Docker commands, or returns a typed `reason` when a switch is not offered.
 
 ## Deep Dives
