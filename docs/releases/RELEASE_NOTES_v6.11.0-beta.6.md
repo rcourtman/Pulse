@@ -2,7 +2,7 @@
 
 This beta follows `v6.11.0-beta.5` on the way to stable `v6.11.0`. Stable `v6.10.0` remains the rollback target.
 
-Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Across the dashboard, failed polls now stand out from quiet stale readings, ages follow the Pulse server clock even when your browser clock drifts, charts open closer to the top, and alerts and Docker updates explain failures more clearly.
+Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Across the dashboard, failed polls now stand out from quiet stale readings, relative times follow the Pulse server clock even when your browser clock drifts, charts open closer to the top, and alerts and Docker updates explain failures clearly.
 
 ## Highlights
 
@@ -12,10 +12,10 @@ Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Ac
 
 ## What's improved
 
-- **Map adds a docked inspector and poll-error cues.** Inspect resources beside the diagram, keep filters on Back, group guest Docker containers and separate poll errors from stale tiles.
-- **Relative times stay accurate when browser clocks drift.** Staleness banners, Map ages, alert snoozes, Patrol countdowns and maintenance pre-fills now follow the Pulse server clock.
+- **Map adds a docked inspector and poll-error cues.** Inspect resources beside the diagram, keep filters on Back, group guest Docker containers and spot failed polls.
+- **Relative times stay accurate when browser clocks drift.** Staleness banners, Map ages, alert snoozes, Patrol countdowns and maintenance pre-fills follow the Pulse server clock.
 - **Charts open closer to the top of resource details.** Expanding a Proxmox, Docker or Storage row puts charts near the top with time controls beside the tabs.
-- **Workloads adds I/O rate colours and a QEMU agent column.** Open View to colour disk and network rates, add a searchable QEMU guest-agent column and spot failing nodes on affected rows.
+- **Workloads adds I/O rate colours and a QEMU agent column.** Open View to colour disk and network rates, add a searchable QEMU guest-agent column and spot failing nodes.
 - **What's New leads with visual previews and page shortcuts.** Browse screenshots in a spotlight filmstrip or Before/Now slider and jump straight to the updated page.
 - **The dashboard loads less upfront.** Pulse pre-compresses frontend assets, gzips cached state responses and loads resource detail drawers on demand.
 
@@ -78,18 +78,19 @@ Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Ac
 ## Security
 
 - **Same-host SSO adds an opt-in and hung logins time out.** Set `PULSE_SSO_TRUSTED_ORIGINS` for HTTPS loopback or Podman host-gateway providers, and OIDC requests now time out after 15 seconds.
-- **Cloud metadata endpoints are always blocked outbound.** Pulse refuses cloud metadata and credential addresses under every outbound setting, including ahead of custom webhook allowlists.
-- **Licence and inventory routes enforce matching read scopes.** Report-only agent tokens can no longer read billing details or the monitored-system ledger without `settings:read` or `monitoring:read`.
+- **Cloud metadata endpoints are always blocked outbound.** Webhooks, External watchdog, audit webhooks and AI URL fetches refuse metadata addresses under every outbound setting and pin checked IPs before connecting.
+- **Licence, ledger and scheduler routes enforce read scopes.** API tokens now need `settings:read` or `monitoring:read` for billing status, the monitored-system ledger and Scheduler Health.
 - **The security banner recognises trusted reverse proxies.** It accounts for HTTPS terminated at a trusted proxy and lists the individual checks behind your security score.
 - **Agent access and update logs keep credentials scoped.** Pulse checks credentials against the requested host and workspace for probe or removal calls, and update errors strip temporary download credentials.
 - **Telemetry honours privacy changes immediately.** Turning telemetry off stops pending reports, and optional Map usage counts never send your infrastructure layout.
 
 ## Other improvements
 
+- **Machines separates failed agent checks from quiet staleness.** A dedicated banner, row badges and Agent column errors flag collection failures, and searching collection error filters straight to them.
+- **Machines puts VM and agent controls within reach.** Host drawers offer a View VMs shortcut and ask for confirmation before removing an agent.
 - **Action Review checks for late outcomes automatically.** If the connection drops after an action starts, the open dialog keeps checking for the recorded result instead of repeating it.
 - **Empty filtered views offer a one-click reset.** Workloads, Machines, Availability and platform tables let you clear active filters whenever nothing matches.
 - **Keyboard and screen-reader navigation covers more controls.** Page headings, Map navigation, refresh buttons, access settings and dialogs have clearer labels, contrast and focus indicators.
-- **Machines puts VM and agent controls within reach.** Host drawers offer a View VMs shortcut and ask for confirmation before removing an agent.
 
 ## Known issues
 

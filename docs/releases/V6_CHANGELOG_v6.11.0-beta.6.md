@@ -4,6 +4,18 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Align Plans, AI, and Security Help with scopes and outbound floor (#6887)
+- Separate agent collection errors from staleness on Machines (#6885)
+- Align root Security Policy and Upgrade v6 Help with licence read scopes (#6886)
+- perf(monitoring): eliminate broadcast encoder and target allocs (#6883)
+- fix(security): enforce metadata floor on fetch_url, watchdog, webhooks (#6882)
+- perf(unifiedresources): cut canonical metadata and ingest allocations (#6878)
+- Align Security Review and Production Security with licence read scopes (#6881)
+- perf(monitoring): arena-allocate broadcast frontend and json fields (#6877)
+- Align Auto Update and Temperature Help with server-anchored clocks (#6876)
+- Align Map and Kubernetes Help with server-anchored staleness clocks (#6874)
+- Release v6.11.0-beta.6 (#6873)
+- Align Agent Security Help with token conflict logs and server clocks (#6872)
 - Align Patrol and AI Autonomy Help with server-anchored clocks (#6871)
 - perf(unifiedresources): cut identity bucket and top-level grouping allocs (#6870)
 - Align Availability Help with server-anchored relative-time clocks (#6869)
