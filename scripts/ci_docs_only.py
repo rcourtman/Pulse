@@ -10,12 +10,27 @@ modifications to existing mirror pairs and rendered Help tests.
 """
 
 import argparse
+import ast
+from pathlib import Path
 import re
 import subprocess
 import sys
+import unittest
 
 
 COMMIT = re.compile(r"[0-9a-f]{40}")
+STATIC_HELP_WITNESS_PATH = re.compile(rb"scripts/tests/test_[a-z0-9_]+_docs\.py")
+STATIC_HELP_WITNESS_IMPORTS = frozenset({"__future__", "json", "pathlib", "re", "unittest"})
+FORBIDDEN_WITNESS_CALLS = frozenset({
+    "__import__", "eval", "exec", "compile", "open", "breakpoint", "input",
+    "getattr", "setattr", "delattr", "globals", "locals", "vars",
+})
+FORBIDDEN_WITNESS_ATTRS = frozenset({
+    "write_text", "write_bytes", "unlink", "rmdir", "mkdir", "rename",
+    "chmod", "lchmod", "symlink_to", "hardlink_to", "touch", "open",
+    "__import__", "__builtins__", "__subclasses__", "__globals__",
+    "__loader__", "__spec__", "__code__", "__class__",
+})
 DIAGNOSTIC_RECIPES = frozenset({
     b"scripts/tests/test_troubleshooting_logs.py",
     b"scripts/tests/test_vm_disk_diagnostics.py",
@@ -74,6 +89,7 @@ DOC_SUITES = frozenset({
     b"scripts/tests/test_node_api_docs.py",
     b"scripts/tests/test_notification_troubleshooting_docs.py",
     b"scripts/tests/test_oidc_session_docs.py",
+    b"scripts/tests/test_operational_trust_clock_docs.py",
     b"scripts/tests/test_paid_docker_help_docs.py",
     b"scripts/tests/test_password_recovery_docs.py",
     b"scripts/tests/test_patrol_filesystem_verdict_help_docs.py",
@@ -135,15 +151,128 @@ E2E_ASSERTED_DOC_SLUGS = frozenset({
 HELP_GUIDE = re.compile(rb"(docs|frontend-modern/public/docs)/([A-Za-z0-9_-]+\.md)")
 HELP_TEST = re.compile(rb"frontend-modern/src/features/docs/__tests__/[A-Za-z0-9_-]+\.test\.ts")
 REGULAR_MODIFICATION = re.compile(rb":100644 100644 [a-f0-9]{40} [a-f0-9]{40} M")
+REGULAR_WITNESS_CHANGE = re.compile(
+    rb":(?:000000|100644|100755) (?:100644|100755) [a-f0-9]{40} [a-f0-9]{40} [AM]"
+)
+LS_TREE_REGULAR_BLOB = re.compile(rb"^(?:100644|100755) blob ([a-f0-9]{40})\t(.+)$")
 
 
-def docs_only_paths(paths):
+def is_static_help_witness_source(path, source):
+    """Return True iff path+source is a pure stdlib static Help witness test."""
+    if STATIC_HELP_WITNESS_PATH.fullmatch(path) is None:
+        return False
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return False
+    imported = set()
+    has_test_class = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                top = alias.name.split(".", 1)[0]
+                if top not in STATIC_HELP_WITNESS_IMPORTS:
+                    return False
+                imported.add(top)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level != 0 or not node.module:
+                return False
+            top = node.module.split(".", 1)[0]
+            if top not in STATIC_HELP_WITNESS_IMPORTS:
+                return False
+            imported.add(top)
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id in FORBIDDEN_WITNESS_CALLS:
+                return False
+            if isinstance(node.func, ast.Attribute) and node.func.attr in FORBIDDEN_WITNESS_ATTRS:
+                return False
+        elif isinstance(node, ast.Attribute):
+            if node.attr in FORBIDDEN_WITNESS_ATTRS:
+                return False
+        elif isinstance(node, ast.ClassDef):
+            has_test_class = True
+    return "unittest" in imported and has_test_class
+
+
+def is_committed_static_help_witness(head, path):
+    """Verify the exact committed blob at head is a regular static Help witness."""
+    if not COMMIT.fullmatch(head) or STATIC_HELP_WITNESS_PATH.fullmatch(path) is None:
+        return False
+    try:
+        ls = subprocess.run(
+            ["git", "ls-tree", "-z", head, "--", path.decode("ascii")],
+            capture_output=True, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
+        return False
+    if ls.returncode != 0 or not ls.stdout.endswith(b"\0"):
+        return False
+    entries = ls.stdout[:-1].split(b"\0")
+    if len(entries) != 1:
+        return False
+    match = LS_TREE_REGULAR_BLOB.fullmatch(entries[0])
+    if match is None or match.group(2) != path:
+        return False
+    oid = match.group(1).decode("ascii")
+    try:
+        blob = subprocess.run(
+            ["git", "cat-file", "blob", oid],
+            capture_output=True, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if blob.returncode != 0:
+        return False
+    return is_static_help_witness_source(path, blob.stdout)
+
+
+def discover_static_help_witnesses(root):
+    """Discover all pure static Help witness suites on disk under scripts/tests."""
+    tests_dir = Path(root) / "scripts/tests"
+    if not tests_dir.is_dir():
+        return []
+    witnesses = []
+    for entry in sorted(tests_dir.iterdir(), key=lambda p: p.name):
+        if entry.is_symlink() or not entry.is_file():
+            continue
+        try:
+            rel = f"scripts/tests/{entry.name}".encode("ascii")
+        except UnicodeEncodeError:
+            continue
+        if STATIC_HELP_WITNESS_PATH.fullmatch(rel) is None:
+            continue
+        if is_static_help_witness_source(rel, entry.read_bytes()):
+            witnesses.append(entry)
+    return witnesses
+
+
+def run_static_help_witnesses(root):
+    """Run every discovered static Help witness suite and return exit status."""
+    witnesses = discover_static_help_witnesses(root)
+    if not witnesses:
+        print("No static Help witness suites discovered.", file=sys.stderr)
+        return 1
+    tests_dir = str(Path(root) / "scripts/tests")
+    loader = unittest.TestLoader()
+    suite = unittest.TestSuite()
+    for path in witnesses:
+        suite.addTests(loader.discover(tests_dir, pattern=path.name))
+    result = unittest.TextTestRunner(verbosity=1).run(suite)
+    if not result.wasSuccessful() or result.testsRun == 0:
+        return 1
+    print(f"Static Help witnesses: {len(witnesses)} suites, {result.testsRun} tests passed.")
+    return 0
+
+
+def docs_only_paths(paths, head=None):
     # NUL-framed Git names are bytes. No display quoting, newline splitting,
     # wildcard suite admission, or rename destination can hide a source edit.
     return bool(paths) and all(
         path in DOC_SUITES or (
             DOCUMENT.fullmatch(path) is not None
             and all(part not in (b"", b".", b"..") for part in path.split(b"/"))
+        ) or (
+            head is not None and is_committed_static_help_witness(head, path)
         ) for path in paths
     )
 
@@ -166,7 +295,7 @@ def changed_tree_paths(base, head):
 
 
 def docs_only_diff(base, head):
-    return docs_only_paths(changed_tree_paths(base, head))
+    return docs_only_paths(changed_tree_paths(base, head), head=head)
 
 
 def help_push_diff(base, head):
@@ -224,25 +353,41 @@ def e2e_docs_only_diff(base, head):
         return False
     paths = []
     for header, path in zip(records[::2], records[1::2]):
-        # Additions, deletions, renames, symlinks, and mode changes keep E2E.
-        if not REGULAR_MODIFICATION.fullmatch(header):
-            return False
-        if path.rsplit(b"/", 1)[-1] in E2E_ASSERTED_DOC_SLUGS:
-            return False
+        if path in DOC_SUITES and REGULAR_MODIFICATION.fullmatch(header):
+            pass
+        elif STATIC_HELP_WITNESS_PATH.fullmatch(path) is not None:
+            # Allow adding or modifying a pure static Help witness; deletions,
+            # symlinks, and impure scripts keep full E2E.
+            if not REGULAR_WITNESS_CHANGE.fullmatch(header):
+                return False
+            if not is_committed_static_help_witness(head, path):
+                return False
+        else:
+            # Guide additions, deletions, renames, symlinks, and mode changes keep E2E.
+            if not REGULAR_MODIFICATION.fullmatch(header):
+                return False
+            if path.rsplit(b"/", 1)[-1] in E2E_ASSERTED_DOC_SLUGS:
+                return False
         paths.append(path)
-    return docs_only_paths(paths)
+    return docs_only_paths(paths, head=head)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", required=True)
-    parser.add_argument("--head", required=True)
+    parser.add_argument("--base")
+    parser.add_argument("--head")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--route", action="store_true", help="also classify isolated diagnostic recipe edits")
     mode.add_argument("--help-push", action="store_true", help="only for the main push workflow")
     mode.add_argument("--e2e-skip", action="store_true",
                       help="classify regular doc-only edits excluding E2E-asserted guides")
+    mode.add_argument("--run-static-witnesses", action="store_true",
+                      help="discover and run all pure static Help witness suites")
     args = parser.parse_args()
+    if args.run_static_witnesses:
+        sys.exit(run_static_help_witnesses(Path(__file__).resolve().parents[1]))
+    if not args.base or not args.head:
+        parser.error("--base and --head are required unless --run-static-witnesses is set")
     if args.help_push:
         print("true" if help_push_diff(args.base, args.head) else "false")
         return
@@ -256,7 +401,7 @@ def main():
     if paths and all(path in DIAGNOSTIC_RECIPES for path in paths):
         print("diagnostic-recipes")
     else:
-        print("docs" if docs_only_paths(paths) else "runtime")
+        print("docs" if docs_only_paths(paths, head=args.head) else "runtime")
 
 
 if __name__ == "__main__":

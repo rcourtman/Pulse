@@ -57,33 +57,10 @@ jobs:
           fi
           PUBLIC_DOCS_BASE_SHA="$merge_base" python3 scripts/check_public_docs.py --require-exact-base
 
-      # These static Help witnesses replace application smoke for their
-      # exact allowlisted paths, even when Public docs has not reported.
+      # Automatically discover and run every pure static Help witness suite
+      # (stdlib pathlib/re/unittest only) so existing and newly added static
+      # witnesses stay enforced on PRs even when Public docs does not report.
       - name: Verify static Help witnesses
         if: github.event_name == 'pull_request'
         shell: bash
-        run: |
-          python3 scripts/tests/test_recovery_stale_help_docs.py
-          python3 scripts/tests/test_unified_resources_stale_help_docs.py
-          python3 scripts/tests/test_kubernetes_cluster_health_help_docs.py
-          python3 scripts/tests/test_actions_patrol_and_resources_auth_docs.py
-          python3 scripts/tests/test_agent_update_and_availability_auth_docs.py
-          python3 scripts/tests/test_alerting_and_org_auth_docs.py
-          python3 scripts/tests/test_api_business_branding_docs.py
-          python3 scripts/tests/test_faq_degraded_collection_and_sso_docs.py
-          python3 scripts/tests/test_map_stale_help_docs.py
-          python3 scripts/tests/test_patrol_filesystem_verdict_help_docs.py
-          python3 scripts/tests/test_patrol_qualification_and_metrics_docs.py
-          python3 scripts/tests/test_physical_disk_stale_help_docs.py
-          python3 scripts/tests/test_rbac_seat_limit_docs.py
-          python3 scripts/tests/test_relay_and_map_docs.py
-          python3 scripts/tests/test_reporting_schedule_docs.py
-          python3 scripts/tests/test_workplace_help_docs.py
-          python3 scripts/tests/test_alert_intent_policy_api_docs.py
-          python3 scripts/tests/test_api_maintenance_and_registration_docs.py
-          python3 scripts/tests/test_auto_update_channels_and_pro_docs.py
-          python3 scripts/tests/test_cloud_companion_and_patrol_help_docs.py
-          python3 scripts/tests/test_metrics_data_flow_docs.py
-          python3 scripts/tests/test_pro_and_ops_auto_update_docs.py
-          python3 scripts/tests/test_system_settings_auto_update_api_docs.py
-          python3 scripts/tests/test_unified_resources_help_docs.py
+        run: python3 scripts/ci_docs_only.py --run-static-witnesses

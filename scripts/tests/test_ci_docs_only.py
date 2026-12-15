@@ -224,10 +224,16 @@ class OwningChecksTest(unittest.TestCase):
         self.assertIn("pull_request:", source.split("\npermissions:", 1)[0])
         self.assertIn("        if: github.event_name == 'pull_request'\n", step)
         self.assertNotIn("continue-on-error:", source)
-        commands = step.split("        run: |\n", 1)[1].splitlines()
+        self.assertIn("        run: python3 scripts/ci_docs_only.py --run-static-witnesses\n", step)
+        discovered = {
+            witness.relative_to(ROOT).as_posix()
+            for witness in SCOPE.discover_static_help_witnesses(ROOT)
+        }
         for _, suite in STATIC_HELP_CASES:
             self.assertIn(suite.encode(), SCOPE.DOC_SUITES)
-            self.assertIn(f"          python3 {suite}", commands)
+            self.assertIn(suite, discovered)
+        self.assertIn("scripts/tests/test_operational_trust_clock_docs.py", discovered)
+        self.assertNotIn("scripts/tests/test_performance_deadline_docs.py", discovered)
 
     def test_independent_secret_scan_and_governance_are_unchanged_gates(self):
         source = BUILD.read_text()
@@ -752,6 +758,75 @@ class E2EDocsSkipTest(unittest.TestCase):
 
         # Invalid base fails closed to full E2E.
         self.assertEqual(self.run_e2e_scope("0" * 40, mixed), {"proof_only": "false", "docs_only": "false"})
+
+    def test_new_pure_static_help_witness_skips_e2e_while_impure_or_deleted_keeps_e2e(self):
+        pure_witness = (
+            "from pathlib import Path\n"
+            "import re\n"
+            "import unittest\n\n"
+            "class NewGuideDocsTest(unittest.TestCase):\n"
+            "    def test_phrase(self):\n"
+            "        self.assertIsNotNone(re.search('FAQ', Path('docs/FAQ.md').read_text()))\n"
+        )
+        before = self.git("rev-parse", "HEAD")
+        self.write("docs/FAQ.md", "# FAQ with new static witness\n")
+        self.write("frontend-modern/public/docs/FAQ.md", "# FAQ with new static witness\n")
+        self.write("scripts/tests/test_brand_new_help_docs.py", pure_witness)
+        added = self.commit()
+        self.assertEqual(self.run_e2e_scope(before, added, "main", "pull_request"),
+                         {"proof_only": "false", "docs_only": "true"})
+        self.assertEqual(self.run_e2e_scope(before, added, "release/v6.11", "pull_request"),
+                         {"proof_only": "false", "docs_only": "false"})
+
+        # Impure witness (subprocess, open, write_text, or missing unittest) keeps full E2E.
+        for bad_source in (
+            "import subprocess\nimport unittest\nclass T(unittest.TestCase): pass\n",
+            "import unittest\nclass T(unittest.TestCase):\n    def test_x(self): open('x')\n",
+            "from pathlib import Path\nimport unittest\nclass T(unittest.TestCase):\n    def test_x(self): Path('x').write_text('y')\n",
+            "# comment only without unittest\n",
+        ):
+            with self.subTest(bad_source=bad_source):
+                prev = self.git("rev-parse", "HEAD")
+                self.write("scripts/tests/test_brand_new_help_docs.py", bad_source)
+                impure = self.commit()
+                self.assertEqual(self.run_e2e_scope(prev, impure, "main", "pull_request"),
+                                 {"proof_only": "false", "docs_only": "false"})
+
+        # Deleting a static witness keeps full E2E.
+        prev = self.git("rev-parse", "HEAD")
+        (self.repo / "scripts/tests/test_brand_new_help_docs.py").unlink()
+        deleted = self.commit()
+        self.assertEqual(self.run_e2e_scope(prev, deleted, "main", "pull_request"),
+                         {"proof_only": "false", "docs_only": "false"})
+
+    def test_new_pure_static_help_witness_routes_to_docs_ci_in_build_and_test(self):
+        pure_witness = (
+            "from pathlib import Path\n"
+            "import unittest\n\n"
+            "class BrandNewStaticDocsTest(unittest.TestCase):\n"
+            "    def test_mirror(self):\n"
+            "        self.assertEqual(Path('docs/FAQ.md').read_bytes(), "
+            "Path('frontend-modern/public/docs/FAQ.md').read_bytes())\n"
+        )
+        self.assertTrue(SCOPE.is_static_help_witness_source(
+            b"scripts/tests/test_brand_new_help_docs.py", pure_witness.encode()))
+        self.assertFalse(SCOPE.is_static_help_witness_source(
+            b"scripts/tests/test_not_a_witness.py", pure_witness.encode()))
+        self.assertFalse(SCOPE.is_static_help_witness_source(
+            b"scripts/tests/test_brand_new_help_docs.py", b"import os\nimport unittest\nclass T(unittest.TestCase): pass\n"))
+        self.assertFalse(SCOPE.is_static_help_witness_source(
+            b"scripts/tests/test_brand_new_help_docs.py", b"def broken(:\n"))
+
+        before = self.git("rev-parse", "HEAD")
+        self.write("docs/FAQ.md", "# FAQ updated for route check\n")
+        self.write("scripts/tests/test_brand_new_help_docs.py", pure_witness)
+        added = self.commit()
+        result = subprocess.run(
+            ["python3", "scripts/ci_docs_only.py", "--route", "--base", before, "--head", added],
+            cwd=self.repo, capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "docs")
 
 
 if __name__ == "__main__":
