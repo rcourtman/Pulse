@@ -33,11 +33,33 @@ func NormalizeFullHostname(hostname string) string {
 	return strings.TrimRight(host, ".")
 }
 
+func isCanonicalColonMAC(s string) bool {
+	if len(s) != 17 {
+		return false
+	}
+	for i := 0; i < 17; i++ {
+		c := s[i]
+		if i%3 == 2 {
+			if c != ':' {
+				return false
+			}
+			continue
+		}
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
 // NormalizeMAC normalizes a MAC address to lower-case colon format.
 func NormalizeMAC(mac string) string {
 	mac = strings.TrimSpace(mac)
 	if mac == "" {
 		return ""
+	}
+	if isCanonicalColonMAC(mac) {
+		return mac
 	}
 	parsed, err := net.ParseMAC(mac)
 	if err != nil {
@@ -151,13 +173,154 @@ func isNonUniqueIP(ip string) bool {
 	return false
 }
 
+const maxLinearIdentityBucket = 16
+
+type identityBucket struct {
+	first string
+	extra []string
+	set   map[string]struct{}
+}
+
+func (b *identityBucket) add(id string) {
+	if b.first == "" {
+		b.first = id
+		return
+	}
+	if b.first == id {
+		return
+	}
+	if b.set != nil {
+		b.set[id] = struct{}{}
+		return
+	}
+	for _, existing := range b.extra {
+		if existing == id {
+			return
+		}
+	}
+	if len(b.extra) < maxLinearIdentityBucket {
+		b.extra = append(b.extra, id)
+		return
+	}
+	set := make(map[string]struct{}, len(b.extra)+2)
+	set[b.first] = struct{}{}
+	for _, existing := range b.extra {
+		set[existing] = struct{}{}
+	}
+	set[id] = struct{}{}
+	b.set = set
+	b.extra = nil
+}
+
+type identityIDSet struct {
+	first string
+	set   map[string]struct{}
+}
+
+func (s *identityIDSet) add(id string) {
+	if id == "" || s.first == id {
+		return
+	}
+	if s.set != nil {
+		s.set[id] = struct{}{}
+		return
+	}
+	if s.first == "" {
+		s.first = id
+		return
+	}
+	s.set = map[string]struct{}{
+		s.first: {},
+		id:      {},
+	}
+}
+
+func (s *identityIDSet) addBucket(b identityBucket) {
+	if b.first == "" {
+		return
+	}
+	if b.set != nil {
+		for id := range b.set {
+			s.add(id)
+		}
+		return
+	}
+	s.add(b.first)
+	for _, id := range b.extra {
+		s.add(id)
+	}
+}
+
+func (s identityIDSet) len() int {
+	if s.set != nil {
+		return len(s.set)
+	}
+	if s.first != "" {
+		return 1
+	}
+	return 0
+}
+
+func (s identityIDSet) contains(id string) bool {
+	if s.set != nil {
+		_, ok := s.set[id]
+		return ok
+	}
+	return s.first != "" && s.first == id
+}
+
+func addMatchCandidate(candidates map[string]MatchCandidate, cand MatchCandidate) map[string]MatchCandidate {
+	if candidates == nil {
+		candidates = make(map[string]MatchCandidate, 4)
+	}
+	candidates[cand.ID] = promoteCandidate(candidates[cand.ID], cand)
+	return candidates
+}
+
+func addIdentityIDSetIntersectionCandidates(
+	candidates map[string]MatchCandidate,
+	a, b identityIDSet,
+	confidence float64,
+	reason string,
+	requiresReview bool,
+) map[string]MatchCandidate {
+	if a.len() == 0 || b.len() == 0 {
+		return candidates
+	}
+	if a.len() > b.len() {
+		a, b = b, a
+	}
+	if a.set == nil {
+		if b.contains(a.first) {
+			candidates = addMatchCandidate(candidates, MatchCandidate{
+				ID:             a.first,
+				Confidence:     confidence,
+				Reason:         reason,
+				RequiresReview: requiresReview,
+			})
+		}
+		return candidates
+	}
+	for id := range a.set {
+		if b.contains(id) {
+			candidates = addMatchCandidate(candidates, MatchCandidate{
+				ID:             id,
+				Confidence:     confidence,
+				Reason:         reason,
+				RequiresReview: requiresReview,
+			})
+		}
+	}
+	return candidates
+}
+
 // IdentityMatcher maintains indexes for matching identities to resources.
 type IdentityMatcher struct {
 	byMachineID map[string]string
 	byDMIUUID   map[string]string
-	byHostname  map[string]map[string]struct{}
-	byIP        map[string]map[string]struct{}
-	byMAC       map[string]map[string]struct{}
+	byHostname  map[string]identityBucket
+	byIP        map[string]identityBucket
+	byMAC       map[string]identityBucket
 }
 
 // NewIdentityMatcher creates a new matcher.
@@ -165,9 +328,9 @@ func NewIdentityMatcher() *IdentityMatcher {
 	return &IdentityMatcher{
 		byMachineID: make(map[string]string),
 		byDMIUUID:   make(map[string]string),
-		byHostname:  make(map[string]map[string]struct{}),
-		byIP:        make(map[string]map[string]struct{}),
-		byMAC:       make(map[string]map[string]struct{}),
+		byHostname:  make(map[string]identityBucket),
+		byIP:        make(map[string]identityBucket),
+		byMAC:       make(map[string]identityBucket),
 	}
 }
 
@@ -205,16 +368,15 @@ func (m *IdentityMatcher) Add(resourceID string, identity ResourceIdentity) {
 	}
 }
 
-func (m *IdentityMatcher) addToIndex(index map[string]map[string]struct{}, key, resourceID string) {
+func (m *IdentityMatcher) addToIndex(index map[string]identityBucket, key, resourceID string) {
 	bucket := index[key]
-	if bucket == nil {
-		bucket = make(map[string]struct{})
-		index[key] = bucket
-	}
-	bucket[resourceID] = struct{}{}
+	bucket.add(resourceID)
+	index[key] = bucket
 }
 
 // MatchCandidate describes a candidate match.
+var emptyMatchCandidates = []MatchCandidate{}
+
 type MatchCandidate struct {
 	ID             string
 	Confidence     float64
@@ -232,56 +394,65 @@ func (m *IdentityMatcher) FindCandidates(identity ResourceIdentity) []MatchCandi
 // hostname-only peer made broadcast projection quadratic on shared hostnames.
 // General matching still requests the complete candidate/review vocabulary.
 func (m *IdentityMatcher) findCandidatesAtLeast(identity ResourceIdentity, minimum float64) []MatchCandidate {
-	candidates := make(map[string]MatchCandidate)
+	var candidates map[string]MatchCandidate
 
 	// Machine ID match
 	if identity.MachineID != "" {
 		if existing, ok := m.byMachineID[strings.TrimSpace(identity.MachineID)]; ok {
-			candidates[existing] = MatchCandidate{ID: existing, Confidence: 1.0, Reason: "machine_id"}
+			candidates = addMatchCandidate(candidates, MatchCandidate{ID: existing, Confidence: 1.0, Reason: "machine_id"})
 		}
 	}
 
 	// DMI UUID match
 	if identity.DMIUUID != "" {
 		if existing, ok := m.byDMIUUID[strings.TrimSpace(identity.DMIUUID)]; ok {
-			candidates[existing] = promoteCandidate(candidates[existing], MatchCandidate{ID: existing, Confidence: 0.99, Reason: "dmi_uuid"})
+			candidates = addMatchCandidate(candidates, MatchCandidate{ID: existing, Confidence: 0.99, Reason: "dmi_uuid"})
 		}
 	}
 
-	var hostnameIDs, ipIDs, macIDs map[string]struct{}
+	var hostnameIDs, ipIDs, macIDs identityIDSet
 	if minimum <= 0.90 && len(identity.MACAddresses) > 0 {
-		macIDs = m.collectIDs(m.byMAC, identity.MACAddresses, NormalizeMAC)
+		macIDs = m.collectIDSet(m.byMAC, identity.MACAddresses, NormalizeMAC)
 	}
 	if minimum <= 0.80 && len(identity.IPAddresses) > 0 {
-		ipIDs = m.collectIDs(m.byIP, identity.IPAddresses, NormalizeIP)
+		ipIDs = m.collectIDSet(m.byIP, identity.IPAddresses, NormalizeIP)
 	}
-	if minimum <= 0.50 || (minimum <= 0.90 && len(macIDs) > 0) || (minimum <= 0.80 && len(ipIDs) > 0) {
-		hostnameIDs = m.collectIDs(m.byHostname, identity.Hostnames, NormalizeHostname)
+	if minimum <= 0.50 || (minimum <= 0.90 && macIDs.len() > 0) || (minimum <= 0.80 && ipIDs.len() > 0) {
+		hostnameIDs = m.collectIDSet(m.byHostname, identity.Hostnames, NormalizeHostname)
 	}
 
 	// Hostname + MAC overlap
-	for id := range intersectIDs(hostnameIDs, macIDs) {
-		candidates[id] = promoteCandidate(candidates[id], MatchCandidate{ID: id, Confidence: 0.90, Reason: "hostname+mac"})
-	}
+	candidates = addIdentityIDSetIntersectionCandidates(candidates, hostnameIDs, macIDs, 0.90, "hostname+mac", false)
 
 	// Hostname + IP overlap
-	for id := range intersectIDs(hostnameIDs, ipIDs) {
-		candidates[id] = promoteCandidate(candidates[id], MatchCandidate{
-			ID:             id,
-			Confidence:     0.80,
-			Reason:         "hostname+ip",
-			RequiresReview: true,
-		})
+	if minimum <= 0.80 {
+		candidates = addIdentityIDSetIntersectionCandidates(candidates, hostnameIDs, ipIDs, 0.80, "hostname+ip", true)
 	}
 
 	// Hostname only
-	for id := range hostnameIDs {
-		candidates[id] = promoteCandidate(candidates[id], MatchCandidate{ID: id, Confidence: 0.50, Reason: "hostname", RequiresReview: true})
+	if minimum <= 0.50 && hostnameIDs.len() > 0 {
+		if hostnameIDs.set == nil {
+			candidates = addMatchCandidate(candidates, MatchCandidate{ID: hostnameIDs.first, Confidence: 0.50, Reason: "hostname", RequiresReview: true})
+		} else {
+			for id := range hostnameIDs.set {
+				candidates = addMatchCandidate(candidates, MatchCandidate{ID: id, Confidence: 0.50, Reason: "hostname", RequiresReview: true})
+			}
+		}
 	}
 
 	// IP only
-	for id := range ipIDs {
-		candidates[id] = promoteCandidate(candidates[id], MatchCandidate{ID: id, Confidence: 0.40, Reason: "ip", RequiresReview: true})
+	if minimum <= 0.40 && ipIDs.len() > 0 {
+		if ipIDs.set == nil {
+			candidates = addMatchCandidate(candidates, MatchCandidate{ID: ipIDs.first, Confidence: 0.40, Reason: "ip", RequiresReview: true})
+		} else {
+			for id := range ipIDs.set {
+				candidates = addMatchCandidate(candidates, MatchCandidate{ID: id, Confidence: 0.40, Reason: "ip", RequiresReview: true})
+			}
+		}
+	}
+
+	if len(candidates) == 0 {
+		return emptyMatchCandidates
 	}
 
 	list := make([]MatchCandidate, 0, len(candidates))
@@ -291,26 +462,55 @@ func (m *IdentityMatcher) findCandidatesAtLeast(identity ResourceIdentity, minim
 		}
 	}
 
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].Confidence == list[j].Confidence {
-			return list[i].ID < list[j].ID
-		}
-		return list[i].Confidence > list[j].Confidence
-	})
+	if len(list) > 1 {
+		sort.Slice(list, func(i, j int) bool {
+			if list[i].Confidence == list[j].Confidence {
+				return list[i].ID < list[j].ID
+			}
+			return list[i].Confidence > list[j].Confidence
+		})
+	}
 
 	return list
 }
 
-func (m *IdentityMatcher) collectIDs(index map[string]map[string]struct{}, values []string, normalize func(string) string) map[string]struct{} {
+func (m *IdentityMatcher) collectIDSet(index map[string]identityBucket, values []string, normalize func(string) string) identityIDSet {
+	var ids identityIDSet
+	if len(index) == 0 {
+		return ids
+	}
+	for _, value := range values {
+		norm := normalize(value)
+		if norm == "" {
+			continue
+		}
+		if bucket, ok := index[norm]; ok {
+			ids.addBucket(bucket)
+		}
+	}
+	return ids
+}
+
+func (m *IdentityMatcher) collectIDs(index map[string]identityBucket, values []string, normalize func(string) string) map[string]struct{} {
 	ids := make(map[string]struct{})
 	for _, value := range values {
 		norm := normalize(value)
 		if norm == "" {
 			continue
 		}
-		bucket := index[norm]
-		for id := range bucket {
-			ids[id] = struct{}{}
+		bucket, ok := index[norm]
+		if !ok {
+			continue
+		}
+		if bucket.set != nil {
+			for id := range bucket.set {
+				ids[id] = struct{}{}
+			}
+		} else if bucket.first != "" {
+			ids[bucket.first] = struct{}{}
+			for _, id := range bucket.extra {
+				ids[id] = struct{}{}
+			}
 		}
 	}
 	return ids
