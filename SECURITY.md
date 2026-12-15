@@ -727,6 +727,20 @@ entitlement) without gaining instance-admin access to
 `/api/system/settings/update`. Authenticated viewers read the effective brand
 from `GET /api/runtime/branding` (`monitoring:read`).
 
+**Licence and monitored-system ledger boundary:** `GET /api/license/status`
+requires administrator authority and `settings:read`. The monitored-system
+ledger routes (`GET /api/license/monitored-system-ledger`,
+`POST /api/license/monitored-system-ledger/explain`, and
+`POST /api/license/monitored-system-ledger/preview`) require `monitoring:read`.
+`GET /api/license/entitlements` stays readable to authenticated callers for
+plan, capability, and limit checks, but omits `licensed_email`, `expires_at`,
+`days_remaining`, `in_grace_period`, `grace_period_end`, and `payment_failed`
+for API tokens without `settings:read`. `GET /api/license/commercial-posture`
+stays readable by authenticated callers so the global payment-failed banner
+works on kiosk sessions, exposing `payment_failed`, `payment_grace_end`,
+subscription state, and trial end without licensee email, licence expiry, or
+capabilities.
+
 ### Auto-Registration Security
 
 Registration always authenticates its request; there is no separate registration
