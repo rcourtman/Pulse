@@ -423,7 +423,10 @@ allowing separately hosted LAN or private-network watchdogs. Pulse also
 rejects cloud metadata, credential and platform service hosts and addresses
 (such as `metadata.google.internal`, `169.254.169.254`, `168.63.129.16`, and
 `100.100.100.200`), including IPv4 destinations embedded in NAT64, 6to4,
-Teredo, or ISATAP IPv6 addresses. Watchdog pings
+Teredo, or ISATAP IPv6 addresses. On hosted Pulse Cloud, organization
+administrators are also held to the tenant outbound policy, so saving a
+private-network or LAN watchdog ping URL returns HTTP `403` without changing
+the saved configuration. Watchdog pings
 bypass process-wide HTTP proxy environment settings and refuse HTTP redirects
 so the secret ping URL path is not exposed to an environment proxy or forwarded
 to another origin. Pulse stores the saved ping URL encrypted, omits it from
