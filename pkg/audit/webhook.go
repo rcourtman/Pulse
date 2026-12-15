@@ -284,6 +284,10 @@ func validateWebhookURL(ctx context.Context, rawURL string) error {
 		return nil
 	}
 
+	if securityutil.IsCloudMetadataHostname(hostname) {
+		return fmt.Errorf("internal hostnames are not allowed")
+	}
+
 	lowerHost := strings.ToLower(hostname)
 	blockedPatterns := []string{
 		"metadata.google",
@@ -321,6 +325,12 @@ func validateWebhookURL(ctx context.Context, rawURL string) error {
 }
 
 func isPrivateOrReservedIP(ip net.IP) bool {
+	// Cloud metadata, credential and platform service addresses include
+	// globally routable ones (168.63.129.16) and ones outside the ranges below
+	// (100.100.100.200, 192.0.0.192), so check the shared floor first.
+	if securityutil.IsCloudMetadataIP(ip) {
+		return true
+	}
 	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
 		return true
 	}

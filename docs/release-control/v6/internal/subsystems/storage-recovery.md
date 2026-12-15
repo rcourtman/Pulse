@@ -4748,6 +4748,12 @@ Singleton aliases and unknown fields remain compatible. Explicit clear/restore
 and tenant-scoped access/entitlement remain unchanged. The executable controls
 in `internal/api/audit_handlers_test.go` preserve selected destinations after
 rejection; they establish neither receiver delivery nor installed recovery.
+Audit webhook URL validation in `internal/api/activity_audit_handlers.go` also
+refuses cloud metadata hostnames and addresses and judges IPv4 destinations
+embedded in IPv6 transition addresses, and `/api/alerts/` now attaches the
+tenant outbound policy so External watchdog saves by organization
+administrators are checked (14 December 2026). Neither change alters agent
+operations or storage and backup recovery.
 
 Loopback trust in `internal/api/loopback_trust.go` gates authentication
 recovery, not storage or backup recovery. Requiring a local `Host` and a

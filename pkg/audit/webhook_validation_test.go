@@ -193,3 +193,36 @@ func TestWebhookDeliveryEnqueueDropsWhenFull(t *testing.T) {
 		t.Fatalf("expected queue to stay at capacity, got %d", delivery.QueueLength())
 	}
 }
+
+func TestValidateWebhookURLRejectsCloudMetadataDestinations(t *testing.T) {
+	origResolver := resolveWebhookIPs
+	defer func() { resolveWebhookIPs = origResolver }()
+	resolveWebhookIPs = func(ctx context.Context, host string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("8.8.8.8")}}, nil
+	}
+
+	for _, raw := range []string{
+		"http://168.63.129.16/hook",
+		"http://100.100.100.200/hook",
+		"http://192.0.0.192/hook",
+		"http://[fd20:ce::254]/hook",
+		"http://[fd00:ec2::254]/hook",
+		"https://metadata.goog/hook",
+		"https://METADATA.GOOG./hook",
+	} {
+		if err := validateWebhookURL(context.Background(), raw); err == nil {
+			t.Errorf("validateWebhookURL(%q) accepted a cloud metadata destination", raw)
+		}
+	}
+
+	resolveWebhookIPs = func(ctx context.Context, host string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("168.63.129.16")}}, nil
+	}
+	if err := validateWebhookURL(context.Background(), "https://hooks.example.com/audit"); err == nil {
+		t.Error("hostname resolving to 168.63.129.16 was accepted")
+	}
+
+	if !isPrivateOrReservedIP(net.ParseIP("64:ff9b::a83f:8110")) {
+		t.Error("NAT64-wrapped 168.63.129.16 was not treated as reserved")
+	}
+}
