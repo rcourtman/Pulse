@@ -337,84 +337,88 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
             {getAlertDestinationsHeldEventsLoading()}
           </p>
         </Show>
-        <Show when={showFilterBar()}>
-          <div
-            role="group"
-            aria-label="Filter delivery activity"
-            class="flex flex-wrap items-center gap-1.5"
-          >
-            <For each={visibleFilterIds()}>
-              {(filterId) => (
+        <Show when={showFilterBar() || showCauseFilterBar()}>
+          <div class="flex flex-col gap-2">
+            <Show when={showFilterBar()}>
+              <div
+                role="group"
+                aria-label="Filter delivery activity"
+                class="flex flex-wrap items-center gap-1.5"
+              >
+                <For each={visibleFilterIds()}>
+                  {(filterId) => (
+                    <button
+                      type="button"
+                      aria-pressed={activeFilter() === filterId}
+                      onClick={() => {
+                        setActiveFilter(filterId);
+                        if (selectedFailureClass() !== null) {
+                          updateSelectedFailureClass(null);
+                        }
+                      }}
+                      class={`inline-flex min-h-11 items-center rounded-md border px-2.5 py-1 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
+                        activeFilter() === filterId
+                          ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
+                          : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
+                      }`}
+                    >
+                      {`${DELIVERY_LOG_FILTER_LABELS[filterId]} (${categoryCounts()[filterId]})`}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
+            <Show when={showCauseFilterBar()}>
+              <div
+                role="group"
+                aria-label="Filter failures by cause"
+                data-testid="delivery-log-cause-filters"
+                class="flex flex-wrap items-center gap-1"
+              >
+                <span class="mr-0.5 text-xs font-medium text-muted">Cause (recent list):</span>
                 <button
                   type="button"
-                  aria-pressed={activeFilter() === filterId}
+                  aria-pressed={activeFilter() === 'problems' && selectedFailureClass() === null}
                   onClick={() => {
-                    setActiveFilter(filterId);
-                    if (selectedFailureClass() !== null) {
-                      updateSelectedFailureClass(null);
-                    }
+                    setActiveFilter('problems');
+                    updateSelectedFailureClass(null);
                   }}
-                  class={`inline-flex min-h-11 items-center rounded-md border px-2.5 py-1 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
-                    activeFilter() === filterId
+                  class={`inline-flex min-h-7 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
+                    activeFilter() === 'problems' && selectedFailureClass() === null
                       ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
                       : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
                   }`}
                 >
-                  {`${DELIVERY_LOG_FILTER_LABELS[filterId]} (${categoryCounts()[filterId]})`}
+                  {`All causes (${categoryCounts().problems})`}
                 </button>
-              )}
-            </For>
-          </div>
-        </Show>
-        <Show when={showCauseFilterBar()}>
-          <div
-            role="group"
-            aria-label="Filter failures by cause"
-            data-testid="delivery-log-cause-filters"
-            class="flex flex-wrap items-center gap-1.5"
-          >
-            <span class="text-xs font-medium text-muted">Cause:</span>
-            <button
-              type="button"
-              aria-pressed={activeFilter() === 'problems' && selectedFailureClass() === null}
-              onClick={() => {
-                setActiveFilter('problems');
-                updateSelectedFailureClass(null);
-              }}
-              class={`inline-flex min-h-11 items-center rounded-md border px-2.5 py-1 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
-                activeFilter() === 'problems' && selectedFailureClass() === null
-                  ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
-                  : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
-              }`}
-            >
-              {`All causes (${categoryCounts().problems})`}
-            </button>
-            <For each={failureClassOptions()}>
-              {(option) => {
-                const isSelected = () => selectedFailureClass() === option.failureClass;
-                return (
-                  <button
-                    type="button"
-                    aria-pressed={isSelected()}
-                    onClick={() => {
-                      if (isSelected()) {
-                        updateSelectedFailureClass(null);
-                      } else {
-                        setActiveFilter('problems');
-                        updateSelectedFailureClass(option.failureClass);
-                      }
-                    }}
-                    class={`inline-flex min-h-11 items-center rounded-md border px-2.5 py-1 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
-                      isSelected()
-                        ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
-                        : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
-                    }`}
-                  >
-                    {`${option.label} (${option.count})`}
-                  </button>
-                );
-              }}
-            </For>
+                <For each={failureClassOptions()}>
+                  {(option) => {
+                    const isSelected = () => selectedFailureClass() === option.failureClass;
+                    return (
+                      <button
+                        type="button"
+                        aria-pressed={isSelected()}
+                        onClick={() => {
+                          if (isSelected()) {
+                            updateSelectedFailureClass(null);
+                          } else {
+                            setActiveFilter('problems');
+                            updateSelectedFailureClass(option.failureClass);
+                          }
+                        }}
+                        class={`inline-flex min-h-7 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
+                          isSelected()
+                            ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
+                            : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
+                        }`}
+                      >
+                        {`${option.label} (${option.count})`}
+                      </button>
+                    );
+                  }}
+                </For>
+              </div>
+            </Show>
           </div>
         </Show>
         <Show
@@ -520,19 +524,18 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           <Show when={row.entry.failureClass}>
                             {(failureClass) => (
                               <>
-                                <span class="font-medium">
-                                  {getAlertDeliveryLogFailureClassLabel(failureClass())}
-                                </span>
                                 <Show when={isDeliveryFailureClassNotRetried(failureClass())}>
-                                  {' '}
                                   <span
-                                    class="inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 align-baseline text-[11px] font-medium leading-none text-base-content"
+                                    class="mr-1.5 inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 align-baseline text-[11px] font-medium leading-none text-base-content"
                                     data-testid="delivery-log-not-retried"
                                   >
                                     Not retried
                                   </span>
                                 </Show>
-                                {row.entry.errorMessage ? ': ' : ''}
+                                <span class="font-medium">
+                                  {getAlertDeliveryLogFailureClassLabel(failureClass())}
+                                  {row.entry.errorMessage ? ': ' : ''}
+                                </span>
                               </>
                             )}
                           </Show>

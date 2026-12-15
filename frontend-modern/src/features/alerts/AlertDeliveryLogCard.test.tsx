@@ -799,9 +799,12 @@ describe('AlertDeliveryLogCard', () => {
     expect(items[0].querySelector('[data-testid="delivery-log-not-retried"]')).toHaveTextContent(
       'Not retried',
     );
+    expect(items[0]).toHaveTextContent('Not retriedAuthentication failure: HTTP 401 Unauthorized');
+    expect(items[0].textContent).not.toContain(' : ');
     expect(items[1].querySelector('[data-testid="delivery-log-not-retried"]')).toHaveTextContent(
       'Not retried',
     );
+    expect(items[1]).toHaveTextContent('Not retriedRejected by destination: HTTP 400 Bad Request');
     expect(items[2].querySelector('[data-testid="delivery-log-not-retried"]')).toBeNull();
     expect(items[3].querySelector('[data-testid="delivery-log-not-retried"]')).toBeNull();
     expect(items[4].querySelector('[data-testid="delivery-log-not-retried"]')).toBeNull();
@@ -855,6 +858,7 @@ describe('AlertDeliveryLogCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Failures & retries (3)' }));
     const causeGroup = screen.getByRole('group', { name: 'Filter failures by cause' });
+    expect(causeGroup).toHaveTextContent('Cause (recent list):');
     const causeButtons = Array.from(causeGroup.querySelectorAll('button')).map(
       (btn) => btn.textContent,
     );
