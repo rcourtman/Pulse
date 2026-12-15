@@ -647,7 +647,13 @@ func TestWindowsUpdateDoesNotReopenStagedBinaryAfterSelfTest(t *testing.T) {
 	u.client = recoveryUpdateClient("1.1.0", binary, http.StatusOK, "")
 
 	var checks []string
-	u.verifyIdentityFn = func(context.Context, string, string, string) error {
+	u.verifyIdentityFn = func(_ context.Context, path, _, _ string) error {
+		if matched, _ := filepath.Match("pulse-agent-*.exe", filepath.Base(path)); !matched || filepath.Dir(path) != filepath.Dir(execPath) {
+			t.Fatalf("Windows probe path = %q; want unique .exe beside the service executable", path)
+		}
+		if got := rec.ops(); !reflect.DeepEqual(got, []string{"create", "syncopen", "close", "chmod"}) {
+			t.Fatalf("steps before identity verification = %v", got)
+		}
 		checks = append(checks, "identity")
 		return nil
 	}
@@ -713,8 +719,8 @@ func TestWindowsUpdateStagedFlushFailureClosesAndKeepsServiceBinary(t *testing.T
 	if leftover := GetUpdatedFromVersion(); leftover != "" {
 		t.Fatalf("previous version falsely reported after failed flush: %q", leftover)
 	}
-	if leftovers, err := filepath.Glob(filepath.Join(dir, "pulse-agent-*.tmp")); err != nil || len(leftovers) != 0 {
-		t.Fatalf("staged files after failed flush = %v, %v", leftovers, err)
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(execPath) {
+		t.Fatalf("unexpected files after failed flush = %v, %v", entries, err)
 	}
 }
 
@@ -726,7 +732,7 @@ func TestWindowsReplacementRestoresBackupWhenSecondRenameFails(t *testing.T) {
 	_, execPath := writeTempExec(t)
 	stubRecoveryProcess(t, execPath, nil)
 	rec := recordUpdateFS(t, execPath)
-	rec.failRename = func(from, to string) bool { return to == execPath && strings.HasSuffix(from, ".tmp") }
+	rec.failRename = func(from, to string) bool { return to == execPath && from == rec.steps[0].path }
 	u := newUpdaterForTest("https://pulse.example.com")
 	u.client = recoveryUpdateClient("1.1.0", binary, http.StatusOK, "")
 
