@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -13,6 +14,8 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ci_component_only  # noqa: E402
 BUILD = ROOT / ".github/workflows/build-and-test.yml"
 RECEIPT = "frontend-modern/browser-verification/2026-12-08-proof.json"
 
@@ -146,6 +149,33 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                     "frontend-modern/src/utils/workloadGuestPresentation.spec.ts",
                 ],
             ),
+            (
+                "page component with test and receipt",
+                [
+                    "frontend-modern/src/pages/Proxmox.tsx",
+                    "frontend-modern/src/pages/__tests__/Proxmox.test.tsx",
+                    RECEIPT,
+                ],
+            ),
+            (
+                "stores modules and tests",
+                [
+                    "frontend-modern/src/stores/alertsActivation.ts",
+                    "frontend-modern/src/stores/containerUpdates.ts",
+                    "frontend-modern/src/stores/__tests__/websocket-resilience.test.ts",
+                    RECEIPT,
+                ],
+            ),
+            (
+                "non-excluded utils helpers and tests",
+                [
+                    "frontend-modern/src/utils/relativeTimeClock.ts",
+                    "frontend-modern/src/utils/truenasDatasetState.ts",
+                    "frontend-modern/src/utils/vmwareDisplay.ts",
+                    "frontend-modern/src/utils/__tests__/relativeTimeClock.test.ts",
+                    RECEIPT,
+                ],
+            ),
         )
         for label, files in admitted_sets:
             with self.subTest(label=label):
@@ -190,10 +220,16 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             "frontend-modern/src/utils/apiClient.ts",
             "frontend-modern/src/utils/agentInstallCommand.ts",
             "frontend-modern/src/utils/workloads.ts",
-            "frontend-modern/src/utils/Presentation.ts",
+            "frontend-modern/src/utils/platformSupportManifest.generated.ts",
+            "frontend-modern/src/utils/selfHostedFeatureCatalog.generated.ts",
             "frontend-modern/src/utils/nested/alertPresentation.ts",
             "frontend-modern/src/utils/__tests__/featureReleases.build.test.ts",
             "frontend-modern/src/utils/__tests__/agentInstallCommand.test.ts",
+            "frontend-modern/src/utils/__tests__/apiClient.serverClock.test.ts",
+            "frontend-modern/src/utils/__tests__/workloads.test.ts",
+            "frontend-modern/src/stores/nested/alertsActivation.ts",
+            "frontend-modern/src/pages/nested/Proxmox.tsx",
+            "frontend-modern/src/pages/Proxmox.ts",
             "frontend-modern/src/api/connections.ts",
             "frontend-modern/src/types/resource.ts",
             "frontend-modern/src/hooks/useUnifiedResources.ts",
@@ -232,6 +268,53 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
         symlink_path.parent.mkdir(parents=True, exist_ok=True)
         symlink_path.symlink_to("apiClient.ts")
         self.assertEqual(self.component_scope(admitted, self.commit()), "only=false")
+
+    def test_no_skipped_go_source_references_an_admitted_component_path(self):
+        # Component-only CI runs ./internal/unifiedresources, ./internal/telemetry,
+        # and TestContract_AgentCapabilitiesFrontendTypesAreGeneratedFromManifest
+        # (which reads AgentIntegrationsPanel.tsx). Any other Go file referencing
+        # a frontend-modern/src/ path must stay off the component-only fast path.
+        always_run_go_prefixes = (
+            "internal/unifiedresources/",
+            "internal/telemetry/",
+        )
+        always_run_api_contract_targets = {
+            ("internal/api/contract_test.go", "frontend-modern/src/components/Settings/AgentIntegrationsPanel.tsx"),
+        }
+        literal_re = re.compile(
+            r"(?:frontend-modern/)?(src/(?:components|features|pages|stores|utils|api|hooks|types|routing)/[A-Za-z0-9_./-]+)"
+        )
+        join_re = re.compile(r'"frontend-modern"\s*,\s*"src"((?:\s*,\s*"[^"]+")+)')
+
+        violations = []
+        for go_file in sorted(ROOT.rglob("*.go")):
+            rel = go_file.relative_to(ROOT).as_posix()
+            if rel.startswith(always_run_go_prefixes):
+                continue
+            text = go_file.read_text(encoding="utf-8", errors="ignore")
+            targets = set(
+                "frontend-modern/" + m.group(1).rstrip(".,;:")
+                for m in literal_re.finditer(text)
+            )
+            for m in join_re.finditer(text):
+                parts = re.findall(r'"([^"]+)"', m.group(1))
+                targets.add("frontend-modern/src/" + "/".join(parts))
+            for target in sorted(targets):
+                if (rel, target) in always_run_api_contract_targets:
+                    continue
+                encoded = target.encode("utf-8")
+                if (
+                    ci_component_only.is_admitted_component_source(encoded)
+                    or ci_component_only.is_admitted_component_test(encoded)
+                ):
+                    violations.append(f"{rel} -> {target}")
+
+        self.assertEqual(
+            violations,
+            [],
+            "Go files skipped by component-only CI reference admitted frontend paths: "
+            + ", ".join(violations),
+        )
 
 
 if __name__ == "__main__":
