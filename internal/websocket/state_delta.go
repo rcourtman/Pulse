@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"sort"
+	"sync"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
@@ -107,6 +109,25 @@ func buildClientStateSnapshot(state interface{}) (*clientStateSnapshot, error) {
 	return buildGenericClientStateSnapshot(state)
 }
 
+const (
+	maxSnapshotScratchBytes   = 4 << 20
+	maxSnapshotScratchEntries = 16384
+)
+
+type frontendSnapshotScratch struct {
+	buf  bytes.Buffer
+	enc  *json.Encoder
+	ends []int
+}
+
+var frontendSnapshotScratchPool = sync.Pool{
+	New: func() any {
+		s := &frontendSnapshotScratch{}
+		s.enc = json.NewEncoder(&s.buf)
+		return s
+	},
+}
+
 func buildFrontendStateSnapshot(state models.StateFrontend) (*clientStateSnapshot, error) {
 	resources := state.Resources
 	// Encode the rest through the existing generic path so future top-level
@@ -119,6 +140,14 @@ func buildFrontendStateSnapshot(state models.StateFrontend) (*clientStateSnapsho
 	}
 	snapshot.resources = make(map[string]json.RawMessage, len(resources))
 	snapshot.resourceOrder = make([]string, 0, len(resources))
+	if len(resources) == 0 {
+		return snapshot, nil
+	}
+
+	scratch := frontendSnapshotScratchPool.Get().(*frontendSnapshotScratch)
+	scratch.buf.Reset()
+	scratch.ends = scratch.ends[:0]
+
 	for i := range resources {
 		id := resources[i].ID
 		if id == "" {
@@ -128,13 +157,32 @@ func buildFrontendStateSnapshot(state models.StateFrontend) (*clientStateSnapsho
 			return nil, fmt.Errorf("state resource id %q is duplicated", id)
 		}
 		// models.ResourceFrontend is a concrete struct whose json:"id" field is
-		// read directly, avoiding an extra json.Unmarshal per row.
-		encoded, err := json.Marshal(&resources[i])
-		if err != nil {
+		// read directly, avoiding an extra json.Unmarshal per row. Encode all rows
+		// into a pooled scratch buffer and copy out one exact-sized slab at the end.
+		prevLen := scratch.buf.Len()
+		if err := scratch.enc.Encode(&resources[i]); err != nil {
 			return nil, fmt.Errorf("marshal state resource: %w", err)
 		}
-		snapshot.resources[id] = encoded
+		if n := scratch.buf.Len(); n > prevLen && scratch.buf.Bytes()[n-1] == '\n' {
+			scratch.buf.Truncate(n - 1)
+		}
+		snapshot.resources[id] = nil
 		snapshot.resourceOrder = append(snapshot.resourceOrder, id)
+		scratch.ends = append(scratch.ends, scratch.buf.Len())
+	}
+
+	raw := make([]byte, scratch.buf.Len())
+	copy(raw, scratch.buf.Bytes())
+	prev := 0
+	for i, end := range scratch.ends {
+		snapshot.resources[snapshot.resourceOrder[i]] = raw[prev:end:end]
+		prev = end
+	}
+
+	if scratch.buf.Cap() <= maxSnapshotScratchBytes && cap(scratch.ends) <= maxSnapshotScratchEntries {
+		scratch.buf.Reset()
+		scratch.ends = scratch.ends[:0]
+		frontendSnapshotScratchPool.Put(scratch)
 	}
 	return snapshot, nil
 }
@@ -215,7 +263,7 @@ func buildKeyedArrayDelta(
 		}
 	}
 	sort.Strings(payload.Removed)
-	if !reflect.DeepEqual(previousOrder, currentOrder) {
+	if !slices.Equal(previousOrder, currentOrder) {
 		payload.Order = append([]string(nil), currentOrder...)
 	}
 	return payload, nil
