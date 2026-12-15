@@ -33,6 +33,23 @@ class OperationalTrustClockDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_operational_trust_documents_collection_errors_watchdog_and_alert_triage(self) -> None:
+        text = " ".join(DOC_PATH.read_text(encoding="utf-8").split())
+        required_phrases = (
+            "Agent collection failed",
+            "Collection error · <age>",
+            "shown on Machines, Proxmox VE, PBS",
+            "NAT64, 6to4, Teredo, or ISATAP",
+            "organization administrators also receive HTTP `403`",
+            "per-row **Not retried** badge",
+            "Failure causes (last 7 days)",
+            "Cause (recent list)",
+            "Retry retained deliveries",
+        )
+        for phrase in required_phrases:
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()

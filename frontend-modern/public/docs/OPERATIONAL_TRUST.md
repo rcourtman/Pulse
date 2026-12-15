@@ -113,6 +113,11 @@ form inputs undisturbed. On **Machines**, read-only and kiosk sessions hide the
 row actions menu, and the expanded machine drawer exposes a **View N VMs** link
 (or **View 1 VM**) when standalone VMs exist alongside a two-step **Remove from
 Pulse** confirmation (**Confirm remove** / **Cancel**) for agent-backed hosts.
+Explicit Pulse Agent collection failures (`error`, `failed`, or `unauthorized`,
+or an error before a status is established on a non-stale host) appear in a
+separate **Agent collection failed** banner with **Collection error**
+(`Collection error · <age>`) row cues and `(error)` in the **Agent** column,
+distinct from quiet **Stale** (`Telemetry is stale`) rows.
 Once the server drops a removed host, re-enrolling the same host ID brings it
 back without a page reload. On **Machines → VMs**, **Reset filters** clears
 active search, status, and host-scope filters, and on **Availability** the
@@ -351,11 +356,18 @@ Pulse removes the saved URL but does not pause the remote check.
   before every watchdog HTTP attempt, including retries after a transient
   delivery failure, so an expired healthy sample never renews the external
   heartbeat and a recovered monitor stops sending `/fail`.
-- **Credential-safe URL storage:** once saved, `GET /api/alerts/deadman/config`
-  returns `***REDACTED***` rather than the secret-bearing ping URL, and the
-  form shows **Remove** (or **Show** / **Hide** while entering a new URL).
-  Outbound pings include only Pulse health and UTC timestamps, never
-  infrastructure names, alert contents, or credentials.
+- **Credential-safe URL storage and destination bounds:** once saved,
+  `GET /api/alerts/deadman/config` returns `***REDACTED***` rather than the
+  secret-bearing ping URL, and the form shows **Remove** (or **Show** /
+  **Hide** while entering a new URL). Outbound pings include only Pulse health
+  and UTC timestamps, never infrastructure names, alert contents, or
+  credentials. To keep the watchdog independent and block SSRF, Pulse rejects
+  same-host, loopback, unspecified, link-local, and cloud metadata, credential,
+  or platform service hosts and addresses (including IPv4 destinations embedded
+  in NAT64, 6to4, Teredo, or ISATAP IPv6 addresses) at save time and dial time.
+  On hosted Pulse Cloud, organization administrators also receive HTTP `403`
+  without persisting the URL when saving a private-network or LAN watchdog
+  destination, while self-hosted LAN watchdogs remain allowed.
 - **Live polling and status badges:** the card polls
   `GET /api/alerts/deadman/status` every 30 seconds while open and provides a
   manual **Refresh** button (`Refreshing…` while loading, releasing itself if a
@@ -577,13 +589,13 @@ change to a workload, notification queue or alert lifecycle.
    empty queue does not establish complete or healthy collection.
 3. Confirm that retained evidence still shows its observation time and any
    stale, denied, partial or unknown state. Distinguish explicit **Collection
-   error** or **Poll failed** cues (shown on Proxmox VE, PBS, Ceph, Storage,
-   Replication, Physical Disks, PMG, Docker, Kubernetes, TrueNAS Health Alerts,
-   VMware/vSphere Health Signals, Infrastructure Map, `/portal`, and Workload
-   rows, headers, and drawers when collection fails) from quiet **Stale** or
-   **Stale data** cues, with each impaired surface deriving its last-reading
-   age from its own provider's `lastSeen` rather than borrowing an unrelated
-   impaired source's staleness age. Do not disconnect a collector or
+   error** or **Poll failed** cues (shown on Machines, Proxmox VE, PBS, Ceph,
+   Storage, Replication, Physical Disks, PMG, Docker, Kubernetes, TrueNAS
+   Health Alerts, VMware/vSphere Health Signals, Infrastructure Map, `/portal`,
+   and Workload rows, headers, and drawers when collection fails) from quiet
+   **Stale** or **Stale data** cues, with each impaired surface deriving its
+   last-reading age from its own provider's `lastSeen` rather than borrowing an
+   unrelated impaired source's staleness age. Do not disconnect a collector or
    induce a fault to obtain a test case. A successful task or action is not
    fresh detector evidence of recovery, guest thaw or a tested restore.
 4. Inspect **Recent delivery activity** in **Alerts → Notifications**
@@ -593,7 +605,11 @@ change to a workload, notification queue or alert lifecycle.
    retry, and locally rate-limited email deliveries are deferred until the
    one-minute rate window resets rather than dead-lettered immediately), while
    using **Alerts → History** (`/alerts/history`) for fired and resolved
-   alert timelines. Compare the original alert, queued attempt and
+   alert timelines. Non-retryable failed delivery rows also carry a per-row
+   **Not retried** badge, **Failure causes (last 7 days)** and the synchronized
+   **Cause (recent list)** filter chips narrow matching attempts, and **Retry
+   retained deliveries** warns when active non-retryable failures still use the
+   settings saved when queued. Compare the original alert, queued attempt and
    recipient's actual message separately: Test success does not establish
    ordinary, grouped or resolved delivery. Use the
    [notification checks](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing)
