@@ -1022,6 +1022,63 @@ func TestAISettingsHandler_KeylessOpenAICompatibleSetupIsConfiguredAndValidated(
 	require.Contains(t, rec.Body.String(), "openai_base_url")
 }
 
+func TestAISettingsHandler_ZaiBaseURLIsValidatedAndNormalizedAtSave(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	appConfig := &config.Config{DataPath: tmp}
+	persistence := config.NewConfigPersistence(tmp)
+	handler := newTestAISettingsHandler(appConfig, persistence, nil)
+
+	update := func(t *testing.T, req AISettingsUpdateRequest) *httptest.ResponseRecorder {
+		t.Helper()
+		body, err := json.Marshal(req)
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		handler.HandleUpdateAISettings(rec, newLoopbackRequest(http.MethodPut, "/api/settings/ai/update", bytes.NewReader(body)))
+		return rec
+	}
+	stored := func(t *testing.T) string {
+		t.Helper()
+		reopened, err := config.NewConfigPersistence(tmp).LoadAIConfig()
+		require.NoError(t, err)
+		return reopened.ZaiBaseURL
+	}
+
+	rec := update(t, AISettingsUpdateRequest{
+		ZaiAPIKey:  ptr("zai-secret"),
+		ZaiBaseURL: ptr("  https://api.z.ai/api/coding/paas/v4/  "),
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var response AISettingsResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+	require.Equal(t, "https://api.z.ai/api/coding/paas/v4", response.ZaiBaseURL)
+	require.Equal(t, "https://api.z.ai/api/coding/paas/v4", stored(t))
+
+	for _, tc := range []struct {
+		name string
+		url  string
+	}{
+		{"non-http scheme", "ftp://api.z.ai/api/paas/v4"},
+		{"file scheme", "file:///etc/passwd"},
+		{"missing scheme", "api.z.ai/api/paas/v4"},
+		{"embedded userinfo", "https://user:pass@api.z.ai/api/paas/v4"},
+		{"query string", "https://api.z.ai/api/paas/v4?token=secret"},
+		{"fragment", "https://api.z.ai/api/paas/v4#frag"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := update(t, AISettingsUpdateRequest{ZaiBaseURL: ptr(tc.url)})
+			require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			require.Contains(t, rec.Body.String(), "zai_base_url")
+			require.Equal(t, "https://api.z.ai/api/coding/paas/v4", stored(t), "a rejected URL must not replace the saved one")
+		})
+	}
+
+	rec = update(t, AISettingsUpdateRequest{ZaiBaseURL: ptr("   ")})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Empty(t, stored(t))
+}
+
 func TestAISettingsHandler_UpdateSettingsKeepsStoredSecretsOnTheirOrigin(t *testing.T) {
 	t.Parallel()
 
