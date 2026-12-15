@@ -2,7 +2,7 @@
 
 This beta follows `v6.11.0-beta.5` on the way to stable `v6.11.0`. Stable `v6.10.0` remains the rollback target.
 
-Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Across the dashboard, failed polls now stand out from quiet stale readings, relative times follow the Pulse server clock even when your browser clock drifts, charts open closer to the top, and alerts and Docker updates explain failures clearly.
+Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Across the dashboard, failed polls now stand out from quiet stale readings, relative times stay accurate when your browser clock drifts, charts open closer to the top, and alerts and Docker updates explain failures clearly.
 
 ## Highlights
 
@@ -13,7 +13,7 @@ Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Ac
 ## What's improved
 
 - **Map adds a docked inspector and poll-error cues.** Inspect resources beside the diagram, keep filters on Back, group guest Docker containers and spot failed polls.
-- **Relative times stay accurate when browser clocks drift.** Staleness banners, Map ages, alert snoozes, Patrol countdowns and maintenance pre-fills follow the Pulse server clock.
+- **Relative times stay accurate when browser clocks drift.** Staleness banners, Map ages, alert snoozes, Patrol investigations, update stall timers and maintenance forms stay in sync.
 - **Charts open closer to the top of resource details.** Expanding a Proxmox, Docker or Storage row puts charts near the top with time controls beside the tabs.
 - **Workloads adds I/O rate colours and a QEMU agent column.** Open View to colour disk and network rates, add a searchable QEMU guest-agent column and spot failing nodes.
 - **What's New leads with visual previews and page shortcuts.** Browse screenshots in a spotlight filmstrip or Before/Now slider and jump straight to the updated page.
@@ -24,7 +24,7 @@ Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Ac
 - **Bulk threshold edits stay staged and validated.** Proxmox and Docker edits survive refreshes, invalid threshold pairs flag inline and blank delays show the active default.
 - **Maintenance windows and muted PBS servers behave reliably.** Host maintenance suppresses guest and Docker alerts on startup, and Backups and Thresholds let you unmute API-only PBS servers.
 - **Alert investigations keep context live.** Refresh incident timelines without clearing the screen, see the last breach inline and watch active durations update in History.
-- **Delivery Activity explains missed and retried alerts.** Filter by outcome, expand grouped alerts, see why retries stopped and let rate-limited email retry when its window resets.
+- **Delivery Activity explains missed and retried alerts.** Filter by outcome or failure cause, spot Not retried rows, expand grouped alerts and let rate-limited email retry on reset.
 - **Destination and schedule forms catch setup mistakes.** SMTP offers quick fixes, Webhook and Apprise check templates and secrets, and schedules validate quiet days, escalation order and targets.
 - **More alert destinations work out of the box.** Telegram accepts public channel and supergroup usernames, Webhooks adds HaloPSA and ConnectWise presets and PagerDuty exposes its routing key.
 
@@ -60,7 +60,7 @@ Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Ac
 
 ## Pulse Pro, AI and hosted
 
-- **Pro seat limits and upgrade paths are clearer.** Settings → Security → Users tracks the three Pro seats and lets admins free them, while Community previews paid tabs and links to the Pro build.
+- **Pro seat limits, billing notices and upgrade paths are clearer.** Settings → Security → Users tracks three Pro seats, billing alerts show payment grace and Community previews paid tabs.
 - **Cloud Companion enters Preview builds.** Pro and Business installs on Preview can enable off-site outage webhooks or revocable remote browser access in Settings → System → Cloud Companion.
 - **Hosted MSP adds self-serve plans and portal health cues.** Eligible workspace owners can save branding in Settings, and Pulse Account shows renewals, client usage, stale checks and agent recency.
 - **Hosted Pulse monitors Proxmox VE and PBS without a VPN.** A monitoring-only agent carries read-only Proxmox VE and PBS API requests over its outbound connection.
@@ -71,12 +71,14 @@ Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Ac
 - **The dashboard warns clearly when live updates stop.** It separates waiting for the first snapshot from stalled updates, keeps the banner visible until recovery and links to Troubleshooting.
 - **The external watchdog catches more monitoring stalls.** It reports stalled poll dispatch and wedged agent reports, validates URLs while masking secrets and shows the last heartbeat attempt.
 - **Metrics storage cuts database disk writes and flags stalled flushes.** Batches write in key order, new databases use incremental auto-vacuum and stalled writes time out and raise an alert.
+- **Live dashboard updates and charts cut per-refresh overhead.** Cached projections, lighter WebSocket diffs and direct chart reads reduce temporary server allocations on larger installations.
 - **Availability keeps check freshness and failures in view.** Table and Fleet show each check's age beside its latency or error, and History offers Retry if loading fails.
 - **Kubernetes surfaces collection errors across every tab.** Banners name affected clusters, explain node readiness problems and distinguish missing quota readings from measured zero.
 - **Scheduler Health and Prometheus pinpoint stuck polling.** Metrics and diagnostics separate overdue polls, stalled dispatch, unfinished PBS scans and queued agent reports without blocking scrapes.
 
 ## Security
 
+- **Runtime and web dependencies include recent security fixes.** Pulse builds with Go 1.26.12 for HTTP and multipart standard-library advisories alongside updated frontend sanitizers.
 - **Same-host SSO adds an opt-in and hung logins time out.** Set `PULSE_SSO_TRUSTED_ORIGINS` for HTTPS loopback or Podman host-gateway providers, and OIDC requests now time out after 15 seconds.
 - **Cloud metadata endpoints are always blocked outbound.** Webhooks, External watchdog, audit webhooks and AI URL fetches refuse metadata addresses under every outbound setting and pin checked IPs before connecting.
 - **Licence, ledger and scheduler routes enforce read scopes.** API tokens now need `settings:read` or `monitoring:read` for billing status, the monitored-system ledger and Scheduler Health.
