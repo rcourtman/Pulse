@@ -44,7 +44,14 @@ credential endpoints refused unconditionally, and is ignored in hosted Pulse
 Cloud mode),
 organization binding, narrow organization-owner `PUT /api/runtime/branding`
 (`white_label` entitlement without instance-admin `/api/system/settings/update`
-access), RBAC fail-closed store handling (HTTP `503` `rbac_store_unavailable`
+access), least-privilege licence and monitored-system ledger read scopes
+(`GET /api/license/status` requiring `settings:read`,
+`/api/license/monitored-system-ledger*` requiring `monitoring:read`,
+`GET /api/license/entitlements` withholding `licensed_email`, `expires_at`,
+`days_remaining`, `in_grace_period`, `grace_period_end`, and `payment_failed`
+from API tokens without `settings:read`, and `GET /api/license/commercial-posture`
+remaining authenticated-only without licensee email, expiry, or capabilities),
+RBAC fail-closed store handling (HTTP `503` `rbac_store_unavailable`
 on store read or rejected legacy migration failures), case-insensitive
 self-modification (`403` `self_modification_denied`) and self-deprovision
 (`403` `self_deprovision_denied`) refusals with session revocation before RBAC
@@ -73,6 +80,8 @@ Starting points:
 - `internal/api/sso_trusted_origins_test.go`
 - `internal/api/request_body_authority.go`
 - `internal/api/router_routes_licensing.go`
+- `internal/api/subscription_entitlements.go`
+- `internal/api/license_route_scope_test.go`
 - `internal/api/runtime_branding.go`
 - `internal/api/runtime_branding_test.go`
 - `internal/api/session_read_authority.go`

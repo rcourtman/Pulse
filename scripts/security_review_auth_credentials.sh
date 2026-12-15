@@ -40,6 +40,8 @@ required_api_tests=(
   TestHandleLogout_Post
   TestHandleUpdateRuntimeBrandingRequiresWhiteLabelEntitlement
   TestHandleUserRoleActions
+  TestLicenseEntitlementsWithholdLicenseeFieldsFromTokensWithoutSettingsRead
+  TestLicenseStatusAndLedgerRoutesRequireReadScopes
   TestLimitedAPITokenCannotCreateBroaderToken
   TestLogStreamRejectsWithdrawnTokenAuthority
   TestNewOIDCHTTPClient_BlocksCrossOriginRedirects
@@ -80,6 +82,7 @@ required_api_tests=(
   TestTenantMiddleware_DefaultOrgAuthorizationDenied
   TestTenantMiddleware_RejectsUnknownOrgBeforeLicense
   TestValidateSAMLRedirectTarget
+  TestWithoutLicenseeBillingFieldsClearsEveryLicenseeField
 )
 
 printf -v api_test_alternation '|%s' "${required_api_tests[@]}"

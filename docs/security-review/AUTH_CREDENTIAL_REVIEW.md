@@ -20,6 +20,7 @@ Test against a named commit so that every observation can be reproduced.
 - API token generation, hashing, comparison, scope enforcement, and revocation
 - Live session and API-token withdrawal enforcement across request-body reads, SSE log streams, ZIP support-bundle downloads, and WebSocket connections
 - Organization binding, narrow organization-owner `PUT /api/runtime/branding` (`white_label` entitlement without instance-admin `/api/system/settings/update` access), and cross-tenant denial behavior
+- Least-privilege licence and monitored-system ledger read scopes (`GET /api/license/status` requiring `settings:read`, `/api/license/monitored-system-ledger*` requiring `monitoring:read`, `GET /api/license/entitlements` withholding licensee billing fields from API tokens without `settings:read`, and `GET /api/license/commercial-posture` exposing only non-email banner posture)
 - RBAC fail-closed store handling (HTTP `503` `rbac_store_unavailable` on read or rejected legacy migration failures), case-insensitive self-modification (`403` `self_modification_denied`) and self-deprovision (`403` `self_deprovision_denied`) refusals with session-revocation-before-delete ordering, instance-wide RBAC route authority, and break-glass `/api/admin/rbac/integrity` plus `/api/admin/rbac/reset-admin` recovery boundaries
 - Proxy authentication, forwarded request boundaries, and exact-origin CSRF checks on proxy-auth, Basic, and API-token browser writes
 - OIDC and SAML 2.0 authentication boundaries, including SP-initiated SAML login cookie binding, single-use replay rejection, default-off `allowIdpInitiated`, validated SP-initiated SLO, issuer-scoped SSO principals, fail-closed group-role mapping replacement, the 15-second OIDC IdP HTTP client timeout across default and custom-CA clients, and the host-only `PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in for same-host loopback and link-local unicast SSO fetches (ignored in hosted Pulse Cloud mode)
@@ -85,6 +86,15 @@ unnecessary secret exposure that would increase the impact of host compromise.
   the `white_label` entitlement and `settings:write`, stay bounded to the
   branding fields (256 KiB payload limit), and do not grant access to
   instance-admin `/api/system/settings/update`.
+- Licence and monitored-system ledger endpoints enforce least-privilege read
+  scopes: `GET /api/license/status` requires `settings:read`,
+  `GET /api/license/monitored-system-ledger` plus its `/explain` and `/preview`
+  POST routes require `monitoring:read`, `GET /api/license/entitlements` omits
+  `licensed_email`, `expires_at`, `days_remaining`, `in_grace_period`,
+  `grace_period_end`, and `payment_failed` for API tokens lacking
+  `settings:read`, and `GET /api/license/commercial-posture` stays
+  authenticated-only without exposing licensee email, licence expiry, or
+  capabilities.
 - RBAC management routes (`/api/admin/roles*` and `/api/admin/users*`) require
   instance-wide authority, fail closed with HTTP `503` `rbac_store_unavailable`
   when store reads or legacy migration fail, refuse case-insensitive
@@ -110,6 +120,8 @@ Authentication and authorization:
 - `internal/api/router.go`
 - `internal/api/router_routes_auth_security.go`
 - `internal/api/router_routes_licensing.go`
+- `internal/api/subscription_entitlements.go`
+- `internal/api/license_route_scope_test.go`
 - `internal/api/router_routes_registration.go`
 - `internal/api/runtime_branding.go`
 - `internal/api/runtime_branding_test.go`
