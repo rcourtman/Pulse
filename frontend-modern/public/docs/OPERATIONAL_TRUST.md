@@ -322,6 +322,27 @@ canonical incident records:
   the **Filtered Range** chip. When active filters or a quiet selected period
   match zero alerts, **Show all periods** and **Clear filters** restore the
   unfiltered history in one click.
+- **Non-recovery alert closures in History:** alerts that close without their
+  underlying condition clearing never display as `resolved`. They keep distinct
+  neutral-blue badges (**moved to agent** for `moved_to_agent`, **runtime
+  muted** for `container_runtime_muted`, and **closed** for other non-recovery
+  closures) alongside their non-recovery explanation so an agent handoff or
+  muted container runtime is never mistaken for a recovery.
+- **Plain-language system alert labels, recovery links, and resource routing:**
+  across **Alerts → Overview**, **History**, **Delivery Log**, **Snooze**, and
+  **Resource Incidents**, Pulse maps canonical system and availability alert
+  types to plain-language labels (**Monitoring stalled**, **Watchdog Delivery**,
+  **Monitoring Interruption**, **Watchdog State**, **Notification Delivery**,
+  **Backup Evaluation**, **Metrics Persistence**, and **Availability Check**).
+  Active Pulse system alert cards in **Alerts → Overview** include direct
+  recovery links (**Check monitoring progress**, **Review delivery activity** to
+  `/alerts/notifications#notification-delivery-activity`, **Open external
+  watchdog** to `/alerts/notifications#external-watchdog`, **check monitoring
+  recovery steps**, **Open Proxmox Backups**, and **Check metrics storage
+  health**). Resource links on active alert cards route straight to their owning
+  platform tab or resource (including PBS, PMG, Ceph, Proxmox disks, TrueNAS
+  storage/apps/VMs/shares, VMware datastores/networks/VMs, Docker and Kubernetes
+  sub-tabs, and standalone `agent-*` alerts on **Machines**).
 - **Per-alert snooze** in **Alerts → Overview** displays the target alert
   subject (resource name and alert type) and the calculated local expiry time
   beside each duration preset. The action tracks the live clock so **Resume**
@@ -367,7 +388,11 @@ Pulse removes the saved URL but does not pause the remote check.
   in NAT64, 6to4, Teredo, or ISATAP IPv6 addresses) at save time and dial time.
   On hosted Pulse Cloud, organization administrators also receive HTTP `403`
   without persisting the URL when saving a private-network or LAN watchdog
-  destination, while self-hosted LAN watchdogs remain allowed.
+  destination, while self-hosted LAN watchdogs remain allowed. Configuration
+  backup imports (`POST /api/config/import`) enforce the same hosted-tenant
+  outbound policy on `deadMan.pingUrl`, rejecting the archive with HTTP `403`
+  before staging anything if it targets a blocked private-network or LAN
+  address.
 - **Live polling and status badges:** the card polls
   `GET /api/alerts/deadman/status` every 30 seconds while open and provides a
   manual **Refresh** button (`Refreshing…` while loading, releasing itself if a

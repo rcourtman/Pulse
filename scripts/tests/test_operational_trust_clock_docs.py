@@ -50,6 +50,66 @@ class OperationalTrustClockDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_operational_trust_documents_system_alert_labels_recovery_links_and_non_recovery_history(
+        self,
+    ) -> None:
+        text = " ".join(DOC_PATH.read_text(encoding="utf-8").split())
+
+        helpers_src = (
+            REPO_ROOT / "frontend-modern/src/features/alerts/helpers.ts"
+        ).read_text(encoding="utf-8")
+        for label in (
+            "Monitoring stalled",
+            "Watchdog Delivery",
+            "Monitoring Interruption",
+            "Watchdog State",
+            "Notification Delivery",
+            "Backup Evaluation",
+            "Metrics Persistence",
+            "Availability Check",
+        ):
+            with self.subTest(source="helpers.ts", label=label):
+                self.assertIn(f"'{label}'", helpers_src)
+                self.assertIn(label, text)
+
+        card_src = (
+            REPO_ROOT / "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "Check monitoring progress",
+            "Review delivery activity",
+            "/alerts/notifications#notification-delivery-activity",
+            "Open external watchdog",
+            "/alerts/notifications#external-watchdog",
+            "check monitoring recovery steps",
+            "Open Proxmox Backups",
+            "Check metrics storage health",
+        ):
+            with self.subTest(source="AlertOverviewAlertCard.tsx", token=token):
+                self.assertIn(token, card_src)
+                self.assertIn(token, text)
+
+        history_src = (
+            REPO_ROOT / "frontend-modern/src/utils/alertIncidentPresentation.ts"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "moved_to_agent",
+            "moved to agent",
+            "container_runtime_muted",
+            "runtime muted",
+            "closed",
+        ):
+            with self.subTest(source="alertIncidentPresentation.ts", token=token):
+                self.assertIn(token, history_src)
+                self.assertIn(token, text)
+
+        import_limits_src = (
+            REPO_ROOT / "internal/api/configapi/config_import_tenant_limits.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archive.DeadMan.PingURL", import_limits_src)
+        self.assertIn("POST /api/config/import", text)
+        self.assertIn("deadMan.pingUrl", text)
+
 
 if __name__ == "__main__":
     unittest.main()
