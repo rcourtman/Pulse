@@ -1907,6 +1907,8 @@ its estate is, and no estate data crosses the bootstrap.
     scope-limited session even when kiosk is off.
 ## Current State
 
+The APT upgrade notice follows the settings access and kiosk boundaries in the application shell. Dismissal stays in the browser for the current organization and operator. It changes no subscription or agent setting.
+
 ### Workspace creation uses current admission authority
 
 The account workspace precheck and the final registry insert share

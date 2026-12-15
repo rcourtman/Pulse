@@ -52,6 +52,7 @@ import type { TrueNASConnection } from '@/api/truenas';
 import type { VMwareConnection } from '@/api/vmware';
 import type { NodeConfig, NodeConfigWithStatus } from '@/types/nodes';
 import { InfrastructureDiscoverySettingsDialog } from './InfrastructureDiscoverySettingsDialog';
+import { AptPermission, aptAgents, aptStatus } from '../AptChecks';
 import { InfrastructureAgentDoctorPage } from './InfrastructureAgentDoctorPage';
 import {
   InfrastructureInstallerSection,
@@ -641,7 +642,16 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     </Show>
   );
 
+  const aptInventory = createMemo(() => aptAgents(props.agentStateResources()));
+  const aptEntries = createMemo(() =>
+    Array.from(aptInventory().values()).sort(
+      (a, b) =>
+        Number(b.aptCheckState === 'disabled-after-upgrade') -
+        Number(a.aptCheckState === 'disabled-after-upgrade'),
+    ),
+  );
   const renderAgentConnectionDetails = (connection: Connection) => {
+    const agent = () => aptInventory().get(connection.id);
     const removePending = () => rowActions.pendingAction(connection.id) === 'remove';
     const removeConfirming = () => rowActions.confirmingRemove(connection.id);
     const error = () => rowActions.actionError(connection.id);
@@ -717,6 +727,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
             <Show when={connection.agentIdentity?.architecture?.trim()}>
               {(architecture) => infoCard('Architecture', architecture())}
             </Show>
+            <Show when={agent()}>{(entry) => infoCard('APT checks', aptStatus(entry()))}</Show>
             <Show when={connection.agentIdentity?.commandsEnabled}>
               {infoCard('Remote commands', 'Enabled')}
             </Show>
@@ -1254,6 +1265,15 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
       }
     >
       <div class="space-y-6">
+        <Show
+          when={aptEntries().some(
+            (agent) =>
+              agent.packageUpdates?.supported ||
+              (agent.aptCheckState && agent.aptCheckState !== 'unsupported'),
+          )}
+        >
+          <AptPermission agents={aptEntries()} />
+        </Show>
         <InfrastructureSourceManager
           rows={rows}
           inventoryLoading={!ledger.resolvedOnce() || ledger.loading()}

@@ -205,17 +205,18 @@ var secureRuntimeScenarioClaims = map[string][]string{
 }
 
 type secureRuntimeLabReport struct {
-	ReceivedAt      time.Time
-	AgentID         string
-	AgentVersion    string
-	UpdatedFrom     string
-	Hostname        string
-	RunningAsRoot   bool
-	ServiceUser     string
-	Authority       string
-	TypedHelper     bool
-	CommandsEnabled bool
-	PackageUpdates  *agentshost.PackageUpdateStatus `json:",omitempty"`
+	ReceivedAt       time.Time
+	AgentID          string
+	AgentVersion     string
+	UpdatedFrom      string
+	Hostname         string
+	RunningAsRoot    bool
+	ServiceUser      string
+	Authority        string
+	TypedHelper      bool
+	CommandsEnabled  bool
+	APTChecksEnabled *bool                           `json:",omitempty"`
+	PackageUpdates   *agentshost.PackageUpdateStatus `json:",omitempty"`
 }
 
 type secureRuntimeDockerReport struct {
@@ -755,8 +756,9 @@ func (f *secureRuntimeLabFixture) handleReport(w http.ResponseWriter, r *http.Re
 			} `json:"privilege"`
 		} `json:"agent"`
 		Host struct {
-			Hostname       string                          `json:"hostname"`
-			PackageUpdates *agentshost.PackageUpdateStatus `json:"packageUpdates"`
+			Hostname         string                          `json:"hostname"`
+			APTChecksEnabled *bool                           `json:"aptChecksEnabled"`
+			PackageUpdates   *agentshost.PackageUpdateStatus `json:"packageUpdates"`
 		} `json:"host"`
 	}
 	if err := json.NewDecoder(body).Decode(&payload); err != nil {
@@ -764,13 +766,14 @@ func (f *secureRuntimeLabFixture) handleReport(w http.ResponseWriter, r *http.Re
 		return
 	}
 	report := secureRuntimeLabReport{
-		ReceivedAt:      time.Now().UTC(),
-		AgentID:         strings.TrimSpace(payload.Agent.ID),
-		AgentVersion:    strings.TrimSpace(payload.Agent.Version),
-		UpdatedFrom:     strings.TrimSpace(payload.Agent.UpdatedFrom),
-		Hostname:        strings.TrimSpace(payload.Agent.Hostname),
-		CommandsEnabled: payload.Agent.CommandsEnabled,
-		PackageUpdates:  payload.Host.PackageUpdates,
+		ReceivedAt:       time.Now().UTC(),
+		AgentID:          strings.TrimSpace(payload.Agent.ID),
+		AgentVersion:     strings.TrimSpace(payload.Agent.Version),
+		UpdatedFrom:      strings.TrimSpace(payload.Agent.UpdatedFrom),
+		Hostname:         strings.TrimSpace(payload.Agent.Hostname),
+		CommandsEnabled:  payload.Agent.CommandsEnabled,
+		APTChecksEnabled: payload.Host.APTChecksEnabled,
+		PackageUpdates:   payload.Host.PackageUpdates,
 	}
 	if report.Hostname == "" {
 		report.Hostname = strings.TrimSpace(payload.Host.Hostname)

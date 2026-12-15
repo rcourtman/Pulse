@@ -516,6 +516,17 @@ describe('isReleaseVersion', () => {
 describe('authored release notification packets', () => {
   it.each([
     {
+      file: 'RELEASE_NOTES_UNRELEASED.md',
+      version: 'unreleased',
+      changes: ['APT checks now require permission'],
+      breakingChanges: ['off by default'],
+      upgradeNotes: [
+        'Settings > Infrastructure',
+        'PULSE_ENABLE_APT_UPDATE_CHECKS=true',
+        'restart the agent',
+      ],
+    },
+    {
       file: 'RELEASE_NOTES_v6.4.0-rc.1.md',
       version: '6.4.0-rc.1',
       changes: [
@@ -548,12 +559,15 @@ describe('authored release notification packets', () => {
     },
   ])(
     'preserves authored customer information from $file',
-    ({ file, version, changes, upgradeNotes }) => {
+    ({ file, version, changes, upgradeNotes, breakingChanges }) => {
       const notice = readFileSync(path.resolve(process.cwd(), '../docs/releases', file), 'utf8');
       const packet = extractWhatsNew(notice, version);
       expect(packet).not.toBeNull();
       for (const change of changes) {
         expect(packet?.changes?.replace(/\s+/g, ' ')).toContain(change);
+      }
+      for (const warning of breakingChanges ?? []) {
+        expect(packet?.breakingChanges).toContain(warning);
       }
       for (const note of upgradeNotes) {
         expect(packet?.upgradeNotes?.replace(/\s+/g, ' ')).toContain(note);

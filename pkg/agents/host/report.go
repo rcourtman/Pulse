@@ -259,22 +259,24 @@ type UpdateStatus struct {
 
 // HostInfo contains platform and identification details about the monitored host.
 type HostInfo struct {
-	ID             string                `json:"id,omitempty"`
-	Hostname       string                `json:"hostname"`
-	DisplayName    string                `json:"displayName,omitempty"`
-	MachineID      string                `json:"machineId,omitempty"`
-	Platform       string                `json:"platform,omitempty"`
-	OSName         string                `json:"osName,omitempty"`
-	OSVersion      string                `json:"osVersion,omitempty"`
-	KernelVersion  string                `json:"kernelVersion,omitempty"`
-	Architecture   string                `json:"architecture,omitempty"`
-	CPUModel       string                `json:"cpuModel,omitempty"`
-	CPUCount       int                   `json:"cpuCount,omitempty"`
-	UptimeSeconds  int64                 `json:"uptimeSeconds,omitempty"`
-	LoadAverage    []float64             `json:"loadAverage,omitempty"`
-	ReportIP       string                `json:"reportIp,omitempty"` // User-specified IP for multi-NIC systems
-	PackageUpdates *PackageUpdateStatus  `json:"packageUpdates,omitempty"`
-	StorageCleanup *StorageCleanupStatus `json:"storageCleanup,omitempty"`
+	ID            string    `json:"id,omitempty"`
+	Hostname      string    `json:"hostname"`
+	DisplayName   string    `json:"displayName,omitempty"`
+	MachineID     string    `json:"machineId,omitempty"`
+	Platform      string    `json:"platform,omitempty"`
+	OSName        string    `json:"osName,omitempty"`
+	OSVersion     string    `json:"osVersion,omitempty"`
+	KernelVersion string    `json:"kernelVersion,omitempty"`
+	Architecture  string    `json:"architecture,omitempty"`
+	CPUModel      string    `json:"cpuModel,omitempty"`
+	CPUCount      int       `json:"cpuCount,omitempty"`
+	UptimeSeconds int64     `json:"uptimeSeconds,omitempty"`
+	LoadAverage   []float64 `json:"loadAverage,omitempty"`
+	ReportIP      string    `json:"reportIp,omitempty"` // User-specified IP for multi-NIC systems
+	// Omitted by agents predating local consent. False never means zero updates.
+	APTChecksEnabled *bool                 `json:"aptChecksEnabled,omitempty"`
+	PackageUpdates   *PackageUpdateStatus  `json:"packageUpdates,omitempty"`
+	StorageCleanup   *StorageCleanupStatus `json:"storageCleanup,omitempty"`
 }
 
 // PackageUpdateStatus is the agent-authored, read-only package posture for

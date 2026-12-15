@@ -2173,6 +2173,7 @@ func (m *Monitor) persistHostContinuity(host models.Host, report agentshost.Repo
 		TokenID:              strings.TrimSpace(host.TokenID),
 		TokenHash:            strings.TrimSpace(host.TokenHash),
 		AgentVersion:         strings.TrimSpace(host.AgentVersion),
+		APTCheckState:        host.APTCheckState,
 		Platform:             strings.TrimSpace(host.Platform),
 		NodeLinkSource:       host.NodeLinkSource,
 		LinkedNodeID:         persistedNodeLinkTarget(m.hostContinuityStore, host),
@@ -2316,6 +2317,7 @@ func hostFromContinuityEntry(entry config.HostContinuityEntry) models.Host {
 		Status:            "online",
 		LastSeen:          entry.LastSeen,
 		AgentVersion:      strings.TrimSpace(entry.AgentVersion),
+		APTCheckState:     entry.APTCheckState,
 		MachineID:         strings.TrimSpace(entry.MachineID),
 		TokenID:           strings.TrimSpace(entry.TokenID),
 		TokenHash:         strings.TrimSpace(entry.TokenHash),
@@ -4319,6 +4321,10 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 			prior = hostFromContinuityEntry(entry)
 		}
 	}
+	host.APTCheckState = aptCheckState(report, prior)
+	if enabled := report.Host.APTChecksEnabled; enabled != nil && !*enabled {
+		host.PackageUpdates = nil
+	}
 	// Link host agent to matching PVE node/VM/container by hostname
 	// This prevents duplication when users install agents on PVE cluster nodes
 	linkedNodeID, linkedVMID, linkedContainerID := m.findLinkedProxmoxEntityFromPrior(
@@ -4637,6 +4643,38 @@ func hostZFSPoolsFromAgentDisks(disks []agentshost.Disk) []models.HostZFSPool {
 		}
 	}
 	return pools
+}
+
+// Retain only the consent transition across restarts. An old server can
+// supply a previous version but no package history. That proves an upgrade,
+// never that a particular machine previously returned an inventory.
+func aptCheckState(report agentshost.Report, prior models.Host) string {
+	enabled := report.Host.APTChecksEnabled
+	if enabled == nil {
+		status := report.Host.PackageUpdates
+		if status != nil && status.Supported && status.Manager == "apt" && status.Error == "" && !status.CheckedAt.IsZero() {
+			return "automatic"
+		}
+		return ""
+	}
+	if *enabled {
+		return "enabled"
+	}
+	machine := strings.TrimSpace(report.Host.MachineID)
+	if prior.IdentityConflict != nil || (prior.MachineID != "" && machine != prior.MachineID) {
+		return "disabled"
+	}
+	switch prior.APTCheckState {
+	case "automatic", "disabled-after-upgrade":
+		return "disabled-after-upgrade"
+	case "":
+		version := strings.TrimSpace(report.Agent.Version)
+		if strings.TrimSpace(report.Agent.UpdatedFrom) != "" ||
+			(prior.AgentVersion != "" && version != "" && version != prior.AgentVersion) {
+			return "disabled-after-upgrade"
+		}
+	}
+	return "disabled"
 }
 
 func convertHostPackageUpdateStatus(status *agentshost.PackageUpdateStatus, observedAt time.Time) *models.HostPackageUpdateStatus {

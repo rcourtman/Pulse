@@ -4251,6 +4251,8 @@ verdict on its own check.
 
 ## Current State
 
+The settings access check in the application shell also bounds the APT upgrade notice. It reads existing resource metadata and grants no permission to execute an action.
+
 ### The guest actions fact carries the start's own reason
 
 `GuestActionsUnavailable` on `ActionCapabilityCatalog` and

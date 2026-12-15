@@ -4425,6 +4425,8 @@ application resource-provider or WebSocket lifecycle.
 
 ## Current State
 
+The agent's aptCheckState distinguishes permission from a package count. A disabled state needs the existing APT capability observation. Unsupported and unknown observations cannot be counted as disabled machines. Count each reporting agent once across linked resources.
+
 ### Infrastructure Map macOS host version normalization and storage capacity bytes projection (27 November 2026)
 
 `hostVersionLabelOf` in `infrastructureMapModel.ts` now normalizes raw `darwin` agent OS names cleanly to `macOS` instead of exposing raw Darwin kernel major numbers (`darwin 27`) on host frame headers, and `buildServiceDiagram` (`infrastructureMapServices.ts`) propagates positive storage pool `totalBytes` onto `DiagramTile` (taking the max across merged pools) so host storage bars can scale track width proportionally by capacity.

@@ -58,7 +58,12 @@ function observation(check: UpdateCheck, resource: Resource, now: number): Updat
 function packageChecks(resource: Resource): UpdateCheck[] {
   const checks: UpdateCheck[] = [];
   const apt = resource.agent?.packageUpdates;
-  if (apt) {
+  const state = resource.agent?.aptCheckState;
+  if (state === 'disabled' || state === 'disabled-after-upgrade') {
+    checks.push({ source: 'APT', problem: 'APT checks are off on this machine' });
+  } else if (state === 'unsupported') {
+    checks.push({ source: 'APT', problem: 'Package checks unsupported' });
+  } else if (apt) {
     const problem = resource.agent?.identityConflict
       ? 'Multiple machines share this agent identity'
       : !apt.supported

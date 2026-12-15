@@ -81,15 +81,20 @@ func nativeAPTParse(output string) (nativeAPTInventory, error) {
 
 func nativeAPTReportMatches(report secureRuntimeLabReport, want nativeAPTInventory, version string, after time.Time, safe bool) bool {
 	status := report.PackageUpdates
-	if status == nil || !report.ReceivedAt.After(after) || !status.CheckedAt.After(after) || status.CheckedAt.After(report.ReceivedAt) ||
-		report.AgentID != secureRuntimeLabAgentID || report.Hostname != secureRuntimeLabHostname || report.AgentVersion != version ||
-		report.CommandsEnabled || report.Authority != "monitoring-only" || report.RunningAsRoot == safe ||
-		(safe && (report.ServiceUser != "pulse-agent" || !report.TypedHelper)) ||
+	if status == nil || !nativeAPTProfileMatches(report, version, after, safe) ||
+		!status.CheckedAt.After(after) || status.CheckedAt.After(report.ReceivedAt) ||
 		!status.Supported || status.Manager != "apt" || status.Error != "" || status.PendingCount != want.Count || status.InventoryHash != want.Hash {
 		return false
 	}
 	// nil and an empty wire list both describe no packages.
 	return len(status.Packages) == len(want.Packages) && (len(want.Packages) == 0 || reflect.DeepEqual(status.Packages, want.Packages))
+}
+
+func nativeAPTProfileMatches(report secureRuntimeLabReport, version string, after time.Time, safe bool) bool {
+	return report.ReceivedAt.After(after) && report.AgentID == secureRuntimeLabAgentID &&
+		report.Hostname == secureRuntimeLabHostname && report.AgentVersion == version &&
+		!report.CommandsEnabled && report.Authority == "monitoring-only" && report.RunningAsRoot != safe &&
+		(!safe || (report.ServiceUser == "pulse-agent" && report.TypedHelper))
 }
 
 // No package payload is ever installed or downloaded. A real APT resolver reads
@@ -276,25 +281,71 @@ func nativeProfileAPT(t *testing.T, receipt *nativeProfileReceipt, fixture *secu
 	hostBefore := nativeAPTMachineState(t)
 	phase("host-package-state-before", hostBefore)
 	live := nativeAPTReference(t, receipt, "", "")
-	waitReport := func(want nativeAPTInventory, after time.Time, safe bool) secureRuntimeLabReport {
+	waitReport := func(want *nativeAPTInventory, after time.Time, safe bool) secureRuntimeLabReport {
 		deadline := time.Now().Add(45 * time.Second)
 		for time.Now().Before(deadline) {
 			reports, _, _, _ := fixture.snapshot()
 			for _, report := range reports {
-				if nativeAPTReportMatches(report, want, version, after, safe) {
+				if report.APTChecksEnabled == nil || *report.APTChecksEnabled != (want != nil) {
+					continue
+				}
+				if want == nil && nativeAPTProfileMatches(report, version, after, safe) {
+					if report.PackageUpdates != nil {
+						t.Fatal("unapproved package report")
+					}
+					return report
+				}
+				if want != nil && nativeAPTReportMatches(report, *want, version, after, safe) {
 					return report
 				}
 			}
 			time.Sleep(200 * time.Millisecond)
 		}
-		t.Fatal("no fresh authenticated no-runner report matching the complete reference APT inventory and profile")
+		t.Fatalf("no fresh authenticated no-runner report matching the APT permission and profile (opted in %t)", want != nil)
 		return secureRuntimeLabReport{}
+	}
+	t.Cleanup(func() {
+		for _, path := range []string{nativeAPTDropIn, filepath.Dir(nativeAPTDropIn)} {
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Error(err)
+			}
+		}
+	})
+	const grant = "[Service]\nEnvironment=PULSE_ENABLE_APT_UPDATE_CHECKS=true\n"
+	restart := func(dropIn string) time.Time {
+		if dropIn == "" {
+			for _, path := range []string{nativeAPTDropIn, filepath.Dir(nativeAPTDropIn)} {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+		} else {
+			if err := os.Mkdir(filepath.Dir(nativeAPTDropIn), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(nativeAPTDropIn, []byte(dropIn), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		nativeProfileMust(t, receipt, "systemctl", "daemon-reload")
+		after := time.Now()
+		nativeProfileMust(t, receipt, "systemctl", "restart", "pulse-agent.service")
+		return after
+	}
+	// Return to the unmodified, opted-out service before checking or
+	// changing the installed profile. Profile transitions reject drop-ins.
+	checkLive := func(after time.Time, safe bool) secureRuntimeLabReport {
+		waitReport(nil, after, safe)
+		report := waitReport(&live, restart(grant), safe)
+		nativeAPTNoRunner(t, receipt)
+		waitReport(nil, restart(""), safe)
+		return report
 	}
 	started := time.Now()
 	if output, err := install(ca); err != nil {
 		t.Fatalf("default monitoring-only install: %v\n%s", err, output)
 	}
-	report := waitReport(live, started, false)
+	report := checkLive(started, false)
 	secureRuntimeAssertRootMonitoringProfile(t)
 	nativeAPTNoRunner(t, receipt)
 	if !reflect.DeepEqual(live, nativeAPTReference(t, receipt, "", "")) {
@@ -309,32 +360,12 @@ func nativeProfileAPT(t *testing.T, receipt *nativeProfileReceipt, fixture *secu
 	if want.Count != 2 {
 		t.Fatal("native APT fixture did not resolve both pending upgrades")
 	}
-	// No profile transition runs with an override. The existing safe-profile
-	// verifier deliberately refuses drop-ins, and remains unchanged. Each
-	// positive experiment adds only read-only fixture mounts, then removes them
-	// and re-verifies the unmodified installed profile on the live inventory.
-	t.Cleanup(func() {
-		for _, path := range []string{nativeAPTDropIn, filepath.Dir(nativeAPTDropIn)} {
-			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				t.Error(err)
-			}
-		}
-	})
 	positive := func(safe bool) {
-		if err := os.Mkdir(filepath.Dir(nativeAPTDropIn), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		dropIn := "[Service]\n"
+		dropIn := grant
 		for _, pair := range [][2]string{{"etc/apt", "/etc/apt"}, {"status", "/var/lib/dpkg/status"}, {"lists", "/var/lib/apt/lists"}} {
 			dropIn += "BindReadOnlyPaths=" + filepath.Join(root, pair[0]) + ":" + pair[1] + "\n"
 		}
-		if err := os.WriteFile(nativeAPTDropIn, []byte(dropIn), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		nativeProfileMust(t, receipt, "systemctl", "daemon-reload")
-		started := time.Now()
-		nativeProfileMust(t, receipt, "systemctl", "restart", "pulse-agent.service")
-		report := waitReport(want, started, safe)
+		report := waitReport(&want, restart(dropIn), safe)
 		nativeAPTNoRunner(t, receipt)
 		if got := strings.TrimSpace(string(nativeProfileMust(t, receipt, "systemctl", "show", "pulse-agent.service", "--property=DropInPaths", "--value"))); got != nativeAPTDropIn {
 			t.Fatal("positive APT experiment has an unexpected service override")
@@ -359,15 +390,7 @@ func nativeProfileAPT(t *testing.T, receipt *nativeProfileReceipt, fixture *secu
 		phase("positive-apt-safe-"+strconv.FormatBool(safe), map[string]any{"reference": want, "authenticated_report": report,
 			"readonly_fixture": fixtureBefore, "readonly_mounts_verified": true, "drop_in_sha256": secureRuntimeHash([]byte(dropIn)),
 			"scope": "installed executable/profile plus temporary read-only package fixture bindings; not an unmodified live package index"})
-		for _, path := range []string{nativeAPTDropIn, filepath.Dir(nativeAPTDropIn)} {
-			if err := os.Remove(path); err != nil {
-				t.Fatal(err)
-			}
-		}
-		nativeProfileMust(t, receipt, "systemctl", "daemon-reload")
-		started = time.Now()
-		nativeProfileMust(t, receipt, "systemctl", "restart", "pulse-agent.service")
-		liveReport := waitReport(live, started, safe)
+		liveReport := checkLive(restart(""), safe)
 		if safe {
 			secureRuntimeAssertSafeProfile(t)
 		} else {
@@ -391,7 +414,7 @@ func nativeProfileAPT(t *testing.T, receipt *nativeProfileReceipt, fixture *secu
 	if output, err := install(ca, "--safe-profile-apply"); err != nil {
 		t.Fatalf("no-runner safe profile: %v\n%s", err, output)
 	}
-	report = waitReport(live, started, true)
+	report = checkLive(started, true)
 	secureRuntimeAssertSafeProfile(t)
 	nativeAPTNoRunner(t, receipt)
 	if !reflect.DeepEqual(want, nativeAPTReference(t, receipt, root, "pulse-agent")) ||
@@ -410,7 +433,7 @@ func nativeProfileAPT(t *testing.T, receipt *nativeProfileReceipt, fixture *secu
 	positive(true)
 	started = time.Now()
 	nativeProfileMust(t, receipt, "bash", "/etc/pulse-agent/install.sh", "--safe-profile-rollback")
-	report = waitReport(live, started, false)
+	report = checkLive(started, false)
 	secureRuntimeAssertRootMonitoringProfile(t)
 	nativeAPTNoRunner(t, receipt)
 	if !reflect.DeepEqual(state, nativeProfileFiles(t, statePaths...)) || !reflect.DeepEqual(lifecycle, nativeProfileOptionalFiles(t, lifecyclePaths...)) ||
