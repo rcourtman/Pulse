@@ -260,6 +260,19 @@ and management API. Note that split-port agent ingest currently routes
   `/api/system/settings/update`, SSO, or RBAC administration. `GET /api/runtime/branding`
   exposes only presentation branding (`enabled`, `displayName`, `logoDataUrl`)
   to authenticated `monitoring:read` callers.
+- Licence and monitored-system ledger endpoints follow least-privilege token
+  scopes: `GET /api/license/status` requires administrator authority and
+  `settings:read`, while `GET /api/license/monitored-system-ledger`,
+  `POST /api/license/monitored-system-ledger/explain`, and
+  `POST /api/license/monitored-system-ledger/preview` require
+  `monitoring:read`. `GET /api/license/entitlements` stays readable to
+  authenticated callers for plan, capability, and limit checks, but omits
+  `licensed_email`, `expires_at`, `days_remaining`, `in_grace_period`,
+  `grace_period_end`, and `payment_failed` for API tokens without
+  `settings:read`. `GET /api/license/commercial-posture` remains readable by
+  authenticated callers so the global payment-failed banner works on kiosk
+  sessions, exposing `payment_failed`, `payment_grace_end`, subscription state,
+  and trial end without licensee email, licence expiry, or capabilities.
 
 The canonical disclosure, reporting process, and hardening checklist are in
 the [Security Policy](../SECURITY.md). Data and optional telemetry behavior are

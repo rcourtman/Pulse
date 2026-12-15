@@ -1132,6 +1132,8 @@ class SecurityDocsTest(unittest.TestCase):
         for test_name in (
             "TestHandleUpdateRuntimeBrandingRequiresWhiteLabelEntitlement",
             "TestHandleUserRoleActions",
+            "TestLicenseEntitlementsWithholdLicenseeFieldsFromTokensWithoutSettingsRead",
+            "TestLicenseStatusAndLedgerRoutesRequireReadScopes",
             "TestLogStreamRejectsWithdrawnTokenAuthority",
             "TestOIDCServiceRecoversAfterHungJWKSRequest",
             "TestRBACAdminResetRequestLifetime",
@@ -1148,6 +1150,7 @@ class SecurityDocsTest(unittest.TestCase):
             "TestSessionReadLogoutJSON",
             "TestSessionReadLogoutWebSocket",
             "TestSupportBundleMediaDoesNotWidenAssistantResults",
+            "TestWithoutLicenseeBillingFieldsClearsEveryLicenseeField",
         ):
             with self.subTest(test_name=test_name):
                 self.assertIn(test_name, script)
@@ -1181,6 +1184,68 @@ class SecurityDocsTest(unittest.TestCase):
             ):
                 with self.subTest(doc=label, phrase=phrase):
                     self.assertIn(phrase, norm)
+
+    def test_security_guides_and_review_packet_cover_license_route_scopes(self):
+        for rel_src, rel_mirror in (
+            ("docs/PRODUCTION_SECURITY.md", "frontend-modern/public/docs/PRODUCTION_SECURITY.md"),
+            ("docs/SECURITY_REVIEW.md", "frontend-modern/public/docs/SECURITY_REVIEW.md"),
+            (
+                "docs/security-review/AUTH_CREDENTIAL_REVIEW.md",
+                "frontend-modern/public/docs/security-review/AUTH_CREDENTIAL_REVIEW.md",
+            ),
+        ):
+            src = ROOT / rel_src
+            mirror = ROOT / rel_mirror
+            self.assertEqual(src.read_bytes(), mirror.read_bytes())
+            norm = " ".join(src.read_text(encoding="utf-8").split())
+            for phrase in (
+                "/api/license/status",
+                "settings:read",
+                "/api/license/monitored-system-ledger",
+                "monitoring:read",
+                "/api/license/entitlements",
+                "licensed_email",
+                "expires_at",
+                "days_remaining",
+                "in_grace_period",
+                "grace_period_end",
+                "payment_failed",
+                "/api/license/commercial-posture",
+            ):
+                with self.subTest(doc=rel_src, phrase=phrase):
+                    self.assertIn(phrase, norm)
+
+        for rel_review in (
+            "docs/SECURITY_REVIEW.md",
+            "docs/security-review/AUTH_CREDENTIAL_REVIEW.md",
+        ):
+            norm = " ".join((ROOT / rel_review).read_text(encoding="utf-8").split())
+            for source_ref in (
+                "`internal/api/router_routes_licensing.go`",
+                "`internal/api/subscription_entitlements.go`",
+                "`internal/api/license_route_scope_test.go`",
+            ):
+                with self.subTest(doc=rel_review, source_ref=source_ref):
+                    self.assertIn(source_ref, norm)
+
+        router_go = (ROOT / "internal/api/router_routes_licensing.go").read_text(encoding="utf-8")
+        self.assertIn(
+            'r.mux.HandleFunc("/api/license/status", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.licenseHandlers.HandleLicenseStatus)))',
+            router_go,
+        )
+        self.assertIn(
+            'r.mux.HandleFunc("GET /api/license/monitored-system-ledger", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleMonitoredSystemLedger)))',
+            router_go,
+        )
+        entitlements_go = (ROOT / "internal/api/subscription_entitlements.go").read_text(encoding="utf-8")
+        self.assertIn("func withoutLicenseeBillingFields(", entitlements_go)
+        scope_tests_go = (ROOT / "internal/api/license_route_scope_test.go").read_text(encoding="utf-8")
+        for test_name in (
+            "TestLicenseStatusAndLedgerRoutesRequireReadScopes",
+            "TestLicenseEntitlementsWithholdLicenseeFieldsFromTokensWithoutSettingsRead",
+            "TestWithoutLicenseeBillingFieldsClearsEveryLicenseeField",
+        ):
+            self.assertIn(f"func {test_name}(", scope_tests_go)
 
 
 if __name__ == "__main__":
