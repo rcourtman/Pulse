@@ -808,6 +808,15 @@ polls from retained snapshots and unread datastores:
   timestamps, and keeping healthy tables unsubscribed from the clock) while
   leaving unaffected fresh sources intact. See
   [Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry).
+- **Server-anchored relative and staleness ages:** Backup-age shields,
+  `PBS data stale · <age>`, `PBS collection failed · <age>`, `Last backup
+  reading:` banner ages, and storage refresh ages anchor to live Pulse server
+  wall time (derived from same-origin non-cached HTTP `Date` headers and live
+  WebSocket `pong` timestamps, never snapshot `lastUpdate` timestamps), so a
+  skewed workstation clock (such as daylight saving drift) neither marks live
+  PBS backups or polls falsely stale nor hides real staleness. Published
+  releases through v6.10.0 do not yet include this server-clock anchoring and
+  still compare timestamps against the raw browser clock.
 
 ### PBS CPU and memory alerts
 
