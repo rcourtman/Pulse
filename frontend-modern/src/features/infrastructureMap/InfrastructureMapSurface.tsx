@@ -781,10 +781,19 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
       { defer: true },
     ),
   );
+  const wsContext = useContext(WebSocketContext);
+  const resourceById = createMemo(
+    () => new Map(resources().map((resource) => [resource.id, resource] as const)),
+  );
+  const liveModel = createMemo(() => {
+    const alerts = wsContext?.activeAlerts;
+    const activeAlerts = alerts ? { ...alerts } : undefined;
+    return buildInfrastructureMapModel(resources(), { nowMs: freshnessNowMs(), activeAlerts });
+  });
   const nextExpiryDeadlineMs = createMemo<number | undefined>(() => {
     const now = freshnessNowMs();
     let earliest: number | undefined;
-    const considerRateSample = (sampleAtMs: number | undefined) => {
+    const considerSample = (sampleAtMs: number | undefined) => {
       if (
         typeof sampleAtMs !== 'number' ||
         !Number.isFinite(sampleAtMs) ||
@@ -801,56 +810,35 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     for (const resource of resources()) {
       if (resource.network !== undefined) {
         if ((resource.network.rxBytes ?? 0) > 0) {
-          considerRateSample(
+          considerSample(
             resource.network.rxObservedAt ?? resource.network.observedAt ?? resource.lastSeen,
           );
         }
         if ((resource.network.txBytes ?? 0) > 0) {
-          considerRateSample(
+          considerSample(
             resource.network.txObservedAt ?? resource.network.observedAt ?? resource.lastSeen,
           );
         }
       }
       if (resource.diskIO !== undefined) {
         if ((resource.diskIO.readRate ?? 0) > 0) {
-          considerRateSample(
+          considerSample(
             resource.diskIO.readObservedAt ?? resource.diskIO.observedAt ?? resource.lastSeen,
           );
         }
         if ((resource.diskIO.writeRate ?? 0) > 0) {
-          considerRateSample(
+          considerSample(
             resource.diskIO.writeObservedAt ?? resource.diskIO.observedAt ?? resource.lastSeen,
           );
         }
       }
     }
-    if (earliest !== undefined) return earliest;
-    // Even if no resource currently carries a positive rate, schedule the estate-wide
-    // stale-sample indicator for when the newest real sample ages out.
-    let newest: number | undefined;
-    for (const resource of resources()) {
-      if (
-        typeof resource.lastSeen === 'number' &&
-        Number.isFinite(resource.lastSeen) &&
-        resource.lastSeen >= 1_000_000_000_000 &&
-        (newest === undefined || resource.lastSeen > newest)
-      ) {
-        newest = resource.lastSeen;
-      }
-    }
-    if (newest === undefined || isSampleTimestampExpired(newest, now)) return undefined;
-    return newest + MAP_LIVE_SAMPLE_MAX_AGE_MS;
+    // A directional rate may be newer than the last estate sample. Neither
+    // deadline should postpone the other.
+    considerSample(liveModel().latestSampleAtMs);
+    return earliest;
   });
 
-  const wsContext = useContext(WebSocketContext);
-  const resourceById = createMemo(
-    () => new Map(resources().map((resource) => [resource.id, resource] as const)),
-  );
-  const liveModel = createMemo(() => {
-    const alerts = wsContext?.activeAlerts;
-    const activeAlerts = alerts ? { ...alerts } : undefined;
-    return buildInfrastructureMapModel(resources(), { nowMs: freshnessNowMs(), activeAlerts });
-  });
   const model = createMemo(() =>
     namesHidden() ? anonymizeInfrastructureMapModel(liveModel()) : liveModel(),
   );

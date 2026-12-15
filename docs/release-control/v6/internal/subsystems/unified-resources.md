@@ -3077,6 +3077,11 @@ host, cluster or network a thing is drawn with never depends on its name.
 Health is `resource.health.verdict`, and raw status is read only when a
 resource carries no verdict, so a stopped guest is off, not failed.
 By host and By role share one service diagram and one resource model.
+When the newest real sample reaches the Map expiry deadline, that model
+changes healthy verdicts to not reporting for both layouts, the inspector
+and exports. Preserve critical, attention, off and unknown states. A new
+sample clears the snapshot override without mutating unified resources.
+An individual rate timing out does not change a resource's health.
 The attention filter, count and host inspector follow the same health
 verdict. An observed link state alone cannot change it. The inspector
 links to Alerts only for a matching active alert.

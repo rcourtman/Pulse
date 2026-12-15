@@ -42,7 +42,10 @@ see the difference, and a search or filter shows both as they are.
 Each tile has a status dot: healthy, needs attention, critical, not reporting
 or off. A tile whose monitoring source has stopped reporting never shows a
 green healthy dot. It switches to **not reporting** while keeping stronger
-**critical** and **needs attention** verdicts ahead of staleness. When a
+**critical** and **needs attention** verdicts ahead of staleness. If the entire
+map goes two minutes without a new sample, healthy dots change to **not
+reporting** in both layouts, the inspector and saved images. Off resources
+stay off. New readings restore the reported health automatically. When a
 monitoring source reports an explicit collection or polling failure, the tile
 switches to **needs attention** (keeping stronger **critical** verdicts ahead
 of it), displays a **POLL ERR** badge on host headers and a **Collection error**
