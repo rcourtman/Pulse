@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding"
@@ -7599,61 +7600,26 @@ func convertPresentationResourcesForBroadcastWithIndex(allResources []unifiedres
 	readinessIDByRaw := make(map[string]string, 4)
 	policyIDByRaw := make(map[string]string, 8)
 	summaryIDByText := make(map[string]string, 16)
-	for i, r := range allResources {
+
+	arena := newBroadcastRawJSONArena(len(allResources))
+	var refusalScratch [4]unifiedresources.ResourceActionReadiness
+
+	for i := range allResources {
 		origIndices[i] = i
-		input := monitorResourceToConvertInput(r)
-		if len(input.Capabilities) > 0 {
-			rawKey := string(input.Capabilities)
-			id, ok := capIDByRaw[rawKey]
-			if !ok {
-				id = capabilityCatalogID(input.Capabilities)
-				capIDByRaw[rawKey] = id
-				catalogs.capabilities[id] = input.Capabilities
-			}
-			input.CapabilitiesRef = id
-			input.Capabilities = nil
-		}
-		if encoded := broadcastActionRefusalsJSON(r.ActionReadiness); len(encoded) > 0 {
-			rawKey := string(encoded)
-			id, ok := readinessIDByRaw[rawKey]
-			if !ok {
-				id = capabilityCatalogID(encoded)
-				readinessIDByRaw[rawKey] = id
-				catalogs.actionReadiness[id] = encoded
-			}
-			input.ActionReadinessRef = id
-		}
-		// Non-default policies and AI-safe summaries dedupe the same way:
-		// estates carry a handful of distinct postures and templated summary
-		// strings, so refs replace per-resource inline duplication.
-		if len(input.Policy) > 0 {
-			rawKey := string(input.Policy)
-			id, ok := policyIDByRaw[rawKey]
-			if !ok {
-				id = capabilityCatalogID(input.Policy)
-				policyIDByRaw[rawKey] = id
-				catalogs.policies[id] = input.Policy
-			}
-			input.PolicyRef = id
-			input.Policy = nil
-		}
-		if input.AISafeSummary != "" {
-			id, ok := summaryIDByText[input.AISafeSummary]
-			if !ok {
-				id = capabilityCatalogID(json.RawMessage(input.AISafeSummary))
-				summaryIDByText[input.AISafeSummary] = id
-				catalogs.aiSafeSummaries[id] = input.AISafeSummary
-			}
-			input.AISafeSummaryRef = id
-			input.AISafeSummary = ""
-		}
-		sortKey := strings.ToLower(input.DisplayName)
-		if sortKey == "" {
-			sortKey = strings.ToLower(input.Name)
-		}
-		sortKeys[i] = sortKey
-		result[i] = models.ConvertResourceToFrontend(input)
+		sortKeys[i] = populateBroadcastResourceFrontend(
+			&result[i],
+			allResources[i],
+			&catalogs,
+			capIDByRaw,
+			readinessIDByRaw,
+			policyIDByRaw,
+			summaryIDByText,
+			&arena,
+			&refusalScratch,
+		)
 	}
+
+	arena.release()
 
 	sort.Sort(broadcastFrontendSort{resources: result, keys: sortKeys, indices: origIndices})
 	origToSorted := make([]int, len(allResources))
@@ -7673,6 +7639,426 @@ func convertPresentationResourcesForBroadcastWithIndex(allResources []unifiedres
 		catalogs.aiSafeSummaries = nil
 	}
 	return result, catalogs, origToSorted
+}
+
+const (
+	maxBroadcastJSONEncoderBytes = 256 << 10
+	maxBroadcastRawJSONChunk     = 64 << 10
+	minBroadcastRawJSONChunk     = 4 << 10
+)
+
+type broadcastJSONEncoder struct {
+	buf bytes.Buffer
+	enc *json.Encoder
+}
+
+var broadcastJSONEncoderPool = sync.Pool{
+	New: func() any {
+		s := &broadcastJSONEncoder{}
+		s.enc = json.NewEncoder(&s.buf)
+		return s
+	},
+}
+
+type broadcastRawJSONArena struct {
+	encoder   *broadcastJSONEncoder
+	chunk     []byte
+	offset    int
+	chunkSize int
+	failed    bool
+}
+
+func newBroadcastRawJSONArena(resourceCount int) broadcastRawJSONArena {
+	chunkSize := min(maxBroadcastRawJSONChunk, max(resourceCount*1024, minBroadcastRawJSONChunk))
+	encoder := broadcastJSONEncoderPool.Get().(*broadcastJSONEncoder)
+	encoder.buf.Reset()
+	return broadcastRawJSONArena{
+		encoder:   encoder,
+		chunkSize: chunkSize,
+	}
+}
+
+func (a *broadcastRawJSONArena) encodeRaw(value any) []byte {
+	if value == nil {
+		return nil
+	}
+	a.encoder.buf.Reset()
+	if err := a.encoder.enc.Encode(value); err != nil {
+		a.failed = true
+		return nil
+	}
+	if n := a.encoder.buf.Len(); n > 0 && a.encoder.buf.Bytes()[n-1] == '\n' {
+		a.encoder.buf.Truncate(n - 1)
+	}
+	encoded := a.encoder.buf.Bytes()
+	if len(encoded) == 4 && string(encoded) == "null" {
+		return nil
+	}
+	return encoded
+}
+
+func (a *broadcastRawJSONArena) encode(dst *json.RawMessage, value any) {
+	encoded := a.encodeRaw(value)
+	if len(encoded) == 0 {
+		return
+	}
+	if len(encoded) > len(a.chunk)-a.offset {
+		a.chunk = make([]byte, max(a.chunkSize, len(encoded)))
+		a.offset = 0
+	}
+	nextOffset := a.offset + len(encoded)
+	copy(a.chunk[a.offset:nextOffset], encoded)
+	*dst = a.chunk[a.offset:nextOffset:nextOffset]
+	a.offset = nextOffset
+}
+
+func (a *broadcastRawJSONArena) encodeCatalog(value any) []byte {
+	return a.encodeRaw(value)
+}
+
+func (a *broadcastRawJSONArena) release() {
+	if a.encoder == nil {
+		return
+	}
+	if !a.failed && a.encoder.buf.Cap() <= maxBroadcastJSONEncoderBytes {
+		a.encoder.buf.Reset()
+		broadcastJSONEncoderPool.Put(a.encoder)
+	}
+	a.encoder = nil
+}
+
+func monitorMetricFrontend(metric *unifiedresources.MetricValue, includeObservation bool) *models.ResourceMetricFrontend {
+	if metric == nil {
+		return nil
+	}
+	current := metric.Percent
+	if current == 0 {
+		current = metric.Value
+	}
+	if metric.Percent != 0 && metric.Value != 0 {
+		current = math.Max(metric.Percent, metric.Value)
+	}
+	result := &models.ResourceMetricFrontend{Current: current}
+	if includeObservation {
+		result.Observation = metric.Observation
+	}
+	if metric.Total != nil {
+		total := *metric.Total
+		result.Total = &total
+	}
+	if metric.Used != nil {
+		used := *metric.Used
+		result.Used = &used
+	}
+	if result.Total != nil && result.Used != nil {
+		free := *result.Total - *result.Used
+		result.Free = &free
+	}
+	return result
+}
+
+func monitorIdentityFrontend(resource *unifiedresources.Resource, fallbackName string) *models.ResourceIdentityFrontend {
+	hostname := ""
+	if resource.Agent != nil {
+		hostname = strings.TrimSpace(resource.Agent.Hostname)
+	}
+	if hostname == "" && resource.Docker != nil {
+		hostname = strings.TrimSpace(resource.Docker.Hostname)
+	}
+	if hostname == "" && resource.Proxmox != nil {
+		hostname = strings.TrimSpace(resource.Proxmox.NodeName)
+	}
+	if hostname == "" && resource.Availability != nil {
+		hostname = strings.TrimSpace(resource.Availability.Address)
+	}
+	if hostname == "" {
+		for _, candidate := range resource.Identity.Hostnames {
+			if trimmed := strings.TrimSpace(candidate); trimmed != "" {
+				hostname = trimmed
+				break
+			}
+		}
+	}
+	if hostname == "" {
+		hostname = fallbackName
+	}
+
+	ips := make([]string, 0, len(resource.Identity.IPAddresses))
+	for _, ip := range resource.Identity.IPAddresses {
+		trimmed := strings.TrimSpace(ip)
+		if trimmed == "" {
+			continue
+		}
+		ips = append(ips, trimmed)
+	}
+
+	machineID := strings.TrimSpace(resource.Identity.MachineID)
+	if hostname == "" && machineID == "" && len(ips) == 0 {
+		return nil
+	}
+	if ips == nil {
+		ips = []string{}
+	}
+	return &models.ResourceIdentityFrontend{
+		Hostname:  hostname,
+		MachineID: machineID,
+		IPs:       ips,
+	}
+}
+
+func populateBroadcastResourceFrontend(
+	dst *models.ResourceFrontend,
+	resource unifiedresources.Resource,
+	catalogs *broadcastResourceCatalogs,
+	capIDByRaw map[string]string,
+	readinessIDByRaw map[string]string,
+	policyIDByRaw map[string]string,
+	summaryIDByText map[string]string,
+	arena *broadcastRawJSONArena,
+	refusalScratch *[4]unifiedresources.ResourceActionReadiness,
+) string {
+	resourceType := monitorFrontendResourceType(&resource)
+	targetChanged := false
+	if resource.DiscoveryTarget == nil {
+		if target := monitorDiscoveryTarget(&resource, resourceType); target != nil {
+			resource.DiscoveryTarget = target
+			targetChanged = true
+		}
+	}
+	if resource.MetricsTarget == nil {
+		if target := monitorMetricsTarget(&resource, resourceType); target != nil {
+			resource.MetricsTarget = target
+			targetChanged = true
+		}
+	}
+	if targetChanged || resource.Canonical == nil || resource.Policy == nil {
+		unifiedresources.RefreshCanonicalMetadata(&resource)
+	}
+	slimResourceForBroadcast(&resource)
+	name, displayName := monitorFrontendNames(&resource, resourceType)
+	platformID := monitorPlatformID(&resource, resourceType)
+	sourceKeys := monitorSourceKeys(resource.Sources)
+
+	var tags []string
+	if len(resource.Tags) > 0 {
+		tags = make([]string, len(resource.Tags))
+		copy(tags, resource.Tags)
+	}
+	var cpu, memory, disk *models.ResourceMetricFrontend
+	if resource.Metrics != nil {
+		cpu = monitorMetricFrontend(resource.Metrics.CPU, false)
+		memory = monitorMetricFrontend(resource.Metrics.Memory, true)
+		disk = monitorMetricFrontend(resource.Metrics.Disk, false)
+	}
+	var network *models.ResourceNetworkFrontend
+	hasNetwork, rx, tx := monitorNetworkMetricInput(resource.Metrics)
+	if hasNetwork {
+		network = &models.ResourceNetworkFrontend{
+			RXBytes: rx,
+			TXBytes: tx,
+		}
+		if resource.Metrics != nil {
+			if resource.Metrics.NetInObservedAt != nil && !resource.Metrics.NetInObservedAt.IsZero() {
+				network.RXObservedAt = resource.Metrics.NetInObservedAt.UnixMilli()
+			}
+			if resource.Metrics.NetOutObservedAt != nil && !resource.Metrics.NetOutObservedAt.IsZero() {
+				network.TXObservedAt = resource.Metrics.NetOutObservedAt.UnixMilli()
+			}
+		}
+	}
+	var diskIO *models.ResourceDiskIOFrontend
+	diskReadRate, diskWriteRate := monitorDiskIOMetricInput(resource.Metrics)
+	if diskReadRate != nil || diskWriteRate != nil {
+		diskIO = &models.ResourceDiskIOFrontend{
+			ReadRate:  diskReadRate,
+			WriteRate: diskWriteRate,
+		}
+		if resource.Metrics != nil {
+			if resource.Metrics.DiskReadObservedAt != nil && !resource.Metrics.DiskReadObservedAt.IsZero() {
+				diskIO.ReadObservedAt = resource.Metrics.DiskReadObservedAt.UnixMilli()
+			}
+			if resource.Metrics.DiskWriteObservedAt != nil && !resource.Metrics.DiskWriteObservedAt.IsZero() {
+				diskIO.WriteObservedAt = resource.Metrics.DiskWriteObservedAt.UnixMilli()
+			}
+		}
+	}
+
+	rf := models.ResourceFrontend{
+		ID:                    resource.ID,
+		Type:                  resourceType,
+		Technology:            resource.Technology,
+		Name:                  name,
+		DisplayName:           displayName,
+		PlatformID:            platformID,
+		PlatformType:          monitorPlatformType(&resource, resourceType),
+		SourceType:            monitorSourceType(resource.Sources),
+		Sources:               sourceKeys,
+		ParentID:              monitorStringValue(resource.ParentID),
+		ParentName:            resource.ParentName,
+		ChildCount:            resource.ChildCount,
+		ClusterID:             monitorClusterID(&resource),
+		Status:                monitorFrontendStatus(&resource, resourceType),
+		CPU:                   cpu,
+		Memory:                memory,
+		Disk:                  disk,
+		Network:               network,
+		DiskIO:                diskIO,
+		Temperature:           monitorTemperature(&resource),
+		Uptime:                monitorUptime(&resource),
+		Tags:                  tags,
+		Labels:                monitorLabels(&resource),
+		CustomURL:             strings.TrimSpace(resource.CustomURL),
+		LastSeen:              monitorLastSeenUnix(resource.LastSeen),
+		IncidentCount:         resource.IncidentCount,
+		IncidentCode:          resource.IncidentCode,
+		IncidentSeverity:      string(resource.IncidentSeverity),
+		IncidentSummary:       resource.IncidentSummary,
+		IncidentCategory:      resource.IncidentCategory,
+		IncidentLabel:         resource.IncidentLabel,
+		IncidentPriority:      resource.IncidentPriority,
+		IncidentImpactSummary: resource.IncidentImpactSummary,
+		IncidentUrgency:       resource.IncidentUrgency,
+		IncidentAction:        resource.IncidentAction,
+		Identity:              monitorIdentityFrontend(&resource, name),
+	}
+
+	if len(resource.Capabilities) > 0 {
+		if encoded := arena.encodeCatalog(resource.Capabilities); len(encoded) > 0 {
+			id, ok := capIDByRaw[string(encoded)]
+			if !ok {
+				copied := make(json.RawMessage, len(encoded))
+				copy(copied, encoded)
+				id = capabilityCatalogID(copied)
+				capIDByRaw[string(copied)] = id
+				catalogs.capabilities[id] = copied
+			}
+			rf.CapabilitiesRef = id
+		}
+	}
+	if nRefusals := len(resource.ActionReadiness); nRefusals > 0 {
+		var wire []unifiedresources.ResourceActionReadiness
+		if nRefusals <= len(refusalScratch) {
+			wire = refusalScratch[:nRefusals]
+		} else {
+			wire = make([]unifiedresources.ResourceActionReadiness, nRefusals)
+		}
+		for i, refusal := range resource.ActionReadiness {
+			refusal.Detail = ""
+			wire[i] = refusal
+		}
+		if encoded := arena.encodeCatalog(wire); len(encoded) > 0 {
+			id, ok := readinessIDByRaw[string(encoded)]
+			if !ok {
+				copied := make(json.RawMessage, len(encoded))
+				copy(copied, encoded)
+				id = capabilityCatalogID(copied)
+				readinessIDByRaw[string(copied)] = id
+				catalogs.actionReadiness[id] = copied
+			}
+			rf.ActionReadinessRef = id
+		}
+	}
+	if resource.Policy != nil {
+		if encoded := arena.encodeCatalog(resource.Policy); len(encoded) > 0 {
+			id, ok := policyIDByRaw[string(encoded)]
+			if !ok {
+				copied := make(json.RawMessage, len(encoded))
+				copy(copied, encoded)
+				id = capabilityCatalogID(copied)
+				policyIDByRaw[string(copied)] = id
+				catalogs.policies[id] = copied
+			}
+			rf.PolicyRef = id
+		}
+	}
+	if resource.AISafeSummary != "" {
+		id, ok := summaryIDByText[resource.AISafeSummary]
+		if !ok {
+			id = capabilityCatalogID(json.RawMessage(resource.AISafeSummary))
+			summaryIDByText[resource.AISafeSummary] = id
+			catalogs.aiSafeSummaries[id] = resource.AISafeSummary
+		}
+		rf.AISafeSummaryRef = id
+	}
+
+	*dst = rf.NormalizeCollections()
+
+	if len(resource.SourceStatus) > 0 {
+		arena.encode(&dst.SourceStatus, resource.SourceStatus)
+	}
+	if resource.Health != nil {
+		arena.encode(&dst.Health, resource.Health)
+	}
+	if resource.DiscoveryTarget != nil {
+		arena.encode(&dst.DiscoveryTarget, resource.DiscoveryTarget)
+	}
+	if resource.MetricsTarget != nil {
+		arena.encode(&dst.MetricsTarget, resource.MetricsTarget)
+	}
+	if resource.Canonical != nil {
+		arena.encode(&dst.Canonical, resource.Canonical)
+	}
+	if len(resource.Relationships) > 0 {
+		arena.encode(&dst.Relationships, resource.Relationships)
+	}
+	if len(resource.RecentChanges) > 0 {
+		arena.encode(&dst.RecentChanges, resource.RecentChanges)
+	}
+	arena.encode(&dst.FacetCounts, &resource.FacetCounts)
+	if len(resource.Incidents) > 0 {
+		arena.encode(&dst.Incidents, resource.Incidents)
+	}
+	if resource.Proxmox != nil {
+		arena.encode(&dst.Proxmox, resource.Proxmox)
+	}
+	if resource.Storage != nil {
+		arena.encode(&dst.Storage, resource.Storage)
+	}
+	if resource.Agent != nil {
+		arena.encode(&dst.Agent, resource.Agent)
+	}
+	if resource.Docker != nil {
+		arena.encode(&dst.Docker, resource.Docker)
+	}
+	if resource.PBS != nil {
+		arena.encode(&dst.PBS, resource.PBS)
+	}
+	if resource.PMG != nil {
+		arena.encode(&dst.PMG, resource.PMG)
+	}
+	if resource.Kubernetes != nil {
+		arena.encode(&dst.Kubernetes, resource.Kubernetes)
+	}
+	if resource.PhysicalDisk != nil {
+		arena.encode(&dst.PhysicalDisk, resource.PhysicalDisk)
+	}
+	if resource.Ceph != nil {
+		arena.encode(&dst.Ceph, resource.Ceph)
+	}
+	if resource.TrueNAS != nil {
+		arena.encode(&dst.TrueNAS, resource.TrueNAS)
+	}
+	if resource.VMware != nil {
+		arena.encode(&dst.VMware, resource.VMware)
+	}
+	if resource.Availability != nil {
+		arena.encode(&dst.Availability, resource.Availability)
+	}
+	if len(resource.AvailabilityChecks) > 0 {
+		arena.encode(&dst.AvailabilityChecks, resource.AvailabilityChecks)
+	}
+	if resource.VirtualMachine != nil {
+		arena.encode(&dst.VirtualMachine, resource.VirtualMachine)
+	}
+	if platformPayload := monitorPlatformDataPayload(&resource, resourceType, platformID, sourceKeys); platformPayload != nil {
+		arena.encode(&dst.PlatformData, platformPayload)
+	}
+
+	sortKey := strings.ToLower(displayName)
+	if sortKey == "" {
+		sortKey = strings.ToLower(name)
+	}
+	return sortKey
 }
 
 // Keep each precomputed sort key beside its row while sorting in place.
@@ -7908,33 +8294,64 @@ func monitorRawJSON(value interface{}) json.RawMessage {
 //   - Default-posture policy and its AI-safe summary are omitted; consumers
 //     treat a missing policy as the default posture, and the summary is only
 //     rendered for non-default postures.
+func equalTrimmedFold(candidate, target string) bool {
+	return strings.EqualFold(strings.TrimSpace(candidate), target)
+}
+
+func aliasMatchesBroadcastSelfOrSuperseded(alias, trimmedID string, supersededIDs []string) bool {
+	trimmedAlias := strings.TrimSpace(alias)
+	if trimmedID != "" && strings.EqualFold(trimmedAlias, trimmedID) {
+		return true
+	}
+	for _, id := range supersededIDs {
+		if equalTrimmedFold(id, trimmedAlias) {
+			return true
+		}
+	}
+	return false
+}
+
 func slimResourceForBroadcast(resource *unifiedresources.Resource) {
 	if resource == nil {
 		return
 	}
 	if canonical := resource.Canonical; canonical != nil && len(canonical.Aliases) > 0 {
-		duplicated := make(map[string]struct{}, len(canonical.SupersededIDs)+2)
-		for _, id := range canonical.SupersededIDs {
-			duplicated[strings.ToLower(strings.TrimSpace(id))] = struct{}{}
-		}
-		// The row's own wire id is a self-reference: every identity consumer
-		// unions resource.id beside the alias spread, so the wire never needs
-		// it inside aliases. The primary id stays: aliases remain the complete
-		// live vocabulary a host is reachable by (see
-		// TestBroadcastSlimmingKeepsHostAgentSupersededIdentityResolvable).
-		if resource.ID != "" {
-			duplicated[strings.ToLower(strings.TrimSpace(resource.ID))] = struct{}{}
-		}
-		aliases := make([]string, 0, len(canonical.Aliases))
+		trimmedID := strings.TrimSpace(resource.ID)
+		hasDuplicate := false
 		for _, alias := range canonical.Aliases {
-			if _, dup := duplicated[strings.ToLower(strings.TrimSpace(alias))]; dup {
-				continue
+			if aliasMatchesBroadcastSelfOrSuperseded(alias, trimmedID, canonical.SupersededIDs) {
+				hasDuplicate = true
+				break
 			}
-			aliases = append(aliases, alias)
 		}
-		copiedCanonical := *canonical
-		copiedCanonical.Aliases = aliases
-		resource.Canonical = &copiedCanonical
+		if hasDuplicate {
+			aliases := make([]string, 0, len(canonical.Aliases))
+			if len(canonical.SupersededIDs) <= 8 {
+				for _, alias := range canonical.Aliases {
+					if aliasMatchesBroadcastSelfOrSuperseded(alias, trimmedID, canonical.SupersededIDs) {
+						continue
+					}
+					aliases = append(aliases, alias)
+				}
+			} else {
+				duplicated := make(map[string]struct{}, len(canonical.SupersededIDs)+2)
+				for _, id := range canonical.SupersededIDs {
+					duplicated[strings.ToLower(strings.TrimSpace(id))] = struct{}{}
+				}
+				if trimmedID != "" {
+					duplicated[strings.ToLower(trimmedID)] = struct{}{}
+				}
+				for _, alias := range canonical.Aliases {
+					if _, dup := duplicated[strings.ToLower(strings.TrimSpace(alias))]; dup {
+						continue
+					}
+					aliases = append(aliases, alias)
+				}
+			}
+			copiedCanonical := *canonical
+			copiedCanonical.Aliases = aliases
+			resource.Canonical = &copiedCanonical
+		}
 	}
 	if isDefaultBroadcastResourcePolicy(resource.Policy) {
 		resource.Policy = nil
@@ -8479,286 +8896,486 @@ func monitorIdentity(resource *unifiedresources.Resource, fallbackName string) *
 	}
 }
 
-func monitorPlatformData(resource *unifiedresources.Resource, resourceType string, platformID string) json.RawMessage {
-	var payload interface{}
+var emptyFloat64Slice = []float64{}
 
+// Typed lexical-order platform payloads mirror the map-encoder key set and order
+// without per-row map[string]interface{} allocations or sorting overhead.
+type broadcastProxmoxNodePlatformData struct {
+	ClusterName      string                    `json:"clusterName"`
+	ConnectionHealth string                    `json:"connectionHealth"`
+	CPUInfo          *unifiedresources.CPUInfo `json:"cpuInfo"`
+	GuestURL         string                    `json:"guestURL"`
+	Host             string                    `json:"host"`
+	Instance         string                    `json:"instance"`
+	IsClusterMember  bool                      `json:"isClusterMember"`
+	KernelVersion    string                    `json:"kernelVersion"`
+	LoadAverage      []float64                 `json:"loadAverage"`
+	PVEVersion       string                    `json:"pveVersion"`
+	Sources          []string                  `json:"sources,omitempty"`
+}
+
+type broadcastAgentPlatformData struct {
+	AgentVersion  string                              `json:"agentVersion"`
+	Architecture  string                              `json:"architecture"`
+	Disks         []unifiedresources.DiskInfo         `json:"disks"`
+	Interfaces    []unifiedresources.NetworkInterface `json:"interfaces"`
+	KernelVersion string                              `json:"kernelVersion"`
+	Memory        *unifiedresources.AgentMemoryMeta   `json:"memory"`
+	OSName        string                              `json:"osName"`
+	OSVersion     string                              `json:"osVersion"`
+	Platform      string                              `json:"platform"`
+	Sources       []string                            `json:"sources,omitempty"`
+}
+
+type broadcastDockerHostPlatformData struct {
+	AgentID        string                              `json:"agentId"`
+	AgentVersion   string                              `json:"agentVersion"`
+	Architecture   string                              `json:"architecture"`
+	Disks          []unifiedresources.DiskInfo         `json:"disks"`
+	DockerVersion  string                              `json:"dockerVersion"`
+	Interfaces     []unifiedresources.NetworkInterface `json:"interfaces"`
+	KernelVersion  string                              `json:"kernelVersion"`
+	OS             string                              `json:"os"`
+	Runtime        string                              `json:"runtime"`
+	RuntimeVersion string                              `json:"runtimeVersion"`
+	Sources        []string                            `json:"sources,omitempty"`
+	Swarm          *unifiedresources.DockerSwarmInfo   `json:"swarm"`
+}
+
+type broadcastAppContainerPlatformData struct {
+	CreatedAt time.Time `json:"createdAt"`
+	Health    string    `json:"health"`
+	HostID    string    `json:"hostId"`
+	HostName  string    `json:"hostName"`
+	Image     string    `json:"image"`
+	Sources   []string  `json:"sources,omitempty"`
+	State     string    `json:"state"`
+	Status    string    `json:"status"`
+}
+
+type broadcastK8sClusterPlatformData struct {
+	AgentID           string   `json:"agentId"`
+	Context           string   `json:"context"`
+	CustomDisplayName string   `json:"customDisplayName"`
+	Hidden            bool     `json:"hidden"`
+	NodeCount         int      `json:"nodeCount"`
+	PendingUninstall  bool     `json:"pendingUninstall"`
+	Server            string   `json:"server"`
+	Sources           []string `json:"sources,omitempty"`
+	Version           string   `json:"version"`
+}
+
+type broadcastK8sNodePlatformData struct {
+	AllocatableCPUCores     int64    `json:"allocatableCpuCores"`
+	AllocatableMemoryBytes  int64    `json:"allocatableMemoryBytes"`
+	AllocatablePods         int64    `json:"allocatablePods"`
+	Architecture            string   `json:"architecture"`
+	CapacityCPUCores        int64    `json:"capacityCpuCores"`
+	CapacityMemoryBytes     int64    `json:"capacityMemoryBytes"`
+	CapacityPods            int64    `json:"capacityPods"`
+	ClusterID               string   `json:"clusterId"`
+	ContainerRuntimeVersion string   `json:"containerRuntimeVersion"`
+	KernelVersion           string   `json:"kernelVersion"`
+	KubeletVersion          string   `json:"kubeletVersion"`
+	OSImage                 string   `json:"osImage"`
+	Ready                   bool     `json:"ready"`
+	Roles                   []string `json:"roles"`
+	Sources                 []string `json:"sources,omitempty"`
+	Unschedulable           bool     `json:"unschedulable"`
+}
+
+type broadcastK8sPodPlatformData struct {
+	ClusterID string   `json:"clusterId"`
+	Namespace string   `json:"namespace"`
+	NodeName  string   `json:"nodeName"`
+	OwnerKind string   `json:"ownerKind"`
+	OwnerName string   `json:"ownerName"`
+	Phase     string   `json:"phase"`
+	Restarts  int      `json:"restarts"`
+	Sources   []string `json:"sources,omitempty"`
+}
+
+type broadcastK8sDeploymentPlatformData struct {
+	AvailableReplicas int32    `json:"availableReplicas"`
+	ClusterID         string   `json:"clusterId"`
+	DesiredReplicas   int32    `json:"desiredReplicas"`
+	Namespace         string   `json:"namespace"`
+	ReadyReplicas     int32    `json:"readyReplicas"`
+	Sources           []string `json:"sources,omitempty"`
+	UpdatedReplicas   int32    `json:"updatedReplicas"`
+}
+
+type broadcastPBSPlatformData struct {
+	ConnectionHealth string   `json:"connectionHealth"`
+	Host             string   `json:"host"`
+	MemoryTotal      int64    `json:"memoryTotal"`
+	MemoryUsed       int64    `json:"memoryUsed"`
+	NumDatastores    int      `json:"numDatastores"`
+	Sources          []string `json:"sources,omitempty"`
+	Version          string   `json:"version"`
+}
+
+type broadcastPMGPlatformData struct {
+	ConnectionHealth string    `json:"connectionHealth"`
+	Host             string    `json:"host"`
+	LastUpdated      time.Time `json:"lastUpdated"`
+	MailCountTotal   float64   `json:"mailCountTotal"`
+	NodeCount        int       `json:"nodeCount"`
+	QueueActive      int       `json:"queueActive"`
+	QueueDeferred    int       `json:"queueDeferred"`
+	QueueHold        int       `json:"queueHold"`
+	QueueIncoming    int       `json:"queueIncoming"`
+	QueueTotal       int       `json:"queueTotal"`
+	Sources          []string  `json:"sources,omitempty"`
+	SpamIn           float64   `json:"spamIn"`
+	Version          string    `json:"version"`
+	VirusIn          float64   `json:"virusIn"`
+}
+
+type broadcastStorageMinimalPlatformData struct {
+	Active   bool     `json:"active"`
+	Content  string   `json:"content"`
+	Enabled  bool     `json:"enabled"`
+	Instance string   `json:"instance"`
+	Node     string   `json:"node"`
+	Shared   bool     `json:"shared"`
+	Sources  []string `json:"sources,omitempty"`
+	Type     string   `json:"type"`
+}
+
+type broadcastStoragePlatformData struct {
+	Active            bool                          `json:"active"`
+	ArrayState        string                        `json:"arrayState"`
+	Content           string                        `json:"content"`
+	ContentTypes      []string                      `json:"contentTypes"`
+	Enabled           bool                          `json:"enabled"`
+	Instance          string                        `json:"instance"`
+	IsCeph            bool                          `json:"isCeph"`
+	IsZFS             bool                          `json:"isZfs"`
+	Node              string                        `json:"node"`
+	Nodes             []string                      `json:"nodes"`
+	NumDisabled       int                           `json:"numDisabled"`
+	NumInvalid        int                           `json:"numInvalid"`
+	NumMissing        int                           `json:"numMissing"`
+	NumProtected      int                           `json:"numProtected"`
+	Path              string                        `json:"path"`
+	Platform          string                        `json:"platform"`
+	Pool              string                        `json:"pool"`
+	PostureSummary    string                        `json:"postureSummary"`
+	Protection        string                        `json:"protection"`
+	ProtectionReduced bool                          `json:"protectionReduced"`
+	ProtectionSummary string                        `json:"protectionSummary"`
+	RebuildInProgress bool                          `json:"rebuildInProgress"`
+	RebuildSummary    string                        `json:"rebuildSummary"`
+	Risk              *unifiedresources.StorageRisk `json:"risk"`
+	RiskSummary       string                        `json:"riskSummary"`
+	Shared            bool                          `json:"shared"`
+	Sources           []string                      `json:"sources,omitempty"`
+	SyncAction        string                        `json:"syncAction"`
+	SyncProgress      float64                       `json:"syncProgress"`
+	Topology          string                        `json:"topology"`
+	Type              string                        `json:"type"`
+	ZFSChecksumErrors int64                         `json:"zfsChecksumErrors"`
+	ZFSPool           *models.ZFSPool               `json:"zfsPool,omitempty"`
+	ZFSPoolState      string                        `json:"zfsPoolState"`
+	ZFSReadErrors     int64                         `json:"zfsReadErrors"`
+	ZFSWriteErrors    int64                         `json:"zfsWriteErrors"`
+}
+
+type broadcastNetworkEndpointPlatformData struct {
+	Address             string     `json:"address"`
+	Available           bool       `json:"available"`
+	ConsecutiveFailures int        `json:"consecutiveFailures"`
+	Enabled             bool       `json:"enabled"`
+	FailureThreshold    int        `json:"failureThreshold"`
+	LastChecked         *time.Time `json:"lastChecked"`
+	LastError           string     `json:"lastError"`
+	LastSuccess         *time.Time `json:"lastSuccess"`
+	LatencyMillis       int64      `json:"latencyMillis"`
+	Path                string     `json:"path"`
+	PollIntervalSeconds int        `json:"pollIntervalSeconds"`
+	Port                int        `json:"port"`
+	Protocol            string     `json:"protocol"`
+	Sources             []string   `json:"sources,omitempty"`
+	TargetID            string     `json:"targetId"`
+	TimeoutMillis       int        `json:"timeoutMillis"`
+}
+
+func monitorPlatformData(resource *unifiedresources.Resource, resourceType string, platformID string) json.RawMessage {
+	payload := monitorPlatformDataPayload(resource, resourceType, platformID, monitorSourceKeys(resource.Sources))
+	if payload == nil {
+		return nil
+	}
+	return monitorRawJSON(payload)
+}
+
+func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceType string, platformID string, sourceKeys []string) interface{} {
 	switch resourceType {
 	case "node":
 		if resource.Proxmox != nil {
-			payload = map[string]interface{}{
-				"instance":         resource.Proxmox.Instance,
-				"host":             "",
-				"guestURL":         "",
-				"pveVersion":       resource.Proxmox.PVEVersion,
-				"kernelVersion":    resource.Proxmox.KernelVersion,
-				"cpuInfo":          resource.Proxmox.CPUInfo,
-				"loadAverage":      []float64{},
-				"isClusterMember":  resource.Proxmox.ClusterName != "",
-				"clusterName":      resource.Proxmox.ClusterName,
-				"connectionHealth": monitorSourceStatus(resource.SourceStatus, unifiedresources.SourceProxmox),
+			return broadcastProxmoxNodePlatformData{
+				ClusterName:      resource.Proxmox.ClusterName,
+				ConnectionHealth: monitorSourceStatus(resource.SourceStatus, unifiedresources.SourceProxmox),
+				CPUInfo:          resource.Proxmox.CPUInfo,
+				GuestURL:         "",
+				Host:             "",
+				Instance:         resource.Proxmox.Instance,
+				IsClusterMember:  resource.Proxmox.ClusterName != "",
+				KernelVersion:    resource.Proxmox.KernelVersion,
+				LoadAverage:      emptyFloat64Slice,
+				PVEVersion:       resource.Proxmox.PVEVersion,
+				Sources:          sourceKeys,
 			}
 		}
 	case "vm", "system-container", "oci-container":
-		return monitorRawJSON(buildProxmoxVMPayload(resource))
+		if guest := buildProxmoxVMPayloadWithSources(resource, sourceKeys); guest != nil {
+			return guest
+		}
+		return nil
 	case "agent":
 		if resource.Proxmox != nil {
-			payload = map[string]interface{}{
-				"instance":         resource.Proxmox.Instance,
-				"host":             "",
-				"guestURL":         "",
-				"pveVersion":       resource.Proxmox.PVEVersion,
-				"kernelVersion":    resource.Proxmox.KernelVersion,
-				"cpuInfo":          resource.Proxmox.CPUInfo,
-				"loadAverage":      []float64{},
-				"isClusterMember":  resource.Proxmox.ClusterName != "",
-				"clusterName":      resource.Proxmox.ClusterName,
-				"connectionHealth": monitorSourceStatus(resource.SourceStatus, unifiedresources.SourceProxmox),
+			return broadcastProxmoxNodePlatformData{
+				ClusterName:      resource.Proxmox.ClusterName,
+				ConnectionHealth: monitorSourceStatus(resource.SourceStatus, unifiedresources.SourceProxmox),
+				CPUInfo:          resource.Proxmox.CPUInfo,
+				GuestURL:         "",
+				Host:             "",
+				Instance:         resource.Proxmox.Instance,
+				IsClusterMember:  resource.Proxmox.ClusterName != "",
+				KernelVersion:    resource.Proxmox.KernelVersion,
+				LoadAverage:      emptyFloat64Slice,
+				PVEVersion:       resource.Proxmox.PVEVersion,
+				Sources:          sourceKeys,
 			}
-		} else if resource.Agent != nil {
-			payload = map[string]interface{}{
-				"platform":      resource.Agent.Platform,
-				"osName":        resource.Agent.OSName,
-				"osVersion":     resource.Agent.OSVersion,
-				"kernelVersion": resource.Agent.KernelVersion,
-				"architecture":  resource.Agent.Architecture,
-				"agentVersion":  resource.Agent.AgentVersion,
-				"interfaces":    resource.Agent.NetworkInterfaces,
-				"disks":         resource.Agent.Disks,
-				"memory":        resource.Agent.Memory,
+		}
+		if resource.Agent != nil {
+			return broadcastAgentPlatformData{
+				AgentVersion:  resource.Agent.AgentVersion,
+				Architecture:  resource.Agent.Architecture,
+				Disks:         resource.Agent.Disks,
+				Interfaces:    resource.Agent.NetworkInterfaces,
+				KernelVersion: resource.Agent.KernelVersion,
+				Memory:        resource.Agent.Memory,
+				OSName:        resource.Agent.OSName,
+				OSVersion:     resource.Agent.OSVersion,
+				Platform:      resource.Agent.Platform,
+				Sources:       sourceKeys,
 			}
 		}
 	case "docker-host":
 		if resource.Docker != nil {
-			payload = map[string]interface{}{
-				"agentId":        platformID,
-				"runtime":        resource.Docker.Runtime,
-				"runtimeVersion": resource.Docker.RuntimeVersion,
-				"dockerVersion":  resource.Docker.DockerVersion,
-				"os":             resource.Docker.OS,
-				"kernelVersion":  resource.Docker.KernelVersion,
-				"architecture":   resource.Docker.Architecture,
-				"agentVersion":   resource.Docker.AgentVersion,
-				"swarm":          resource.Docker.Swarm,
-				"interfaces":     resource.Docker.NetworkInterfaces,
-				"disks":          resource.Docker.Disks,
+			return broadcastDockerHostPlatformData{
+				AgentID:        platformID,
+				AgentVersion:   resource.Docker.AgentVersion,
+				Architecture:   resource.Docker.Architecture,
+				Disks:          resource.Docker.Disks,
+				DockerVersion:  resource.Docker.DockerVersion,
+				Interfaces:     resource.Docker.NetworkInterfaces,
+				KernelVersion:  resource.Docker.KernelVersion,
+				OS:             resource.Docker.OS,
+				Runtime:        resource.Docker.Runtime,
+				RuntimeVersion: resource.Docker.RuntimeVersion,
+				Sources:        sourceKeys,
+				Swarm:          resource.Docker.Swarm,
 			}
 		}
 	case "app-container":
 		if resource.Docker != nil {
-			payload = map[string]interface{}{
-				"hostId":    monitorStringValue(resource.ParentID),
-				"hostName":  resource.Docker.Hostname,
-				"image":     resource.Docker.Image,
-				"state":     strings.ToLower(string(resource.Status)),
-				"status":    strings.ToLower(string(resource.Status)),
-				"health":    "",
-				"createdAt": time.Time{},
+			return broadcastAppContainerPlatformData{
+				CreatedAt: time.Time{},
+				Health:    "",
+				HostID:    monitorStringValue(resource.ParentID),
+				HostName:  resource.Docker.Hostname,
+				Image:     resource.Docker.Image,
+				Sources:   sourceKeys,
+				State:     strings.ToLower(string(resource.Status)),
+				Status:    strings.ToLower(string(resource.Status)),
 			}
 		}
 	case "k8s-cluster":
 		if resource.Kubernetes != nil {
-			payload = map[string]interface{}{
-				"agentId":           resource.Kubernetes.AgentID,
-				"server":            resource.Kubernetes.Server,
-				"context":           resource.Kubernetes.Context,
-				"version":           resource.Kubernetes.Version,
-				"customDisplayName": "",
-				"hidden":            false,
-				"pendingUninstall":  resource.Kubernetes.PendingUninstall,
-				"nodeCount":         resource.ChildCount,
+			return broadcastK8sClusterPlatformData{
+				AgentID:           resource.Kubernetes.AgentID,
+				Context:           resource.Kubernetes.Context,
+				CustomDisplayName: "",
+				Hidden:            false,
+				NodeCount:         resource.ChildCount,
+				PendingUninstall:  resource.Kubernetes.PendingUninstall,
+				Server:            resource.Kubernetes.Server,
+				Sources:           sourceKeys,
+				Version:           resource.Kubernetes.Version,
 			}
 		}
 	case "k8s-node":
 		if resource.Kubernetes != nil {
-			payload = map[string]interface{}{
-				"clusterId":               resource.Kubernetes.ClusterID,
-				"ready":                   resource.Kubernetes.Ready,
-				"unschedulable":           resource.Kubernetes.Unschedulable,
-				"kubeletVersion":          resource.Kubernetes.KubeletVersion,
-				"containerRuntimeVersion": resource.Kubernetes.ContainerRuntimeVersion,
-				"osImage":                 resource.Kubernetes.OSImage,
-				"kernelVersion":           resource.Kubernetes.KernelVersion,
-				"architecture":            resource.Kubernetes.Architecture,
-				"capacityCpuCores":        resource.Kubernetes.CapacityCPU,
-				"capacityMemoryBytes":     resource.Kubernetes.CapacityMemoryBytes,
-				"capacityPods":            resource.Kubernetes.CapacityPods,
-				"allocatableCpuCores":     resource.Kubernetes.AllocCPU,
-				"allocatableMemoryBytes":  resource.Kubernetes.AllocMemoryBytes,
-				"allocatablePods":         resource.Kubernetes.AllocPods,
-				"roles":                   append([]string(nil), resource.Kubernetes.Roles...),
+			return broadcastK8sNodePlatformData{
+				AllocatableCPUCores:     resource.Kubernetes.AllocCPU,
+				AllocatableMemoryBytes:  resource.Kubernetes.AllocMemoryBytes,
+				AllocatablePods:         resource.Kubernetes.AllocPods,
+				Architecture:            resource.Kubernetes.Architecture,
+				CapacityCPUCores:        resource.Kubernetes.CapacityCPU,
+				CapacityMemoryBytes:     resource.Kubernetes.CapacityMemoryBytes,
+				CapacityPods:            resource.Kubernetes.CapacityPods,
+				ClusterID:               resource.Kubernetes.ClusterID,
+				ContainerRuntimeVersion: resource.Kubernetes.ContainerRuntimeVersion,
+				KernelVersion:           resource.Kubernetes.KernelVersion,
+				KubeletVersion:          resource.Kubernetes.KubeletVersion,
+				OSImage:                 resource.Kubernetes.OSImage,
+				Ready:                   resource.Kubernetes.Ready,
+				Roles:                   resource.Kubernetes.Roles,
+				Sources:                 sourceKeys,
+				Unschedulable:           resource.Kubernetes.Unschedulable,
 			}
 		}
 	case "pod":
 		if resource.Kubernetes != nil {
-			payload = map[string]interface{}{
-				"clusterId": resource.Kubernetes.ClusterID,
-				"namespace": resource.Kubernetes.Namespace,
-				"nodeName":  resource.Kubernetes.NodeName,
-				"phase":     resource.Kubernetes.PodPhase,
-				"restarts":  resource.Kubernetes.Restarts,
-				"ownerKind": resource.Kubernetes.OwnerKind,
-				"ownerName": resource.Kubernetes.OwnerName,
+			return broadcastK8sPodPlatformData{
+				ClusterID: resource.Kubernetes.ClusterID,
+				Namespace: resource.Kubernetes.Namespace,
+				NodeName:  resource.Kubernetes.NodeName,
+				OwnerKind: resource.Kubernetes.OwnerKind,
+				OwnerName: resource.Kubernetes.OwnerName,
+				Phase:     resource.Kubernetes.PodPhase,
+				Restarts:  resource.Kubernetes.Restarts,
+				Sources:   sourceKeys,
 			}
 		}
 	case "k8s-deployment":
 		if resource.Kubernetes != nil {
-			payload = map[string]interface{}{
-				"clusterId":         resource.Kubernetes.ClusterID,
-				"namespace":         resource.Kubernetes.Namespace,
-				"desiredReplicas":   resource.Kubernetes.DesiredReplicas,
-				"updatedReplicas":   resource.Kubernetes.UpdatedReplicas,
-				"readyReplicas":     resource.Kubernetes.ReadyReplicas,
-				"availableReplicas": resource.Kubernetes.AvailableReplicas,
+			return broadcastK8sDeploymentPlatformData{
+				AvailableReplicas: resource.Kubernetes.AvailableReplicas,
+				ClusterID:         resource.Kubernetes.ClusterID,
+				DesiredReplicas:   resource.Kubernetes.DesiredReplicas,
+				Namespace:         resource.Kubernetes.Namespace,
+				ReadyReplicas:     resource.Kubernetes.ReadyReplicas,
+				Sources:           sourceKeys,
+				UpdatedReplicas:   resource.Kubernetes.UpdatedReplicas,
 			}
 		}
 	case "pbs":
 		if resource.PBS != nil {
-			payload = map[string]interface{}{
-				"host":             resource.PBS.Hostname,
-				"version":          resource.PBS.Version,
-				"connectionHealth": resource.PBS.ConnectionHealth,
-				"memoryUsed":       monitorMetricUsed(monitorMetricValue(resource.Metrics, func(metrics *unifiedresources.ResourceMetrics) *unifiedresources.MetricValue { return metrics.Memory })),
-				"memoryTotal":      monitorMetricTotal(monitorMetricValue(resource.Metrics, func(metrics *unifiedresources.ResourceMetrics) *unifiedresources.MetricValue { return metrics.Memory })),
-				"numDatastores":    resource.PBS.DatastoreCount,
+			return broadcastPBSPlatformData{
+				ConnectionHealth: resource.PBS.ConnectionHealth,
+				Host:             resource.PBS.Hostname,
+				MemoryTotal:      monitorMetricTotal(monitorMetricValue(resource.Metrics, func(metrics *unifiedresources.ResourceMetrics) *unifiedresources.MetricValue { return metrics.Memory })),
+				MemoryUsed:       monitorMetricUsed(monitorMetricValue(resource.Metrics, func(metrics *unifiedresources.ResourceMetrics) *unifiedresources.MetricValue { return metrics.Memory })),
+				NumDatastores:    resource.PBS.DatastoreCount,
+				Sources:          sourceKeys,
+				Version:          resource.PBS.Version,
 			}
 		}
 	case "pmg":
 		if resource.PMG != nil {
-			payload = map[string]interface{}{
-				"host":             resource.PMG.Hostname,
-				"version":          resource.PMG.Version,
-				"connectionHealth": resource.PMG.ConnectionHealth,
-				"nodeCount":        resource.PMG.NodeCount,
-				"queueActive":      resource.PMG.QueueActive,
-				"queueDeferred":    resource.PMG.QueueDeferred,
-				"queueHold":        resource.PMG.QueueHold,
-				"queueIncoming":    resource.PMG.QueueIncoming,
-				"queueTotal":       resource.PMG.QueueTotal,
-				"mailCountTotal":   resource.PMG.MailCountTotal,
-				"spamIn":           resource.PMG.SpamIn,
-				"virusIn":          resource.PMG.VirusIn,
-				"lastUpdated":      resource.PMG.LastUpdated,
+			return broadcastPMGPlatformData{
+				ConnectionHealth: resource.PMG.ConnectionHealth,
+				Host:             resource.PMG.Hostname,
+				LastUpdated:      resource.PMG.LastUpdated,
+				MailCountTotal:   resource.PMG.MailCountTotal,
+				NodeCount:        resource.PMG.NodeCount,
+				QueueActive:      resource.PMG.QueueActive,
+				QueueDeferred:    resource.PMG.QueueDeferred,
+				QueueHold:        resource.PMG.QueueHold,
+				QueueIncoming:    resource.PMG.QueueIncoming,
+				QueueTotal:       resource.PMG.QueueTotal,
+				Sources:          sourceKeys,
+				SpamIn:           resource.PMG.SpamIn,
+				Version:          resource.PMG.Version,
+				VirusIn:          resource.PMG.VirusIn,
 			}
 		}
 	case "storage", "pool":
-		payload = monitorStoragePlatformData(resource, platformID)
+		return monitorStoragePlatformPayload(resource, platformID, sourceKeys)
 	case "network-endpoint":
 		if resource.Availability != nil {
-			payload = map[string]interface{}{
-				"targetId":            resource.Availability.TargetID,
-				"address":             resource.Availability.Address,
-				"protocol":            resource.Availability.Protocol,
-				"port":                resource.Availability.Port,
-				"path":                resource.Availability.Path,
-				"enabled":             resource.Availability.Enabled,
-				"available":           resource.Availability.Available,
-				"lastChecked":         resource.Availability.LastChecked,
-				"lastSuccess":         resource.Availability.LastSuccess,
-				"latencyMillis":       resource.Availability.LatencyMillis,
-				"consecutiveFailures": resource.Availability.ConsecutiveFailures,
-				"lastError":           resource.Availability.LastError,
-				"failureThreshold":    resource.Availability.FailureThreshold,
-				"pollIntervalSeconds": resource.Availability.PollIntervalSeconds,
-				"timeoutMillis":       resource.Availability.TimeoutMillis,
+			return broadcastNetworkEndpointPlatformData{
+				Address:             resource.Availability.Address,
+				Available:           resource.Availability.Available,
+				ConsecutiveFailures: resource.Availability.ConsecutiveFailures,
+				Enabled:             resource.Availability.Enabled,
+				FailureThreshold:    resource.Availability.FailureThreshold,
+				LastChecked:         resource.Availability.LastChecked,
+				LastError:           resource.Availability.LastError,
+				LastSuccess:         resource.Availability.LastSuccess,
+				LatencyMillis:       resource.Availability.LatencyMillis,
+				Path:                resource.Availability.Path,
+				PollIntervalSeconds: resource.Availability.PollIntervalSeconds,
+				Port:                resource.Availability.Port,
+				Protocol:            resource.Availability.Protocol,
+				Sources:             sourceKeys,
+				TargetID:            resource.Availability.TargetID,
+				TimeoutMillis:       resource.Availability.TimeoutMillis,
 			}
 		}
 	}
-
-	if payload == nil {
-		return nil
-	}
-	payload = monitorAttachSourceKeys(payload, resource.Sources)
-	if payload == nil {
-		return nil
-	}
-
-	encoded, err := json.Marshal(payload)
-	if err != nil {
-		return nil
-	}
-	return encoded
+	return nil
 }
 
-func monitorAttachSourceKeys(payload interface{}, sources []unifiedresources.DataSource) interface{} {
-	sourceKeys := monitorSourceKeys(sources)
-	if len(sourceKeys) == 0 {
-		return payload
-	}
-	if payloadMap, ok := payload.(map[string]interface{}); ok {
-		if payloadMap == nil {
-			return nil
-		}
-		payloadMap["sources"] = sourceKeys
-		return payloadMap
-	}
-	return payload
-}
-
-func monitorStoragePlatformData(resource *unifiedresources.Resource, platformID string) map[string]interface{} {
+func monitorStoragePlatformPayload(resource *unifiedresources.Resource, platformID string, sourceKeys []string) interface{} {
 	nodeLabel := resource.ParentName
 	if nodeLabel == "" {
 		nodeLabel = monitorStringValue(resource.ParentID)
 	}
-	payload := map[string]interface{}{
-		"instance": platformID,
-		"node":     nodeLabel,
-		"active":   resource.Status == unifiedresources.StatusOnline,
-	}
-
+	instance := platformID
+	active := resource.Status == unifiedresources.StatusOnline
 	if resource.Proxmox != nil {
-		if strings.TrimSpace(resource.Proxmox.Instance) != "" {
-			payload["instance"] = strings.TrimSpace(resource.Proxmox.Instance)
+		if trimmed := strings.TrimSpace(resource.Proxmox.Instance); trimmed != "" {
+			instance = trimmed
 		}
-		if strings.TrimSpace(resource.Proxmox.NodeName) != "" {
-			payload["node"] = strings.TrimSpace(resource.Proxmox.NodeName)
+		if trimmed := strings.TrimSpace(resource.Proxmox.NodeName); trimmed != "" {
+			nodeLabel = trimmed
 		}
 	}
-
 	if resource.Storage == nil {
-		payload["type"] = ""
-		payload["content"] = ""
-		payload["shared"] = false
-		payload["enabled"] = true
-		return payload
+		return broadcastStorageMinimalPlatformData{
+			Active:   active,
+			Content:  "",
+			Enabled:  true,
+			Instance: instance,
+			Node:     nodeLabel,
+			Shared:   false,
+			Sources:  sourceKeys,
+			Type:     "",
+		}
 	}
-
 	storage := resource.Storage
-	payload["type"] = storage.Type
-	payload["content"] = storage.Content
-	payload["contentTypes"] = append([]string(nil), storage.ContentTypes...)
-	payload["shared"] = storage.Shared
-	payload["enabled"] = storage.Enabled
-	payload["active"] = storage.Active
-	payload["isCeph"] = storage.IsCeph
-	payload["isZfs"] = storage.IsZFS
-	payload["platform"] = storage.Platform
-	payload["topology"] = storage.Topology
-	payload["protection"] = storage.Protection
-	payload["pool"] = storage.Pool
-	payload["path"] = storage.Path
-	payload["nodes"] = append([]string(nil), storage.Nodes...)
-	payload["risk"] = storage.Risk
-	payload["riskSummary"] = storage.RiskSummary
-	payload["postureSummary"] = storage.PostureSummary
-	payload["protectionReduced"] = storage.ProtectionReduced
-	payload["protectionSummary"] = storage.ProtectionSummary
-	payload["rebuildInProgress"] = storage.RebuildInProgress
-	payload["rebuildSummary"] = storage.RebuildSummary
-	payload["arrayState"] = storage.ArrayState
-	payload["syncAction"] = storage.SyncAction
-	payload["syncProgress"] = storage.SyncProgress
-	payload["numProtected"] = storage.NumProtected
-	payload["numDisabled"] = storage.NumDisabled
-	payload["numInvalid"] = storage.NumInvalid
-	payload["numMissing"] = storage.NumMissing
-	payload["zfsPoolState"] = storage.ZFSPoolState
-	payload["zfsReadErrors"] = storage.ZFSReadErrors
-	payload["zfsWriteErrors"] = storage.ZFSWriteErrors
-	payload["zfsChecksumErrors"] = storage.ZFSChecksumErrors
-	if storage.ZFSPool != nil {
-		payload["zfsPool"] = storage.ZFSPool
+	return broadcastStoragePlatformData{
+		Active:            storage.Active,
+		ArrayState:        storage.ArrayState,
+		Content:           storage.Content,
+		ContentTypes:      storage.ContentTypes,
+		Enabled:           storage.Enabled,
+		Instance:          instance,
+		IsCeph:            storage.IsCeph,
+		IsZFS:             storage.IsZFS,
+		Node:              nodeLabel,
+		Nodes:             storage.Nodes,
+		NumDisabled:       storage.NumDisabled,
+		NumInvalid:        storage.NumInvalid,
+		NumMissing:        storage.NumMissing,
+		NumProtected:      storage.NumProtected,
+		Path:              storage.Path,
+		Platform:          storage.Platform,
+		Pool:              storage.Pool,
+		PostureSummary:    storage.PostureSummary,
+		Protection:        storage.Protection,
+		ProtectionReduced: storage.ProtectionReduced,
+		ProtectionSummary: storage.ProtectionSummary,
+		RebuildInProgress: storage.RebuildInProgress,
+		RebuildSummary:    storage.RebuildSummary,
+		Risk:              storage.Risk,
+		RiskSummary:       storage.RiskSummary,
+		Shared:            storage.Shared,
+		Sources:           sourceKeys,
+		SyncAction:        storage.SyncAction,
+		SyncProgress:      storage.SyncProgress,
+		Topology:          storage.Topology,
+		Type:              storage.Type,
+		ZFSChecksumErrors: storage.ZFSChecksumErrors,
+		ZFSPool:           storage.ZFSPool,
+		ZFSPoolState:      storage.ZFSPoolState,
+		ZFSReadErrors:     storage.ZFSReadErrors,
+		ZFSWriteErrors:    storage.ZFSWriteErrors,
 	}
-	return payload
 }
 
 // Fixed wire records avoid rebuilding and sorting a map for every guest and
@@ -8814,6 +9431,13 @@ func convertProxmoxDisks(disks []unifiedresources.DiskInfo) []broadcastProxmoxDi
 }
 
 func buildProxmoxVMPayload(resource *unifiedresources.Resource) *broadcastProxmoxGuest {
+	if resource == nil {
+		return nil
+	}
+	return buildProxmoxVMPayloadWithSources(resource, monitorSourceKeys(resource.Sources))
+}
+
+func buildProxmoxVMPayloadWithSources(resource *unifiedresources.Resource, sourceKeys []string) *broadcastProxmoxGuest {
 	if resource.Proxmox == nil {
 		return nil
 	}
@@ -8838,7 +9462,7 @@ func buildProxmoxVMPayload(resource *unifiedresources.Resource) *broadcastProxmo
 		// points at the latest completed backup.
 		BackupInProgress: resource.Proxmox.BackupInProgress,
 		IPAddresses:      append([]string(nil), resource.Identity.IPAddresses...),
-		Sources:          monitorSourceKeys(resource.Sources),
+		Sources:          sourceKeys,
 	}
 }
 

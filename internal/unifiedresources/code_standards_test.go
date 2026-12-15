@@ -813,7 +813,8 @@ func TestCanonicalStorageMetadataCarriesFullZFSPoolReport(t *testing.T) {
 			"ZFSPool:           zfsPool,",
 		},
 		filepath.Join("..", "monitoring", "monitor.go"): {
-			"payload[\"zfsPool\"] = storage.ZFSPool",
+			"ZFSPool           *models.ZFSPool               `json:\"zfsPool,omitempty\"`",
+			"ZFSPool:           storage.ZFSPool,",
 		},
 		filepath.Join("..", "..", "frontend-modern", "src", "types", "resource.ts"): {
 			"zfsPool?: ZFSPool;",
