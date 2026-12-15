@@ -166,7 +166,14 @@ create a second finding lifecycle.
   presenting read errors as empty or legacy states. Relative timestamps across
   Patrol (**Last check**, **Last run**, completed run ages, verified receipt
   ages, and the 60-second **Re-investigate** cooldown) tick live without a page
-  reload.
+  reload. Those relative timestamps, Patrol next-check countdowns, coverage
+  staleness and readiness checks, pending approval expiry ticks, and 7-day
+  reminder previews anchor to live Pulse server wall time (synced from
+  same-origin non-cached HTTP `Date` headers and live WebSocket `pong`
+  timestamps, never snapshot `lastUpdate` timestamps), so workstation browser
+  clock skew cannot mark Patrol coverage falsely stale or due now or mark live
+  approvals as expired. Published releases through v6.10.0 do not yet include
+  this server-clock anchoring.
 
 Select an item to see the affected resource, impact, next step, typed evidence,
 protection posture (shown only when the item carries one), and lifecycle
