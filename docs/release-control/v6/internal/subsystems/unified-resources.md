@@ -3091,6 +3091,10 @@ per displayed network after segments fold together. An unassigned port
 stays on the host. Published ports retain a host-only label when all
 bindings for that number are loopback, including when names are hidden.
 The map makes no claim about external reachability.
+The page and saved image use the same label colours. Small traffic and
+status labels must retain 4.5 to 1 contrast over their tinted backgrounds.
+Powered-off names and initials use opaque muted text, with the hollow dot
+still indicating the off state.
 The saved image follows the chosen layout, density and filter. It carries
 the status key, latest sample time when available and any stale warning.
 A filtered image gives the visible and total counts with the kinds of

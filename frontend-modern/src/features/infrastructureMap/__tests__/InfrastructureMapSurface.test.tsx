@@ -141,6 +141,30 @@ describe('Map visit history', () => {
     vi.unstubAllGlobals();
   });
 
+  it('scrolls keyboard focus into the shell above the sticky legend without moving on pointer focus', async () => {
+    const shell = start();
+    await waitFor(() => expect(shell.querySelectorAll('[data-map-hit]').length).toBeGreaterThan(1));
+    await new Promise(requestAnimationFrame);
+    const items = shell.querySelectorAll<SVGElement>('[data-map-hit]');
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    const legend = screen.getByRole('list', { name: 'Legend' });
+    shell.getBoundingClientRect = () => new DOMRect(0, 0, 950, 600);
+    legend.getBoundingClientRect = () => new DOMRect(0, 560, 950, 40);
+    first.getBoundingClientRect = () => new DOMRect(0, 18 - shell.scrollTop, 70, 32);
+    last.getBoundingClientRect = () => new DOMRect(0, 800 - shell.scrollTop, 70, 32);
+    first.focus();
+    fireEvent.keyDown(first, { key: 'End' });
+    await waitFor(() => expect(shell.scrollTop).toBe(276));
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: 'Home' });
+    await waitFor(() => expect(shell.scrollTop).toBe(14));
+    fireEvent.pointerDown(last, { pointerType: 'mouse' });
+    last.focus();
+    await new Promise(requestAnimationFrame);
+    expect(shell.scrollTop).toBe(14);
+  });
+
   it('keeps the current search off the URL and restores it only on return', async () => {
     const shell = start();
     const search = () => screen.getByTestId('infrastructure-map-search');
