@@ -13983,6 +13983,14 @@ organization administrator without instance authority is also held to
 a refused URL (private addresses only on Pulse Cloud). Instance administrators
 and self-hosted private watchdogs are unchanged
 (`TestDeadManConfigurationHonoursTenantOutboundPolicy`).
+`POST /api/config/import` holds an archive's `deadMan.pingUrl` to the same
+policy (15 December 2026): `checkTenantImport` in
+`internal/api/configapi/config_import_tenant_limits.go` refuses a non-empty
+ping URL that `CheckTenantOutboundDestination` excludes, and the import answers
+HTTP 403 naming the External watchdog before anything is staged, so the saved
+watchdog is unchanged. Instance-authority and self-hosted private imports still
+restore it (`TestCheckTenantImportHoldsArchiveDestinationsToTenantOutboundPolicy`,
+`TestTenantImportRefusesPrivateWatchdogWithoutPersisting`).
 
 ### Scheduler health is a monitoring read
 

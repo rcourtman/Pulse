@@ -5371,6 +5371,13 @@ embedded in IPv6 transition addresses, and `/api/alerts/` now attaches the
 tenant outbound policy so External watchdog saves by organization
 administrators are checked (14 December 2026). Neither change alters agent
 operations or storage and backup recovery.
+A tenant administrator's configuration import in
+`internal/api/configapi/config_import_tenant_limits.go` now also refuses an
+archived External watchdog ping URL that the tenant outbound policy excludes
+(15 December 2026). The refusal precedes staging, so no section of that backup
+is restored and the saved watchdog is unchanged; instance-authority and
+self-hosted private-network restores, and every other recovery path, are
+unchanged.
 `/api/monitoring/scheduler/health` in
 `internal/api/router_routes_monitoring.go` now also requires
 `monitoring:read` for API tokens (15 December 2026); browser sessions are

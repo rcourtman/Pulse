@@ -5775,6 +5775,9 @@ check are not re-checked at poll time.
 The External watchdog ping URL (`PUT /api/alerts/deadman/config`, 14 December
 2026) is held to the same policy on save: `/api/alerts/` carries
 `withTenantOutboundPolicy` and a refused URL answers 403 without persisting.
+A tenant administrator's configuration import holds an archived
+`deadMan.pingUrl` to the same policy (15 December 2026), so a backup cannot
+restore a watchdog URL its importer could not save directly.
 
 ### Cloud metadata floor on remaining outbound validators (14 December 2026)
 
