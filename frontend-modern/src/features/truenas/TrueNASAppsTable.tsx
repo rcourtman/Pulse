@@ -3,7 +3,6 @@ import { ResponsiveMetricCell } from '@/components/shared/responsive';
 import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { getShortImageName } from '@/utils/format';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
@@ -24,11 +23,11 @@ import {
   type PlatformTableSortValue,
 } from '@/features/platformPage/sharedPlatformPage';
 import {
-  TrueNASFreshnessNotices,
   TrueNASResourceDetailRow,
   TrueNASRowLead,
   TrueNASTableFrame,
   createTrueNASDetailState,
+  createTrueNASStaleNowReader,
   getTrueNASMemoryDisplay,
   getTrueNASMemoryPercentSortValue,
 } from './TrueNASTableFrame';
@@ -246,12 +245,7 @@ export const TrueNASAppsTable: Component<{
   const displayedFreshness = createMemo(() =>
     partitionTrueNASResourceWarningSystems(sortedRows(), props.scope),
   );
-  const hasLiveStaleAge = createMemo(() =>
-    sortedRows().some((resource) => typeof getTrueNASStaleNotice(resource)?.lastReadingMs === 'number'),
-  );
-  const readStaleNow = createMemo<() => number | undefined>(() =>
-    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
-  );
+  const readStaleNow = createTrueNASStaleNowReader(sortedRows);
 
   return (
     <TrueNASTableFrame
@@ -261,18 +255,8 @@ export const TrueNASAppsTable: Component<{
       searchPlaceholder="Search TrueNAS apps"
       statusOptions={TRUENAS_APP_STATUS_OPTIONS}
       rowNoun="apps"
-      notice={
-        <TrueNASFreshnessNotices
-          collectionFailed={displayedFreshness().collectionFailed}
-          stale={displayedFreshness().stale}
-          collectionTestId="truenas-apps-collection-notice"
-          collectionHeading="Some TrueNAS app collections failed."
-          collectionBody="Affected app states, resource usage, container counts, and update indicators reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS app data. Check the affected TrueNAS connections in Settings."
-          staleTestId="truenas-apps-stale-notice"
-          staleHeading="Some TrueNAS app readings are stale."
-          staleBody="Affected app states, resource usage, container counts, and update indicators reflect the last successful TrueNAS poll, not current conditions."
-        />
-      }
+      freshnessKind="apps"
+      freshness={displayedFreshness()}
       title="Apps"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
       header={

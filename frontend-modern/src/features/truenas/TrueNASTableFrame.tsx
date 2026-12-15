@@ -1,4 +1,4 @@
-import { Show, type JSX } from 'solid-js';
+import { Show, createMemo, type JSX } from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import type { FilterDef } from '@/components/shared/FilterBar';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -34,6 +34,7 @@ import type { StatusIndicator, StatusIndicatorVariant } from '@/utils/status';
 import {
   getTrueNASStaleCompactLabel,
   getTrueNASStaleNotice,
+  type PartitionedTrueNASWarningSystems,
   type TrueNASStaleNotice,
 } from './truenasPageModel';
 
@@ -74,10 +75,33 @@ export const resolveTrueNASAttentionNote = (
   };
 };
 
-function TrueNASFreshnessDetail(props: {
-  items: readonly StaleSourceItem[];
-  testId: string;
-}) {
+export const createTrueNASStaleNowReader = <T,>(
+  items: () => readonly T[],
+  getResource: (item: T) => Resource = (item) => item as Resource,
+): (() => () => number | undefined) => {
+  const hasLiveStaleAge = createMemo(() =>
+    items().some(
+      (item) => typeof getTrueNASStaleNotice(getResource(item))?.lastReadingMs === 'number',
+    ),
+  );
+  return createMemo<() => number | undefined>(() =>
+    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
+  );
+};
+
+export type TrueNASInventoryFreshnessKind = 'services' | 'apps' | 'vms' | 'shares';
+
+const TRUENAS_INVENTORY_FRESHNESS_COPY: Record<
+  TrueNASInventoryFreshnessKind,
+  readonly [noun: string, fields: string]
+> = {
+  services: ['service', 'service states, boot settings, and process details'],
+  apps: ['app', 'app states, resource usage, container counts, and update indicators'],
+  vms: ['VM', 'VM states and configuration details'],
+  shares: ['share', 'share states, paths, access settings, and client rules'],
+};
+
+function TrueNASFreshnessDetail(props: { items: readonly StaleSourceItem[]; testId: string }) {
   const now = useRelativeTimeNow();
   const detail = () =>
     describeStaleSourceItems(props.items, now(), {
@@ -96,35 +120,41 @@ function TrueNASFreshnessDetail(props: {
 }
 
 export function TrueNASFreshnessNotices(props: {
-  collectionFailed: readonly StaleSourceItem[];
-  stale: readonly StaleSourceItem[];
-  collectionTestId: string;
-  collectionHeading: string;
-  collectionBody: string;
-  staleTestId: string;
-  staleHeading: string;
-  staleBody: string;
+  kind: TrueNASInventoryFreshnessKind;
+  freshness: PartitionedTrueNASWarningSystems;
 }) {
+  const copy = () => TRUENAS_INVENTORY_FRESHNESS_COPY[props.kind];
+  const renderBanner = (
+    items: () => readonly StaleSourceItem[],
+    bucket: 'collection' | 'stale',
+  ) => (
+    <Show when={items().length > 0}>
+      <InlineNotice
+        tone="warning"
+        role="status"
+        data-testid={`truenas-${props.kind}-${bucket}-notice`}
+      >
+        <strong>
+          {bucket === 'collection'
+            ? `Some TrueNAS ${copy()[0]} collections failed.`
+            : `Some TrueNAS ${copy()[0]} readings are stale.`}
+        </strong>{' '}
+        {`Affected ${copy()[1]} reflect the last successful TrueNAS poll${
+          bucket === 'collection'
+            ? ` because Pulse could not refresh TrueNAS ${copy()[0]} data. Check the affected TrueNAS connections in Settings.`
+            : ', not current conditions.'
+        }`}
+        <TrueNASFreshnessDetail
+          items={items()}
+          testId={`truenas-${props.kind}-${bucket}-notice-detail`}
+        />
+      </InlineNotice>
+    </Show>
+  );
   return (
     <>
-      <Show when={props.collectionFailed.length > 0}>
-        <InlineNotice tone="warning" role="status" data-testid={props.collectionTestId}>
-          <strong>{props.collectionHeading}</strong> {props.collectionBody}
-          <TrueNASFreshnessDetail
-            items={props.collectionFailed}
-            testId={`${props.collectionTestId}-detail`}
-          />
-        </InlineNotice>
-      </Show>
-      <Show when={props.stale.length > 0}>
-        <InlineNotice tone="warning" role="status" data-testid={props.staleTestId}>
-          <strong>{props.staleHeading}</strong> {props.staleBody}
-          <TrueNASFreshnessDetail
-            items={props.stale}
-            testId={`${props.staleTestId}-detail`}
-          />
-        </InlineNotice>
-      </Show>
+      {renderBanner(() => props.freshness.collectionFailed, 'collection')}
+      {renderBanner(() => props.freshness.stale, 'stale')}
     </>
   );
 }
@@ -319,6 +349,8 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
   hasActiveFilters?: boolean;
   onResetFilters?: () => void;
   notice?: JSX.Element;
+  freshnessKind?: TrueNASInventoryFreshnessKind;
+  freshness?: PartitionedTrueNASWarningSystems;
   title: string;
   actions?: JSX.Element;
   tableClass: string;
@@ -349,6 +381,9 @@ export function TrueNASTableFrame<TStatus extends string>(props: {
     >
       <div class="space-y-3">
         {props.notice}
+        <Show when={props.freshnessKind && props.freshness}>
+          <TrueNASFreshnessNotices kind={props.freshnessKind!} freshness={props.freshness!} />
+        </Show>
         <Show when={props.common.showToolbar !== false}>
           <PlatformTableToolbar
             search={props.tableState.search}

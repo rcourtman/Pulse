@@ -6,10 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TrueNASServicesTable } from '@/features/truenas/TrueNASServicesTable';
 import { buildTrueNASServiceRows } from '@/features/truenas/truenasPageModel';
 import type { Resource } from '@/types/resource';
-import {
-  observeServerClockSample,
-  resetServerClockOffset,
-} from '@/utils/relativeTimeClock';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 
 const makeSystem = (overrides: Partial<Resource> = {}): Resource =>
   ({
@@ -263,7 +260,7 @@ describe('TrueNASServicesTable', () => {
       'Some TrueNAS service collections failed. Affected service states, boot settings, and process details reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS service data. Check the affected TrueNAS connections in Settings.',
     );
     expect(screen.getByTestId('truenas-services-collection-notice-detail')).toHaveTextContent(
-      'Last TrueNAS reading: nas-error 2h ago.',
+      'Last TrueNAS reading: nas-error 2 hours ago.',
     );
 
     const staleNotice = screen.getByTestId('truenas-services-stale-notice');
@@ -272,7 +269,7 @@ describe('TrueNASServicesTable', () => {
       'Some TrueNAS service readings are stale. Affected service states, boot settings, and process details reflect the last successful TrueNAS poll, not current conditions.',
     );
     expect(screen.getByTestId('truenas-services-stale-notice-detail')).toHaveTextContent(
-      'Last TrueNAS reading: nas-quiet 15m ago.',
+      'Last TrueNAS reading: nas-quiet 15 mins ago.',
     );
 
     await fireEvent.click(screen.getByRole('button', { name: /^Running/i }));

@@ -1006,119 +1006,91 @@ export function partitionTrueNASWarningSystems(
   return { collectionFailed, stale };
 }
 
-export function partitionTrueNASResourceWarningSystems(
+export function collectTrueNASResourceWarningEntries(
   displayedResources: readonly Resource[],
   scope: readonly Resource[],
-): PartitionedTrueNASWarningSystems {
+): TrueNASWarningSystemInput[] {
   const impaired: Array<{ resource: Resource; notice: TrueNASStaleNotice }> = [];
   for (const resource of displayedResources) {
     const notice = getTrueNASStaleNotice(resource);
     if (notice) impaired.push({ resource, notice });
   }
-  if (impaired.length === 0) return { collectionFailed: [], stale: [] };
+  if (impaired.length === 0) return [];
 
-  const resourceById = new Map<string, Resource>();
-  const systemsByPlatformId = new Map<string, Resource[]>();
-  const addToIndex = (resource: Resource) => {
-    if (resourceById.has(resource.id)) return;
-    resourceById.set(resource.id, resource);
-    if (resource.type === 'agent') {
-      const platformId = asTrimmedString(resource.platformId);
-      if (platformId) {
-        const list = systemsByPlatformId.get(platformId) ?? [];
-        list.push(resource);
-        systemsByPlatformId.set(platformId, list);
-      }
-    }
+  const byId = new Map<string, Resource>();
+  const byPlatform = new Map<string, Resource[]>();
+  const index = (r: Resource) => {
+    if (byId.has(r.id)) return;
+    byId.set(r.id, r);
+    const pid = r.type === 'agent' ? asTrimmedString(r.platformId) : '';
+    if (pid) (byPlatform.get(pid) ?? byPlatform.set(pid, []).get(pid)!).push(r);
   };
-  for (const resource of scope) addToIndex(resource);
-  for (const { resource } of impaired) addToIndex(resource);
+  for (const r of scope) index(r);
+  for (const { resource } of impaired) index(resource);
 
-  const resolveOwner = (
-    resource: Resource,
-  ): { id: string; name: string; disambiguator?: string; system?: Resource } => {
-    let current: Resource = resource;
-    const visited = new Set<string>([resource.id]);
-    let parentId = asTrimmedString(resource.parentId);
-    while (parentId && !visited.has(parentId)) {
-      const parent = resourceById.get(parentId);
+  return impaired.map(({ resource, notice }) => {
+    let cur = resource;
+    let sys: Resource | undefined;
+    const seen = new Set([resource.id]);
+    for (let pid = asTrimmedString(cur.parentId); pid && !seen.has(pid);) {
+      const parent = byId.get(pid);
       if (!parent) break;
       if (parent.type === 'agent') {
-        return {
-          id: parent.id,
-          name: trueNASSystemDisplayName(parent),
-          disambiguator:
-            asTrimmedString(parent.platformId) || asTrimmedString(parent.agent?.agentId),
-          system: parent,
-        };
+        sys = parent;
+        break;
       }
-      current = parent;
-      visited.add(parentId);
-      parentId = asTrimmedString(parent.parentId);
+      cur = parent;
+      seen.add(pid);
+      pid = asTrimmedString(cur.parentId);
     }
-
-    const platformId = asTrimmedString(resource.platformId) || asTrimmedString(current.platformId);
-    if (platformId) {
-      const matchingSystems = systemsByPlatformId.get(platformId);
-      if (matchingSystems && matchingSystems.length === 1) {
-        const system = matchingSystems[0];
-        return {
-          id: system.id,
-          name: trueNASSystemDisplayName(system),
-          disambiguator: platformId,
-          system,
-        };
-      }
+    const platformId = asTrimmedString(resource.platformId) || asTrimmedString(cur.platformId);
+    if (!sys && platformId) {
+      const matches = byPlatform.get(platformId);
+      if (matches?.length === 1) sys = matches[0];
     }
-
-    const hostname =
-      asTrimmedString(resource.truenas?.hostname) || asTrimmedString(current.truenas?.hostname);
-    if (hostname) {
-      return {
-        id: platformId
-          ? `platform:${platformId.toLowerCase()}`
-          : `hostname:${hostname.toLowerCase()}`,
-        name: hostname,
-        disambiguator: platformId,
-      };
-    }
-
-    const parentName = asTrimmedString(current.parentName);
-    if (parentName) {
-      return {
-        id: asTrimmedString(current.parentId) || `parent:${parentName.toLowerCase()}`,
-        name: parentName,
-        disambiguator: platformId,
-      };
-    }
-
+    const host =
+      asTrimmedString(resource.truenas?.hostname) || asTrimmedString(cur.truenas?.hostname);
+    const isSystemChild =
+      cur.type !== 'dataset' &&
+      cur.storage?.topology !== 'dataset' &&
+      !(cur.type === 'physical_disk' && asTrimmedString(cur.physicalDisk?.storageGroup));
+    const parentName = isSystemChild ? asTrimmedString(cur.parentName) : '';
+    const id = sys
+      ? sys.id
+      : host
+        ? `${platformId ? `platform:${platformId}` : `hostname:${host}`}`.toLowerCase()
+        : parentName
+          ? asTrimmedString(cur.parentId) || `parent:${parentName.toLowerCase()}`
+          : resource.id;
+    const name = sys
+      ? trueNASSystemDisplayName(sys)
+      : host || parentName || trueNASSystemDisplayName(resource);
+    const disambiguator = sys
+      ? asTrimmedString(sys.platformId) || asTrimmedString(sys.agent?.agentId)
+      : platformId;
     return {
-      id: resource.id,
-      name: asTrimmedString(resource.displayName) || asTrimmedString(resource.name) || resource.id,
-      disambiguator: platformId,
-    };
-  };
-
-  const entries: TrueNASWarningSystemInput[] = impaired.map(({ resource, notice }) => {
-    const owner = resolveOwner(resource);
-    const lastReadingMs =
-      getSourceLastReadingMs(resource, 'truenas') ??
-      (owner.system ? getSourceLastReadingMs(owner.system, 'truenas') : null);
-    const reportedAge =
-      getResourceStaleness(resource)?.age ??
-      (owner.system ? getResourceStaleness(owner.system)?.age : null) ??
-      null;
-    return {
-      id: owner.id,
-      name: owner.name,
-      disambiguator: owner.disambiguator,
+      id,
+      name,
+      disambiguator,
       kind: notice.kind === 'collection-error' ? 'collection-error' : 'stale',
-      lastReadingMs,
-      reportedAge,
+      lastReadingMs:
+        getSourceLastReadingMs(resource, 'truenas') ??
+        (sys ? getSourceLastReadingMs(sys, 'truenas') : null),
+      reportedAge:
+        getResourceStaleness(resource)?.age ??
+        (sys ? getResourceStaleness(sys)?.age : null) ??
+        null,
     };
   });
+}
 
-  return partitionTrueNASWarningSystems(entries);
+export function partitionTrueNASResourceWarningSystems(
+  displayedResources: readonly Resource[],
+  scope: readonly Resource[],
+): PartitionedTrueNASWarningSystems {
+  return partitionTrueNASWarningSystems(
+    collectTrueNASResourceWarningEntries(displayedResources, scope),
+  );
 }
 
 export function partitionTrueNASServiceWarningSystems(
@@ -1128,24 +1100,15 @@ export function partitionTrueNASServiceWarningSystems(
   for (const row of displayedServices) {
     const notice = getTrueNASStaleNotice(row.system);
     if (!notice) continue;
-    const id = asTrimmedString(row.system.id) || row.systemId;
-    const name =
-      asTrimmedString(row.system.displayName) ||
-      asTrimmedString(row.system.name) ||
-      asTrimmedString(row.system.truenas?.hostname) ||
-      asTrimmedString(row.systemName) ||
-      id;
-    const disambiguator =
-      asTrimmedString(row.system.platformId) ||
-      asTrimmedString(row.system.agent?.agentId) ||
-      undefined;
+    const sys = row.system;
     entries.push({
-      id,
-      name,
-      disambiguator,
+      id: asTrimmedString(sys.id) || row.systemId,
+      name: trueNASSystemDisplayName(sys) || asTrimmedString(row.systemName) || row.systemId,
+      disambiguator:
+        asTrimmedString(sys.platformId) || asTrimmedString(sys.agent?.agentId) || undefined,
       kind: notice.kind === 'collection-error' ? 'collection-error' : 'stale',
-      lastReadingMs: getSourceLastReadingMs(row.system, 'truenas'),
-      reportedAge: getResourceStaleness(row.system)?.age ?? null,
+      lastReadingMs: getSourceLastReadingMs(sys, 'truenas'),
+      reportedAge: getResourceStaleness(sys)?.age ?? null,
     });
   }
   return partitionTrueNASWarningSystems(entries);

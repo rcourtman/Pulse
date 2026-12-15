@@ -1,6 +1,5 @@
 import { createMemo, type Component, type JSX } from 'solid-js';
 import { TableCell, TableRow } from '@/components/shared/Table';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import {
@@ -16,12 +15,12 @@ import {
   type PlatformTableSortValue,
 } from '@/features/platformPage/sharedPlatformPage';
 import {
-  TrueNASFreshnessNotices,
   TrueNASResourceDetailRow,
   TrueNASRowLead,
   TrueNASStateNoteDetails,
   TrueNASTableFrame,
   createTrueNASDetailState,
+  createTrueNASStaleNowReader,
   getTrueNASStaleNoteShort,
   type TrueNASStateNote,
 } from './TrueNASTableFrame';
@@ -179,12 +178,7 @@ export const TrueNASNetworkSharesTable: Component<{
   const displayedFreshness = createMemo(() =>
     partitionTrueNASResourceWarningSystems(sortedRows(), props.scope),
   );
-  const hasLiveStaleAge = createMemo(() =>
-    sortedRows().some((resource) => typeof getTrueNASStaleNotice(resource)?.lastReadingMs === 'number'),
-  );
-  const readStaleNow = createMemo<() => number | undefined>(() =>
-    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
-  );
+  const readStaleNow = createTrueNASStaleNowReader(sortedRows);
 
   return (
     <TrueNASTableFrame
@@ -194,18 +188,8 @@ export const TrueNASNetworkSharesTable: Component<{
       searchPlaceholder="Search TrueNAS shares"
       statusOptions={TRUENAS_SHARE_STATUS_OPTIONS}
       rowNoun="shares"
-      notice={
-        <TrueNASFreshnessNotices
-          collectionFailed={displayedFreshness().collectionFailed}
-          stale={displayedFreshness().stale}
-          collectionTestId="truenas-shares-collection-notice"
-          collectionHeading="Some TrueNAS share collections failed."
-          collectionBody="Affected share states, paths, access settings, and client rules reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS share data. Check the affected TrueNAS connections in Settings."
-          staleTestId="truenas-shares-stale-notice"
-          staleHeading="Some TrueNAS share readings are stale."
-          staleBody="Affected share states, paths, access settings, and client rules reflect the last successful TrueNAS poll, not current conditions."
-        />
-      }
+      freshnessKind="shares"
+      freshness={displayedFreshness()}
       title="Network Shares"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
       header={

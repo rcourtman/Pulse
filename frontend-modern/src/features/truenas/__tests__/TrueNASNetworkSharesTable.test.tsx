@@ -5,10 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TrueNASNetworkSharesTable } from '@/features/truenas/TrueNASNetworkSharesTable';
 import type { Resource } from '@/types/resource';
-import {
-  observeServerClockSample,
-  resetServerClockOffset,
-} from '@/utils/relativeTimeClock';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 
 const makeShare = (
   id: string,
@@ -119,7 +116,13 @@ describe('TrueNASNetworkSharesTable', () => {
       parentName: 'nas-error',
       truenas: {
         hostname: 'nas-error',
-        share: { id: 'archive', name: 'archive', protocol: 'smb', path: '/mnt/tank/archive', enabled: true },
+        share: {
+          id: 'archive',
+          name: 'archive',
+          protocol: 'smb',
+          path: '/mnt/tank/archive',
+          enabled: true,
+        },
       },
       sourceStatus: {
         truenas: {
@@ -133,7 +136,13 @@ describe('TrueNASNetworkSharesTable', () => {
       parentName: 'nas-quiet',
       truenas: {
         hostname: 'nas-quiet',
-        share: { id: 'media', name: 'media', protocol: 'nfs', path: '/mnt/tank/media', enabled: true },
+        share: {
+          id: 'media',
+          name: 'media',
+          protocol: 'nfs',
+          path: '/mnt/tank/media',
+          enabled: true,
+        },
       },
       sourceStatus: {
         truenas: {
@@ -165,7 +174,7 @@ describe('TrueNASNetworkSharesTable', () => {
       'Some TrueNAS share collections failed. Affected share states, paths, access settings, and client rules reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS share data. Check the affected TrueNAS connections in Settings.',
     );
     expect(screen.getByTestId('truenas-shares-collection-notice-detail')).toHaveTextContent(
-      'Last TrueNAS reading: nas-error 4h ago.',
+      'Last TrueNAS reading: nas-error 4 hours ago.',
     );
 
     const staleNotice = screen.getByTestId('truenas-shares-stale-notice');
@@ -174,7 +183,7 @@ describe('TrueNASNetworkSharesTable', () => {
       'Some TrueNAS share readings are stale. Affected share states, paths, access settings, and client rules reflect the last successful TrueNAS poll, not current conditions.',
     );
     expect(screen.getByTestId('truenas-shares-stale-notice-detail')).toHaveTextContent(
-      'Last TrueNAS reading: nas-quiet 35m ago.',
+      'Last TrueNAS reading: nas-quiet 35 mins ago.',
     );
 
     await fireEvent.click(screen.getByRole('button', { name: /^Active/i }));

@@ -5,10 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { TrueNASAppsTable } from '@/features/truenas/TrueNASAppsTable';
 import type { Resource } from '@/types/resource';
-import {
-  observeServerClockSample,
-  resetServerClockOffset,
-} from '@/utils/relativeTimeClock';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 
 vi.mock('@/stores/alertsActivation', () => ({
   useAlertsActivation: () => ({
@@ -174,7 +171,7 @@ describe('TrueNASAppsTable', () => {
       'Some TrueNAS app collections failed. Affected app states, resource usage, container counts, and update indicators reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS app data. Check the affected TrueNAS connections in Settings.',
     );
     expect(screen.getByTestId('truenas-apps-collection-notice-detail')).toHaveTextContent(
-      'Last TrueNAS reading: nas-error 3h ago.',
+      'Last TrueNAS reading: nas-error 3 hours ago.',
     );
 
     const staleNotice = screen.getByTestId('truenas-apps-stale-notice');
@@ -183,7 +180,7 @@ describe('TrueNASAppsTable', () => {
       'Some TrueNAS app readings are stale. Affected app states, resource usage, container counts, and update indicators reflect the last successful TrueNAS poll, not current conditions.',
     );
     expect(screen.getByTestId('truenas-apps-stale-notice-detail')).toHaveTextContent(
-      'Last TrueNAS reading: nas-quiet 20m ago.',
+      'Last TrueNAS reading: nas-quiet 20 mins ago.',
     );
 
     await fireEvent.click(screen.getByRole('button', { name: /^Running/i }));
@@ -224,7 +221,9 @@ describe('TrueNASAppsTable', () => {
   });
 
   it('omits app freshness banners when all TrueNAS apps are current', () => {
-    const apps = [makeApp('jellyfin', 'RUNNING', { sourceStatus: { truenas: { status: 'online' } } })];
+    const apps = [
+      makeApp('jellyfin', 'RUNNING', { sourceStatus: { truenas: { status: 'online' } } }),
+    ];
 
     render(() => (
       <TrueNASAppsTable

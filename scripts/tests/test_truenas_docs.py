@@ -1034,10 +1034,6 @@ class TrueNASDocsTest(unittest.TestCase):
             "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx",
             "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
             "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
-            "frontend-modern/src/features/truenas/TrueNASServicesTable.tsx",
-            "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx",
-            "frontend-modern/src/features/truenas/TrueNASVirtualMachinesTable.tsx",
-            "frontend-modern/src/features/truenas/TrueNASNetworkSharesTable.tsx",
             "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx",
         ):
             source = (ROOT / rel_path).read_text(encoding="utf-8")
@@ -1078,6 +1074,8 @@ class TrueNASDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         for marker in (
             "export function TrueNASFreshnessNotices",
+            "Some TrueNAS ${copy()[0]} collections failed.",
+            "Some TrueNAS ${copy()[0]} readings are stale.",
             "sourceLabel: 'TrueNAS'",
             "moreNoun: ['more system', 'more systems']",
         ):
@@ -1087,39 +1085,19 @@ class TrueNASDocsTest(unittest.TestCase):
         for rel_path, markers in (
             (
                 "frontend-modern/src/features/truenas/TrueNASServicesTable.tsx",
-                (
-                    'collectionTestId="truenas-services-collection-notice"',
-                    'collectionHeading="Some TrueNAS service collections failed."',
-                    'staleTestId="truenas-services-stale-notice"',
-                    'staleHeading="Some TrueNAS service readings are stale."',
-                ),
+                ('freshnessKind="services"',),
             ),
             (
                 "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx",
-                (
-                    'collectionTestId="truenas-apps-collection-notice"',
-                    'collectionHeading="Some TrueNAS app collections failed."',
-                    'staleTestId="truenas-apps-stale-notice"',
-                    'staleHeading="Some TrueNAS app readings are stale."',
-                ),
+                ('freshnessKind="apps"',),
             ),
             (
                 "frontend-modern/src/features/truenas/TrueNASVirtualMachinesTable.tsx",
-                (
-                    'collectionTestId="truenas-vms-collection-notice"',
-                    'collectionHeading="Some TrueNAS VM collections failed."',
-                    'staleTestId="truenas-vms-stale-notice"',
-                    'staleHeading="Some TrueNAS VM readings are stale."',
-                ),
+                ('freshnessKind="vms"',),
             ),
             (
                 "frontend-modern/src/features/truenas/TrueNASNetworkSharesTable.tsx",
-                (
-                    'collectionTestId="truenas-shares-collection-notice"',
-                    'collectionHeading="Some TrueNAS share collections failed."',
-                    'staleTestId="truenas-shares-stale-notice"',
-                    'staleHeading="Some TrueNAS share readings are stale."',
-                ),
+                ('freshnessKind="shares"',),
             ),
         ):
             source = (ROOT / rel_path).read_text(encoding="utf-8")

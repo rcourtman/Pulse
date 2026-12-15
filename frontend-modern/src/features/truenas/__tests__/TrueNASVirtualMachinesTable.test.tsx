@@ -5,10 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TrueNASVirtualMachinesTable } from '@/features/truenas/TrueNASVirtualMachinesTable';
 import type { Resource } from '@/types/resource';
-import {
-  observeServerClockSample,
-  resetServerClockOffset,
-} from '@/utils/relativeTimeClock';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 
 const makeVM = (
   id: string,
@@ -185,7 +182,7 @@ describe('TrueNASVirtualMachinesTable', () => {
       'Some TrueNAS VM collections failed. Affected VM states and configuration details reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS VM data. Check the affected TrueNAS connections in Settings.',
     );
     expect(screen.getByTestId('truenas-vms-collection-notice-detail')).toHaveTextContent(
-      'Last TrueNAS reading: nas-error 1h ago.',
+      'Last TrueNAS reading: nas-error 1 hour ago.',
     );
 
     const staleNotice = screen.getByTestId('truenas-vms-stale-notice');
@@ -194,7 +191,7 @@ describe('TrueNASVirtualMachinesTable', () => {
       'Some TrueNAS VM readings are stale. Affected VM states and configuration details reflect the last successful TrueNAS poll, not current conditions.',
     );
     expect(screen.getByTestId('truenas-vms-stale-notice-detail')).toHaveTextContent(
-      'Last TrueNAS reading: nas-quiet 25m ago.',
+      'Last TrueNAS reading: nas-quiet 25 mins ago.',
     );
 
     await fireEvent.click(screen.getByRole('button', { name: /^Running/i }));

@@ -1,6 +1,5 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
 import { TableCell, TableRow } from '@/components/shared/Table';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import {
@@ -16,13 +15,13 @@ import {
   type PlatformTableSortValue,
 } from '@/features/platformPage/sharedPlatformPage';
 import {
-  TrueNASFreshnessNotices,
   TrueNASPhoneStateNote,
   TrueNASResourceDetailRow,
   TrueNASRowLead,
   TrueNASStateNoteDetails,
   TrueNASTableFrame,
   createTrueNASDetailState,
+  createTrueNASStaleNowReader,
   resolveTrueNASAttentionNote,
   type TrueNASStateNote,
 } from './TrueNASTableFrame';
@@ -34,7 +33,6 @@ import type { Resource, ResourceTrueNASVMMeta } from '@/types/resource';
 import {
   filterTrueNASVMs,
   getTrueNASResourceDisplayStatus,
-  getTrueNASStaleNotice,
   mapTrueNASVMStatus,
   partitionTrueNASResourceWarningSystems,
   type TrueNASVMStatusFilter,
@@ -176,12 +174,7 @@ export const TrueNASVirtualMachinesTable: Component<{
   const displayedFreshness = createMemo(() =>
     partitionTrueNASResourceWarningSystems(sortedRows(), props.scope),
   );
-  const hasLiveStaleAge = createMemo(() =>
-    sortedRows().some((resource) => typeof getTrueNASStaleNotice(resource)?.lastReadingMs === 'number'),
-  );
-  const readStaleNow = createMemo<() => number | undefined>(() =>
-    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
-  );
+  const readStaleNow = createTrueNASStaleNowReader(sortedRows);
 
   return (
     <TrueNASTableFrame
@@ -191,18 +184,8 @@ export const TrueNASVirtualMachinesTable: Component<{
       searchPlaceholder="Search TrueNAS VMs"
       statusOptions={TRUENAS_VM_STATUS_OPTIONS}
       rowNoun="VMs"
-      notice={
-        <TrueNASFreshnessNotices
-          collectionFailed={displayedFreshness().collectionFailed}
-          stale={displayedFreshness().stale}
-          collectionTestId="truenas-vms-collection-notice"
-          collectionHeading="Some TrueNAS VM collections failed."
-          collectionBody="Affected VM states and configuration details reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS VM data. Check the affected TrueNAS connections in Settings."
-          staleTestId="truenas-vms-stale-notice"
-          staleHeading="Some TrueNAS VM readings are stale."
-          staleBody="Affected VM states and configuration details reflect the last successful TrueNAS poll, not current conditions."
-        />
-      }
+      freshnessKind="vms"
+      freshness={displayedFreshness()}
       title="Virtual Machines"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
       header={
