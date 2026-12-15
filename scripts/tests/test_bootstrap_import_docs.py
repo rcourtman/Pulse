@@ -117,6 +117,8 @@ class BootstrapImportDocsTest(unittest.TestCase):
             "240.0.0.0/4",
             "Apprise command-line targets",
             "HTTP 403 (`Backup not imported.`)",
+            "External watchdog (`deadMan.pingUrl`)",
+            "organisation backup imports (`POST /api/config/import`) enforce that same policy on `deadMan.pingUrl`",
             "bound_by_token_ids",
             "bound_by_token_names",
             "Settings → Security → API Access",
@@ -131,6 +133,7 @@ class BootstrapImportDocsTest(unittest.TestCase):
         limits = (ROOT / "internal/api/configapi/config_import_tenant_limits.go").read_text(encoding="utf-8")
         self.assertIn("Backup not imported. Its Apprise command-line targets", limits)
         self.assertIn('message: "Backup not imported. "', limits)
+        self.assertIn('checkTenantImportDestination(ctx, "External watchdog", archive.DeadMan.PingURL)', limits)
         outbound = (ROOT / "pkg/securityutil/outbound_http.go").read_text(encoding="utf-8")
         for addr in (
             "169.254.170.0/24",

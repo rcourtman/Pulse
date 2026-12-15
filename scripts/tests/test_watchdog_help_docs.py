@@ -657,6 +657,41 @@ class WatchdogHelpDocsTest(unittest.TestCase):
             with self.subTest(trust_phrase=phrase):
                 self.assertIn(phrase, trust_text)
 
+    def test_alerting_watchdog_clock_and_import_outbound_policy_match_runtime(self) -> None:
+        alerting_doc = ROOT / "docs/ALERTING.md"
+        alerting_mirror = ROOT / "frontend-modern/public/docs/ALERTING.md"
+        self.assertEqual(alerting_doc.read_bytes(), alerting_mirror.read_bytes())
+
+        deadman_ui = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "now() - getServerClockOffsetMs()",
+            "DEAD_MAN_STATUS_READ_OVERDUE_MS",
+            "Status read overdue",
+            "No recent heartbeat",
+        ):
+            with self.subTest(deadman_ui_token=token):
+                self.assertIn(token, deadman_ui)
+
+        import_limits = (
+            ROOT / "internal/api/configapi/config_import_tenant_limits.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            'checkTenantImportDestination(ctx, "External watchdog", archive.DeadMan.PingURL)',
+            import_limits,
+        )
+
+        alerting_text = plain(alerting_doc.read_text(encoding="utf-8"))
+        for phrase in (
+            "Resource maintenance-window defaults under Operator overrides, optimistic acknowledgement timestamps, and External watchdog heartbeat freshness (No recent heartbeat) also use server wall time",
+            "cannot pre-fill an already-expired maintenance window",
+            "External watchdog status-read age (Status read overdue) measures elapsed time on the local clock so a skewed browser clock neither locks a healthy watchdog on Status read overdue nor hides a genuinely stalled status read",
+            "Importing a configuration backup (POST /api/config/import) with an excluded External watchdog ping URL is refused the same way with HTTP 403 (Backup not imported.) before anything is staged",
+        ):
+            with self.subTest(alerting_phrase=phrase):
+                self.assertIn(phrase, alerting_text)
+
 
 if __name__ == "__main__":
     unittest.main()

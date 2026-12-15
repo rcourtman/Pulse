@@ -97,8 +97,9 @@ API tokens and SSO configuration unchanged, and returns
 `"accessCredentialsRestored": false`.
 
 **Organisation outbound and Apprise limits.** An organisation administrator or
-organisation-bound token cannot import a backup whose Proxmox or SMTP
-connections point at addresses excluded by the tenant outbound policy (the
+organisation-bound token cannot import a backup whose Proxmox, SMTP, or
+External watchdog (`deadMan.pingUrl`) connections point at addresses excluded by
+the tenant outbound policy (the
 Pulse server's loopback, link-local or cloud metadata addresses, including cloud
 credential and platform metadata ranges `169.254.169.0/24`, `169.254.170.0/24`,
 `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192` and
@@ -119,7 +120,9 @@ Ranges for Webhooks** at both URL validation and dial time (covering literals,
 IPv4-mapped and NAT64/6to4/Teredo/ISATAP transition forms, trailing-dot
 metadata hostnames, and resolved DNS answers). External watchdog updates
 (`PUT /api/alerts/deadman`) also apply the tenant outbound policy for
-organisation administrators, and Cloud Companion off-site webhooks also refuse
+organisation administrators, and organisation backup imports
+(`POST /api/config/import`) enforce that same policy on `deadMan.pingUrl`. Cloud
+Companion off-site webhooks also refuse
 private, loopback, link-local, and special-use internal ranges.
 
 **The archive passphrase is not a sign-in credential.** It decrypts the file;
