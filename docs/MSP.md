@@ -169,7 +169,9 @@ Tenant outbound connections follow different rules depending on whether the
 control plane runs on Pulse Cloud or on your own host:
 
 - **Pulse Cloud hosted MSP (`PULSE_HOSTED_MODE`):** Tenant connections,
-  availability checks, address probes, and SMTP targets refuse private networks
+  availability checks, address probes, SMTP targets, and External watchdog
+  (dead-man switch) ping URLs (`/api/alerts/deadman`, returning HTTP `403`
+  without saving) refuse private networks
   (`RFC 1918`, `fc00::/7`), loopback, link-local, shared and special-use
   internal ranges (`100.64.0.0/10` such as CGNAT/Tailscale, `192.0.0.0/24`,
   `198.18.0.0/15`, `240.0.0.0/4`), cloud metadata and platform-credential
@@ -180,7 +182,8 @@ control plane runs on Pulse Cloud or on your own host:
   zero-VPN [outbound agent proxy](#connecting-proxmox-or-pbs-without-a-vpn-outbound-agent-proxy)
   rather than direct private-IP polling.
 - **Provider-hosted MSP and self-hosted shared-process organizations:** Private
-  and overlay networks remain reachable through your VPN or tunnel, while tenant
+  and overlay networks remain reachable through your VPN or tunnel (including
+  LAN External watchdog receivers), while tenant
   administrators remain blocked from loopback, link-local, and those cloud
   metadata and credential endpoints.
 - **OIDC and SAML identity-provider fetches:** OIDC discovery, JWKS key

@@ -305,6 +305,34 @@ class CloudMigrationDocsTest(unittest.TestCase):
         self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip)", webhook_delivery)
         self.assertIn("pkgsecurityutil.IsCloudMetadataIP(ip) || pkgsecurityutil.IsSpecialUseInternalIP(ip)", companion_go)
 
+    def test_cloud_and_msp_guides_document_watchdog_tenant_policy_and_fetch_url_floor(self):
+        cloud_src = ROOT / "docs/CLOUD.md"
+        cloud_mirror = ROOT / "frontend-modern/public/docs/CLOUD.md"
+        self.assertEqual(cloud_src.read_bytes(), cloud_mirror.read_bytes())
+        cloud_flat = " ".join(cloud_src.read_text(encoding="utf-8").split())
+        for phrase in (
+            "External watchdog (dead-man switch) ping URLs (`/api/alerts/deadman`, HTTP `403` without saving)",
+            "AI `fetch_url` enforces the same unconditional cloud metadata floor with pre-connect pinned-IP dialing",
+        ):
+            with self.subTest(doc="CLOUD.md", phrase=phrase):
+                self.assertIn(phrase, cloud_flat)
+
+        msp_src = ROOT / "docs/MSP.md"
+        msp_mirror = ROOT / "frontend-modern/public/docs/MSP.md"
+        self.assertEqual(msp_src.read_bytes(), msp_mirror.read_bytes())
+        msp_flat = " ".join(msp_src.read_text(encoding="utf-8").split())
+        for phrase in (
+            "External watchdog (dead-man switch) ping URLs (`/api/alerts/deadman`, returning HTTP `403` without saving)",
+            "including LAN External watchdog receivers",
+        ):
+            with self.subTest(doc="MSP.md", phrase=phrase):
+                self.assertIn(phrase, msp_flat)
+
+        alerts_go = (ROOT / "internal/api/alerting/alerts.go").read_text(encoding="utf-8")
+        self.assertIn("securityutil.CheckTenantOutboundDestination(r.Context(), config.PingURL)", alerts_go)
+        ai_service = (ROOT / "internal/ai/service.go").read_text(encoding="utf-8")
+        self.assertIn("securityutil.DialPinnedIPs(", ai_service)
+
 
 if __name__ == "__main__":
     unittest.main()
