@@ -214,6 +214,41 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
         self.assertIn("getPhysicalDiskInlineStaleLabel", disk_list)
         self.assertIn("hasPhysicalDiskCollectionFailure", disk_drawer)
 
+    def test_vm_disk_monitoring_documents_server_anchored_staleness_clocks(self) -> None:
+        vm_disk = normalized_text("docs/VM_DISK_MONITORING.md")
+        vm_disk_mirror = (ROOT / "frontend-modern/public/docs/VM_DISK_MONITORING.md").read_bytes()
+        self.assertEqual(vm_disk_mirror, (ROOT / "docs/VM_DISK_MONITORING.md").read_bytes())
+
+        for phrase in (
+            "Across **Workloads**, **Storage → Physical Disks**, and **Machines** (`/standalone/machines`), those live-ticking silence ages anchor to live Pulse server wall time rather than raw browser clock time.",
+            "same-origin non-cached HTTP `Date` headers (ignoring responses with `Age > 0`) and live WebSocket `pong` timestamps, never monitoring snapshot `lastUpdate` timestamps.",
+            "engaging above 2.5 seconds of measured skew and releasing below 1.5 seconds",
+            "keeps NTP-synced browsers at a `0 ms` offset",
+            "Published releases through `v6.10.0` do not yet include this server-clock anchoring.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, vm_disk)
+
+        relative_clock = (
+            ROOT / "frontend-modern/src/utils/relativeTimeClock.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "export function getServerNow()",
+            "export function observeServerDateHeader(",
+            "SERVER_CLOCK_OFFSET_ENGAGE_MS = 2_500;",
+            "SERVER_CLOCK_OFFSET_RELEASE_MS = 1_500;",
+        ):
+            with self.subTest(relative_clock_marker=marker):
+                self.assertIn(marker, relative_clock)
+
+        for rel_path in (
+            "frontend-modern/src/features/storageBackups/storageStaleAge.ts",
+            "frontend-modern/src/features/standalone/standaloneStaleness.ts",
+            "frontend-modern/src/features/platformPage/resourceStaleness.ts",
+        ):
+            with self.subTest(source_file=rel_path):
+                self.assertIn("getServerNow()", (ROOT / rel_path).read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
