@@ -688,4 +688,73 @@ describe('vitest project partitioning and conditional setup helpers', () => {
     ).toBe('/tmp/readonly-vitest-cc');
     expect(failingEnv.NODE_COMPILE_CACHE).toBe('/tmp/readonly-vitest-cc');
   });
+
+  it('admits function-scoped reactive hook tests to shared pools while isolating top-level reactive state and apiClient', () => {
+    const root = createFixtureRoot({
+      'src/hooks/useCounter.ts': [
+        'import { createSignal } from "solid-js";',
+        'export function useCounter() {',
+        '  const [count, setCount] = createSignal(0);',
+        '  return { count, inc: () => setCount((n) => n + 1) };',
+        '}',
+      ].join('\n'),
+      'src/hooks/moduleSignal.ts': [
+        'import { createSignal } from "solid-js";',
+        'export const [',
+        '  sharedCount,',
+        '  setSharedCount,',
+        '] = createSignal(0);',
+      ].join('\n'),
+      'src/utils/apiClient.ts': 'export const apiFetch = async () => null;\n',
+      'src/hooks/__tests__/useCounter.test.ts': [
+        'import { createRoot, createSignal } from "solid-js";',
+        'import { useCounter } from "../useCounter";',
+        'export const run = () => createRoot((dispose) => {',
+        '  const [step] = createSignal(1);',
+        '  const counter = useCounter();',
+        '  dispose();',
+        '  return counter.count() + step();',
+        '});',
+      ].join('\n'),
+      'src/hooks/__tests__/detachedReactive.test.ts': [
+        'import { createSignal } from "solid-js";',
+        'export const run = () => {',
+        '  const [label] = createSignal("ok");',
+        '  const el = document.createElement("div");',
+        '  el.textContent = label();',
+        '  return el.textContent;',
+        '};',
+      ].join('\n'),
+      'src/hooks/__tests__/topLevelSignal.test.ts': [
+        'import { createSignal } from "solid-js";',
+        'const [',
+        '  leaked,',
+        '  setLeaked,',
+        '] = createSignal(0);',
+        'export const out = [leaked, setLeaked];',
+      ].join('\n'),
+      'src/hooks/__tests__/topLevelBareRoot.test.ts': [
+        'import { createRoot } from "solid-js";',
+        'createRoot(() => {});',
+      ].join('\n'),
+      'src/hooks/__tests__/importsModuleSignal.test.ts': [
+        'import { sharedCount } from "../moduleSignal";',
+        'export const out = sharedCount();',
+      ].join('\n'),
+      'src/hooks/__tests__/importsApiClient.test.ts': [
+        'import { apiFetch } from "@/utils/apiClient";',
+        'export const out = apiFetch;',
+      ].join('\n'),
+    });
+
+    const { nodeSharedFiles, nodeIsolatedFiles, jsdomSharedFiles } = partitionVitestFiles(root);
+    expect(nodeSharedFiles).toEqual(['src/hooks/__tests__/useCounter.test.ts']);
+    expect(jsdomSharedFiles).toEqual(['src/hooks/__tests__/detachedReactive.test.ts']);
+    expect(nodeIsolatedFiles).toEqual([
+      'src/hooks/__tests__/importsApiClient.test.ts',
+      'src/hooks/__tests__/importsModuleSignal.test.ts',
+      'src/hooks/__tests__/topLevelBareRoot.test.ts',
+      'src/hooks/__tests__/topLevelSignal.test.ts',
+    ]);
+  });
 });
