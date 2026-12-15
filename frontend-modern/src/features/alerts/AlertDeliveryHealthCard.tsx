@@ -45,6 +45,8 @@ interface AlertDeliveryHealthCardProps {
   dismissingFailures?: boolean;
   onRetryFailures?: () => void;
   onDismissFailures?: () => void;
+  selectedFailureClass?: string | null;
+  onSelectFailureClass?: (failureClass: string | null) => void;
   detailsHref?: string;
   detailLevel?: 'summary' | 'full';
   showRefresh?: boolean;
@@ -99,9 +101,14 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
     const action = pendingAction();
     const count = terminalFailureCount();
     if (!action || count <= 0) return '';
-    return action === 'retry'
-      ? getAlertDestinationsDeliveryRetryConfirmation(count)
-      : getAlertDestinationsDeliveryDismissConfirmation(count);
+    if (action === 'retry') {
+      const breakdown = failureBreakdown();
+      return getAlertDestinationsDeliveryRetryConfirmation(count, {
+        hasNotRetried: breakdown.some((item) => item.notRetried),
+        hasRateLimited: breakdown.some((item) => item.failureClass === 'rate_limited'),
+      });
+    }
+    return getAlertDestinationsDeliveryDismissConfirmation(count);
   };
   const completedRetentionDays = () => props.health?.completedRetentionDays ?? 7;
   const deadLetterRetentionDays = () => props.health?.deadLetterRetentionDays ?? 30;
@@ -345,25 +352,65 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
             </div>
             <ul class="mt-2 divide-y divide-border-subtle">
               <For each={failureBreakdown()}>
-                {(item) => (
-                  <li class="flex flex-col gap-0.5 py-1.5 first:pt-0 last:pb-0 sm:flex-row sm:items-baseline sm:gap-2.5">
-                    <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-base-content">
-                      <span>{item.label}</span>
-                      <span class="rounded-sm bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-red-800 dark:bg-red-900/40 dark:text-red-200">
-                        {item.count}
-                      </span>
-                      <Show when={item.notRetried}>
-                        <span
-                          class="rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium text-base-content"
-                          data-testid="delivery-health-not-retried"
+                {(item) => {
+                  const isSelected = () => props.selectedFailureClass === item.failureClass;
+                  return (
+                    <li class="flex flex-col gap-0.5 py-1.5 first:pt-0 last:pb-0 sm:flex-row sm:items-baseline sm:gap-2.5">
+                      <span class="inline-flex shrink-0 flex-wrap items-center gap-1.5 text-xs font-semibold text-base-content">
+                        <Show
+                          when={props.onSelectFailureClass}
+                          fallback={
+                            <>
+                              <span>{item.label}</span>
+                              <span class="rounded-sm bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-red-800 dark:bg-red-900/40 dark:text-red-200">
+                                {item.count}
+                              </span>
+                            </>
+                          }
                         >
-                          Not retried
-                        </span>
-                      </Show>
-                    </span>
-                    <span class="text-xs leading-relaxed text-muted">{item.guidance}</span>
-                  </li>
-                )}
+                          <button
+                            type="button"
+                            aria-pressed={isSelected()}
+                            data-testid={`delivery-health-cause-filter-${item.failureClass}`}
+                            title={
+                              isSelected()
+                                ? `Clear ${item.label} filter in Recent delivery activity (${item.count} in last ${failureWindowDays()} days)`
+                                : `Filter Recent delivery activity by ${item.label} (${item.count} in last ${failureWindowDays()} days)`
+                            }
+                            onClick={() =>
+                              props.onSelectFailureClass?.(isSelected() ? null : item.failureClass)
+                            }
+                            class={`inline-flex min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 text-left text-xs font-semibold transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
+                              isSelected()
+                                ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
+                                : 'border-border bg-surface-alt text-base-content hover:bg-surface-hover'
+                            }`}
+                          >
+                            <span>{item.label}</span>
+                            <span
+                              class={`rounded-sm px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                                isSelected()
+                                  ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200'
+                                  : 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200'
+                              }`}
+                            >
+                              {item.count}
+                            </span>
+                          </button>
+                        </Show>
+                        <Show when={item.notRetried}>
+                          <span
+                            class="rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium text-base-content"
+                            data-testid="delivery-health-not-retried"
+                          >
+                            Not retried
+                          </span>
+                        </Show>
+                      </span>
+                      <span class="text-xs leading-relaxed text-muted">{item.guidance}</span>
+                    </li>
+                  );
+                }}
               </For>
             </ul>
             <Show when={failureBreakdown().some((item) => item.notRetried)}>

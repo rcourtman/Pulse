@@ -6,6 +6,7 @@ import {
   ALERT_DESTINATION_MINIMUM_SEVERITY_HELP,
   ALERT_DESTINATION_MINIMUM_SEVERITY_LABEL,
   ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE,
+  compareDeliveryFailureClasses,
   getAlertDestinationsDeliveryConfirmCancelLabel,
   getAlertDestinationsDeliveryDismissConfirmLabel,
   getAlertDestinationsDeliveryPausedActionLabel,
@@ -70,6 +71,7 @@ import {
   getAlertDestinationsRetryLabel,
   getAlertDestinationsStatusLabel,
   getAlertDestinationsWebhookLoadError,
+  isDeliveryFailureClassNotRetried,
 } from '@/utils/alertDestinationsPresentation';
 
 describe('alertDestinationsPresentation', () => {
@@ -537,5 +539,46 @@ describe('alert destinations delivery paused copy', () => {
       );
     }
     setActiveLocale(DEFAULT_LOCALE);
+  });
+
+  it('classifies non-retryable failure causes, orders causes consistently, and adapts retry confirmation copy', () => {
+    for (const nonRetryable of ['authentication', 'configuration', 'rejected', 'tls']) {
+      expect(isDeliveryFailureClassNotRetried(nonRetryable)).toBe(true);
+    }
+    for (const retryable of [
+      'connectivity',
+      'rate_limited',
+      'server_error',
+      'unknown',
+      undefined,
+    ]) {
+      expect(isDeliveryFailureClassNotRetried(retryable)).toBe(false);
+    }
+
+    const sorted = [
+      ['unknown', 2] as const,
+      ['rate_limited', 4] as const,
+      ['authentication', 2] as const,
+      ['connectivity', 2] as const,
+    ].sort(([lk, lc], [rk, rc]) => compareDeliveryFailureClasses(lk, lc, rk, rc));
+    expect(sorted.map(([k]) => k)).toEqual([
+      'rate_limited',
+      'authentication',
+      'connectivity',
+      'unknown',
+    ]);
+
+    expect(getAlertDestinationsDeliveryRetryConfirmation(2, { hasNotRetried: true })).toContain(
+      'causes marked Not retried will fail again',
+    );
+    expect(getAlertDestinationsDeliveryRetryConfirmation(2, { hasRateLimited: true })).toContain(
+      'Wait until provider rate limits clear',
+    );
+    expect(
+      getAlertDestinationsDeliveryRetryConfirmation(2, {
+        hasNotRetried: false,
+        hasRateLimited: false,
+      }),
+    ).toBe(getAlertDestinationsDeliveryRetryConfirmation(2));
   });
 });

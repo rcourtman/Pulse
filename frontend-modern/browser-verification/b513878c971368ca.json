@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "d47a686bc1326c181e37e61b274475360bc40297",
+  "verified_at": "2026-12-15T10:37:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "87612afb9aeff7915a524795ba0b86de7b4b24ca0035288c062bb2103e7fa85d",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "ac259863da9b07ce9538f4f9f01cc8188e364524bf51e978dce74d2f773a0b32",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "f4c26e8c4b3038a212e720237d5834aff4c9b95311502ca5d7f25f699e765f31",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "f98baa53510bcb6f1036adce9829c830208b2e4351f233bcea7708a6a9d65c13"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "degraded notification delivery health card with mixed 7-day failure causes (rate_limited, authentication, connectivity, rejected) in light and dark themes",
+    "recent delivery activity list with inline Not retried badges on non-retryable failure rows (authentication, rejected) and untagged retryable rows (rate_limited, connectivity) at desktop 1440x900 and phone 390x844",
+    "synchronized failure-cause filter highlighting Authentication failure in both AlertDeliveryHealthCard and AlertDeliveryLogCard",
+    "inline Retry retained deliveries confirmation box warning about saved destination settings, Not retried causes, and provider rate limits in dark theme"
+  ],
+  "interactions": [
+    "paired before (d47a686bc1) vs after Chromium renders on /alerts/notifications via pulse-worker-browser with 0 console errors, 0 page errors, and 0 px horizontal overflow",
+    "clicked Authentication failure cause button in AlertDeliveryHealthCard to activate Failures & retries and narrow Recent delivery activity from 5 failures to 1 matching Ops Discord authentication failure row",
+    "clicked Retry retained deliveries in dark mode to verify cause-aware inline confirmation copy"
+  ]
+}
