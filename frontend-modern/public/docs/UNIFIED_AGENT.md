@@ -349,7 +349,9 @@ precedence. With checks off the agent also removes package results from
 queued reports before retrying delivery. Previously delivered reports are
 unaffected. Remote profiles and command access cannot grant this permission.
 
-The first host report starts a check. The agent reuses each result for 30
+Read-only Linux APT pending-update inspection runs directly in the collector
+without requiring an action runner or package-remediation authority.
+Once you opt in, the first host report starts a check. The agent reuses each result for 30
 minutes while running. Reports to Pulse and any configured observers include
 the update count, an inventory fingerprint, names and versions for up to 200
 pending packages, check time, error status and any restart requirement.

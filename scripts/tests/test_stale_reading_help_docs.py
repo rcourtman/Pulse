@@ -601,6 +601,11 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
     def test_agent_help_documents_runner_free_apt_inspection_and_windows_staging_flush(self):
         unified = norm(doc_text("docs/UNIFIED_AGENT.md"))
         for phrase in (
+            "After upgrading the agent, checks are off until you opt in on that machine.",
+            "`PULSE_ENABLE_APT_UPDATE_CHECKS=true`",
+            "To revoke permission, change the value to `false` and restart again.",
+            "removes package results from queued reports before retrying delivery",
+            "Remote profiles and command access cannot grant this permission.",
             "Read-only Linux APT pending-update inspection runs directly in the collector without requiring an action runner or package-remediation authority.",
             "`apt-get -s -o Debug::NoLocking=1 upgrade`",
             "clean environment (`LC_ALL=C`) with a 20-second deadline and process-group cancellation",
@@ -613,6 +618,8 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         security = norm(doc_text("docs/AGENT_SECURITY.md"))
         for phrase in (
             "Package commands stay with the runner.",
+            "The APT check requires a local opt-in on each machine",
+            "The server cannot turn it on.",
             "Read-only Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1 upgrade`) is a local monitoring read that runs in the collector without an action runner or privilege gain. Package installation and upgrade mutations remain runner-only and are refused on the collector command client.",
         ):
             with self.subTest(doc="AGENT_SECURITY.md", phrase=phrase):
