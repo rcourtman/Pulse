@@ -547,13 +547,23 @@ func firstTrimmed(values ...string) string {
 	return ""
 }
 
-func isASCIIString(s string) bool {
+func scanLowerASCIIHash(s string) (ascii, hasUpper bool, hash uint32) {
+	h := uint32(2166136261)
 	for i := 0; i < len(s); i++ {
-		if s[i] >= utf8.RuneSelf {
-			return false
+		c := s[i]
+		if c >= utf8.RuneSelf {
+			return false, false, 0
 		}
+		if c >= 'A' && c <= 'Z' {
+			hasUpper = true
+			c += 'a' - 'A'
+		}
+		h = (h ^ uint32(c)) * 16777619
 	}
-	return true
+	if h == 0 {
+		h = 1
+	}
+	return true, hasUpper, h
 }
 
 func equalLowerASCII(a, b string) bool {
@@ -582,8 +592,9 @@ func uniqueTrimmed(values ...string) []string {
 	// the returned slice to the exact deduplicated count.
 	var smallAliases [8]string
 	var smallKeys [8]string
-	var smallASCII [8]bool
+	var smallHashes [8]uint32
 	var smallCount int
+	var hasNonASCII bool
 	var seen map[string]struct{}
 	var aliases []string
 	for _, value := range values {
@@ -601,22 +612,29 @@ func uniqueTrimmed(values ...string) []string {
 			continue
 		}
 
-		ascii := isASCIIString(trimmed)
+		ascii, hasUpper, h := scanLowerASCIIHash(trimmed)
 		var key string
 		duplicate := false
 		if ascii {
 			for i := 0; i < smallCount; i++ {
-				if smallASCII[i] {
-					if equalLowerASCII(smallAliases[i], trimmed) {
+				prevHash := smallHashes[i]
+				if prevHash == h {
+					if !hasUpper && smallKeys[i] != "" {
+						if smallKeys[i] == trimmed {
+							duplicate = true
+							break
+						}
+					} else if equalLowerASCII(smallAliases[i], trimmed) {
 						duplicate = true
 						break
 					}
-				} else if equalLowerASCII(smallKeys[i], trimmed) {
+				} else if hasNonASCII && prevHash == 0 && equalLowerASCII(smallKeys[i], trimmed) {
 					duplicate = true
 					break
 				}
 			}
 		} else {
+			hasNonASCII = true
 			key = strings.ToLower(trimmed)
 			for i := 0; i < smallCount; i++ {
 				prevKey := smallKeys[i]
@@ -635,9 +653,11 @@ func uniqueTrimmed(values ...string) []string {
 		}
 		if smallCount < len(smallAliases) {
 			smallAliases[smallCount] = trimmed
-			smallASCII[smallCount] = ascii
+			smallHashes[smallCount] = h
 			if !ascii {
 				smallKeys[smallCount] = key
+			} else if !hasUpper {
+				smallKeys[smallCount] = trimmed
 			}
 			smallCount++
 			continue
@@ -654,7 +674,11 @@ func uniqueTrimmed(values ...string) []string {
 		aliases = make([]string, smallCount, min(len(values), 16))
 		copy(aliases, smallAliases[:smallCount])
 		if key == "" {
-			key = strings.ToLower(trimmed)
+			if ascii && !hasUpper {
+				key = trimmed
+			} else {
+				key = strings.ToLower(trimmed)
+			}
 		}
 		seen[key] = struct{}{}
 		aliases = append(aliases, trimmed)
