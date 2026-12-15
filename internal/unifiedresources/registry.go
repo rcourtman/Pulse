@@ -182,6 +182,7 @@ type ResourceRegistry struct {
 	// including the intervals between records in a batch.
 	mutationSeq            uint64
 	canonicalMetadataDirty bool
+	canonicalIdentityFresh bool
 	viewsDirty             bool
 	cachedReadOnlyList     []Resource
 	cachedReadOnlyTargets  map[string]MetricsTarget
@@ -262,6 +263,7 @@ func (rr *ResourceRegistry) invalidateViewsLocked() {
 	rr.mutationSeq++
 	rr.viewsDirty = true
 	rr.canonicalMetadataDirty = true
+	rr.canonicalIdentityFresh = false
 	rr.cachedReadOnlyList = nil
 	rr.cachedReadOnlyTargets = nil
 }
@@ -270,9 +272,18 @@ func (rr *ResourceRegistry) ensureCanonicalMetadataLocked() {
 	if !rr.canonicalMetadataDirty {
 		return
 	}
-	for _, resource := range rr.resources {
-		RefreshCanonicalMetadata(resource)
+	var summaryIntern map[string]string
+	if len(rr.resources) > 8 {
+		summaryIntern = make(map[string]string, 32)
 	}
+	for _, resource := range rr.resources {
+		if !rr.canonicalIdentityFresh || resource.Canonical == nil {
+			RefreshCanonicalIdentity(resource)
+		}
+		RefreshPlatformScopes(resource)
+		refreshPolicyMetadataWithIntern(resource, summaryIntern)
+	}
+	rr.canonicalIdentityFresh = true
 	rr.canonicalIdentityIndex = nil
 	rr.canonicalMetadataDirty = false
 }
@@ -779,6 +790,7 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 	rr.refreshCanonicalIdentitiesLocked()
 	rr.markStaleLocked(time.Now().UTC(), thresholds)
 	rr.invalidateViewsLocked()
+	rr.canonicalIdentityFresh = true
 	rr.ingestStaleThresholds = nil
 	rr.mu.Unlock()
 }
@@ -856,6 +868,7 @@ func (rr *ResourceRegistry) ingestRecords(source DataSource, records []IngestRec
 	rr.refreshProxmoxSensorSetupLocked()
 	rr.refreshCanonicalIdentitiesLocked()
 	rr.invalidateViewsLocked()
+	rr.canonicalIdentityFresh = true
 	rr.ingestStaleThresholds = nil
 	rr.mu.Unlock()
 }
@@ -878,7 +891,30 @@ func (rr *ResourceRegistry) retainSupersededCanonicalIDs(resourceID string, supe
 		return
 	}
 
-	ids := append([]string(nil), resource.SupersededCanonicalIDs...)
+	hasNew := false
+	for _, rawID := range supersededIDs {
+		supersededID := CanonicalResourceID(rawID)
+		if supersededID == "" || supersededID == resourceID {
+			continue
+		}
+		found := false
+		for _, existingID := range resource.SupersededCanonicalIDs {
+			if strings.EqualFold(strings.TrimSpace(existingID), supersededID) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			hasNew = true
+			break
+		}
+	}
+	if !hasNew {
+		return
+	}
+
+	var stack [16]string
+	ids := append(stack[:0], resource.SupersededCanonicalIDs...)
 	for _, supersededID := range supersededIDs {
 		supersededID = CanonicalResourceID(supersededID)
 		if supersededID == "" || supersededID == resourceID {
@@ -1125,6 +1161,7 @@ func (rr *ResourceRegistry) ingestResources(resources []Resource, thresholds map
 	rr.refreshCanonicalIdentitiesLocked()
 	rr.markStaleLocked(time.Now().UTC(), thresholds)
 	rr.invalidateViewsLocked()
+	rr.canonicalIdentityFresh = true
 	rr.mu.Unlock()
 }
 
@@ -2035,7 +2072,27 @@ func (rr *ResourceRegistry) collectSourceTargetsLocked(resourceID string, resour
 
 // buildSourceTargetsIndexLocked inverts every bySource mapping in one pass.
 func (rr *ResourceRegistry) buildSourceTargetsIndexLocked() map[string][]SourceTarget {
-	index := make(map[string][]SourceTarget, len(rr.resources))
+	counts := make(map[string]int, len(rr.resources))
+	total := 0
+	for _, mapping := range rr.bySource {
+		for _, mappedID := range mapping {
+			if rr.resources[mappedID] == nil {
+				continue
+			}
+			counts[mappedID]++
+			total++
+		}
+	}
+	index := make(map[string][]SourceTarget, len(counts))
+	if total == 0 {
+		return index
+	}
+	slab := make([]SourceTarget, total)
+	pos := 0
+	for mappedID, count := range counts {
+		index[mappedID] = slab[pos : pos : pos+count]
+		pos += count
+	}
 	for source, mapping := range rr.bySource {
 		for sourceID, mappedID := range mapping {
 			resource := rr.resources[mappedID]
@@ -2419,8 +2476,14 @@ func (rr *ResourceRegistry) declareGuestSupersededEras(newID string, resourceTyp
 	// Project each alias directly instead of retaining a second slice of
 	// un-hashed source IDs for this guest.
 	nodes := nodeNamesByInstance[instance]
-	supersededIDs := make([]string, 0, len(nodes)+2)
-	seenIDs := map[string]struct{}{}
+	var supersededBuf [8]string
+	var seenIDBuf [8]string
+	var seenNodeBuf [8]string
+	supersededIDs := supersededBuf[:0]
+	seenIDCount := 0
+	seenNodeCount := 0
+	var seenIDs map[string]struct{}
+	var seenNodes map[string]struct{}
 	addSource := func(legacySourceID string) {
 		if legacySourceID == "" {
 			return
@@ -2429,31 +2492,75 @@ func (rr *ResourceRegistry) declareGuestSupersededEras(newID string, resourceTyp
 		if legacyID == newID {
 			return
 		}
-		if _, dup := seenIDs[legacyID]; dup {
-			return
+		if seenIDs != nil {
+			if _, dup := seenIDs[legacyID]; dup {
+				return
+			}
+			seenIDs[legacyID] = struct{}{}
+		} else {
+			for i := 0; i < seenIDCount; i++ {
+				if seenIDBuf[i] == legacyID {
+					return
+				}
+			}
+			if seenIDCount < len(seenIDBuf) {
+				seenIDBuf[seenIDCount] = legacyID
+				seenIDCount++
+			} else {
+				seenIDs = make(map[string]struct{}, len(seenIDBuf)+len(nodes))
+				for i := 0; i < seenIDCount; i++ {
+					seenIDs[seenIDBuf[i]] = struct{}{}
+				}
+				seenIDs[legacyID] = struct{}{}
+			}
 		}
-		seenIDs[legacyID] = struct{}{}
 		supersededIDs = append(supersededIDs, legacyID)
 	}
 	sourceID = normalizeSourceID(sourceID)
 	addSource(sourceID)
-	vmidText := strconv.Itoa(vmid)
-	seenNodes := map[string]struct{}{}
+	var vmidBuf [20]byte
+	vmidBytes := strconv.AppendInt(vmidBuf[:0], int64(vmid), 10)
+	vmidLen := len(vmidBytes)
 	addNode := func(nodeName string) {
 		nodeName = strings.TrimSpace(nodeName)
 		if nodeName == "" {
 			return
 		}
-		if _, dup := seenNodes[nodeName]; dup {
+		if seenNodes != nil {
+			if _, dup := seenNodes[nodeName]; dup {
+				return
+			}
+			seenNodes[nodeName] = struct{}{}
+		} else {
+			for i := 0; i < seenNodeCount; i++ {
+				if seenNodeBuf[i] == nodeName {
+					return
+				}
+			}
+			if seenNodeCount < len(seenNodeBuf) {
+				seenNodeBuf[seenNodeCount] = nodeName
+				seenNodeCount++
+			} else {
+				seenNodes = make(map[string]struct{}, len(seenNodeBuf)+len(nodes))
+				for i := 0; i < seenNodeCount; i++ {
+					seenNodes[seenNodeBuf[i]] = struct{}{}
+				}
+				seenNodes[nodeName] = struct{}{}
+			}
+		}
+		// In ordinary polls the provider's ID already names the current
+		// node. Compare before building the legacy source ID string.
+		needed := len(instance) + 1 + len(nodeName) + 1 + vmidLen
+		if len(sourceID) == needed &&
+			sourceID[len(instance)] == ':' &&
+			sourceID[len(instance)+1+len(nodeName)] == ':' &&
+			strings.HasPrefix(sourceID, instance) &&
+			sourceID[len(instance)+1:len(instance)+1+len(nodeName)] == nodeName &&
+			string(vmidBytes) == sourceID[len(sourceID)-vmidLen:] {
 			return
 		}
-		seenNodes[nodeName] = struct{}{}
-		legacySourceID := instance + ":" + nodeName + ":" + vmidText
-		// In ordinary polls the provider's ID already names the current
-		// node. Avoid hashing the same string twice.
-		if legacySourceID != sourceID {
-			addSource(legacySourceID)
-		}
+		legacySourceID := instance + ":" + nodeName + ":" + string(vmidBytes)
+		addSource(legacySourceID)
 	}
 	addNode(node)
 	for _, nodeName := range nodes {
@@ -5559,6 +5666,7 @@ func (rr *ResourceRegistry) applyDeferredManualLinks(thresholds map[DataSource]t
 	rr.refreshProxmoxSensorSetupLocked()
 	rr.refreshCanonicalIdentitiesLocked()
 	rr.invalidateViewsLocked()
+	rr.canonicalIdentityFresh = true
 }
 
 func (rr *ResourceRegistry) applyManualLinks(thresholds map[DataSource]time.Duration) {

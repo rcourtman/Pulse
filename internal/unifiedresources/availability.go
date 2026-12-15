@@ -63,12 +63,38 @@ func normalizeResourceAvailability(resource *Resource) {
 	resource.Availability = primaryAvailabilityCheck(resource.AvailabilityChecks)
 }
 
+func availabilityCheckPresent(check *AvailabilityData) bool {
+	if check == nil {
+		return false
+	}
+	return strings.TrimSpace(check.TargetID) != "" ||
+		strings.TrimSpace(check.Address) != "" ||
+		strings.TrimSpace(check.Protocol) != "" ||
+		check.Port != 0 ||
+		strings.TrimSpace(check.Path) != ""
+}
+
+func hasAvailabilityChecks(resource *Resource) bool {
+	if resource == nil {
+		return false
+	}
+	for i := range resource.AvailabilityChecks {
+		if availabilityCheckPresent(&resource.AvailabilityChecks[i]) {
+			return true
+		}
+	}
+	return availabilityCheckPresent(resource.Availability)
+}
+
 func mergeAvailabilityChecks(
 	existing []AvailabilityData,
 	existingPrimary *AvailabilityData,
 	incoming []AvailabilityData,
 	incomingPrimary *AvailabilityData,
 ) []AvailabilityData {
+	if len(existing) == 0 && existingPrimary == nil && len(incoming) == 0 && incomingPrimary == nil {
+		return nil
+	}
 	byKey := make(map[string]AvailabilityData, len(existing)+len(incoming)+2)
 	add := func(check AvailabilityData) {
 		key := availabilityCheckKey(check)
