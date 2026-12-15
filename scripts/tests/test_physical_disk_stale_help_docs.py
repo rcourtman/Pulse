@@ -235,8 +235,8 @@ class PhysicalDiskStaleHelpDocsTest(unittest.TestCase):
         for marker in (
             "export function getServerNow()",
             "export function observeServerDateHeader(",
-            "CLOCK_SKEW_ENGAGE_MS = 2500",
-            "CLOCK_SKEW_RELEASE_MS = 1500",
+            "SERVER_CLOCK_OFFSET_ENGAGE_MS = 2_500;",
+            "SERVER_CLOCK_OFFSET_RELEASE_MS = 1_500;",
         ):
             with self.subTest(relative_clock_marker=marker):
                 self.assertIn(marker, relative_clock)
