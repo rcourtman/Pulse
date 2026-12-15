@@ -15,16 +15,19 @@ FEATURE_HELPER = re.compile(
 )
 COMPONENT_HELPER = re.compile(
     rb"frontend-modern/src/components/(?:[A-Za-z0-9_-]+/)*"
-    rb"(?:use[A-Z][A-Za-z0-9_-]*|[A-Za-z][A-Za-z0-9_-]*Presentation)\.ts"
+    rb"(?:use[A-Z][A-Za-z0-9_-]*|Lazy[A-Z][A-Za-z0-9_-]*|"
+    rb"[A-Za-z][A-Za-z0-9_-]*(?:Presentation|Model))\.ts"
 )
-UTIL_PRESENTATION = re.compile(
-    rb"frontend-modern/src/utils/[A-Za-z][A-Za-z0-9_-]*Presentation\.ts"
+UTIL_UI_HELPER = re.compile(
+    rb"frontend-modern/src/utils/[A-Za-z][A-Za-z0-9_-]*"
+    rb"(?:Presentation|Display|State|Clock|Links)\.ts"
 )
 TEST = re.compile(
     rb"(?:"
     + SOURCE_DIR
     + rb"[A-Za-z0-9_.-]+\.(?:test|spec)\.tsx?|"
-    + rb"frontend-modern/src/utils/(?:__tests__/)?[A-Za-z][A-Za-z0-9_-]*Presentation"
+    + rb"frontend-modern/src/utils/(?:__tests__/)?[A-Za-z][A-Za-z0-9_-]*"
+    + rb"(?:Presentation|Display|State|Clock|Links)"
     + rb"(?:\.[A-Za-z0-9_-]+)*\.(?:test|spec)\.tsx?"
     + rb")"
 )
@@ -44,7 +47,7 @@ def is_admitted_component_source(path):
         COMPONENT.fullmatch(path)
         or FEATURE_HELPER.fullmatch(path)
         or COMPONENT_HELPER.fullmatch(path)
-        or UTIL_PRESENTATION.fullmatch(path)
+        or UTIL_UI_HELPER.fullmatch(path)
     )
 
 

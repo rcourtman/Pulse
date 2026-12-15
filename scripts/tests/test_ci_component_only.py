@@ -136,6 +136,27 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                     "frontend-modern/src/utils/workloadGuestPresentation.spec.ts",
                 ],
             ),
+            (
+                "component view-model and lazy wrapper helpers",
+                [
+                    "frontend-modern/src/components/shared/containerUpdateBadgeModel.ts",
+                    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerVmwareModel.ts",
+                    "frontend-modern/src/components/Infrastructure/LazyResourceDetailDrawer.ts",
+                    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+                    RECEIPT,
+                ],
+            ),
+            (
+                "utils UI display, state, clock, and docs-link helpers with tests",
+                [
+                    "frontend-modern/src/utils/relativeTimeClock.ts",
+                    "frontend-modern/src/utils/__tests__/relativeTimeClock.test.ts",
+                    "frontend-modern/src/utils/truenasDatasetState.ts",
+                    "frontend-modern/src/utils/vmwareDisplay.ts",
+                    "frontend-modern/src/utils/docsLinks.ts",
+                    "frontend-modern/src/utils/__tests__/docsLinks.test.ts",
+                ],
+            ),
         )
         for label, files in admitted_sets:
             with self.subTest(label=label):
@@ -149,6 +170,10 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
         for files in (
             [
                 "frontend-modern/src/utils/__tests__/alertIncidentPresentation.test.ts",
+                RECEIPT,
+            ],
+            [
+                "frontend-modern/src/utils/__tests__/relativeTimeClock.test.ts",
                 RECEIPT,
             ],
             [
@@ -170,7 +195,9 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
 
         excluded_paths = (
             "frontend-modern/src/components/Settings/model.ts",
+            "frontend-modern/src/components/Settings/Model.ts",
             "frontend-modern/src/components/Settings/usemodel.ts",
+            "frontend-modern/src/components/Infrastructure/lazyDrawer.ts",
             "frontend-modern/src/features/platformPage/types.d.ts",
             "frontend-modern/src/utils/featureReleases.json",
             "frontend-modern/src/utils/featureReleases.ts",
@@ -178,7 +205,12 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
             "frontend-modern/src/utils/agentInstallCommand.ts",
             "frontend-modern/src/utils/workloads.ts",
             "frontend-modern/src/utils/Presentation.ts",
+            "frontend-modern/src/utils/Display.ts",
+            "frontend-modern/src/utils/State.ts",
+            "frontend-modern/src/utils/Clock.ts",
+            "frontend-modern/src/utils/Links.ts",
             "frontend-modern/src/utils/nested/alertPresentation.ts",
+            "frontend-modern/src/utils/nested/relativeTimeClock.ts",
             "frontend-modern/src/utils/__tests__/featureReleases.build.test.ts",
             "frontend-modern/src/utils/__tests__/agentInstallCommand.test.ts",
             "frontend-modern/src/api/connections.ts",
