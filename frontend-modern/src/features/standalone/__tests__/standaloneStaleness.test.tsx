@@ -7,6 +7,7 @@ import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativ
 import { AgentsMachinesTable } from '../AgentsMachinesTable';
 import { StandaloneVirtualMachinesTable } from '../StandaloneVirtualMachinesTable';
 import {
+  describeCollectionErrorStandaloneMachines,
   describeStaleStandaloneMachines,
   describeStaleStandaloneVMs,
   getStandaloneMachineStaleness,
@@ -14,6 +15,7 @@ import {
   getStandaloneVMStaleness,
   hasExplicitBackendAgentStaleness,
 } from '../standaloneStaleness';
+import { getResourceMetricsHistoryDeferredMetrics } from '@/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel';
 import { filterStandaloneVMs, mapStandaloneVMStatus } from '../standaloneVmTableModel';
 
 vi.mock('@/components/Infrastructure/ResourceDetailDrawer', () => ({
@@ -177,8 +179,15 @@ describe('standaloneStaleness helpers', () => {
     expect(hasExplicitBackendAgentStaleness(unknownMachine)).toBe(false);
     expect(hasExplicitBackendAgentStaleness(pendingOnlineMachine)).toBe(false);
     expect(getStandaloneMachineStaleness(erroredUnknownMachine, NOW)).toMatchObject({
-      badge: 'Stale data',
+      kind: 'collection-error',
+      badge: 'Collection error',
+      compactBadge: 'Collection error',
+      detailLead: 'Agent collection failed.',
       error: 'TLS handshake failed',
+    });
+    expect(getStandaloneMachineStatusIndicator(erroredUnknownMachine, NOW)).toEqual({
+      variant: 'warning',
+      label: 'Collection error',
     });
     expect(hasExplicitBackendAgentStaleness(erroredUnknownMachine)).toBe(true);
 
@@ -319,6 +328,7 @@ describe('standaloneStaleness helpers', () => {
       agent: { agentVersion: '6.10.0', stale: true },
     });
     const machineNotice = getStandaloneMachineStaleness(neverReportedMachine, NOW);
+    expect(machineNotice?.kind).toBe('stale');
     expect(machineNotice?.age).toBeNull();
     expect(machineNotice?.lastReadingMs).toBeNull();
     expect(machineNotice?.badge).toBe('Stale data');
@@ -564,6 +574,195 @@ describe('AgentsMachinesTable stale telemetry presentation', () => {
     );
     expect(screen.getByTestId('agent-machine-stale-notice-detail')).toHaveTextContent(
       /Last report 43m ago\./,
+    );
+  });
+
+  it('separates explicit agent collection errors from quiet staleness across banners, rows, Agent tags, search, drawers, and History', async () => {
+    const [machines, setMachines] = createStore<Resource[]>([
+      makeMachine({
+        id: 'agent:nas-auth-01',
+        name: 'nas-auth-01',
+        lastSeen: NOW - 18 * 60_000,
+        sourceStatus: {
+          agent: {
+            status: 'unauthorized',
+            lastSeen: new Date(NOW - 18 * 60_000).toISOString(),
+            error: 'API token rejected by host agent',
+          },
+        },
+        agent: {
+          agentVersion: '6.10.0',
+          stale: false,
+          lastReportAt: new Date(NOW - 18 * 60_000).toISOString(),
+        },
+      }),
+      makeMachine({
+        id: 'agent:edge-err-02',
+        name: 'edge-err-02',
+        lastSeen: NOW - 12 * 60_000,
+        sourceStatus: {
+          agent: {
+            status: 'error',
+            lastSeen: new Date(NOW - 12 * 60_000).toISOString(),
+            error: 'collector probe failed: permission denied',
+          },
+        },
+        agent: {
+          agentVersion: '6.10.0',
+          stale: false,
+          lastReportAt: new Date(NOW - 12 * 60_000).toISOString(),
+        },
+      }),
+      makeMachine({
+        id: 'agent:unaged-unauth-03',
+        name: 'unaged-unauth-03',
+        lastSeen: Date.parse('0001-01-01T00:00:00Z'),
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '43m' }] },
+        sourceStatus: {
+          agent: { status: 'unauthorized', lastSeen: '0001-01-01T00:00:00Z' },
+          availability: { status: 'stale', lastSeen: new Date(NOW - 43 * 60_000).toISOString() },
+        },
+        agent: { agentVersion: '6.10.0', stale: false },
+      }),
+      makeMachine({
+        id: 'agent:lab-quiet-04',
+        name: 'lab-quiet-04',
+        lastSeen: NOW - 25 * 60_000,
+        health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale', detail: '25m' }] },
+        sourceStatus: {
+          agent: { status: 'stale', lastSeen: new Date(NOW - 25 * 60_000).toISOString() },
+        },
+        agent: {
+          agentVersion: '6.10.0',
+          stale: true,
+          lastReportAt: new Date(NOW - 25 * 60_000).toISOString(),
+        },
+      }),
+      makeMachine({ id: 'agent:prod-live-05', name: 'prod-live-05' }),
+    ]);
+
+    expect(
+      describeCollectionErrorStandaloneMachines(
+        [
+          { name: 'nas-auth-01', age: '18m', lastReadingMs: NOW - 18 * 60_000 },
+          { name: 'edge-err-02', age: '12m', lastReadingMs: NOW - 12 * 60_000 },
+        ],
+        NOW,
+      ),
+    ).toBe(
+      'Agent collection failed for nas-auth-01 (18m) and edge-err-02 (12m). CPU, memory, disk, and sensor readings shown are last known values until collection recovers.',
+    );
+
+    // Unaged unauthorized host does not borrow unrelated availability staleness age (43m).
+    const unagedNotice = getStandaloneMachineStaleness(machines[2], NOW);
+    expect(unagedNotice).toMatchObject({
+      kind: 'collection-error',
+      badge: 'Collection error',
+      compactBadge: 'Collection error',
+      age: null,
+      detailLead: 'Agent authentication failed.',
+    });
+    expect(unagedNotice?.detail).not.toContain('43m');
+
+    // Deferred History carries the collection-error detail instead of quiet staleness wording.
+    const deferredAuth = getResourceMetricsHistoryDeferredMetrics(machines[0], NOW);
+    expect(deferredAuth.cpu?.message).toContain('Agent authentication failed.');
+    expect(deferredAuth.cpu?.message).toContain('API token rejected by host agent');
+    const deferredErr = getResourceMetricsHistoryDeferredMetrics(machines[1], NOW);
+    expect(deferredErr.cpu?.message).toContain('Agent collection failed.');
+    expect(deferredErr.cpu?.message).toContain('collector probe failed: permission denied');
+
+    render(() => (
+      <AgentsMachinesTable
+        resources={machines}
+        emptyIcon={<span />}
+        emptyTitle="No machines"
+        emptyDescription="Empty"
+      />
+    ));
+
+    // Separate collection-error and quiet-stale banners render independently.
+    expect(screen.getByTestId('agent-machines-collection-error-banner')).toHaveAttribute(
+      'role',
+      'status',
+    );
+    expect(screen.getByTestId('agent-machines-collection-error-banner-detail')).toHaveAttribute(
+      'aria-live',
+      'off',
+    );
+    expect(screen.getByTestId('agent-machines-collection-error-banner')).toHaveTextContent(
+      /Agent collection failed for unaged-unauth-03 \(no reading time reported\), nas-auth-01 \(18m\), and edge-err-02 \(12m\)\./,
+    );
+    expect(screen.getByTestId('agent-machines-stale-banner')).toHaveTextContent(
+      /Telemetry is stale for lab-quiet-04 \(25m\)\./,
+    );
+
+    // Row indicators, inline cues, and Agent column tags distinguish collection errors from quiet staleness.
+    const authRow = document.querySelector('[data-agents-machine-row="agent:nas-auth-01"]')!;
+    const errRow = document.querySelector('[data-agents-machine-row="agent:edge-err-02"]')!;
+    const quietRow = document.querySelector('[data-agents-machine-row="agent:lab-quiet-04"]')!;
+    expect(
+      within(authRow as HTMLElement).getByRole('img', { name: 'Collection error' }),
+    ).toBeInTheDocument();
+    expect(
+      authRow.querySelector('[data-agent-machine-freshness="collection-error"]'),
+    ).toHaveTextContent(/Collection error · 18m/);
+    expect(authRow).toHaveTextContent(/6\.10\.0\s*\(error\)/);
+    expect(
+      errRow.querySelector('[data-agent-machine-freshness="collection-error"]'),
+    ).toHaveTextContent(/Collection error · 12m/);
+    expect(quietRow.querySelector('[data-agent-machine-freshness="stale"]')).toHaveTextContent(
+      /Stale · 25m/,
+    );
+    expect(quietRow).toHaveTextContent(/6\.10\.0\s*\(stale\)/);
+
+    // Search for "collection error" matches only collection-error hosts (including unaged unauthorized).
+    const search = screen.getByPlaceholderText('Search machines');
+    await fireEvent.input(search, { target: { value: 'collection error' } });
+    expect(
+      Array.from(document.querySelectorAll('[data-agents-machine-row]')).map((el) =>
+        el.getAttribute('data-agents-machine-row'),
+      ),
+    ).toEqual(['agent:edge-err-02', 'agent:nas-auth-01', 'agent:unaged-unauth-03']);
+
+    // Search for "stale data" still finds all impaired machines (collection errors and quiet stale).
+    await fireEvent.input(search, { target: { value: 'stale data' } });
+    expect(document.querySelectorAll('[data-agents-machine-row]')).toHaveLength(4);
+    await fireEvent.input(search, { target: { value: '' } });
+
+    // Expanding unauthorized row shows Agent authentication failed notice.
+    await fireEvent.click(authRow);
+    expect(screen.getByTestId('agent-machine-stale-notice')).toHaveTextContent(
+      /Agent authentication failed\. Last report 18m ago\. Showing last known readings\. Last error: API token rejected by host agent\./,
+    );
+
+    // Live ticks advance both banners.
+    vi.advanceTimersByTime(60_000);
+    expect(screen.getByTestId('agent-machines-collection-error-banner')).toHaveTextContent(
+      /nas-auth-01 \(19m\), and edge-err-02 \(13m\)/,
+    );
+    expect(screen.getByTestId('agent-machines-stale-banner')).toHaveTextContent(
+      /lab-quiet-04 \(26m\)/,
+    );
+
+    // Recovery of collection-error hosts clears only the collection-error banner while keeping quiet staleness visible.
+    for (const index of [0, 1, 2]) {
+      setMachines(index, {
+        health: { verdict: 'ok', reasons: [] },
+        sourceStatus: {
+          agent: { status: 'online', lastSeen: new Date(NOW + 60_000).toISOString() },
+        },
+        lastSeen: NOW + 60_000,
+        agent: {
+          agentVersion: '6.10.0',
+          stale: false,
+          lastReportAt: new Date(NOW + 60_000).toISOString(),
+        },
+      });
+    }
+    expect(screen.queryByTestId('agent-machines-collection-error-banner')).not.toBeInTheDocument();
+    expect(screen.getByTestId('agent-machines-stale-banner')).toHaveTextContent(
+      /Telemetry is stale for lab-quiet-04 \(26m\)\./,
     );
   });
 });

@@ -131,6 +131,7 @@ import {
   type AgentMachineTemperatureMetric,
 } from './agentMachineTableModel';
 import {
+  describeCollectionErrorStandaloneMachinesParts,
   describeStaleStandaloneMachinesParts,
   getStandaloneMachineStaleness,
   getStandaloneMachineStatusIndicator,
@@ -1376,22 +1377,35 @@ export const AgentsMachinesTable: Component<{
   const visibleMachineResources = createMemo(() =>
     props.resources.filter((machine) => !locallyRemovedResourceIds()[machine.id]),
   );
-  const staleMachinesBanner = createMemo(() => {
+  const machineFreshnessBanners = createMemo(() => {
     const nowMs = now();
+    const collectionErrorEntries: StandaloneStaleSourceEntry[] = [];
     const staleEntries: StandaloneStaleSourceEntry[] = [];
     for (const machine of visibleMachineResources()) {
       if (isAgentlessMachine(machine)) continue;
-      const stale = getStandaloneMachineStaleness(machine, nowMs);
-      if (stale) {
-        staleEntries.push({
-          name: asTrimmedString(machine.name) || machine.id,
-          age: stale.age,
-          lastReadingMs: stale.lastReadingMs,
-        });
+      const notice = getStandaloneMachineStaleness(machine, nowMs);
+      if (!notice) continue;
+      const entry: StandaloneStaleSourceEntry = {
+        name: asTrimmedString(machine.name) || machine.id,
+        age: notice.age,
+        lastReadingMs: notice.lastReadingMs,
+      };
+      if (notice.kind === 'collection-error') {
+        collectionErrorEntries.push(entry);
+      } else {
+        staleEntries.push(entry);
       }
     }
-    return describeStaleStandaloneMachinesParts(staleEntries, nowMs);
+    return {
+      collectionError: describeCollectionErrorStandaloneMachinesParts(
+        collectionErrorEntries,
+        nowMs,
+      ),
+      stale: describeStaleStandaloneMachinesParts(staleEntries, nowMs),
+    };
   });
+  const collectionErrorMachinesBanner = () => machineFreshnessBanners().collectionError;
+  const staleMachinesBanner = () => machineFreshnessBanners().stale;
   const tableState = createPlatformTableFilterState({
     resources: visibleMachineResources,
     initialStatus: 'all' as PlatformResourceStatusFilter,
@@ -1649,6 +1663,20 @@ export const AgentsMachinesTable: Component<{
       }
     >
       <div class="space-y-3">
+        <Show when={collectionErrorMachinesBanner()}>
+          {(banner) => (
+            <InlineNotice
+              tone="warning"
+              role="status"
+              data-testid="agent-machines-collection-error-banner"
+            >
+              <span>{banner().lead}</span>
+              <span aria-live="off" data-testid="agent-machines-collection-error-banner-detail">
+                {banner().detail}
+              </span>
+            </InlineNotice>
+          )}
+        </Show>
         <Show when={staleMachinesBanner()}>
           {(banner) => (
             <InlineNotice tone="warning" role="status" data-testid="agent-machines-stale-banner">
@@ -1995,9 +2023,10 @@ export const AgentsMachinesTable: Component<{
                                 <Show when={staleNotice()}>
                                   {(notice) => (
                                     <span
-                                      class="block truncate text-[10px] leading-tight font-medium text-amber-800 dark:text-amber-300"
+                                      class="block whitespace-normal text-[10px] leading-tight font-medium text-amber-800 dark:text-amber-300"
                                       title={notice().cueTitle}
                                       data-agent-machine-stale-cue="true"
+                                      data-agent-machine-freshness={notice().kind}
                                     >
                                       <PlatformResponsiveTableLabel
                                         compact={notice().compactBadge}
@@ -2052,8 +2081,12 @@ export const AgentsMachinesTable: Component<{
                                   }}
                                 >
                                   {agentVersion()}
-                                  <Show when={agentStale()}>
-                                    <span class="ml-1">(stale)</span>
+                                  <Show when={staleNotice()}>
+                                    {(notice) => (
+                                      <span class="ml-1">
+                                        ({notice().kind === 'collection-error' ? 'error' : 'stale'})
+                                      </span>
+                                    )}
                                   </Show>
                                 </span>
                                 {/* Never truncated: a long version gives way first. */}
@@ -2238,7 +2271,9 @@ export const AgentsMachinesTable: Component<{
                                 lastKnownReason={
                                   !isAgentlessMachine(machine) &&
                                   hasExplicitBackendAgentStaleness(machine)
-                                    ? HOST_AGENT_STOPPED_REPORTING_REASON
+                                    ? staleNotice()?.kind === 'collection-error'
+                                      ? 'host agent collection failed'
+                                      : HOST_AGENT_STOPPED_REPORTING_REASON
                                     : undefined
                                 }
                               />
