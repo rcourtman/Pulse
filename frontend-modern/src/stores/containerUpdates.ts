@@ -6,6 +6,7 @@
  */
 import { createSignal } from 'solid-js';
 import type { DockerRuntimeCommand } from '@/types/api';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 type ContainerUpdateState = 'queued' | 'updating' | 'success' | 'error' | 'inconclusive';
 
@@ -98,7 +99,7 @@ export function markContainerUpdating(
     ...prev,
     [key]: {
       state: 'updating',
-      startedAt: Date.now(),
+      startedAt: getServerNow(),
       commandId,
     },
   }));
@@ -114,7 +115,7 @@ export function markContainerQueued(agentId: string, containerId: string, action
     ...prev,
     [key]: {
       state: 'queued',
-      startedAt: Date.now(),
+      startedAt: getServerNow(),
       actionId,
     },
   }));
@@ -129,7 +130,7 @@ export function markContainerUpdateInconclusive(
   clearPendingAutoClearTimer(key);
   setUpdateStates((prev) => ({
     ...prev,
-    [key]: { state: 'inconclusive', startedAt: prev[key]?.startedAt || Date.now(), actionId },
+    [key]: { state: 'inconclusive', startedAt: prev[key]?.startedAt || getServerNow(), actionId },
   }));
 }
 
@@ -185,7 +186,7 @@ export function markContainerUpdateSuccess(agentId: string, containerId: string)
     ...prev,
     [key]: {
       state: 'success',
-      startedAt: prev[key]?.startedAt || Date.now(),
+      startedAt: prev[key]?.startedAt || getServerNow(),
     },
   }));
 
@@ -207,7 +208,7 @@ export function markContainerUpdateError(
     ...prev,
     [key]: {
       state: 'error',
-      startedAt: prev[key]?.startedAt || Date.now(),
+      startedAt: prev[key]?.startedAt || getServerNow(),
       message,
     },
   }));
@@ -233,7 +234,7 @@ function clearContainerUpdateState(agentId: string, containerId: string): void {
  * Check if update state is stale (older than 5 minutes) and should be auto-cleared
  */
 function cleanupStaleUpdates(): void {
-  const now = Date.now();
+  const now = getServerNow();
 
   setUpdateStates((prev) => {
     const next: Record<string, UpdateEntry> = {};

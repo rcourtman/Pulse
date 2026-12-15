@@ -5,6 +5,7 @@ import {
   getAlertResolutionDetail,
 } from '@/utils/alertIncidentPresentation';
 import { isPulseSystemAlert } from '@/utils/alertScope';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 import { alertTypeDisplayLabel, unifiedTypeToAlertDisplayType } from './helpers';
 import { getMetricAlertPresentation } from './metricAlertPresentation';
@@ -92,7 +93,7 @@ interface AlertAxisTick {
   align: 'start' | 'center' | 'end';
 }
 
-export function buildAlertHistoryParams(range: AlertHistoryRange, now = Date.now()) {
+export function buildAlertHistoryParams(range: AlertHistoryRange, now = getServerNow()) {
   const params: { limit?: number; startTime?: string } = {};
 
   switch (range) {
@@ -118,7 +119,11 @@ export function buildAlertHistoryParams(range: AlertHistoryRange, now = Date.now
   return params;
 }
 
-export function formatAlertHistoryDuration(startTime: string, endTime?: string, now = Date.now()) {
+export function formatAlertHistoryDuration(
+  startTime: string,
+  endTime?: string,
+  now = getServerNow(),
+) {
   const start = new Date(startTime).getTime();
   const end = endTime ? new Date(endTime).getTime() : now;
   const duration = end - start;
@@ -139,7 +144,7 @@ export function formatAlertHistoryDuration(startTime: string, endTime?: string, 
 // keep their recorded span without reading the clock.
 export function resolveAlertHistoryRowDuration(
   item: Pick<HistoryItem, 'status' | 'startTime' | 'duration'>,
-  now: () => number = Date.now,
+  now: () => number = getServerNow,
 ): string {
   if (item.status !== 'active') return item.duration;
   if (!item.startTime || item.startTime.startsWith('0001-')) return item.duration;
@@ -225,7 +230,7 @@ export function buildAlertHistoryItems({
   alertHistory,
   getResource,
   allResources,
-  now = Date.now(),
+  now = getServerNow(),
 }: {
   activeAlerts: Record<string, Alert>;
   alertHistory: Alert[];
@@ -321,7 +326,7 @@ export function buildAlertHistoryItems({
 // one, and keeps the full message as the title. Cards keep the full message.
 export function getAlertHistoryRowCopy(
   item: Pick<HistoryItem, 'description' | 'liveAlert' | 'summary'>,
-  now: () => number = Date.now,
+  now: () => number = getServerNow,
   options: { subjectFree?: boolean } = {},
 ): AlertHistoryRowCopy {
   const recorded = item.description ?? '';
@@ -373,7 +378,7 @@ export function filterAlertHistoryItems(
 export function buildAlertTrends(
   filteredAlerts: HistoryItem[],
   timeFilter: AlertHistoryRange,
-  now = Date.now(),
+  now = getServerNow(),
 ): AlertFrequencySeries {
   const niceBucketSizes = [1, 2, 3, 6, 12, 24, 48, 72, 168, 336, 720, 1440];
   const maxBuckets = 30;
@@ -461,7 +466,7 @@ export function applyAlertHistoryWindow({
   timeFilter,
   selectedBarIndex,
   trends,
-  now = Date.now(),
+  now = getServerNow(),
 }: {
   filteredItems: HistoryItem[];
   timeFilter: AlertHistoryRange;
@@ -548,8 +553,8 @@ export function getIncidentRowKey(alert: HistoryItem) {
   return `${alert.id}::${alert.startTime}`;
 }
 
-export function groupAlertHistoryItems(alertData: HistoryItem[]) {
-  const now = new Date();
+export function groupAlertHistoryItems(alertData: HistoryItem[], nowMs = getServerNow()) {
+  const now = new Date(nowMs);
   const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const todayStart = todayDate.getTime();
   const yesterdayDate = new Date(todayDate);
@@ -642,7 +647,7 @@ export function formatAlertAxisTickLabel({
   totalHours,
   locale,
   isEnd = false,
-  now = Date.now(),
+  now = getServerNow(),
 }: {
   timestamp: number;
   bucketHours: number;
@@ -678,7 +683,11 @@ export function formatAlertAxisTickLabel({
   return date.toLocaleString(locale, options);
 }
 
-export function buildAlertRangeSummary(trends: AlertTrendSeries, locale: string) {
+export function buildAlertRangeSummary(
+  trends: AlertTrendSeries,
+  locale: string,
+  now = getServerNow(),
+) {
   if (!trends.bucketTimes.length || trends.bucketSize <= 0) return null;
 
   const bucketHours = trends.bucketSize;
@@ -692,6 +701,7 @@ export function buildAlertRangeSummary(trends: AlertTrendSeries, locale: string)
       bucketHours,
       totalHours,
       locale,
+      now,
     }),
     endLabel: formatAlertAxisTickLabel({
       timestamp: end,
@@ -699,11 +709,16 @@ export function buildAlertRangeSummary(trends: AlertTrendSeries, locale: string)
       totalHours,
       locale,
       isEnd: true,
+      now,
     }),
   };
 }
 
-export function buildAlertAxisTicks(trends: AlertTrendSeries, locale: string): AlertAxisTick[] {
+export function buildAlertAxisTicks(
+  trends: AlertTrendSeries,
+  locale: string,
+  now = getServerNow(),
+): AlertAxisTick[] {
   if (!trends.bucketTimes.length || trends.bucketSize <= 0) {
     return [];
   }
@@ -739,6 +754,7 @@ export function buildAlertAxisTicks(trends: AlertTrendSeries, locale: string): A
         bucketHours,
         totalHours,
         locale,
+        now,
       }),
     });
   }
@@ -746,12 +762,12 @@ export function buildAlertAxisTicks(trends: AlertTrendSeries, locale: string): A
   if (!ticks.length || ticks[0].position > 0.01) {
     ticks.unshift({
       position: 0,
-      label: formatAlertAxisTickLabel({ timestamp: start, bucketHours, totalHours, locale }),
+      label: formatAlertAxisTickLabel({ timestamp: start, bucketHours, totalHours, locale, now }),
     });
   } else {
     ticks[0] = {
       position: 0,
-      label: formatAlertAxisTickLabel({ timestamp: start, bucketHours, totalHours, locale }),
+      label: formatAlertAxisTickLabel({ timestamp: start, bucketHours, totalHours, locale, now }),
     };
   }
 
@@ -765,6 +781,7 @@ export function buildAlertAxisTicks(trends: AlertTrendSeries, locale: string): A
         totalHours,
         locale,
         isEnd: true,
+        now,
       }),
     });
   } else {
@@ -776,6 +793,7 @@ export function buildAlertAxisTicks(trends: AlertTrendSeries, locale: string): A
         totalHours,
         locale,
         isEnd: true,
+        now,
       }),
     };
   }

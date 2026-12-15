@@ -1,6 +1,7 @@
 import type { DockerContainerUpdateStatus } from '@/types/api';
 import type { ResourceActionReadiness, ResourceDockerMeta } from '@/types/resource';
 import { formatRelativeTime } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import type { HostCommandAccessContext } from './hostCommandAccessContext';
 
 export interface ContainerUpdateBadgeProps {
@@ -94,7 +95,7 @@ export function hasContainerUpdateCheckedTime(updateStatus?: DockerContainerUpda
  */
 export function getContainerUpdateCheckedLine(
   updateStatus?: DockerContainerUpdateStatus,
-  now: number = Date.now(),
+  now: number = getServerNow(),
 ): string {
   const checkedAt = checkedAtMillis(updateStatus?.lastChecked);
   if (!checkedAt) return '';
@@ -306,7 +307,7 @@ export function getUpdateButtonTooltip(options: {
   errorMessage?: string;
   now?: number;
 }): string {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? getServerNow();
 
   switch (options.state) {
     case 'queued':
@@ -315,7 +316,7 @@ export function getUpdateButtonTooltip(options: {
       return 'Action outcome unknown. Check the running container and image before any retry. Select to review the audit.';
     case 'updating': {
       const elapsed = options.storeState
-        ? Math.round((now - options.storeState.startedAt) / 1000)
+        ? Math.max(0, Math.round((now - options.storeState.startedAt) / 1000))
         : 0;
       const step = options.storeState?.message || 'Processing...';
       if (elapsed > 60) {
