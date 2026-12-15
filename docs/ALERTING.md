@@ -200,7 +200,12 @@ enabled destinations:
   **Recent delivery activity** directly below the banner above the destination
   forms. On **Alerts → Overview**, the summary card links to **Review delivery
   activity** and adds compact **Failure causes (7d)** pills when more than one
-  failure class is present. Read the error in **Recent delivery activity**.
+  failure class is present. Read the error in **Recent delivery activity**. On
+  **Alerts → Notifications**, select a cause in **Failure causes (last 7
+  days)** (7-day queue totals) or use the **Cause (recent list)** filter chips
+  in **Recent delivery activity** (counts for the attempts listed below) to
+  narrow the list to matching attempts. Failed rows for non-retryable causes
+  also carry the **Not retried** tag.
   If you edit a destination, save it, send one **Test**, and check that it
   arrives at the intended destination. The test uses your current settings.
   Retained deliveries still use the settings saved when they were queued.

@@ -746,4 +746,153 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.queryByText(/disk_temperature/)).toBeNull();
     expect(screen.queryByText(/host_offline/)).toBeNull();
   });
+
+  it('tags non-retryable failure rows as Not retried while leaving retryable causes untagged', () => {
+    const mixedLog: NotificationDeliveryLog = {
+      ...log,
+      entries: [
+        {
+          ...log.entries[0],
+          notificationId: 'auth-fail',
+          failureClass: 'authentication',
+          attempts: 1,
+          errorMessage: 'HTTP 401 Unauthorized',
+        },
+        {
+          ...log.entries[0],
+          notificationId: 'rejected-fail',
+          failureClass: 'rejected',
+          attempts: 1,
+          errorMessage: 'HTTP 400 Bad Request',
+        },
+        {
+          ...log.entries[0],
+          notificationId: 'rate-limit-retry',
+          outcome: 'retry',
+          failureClass: 'rate_limited',
+          attempts: 2,
+          errorMessage: 'HTTP 429 Too Many Requests',
+        },
+        {
+          ...log.entries[0],
+          notificationId: 'conn-fail',
+          failureClass: 'connectivity',
+          attempts: 4,
+          errorMessage: 'dial tcp timeout',
+        },
+        log.entries[1],
+      ],
+    };
+
+    render(() => (
+      <AlertDeliveryLogCard
+        log={mixedLog}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(5);
+    expect(items[0].querySelector('[data-testid="delivery-log-not-retried"]')).toHaveTextContent(
+      'Not retried',
+    );
+    expect(items[0]).toHaveTextContent('Not retriedAuthentication failure: HTTP 401 Unauthorized');
+    expect(items[0].textContent).not.toContain(' : ');
+    expect(items[1].querySelector('[data-testid="delivery-log-not-retried"]')).toHaveTextContent(
+      'Not retried',
+    );
+    expect(items[1]).toHaveTextContent('Not retriedRejected by destination: HTTP 400 Bad Request');
+    expect(items[2].querySelector('[data-testid="delivery-log-not-retried"]')).toBeNull();
+    expect(items[3].querySelector('[data-testid="delivery-log-not-retried"]')).toBeNull();
+    expect(items[4].querySelector('[data-testid="delivery-log-not-retried"]')).toBeNull();
+  });
+
+  it('filters multi-cause failures by cause and recovers cleanly when a selected cause has no recent rows', () => {
+    const [selectedCause, setSelectedCause] = createSignal<string | null>(null);
+    const mixedLog: NotificationDeliveryLog = {
+      ...log,
+      entries: [
+        {
+          ...log.entries[0],
+          notificationId: 'rate-1',
+          outcome: 'retry',
+          failureClass: 'rate_limited',
+          errorMessage: 'HTTP 429 Too Many Requests',
+        },
+        {
+          ...log.entries[0],
+          notificationId: 'rate-2',
+          outcome: 'dead_letter',
+          failureClass: 'rate_limited',
+          errorMessage: 'SMTP 421 rate limit exceeded',
+        },
+        {
+          ...log.entries[0],
+          notificationId: 'auth-1',
+          outcome: 'dead_letter',
+          failureClass: 'authentication',
+          errorMessage: 'HTTP 401 Unauthorized',
+        },
+        log.entries[1],
+      ],
+    };
+
+    render(() => (
+      <AlertDeliveryLogCard
+        log={mixedLog}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        selectedFailureClass={selectedCause()}
+        onSelectFailureClass={setSelectedCause}
+      />
+    ));
+
+    // Cause chips stay tucked away in the default All view so phones keep row density,
+    // then appear when filtering Failures & retries or selecting a cause directly.
+    expect(screen.queryByRole('group', { name: 'Filter failures by cause' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Failures & retries (3)' }));
+    const causeGroup = screen.getByRole('group', { name: 'Filter failures by cause' });
+    expect(causeGroup).toHaveTextContent('Cause (recent list):');
+    const causeButtons = Array.from(causeGroup.querySelectorAll('button')).map(
+      (btn) => btn.textContent,
+    );
+    expect(causeButtons).toEqual([
+      'All causes (3)',
+      'Rate limited (2)',
+      'Authentication failure (1)',
+    ]);
+    expect(screen.getByRole('button', { name: 'All causes (3)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Authentication failure (1)' }));
+    expect(selectedCause()).toBe('authentication');
+    expect(screen.getByRole('button', { name: 'Failures & retries (3)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText(/HTTP 401 Unauthorized/)).toBeInTheDocument();
+
+    // Selecting a 7-day cause from AlertDeliveryHealthCard that is absent from recent activity
+    setSelectedCause('tls');
+    expect(
+      screen.getByText('No recent delivery activity matches TLS failure.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'TLS failure (0)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all activity' }));
+    expect(selectedCause()).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
+  });
 });
