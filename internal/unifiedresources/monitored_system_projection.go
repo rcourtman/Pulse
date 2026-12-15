@@ -341,9 +341,9 @@ func firstMonitoredSystemRecord(records []MonitoredSystemRecord) *MonitoredSyste
 
 func monitoredSystemRecordForResolvedGroup(group topLevelSystemResolvedGroup) MonitoredSystemRecord {
 	return monitoredSystemRecord(monitoredSystemGroup{
-		keys:        cloneStringSet(group.strongIDs),
+		keys:        group.strongIDSet(),
 		resources:   group.resources,
-		explanation: group.explanation,
+		explanation: group.groupingExplanation(),
 	})
 }
 
