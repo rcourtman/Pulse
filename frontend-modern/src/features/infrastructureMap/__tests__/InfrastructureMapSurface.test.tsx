@@ -447,7 +447,7 @@ describe('InfrastructureMapSurface connections', () => {
     resourcesMock.read = resources;
     const { container } = render(() => (
       <MemoryRouter>
-        <Route path="/" component={InfrastructureMapSurface} />
+        <Route path="/" component={() => <InfrastructureMapSurface />} />
       </MemoryRouter>
     ));
     expect(screen.queryByRole('group', { name: 'Infrastructure map' })).not.toBeInTheDocument();
@@ -697,7 +697,7 @@ describe('InfrastructureMapSurface connections', () => {
       resourcesMock.value = [];
       render(() => (
         <MemoryRouter>
-          <Route path="/" component={InfrastructureMapSurface} />
+          <Route path="/" component={() => <InfrastructureMapSurface />} />
         </MemoryRouter>
       ));
       expect(screen.getByText('Nothing to draw yet')).toBeInTheDocument();
@@ -1098,7 +1098,7 @@ describe('InfrastructureMapSurface with nothing to draw', () => {
     administrator();
     render(() => (
       <MemoryRouter>
-        <Route path="/" component={InfrastructureMapSurface} />
+        <Route path="/" component={() => <InfrastructureMapSurface />} />
       </MemoryRouter>
     ));
 
@@ -1115,7 +1115,7 @@ describe('InfrastructureMapSurface with nothing to draw', () => {
     try {
       render(() => (
         <MemoryRouter>
-          <Route path="/" component={InfrastructureMapSurface} />
+          <Route path="/" component={() => <InfrastructureMapSurface />} />
         </MemoryRouter>
       ));
 
@@ -1130,7 +1130,7 @@ describe('InfrastructureMapSurface with nothing to draw', () => {
     signedInWith({ availabilityRead: false, infrastructureRead: false });
     render(() => (
       <MemoryRouter>
-        <Route path="/" component={InfrastructureMapSurface} />
+        <Route path="/" component={() => <InfrastructureMapSurface />} />
       </MemoryRouter>
     ));
 
@@ -3127,12 +3127,38 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
   });
 
+  it('expires health on the snapshot deadline even when a rate has a later deadline', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.now();
+      resourcesMock.value = [
+        resource({
+          id: 'node',
+          type: 'agent',
+          name: 'node',
+          platformType: 'proxmox-pve',
+          lastSeen: now - 119_000,
+          network: { rxBytes: 400_000, txBytes: 0, rxObservedAt: now },
+        }),
+      ];
+      const { container } = render(() => <InfrastructureMapSurface />);
+      expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
+      vi.advanceTimersByTime(1_100);
+      expect(screen.getByTestId('infrastructure-map-stale-notice')).toBeVisible();
+      expect(container.querySelector('[data-map-hit][aria-label^="node,"]')).toHaveAttribute(
+        'aria-label',
+        expect.stringContaining('Not reporting'),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows a whole-estate stale warning alongside the expired sample pill and clears on fresh telemetry', () => {
     vi.useFakeTimers();
     try {
       const now = Date.parse('2026-12-02T17:50:00Z');
       vi.setSystemTime(now);
-      const expiredTs = now - 15 * 60_000;
 
       const makeSnapshot = (ts: number): Resource[] => [
         resource({
@@ -3156,10 +3182,20 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
         }),
       ];
 
-      const [list, setList] = createSignal<Resource[]>(makeSnapshot(expiredTs));
+      const [list, setList] = createSignal<Resource[]>(makeSnapshot(now));
       resourcesMock.read = list;
 
-      render(() => <InfrastructureMapSurface />);
+      const { container } = render(() => <InfrastructureMapSurface />);
+      const label = (name: string) =>
+        container
+          .querySelector(`[data-map-hit][aria-label^="${name},"]`)
+          ?.getAttribute('aria-label');
+      expect(label('vm-whole')).toContain('Running');
+      vi.advanceTimersByTime(15 * 60_000 + 100);
+      expect(label('pve-whole')).toContain('Not reporting');
+      expect(label('vm-whole')).toContain('Not reporting');
+      fireEvent.click(screen.getByRole('button', { name: 'By role' }));
+      expect(label('vm-whole')).toContain('Not reporting');
 
       const notice = screen.getByTestId('infrastructure-map-stale-notice');
       expect(notice).toHaveTextContent('Map readings are stale.');
@@ -3169,7 +3205,8 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       );
 
       // Fresh telemetry clears both the warning banner and the expired sample pill.
-      setList(makeSnapshot(now - 5_000));
+      setList(makeSnapshot(Date.now() - 5_000));
+      expect(label('vm-whole')).toContain('Running');
       expect(screen.queryByTestId('infrastructure-map-stale-notice')).not.toBeInTheDocument();
       expect(screen.queryByTestId('infrastructure-map-stale-samples')).not.toBeInTheDocument();
     } finally {
@@ -3303,6 +3340,8 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
         }),
       ];
 
+      const [readings, setReadings] = createSignal(resourcesMock.value);
+      resourcesMock.read = readings;
       const { container } = render(() => <InfrastructureMapSurface />);
       const inspectBadge = container.querySelector('[data-map-inspect][aria-label*="pve-drawer"]');
       expect(inspectBadge).not.toBeNull();
@@ -3327,11 +3366,24 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
         'Backed up 1h ago',
       );
 
-      // Clicking Not reporting narrows the list to only the 2 stale workers.
+      // The whole snapshot has now expired, including the previously healthy VM.
+      expect(statusGroup).toHaveTextContent('Not reporting3');
+      expect(statusGroup).not.toHaveTextContent('Healthy');
       const staleChip = screen.getByRole('button', { name: /Not reporting/ });
       fireEvent.click(staleChip);
       expect(staleChip).toHaveAttribute('aria-pressed', 'true');
       const staleList = screen.getByTestId('infrastructure-map-drawer-list');
+      expect(staleList.querySelectorAll('li')).toHaveLength(3);
+      expect(staleList).toHaveTextContent('web-01');
+      expect(staleList).not.toHaveTextContent('billing-01');
+
+      // New samples restore the healthy VM, leaving both explicitly stale workers.
+      setReadings((previous) =>
+        previous.map((entry) =>
+          entry.lastSeen === startMs ? { ...entry, lastSeen: Date.now() } : entry,
+        ),
+      );
+      expect(statusGroup).toHaveTextContent('Healthy1');
       expect(staleList.querySelectorAll('li')).toHaveLength(2);
       expect(staleList).toHaveTextContent('legacy-worker-01');
       expect(staleList).toHaveTextContent('legacy-worker-02');

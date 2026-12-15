@@ -241,6 +241,40 @@ describe('buildInfrastructureMapModel', () => {
     expect(node.pools[0]).toMatchObject({ usedPercent: 40, sizeLabel: '100 GB' });
   });
 
+  it('retires healthy dots across the entire snapshot without losing failures or off states', () => {
+    const lastSeen = Date.parse('2026-12-15T12:00:00Z');
+    const snapshot = [
+      ...estate(),
+      resource({ id: 'site', type: 'network-endpoint', name: 'website' }),
+    ].map((entry) => ({ ...entry, lastSeen }));
+    const deadline = lastSeen + MAP_LIVE_SAMPLE_MAX_AGE_MS;
+    const fresh = buildInfrastructureMapModel(snapshot, { nowMs: deadline - 1 });
+    const expired = buildInfrastructureMapModel(snapshot, { nowMs: deadline });
+    expect(hostNamed(fresh.blocks, 'pve-a').health).toBe('ok');
+    expect(expired.attentionCount).toBe(fresh.attentionCount);
+    const node = hostNamed(expired.blocks, 'pve-a');
+    expect(node.health).toBe('stale');
+    expect(node.pools[0].health).toBe('stale');
+    expect(hostNamed(expired.blocks, 'Shared storage').pools[0].health).toBe('stale');
+    const items = hostsOf(expired.blocks).flatMap((host) =>
+      host.sections.flatMap((section) => section.items),
+    );
+    expect(Object.fromEntries(items.map((item) => [item.id, item.health]))).toMatchObject({
+      'vm-10': 'attention',
+      'vm-2': 'stale',
+      'ct-1': 'off',
+      'check-1': 'critical',
+      site: 'stale',
+    });
+    expect(
+      hostsOf(anonymizeInfrastructureMapModel(expired).blocks).some((host) => host.health === 'ok'),
+    ).toBe(false);
+    expect(
+      hostNamed(buildInfrastructureMapModel(snapshot, { nowMs: deadline - 1 }).blocks, 'pve-a')
+        .health,
+    ).toBe('ok');
+  });
+
   it('describes a host by what kind of thing it is and how it is doing', () => {
     const blocks = buildInfrastructureMapModel(estate()).blocks;
     expect(hostNamed(blocks, 'pve-b')).toMatchObject({ typeLabel: 'Proxmox node', health: 'ok' });

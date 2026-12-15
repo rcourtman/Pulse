@@ -1222,7 +1222,7 @@ const isExplicitlyPoweredOffWorkload = (resource: Resource): boolean => {
   return false;
 };
 
-export const resolveMapHealth = (resource: Resource): MapHealth => {
+const reportedMapHealth = (resource: Resource): MapHealth => {
   const verdict = resource.health?.verdict;
   if (verdict) {
     if (verdict === 'off') return 'off';
@@ -1252,6 +1252,13 @@ export const resolveMapHealth = (resource: Resource): MapHealth => {
     default:
       return 'unknown';
   }
+};
+
+// A silent estate can leave the last good verdict in the store indefinitely.
+// Keep stronger findings and explicit off states when the snapshot expires.
+export const resolveMapHealth = (resource: Resource, liveSamplesExpired = false): MapHealth => {
+  const health = reportedMapHealth(resource);
+  return liveSamplesExpired && health === 'ok' ? 'stale' : health;
 };
 
 const displayName = (resource: Resource): string =>
@@ -1762,19 +1769,25 @@ const resolveKubernetesPodExposures = (resources: readonly Resource[]): PodExpos
   return exposures;
 };
 
+interface MapSnapshot {
+  nowMs: number;
+  liveSamplesExpired: boolean;
+  activeAlerts?: Record<string, Alert>;
+}
+
 const toItem = (
   resource: Resource,
   typeLabel: string,
   attachments: Attachments,
-  nowMs: number,
+  snapshot: MapSnapshot,
   podExposure?: PodExposure,
-  activeAlerts?: Record<string, Alert>,
   runtimeKind?: MapWorkloadRuntime,
   onBridge?: boolean,
   parentGuestId?: string,
 ): MapItem => {
+  const { nowMs, activeAlerts } = snapshot;
   const attached = attachments.get(resource.id) ?? [];
-  const health = resolveMapHealth(resource);
+  const health = resolveMapHealth(resource, snapshot.liveSamplesExpired);
   const attention = collectResourceAttention(resource, health, activeAlerts);
   const rates = networkRatesOf(resource, health, nowMs);
   const nic = interfaceTelemetryOf(resource, health);
@@ -1887,9 +1900,8 @@ const toService = (
   resource: Resource,
   typeLabel: string,
   attachments: Attachments,
-  nowMs: number,
+  snapshot: MapSnapshot,
   podExposure?: PodExposure,
-  activeAlerts?: Record<string, Alert>,
   runtimeKind?: MapWorkloadRuntime,
   onBridge?: boolean,
   parentGuestId?: string,
@@ -1901,9 +1913,8 @@ const toService = (
       resource,
       typeLabel,
       attachments,
-      nowMs,
+      snapshot,
       podExposure,
-      activeAlerts,
       runtimeKind,
       onBridge,
       parentGuestId,
@@ -1926,7 +1937,8 @@ const isBackupTarget = (resource: Resource): boolean => {
   return contentTypes.length > 0 && contentTypes.every((entry) => entry === 'backup');
 };
 
-const toPool = (resource: Resource, activeAlerts?: Record<string, Alert>): MapPool => {
+const toPool = (resource: Resource, snapshot: MapSnapshot): MapPool => {
+  const { activeAlerts } = snapshot;
   const total = positiveFinite(resource.disk?.total);
   const used = finiteNonNegative(resource.disk?.used);
   const vdevLayout = clean(resource.storage?.vdevLayout) || undefined;
@@ -1937,7 +1949,7 @@ const toPool = (resource: Resource, activeAlerts?: Record<string, Alert>): MapPo
   const consumerIds = (resource.storage?.topConsumers ?? [])
     .map((consumer) => clean(consumer.resourceId))
     .filter(Boolean);
-  const health = resolveMapHealth(resource);
+  const health = resolveMapHealth(resource, snapshot.liveSamplesExpired);
   const { attentionReasons, hasCollectionError } = collectResourceAttention(
     resource,
     health,
@@ -1991,8 +2003,7 @@ const placeChild = (
   child: Resource,
   attachments: Attachments,
   podExposures: PodExposures,
-  nowMs: number,
-  activeAlerts?: Record<string, Alert>,
+  snapshot: MapSnapshot,
   onBridge?: boolean,
   parentGuestId?: string,
 ): 'placed' | 'pool' | 'skipped' => {
@@ -2003,7 +2014,7 @@ const placeChild = (
   const platform = draft.host.platform;
   if (child.type === 'vm') {
     sectionFor(draft, 'vms', 'VMs').items.push(
-      toService(child, 'VM', attachments, nowMs, undefined, activeAlerts, 'vm', onBridge),
+      toService(child, 'VM', attachments, snapshot, undefined, 'vm', onBridge),
     );
     return 'placed';
   }
@@ -2014,9 +2025,8 @@ const placeChild = (
         child,
         proxmox ? 'LXC' : SYSTEM_CONTAINER_LABEL,
         attachments,
-        nowMs,
+        snapshot,
         undefined,
-        activeAlerts,
         'lxc',
         onBridge,
       ),
@@ -2031,9 +2041,8 @@ const placeChild = (
         child,
         label,
         attachments,
-        nowMs,
+        snapshot,
         undefined,
-        activeAlerts,
         app ? 'app' : 'docker',
         onBridge,
         parentGuestId,
@@ -2044,21 +2053,12 @@ const placeChild = (
   if (child.type === 'pod') {
     const namespace = clean(child.kubernetes?.namespace) || 'default';
     sectionFor(draft, `ns:${namespace}`, namespace).items.push(
-      toService(
-        child,
-        'Pod',
-        attachments,
-        nowMs,
-        podExposures.get(child.id),
-        activeAlerts,
-        'pod',
-        onBridge,
-      ),
+      toService(child, 'Pod', attachments, snapshot, podExposures.get(child.id), 'pod', onBridge),
     );
     return 'placed';
   }
   if (POOL_TYPES.has(child.type)) {
-    draft.host.pools.push(toPool(child, activeAlerts));
+    draft.host.pools.push(toPool(child, snapshot));
     return 'pool';
   }
   return 'skipped';
@@ -2107,6 +2107,7 @@ export function buildInfrastructureMapModel(
     }
   }
   const liveSamplesExpired = isSampleTimestampExpired(latestSampleAtMs, nowMs);
+  const snapshot: MapSnapshot = { nowMs, liveSamplesExpired, activeAlerts };
   const networks = resolveMapNetworks(resources);
   const attachments = networks.attachments;
   const podExposures = resolveKubernetesPodExposures(resources);
@@ -2137,7 +2138,7 @@ export function buildInfrastructureMapModel(
     const parent = resource.parentId ? byId.get(resource.parentId) : undefined;
     if (resource.type === 'agent' && parent?.type === 'k8s-cluster') continue;
     const own = attachments.get(resource.id) ?? [];
-    const health = resolveMapHealth(resource);
+    const health = resolveMapHealth(resource, liveSamplesExpired);
     const rates = networkRatesOf(resource, health, nowMs);
     const nic = interfaceTelemetryOf(resource, health, networks.segmentsByAddress.get(resource.id));
     const linkUtilizationPercent = computeMapLinkUtilizationPercent(
@@ -2291,9 +2292,8 @@ export function buildInfrastructureMapModel(
           resource,
           'Check',
           attachments,
-          nowMs,
+          snapshot,
           undefined,
-          activeAlerts,
           undefined,
           networks.bridgedResourceIds.has(resource.id),
         ),
@@ -2313,8 +2313,7 @@ export function buildInfrastructureMapModel(
         resource,
         attachments,
         podExposures,
-        nowMs,
-        activeAlerts,
+        snapshot,
         networks.bridgedResourceIds.has(resource.id),
         owner.parentGuestId,
       );
@@ -2394,7 +2393,7 @@ export function buildInfrastructureMapModel(
     proxmoxGroupByInstance.set(inst, prev === undefined || prev === grp ? grp : null);
   }
   for (const resource of sharedPools) {
-    const pool = toPool(resource, activeAlerts);
+    const pool = toPool(resource, snapshot);
     let target: MapGroup | undefined;
     if (resource.platformType === 'proxmox-pve') {
       const clusterKey = clean(resource.clusterId) || clean(resource.proxmox?.clusterName);

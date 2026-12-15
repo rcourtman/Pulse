@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "84d79e2dff7f5da3140b3e4aa81a3560fa5edbd9",
+  "verified_at": "2026-12-15T19:05:18Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "da05da79d536eb62447b7d78d6f3c0eb859ad993e5b068157379cda30c0e1976",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "ffbb909721a443fa8594256b0c53b6631912c06371177b0b2da9fe25dcf568e2"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 780
+    },
+    {
+      "width": 1908,
+      "height": 1137
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium with the Map page in an isolated router, light and dark themes, desktop and emulated touch",
+    "Read-only inventory snapshot in both layouts at four widths, with Compact and Detailed at the two larger widths",
+    "Controlled fresh and expired snapshots with healthy, critical, attention, stopped and polling failure states",
+    "Idle expiry with no new events, fresh reload, loading, empty, failed request and successful retry",
+    "Open and filtered host inspector, attention filter, empty search and hidden names"
+  ],
+  "interactions": [
+    "Switch between By host and By role, select Compact and Detailed, inspect layout and check horizontal overflow",
+    "Hover, focus and tap tiles, compare status dots with accessible labels and inspect the two-minute transition",
+    "Open host details by keyboard and touch, filter by Not reporting, dismiss with Escape or browser Back and check focus return",
+    "Search, clear results, apply and clear the attention filter, hide names and save a PNG",
+    "Reload with fresh samples and retry after a simulated server error"
+  ]
+}

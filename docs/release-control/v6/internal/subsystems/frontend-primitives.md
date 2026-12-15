@@ -9869,6 +9869,14 @@ Rendered table proof belongs in
 drawer grouping and fallback proof belongs in
 `frontend-modern/src/components/Infrastructure/__tests__/resourceDetailDrawerMetricsHistoryModel.branchcov0712.test.ts`.
 
+### Map health when updates stop
+
+Map dots, accessible names, inspector filters and saved images use the
+same snapshot health. The page schedules the newest sample's expiry even
+when the next traffic reading expires later. A healthy dot becomes
+Not reporting with the stale banner and returns to the reported state on
+refresh. Neither layout infers health from a missing traffic rate.
+
 ### Map inspector history (11 December 2026)
 
 Below the desktop breakpoint, opening the inspector adds a router entry.
