@@ -3,8 +3,8 @@
 # While the network is available this fetches every dependency and builds what ships, so the audit
 # can rebuild and rerun tests offline. threat_model.md, next to this file, describes how to exercise it.
 
-# Pinned to the governed Go 1.26.11 line matching go.mod, refreshed by Dependabot.
-FROM golang:1.26.11-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS go-toolchain
+# Pinned to the governed Go 1.26.12 line matching go.mod, refreshed by Dependabot.
+FROM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS go-toolchain
 
 # Node 24 is what the frontend stage of Pulse's own Dockerfile uses.
 FROM node:24-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
