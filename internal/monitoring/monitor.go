@@ -19,10 +19,12 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/memory"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -7602,10 +7604,12 @@ func convertPresentationResourcesForBroadcastWithIndex(allResources []unifiedres
 	summaryIDByText := make(map[string]string, 16)
 
 	arena := newBroadcastRawJSONArena(len(allResources))
+	feArena := newBroadcastFrontendArena(len(allResources))
 	var refusalScratch [4]unifiedresources.ResourceActionReadiness
 
 	for i := range allResources {
 		origIndices[i] = i
+		feArena.setRemaining(len(allResources) - i)
 		sortKeys[i] = populateBroadcastResourceFrontend(
 			&result[i],
 			allResources[i],
@@ -7615,6 +7619,7 @@ func convertPresentationResourcesForBroadcastWithIndex(allResources []unifiedres
 			policyIDByRaw,
 			summaryIDByText,
 			&arena,
+			&feArena,
 			&refusalScratch,
 		)
 	}
@@ -7663,9 +7668,127 @@ var broadcastJSONEncoderPool = sync.Pool{
 type broadcastRawJSONArena struct {
 	encoder   *broadcastJSONEncoder
 	chunk     []byte
+	scratch   []byte
 	offset    int
 	chunkSize int
 	failed    bool
+}
+
+var (
+	emptyBroadcastStringSlice = []string{}
+	defaultFacetCountsRawJSON = json.RawMessage(`{"recentChanges":0}`)
+)
+
+type broadcastSlab[T any] struct {
+	buf []T
+}
+
+func (s *broadcastSlab[T]) alloc(chunkCap int) *T {
+	if chunkCap <= 1 {
+		return new(T)
+	}
+	if len(s.buf) == cap(s.buf) {
+		s.buf = make([]T, 0, chunkCap)
+	}
+	i := len(s.buf)
+	s.buf = s.buf[:i+1]
+	return &s.buf[i]
+}
+
+func (s *broadcastSlab[T]) allocSlice(n, chunkCap int) []T {
+	if n == 0 {
+		return emptyBroadcastStringSliceSliceFix[T]()
+	}
+	if chunkCap <= 1 {
+		return make([]T, n)
+	}
+	rem := cap(s.buf) - len(s.buf)
+	if n > rem {
+		if n > chunkCap/2 {
+			return make([]T, n)
+		}
+		s.buf = make([]T, 0, chunkCap)
+	}
+	start := len(s.buf)
+	end := start + n
+	s.buf = s.buf[:end]
+	return s.buf[start:end:end]
+}
+
+func emptyBroadcastStringSliceSliceFix[T any]() []T {
+	return make([]T, 0)
+}
+
+type broadcastFrontendArena struct {
+	remaining  int
+	metrics    broadcastSlab[models.ResourceMetricFrontend]
+	int64s     broadcastSlab[int64]
+	float64s   broadcastSlab[float64]
+	networks   broadcastSlab[models.ResourceNetworkFrontend]
+	diskIOs    broadcastSlab[models.ResourceDiskIOFrontend]
+	identities broadcastSlab[models.ResourceIdentityFrontend]
+	canonicals broadcastSlab[unifiedresources.CanonicalIdentity]
+	strings    broadcastSlab[string]
+}
+
+func newBroadcastFrontendArena(countHint int) broadcastFrontendArena {
+	if countHint < 0 {
+		countHint = 0
+	}
+	return broadcastFrontendArena{remaining: countHint}
+}
+
+func (a *broadcastFrontendArena) setRemaining(remaining int) {
+	if remaining < 1 {
+		remaining = 1
+	}
+	a.remaining = remaining
+}
+
+func (a *broadcastFrontendArena) cap(perItem, maxChunk int) int {
+	if a == nil || a.remaining <= 1 {
+		return 1
+	}
+	c := a.remaining * perItem
+	if c > maxChunk {
+		return maxChunk
+	}
+	if c < 1 {
+		return 1
+	}
+	return c
+}
+
+func (a *broadcastFrontendArena) allocInt64(v int64) *int64 {
+	if a == nil {
+		return &v
+	}
+	p := a.int64s.alloc(a.cap(4, 1024))
+	*p = v
+	return p
+}
+
+func (a *broadcastFrontendArena) allocFloat64(v float64) *float64 {
+	if a == nil {
+		return &v
+	}
+	p := a.float64s.alloc(a.cap(1, 256))
+	*p = v
+	return p
+}
+
+func (a *broadcastFrontendArena) allocStringSlice(values []string) []string {
+	if len(values) == 0 {
+		return emptyBroadcastStringSlice
+	}
+	var dst []string
+	if a == nil {
+		dst = make([]string, len(values))
+	} else {
+		dst = a.strings.allocSlice(len(values), a.cap(4, 1024))
+	}
+	copy(dst, values)
+	return dst
 }
 
 func newBroadcastRawJSONArena(resourceCount int) broadcastRawJSONArena {
@@ -7674,6 +7797,7 @@ func newBroadcastRawJSONArena(resourceCount int) broadcastRawJSONArena {
 	encoder.buf.Reset()
 	return broadcastRawJSONArena{
 		encoder:   encoder,
+		scratch:   make([]byte, 0, 512),
 		chunkSize: chunkSize,
 	}
 }
@@ -7697,8 +7821,7 @@ func (a *broadcastRawJSONArena) encodeRaw(value any) []byte {
 	return encoded
 }
 
-func (a *broadcastRawJSONArena) encode(dst *json.RawMessage, value any) {
-	encoded := a.encodeRaw(value)
+func (a *broadcastRawJSONArena) commitRaw(dst *json.RawMessage, encoded []byte) {
 	if len(encoded) == 0 {
 		return
 	}
@@ -7710,6 +7833,234 @@ func (a *broadcastRawJSONArena) encode(dst *json.RawMessage, value any) {
 	copy(a.chunk[a.offset:nextOffset], encoded)
 	*dst = a.chunk[a.offset:nextOffset:nextOffset]
 	a.offset = nextOffset
+}
+
+func (a *broadcastRawJSONArena) encode(dst *json.RawMessage, value any) {
+	a.commitRaw(dst, a.encodeRaw(value))
+}
+
+const jsonHexDigits = "0123456789abcdef"
+
+// appendJSONString matches encoding/json with SetEscapeHTML(true).
+func appendJSONString(dst []byte, s string) []byte {
+	dst = append(dst, '"')
+	start := 0
+	for i := 0; i < len(s); {
+		if b := s[i]; b < utf8.RuneSelf {
+			if b >= 0x20 && b != '"' && b != '\\' && b != '<' && b != '>' && b != '&' {
+				i++
+				continue
+			}
+			if start < i {
+				dst = append(dst, s[start:i]...)
+			}
+			switch b {
+			case '"', '\\':
+				dst = append(dst, '\\', b)
+			case '\b':
+				dst = append(dst, '\\', 'b')
+			case '\n':
+				dst = append(dst, '\\', 'n')
+			case '\r':
+				dst = append(dst, '\\', 'r')
+			case '\t':
+				dst = append(dst, '\\', 't')
+			default:
+				dst = append(dst, '\\', 'u', '0', '0', jsonHexDigits[b>>4], jsonHexDigits[b&0xf])
+			}
+			i++
+			start = i
+			continue
+		}
+		c, size := utf8.DecodeRuneInString(s[i:])
+		if c == utf8.RuneError && size == 1 {
+			if start < i {
+				dst = append(dst, s[start:i]...)
+			}
+			dst = append(dst, "\\ufffd"...)
+			i += size
+			start = i
+			continue
+		}
+		if c == '\u2028' || c == '\u2029' {
+			if start < i {
+				dst = append(dst, s[start:i]...)
+			}
+			dst = append(dst, '\\', 'u', '2', '0', '2', jsonHexDigits[c&0xf])
+			i += size
+			start = i
+			continue
+		}
+		i += size
+	}
+	if start < len(s) {
+		dst = append(dst, s[start:]...)
+	}
+	dst = append(dst, '"')
+	return dst
+}
+
+func appendJSONTime(dst []byte, t time.Time) ([]byte, bool) {
+	y := t.Year()
+	if y < 0 || y > 9999 {
+		return dst, false
+	}
+	dst = append(dst, '"')
+	dst = t.AppendFormat(dst, time.RFC3339Nano)
+	dst = append(dst, '"')
+	return dst, true
+}
+
+func appendSourceStatusEntry(dst []byte, source unifiedresources.DataSource, st unifiedresources.SourceStatus) ([]byte, bool) {
+	dst = appendJSONString(dst, string(source))
+	dst = append(dst, ':', '{')
+	dst = append(dst, `"status":`...)
+	dst = appendJSONString(dst, st.Status)
+	dst = append(dst, `,"lastSeen":`...)
+	var ok bool
+	dst, ok = appendJSONTime(dst, st.LastSeen)
+	if !ok {
+		return dst, false
+	}
+	if st.Error != "" {
+		dst = append(dst, `,"error":`...)
+		dst = appendJSONString(dst, st.Error)
+	}
+	if st.ExpectedUpdateIntervalSeconds != 0 {
+		dst = append(dst, `,"expectedUpdateIntervalSeconds":`...)
+		dst = strconv.AppendInt(dst, st.ExpectedUpdateIntervalSeconds, 10)
+	}
+	dst = append(dst, '}')
+	return dst, true
+}
+
+func (a *broadcastRawJSONArena) encodeSourceStatus(dst *json.RawMessage, status map[unifiedresources.DataSource]unifiedresources.SourceStatus) {
+	if len(status) == 0 {
+		return
+	}
+	buf := append(a.scratch[:0], '{')
+	if len(status) == 1 {
+		for source, st := range status {
+			var ok bool
+			buf, ok = appendSourceStatusEntry(buf, source, st)
+			if !ok {
+				a.encode(dst, status)
+				return
+			}
+		}
+	} else {
+		var stack [4]unifiedresources.DataSource
+		var keys []unifiedresources.DataSource
+		if len(status) <= len(stack) {
+			keys = stack[:0]
+		} else {
+			keys = make([]unifiedresources.DataSource, 0, len(status))
+		}
+		for source := range status {
+			keys = append(keys, source)
+		}
+		slices.Sort(keys)
+		for i, source := range keys {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			var ok bool
+			buf, ok = appendSourceStatusEntry(buf, source, status[source])
+			if !ok {
+				a.encode(dst, status)
+				return
+			}
+		}
+	}
+	buf = append(buf, '}')
+	a.scratch = buf
+	a.commitRaw(dst, buf)
+}
+
+func (a *broadcastRawJSONArena) encodeFacetCounts(dst *json.RawMessage, counts *unifiedresources.ResourceFacetCounts) {
+	if counts == nil {
+		return
+	}
+	if len(counts.RecentChangeKinds) == 0 && len(counts.RecentChangeSourceTypes) == 0 && len(counts.RecentChangeSourceAdapters) == 0 {
+		if counts.RecentChanges == 0 && counts.AvailabilityChecks == 0 {
+			*dst = defaultFacetCountsRawJSON
+			return
+		}
+		buf := append(a.scratch[:0], `{"recentChanges":`...)
+		buf = strconv.AppendInt(buf, int64(counts.RecentChanges), 10)
+		if counts.AvailabilityChecks != 0 {
+			buf = append(buf, `,"availabilityChecks":`...)
+			buf = strconv.AppendInt(buf, int64(counts.AvailabilityChecks), 10)
+		}
+		buf = append(buf, '}')
+		a.scratch = buf
+		a.commitRaw(dst, buf)
+		return
+	}
+	a.encode(dst, counts)
+}
+
+func (a *broadcastRawJSONArena) encodeDiscoveryTarget(dst *json.RawMessage, target *unifiedresources.DiscoveryTarget) {
+	if target == nil {
+		return
+	}
+	buf := append(a.scratch[:0], `{"resourceType":`...)
+	buf = appendJSONString(buf, target.ResourceType)
+	buf = append(buf, `,"agentId":`...)
+	buf = appendJSONString(buf, target.AgentID)
+	buf = append(buf, `,"resourceId":`...)
+	buf = appendJSONString(buf, target.ResourceID)
+	if target.Hostname != "" {
+		buf = append(buf, `,"hostname":`...)
+		buf = appendJSONString(buf, target.Hostname)
+	}
+	buf = append(buf, '}')
+	a.scratch = buf
+	a.commitRaw(dst, buf)
+}
+
+func (a *broadcastRawJSONArena) encodeMetricsTarget(dst *json.RawMessage, target *unifiedresources.MetricsTarget) {
+	if target == nil {
+		return
+	}
+	buf := append(a.scratch[:0], `{"resourceType":`...)
+	buf = appendJSONString(buf, target.ResourceType)
+	buf = append(buf, `,"resourceId":`...)
+	buf = appendJSONString(buf, target.ResourceID)
+	buf = append(buf, '}')
+	a.scratch = buf
+	a.commitRaw(dst, buf)
+}
+
+func (a *broadcastRawJSONArena) encodeVirtualMachine(dst *json.RawMessage, vm *unifiedresources.VirtualMachineData) {
+	if vm == nil {
+		return
+	}
+	buf := append(a.scratch[:0], '{')
+	first := true
+	if vm.RuntimeState != "" {
+		buf = append(buf, `"runtimeState":`...)
+		buf = appendJSONString(buf, vm.RuntimeState)
+		first = false
+	}
+	if vm.Hypervisor != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, `"hypervisor":`...)
+		buf = appendJSONString(buf, vm.Hypervisor)
+		first = false
+	}
+	if vm.VCPUs != 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, `"vcpus":`...)
+		buf = strconv.AppendInt(buf, int64(vm.VCPUs), 10)
+	}
+	buf = append(buf, '}')
+	a.scratch = buf
+	a.commitRaw(dst, buf)
 }
 
 func (a *broadcastRawJSONArena) encodeCatalog(value any) []byte {
@@ -7727,7 +8078,7 @@ func (a *broadcastRawJSONArena) release() {
 	a.encoder = nil
 }
 
-func monitorMetricFrontend(metric *unifiedresources.MetricValue, includeObservation bool) *models.ResourceMetricFrontend {
+func monitorMetricFrontend(metric *unifiedresources.MetricValue, includeObservation bool, feArena *broadcastFrontendArena) *models.ResourceMetricFrontend {
 	if metric == nil {
 		return nil
 	}
@@ -7738,26 +8089,30 @@ func monitorMetricFrontend(metric *unifiedresources.MetricValue, includeObservat
 	if metric.Percent != 0 && metric.Value != 0 {
 		current = math.Max(metric.Percent, metric.Value)
 	}
-	result := &models.ResourceMetricFrontend{Current: current}
+	var result *models.ResourceMetricFrontend
+	if feArena == nil {
+		result = &models.ResourceMetricFrontend{}
+	} else {
+		result = feArena.metrics.alloc(feArena.cap(3, 512))
+		*result = models.ResourceMetricFrontend{}
+	}
+	result.Current = current
 	if includeObservation {
 		result.Observation = metric.Observation
 	}
 	if metric.Total != nil {
-		total := *metric.Total
-		result.Total = &total
+		result.Total = feArena.allocInt64(*metric.Total)
 	}
 	if metric.Used != nil {
-		used := *metric.Used
-		result.Used = &used
+		result.Used = feArena.allocInt64(*metric.Used)
 	}
 	if result.Total != nil && result.Used != nil {
-		free := *result.Total - *result.Used
-		result.Free = &free
+		result.Free = feArena.allocInt64(*result.Total - *result.Used)
 	}
 	return result
 }
 
-func monitorIdentityFrontend(resource *unifiedresources.Resource, fallbackName string) *models.ResourceIdentityFrontend {
+func monitorIdentityFrontend(resource *unifiedresources.Resource, fallbackName string, feArena *broadcastFrontendArena) *models.ResourceIdentityFrontend {
 	hostname := ""
 	if resource.Agent != nil {
 		hostname = strings.TrimSpace(resource.Agent.Hostname)
@@ -7783,27 +8138,33 @@ func monitorIdentityFrontend(resource *unifiedresources.Resource, fallbackName s
 		hostname = fallbackName
 	}
 
-	ips := make([]string, 0, len(resource.Identity.IPAddresses))
+	var stack [8]string
+	ipList := stack[:0]
 	for _, ip := range resource.Identity.IPAddresses {
 		trimmed := strings.TrimSpace(ip)
 		if trimmed == "" {
 			continue
 		}
-		ips = append(ips, trimmed)
+		ipList = append(ipList, trimmed)
 	}
 
 	machineID := strings.TrimSpace(resource.Identity.MachineID)
-	if hostname == "" && machineID == "" && len(ips) == 0 {
+	if hostname == "" && machineID == "" && len(ipList) == 0 {
 		return nil
 	}
-	if ips == nil {
-		ips = []string{}
+	ips := feArena.allocStringSlice(ipList)
+	var out *models.ResourceIdentityFrontend
+	if feArena == nil {
+		out = &models.ResourceIdentityFrontend{}
+	} else {
+		out = feArena.identities.alloc(feArena.cap(1, 256))
 	}
-	return &models.ResourceIdentityFrontend{
+	*out = models.ResourceIdentityFrontend{
 		Hostname:  hostname,
 		MachineID: machineID,
 		IPs:       ips,
 	}
+	return out
 }
 
 func populateBroadcastResourceFrontend(
@@ -7815,6 +8176,7 @@ func populateBroadcastResourceFrontend(
 	policyIDByRaw map[string]string,
 	summaryIDByText map[string]string,
 	arena *broadcastRawJSONArena,
+	feArena *broadcastFrontendArena,
 	refusalScratch *[4]unifiedresources.ResourceActionReadiness,
 ) string {
 	resourceType := monitorFrontendResourceType(&resource)
@@ -7834,26 +8196,27 @@ func populateBroadcastResourceFrontend(
 	if targetChanged || resource.Canonical == nil || resource.Policy == nil {
 		unifiedresources.RefreshCanonicalMetadata(&resource)
 	}
-	slimResourceForBroadcast(&resource)
+	slimResourceForBroadcastWithArena(&resource, feArena)
 	name, displayName := monitorFrontendNames(&resource, resourceType)
 	platformID := monitorPlatformID(&resource, resourceType)
-	sourceKeys := monitorSourceKeys(resource.Sources)
+	sourceKeys := monitorSourceKeysWithArena(resource.Sources, feArena)
 
-	var tags []string
-	if len(resource.Tags) > 0 {
-		tags = make([]string, len(resource.Tags))
-		copy(tags, resource.Tags)
+	tags := feArena.allocStringSlice(resource.Tags)
+	labels := monitorLabels(&resource)
+	if labels == nil {
+		labels = map[string]string{}
 	}
 	var cpu, memory, disk *models.ResourceMetricFrontend
 	if resource.Metrics != nil {
-		cpu = monitorMetricFrontend(resource.Metrics.CPU, false)
-		memory = monitorMetricFrontend(resource.Metrics.Memory, true)
-		disk = monitorMetricFrontend(resource.Metrics.Disk, false)
+		cpu = monitorMetricFrontend(resource.Metrics.CPU, false, feArena)
+		memory = monitorMetricFrontend(resource.Metrics.Memory, true, feArena)
+		disk = monitorMetricFrontend(resource.Metrics.Disk, false, feArena)
 	}
 	var network *models.ResourceNetworkFrontend
 	hasNetwork, rx, tx := monitorNetworkMetricInput(resource.Metrics)
 	if hasNetwork {
-		network = &models.ResourceNetworkFrontend{
+		network = feArena.networks.alloc(feArena.cap(1, 256))
+		*network = models.ResourceNetworkFrontend{
 			RXBytes: rx,
 			TXBytes: tx,
 		}
@@ -7867,9 +8230,10 @@ func populateBroadcastResourceFrontend(
 		}
 	}
 	var diskIO *models.ResourceDiskIOFrontend
-	diskReadRate, diskWriteRate := monitorDiskIOMetricInput(resource.Metrics)
+	diskReadRate, diskWriteRate := monitorDiskIOMetricInputWithArena(resource.Metrics, feArena)
 	if diskReadRate != nil || diskWriteRate != nil {
-		diskIO = &models.ResourceDiskIOFrontend{
+		diskIO = feArena.diskIOs.alloc(feArena.cap(1, 256))
+		*diskIO = models.ResourceDiskIOFrontend{
 			ReadRate:  diskReadRate,
 			WriteRate: diskWriteRate,
 		}
@@ -7903,10 +8267,10 @@ func populateBroadcastResourceFrontend(
 		Disk:                  disk,
 		Network:               network,
 		DiskIO:                diskIO,
-		Temperature:           monitorTemperature(&resource),
-		Uptime:                monitorUptime(&resource),
+		Temperature:           monitorTemperatureWithArena(&resource, feArena),
+		Uptime:                monitorUptimeWithArena(&resource, feArena),
 		Tags:                  tags,
-		Labels:                monitorLabels(&resource),
+		Labels:                labels,
 		CustomURL:             strings.TrimSpace(resource.CustomURL),
 		LastSeen:              monitorLastSeenUnix(resource.LastSeen),
 		IncidentCount:         resource.IncidentCount,
@@ -7919,7 +8283,7 @@ func populateBroadcastResourceFrontend(
 		IncidentImpactSummary: resource.IncidentImpactSummary,
 		IncidentUrgency:       resource.IncidentUrgency,
 		IncidentAction:        resource.IncidentAction,
-		Identity:              monitorIdentityFrontend(&resource, name),
+		Identity:              monitorIdentityFrontend(&resource, name, feArena),
 	}
 
 	if len(resource.Capabilities) > 0 {
@@ -7981,19 +8345,19 @@ func populateBroadcastResourceFrontend(
 		rf.AISafeSummaryRef = id
 	}
 
-	*dst = rf.NormalizeCollections()
+	*dst = rf
 
 	if len(resource.SourceStatus) > 0 {
-		arena.encode(&dst.SourceStatus, resource.SourceStatus)
+		arena.encodeSourceStatus(&dst.SourceStatus, resource.SourceStatus)
 	}
 	if resource.Health != nil {
 		arena.encode(&dst.Health, resource.Health)
 	}
 	if resource.DiscoveryTarget != nil {
-		arena.encode(&dst.DiscoveryTarget, resource.DiscoveryTarget)
+		arena.encodeDiscoveryTarget(&dst.DiscoveryTarget, resource.DiscoveryTarget)
 	}
 	if resource.MetricsTarget != nil {
-		arena.encode(&dst.MetricsTarget, resource.MetricsTarget)
+		arena.encodeMetricsTarget(&dst.MetricsTarget, resource.MetricsTarget)
 	}
 	if resource.Canonical != nil {
 		arena.encode(&dst.Canonical, resource.Canonical)
@@ -8004,7 +8368,7 @@ func populateBroadcastResourceFrontend(
 	if len(resource.RecentChanges) > 0 {
 		arena.encode(&dst.RecentChanges, resource.RecentChanges)
 	}
-	arena.encode(&dst.FacetCounts, &resource.FacetCounts)
+	arena.encodeFacetCounts(&dst.FacetCounts, &resource.FacetCounts)
 	if len(resource.Incidents) > 0 {
 		arena.encode(&dst.Incidents, resource.Incidents)
 	}
@@ -8048,7 +8412,7 @@ func populateBroadcastResourceFrontend(
 		arena.encode(&dst.AvailabilityChecks, resource.AvailabilityChecks)
 	}
 	if resource.VirtualMachine != nil {
-		arena.encode(&dst.VirtualMachine, resource.VirtualMachine)
+		arena.encodeVirtualMachine(&dst.VirtualMachine, resource.VirtualMachine)
 	}
 	if platformPayload := monitorPlatformDataPayload(&resource, resourceType, platformID, sourceKeys); platformPayload != nil {
 		arena.encode(&dst.PlatformData, platformPayload)
@@ -8312,6 +8676,10 @@ func aliasMatchesBroadcastSelfOrSuperseded(alias, trimmedID string, supersededID
 }
 
 func slimResourceForBroadcast(resource *unifiedresources.Resource) {
+	slimResourceForBroadcastWithArena(resource, nil)
+}
+
+func slimResourceForBroadcastWithArena(resource *unifiedresources.Resource, feArena *broadcastFrontendArena) {
 	if resource == nil {
 		return
 	}
@@ -8325,13 +8693,19 @@ func slimResourceForBroadcast(resource *unifiedresources.Resource) {
 			}
 		}
 		if hasDuplicate {
-			aliases := make([]string, 0, len(canonical.Aliases))
+			var stack [8]string
+			var aliasList []string
+			if len(canonical.Aliases) <= len(stack) {
+				aliasList = stack[:0]
+			} else {
+				aliasList = make([]string, 0, len(canonical.Aliases))
+			}
 			if len(canonical.SupersededIDs) <= 8 {
 				for _, alias := range canonical.Aliases {
 					if aliasMatchesBroadcastSelfOrSuperseded(alias, trimmedID, canonical.SupersededIDs) {
 						continue
 					}
-					aliases = append(aliases, alias)
+					aliasList = append(aliasList, alias)
 				}
 			} else {
 				duplicated := make(map[string]struct{}, len(canonical.SupersededIDs)+2)
@@ -8345,12 +8719,19 @@ func slimResourceForBroadcast(resource *unifiedresources.Resource) {
 					if _, dup := duplicated[strings.ToLower(strings.TrimSpace(alias))]; dup {
 						continue
 					}
-					aliases = append(aliases, alias)
+					aliasList = append(aliasList, alias)
 				}
 			}
-			copiedCanonical := *canonical
-			copiedCanonical.Aliases = aliases
-			resource.Canonical = &copiedCanonical
+			var copiedCanonical *unifiedresources.CanonicalIdentity
+			if feArena == nil {
+				copied := *canonical
+				copiedCanonical = &copied
+			} else {
+				copiedCanonical = feArena.canonicals.alloc(feArena.cap(1, 256))
+				*copiedCanonical = *canonical
+			}
+			copiedCanonical.Aliases = feArena.allocStringSlice(aliasList)
+			resource.Canonical = copiedCanonical
 		}
 	}
 	if isDefaultBroadcastResourcePolicy(resource.Policy) {
@@ -8761,69 +9142,68 @@ func monitorNetworkMetricInput(metrics *unifiedresources.ResourceMetrics) (bool,
 }
 
 func monitorDiskIOMetricInput(metrics *unifiedresources.ResourceMetrics) (*int64, *int64) {
+	return monitorDiskIOMetricInputWithArena(metrics, nil)
+}
+
+func monitorDiskIOMetricInputWithArena(metrics *unifiedresources.ResourceMetrics, feArena *broadcastFrontendArena) (*int64, *int64) {
 	if metrics == nil || (metrics.DiskRead == nil && metrics.DiskWrite == nil) {
 		return nil, nil
 	}
 	var read, write *int64
 	if metrics.DiskRead != nil {
-		value := int64(math.Round(metrics.DiskRead.Value))
-		read = &value
+		read = feArena.allocInt64(int64(math.Round(metrics.DiskRead.Value)))
 	}
 	if metrics.DiskWrite != nil {
-		value := int64(math.Round(metrics.DiskWrite.Value))
-		write = &value
+		write = feArena.allocInt64(int64(math.Round(metrics.DiskWrite.Value)))
 	}
 	return read, write
 }
 
 func monitorTemperature(resource *unifiedresources.Resource) *float64 {
+	return monitorTemperatureWithArena(resource, nil)
+}
+
+func monitorTemperatureWithArena(resource *unifiedresources.Resource, feArena *broadcastFrontendArena) *float64 {
 	if resource.Agent != nil && resource.Agent.Temperature != nil {
-		value := *resource.Agent.Temperature
-		return &value
+		return feArena.allocFloat64(*resource.Agent.Temperature)
 	}
 	if resource.Proxmox != nil && resource.Proxmox.Temperature != nil {
-		value := *resource.Proxmox.Temperature
-		return &value
+		return feArena.allocFloat64(*resource.Proxmox.Temperature)
 	}
 	if resource.Docker != nil && resource.Docker.Temperature != nil {
-		value := *resource.Docker.Temperature
-		return &value
+		return feArena.allocFloat64(*resource.Docker.Temperature)
 	}
 	if resource.Kubernetes != nil && resource.Kubernetes.Temperature != nil {
-		value := *resource.Kubernetes.Temperature
-		return &value
+		return feArena.allocFloat64(*resource.Kubernetes.Temperature)
 	}
 	return nil
 }
 
 func monitorUptime(resource *unifiedresources.Resource) *int64 {
+	return monitorUptimeWithArena(resource, nil)
+}
+
+func monitorUptimeWithArena(resource *unifiedresources.Resource, feArena *broadcastFrontendArena) *int64 {
 	if resource.Agent != nil && resource.Agent.UptimeSeconds > 0 {
-		value := resource.Agent.UptimeSeconds
-		return &value
+		return feArena.allocInt64(resource.Agent.UptimeSeconds)
 	}
 	if resource.Proxmox != nil && resource.Proxmox.Uptime > 0 {
-		value := resource.Proxmox.Uptime
-		return &value
+		return feArena.allocInt64(resource.Proxmox.Uptime)
 	}
 	if resource.Docker != nil && resource.Docker.UptimeSeconds > 0 {
-		value := resource.Docker.UptimeSeconds
-		return &value
+		return feArena.allocInt64(resource.Docker.UptimeSeconds)
 	}
 	if resource.Kubernetes != nil && resource.Kubernetes.UptimeSeconds > 0 {
-		value := resource.Kubernetes.UptimeSeconds
-		return &value
+		return feArena.allocInt64(resource.Kubernetes.UptimeSeconds)
 	}
 	if resource.PBS != nil && resource.PBS.UptimeSeconds > 0 {
-		value := resource.PBS.UptimeSeconds
-		return &value
+		return feArena.allocInt64(resource.PBS.UptimeSeconds)
 	}
 	if resource.PMG != nil && resource.PMG.UptimeSeconds > 0 {
-		value := resource.PMG.UptimeSeconds
-		return &value
+		return feArena.allocInt64(resource.PMG.UptimeSeconds)
 	}
 	if resource.TrueNAS != nil && resource.TrueNAS.UptimeSeconds > 0 {
-		value := resource.TrueNAS.UptimeSeconds
-		return &value
+		return feArena.allocInt64(resource.TrueNAS.UptimeSeconds)
 	}
 	// Canonical Resource.Uptime is the universal fallback. The vSphere
 	// adapter populates only this field for ESXi hosts and VMs (no
@@ -8832,8 +9212,7 @@ func monitorUptime(resource *unifiedresources.Resource) *int64 {
 	// even though the REST `/api/resources` payload exposes it on
 	// `resource.uptime` directly.
 	if resource.Uptime > 0 {
-		value := resource.Uptime
-		return &value
+		return feArena.allocInt64(resource.Uptime)
 	}
 	return nil
 }
@@ -9516,8 +9895,44 @@ func monitorHasSource(sources []unifiedresources.DataSource, source unifiedresou
 }
 
 func monitorSourceKeys(sources []unifiedresources.DataSource) []string {
+	return monitorSourceKeysWithArena(sources, nil)
+}
+
+func monitorSourceKeysWithArena(sources []unifiedresources.DataSource, feArena *broadcastFrontendArena) []string {
 	if len(sources) == 0 {
 		return nil
+	}
+	if len(sources) == 1 {
+		key := strings.TrimSpace(string(sources[0]))
+		if key == "" {
+			return emptyBroadcastStringSlice
+		}
+		var one [1]string
+		one[0] = key
+		return feArena.allocStringSlice(one[:])
+	}
+	if len(sources) <= 4 {
+		var small [4]string
+		n := 0
+		for _, source := range sources {
+			key := strings.TrimSpace(string(source))
+			if key == "" {
+				continue
+			}
+			dup := false
+			for _, prev := range small[:n] {
+				if prev == key {
+					dup = true
+					break
+				}
+			}
+			if dup {
+				continue
+			}
+			small[n] = key
+			n++
+		}
+		return feArena.allocStringSlice(small[:n])
 	}
 	keys := make([]string, 0, len(sources))
 	seen := make(map[string]struct{}, len(sources))
@@ -9532,7 +9947,7 @@ func monitorSourceKeys(sources []unifiedresources.DataSource) []string {
 		seen[key] = struct{}{}
 		keys = append(keys, key)
 	}
-	return keys
+	return feArena.allocStringSlice(keys)
 }
 
 func monitorSourceType(sources []unifiedresources.DataSource) string {
