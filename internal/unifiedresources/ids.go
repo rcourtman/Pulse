@@ -2,8 +2,6 @@ package unifiedresources
 
 import (
 	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -26,10 +24,24 @@ func normalizeSourceID(sourceID string) string {
 // persisted overrides, links and alert history are keyed by the result.
 func SourceSpecificID(resourceType ResourceType, source DataSource, sourceID string) string {
 	resourceType = CanonicalResourceType(resourceType)
-	hash := sha256.Sum256([]byte(string(source) + ":" + sourceSpecificIDKey(resourceType, source, sourceID)))
-	var encoded [16]byte
-	hex.Encode(encoded[:], hash[:8])
-	return string(resourceType) + "-" + string(encoded[:])
+	key := sourceSpecificIDKey(resourceType, source, sourceID)
+	var sum [sha256.Size]byte
+	needed := len(source) + 1 + len(key)
+	if needed <= 256 {
+		var buf [256]byte
+		n := copy(buf[:], source)
+		buf[n] = ':'
+		n++
+		n += copy(buf[n:], key)
+		sum = sha256.Sum256(buf[:n])
+	} else {
+		h := sha256.New()
+		h.Write([]byte(source))
+		h.Write([]byte{':'})
+		h.Write([]byte(key))
+		copy(sum[:], h.Sum(nil))
+	}
+	return formatHashID(resourceType, sum)
 }
 
 // MachineIdentityCanonicalID returns the canonical ID the registry mints for
@@ -50,7 +62,7 @@ func ProxmoxGuestIdentityKey(instance string, vmid int) string {
 	if instance == "" || vmid <= 0 {
 		return ""
 	}
-	return fmt.Sprintf("%s:%d", instance, vmid)
+	return instance + ":" + strconv.Itoa(vmid)
 }
 
 // ProxmoxGuestCanonicalID returns the canonical ID the registry mints for a
@@ -75,7 +87,7 @@ func ProxmoxGuestUIDCanonicalID(resourceType ResourceType, instance, guestUID st
 	if instance == "" || guestUID == "" {
 		return ""
 	}
-	return buildHashID(resourceType, fmt.Sprintf("proxmox-guest-uid:%s:%s", instance, strings.ToLower(guestUID)))
+	return buildHashID(resourceType, "proxmox-guest-uid:"+instance+":"+strings.ToLower(guestUID))
 }
 
 func proxmoxGuestSlotKey(resourceType ResourceType, instance string, vmid int) string {
@@ -83,7 +95,7 @@ func proxmoxGuestSlotKey(resourceType ResourceType, instance string, vmid int) s
 	if key == "" {
 		return ""
 	}
-	return fmt.Sprintf("%s|%s", CanonicalResourceType(resourceType), key)
+	return string(CanonicalResourceType(resourceType)) + "|" + key
 }
 
 func proxmoxGuestUIDKey(resourceType ResourceType, instance, guestUID string) string {
@@ -92,7 +104,7 @@ func proxmoxGuestUIDKey(resourceType ResourceType, instance, guestUID string) st
 	if instance == "" || guestUID == "" {
 		return ""
 	}
-	return fmt.Sprintf("%s|%s|%s", CanonicalResourceType(resourceType), instance, strings.ToLower(guestUID))
+	return string(CanonicalResourceType(resourceType)) + "|" + instance + "|" + strings.ToLower(guestUID)
 }
 
 // ParseProxmoxGuestSourceID splits a node-scoped guest source ID
@@ -191,7 +203,7 @@ func (p ResourceIdentityPin) EraIDs() []string {
 		// journal rows written under short-hostname IDs stay readable.
 		for _, hostname := range uniqueTrimmed(p.Hostname, NormalizeHostname(p.Hostname)) {
 			if p.ClusterName != "" {
-				ids = append(ids, buildHashID(p.ResourceType, fmt.Sprintf("cluster:%s:%s", p.ClusterName, hostname)))
+				ids = append(ids, buildHashID(p.ResourceType, "cluster:"+p.ClusterName+":"+hostname))
 			}
 			ids = append(ids, buildHashID(p.ResourceType, "hostname:"+hostname))
 		}

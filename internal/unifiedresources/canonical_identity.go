@@ -1,6 +1,9 @@
 package unifiedresources
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 func RefreshCanonicalIdentity(resource *Resource) {
 	if resource == nil {
@@ -544,23 +547,52 @@ func firstTrimmed(values ...string) string {
 	return ""
 }
 
+func isASCIIString(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+func equalLowerASCII(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		ca, cb := a[i], b[i]
+		if ca >= 'A' && ca <= 'Z' {
+			ca += 'a' - 'A'
+		}
+		if cb >= 'A' && cb <= 'Z' {
+			cb += 'a' - 'A'
+		}
+		if ca != cb {
+			return false
+		}
+	}
+	return true
+}
+
 func uniqueTrimmed(values ...string) []string {
 	// Canonical aliases usually contain only a handful of non-empty unique
-	// identities among many optional inputs. Keep small outputs on the stack
-	// until return so rows allocate exact capacity, and switch to a map when
-	// distinct keys exceed the stack window.
-	var smallKeys [8]string
+	// identities among many optional inputs. Keep small ASCII vocabularies
+	// stack-only without allocating lowercase key strings or maps, and size
+	// the returned slice to the exact deduplicated count.
 	var smallAliases [8]string
-	smallCount := 0
-	var aliases []string
+	var smallKeys [8]string
+	var smallASCII [8]bool
+	var smallCount int
 	var seen map[string]struct{}
+	var aliases []string
 	for _, value := range values {
 		trimmed := strings.TrimSpace(value)
 		if trimmed == "" {
 			continue
 		}
-		key := strings.ToLower(trimmed)
 		if seen != nil {
+			key := strings.ToLower(trimmed)
 			if _, ok := seen[key]; ok {
 				continue
 			}
@@ -568,30 +600,64 @@ func uniqueTrimmed(values ...string) []string {
 			aliases = append(aliases, trimmed)
 			continue
 		}
+
+		ascii := isASCIIString(trimmed)
+		var key string
 		duplicate := false
-		for _, previous := range smallKeys[:smallCount] {
-			if previous == key {
-				duplicate = true
-				break
+		if ascii {
+			for i := 0; i < smallCount; i++ {
+				if smallASCII[i] {
+					if equalLowerASCII(smallAliases[i], trimmed) {
+						duplicate = true
+						break
+					}
+				} else if equalLowerASCII(smallKeys[i], trimmed) {
+					duplicate = true
+					break
+				}
+			}
+		} else {
+			key = strings.ToLower(trimmed)
+			for i := 0; i < smallCount; i++ {
+				prevKey := smallKeys[i]
+				if prevKey == "" {
+					prevKey = strings.ToLower(smallAliases[i])
+					smallKeys[i] = prevKey
+				}
+				if prevKey == key {
+					duplicate = true
+					break
+				}
 			}
 		}
 		if duplicate {
 			continue
 		}
-		if smallCount < len(smallKeys) {
-			smallKeys[smallCount] = key
+		if smallCount < len(smallAliases) {
 			smallAliases[smallCount] = trimmed
+			smallASCII[smallCount] = ascii
+			if !ascii {
+				smallKeys[smallCount] = key
+			}
 			smallCount++
 			continue
 		}
+
 		seen = make(map[string]struct{}, min(len(values), 64))
-		for _, previous := range smallKeys {
-			seen[previous] = struct{}{}
+		for i := 0; i < smallCount; i++ {
+			prevKey := smallKeys[i]
+			if prevKey == "" {
+				prevKey = strings.ToLower(smallAliases[i])
+			}
+			seen[prevKey] = struct{}{}
+		}
+		aliases = make([]string, smallCount, min(len(values), 16))
+		copy(aliases, smallAliases[:smallCount])
+		if key == "" {
+			key = strings.ToLower(trimmed)
 		}
 		seen[key] = struct{}{}
-		aliases = make([]string, smallCount+1, max(smallCount+1, min(len(values), 16)))
-		copy(aliases, smallAliases[:smallCount])
-		aliases[smallCount] = trimmed
+		aliases = append(aliases, trimmed)
 	}
 	if seen != nil {
 		return aliases

@@ -5758,6 +5758,13 @@ func (rr *ResourceRegistry) setSourceParent(resource *Resource, source DataSourc
 	resource.parentBySource[source] = canonicalParentID
 }
 
+func reuseOrAllocParentID(existing *string, id string) *string {
+	if existing != nil && *existing == id {
+		return existing
+	}
+	return &id
+}
+
 func (rr *ResourceRegistry) resolveCanonicalParentID(resource *Resource) *string {
 	if resource == nil {
 		return nil
@@ -5768,7 +5775,7 @@ func (rr *ResourceRegistry) resolveCanonicalParentID(resource *Resource) *string
 			canonicalParentID := CanonicalResourceID(strings.TrimSpace(*resource.ParentID))
 			if canonicalParentID != "" {
 				if _, ok := rr.resources[canonicalParentID]; ok {
-					return &canonicalParentID
+					return reuseOrAllocParentID(resource.ParentID, canonicalParentID)
 				}
 			}
 		}
@@ -5794,13 +5801,18 @@ func (rr *ResourceRegistry) resolveCanonicalParentID(resource *Resource) *string
 	if bestParentID == "" {
 		return rr.resolveDerivedParentIDLocked(resource)
 	}
-	if derivedParentID := rr.resolveDerivedParentIDLocked(resource); derivedParentID != nil {
-		derivedID := CanonicalResourceID(strings.TrimSpace(*derivedParentID))
-		if rr.shouldPreferDerivedProxmoxParentLocked(resource, bestParentID, derivedID) {
-			return &derivedID
+	if resource.Proxmox != nil {
+		bestParent := rr.resources[bestParentID]
+		if bestParent == nil || proxmoxNodeParentAgentScore(bestParent) < 1500 {
+			if derivedParentID := rr.resolveDerivedParentIDLocked(resource); derivedParentID != nil {
+				derivedID := CanonicalResourceID(strings.TrimSpace(*derivedParentID))
+				if rr.shouldPreferDerivedProxmoxParentLocked(resource, bestParentID, derivedID) {
+					return reuseOrAllocParentID(resource.ParentID, derivedID)
+				}
+			}
 		}
 	}
-	return &bestParentID
+	return reuseOrAllocParentID(resource.ParentID, bestParentID)
 }
 
 func (rr *ResourceRegistry) shouldPreferDerivedProxmoxParentLocked(resource *Resource, currentParentID, derivedParentID string) bool {
@@ -5881,7 +5893,8 @@ func (rr *ResourceRegistry) proxmoxNodeParentIDLocked(instance, clusterName, nod
 
 	excludeID = CanonicalResourceID(strings.TrimSpace(excludeID))
 	fallbackParentID := ""
-	for _, sourceID := range proxmoxNodeParentSourceIDCandidates(instance, clusterName, nodeName) {
+	candidates, candidateCount := fillProxmoxNodeParentSourceIDCandidates(instance, clusterName, nodeName)
+	for _, sourceID := range candidates[:candidateCount] {
 		parentID := CanonicalResourceID(mapping[normalizeSourceID(sourceID)])
 		if parentID == "" || parentID == excludeID {
 			continue
@@ -5918,31 +5931,36 @@ func proxmoxNodeOnConnection(instance string, node *ProxmoxData) bool {
 	return node != nil && strings.EqualFold(strings.TrimSpace(node.Instance), instance)
 }
 
-func proxmoxNodeParentSourceIDCandidates(instance, clusterName, nodeName string) []string {
+func fillProxmoxNodeParentSourceIDCandidates(instance, clusterName, nodeName string) ([3]string, int) {
+	var out [3]string
 	nodeName = strings.TrimSpace(nodeName)
 	if nodeName == "" {
-		return nil
+		return out, 0
 	}
-
-	candidates := []string{
+	raw := [3]string{
 		proxmoxNodeSourceID(strings.TrimSpace(instance), nodeName),
 		proxmoxNodeSourceID(strings.TrimSpace(clusterName), nodeName),
 		nodeName,
 	}
-	out := make([]string, 0, len(candidates))
-	seen := make(map[string]struct{}, len(candidates))
-	for _, candidate := range candidates {
+	count := 0
+	for _, candidate := range raw {
 		candidate = normalizeSourceID(candidate)
 		if candidate == "" {
 			continue
 		}
-		if _, ok := seen[candidate]; ok {
-			continue
+		duplicate := false
+		for _, prev := range out[:count] {
+			if prev == candidate {
+				duplicate = true
+				break
+			}
 		}
-		seen[candidate] = struct{}{}
-		out = append(out, candidate)
+		if !duplicate {
+			out[count] = candidate
+			count++
+		}
 	}
-	return out
+	return out, count
 }
 
 func (rr *ResourceRegistry) proxmoxNodeParentIDFromResourcesLocked(instance, clusterName, nodeName, excludeID string, guest bool) string {
@@ -6644,17 +6662,47 @@ func (rr *ResourceRegistry) sourceSpecificID(resourceType ResourceType, source D
 	return SourceSpecificID(resourceType, source, sourceID)
 }
 
+func formatHashID(resourceType ResourceType, sum [sha256.Size]byte) string {
+	rt := string(CanonicalResourceType(resourceType))
+	const hexLen = 16
+	needed := len(rt) + 1 + hexLen
+	if needed <= 64 {
+		var buf [64]byte
+		n := copy(buf[:], rt)
+		buf[n] = '-'
+		hex.Encode(buf[n+1:n+1+hexLen], sum[:8])
+		return string(buf[:needed])
+	}
+	var b strings.Builder
+	b.Grow(needed)
+	b.WriteString(rt)
+	b.WriteByte('-')
+	var hexBuf [hexLen]byte
+	hex.Encode(hexBuf[:], sum[:8])
+	b.Write(hexBuf[:])
+	return b.String()
+}
+
 func buildHashID(resourceType ResourceType, stable string) string {
 	resourceType = CanonicalResourceType(resourceType)
-	hash := sha256.Sum256([]byte(stable))
-	return fmt.Sprintf("%s-%s", resourceType, hex.EncodeToString(hash[:8]))
+	var sum [sha256.Size]byte
+	if len(stable) <= 256 {
+		var buf [256]byte
+		n := copy(buf[:], stable)
+		sum = sha256.Sum256(buf[:n])
+	} else {
+		h := sha256.New()
+		h.Write([]byte(stable))
+		copy(sum[:], h.Sum(nil))
+	}
+	return formatHashID(resourceType, sum)
 }
 
 func proxmoxNodeSourceID(instance, nodeName string) string {
 	if instance == "" {
 		return nodeName
 	}
-	return fmt.Sprintf("%s-%s", instance, nodeName)
+	return instance + "-" + nodeName
 }
 
 func proxmoxVMSourceID(vm models.VM) string {
