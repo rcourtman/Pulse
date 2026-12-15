@@ -25,6 +25,14 @@ import (
 
 const streamLifecycleTimeout = 10 * time.Second
 
+// The tests here are deliberately not parallel. Each pushes a 24 MiB frame
+// through JSON encoding and SSE framing and then holds it in a blocked
+// socket write, and each waits for that frame against
+// streamLifecycleTimeout. Run alongside the rest of the parallel internal/api
+// suite, the frame once took more than 10 seconds to reach the writer
+// ("large progress frame never reached the stream writer"). Run serially they
+// take under 3 seconds in total.
+
 // Larger than loopback socket buffers, so the write blocks while the peer
 // is not reading.
 const streamLifecycleHeldFrameBytes = 24 << 20
@@ -188,7 +196,6 @@ func requireStreamReturn(t *testing.T, label string, done <-chan struct{}) {
 // for the stalled peer, and the handler it releases must not return its
 // ResponseWriter while the broadcaster is still writing to it.
 func TestUpdateStreamServerShutdownWithHeldWrite(t *testing.T) {
-	t.Parallel()
 	s := newStreamLifecycleServer(t)
 	s.openStalledStream()
 	probe, handlerDone := s.stream(0)
@@ -204,7 +211,6 @@ func TestUpdateStreamServerShutdownWithHeldWrite(t *testing.T) {
 
 // The browser goes away while a write is blocked.
 func TestUpdateStreamClientDisconnectWithHeldWrite(t *testing.T) {
-	t.Parallel()
 	s := newStreamLifecycleServer(t)
 	conn := s.openStalledStream()
 	probe, handlerDone := s.stream(0)
@@ -221,7 +227,6 @@ func TestUpdateStreamClientDisconnectWithHeldWrite(t *testing.T) {
 // A stalled stream must not hold heartbeats back from a healthy stream, and
 // a (re)connecting stream starts from the current status.
 func TestUpdateStreamHeartbeatIsolationAndReconnect(t *testing.T) {
-	t.Parallel()
 	s := newStreamLifecycleServer(t)
 	s.openStalledStream()
 	stalled, _ := s.stream(0)
