@@ -54,6 +54,24 @@ func EvaluateResourceHealth(resource Resource, alerts []ResourceHealthAlert, now
 	return evaluateResourceHealthPtr(&resource, alerts, now)
 }
 
+// EvaluateResourceHealthPtr evaluates fleet posture without copying the caller's
+// Resource value. Callers must not mutate the returned Reasons slice in place.
+func EvaluateResourceHealthPtr(resource *Resource, alerts []ResourceHealthAlert, now time.Time) ResourceHealth {
+	if resource == nil {
+		return evaluateResourceHealthPtr(&Resource{}, alerts, now)
+	}
+	return evaluateResourceHealthPtr(resource, alerts, now)
+}
+
+// ResourceHealthDependsOnClock reports whether passing a different wall-clock
+// time can change a resource's verdict or reasons when alerts are absent.
+func ResourceHealthDependsOnClock(resource *Resource) bool {
+	if resource == nil {
+		return false
+	}
+	return resourceHasStaleSourcePtr(resource) || resourceHasBackupTimestampPtr(resource)
+}
+
 func evaluateResourceHealthPtr(resource *Resource, alerts []ResourceHealthAlert, now time.Time) ResourceHealth {
 	if now.IsZero() {
 		now = time.Now().UTC()
@@ -155,10 +173,42 @@ func AttachResourceHealthInPlace(resources []Resource, alerts []ResourceHealthAl
 	}
 }
 
+// Use cap==len==1 on static reason slices so appending telemetry_stale in
+// evaluateResourceHealthPtr always allocates a new backing array.
+var (
+	reasonsOffline          = []ResourceHealthReason{{Code: "offline"}}[:1:1]
+	reasonsPoweredOff       = []ResourceHealthReason{{Code: "powered_off"}}[:1:1]
+	reasonsDegraded         = []ResourceHealthReason{{Code: "degraded"}}[:1:1]
+	reasonsStatusUnknown    = []ResourceHealthReason{{Code: "status_unknown"}}[:1:1]
+	reasonsTelemetryMissing = []ResourceHealthReason{{Code: "telemetry_missing"}}[:1:1]
+	reasonsCriticalIncident = []ResourceHealthReason{{Code: "critical_incident"}}[:1:1]
+	reasonsResourceRisk     = []ResourceHealthReason{{Code: "resource_risk"}}[:1:1]
+)
+
 func healthWithReason(verdict ResourceHealthVerdict, code, detail string) ResourceHealth {
+	c := strings.TrimSpace(code)
+	d := strings.TrimSpace(detail)
+	if d == "" {
+		switch c {
+		case "offline":
+			return ResourceHealth{Verdict: verdict, Reasons: reasonsOffline}
+		case "powered_off":
+			return ResourceHealth{Verdict: verdict, Reasons: reasonsPoweredOff}
+		case "degraded":
+			return ResourceHealth{Verdict: verdict, Reasons: reasonsDegraded}
+		case "status_unknown":
+			return ResourceHealth{Verdict: verdict, Reasons: reasonsStatusUnknown}
+		case "telemetry_missing":
+			return ResourceHealth{Verdict: verdict, Reasons: reasonsTelemetryMissing}
+		case "critical_incident":
+			return ResourceHealth{Verdict: verdict, Reasons: reasonsCriticalIncident}
+		case "resource_risk":
+			return ResourceHealth{Verdict: verdict, Reasons: reasonsResourceRisk}
+		}
+	}
 	return ResourceHealth{
 		Verdict: verdict,
-		Reasons: []ResourceHealthReason{{Code: strings.TrimSpace(code), Detail: strings.TrimSpace(detail)}},
+		Reasons: []ResourceHealthReason{{Code: c, Detail: d}},
 	}
 }
 
@@ -276,12 +326,16 @@ func resourceIsOffPtr(resource *Resource) bool {
 	}
 }
 
-func staleResourceBackupPtr(resource *Resource, now time.Time) (time.Duration, bool) {
+func resourceHasBackupTimestampPtr(resource *Resource) bool {
 	if resource.Proxmox == nil || resource.Proxmox.LastBackup.IsZero() {
-		return 0, false
+		return false
 	}
 	resourceType := CanonicalResourceType(resource.Type)
-	if resourceType != ResourceTypeVM && resourceType != ResourceTypeSystemContainer {
+	return resourceType == ResourceTypeVM || resourceType == ResourceTypeSystemContainer
+}
+
+func staleResourceBackupPtr(resource *Resource, now time.Time) (time.Duration, bool) {
+	if !resourceHasBackupTimestampPtr(resource) {
 		return 0, false
 	}
 	age := now.Sub(resource.Proxmox.LastBackup)

@@ -39,11 +39,13 @@ type keyedFieldSnapshot struct {
 }
 
 type clientStateSnapshot struct {
-	fields            map[string]json.RawMessage
-	resources         map[string]json.RawMessage
-	frontendResources map[string]*models.ResourceFrontend
-	frontendBacking   []models.ResourceFrontend
-	resourceOrder     []string
+	fields              map[string]json.RawMessage
+	resources           map[string]json.RawMessage
+	frontendIndex       map[string]int32
+	frontendBacking     []models.ResourceFrontend
+	frontendLabelSlab   []frontendLabelKV
+	frontendLabelRanges []frontendLabelRange
+	resourceOrder       []string
 	// Keyed snapshots by field name; a field is present only when every
 	// entry keyed by id.
 	keyed map[string]*keyedFieldSnapshot
@@ -292,7 +294,7 @@ func buildClientStateDelta(previous, current *clientStateSnapshot) (map[string]i
 
 	var resourceDelta resourceDeltaPayload
 	var err error
-	if previous.frontendResources != nil && current.frontendResources != nil {
+	if previous.frontendIndex != nil && current.frontendIndex != nil {
 		resourceDelta, err = buildFrontendResourceArrayDelta(previous, current)
 	} else {
 		prevRaw, errPrev := previous.ensureRawResources()
