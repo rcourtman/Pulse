@@ -27,7 +27,8 @@ func (e *importRefusal) Unwrap() error { return e.cause }
 // checkTenantImport holds a decoded archive to the limits the settings routes
 // put on a tenant organization's administrator (see
 // securityutil.TenantOutboundPolicy). An archive is sealed only with a
-// passphrase its submitter chose, so the addresses and Apprise targets in it
+// passphrase its submitter chose, so the addresses, External watchdog ping
+// URL and Apprise targets in it
 // are that caller's input as much as a settings request body is. A request
 // with instance authority carries no policy and passes.
 func checkTenantImport(ctx context.Context, archive *config.ExportData, saved *config.ConfigPersistence) error {
@@ -87,6 +88,11 @@ func checkTenantImport(ctx context.Context, archive *config.ExportData, saved *c
 		}
 	}
 	if err := checkTenantImportDestination(ctx, "SMTP server", archive.Email.SMTPHost); err != nil {
+		return err
+	}
+	// The watchdog worker pings this URL from the Pulse server, so it is held
+	// to the same policy as PUT /api/alerts/deadman.
+	if err := checkTenantImportDestination(ctx, "External watchdog", archive.DeadMan.PingURL); err != nil {
 		return err
 	}
 
