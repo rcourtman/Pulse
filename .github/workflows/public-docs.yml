@@ -15,6 +15,8 @@ on:
       # imports and its runner. Other smoke suites keep their Build and Test
       # route without taking four recipe slots and a second verdict runner.
       - "scripts/tests/test_*docs*.py"
+      - "scripts/tests/test_api_reference_routes.py"
+      - "scripts/tests/test_pve_helper_guidance.py"
       - "scripts/tests/test_vm_disk_diagnostics.py"
       - "scripts/tests/test_troubleshooting_logs.py"
       - "scripts/tests/test-retired-trial-acquisition-docs.sh"
@@ -40,6 +42,8 @@ on:
       - "scripts/check_docs_mirror.py"
       - "scripts/readme_entrypoints_test.py"
       - "scripts/tests/test_*docs*.py"
+      - "scripts/tests/test_api_reference_routes.py"
+      - "scripts/tests/test_pve_helper_guidance.py"
       - "scripts/tests/test_vm_disk_diagnostics.py"
       - "scripts/tests/test_troubleshooting_logs.py"
       - "scripts/tests/test-retired-trial-acquisition-docs.sh"
