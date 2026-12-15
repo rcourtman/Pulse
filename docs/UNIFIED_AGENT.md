@@ -2147,6 +2147,11 @@ working.
   the registration serialization gate, bounds each lookup to 2 seconds across up
   to 8 concurrent workers per request, reuses both positive and negative results
   within that request, and drops cancelled or timed-out callers from the wait
-  immediately instead of queuing behind an unresolvable hostname. See
+  immediately instead of queuing behind an unresolvable hostname. Live
+  WebSocket `node_auto_registered` registration confirmation notifications in
+  the web UI also compare server timestamps against live server-anchored wall
+  time and the server-offset-adjusted session open time, so workstation clock
+  skew (such as a one-hour DST offset) does not silently drop live
+  auto-registration toasts. See
   [Auto-Register (Public)](API.md#auto-register-public) for the endpoint
   contract.

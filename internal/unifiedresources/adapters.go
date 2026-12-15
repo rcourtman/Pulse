@@ -1870,10 +1870,28 @@ func resourceFromPMGInstance(instance models.PMGInstance) (Resource, ResourceIde
 	return resource, identity
 }
 
+type proxmoxGuestIngestBundle struct {
+	proxmox      ProxmoxData
+	memory       models.Memory
+	cpuSlab      vmCPUMetricSlab
+	hostnames    [1]string
+	capabilities [3]ResourceCapability
+}
+
+var emptyProxmoxHostnames = []string{}[:0:0]
+
 func resourceFromVM(vm models.VM) (Resource, ResourceIdentity) {
-	sourceID := proxmoxVMSourceID(vm)
-	metrics := metricsFromVM(vm)
-	proxmox := &ProxmoxData{
+	return resourceFromVMWithBundle(&vm, &proxmoxGuestIngestBundle{})
+}
+
+func resourceFromVMWithBundle(vm *models.VM, bundle *proxmoxGuestIngestBundle) (Resource, ResourceIdentity) {
+	if bundle == nil {
+		bundle = &proxmoxGuestIngestBundle{}
+	}
+	sourceID := proxmoxVMSourceID(*vm)
+	metrics := metricsFromVMInto(vm, &bundle.cpuSlab)
+	bundle.memory = vm.Memory
+	bundle.proxmox = ProxmoxData{
 		SourceID:           sourceID,
 		RuntimeStatus:      vm.Status,
 		NodeName:           vm.Node,
@@ -1902,7 +1920,7 @@ func resourceFromVM(vm models.VM) (Resource, ResourceIdentity) {
 		SwapTotal:          vm.Memory.SwapTotal,
 		Balloon:            vm.Memory.Balloon,
 		MemoryCache:        vm.Memory.Cache,
-		Memory:             &vm.Memory,
+		Memory:             &bundle.memory,
 		Lock:               vm.Lock,
 	}
 	resource := Resource{
@@ -1913,17 +1931,18 @@ func resourceFromVM(vm models.VM) (Resource, ResourceIdentity) {
 		LastSeen:   vm.LastSeen,
 		UpdatedAt:  time.Now().UTC(),
 		Metrics:    metrics,
-		Proxmox:    proxmox,
+		Proxmox:    &bundle.proxmox,
 		Tags:       vm.Tags,
 	}
-	if incident, ok := vmGuestAgentIncident(vm); ok {
+	if incident, ok := vmGuestAgentIncident(*vm); ok {
 		resource.Incidents = append(resource.Incidents, incident)
 		resource.Status = incidentsStatus(resource.Status, resource.Incidents)
 	}
-	resource.Capabilities = proxmoxGuestLifecycleCapabilities("vm", "qemu", vm.Status, vm.Template, vm.Lock)
-	hostnames := []string{}
+	resource.Capabilities = proxmoxGuestLifecycleCapabilitiesInto("vm", "qemu", vm.Status, vm.Template, vm.Lock, &bundle.capabilities)
+	hostnames := emptyProxmoxHostnames
 	if name := strings.TrimSpace(vm.Name); name != "" {
-		hostnames = []string{name}
+		bundle.hostnames[0] = name
+		hostnames = bundle.hostnames[:1:1]
 	}
 	ipAddresses := []string{}
 	if len(vm.IPAddresses) > 0 {
@@ -1954,9 +1973,17 @@ func vmGuestAgentIncident(vm models.VM) (ResourceIncident, bool) {
 }
 
 func resourceFromContainer(ct models.Container) (Resource, ResourceIdentity) {
-	sourceID := proxmoxContainerSourceID(ct)
-	metrics := metricsFromContainer(ct)
-	proxmox := &ProxmoxData{
+	return resourceFromContainerWithBundle(&ct, &proxmoxGuestIngestBundle{})
+}
+
+func resourceFromContainerWithBundle(ct *models.Container, bundle *proxmoxGuestIngestBundle) (Resource, ResourceIdentity) {
+	if bundle == nil {
+		bundle = &proxmoxGuestIngestBundle{}
+	}
+	sourceID := proxmoxContainerSourceID(*ct)
+	metrics := metricsFromContainerInto(ct, &bundle.cpuSlab)
+	bundle.memory = ct.Memory
+	bundle.proxmox = ProxmoxData{
 		SourceID:          sourceID,
 		RuntimeStatus:     ct.Status,
 		NodeName:          ct.Node,
@@ -1983,7 +2010,7 @@ func resourceFromContainer(ct models.Container) (Resource, ResourceIdentity) {
 		SwapTotal:         ct.Memory.SwapTotal,
 		Balloon:           ct.Memory.Balloon,
 		MemoryCache:       ct.Memory.Cache,
-		Memory:            &ct.Memory,
+		Memory:            &bundle.memory,
 		Lock:              ct.Lock,
 	}
 	resource := Resource{
@@ -1994,13 +2021,14 @@ func resourceFromContainer(ct models.Container) (Resource, ResourceIdentity) {
 		LastSeen:   ct.LastSeen,
 		UpdatedAt:  time.Now().UTC(),
 		Metrics:    metrics,
-		Proxmox:    proxmox,
+		Proxmox:    &bundle.proxmox,
 		Tags:       ct.Tags,
 	}
-	resource.Capabilities = proxmoxGuestLifecycleCapabilities("ct", "lxc", ct.Status, ct.Template, ct.Lock)
-	hostnames := []string{}
+	resource.Capabilities = proxmoxGuestLifecycleCapabilitiesInto("ct", "lxc", ct.Status, ct.Template, ct.Lock, &bundle.capabilities)
+	hostnames := emptyProxmoxHostnames
 	if name := strings.TrimSpace(ct.Name); name != "" {
-		hostnames = []string{name}
+		bundle.hostnames[0] = name
+		hostnames = bundle.hostnames[:1:1]
 	}
 	ipAddresses := []string{}
 	if len(ct.IPAddresses) > 0 {
@@ -2034,13 +2062,22 @@ var (
 	}
 )
 
-func cloneCapabilities(src []ResourceCapability) []ResourceCapability {
+func cloneCapabilitiesInto(src []ResourceCapability, buf *[3]ResourceCapability) []ResourceCapability {
+	if buf != nil && len(src) <= len(buf) {
+		dst := buf[:len(src):len(src)]
+		copy(dst, src)
+		return dst
+	}
 	out := make([]ResourceCapability, len(src))
 	copy(out, src)
 	return out
 }
 
 func proxmoxGuestLifecycleCapabilities(kind, platform, status string, template bool, lock string) []ResourceCapability {
+	return proxmoxGuestLifecycleCapabilitiesInto(kind, platform, status, template, lock, nil)
+}
+
+func proxmoxGuestLifecycleCapabilitiesInto(kind, platform, status string, template bool, lock string, buf *[3]ResourceCapability) []ResourceCapability {
 	if template || strings.TrimSpace(lock) != "" {
 		return nil
 	}
@@ -2072,15 +2109,15 @@ func proxmoxGuestLifecycleCapabilities(kind, platform, status string, template b
 
 	if isVM && trimmedPlatform == "qemu" {
 		if running {
-			return cloneCapabilities(proxmoxVMRunningCapabilities)
+			return cloneCapabilitiesInto(proxmoxVMRunningCapabilities, buf)
 		}
-		return cloneCapabilities(proxmoxVMStoppedCapabilities)
+		return cloneCapabilitiesInto(proxmoxVMStoppedCapabilities, buf)
 	}
 	if !isVM && trimmedPlatform == "lxc" {
 		if running {
-			return cloneCapabilities(proxmoxLXCRunningCapabilities)
+			return cloneCapabilitiesInto(proxmoxLXCRunningCapabilities, buf)
 		}
-		return cloneCapabilities(proxmoxLXCStoppedCapabilities)
+		return cloneCapabilitiesInto(proxmoxLXCStoppedCapabilities, buf)
 	}
 
 	operations := []string{"start"}

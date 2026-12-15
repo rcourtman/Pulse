@@ -779,6 +779,22 @@ under **Worth checking**, defers inline Capacity History as a last-known value
 pool capacity instead of a live used figure in the facts strip until live
 polling recovers.
 
+**TrueNAS → Services** (`/truenas/services`), **TrueNAS → Apps** (`/truenas/apps`),
+**TrueNAS → VMs** (`/truenas/vms`), and **TrueNAS → Shares** (`/truenas/shares`)
+apply the same filter-aware separation above their tables: explicit collection
+failures (`error`, `failed`, or `unauthorized`) show **Some TrueNAS service
+collections failed.**, **Some TrueNAS app collections failed.**, **Some TrueNAS
+VM collections failed.**, or **Some TrueNAS share collections failed.** (directing
+you to check the affected TrueNAS connections in Settings), while silent
+staleness shows **Some TrueNAS service readings are stale.**, **Some TrueNAS app
+readings are stale.**, **Some TrueNAS VM readings are stale.**, or **Some TrueNAS
+share readings are stale.** Both banners can appear together for different
+appliances, each with a live-ticking `Last TrueNAS reading: ...` detail line
+naming up to three affected systems longest silence first (`more system` /
+`more systems`), disambiguating identically named appliances across buckets,
+and hiding automatically when status or search filters narrow to current-only
+rows or when live polling recovers.
+
 Across **TrueNAS → Systems**, **TrueNAS → Storage**, **TrueNAS → Protection**,
 and TrueNAS resource detail drawers (systems, pools, datasets, physical disks,
 shares, VMs, and apps), backend health staleness (`verdict: stale` or

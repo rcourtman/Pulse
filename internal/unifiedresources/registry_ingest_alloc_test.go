@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
 func stampInitialRateObservationsReference(resource *Resource, source DataSource) {
@@ -214,5 +216,205 @@ func TestStampInitialRateObservationsMatchesReferenceAndAllocs(t *testing.T) {
 	}
 	if origNetIn.Source != "" {
 		t.Fatalf("mutated caller input metric")
+	}
+}
+
+func TestStaticSlicesAppendIsolation(t *testing.T) {
+	s := singleDataSourceSlice(SourceProxmox)
+	mutated := append(s, SourceAgent)
+	if len(mutated) != 2 || mutated[1] != SourceAgent {
+		t.Fatalf("unexpected appended slice: %v", mutated)
+	}
+	if again := singleDataSourceSlice(SourceProxmox); len(again) != 1 || again[0] != SourceProxmox {
+		t.Fatalf("singleDataSourceSlice mutated: %v", again)
+	}
+
+	caps := proxmoxGuestLifecycleCapabilities("vm", "qemu", "running", false, "")
+	mutCaps := append(caps, ResourceCapability{Name: "extra"})
+	if len(mutCaps) != 4 {
+		t.Fatalf("expected appended capabilities len 4, got %d", len(mutCaps))
+	}
+	if capsAgain := proxmoxGuestLifecycleCapabilities("vm", "qemu", "running", false, ""); len(capsAgain) != 3 {
+		t.Fatalf("static capabilities length mutated: %d", len(capsAgain))
+	}
+}
+
+func TestRefreshCanonicalIdentityIdempotentAndIsolation(t *testing.T) {
+	res := Resource{
+		ID:                     "vm-101",
+		Type:                   ResourceTypeVM,
+		Name:                   "web-1",
+		SupersededCanonicalIDs: []string{"old-1", "old-2"},
+		Identity:               ResourceIdentity{Hostnames: []string{"web-1.lan"}},
+	}
+	RefreshCanonicalIdentity(&res)
+	if res.Canonical == nil || len(res.Canonical.Aliases) == 0 || len(res.Canonical.SupersededIDs) != 2 {
+		t.Fatalf("unexpected initial canonical identity: %+v", res.Canonical)
+	}
+	initialPtr := res.Canonical
+
+	// Mutating res.SupersededCanonicalIDs later must require re-evaluation, not corrupt prior Canonical.
+	allocs := testing.AllocsPerRun(25, func() {
+		RefreshCanonicalIdentity(&res)
+	})
+	if res.Canonical != initialPtr {
+		t.Fatalf("expected idempotent RefreshCanonicalIdentity to preserve pointer")
+	}
+	if allocs != 0 {
+		t.Fatalf("expected 0 allocs on unchanged RefreshCanonicalIdentity, got %.0f", allocs)
+	}
+
+	// Appending onto Aliases or SupersededIDs must not corrupt adjacent slices.
+	origSup := append([]string(nil), res.Canonical.SupersededIDs...)
+	_ = append(res.Canonical.Aliases, "extra-alias")
+	RefreshCanonicalIdentity(&res)
+	if !reflect.DeepEqual(res.Canonical.SupersededIDs, origSup) {
+		t.Fatalf("SupersededIDs changed after Aliases append: got %v want %v", res.Canonical.SupersededIDs, origSup)
+	}
+
+	// Exercise >8 total strings overflow path cleanly.
+	for i := 0; i < 10; i++ {
+		res.SupersededCanonicalIDs = append(res.SupersededCanonicalIDs, strings.Repeat("s", i+1))
+	}
+	RefreshCanonicalIdentity(&res)
+	if res.Canonical == initialPtr || len(res.Canonical.SupersededIDs) != 12 || len(res.Canonical.Aliases) < 12 {
+		t.Fatalf("expected overflow canonical rebuild with >=12 aliases/superseded, got %+v", res.Canonical)
+	}
+}
+
+func TestHostSocketPeerRelationshipsAmbiguousAndEmptyCleanup(t *testing.T) {
+	rr := NewRegistry(nil)
+	now := time.Now().UTC()
+	sourceHost := models.Host{
+		ID:          "host-src",
+		Hostname:    "host-src",
+		DisplayName: "host-src",
+		LastSeen:    now,
+		ActivePeers: []models.HostNetworkPeer{
+			{RemoteIP: "10.0.0.2", RemotePort: 443},
+			{RemoteIP: "10.0.0.50", RemotePort: 5432},
+		},
+	}
+	uniqueTarget := models.Host{
+		ID:          "host-dst",
+		Hostname:    "host-dst",
+		DisplayName: "host-dst",
+		LastSeen:    now,
+		NetworkInterfaces: []models.HostNetworkInterface{
+			{Addresses: []string{"10.0.0.2"}},
+		},
+	}
+	sharedA := models.Host{
+		ID:          "host-shared-a",
+		Hostname:    "host-shared-a",
+		DisplayName: "host-shared-a",
+		LastSeen:    now,
+		NetworkInterfaces: []models.HostNetworkInterface{
+			{Addresses: []string{"10.0.0.50"}},
+		},
+	}
+	sharedB := models.Host{
+		ID:          "host-shared-b",
+		Hostname:    "host-shared-b",
+		DisplayName: "host-shared-b",
+		LastSeen:    now,
+		NetworkInterfaces: []models.HostNetworkInterface{
+			{Addresses: []string{"10.0.0.50"}},
+		},
+	}
+
+	rr.IngestSnapshot(models.StateSnapshot{
+		Hosts:      []models.Host{sourceHost, uniqueTarget, sharedA, sharedB},
+		LastUpdate: now,
+	})
+
+	srcID := rr.bySource[SourceAgent][normalizeSourceID("host-src")]
+	dstID := rr.bySource[SourceAgent][normalizeSourceID("host-dst")]
+	srcRes := rr.resources[srcID]
+	if srcRes == nil || len(srcRes.Relationships) != 1 || srcRes.Relationships[0].TargetID != dstID {
+		t.Fatalf("expected exactly 1 socket peer edge to %q (skipping ambiguous 10.0.0.50), got %+v", dstID, srcRes)
+	}
+
+	// Clearing peers must clean up the stale edge.
+	sourceHost.ActivePeers = nil
+	rr.IngestSnapshot(models.StateSnapshot{
+		Hosts:      []models.Host{sourceHost, uniqueTarget, sharedA, sharedB},
+		LastUpdate: now.Add(time.Second),
+	})
+	srcRes = rr.resources[rr.bySource[SourceAgent][normalizeSourceID("host-src")]]
+	if len(srcRes.Relationships) != 0 {
+		t.Fatalf("expected stale socket peer relationships cleared, got %+v", srcRes.Relationships)
+	}
+}
+
+func TestStorageConsumerBucketMultipleCandidates(t *testing.T) {
+	rr := NewRegistry(nil)
+	now := time.Now().UTC()
+	vm := models.VM{
+		ID:       "pve:node1:100",
+		VMID:     100,
+		Name:     "vm-100",
+		Node:     "node1",
+		Instance: "pve",
+		Type:     "qemu",
+		Status:   "running",
+		LastSeen: now,
+		Disks:    []models.Disk{{Device: "local-lvm:vm-100-disk-0"}},
+	}
+	s1 := models.Storage{
+		ID:       "pve:node1:local-lvm",
+		Name:     "local-lvm",
+		Node:     "node1",
+		Instance: "pve",
+		Type:     "lvmthin",
+		Content:  "images",
+		Status:   "available",
+	}
+	s2 := models.Storage{
+		ID:       "pve:node2:local-lvm",
+		Name:     "local-lvm",
+		Node:     "node2",
+		Instance: "pve",
+		Type:     "lvmthin",
+		Content:  "images",
+		Status:   "available",
+	}
+	s3Ambiguous := models.Storage{
+		ID:       "pve:node1:local-lvm-dup",
+		Name:     "local-lvm",
+		Node:     "node1",
+		Instance: "pve",
+		Type:     "lvmthin",
+		Content:  "images",
+		Status:   "available",
+	}
+
+	rr.IngestSnapshot(models.StateSnapshot{
+		VMs:        []models.VM{vm},
+		Storage:    []models.Storage{s1, s2},
+		LastUpdate: now,
+	})
+	storageIndex := buildStorageConsumerIndex(rr.resources)
+	matches := matchStorageConsumers(&Resource{
+		Type:    ResourceTypeVM,
+		Proxmox: &ProxmoxData{Instance: "pve", NodeName: "node1", Disks: []DiskInfo{{Device: "local-lvm:vm-100-disk-0"}}},
+	}, storageIndex)
+	if len(matches) != 1 || matches[rr.bySource[SourceProxmox][normalizeSourceID("pve:node1:local-lvm")]] != 1 {
+		t.Fatalf("expected node1 local-lvm matched via 2-candidate bucket, got %+v", matches)
+	}
+
+	// Two candidates on the same node must be treated as ambiguous.
+	rr.IngestSnapshot(models.StateSnapshot{
+		VMs:        []models.VM{vm},
+		Storage:    []models.Storage{s1, s2, s3Ambiguous},
+		LastUpdate: now,
+	})
+	storageIndex = buildStorageConsumerIndex(rr.resources)
+	matches = matchStorageConsumers(&Resource{
+		Type:    ResourceTypeVM,
+		Proxmox: &ProxmoxData{Instance: "pve", NodeName: "node1", Disks: []DiskInfo{{Device: "local-lvm:vm-100-disk-0"}}},
+	}, storageIndex)
+	if len(matches) != 0 {
+		t.Fatalf("expected ambiguous same-node candidates to yield 0 matches, got %+v", matches)
 	}
 }

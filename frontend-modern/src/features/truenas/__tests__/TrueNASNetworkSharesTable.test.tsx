@@ -1,8 +1,11 @@
-import { cleanup, render, within } from '@solidjs/testing-library';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
+import { batch } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TrueNASNetworkSharesTable } from '@/features/truenas/TrueNASNetworkSharesTable';
 import type { Resource } from '@/types/resource';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 
 const makeShare = (
   id: string,
@@ -34,6 +37,8 @@ const makeShare = (
 
 afterEach(() => {
   cleanup();
+  resetServerClockOffset();
+  vi.useRealTimers();
 });
 
 describe('TrueNASNetworkSharesTable', () => {
@@ -98,5 +103,140 @@ describe('TrueNASNetworkSharesTable', () => {
     expect(desktopState('backups')).not.toHaveTextContent('not updated');
     expect(within(desktopState('backups')).queryByText('not updated')).toBeNull();
     expect(phoneState('backups')).toHaveClass('sr-only');
+  });
+
+  it('separates collection-failed and stale share banners with filter awareness, server-clock ages, and live recovery', async () => {
+    vi.useFakeTimers();
+    const serverNow = Date.parse('2026-12-15T17:00:00Z');
+    vi.setSystemTime(serverNow + 60 * 60_000);
+    observeServerClockSample(serverNow, { responseReceivedAtMs: serverNow + 60 * 60_000 });
+
+    const errorShare = makeShare('archive', {
+      parentId: 'sys-error',
+      parentName: 'nas-error',
+      truenas: {
+        hostname: 'nas-error',
+        share: {
+          id: 'archive',
+          name: 'archive',
+          protocol: 'smb',
+          path: '/mnt/tank/archive',
+          enabled: true,
+        },
+      },
+      sourceStatus: {
+        truenas: {
+          status: 'unauthorized',
+          lastSeen: new Date(serverNow - 4 * 60 * 60_000).toISOString(),
+        },
+      },
+    });
+    const staleShare = makeShare('media', {
+      parentId: 'sys-quiet',
+      parentName: 'nas-quiet',
+      truenas: {
+        hostname: 'nas-quiet',
+        share: {
+          id: 'media',
+          name: 'media',
+          protocol: 'nfs',
+          path: '/mnt/tank/media',
+          enabled: true,
+        },
+      },
+      sourceStatus: {
+        truenas: {
+          status: 'stale',
+          lastSeen: new Date(serverNow - 35 * 60_000).toISOString(),
+        },
+      },
+    });
+    const freshShare = makeShare('backups', {
+      sourceStatus: { truenas: { status: 'online' } },
+    });
+    const [store, setStore] = createStore<{ shares: Resource[] }>({
+      shares: [errorShare, staleShare, freshShare],
+    });
+
+    render(() => (
+      <TrueNASNetworkSharesTable
+        shares={store.shares}
+        scope={store.shares}
+        emptyIcon={<span />}
+        emptyTitle="No shares"
+        emptyDescription="No shares"
+      />
+    ));
+
+    const collectionNotice = screen.getByTestId('truenas-shares-collection-notice');
+    expect(collectionNotice).toHaveAttribute('role', 'status');
+    expect(collectionNotice).toHaveTextContent(
+      'Some TrueNAS share collections failed. Affected share states, paths, access settings, and client rules reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS share data. Check the affected TrueNAS connections in Settings.',
+    );
+    expect(screen.getByTestId('truenas-shares-collection-notice-detail')).toHaveTextContent(
+      'Last TrueNAS reading: nas-error 4 hours ago.',
+    );
+
+    const staleNotice = screen.getByTestId('truenas-shares-stale-notice');
+    expect(staleNotice).toHaveAttribute('role', 'status');
+    expect(staleNotice).toHaveTextContent(
+      'Some TrueNAS share readings are stale. Affected share states, paths, access settings, and client rules reflect the last successful TrueNAS poll, not current conditions.',
+    );
+    expect(screen.getByTestId('truenas-shares-stale-notice-detail')).toHaveTextContent(
+      'Last TrueNAS reading: nas-quiet 35 mins ago.',
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Active/i }));
+    expect(screen.queryByTestId('truenas-shares-collection-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('truenas-shares-stale-notice')).not.toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Attention/i }));
+    expect(screen.getByTestId('truenas-shares-collection-notice')).toBeInTheDocument();
+    expect(screen.getByTestId('truenas-shares-stale-notice')).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^All/i }));
+    const searchInput = screen.getByPlaceholderText('Search TrueNAS shares');
+    await fireEvent.input(searchInput, { target: { value: 'archive' } });
+    expect(screen.getByTestId('truenas-shares-collection-notice')).toBeInTheDocument();
+    expect(screen.queryByTestId('truenas-shares-stale-notice')).not.toBeInTheDocument();
+
+    await fireEvent.input(searchInput, { target: { value: 'media' } });
+    expect(screen.queryByTestId('truenas-shares-collection-notice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('truenas-shares-stale-notice')).toBeInTheDocument();
+
+    await fireEvent.input(searchInput, { target: { value: 'backups' } });
+    expect(screen.queryByTestId('truenas-shares-collection-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('truenas-shares-stale-notice')).not.toBeInTheDocument();
+
+    await fireEvent.input(searchInput, { target: { value: '' } });
+    batch(() => {
+      setStore(
+        'shares',
+        reconcile([
+          makeShare('archive', { sourceStatus: { truenas: { status: 'online' } } }),
+          makeShare('media', { sourceStatus: { truenas: { status: 'online' } } }),
+          freshShare,
+        ]),
+      );
+    });
+    expect(screen.queryByTestId('truenas-shares-collection-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('truenas-shares-stale-notice')).not.toBeInTheDocument();
+  });
+
+  it('omits share freshness banners when all TrueNAS shares are current', () => {
+    const shares = [makeShare('backups', { sourceStatus: { truenas: { status: 'online' } } })];
+
+    render(() => (
+      <TrueNASNetworkSharesTable
+        shares={shares}
+        scope={shares}
+        emptyIcon={<span />}
+        emptyTitle="No shares"
+        emptyDescription="No shares"
+      />
+    ));
+
+    expect(screen.queryByTestId('truenas-shares-collection-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('truenas-shares-stale-notice')).not.toBeInTheDocument();
   });
 });

@@ -25,6 +25,8 @@ import {
   getTrueNASStaleNotice,
   getTrueNASStorageDotStatus,
   getTrueNASStorageIssue,
+  partitionTrueNASResourceWarningSystems,
+  partitionTrueNASServiceWarningSystems,
   partitionTrueNASWarningSystems,
   mapTrueNASAppStatus,
   mapTrueNASIncidentSeverity,
@@ -1572,6 +1574,111 @@ describe('pool identity boundary', () => {
         name: 'nas-01 (site-west)',
         lastReadingMs: now - 40 * 60_000,
         reportedAge: '40m',
+      },
+    ]);
+  });
+
+  it('partitions impaired inventory resources and service rows by owning TrueNAS system', () => {
+    const now = Date.UTC(2026, 11, 15, 17, 0, 0);
+    const eastSystem = makeResource({
+      id: 'sys-east',
+      type: 'agent',
+      name: 'nas-01',
+      displayName: 'nas-01',
+      platformId: 'site-east',
+      sourceStatus: {
+        truenas: {
+          status: 'error',
+          error: 'API timeout',
+          lastSeen: new Date(now - 2 * 3600_000).toISOString(),
+        },
+      },
+      truenas: {
+        hostname: 'nas-01',
+        services: [
+          { id: '1', service: 'smb', enabled: true, state: 'RUNNING' },
+          { id: '2', service: 'nfs', enabled: true, state: 'RUNNING' },
+        ],
+      },
+    });
+    const westSystem = makeResource({
+      id: 'sys-west',
+      type: 'agent',
+      name: 'nas-01',
+      displayName: 'nas-01',
+      platformId: 'site-west',
+      sourceStatus: {
+        truenas: {
+          status: 'stale',
+          lastSeen: new Date(now - 20 * 60_000).toISOString(),
+        },
+      },
+      truenas: {
+        hostname: 'nas-01',
+        services: [{ id: '3', service: 'ssh', enabled: true, state: 'RUNNING' }],
+      },
+    });
+    const eastAppStale = makeResource({
+      id: 'app-east-1',
+      type: 'app-container',
+      name: 'nextcloud',
+      parentId: 'sys-east',
+      platformId: 'site-east',
+      sourceStatus: { truenas: { status: 'stale' } },
+    });
+    const eastAppError = makeResource({
+      id: 'app-east-2',
+      type: 'app-container',
+      name: 'immich',
+      parentId: 'sys-east',
+      platformId: 'site-east',
+      sourceStatus: { truenas: { status: 'error', error: 'connection refused' } },
+    });
+    const westAppStale = makeResource({
+      id: 'app-west-1',
+      type: 'app-container',
+      name: 'jellyfin',
+      platformId: 'site-west',
+      sourceStatus: { truenas: { status: 'stale' } },
+    });
+
+    const resourceFreshness = partitionTrueNASResourceWarningSystems(
+      [eastAppStale, eastAppError, westAppStale],
+      [eastSystem, westSystem, eastAppStale, eastAppError, westAppStale],
+    );
+    expect(resourceFreshness.collectionFailed).toEqual([
+      {
+        id: 'sys-east',
+        name: 'nas-01 (site-east)',
+        lastReadingMs: now - 2 * 3600_000,
+        reportedAge: null,
+      },
+    ]);
+    expect(resourceFreshness.stale).toEqual([
+      {
+        id: 'sys-west',
+        name: 'nas-01 (site-west)',
+        lastReadingMs: now - 20 * 60_000,
+        reportedAge: null,
+      },
+    ]);
+
+    const serviceRows = buildTrueNASServiceRows([eastSystem, westSystem]);
+    const serviceFreshness = partitionTrueNASServiceWarningSystems(serviceRows);
+    expect(serviceFreshness.collectionFailed).toEqual([
+      {
+        id: 'sys-east',
+        name: 'nas-01 (site-east)',
+        lastReadingMs: now - 2 * 3600_000,
+        reportedAge: null,
+      },
+    ]);
+    expect(serviceFreshness.stale).toEqual([
+      {
+        id: 'sys-west',
+        name: 'nas-01 (site-west)',
+        lastReadingMs: now - 20 * 60_000,
+        reportedAge: null,
       },
     ]);
   });

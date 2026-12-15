@@ -4,6 +4,23 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Align Auto Update, Patrol, and Pro Help with #6899 clock fixes (#6907)
+- perf(unifiedresources): cut ingest, identity, and index allocations (#6902)
+- build: move to Go 1.26.12 for December 2026 stdlib advisories (#6898)
+- ci: admit pages, stores, and pure utils to component-only checks (#6901)
+- Align Audit Logging and Migration Help with #6882 outbound boundaries (#6903)
+- Fix mixed local and server clock bugs in Patrol, updates, and WebSocket (#6899)
+- Align Multi-Tenant and Deployment Models Help with #6882 boundaries (#6900)
+- test: fix three parallel-test races seen in Release Dry Run (#6896)
+- ci(docs): route static API/PVE witnesses and speed up docs tests (#6893)
+- Align Operational Trust and Assistant Safety Help with current runtime (#6897)
+- Align Unified Agent and Webhooks Help with #6885 and #6888 (#6894)
+- perf(broadcast,websocket): cut health eval and delta snapshot allocs (#6892)
+- Align Security Review, Cloud, and MSP Help with Core #6882 boundaries (#6891)
+- Release v6.11.0-beta.6 (#6890)
+- Align Alerting and API Help with watchdog policy and AI URL validation (#6889)
+- Improve alert delivery failure triage and cause filtering (#6888)
+- perf(monitoring): avoid escaping scratch aggregate in point payload reads (#6884)
 - Align Plans, AI, and Security Help with scopes and outbound floor (#6887)
 - Separate agent collection errors from staleness on Machines (#6885)
 - Align root Security Policy and Upgrade v6 Help with licence read scopes (#6886)

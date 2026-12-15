@@ -37,10 +37,8 @@ import {
   createPlatformResourceLabelResolver,
   getPlatformResourceDetailRowClass,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
-import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
 import {
   describeStaleSourceItems,
-  getSourceLastReadingMs,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -52,6 +50,7 @@ import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { Resource } from '@/types/resource';
 import {
   buildTrueNASStorageTopologyRows,
+  collectTrueNASResourceWarningEntries,
   countTrueNASStorageTopologyMatches,
   filterTrueNASStorageTopologyRows,
   filterTrueNASStorageTopologyRowsByKind,
@@ -65,7 +64,6 @@ import {
   type TrueNASStorageKindFilter,
   type TrueNASStorageTopologyKind,
   type TrueNASStorageTopologyRow,
-  type TrueNASWarningSystemInput,
 } from './truenasPageModel';
 
 const TRUENAS_STORAGE_STATUS_OPTIONS: PlatformTableFilterOption<TrueNASStorageStatusFilter>[] = [
@@ -363,12 +361,6 @@ export const getTrueNASStorageTopologyIndentClass = (depth: number): string => {
   return 'pl-8 sm:pl-16';
 };
 
-const trueNASSystemDisplayName = (system: Resource): string =>
-  asTrimmedString(system.displayName) ||
-  asTrimmedString(system.name) ||
-  asTrimmedString(system.truenas?.hostname) ||
-  system.id;
-
 const TrueNASStorageStaleDetail = (props: {
   items: readonly StaleSourceItem[];
   testId: string;
@@ -491,107 +483,10 @@ export const TrueNASStorageTopologyTable: Component<{
     if (!hasImpairedDisplayedRows()) {
       return { collectionFailed: [] as StaleSourceItem[], stale: [] as StaleSourceItem[] };
     }
-    const resourceById = new Map<string, Resource>();
-    const systemsByPlatformId = new Map<string, Resource[]>();
-    const addToIndex = (resource: Resource) => {
-      if (!resourceById.has(resource.id)) {
-        resourceById.set(resource.id, resource);
-        if (resource.type === 'agent') {
-          const platformId = asTrimmedString(resource.platformId);
-          if (platformId) {
-            const list = systemsByPlatformId.get(platformId) ?? [];
-            list.push(resource);
-            systemsByPlatformId.set(platformId, list);
-          }
-        }
-      }
-    };
-    for (const resource of props.scope) addToIndex(resource);
-    for (const resource of props.resources) addToIndex(resource);
-
-    const resolveOwner = (
-      resource: Resource,
-    ): { id: string; name: string; disambiguator?: string; system?: Resource } => {
-      let current: Resource = resource;
-      const visited = new Set<string>([resource.id]);
-      let parentId = asTrimmedString(resource.parentId);
-      while (parentId && !visited.has(parentId)) {
-        const parent = resourceById.get(parentId);
-        if (!parent) break;
-        if (parent.type === 'agent') {
-          return {
-            id: parent.id,
-            name: trueNASSystemDisplayName(parent),
-            disambiguator:
-              asTrimmedString(parent.platformId) || asTrimmedString(parent.agent?.agentId),
-            system: parent,
-          };
-        }
-        current = parent;
-        visited.add(parentId);
-        parentId = asTrimmedString(parent.parentId);
-      }
-      const platformId =
-        asTrimmedString(resource.platformId) || asTrimmedString(current.platformId);
-      if (platformId) {
-        const matchingSystems = systemsByPlatformId.get(platformId);
-        if (matchingSystems && matchingSystems.length === 1) {
-          const system = matchingSystems[0];
-          return {
-            id: system.id,
-            name: trueNASSystemDisplayName(system),
-            disambiguator: platformId,
-            system,
-          };
-        }
-      }
-      const hostname =
-        asTrimmedString(resource.truenas?.hostname) || asTrimmedString(current.truenas?.hostname);
-      if (hostname) {
-        return {
-          id: platformId
-            ? `platform:${platformId.toLowerCase()}`
-            : `hostname:${hostname.toLowerCase()}`,
-          name: hostname,
-          disambiguator: platformId,
-        };
-      }
-      const isSystemChild =
-        current.type === 'pool' ||
-        current.storage?.topology === 'pool' ||
-        (current.type === 'physical_disk' && !asTrimmedString(current.physicalDisk?.storageGroup));
-      const parentName = asTrimmedString(current.parentName);
-      if (isSystemChild && parentName) {
-        return {
-          id: asTrimmedString(current.parentId) || `parent:${parentName.toLowerCase()}`,
-          name: parentName,
-          disambiguator: platformId,
-        };
-      }
-      return { id: resource.id, name: resourceName(resource), disambiguator: platformId };
-    };
-
-    const entries: TrueNASWarningSystemInput[] = [];
-    for (const row of sortedRows()) {
-      const notice = getTrueNASStaleNotice(row.resource);
-      if (!notice) continue;
-      const owner = resolveOwner(row.resource);
-      const lastReadingMs =
-        getSourceLastReadingMs(row.resource, 'truenas') ??
-        (owner.system ? getSourceLastReadingMs(owner.system, 'truenas') : null);
-      const reportedAge =
-        getResourceStaleness(row.resource)?.age ??
-        (owner.system ? getResourceStaleness(owner.system)?.age : null) ??
-        null;
-      entries.push({
-        id: owner.id,
-        name: owner.name,
-        disambiguator: owner.disambiguator,
-        kind: notice.kind === 'collection-error' ? 'collection-error' : 'stale',
-        lastReadingMs,
-        reportedAge,
-      });
-    }
+    const entries = collectTrueNASResourceWarningEntries(
+      sortedRows().map((row) => row.resource),
+      props.scope,
+    );
     return partitionTrueNASWarningSystems(entries);
   });
   const collectionFailedDisplayedSystems = () => displayedFreshness().collectionFailed;

@@ -6641,8 +6641,8 @@ governed release toolchain and immutable Go builder digest together, not to
 suppress the scanner or produce release artifacts with an older patched-over
 runtime.
 The hosted control-plane source builder and integration mock builder are both
-on the reviewed `golang:1.26.11-alpine` digest
-`sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb`.
+on the reviewed `golang:1.26.12-alpine` digest
+`sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd`.
 `TestProviderMSPGoBuilderMatchesIntegrationMock` pins their exact agreement;
 it does not pull the image, prove its registry contents, or qualify a deployed
 control plane. The release publisher's prebuilt control-plane target is a
@@ -6698,10 +6698,12 @@ generated row-level inventory that does prove completeness, needs a declarative 
 record in the preparation snapshot: a marker in the body alone could be deleted to restore
 legacy acceptance, and a frozen in-flight release keeps its own renderer.
 
-As of 2026-11-11, the governed release floor is Go `1.26.11`. It supersedes
-`1.26.10`, whose `net/http` HTTP/1 server can crash on a `MaxBytesReader`
-header race (GO-2026-6859, CVE-2026-97054). `govulncheck` reports that
-advisory as reachable through Pulse's HTTP servers and clients. The 2026-10-21
+As of 2026-12-15, the governed release floor is Go `1.26.12`. It supersedes
+`1.26.11` for five reachable standard-library advisories reported by
+`govulncheck` (`GO-2026-7037`, `GO-2026-7039`, `GO-2026-7049`, `GO-2026-7051`,
+and `GO-2026-7052` in `net/http`, `mime/multipart`, and HTTP/2 header/trailer
+handling). The 2026-11-11 floor of `1.26.11` remains the minimum for the
+`net/http` `MaxBytesReader` header race (`GO-2026-6859`, CVE-2026-97054). The 2026-10-21
 floor of `1.26.10` remains the minimum for the `crypto/x509` distrust of the
 compromised eMudhra intermediate CAs (CVE-2026-111943, Go issue 82345).
 Pulse's certificate-verifying outbound TLS clients, such as licence, update,
@@ -6712,8 +6714,8 @@ of `1.26.9` remains the minimum for the 2026-10-08 `net/http`, `crypto/tls`,
 `html/template`, `os`, and `net/textproto` advisories, and the
 `golang.org/x/net` floor is `v0.60.0` for the same advisories. Source-built
 container stages pin the Docker Official Images manifest list for
-`golang:1.26.11-alpine`,
-`sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb`;
+`golang:1.26.12-alpine`,
+`sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd`;
 the checked-in toolchain files and release-script guards must reject an older
 compiler so local, exact-candidate, provider control-plane, and container builds
 cannot silently reintroduce the vulnerable runtime.
@@ -9163,7 +9165,7 @@ a valid pinned SSH signature and the extracted request expression with absent
 and synthetic email. It does not establish installed onboarding, server acceptance
 or legal identity. See the qualification evidence below.
 
-### Governed Node 24, Go 1.26.11 and Alpine 3.24 digest parity
+### Governed Node 24, Go 1.26.12 and Alpine 3.24 digest parity
 
 The canonical Pulse release Dockerfile and provider-MSP control-plane Dockerfile
 pin the same immutable amd64 Node 24 Alpine frontend-builder image. The
@@ -9175,12 +9177,14 @@ also require that exact digest while retaining their release metadata and
 license-build assertions. The selected Node 24 digest is
 `8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85`.
 The server, provider-MSP and integration mock Go builders share the
-Go 1.26.11 Alpine digest
-`ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb`.
+Go 1.26.12 Alpine digest
+`d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd`.
 The development container retains the same compiler patch on its distinct
 Debian-based image, digest
-`7af425da11f4fc1a9308eb704369e3f6d1c44e35bac0f874a59ade3f20fdc07e`.
-`TestGoContainerBuildersUseGovernedToolchain` binds all four full image
+`5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f`, and the
+OSS scanner retains the same compiler patch on `golang:1.26.12-bookworm`, digest
+`3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff`.
+`TestGoContainerBuildersUseGovernedToolchain` binds all five full image
 references and the `go.mod` toolchain, rejecting a partial refresh, changed
 compiler patch or duplicate stage. The release metadata and hosted runtime
 proofs also bind the server and control-plane Go stages to that exact digest.
