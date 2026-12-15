@@ -500,6 +500,18 @@ linked guest physical disk show **Poll failed** instead of **Stale** or
 **Replace Now** or **Needs Attention**), and the expanded disk drawer leads with
 **Poll failed.** and the reported poll error.
 
+Across **Workloads**, **Storage → Physical Disks**, and **Machines**
+(`/standalone/machines`), those live-ticking silence ages anchor to live Pulse
+server wall time rather than raw browser clock time. The web UI measures
+browser-to-server clock offset from same-origin non-cached HTTP `Date` headers
+(ignoring responses with `Age > 0`) and live WebSocket `pong` timestamps, never
+monitoring snapshot `lastUpdate` timestamps. A hysteresis deadband (engaging
+above 2.5 seconds of measured skew and releasing below 1.5 seconds) keeps
+NTP-synced browsers at a `0 ms` offset while stopping a skewed workstation
+clock, such as a one-hour DST offset, from distorting reported silence ages.
+Published releases through `v6.10.0` do not yet include this server-clock
+anchoring.
+
 Use normally collected observations and the guest's established filesystem
 view for capacity decisions. Do not run Diagnostics, guest-agent probes,
 a backup or a restart to turn an unknown reading into a number. Do not bypass a
