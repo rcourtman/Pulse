@@ -53,7 +53,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
             router.split("func (r *Router) handleSchedulerHealth", 1)[1][:400],
         )
         self.assertIn("`GET /api/monitoring/scheduler/health` (also accepts `HEAD`)", section)
-        self.assertIn("Requires a signed-in browser session or an API token with `monitoring:read`; other tokens receive HTTP `403`.", section)
+        self.assertIn("Requires a signed-in browser session or an API token with `monitoring:read`. Other tokens receive HTTP `403`.", section)
         self.assertNotIn("No specific scope is enforced.", section)
 
     def test_documented_fields_match_go_response_structs(self) -> None:
