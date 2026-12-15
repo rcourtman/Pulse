@@ -20,7 +20,7 @@ import {
 import { getOrgID } from '@/utils/apiClient';
 import { formatRelativeTime } from '@/utils/format';
 import { logger } from '@/utils/logger';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getServerClockOffsetMs, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 interface AlertDeadManDestinationSectionProps {
   pingUrl: Accessor<string>;
@@ -249,7 +249,11 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
   const readIssue = createMemo(() => {
     const { checkedAt, failed } = statusRead();
     if (failed) return 'unavailable';
-    if (now() - checkedAt >= DEAD_MAN_STATUS_READ_OVERDUE_MS) return 'overdue';
+    // Subscribe to the shared tick so overdue reads update while mounted, but
+    // measure elapsed read age on the local clock so a server wall-clock offset
+    // never marks a fresh read overdue or hides a stalled read.
+    const localNow = now() - getServerClockOffsetMs();
+    if (localNow - checkedAt >= DEAD_MAN_STATUS_READ_OVERDUE_MS) return 'overdue';
     return null;
   });
   const heartbeatOverdue = (snapshot: DeadManStatus) =>
