@@ -18,6 +18,7 @@ import {
   TrueNASStateNoteDetails,
   TrueNASTableFrame,
   createTrueNASDetailState,
+  createTrueNASStaleNowReader,
   resolveTrueNASAttentionNote,
   type TrueNASStateNote,
 } from './TrueNASTableFrame';
@@ -25,6 +26,7 @@ import { getPlatformResourceDetailRowClass } from '@/features/platformPage/Platf
 import {
   filterTrueNASServices,
   mapTrueNASServiceStatus,
+  partitionTrueNASServiceWarningSystems,
   type TrueNASServiceRow,
   type TrueNASServiceStatusFilter,
 } from './truenasPageModel';
@@ -71,6 +73,7 @@ const formatServiceName = (value: string | undefined): string => {
 const serviceStateNote = (
   row: TrueNASServiceRow,
   status: Exclude<TrueNASServiceStatusFilter, 'all'>,
+  nowMs?: number,
 ): TrueNASStateNote | null => {
   if (status === 'stopped') {
     return {
@@ -79,7 +82,9 @@ const serviceStateNote = (
       tone: 'danger',
     };
   }
-  return status === 'attention' ? resolveTrueNASAttentionNote(row.system, row.service.state) : null;
+  return status === 'attention'
+    ? resolveTrueNASAttentionNote(row.system, row.service.state, nowMs)
+    : null;
 };
 
 // The drawer value cell is one line on a phone, so it carries the short form
@@ -204,6 +209,12 @@ export const TrueNASServicesTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getTrueNASServiceSortValue),
   );
+  const displayedFreshness = createMemo(() => partitionTrueNASServiceWarningSystems(sortedRows()));
+  const readStaleNow = createTrueNASStaleNowReader(sortedRows, (row) => row.system);
+  // Shallow-copy plain wrapper rows before passing them into PlatformWindowedRows
+  // so store unwrapping does not strip live reactive proxies from row.system on
+  // the caller's TrueNASServiceRow objects across filter toggles.
+  const windowedRows = createMemo(() => sortedRows().map((row) => ({ ...row })));
 
   return (
     <TrueNASTableFrame
@@ -213,6 +224,8 @@ export const TrueNASServicesTable: Component<{
       searchPlaceholder="Search TrueNAS services"
       statusOptions={TRUENAS_SERVICE_STATUS_OPTIONS}
       rowNoun="services"
+      freshnessKind="services"
+      freshness={displayedFreshness()}
       title="Services"
       tableClass="min-w-full table-fixed text-xs md:min-w-[900px]"
       header={
@@ -253,10 +266,10 @@ export const TrueNASServicesTable: Component<{
       }
       body={
         <>
-          <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
+          <PlatformWindowedRows items={windowedRows} estimatedRowHeight={32}>
             {(row) => {
               const status = () => mapTrueNASServiceStatus(row);
-              const note = () => serviceStateNote(row, status());
+              const note = () => serviceStateNote(row, status(), readStaleNow()());
               const rawState = () => asTrimmedString(row.service.state) || '-';
               const detailRowId = () => detail.detailRowId(row);
               const isExpanded = () => detail.isExpanded(row);
