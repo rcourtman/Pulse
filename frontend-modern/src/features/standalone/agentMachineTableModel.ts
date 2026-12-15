@@ -816,6 +816,7 @@ export const matchesAgentMachineSearch = (
       staleNotice.compactBadge,
       staleNotice.detail,
       staleNotice.error,
+      'stale data',
     ]);
   }
   appendSearchValues(values, [

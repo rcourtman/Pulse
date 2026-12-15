@@ -408,10 +408,14 @@ class NavigationHelpDocsTest(unittest.TestCase):
             "`sourceStatus.agent` records an error or a status other than connected, pending, unknown or offline, or backend `health.verdict` is `stale` (or `telemetry_stale` is recorded) for the agent itself",
             "A backend stale verdict counts for the agent only while the agent source is not reporting as connected and no other source on that host, such as an availability check or Docker, is impaired.",
             "leaves **Healthy**, joins **Degraded**, and shows an amber **Stale** status indicator",
+            "or **Collection error** when `sourceStatus.agent` reports an explicit `error`, `failed`, or `unauthorized` status",
             "Explicit **Offline** and awaiting-first-report states remain distinct.",
             "`Telemetry is stale for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`",
+            "`Agent collection failed for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until collection recovers.`",
             "`Stale · <age>` or `Stale data` on desktop, and `Stale` on narrow screens",
+            "`Collection error · <age>` (or `Collection error`) cue on desktop and narrow screens",
             "`Agent has stopped reporting.`",
+            "`Agent collection failed.` (or `Agent authentication failed.` for `unauthorized`)",
             "`Showing last known readings.`",
             "`Last error:`",
             "`RAID Arrays (last known)`",
@@ -443,8 +447,10 @@ class NavigationHelpDocsTest(unittest.TestCase):
             "badge: age ? `Stale · ${age}` : 'Stale data',",
             "compactBadge: 'Stale',",
             "detail: `Agent has stopped reporting.${lastReportText} Showing last known readings.${errorText}`,",
-            "{ variant: 'warning', label: 'Stale' }",
+            "variant: 'warning',",
+            "label: notice.kind === 'collection-error' ? COLLECTION_ERROR_LABEL : 'Stale',",
             "Telemetry is stale for ${list}. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.",
+            "Agent collection failed for ${list}. CPU, memory, disk, and sensor readings shown are last known values until collection recovers.",
         ):
             with self.subTest(source="standaloneStaleness.ts", marker=marker):
                 self.assertIn(marker, staleness_ts)

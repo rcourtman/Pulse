@@ -22,8 +22,13 @@ const AGENT_REPORT_STALE_AFTER_MS = 5 * 60 * 1000;
 const MIN_VALID_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
 const HEALTHY_AGENT_STATUSES = new Set(['online', 'running', 'healthy', 'connected', 'ok']);
 const QUIET_AGENT_STATUSES = new Set(['pending', 'unknown']);
+const COLLECTION_ERROR_AGENT_STATUSES = new Set(['error', 'failed', 'unauthorized']);
+const COLLECTION_ERROR_LABEL = 'Collection error';
+
+export type StandaloneFreshnessKind = 'stale' | 'collection-error';
 
 export interface StandaloneStaleNotice {
+  kind: StandaloneFreshnessKind;
   badge: string;
   compactBadge: string;
   age: string | null;
@@ -160,6 +165,7 @@ export const getStandaloneMachineStaleness = (
   }
 
   const agentSource = getAgentSourceEntry(machine);
+  const sourceStatus = (asTrimmedString(agentSource?.status) ?? '').toLowerCase();
   const candidateMs =
     parseStandaloneTimestampMs(machine.agent?.lastReportAt) ??
     parseStandaloneTimestampMs(agentSource?.lastSeen) ??
@@ -169,11 +175,51 @@ export const getStandaloneMachineStaleness = (
   const error = asTrimmedString(agentSource?.error);
   const lastReportText = rel ? ` Last report ${rel}.` : age ? ` Last report ${age} ago.` : '';
   const errorText = error ? ` Last error: ${error}.` : '';
+  // Explicit collection failures (error, failed, unauthorized, or an error
+  // before a status is established on a non-stale host) stay distinct from
+  // quiet staleness. Explicit `stale` keeps quiet staleness even when an older
+  // error lingers.
+  const explicitFailure = COLLECTION_ERROR_AGENT_STATUSES.has(sourceStatus);
+  const kind: StandaloneFreshnessKind =
+    explicitFailure ||
+    (Boolean(error) &&
+      machine.agent?.stale !== true &&
+      !agentHealthStale &&
+      !lastSeenStale &&
+      (sourceStatus === '' || QUIET_AGENT_STATUSES.has(sourceStatus)))
+      ? 'collection-error'
+      : 'stale';
+
+  if (kind === 'collection-error') {
+    const detailLead =
+      sourceStatus === 'unauthorized' ? 'Agent authentication failed.' : 'Agent collection failed.';
+    const cueLead =
+      sourceStatus === 'unauthorized' ? 'Agent authentication failed' : 'Agent collection failed';
+    const cueBase = age
+      ? `${cueLead} (last report ${age} ago) — showing last known readings.`
+      : `${cueLead} — showing last known readings.`;
+    const detailBody = `${lastReportText} Showing last known readings.${errorText}`;
+    const badge = age ? `${COLLECTION_ERROR_LABEL} · ${age}` : COLLECTION_ERROR_LABEL;
+    return {
+      kind,
+      badge,
+      compactBadge: badge,
+      age,
+      lastReadingMs,
+      detail: `${detailLead}${detailBody}`,
+      detailLead,
+      detailBody,
+      cueTitle: `${cueBase}${errorText}`,
+      ...(error ? { error } : {}),
+    };
+  }
+
   const cueBase = age
     ? `No report for ${age} — showing last known readings.`
     : 'Showing last known readings — no fresh update received recently.';
 
   return {
+    kind,
     badge: age ? `Stale · ${age}` : 'Stale data',
     compactBadge: 'Stale',
     age,
@@ -192,9 +238,12 @@ export const getStandaloneMachineStatusIndicator = (
 ): StatusIndicator => {
   const base = getStandaloneResourceStatusIndicator(machine, nowMs);
   if (base.variant === 'danger' || getAgentFirstReportStatusIndicator(machine)) return base;
-  return getStandaloneMachineStaleness(machine, nowMs)
-    ? { variant: 'warning', label: 'Stale' }
-    : base;
+  const notice = getStandaloneMachineStaleness(machine, nowMs);
+  if (!notice) return base;
+  return {
+    variant: 'warning',
+    label: notice.kind === 'collection-error' ? COLLECTION_ERROR_LABEL : 'Stale',
+  };
 };
 
 export const getStandaloneVMStaleness = (
@@ -230,6 +279,7 @@ export const getStandaloneVMStaleness = (
   const detail = `${detailLead}${detailBody}`;
 
   return {
+    kind: 'stale',
     badge: age ? `stale · ${age}` : 'stale',
     compactBadge: 'stale',
     age,
@@ -302,6 +352,29 @@ const formatStaleSourceList = (
   if (ordered.length === 2) return `${labels[0]} and ${labels[1]}`;
   if (ordered.length === 3) return `${labels[0]}, ${labels[1]}, and ${labels[2]}`;
   return `${labels[0]}, ${labels[1]}, ${labels[2]}, +${ordered.length - STALE_SOURCE_ITEMS_NAMED} more`;
+};
+
+export const describeCollectionErrorStandaloneMachinesParts = (
+  entries: readonly StandaloneStaleSourceEntry[],
+  nowMs = getServerNow(),
+): StandaloneStaleBannerParts | null => {
+  const list = formatStaleSourceList(entries, nowMs);
+  return list
+    ? {
+        lead: 'Agent collection failed',
+        detail: ` for ${list}. CPU, memory, disk, and sensor readings shown are last known values until collection recovers.`,
+      }
+    : null;
+};
+
+export const describeCollectionErrorStandaloneMachines = (
+  entries: readonly StandaloneStaleSourceEntry[],
+  nowMs = getServerNow(),
+): string | null => {
+  const list = formatStaleSourceList(entries, nowMs);
+  return list
+    ? `Agent collection failed for ${list}. CPU, memory, disk, and sensor readings shown are last known values until collection recovers.`
+    : null;
 };
 
 export const describeStaleStandaloneMachinesParts = (
