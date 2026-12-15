@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "858acac5e9c9dfa3f518bd94d2a586ee39338908",
+  "verified_at": "2026-12-15T15:33:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts",
+    "frontend-modern/src/components/UpdateProgressModal.tsx",
+    "frontend-modern/src/components/patrol/InvestigationMessages.tsx",
+    "frontend-modern/src/components/patrol/InvestigationSection.tsx",
+    "frontend-modern/src/features/patrol/usePatrolIntelligenceState.ts",
+    "frontend-modern/src/stores/websocket.ts",
+    "frontend-modern/src/utils/licensePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts": "f41456a7b6c9513048a7141bd210b2c7cf66501a60ea3ef4fea133cd173d7399",
+    "frontend-modern/src/components/UpdateProgressModal.tsx": "e23f6f1111e247657b61c14138efce13013f4997b57122ce159a0aea5c1bcb7e",
+    "frontend-modern/src/components/patrol/InvestigationMessages.tsx": "2d92b72249373947d482456458d7624f21d54c964f15c020cd931c95a25a76ac",
+    "frontend-modern/src/components/patrol/InvestigationSection.tsx": "9015fa03d3937a860cee374982b09ab93dfd6bc5f1f06293d176249b276ab59f",
+    "frontend-modern/src/features/patrol/usePatrolIntelligenceState.ts": "b680140f05e2c99cb827b6ce77e2f39be86885fd8f9a83f217da1865e5f904cd",
+    "frontend-modern/src/stores/websocket.ts": "df28a1448848c8a32deeba75ad1031457b4d113b2dab0e36c755437df25f65c5",
+    "frontend-modern/src/utils/licensePresentation.ts": "94f7d286652840194832a09309ed258a5a5325f7bdfd5f1cef60b87a0294b3ba"
+  },
+  "routes": [
+    "/patrol/activity",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 858acac5e9 vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 and 390x844 viewports in both light and dark themes with 0 console errors, 0 page errors, and 0px horizontal overflow across all 6 before/after pairs (12 PNGs visually inspected via read_file)",
+    "/patrol/activity InvestigationSection and InvestigationMessages under +1h fast browser clock (19:49:00Z vs HTTP Date 18:49:00Z) at 1440x900 light and 390x844 dark, 65s after clicking Re-investigate: before stayed locked out on Re-investigation started with started 1h ago and message 1h ago; after restores Re-investigate and displays started 6m ago and message 5m ago",
+    "/patrol/activity InvestigationSection and InvestigationMessages under -1h slow browser clock (17:49:00Z vs HTTP Date 18:49:00Z) at 1440x900 dark immediately after clicking Re-investigate: before bypassed the 60s cooldown (keeping Re-investigate enabled) and showed started just now and message just now; after enforces Re-investigation started and displays started 5m ago and message 4m ago",
+    "UpdateProgressModal stalled extraction (extracting 65% unchanged for 3m) under -1h slow browser clock at 1440x900 light and 390x844 light and under +1h fast browser clock at 1440x900 dark: before showed (1h ago) under -1h slow clock and (just now) under +1h fast clock; after accurately shows (3m ago) in all three captures"
+  ],
+  "interactions": [
+    "Opened /patrol/activity at 1440x900 light and 390x844 dark under +1h fast clock, expanded Finding options and history, opened finding, expanded Show investigation thread, clicked Re-investigate, advanced virtual clock 65s, and verified Re-investigate restoration and server-anchored started/message ages",
+    "Opened /patrol/activity at 1440x900 dark under -1h slow clock, expanded investigation thread, clicked Re-investigate, and verified active 60s cooldown status and server-anchored started/message ages",
+    "Loaded /proxmox/overview with active extracting update status at 1440x900 light/dark and 390x844 light under -1h slow and +1h fast clocks, advanced 3m past stall threshold, and verified UpdateProgressModal stalled relative age (3m ago)"
+  ]
+}

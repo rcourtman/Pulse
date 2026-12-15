@@ -12,7 +12,7 @@ import { apiFetch } from '@/utils/apiClient';
 import { formatRelativeTime } from '@/utils/format';
 import { logger } from '@/utils/logger';
 import { LOW_MEMORY_UPDATE_DOC_URL } from '@/utils/docsLinks';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getServerClockOffsetMs, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { updateStore } from '@/stores/updates';
 import {
   RESTART_SUSPECT_POLL_FAILURES,
@@ -44,8 +44,14 @@ function StalledRelativeAge(props: { timestamp: number }) {
   const relativeNow = useRelativeTimeNow();
   const isoTimestamp = () => new Date(props.timestamp).toISOString();
   const fullTimestamp = () => new Date(props.timestamp).toLocaleString();
+  // Subscribe to the shared tick so stall ages keep moving while mounted, but
+  // measure elapsed time on the local clock matching lastMovementAt so a server
+  // wall-clock offset never inflates or hides a stalled update.
   const relativeAge = () =>
-    formatRelativeTime(props.timestamp, { compact: true, now: relativeNow() });
+    formatRelativeTime(props.timestamp, {
+      compact: true,
+      now: relativeNow() - getServerClockOffsetMs(),
+    });
 
   return (
     <Show when={relativeAge()}>

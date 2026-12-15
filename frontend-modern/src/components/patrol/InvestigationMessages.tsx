@@ -6,12 +6,13 @@
  */
 
 import { Component, createEffect, createMemo, on, Show, For } from 'solid-js';
-import { getInvestigationMessages, formatTimestamp, type ChatMessage } from '@/api/patrol';
+import { getInvestigationMessages, type ChatMessage } from '@/api/patrol';
 import { withAPIErrorStatusNull } from '@/api/responseUtils';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { Button } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
+import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getInvestigationMessagesState } from '@/utils/patrolEmptyStatePresentation';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
@@ -95,11 +96,18 @@ export const InvestigationMessages: Component<InvestigationMessagesProps> = (pro
     getInvestigationMessagesState(!messagesQuery.resolvedOnce(), messages().length > 0),
   );
   // The thread stays mounted across refreshes, so its ages re-read on each
-  // tick of the shared clock to keep moving.
+  // tick of the shared server-anchored clock to keep moving.
   const now = useRelativeTimeNow();
   const formatAge = (timestamp: string) => {
-    now();
-    return formatTimestamp(timestamp);
+    if (!timestamp) return '';
+    const date = new Date(timestamp);
+    const tsMs = date.getTime();
+    if (Number.isNaN(tsMs)) return '';
+    const currentNow = now();
+    if (currentNow - tsMs >= 7 * 86_400_000) {
+      return date.toLocaleDateString();
+    }
+    return formatRelativeTime(tsMs, { compact: true, now: currentNow });
   };
 
   return (
