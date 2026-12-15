@@ -357,7 +357,14 @@ headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`).
 Pulse ignores offsets inside a 2.5 s engage / 1.5 s release deadband and skips
 samples whose round-trip time exceeds 10 s, so a skewed workstation clock (for
 example, a one-hour DST offset) cannot submit an already-expired snooze or drop
-recent incidents from **Alerts → History**. Published releases through v6.10.0
+recent incidents from **Alerts → History**. Resource maintenance-window defaults
+under **Operator overrides**, optimistic acknowledgement timestamps, and
+External watchdog heartbeat freshness (`No recent heartbeat`) also use server
+wall time so a skewed browser clock cannot pre-fill an already-expired
+maintenance window, while External watchdog status-read age
+(`Status read overdue`) measures elapsed time on the local clock so a skewed
+browser clock neither locks a healthy watchdog on `Status read overdue` nor
+hides a genuinely stalled status read. Published releases through v6.10.0
 do not yet include this server-clock anchoring.
 
 Quiet hours are also delivery controls. Non-critical notifications are held;
@@ -440,7 +447,10 @@ rejects cloud metadata, credential and platform service hosts and addresses
 Teredo, or ISATAP IPv6 addresses. On hosted Pulse Cloud, organization
 administrators are also held to the tenant outbound policy, so saving a
 private-network or LAN watchdog ping URL returns HTTP `403` without changing
-the saved configuration. Watchdog pings
+the saved configuration. Importing a configuration backup
+(`POST /api/config/import`) with an excluded External watchdog ping URL is
+refused the same way with HTTP `403` (`Backup not imported.`) before anything is
+staged. Watchdog pings
 bypass process-wide HTTP proxy environment settings and refuse HTTP redirects
 so the secret ping URL path is not exposed to an environment proxy or forwarded
 to another origin. Pulse stores the saved ping URL encrypted, omits it from
