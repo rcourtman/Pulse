@@ -929,6 +929,19 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   or zero matches, avoids naming resources and redacts raw error details when
   **Hide names** is enabled, and clears automatically when live telemetry
   recovers. See [Read the map](MAP.md#read-the-map).
+- **Server-anchored staleness and relative-time clocks:** Across Proxmox,
+  Backups, Storage, Ceph, Replication, Mail Gateway, TrueNAS, VMware vSphere,
+  Workloads, Machines, Docker, Kubernetes, Availability, Infrastructure Map,
+  Alert History, snooze presets, held notification lookbacks, and Docker
+  container-update timers, relative ages, staleness banners, and running
+  `vzdump` checks anchor to live Pulse server wall time rather than raw
+  workstation browser time. Pulse derives that offset from same-origin
+  non-cached HTTP `Date` headers and live WebSocket `pong` timestamps, never
+  snapshot `lastUpdate` timestamps, using a 2.5 s engage / 1.5 s release
+  deadband so synced browsers stay at 0 ms offset while a skewed browser clock
+  (such as a one-hour DST or timezone mismatch) cannot mark fresh readings
+  stale or drop recent backups and alerts. Published releases through v6.10.0
+  do not yet include this server-clock anchoring.
 
 Use the relevant checks for [stale TrueNAS data](TRUENAS.md#stale-truenas-data),
 [stale Kubernetes readings](KUBERNETES.md#stale-kubernetes-readings),
