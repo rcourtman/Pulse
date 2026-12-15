@@ -318,6 +318,43 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="RECOVERY.md", phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_recovery_doc_covers_server_clock_anchored_relative_ages(self) -> None:
+        doc = (ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
+        normalized = " ".join(doc.split())
+        clock_src = (
+            ROOT / "frontend-modern/src/utils/relativeTimeClock.ts"
+        ).read_text(encoding="utf-8")
+        format_src = (
+            ROOT / "frontend-modern/src/utils/format.ts"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "export function getServerNow()",
+            "export function observeServerDateHeader(",
+            "export function observeServerClockSample(",
+        ):
+            with self.subTest(source="relativeTimeClock.ts", marker=marker):
+                self.assertIn(marker, clock_src)
+
+        for marker in (
+            "const diffMs = (options?.now ?? getServerNow()) - inputMs;",
+            "const remainingMs = relativeTimeInputMs(timestamp) - (options?.now ?? getServerNow());",
+            "now: number | Date = getServerNow(),",
+        ):
+            with self.subTest(source="format.ts", marker=marker):
+                self.assertIn(marker, format_src)
+
+        self.assertNotIn("follows the browser clock", normalized)
+        for phrase in (
+            "Live relative ages, backup-age shields, and schedule countdowns anchor to live Pulse server wall time",
+            "same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps, never from snapshot `lastUpdate`",
+            "2.5 s engage and 1.5 s release deadband so synced browsers stay at 0 ms offset",
+            "a skewed workstation clock neither makes live backups or syncs look falsely stale nor masks real staleness",
+            "A changing relative **Last sync** or elapsed schedule time still only reflects advancing time and is not proof of a new poll.",
+        ):
+            with self.subTest(doc="RECOVERY.md", phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()
