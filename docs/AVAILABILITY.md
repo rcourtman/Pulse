@@ -107,6 +107,8 @@ When a check runs from more than one observation location, both Table and Fleet 
 
 In **Docker → Applications**, attached **Service checks** apply the same freshness distinction: a check with an expired observation shows an amber **Stale reading** cue, and a prior result without a poll interval or validity window shows **Freshness unknown** with warning styling instead of a healthy green dot. Last measured latency and hover detail stay visible, red and amber probe failures (including unavailable, failed, HTTP 4xx/5xx, indeterminate, degraded, or disagreed multi-location outcomes) stay ahead of staleness, and **Disabled** checks remain muted.
 
+**Checked** and **Last Healthy** relative times, freshness checks, the stale-checks banner, and live-ticking `Stale · <age>` or `No recent probe report · <age>` ages anchor to live Pulse server wall time rather than raw browser clock time. The web UI derives its browser-to-server offset from same-origin non-cached HTTP `Date` headers (ignoring cached responses with `Age > 0`) and live WebSocket `pong` timestamps, never from monitoring snapshot `lastUpdate` timestamps. A hysteresis deadband (engaging above 2.5 seconds of measured skew and releasing below 1.5 seconds) keeps NTP-synced browsers at a `0 ms` offset while stopping a skewed workstation clock, such as a one-hour DST offset, from marking live Availability checks falsely stale or masking genuinely stale checks. Published releases through `v6.10.0` do not yet include this server-clock anchoring.
+
 ## Check from another network with Pro
 
 In the check editor's **Observation locations**, select a connected Pulse agent
