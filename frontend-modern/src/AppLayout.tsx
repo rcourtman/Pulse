@@ -84,6 +84,7 @@ import {
 } from '@/features/infrastructureMap/InfrastructureMapEntry';
 import { PreviewTag } from '@/components/FeatureRelease';
 import { isFeatureAvailable } from '@/utils/featureReleases';
+import PackageSearch from 'lucide-solid/icons/package-search';
 
 const ROOT_PROXMOX_PATH = buildProxmoxPath();
 const ROOT_DOCKER_PATH = buildDockerPath();
@@ -307,7 +308,11 @@ export function AppLayout(props: AppLayoutProps) {
     !props.organizationListIssue() &&
     Boolean(props.proxyAuthInfo()?.username);
 
+  const onSoftwareUpdates = () =>
+    isFeatureAvailable('softwareUpdates') &&
+    location.pathname.replace(/\/+$/, '') === '/software-updates';
   const hasHeaderLeftSlot = () =>
+    isFeatureAvailable('softwareUpdates') ||
     (isHostedModeEnabled() && Boolean(getCloudPortalUrl())) ||
     isFeatureAvailable('infrastructureMap');
 
@@ -365,6 +370,10 @@ export function AppLayout(props: AppLayoutProps) {
   };
   createEffect(() => {
     const active = getNavigationActiveTab();
+    if (onSoftwareUpdates()) {
+      document.title = `Software updates · ${browserBrandName()}`;
+      return;
+    }
     if (!active) {
       // Map stays outside the platform/utility tab enum so it remains
       // independent of platform visibility and mobile bottom tabs.
@@ -852,6 +861,18 @@ export function AppLayout(props: AppLayoutProps) {
               <div class="lg:hidden">
                 <InfrastructureMapHeaderButton />
               </div>
+            </Show>
+            <Show when={isFeatureAvailable('softwareUpdates')}>
+              <A
+                href="/software-updates"
+                aria-label="Software updates"
+                title="Software updates"
+                aria-current={onSoftwareUpdates() ? 'page' : undefined}
+                class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-base-content hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-blue-500 aria-[current=page]:border-blue-500"
+              >
+                <PackageSearch class="size-4" aria-hidden="true" />
+                <span class="hidden lg:inline">Software updates</span>
+              </A>
             </Show>
           </div>
           <div class="flex items-center gap-1.5 sm:col-start-2 sm:col-end-3 sm:flex-initial sm:justify-self-center sm:gap-2">

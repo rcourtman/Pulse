@@ -1,0 +1,173 @@
+import type { Resource } from '@/types/resource';
+import type { HostPackageUpdateStatus } from '@/types/api';
+import { hasCurrentProxmoxUpdateEvidence } from '@/utils/proxmoxUpdateEvidence';
+import {
+  isContainerUpdatePinned,
+  isContainerUpdateLocalImage,
+} from '@/components/shared/containerUpdateBadgeModel';
+
+export type UpdateCheck = {
+  source: 'APT' | 'Proxmox' | 'Image registry';
+  checkedAt?: number;
+  // A missing count always means unknown, even if the wire value defaults to zero.
+  count?: number;
+  problem?: string;
+  packages?: HostPackageUpdateStatus['packages'];
+  rebootRequired?: boolean;
+  image?: string;
+  installed?: string;
+  available?: string;
+};
+
+export type UpdateRow = {
+  id: string;
+  name: string;
+  parent?: string;
+  checks: UpdateCheck[];
+  state: 'pending' | 'reported' | 'unknown';
+  reboot: boolean;
+  conflict: boolean;
+};
+
+function time(value?: string) {
+  const parsed = Date.parse(value ?? '');
+  return parsed > 0 ? parsed : undefined;
+}
+
+function observation(check: UpdateCheck, resource: Resource, now: number): UpdateCheck {
+  if (check.problem) return check;
+  const problem =
+    resource.health?.verdict === 'stale'
+      ? 'Monitoring data is stale'
+      : resource.status === 'offline'
+        ? 'System offline'
+        : !check.checkedAt
+          ? 'Check time unavailable'
+          : check.checkedAt > now + 5 * 60_000
+            ? 'Check time is in the future'
+            : now - check.checkedAt > 24 * 60 * 60_000
+              ? 'Last check was over a day ago'
+              : check.count === undefined || !Number.isSafeInteger(check.count) || check.count < 0
+                ? 'Invalid update count'
+                : undefined;
+  if (!problem) return check;
+  // Preserve the observation for inspection without presenting it as current.
+  return { ...check, problem };
+}
+
+function packageChecks(resource: Resource): UpdateCheck[] {
+  const checks: UpdateCheck[] = [];
+  const apt = resource.agent?.packageUpdates;
+  if (apt) {
+    const problem = resource.agent?.identityConflict
+      ? 'Multiple machines share this agent identity'
+      : !apt.supported
+        ? 'Package checks unsupported'
+        : apt.error
+          ? 'Package check failed'
+          : (apt.packages?.length ?? 0) > apt.pendingCount
+            ? 'Inconsistent package count'
+            : undefined;
+    checks.push({
+      source: 'APT',
+      checkedAt: time(apt.checkedAt),
+      problem,
+      ...(!problem && {
+        count: apt.pendingCount,
+        packages: apt.packages,
+        rebootRequired: apt.rebootRequired,
+      }),
+    });
+  }
+  const pve = resource.proxmox;
+  if (
+    pve &&
+    (pve.pendingUpdatesStatus ||
+      pve.pendingUpdatesCheckedAt ||
+      pve.pendingUpdates !== undefined ||
+      pve.pveVersion)
+  ) {
+    const checked = hasCurrentProxmoxUpdateEvidence(pve);
+    const problem = checked
+      ? undefined
+      : pve.pendingUpdatesReason === 'permission_denied'
+        ? 'Proxmox update access unavailable'
+        : pve.pendingUpdatesStatus === 'stale'
+          ? 'Proxmox update check is stale'
+          : pve.pendingUpdatesStatus === 'not_checked'
+            ? 'Proxmox has not checked for updates'
+            : 'Proxmox update check unavailable';
+    // A successful Proxmox check omits a zero count on the wire.
+    checks.push({
+      source: 'Proxmox',
+      checkedAt: time(pve.pendingUpdatesCheckedAt),
+      problem,
+      count: checked ? (pve.pendingUpdates ?? 0) : undefined,
+    });
+  }
+  if (!checks.length && ['agent', 'vm', 'system-container', 'pbs', 'pmg'].includes(resource.type)) {
+    checks.push({ source: 'APT', problem: 'No package report from an agent' });
+  }
+  return checks;
+}
+
+function imageCheck(resource: Resource): UpdateCheck {
+  const update = resource.docker?.updateStatus;
+  const problem = isContainerUpdatePinned(update)
+    ? 'Pinned image'
+    : isContainerUpdateLocalImage(update)
+      ? 'Local image'
+      : update?.error
+        ? 'Image check failed'
+        : typeof update?.updateAvailable !== 'boolean'
+          ? 'No image check reported'
+          : undefined;
+  return {
+    source: 'Image registry',
+    checkedAt: time(update?.lastChecked),
+    problem,
+    count: problem ? undefined : Number(update?.updateAvailable),
+    image: resource.docker?.image,
+    installed: update?.currentDigest,
+    available: !problem && update?.updateAvailable ? update.latestDigest : undefined,
+  };
+}
+
+// A host aggregate counts the same updates as its child containers. Use only
+// individual image checks. A hybrid machine keeps both reports in a single row.
+export function softwareUpdateRows(resources: readonly Resource[], now: number): UpdateRow[] {
+  const rows: UpdateRow[] = [];
+  for (const resource of resources) {
+    const reports =
+      resource.type === 'app-container' && resource.docker
+        ? [imageCheck(resource)]
+        : packageChecks(resource);
+    if (!reports.length) continue;
+    const checks = reports.map((check) => observation(check, resource, now));
+    const valid = checks.filter((check) => !check.problem);
+    const conflict = new Set(valid.map((check) => check.count)).size > 1;
+    const state =
+      conflict || !valid.length
+        ? 'unknown'
+        : valid.some((check) => check.count)
+          ? 'pending'
+          : 'reported';
+    rows.push({
+      id: resource.id,
+      name: resource.displayName || resource.name || resource.id,
+      parent: resource.parentName,
+      checks,
+      state,
+      conflict,
+      reboot: valid.some((check) => check.rebootRequired),
+    });
+  }
+  const rank = { pending: 0, unknown: 1, reported: 2 };
+  return rows.sort(
+    (a, b) =>
+      rank[a.state] - rank[b.state] ||
+      Number(b.reboot) - Number(a.reboot) ||
+      a.name.localeCompare(b.name) ||
+      a.id.localeCompare(b.id),
+  );
+}

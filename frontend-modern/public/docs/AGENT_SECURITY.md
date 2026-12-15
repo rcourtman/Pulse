@@ -609,11 +609,15 @@ by installing the collector with command execution.
 - **What does not.** Stop, shutdown and reboot. The server refuses to send
   them on this path and the collector refuses to run them. They still need the
   action runner. The collector's typed catalog is the containment probe, a
-  status read and a start. Package commands stay with the runner. Read-only
-  Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1
+  status read and a start. Package commands stay with the runner.
+  The APT check requires a local opt-in on each machine, including after
+  upgrading from an agent that checked automatically. The server cannot turn it on.
+  Read-only Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1
   upgrade`) is a local monitoring read that runs in the collector without an
   action runner or privilege gain. Package installation and upgrade mutations
-  remain runner-only and are refused on the collector command client.
+  remain runner-only and are refused on the collector command client. See
+  [local permission for APT checks](UNIFIED_AGENT.md) for the data sent to
+  each destination and how to revoke permission.
 - **Who decides.** An admin approves every start. There is no automatic
   authorization for it. Pulse's own Proxmox API read decides whether the guest
   is running afterwards. The collector's word is kept as evidence and does not

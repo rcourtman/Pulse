@@ -594,6 +594,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 		Str("pulse_url", cfg.PulseURL).
 		Int("observer_destinations", len(cfg.Observers)).
 		Bool("host_enabled", cfg.EnableHost).
+		Bool("apt_update_checks", cfg.EnableHost && cfg.EnableAPTUpdateChecks).
 		Bool("docker_enabled", cfg.EnableDocker).
 		Bool("kubernetes_enabled", cfg.EnableKubernetes).
 		Bool("proxmox_mode", cfg.EnableProxmox).
@@ -725,6 +726,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			EnableProxmox:             cfg.EnableProxmox,
 			ProxmoxType:               cfg.ProxmoxType,
 			EnableCommands:            cfg.EnableCommands,
+			EnableAPTUpdateChecks:     cfg.EnableAPTUpdateChecks,
 			CommandAuthorityProfile:   cfg.CommandAuthorityProfile,
 			Enroll:                    cfg.Enroll,
 			DiskExclude:               cfg.DiskExclude,
@@ -1206,6 +1208,7 @@ type Config struct {
 
 	// Module flags
 	EnableHost               bool
+	EnableAPTUpdateChecks    bool // Local permission only. Never populated by enrollment or a remote profile.
 	EnableDocker             bool
 	DockerConfigured         bool
 	DockerExplicitlyDisabled bool
@@ -1346,6 +1349,7 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 	envLogLevel := strings.TrimSpace(getenv("LOG_LEVEL"))
 	envLogFile := strings.TrimSpace(getenv("PULSE_LOG_FILE"))
 	envEnableHost := strings.TrimSpace(getenv("PULSE_ENABLE_HOST"))
+	envAPTChecks := strings.TrimSpace(getenv("PULSE_ENABLE_APT_UPDATE_CHECKS"))
 	envEnableDocker := strings.TrimSpace(getenv("PULSE_ENABLE_DOCKER"))
 	envEnableKubernetes := strings.TrimSpace(getenv("PULSE_ENABLE_KUBERNETES"))
 	envEnableProxmox := strings.TrimSpace(getenv("PULSE_ENABLE_PROXMOX"))
@@ -1440,6 +1444,21 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 	logFileFlag := fs.String("log-file", envLogFile, "Write rotating JSON logs to this file")
 
 	enableHostFlag := fs.Bool("enable-host", defaultEnableHost, "Enable Host Agent module")
+	allowAPTChecks := strings.EqualFold(envAPTChecks, "true")
+	denyAPTChecks := envAPTChecks != "" && !allowAPTChecks
+	fs.BoolFunc("enable-apt-update-checks",
+		"Allow apt-get -s -o Debug::NoLocking=1 upgrade on the first host report and at most every 30 minutes per run. "+
+			"Send package names, installed and available versions, count, inventory hash, check time, error and restart status to Pulse and configured observers. "+
+			"No index refresh, install or restart. Off by default. Set PULSE_ENABLE_APT_UPDATE_CHECKS=true to opt in or false to revoke and restart the agent. A denial takes precedence.",
+		func(value string) error {
+			enabled, err := strconv.ParseBool(value)
+			if err != nil {
+				return err
+			}
+			allowAPTChecks = allowAPTChecks || enabled
+			denyAPTChecks = denyAPTChecks || !enabled
+			return nil
+		})
 	enableDockerFlag := fs.Bool("enable-docker", defaultEnableDocker, "Enable Docker / Podman Agent module")
 	enableKubernetesFlag := fs.Bool("enable-kubernetes", defaultEnableKubernetes, "Enable Kubernetes Agent module")
 	enableProxmoxFlag := fs.Bool("enable-proxmox", defaultEnableProxmox, "Enable Proxmox mode (creates API token, registers node)")
@@ -1484,6 +1503,9 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
 	}
+	// Go parses "--flag false" as a true flag and a positional argument.
+	// Never turn ambiguous input into permission to execute a command.
+	enableAPTChecks := allowAPTChecks && !denyAPTChecks && fs.NArg() == 0
 
 	if *showReleaseIdentity {
 		identity, err := agentidentity.RuntimeReleaseIdentity(Version)
@@ -1644,6 +1666,7 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 		LogLevel:                   logLevel,
 		LogFile:                    strings.TrimSpace(*logFileFlag),
 		EnableHost:                 *enableHostFlag,
+		EnableAPTUpdateChecks:      enableAPTChecks,
 		EnableDocker:               *enableDockerFlag,
 		DockerConfigured:           dockerConfigured,
 		DockerExplicitlyDisabled:   dockerExplicitlyDisabled,

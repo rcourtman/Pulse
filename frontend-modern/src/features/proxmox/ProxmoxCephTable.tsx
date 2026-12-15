@@ -1,12 +1,4 @@
-import {
-  For,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  type Component,
-  type JSX,
-} from 'solid-js';
+import { For, Show, createMemo, createSignal, type Component, type JSX } from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
@@ -361,23 +353,8 @@ export const ProxmoxCephTable: Component<{
 }> = (props) => {
   const [search, setSearch] = createSignal('');
   const [status, setStatus] = createSignal<CephStatusFilter>('all');
-  const [selectedId, setSelectedId] = createSignal<string | null>(null);
-  // Single-cluster pages have an almost empty surface unless the user
-  // expands the only row, so auto-open it on first load. Once the user
-  // interacts (toggle or close), we stop overriding their choice.
-  const [userPicked, setUserPicked] = createSignal(false);
-  createEffect(() => {
-    if (userPicked()) return;
-    setSelectedId(props.resources.length === 1 ? props.resources[0].id : null);
-  });
-  const toggleSelected = (id: string) => {
-    setUserPicked(true);
-    setSelectedId((current) => (current === id ? null : id));
-  };
-  const closeSelected = () => {
-    setUserPicked(true);
-    setSelectedId(null);
-  };
+  // Undefined follows the single-cluster default. Null is an explicit collapse.
+  const [selection, select] = createSignal<string | null>();
 
   const filterByStatus = (want: CephStatusFilter) => {
     const split = splitSearchExclusions(search());
@@ -566,9 +543,12 @@ export const ProxmoxCephTable: Component<{
                   const staleNotice = () => getCephClusterStaleNotice(cluster, readStaleNow()());
                   const ind = () => getClusterIndicator(cluster, staleNotice());
                   const name = () => asTrimmedString(cluster.name) || cluster.id;
-                  const isOpen = () => selectedId() === cluster.id;
+                  const isOpen = () =>
+                    selection() === undefined
+                      ? props.resources.length === 1
+                      : selection() === cluster.id;
                   const detailRowId = `proxmox-ceph-detail-${cluster.id}`;
-                  const toggle = () => toggleSelected(cluster.id);
+                  const toggle = () => select(isOpen() ? null : cluster.id);
                   return (
                     <>
                       <TableRow
@@ -667,7 +647,7 @@ export const ProxmoxCephTable: Component<{
                           <ProxmoxCephClusterDrawer
                             cluster={cluster}
                             statusIndicator={ind()}
-                            onClose={closeSelected}
+                            onClose={() => select(null)}
                           />
                         </InlineDetailTableRow>
                       </Show>

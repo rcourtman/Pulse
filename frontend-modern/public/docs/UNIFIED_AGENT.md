@@ -329,9 +329,34 @@ without removing the collector. The runner accepts only the documented typed
 host, Proxmox guest, and container operations; shell, generic exec,
 unrestricted file reads, and deploy requests remain forbidden.
 
+**Local permission for APT checks.** Older Linux agents checked for pending
+packages automatically. After upgrading the agent, checks are off until you
+opt in on that machine. A missing report means Pulse has no agent count.
+Independent Proxmox checks can still report updates.
+
+Set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the collector service environment
+or pass `--enable-apt-update-checks` directly to the agent. For systemd, use
+`systemctl edit pulse-agent.service` to add the following override.
+
+```ini
+[Service]
+Environment=PULSE_ENABLE_APT_UPDATE_CHECKS=true
+```
+
+Restart the agent to apply the change. To revoke permission, change the value
+to `false` and restart again. An explicit denial in either setting takes
+precedence. With checks off the agent also removes package results from
+queued reports before retrying delivery. Previously delivered reports are
+unaffected. Remote profiles and command access cannot grant this permission.
+
 Read-only Linux APT pending-update inspection runs directly in the collector
-without requiring an action runner or package-remediation authority. The
-collector resolves `apt-get` from its fixed trusted catalog and runs only
+without requiring an action runner or package-remediation authority.
+Once you opt in, the first host report starts a check. The agent reuses each result for 30
+minutes while running. Reports to Pulse and any configured observers include
+the update count, an inventory fingerprint, names and versions for up to 200
+pending packages, check time, error status and any restart requirement.
+The collector uses existing local package lists. It neither refreshes indexes
+nor installs packages. It resolves `apt-get` from its fixed trusted catalog and runs only
 `apt-get -s -o Debug::NoLocking=1 upgrade` in a clean environment (`LC_ALL=C`)
 with a 20-second deadline and process-group cancellation, failing closed on
 truncated or cancelled output rather than reporting zero pending updates.
@@ -645,6 +670,7 @@ sudo chmod 0700 /usr/local/libexec/pulse-queue-depth
 | `--enable-proxmox` | `PULSE_ENABLE_PROXMOX` | Enable Proxmox integration | `false` |
 | `--proxmox-type` | `PULSE_PROXMOX_TYPE` | Proxmox type: `pve` or `pbs` | *(auto-detect)* |
 | `--disable-cluster-peer-sensors` | `PULSE_DISABLE_CLUSTER_PEER_SENSORS` | Skip SSH sensor collection from Proxmox cluster peers | `false` |
+| `--enable-apt-update-checks` | `PULSE_ENABLE_APT_UPDATE_CHECKS` | Allow the local APT upgrade simulation and report its results to Pulse and configured observers | `false` |
 | `--enable-commands` | `PULSE_ENABLE_COMMANDS` | Enable Pulse command execution: Docker / Podman container actions from the UI (start/stop/restart/update), Patrol actions, starting a stopped Proxmox guest after an admin approves it, and Proxmox LXC Docker inventory (disabled by default) | `false` |
 | `--command-authority` | `PULSE_COMMAND_AUTHORITY` | Local command authority ceiling: `monitoring-only`, `command-capable`, or `legacy` | *(derived from flags)* |
 | `--disable-commands` | `PULSE_DISABLE_COMMANDS` | **Deprecated** (commands are disabled by default) | - |

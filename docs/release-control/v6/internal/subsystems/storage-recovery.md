@@ -2821,6 +2821,12 @@ runtime, not the configuration response.
 
 ## Extension Points
 
+The authenticated `/software-updates` route in `frontend-modern/src/App.tsx`
+reads existing unified resource reports, including package information
+reported for backup servers. Opening the page cannot trigger a refresh on
+a monitored machine, run package commands or change backup and recovery
+settings. The development switch does not grant agent permissions.
+
 Diagnostic source-build identity is not a recovery checkpoint or a schema
 transition. A build-injected test version retains the current data and config
 while the version API disables release-update and agent-target suggestions.

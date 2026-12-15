@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "ea52f1e75ad108a8dba9fbc449c307e76e5bbc34",
+  "verified_at": "2026-12-15T22:13:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx": "3dd0975593b080013ab71b2ffb2b9cc85788ffdd6c4183275218a766b18f17d6",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "88353c3e818f8f5e404af87af8bd01de6fac864a525827cde596dfd619d4c8ac"
+  },
+  "routes": [
+    "/",
+    "/software-updates",
+    "/map",
+    "/settings",
+    "/proxmox/ceph"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium production bundle with a normal version reply had no Software updates link, permission instructions or title. The cold address returned Page not found.",
+    "Development marker with controlled reports at desktop, intermediate and phone widths. Inspected collapsed and expanded local APT permission instructions, an absent report, a failed report, a hybrid machine, an image and a restart request.",
+    "Inspected the initial connection wait, empty results and inventory, failed fetch, retry and restored list. The Proxmox table had one or two clusters with source-scoped facets."
+  ],
+  "interactions": [
+    "Hovered and focused the permission disclosure, opened with Enter, checked the command, schedule, destinations and both service environment values. Verified outside click and Escape keep the inline content open. Closed with Space, reopened by click and reloaded.",
+    "Used search, clear, Escape, filters and keyboard expansion of package details. Opened the image report, navigated through Map and Settings and retried a failed resource read.",
+    "Verified single-cluster automatic expansion, keyboard collapse and reopen, drawer close with focus return and reload. With two clusters, switched rows and filtered away and back to the selection. Used whole-row pointer targets on the phone."
+  ]
+}
