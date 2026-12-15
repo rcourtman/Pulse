@@ -159,6 +159,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
       processing(),
     );
 
+  const snoozed = () => isAlertSnoozed(props.alert, now());
   const deliveryDiagnosis = () => props.state.deliveryDiagnoses()[alertKey()];
   const deliveryStatusLine = () => {
     const diagnosis = deliveryDiagnosis();
@@ -168,7 +169,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     ) {
       return null;
     }
-    return describeAlertDeliveryStatus(diagnosis, props.alert.acknowledged);
+    return describeAlertDeliveryStatus(diagnosis, props.alert.acknowledged, snoozed());
   };
   const [moreOpen, setMoreOpen] = createSignal(false);
   // A threshold alert can stay open below its trigger, so the card leads with
@@ -196,7 +197,6 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
           : `${props.alert.threshold}${unit}`,
     };
   };
-  const snoozed = () => isAlertSnoozed(props.alert, now());
   const startTimeFormatted = () => formatValidAlertTimestamp(props.alert.startTime);
   const snoozedUntil = () => {
     if (!snoozed()) return null;
