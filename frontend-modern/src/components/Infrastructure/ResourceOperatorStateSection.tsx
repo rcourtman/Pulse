@@ -1,5 +1,6 @@
 import { Component, For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { Toggle } from '@/components/shared/Toggle';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { FormTextarea } from '@/components/shared/FormTextarea';
 import { notificationStore } from '@/stores/notifications';
@@ -469,7 +470,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   };
 
   const handleOpenScheduler = () => {
-    const now = new Date();
+    const now = new Date(getServerNow());
     const oneHourFromNow = new Date(now.getTime() + 60 * 60 * 1000);
     const current = persisted();
     // Pre-fill from the persisted window when one exists; otherwise
@@ -500,7 +501,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   };
 
   const applyPresetDuration = (hoursFromStart: number) => {
-    const start = parseLocalFromInput(scheduleStart()) ?? new Date();
+    const start = parseLocalFromInput(scheduleStart()) ?? new Date(getServerNow());
     const end = new Date(start.getTime() + hoursFromStart * 60 * 60 * 1000);
     setScheduleEnd(formatLocalForInput(end));
   };

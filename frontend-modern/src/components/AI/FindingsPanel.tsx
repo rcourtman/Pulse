@@ -31,7 +31,7 @@ import type { ActionDetailResponse } from '@/types/actionAudit';
 import { createSuppressionRuleFromFinding, reinvestigateFinding } from '@/api/patrol';
 import type { PatrolRunRecord, PatrolRuntimeState, PatrolAutonomyLevel } from '@/api/patrol';
 import { formatRelativeTime } from '@/utils/format';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   getFindingAlertIdentifier,
   hasTriggeringAlert,
@@ -880,7 +880,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
   // confirms. Kept as a helper instead of a constant so the date stays current
   // each time the panel re-renders.
   const formatWillFixLaterRemindDate = (): string => {
-    const remindAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const remindAt = new Date(getServerNow() + 7 * 24 * 60 * 60 * 1000);
     try {
       return remindAt.toLocaleDateString(undefined, {
         weekday: 'short',

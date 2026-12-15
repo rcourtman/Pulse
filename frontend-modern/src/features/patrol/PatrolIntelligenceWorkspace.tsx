@@ -184,6 +184,7 @@ export function PatrolIntelligenceWorkspace(props: {
   const workGroupSummaries = createMemo(() =>
     getPatrolWorkspaceWorkGroups({
       latestRun: latestCompletedRun(),
+      nowMs: now(),
       patrolStatus: state.patrolStatus(),
       // ApprovalBanner already shows this exact scoped list, count and review
       // destination. Do not repeat it as a second card above the actual findings.
@@ -194,6 +195,7 @@ export function PatrolIntelligenceWorkspace(props: {
   const coverageStale = createMemo(() =>
     isPatrolCoverageStale({
       latestRun: latestCompletedRun(),
+      nowMs: now(),
       patrolStatus: state.patrolStatus(),
     }),
   );

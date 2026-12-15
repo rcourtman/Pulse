@@ -17,6 +17,7 @@ import {
   PATROL_PROVIDER_AUTH_CAUSE,
   PATROL_PROVIDER_CONNECTION_CAUSE,
 } from '@/utils/patrolRuntimeActions';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import type { UpgradeDestination } from '@/utils/upgradeNavigation';
 
 export const PATROL_AUTONOMY_POLICY_PRESENTATION: Record<
@@ -301,7 +302,7 @@ export function isPatrolCoverageStale(input: {
         Partial<Pick<PatrolStatus, 'interval_ms' | 'last_patrol_at' | 'next_patrol_at'>>)
     | null;
 }): boolean {
-  const nowMs = input.nowMs ?? Date.now();
+  const nowMs = input.nowMs ?? getServerNow();
   if (input.patrolStatus?.running) return false;
   if (isScheduledPatrolOverdue(input.patrolStatus, nowMs)) return true;
 
@@ -538,7 +539,7 @@ function shouldSuppressMonitorContextPatrolPosture(
     statusErrorCount > 0 ||
     hasFailedPatrolCheck(latestRun) ||
     !isActivePatrolRuntime(patrolStatus) ||
-    isScheduledPatrolOverdue(patrolStatus, input.nowMs ?? Date.now())
+    isScheduledPatrolOverdue(patrolStatus, input.nowMs ?? getServerNow())
   );
 }
 
@@ -733,7 +734,7 @@ export function resolvePatrolCheckReadinessState(
   ) {
     return 'stale';
   }
-  const nowMs = input.nowMs ?? Date.now();
+  const nowMs = input.nowMs ?? getServerNow();
   const lastCheckAt = input.latestRun?.completed_at || input.patrolStatus?.last_patrol_at;
   if (!lastCheckAt) {
     return 'pending_first_check';

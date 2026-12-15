@@ -9,6 +9,7 @@ import {
   buildUnixAgentInstallCommand,
   type AgentCommandPlatform,
 } from '@/utils/agentInstallCommand';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   connectionAgentHostProfileLabel,
   type InfrastructureSystemRow,
@@ -912,7 +913,7 @@ export const collectInfrastructureAgentDoctorTargets = ({
   diagnosticsAvailable,
   targetVersion,
   scopedAgentIds = [],
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 }: InfrastructureAgentDoctorOptions): InfrastructureAgentDoctorTarget[] => {
   const bindings = collectAgentConnectionBindings(rows, connections);
   const diagnosticsByConnectionID = new Map(

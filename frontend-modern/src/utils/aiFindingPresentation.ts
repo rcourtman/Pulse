@@ -7,6 +7,7 @@ import { isLivePendingApproval } from '@/utils/approvalState';
 import { getPatrolProviderSettingsAction } from '@/utils/patrolRuntimeActions';
 import { formatIdentifierLabel, titleCaseDelimitedLabel } from '@/utils/textPresentation';
 import { formatAbsoluteTime, formatBytes, formatTimeUntil } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 const DEFAULT_BADGE_CLASSES = 'border-border bg-surface-alt text-muted';
 const DEFAULT_LOOP_STATE_CLASSES = 'border-border bg-surface-alt text-muted';
@@ -778,7 +779,7 @@ const isFailedFixOutcome = (outcome: string | undefined): boolean =>
 export function classifyPatrolFindingWorkType(
   finding: PatrolWorkFinding,
   approvals: PatrolApprovalStatus[] = [],
-  now = Date.now(),
+  now = getServerNow(),
 ): PatrolFindingWorkType {
   if (finding.status !== 'active') return 'new';
 
@@ -844,7 +845,7 @@ export function getPatrolWorkTypeComposition<TFinding extends PatrolWorkFinding>
   findings: readonly TFinding[],
   approvalReadState: PatrolApprovalReadState = 'ready',
   approvals: PatrolApprovalStatus[] = [],
-  now = Date.now(),
+  now = getServerNow(),
 ): PatrolWorkTypeComposition {
   const composition: PatrolWorkTypeComposition = {
     total: findings.length,
@@ -991,7 +992,7 @@ export function getPatrolFindingActionableState(
   finding: Pick<UnifiedFinding, 'status' | 'investigationStatus' | 'investigationOutcome'> &
     Partial<Pick<UnifiedFinding, 'id' | 'investigationRecord'>>,
   approvals: PatrolApprovalStatus[] = [],
-  now = Date.now(),
+  now = getServerNow(),
   approvalReadState: PatrolApprovalReadState = 'ready',
 ): PatrolActionableStatePresentation | undefined {
   if (finding.status !== 'active') return undefined;
@@ -1268,7 +1269,7 @@ const ATTENTION_OUTCOMES = new Set([
 export const hasPendingInvestigationFixApproval = (
   findingId: string,
   approvals: Pick<ApprovalRequest, 'status' | 'toolId' | 'targetId' | 'expiresAt'>[],
-  now = Date.now(),
+  now = getServerNow(),
 ): boolean =>
   approvals.some(
     (approval) =>
@@ -1317,7 +1318,7 @@ export const getFindingPatrolWorkflowPresentation = (
     | 'loopState'
   >,
   approvals: Pick<ApprovalRequest, 'status' | 'toolId' | 'targetId' | 'expiresAt'>[] = [],
-  now = Date.now(),
+  now = getServerNow(),
   approvalReadState: PatrolApprovalReadState = 'ready',
 ): FindingPatrolWorkflowPresentation | undefined => {
   if (finding.source !== 'ai-patrol') {

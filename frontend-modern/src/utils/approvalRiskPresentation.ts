@@ -1,4 +1,5 @@
 import type { MetadataBadgeTone } from '@/components/shared/MetadataBadge';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 interface ApprovalRiskPresentation {
   badgeTone: MetadataBadgeTone;
@@ -83,7 +84,10 @@ export function sortPendingApprovalsByUrgency<
   });
 }
 
-export function getApprovalExpiryStatusLabel(expiresAt?: string | null, now = Date.now()): string {
+export function getApprovalExpiryStatusLabel(
+  expiresAt?: string | null,
+  now = getServerNow(),
+): string {
   const expiryTime = parseApprovalTimestamp(expiresAt);
   if (expiryTime === null) return 'expiry unavailable';
 
