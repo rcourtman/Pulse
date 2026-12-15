@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "decision": "Selected 6 high-signal screenshots covering Map and Machines VMs graduating to stable, the new Pulse Business tier, a Before/Now comparison of compact resource detail drawers, Workloads I/O rate colouring, and the updated Alert History frequency chart.",
+  "decision": "Selected 6 high-signal screenshots covering Map with docked inspector, Machines VMs on stable, Pulse Business in Plans and Billing, a Before/Now comparison of compact resource detail charts, Workloads I/O rate colouring, and Backup Coverage unprotected evidence.",
   "captures": [
     {
       "id": "map-docked-inspector",
@@ -38,6 +38,12 @@
           "value": "infrastructure-map-network-list",
           "exact": true,
           "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "infrastructure-map",
+          "exact": true,
+          "nth": 0
         }
       },
       "section": "Highlights"
@@ -45,7 +51,7 @@
     {
       "id": "machines-vms-stable",
       "title": "Machines VMs tab for Libvirt and XCP-ng",
-      "description": "Machines VMs graduates to the stable channel, listing Libvirt/KVM and XCP-ng virtual machines reported by standalone agents with status filters and inline details.",
+      "description": "The VMs tab graduates to the stable channel, listing Libvirt/KVM and XCP-ng virtual machines reported by standalone agents in one table.",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -53,10 +59,20 @@
       "before": null,
       "after": {
         "route": "/standalone/vms",
-        "steps": [],
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "text",
+              "value": "kvm-app-prod-01",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
         "ready": {
-          "kind": "testid",
-          "value": "standalone-vms-table",
+          "kind": "text",
+          "value": "xcp-gateway-01",
           "exact": true,
           "nth": 0
         },
@@ -70,11 +86,11 @@
       "section": "Highlights"
     },
     {
-      "id": "plans-billing-business",
-      "title": "Pulse Business plan in Plans and Billing",
-      "description": "Plans and Billing introduces Pulse Business with unlimited seats, custom app and PDF branding, and next-business-day support.",
+      "id": "pulse-business-plan",
+      "title": "Pulse Business in Plans & Billing",
+      "description": "Plans & Billing adds Pulse Business with unlimited seats, custom app and PDF branding, and next-business-day support.",
       "viewport": {
-        "width": 1440,
+        "width": 1280,
         "height": 900
       },
       "before": null,
@@ -101,7 +117,7 @@
     {
       "id": "compact-resource-detail-drawer",
       "title": "Charts closer to the top of resource details",
-      "description": "Expanding a Proxmox node now merges the title, tabs and time range into one compact bar so metrics charts sit near the top.",
+      "description": "Expanding a Proxmox node merges the title, tabs and time range into one compact bar so metrics charts sit near the top.",
       "viewport": {
         "width": 1440,
         "height": 960
@@ -240,25 +256,51 @@
       "section": "What's improved"
     },
     {
-      "id": "alert-history-frequency",
-      "title": "Alert History frequency chart and live durations",
-      "description": "Alert History keeps the stacked severity frequency axis unclipped and updates active alert durations live above incident rows.",
+      "id": "backup-coverage-evidence",
+      "title": "Backup Coverage explains unprotected workloads",
+      "description": "Unprotected rows show why a guest lacks backup coverage, and expanding docs-portal-01 reveals the evidence behind the Unprotected status.",
       "viewport": {
         "width": 1440,
-        "height": 900
+        "height": 980
       },
       "before": null,
       "after": {
-        "route": "/alerts/history",
-        "steps": [],
+        "route": "/proxmox/backups/coverage?q=docs-portal-01&posture=unprotected",
+        "steps": [
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "text",
+              "value": "Only guest snapshots",
+              "exact": true,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Expand details for docs-portal-01",
+              "exact": false,
+              "nth": 0
+            }
+          }
+        ],
         "ready": {
           "kind": "testid",
-          "value": "alert-frequency-axis-label",
+          "value": "proxmox-coverage-detail",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "proxmox-coverage-detail",
           "exact": true,
           "nth": 0
         }
       },
-      "section": "Alerts and notifications"
+      "section": "Proxmox, PBS and backups"
     }
   ]
 }
