@@ -341,10 +341,10 @@ See [Multi-Tenant Organizations](MULTI_TENANT.md) for details.
 
 ### Audit Webhook Destination Rules
 
-SIEM forwarding configured under **Settings → Security → Audit Webhooks** (`/settings/security-webhooks`, `/api/admin/webhooks/audit`) accepts `http` and `https` targets and validates every destination before delivery:
+SIEM forwarding configured under **Settings → Security → Audit Webhooks** (`/settings/security-webhooks`, `/api/admin/webhooks/audit`) accepts `http` and `https` targets and validates every destination both at save time and before delivery:
 
 - **Refused addresses and hostnames:** `localhost` (`127.0.0.1`, `::1`), private networks (`RFC 1918` and `fc00::/7`), link-local (`169.254.0.0/16`, `fe80::/10`), multicast, unspecified (`0.0.0.0/8`), and internal hostnames containing `metadata.google`, `metadata.azure`, `169.254.169.254`, `internal`, `.local`, or `.localhost`.
-- **Cloud metadata and credential endpoints:** Every cloud metadata and platform-credential address is always refused, including `169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `metadata.google.internal`, `metadata.goog`, and IPv6 transition addresses embedding a blocked IPv4 destination.
+- **Cloud metadata and credential endpoints:** Every cloud metadata and platform-credential address is always refused at both save time and delivery time, including `169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `metadata.google.internal`, `metadata.goog` (in any case or trailing-dot form), and NAT64/6to4/Teredo/ISATAP IPv6 transition addresses embedding a blocked IPv4 destination.
 - **Overlay receivers:** Audit webhooks do not apply Pulse Cloud's tenant-only special-use block (`TreatSpecialUseAsPrivate`), so a non-metadata receiver in `100.64.0.0/10` (such as a Tailscale endpoint) remains deliverable.
 - **Separate from notification webhook allowlists:** **Settings → System → Network → Webhook Security → Allowed Private IP Ranges for Webhooks** applies only to alert notification webhooks and does not relax this audit webhook restriction. Neither path permits cloud metadata or credential endpoints ahead of any operator allowlist.
 
