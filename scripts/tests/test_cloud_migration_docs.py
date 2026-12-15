@@ -333,6 +333,29 @@ class CloudMigrationDocsTest(unittest.TestCase):
         ai_service = (ROOT / "internal/ai/service.go").read_text(encoding="utf-8")
         self.assertIn("securityutil.DialPinnedIPs(", ai_service)
 
+    def test_multi_tenant_and_deployment_models_document_watchdog_and_fetch_url_floor(self):
+        for doc_name in ("MULTI_TENANT.md", "DEPLOYMENT_MODELS.md"):
+            canonical = ROOT / "docs" / doc_name
+            mirror = ROOT / "frontend-modern/public/docs" / doc_name
+            self.assertEqual(canonical.read_bytes(), mirror.read_bytes())
+            flat = " ".join(canonical.read_text(encoding="utf-8").split())
+            for phrase in (
+                "External watchdog (dead-man switch) ping URLs (`/api/alerts/deadman`)",
+                "HTTP `403` without saving",
+                "AI `fetch_url` enforces",
+                "ahead of `PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS` with pre-connect pinned-IP dialing",
+            ):
+                with self.subTest(doc=doc_name, phrase=phrase):
+                    self.assertIn(phrase, flat)
+
+        router_go = (ROOT / "internal/api/router_routes_monitoring.go").read_text(encoding="utf-8")
+        self.assertIn("withTenantOutboundPolicy(r.config, r.alertHandlers.HandleAlerts)", router_go)
+        alerts_go = (ROOT / "internal/api/alerting/alerts.go").read_text(encoding="utf-8")
+        self.assertIn("securityutil.CheckTenantOutboundDestination(r.Context(), config.PingURL)", alerts_go)
+        ai_service = (ROOT / "internal/ai/service.go").read_text(encoding="utf-8")
+        self.assertIn("func isBlockedFetchIP(ip net.IP) bool", ai_service)
+        self.assertIn("securityutil.DialPinnedIPs(", ai_service)
+
 
 if __name__ == "__main__":
     unittest.main()
