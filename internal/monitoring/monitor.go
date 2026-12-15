@@ -7607,12 +7607,14 @@ func convertPresentationResourcesForBroadcastWithIndex(allResources []unifiedres
 	feArena := newBroadcastFrontendArena(len(allResources))
 	var refusalScratch [4]unifiedresources.ResourceActionReadiness
 
+	var work unifiedresources.Resource
 	for i := range allResources {
 		origIndices[i] = i
 		feArena.setRemaining(len(allResources) - i)
+		work = allResources[i]
 		sortKeys[i] = populateBroadcastResourceFrontend(
 			&result[i],
-			allResources[i],
+			&work,
 			&catalogs,
 			capIDByRaw,
 			readinessIDByRaw,
@@ -7665,13 +7667,42 @@ var broadcastJSONEncoderPool = sync.Pool{
 	},
 }
 
+type broadcastPlainProxmoxData unifiedresources.ProxmoxData
+
+type broadcastVerdictProxmoxData struct {
+	*broadcastPlainProxmoxData
+	PendingUpdates          int        `json:"pendingUpdates"`
+	PendingUpdatesCheckedAt *time.Time `json:"pendingUpdatesCheckedAt"`
+	PendingUpdatesReason    string     `json:"pendingUpdatesReason"`
+}
+
+type broadcastPlatformScratch struct {
+	proxmoxNode     broadcastProxmoxNodePlatformData
+	proxmoxGuest    broadcastProxmoxGuest
+	proxmoxDisks    []broadcastProxmoxDisk
+	agent           broadcastAgentPlatformData
+	dockerHost      broadcastDockerHostPlatformData
+	appContainer    broadcastAppContainerPlatformData
+	k8sCluster      broadcastK8sClusterPlatformData
+	k8sNode         broadcastK8sNodePlatformData
+	k8sPod          broadcastK8sPodPlatformData
+	k8sDeployment   broadcastK8sDeploymentPlatformData
+	pbs             broadcastPBSPlatformData
+	pmg             broadcastPMGPlatformData
+	storageMinimal  broadcastStorageMinimalPlatformData
+	storage         broadcastStoragePlatformData
+	networkEndpoint broadcastNetworkEndpointPlatformData
+}
+
 type broadcastRawJSONArena struct {
-	encoder   *broadcastJSONEncoder
-	chunk     []byte
-	scratch   []byte
-	offset    int
-	chunkSize int
-	failed    bool
+	encoder               *broadcastJSONEncoder
+	chunk                 []byte
+	scratch               []byte
+	offset                int
+	chunkSize             int
+	failed                bool
+	proxmoxVerdictScratch broadcastVerdictProxmoxData
+	platformScratch       broadcastPlatformScratch
 }
 
 var (
@@ -7761,7 +7792,8 @@ func (a *broadcastFrontendArena) cap(perItem, maxChunk int) int {
 
 func (a *broadcastFrontendArena) allocInt64(v int64) *int64 {
 	if a == nil {
-		return &v
+		out := v
+		return &out
 	}
 	p := a.int64s.alloc(a.cap(4, 1024))
 	*p = v
@@ -7770,7 +7802,8 @@ func (a *broadcastFrontendArena) allocInt64(v int64) *int64 {
 
 func (a *broadcastFrontendArena) allocFloat64(v float64) *float64 {
 	if a == nil {
-		return &v
+		out := v
+		return &out
 	}
 	p := a.float64s.alloc(a.cap(1, 256))
 	*p = v
@@ -8063,6 +8096,120 @@ func (a *broadcastRawJSONArena) encodeVirtualMachine(dst *json.RawMessage, vm *u
 	a.commitRaw(dst, buf)
 }
 
+func appendJSONStringSlice(dst []byte, values []string) []byte {
+	dst = append(dst, '[')
+	for i, v := range values {
+		if i > 0 {
+			dst = append(dst, ',')
+		}
+		dst = appendJSONString(dst, v)
+	}
+	dst = append(dst, ']')
+	return dst
+}
+
+func (a *broadcastRawJSONArena) encodeCanonicalIdentity(dst *json.RawMessage, c *unifiedresources.CanonicalIdentity) {
+	if c == nil {
+		return
+	}
+	buf := append(a.scratch[:0], '{')
+	first := true
+	if c.DisplayName != "" {
+		buf = append(buf, `"displayName":`...)
+		buf = appendJSONString(buf, c.DisplayName)
+		first = false
+	}
+	if c.Hostname != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, `"hostname":`...)
+		buf = appendJSONString(buf, c.Hostname)
+		first = false
+	}
+	if c.PlatformID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, `"platformId":`...)
+		buf = appendJSONString(buf, c.PlatformID)
+		first = false
+	}
+	if c.PrimaryID != "" {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, `"primaryId":`...)
+		buf = appendJSONString(buf, c.PrimaryID)
+		first = false
+	}
+	if len(c.Aliases) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, `"aliases":`...)
+		buf = appendJSONStringSlice(buf, c.Aliases)
+		first = false
+	}
+	if len(c.SupersededIDs) > 0 {
+		if !first {
+			buf = append(buf, ',')
+		}
+		buf = append(buf, `"supersededIds":`...)
+		buf = appendJSONStringSlice(buf, c.SupersededIDs)
+	}
+	buf = append(buf, '}')
+	a.scratch = buf
+	a.commitRaw(dst, buf)
+}
+
+func (a *broadcastRawJSONArena) encodeResourceHealth(dst *json.RawMessage, h *unifiedresources.ResourceHealth) {
+	if h == nil {
+		return
+	}
+	buf := append(a.scratch[:0], `{"verdict":`...)
+	buf = appendJSONString(buf, string(h.Verdict))
+	buf = append(buf, `,"reasons":`...)
+	if h.Reasons == nil {
+		buf = append(buf, "null"...)
+	} else {
+		buf = append(buf, '[')
+		for i := range h.Reasons {
+			if i > 0 {
+				buf = append(buf, ',')
+			}
+			buf = append(buf, `{"code":`...)
+			buf = appendJSONString(buf, h.Reasons[i].Code)
+			if h.Reasons[i].Detail != "" {
+				buf = append(buf, `,"detail":`...)
+				buf = appendJSONString(buf, h.Reasons[i].Detail)
+			}
+			buf = append(buf, '}')
+		}
+		buf = append(buf, ']')
+	}
+	buf = append(buf, '}')
+	a.scratch = buf
+	a.commitRaw(dst, buf)
+}
+
+func (a *broadcastRawJSONArena) encodeProxmoxData(dst *json.RawMessage, p *unifiedresources.ProxmoxData) {
+	if p == nil {
+		return
+	}
+	if p.PendingUpdatesStatus == "" {
+		a.encode(dst, (*broadcastPlainProxmoxData)(p))
+		return
+	}
+	a.proxmoxVerdictScratch = broadcastVerdictProxmoxData{
+		broadcastPlainProxmoxData: (*broadcastPlainProxmoxData)(p),
+		PendingUpdates:            p.PendingUpdates,
+		PendingUpdatesCheckedAt:   p.PendingUpdatesCheckedAt,
+		PendingUpdatesReason:      p.PendingUpdatesReason,
+	}
+	a.encode(dst, &a.proxmoxVerdictScratch)
+}
+
 func (a *broadcastRawJSONArena) encodeCatalog(value any) []byte {
 	return a.encodeRaw(value)
 }
@@ -8169,7 +8316,7 @@ func monitorIdentityFrontend(resource *unifiedresources.Resource, fallbackName s
 
 func populateBroadcastResourceFrontend(
 	dst *models.ResourceFrontend,
-	resource unifiedresources.Resource,
+	resource *unifiedresources.Resource,
 	catalogs *broadcastResourceCatalogs,
 	capIDByRaw map[string]string,
 	readinessIDByRaw map[string]string,
@@ -8179,30 +8326,30 @@ func populateBroadcastResourceFrontend(
 	feArena *broadcastFrontendArena,
 	refusalScratch *[4]unifiedresources.ResourceActionReadiness,
 ) string {
-	resourceType := monitorFrontendResourceType(&resource)
+	resourceType := monitorFrontendResourceType(resource)
 	targetChanged := false
 	if resource.DiscoveryTarget == nil {
-		if target := monitorDiscoveryTarget(&resource, resourceType); target != nil {
+		if target := monitorDiscoveryTarget(resource, resourceType); target != nil {
 			resource.DiscoveryTarget = target
 			targetChanged = true
 		}
 	}
 	if resource.MetricsTarget == nil {
-		if target := monitorMetricsTarget(&resource, resourceType); target != nil {
+		if target := monitorMetricsTarget(resource, resourceType); target != nil {
 			resource.MetricsTarget = target
 			targetChanged = true
 		}
 	}
 	if targetChanged || resource.Canonical == nil || resource.Policy == nil {
-		unifiedresources.RefreshCanonicalMetadata(&resource)
+		unifiedresources.RefreshCanonicalMetadata(resource)
 	}
-	slimResourceForBroadcastWithArena(&resource, feArena)
-	name, displayName := monitorFrontendNames(&resource, resourceType)
-	platformID := monitorPlatformID(&resource, resourceType)
+	slimResourceForBroadcastWithArena(resource, feArena)
+	name, displayName := monitorFrontendNames(resource, resourceType)
+	platformID := monitorPlatformID(resource, resourceType)
 	sourceKeys := monitorSourceKeysWithArena(resource.Sources, feArena)
 
 	tags := feArena.allocStringSlice(resource.Tags)
-	labels := monitorLabels(&resource)
+	labels := monitorLabels(resource)
 	if labels == nil {
 		labels = map[string]string{}
 	}
@@ -8254,21 +8401,21 @@ func populateBroadcastResourceFrontend(
 		Name:                  name,
 		DisplayName:           displayName,
 		PlatformID:            platformID,
-		PlatformType:          monitorPlatformType(&resource, resourceType),
+		PlatformType:          monitorPlatformType(resource, resourceType),
 		SourceType:            monitorSourceType(resource.Sources),
 		Sources:               sourceKeys,
 		ParentID:              monitorStringValue(resource.ParentID),
 		ParentName:            resource.ParentName,
 		ChildCount:            resource.ChildCount,
-		ClusterID:             monitorClusterID(&resource),
-		Status:                monitorFrontendStatus(&resource, resourceType),
+		ClusterID:             monitorClusterID(resource),
+		Status:                monitorFrontendStatus(resource, resourceType),
 		CPU:                   cpu,
 		Memory:                memory,
 		Disk:                  disk,
 		Network:               network,
 		DiskIO:                diskIO,
-		Temperature:           monitorTemperatureWithArena(&resource, feArena),
-		Uptime:                monitorUptimeWithArena(&resource, feArena),
+		Temperature:           monitorTemperatureWithArena(resource, feArena),
+		Uptime:                monitorUptimeWithArena(resource, feArena),
 		Tags:                  tags,
 		Labels:                labels,
 		CustomURL:             strings.TrimSpace(resource.CustomURL),
@@ -8283,7 +8430,7 @@ func populateBroadcastResourceFrontend(
 		IncidentImpactSummary: resource.IncidentImpactSummary,
 		IncidentUrgency:       resource.IncidentUrgency,
 		IncidentAction:        resource.IncidentAction,
-		Identity:              monitorIdentityFrontend(&resource, name, feArena),
+		Identity:              monitorIdentityFrontend(resource, name, feArena),
 	}
 
 	if len(resource.Capabilities) > 0 {
@@ -8351,7 +8498,7 @@ func populateBroadcastResourceFrontend(
 		arena.encodeSourceStatus(&dst.SourceStatus, resource.SourceStatus)
 	}
 	if resource.Health != nil {
-		arena.encode(&dst.Health, resource.Health)
+		arena.encodeResourceHealth(&dst.Health, resource.Health)
 	}
 	if resource.DiscoveryTarget != nil {
 		arena.encodeDiscoveryTarget(&dst.DiscoveryTarget, resource.DiscoveryTarget)
@@ -8360,7 +8507,7 @@ func populateBroadcastResourceFrontend(
 		arena.encodeMetricsTarget(&dst.MetricsTarget, resource.MetricsTarget)
 	}
 	if resource.Canonical != nil {
-		arena.encode(&dst.Canonical, resource.Canonical)
+		arena.encodeCanonicalIdentity(&dst.Canonical, resource.Canonical)
 	}
 	if len(resource.Relationships) > 0 {
 		arena.encode(&dst.Relationships, resource.Relationships)
@@ -8373,7 +8520,7 @@ func populateBroadcastResourceFrontend(
 		arena.encode(&dst.Incidents, resource.Incidents)
 	}
 	if resource.Proxmox != nil {
-		arena.encode(&dst.Proxmox, resource.Proxmox)
+		arena.encodeProxmoxData(&dst.Proxmox, resource.Proxmox)
 	}
 	if resource.Storage != nil {
 		arena.encode(&dst.Storage, resource.Storage)
@@ -8414,9 +8561,7 @@ func populateBroadcastResourceFrontend(
 	if resource.VirtualMachine != nil {
 		arena.encodeVirtualMachine(&dst.VirtualMachine, resource.VirtualMachine)
 	}
-	if platformPayload := monitorPlatformDataPayload(&resource, resourceType, platformID, sourceKeys); platformPayload != nil {
-		arena.encode(&dst.PlatformData, platformPayload)
-	}
+	arena.encodePlatformData(&dst.PlatformData, resource, resourceType, platformID, sourceKeys)
 
 	sortKey := strings.ToLower(displayName)
 	if sortKey == "" {
@@ -8482,6 +8627,32 @@ func attachBroadcastMetricsTargets(
 // Nested resource data stays read-only, and the resolver returns owned targets.
 func attachBroadcastMetricsTargetsInPlace(resources []unifiedresources.Resource, resolver MetricsTargetResourceStore) {
 	if resolver == nil {
+		return
+	}
+	if targets, ok := resolver.(projectionMetricsTargets); ok {
+		var slab []unifiedresources.MetricsTarget
+		for i := range resources {
+			if resources[i].MetricsTarget != nil {
+				continue
+			}
+			target, exists := targets[unifiedresources.CanonicalResourceID(resources[i].ID)]
+			if !exists {
+				continue
+			}
+			resourceType := strings.TrimSpace(target.ResourceType)
+			resourceID := strings.TrimSpace(target.ResourceID)
+			if resourceType == "" || resourceID == "" {
+				continue
+			}
+			if slab == nil {
+				slab = make([]unifiedresources.MetricsTarget, 0, len(resources)-i)
+			}
+			slab = append(slab, unifiedresources.MetricsTarget{
+				ResourceType: resourceType,
+				ResourceID:   resourceID,
+			})
+			resources[i].MetricsTarget = &slab[len(slab)-1]
+		}
 		return
 	}
 	for i := range resources {
@@ -8693,14 +8864,14 @@ func slimResourceForBroadcastWithArena(resource *unifiedresources.Resource, feAr
 			}
 		}
 		if hasDuplicate {
-			var stack [8]string
+			var stack [24]string
 			var aliasList []string
 			if len(canonical.Aliases) <= len(stack) {
 				aliasList = stack[:0]
 			} else {
 				aliasList = make([]string, 0, len(canonical.Aliases))
 			}
-			if len(canonical.SupersededIDs) <= 8 {
+			if len(canonical.SupersededIDs) <= 24 {
 				for _, alias := range canonical.Aliases {
 					if aliasMatchesBroadcastSelfOrSuperseded(alias, trimmedID, canonical.SupersededIDs) {
 						continue
@@ -9488,11 +9659,70 @@ func monitorPlatformData(resource *unifiedresources.Resource, resourceType strin
 	return monitorRawJSON(payload)
 }
 
+func (a *broadcastRawJSONArena) encodePlatformData(
+	dst *json.RawMessage,
+	resource *unifiedresources.Resource,
+	resourceType string,
+	platformID string,
+	sourceKeys []string,
+) {
+	if payload := populatePlatformDataScratch(&a.platformScratch, resource, resourceType, platformID, sourceKeys, false); payload != nil {
+		a.encode(dst, payload)
+	}
+}
+
 func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceType string, platformID string, sourceKeys []string) interface{} {
+	var scratch broadcastPlatformScratch
+	payload := populatePlatformDataScratch(&scratch, resource, resourceType, platformID, sourceKeys, true)
+	if payload == nil {
+		return nil
+	}
+	switch p := payload.(type) {
+	case *broadcastProxmoxNodePlatformData:
+		return *p
+	case *broadcastProxmoxGuest:
+		return p
+	case *broadcastAgentPlatformData:
+		return *p
+	case *broadcastDockerHostPlatformData:
+		return *p
+	case *broadcastAppContainerPlatformData:
+		return *p
+	case *broadcastK8sClusterPlatformData:
+		return *p
+	case *broadcastK8sNodePlatformData:
+		return *p
+	case *broadcastK8sPodPlatformData:
+		return *p
+	case *broadcastK8sDeploymentPlatformData:
+		return *p
+	case *broadcastPBSPlatformData:
+		return *p
+	case *broadcastPMGPlatformData:
+		return *p
+	case *broadcastStorageMinimalPlatformData:
+		return *p
+	case *broadcastStoragePlatformData:
+		return *p
+	case *broadcastNetworkEndpointPlatformData:
+		return *p
+	default:
+		return payload
+	}
+}
+
+func populatePlatformDataScratch(
+	scratch *broadcastPlatformScratch,
+	resource *unifiedresources.Resource,
+	resourceType string,
+	platformID string,
+	sourceKeys []string,
+	ownSlices bool,
+) any {
 	switch resourceType {
 	case "node":
 		if resource.Proxmox != nil {
-			return broadcastProxmoxNodePlatformData{
+			scratch.proxmoxNode = broadcastProxmoxNodePlatformData{
 				ClusterName:      resource.Proxmox.ClusterName,
 				ConnectionHealth: monitorSourceStatus(resource.SourceStatus, unifiedresources.SourceProxmox),
 				CPUInfo:          resource.Proxmox.CPUInfo,
@@ -9505,15 +9735,21 @@ func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceTyp
 				PVEVersion:       resource.Proxmox.PVEVersion,
 				Sources:          sourceKeys,
 			}
+			return &scratch.proxmoxNode
 		}
 	case "vm", "system-container", "oci-container":
-		if guest := buildProxmoxVMPayloadWithSources(resource, sourceKeys); guest != nil {
-			return guest
+		if resource.Proxmox != nil {
+			var disksBuf *[]broadcastProxmoxDisk
+			if !ownSlices {
+				disksBuf = &scratch.proxmoxDisks
+			}
+			fillBroadcastProxmoxGuest(&scratch.proxmoxGuest, resource, sourceKeys, disksBuf, ownSlices)
+			return &scratch.proxmoxGuest
 		}
 		return nil
 	case "agent":
 		if resource.Proxmox != nil {
-			return broadcastProxmoxNodePlatformData{
+			scratch.proxmoxNode = broadcastProxmoxNodePlatformData{
 				ClusterName:      resource.Proxmox.ClusterName,
 				ConnectionHealth: monitorSourceStatus(resource.SourceStatus, unifiedresources.SourceProxmox),
 				CPUInfo:          resource.Proxmox.CPUInfo,
@@ -9526,9 +9762,10 @@ func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceTyp
 				PVEVersion:       resource.Proxmox.PVEVersion,
 				Sources:          sourceKeys,
 			}
+			return &scratch.proxmoxNode
 		}
 		if resource.Agent != nil {
-			return broadcastAgentPlatformData{
+			scratch.agent = broadcastAgentPlatformData{
 				AgentVersion:  resource.Agent.AgentVersion,
 				Architecture:  resource.Agent.Architecture,
 				Disks:         resource.Agent.Disks,
@@ -9540,10 +9777,11 @@ func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceTyp
 				Platform:      resource.Agent.Platform,
 				Sources:       sourceKeys,
 			}
+			return &scratch.agent
 		}
 	case "docker-host":
 		if resource.Docker != nil {
-			return broadcastDockerHostPlatformData{
+			scratch.dockerHost = broadcastDockerHostPlatformData{
 				AgentID:        platformID,
 				AgentVersion:   resource.Docker.AgentVersion,
 				Architecture:   resource.Docker.Architecture,
@@ -9557,10 +9795,11 @@ func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceTyp
 				Sources:        sourceKeys,
 				Swarm:          resource.Docker.Swarm,
 			}
+			return &scratch.dockerHost
 		}
 	case "app-container":
 		if resource.Docker != nil {
-			return broadcastAppContainerPlatformData{
+			scratch.appContainer = broadcastAppContainerPlatformData{
 				CreatedAt: time.Time{},
 				Health:    "",
 				HostID:    monitorStringValue(resource.ParentID),
@@ -9570,10 +9809,11 @@ func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceTyp
 				State:     strings.ToLower(string(resource.Status)),
 				Status:    strings.ToLower(string(resource.Status)),
 			}
+			return &scratch.appContainer
 		}
 	case "k8s-cluster":
 		if resource.Kubernetes != nil {
-			return broadcastK8sClusterPlatformData{
+			scratch.k8sCluster = broadcastK8sClusterPlatformData{
 				AgentID:           resource.Kubernetes.AgentID,
 				Context:           resource.Kubernetes.Context,
 				CustomDisplayName: "",
@@ -9584,10 +9824,11 @@ func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceTyp
 				Sources:           sourceKeys,
 				Version:           resource.Kubernetes.Version,
 			}
+			return &scratch.k8sCluster
 		}
 	case "k8s-node":
 		if resource.Kubernetes != nil {
-			return broadcastK8sNodePlatformData{
+			scratch.k8sNode = broadcastK8sNodePlatformData{
 				AllocatableCPUCores:     resource.Kubernetes.AllocCPU,
 				AllocatableMemoryBytes:  resource.Kubernetes.AllocMemoryBytes,
 				AllocatablePods:         resource.Kubernetes.AllocPods,
@@ -9605,10 +9846,11 @@ func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceTyp
 				Sources:                 sourceKeys,
 				Unschedulable:           resource.Kubernetes.Unschedulable,
 			}
+			return &scratch.k8sNode
 		}
 	case "pod":
 		if resource.Kubernetes != nil {
-			return broadcastK8sPodPlatformData{
+			scratch.k8sPod = broadcastK8sPodPlatformData{
 				ClusterID: resource.Kubernetes.ClusterID,
 				Namespace: resource.Kubernetes.Namespace,
 				NodeName:  resource.Kubernetes.NodeName,
@@ -9618,10 +9860,11 @@ func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceTyp
 				Restarts:  resource.Kubernetes.Restarts,
 				Sources:   sourceKeys,
 			}
+			return &scratch.k8sPod
 		}
 	case "k8s-deployment":
 		if resource.Kubernetes != nil {
-			return broadcastK8sDeploymentPlatformData{
+			scratch.k8sDeployment = broadcastK8sDeploymentPlatformData{
 				AvailableReplicas: resource.Kubernetes.AvailableReplicas,
 				ClusterID:         resource.Kubernetes.ClusterID,
 				DesiredReplicas:   resource.Kubernetes.DesiredReplicas,
@@ -9630,10 +9873,11 @@ func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceTyp
 				Sources:           sourceKeys,
 				UpdatedReplicas:   resource.Kubernetes.UpdatedReplicas,
 			}
+			return &scratch.k8sDeployment
 		}
 	case "pbs":
 		if resource.PBS != nil {
-			return broadcastPBSPlatformData{
+			scratch.pbs = broadcastPBSPlatformData{
 				ConnectionHealth: resource.PBS.ConnectionHealth,
 				Host:             resource.PBS.Hostname,
 				MemoryTotal:      monitorMetricTotal(monitorMetricValue(resource.Metrics, func(metrics *unifiedresources.ResourceMetrics) *unifiedresources.MetricValue { return metrics.Memory })),
@@ -9642,10 +9886,11 @@ func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceTyp
 				Sources:          sourceKeys,
 				Version:          resource.PBS.Version,
 			}
+			return &scratch.pbs
 		}
 	case "pmg":
 		if resource.PMG != nil {
-			return broadcastPMGPlatformData{
+			scratch.pmg = broadcastPMGPlatformData{
 				ConnectionHealth: resource.PMG.ConnectionHealth,
 				Host:             resource.PMG.Hostname,
 				LastUpdated:      resource.PMG.LastUpdated,
@@ -9661,12 +9906,13 @@ func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceTyp
 				Version:          resource.PMG.Version,
 				VirusIn:          resource.PMG.VirusIn,
 			}
+			return &scratch.pmg
 		}
 	case "storage", "pool":
-		return monitorStoragePlatformPayload(resource, platformID, sourceKeys)
+		return populateStoragePlatformScratch(scratch, resource, platformID, sourceKeys)
 	case "network-endpoint":
 		if resource.Availability != nil {
-			return broadcastNetworkEndpointPlatformData{
+			scratch.networkEndpoint = broadcastNetworkEndpointPlatformData{
 				Address:             resource.Availability.Address,
 				Available:           resource.Availability.Available,
 				ConsecutiveFailures: resource.Availability.ConsecutiveFailures,
@@ -9684,12 +9930,13 @@ func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceTyp
 				TargetID:            resource.Availability.TargetID,
 				TimeoutMillis:       resource.Availability.TimeoutMillis,
 			}
+			return &scratch.networkEndpoint
 		}
 	}
 	return nil
 }
 
-func monitorStoragePlatformPayload(resource *unifiedresources.Resource, platformID string, sourceKeys []string) interface{} {
+func populateStoragePlatformScratch(scratch *broadcastPlatformScratch, resource *unifiedresources.Resource, platformID string, sourceKeys []string) any {
 	nodeLabel := resource.ParentName
 	if nodeLabel == "" {
 		nodeLabel = monitorStringValue(resource.ParentID)
@@ -9705,7 +9952,7 @@ func monitorStoragePlatformPayload(resource *unifiedresources.Resource, platform
 		}
 	}
 	if resource.Storage == nil {
-		return broadcastStorageMinimalPlatformData{
+		scratch.storageMinimal = broadcastStorageMinimalPlatformData{
 			Active:   active,
 			Content:  "",
 			Enabled:  true,
@@ -9715,9 +9962,10 @@ func monitorStoragePlatformPayload(resource *unifiedresources.Resource, platform
 			Sources:  sourceKeys,
 			Type:     "",
 		}
+		return &scratch.storageMinimal
 	}
 	storage := resource.Storage
-	return broadcastStoragePlatformData{
+	scratch.storage = broadcastStoragePlatformData{
 		Active:            storage.Active,
 		ArrayState:        storage.ArrayState,
 		Content:           storage.Content,
@@ -9755,6 +10003,7 @@ func monitorStoragePlatformPayload(resource *unifiedresources.Resource, platform
 		ZFSReadErrors:     storage.ZFSReadErrors,
 		ZFSWriteErrors:    storage.ZFSWriteErrors,
 	}
+	return &scratch.storage
 }
 
 // Fixed wire records avoid rebuilding and sorting a map for every guest and
@@ -9791,11 +10040,21 @@ type broadcastProxmoxGuest struct {
 }
 
 func convertProxmoxDisks(disks []unifiedresources.DiskInfo) []broadcastProxmoxDisk {
+	return convertProxmoxDisksInto(nil, disks)
+}
+
+func convertProxmoxDisksInto(dst *[]broadcastProxmoxDisk, disks []unifiedresources.DiskInfo) []broadcastProxmoxDisk {
 	if len(disks) == 0 {
 		return nil
 	}
 
-	out := make([]broadcastProxmoxDisk, 0, len(disks))
+	var out []broadcastProxmoxDisk
+	if dst != nil {
+		out = (*dst)[:0]
+	}
+	if cap(out) < len(disks) {
+		out = make([]broadcastProxmoxDisk, 0, len(disks))
+	}
 	for _, d := range disks {
 		usage := float64(0)
 		if d.Total > 0 {
@@ -9805,6 +10064,9 @@ func convertProxmoxDisks(disks []unifiedresources.DiskInfo) []broadcastProxmoxDi
 			Device: d.Device, Free: d.Free, Mountpoint: d.Mountpoint,
 			Total: d.Total, Type: d.Filesystem, Usage: usage, Used: d.Used,
 		})
+	}
+	if dst != nil {
+		*dst = out
 	}
 	return out
 }
@@ -9820,7 +10082,25 @@ func buildProxmoxVMPayloadWithSources(resource *unifiedresources.Resource, sourc
 	if resource.Proxmox == nil {
 		return nil
 	}
-	return &broadcastProxmoxGuest{
+	var guest broadcastProxmoxGuest
+	fillBroadcastProxmoxGuest(&guest, resource, sourceKeys, nil, true)
+	return &guest
+}
+
+func fillBroadcastProxmoxGuest(
+	dst *broadcastProxmoxGuest,
+	resource *unifiedresources.Resource,
+	sourceKeys []string,
+	disksBuf *[]broadcastProxmoxDisk,
+	copyIPs bool,
+) {
+	var ips []string
+	if copyIPs {
+		ips = append([]string(nil), resource.Identity.IPAddresses...)
+	} else if len(resource.Identity.IPAddresses) > 0 {
+		ips = resource.Identity.IPAddresses
+	}
+	*dst = broadcastProxmoxGuest{
 		VMID:       resource.Proxmox.VMID,
 		Node:       resource.Proxmox.NodeName,
 		Instance:   resource.Proxmox.Instance,
@@ -9832,7 +10112,7 @@ func buildProxmoxVMPayloadWithSources(resource *unifiedresources.Resource, sourc
 		DiskWrite: monitorMetricInt64(resource.Metrics, func(metrics *unifiedresources.ResourceMetrics) *unifiedresources.MetricValue {
 			return metrics.DiskWrite
 		}),
-		Disks:      convertProxmoxDisks(resource.Proxmox.Disks),
+		Disks:      convertProxmoxDisksInto(disksBuf, resource.Proxmox.Disks),
 		SwapUsed:   resource.Proxmox.SwapUsed,
 		SwapTotal:  resource.Proxmox.SwapTotal,
 		Balloon:    resource.Proxmox.Balloon,
@@ -9840,7 +10120,7 @@ func buildProxmoxVMPayloadWithSources(resource *unifiedresources.Resource, sourc
 		// A backup of this guest is running right now; lastBackup still
 		// points at the latest completed backup.
 		BackupInProgress: resource.Proxmox.BackupInProgress,
-		IPAddresses:      append([]string(nil), resource.Identity.IPAddresses...),
+		IPAddresses:      ips,
 		Sources:          sourceKeys,
 	}
 }
