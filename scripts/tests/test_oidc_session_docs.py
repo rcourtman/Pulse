@@ -932,6 +932,30 @@ class OIDCSessionDocsTest(unittest.TestCase):
         ):
             self.assertIn(marker, security_setup)
 
+    def test_sso_return_error_codes_match_backend_redirects(self):
+        oidc_handlers = (ROOT / "internal/api/oidc_handlers.go").read_text(encoding="utf-8")
+        saml_handlers = (ROOT / "internal/api/saml_handlers.go").read_text(encoding="utf-8")
+        frontend_errors = (ROOT / "frontend-modern/src/components/SSOReturnError.tsx").read_text(
+            encoding="utf-8"
+        )
+
+        backend_codes = set(
+            re.findall(r'redirect(?:OIDC|SAML)Error\([^,\n]+,\s*[^,\n]+,\s*[^,\n]+,\s*"([a-z0-9_]+)"\)', oidc_handlers)
+        )
+        backend_codes.update(
+            re.findall(r'redirect(?:OIDC|SAML)Error\([^,\n]+,\s*[^,\n]+,\s*[^,\n]+,\s*"([a-z0-9_]+)"\)', saml_handlers)
+        )
+        backend_codes.update(re.findall(r'errorCode\s*:?=\s*"([a-z0-9_]+)"', oidc_handlers))
+        self.assertGreaterEqual(len(backend_codes), 20)
+
+        frontend_cases = set(re.findall(r"case '([a-z0-9_]+)':", frontend_errors))
+        missing = sorted(backend_codes - frontend_cases)
+        self.assertEqual(missing, [], f"Unmapped backend SSO redirect codes in SSOReturnError.tsx: {missing}")
+
+        troubleshoot = guide_section("## 🔧 Troubleshooting", "### Safe diagnosis")
+        for expected in ("missing_subject", "oidc_init_failed", "nonce_mismatch"):
+            self.assertIn(expected, troubleshoot)
+
     def test_served_guide_matches_source(self):
         self.assertEqual(GUIDE.read_bytes(), (ROOT / "frontend-modern/public/docs/OIDC.md").read_bytes())
         self.assertEqual(
