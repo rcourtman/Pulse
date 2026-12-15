@@ -800,6 +800,16 @@ while hybrid appliances with a connected Pulse agent keep live agent host
 metrics flowing when only the TrueNAS API stalled unless backend health itself
 marked the system stale.
 
+The live-ticking TrueNAS staleness banners, row badges, and drawer report-age
+labels measure ages against the Pulse server's wall clock rather than raw
+browser time, using same-origin non-cached HTTP `Date` headers and live
+WebSocket `pong` timestamps (never snapshot `lastUpdate`). Synced browsers stay
+at a 0 ms offset within the 2.5 s engage / 1.5 s release deadband (ignoring
+samples whose round-trip time exceeds 10 s), while a skewed workstation clock
+(such as a one-hour daylight-saving mismatch) no longer makes live TrueNAS
+readings look falsely stale or hides genuinely stale ones. Published releases
+through v6.10.0 do not yet include this server-clock anchoring.
+
 **Test connection** is not a complete poll. Some older builds, including Pulse
 6.4.1 and 6.4.5, also let a saved-connection test update `lastAttemptAt` and
 `lastSuccessAt` and reset its failure count without refreshing

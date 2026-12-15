@@ -996,5 +996,48 @@ class TrueNASDocsTest(unittest.TestCase):
         public = ROOT / "frontend-modern/public/docs/TRUENAS.md"
         self.assertEqual(text, public.read_text(encoding="utf-8"))
 
+    def test_stale_truenas_data_section_covers_server_anchored_clock(self):
+        text = DOC.read_text(encoding="utf-8")
+        public = ROOT / "frontend-modern/public/docs/TRUENAS.md"
+        self.assertEqual(text, public.read_text(encoding="utf-8"))
+
+        section = " ".join(
+            text.split("### Stale TrueNAS data\n", 1)[1]
+            .split("### Disabling TrueNAS integration\n", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "measure ages against the Pulse server's wall clock rather than raw browser time",
+            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`)",
+            "2.5 s engage / 1.5 s release deadband",
+            "round-trip time exceeds 10 s",
+            "Published releases through v6.10.0 do not yet include this server-clock anchoring.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        clock_ts = (
+            ROOT / "frontend-modern/src/utils/relativeTimeClock.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "export const SERVER_CLOCK_OFFSET_ENGAGE_MS = 2_500;",
+            "export const SERVER_CLOCK_OFFSET_RELEASE_MS = 1_500;",
+            "export const SERVER_CLOCK_MAX_SAMPLE_RTT_MS = 10_000;",
+            "export function getServerNow(): number",
+            "export function useRelativeTimeNow(): () => number",
+        ):
+            with self.subTest(clock_marker=marker):
+                self.assertIn(marker, clock_ts)
+
+        for rel_path in (
+            "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx",
+            "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx",
+            "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+            "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
+        ):
+            source = (ROOT / rel_path).read_text(encoding="utf-8")
+            with self.subTest(truenas_surface=rel_path):
+                self.assertIn("useRelativeTimeNow", source)
+
 if __name__ == "__main__":
     unittest.main()
