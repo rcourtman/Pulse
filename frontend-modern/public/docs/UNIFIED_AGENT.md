@@ -405,13 +405,29 @@ When a standalone host agent stops reporting on time, Pulse qualifies the cached
 readings rather than presenting them as live:
 
 - On **Machines**, an inline warning banner above the table reports
-  `Telemetry is stale for <host>. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`,
-  and affected hosts appear under **Degraded** with an inline `stale` cue and
-  drawer notice until the agent reports again.
+  `Telemetry is stale for <host>. CPU, memory, disk, and sensor readings shown are last known values until their agents report again.`
+  (naming up to three stale hosts, longest silence first, with `+<N> more` for
+  additional hosts), and affected hosts appear under **Degraded** with an
+  inline `Stale · <age>` cue (`Stale data` when no valid post-2000 report time
+  or reported age is known, compact `Stale`) and drawer notice
+  (`Agent has stopped reporting.` with `Last report <age>. Showing last known readings.`
+  and `Last error:` when recorded) until the agent reports again. A host enters
+  this state when backend health or the agent source marks it stale or
+  impaired, or when its last report exceeds 5 minutes.
 - On **Machines → VMs**, an inline warning banner above the VMs table reports
   `Host agent telemetry is stale for <host>. VM states and metrics shown for affected guests are last known values.`,
-  and affected guests carry an inline `stale` cue until their host agent
-  recovers.
+  and affected guests carry an inline `stale · <age>` (or `stale`) cue and
+  `Host agent has not reported recently` detail notice until their host agent
+  recovers, inheriting explicit backend/agent staleness from the parent host
+  without letting an unrelated impaired source falsely mark the VM stale.
+- **Server-anchored staleness clocks:** Both the 5-minute standalone agent
+  staleness check and live-ticking silence ages (`Stale · <age>`,
+  `stale · <age>`, banner host ages, and drawer notices) anchor to live Pulse
+  server wall time (synced from same-origin non-cached HTTP `Date` headers and
+  live WebSocket `pong` timestamps, never snapshot `lastUpdate` timestamps), so
+  workstation browser clock skew cannot mark live agents falsely stale or mask
+  genuinely stale ones. Published releases through v6.10.0 do not yet include
+  this server-clock anchoring.
 
 ### Windows CPU and motherboard temperatures
 
