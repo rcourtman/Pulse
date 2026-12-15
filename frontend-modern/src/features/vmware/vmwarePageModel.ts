@@ -1,3 +1,4 @@
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import {
   formatVmwareClusterServices,
@@ -659,7 +660,7 @@ const buildVmwareRowIssue = (
 
 export function getVmwareDatastoreIssue(
   resource: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): VmwareRowIssue | null {
   const bucket = mapVmwareDatastoreStatus(resource);
   if (bucket === 'accessible' || bucket === 'unknown') return null;
@@ -689,7 +690,7 @@ export function getVmwareDatastoreIssue(
 
 export function getVmwareNetworkIssue(
   resource: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): VmwareRowIssue | null {
   if (mapVmwareNetworkStatus(resource) !== 'attention') return null;
   const staleNotice = getVmwareStaleNotice(resource, nowMs);

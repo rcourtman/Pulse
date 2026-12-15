@@ -1,5 +1,6 @@
 import { For, Show, createMemo, type Component } from 'solid-js';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   compactDetailRows,
   compactDetailSections,
@@ -411,7 +412,7 @@ interface MailGatewayStaleNotice {
 // while keeping initial pending discovery quiet.
 export const getMailGatewayStaleNotice = (
   resource: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): MailGatewayStaleNotice | null => {
   const explicitTopLevelStale = resource.sourceStatus?.pmg?.status === 'stale';
   const entry = getResourceSourceStatus(resource, 'pmg');

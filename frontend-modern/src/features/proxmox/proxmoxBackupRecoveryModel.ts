@@ -2,6 +2,7 @@ import type { BackupTask, GuestSnapshot, PBSBackup, StorageBackup } from '@/type
 import type { ProtectionPosture, ProtectionState } from '@/types/recovery';
 import type { Resource } from '@/types/resource';
 import { parseBackupTimestampMs } from '@/utils/backupTimestamp';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { backupLocationScope, type BackupLocationScope } from './proxmoxBackupLocation';
 
 import {
@@ -156,7 +157,7 @@ export type RecoveryAgeBand = 'current' | 'aging' | 'stale' | 'unknown';
 
 export function getRecoveryAgeBand(
   createdMs: number | undefined,
-  nowMs: number = Date.now(),
+  nowMs: number = getServerNow(),
 ): RecoveryAgeBand {
   if (createdMs === undefined || createdMs <= 0 || !Number.isFinite(new Date(createdMs).getTime()))
     return 'unknown';

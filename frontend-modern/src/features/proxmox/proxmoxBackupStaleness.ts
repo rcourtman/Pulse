@@ -11,6 +11,7 @@ import {
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import type { Resource } from '@/types/resource';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 import type { RecoverableArtifact, WorkloadCoverageRow } from './proxmoxBackupRecoveryModel';
@@ -385,7 +386,7 @@ export const collectStaleBackupSources = (
     }
   }
   for (const w of workloads ?? []) add(toStaleSource(w, 'proxmox-pve', nowMs));
-  const effectiveNow = nowMs ?? Date.now();
+  const effectiveNow = nowMs ?? getServerNow();
   return [...byKey.values()].sort((a, b) => compareStaleBackupSources(a, b, effectiveNow));
 };
 
@@ -443,7 +444,7 @@ export const describeStaleBackupSources = (
   nowMs?: number,
 ): string | null => {
   if (sources.length === 0) return null;
-  const effectiveNow = nowMs ?? Date.now();
+  const effectiveNow = nowMs ?? getServerNow();
   const ordered = [...sources].sort((a, b) => compareStaleBackupSources(a, b, effectiveNow));
   const nameCounts = countBackupSourceNames(ordered);
   const labels = ordered.slice(0, 3).map((s) => {
@@ -483,7 +484,7 @@ const toNotice = (
   nowMs?: number,
 ): BackupStaleNotice | null => {
   if (matches.length === 0) return null;
-  const effectiveNow = nowMs ?? Date.now();
+  const effectiveNow = nowMs ?? getServerNow();
   const ordered = [...matches].sort((a, b) => compareStaleBackupSources(a, b, effectiveNow));
   const collectionFailed = ordered.some((m) => m.kind === 'collection-error');
   const kind: BackupSourceFreshnessKind = collectionFailed ? 'collection-error' : 'stale';

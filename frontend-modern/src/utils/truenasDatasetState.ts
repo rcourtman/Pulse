@@ -3,6 +3,7 @@ import {
   getSourceLastReadingMs,
   resolveStaleSourceAge,
 } from '@/features/platformPage/staleSourceSummary';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 
@@ -113,7 +114,7 @@ export const getTrueNASProviderSourceNotice = (resource: Resource): TrueNASStale
 
 export const getTrueNASStaleNotice = (
   resource: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): TrueNASStaleNotice | null => {
   const providerNotice = getTrueNASProviderSourceNotice(resource);
   const healthStale = getHealthStaleness(resource);

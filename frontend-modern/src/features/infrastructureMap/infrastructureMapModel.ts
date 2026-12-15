@@ -988,7 +988,7 @@ const probeSummaryOf = (resource: Resource): string | undefined => {
   return protocol.toUpperCase();
 };
 
-const certWarningOf = (resource: Resource): string | undefined => {
+const certWarningOf = (resource: Resource, nowMs: number): string | undefined => {
   if (resource.type !== 'network-endpoint') return undefined;
   const cert = resource.availability?.certificate;
   if (!cert) return undefined;
@@ -1008,7 +1008,7 @@ const certWarningOf = (resource: Resource): string | undefined => {
     const expiryMs = Date.parse(cert.notAfter);
     const warnDays = resource.availability.certificateExpiryWarningDays ?? 30;
     if (Number.isFinite(expiryMs) && warnDays > 0) {
-      const remainingMs = expiryMs - Date.now();
+      const remainingMs = expiryMs - nowMs;
       if (remainingMs <= 0) return 'Cert expired';
       if (remainingMs <= warnDays * 86_400_000) return 'Cert expiring soon';
     }
@@ -1794,7 +1794,7 @@ const toItem = (
       : undefined;
   const dockerNetworks = dockerNetworksOf(resource);
   const probeSummary = probeSummaryOf(resource);
-  const certWarning = certWarningOf(resource);
+  const certWarning = certWarningOf(resource, nowMs);
   const vmid = positiveInt(resource.proxmox?.vmid);
   const composeProject =
     resource.type === 'app-container'

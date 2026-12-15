@@ -1,4 +1,5 @@
 import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   getResourceStaleness,
   hasUnrelatedImpairedSourceFor,
@@ -70,7 +71,7 @@ export const getAvailabilityCheckLastReadingMs = (resource: Resource): number | 
  */
 export const isAvailabilityCheckStale = (
   resource: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
   probe?: AvailabilityProbePresentation | null,
 ): boolean => {
   const availability = availabilityFor(resource);
@@ -130,7 +131,7 @@ const formatStaleCheckName = (
  */
 export const summarizeStaleAvailabilityChecks = (
   resources: readonly Resource[],
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
   probeAgentOptions: readonly ProbeAgentOption[] = [],
 ): StaleSourceItem[] => {
   const staleResources = resources.filter((resource) => isAvailabilityCheckStale(resource, nowMs));
@@ -169,7 +170,7 @@ export const summarizeStaleAvailabilityChecks = (
  */
 export const getAvailabilityCheckStatusIndicator = (
   resource: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
   probe?: AvailabilityProbePresentation | null,
 ): StatusIndicator => {
   const base = getStandaloneResourceStatusIndicator(resource, nowMs);
@@ -224,7 +225,7 @@ const buildAvailabilityStaleCueFields = (
 export const getAvailabilityCheckAttentionCue = (
   resource: Resource,
   probe: AvailabilityProbePresentation | null,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): AvailabilityCheckAttentionCue | null => {
   const availability = availabilityFor(resource);
   if (!availability) return null;

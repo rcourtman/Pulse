@@ -1,6 +1,7 @@
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { parseBackupTimestampMs } from '@/utils/backupTimestamp';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   getPlatformResourceStaleNotice,
   getResourceStaleness,
@@ -1024,7 +1025,7 @@ const addConnectionTokens = (target: Set<string>, value: unknown) => {
 
 const buildTrueNASSystemStaleNotice = (
   system: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): TrueNASProtectionStaleNotice | null => {
   const systemName =
     asTrimmedString(system.displayName) ||

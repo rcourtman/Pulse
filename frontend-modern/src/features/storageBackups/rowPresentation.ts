@@ -1,4 +1,5 @@
 import type { StorageRecord } from './models';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicator, StatusIndicatorVariant } from '@/utils/status';
 import {
   getStorageRecordIssueSummary,
@@ -160,14 +161,17 @@ export function getStoragePoolStateLabel(record: StorageRecord): string {
   return status ? titleize(status) : '—';
 }
 
-export function getStoragePoolStaleAge(record: StorageRecord, nowMs = Date.now()): string | null {
+export function getStoragePoolStaleAge(
+  record: StorageRecord,
+  nowMs = getServerNow(),
+): string | null {
   if (record.freshness !== 'stale') return null;
   const rawObservedAt =
     record.freshnessObservedAt !== undefined ? record.freshnessObservedAt : record.observedAt;
   return resolveStorageStaleAge(rawObservedAt, record.freshnessReportedAge, nowMs);
 }
 
-export function getStoragePoolStaleDetail(record: StorageRecord, nowMs = Date.now()): string {
+export function getStoragePoolStaleDetail(record: StorageRecord, nowMs = getServerNow()): string {
   if (record.freshness !== 'stale') return '';
   const rawObservedAt =
     record.freshnessObservedAt !== undefined ? record.freshnessObservedAt : record.observedAt;
@@ -187,7 +191,7 @@ export function shouldShowStoragePoolInlineStaleCue(
   );
 }
 
-export function getStoragePoolStateTitle(record: StorageRecord, nowMs = Date.now()): string {
+export function getStoragePoolStateTitle(record: StorageRecord, nowMs = getServerNow()): string {
   if (record.freshness === 'stale') {
     return getStoragePoolStaleDetail(record, nowMs);
   }
