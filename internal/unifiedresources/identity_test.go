@@ -2,7 +2,9 @@ package unifiedresources
 
 import (
 	"fmt"
+	"net"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -271,4 +273,88 @@ func FuzzBroadcastIdentityFloorMatchesGeneralMatching(f *testing.F) {
 		matcher.Add("hostname-mac", ResourceIdentity{Hostnames: query.Hostnames, MACAddresses: query.MACAddresses})
 		assertCandidateFloorMatchesReference(t, matcher, query)
 	})
+}
+
+func normalizeIPReference(ip string) string {
+	ip = strings.TrimSpace(ip)
+	if ip == "" {
+		return ""
+	}
+	if strings.Contains(ip, "/") {
+		parts := strings.Split(ip, "/")
+		ip = parts[0]
+	}
+	parsed := net.ParseIP(ip)
+	if parsed == nil {
+		return ""
+	}
+	return parsed.String()
+}
+
+func TestNormalizeIPMatchesNetParseIP(t *testing.T) {
+	t.Parallel()
+	cases := []string{
+		"",
+		"   ",
+		"0.0.0.0",
+		"127.0.0.1",
+		"192.168.1.10",
+		" 192.168.1.10/24 ",
+		"10.0.0.1/8",
+		"255.255.255.255",
+		"192.168.01.1",
+		"010.0.0.1",
+		"192.168.1.256",
+		"192.168.1",
+		"192.168.1.1.1",
+		"192..1.1",
+		".1.2.3",
+		"1.2.3.",
+		"pve1.homelab.local",
+		"not-an-ip/24",
+		"::",
+		"::1",
+		"0:0:0:0:0:0:0:0",
+		"2001:DB8::1",
+		"2001:0db8:0000:0000:0000:0000:0000:0001",
+		"2001:db8:85a3::8a2e:370:7334/64",
+		"FE80::1",
+		"fe80::1%eth0",
+		"fe80::1%eth0/64",
+		"::ffff:192.0.2.1",
+		"::FFFF:192.0.2.1/96",
+		"::ffff:c000:0201",
+		"2001::1::1",
+		"/24",
+	}
+	for _, raw := range cases {
+		got := NormalizeIP(raw)
+		want := normalizeIPReference(raw)
+		if got != want {
+			t.Fatalf("NormalizeIP(%q) = %q, want %q", raw, got, want)
+		}
+	}
+
+	nonUnique := map[string]bool{
+		"":                true,
+		"0.0.0.0":         true,
+		"::":              true,
+		"0:0:0:0:0:0:0:0": true,
+		"127.0.0.1":       true,
+		"127.0.1.1":       true,
+		"::1":             true,
+		"169.254.1.1":     true,
+		"FE80::1":         true,
+		"fe80::2":         true,
+		"172.17.0.1":      true,
+		"172.31.255.1":    true,
+		"172.16.0.1":      false,
+		"192.0.2.1":       false,
+		"2001:db8::1":     false,
+	}
+	for ip, want := range nonUnique {
+		if got := isNonUniqueIP(ip); got != want {
+			t.Fatalf("isNonUniqueIP(%q) = %v, want %v", ip, got, want)
+		}
+	}
 }

@@ -182,25 +182,18 @@ func ResolveTopLevelSystems(resources []Resource) TopLevelSystemResolver {
 
 		if !attached {
 			orderedGroups := make([]topLevelSystemResolvedGroup, 0, len(initialGroups))
+			displayNames := make([]string, 0, len(initialGroups))
 			for root, group := range initialGroups {
 				group.id = topLevelSystemGroupID(group)
 				group.explanation = topLevelSystemGroupingExplanation(group, groupEvidence[root])
+				name := ""
+				if len(group.resources) > 0 {
+					name = monitoredSystemDisplayName(group.resources, preferredMonitoredSystemResource(group.resources))
+				}
 				orderedGroups = append(orderedGroups, group)
+				displayNames = append(displayNames, name)
 			}
-			sort.Slice(orderedGroups, func(i, j int) bool {
-				if orderedGroups[i].priority != orderedGroups[j].priority {
-					return orderedGroups[i].priority < orderedGroups[j].priority
-				}
-				if len(orderedGroups[i].resources) == 0 || len(orderedGroups[j].resources) == 0 {
-					return orderedGroups[i].id < orderedGroups[j].id
-				}
-				left := monitoredSystemDisplayName(orderedGroups[i].resources, preferredMonitoredSystemResource(orderedGroups[i].resources))
-				right := monitoredSystemDisplayName(orderedGroups[j].resources, preferredMonitoredSystemResource(orderedGroups[j].resources))
-				if left == right {
-					return orderedGroups[i].id < orderedGroups[j].id
-				}
-				return left < right
-			})
+			sort.Sort(topLevelSystemGroupSort{groups: orderedGroups, displayNames: displayNames})
 
 			resourceToGroup := make(map[string]string, len(nodes))
 			for _, group := range orderedGroups {
@@ -273,6 +266,26 @@ func mergeTopLevelSet(dst map[string]struct{}, shared *bool, src map[string]stru
 	return dst
 }
 
+type topLevelSystemGroupSort struct {
+	groups       []topLevelSystemResolvedGroup
+	displayNames []string
+}
+
+func (s topLevelSystemGroupSort) Len() int { return len(s.groups) }
+func (s topLevelSystemGroupSort) Less(i, j int) bool {
+	if s.groups[i].priority != s.groups[j].priority {
+		return s.groups[i].priority < s.groups[j].priority
+	}
+	if len(s.groups[i].resources) == 0 || len(s.groups[j].resources) == 0 || s.displayNames[i] == s.displayNames[j] {
+		return s.groups[i].id < s.groups[j].id
+	}
+	return s.displayNames[i] < s.displayNames[j]
+}
+func (s topLevelSystemGroupSort) Swap(i, j int) {
+	s.groups[i], s.groups[j] = s.groups[j], s.groups[i]
+	s.displayNames[i], s.displayNames[j] = s.displayNames[j], s.displayNames[i]
+}
+
 func buildTopLevelSystemResolvedGroupsState(
 	nodes []topLevelSystemNode,
 	parent []int,
@@ -287,12 +300,19 @@ func buildTopLevelSystemResolvedGroupsState(
 		return id
 	}
 
-	groupIndex := make(map[int]*topLevelSystemResolvedGroup, len(nodes))
+	rootSlot := make([]int, len(nodes))
+	for i := range rootSlot {
+		rootSlot[i] = -1
+	}
+	groupList := make([]topLevelSystemResolvedGroup, 0, len(nodes))
+	groupRoots := make([]int, 0, len(nodes))
 	for i := range nodes {
 		root := find(i)
-		group := groupIndex[root]
-		if group == nil {
-			group = &topLevelSystemResolvedGroup{
+		slot := rootSlot[root]
+		if slot < 0 {
+			rootSlot[root] = len(groupList)
+			groupRoots = append(groupRoots, root)
+			groupList = append(groupList, topLevelSystemResolvedGroup{
 				resources:     []*Resource{nodes[i].resource},
 				exactHosts:    nodes[i].exactHosts,
 				exactIPs:      nodes[i].exactIPs,
@@ -302,10 +322,10 @@ func buildTopLevelSystemResolvedGroupsState(
 				hostsShared:   len(nodes[i].exactHosts) > 0,
 				ipsShared:     len(nodes[i].exactIPs) > 0,
 				strongsShared: len(nodes[i].strongIDs) > 0,
-			}
-			groupIndex[root] = group
+			})
 			continue
 		}
+		group := &groupList[slot]
 		group.resources = append(group.resources, nodes[i].resource)
 		if nodes[i].priority < group.priority {
 			group.priority = nodes[i].priority
@@ -318,13 +338,14 @@ func buildTopLevelSystemResolvedGroupsState(
 		group.strongIDs = mergeTopLevelSet(group.strongIDs, &group.strongsShared, nodes[i].strongIDs)
 	}
 
-	groups := make(map[int]topLevelSystemResolvedGroup, len(groupIndex))
-	for root, group := range groupIndex {
+	groups := make(map[int]topLevelSystemResolvedGroup, len(groupList))
+	for idx, root := range groupRoots {
+		group := groupList[idx]
 		if finalize {
-			group.id = topLevelSystemGroupID(*group)
-			group.explanation = topLevelSystemGroupingExplanation(*group, groupEvidence[root])
+			group.id = topLevelSystemGroupID(group)
+			group.explanation = topLevelSystemGroupingExplanation(group, groupEvidence[root])
 		}
-		groups[root] = *group
+		groups[root] = group
 	}
 
 	return groups
@@ -547,13 +568,24 @@ type topLevelSystemFallbackIndex struct {
 }
 
 func buildTopLevelSystemFallbackIndex(groups map[int]topLevelSystemResolvedGroup) topLevelSystemFallbackIndex {
+	minPriority := 0
 	maxPriority := 0
 	havePriority := false
 	for _, group := range groups {
-		if !havePriority || group.priority > maxPriority {
+		if !havePriority {
+			minPriority = group.priority
 			maxPriority = group.priority
 			havePriority = true
+			continue
 		}
+		if group.priority < minPriority {
+			minPriority = group.priority
+		} else if group.priority > maxPriority {
+			maxPriority = group.priority
+		}
+	}
+	if !havePriority || minPriority == maxPriority {
+		return topLevelSystemFallbackIndex{}
 	}
 	var roots []int
 	for root, group := range groups {
@@ -564,9 +596,6 @@ func buildTopLevelSystemFallbackIndex(groups map[int]topLevelSystemResolvedGroup
 			roots = append(roots, root)
 		}
 	}
-	if len(roots) == 0 {
-		return topLevelSystemFallbackIndex{}
-	}
 	sort.Slice(roots, func(i, j int) bool {
 		if groups[roots[i]].priority != groups[roots[j]].priority {
 			return groups[roots[i]].priority < groups[roots[j]].priority
@@ -574,12 +603,25 @@ func buildTopLevelSystemFallbackIndex(groups map[int]topLevelSystemResolvedGroup
 		return roots[i] < roots[j]
 	})
 	index := topLevelSystemFallbackIndex{
-		hosts:     make(map[string][]int),
-		ips:       make(map[string][]int),
-		hostForms: make(map[string][]int),
+		hosts:     make(map[string][]int, len(roots)),
+		ips:       make(map[string][]int, len(roots)),
+		hostForms: make(map[string][]int, len(roots)*2),
 	}
+	slabChunkCap := max(len(roots)*3, 4)
+	var slab []int
 	add := func(owners map[string][]int, key string, root int) {
-		bucket := owners[key]
+		bucket, exists := owners[key]
+		if !exists {
+			// Allocate the common single-owner slice from one shared slab with
+			// cap==1 so a second distinct owner cleanly promotes to its own slice.
+			if len(slab) == cap(slab) {
+				slab = make([]int, 0, slabChunkCap)
+			}
+			idx := len(slab)
+			slab = append(slab, root)
+			owners[key] = slab[idx : idx+1 : idx+1]
+			return
+		}
 		// All aliases of one root are added together, so a last-entry check
 		// deduplicates its comparable/short forms without a per-key set.
 		if len(bucket) == 0 || bucket[len(bucket)-1] != root {
@@ -637,7 +679,7 @@ func uniqueBetterTopLevelSystemTarget(
 	}
 	// The form index is only a candidate filter. Distinct FQDNs sharing a
 	// short name still need the full pairwise hostname-equivalence check.
-	seen := make(map[int]struct{})
+	var seen map[int]struct{}
 	for _, host := range hosts {
 		comparable := normalizeComparableHostname(host)
 		if comparable == "" {
@@ -655,7 +697,9 @@ func uniqueBetterTopLevelSystemTarget(
 				if targetRoot == groupRoot || (found && target.root == targetRoot) {
 					continue
 				}
-				if _, ok := seen[targetRoot]; ok {
+				if seen == nil {
+					seen = make(map[int]struct{}, 4)
+				} else if _, ok := seen[targetRoot]; ok {
 					continue
 				}
 				seen[targetRoot] = struct{}{}
