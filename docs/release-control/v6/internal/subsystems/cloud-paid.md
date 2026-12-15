@@ -997,6 +997,14 @@ or other self-hosted uncapped continuity plans.
 
 ## Extension Points
 
+The authenticated shell in `frontend-modern/src/App.tsx` and
+`frontend-modern/src/AppLayout.tsx` uses the `softwareUpdates` build switch
+for the route, header link and document title. A held build must treat
+`/software-updates` as an unknown address, including on direct entry. The
+page only reads resources visible to the current session. No entitlement
+or organization default can enable it. Workspace selection, sign-in and
+the default destination retain their existing owners.
+
 The authenticated app shell keeps `/actions` as the stable global Actions
 workspace and exposes it as a peer desktop and responsive utility destination.
 `App.tsx` and `AppLayout.tsx` only provide route and navigation ownership:

@@ -2128,6 +2128,12 @@ component-local required-scope list.
 
 ## Extension Points
 
+The `softwareUpdates` route in `frontend-modern/src/App.tsx` and its
+`frontend-modern/src/AppLayout.tsx` header entry use the shared feature
+release check independently of Patrol admission. Package reports and
+image digests are read-only observations. A reported update grants no
+command permission and cannot initiate a Patrol action or an approval.
+
 The published qualification schema accepts either literal summary terms or
 non-empty groups of equivalent terms, matching the runtime expectation shape.
 A full JSON Schema catalogue regression runs in CI alongside Go validation.

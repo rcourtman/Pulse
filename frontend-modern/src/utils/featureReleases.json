@@ -1,4 +1,9 @@
 {
+  "softwareUpdates": {
+    "name": "Software updates",
+    "stage": "build",
+    "guides": []
+  },
   "backupAvailability": {
     "name": "Backup availability comparison",
     "stage": "build",

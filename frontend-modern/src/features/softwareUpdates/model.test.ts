@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import type { Resource } from '@/types/resource';
+import type { HostPackageUpdateStatus } from '@/types/api';
+import { getFeatureStage } from '@/utils/featureReleases';
+import { softwareUpdateRows } from './model';
+
+const checkedAt = '2026-12-15T08:00:00Z';
+const now = Date.parse(checkedAt) + 60000;
+function machine(fields: Partial<Resource> = {}): Resource {
+  return {
+    id: 'a',
+    type: 'agent',
+    name: 'host',
+    displayName: 'Server',
+    platformId: 'local',
+    platformType: 'generic',
+    sourceType: 'agent',
+    status: 'online',
+    lastSeen: now,
+    ...fields,
+  };
+}
+function apt(fields: Partial<HostPackageUpdateStatus> = {}): Resource['agent'] {
+  return {
+    packageUpdates: { supported: true, manager: 'apt', pendingCount: 0, checkedAt, ...fields },
+  };
+}
+const row = (fields: Partial<Resource>) => softwareUpdateRows([machine(fields)], now)[0];
+
+describe('Software update evidence', () => {
+  it('stays in development', () => expect(getFeatureStage('softwareUpdates')).toBe('build'));
+  it('distinguishes checked zero from a missing report', () => {
+    expect(row({ agent: apt() }).state).toBe('reported');
+    expect(row({}).state).toBe('unknown');
+    expect(
+      row({ proxmox: { pendingUpdatesStatus: 'checked', pendingUpdatesCheckedAt: checkedAt } })
+        .state,
+    ).toBe('reported');
+  });
+  it.each([
+    { supported: false },
+    { error: 'inspection failed' },
+    { checkedAt: undefined },
+    { checkedAt: '0001-01-01T00:00:00Z' },
+    { checkedAt: '2026-12-13T08:00:00Z' },
+    { checkedAt: '2026-12-20T08:00:00Z' },
+    { pendingCount: -1 },
+    { pendingCount: 0.5 },
+    { pendingCount: 0, packages: [{ name: 'openssl' }] },
+  ])('does not clear a machine from invalid evidence %j', (fields) => {
+    expect(row({ agent: apt(fields) }).state).toBe('unknown');
+  });
+  it('retains a bounded package list independently of the total', () => {
+    const packages = [{ name: 'openssl', installedVersion: '1', availableVersion: '2' }];
+    expect(
+      row({ agent: apt({ pendingCount: 250, rebootRequired: true, packages }) }),
+    ).toMatchObject({
+      state: 'pending',
+      reboot: true,
+      checks: [{ count: 250, packages }],
+    });
+  });
+  it('reports conflicting checks without summing or silently picking a source', () => {
+    const proxmox = {
+      pendingUpdatesStatus: 'checked',
+      pendingUpdatesCheckedAt: checkedAt,
+      pendingUpdates: 2,
+    } as const;
+    expect(row({ agent: apt(), proxmox })).toMatchObject({ state: 'unknown', conflict: true });
+    expect(row({ agent: apt({ pendingCount: 2 }), proxmox }).state).toBe('pending');
+    expect(row({ agent: apt({ error: 'failed' }), proxmox }).state).toBe('pending');
+    expect(row({ proxmox: { ...proxmox, pendingUpdatesStatus: 'stale' } }).state).toBe('unknown');
+  });
+  it('does not attribute a reboot to an offline or ambiguous machine', () => {
+    const agent = apt({ pendingCount: 1, rebootRequired: true });
+    for (const fields of [
+      { status: 'offline' as const, agent },
+      { agent: { ...agent, identityConflict: { hostnames: ['x', 'y'] } } },
+    ]) {
+      expect(row(fields)).toMatchObject({ state: 'unknown', reboot: false });
+    }
+  });
+  it('checks each workload once and ignores summaries and unrelated resources', () => {
+    const rows = softwareUpdateRows(
+      [
+        machine({ type: 'docker-host', docker: { updatesAvailableCount: 1 } }),
+        machine({
+          type: 'app-container',
+          id: 'web',
+          docker: {
+            image: 'web:1',
+            updateStatus: { updateAvailable: true, lastChecked: checkedAt },
+          },
+        }),
+        machine({ type: 'storage', id: 'store' }),
+      ],
+      now,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: 'web', state: 'pending', checks: [{ image: 'web:1' }] });
+  });
+  it.each(['digest-pinned image', 'local image', 'registry failed'])(
+    'keeps %s separate from current',
+    (error) => {
+      expect(
+        row({
+          type: 'app-container',
+          docker: { updateStatus: { error, updateAvailable: false, lastChecked: checkedAt } },
+        }).state,
+      ).toBe('unknown');
+    },
+  );
+});
