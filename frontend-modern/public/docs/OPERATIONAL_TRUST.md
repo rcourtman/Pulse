@@ -108,16 +108,16 @@ releases.
 Across **Machines** (`/standalone/machines`), **Machines → VMs**
 (`/standalone/vms`), and **Availability** (`/availability`), pressing `Escape`
 closes the expanded inline detail drawer while leaving open dialogs or external
-form inputs undisturbed. On **Machines**, explicit Pulse Agent collection
-failures (`error`, `failed`, or `unauthorized`, or an error before a status is
-established on a non-stale host) appear in a separate **Agent collection
-failed** banner with **Collection error** (`Collection error · <age>`) row cues
-and `(error)` in the **Agent** column, distinct from quiet **Stale**
-(`Telemetry is stale`) rows. Read-only and kiosk sessions hide the **Actions**
-column and **Remove from Pulse** controls, agentless rows omit the row actions
-menu, and the expanded machine drawer exposes a **View N VMs** link (or **View
-1 VM**) when standalone VMs exist alongside a two-step **Remove from Pulse**
-confirmation (**Confirm remove** / **Cancel**) for agent-backed hosts.
+form inputs undisturbed. On **Machines**, read-only and kiosk sessions hide the
+**Actions** column and **Remove from Pulse** controls, agentless rows omit the
+row actions menu, and the expanded machine drawer exposes a **View N VMs** link
+(or **View 1 VM**) when standalone VMs exist alongside a two-step **Remove from
+Pulse** confirmation (**Confirm remove** / **Cancel**) for agent-backed hosts.
+Explicit Pulse Agent collection failures (`error`, `failed`, or `unauthorized`,
+or an error before a status is established on a non-stale host) appear in a
+separate **Agent collection failed** banner with **Collection error**
+(`Collection error · <age>`) row cues and `(error)` in the **Agent** column,
+distinct from quiet **Stale** (`Telemetry is stale`) rows.
 Once the server drops a removed host, re-enrolling the same host ID brings it
 back without a page reload. On **Machines → VMs**, **Reset filters** clears
 active search, status, and host-scope filters, and on **Availability** the
@@ -599,19 +599,19 @@ change to a workload, notification queue or alert lifecycle.
    induce a fault to obtain a test case. A successful task or action is not
    fresh detector evidence of recovery, guest thaw or a tested restore.
 4. Inspect **Recent delivery activity** in **Alerts → Notifications**
-   (`/alerts/notifications`) and existing failed delivery details, if any.
-   Completed deliveries show a **Sent** badge, non-retryable failure causes
-   carry a per-row **Not retried** badge with a shared explanation rather than
-   being queued for retry, and locally rate-limited email deliveries are
-   deferred until the one-minute rate window resets rather than dead-lettered
-   immediately. Use **Failure causes (last 7 days)** or the synchronized
-   **Cause (recent list)** filter chips to narrow matching attempts, and note
-   that **Retry retained deliveries** warns when active non-retryable failures
-   still use the settings saved when queued. Use **Alerts → History**
-   (`/alerts/history`) for fired and resolved alert timelines. Compare the
-   original alert, queued attempt and recipient's actual message separately:
-   Test success does not establish ordinary, grouped or resolved delivery. Use
-   the
+   (`/alerts/notifications`) and existing failed delivery details, if any
+   (completed deliveries show a **Sent** badge, non-retryable failure causes
+   are tagged **Not retried** with a shared explanation rather than queued for
+   retry, and locally rate-limited email deliveries are deferred until the
+   one-minute rate window resets rather than dead-lettered immediately), while
+   using **Alerts → History** (`/alerts/history`) for fired and resolved
+   alert timelines. Non-retryable failed delivery rows also carry a per-row
+   **Not retried** badge, **Failure causes (last 7 days)** and the synchronized
+   **Cause (recent list)** filter chips narrow matching attempts, and **Retry
+   retained deliveries** warns when active non-retryable failures still use the
+   settings saved when queued. Compare the original alert, queued attempt and
+   recipient's actual message separately: Test success does not establish
+   ordinary, grouped or resolved delivery. Use the
    [notification checks](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing)
    for the actual symptom.
 5. If using Pro actions, inspect existing execution and verification records
