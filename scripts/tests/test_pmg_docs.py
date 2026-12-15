@@ -413,6 +413,40 @@ class PMGDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.guide)
 
+    def test_stale_readings_guidance_covers_server_anchored_clock(self):
+        table = frontend("features/proxmox/ProxmoxMailGatewayTable.tsx")
+        clock = frontend("utils/relativeTimeClock.ts")
+        section = self.guide.split("When readings are stale", 1)[1].split("Alerts", 1)[0]
+
+        for marker in (
+            "import { useRelativeTimeNow } from '@/utils/relativeTimeClock';",
+            "const now = useRelativeTimeNow();",
+            "hasStaleDisplayedInstances() ? useRelativeTimeNow() : () => undefined",
+            "getMailGatewayStaleNotice(instance, readStaleNow()())",
+        ):
+            with self.subTest(source="ProxmoxMailGatewayTable.tsx", marker=marker):
+                self.assertIn(marker, table)
+
+        for marker in (
+            "export const SERVER_CLOCK_OFFSET_ENGAGE_MS = 2_500;",
+            "export const SERVER_CLOCK_OFFSET_RELEASE_MS = 1_500;",
+            "export const SERVER_CLOCK_MAX_SAMPLE_RTT_MS = 10_000;",
+            "export function getServerNow(): number {",
+        ):
+            with self.subTest(source="relativeTimeClock.ts", marker=marker):
+                self.assertIn(marker, clock)
+
+        for phrase in (
+            "Server-anchored staleness clocks:",
+            "Pulse server wall time",
+            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`)",
+            "2.5 s engage / 1.5 s release deadband",
+            "10 s RTT guard",
+            "Published releases through `v6.10.0` do not yet include this anchoring",
+        ):
+            with self.subTest(doc="MAIL_GATEWAY.md", phrase=phrase):
+                self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()

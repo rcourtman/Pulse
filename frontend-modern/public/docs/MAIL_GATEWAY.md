@@ -211,6 +211,16 @@ affected gateways:
   the counts, clears **Readings stale** or **Poll failed**, and restores
   **Healthy** (when no offline state or open alert remains) without reloading or
   restarting Pulse.
+- **Server-anchored staleness clocks:** On current `main`, the live-ticking
+  banner (`Last Mail Gateway reading: ...`), row **Readings stale · `<age>`**
+  badge, and expanded drawer notice anchor their relative ages to Pulse server
+  wall time (`useRelativeTimeNow()` / `getServerNow()`) derived from
+  same-origin non-cached HTTP `Date` headers and live WebSocket `pong`
+  timestamps (never snapshot `lastUpdate`), with a 2.5 s engage / 1.5 s release
+  deadband (keeping NTP-synced browsers at 0 ms offset) and a 10 s RTT guard.
+  Workstation clock skew (such as a 1-hour DST offset) does not shift displayed
+  Mail Gateway silence ages. Published releases through `v6.10.0` do not yet
+  include this anchoring.
 
 Older published releases may not display **Readings stale** when another source
 keeps the gateway online. On those builds, compare the reading time and PMG's
