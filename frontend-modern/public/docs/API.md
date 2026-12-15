@@ -1536,7 +1536,12 @@ it, use the snooze and unsnooze endpoints below.
   the credential-bearing URL
 - `PUT /api/alerts/deadman/config` — body `{ "pingUrl": "..." }`; accepts a
   healthchecks-compatible base success URL, `***REDACTED***` to preserve the
-  saved value, or an empty string to remove it
+  saved value, or an empty string to remove it. Rejects cloud metadata,
+  credential, and platform service hosts and addresses (including embedded
+  IPv4 transition addresses) and same-host targets with `400`. On hosted
+  Pulse Cloud, organization administrators are also held to the tenant
+  outbound policy and receive `403` without persisting when saving a
+  private-network ping URL.
 - `GET /api/alerts/deadman/status` — live watchdog health, monitor-loop
   progress (or the last poll or agent-intake progress while stalled), sanitized
   delivery failure state, and the most recent restart interruption, never
@@ -2495,7 +2500,7 @@ Returns current AI configuration (providers, models, patrol status). Requires ad
 
 ### Update AI Settings
 `PUT /api/settings/ai/update` (or `POST /api/settings/ai/update`)
-Configure AI providers, API keys, and preferences. Requires admin + `settings:write`. Changing an OpenAI, Z.ai, or Ollama base URL to a different origin while retaining an existing stored API key or password returns `400` unless the credential is entered again or cleared, preventing a stored secret from being sent to a different server.
+Configure AI providers, API keys, and preferences. Requires admin + `settings:write`. Changing an OpenAI, Z.ai, or Ollama base URL to a different origin while retaining an existing stored API key or password returns `400` unless the credential is entered again or cleared, preventing a stored secret from being sent to a different server. Non-empty `ollama_base_url`, `openai_base_url`, and `zai_base_url` overrides are normalized at save time with trailing slashes removed. A non-HTTP(S) scheme, embedded credentials, query string, or fragment returns `400` naming the field and leaves the saved value untouched, and an empty value resets the override to its default.
 
 ### List Models
 `GET /api/ai/models` (`ai:chat`)

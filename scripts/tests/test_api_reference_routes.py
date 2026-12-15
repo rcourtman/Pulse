@@ -904,6 +904,30 @@ class APIReferenceRoutesTest(unittest.TestCase):
             self.assertIn(phrase, prose)
         self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
 
+    def test_deadman_outbound_policy_and_ai_base_url_validation_match_runtime(self) -> None:
+        alerts_api = read("internal/api/alerting/alerts.go")
+        router_monitoring = read("internal/api/router_routes_monitoring.go")
+        ai_handlers = read("internal/api/ai_handlers.go")
+
+        self.assertIn(
+            'r.mux.HandleFunc("/api/alerts/", RequireAuth(r.config, requireAlertPolicyManager(r.config, r.authorizer, withTenantOutboundPolicy(r.config, r.alertHandlers.HandleAlerts))))',
+            router_monitoring,
+        )
+        self.assertIn("securityutil.CheckTenantOutboundDestination(r.Context(), config.PingURL)", alerts_api)
+        self.assertIn("securityutil.TenantOutboundRefusalMessage(r.Context(), err), http.StatusForbidden", alerts_api)
+        for field in ("ollama_base_url", "openai_base_url", "zai_base_url"):
+            self.assertIn(f'http.Error(w, "{field} "+err.Error(), http.StatusBadRequest)', ai_handlers)
+
+        prose = " ".join(self.doc.split())
+        for phrase in (
+            "Rejects cloud metadata, credential, and platform service hosts and addresses (including embedded IPv4 transition addresses) and same-host targets with `400`.",
+            "On hosted Pulse Cloud, organization administrators are also held to the tenant outbound policy and receive `403` without persisting when saving a private-network ping URL.",
+            "Non-empty `ollama_base_url`, `openai_base_url`, and `zai_base_url` overrides are normalized at save time with trailing slashes removed.",
+            "A non-HTTP(S) scheme, embedded credentials, query string, or fragment returns `400` naming the field and leaves the saved value untouched, and an empty value resets the override to its default.",
+        ):
+            self.assertIn(phrase, prose)
+        self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)
+
     def test_negative_controls_fail_when_reference_or_code_drift(self) -> None:
         # An invented scope on a route line is reported.
         drifted = self.doc.replace("`POST /api/availability-history` (`monitoring:read`)",
