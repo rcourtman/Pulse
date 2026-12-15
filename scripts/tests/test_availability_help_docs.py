@@ -613,6 +613,57 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             with self.subTest(watchdog_phrase=phrase):
                 self.assertIn(phrase, self.guide)
 
+    def test_server_anchored_availability_clocks_match_source(self) -> None:
+        clock_ts = (ROOT / "frontend-modern/src/utils/relativeTimeClock.ts").read_text(
+            encoding="utf-8"
+        )
+        api_client_ts = (ROOT / "frontend-modern/src/utils/apiClient.ts").read_text(
+            encoding="utf-8"
+        )
+        websocket_ts = (ROOT / "frontend-modern/src/stores/websocket.ts").read_text(
+            encoding="utf-8"
+        )
+        presentation_ts = (
+            ROOT / "frontend-modern/src/features/standalone/availabilityViewPresentation.ts"
+        ).read_text(encoding="utf-8")
+        table_tsx = (
+            ROOT / "frontend-modern/src/features/standalone/AvailabilityChecksTable.tsx"
+        ).read_text(encoding="utf-8")
+        fleet_tsx = (
+            ROOT / "frontend-modern/src/features/standalone/AvailabilityFleetView.tsx"
+        ).read_text(encoding="utf-8")
+        status_card_tsx = (
+            ROOT / "frontend-modern/src/components/Infrastructure/AvailabilityProbeStatusCard.tsx"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "export const SERVER_CLOCK_OFFSET_ENGAGE_MS = 2_500;",
+            "export const SERVER_CLOCK_OFFSET_RELEASE_MS = 1_500;",
+            "export function getServerNow(): number",
+            "export function observeServerDateHeader(",
+        ):
+            with self.subTest(clock_marker=marker):
+                self.assertIn(marker, clock_ts)
+
+        self.assertIn("observeServerDateHeader(", api_client_ts)
+        self.assertIn("observeServerClockSample(", websocket_ts)
+        self.assertIn("nowMs = getServerNow()", presentation_ts)
+        self.assertIn("useRelativeTimeNow", table_tsx)
+        self.assertIn("useRelativeTimeNow", fleet_tsx)
+        self.assertIn("useRelativeTimeNow", status_card_tsx)
+
+        for phrase in (
+            "Checked and Last Healthy relative times",
+            "anchor to live Pulse server wall time rather than raw browser clock time",
+            "same-origin non-cached HTTP Date headers (ignoring cached responses with Age > 0)",
+            "live WebSocket pong timestamps, never from monitoring snapshot lastUpdate timestamps",
+            "engaging above 2.5 seconds of measured skew and releasing below 1.5 seconds",
+            "keeps NTP-synced browsers at a 0 ms offset",
+            "Published releases through v6.10.0 do not yet include this server-clock anchoring",
+        ):
+            with self.subTest(clock_phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
 
 if __name__ == "__main__":
     unittest.main()
