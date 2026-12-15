@@ -10,6 +10,7 @@ import {
   formatPlatformTableIntegerValue,
   formatPlatformTablePercentValue,
 } from '@/features/platformPage/sharedPlatformPage';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   getResourceStaleness,
   parseValidStaleTimestampMs,
@@ -53,7 +54,7 @@ export const getCephReadingTime = (resource: Resource) => {
 // discovery quiet.
 export const getCephClusterStaleNotice = (
   resource: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): CephStaleNotice | null => {
   const entry = getResourceSourceStatus(resource, 'proxmox');
   const status = typeof entry?.status === 'string' ? entry.status.trim().toLowerCase() : '';

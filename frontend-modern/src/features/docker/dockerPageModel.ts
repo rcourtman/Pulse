@@ -10,6 +10,7 @@ import {
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
 import { formatRelativeTime } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import { matchesSearchTermSplit, splitSearchExclusions } from '@/utils/searchQuery';
@@ -282,7 +283,7 @@ const formatDockerCompactAge = (lastReadingMs: number, nowMs: number): string | 
 export const resolveDockerStaleAge = (
   lastReadingMs: number | null | undefined,
   reportedAge: string | null | undefined,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): string | null => {
   if (
     typeof lastReadingMs === 'number' &&

@@ -8,6 +8,7 @@ import type {
   ResourceVMwareTools,
   ResourceVMwareVirtualDisk,
 } from '@/types/resource';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { formatVmwareClusterServices, getVmwareStaleNotice } from '@/utils/vmwareDisplay';
 import {
   compactDetailRows as compactRows,
@@ -398,7 +399,7 @@ export const buildVMwareDetailSections = (
   resourceType: ResourceType,
   vmware?: ResourceVMwareMeta,
   resource?: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): DetailSection[] => {
   if (!vmware) {
     return [];
