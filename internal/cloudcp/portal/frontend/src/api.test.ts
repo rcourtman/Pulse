@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createPortalAPI } from './api';
+import { getPortalServerClockOffsetMs, resetPortalServerClockOffset } from './server_clock';
 import type { PortalBootstrapData } from './types';
 
 const bootstrap: PortalBootstrapData = {
@@ -24,7 +25,13 @@ const bootstrap: PortalBootstrapData = {
 
 describe('portal api', function() {
   beforeEach(function() {
+    resetPortalServerClockOffset();
     vi.restoreAllMocks();
+  });
+
+  afterEach(function() {
+    resetPortalServerClockOffset();
+    vi.useRealTimers();
   });
 
   it('parses bootstrap JSON through the shared api client', async function() {
@@ -167,5 +174,70 @@ describe('portal api', function() {
       }),
     );
     expect(result.title).toBe('pricing');
+  });
+
+  it('calibrates the server clock from live same-origin HTTP Date headers and ignores cached or cross-origin responses', async function() {
+    vi.useFakeTimers();
+    var serverMs = Date.parse('2026-12-15T18:49:00Z');
+    vi.setSystemTime(serverMs + 3_600_000);
+
+    var fetchMock = vi.fn()
+      // Cached response (positive Age) must be ignored.
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({
+          'content-type': 'application/json',
+          date: new Date(serverMs).toUTCString(),
+          age: '30',
+        }),
+        json: async function() {
+          return { authenticated: true, email: 'cached@example.com', accounts: [] };
+        },
+      })
+      // Cross-origin commercial URL must be ignored.
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({
+          'content-type': 'application/json',
+          date: new Date(serverMs).toUTCString(),
+        }),
+        json: async function() {
+          return { title: 'remote' };
+        },
+      })
+      // Live same-origin bootstrap response calibrates offset.
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({
+          'content-type': 'application/json',
+          date: new Date(serverMs).toUTCString(),
+        }),
+        json: async function() {
+          return { authenticated: true, email: 'live@example.com', accounts: [] };
+        },
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    var remoteBootstrap = {
+      ...bootstrap,
+      commercial_api_base_url: 'https://billing.example.net/api',
+    };
+    var api = createPortalAPI({
+      getBootstrap: function() {
+        return remoteBootstrap;
+      },
+    });
+
+    await api.fetchBootstrap();
+    expect(getPortalServerClockOffsetMs()).toBe(0);
+
+    await api.getCommercialJSON<{ title: string }>('/v1/public/pricing');
+    expect(getPortalServerClockOffsetMs()).toBe(0);
+
+    await api.fetchBootstrap();
+    expect(Math.abs(getPortalServerClockOffsetMs() + 3_600_000)).toBeLessThanOrEqual(600);
   });
 });

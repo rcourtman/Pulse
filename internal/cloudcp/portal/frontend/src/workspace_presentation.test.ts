@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { observePortalServerDateHeader, resetPortalServerClockOffset } from './server_clock';
 
 import {
   formatWorkspaceAge,
@@ -206,5 +208,60 @@ describe('workspace presentation', function() {
     expect(workspaceActiveAlertsUpdatedLabel(createWorkspace({ active_alerts_updated_at: '2026-12-12T18:00:00Z' }), now)).toBe('as of 18h ago');
     expect(workspaceActiveAlertsUpdatedLabel(createWorkspace({ active_alerts_updated_at: '2026-12-10T12:00:00Z' }), now)).toBe('as of 3d ago');
     expect(workspaceLastAgentAge(createWorkspace({ last_agent_seen_at: '2026-12-13T11:38:00Z' }), now)).toBe('22m');
+  });
+
+  describe('server-clock anchoring under skewed browser clocks', function() {
+    afterEach(function() {
+      resetPortalServerClockOffset();
+      vi.useRealTimers();
+    });
+
+    it('keeps fresh workspaces healthy under a +1h fast browser clock once server time is observed', function() {
+      vi.useFakeTimers();
+      var serverMs = Date.parse('2026-12-15T18:49:00Z');
+      vi.setSystemTime(serverMs + 3_600_000);
+      observePortalServerDateHeader(new Date(serverMs).toUTCString());
+
+      var fresh = createWorkspace({
+        setup_status: 'ready',
+        agent_count: 4,
+        alert_route_count: 1,
+        report_schedule_count: 1,
+        last_health_check: '2026-12-15T18:48:30Z',
+        last_agent_seen_at: '2026-12-15T18:47:00Z',
+        active_alerts_updated_at: '2026-12-15T18:48:00Z',
+      });
+
+      expect(isWorkspaceHealthCheckStale(fresh)).toBe(false);
+      expect(workspaceHealthState(fresh)).toBe('healthy');
+      expect(workspaceHealthLabel(fresh)).toBe('Healthy');
+      expect(workspaceSetupState(fresh)).toBe('ready');
+      expect(workspaceLastAgentAge(fresh)).toBe('2m');
+      expect(workspaceActiveAlertsUpdatedLabel(fresh)).toBe('as of 1m ago');
+    });
+
+    it('keeps genuinely stale workspaces flagged under a -1h slow browser clock once server time is observed', function() {
+      vi.useFakeTimers();
+      var serverMs = Date.parse('2026-12-15T18:49:00Z');
+      vi.setSystemTime(serverMs - 3_600_000);
+      observePortalServerDateHeader(new Date(serverMs).toUTCString());
+
+      var stale = createWorkspace({
+        setup_status: 'ready',
+        agent_count: 3,
+        alert_route_count: 1,
+        report_schedule_count: 1,
+        last_health_check: '2026-12-15T18:31:00Z',
+        last_agent_seen_at: '2026-12-15T18:27:00Z',
+        active_alerts_updated_at: '2026-12-15T18:29:00Z',
+      });
+
+      expect(isWorkspaceHealthCheckStale(stale)).toBe(true);
+      expect(workspaceHealthState(stale)).toBe('stale');
+      expect(workspaceHealthLabel(stale)).toBe('Stale · 18m');
+      expect(workspaceSetupState(stale)).toBe('review');
+      expect(workspaceLastAgentAge(stale)).toBe('22m');
+      expect(workspaceActiveAlertsUpdatedLabel(stale)).toBe('as of 20m ago');
+    });
   });
 });
