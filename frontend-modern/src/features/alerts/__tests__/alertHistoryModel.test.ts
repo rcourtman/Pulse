@@ -116,6 +116,86 @@ describe('alertHistoryModel', () => {
     });
   });
 
+  it('preserves distinct non-recovery statuses for muted, moved, and unknown resolutions', () => {
+    const baseAlert: Alert = {
+      id: 'base',
+      type: 'docker-container-restart-loop',
+      level: 'warning',
+      resourceId: 'docker:edge-01:edge-proxy',
+      resourceName: 'edge-proxy',
+      node: 'edge-01',
+      message: "Container 'edge-proxy' restarted 4 times",
+      startTime: '2026-03-22T09:00:00.000Z',
+      lastSeen: '2026-03-22T09:15:00.000Z',
+      value: 4,
+      threshold: 3,
+      acknowledged: false,
+    } as Alert;
+
+    const items = buildAlertHistoryItems({
+      activeAlerts: {},
+      alertHistory: [
+        // Exact /api/alerts/history payload for container_runtime_muted (no summary field).
+        {
+          ...baseAlert,
+          id: 'muted-no-summary',
+          resolution: { reason: 'container_runtime_muted' },
+        },
+        // State-snapshot payload for container_runtime_muted (with summary field).
+        {
+          ...baseAlert,
+          id: 'muted-with-summary',
+          resolution: {
+            reason: 'container_runtime_muted',
+            summary: 'Alert closed when container alerts were muted on this runtime.',
+          },
+        },
+        {
+          ...baseAlert,
+          id: 'moved-to-agent',
+          resolution: { reason: 'moved_to_agent', successorName: 'pve1 (Host Agent)' },
+        },
+        {
+          ...baseAlert,
+          id: 'future-non-recovery',
+          resolution: { reason: 'replaced', summary: 'Alert replaced by a new check.' },
+        },
+        {
+          ...baseAlert,
+          id: 'ordinary-recovery',
+        },
+      ],
+      getResource: () => undefined,
+      allResources: [],
+      now: Date.UTC(2026, 2, 22, 10, 0, 0),
+    });
+
+    const byId = new Map(items.map((item) => [item.id, item]));
+    expect(byId.get('muted-no-summary')).toMatchObject({
+      status: 'muted',
+      closeDetail:
+        'Closed when container alerts were muted on this runtime. This is not a recovery.',
+    });
+    expect(byId.get('muted-with-summary')).toMatchObject({
+      status: 'muted',
+      closeDetail:
+        'Closed when container alerts were muted on this runtime. This is not a recovery.',
+    });
+    expect(byId.get('moved-to-agent')).toMatchObject({
+      status: 'moved',
+      closeDetail:
+        'Moved to pve1 (Host Agent). This is not a recovery: check the agent for the current reading.',
+    });
+    expect(byId.get('future-non-recovery')).toMatchObject({
+      status: 'closed',
+      closeDetail: 'Alert replaced by a new check.',
+    });
+    expect(byId.get('ordinary-recovery')).toMatchObject({
+      status: 'resolved',
+    });
+    expect(byId.get('ordinary-recovery')?.closeDetail).toBeUndefined();
+  });
+
   it('builds trends and selected bucket details from filtered alerts', () => {
     const alerts = [
       { id: 'a', startTime: '2026-03-22T08:00:00.000Z' },

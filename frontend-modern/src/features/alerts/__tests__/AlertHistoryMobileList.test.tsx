@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { AlertHistoryMobileList } from '../AlertHistoryMobileList';
+import type { HistoryItem } from '../alertHistoryModel';
 import type { AlertHistoryState } from '../useAlertHistoryState';
 
 // Open rows offer the Assistant investigation, which needs the router.
@@ -10,7 +11,7 @@ vi.mock('@/components/Alerts/InvestigateAlertButton', () => ({
 }));
 
 function createState() {
-  const alert = {
+  const alert: HistoryItem = {
     id: 'alert-1',
     source: 'alert',
     resourceId: 'node-1',
@@ -391,5 +392,40 @@ describe('AlertHistoryMobileList changing history', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('renders runtime-muted badge and close detail visibly on mobile cards', () => {
+    const { setGroupedAlerts, state } = createState();
+    const closeDetail =
+      'Closed when container alerts were muted on this runtime. This is not a recovery.';
+    setGroupedAlerts([
+      {
+        label: 'Today (August 4th)',
+        fullLabel: 'Today, August 4th 2026',
+        alerts: [
+          {
+            id: 'muted-1',
+            source: 'alert',
+            resourceId: 'docker:edge-01:edge-proxy',
+            resourceName: 'edge-proxy',
+            resourceType: 'Container',
+            title: 'Restart Loop',
+            description: "Container 'edge-proxy' restarted 4 times in 5 minutes",
+            severity: 'warning',
+            status: 'muted',
+            closeDetail,
+            duration: '12m',
+            startTime: '2026-08-04T14:30:00.000Z',
+            node: 'edge-01',
+            rawAlertType: 'docker-container-restart-loop',
+          },
+        ],
+      },
+    ]);
+
+    render(() => <AlertHistoryMobileList state={state} />);
+    expect(screen.getByText('runtime muted')).toBeVisible();
+    expect(screen.getByText(closeDetail)).toBeVisible();
+    expect(screen.queryByText('moved to agent')).toBeNull();
   });
 });

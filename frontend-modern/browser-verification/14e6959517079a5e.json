@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "ed431b145c1fda0479a95caaf1a305b8b1b30f5a",
+  "verified_at": "2026-12-15T19:44:04Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts",
+    "frontend-modern/src/utils/alertIncidentPresentation.ts",
+    "frontend-modern/src/utils/resourceChangePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/alertHistoryModel.ts": "11859cbaa12922f2a145614c35bc4ab61bfc62130ee8efdb6662e0889c4aa33c",
+    "frontend-modern/src/utils/alertIncidentPresentation.ts": "f906428f41d3b9a0818e3669fd1e562952b75f08628d3dd6030cd16e516efe84",
+    "frontend-modern/src/utils/resourceChangePresentation.ts": "1b8ef0b9608f73c605e49d8c58cc0897e65f4cf1d0ed1dcb30de1a09697e30a7"
+  },
+  "routes": [
+    "/alerts/history",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Alert History desktop light (1440x900) and phone dark (390x844) comparing unmodified base vs updated build across container_runtime_muted without summary (history API shape), container_runtime_muted with summary (snapshot shape), moved_to_agent, unknown future non-recovery resolution (replaced), and ordinary recovered alerts",
+    "Machines resource detail drawer Change history section desktop light (1440x900) and phone dark (390x844) comparing unmodified base vs updated build across container_runtime_muted (Alert closed -> Alert muted), moved_to_agent (Alert moved), and ordinary alert_resolved recovery (Alert resolved)"
+  ],
+  "interactions": [
+    "Navigated to /alerts/history at 1440x900 light and 390x844 dark, verified desktop table status badges and title attributes plus mobile card badges and inline closeDetail paragraphs with 0 console/page/request errors and 0px horizontal overflow",
+    "Navigated to /standalone/machines at 1440x900 light and 390x844 dark, clicked the edge-01 row to open the ResourceDetailDrawer, scrolled to Change history, and verified Alert muted, Alert moved, and Alert resolved entries with 0 console/page/request errors and 0px horizontal overflow"
+  ]
+}

@@ -229,6 +229,21 @@ describe('AlertHistoryTableAlertRow', () => {
     expect(screen.getByTitle(closeDetail)).toBeInTheDocument();
   });
 
+  it('renders runtime-muted and generic non-recovery close badges with their titles', () => {
+    const mutedDetail =
+      'Closed when container alerts were muted on this runtime. This is not a recovery.';
+    const mutedView = renderRow(historyItem({ status: 'muted', closeDetail: mutedDetail }));
+    const mutedBadge = screen.getByText('runtime muted');
+    expect(mutedBadge).toHaveAttribute('title', mutedDetail);
+    expect(mutedBadge).toHaveClass('text-[11px]', 'px-1.5');
+    mutedView.unmount();
+
+    const closedDetail = 'Alert replaced by a new check.';
+    renderRow(historyItem({ status: 'closed', closeDetail: closedDetail }));
+    const closedBadge = screen.getByText('closed');
+    expect(closedBadge).toHaveAttribute('title', closedDetail);
+  });
+
   it('marks the time cell so the density rules can hide it', () => {
     const { container } = renderRow(historyItem({}));
 

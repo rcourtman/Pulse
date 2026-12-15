@@ -77,9 +77,26 @@ export function getAlertIncidentLevelBadgeClass(level: AlertIncidentLevel): stri
   return getAlertSeverityBadgeClass(String(level ?? 'warning'));
 }
 
-// History status for an alert that closed because its Pulse agent took the
-// metric over. The condition did not clear; the agent's own alert owns it.
+// History statuses for alerts that closed without their condition clearing.
 export const ALERT_HISTORY_MOVED_STATUS = 'moved';
+export const ALERT_HISTORY_MUTED_STATUS = 'muted';
+export const ALERT_HISTORY_CLOSED_STATUS = 'closed';
+
+/**
+ * The alert-history status for a close that was not a recovery, keeping
+ * distinct backend reasons separate so a runtime mute or future non-recovery
+ * close never reads as "resolved" or "moved to agent".
+ */
+export function getAlertHistoryResolutionStatus(
+  resolution?: AlertResolution | null,
+): string | undefined {
+  if (!resolution) return undefined;
+  const reason = resolution.reason?.trim();
+  if (reason === 'moved_to_agent') return ALERT_HISTORY_MOVED_STATUS;
+  if (reason === 'container_runtime_muted') return ALERT_HISTORY_MUTED_STATUS;
+  if (reason || resolution.summary?.trim()) return ALERT_HISTORY_CLOSED_STATUS;
+  return undefined;
+}
 
 /**
  * The account of a close that was not a recovery, for history rows and their
@@ -88,11 +105,17 @@ export const ALERT_HISTORY_MOVED_STATUS = 'moved';
  */
 export function getAlertResolutionDetail(resolution?: AlertResolution | null): string | undefined {
   if (!resolution) return undefined;
-  if (resolution.reason === 'moved_to_agent') {
+  const reason = resolution.reason?.trim();
+  if (reason === 'moved_to_agent') {
     const successor = resolution.successorName?.trim() || 'its Pulse agent';
     return `Moved to ${successor}. This is not a recovery: check the agent for the current reading.`;
   }
-  return resolution.summary?.trim() || undefined;
+  if (reason === 'container_runtime_muted') {
+    return 'Closed when container alerts were muted on this runtime. This is not a recovery.';
+  }
+  const summary = resolution.summary?.trim();
+  if (summary) return summary;
+  return reason ? 'Closed without recovery.' : undefined;
 }
 
 // A table row passes `compact` for an 11px badge with tighter padding, so the
@@ -120,12 +143,30 @@ export function getAlertHistoryStatusPresentation(
     };
   }
 
+  const closedWithoutRecoveryClassName = `${badge} py-0.5 rounded-sm bg-blue-100 dark:bg-blue-900/25 text-blue-700 dark:text-blue-300`;
+
   // Closed without recovering: neither a live problem on this row nor a
   // healthy outcome, so it gets its own neutral-blue badge.
   if (normalized === ALERT_HISTORY_MOVED_STATUS) {
     return {
       label: 'moved to agent',
-      className: `${badge} py-0.5 rounded-sm bg-blue-100 dark:bg-blue-900/25 text-blue-700 dark:text-blue-300`,
+      className: closedWithoutRecoveryClassName,
+      rowClassName: '',
+    };
+  }
+
+  if (normalized === ALERT_HISTORY_MUTED_STATUS) {
+    return {
+      label: 'runtime muted',
+      className: closedWithoutRecoveryClassName,
+      rowClassName: '',
+    };
+  }
+
+  if (normalized === ALERT_HISTORY_CLOSED_STATUS) {
+    return {
+      label: 'closed',
+      className: closedWithoutRecoveryClassName,
       rowClassName: '',
     };
   }
