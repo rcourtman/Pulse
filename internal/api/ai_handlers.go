@@ -2979,7 +2979,17 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		}
 	}
 	if req.ZaiBaseURL != nil {
-		settings.ZaiBaseURL = strings.TrimSpace(*req.ZaiBaseURL)
+		raw := strings.TrimSpace(*req.ZaiBaseURL)
+		if raw == "" {
+			settings.ZaiBaseURL = ""
+		} else {
+			normalized, err := securityutil.NormalizeHTTPBaseURL(raw, "")
+			if err != nil {
+				http.Error(w, "zai_base_url "+err.Error(), http.StatusBadRequest)
+				return
+			}
+			settings.ZaiBaseURL = strings.TrimRight(normalized.String(), "/")
+		}
 	}
 	if req.CodexSubscriptionEnabled != nil {
 		settings.CodexSubscriptionEnabled = *req.CodexSubscriptionEnabled

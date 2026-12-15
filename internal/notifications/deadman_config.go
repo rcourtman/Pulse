@@ -5,6 +5,8 @@ import (
 	"net"
 	"net/url"
 	"strings"
+
+	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 )
 
 const MaxDeadManPingURLLength = 2048
@@ -59,7 +61,13 @@ func ValidateDeadManPingURL(value string) error {
 	if hostname == "localhost" || strings.HasSuffix(hostname, ".localhost") {
 		return fmt.Errorf("dead-man monitoring must use a different host from Pulse")
 	}
+	if pkgsecurityutil.IsCloudMetadataHostname(hostname) {
+		return fmt.Errorf("dead-man ping URL must not target a cloud metadata service")
+	}
 	if ip := net.ParseIP(hostname); ip != nil {
+		if pkgsecurityutil.IsCloudMetadataIP(ip) {
+			return fmt.Errorf("dead-man ping URL must not target a cloud metadata service")
+		}
 		sameHost, err := IsDeadManSameHostIP(ip)
 		if err != nil {
 			return fmt.Errorf("could not verify dead-man host separation: %w", err)
@@ -88,14 +96,47 @@ func IsDeadManSameHostIP(ip net.IP) (bool, error) {
 	if ip == nil {
 		return true, nil
 	}
-	if ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
-		return true, nil
+	// An IPv6 transition address (NAT64, 6to4, Teredo, ISATAP) reaches its
+	// embedded IPv4 destination, which the literal-byte checks cannot see.
+	candidates := append([]net.IP{ip}, pkgsecurityutil.EmbeddedIPv4Candidates(ip)...)
+	for _, candidate := range candidates {
+		if isDeadManLocalOnlyIP(candidate) {
+			return true, nil
+		}
 	}
 	addresses, err := net.InterfaceAddrs()
 	if err != nil {
 		return false, fmt.Errorf("enumerate Pulse host addresses: %w", err)
 	}
-	return isDeadManSameHostIP(ip, addresses), nil
+	for _, candidate := range candidates {
+		if isDeadManSameHostIP(candidate, addresses) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// IsDeadManForbiddenIP reports whether delivery must refuse an endpoint
+// address: one belonging to the Pulse machine (see IsDeadManSameHostIP), or a
+// cloud instance metadata, credential or platform service address, directly
+// or embedded in an IPv6 transition address. No setting relaxes the metadata
+// floor; private-network watchdogs stay supported.
+func IsDeadManForbiddenIP(ip net.IP) (forbidden bool, reason string, err error) {
+	if pkgsecurityutil.IsCloudMetadataIP(ip) {
+		return true, "cloud metadata service address", nil
+	}
+	sameHost, err := IsDeadManSameHostIP(ip)
+	if err != nil {
+		return false, "", err
+	}
+	if sameHost {
+		return true, "same-host address", nil
+	}
+	return false, "", nil
+}
+
+func isDeadManLocalOnlyIP(ip net.IP) bool {
+	return ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()
 }
 
 func isDeadManSameHostIP(ip net.IP, addresses []net.Addr) bool {

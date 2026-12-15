@@ -20,6 +20,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -877,18 +878,20 @@ func deadManDialContext(ctx context.Context, network, address string) (net.Conn,
 	if err != nil {
 		return nil, fmt.Errorf("invalid watchdog address")
 	}
+	if pkgsecurityutil.IsCloudMetadataHostname(host) {
+		return nil, fmt.Errorf("watchdog host is a cloud metadata service")
+	}
 	addresses, err := net.DefaultResolver.LookupIPAddr(ctx, host)
 	if err != nil || len(addresses) == 0 {
 		return nil, fmt.Errorf("resolve watchdog host")
 	}
 	for _, candidate := range addresses {
-		ip := candidate.IP
-		sameHost, localErr := notifications.IsDeadManSameHostIP(ip)
+		forbidden, reason, localErr := notifications.IsDeadManForbiddenIP(candidate.IP)
 		if localErr != nil {
 			return nil, fmt.Errorf("verify watchdog host separation")
 		}
-		if sameHost {
-			return nil, fmt.Errorf("watchdog host resolved to a same-host address")
+		if forbidden {
+			return nil, fmt.Errorf("watchdog host resolved to a %s", reason)
 		}
 	}
 

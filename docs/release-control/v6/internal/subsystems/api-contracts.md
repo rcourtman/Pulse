@@ -5507,7 +5507,7 @@ or 403 a remote client gets. `internal/api/loopback_trust_test.go` and
 20. Backend config/settings handlers pointing operator guidance at GitHub `main` docs when the running build already ships that guidance locally under `/docs/`
 21. Telemetry preview or reset endpoints drifting from the exact server-owned telemetry runtime contract instead of reusing the same source-of-truth snapshot and install-ID state the background sender uses
 22. Shared SSO test or metadata-preview handlers open-coding outbound metadata/discovery URLs, allowing userinfo-bearing HTTP(S) inputs, or rebuilding `/.well-known/openid-configuration` with origin-root string concatenation instead of the shared validated URL helpers before any outbound request
-23. AI settings handlers echoing raw provider secrets or testing the wrong provider model: `/api/settings/ai` may expose masked provider-auth presence such as `ollama_password_set`, but backend payloads must never echo stored secrets back to clients, and provider-specific test routes must stay bound to the selected provider's own configured model instead of whichever other provider currently owns the default `model` field; per-provider base URL overrides (`openai_base_url`, `zai_base_url`, and Ollama's `ollama_base_url`) round-trip through the same settings payload and take precedence over the registry default, so a provider can be retargeted (e.g. Z.ai standard versus coding endpoint) without code changes
+23. AI settings handlers echoing raw provider secrets or testing the wrong provider model: `/api/settings/ai` may expose masked provider-auth presence such as `ollama_password_set`, but backend payloads must never echo stored secrets back to clients, and provider-specific test routes must stay bound to the selected provider's own configured model instead of whichever other provider currently owns the default `model` field; per-provider base URL overrides (`openai_base_url`, `zai_base_url`, and Ollama's `ollama_base_url`) round-trip through the same settings payload and take precedence over the registry default, so a provider can be retargeted (e.g. Z.ai standard versus coding endpoint) without code changes; update requests validate every non-empty base URL override through `securityutil.NormalizeHTTPBaseURL` before saving, rejecting non-HTTP(S) schemes, embedded userinfo, query strings, fragments, and non-host-local paths with HTTP 400 naming the field, storing the normalized value without a trailing slash, and treating an empty string as a return to the registry default
 24. `/api/diagnostics` exposing maintainer/admin analytics such as commercial
     funnel, sales funnel, pricing/checkout conversion, or infrastructure
     onboarding telemetry. Customer diagnostics may expose runtime health,
@@ -13976,6 +13976,26 @@ response boundary. `PUT /api/alerts/deadman/config` requires monitoring-write
 scope, accepts the sentinel as preserve, an empty string as explicit removal,
 or a validated replacement URL, and reports success only after encrypted
 persistence commits. Validation and persistence errors never echo the URL.
+Validation refuses cloud metadata hostnames and addresses for every caller
+(HTTP 400). `/api/alerts/` carries `withTenantOutboundPolicy`, so an
+organization administrator without instance authority is also held to
+`CheckTenantOutboundDestination` and receives HTTP 403 before persistence for
+a refused URL (private addresses only on Pulse Cloud). Instance administrators
+and self-hosted private watchdogs are unchanged
+(`TestDeadManConfigurationHonoursTenantOutboundPolicy`).
+
+### Scheduler health is a monitoring read
+
+`GET /api/monitoring/scheduler/health` names each connection with its URL,
+poll errors, circuit-breaker state and dead-letter tasks, so an API token
+must carry `monitoring:read` (`RequireScope(config.ScopeMonitoringRead, ...)`
+inside `RequireAuth`), like the other monitoring reads. A token without it,
+such as an `agent:report` or `settings:read`-only token, receives HTTP 403
+naming the missing scope before any scheduler state is read; signed-in
+browser sessions are unchanged. `docs/API.md`,
+`docs/api/SCHEDULER_HEALTH.md` and `docs/monitoring/ADAPTIVE_POLLING.md`
+state the requirement (`TestSchedulerHealthRequiresMonitoringReadScope`,
+`scripts/tests/test_scheduler_health_api_help_docs.py`).
 
 `GET /api/alerts/deadman/status` requires monitoring-read scope and returns the
 tenant-scoped operational read model: configured flag, state, heartbeat and

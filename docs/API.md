@@ -1974,8 +1974,8 @@ Tests SSH connectivity for temperature collection. Requires admin + `settings:wr
 
 Returns a read-only snapshot of scheduled polling for the active workspace,
 including queue backlog, circuit breakers, dead-letter tasks and per-connection
-poll outcomes. Requires authentication (a signed-in browser session or an API
-token). No specific scope is enforced. For automated requests, send the token
+poll outcomes. Requires a signed-in browser session or an API token with
+`monitoring:read`. Other tokens receive HTTP `403`. For automated requests, send the token
 from a private header file as in [Authentication](#-authentication), never in a
 command line or URL, and keep the saved JSON private because it contains
 infrastructure names, addresses and error messages.

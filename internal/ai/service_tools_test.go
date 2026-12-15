@@ -87,6 +87,10 @@ func TestParseAndValidateFetchURL(t *testing.T) {
 		{"http://localhost.", true, "blocked"},
 		{"http://127.0.0.1", true, "blocked"},
 		{"http://[::1]", true, "blocked"},
+		{"http://metadata.google.internal/computeMetadata/v1/", true, "blocked"},
+		{"http://METADATA.GOOG./", true, "blocked"},
+		{"http://168.63.129.16/machine", true, "blocked"},
+		{"http://[fd00:ec2::254]/latest/meta-data/", true, "blocked"},
 		{"ftp://example.com", true, "only http/https"},
 		{"http://user:pass@example.com", true, "credentials"},
 		{"http://example.com/#frag", true, "fragments"},
@@ -326,5 +330,116 @@ func TestFetchURL_RedirectLimit(t *testing.T) {
 	_, err := svc.fetchURL(context.Background(), ts.URL)
 	if err == nil || !containsString(err.Error(), "too many redirects") {
 		t.Errorf("Expected redirect limit error, got: %v", err)
+	}
+}
+
+// TestIsBlockedFetchIP_CloudMetadataFloorIgnoresEscapeHatches proves the
+// metadata floor sits ahead of PULSE_AI_ALLOW_LOOPBACK and
+// PULSE_AI_ALLOW_PRIVATE_IPS. Several metadata addresses live inside ranges
+// those flags open, and 168.63.129.16 is ordinary global unicast.
+func TestIsBlockedFetchIP_CloudMetadataFloorIgnoresEscapeHatches(t *testing.T) {
+	metadata := []string{
+		"169.254.169.254",
+		"168.63.129.16",
+		"100.100.100.200",
+		"192.0.0.192",
+		"fd00:ec2::254",
+		"fd20:ce::254",
+		"64:ff9b::a83f:8110", // NAT64 -> 168.63.129.16
+	}
+
+	for _, raw := range metadata {
+		if !isBlockedFetchIP(net.ParseIP(raw)) {
+			t.Errorf("isBlockedFetchIP(%s) = false by default, want true", raw)
+		}
+	}
+
+	t.Setenv("PULSE_AI_ALLOW_LOOPBACK", "true")
+	t.Setenv("PULSE_AI_ALLOW_PRIVATE_IPS", "true")
+	for _, raw := range metadata {
+		if !isBlockedFetchIP(net.ParseIP(raw)) {
+			t.Errorf("isBlockedFetchIP(%s) = false with both escape hatches set, want true", raw)
+		}
+	}
+
+	// The flags still open what they are meant to open.
+	for _, raw := range []string{"127.0.0.1", "192.168.1.1", "100.101.102.103", "8.8.8.8"} {
+		if isBlockedFetchIP(net.ParseIP(raw)) {
+			t.Errorf("isBlockedFetchIP(%s) = true with both escape hatches set, want false", raw)
+		}
+	}
+}
+
+func TestIsBlockedFetchHost_CloudMetadataNames(t *testing.T) {
+	t.Setenv("PULSE_AI_ALLOW_LOOPBACK", "true")
+	t.Setenv("PULSE_AI_ALLOW_PRIVATE_IPS", "true")
+	for _, host := range []string{"metadata.google.internal", "METADATA.GOOG.", "metadata.goog", "localhost"} {
+		if !isBlockedFetchHost(host) {
+			t.Errorf("isBlockedFetchHost(%q) = false, want true", host)
+		}
+	}
+	if isBlockedFetchHost("example.com") {
+		t.Error("isBlockedFetchHost(example.com) = true, want false")
+	}
+}
+
+// TestFetchURLDialContext_RefusesBeforeConnecting proves a refused address
+// never receives a TCP connection. The previous dialer connected first and
+// only inspected the remote address afterwards.
+func TestFetchURLDialContext_RefusesBeforeConnecting(t *testing.T) {
+	t.Setenv("PULSE_AI_ALLOW_LOOPBACK", "")
+	t.Setenv("PULSE_AI_ALLOW_PRIVATE_IPS", "")
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer listener.Close()
+
+	conn, err := fetchURLDialContext(context.Background(), "tcp", listener.Addr().String())
+	if err == nil {
+		conn.Close()
+		t.Fatal("fetchURLDialContext to loopback succeeded without PULSE_AI_ALLOW_LOOPBACK")
+	}
+	if !containsString(err.Error(), "blocked") {
+		t.Errorf("error %v does not mention a blocked address", err)
+	}
+
+	tcpListener := listener.(*net.TCPListener)
+	if err := tcpListener.SetDeadline(time.Now().Add(300 * time.Millisecond)); err != nil {
+		t.Fatalf("set deadline: %v", err)
+	}
+	if accepted, acceptErr := tcpListener.Accept(); acceptErr == nil {
+		accepted.Close()
+		t.Fatal("refused destination received a TCP connection")
+	}
+
+	// Control: once loopback is permitted the same dialer connects.
+	t.Setenv("PULSE_AI_ALLOW_LOOPBACK", "true")
+	if err := tcpListener.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatalf("set deadline: %v", err)
+	}
+	conn, err = fetchURLDialContext(context.Background(), "tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatalf("fetchURLDialContext with PULSE_AI_ALLOW_LOOPBACK=true: %v", err)
+	}
+	defer conn.Close()
+	accepted, err := tcpListener.Accept()
+	if err != nil {
+		t.Fatalf("permitted destination did not receive a connection: %v", err)
+	}
+	accepted.Close()
+}
+
+func TestFetchURLDialContext_RefusesMetadataHostname(t *testing.T) {
+	t.Setenv("PULSE_AI_ALLOW_LOOPBACK", "true")
+	t.Setenv("PULSE_AI_ALLOW_PRIVATE_IPS", "true")
+	conn, err := fetchURLDialContext(context.Background(), "tcp", "metadata.google.internal:80")
+	if err == nil {
+		conn.Close()
+		t.Fatal("fetchURLDialContext to metadata.google.internal succeeded")
+	}
+	if !containsString(err.Error(), "blocked") {
+		t.Errorf("error %v does not mention a blocked host", err)
 	}
 }

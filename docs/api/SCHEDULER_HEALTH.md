@@ -1,8 +1,9 @@
 # 🩺 Scheduler Health API
 
 **Endpoint**: `GET /api/monitoring/scheduler/health`
-**Auth**: Required. Use a signed-in Pulse browser or an API token in a private
-header file; do not copy a session cookie or token into a command.
+**Auth**: Required. Use a signed-in Pulse browser or an API token with
+`monitoring:read` in a private header file (other tokens receive HTTP `403`);
+do not copy a session cookie or token into a command.
 
 Returns a snapshot of polling, including queue state, circuit breakers, and
 dead-letter tasks. `enabled: false` means adaptive timing is off. Configured
@@ -123,7 +124,7 @@ The scheduler's record of each connection's recent poll results. For Availabilit
 For a one-off check, open `/api/monitoring/scheduler/health` in your signed-in
 browser on that same Pulse instance. For curl, first prepare the private header
 file from [API authentication](../API.md#api-token-recommended), using a token
-with only the access needed for your monitoring task. The recipe requires curl
+with `monitoring:read` and only the other access your monitoring task needs. The recipe requires curl
 7.55 or later and jq. It makes one read-only request and keeps its response in
 a new private directory:
 
