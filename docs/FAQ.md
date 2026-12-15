@@ -521,7 +521,20 @@ does not prove that every reading is fresh. Missing or unavailable is not zero.
   details, and recorded source errors, retained RAID summaries are labelled
   `RAID Arrays (last known)`, and expanded machine details display an amber
   warning notice (`Agent has stopped reporting.`, `Showing last known
-  readings.`, and `Last error:` when recorded).
+  readings.`, and `Last error:` when recorded). When the agent source reports
+  an explicit `error`, `failed`, or `unauthorized` status (or an error before
+  a status is established on a non-stale host), a separate table banner lists
+  those hosts (`Agent collection failed for <host> (<age>). CPU, memory, disk,
+  and sensor readings shown are last known values until collection recovers.`),
+  affected rows and open drawer headers switch to an amber **Collection
+  error** indicator, the inline cue reads `Collection error · <age>` (or
+  `Collection error` when no report age is known) on desktop and phones without
+  clipping, the **Agent** column marks the version `(error)`, expanded details
+  and deferred History read `Agent collection failed.` (or `Agent
+  authentication failed.` for `unauthorized`), and machine search matches both
+  `collection error` and `stale data` (while `collection error` excludes
+  merely quiet stale hosts). Explicit `stale` status stays under quiet
+  staleness even if an older error lingers.
 - **Proxmox Ceph clusters** (`/proxmox/ceph`) show a filter-aware warning banner
   above the table (**Some Ceph cluster readings are stale.**: `Health, monitors,
   OSDs, pools and capacity are last known, not current.`) when any displayed
