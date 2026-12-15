@@ -2,6 +2,7 @@ package unifiedresources
 
 import (
 	"net"
+	"net/netip"
 	"sort"
 	"strings"
 )
@@ -45,39 +46,95 @@ func NormalizeMAC(mac string) string {
 	return strings.ToLower(parsed.String())
 }
 
+func isCanonicalIPv4(s string) bool {
+	if len(s) < 7 || len(s) > 15 {
+		return false
+	}
+	dots := 0
+	octetLen := 0
+	val := 0
+	leadingZero := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '.' {
+			if octetLen == 0 || dots == 3 {
+				return false
+			}
+			dots++
+			octetLen = 0
+			val = 0
+			leadingZero = false
+			continue
+		}
+		if c < '0' || c > '9' {
+			return false
+		}
+		if octetLen == 0 {
+			leadingZero = c == '0'
+		} else if leadingZero {
+			return false
+		}
+		val = val*10 + int(c-'0')
+		if val > 255 {
+			return false
+		}
+		octetLen++
+	}
+	return dots == 3 && octetLen > 0
+}
+
+func hasASCIIUpper(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 'A' && s[i] <= 'Z' {
+			return true
+		}
+	}
+	return false
+}
+
 // NormalizeIP strips CIDR suffixes and ignores invalid IPs.
 func NormalizeIP(ip string) string {
 	ip = strings.TrimSpace(ip)
+	if before, _, ok := strings.Cut(ip, "/"); ok {
+		ip = before
+	}
 	if ip == "" {
 		return ""
 	}
-	if strings.Contains(ip, "/") {
-		parts := strings.Split(ip, "/")
-		ip = parts[0]
+	if isCanonicalIPv4(ip) {
+		return ip
 	}
-	parsed := net.ParseIP(ip)
-	if parsed == nil {
+	if !strings.ContainsRune(ip, ':') {
 		return ""
 	}
-	return parsed.String()
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || addr.Zone() != "" {
+		return ""
+	}
+	return addr.Unmap().String()
 }
 
 // isNonUniqueIP returns true if the IP is not useful for identity matching.
 func isNonUniqueIP(ip string) bool {
-	ip = strings.ToLower(ip)
-	if ip == "" {
+	if hasASCIIUpper(ip) {
+		ip = strings.ToLower(ip)
+	}
+	if ip == "" || ip == "0.0.0.0" || ip == "::" {
 		return true
 	}
-	if parsed := net.ParseIP(ip); parsed != nil && parsed.IsUnspecified() {
-		return true
+	if strings.ContainsRune(ip, ':') {
+		if addr, err := netip.ParseAddr(ip); err == nil && addr.IsUnspecified() {
+			return true
+		}
+		if ip == "::1" || strings.HasPrefix(ip, "fe80:") {
+			return true
+		}
+		return false
 	}
-	if ip == "127.0.0.1" || ip == "::1" || strings.HasPrefix(ip, "127.") {
+	if ip == "127.0.0.1" || strings.HasPrefix(ip, "127.") {
 		return true
 	}
 	if strings.HasPrefix(ip, "169.254.") {
-		return true
-	}
-	if strings.HasPrefix(ip, "fe80:") {
 		return true
 	}
 	// Docker bridge networks common to many hosts
