@@ -335,8 +335,30 @@ export function alertTypeDisplayLabel(type: string): string {
       return 'Powered Off';
     case 'connectivity':
       return 'Connectivity';
+    case 'connection-degraded':
+      return 'Connection Degraded';
+    case 'external-probe-unavailable':
+      return 'Availability Check';
+    case 'custom-sensor':
+      return 'Custom Sensor';
     case 'node':
       return 'Node';
+
+    // Pulse system alert types
+    case 'deadman-monitoring-stalled':
+      return 'Monitoring stalled';
+    case 'deadman-delivery':
+      return 'Watchdog Delivery';
+    case 'deadman-interruption':
+      return 'Monitoring Interruption';
+    case 'deadman-state':
+      return 'Watchdog State';
+    case 'notification-delivery':
+      return 'Notification Delivery';
+    case 'backup-evaluation':
+      return 'Backup Evaluation';
+    case 'metrics-persistence':
+      return 'Metrics Persistence';
 
     // Storage/backup alert types
     case 'snapshot-age':
@@ -355,6 +377,8 @@ export function alertTypeDisplayLabel(type: string): string {
       return 'Disk Wearout';
     case 'raid':
       return 'RAID';
+    case 'storage-topology':
+      return 'Storage Topology';
     case 'resource-incident':
       return 'Resource Health';
 

@@ -303,6 +303,35 @@ describe('buildResourcePagePath', () => {
       // That check, not the list it is in.
     ).toBe('/availability?view=table&check=endpoint-1');
   });
+  it('routes standalone agent child alert types to Machines without filtering by disk or sensor suffix', () => {
+    expect(
+      buildResourcePagePath({
+        id: 'agent:edge-01/disk:/var',
+        name: 'edge-01 (/var)',
+        type: 'agent-disk',
+      }),
+    ).toBe('/standalone/machines');
+    expect(
+      buildResourcePagePath({
+        id: 'agent:nas-01/raid:md0',
+        name: 'nas-01 (md0)',
+        type: 'agent-storage',
+      }),
+    ).toBe('/standalone/machines');
+    expect(
+      buildResourcePagePath({
+        id: 'agent:lab-01/sensor:temp1',
+        name: 'lab-01 (TB0T)',
+        type: 'agent-sensor',
+        resource: resource({
+          id: 'agent:lab-01/sensor:temp1',
+          type: 'agent-sensor' as Resource['type'],
+          parentName: 'lab-01',
+          sources: ['agent'],
+        }),
+      }),
+    ).toBe('/standalone/machines?q=lab-01');
+  });
   it('opens the thresholds tab that holds a resource, searched to its name', () => {
     expect(buildResourceThresholdsPath({ id: 'c-1', name: 'nginx', type: 'app-container' })).toBe(
       '/alerts/thresholds/docker?q=nginx',

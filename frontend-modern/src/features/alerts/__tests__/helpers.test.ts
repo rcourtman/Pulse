@@ -215,14 +215,25 @@ describe('alerts helpers', () => {
       expect(alertTypeDisplayLabel('zfs-pool-errors')).toBe('Pool Errors');
       expect(alertTypeDisplayLabel('disk-health')).toBe('Disk Health');
       expect(alertTypeDisplayLabel('disk-wearout')).toBe('Disk Wearout');
+      expect(alertTypeDisplayLabel('storage-topology')).toBe('Storage Topology');
       expect(alertTypeDisplayLabel('resource-incident')).toBe('Resource Health');
     });
 
-    it('maps infrastructure alert types', () => {
+    it('maps infrastructure and Pulse system alert types without leaking internal deadman or probe jargon', () => {
       expect(alertTypeDisplayLabel('host-offline')).toBe('Agent Not Reporting');
       expect(alertTypeDisplayLabel('offline')).toBe('Offline');
       expect(alertTypeDisplayLabel('powered-off')).toBe('Powered Off');
       expect(alertTypeDisplayLabel('connectivity')).toBe('Connectivity');
+      expect(alertTypeDisplayLabel('connection-degraded')).toBe('Connection Degraded');
+      expect(alertTypeDisplayLabel('external-probe-unavailable')).toBe('Availability Check');
+      expect(alertTypeDisplayLabel('custom-sensor')).toBe('Custom Sensor');
+      expect(alertTypeDisplayLabel('deadman-monitoring-stalled')).toBe('Monitoring stalled');
+      expect(alertTypeDisplayLabel('deadman-delivery')).toBe('Watchdog Delivery');
+      expect(alertTypeDisplayLabel('deadman-interruption')).toBe('Monitoring Interruption');
+      expect(alertTypeDisplayLabel('deadman-state')).toBe('Watchdog State');
+      expect(alertTypeDisplayLabel('notification-delivery')).toBe('Notification Delivery');
+      expect(alertTypeDisplayLabel('backup-evaluation')).toBe('Backup Evaluation');
+      expect(alertTypeDisplayLabel('metrics-persistence')).toBe('Metrics Persistence');
     });
 
     it('title-cases unknown kebab-case types', () => {

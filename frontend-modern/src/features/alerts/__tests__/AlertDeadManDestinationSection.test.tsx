@@ -58,6 +58,7 @@ describe('AlertDeadManDestinationSection', () => {
     ));
 
     expect(container.textContent).not.toContain('credential-token');
+    expect(container.querySelector('#external-watchdog')).toHaveClass('scroll-mt-24');
     const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
     expect(input).toHaveAttribute('type', 'password');
     expect(input).toHaveValue('');

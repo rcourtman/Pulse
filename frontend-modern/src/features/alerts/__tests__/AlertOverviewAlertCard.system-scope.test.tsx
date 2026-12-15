@@ -104,6 +104,69 @@ describe('Pulse system-alert overview scope', () => {
     }
   });
 
+  it.each([
+    {
+      type: 'notification-delivery',
+      typeLabel: '(Notification Delivery)',
+      linkName: 'Review delivery activity',
+      href: '/alerts/notifications#notification-delivery-activity',
+    },
+    {
+      type: 'deadman-delivery',
+      typeLabel: '(Watchdog Delivery)',
+      linkName: 'Open external watchdog',
+      href: '/alerts/notifications#external-watchdog',
+    },
+    {
+      type: 'deadman-interruption',
+      typeLabel: '(Monitoring Interruption)',
+      linkName: 'Open external watchdog',
+      href: '/alerts/notifications#external-watchdog',
+    },
+    {
+      type: 'deadman-state',
+      typeLabel: '(Watchdog State)',
+      linkName: 'Open external watchdog',
+      href: '/alerts/notifications#external-watchdog',
+    },
+    {
+      type: 'backup-evaluation',
+      typeLabel: '(Backup Evaluation)',
+      linkName: 'Open Proxmox Backups',
+      href: '/proxmox/backups',
+    },
+    {
+      type: 'metrics-persistence',
+      typeLabel: '(Metrics Persistence)',
+      linkName: 'Check metrics storage health',
+      href: '/docs/METRICS_HISTORY#persistence-health-and-stall-detection',
+    },
+  ])(
+    'shows plain-language label and recovery link for system alert $type',
+    ({ type, typeLabel, linkName, href }) => {
+      const alert = makeSystemAlert(type);
+      render(() => (
+        <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+      ));
+      expect(screen.getByText(typeLabel)).toBeVisible();
+      expect(screen.getByRole('link', { name: linkName })).toHaveAttribute('href', href);
+    },
+  );
+
+  it('does not render system recovery links for ordinary resource alerts', () => {
+    const alert = makeSystemAlert('notification-delivery', {
+      id: 'ordinary-resource-alert',
+      resourceId: 'vm-pulse',
+      resourceName: 'vm-pulse',
+      metadata: { resourceType: 'vm' },
+    });
+    render(() => (
+      <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+    ));
+    expect(screen.queryByRole('link', { name: 'Review delivery activity' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open external watchdog' })).toBeNull();
+  });
+
   it('preserves the actual link and metric limit for a monitored resource called Pulse', () => {
     const alert = makeSystemAlert('cpu', {
       id: 'resource-cpu',
@@ -269,7 +332,7 @@ describe('Pulse system-alert overview scope', () => {
     ));
     expect(screen.getByRole('link', { name: 'Edge Stateful' })).toHaveAttribute(
       'href',
-      '/vmware/overview',
+      '/vmware/networks',
     );
   });
 
@@ -322,7 +385,7 @@ describe('Pulse system-alert overview scope', () => {
         incidentCode: 'pool_degraded',
         resourceSources: ['truenas'],
       },
-      href: '/truenas/overview',
+      href: '/truenas/storage',
       platformType: 'truenas',
     },
     {
@@ -348,7 +411,7 @@ describe('Pulse system-alert overview scope', () => {
       resourceName: 'api-7d9f',
       message: 'Kubernetes Pod api-7d9f disk at 93%',
       metadata: { resourceType: 'Kubernetes Pod', platformType: 'kubernetes' },
-      href: '/kubernetes/overview',
+      href: '/kubernetes/workloads',
       platformType: 'kubernetes',
     },
     {
@@ -357,7 +420,16 @@ describe('Pulse system-alert overview scope', () => {
       resourceName: 'sql-prod-01',
       message: 'vSphere VM sql-prod-01 CPU at 95%',
       metadata: { resourceType: 'vSphere VM', platformType: 'vmware-vsphere' },
-      href: '/vmware/overview',
+      href: '/vmware/overview?resource=vm%3Avc-1%3Avm-2041',
+      platformType: 'vmware-vsphere',
+    },
+    {
+      name: 'a vSphere datastore alert',
+      resourceId: 'datastore:vc-1:ds-10',
+      resourceName: 'nvme-shared',
+      message: 'vSphere datastore nvme-shared usage at 92%',
+      metadata: { resourceType: 'vmware-datastore', platformType: 'vmware-vsphere' },
+      href: '/vmware/storage?resource=datastore%3Avc-1%3Ads-10',
       platformType: 'vmware-vsphere',
     },
     {
@@ -401,12 +473,76 @@ describe('Pulse system-alert overview scope', () => {
       platformType: 'agent',
     },
     {
-      name: 'a TrueNAS pool metric alert to TrueNAS',
+      name: 'an agent disk alert to Machines instead of falling through to Proxmox',
+      resourceId: 'agent:host-12/disk:/var',
+      resourceType: 'agent-disk',
+      message: 'Disk usage at 93%',
+      href: '/standalone/machines',
+      platformType: 'agent',
+    },
+    {
+      name: 'an agent RAID/Unraid storage alert to Machines',
+      resourceId: 'agent:host-12/raid:md0',
+      resourceType: 'agent-storage',
+      message: 'RAID array degraded',
+      href: '/standalone/machines',
+      platformType: 'agent',
+    },
+    {
+      name: 'an agent custom sensor alert to Machines',
+      resourceId: 'agent:host-12/sensor:temp1',
+      resourceType: 'agent-sensor',
+      message: 'Sensor temperature high',
+      href: '/standalone/machines',
+      platformType: 'agent',
+    },
+    {
+      name: 'a TrueNAS pool metric alert to TrueNAS Storage',
       resourceId: 'truenas-1:pool:tank',
       resourceType: 'truenas-pool',
       message: 'Usage at 92%',
-      href: '/truenas/overview',
+      href: '/truenas/storage',
       platformType: 'truenas',
+    },
+    {
+      name: 'a PBS server alert to Proxmox Backups',
+      resourceId: 'pbs-main',
+      resourceType: 'pbs',
+      message: 'PBS server pbs-main is offline',
+      href: '/proxmox/backups',
+      platformType: 'proxmox',
+    },
+    {
+      name: 'a PMG gateway alert to Proxmox Mail',
+      resourceId: 'pmg-eu',
+      resourceType: 'pmg',
+      message: 'PMG queue age exceeded',
+      href: '/proxmox/mail',
+      platformType: 'proxmox',
+    },
+    {
+      name: 'a Ceph cluster alert to Proxmox Ceph',
+      resourceId: 'ceph-cluster-1',
+      resourceType: 'ceph',
+      message: 'Ceph cluster degraded',
+      href: '/proxmox/ceph',
+      platformType: 'proxmox',
+    },
+    {
+      name: 'a Proxmox physical disk alert to Proxmox Storage Disks',
+      resourceId: 'pve1/disk:nvme0n1',
+      resourceType: 'proxmox-disk',
+      message: 'SSD wearout below 10%',
+      href: '/proxmox/storage?tab=disks',
+      platformType: 'proxmox',
+    },
+    {
+      name: 'a Docker Swarm service alert to Docker Swarm',
+      resourceId: 'docker:swarm-1/service:api',
+      resourceType: 'docker-service',
+      message: 'Docker service unhealthy',
+      href: '/docker/swarm',
+      platformType: 'docker',
     },
     {
       // Guest ids embed the cluster and node names the user chose.
