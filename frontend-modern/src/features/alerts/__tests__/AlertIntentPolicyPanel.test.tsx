@@ -624,4 +624,156 @@ describe('AlertIntentPolicyPanel', () => {
       await screen.findByText(/Restore Normal monitoring in the resource's Manage tab/i),
     ).toBeInTheDocument();
   });
+
+  it('defaults honorOperatorState to checked matching backend factory default and warns on unsaved default edits', async () => {
+    vi.mocked(AlertIntentPoliciesAPI.get).mockResolvedValueOnce({
+      schemaVersion: 1,
+      revision: 0,
+      defaults: {
+        'state.offline': {
+          backupOffline: { enabled: true, postGraceSeconds: 90, maxDeferralSeconds: 1800 },
+        },
+      },
+      resourceTypes: {
+        guest: {
+          'state.offline': { graceSeconds: 120 },
+        },
+      },
+      resources: {},
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const honorCheckbox = await screen.findByLabelText(
+      'Honor maintenance and intentionally-offline state',
+    );
+    expect(honorCheckbox).toBeChecked();
+    expect(screen.getByLabelText('Extend offline grace during Proxmox backups')).toBeChecked();
+    expect(
+      screen.queryByText(
+        'Default policy has unsaved edits. Save defaults to apply them to alerts and preview.',
+      ),
+    ).not.toBeInTheDocument();
+
+    const tolerance = screen.getByLabelText(/^VM \/ container powered-off tolerance \(seconds\)/);
+    fireEvent.input(tolerance, { target: { value: '180' } });
+    expect(
+      screen.getByText(
+        'Default policy has unsaved edits. Save defaults to apply them to alerts and preview.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+    await waitFor(() => expect(AlertIntentPoliciesAPI.update).toHaveBeenCalledTimes(1));
+    const saved = vi.mocked(AlertIntentPoliciesAPI.update).mock.calls[0][0];
+    expect(saved.resourceTypes?.guest?.['state.offline']).toEqual({
+      graceSeconds: 180,
+      honorOperatorState: true,
+      backupOffline: { enabled: true, postGraceSeconds: 90, maxDeferralSeconds: 1800 },
+    });
+    expect(saved.defaults?.['incident.availability']?.honorOperatorState).toBe(true);
+    expect(
+      screen.queryByText(
+        'Default policy has unsaved edits. Save defaults to apply them to alerts and preview.',
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it('lists saved per-resource overrides including non-inventory sensors and lets operators select and remove them', async () => {
+    const sensorId = 'agent:macbook-pve/sensor:tb0t';
+    vi.mocked(AlertIntentPoliciesAPI.get).mockResolvedValueOnce({
+      ...baseDocument(),
+      resources: {
+        [resource.id]: {
+          'state.offline': { graceSeconds: 300, honorOperatorState: false },
+        },
+        [sensorId]: {
+          'metric.temperature': { graceSeconds: 900 },
+        },
+      },
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const list = await screen.findByTestId('alert-intent-saved-overrides');
+    expect(list).toHaveTextContent('database · vm');
+    expect(list).toHaveTextContent('Grace 5m · Ignore operator state');
+    expect(list).toHaveTextContent(sensorId);
+    expect(list).toHaveTextContent('Not in current inventory');
+    expect(list).toHaveTextContent('Grace 15m');
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Edit ${sensorId} Temperature threshold override`,
+      }),
+    );
+    expect(screen.getByLabelText('Resource')).toHaveValue(sensorId);
+    expect(screen.getByLabelText('Signal')).toHaveValue('metric.temperature');
+    expect(screen.getByLabelText(/^Grace override \(seconds\)/)).toHaveValue(900);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove override' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm remove' }));
+    await waitFor(() => expect(AlertIntentPoliciesAPI.update).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(AlertIntentPoliciesAPI.update).mock.calls[0][0].resources).toEqual({
+      [resource.id]: {
+        'state.offline': { graceSeconds: 300, honorOperatorState: false },
+      },
+    });
+  });
+
+  it('shows preview policy provenance and hides mutating controls in read-only sessions', async () => {
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: true,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: undefined,
+    });
+    vi.mocked(AlertIntentPoliciesAPI.get).mockResolvedValueOnce({
+      ...baseDocument(),
+      resources: {
+        [resource.id]: {
+          'state.offline': { graceSeconds: 300, honorOperatorState: false },
+        },
+      },
+    });
+    vi.mocked(AlertIntentPoliciesAPI.preview).mockResolvedValueOnce({
+      resourceId: resource.id,
+      resourceType: resource.type,
+      signal: 'state.offline',
+      status: 'pending_grace',
+      reason: 'grace_period',
+      effective: {
+        graceSeconds: 300,
+        honorOperatorState: false,
+        sources: {
+          graceSeconds: 'resources.vm-canonical.state.offline',
+          honorOperatorState: 'resources.vm-canonical.state.offline',
+        },
+        explicit: true,
+      },
+      remainingSeconds: 245,
+      contexts: [],
+      warnings: [],
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    expect(screen.queryByRole('button', { name: 'Save defaults' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save override' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove override' })).not.toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview current policy' }));
+    expect(await screen.findByTestId('alert-intent-preview-provenance')).toHaveTextContent(
+      'Grace from resource override · Ignores operator state (resource override)',
+    );
+  });
 });

@@ -6,11 +6,16 @@ import type {
 } from '@/api/alertIntentPolicies';
 import {
   countAlertIntentResourceOverrides,
+  formatAlertIntentPolicySource,
   formatIntentDuration,
   formatIntentPreviewReason,
   formatIntentPreviewTimestamp,
   getAlertIntentPolicySummary,
   getAlertIntentPreviewPresentation,
+  getAlertIntentSignalLabel,
+  listAlertIntentResourceOverrides,
+  resolveAlertIntentDefaults,
+  summarizeAlertIntentRule,
 } from '@/utils/alertIntentPresentation';
 
 describe('alertIntentPresentation', () => {
@@ -156,6 +161,160 @@ describe('alertIntentPresentation', () => {
     expect(countAlertIntentResourceOverrides(doc)).toBe(2);
     expect(getAlertIntentPolicySummary(doc)).toBe(
       'Guest offline grace 5m · Availability grace 1m · Honors operator state · Backup-aware deferral · 2 resource overrides',
+    );
+  });
+
+  it('resolves inherited default fields with factory honorOperatorState=true and surfaces disabled operator state in summary', () => {
+    const emptyResolved = resolveAlertIntentDefaults({
+      schemaVersion: 1,
+      revision: 0,
+      defaults: {},
+      resourceTypes: {},
+      resources: {},
+    });
+    expect(emptyResolved.honorOperatorState).toBe(true);
+    expect(emptyResolved.explicitOfflineHonorOperatorState).toBeUndefined();
+    expect(emptyResolved.backupOffline).toEqual({
+      enabled: false,
+      postGraceSeconds: 60,
+      maxDeferralSeconds: 3600,
+    });
+
+    const inheritedDoc: AlertIntentPolicyDocument = {
+      schemaVersion: 1,
+      revision: 2,
+      defaults: {
+        '*': { honorOperatorState: false },
+        'state.offline': {
+          graceSeconds: 45,
+          backupOffline: { enabled: true, postGraceSeconds: 90, maxDeferralSeconds: 1800 },
+        },
+      },
+      resourceTypes: {
+        guest: {
+          'state.offline': { graceSeconds: 120 },
+        },
+      },
+      resources: {},
+    };
+    const resolved = resolveAlertIntentDefaults(inheritedDoc);
+    expect(resolved.offlineGraceSeconds).toBe(120);
+    expect(resolved.honorOperatorState).toBe(false);
+    expect(resolved.backupOffline).toEqual({
+      enabled: true,
+      postGraceSeconds: 90,
+      maxDeferralSeconds: 1800,
+    });
+    expect(getAlertIntentPolicySummary(inheritedDoc)).toBe(
+      'Guest offline grace 2m · Ignores operator state · Backup-aware deferral',
+    );
+
+    const availabilityDisabledOnly: AlertIntentPolicyDocument = {
+      schemaVersion: 1,
+      revision: 3,
+      defaults: {
+        'incident.availability': { honorOperatorState: false },
+      },
+      resourceTypes: {},
+      resources: {},
+    };
+    expect(resolveAlertIntentDefaults(availabilityDisabledOnly).honorOperatorState).toBe(false);
+    expect(getAlertIntentPolicySummary(availabilityDisabledOnly)).toBe(
+      'Availability ignores operator state',
+    );
+  });
+
+  it('lists and summarizes saved resource overrides including wildcard and custom metric signals', () => {
+    expect(getAlertIntentSignalLabel('*')).toBe('All signals');
+    expect(getAlertIntentSignalLabel('metric.io_wait')).toBe('Io wait threshold');
+    expect(
+      summarizeAlertIntentRule(
+        {
+          graceSeconds: 180,
+          honorOperatorState: false,
+          backupOffline: { enabled: true, postGraceSeconds: 90, maxDeferralSeconds: 1800 },
+        },
+        'state.offline',
+      ),
+    ).toBe('Grace 3m · Ignore operator state · Extend during backups (1m 30s post, 30m max)');
+    expect(
+      summarizeAlertIntentRule(
+        {
+          honorOperatorState: true,
+          backupOffline: { enabled: false },
+        },
+        'state.offline',
+      ),
+    ).toBe('Honor operator state · Do not extend during backups');
+
+    const overrides = listAlertIntentResourceOverrides({
+      schemaVersion: 1,
+      revision: 1,
+      defaults: {},
+      resourceTypes: {},
+      resources: {
+        'vm-1': {
+          'metric.cpu': { graceSeconds: 600 },
+          'state.offline': { graceSeconds: 300, honorOperatorState: false },
+        },
+        'agent:host-1/sensor:tb0t': {
+          'metric.temperature': { graceSeconds: 900 },
+        },
+      },
+    });
+    expect(overrides).toHaveLength(3);
+    expect(overrides[0]).toMatchObject({
+      resourceId: 'agent:host-1/sensor:tb0t',
+      signal: 'metric.temperature',
+      signalLabel: 'Temperature threshold',
+      summary: 'Grace 15m',
+    });
+    expect(overrides[1]).toMatchObject({
+      resourceId: 'vm-1',
+      signal: 'metric.cpu',
+      signalLabel: 'CPU threshold',
+      summary: 'Grace 10m',
+    });
+    expect(overrides[2]).toMatchObject({
+      resourceId: 'vm-1',
+      signal: 'state.offline',
+      signalLabel: 'Offline / powered off',
+      summary: 'Grace 5m · Ignore operator state',
+    });
+  });
+
+  it('formats preview policy provenance including explicit operator-state suppression disablement', () => {
+    expect(formatAlertIntentPolicySource('factory')).toBe('built-in default');
+    expect(formatAlertIntentPolicySource('defaults.state.offline')).toBe('global default');
+    expect(formatAlertIntentPolicySource('resourceTypes.guest.state.offline')).toBe(
+      'guest default',
+    );
+    expect(formatAlertIntentPolicySource('resources.vm-1.state.offline')).toBe('resource override');
+
+    const preview: AlertIntentPolicyPreview = {
+      resourceId: 'vm-1',
+      resourceType: 'vm',
+      signal: 'state.offline',
+      status: 'pending_grace',
+      reason: 'grace_period',
+      effective: {
+        graceSeconds: 300,
+        honorOperatorState: false,
+        backupOffline: { enabled: true, postGraceSeconds: 60, maxDeferralSeconds: 3600 },
+        sources: {
+          graceSeconds: 'resources.vm-1.state.offline',
+          honorOperatorState: 'resourceTypes.guest.state.offline',
+          backupOffline: 'defaults.state.offline',
+        },
+        explicit: true,
+      },
+      remainingSeconds: 245,
+      contexts: [],
+      warnings: [],
+    };
+    const presentation = getAlertIntentPreviewPresentation(preview);
+    expect(presentation.sourceSummary).toBe(
+      'Grace from resource override · Ignores operator state (guest default) · Backup deferral enabled (global default)',
     );
   });
 });
