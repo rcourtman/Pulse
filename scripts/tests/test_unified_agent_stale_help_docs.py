@@ -31,6 +31,13 @@ class UnifiedAgentStaleHelpDocsTest(unittest.TestCase):
             "Server-anchored staleness clocks:",
             "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps, never snapshot `lastUpdate` timestamps",
             "Published releases through v6.10.0 do not yet include this server-clock anchoring.",
+            "explicit `error`, `failed`, or `unauthorized` status",
+            "Agent collection failed for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until collection recovers.",
+            "amber **Collection error** indicator and inline `Collection error · <age>` (or `Collection error`) cue on desktop and phones",
+            "`(error)` marker in the **Agent** column",
+            "`Agent collection failed.` (or `Agent authentication failed.` for `unauthorized`)",
+            "Explicit `stale` status stays under quiet staleness even if an older error lingers.",
+            "Machine search matches `collection error` exclusively for collection-errored hosts while `stale data` continues to match all impaired hosts.",
         )
         for phrase in required_phrases:
             with self.subTest(phrase=phrase):
@@ -45,6 +52,14 @@ class UnifiedAgentStaleHelpDocsTest(unittest.TestCase):
         self.assertIn("detailLead: 'Agent has stopped reporting.'", src)
         self.assertIn("const detailLead = 'Host agent has not reported recently';", src)
         self.assertIn("badge: age ? `stale · ${age}` : 'stale'", src)
+        self.assertIn("const COLLECTION_ERROR_AGENT_STATUSES = new Set(['error', 'failed', 'unauthorized']);", src)
+        self.assertIn("const COLLECTION_ERROR_LABEL = 'Collection error';", src)
+        self.assertIn("'Agent authentication failed.'", src)
+        self.assertIn("'Agent collection failed.'", src)
+        model_src = (
+            REPO_ROOT / "frontend-modern/src/features/standalone/agentMachineTableModel.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("'stale data'", model_src)
 
 
 if __name__ == "__main__":

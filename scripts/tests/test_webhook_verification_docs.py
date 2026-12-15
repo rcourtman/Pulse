@@ -379,15 +379,23 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             ("In progress", delivery_rehearsal),
             ("formatAlertSeverityLabel(run().level)", delivery_rehearsal),
             ('aria-label="Send recovery and finish rehearsal"', delivery_rehearsal),
+            ("Cause (recent list):", delivery_log_card),
+            ("isDeliveryFailureClassNotRetried", delivery_log_card),
+            ("Retained deliveries keep the settings saved when they were queued", destinations_presentation),
+            ("Wait until provider rate limits clear before retrying rate-limited deliveries.", destinations_presentation),
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, source)
 
         for phrase in (
+            "Selecting a cause in **Failure causes** (7-day queue totals) or using the **Cause (recent list)** filter chips in **Recent delivery activity** (counts for the attempts listed below) narrows the list to matching attempts.",
+            "non-retryable failed rows also carry a per-row **Not retried** tag before `Cause:`.",
             "held and deferred rows show their reason and explanation inline without hover alongside readable alert-type labels",
             "**Rehearse alert delivery**, an **In progress** badge stays visible on the collapsed disclosure while a rehearsal is active, runs show formatted severity badges, and **Send recovery and finish rehearsal** closes the active rehearsal.",
             "Before choosing **Retry retained deliveries** or **Dismiss retained failures**",
             "Both actions open an inline confirmation panel (**Confirm retry** / **Cancel** or **Confirm dismiss** / **Cancel**) showing the retained-failure count before running.",
+            "When non-retryable causes are present, the retry confirmation also warns that retained deliveries keep the settings saved at queue time and should be dismissed if you updated destination settings inside Pulse.",
+            "When rate-limited deliveries are queued, it advises waiting for provider rate limits to clear before retrying.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)

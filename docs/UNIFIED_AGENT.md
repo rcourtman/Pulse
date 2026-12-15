@@ -413,7 +413,18 @@ readings rather than presenting them as live:
   (`Agent has stopped reporting.` with `Last report <age>. Showing last known readings.`
   and `Last error:` when recorded) until the agent reports again. A host enters
   this state when backend health or the agent source marks it stale or
-  impaired, or when its last report exceeds 5 minutes.
+  impaired, or when its last report exceeds 5 minutes. When the agent source
+  reports an explicit `error`, `failed`, or `unauthorized` status (or an error
+  before a status is established on a non-stale host), Machines separates it
+  from quiet staleness with a dedicated banner
+  (`Agent collection failed for <host> (<age>). CPU, memory, disk, and sensor readings shown are last known values until collection recovers.`),
+  an amber **Collection error** indicator and inline `Collection error · <age>`
+  (or `Collection error`) cue on desktop and phones, an `(error)` marker in the
+  **Agent** column, and a drawer notice reading `Agent collection failed.` (or
+  `Agent authentication failed.` for `unauthorized`). Explicit `stale` status
+  stays under quiet staleness even if an older error lingers. Machine search
+  matches `collection error` exclusively for collection-errored hosts while
+  `stale data` continues to match all impaired hosts.
 - On **Machines → VMs**, an inline warning banner above the VMs table reports
   `Host agent telemetry is stale for <host>. VM states and metrics shown for affected guests are last known values.`,
   and affected guests carry an inline `stale · <age>` (or `stale`) cue and
