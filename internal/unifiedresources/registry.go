@@ -1666,8 +1666,10 @@ func (rr *ResourceRegistry) ListReadOnlyWithMetricsTargets() ([]Resource, map[st
 		}
 		sortResourcePtrsByName(ptrs)
 		cached := make([]Resource, len(ptrs))
+		arena := newResourceCloneArena(len(ptrs))
 		for i, r := range ptrs {
-			cached[i] = cloneMaterializedResource(r)
+			arena.setRemaining(len(ptrs) - i)
+			cached[i] = arena.cloneMaterializedResource(r)
 		}
 		rr.cachedReadOnlyList = cached
 		rr.cachedReadOnlyTargets = targets
@@ -1712,8 +1714,10 @@ func (rr *ResourceRegistry) listMaterialized(withTargets bool) ([]Resource, map[
 		}
 		sortResourcePtrsByName(ptrs)
 		out := make([]Resource, len(ptrs))
+		arena := newResourceCloneArena(len(ptrs))
 		for i, r := range ptrs {
-			out[i] = cloneMaterializedResource(r)
+			arena.setRemaining(len(ptrs) - i)
+			out[i] = arena.cloneMaterializedResource(r)
 		}
 		rr.mu.RUnlock()
 		return out, targets
