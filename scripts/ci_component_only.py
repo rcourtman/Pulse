@@ -18,15 +18,37 @@ COMPONENT_HELPER = re.compile(
     rb"frontend-modern/src/components/(?:[A-Za-z0-9_-]+/)*"
     rb"(?:use[A-Z][A-Za-z0-9_-]*|[A-Za-z][A-Za-z0-9_-]*(?:Model|Presentation))\.ts"
 )
-UTIL_PRESENTATION = re.compile(
-    rb"frontend-modern/src/utils/[A-Za-z][A-Za-z0-9_-]*Presentation\.ts"
+PAGE_COMPONENT = re.compile(
+    rb"frontend-modern/src/pages/[A-Za-z][A-Za-z0-9_-]*\.tsx"
+)
+STORE_MODULE = re.compile(
+    rb"frontend-modern/src/stores/[A-Za-z][A-Za-z0-9_-]*\.ts"
+)
+UTIL_MODULE = re.compile(
+    rb"frontend-modern/src/utils/[A-Za-z][A-Za-z0-9_-]*\.ts"
+)
+EXCLUDED_UTIL_STEMS = frozenset(
+    {
+        b"agentInstallCommand",
+        b"apiClient",
+        b"featureReleases",
+        b"workloads",
+    }
+)
+EXCLUDED_UTIL_MODULES = frozenset(
+    b"frontend-modern/src/utils/" + stem + b".ts" for stem in EXCLUDED_UTIL_STEMS
+)
+EXCLUDED_UTIL_TEST = re.compile(
+    rb"frontend-modern/src/utils/(?:__tests__/)?"
+    rb"(?:" + b"|".join(sorted(EXCLUDED_UTIL_STEMS)) + rb")"
+    rb"(?:\.[A-Za-z0-9_-]+)*\.(?:test|spec)\.tsx?"
 )
 TEST = re.compile(
     rb"(?:"
     + SOURCE_DIR
     + rb"[A-Za-z0-9_.-]+\.(?:test|spec)\.tsx?|"
-    + rb"frontend-modern/src/utils/(?:__tests__/)?[A-Za-z][A-Za-z0-9_-]*Presentation"
-    + rb"(?:\.[A-Za-z0-9_-]+)*\.(?:test|spec)\.tsx?"
+    + rb"frontend-modern/src/(?:pages|stores|utils)/(?:__tests__/)?"
+    + rb"[A-Za-z0-9_.-]+\.(?:test|spec)\.tsx?"
     + rb")"
 )
 # Include both sides of every change. A symlink, submodule, executable or
@@ -41,13 +63,23 @@ REGULAR_CHANGE = re.compile(
 def is_admitted_component_source(path):
     if b"/__tests__/" in path:
         return False
+    if path in EXCLUDED_UTIL_MODULES:
+        return False
     return bool(
         COMPONENT.fullmatch(path)
         or COMPONENT_STYLE.fullmatch(path)
         or FEATURE_HELPER.fullmatch(path)
         or COMPONENT_HELPER.fullmatch(path)
-        or UTIL_PRESENTATION.fullmatch(path)
+        or PAGE_COMPONENT.fullmatch(path)
+        or STORE_MODULE.fullmatch(path)
+        or UTIL_MODULE.fullmatch(path)
     )
+
+
+def is_admitted_component_test(path):
+    if EXCLUDED_UTIL_TEST.fullmatch(path):
+        return False
+    return bool(TEST.fullmatch(path))
 
 
 def component_only_diff(base, head):
@@ -75,7 +107,7 @@ def component_only_diff(base, head):
             return False
         if is_admitted_component_source(path):
             has_component = True
-        elif not (TEST.fullmatch(path) or RECEIPT.fullmatch(path)):
+        elif not (is_admitted_component_test(path) or RECEIPT.fullmatch(path)):
             return False
     return has_component
 
