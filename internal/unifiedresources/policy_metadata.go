@@ -1,8 +1,8 @@
 package unifiedresources
 
 import (
-	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -224,53 +224,135 @@ func buildResourceRoutingPolicy(resource Resource, sensitivity ResourceSensitivi
 }
 
 func buildAISafeSummary(resource Resource, sensitivity ResourceSensitivity) string {
-	parts := []string{
-		fmt.Sprintf("%s resource", resourceSummaryType(resource)),
-	}
+	var stack [256]byte
+	buf := append(stack[:0], resourceSummaryType(resource)...)
+	buf = append(buf, " resource"...)
 
 	if status := strings.TrimSpace(string(resource.Status)); status != "" {
-		parts = append(parts, "status "+status)
+		buf = append(buf, "; status "...)
+		buf = append(buf, status...)
 	}
 
 	if len(resource.Sources) > 0 {
-		sources := make([]string, 0, len(resource.Sources))
-		for _, source := range resource.Sources {
-			if trimmed := strings.TrimSpace(string(source)); trimmed != "" {
-				sources = append(sources, trimmed)
-			}
-		}
-		sort.Strings(sources)
-		sources = uniqueTrimmed(sources...)
-		if len(sources) > 0 {
-			parts = append(parts, "sources "+strings.Join(sources, "+"))
-		}
+		buf = appendAISafeSummarySources(buf, resource.Sources)
 	}
 
 	if resource.ParentID != nil && strings.TrimSpace(*resource.ParentID) != "" {
-		parts = append(parts, "linked to parent resource")
+		buf = append(buf, "; linked to parent resource"...)
 	}
 	if resource.ChildCount > 0 {
-		parts = append(parts, fmt.Sprintf("%d child resources", resource.ChildCount))
+		buf = append(buf, "; "...)
+		buf = strconv.AppendInt(buf, int64(resource.ChildCount), 10)
+		buf = append(buf, " child resources"...)
 	}
 	if resource.IncidentCount > 0 {
-		incidentText := fmt.Sprintf("%d incident", resource.IncidentCount)
+		buf = append(buf, "; "...)
+		buf = strconv.AppendInt(buf, int64(resource.IncidentCount), 10)
+		buf = append(buf, " incident"...)
 		if resource.IncidentCount != 1 {
-			incidentText += "s"
+			buf = append(buf, 's')
 		}
 		if severity := strings.TrimSpace(string(resource.IncidentSeverity)); severity != "" {
-			incidentText += ", " + severity + " severity"
+			buf = append(buf, ", "...)
+			buf = append(buf, severity...)
+			buf = append(buf, " severity"...)
 		}
-		parts = append(parts, incidentText)
 	}
 
 	switch sensitivity {
-	case ResourceSensitivitySensitive:
-		parts = append(parts, resourceAISafeSummaryPolicySuffix(sensitivity))
-	case ResourceSensitivityRestricted:
-		parts = append(parts, resourceAISafeSummaryPolicySuffix(sensitivity))
+	case ResourceSensitivitySensitive, ResourceSensitivityRestricted:
+		buf = append(buf, "; "...)
+		buf = append(buf, resourceAISafeSummaryPolicySuffix(sensitivity)...)
 	}
 
-	return strings.Join(parts, "; ")
+	return string(buf)
+}
+
+func appendAISafeSummarySources(buf []byte, raw []DataSource) []byte {
+	if len(raw) == 1 {
+		if trimmed := strings.TrimSpace(string(raw[0])); trimmed != "" {
+			buf = append(buf, "; sources "...)
+			buf = append(buf, trimmed...)
+		}
+		return buf
+	}
+
+	if len(raw) <= 4 {
+		var small [4]string
+		n := 0
+		ascii := true
+		for _, source := range raw {
+			trimmed := strings.TrimSpace(string(source))
+			if trimmed == "" {
+				continue
+			}
+			for i := 0; i < len(trimmed); i++ {
+				if trimmed[i] >= 0x80 {
+					ascii = false
+					break
+				}
+			}
+			small[n] = trimmed
+			n++
+		}
+		if n == 0 {
+			return buf
+		}
+		if ascii {
+			for i := 1; i < n; i++ {
+				cur := small[i]
+				j := i - 1
+				for j >= 0 && small[j] > cur {
+					small[j+1] = small[j]
+					j--
+				}
+				small[j+1] = cur
+			}
+			buf = append(buf, "; sources "...)
+			first := true
+			for i := 0; i < n; i++ {
+				dup := false
+				for j := 0; j < i; j++ {
+					if strings.EqualFold(small[j], small[i]) {
+						dup = true
+						break
+					}
+				}
+				if dup {
+					continue
+				}
+				if !first {
+					buf = append(buf, '+')
+				}
+				buf = append(buf, small[i]...)
+				first = false
+			}
+			return buf
+		}
+	}
+
+	sources := make([]string, 0, len(raw))
+	for _, source := range raw {
+		if trimmed := strings.TrimSpace(string(source)); trimmed != "" {
+			sources = append(sources, trimmed)
+		}
+	}
+	if len(sources) == 0 {
+		return buf
+	}
+	sort.Strings(sources)
+	sources = uniqueTrimmed(sources...)
+	if len(sources) == 0 {
+		return buf
+	}
+	buf = append(buf, "; sources "...)
+	for i, src := range sources {
+		if i > 0 {
+			buf = append(buf, '+')
+		}
+		buf = append(buf, src...)
+	}
+	return buf
 }
 
 func resourceAISafeSummaryPolicySuffix(sensitivity ResourceSensitivity) string {
