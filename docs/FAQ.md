@@ -1002,6 +1002,15 @@ so it does not prove that live alerts or previously queued deliveries succeeded.
   sleeping in the transport loop or dead-lettering the burst before the window
   reopens. When an external provider returns a rate limit, avoid repeated
   manual tests and retries.
+- **Held and deferred alerts:** Active alert cards in **Alerts → Overview** and
+  **Held & deferred** rows in **Alerts → Notifications → Recent delivery
+  activity** show plain-language suppression reasons rather than raw internal
+  tokens, including **Snoozed**, **Grouped under primary alert**, **Awaiting
+  backup check**, **Maintenance window**, **Resource muted**, **Resource
+  retired**, **Expected offline**, **Container runtime muted**, and **Flapping**
+  (with the pause end time when available). A held or deferred alert is
+  intentionally suppressed by policy or operator state rather than a failed
+  destination.
 - **Recovering or clearing retained failures:** After editing a destination,
   save it and send one **Test** to confirm it arrives. **Retry retained
   deliveries** resends using the settings saved when those deliveries were

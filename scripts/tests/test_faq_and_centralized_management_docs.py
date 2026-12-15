@@ -43,6 +43,31 @@ class FaqAndCentralizedManagementDocsTest(unittest.TestCase):
             faq_norm,
         )
 
+    def test_faq_matches_alert_suppression_reasons_in_overview_and_delivery_log(self):
+        faq_norm = " ".join(FAQ_DOC.read_text(encoding="utf-8").split())
+        presentation = (
+            ROOT / "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "return 'Snoozed';",
+            "return 'Grouped under primary alert';",
+            "return 'Awaiting backup check';",
+            "return 'Maintenance window';",
+            "return 'Resource muted';",
+            "return 'Resource retired';",
+            "return 'Expected offline';",
+            "return 'Container runtime muted';",
+            "Flapping: notifications paused until ${until}",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, presentation)
+
+        self.assertIn(
+            "Active alert cards in **Alerts → Overview** and **Held & deferred** rows in **Alerts → Notifications → Recent delivery activity** show plain-language suppression reasons rather than raw internal tokens, including **Snoozed**, **Grouped under primary alert**, **Awaiting backup check**, **Maintenance window**, **Resource muted**, **Resource retired**, **Expected offline**, **Container runtime muted**, and **Flapping** (with the pause end time when available).",
+            faq_norm,
+        )
+
     def test_centralized_management_matches_machines_collection_error_and_server_clock(self):
         cm_norm = " ".join(CM_DOC.read_text(encoding="utf-8").split())
         staleness = (

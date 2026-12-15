@@ -232,7 +232,13 @@ category (matching **Delivery rehearsal**) and attempt count when more than one
 attempt was made, and non-retryable failed rows also carry a per-row **Not
 retried** tag before `Cause:`. In the same list, held and deferred rows show their reason and explanation
 inline without hover alongside readable alert-type labels, and grouped
-multi-alert deliveries expand to list every alert ID in the batch. When you use
+multi-alert deliveries expand to list every alert ID in the batch. Both
+**Recent delivery activity** and active alert cards in **Alerts → Overview**
+render plain-language suppression reasons (**Snoozed**, **Grouped under primary
+alert**, **Awaiting backup check**, **Maintenance window**, **Resource muted**,
+**Resource retired**, **Expected offline**, **Container runtime muted**, and
+**Flapping** with its pause end time when available) rather than raw
+`snake_case` tokens. When you use
 **Rehearse alert delivery**, an **In progress** badge stays visible on the
 collapsed disclosure while a rehearsal is active, runs show formatted severity
 badges, and **Send recovery and finish rehearsal** closes the active rehearsal.
