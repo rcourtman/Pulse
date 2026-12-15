@@ -19,7 +19,7 @@ import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { formatRelativeTime } from '@/utils/format';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { ResourceCapability } from '@/types/resource';
 import { describeResourceInventoryOwnership } from '@/utils/resourceMonitoringPolicy';
 

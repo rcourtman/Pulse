@@ -49,6 +49,7 @@ import {
   getAlertIntentPreviewPresentation,
 } from '@/utils/alertIntentPresentation';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 const SIGNALS: ReadonlyArray<{ value: AlertIntentSignal; label: string }> = [
   { value: 'state.offline', label: 'Offline / powered off' },
@@ -506,17 +507,18 @@ export function AlertIntentPolicyPanel(props: {
     setPreviewing(true);
     setError(null);
     try {
+      const previewNowIso = new Date(getServerNow()).toISOString();
       setPreview(
         await AlertIntentPoliciesAPI.preview({
           resourceId: resource.id,
           resourceType: resource.type,
           signal: signal(),
           conditionActive: true,
-          firstMatchedAt: new Date().toISOString(),
+          firstMatchedAt: previewNowIso,
           ...(signal() === 'state.offline'
             ? {
                 backupActive: previewBackupActive(),
-                backupObservedAt: new Date().toISOString(),
+                backupObservedAt: previewNowIso,
               }
             : {}),
         }),

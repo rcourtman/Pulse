@@ -6,6 +6,7 @@ import type {
   AgentLookupResponse,
 } from '@/types/api';
 import { apiFetch, apiFetchJSON } from '@/utils/apiClient';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   assertAPIResponseOK,
   assertAPIResponseOKOrAllowedStatus,
@@ -276,7 +277,7 @@ export class MonitoringAPI {
       return null;
     }
 
-    identity.lastSeen = coerceTimestampMillis(identity.lastSeen, Date.now());
+    identity.lastSeen = coerceTimestampMillis(identity.lastSeen, getServerNow());
 
     data.agent = identity;
     return data;
