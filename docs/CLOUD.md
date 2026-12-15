@@ -76,7 +76,7 @@ tokens. See
 
 Add your Proxmox VE, PBS, PMG, or TrueNAS systems via **Settings → Infrastructure** (**Add infrastructure**). For Proxmox VE and Proxmox Backup Server hosts on private networks, hosted Pulse Cloud workspaces use outbound Pulse agents and zero-VPN Proxmox/PBS proxying rather than inbound firewall ports (see [MSP Multi-Client Management](MSP.md)).
 
-Hosted Pulse Cloud workspaces refuse direct outbound connections, availability checks, address probes, and SMTP targets pointing to private networks, loopback, link-local, cloud metadata, or shared/special-use internal ranges (`100.64.0.0/10` such as carrier-grade NAT or Tailscale overlays, `192.0.0.0/24`, `198.18.0.0/15`, and `240.0.0.0/4`). External watchdog (dead-man switch) ping URLs (`/api/alerts/deadman`, HTTP `403` without saving) enforce those same hosted-tenant refusals in addition to the unconditional cloud metadata floor. Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks also enforce the shared cloud metadata and credential endpoint floor ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and dial time, and Cloud Companion off-site webhooks refuse private, loopback, link-local, and shared/special-use internal ranges. AI `fetch_url` enforces the same unconditional cloud metadata floor with pre-connect pinned-IP dialing. Hosted Pulse Cloud also ignores `PULSE_SSO_TRUSTED_ORIGINS`, so SSO providers must be reachable on public endpoints rather than loopback or link-local addresses. Use outbound Pulse agents for private or overlay-network infrastructure, and public endpoints for direct checks, External watchdog pings, SSO, or SMTP.
+Hosted Pulse Cloud workspaces refuse direct outbound connections, availability checks, address probes, and SMTP targets pointing to private networks, loopback, link-local, cloud metadata, or shared/special-use internal ranges (`100.64.0.0/10` such as carrier-grade NAT or Tailscale overlays, `192.0.0.0/24`, `198.18.0.0/15`, and `240.0.0.0/4`). External watchdog (dead-man switch) ping URLs (`/api/alerts/deadman`, HTTP `403` without saving) enforce those same hosted-tenant refusals in addition to the unconditional cloud metadata floor, and importing a configuration backup (`POST /api/config/import`) holds `deadMan.pingUrl` to the same policy, refusing the entire archive with HTTP `403` (`Backup not imported.`) before staging anything when it points at a blocked address. Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks also enforce the shared cloud metadata and credential endpoint floor ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and dial time, and Cloud Companion off-site webhooks refuse private, loopback, link-local, and shared/special-use internal ranges. AI `fetch_url` enforces the same unconditional cloud metadata floor with pre-connect pinned-IP dialing. Hosted Pulse Cloud also ignores `PULSE_SSO_TRUSTED_ORIGINS`, so SSO providers must be reachable on public endpoints rather than loopback or link-local addresses. Use outbound Pulse agents for private or overlay-network infrastructure, and public endpoints for direct checks, External watchdog pings, SSO, or SMTP.
 
 ### 4. Phone Alerts and Existing Mobile Pairings
 
@@ -84,7 +84,7 @@ Pulse Mobile is being retired on 31 March 2027, and Relay is no longer sold. For
 
 ### Monitoring Workspace Health in the Portal
 
-In the hosted Pulse Account portal ([cloud.pulserelay.pro/portal](https://cloud.pulserelay.pro/portal)), each active client row in **Clients** shows how recently a reporting agent checked in (`Last agent <age>`) alongside workspace **Setup**, **Alerts**, and **Health** status. When control-plane health checks stop updating for more than 5 minutes, the portal flags the workspace as **Stale** (for example, `Stale · 8m`) and moves it into **Review** instead of showing green **Healthy**. Both the latest health-check age and reporting-agent check-in recency appear in **Client onboarding**.
+In the hosted Pulse Account portal ([cloud.pulserelay.pro/portal](https://cloud.pulserelay.pro/portal)), each active client row in **Clients** shows how recently a reporting agent checked in (`Last agent <age>`) alongside workspace **Setup**, **Alerts**, and **Health** status. When control-plane health checks stop updating for more than 5 minutes, the portal flags the workspace as **Stale** (for example, `Stale · 8m`) and moves it into **Review** instead of showing green **Healthy**. Both the latest health-check age and reporting-agent check-in recency appear in **Client onboarding**. Client health-check staleness, recency ages, onboarding diagnostics, and provider plan expiry windows (`plan.expires_at`) anchor to the control plane's live non-cached HTTP `Date` clock rather than the browser's local clock so workstation clock skew does not mark healthy workspaces stale or expire active plans early, while local 60-second reload cooldowns keep using local elapsed time.
 
 ## Data & Privacy
 
@@ -140,7 +140,10 @@ stop before importing rather than cancel the source or run two connected copies.
    Backup**, using a strong, unique passphrase stored separately. If Cloud
    already has useful configuration, export it first. **Restore Configuration →
    Restore Backup** replaces the included settings and API-token records. It
-   does not merge them.
+   does not merge them. If the exported archive includes a private-network
+   External watchdog ping URL or another destination blocked by hosted tenant
+   outbound policy, Cloud refuses the entire import with HTTP `403` (`Backup not
+   imported.`) without changing existing settings.
 4. Re-create the excluded connections and settings you need. Retarget existing
    agents using the [address-change procedure](UNIFIED_AGENT.md#moving-pulse-to-a-new-address),
    not by uninstalling or re-enrolling them. It preserves the saved identity and

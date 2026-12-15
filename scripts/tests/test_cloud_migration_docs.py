@@ -356,6 +356,30 @@ class CloudMigrationDocsTest(unittest.TestCase):
         self.assertIn("func isBlockedFetchIP(ip net.IP) bool", ai_service)
         self.assertIn("securityutil.DialPinnedIPs(", ai_service)
 
+    def test_cloud_guide_documents_watchdog_import_refusal_and_portal_server_clock(self):
+        cloud_src = ROOT / "docs/CLOUD.md"
+        cloud_mirror = ROOT / "frontend-modern/public/docs/CLOUD.md"
+        self.assertEqual(cloud_src.read_bytes(), cloud_mirror.read_bytes())
+        cloud_flat = " ".join(cloud_src.read_text(encoding="utf-8").split())
+        for phrase in (
+            "importing a configuration backup (`POST /api/config/import`) holds `deadMan.pingUrl` to the same policy, refusing the entire archive with HTTP `403` (`Backup not imported.`) before staging anything",
+            "private-network External watchdog ping URL or another destination blocked by hosted tenant outbound policy, Cloud refuses the entire import with HTTP `403` (`Backup not imported.`)",
+            "Client health-check staleness, recency ages, onboarding diagnostics, and provider plan expiry windows (`plan.expires_at`) anchor to the control plane's live non-cached HTTP `Date` clock rather than the browser's local clock",
+            "local 60-second reload cooldowns keep using local elapsed time",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, cloud_flat)
+
+        import_limits = (ROOT / "internal/api/configapi/config_import_tenant_limits.go").read_text(encoding="utf-8")
+        self.assertIn('checkTenantImportDestination(ctx, "External watchdog", archive.DeadMan.PingURL)', import_limits)
+        server_clock = (ROOT / "internal/cloudcp/portal/frontend/src/server_clock.ts").read_text(encoding="utf-8")
+        self.assertIn("export function observePortalServerDateHeader(", server_clock)
+        workspace_pres = (ROOT / "internal/cloudcp/portal/frontend/src/workspace_presentation.ts").read_text(encoding="utf-8")
+        self.assertIn("export const WORKSPACE_HEALTH_STALE_MS = 5 * 60 * 1000;", workspace_pres)
+        self.assertIn("now = getPortalServerDate()", workspace_pres)
+        provider_plan = (ROOT / "internal/cloudcp/portal/frontend/src/provider_plan.ts").read_text(encoding="utf-8")
+        self.assertIn("getPortalServerNow", provider_plan)
+
 
 if __name__ == "__main__":
     unittest.main()
