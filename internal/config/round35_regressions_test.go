@@ -641,7 +641,18 @@ func TestRound39_OversizedSystemSettingsSaveRejectedAndPreservesPreviousFile(t *
 	if string(afterRaw) != string(beforeRaw) {
 		t.Fatal("failed oversized SaveSystemSettings modified previous system.json")
 	}
-	loaded, err := p.LoadSystemSettingsForConsent()
+	// The root import fence is process-global, so a parallel import test can
+	// hold it while this read runs. That fail-closed result is transient and
+	// says nothing about this directory's file; wait it out, bounded.
+	var loaded *SystemSettings
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		loaded, err = p.LoadSystemSettingsForConsent()
+		if !errors.Is(err, ErrRootImportActive) || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if err != nil || loaded == nil || loaded.PublicURL != "https://pulse.example" {
 		t.Fatalf("previous system.json no longer readable: loaded=%+v err=%v", loaded, err)
 	}

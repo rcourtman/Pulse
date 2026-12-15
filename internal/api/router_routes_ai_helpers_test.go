@@ -60,6 +60,14 @@ func setupAIRouteRouter(t *testing.T, opts aiRouteTestOptions) (*Router, string)
 	t.Cleanup(router.shutdownBackgroundWorkers)
 	router.aiSettingsHandler.defaultConfig = cfg
 	router.aiSettingsHandler.defaultPersistence = persistence
+	// The router built its own default AI service, which holds an open
+	// unified resource store (and its retention goroutine) under DataPath.
+	// Router shutdown only stops the service it can still see, so stop the
+	// one being replaced; otherwise it outlives the test and races
+	// t.TempDir removal.
+	if orig := router.aiSettingsHandler.defaultAIService; orig != nil {
+		orig.Stop()
+	}
 	svc := ai.NewService(persistence, nil)
 	if err := svc.LoadConfig(); err != nil {
 		t.Fatalf("LoadConfig: %v", err)
