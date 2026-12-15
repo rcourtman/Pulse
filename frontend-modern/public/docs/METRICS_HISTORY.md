@@ -131,6 +131,15 @@ qualified **last known** reading with the source's stale notice:
 - **Agents awaiting their first report**: before a newly connected agent sends
   its first report, Pulse withholds live fallback values so placeholder zeros do
   not appear as **current**.
+- **Server-anchored staleness clocks**: drawer stale-reading checks and relative
+  ages across vCenter, TrueNAS, standalone machines, and unified resources
+  anchor to live Pulse server wall time (derived from same-origin non-cached
+  HTTP `Date` headers and WebSocket `pong` timestamps, never snapshot
+  `lastUpdate`, with a 2.5 s engage / 1.5 s release deadband) rather than raw
+  workstation browser time. A skewed browser clock (such as a one-hour DST or
+  timezone mismatch) therefore does not falsely withhold live **current**
+  fallback readings or mark fresh sources stale. Published releases through
+  v6.10.0 do not yet include this server-clock anchoring.
 
 ### Zoom and custom time windows
 
@@ -369,6 +378,7 @@ every historical interval is present.
 Pulse bounds background SQLite writes and watches ingestion health independently of chart reads so a wedged storage volume or database failure cannot silently hide missing history:
 
 - **Bounded write transactions**: background `metrics_batch`, `availability_batch`, and `availability_delete` writes use a 45-second per-transaction context deadline (above SQLite's 30-second busy timeout) so ordinary lock contention still retries cleanly while a stalled statement or commit is interrupted rather than holding SQLite's WAL write lock indefinitely. During server shutdown, in-flight writes are bounded by the 5-second shutdown timeout (4 seconds when no explicit shutdown deadline is set) and maintenance queries cancel immediately.
+- **Primary-key ordered flush batches**: before inserting a coalesced `metrics_batch`, Pulse sorts the batch by the metrics table's primary key (`resource_type`, `resource_id`, `tier`, `timestamp`, `metric_type`) so each SQLite page is finished before moving on rather than spilling and rewriting dirty WAL pages mid-transaction under the 2000 KiB page cache. This reduces WAL write amplification on busy estates without raising SQLite's resident page cache.
 - **Incremental auto-vacuum and space reclamation**: brand-new `metrics.db` files are pre-initialized with `auto_vacuum=INCREMENTAL` and `journal_mode=WAL` before the pool opens, avoiding a full startup `VACUUM` on first boot. Existing stores created under SQLite's legacy `NONE` mode still run a one-time background `VACUUM` migration on startup (bounded to 30 minutes) so their header switches to `INCREMENTAL`. After retention pruning frees pages, Pulse reclaims up to 50,000 freelist pages per maintenance cycle via `PRAGMA incremental_vacuum` followed by `PRAGMA wal_checkpoint(TRUNCATE)`, skipping both when `freelist_count` is `0`. Do not run manual `VACUUM` or `DROP INDEX` commands against an active `metrics.db`.
 - **3-minute stall detection**: if an active ingestion write or an unbroken streak of write errors persists for 3 minutes (`DefaultIngestionStallAfter`), Pulse marks metrics ingestion stalled. One-time startup maintenance suppresses stall reporting for at most 35 minutes so a hung migration cannot mask an indefinite stall.
 - **In-app `metrics-persistence` warning alert**: every 30 seconds, Pulse checks lock-free ingestion health independently of whether an external watchdog is configured. While stalled, it raises the `metrics-persistence` system alert (**Metrics history is not being saved. Historical charts may have gaps until writes recover. Check server storage and the Pulse logs.**, including dropped-batch and queue counts when batches have been dropped). The alert clears automatically once `writeStalled` is false and `consecutiveWriteErrors` returns to `0`.

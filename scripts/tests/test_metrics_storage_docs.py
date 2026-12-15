@@ -92,9 +92,34 @@ class MetricsStorageDocsTest(unittest.TestCase):
             "Clock-only staleness alone does not withhold standalone machine metrics",
             "**Non-current physical-disk SMART temperatures**",
             "**Agents awaiting their first report**",
+            "**Server-anchored staleness clocks**",
+            "live Pulse server wall time",
+            "same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps",
+            "2.5 s engage / 1.5 s release deadband",
+            "Published releases through v6.10.0 do not yet include this server-clock anchoring",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
+
+        clock_ts = (
+            ROOT / "frontend-modern/src/utils/relativeTimeClock.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "export const SERVER_CLOCK_OFFSET_ENGAGE_MS = 2_500;",
+            "export const SERVER_CLOCK_OFFSET_RELEASE_MS = 1_500;",
+            "export function getServerNow(): number {",
+        ):
+            with self.subTest(clock_marker=marker):
+                self.assertIn(marker, clock_ts)
+
+        for rel_path in (
+            "frontend-modern/src/features/platformPage/resourceStaleness.ts",
+            "frontend-modern/src/features/standalone/standaloneStaleness.ts",
+            "frontend-modern/src/utils/truenasDatasetState.ts",
+            "frontend-modern/src/utils/vmwareDisplay.ts",
+        ):
+            with self.subTest(staleness_helper=rel_path):
+                self.assertIn("nowMs = getServerNow()", (ROOT / rel_path).read_text(encoding="utf-8"))
 
         model = (
             ROOT
@@ -172,6 +197,8 @@ class MetricsStorageDocsTest(unittest.TestCase):
             "PRAGMA incremental_vacuum(%d)",
             "PRAGMA wal_checkpoint(TRUNCATE)",
             "PRAGMA freelist_count",
+            "sortMetricBatchByKey(metrics)",
+            "func sortMetricBatchByKey(metrics []bufferedMetric)",
         ):
             with self.subTest(store_marker=marker):
                 self.assertIn(marker, store_go)
@@ -210,6 +237,9 @@ class MetricsStorageDocsTest(unittest.TestCase):
             "batches were dropped earlier since startup",
             "45-second per-transaction context deadline",
             "5-second shutdown timeout",
+            "Primary-key ordered flush batches",
+            "resource_type, resource_id, tier, timestamp, metric_type",
+            "2000 KiB page cache",
             "auto_vacuum=INCREMENTAL",
             "journal_mode=WAL",
             "avoiding a full startup VACUUM on first boot",
