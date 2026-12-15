@@ -1326,6 +1326,11 @@ func (a *Agent) loadPersistedReportQueue(queue *utils.Queue[agentshost.Report], 
 		// Neither the primary nor an observer may replay its queued inventory.
 		if !a.cfg.EnableAPTUpdateChecks {
 			item.Host.PackageUpdates = nil
+			// Redact legacy inventory without retroactively attributing a
+			// permission choice to a version that couldn't report one.
+			if item.Host.APTChecksEnabled != nil {
+				item.Host.APTChecksEnabled = new(false)
+			}
 		}
 		queue.Push(item)
 	}
@@ -1461,22 +1466,23 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 			Privilege:               collectPrivilegeStatus(a.commandAuthorityProfile),
 		},
 		Host: agentshost.HostInfo{
-			ID:             a.machineID,
-			Hostname:       a.hostname,
-			DisplayName:    a.displayName,
-			MachineID:      a.machineID,
-			Platform:       a.platform,
-			OSName:         a.osName,
-			OSVersion:      a.osVersion,
-			KernelVersion:  a.kernelVersion,
-			Architecture:   a.architecture,
-			CPUModel:       "",
-			CPUCount:       snapshot.CPUCount,
-			UptimeSeconds:  int64(uptime),
-			LoadAverage:    append([]float64(nil), snapshot.LoadAverage...),
-			ReportIP:       runtimeConfig.reportIP,
-			PackageUpdates: packageUpdates,
-			StorageCleanup: storageCleanup,
+			ID:               a.machineID,
+			Hostname:         a.hostname,
+			DisplayName:      a.displayName,
+			MachineID:        a.machineID,
+			Platform:         a.platform,
+			OSName:           a.osName,
+			OSVersion:        a.osVersion,
+			KernelVersion:    a.kernelVersion,
+			Architecture:     a.architecture,
+			CPUModel:         "",
+			CPUCount:         snapshot.CPUCount,
+			UptimeSeconds:    int64(uptime),
+			LoadAverage:      append([]float64(nil), snapshot.LoadAverage...),
+			ReportIP:         runtimeConfig.reportIP,
+			APTChecksEnabled: new(a.cfg.EnableAPTUpdateChecks),
+			PackageUpdates:   packageUpdates,
+			StorageCleanup:   storageCleanup,
 		},
 		Metrics: agentshost.Metrics{
 			CPUUsagePercent: snapshot.CPUUsagePercent,

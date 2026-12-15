@@ -6775,6 +6775,8 @@ and confirmed-empty rosters, recovery, and isolation from another tenant.
 
 ## Current State
 
+Agent reports distinguish an explicit APT opt-out from an older agent omitting the permission field. An observed upgrade or previous automatic report can establish the transition. Fresh installs and subsequent revocation do not trigger upgrade notices. An opt-out discards any package payload.
+
 `pulse_scheduler_claimed_poll_count` reports outstanding scheduler claims
 in the `waiting_for_slot` and `running` stages, split by `budget="within"`
 (including the exact deadline) and `budget="overdue"`. The same active

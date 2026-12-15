@@ -1027,6 +1027,7 @@ type AgentData struct {
 	RebuildSummary          string                   `json:"rebuildSummary,omitempty"`
 	CommandsEnabled         bool                     `json:"commandsEnabled,omitempty"`
 	OperationReceiptVersion int                      `json:"-"`
+	APTCheckState           string                   `json:"aptCheckState,omitempty"`
 	PackageUpdates          *AgentPackageUpdateMeta  `json:"packageUpdates,omitempty"`
 	StorageCleanup          *AgentStorageCleanupMeta `json:"storageCleanup,omitempty"`
 	ReportIP                string                   `json:"reportIp,omitempty"`

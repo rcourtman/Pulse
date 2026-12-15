@@ -5257,6 +5257,8 @@ vdev layout is reported` in
 
 ## Current State
 
+Agent continuity stores the APT permission transition alongside the agent version. No package inventory is retained in that journal. Missing capability evidence is unknown until the collector reports.
+
 - Persisted system settings and graceful shutdown touchpoint (2026-11-30): `system.json` adds `autoUpdateProConsent` through `internal/api/system_settings.go` and `configapi`, while `internal/api/router.go` routes in-app update restarts through `pkg/server/server.go`'s graceful shutdown drain so open stores and background workers flush cleanly before restart.
 
 ### Docker update pull truth opens no storage or recovery path

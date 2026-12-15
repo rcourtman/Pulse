@@ -688,6 +688,7 @@ export interface ResourceAgentMeta {
   rebuildInProgress?: boolean;
   rebuildSummary?: string;
   commandsEnabled?: boolean;
+  aptCheckState?: 'automatic' | 'enabled' | 'disabled' | 'disabled-after-upgrade' | 'unsupported';
   packageUpdates?: HostPackageUpdateStatus;
   storageCleanup?: HostStorageCleanupStatus;
   tokenId?: string;

@@ -3,7 +3,7 @@ import ChevronRight from 'lucide-solid/icons/chevron-right';
 import { useResources } from '@/hooks/useResources';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { SearchField } from '@/components/shared/SearchField';
-import { TechnicalDetailsDisclosure } from '@/components/shared/TechnicalDetailsDisclosure';
+import { AptPermission } from '@/components/AptChecks';
 import {
   softwareUpdateRows,
   type UpdateCheck,
@@ -111,44 +111,6 @@ function CheckDetails(props: { check: UpdateCheck }) {
         </p>
       </Show>
     </section>
-  );
-}
-
-function AptPermission() {
-  return (
-    <TechnicalDetailsDisclosure
-      title="How to allow or stop APT checks"
-      subtitle="Controlled on each machine"
-      dataTestId="apt-permission"
-      class="rounded-lg border border-border bg-surface px-4 py-3"
-    >
-      <div class="max-w-3xl space-y-3 text-sm [overflow-wrap:anywhere]">
-        <p>
-          Older agents may check automatically. Upgrade the agent first. Checks then stay off unless
-          you opt in. Opening this page never starts a check.
-        </p>
-        <p>
-          <strong>What runs</strong> <code>apt-get -s -o Debug::NoLocking=1 upgrade</code> on the
-          first report after startup and at most every 30 minutes thereafter. This uses local
-          package lists without refreshing them, installing packages or restarting services.
-        </p>
-        <p>
-          <strong>What leaves the machine</strong> Pulse and any configured observers receive the
-          update count, names and versions for up to 200 packages, an inventory fingerprint, check
-          time, error status and whether a restart is needed.
-        </p>
-        <div class="space-y-1">
-          <p>Set one value in the agent’s service environment and restart the agent.</p>
-          <p>
-            <strong>Allow</strong> <code>PULSE_ENABLE_APT_UPDATE_CHECKS=true</code>
-          </p>
-          <p>
-            <strong>Stop</strong> <code>PULSE_ENABLE_APT_UPDATE_CHECKS=false</code>
-          </p>
-          <p class="text-muted">Remote commands can stay off.</p>
-        </div>
-      </div>
-    </TechnicalDetailsDisclosure>
   );
 }
 

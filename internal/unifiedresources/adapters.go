@@ -193,6 +193,7 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 
 	agent := &AgentData{
 		AgentID:                 host.ID,
+		APTCheckState:           agentAPTCheckState(host),
 		AgentVersion:            host.AgentVersion,
 		AgentUpdate:             cloneAgentUpdateStatus(host.AgentUpdate),
 		Hostname:                host.Hostname,
@@ -655,6 +656,22 @@ func hostPackageUpdateCapabilities(host models.Host) []ResourceCapability {
 		Platform:             "linux",
 		InternalHandler:      hostPackageUpdateHandler,
 	}}
+}
+
+// Reuse the collector's existing APT availability observation. Permission
+// alone does not mean the machine has APT, and a first report can still be
+// waiting for that observation. Neither warrants a new probe.
+func agentAPTCheckState(host models.Host) string {
+	switch host.APTCheckState {
+	case "disabled", "disabled-after-upgrade":
+		if host.StorageCleanup == nil {
+			return ""
+		}
+		if !host.StorageCleanup.Supported || host.StorageCleanup.Provider != "apt-package-cache" {
+			return "unsupported"
+		}
+	}
+	return host.APTCheckState
 }
 
 func hostStorageCleanupCapability(host models.Host) (ResourceCapability, bool) {

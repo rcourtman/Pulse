@@ -8,6 +8,7 @@ import { Login } from './components/Login';
 import { logger } from './utils/logger';
 import { UpdateBanner } from './components/UpdateBanner';
 import { SkipToContentLink } from './components/shared/SkipToContentLink';
+import { AptUpgradeNotice } from './components/AptChecks';
 import { WhatsNewCard } from './components/WhatsNewCard';
 import { DemoBanner } from './components/DemoBanner';
 import { CommercialMigrationBanner } from './components/CommercialMigrationBanner';
@@ -558,6 +559,10 @@ function App() {
                       <div class="flex h-screen flex-col">
                         <Show when={!kioskMode() && hasSettingsAccess()}>
                           <SecurityWarning />
+                          <AptUpgradeNotice
+                            resources={runtime.state().resources ?? []}
+                            username={runtime.securityStatus()?.currentUsername}
+                          />
                           <DemoBanner />
                           <CommercialMigrationBanner />
                           <PaymentFailedBanner />

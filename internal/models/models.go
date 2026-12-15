@@ -531,6 +531,7 @@ type Host struct {
 	// Empty means Pulse-Agent-backed. Only unified-fabric snapshots populate it;
 	// hosts built from agent reports leave it empty by construction.
 	IntegrationSource string                    `json:"integrationSource,omitempty"`
+	APTCheckState     string                    `json:"aptCheckState,omitempty"`
 	PackageUpdates    *HostPackageUpdateStatus  `json:"packageUpdates,omitempty"`
 	StorageCleanup    *HostStorageCleanupStatus `json:"storageCleanup,omitempty"`
 	IsLegacy          bool                      `json:"isLegacy,omitempty"`

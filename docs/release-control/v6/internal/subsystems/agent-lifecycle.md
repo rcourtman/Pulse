@@ -5892,6 +5892,8 @@ Agent` secondary handoff against the live setup wizard instead of relying
 
 ## Current State
 
+APT checks default to off on agent upgrade. Normal builds show the transition and local opt-in steps in Settings > Infrastructure. The collector reports permission separately from package results. The installed collector test covers default denial, temporary permission and revocation on both monitoring profiles.
+
 - Server update coordination touchpoint (2026-11-30): `internal/api/router.go`, `internal/api/system_settings.go`, and `internal/api/configapi/config_system_handlers.go` wire Pulse Pro update capability detection, `SetUpdateRestartHook`, and `StartProAutoUpdater` without altering agent registration, transport, or host-agent lifecycle behavior.
 
 `internal/api/router.go` now gives Patrol a read of a Proxmox node's task log

@@ -36,6 +36,7 @@ func TestAPTConsentAcrossUpgradeAndRevocation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			t.Cleanup(func() { agent.stopCommandClient(true) })
 			if (agent.packageUpdates != nil) != step.consent || agent.cfg.packageUpdates != nil || agent.storageCleanup == nil {
 				t.Fatal("unexpected report, command or cache inspection authority")
 			}
@@ -56,6 +57,9 @@ func TestAPTConsentAcrossUpgradeAndRevocation(t *testing.T) {
 				report, err := agent.buildReport(context.Background())
 				if err != nil {
 					t.Fatal(err)
+				}
+				if flag := report.Host.APTChecksEnabled; flag == nil || *flag != step.consent {
+					t.Fatal("missing or incorrect local APT permission")
 				}
 				status := report.Host.PackageUpdates
 				if (status != nil) != step.consent || (status != nil && (status.PendingCount != 1 || calls.Load() != 1)) {
@@ -89,7 +93,7 @@ func TestAPTConsentAppliesToPersistedReports(t *testing.T) {
 		a.loadPersistedObserverBuffers()
 		for _, queue := range []*utils.Queue[host.Report]{a.reportBuffer, a.observerReporters[0].reportBuffer} {
 			got, ok := queue.Pop()
-			if !ok || got.Host.Hostname != "keep" || (got.Host.PackageUpdates != nil) != allow {
+			if !ok || got.Host.Hostname != "keep" || (got.Host.PackageUpdates != nil) != allow || got.Host.APTChecksEnabled != nil {
 				t.Fatalf("allow=%v: wrong restored report %+v", allow, got.Host)
 			}
 		}

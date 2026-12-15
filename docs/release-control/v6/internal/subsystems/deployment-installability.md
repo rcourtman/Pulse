@@ -4923,6 +4923,8 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions.
+
 ### Windows Authenticode restoration via SignPath Foundation (9 December 2026)
 
 On 2026-12-08 SignPath Foundation issued and installed `Release certificate 2026`

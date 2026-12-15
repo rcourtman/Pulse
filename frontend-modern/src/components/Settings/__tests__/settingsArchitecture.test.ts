@@ -48,6 +48,12 @@ const settingsRuntimeSources = import.meta.glob(['../*.tsx', '../ConnectionEdito
 }) as Record<string, string>;
 
 describe('settings architecture guardrails', () => {
+  it('keeps APT guidance in the normal workspace using existing agent resources', () => {
+    expect(infrastructureWorkspaceSource).toContain('aptAgents(props.agentStateResources())');
+    expect(infrastructureWorkspaceSource).toContain('<AptPermission');
+    expect(infrastructureWorkspaceSource).not.toContain('software-updates');
+  });
+
   it('keeps the Proxmox installer TLS override explicit and request-bound', () => {
     const normalizedSource = nodeModalSetupGuideSectionSource.replace(/\s+/g, ' ');
     expect(normalizedSource).toContain(

@@ -37,6 +37,119 @@ test("release builds have no software updates entry, page or title", async ({
   await expect(page.getByRole("link", { name })).toHaveCount(0);
 });
 
+test("upgraded agents explain APT opt-in in normal builds", async ({
+  page,
+}) => {
+  const checkedAt = new Date().toISOString();
+  const ok = { supported: true, manager: "apt", checkedAt, pendingCount: 0 };
+  const machine = (
+    name: string,
+    aptCheckState?: string,
+    packageUpdates?: unknown,
+  ) => ({
+    id: "agent:" + name,
+    type: "agent",
+    name,
+    displayName: name,
+    platformId: "local",
+    platformType: "generic",
+    sourceType: "agent",
+    status: "online",
+    lastSeen: Date.now(),
+    agent: { agentId: name, hostname: name, aptCheckState, packageUpdates },
+  });
+  const upgraded = machine("mercury", "disabled-after-upgrade");
+  const resources = [
+    upgraded,
+    { ...upgraded, id: "node:mercury", type: "node" },
+    machine("saturn", "disabled"),
+    machine("mars", "unsupported"),
+    machine("pluto", "enabled", ok),
+    machine("venus", "enabled", { ...ok, error: "check failed" }),
+    machine("jupiter"),
+  ];
+  await page.routeWebSocket("**/ws*", (socket) =>
+    socket.send(JSON.stringify({ type: "initialState", data: { resources } })),
+  );
+  await page.route("**/api/connections", (route) =>
+    route.fulfill({
+      json: {
+        connections: [
+          {
+            id: "agent:mercury",
+            name: "mercury",
+            address: "mercury",
+            type: "agent",
+            state: "active",
+            enabled: true,
+            surfaces: ["host"],
+            scope: { host: true },
+            source: "agent",
+            agentVersion: "6.11.0",
+            lastSeen: checkedAt,
+            agentIdentity: {
+              hostname: "mercury",
+              platform: "linux",
+              osName: "Debian",
+            },
+            capabilities: {
+              supportsPause: false,
+              supportsScope: false,
+              supportsTest: false,
+            },
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/infrastructure");
+  const message = page.getByText("APT checks are off on 1 upgraded agent.");
+  await expect(message).toBeVisible();
+  await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
+  const link = page.getByRole("link", {
+    name: "See machines and how to turn checks back on",
+  });
+  await link.hover();
+  await link.focus();
+  await link.press("Enter");
+  await expect(page).toHaveURL(/\/settings\/infrastructure$/);
+  const help = page.getByTestId("apt-permission");
+  const summary = help.locator("summary");
+  await expect(summary).toBeVisible();
+  await summary.focus();
+  await summary.press("Enter");
+  await expect(
+    help.getByText("PULSE_ENABLE_APT_UPDATE_CHECKS=true", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    help.getByText("sudo systemctl restart pulse-agent.service"),
+  ).toBeVisible();
+  const list = help.getByRole("region", { name: "APT checks by agent" });
+  await expect(list.getByText("mercury")).toHaveCount(1);
+  await expect(list.getByText("No report")).toBeVisible();
+  for (const status of [
+    "Off after upgrade",
+    "Off",
+    "Unsupported",
+    "On",
+    "Check failed",
+  ]) {
+    await expect(list.getByText(status, { exact: true })).toBeVisible();
+  }
+  await summary.press("Space");
+  await expect(list).toBeHidden();
+  await expect(summary).toBeFocused();
+  await page
+    .getByRole("button", { name: "Dismiss APT upgrade notice" })
+    .click();
+  await expect(message).toHaveCount(0);
+  await page.reload();
+  await expect(summary).toBeVisible();
+  await expect(message).toHaveCount(0);
+  await summary.click();
+  await expect(list).toBeVisible();
+});
+
 test("development builds open software updates from the header and on reload", async ({
   page,
 }) => {

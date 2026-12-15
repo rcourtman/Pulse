@@ -334,6 +334,12 @@ packages automatically. After upgrading the agent, checks are off until you
 opt in on that machine. A missing report means Pulse has no agent count.
 Independent Proxmox checks can still report updates.
 
+In **Settings > Infrastructure**, open **How to allow or stop APT checks**
+to see the last reported status by agent. When Pulse detects an upgrade
+that leaves APT checks off, a notice links here. Dismissing the notice
+only hides it in your browser. If Pulse has no upgrade history, check the
+agent status here even if you saw no notice.
+
 Set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the collector service environment
 or pass `--enable-apt-update-checks` directly to the agent. For systemd, use
 `systemctl edit pulse-agent.service` to add the following override.
@@ -348,6 +354,10 @@ to `false` and restart again. An explicit denial in either setting takes
 precedence. With checks off the agent also removes package results from
 queued reports before retrying delivery. Previously delivered reports are
 unaffected. Remote profiles and command access cannot grant this permission.
+
+Before applying or rolling back the safe service profile, remove the APT
+override. Profile changes require a service without drop-ins. Restore the
+override and restart the agent afterwards if you still want the checks.
 
 Read-only Linux APT pending-update inspection runs directly in the collector
 without requiring an action runner or package-remediation authority.
