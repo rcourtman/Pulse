@@ -6,6 +6,7 @@ import type {
   ResourceStorageRiskReason,
 } from '@/types/resource';
 import { getResourceStaleness } from '@/features/platformPage/resourceStaleness';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { getPlatformTableWeightedColumnWidthStyle } from '@/features/platformPage/sharedPlatformPage';
 import {
   getSourcePlatformLabel,
@@ -580,7 +581,7 @@ export function getPhysicalDiskStaleAge(
     PhysicalDiskStaleDetailInput,
     'freshness' | 'freshnessReportedAge' | 'observedAt' | 'reportedAge'
   >,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): string | null {
   if (disk.freshness !== 'stale') return null;
   return resolveStorageStaleAge(

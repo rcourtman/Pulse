@@ -3,6 +3,7 @@ import {
   resolveResourceStaleAge,
 } from '@/features/platformPage/resourceStaleness';
 import type { Resource, ResourceVMwareMeta } from '@/types/resource';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
 import { normalizeSourcePlatformKey } from '@/utils/sourcePlatforms';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -78,7 +79,7 @@ export type VmwareStaleNotice = ProviderStaleNotice & {
 // qualifies vSphere rows when no unrelated source explains it.
 export const getVmwareStaleNotice = (
   resource: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): VmwareStaleNotice | null => {
   const entry =
     resource.sourceStatus?.vmware ??

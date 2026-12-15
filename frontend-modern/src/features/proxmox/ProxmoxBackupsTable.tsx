@@ -40,7 +40,11 @@ import {
   describeStaleSourceItems,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import {
+  getServerNow,
+  useRelativeTimeNow,
+  useServerClockOffsetMs,
+} from '@/utils/relativeTimeClock';
 import type {
   Alert,
   BackupTask,
@@ -567,13 +571,18 @@ export const ProxmoxBackupsTable: Component<{
     backups.error() ? [] : (backups.value().backupTasks ?? []),
   );
 
-  // Share the observation moment, refreshing it when inventory is replaced.
-  // A newly completed backup must not be "future" relative to page mount.
+  const serverClockOffsetMs = useServerClockOffsetMs();
+  // Share the observation moment anchored to live server wall time, refreshing
+  // it when inventory or the synced server clock offset updates. A newly
+  // completed backup or active task must not look "future" or falsely aged out
+  // relative to page mount or a skewed workstation clock.
   const nowMs = createMemo(() => {
     pbsArtifacts();
     archives();
     snapshots();
-    return Date.now();
+    tasks();
+    serverClockOffsetMs();
+    return getServerNow();
   });
 
   const recoveryModel = createMemo(() =>

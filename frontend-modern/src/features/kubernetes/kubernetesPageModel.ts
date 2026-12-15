@@ -11,6 +11,7 @@ import {
   type StatusIndicatorVariant,
 } from '@/utils/status';
 import { getUnifiedResourceAlertStyles } from '@/utils/alerts';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   ensureStaleNoticeSentence,
   getKubernetesSourceError,
@@ -188,7 +189,7 @@ const hasImpairedKubernetesSource = (resource: Resource): boolean =>
 
 export const getKubernetesSourceFreshnessNotice = (
   resource: Resource,
-  nowMs = Date.now(),
+  nowMs = getServerNow(),
 ): KubernetesSourceFreshnessNotice | null => {
   const notice = getBaseKubernetesSourceFreshnessNotice(resource, nowMs);
   if (!notice || notice.kind === 'stale') return notice;
