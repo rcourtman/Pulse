@@ -376,6 +376,9 @@ class AuditWebhookDocsTest(unittest.TestCase):
         normalized = " ".join(audit_doc.split())
         for phrase in (
             "### Audit Webhook Destination Rules",
+            "validates every destination both at save time and before delivery",
+            "always refused at both save time and delivery time",
+            "NAT64/6to4/Teredo/ISATAP IPv6 transition addresses embedding a blocked IPv4 destination",
             "**Separate from notification webhook allowlists:**",
             "**Settings → System → Network → Webhook Security → Allowed Private IP Ranges for Webhooks**",
             "applies only to alert notification webhooks and does not relax this audit webhook restriction",
@@ -384,6 +387,37 @@ class AuditWebhookDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
         self.assertNotIn("WebhookAllowedCIDRs", self.sender)
+        api_handler = (ROOT / "internal/api/activity_audit_handlers.go").read_text(encoding="utf-8")
+        for token in (
+            "pkgsecurityutil.IsCloudMetadataHostname(hostname)",
+            "pkgsecurityutil.IsCloudMetadataIP(ip)",
+            "pkgsecurityutil.EmbeddedIPv4Candidates(ip)",
+        ):
+            with self.subTest(api_token=token):
+                self.assertIn(token, api_handler)
+        for token in (
+            "securityutil.IsCloudMetadataHostname(hostname)",
+            "securityutil.IsCloudMetadataIP(ip)",
+        ):
+            with self.subTest(sender_token=token):
+                self.assertIn(token, self.sender)
+
+    def test_migration_guide_aligns_watchdog_and_audit_webhook_outbound_boundaries(self):
+        migration_doc = (ROOT / "docs/MIGRATION.md").read_text(encoding="utf-8")
+        migration_mirror = (ROOT / "frontend-modern/public/docs/MIGRATION.md").read_text(encoding="utf-8")
+        self.assertEqual(migration_doc, migration_mirror)
+        normalized = " ".join(migration_doc.split())
+        for phrase in (
+            "Alert webhooks, Apprise HTTP endpoints, External watchdog ping URLs, audit webhooks, and Cloud Companion off-site webhooks",
+            "NAT64/6to4/Teredo/ISATAP transition forms",
+            "External watchdog updates (`PUT /api/alerts/deadman`) also apply the tenant outbound policy for organisation administrators",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+        alerts_go = (ROOT / "internal/api/alerting/alerts.go").read_text(encoding="utf-8")
+        self.assertIn("securityutil.CheckTenantOutboundDestination(r.Context(), config.PingURL)", alerts_go)
+        routes_go = (ROOT / "internal/api/router_routes_monitoring.go").read_text(encoding="utf-8")
+        self.assertIn("withTenantOutboundPolicy(r.config, r.alertHandlers.HandleAlerts)", routes_go)
 
 
 if __name__ == "__main__":
