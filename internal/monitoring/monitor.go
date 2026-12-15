@@ -9666,49 +9666,13 @@ func (a *broadcastRawJSONArena) encodePlatformData(
 	platformID string,
 	sourceKeys []string,
 ) {
-	if payload := populatePlatformDataScratch(&a.platformScratch, resource, resourceType, platformID, sourceKeys, false); payload != nil {
+	if payload := populatePlatformDataScratch(&a.platformScratch, resource, resourceType, platformID, sourceKeys); payload != nil {
 		a.encode(dst, payload)
 	}
 }
 
 func monitorPlatformDataPayload(resource *unifiedresources.Resource, resourceType string, platformID string, sourceKeys []string) interface{} {
-	var scratch broadcastPlatformScratch
-	payload := populatePlatformDataScratch(&scratch, resource, resourceType, platformID, sourceKeys, true)
-	if payload == nil {
-		return nil
-	}
-	switch p := payload.(type) {
-	case *broadcastProxmoxNodePlatformData:
-		return *p
-	case *broadcastProxmoxGuest:
-		return p
-	case *broadcastAgentPlatformData:
-		return *p
-	case *broadcastDockerHostPlatformData:
-		return *p
-	case *broadcastAppContainerPlatformData:
-		return *p
-	case *broadcastK8sClusterPlatformData:
-		return *p
-	case *broadcastK8sNodePlatformData:
-		return *p
-	case *broadcastK8sPodPlatformData:
-		return *p
-	case *broadcastK8sDeploymentPlatformData:
-		return *p
-	case *broadcastPBSPlatformData:
-		return *p
-	case *broadcastPMGPlatformData:
-		return *p
-	case *broadcastStorageMinimalPlatformData:
-		return *p
-	case *broadcastStoragePlatformData:
-		return *p
-	case *broadcastNetworkEndpointPlatformData:
-		return *p
-	default:
-		return payload
-	}
+	return populatePlatformDataScratch(nil, resource, resourceType, platformID, sourceKeys)
 }
 
 func populatePlatformDataScratch(
@@ -9717,12 +9681,11 @@ func populatePlatformDataScratch(
 	resourceType string,
 	platformID string,
 	sourceKeys []string,
-	ownSlices bool,
 ) any {
 	switch resourceType {
 	case "node":
 		if resource.Proxmox != nil {
-			scratch.proxmoxNode = broadcastProxmoxNodePlatformData{
+			v := broadcastProxmoxNodePlatformData{
 				ClusterName:      resource.Proxmox.ClusterName,
 				ConnectionHealth: monitorSourceStatus(resource.SourceStatus, unifiedresources.SourceProxmox),
 				CPUInfo:          resource.Proxmox.CPUInfo,
@@ -9735,21 +9698,24 @@ func populatePlatformDataScratch(
 				PVEVersion:       resource.Proxmox.PVEVersion,
 				Sources:          sourceKeys,
 			}
-			return &scratch.proxmoxNode
+			if scratch != nil {
+				scratch.proxmoxNode = v
+				return &scratch.proxmoxNode
+			}
+			return v
 		}
 	case "vm", "system-container", "oci-container":
 		if resource.Proxmox != nil {
-			var disksBuf *[]broadcastProxmoxDisk
-			if !ownSlices {
-				disksBuf = &scratch.proxmoxDisks
+			if scratch != nil {
+				fillBroadcastProxmoxGuest(&scratch.proxmoxGuest, resource, sourceKeys, &scratch.proxmoxDisks, false)
+				return &scratch.proxmoxGuest
 			}
-			fillBroadcastProxmoxGuest(&scratch.proxmoxGuest, resource, sourceKeys, disksBuf, ownSlices)
-			return &scratch.proxmoxGuest
+			return buildProxmoxVMPayloadWithSources(resource, sourceKeys)
 		}
 		return nil
 	case "agent":
 		if resource.Proxmox != nil {
-			scratch.proxmoxNode = broadcastProxmoxNodePlatformData{
+			v := broadcastProxmoxNodePlatformData{
 				ClusterName:      resource.Proxmox.ClusterName,
 				ConnectionHealth: monitorSourceStatus(resource.SourceStatus, unifiedresources.SourceProxmox),
 				CPUInfo:          resource.Proxmox.CPUInfo,
@@ -9762,10 +9728,14 @@ func populatePlatformDataScratch(
 				PVEVersion:       resource.Proxmox.PVEVersion,
 				Sources:          sourceKeys,
 			}
-			return &scratch.proxmoxNode
+			if scratch != nil {
+				scratch.proxmoxNode = v
+				return &scratch.proxmoxNode
+			}
+			return v
 		}
 		if resource.Agent != nil {
-			scratch.agent = broadcastAgentPlatformData{
+			v := broadcastAgentPlatformData{
 				AgentVersion:  resource.Agent.AgentVersion,
 				Architecture:  resource.Agent.Architecture,
 				Disks:         resource.Agent.Disks,
@@ -9777,11 +9747,15 @@ func populatePlatformDataScratch(
 				Platform:      resource.Agent.Platform,
 				Sources:       sourceKeys,
 			}
-			return &scratch.agent
+			if scratch != nil {
+				scratch.agent = v
+				return &scratch.agent
+			}
+			return v
 		}
 	case "docker-host":
 		if resource.Docker != nil {
-			scratch.dockerHost = broadcastDockerHostPlatformData{
+			v := broadcastDockerHostPlatformData{
 				AgentID:        platformID,
 				AgentVersion:   resource.Docker.AgentVersion,
 				Architecture:   resource.Docker.Architecture,
@@ -9795,11 +9769,15 @@ func populatePlatformDataScratch(
 				Sources:        sourceKeys,
 				Swarm:          resource.Docker.Swarm,
 			}
-			return &scratch.dockerHost
+			if scratch != nil {
+				scratch.dockerHost = v
+				return &scratch.dockerHost
+			}
+			return v
 		}
 	case "app-container":
 		if resource.Docker != nil {
-			scratch.appContainer = broadcastAppContainerPlatformData{
+			v := broadcastAppContainerPlatformData{
 				CreatedAt: time.Time{},
 				Health:    "",
 				HostID:    monitorStringValue(resource.ParentID),
@@ -9809,11 +9787,15 @@ func populatePlatformDataScratch(
 				State:     strings.ToLower(string(resource.Status)),
 				Status:    strings.ToLower(string(resource.Status)),
 			}
-			return &scratch.appContainer
+			if scratch != nil {
+				scratch.appContainer = v
+				return &scratch.appContainer
+			}
+			return v
 		}
 	case "k8s-cluster":
 		if resource.Kubernetes != nil {
-			scratch.k8sCluster = broadcastK8sClusterPlatformData{
+			v := broadcastK8sClusterPlatformData{
 				AgentID:           resource.Kubernetes.AgentID,
 				Context:           resource.Kubernetes.Context,
 				CustomDisplayName: "",
@@ -9824,11 +9806,15 @@ func populatePlatformDataScratch(
 				Sources:           sourceKeys,
 				Version:           resource.Kubernetes.Version,
 			}
-			return &scratch.k8sCluster
+			if scratch != nil {
+				scratch.k8sCluster = v
+				return &scratch.k8sCluster
+			}
+			return v
 		}
 	case "k8s-node":
 		if resource.Kubernetes != nil {
-			scratch.k8sNode = broadcastK8sNodePlatformData{
+			v := broadcastK8sNodePlatformData{
 				AllocatableCPUCores:     resource.Kubernetes.AllocCPU,
 				AllocatableMemoryBytes:  resource.Kubernetes.AllocMemoryBytes,
 				AllocatablePods:         resource.Kubernetes.AllocPods,
@@ -9846,11 +9832,15 @@ func populatePlatformDataScratch(
 				Sources:                 sourceKeys,
 				Unschedulable:           resource.Kubernetes.Unschedulable,
 			}
-			return &scratch.k8sNode
+			if scratch != nil {
+				scratch.k8sNode = v
+				return &scratch.k8sNode
+			}
+			return v
 		}
 	case "pod":
 		if resource.Kubernetes != nil {
-			scratch.k8sPod = broadcastK8sPodPlatformData{
+			v := broadcastK8sPodPlatformData{
 				ClusterID: resource.Kubernetes.ClusterID,
 				Namespace: resource.Kubernetes.Namespace,
 				NodeName:  resource.Kubernetes.NodeName,
@@ -9860,11 +9850,15 @@ func populatePlatformDataScratch(
 				Restarts:  resource.Kubernetes.Restarts,
 				Sources:   sourceKeys,
 			}
-			return &scratch.k8sPod
+			if scratch != nil {
+				scratch.k8sPod = v
+				return &scratch.k8sPod
+			}
+			return v
 		}
 	case "k8s-deployment":
 		if resource.Kubernetes != nil {
-			scratch.k8sDeployment = broadcastK8sDeploymentPlatformData{
+			v := broadcastK8sDeploymentPlatformData{
 				AvailableReplicas: resource.Kubernetes.AvailableReplicas,
 				ClusterID:         resource.Kubernetes.ClusterID,
 				DesiredReplicas:   resource.Kubernetes.DesiredReplicas,
@@ -9873,11 +9867,15 @@ func populatePlatformDataScratch(
 				Sources:           sourceKeys,
 				UpdatedReplicas:   resource.Kubernetes.UpdatedReplicas,
 			}
-			return &scratch.k8sDeployment
+			if scratch != nil {
+				scratch.k8sDeployment = v
+				return &scratch.k8sDeployment
+			}
+			return v
 		}
 	case "pbs":
 		if resource.PBS != nil {
-			scratch.pbs = broadcastPBSPlatformData{
+			v := broadcastPBSPlatformData{
 				ConnectionHealth: resource.PBS.ConnectionHealth,
 				Host:             resource.PBS.Hostname,
 				MemoryTotal:      monitorMetricTotal(monitorMetricValue(resource.Metrics, func(metrics *unifiedresources.ResourceMetrics) *unifiedresources.MetricValue { return metrics.Memory })),
@@ -9886,11 +9884,15 @@ func populatePlatformDataScratch(
 				Sources:          sourceKeys,
 				Version:          resource.PBS.Version,
 			}
-			return &scratch.pbs
+			if scratch != nil {
+				scratch.pbs = v
+				return &scratch.pbs
+			}
+			return v
 		}
 	case "pmg":
 		if resource.PMG != nil {
-			scratch.pmg = broadcastPMGPlatformData{
+			v := broadcastPMGPlatformData{
 				ConnectionHealth: resource.PMG.ConnectionHealth,
 				Host:             resource.PMG.Hostname,
 				LastUpdated:      resource.PMG.LastUpdated,
@@ -9906,13 +9908,17 @@ func populatePlatformDataScratch(
 				Version:          resource.PMG.Version,
 				VirusIn:          resource.PMG.VirusIn,
 			}
-			return &scratch.pmg
+			if scratch != nil {
+				scratch.pmg = v
+				return &scratch.pmg
+			}
+			return v
 		}
 	case "storage", "pool":
 		return populateStoragePlatformScratch(scratch, resource, platformID, sourceKeys)
 	case "network-endpoint":
 		if resource.Availability != nil {
-			scratch.networkEndpoint = broadcastNetworkEndpointPlatformData{
+			v := broadcastNetworkEndpointPlatformData{
 				Address:             resource.Availability.Address,
 				Available:           resource.Availability.Available,
 				ConsecutiveFailures: resource.Availability.ConsecutiveFailures,
@@ -9930,7 +9936,11 @@ func populatePlatformDataScratch(
 				TargetID:            resource.Availability.TargetID,
 				TimeoutMillis:       resource.Availability.TimeoutMillis,
 			}
-			return &scratch.networkEndpoint
+			if scratch != nil {
+				scratch.networkEndpoint = v
+				return &scratch.networkEndpoint
+			}
+			return v
 		}
 	}
 	return nil
@@ -9952,7 +9962,7 @@ func populateStoragePlatformScratch(scratch *broadcastPlatformScratch, resource 
 		}
 	}
 	if resource.Storage == nil {
-		scratch.storageMinimal = broadcastStorageMinimalPlatformData{
+		v := broadcastStorageMinimalPlatformData{
 			Active:   active,
 			Content:  "",
 			Enabled:  true,
@@ -9962,10 +9972,14 @@ func populateStoragePlatformScratch(scratch *broadcastPlatformScratch, resource 
 			Sources:  sourceKeys,
 			Type:     "",
 		}
-		return &scratch.storageMinimal
+		if scratch != nil {
+			scratch.storageMinimal = v
+			return &scratch.storageMinimal
+		}
+		return v
 	}
 	storage := resource.Storage
-	scratch.storage = broadcastStoragePlatformData{
+	v := broadcastStoragePlatformData{
 		Active:            storage.Active,
 		ArrayState:        storage.ArrayState,
 		Content:           storage.Content,
@@ -10003,7 +10017,11 @@ func populateStoragePlatformScratch(scratch *broadcastPlatformScratch, resource 
 		ZFSReadErrors:     storage.ZFSReadErrors,
 		ZFSWriteErrors:    storage.ZFSWriteErrors,
 	}
-	return &scratch.storage
+	if scratch != nil {
+		scratch.storage = v
+		return &scratch.storage
+	}
+	return v
 }
 
 // Fixed wire records avoid rebuilding and sorting a map for every guest and
