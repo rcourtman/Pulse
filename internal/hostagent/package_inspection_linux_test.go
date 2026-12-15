@@ -34,7 +34,7 @@ func withPackageInspectionExecutable(t *testing.T, script string) {
 func TestCollectorPackageInspectionReportsWithoutRunner(t *testing.T) {
 	t.Setenv("PULSE_AGENT_RUNNER_STATE_DIR", "")
 	withPackageInspectionExecutable(t, fmt.Sprintf("printf '%%b' %q\n", inspectionFixtureUpdates))
-	reporter, _ := configurePackageManagers("debian", nil, nil)
+	reporter, _ := configurePackageManagers("debian", true, nil, nil)
 	inspector, ok := reporter.(*packageUpdateInspector)
 	if !ok {
 		t.Fatalf("collector reporter is %T, want a report-only inspector", reporter)
@@ -160,7 +160,7 @@ func TestCollectorPackageInspectionDoesNotReachCommandRemediation(t *testing.T) 
 	collector := &mockCollector{hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
 		return &gohost.InfoStat{Hostname: "apt-host", Platform: "debian", HostID: "fixture-id", KernelArch: "amd64"}, nil
 	}}
-	agent, err := New(Config{APIToken: "fixture-token", Collector: collector, EnableCommands: true, StateDir: t.TempDir(), LogLevel: zerolog.Disabled})
+	agent, err := New(Config{APIToken: "fixture-token", Collector: collector, EnableCommands: true, EnableAPTUpdateChecks: true, StateDir: t.TempDir(), LogLevel: zerolog.Disabled})
 	if err != nil {
 		t.Fatal(err)
 	}

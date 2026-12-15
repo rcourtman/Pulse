@@ -27,6 +27,9 @@ test("release builds have no software updates entry, page or title", async ({
   await expect(page.getByRole("link", { name })).toHaveCount(0);
   await expect(page.getByRole("heading", { name })).toHaveCount(0);
   await expect(page).not.toHaveTitle(/Software updates/);
+  await expect(page.getByText("How to allow or stop APT checks")).toHaveCount(
+    0,
+  );
   await page.goto("/");
   await expect(
     page.getByRole("link", { name: "Map", exact: true }),
@@ -37,11 +40,10 @@ test("release builds have no software updates entry, page or title", async ({
 test("development builds open software updates from the header and on reload", async ({
   page,
 }) => {
+  const version = await (await page.request.get("/api/version")).json();
   await page.route("**/api/version", async (route) => {
-    const response = await route.fetch();
     await route.fulfill({
-      response,
-      json: { ...(await response.json()), featureReleaseTestBuild: true },
+      json: { ...version, featureReleaseTestBuild: true },
     });
   });
   const checkedAt = new Date().toISOString();
@@ -54,6 +56,7 @@ test("development builds open software updates from the header and on reload", a
     type: "agent",
   };
   const data = [
+    { ...base, id: "quiet", name: "Quiet", displayName: "Quiet", agent: {} },
     {
       ...base,
       id: "gateway",
@@ -127,6 +130,23 @@ test("development builds open software updates from the header and on reload", a
   await expect(page).toHaveURL(/\/software-updates$/);
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(page).toHaveTitle(/Software updates/);
+  const permission = page.getByText("How to allow or stop APT checks");
+  const grant = page.getByText("PULSE_ENABLE_APT_UPDATE_CHECKS=true", {
+    exact: true,
+  });
+  await expect(grant).toBeHidden();
+  await permission.focus();
+  await permission.press("Enter");
+  await expect(grant).toBeVisible();
+  await expect(
+    page.getByText("PULSE_ENABLE_APT_UPDATE_CHECKS=false", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("apt-get -s -o Debug::NoLocking=1 upgrade", { exact: true }),
+  ).toBeVisible();
+  await permission.press("Space");
+  await expect(grant).toBeHidden();
+  await expect(permission).toBeFocused();
   const gateway = page.getByRole("button", { name: /Gateway/ });
   await expect(gateway).toContainText("3 packages");
   await gateway.press("Enter");
@@ -137,6 +157,9 @@ test("development builds open software updates from the header and on reload", a
   await gateway.press("Space");
   await expect(gateway).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("button", { name: /Needs checking/ }).click();
+  await expect(page.getByRole("button", { name: /Quiet/ })).toContainText(
+    "No package report from an agent",
+  );
   await expect(page.getByRole("button", { name: /Archive/ })).toContainText(
     "Package check failed",
   );

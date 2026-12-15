@@ -7088,6 +7088,9 @@ The shared node-state adapter (`nodeFromResource` in
 cluster labels through that same helper into the node's `clusterName`, so the
 Proxmox host drawer keeps the same canonical cluster name as the rest of the
 unified resource model instead of rewriting the label locally.
+The Proxmox Ceph table derives automatic expansion from the full cluster
+list until a user picks or closes a row. Filtering to one matching result
+must never replace that choice or change which cluster is selected.
 Native provider tables keep a phone projection: prioritized identity and
 operational columns sized to the available width, with no local or
 document-level horizontal scrolling, for Proxmox backup, coverage, recoverable, Ceph, Mail Gateway, and replication rows; Docker native

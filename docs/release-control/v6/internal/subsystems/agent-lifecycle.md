@@ -3661,7 +3661,18 @@ so Pulse must re-plan against the widened or changed set. A reboot-required
 marker is reported as state, never acted upon by this capability. Generic
 agent command execution, Patrol prose, lifecycle UI, and external agents must
 not reconstruct or bypass this typed operation.
-Collector package reporting is independent of action-runner enrollment. Its
+Collector package reporting is independent of action-runner enrollment.
+The host module receives `EnableAPTUpdateChecks` only from the local
+`--enable-apt-update-checks` flag or `PULSE_ENABLE_APT_UPDATE_CHECKS=true`.
+Fresh installs and upgrades default to off. The collector creates no package
+reporter without permission, including for one-shot reports. A restart with
+permission revoked strips package observations on restoration of primary and
+observer queues while keeping unrelated metrics. No report means unknown.
+The first report starts inspection and later reports reuse a 30-minute
+in-process cache. Separate storage cache inspection keeps its own authority.
+`TestAPTUpdateChecksLocalConsent`, `TestAPTUpdateChecksReachMonitoringOnlyHost`,
+`TestAPTConsentAcrossUpgradeAndRevocation` and
+`TestAPTConsentAppliesToPersistedReports` cover those boundaries. The
 report-only inspector runs the fixed local `apt-get -s -o Debug::NoLocking=1
 upgrade` simulation at the collector's existing uid, using the root-controlled
 `/usr/bin/apt-get`, the runner's fixed PATH and C locale, working directory `/`,

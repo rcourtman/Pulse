@@ -1,0 +1,97 @@
+package hostagent
+
+import (
+	"context"
+	"os"
+	"sync/atomic"
+	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
+	"github.com/rs/zerolog"
+	gohost "github.com/shirou/gopsutil/v4/host"
+)
+
+func TestAPTConsentAcrossUpgradeAndRevocation(t *testing.T) {
+	dir := t.TempDir()
+	previous := "older-agent"
+	for _, step := range []struct {
+		name              string
+		consent, commands bool
+	}{
+		{"upgrade with commands off", false, false},
+		{"commands alone", false, true},
+		{"explicit permission", true, false},
+		{"revoked on restart", false, false},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			agent, err := New(Config{
+				StateDir: dir, APIToken: "fixture", UpdatedFromVersion: &previous,
+				EnableCommands: step.commands, EnableAPTUpdateChecks: step.consent, RunOnce: true,
+				LogLevel: zerolog.Disabled,
+				Collector: &mockCollector{hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
+					return &gohost.InfoStat{HostID: "fixture", Hostname: "apt-host", Platform: "debian"}, nil
+				}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (agent.packageUpdates != nil) != step.consent || agent.cfg.packageUpdates != nil || agent.storageCleanup == nil {
+				t.Fatal("unexpected report, command or cache inspection authority")
+			}
+			if !step.consent && (agent.beginPackageUpdateInspection(context.Background()) != nil || agent.currentPackageUpdateStatus(context.Background()) != nil) {
+				t.Fatal("unapproved collection started")
+			}
+			var calls atomic.Int32
+			if step.consent {
+				manager := agent.packageUpdates.(*packageUpdateInspector).manager
+				manager.lookPath = func(string) (string, error) { return "/usr/bin/apt-get", nil }
+				manager.stat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+				manager.run = func(context.Context, []string, string, ...string) packageUpdateCommandResult {
+					calls.Add(1)
+					return packageUpdateCommandResult{stdout: "Inst curl [1] (2 repo [amd64])\n"}
+				}
+			}
+			for range 2 {
+				report, err := agent.buildReport(context.Background())
+				if err != nil {
+					t.Fatal(err)
+				}
+				status := report.Host.PackageUpdates
+				if (status != nil) != step.consent || (status != nil && (status.PendingCount != 1 || calls.Load() != 1)) {
+					t.Fatalf("consent=%v, calls=%d, report=%+v", step.consent, calls.Load(), status)
+				}
+			}
+		})
+	}
+}
+
+func TestAPTConsentAppliesToPersistedReports(t *testing.T) {
+	for _, allow := range []bool{false, true} {
+		a := &Agent{
+			stateDir: t.TempDir(), cfg: Config{EnableAPTUpdateChecks: allow}, logger: zerolog.Nop(),
+			reportBuffer:      utils.New[host.Report](2),
+			observerReporters: []*observerReporter{{target: ObserverTarget{ID: "second"}, reportBuffer: utils.New[host.Report](2)}},
+		}
+		report := host.Report{Host: host.HostInfo{
+			Hostname: "keep",
+			PackageUpdates: &host.PackageUpdateStatus{
+				PendingCount: 1, InventoryHash: "old", Packages: []host.PackageUpdate{{Name: "private"}},
+			},
+		}}
+		a.reportBuffer.Push(report)
+		a.observerReporters[0].reportBuffer.Push(report)
+		a.persistBuffer()
+		a.persistObserverBuffers()
+		a.reportBuffer.Pop()
+		a.observerReporters[0].reportBuffer.Pop()
+		a.loadPersistedBuffer()
+		a.loadPersistedObserverBuffers()
+		for _, queue := range []*utils.Queue[host.Report]{a.reportBuffer, a.observerReporters[0].reportBuffer} {
+			got, ok := queue.Pop()
+			if !ok || got.Host.Hostname != "keep" || (got.Host.PackageUpdates != nil) != allow {
+				t.Fatalf("allow=%v: wrong restored report %+v", allow, got.Host)
+			}
+		}
+	}
+}

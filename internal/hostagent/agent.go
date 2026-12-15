@@ -65,6 +65,7 @@ type Config struct {
 
 	// Security options
 	EnableCommands          bool                    // If true, enables the command execution feature (AI auto-fix)
+	EnableAPTUpdateChecks   bool                    // Machine-local opt-in for the fixed APT report simulation only.
 	CommandAuthorityProfile CommandAuthorityProfile // Immutable local ceiling; empty preserves legacy update continuity.
 
 	// Enrollment
@@ -429,7 +430,7 @@ func New(cfg Config) (*Agent, error) {
 			Msg("Agent was auto-updated")
 	}
 
-	packageUpdates, storageCleanup := configurePackageManagers(platform, cfg.packageUpdates, cfg.storageCleanup)
+	packageUpdates, storageCleanup := configurePackageManagers(platform, cfg.EnableAPTUpdateChecks, cfg.packageUpdates, cfg.storageCleanup)
 	// The collector's command client does not own package remediation. Its
 	// report-only inspector must not make legacy host_update calls feasible.
 	// NewActionRunnerClient supplies its own separately contained manager.
@@ -1321,6 +1322,11 @@ func (a *Agent) loadPersistedReportQueue(queue *utils.Queue[agentshost.Report], 
 	}
 
 	for _, item := range items {
+		// A restart can revoke consent or upgrade an older, automatic collector.
+		// Neither the primary nor an observer may replay its queued inventory.
+		if !a.cfg.EnableAPTUpdateChecks {
+			item.Host.PackageUpdates = nil
+		}
 		queue.Push(item)
 	}
 

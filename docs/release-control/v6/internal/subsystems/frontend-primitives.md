@@ -3212,6 +3212,9 @@ unified-resource owner supplies StorageClass, PersistentVolume, and
 PersistentVolumeClaim-specific columns. Kubernetes networking inventory also
 follows that same primitive boundary while the unified-resource owner supplies
 Service, Ingress, and EndpointSlice-specific columns.
+Proxmox Ceph inline details derive the initial expansion from the resource
+count. A deliberate collapse or selection takes precedence across filters
+and refreshes. The shared detail row and its toggle still own focus return.
 Outdated-agent notices on platform pages are part of this same shared
 frontend/platform primitive boundary and must compose
 `frontend-modern/src/components/shared/InlineNotice.tsx` for the dense notice
