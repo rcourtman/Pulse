@@ -1,6 +1,7 @@
 package unifiedresources
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -73,16 +74,50 @@ func CanonicalGovernanceMetadata(resource *Resource) (*ResourcePolicy, string) {
 
 // RefreshPolicyMetadata derives canonical sensitivity, routing, and AI-safe summary data.
 func RefreshPolicyMetadata(resource *Resource) {
+	refreshPolicyMetadataWithIntern(resource, nil)
+}
+
+func refreshPolicyMetadataWithIntern(resource *Resource, summaryIntern map[string]string) {
 	if resource == nil {
 		return
 	}
 
 	sensitivity := classifyResourceSensitivity(resource)
-	resource.Policy = &ResourcePolicy{
-		Sensitivity: sensitivity,
-		Routing:     buildResourceRoutingPolicy(*resource, sensitivity),
+	var redactBuf [5]ResourceRedactionHint
+	scope, redactN := computeResourceRoutingPolicy(resource, sensitivity, &redactBuf)
+	if resource.Policy == nil ||
+		resource.Policy.Sensitivity != sensitivity ||
+		resource.Policy.Routing.Scope != scope ||
+		!slices.Equal(resource.Policy.Routing.Redact, redactBuf[:redactN]) {
+		var redact []ResourceRedactionHint
+		if redactN > 0 {
+			redact = make([]ResourceRedactionHint, redactN)
+			copy(redact, redactBuf[:redactN])
+		}
+		resource.Policy = &ResourcePolicy{
+			Sensitivity: sensitivity,
+			Routing: ResourceRoutingPolicy{
+				Scope:  scope,
+				Redact: redact,
+			},
+		}
 	}
-	resource.AISafeSummary = buildAISafeSummary(*resource, sensitivity)
+
+	var stack [256]byte
+	buf := appendAISafeSummaryPtr(stack[:0], resource, sensitivity)
+	if resource.AISafeSummary != string(buf) {
+		if summaryIntern != nil {
+			if cached, ok := summaryIntern[string(buf)]; ok {
+				resource.AISafeSummary = cached
+			} else {
+				s := string(buf)
+				summaryIntern[s] = s
+				resource.AISafeSummary = s
+			}
+		} else {
+			resource.AISafeSummary = string(buf)
+		}
+	}
 }
 
 // RefreshCanonicalMetadata derives the canonical identity and policy metadata
@@ -191,41 +226,67 @@ func classifyResourceSensitivity(resource *Resource) ResourceSensitivity {
 }
 
 func buildResourceRoutingPolicy(resource Resource, sensitivity ResourceSensitivity) ResourceRoutingPolicy {
-	policy := ResourceRoutingPolicy{}
+	return buildResourceRoutingPolicyPtr(&resource, sensitivity)
+}
 
+func buildResourceRoutingPolicyPtr(resource *Resource, sensitivity ResourceSensitivity) ResourceRoutingPolicy {
+	var buf [5]ResourceRedactionHint
+	scope, n := computeResourceRoutingPolicy(resource, sensitivity, &buf)
+	policy := ResourceRoutingPolicy{Scope: scope}
+	if n > 0 {
+		out := make([]ResourceRedactionHint, n)
+		copy(out, buf[:n])
+		policy.Redact = out
+	}
+	return policy
+}
+
+func computeResourceRoutingPolicy(resource *Resource, sensitivity ResourceSensitivity, buf *[5]ResourceRedactionHint) (ResourceRoutingScope, int) {
+	var scope ResourceRoutingScope
 	switch sensitivity {
 	case ResourceSensitivityPublic, ResourceSensitivityInternal:
-		policy.Scope = ResourceRoutingScopeCloudSummary
+		scope = ResourceRoutingScopeCloudSummary
 	case ResourceSensitivitySensitive:
-		policy.Scope = ResourceRoutingScopeLocalFirst
+		scope = ResourceRoutingScopeLocalFirst
 	case ResourceSensitivityRestricted:
-		policy.Scope = ResourceRoutingScopeLocalOnly
+		scope = ResourceRoutingScopeLocalOnly
 	default:
-		policy.Scope = ResourceRoutingScopeLocalFirst
+		scope = ResourceRoutingScopeLocalFirst
 	}
 
+	// All possible hints are distinct in this fixed order (at most 5),
+	// matching uniqueRedactionHints without allocating a map.
+	n := 0
 	if sensitivity == ResourceSensitivitySensitive || sensitivity == ResourceSensitivityRestricted {
-		if resourceHasHostname(resource) {
-			policy.Redact = append(policy.Redact, ResourceRedactionHostname)
+		if resourceHasHostnamePtr(resource) {
+			buf[n] = ResourceRedactionHostname
+			n++
 		}
 		if len(resource.Identity.IPAddresses) > 0 {
-			policy.Redact = append(policy.Redact, ResourceRedactionIPAddress)
+			buf[n] = ResourceRedactionIPAddress
+			n++
 		}
-		if resourceHasPlatformIdentity(resource) {
-			policy.Redact = append(policy.Redact, ResourceRedactionPlatformID, ResourceRedactionAlias)
+		if resourceHasPlatformIdentityPtr(resource) {
+			buf[n] = ResourceRedactionPlatformID
+			n++
+			buf[n] = ResourceRedactionAlias
+			n++
 		}
 	}
-	if resourceHasFilesystemPath(resource) {
-		policy.Redact = append(policy.Redact, ResourceRedactionPath)
+	if resourceHasFilesystemPathPtr(resource) {
+		buf[n] = ResourceRedactionPath
+		n++
 	}
-
-	policy.Redact = uniqueRedactionHints(policy.Redact)
-	return policy
+	return scope, n
 }
 
 func buildAISafeSummary(resource Resource, sensitivity ResourceSensitivity) string {
 	var stack [256]byte
-	buf := append(stack[:0], resourceSummaryType(resource)...)
+	return string(appendAISafeSummaryPtr(stack[:0], &resource, sensitivity))
+}
+
+func appendAISafeSummaryPtr(buf []byte, resource *Resource, sensitivity ResourceSensitivity) []byte {
+	buf = append(buf, resourceSummaryTypeForType(resource.Type)...)
 	buf = append(buf, " resource"...)
 
 	if status := strings.TrimSpace(string(resource.Status)); status != "" {
@@ -265,7 +326,7 @@ func buildAISafeSummary(resource Resource, sensitivity ResourceSensitivity) stri
 		buf = append(buf, resourceAISafeSummaryPolicySuffix(sensitivity)...)
 	}
 
-	return string(buf)
+	return buf
 }
 
 func appendAISafeSummarySources(buf []byte, raw []DataSource) []byte {
@@ -277,8 +338,8 @@ func appendAISafeSummarySources(buf []byte, raw []DataSource) []byte {
 		return buf
 	}
 
-	if len(raw) <= 4 {
-		var small [4]string
+	if len(raw) <= 12 {
+		var small [12]string
 		n := 0
 		ascii := true
 		for _, source := range raw {
@@ -367,7 +428,11 @@ func resourceAISafeSummaryPolicySuffix(sensitivity ResourceSensitivity) string {
 }
 
 func resourceSummaryType(resource Resource) string {
-	switch CanonicalResourceType(resource.Type) {
+	return resourceSummaryTypeForType(resource.Type)
+}
+
+func resourceSummaryTypeForType(resourceType ResourceType) string {
+	switch CanonicalResourceType(resourceType) {
 	case ResourceTypeAgent:
 		return "agent"
 	case ResourceTypeVM:
@@ -457,21 +522,21 @@ func resourceSummaryType(resource Resource) string {
 	case ResourceTypeNetworkShare:
 		return "network share"
 	default:
-		if trimmed := strings.TrimSpace(string(CanonicalResourceType(resource.Type))); trimmed != "" {
+		if trimmed := strings.TrimSpace(string(CanonicalResourceType(resourceType))); trimmed != "" {
 			return trimmed
 		}
 		return "resource"
 	}
 }
 
-func resourceHasHostname(resource Resource) bool {
-	if canonicalHostname(&resource) != "" {
+func resourceHasHostnamePtr(resource *Resource) bool {
+	if canonicalHostname(resource) != "" {
 		return true
 	}
 	return strings.TrimSpace(resource.Name) != ""
 }
 
-func resourceHasPlatformIdentity(resource Resource) bool {
+func resourceHasPlatformIdentityPtr(resource *Resource) bool {
 	if resource.Canonical == nil {
 		return false
 	}
@@ -481,7 +546,7 @@ func resourceHasPlatformIdentity(resource Resource) bool {
 	return len(resource.Canonical.Aliases) > 0
 }
 
-func resourceHasFilesystemPath(resource Resource) bool {
+func resourceHasFilesystemPathPtr(resource *Resource) bool {
 	if resource.Storage != nil && strings.TrimSpace(resource.Storage.Path) != "" {
 		return true
 	}
@@ -489,20 +554,4 @@ func resourceHasFilesystemPath(resource Resource) bool {
 		return true
 	}
 	return false
-}
-
-func uniqueRedactionHints(in []ResourceRedactionHint) []ResourceRedactionHint {
-	if len(in) == 0 {
-		return nil
-	}
-	seen := make(map[ResourceRedactionHint]struct{}, len(in))
-	out := make([]ResourceRedactionHint, 0, len(in))
-	for _, hint := range in {
-		if _, ok := seen[hint]; ok {
-			continue
-		}
-		seen[hint] = struct{}{}
-		out = append(out, hint)
-	}
-	return out
 }

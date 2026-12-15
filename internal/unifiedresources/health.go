@@ -48,12 +48,18 @@ type ResourceHealthAlert struct {
 // first reason always explains the verdict. When a stronger verdict wins over
 // a stale source, the stale reason follows it, so a surface can still say the
 // resource stopped reporting instead of presenting its last readings as live.
+var emptyHealthReasons = []ResourceHealthReason{}
+
 func EvaluateResourceHealth(resource Resource, alerts []ResourceHealthAlert, now time.Time) ResourceHealth {
+	return evaluateResourceHealthPtr(&resource, alerts, now)
+}
+
+func evaluateResourceHealthPtr(resource *Resource, alerts []ResourceHealthAlert, now time.Time) ResourceHealth {
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
-	health := evaluateResourceHealthVerdict(resource, alerts, now)
-	if health.Verdict != HealthStale && health.Verdict != HealthOK && resourceHasStaleSource(resource) {
+	health := evaluateResourceHealthVerdictPtr(resource, alerts, now)
+	if health.Verdict != HealthStale && health.Verdict != HealthOK && resourceHasStaleSourcePtr(resource) {
 		health.Reasons = append(health.Reasons, ResourceHealthReason{
 			Code:   "telemetry_stale",
 			Detail: formatHealthAge(now.Sub(resource.LastSeen)),
@@ -62,22 +68,22 @@ func EvaluateResourceHealth(resource Resource, alerts []ResourceHealthAlert, now
 	return health
 }
 
-func evaluateResourceHealthVerdict(resource Resource, alerts []ResourceHealthAlert, now time.Time) ResourceHealth {
+func evaluateResourceHealthVerdictPtr(resource *Resource, alerts []ResourceHealthAlert, now time.Time) ResourceHealth {
 
-	matchingAlerts := matchingResourceHealthAlerts(resource, alerts)
+	matchingAlerts := matchingResourceHealthAlertsPtr(resource, alerts)
 	for _, alert := range matchingAlerts {
 		if strings.EqualFold(strings.TrimSpace(alert.Level), "critical") {
 			return healthWithReason(HealthCritical, "critical_alert", strings.TrimSpace(alert.Type))
 		}
 	}
 
-	if availabilityFailureConfirmed(resource) {
-		return healthWithReason(HealthCritical, "availability_failed", availabilityFailureDetail(resource))
+	if availabilityFailureConfirmedPtr(resource) {
+		return healthWithReason(HealthCritical, "availability_failed", availabilityFailureDetailPtr(resource))
 	}
 	if strings.EqualFold(strings.TrimSpace(string(resource.IncidentSeverity)), "critical") {
 		return healthWithReason(HealthCritical, firstNonEmptyHealthCode(resource.IncidentCode, "critical_incident"), "")
 	}
-	if isInfrastructureHealthResource(resource) && resourceIsOffline(resource) {
+	if isInfrastructureHealthResourceType(resource.Type) && resourceIsOfflinePtr(resource) {
 		return healthWithReason(HealthCritical, "offline", "")
 	}
 
@@ -87,17 +93,17 @@ func evaluateResourceHealthVerdict(resource Resource, alerts []ResourceHealthAle
 	if resource.IncidentSeverity != "" && !strings.EqualFold(strings.TrimSpace(string(resource.IncidentSeverity)), "none") {
 		return healthWithReason(HealthAttention, firstNonEmptyHealthCode(resource.IncidentCode, "resource_risk"), "")
 	}
-	if backupAge, stale := staleResourceBackup(resource, now); stale {
+	if backupAge, stale := staleResourceBackupPtr(resource, now); stale {
 		return healthWithReason(HealthAttention, "backup_stale", fmt.Sprintf("%dd", int(backupAge.Hours()/24)))
 	}
 
-	if resourceHasStaleSource(resource) {
+	if resourceHasStaleSourcePtr(resource) {
 		return healthWithReason(HealthStale, "telemetry_stale", formatHealthAge(now.Sub(resource.LastSeen)))
 	}
-	if resourceHasUnknownSource(resource) && resource.LastSeen.IsZero() {
+	if resourceHasUnknownSourcePtr(resource) && resource.LastSeen.IsZero() {
 		return healthWithReason(HealthUnknown, "telemetry_missing", "")
 	}
-	if isWorkloadHealthResource(resource) && resourceIsOff(resource) {
+	if isWorkloadHealthResourceType(resource.Type) && resourceIsOffPtr(resource) {
 		return healthWithReason(HealthOff, "powered_off", "")
 	}
 
@@ -110,7 +116,7 @@ func evaluateResourceHealthVerdict(resource Resource, alerts []ResourceHealthAle
 		if resource.LastSeen.IsZero() {
 			return healthWithReason(HealthUnknown, "telemetry_missing", "")
 		}
-		return ResourceHealth{Verdict: HealthOK, Reasons: []ResourceHealthReason{}}
+		return ResourceHealth{Verdict: HealthOK, Reasons: emptyHealthReasons}
 	case "warning", "degraded", "unhealthy", "pending":
 		return healthWithReason(HealthAttention, "degraded", "")
 	case "offline", "down", "failed", "error":
@@ -136,9 +142,16 @@ func AttachResourceHealth(resources []Resource, alerts []ResourceHealthAlert, no
 // AttachResourceHealthInPlace evaluates and attaches health envelopes directly
 // onto a caller-owned slice without allocating a copy.
 func AttachResourceHealthInPlace(resources []Resource, alerts []ResourceHealthAlert, now time.Time) {
+	if len(resources) == 0 {
+		return
+	}
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	healths := make([]ResourceHealth, len(resources))
 	for i := range resources {
-		health := EvaluateResourceHealth(resources[i], alerts, now)
-		resources[i].Health = &health
+		healths[i] = evaluateResourceHealthPtr(&resources[i], alerts, now)
+		resources[i].Health = &healths[i]
 	}
 }
 
@@ -149,7 +162,7 @@ func healthWithReason(verdict ResourceHealthVerdict, code, detail string) Resour
 	}
 }
 
-func matchingResourceHealthAlerts(resource Resource, alerts []ResourceHealthAlert) []ResourceHealthAlert {
+func matchingResourceHealthAlertsPtr(resource *Resource, alerts []ResourceHealthAlert) []ResourceHealthAlert {
 	if len(alerts) == 0 {
 		return nil
 	}
@@ -198,11 +211,11 @@ func healthAlertSeverity(level string) int {
 
 // availabilityFailureConfirmed reads the compatibility summary, which ranks a
 // confirmed outage on any attached check first.
-func availabilityFailureConfirmed(resource Resource) bool {
+func availabilityFailureConfirmedPtr(resource *Resource) bool {
 	return resource.Availability != nil && availabilityOutageConfirmed(*resource.Availability)
 }
 
-func availabilityFailureDetail(resource Resource) string {
+func availabilityFailureDetailPtr(resource *Resource) string {
 	if resource.Availability == nil {
 		return ""
 	}
@@ -221,8 +234,8 @@ func firstNonEmptyHealthCode(values ...string) string {
 	return ""
 }
 
-func isWorkloadHealthResource(resource Resource) bool {
-	switch CanonicalResourceType(resource.Type) {
+func isWorkloadHealthResourceType(resourceType ResourceType) bool {
+	switch CanonicalResourceType(resourceType) {
 	case ResourceTypeVM, ResourceTypeSystemContainer, ResourceTypeAppContainer, ResourceTypePod:
 		return true
 	default:
@@ -230,8 +243,8 @@ func isWorkloadHealthResource(resource Resource) bool {
 	}
 }
 
-func isInfrastructureHealthResource(resource Resource) bool {
-	switch CanonicalResourceType(resource.Type) {
+func isInfrastructureHealthResourceType(resourceType ResourceType) bool {
+	switch CanonicalResourceType(resourceType) {
 	case ResourceTypeAgent, ResourceTypePBS, ResourceTypePMG, ResourceTypeK8sCluster, ResourceTypeK8sNode:
 		return true
 	default:
@@ -239,7 +252,7 @@ func isInfrastructureHealthResource(resource Resource) bool {
 	}
 }
 
-func resourceIsOffline(resource Resource) bool {
+func resourceIsOfflinePtr(resource *Resource) bool {
 	switch strings.ToLower(strings.TrimSpace(string(resource.Status))) {
 	case "offline", "down", "failed", "error":
 		return true
@@ -248,7 +261,7 @@ func resourceIsOffline(resource Resource) bool {
 	}
 }
 
-func resourceIsOff(resource Resource) bool {
+func resourceIsOffPtr(resource *Resource) bool {
 	if resource.Proxmox != nil {
 		switch strings.ToLower(strings.TrimSpace(resource.Proxmox.RuntimeStatus)) {
 		case "stopped", "offline", "off", "halted", "paused", "suspended":
@@ -263,7 +276,7 @@ func resourceIsOff(resource Resource) bool {
 	}
 }
 
-func staleResourceBackup(resource Resource, now time.Time) (time.Duration, bool) {
+func staleResourceBackupPtr(resource *Resource, now time.Time) (time.Duration, bool) {
 	if resource.Proxmox == nil || resource.Proxmox.LastBackup.IsZero() {
 		return 0, false
 	}
@@ -275,7 +288,7 @@ func staleResourceBackup(resource Resource, now time.Time) (time.Duration, bool)
 	return age, age > resourceBackupStaleAfter
 }
 
-func resourceHasStaleSource(resource Resource) bool {
+func resourceHasStaleSourcePtr(resource *Resource) bool {
 	for _, source := range resource.SourceStatus {
 		if strings.EqualFold(strings.TrimSpace(source.Status), "stale") {
 			return true
@@ -284,7 +297,7 @@ func resourceHasStaleSource(resource Resource) bool {
 	return false
 }
 
-func resourceHasUnknownSource(resource Resource) bool {
+func resourceHasUnknownSourcePtr(resource *Resource) bool {
 	if len(resource.SourceStatus) == 0 {
 		return false
 	}

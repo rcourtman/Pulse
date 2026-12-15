@@ -590,9 +590,9 @@ func uniqueTrimmed(values ...string) []string {
 	// identities among many optional inputs. Keep small ASCII vocabularies
 	// stack-only without allocating lowercase key strings or maps, and size
 	// the returned slice to the exact deduplicated count.
-	var smallAliases [8]string
-	var smallKeys [8]string
-	var smallHashes [8]uint32
+	var smallAliases [24]string
+	var smallKeys [24]string
+	var smallHashes [24]uint32
 	var smallCount int
 	var hasNonASCII bool
 	var seen map[string]struct{}
@@ -671,7 +671,7 @@ func uniqueTrimmed(values ...string) []string {
 			}
 			seen[prevKey] = struct{}{}
 		}
-		aliases = make([]string, smallCount, min(len(values), 16))
+		aliases = make([]string, smallCount, min(len(values), 32))
 		copy(aliases, smallAliases[:smallCount])
 		if key == "" {
 			if ascii && !hasUpper {

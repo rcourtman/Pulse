@@ -71,11 +71,32 @@ func ProxmoxGuestIdentityKey(instance string, vmid int) string {
 // (recovery subjects, migrations) derive through this instead of hashing the
 // node-scoped source ID.
 func ProxmoxGuestCanonicalID(resourceType ResourceType, instance string, vmid int) string {
-	key := ProxmoxGuestIdentityKey(instance, vmid)
-	if key == "" {
+	instance = strings.TrimSpace(instance)
+	if instance == "" || vmid <= 0 {
 		return ""
 	}
-	return buildHashID(resourceType, "proxmox-guest:"+key)
+	const prefix = "proxmox-guest:"
+	var vmidBuf [20]byte
+	vmidBytes := strconv.AppendInt(vmidBuf[:0], int64(vmid), 10)
+	needed := len(prefix) + len(instance) + 1 + len(vmidBytes)
+	var sum [sha256.Size]byte
+	if needed <= 256 {
+		var buf [256]byte
+		n := copy(buf[:], prefix)
+		n += copy(buf[n:], instance)
+		buf[n] = ':'
+		n++
+		n += copy(buf[n:], vmidBytes)
+		sum = sha256.Sum256(buf[:n])
+	} else {
+		h := sha256.New()
+		h.Write([]byte(prefix))
+		h.Write([]byte(instance))
+		h.Write([]byte{':'})
+		h.Write(vmidBytes)
+		copy(sum[:], h.Sum(nil))
+	}
+	return formatHashID(CanonicalResourceType(resourceType), sum)
 }
 
 // ProxmoxGuestUIDCanonicalID returns a distinct canonical ID for a Proxmox VE
