@@ -644,6 +644,40 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(recoverable_marker=marker):
                 self.assertIn(marker, recoverable_table)
 
+    def test_unified_resources_documents_server_clock_anchored_staleness(self):
+        doc = norm(doc_text("docs/UNIFIED_RESOURCES.md"))
+        for phrase in (
+            "**Server-anchored staleness clocks:**",
+            "Across Machines, Standalone VMs, workload tables and drawers, platform stale-reading banners, storage pool and physical disk stale ages, and the Infrastructure Map",
+            "anchor to live Pulse server wall time rather than raw browser clock time",
+            "same-origin non-cached HTTP `Date` headers (ignoring responses with `Age > 0`) and live WebSocket `pong` timestamps, never monitoring snapshot `lastUpdate` timestamps",
+            "engaging above 2.5 seconds of measured skew and releasing below 1.5 seconds",
+            "keeps NTP-synced browsers at a `0 ms` offset",
+            "Published releases through `v6.10.0` do not yet include this server-clock anchoring.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        clock_src = doc_text("frontend-modern/src/utils/relativeTimeClock.ts")
+        for marker in (
+            "SERVER_CLOCK_OFFSET_ENGAGE_MS = 2_500",
+            "SERVER_CLOCK_OFFSET_RELEASE_MS = 1_500",
+            "export function useServerClockOffsetMs()",
+            "export function getServerNow()",
+        ):
+            with self.subTest(clock_marker=marker):
+                self.assertIn(marker, clock_src)
+
+        for rel in (
+            "frontend-modern/src/features/platformPage/resourceStaleness.ts",
+            "frontend-modern/src/features/platformPage/staleSourceSummary.ts",
+            "frontend-modern/src/features/standalone/standaloneStaleness.ts",
+            "frontend-modern/src/features/storageBackups/storageStaleAge.ts",
+            "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+        ):
+            with self.subTest(helper=rel):
+                self.assertIn("getServerNow", doc_text(rel))
+
 
 if __name__ == "__main__":
     unittest.main()
