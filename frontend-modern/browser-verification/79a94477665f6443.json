@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "84d79e2dff7f5da3140b3e4aa81a3560fa5edbd9",
+  "verified_at": "2026-12-15T18:57:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "797331f2d8716d4ae8823e7cc10123fbe64e5cf3b68d19757d5515e568d5e26f",
+    "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts": "13c5ba7e0b906505cc40a9a85fc5237cc2e4bb53244b9374a5256df2cf2f707b"
+  },
+  "routes": [
+    "/alerts",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Alerts Overview active alert cards at 1440x900 light and 390x844 dark showing plain-language delivery status lines for operator_maintenance (Maintenance window: notifications paused), correlated_primary (Grouped: primary alert notifies), awaiting_backup_evaluation (Awaiting backup evaluation), operator_muted (Resource muted: no notifications), flapping with suppressedUntil (Flapping: notifications paused until 18:30), and snoozed fallback (Snoozed until 19:00)",
+    "Alerts Notifications Recent delivery activity filtered to Held & deferred at 1440x900 light and 390x844 dark showing plain-language labels (Maintenance window, Grouped under primary alert, Awaiting backup check, Resource muted, Container runtime muted, Expected offline, Resource retired, Snoozed, Quiet hours) with zero raw snake_case backend tokens"
+  ],
+  "interactions": [
+    "paired before (84d79e2dff) vs after Chromium captures across 4 desktop-light (1440x900) and phone-dark (390x844) scenarios via pulse-worker-browser with 0 console errors, 0 page errors, 0 failed requests, and 0 px horizontal overflow",
+    "loaded /alerts over mocked WebSocket initialState + /api/alerts/delivery-diagnosis and inspected active alert card delivery status lines across light desktop and dark phone viewports",
+    "navigated to /alerts/notifications and clicked Held & deferred (9) in Recent delivery activity at 1440x900 light and 390x844 dark to inspect all held suppression rows"
+  ]
+}

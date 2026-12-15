@@ -747,6 +747,43 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.queryByText(/host_offline/)).toBeNull();
   });
 
+  it('formats all backend suppression reasons into plain-language held labels', () => {
+    const cases = [
+      ['operator_maintenance', 'Maintenance window'],
+      ['operator_muted', 'Resource muted'],
+      ['operator_retired', 'Resource retired'],
+      ['operator_expected_offline', 'Expected offline'],
+      ['docker_runtime_container_mute', 'Container runtime muted'],
+      ['correlated_primary', 'Grouped under primary alert'],
+      ['awaiting_backup_evaluation', 'Awaiting backup check'],
+      ['snoozed', 'Snoozed'],
+    ] as const;
+
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{ ...log, entries: [] }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        heldEvents={cases.map(([reason], idx) => ({
+          id: 200 + idx,
+          occurredAt: `2026-12-15T17:${String(50 - idx).padStart(2, '0')}:00Z`,
+          type: 'notification_suppressed' as const,
+          alertId: `alert-${reason}`,
+          resourceName: `res-${idx}`,
+          alertType: 'cpu',
+          reason,
+        }))}
+      />
+    ));
+
+    for (const [rawReason, label] of cases) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(screen.queryByText(rawReason)).toBeNull();
+    }
+  });
+
   it('tags non-retryable failure rows as Not retried while leaving retryable causes untagged', () => {
     const mixedLog: NotificationDeliveryLog = {
       ...log,
