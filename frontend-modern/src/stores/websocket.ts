@@ -31,7 +31,11 @@ import {
   type ResourceChangedKeys,
 } from '@/utils/resourceStateAdapters';
 import { apiFetchJSON } from '@/utils/apiClient';
-import { observeServerClockSample } from '@/utils/relativeTimeClock';
+import {
+  getServerClockOffsetMs,
+  getServerNow,
+  observeServerClockSample,
+} from '@/utils/relativeTimeClock';
 
 // Advertised to the server as max_message_bytes on the upgrade request; the
 // server withholds any state frame larger than this and the store recovers
@@ -230,7 +234,7 @@ const buildAutoRegisterNotificationKey = (node: AutoRegisterNotificationPayload)
 const shouldShowAutoRegisterNotification = (
   message: TimestampedWSMessage,
   node: AutoRegisterNotificationPayload,
-  now = Date.now(),
+  now = getServerNow(),
   connectionOpenedAtMs = 0,
 ): boolean => {
   const source = node.source?.trim().toLowerCase();
@@ -1506,7 +1510,9 @@ export function createWebSocketStore(url: string) {
               // Updated recentlyResolved
             }
             const nextLastUpdate =
-              typeof message.data.lastUpdate === 'number' ? message.data.lastUpdate : Date.now();
+              typeof message.data.lastUpdate === 'number'
+                ? message.data.lastUpdate
+                : getServerNow();
             if (
               typeof document !== 'undefined' &&
               document.visibilityState !== 'hidden' &&
@@ -1582,8 +1588,17 @@ export function createWebSocketStore(url: string) {
         const nodeName = node.name || node.host;
         const nodeType = node.type === 'pve' ? 'Proxmox VE' : 'Proxmox Backup Server';
 
+        const serverConnectionOpenedAtMs =
+          currentConnectionOpenedAtMs > 0
+            ? currentConnectionOpenedAtMs + getServerClockOffsetMs()
+            : 0;
         if (
-          shouldShowAutoRegisterNotification(message, node, Date.now(), currentConnectionOpenedAtMs)
+          shouldShowAutoRegisterNotification(
+            message,
+            node,
+            getServerNow(),
+            serverConnectionOpenedAtMs,
+          )
         ) {
           notificationStore.success(
             `${nodeType} node "${nodeName}" was successfully auto-registered and is now being monitored!`,

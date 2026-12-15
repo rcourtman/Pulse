@@ -30,6 +30,7 @@ import {
 import { notificationStore } from '@/stores/notifications';
 import { usePatrolStream } from '@/hooks/usePatrolStream';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   getRuntimeCapabilityBlock,
   hasFeature,
@@ -389,7 +390,7 @@ export function usePatrolIntelligenceState() {
   createEffect(() => {
     if (shouldShowLiveRun()) {
       if (!liveRunStartedAt()) {
-        setLiveRunStartedAt(new Date().toISOString());
+        setLiveRunStartedAt(new Date(getServerNow()).toISOString());
       }
       return;
     }
@@ -427,7 +428,7 @@ export function usePatrolIntelligenceState() {
     if (!shouldShowLiveRun()) return null;
     return {
       id: '__live__',
-      started_at: liveRunStartedAt() || new Date().toISOString(),
+      started_at: liveRunStartedAt() || new Date(getServerNow()).toISOString(),
       completed_at: '',
       duration_ms: 0,
       type: 'full',

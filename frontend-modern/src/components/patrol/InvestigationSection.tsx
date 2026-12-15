@@ -7,15 +7,11 @@
  */
 
 import { Component, createSignal, createMemo, createUniqueId, Show, For } from 'solid-js';
-import {
-  getInvestigation,
-  reinvestigateFinding,
-  formatTimestamp,
-  type Investigation,
-} from '@/api/patrol';
+import { getInvestigation, reinvestigateFinding, type Investigation } from '@/api/patrol';
 import { withAPIErrorStatusNull } from '@/api/responseUtils';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { formatRelativeTime } from '@/utils/format';
+import { getServerClockOffsetMs, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   getInvestigationConfidenceBadgeTone,
   getInvestigationOutcomeBadgeTone,
@@ -110,11 +106,22 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
   const investigation = investigationQuery.value;
   const refreshInvestigation = () => investigationQuery.refetch({ background: true });
   // The review stays mounted across refreshes, so its ages re-read on each
-  // tick of the shared clock to keep moving.
+  // tick of the shared server-anchored clock to keep moving.
   const now = useRelativeTimeNow();
+  // Cooldown deadlines are recorded on local wall time; measure elapsed
+  // cooldown against the local clock while staying reactive to the shared tick
+  // so browser clock skew never locks out Re-investigate or drops the cooldown.
+  const isInCooldown = () => now() - getServerClockOffsetMs() < cooldownUntil();
   const formatAge = (timestamp: string) => {
-    now();
-    return formatTimestamp(timestamp);
+    if (!timestamp) return '';
+    const date = new Date(timestamp);
+    const tsMs = date.getTime();
+    if (Number.isNaN(tsMs)) return '';
+    const currentNow = now();
+    if (currentNow - tsMs >= 7 * 86_400_000) {
+      return date.toLocaleDateString();
+    }
+    return formatRelativeTime(tsMs, { compact: true, now: currentNow });
   };
   const hasInvestigationContext = createMemo(
     () => Boolean(investigation()) || investigationRecord().hasRecord,
@@ -146,7 +153,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
     // retained answer may miss a newer run or queued fix. Retry the read, not
     // the investigation, until its current state is known.
     if (!investigationQuery.resolvedOnce() || investigationQuery.error()) return false;
-    if (now() < cooldownUntil()) return false;
+    if (isInCooldown()) return false;
     const inv = investigation();
     if (!inv) return true; // No investigation yet
     if (inv.status === 'running') return false;
@@ -228,7 +235,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
             Re-investigate
           </button>
         </Show>
-        <Show when={!canReinvestigate() && now() < cooldownUntil()}>
+        <Show when={!canReinvestigate() && isInCooldown()}>
           <span role="status" class="text-xs text-muted">
             Re-investigation started
           </span>

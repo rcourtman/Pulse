@@ -14,6 +14,7 @@ import {
   getSelfHostedFeatureCatalogEntry,
   isDisplayableSelfHostedFeatureKey,
 } from '@/utils/selfHostedFeatureCatalog.generated';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { titleCaseDelimitedLabel } from '@/utils/textPresentation';
 
 const TIER_LABELS: Record<string, string> = {
@@ -1075,7 +1076,7 @@ interface PaymentFailedNotice {
  */
 export const formatPaymentGraceEnd = (
   value?: string | null,
-  now: Date = new Date(),
+  now: Date = new Date(getServerNow()),
 ): string | null => {
   if (!value) return null;
   const date = new Date(value);
@@ -1090,7 +1091,7 @@ export const formatPaymentGraceEnd = (
  */
 export const getPaymentFailedNotice = (
   posture?: { payment_failed?: boolean; payment_grace_end?: string | null } | null,
-  now: Date = new Date(),
+  now: Date = new Date(getServerNow()),
 ): PaymentFailedNotice | null => {
   if (!posture?.payment_failed) return null;
 

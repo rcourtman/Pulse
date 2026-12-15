@@ -1,13 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BILLING_ADMIN_EMPTY_STATE,
   formatLicensePlanVersion,
+  formatPaymentGraceEnd,
   getBillingAdminOrganizationBadges,
   getBillingAdminStateUpdateSuccessMessage,
   getBillingAdminTrialStatus,
   getCommercialMigrationNotice,
   getFeatureMinTierLabel,
   getGrandfatheredPriceContinuityNotice,
+  getPaymentFailedNotice,
   getSelfHostedPlanStatusPresentation,
   getSelfHostedActivationSuccessPresentation,
   getSelfHostedPlanComparisonPresentation,
@@ -30,6 +32,7 @@ import {
 import { SELF_HOSTED_PRO_BILLING_PRESENTATION } from '@/components/Settings/selfHostedBillingPresentation';
 import { getSelfHostedPlanEntitlementSummary } from '@/utils/selfHostedPlans';
 import { PATROL_CONTROL_PATH } from '@/routing/resourceLinks';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 
 describe('licensePresentation', () => {
   it('routes the Patrol mode CTA to the owned Patrol journey', () => {
@@ -1547,5 +1550,28 @@ describe('licensePresentation', () => {
       'Organization billing activated',
     );
     expect(BILLING_ADMIN_EMPTY_STATE).toBe('No organizations found.');
+  });
+
+  afterEach(() => {
+    resetServerClockOffset();
+    vi.useRealTimers();
+  });
+
+  it('anchors default payment grace-end checks to live server wall time under browser clock skew', () => {
+    vi.useFakeTimers();
+    const serverNowMs = Date.parse('2026-12-15T18:00:00.000Z');
+    const fastBrowserNowMs = Date.parse('2026-12-15T20:00:00.000Z');
+    const graceEndIso = '2026-12-15T19:00:00.000Z';
+
+    vi.setSystemTime(fastBrowserNowMs);
+    observeServerClockSample(serverNowMs, { responseReceivedAtMs: fastBrowserNowMs });
+
+    expect(formatPaymentGraceEnd(graceEndIso)).not.toBeNull();
+    expect(
+      getPaymentFailedNotice({
+        payment_failed: true,
+        payment_grace_end: graceEndIso,
+      })?.body,
+    ).toMatch(/^Pro features stay on until /);
   });
 });

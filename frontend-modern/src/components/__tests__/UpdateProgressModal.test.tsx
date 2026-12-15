@@ -33,6 +33,7 @@ vi.mock('@/utils/logger', () => ({
 
 import { UpdateProgressModal } from '@/components/UpdateProgressModal';
 import * as updatesStoreModule from '@/stores/updates';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 
 const setStoreVersionInfo = (
   updatesStoreModule as unknown as {
@@ -624,5 +625,40 @@ describe('UpdateProgressModal progress feed', () => {
       fireEvent.click(reloadBtn);
       expect(reloadMock).toHaveBeenCalledTimes(1);
     });
+
+    it.each([
+      { label: '-1h slow browser clock', offsetMs: 3_600_000 },
+      { label: '+1h fast browser clock', offsetMs: -3_600_000 },
+    ])(
+      'keeps stalled relative age anchored to local elapsed movement under $label',
+      async ({ offsetMs }) => {
+        const localStartMs = Date.parse('2026-12-15T18:00:00.000Z');
+        vi.setSystemTime(localStartMs);
+        observeServerClockSample(localStartMs + offsetMs, {
+          responseReceivedAtMs: localStartMs,
+        });
+        try {
+          getUpdateStatusMock.mockResolvedValue(statusOf('extracting', 65, 'Extracting update...'));
+          renderModal();
+          const stream = MockEventSource.instances[0];
+          stream.emitOpen();
+          stream.emitStatus({
+            status: 'extracting',
+            progress: 65,
+            message: 'Extracting update...',
+          });
+
+          await vi.advanceTimersByTimeAsync(UPDATE_PROGRESS_STALL_TIMEOUT_MS + 60_000);
+
+          const alert = screen.getByRole('alert');
+          expect(alert).toHaveTextContent('No progress reported for a while');
+          const timeEl = alert.querySelector('time[datetime]');
+          expect(timeEl).not.toBeNull();
+          expect(timeEl?.textContent).toBe('(3m ago)');
+        } finally {
+          resetServerClockOffset();
+        }
+      },
+    );
   });
 });

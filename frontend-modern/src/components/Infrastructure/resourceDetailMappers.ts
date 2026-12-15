@@ -17,6 +17,7 @@ import type { Resource, ResourceMetric, ResourceVMwareMeta } from '@/types/resou
 import { formatTemperature } from '@/utils/temperature';
 import { getPhysicalDiskTemperaturePresentation } from '@/features/storageBackups/diskTemperaturePresentation';
 import { formatBytes } from '@/utils/format';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import { getActionableAgentIdFromResource } from '@/utils/agentResources';
 import {
   getPreferredInfrastructureDisplayName,
@@ -250,7 +251,7 @@ export const toNodeFromProxmox = (resource: Resource): Node | null => {
   const disk = buildDisk(resource.disk);
   const lastSeen = Number.isFinite(resource.lastSeen)
     ? new Date(resource.lastSeen).toISOString()
-    : new Date().toISOString();
+    : new Date(getServerNow()).toISOString();
   const linkedAgentId =
     asString((platformData as { linkedAgentId?: unknown } | undefined)?.linkedAgentId) ||
     getActionableAgentIdFromResource(resource);
