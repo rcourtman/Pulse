@@ -21,7 +21,8 @@ import (
 // mistaken for an auth failure or collapsed merely because both PVE machines
 // report the same native short hostname.
 func TestIssue1753SameNameProxmoxAgentsAuthenticateAndStayDistinctEndToEnd(t *testing.T) {
-	t.Parallel()
+	// Keep serial: newTestRouter calls NewRouter, which mutates package-global
+	// session/CSRF/recovery stores and the global RBAC manager.
 	const (
 		stagingToken    = "issue-1753-staging-agent-token.12345678"
 		productionToken = "issue-1753-production-agent-token.12345678"
