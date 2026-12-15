@@ -208,7 +208,11 @@ func metricsFromPMGInstance(instance models.PMGInstance) *ResourceMetrics {
 }
 
 func metricsFromVM(vm models.VM) *ResourceMetrics {
-	return buildVMMetricPayload(
+	return metricsFromVMInto(&vm, nil)
+}
+
+func metricsFromVMInto(vm *models.VM, cpuSlab *vmCPUMetricSlab) *ResourceMetrics {
+	return buildVMMetricPayloadInto(
 		vm.CPU,
 		vm.Memory,
 		vm.Disk,
@@ -218,11 +222,16 @@ func metricsFromVM(vm models.VM) *ResourceMetrics {
 		vm.DiskWrite,
 		vm.IORateValidity,
 		SourceProxmox,
+		cpuSlab,
 	)
 }
 
 func metricsFromContainer(ct models.Container) *ResourceMetrics {
-	return buildVMMetricPayload(
+	return metricsFromContainerInto(&ct, nil)
+}
+
+func metricsFromContainerInto(ct *models.Container, cpuSlab *vmCPUMetricSlab) *ResourceMetrics {
+	return buildVMMetricPayloadInto(
 		ct.CPU,
 		ct.Memory,
 		ct.Disk,
@@ -232,6 +241,7 @@ func metricsFromContainer(ct models.Container) *ResourceMetrics {
 		ct.DiskWrite,
 		ct.IORateValidity,
 		SourceProxmox,
+		cpuSlab,
 	)
 }
 
@@ -291,15 +301,30 @@ func buildVMMetricPayload(
 	rateValidity models.IORateValidity,
 	source DataSource,
 ) *ResourceMetrics {
+	return buildVMMetricPayloadInto(cpu, memory, disk, netIn, netOut, diskRead, diskWrite, rateValidity, source, nil)
+}
+
+func buildVMMetricPayloadInto(
+	cpu float64,
+	memory models.Memory,
+	disk models.Disk,
+	netIn, netOut, diskRead, diskWrite int64,
+	rateValidity models.IORateValidity,
+	source DataSource,
+	cpuSlab *vmCPUMetricSlab,
+) *ResourceMetrics {
 	effective := rateValidity.EffectiveForRates(diskRead, diskWrite, netIn, netOut)
 	hasMem := memory.Total > 0 && memory.HasKnownUsage()
 	hasDisk := hasObservedDiskUsage(disk)
 	hasIO := effective.NetworkIn || effective.NetworkOut || effective.DiskRead || effective.DiskWrite
 	if !hasMem && !hasDisk && !hasIO {
-		slab := &vmCPUMetricSlab{}
+		slab := cpuSlab
+		if slab == nil {
+			slab = &vmCPUMetricSlab{}
+		}
 		cpuPercent := ProxmoxGuestCPUPercent(cpu)
 		slab.cpu = MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: source}
-		slab.metrics.CPU = &slab.cpu
+		slab.metrics = ResourceMetrics{CPU: &slab.cpu}
 		return &slab.metrics
 	}
 	if !hasIO {

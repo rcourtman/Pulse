@@ -15,8 +15,38 @@ type storageConsumerIndexKey struct {
 	name     string
 }
 
+type storageResourceBucket struct {
+	first *Resource
+	extra []*Resource
+}
+
+func (b *storageResourceBucket) add(r *Resource) {
+	if r == nil {
+		return
+	}
+	if b.first == nil {
+		b.first = r
+		return
+	}
+	b.extra = append(b.extra, r)
+}
+
+func (b storageResourceBucket) count() int {
+	if b.first == nil {
+		return 0
+	}
+	return 1 + len(b.extra)
+}
+
+func (b storageResourceBucket) at(i int) *Resource {
+	if i == 0 {
+		return b.first
+	}
+	return b.extra[i-1]
+}
+
 type storageConsumerIndex struct {
-	byName map[storageConsumerIndexKey][]*Resource
+	byName map[storageConsumerIndexKey]storageResourceBucket
 	byPath map[string][]*Resource
 }
 
@@ -38,7 +68,7 @@ type pbsDatastoreIndexKey struct {
 	name     string
 }
 
-type pbsBackupWorkloadIndex map[models.PBSGuestRef][]*Resource
+type pbsBackupWorkloadIndex map[models.PBSGuestRef]storageResourceBucket
 
 // pbsGuestBackup is what the rollups need from settled PBS snapshots for one
 // (instance, datastore, guest) tuple. Aggregating by tuple with a snapshot
@@ -220,8 +250,11 @@ func (rr *ResourceRegistry) addPBSStorageConsumersLocked(consumersByStorage map[
 	}
 
 	datastoreIndex := buildPBSDatastoreIndex(rr.resources)
+	if len(datastoreIndex) == 0 {
+		return
+	}
 	workloadIndex := buildPBSBackupWorkloadIndex(rr.resources)
-	if len(datastoreIndex) == 0 || len(workloadIndex) == 0 {
+	if len(workloadIndex) == 0 {
 		return
 	}
 
@@ -309,10 +342,11 @@ func applyStorageConsumers(resources map[string]*Resource, consumersByStorage ma
 
 func buildStorageConsumerIndex(resources map[string]*Resource) storageConsumerIndex {
 	index := storageConsumerIndex{
-		byName: make(map[storageConsumerIndexKey][]*Resource),
+		byName: make(map[storageConsumerIndexKey]storageResourceBucket),
 		byPath: make(map[string][]*Resource),
 	}
 
+	var nameBuf [3]string
 	for _, resource := range resources {
 		if resource == nil || resource.Type != ResourceTypeStorage || resource.Storage == nil || resource.Proxmox == nil {
 			continue
@@ -326,7 +360,7 @@ func buildStorageConsumerIndex(resources map[string]*Resource) storageConsumerIn
 			continue
 		}
 
-		for _, name := range storageLookupNames(resource) {
+		for _, name := range appendStorageLookupNames(nameBuf[:0], resource) {
 			key := storageConsumerIndexKey{
 				instance: instance,
 				name:     normalizeStorageLookupName(name),
@@ -334,7 +368,9 @@ func buildStorageConsumerIndex(resources map[string]*Resource) storageConsumerIn
 			if key.name == "" {
 				continue
 			}
-			index.byName[key] = append(index.byName[key], resource)
+			b := index.byName[key]
+			b.add(resource)
+			index.byName[key] = b
 		}
 
 		path := normalizeStoragePath(resource.Storage.Path)
@@ -390,7 +426,9 @@ func buildPBSBackupWorkloadIndex(resources map[string]*Resource) pbsBackupWorklo
 			BackupType: backupType,
 			VMID:       resource.Proxmox.VMID,
 		}
-		index[guest] = append(index[guest], resource)
+		b := index[guest]
+		b.add(resource)
+		index[guest] = b
 	}
 	return index
 }
@@ -416,12 +454,15 @@ func isPBSDatastoreResource(resource *Resource) bool {
 }
 
 func matchStorageConsumers(resource *Resource, index storageConsumerIndex) map[string]int {
+	if len(resource.Proxmox.Disks) == 0 {
+		return nil
+	}
 	instance := strings.TrimSpace(resource.Proxmox.Instance)
 	if instance == "" {
 		return nil
 	}
 
-	matches := make(map[string]int)
+	var matches map[string]int
 	for _, disk := range resource.Proxmox.Disks {
 		device := strings.TrimSpace(disk.Device)
 		if device == "" {
@@ -433,13 +474,19 @@ func matchStorageConsumers(resource *Resource, index storageConsumerIndex) map[s
 				instance: instance,
 				name:     normalizeStorageLookupName(storageName),
 			}]
-			if candidate := selectStorageConsumerCandidate(candidates, resource.Proxmox.NodeName); candidate != nil {
+			if candidate := selectStorageConsumerCandidateFromBucket(candidates, resource.Proxmox.NodeName); candidate != nil {
+				if matches == nil {
+					matches = make(map[string]int, 2)
+				}
 				matches[candidate.ID]++
 				continue
 			}
 		}
 
 		if candidate := selectStorageConsumerPathCandidate(index.byPath[instance], resource.Proxmox.NodeName, device); candidate != nil {
+			if matches == nil {
+				matches = make(map[string]int, 2)
+			}
 			matches[candidate.ID]++
 		}
 	}
@@ -481,10 +528,10 @@ func selectPBSDatastoreResource(index map[pbsDatastoreIndexKey][]*Resource, inst
 // resolvePBSBackupWorkloadLocked finds the resource for the guest the attribution
 // rule named. It decides nothing itself.
 func (rr *ResourceRegistry) resolvePBSBackupWorkloadLocked(index pbsBackupWorkloadIndex, guest models.PBSGuestRef) *Resource {
-	switch candidates := index[guest]; len(candidates) {
+	switch bucket := index[guest]; bucket.count() {
 	case 0:
 	case 1:
-		return candidates[0]
+		return bucket.first
 	default:
 		return nil
 	}
@@ -505,12 +552,33 @@ func normalizePBSLookupName(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
 }
 
-func selectStorageConsumerCandidate(candidates []*Resource, guestNode string) *Resource {
-	filtered := filterStorageCandidatesForNode(candidates, guestNode)
-	if len(filtered) == 1 {
-		return filtered[0]
+func selectStorageConsumerCandidateFromBucket(bucket storageResourceBucket, guestNode string) *Resource {
+	n := bucket.count()
+	if n == 0 {
+		return nil
 	}
-	return nil
+	if n == 1 {
+		c := bucket.first
+		if c != nil && c.Storage != nil && c.Proxmox != nil && storageSupportsNode(c, guestNode) {
+			return c
+		}
+		return nil
+	}
+	var matched *Resource
+	for i := 0; i < n; i++ {
+		c := bucket.at(i)
+		if c == nil || c.Storage == nil || c.Proxmox == nil || !storageSupportsNode(c, guestNode) {
+			continue
+		}
+		if matched == nil {
+			matched = c
+			continue
+		}
+		if matched.ID != c.ID {
+			return nil
+		}
+	}
+	return matched
 }
 
 func selectStorageConsumerPathCandidate(candidates []*Resource, guestNode, device string) *Resource {
@@ -583,17 +651,46 @@ func storageSupportsNode(resource *Resource, guestNode string) bool {
 	return resource.Storage.Shared
 }
 
-func storageLookupNames(resource *Resource) []string {
+func appendStorageLookupNames(dst []string, resource *Resource) []string {
 	if resource == nil {
+		return dst
+	}
+	var raw [3]string
+	n := 1
+	raw[0] = resource.Name
+	if resource.Storage != nil {
+		raw[1] = resource.Storage.Type
+		raw[2] = resource.Storage.Content
+		n = 3
+	}
+	for i := 0; i < n; i++ {
+		trimmed := strings.TrimSpace(raw[i])
+		if trimmed == "" {
+			continue
+		}
+		dup := false
+		for _, existing := range dst {
+			if existing == trimmed {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			dst = append(dst, trimmed)
+		}
+	}
+	return dst
+}
+
+func storageLookupNames(resource *Resource) []string {
+	var buf [3]string
+	names := appendStorageLookupNames(buf[:0], resource)
+	if len(names) == 0 {
 		return nil
 	}
-	names := []string{
-		resource.Name,
-	}
-	if resource.Storage != nil {
-		names = append(names, resource.Storage.Type, resource.Storage.Content)
-	}
-	return uniqueStrings(names)
+	out := make([]string, len(names))
+	copy(out, names)
+	return out
 }
 
 func proxmoxStorageNameFromDevice(device string) string {

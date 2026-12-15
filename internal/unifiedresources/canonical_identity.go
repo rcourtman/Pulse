@@ -1,9 +1,17 @@
 package unifiedresources
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
+
+var emptyCanonicalStrings = []string{}[:0:0]
+
+type canonicalIdentityBundle struct {
+	id   CanonicalIdentity
+	strs [8]string
+}
 
 func RefreshCanonicalIdentity(resource *Resource) {
 	if resource == nil {
@@ -14,25 +22,75 @@ func RefreshCanonicalIdentity(resource *Resource) {
 	displayName := firstTrimmed(resource.Name, hostname, resource.ID)
 	platformID := canonicalPlatformID(resource)
 	primaryID := canonicalPrimaryID(resource)
-	aliases := canonicalAliases(resource, primaryID, platformID, hostname)
+
+	var aliasBuf [24]string
+	aliases := canonicalAliasesAppend(aliasBuf[:0], resource, primaryID, platformID, hostname)
 
 	if displayName == "" && hostname == "" && platformID == "" && primaryID == "" && len(aliases) == 0 {
 		resource.Canonical = nil
 		return
 	}
 
-	supersededIDs := []string{}
+	var supBuf [8]string
+	superseded := emptyCanonicalStrings
 	if len(resource.SupersededCanonicalIDs) > 0 {
-		supersededIDs = uniqueTrimmed(resource.SupersededCanonicalIDs...)
+		superseded = uniqueTrimmedAppend(supBuf[:0], resource.SupersededCanonicalIDs...)
 	}
 
+	if cur := resource.Canonical; cur != nil &&
+		cur.DisplayName == displayName &&
+		cur.Hostname == hostname &&
+		cur.PlatformID == platformID &&
+		cur.PrimaryID == primaryID &&
+		cur.Aliases != nil && cur.SupersededIDs != nil &&
+		slices.Equal(cur.Aliases, aliases) &&
+		slices.Equal(cur.SupersededIDs, superseded) {
+		return
+	}
+
+	na, ns := len(aliases), len(superseded)
+	if na+ns <= len(canonicalIdentityBundle{}.strs) {
+		b := &canonicalIdentityBundle{}
+		outAliases := emptyCanonicalStrings
+		if na > 0 {
+			outAliases = b.strs[:na:na]
+			copy(outAliases, aliases)
+		}
+		outSuperseded := emptyCanonicalStrings
+		if ns > 0 {
+			outSuperseded = b.strs[na : na+ns : na+ns]
+			copy(outSuperseded, superseded)
+		}
+		b.id = CanonicalIdentity{
+			DisplayName:   displayName,
+			Hostname:      hostname,
+			PlatformID:    platformID,
+			PrimaryID:     primaryID,
+			Aliases:       outAliases,
+			SupersededIDs: outSuperseded,
+		}
+		resource.Canonical = &b.id
+		return
+	}
+
+	strSlab := make([]string, na+ns)
+	outAliases := emptyCanonicalStrings
+	if na > 0 {
+		outAliases = strSlab[:na:na]
+		copy(outAliases, aliases)
+	}
+	outSuperseded := emptyCanonicalStrings
+	if ns > 0 {
+		outSuperseded = strSlab[na : na+ns : na+ns]
+		copy(outSuperseded, superseded)
+	}
 	resource.Canonical = &CanonicalIdentity{
 		DisplayName:   displayName,
 		Hostname:      hostname,
 		PlatformID:    platformID,
 		PrimaryID:     primaryID,
-		Aliases:       aliases,
-		SupersededIDs: supersededIDs,
+		Aliases:       outAliases,
+		SupersededIDs: outSuperseded,
 	}
 }
 
@@ -103,11 +161,22 @@ func canonicalProxmoxNodePrimaryID(resource *Resource) string {
 }
 
 func canonicalAliases(resource *Resource, primaryID, platformID, hostname string) []string {
+	var aliasBuf [24]string
+	items := canonicalAliasesAppend(aliasBuf[:0], resource, primaryID, platformID, hostname)
+	if len(items) == 0 {
+		return emptyCanonicalStrings
+	}
+	out := make([]string, len(items))
+	copy(out, items)
+	return out
+}
+
+func canonicalAliasesAppend(dst []string, resource *Resource, primaryID, platformID, hostname string) []string {
 	// Every resource offers about two dozen optional alias candidates.
-	// uniqueTrimmed copies the survivors into its own slice, so gather the
-	// candidates on the stack instead of allocating and twice regrowing a
-	// throwaway slice for each resource on every ingest (#2199). Unusually
-	// long hostname or superseded-ID lists still fall back to the heap.
+	// uniqueTrimmedAppend writes deduplicated survivors into dst (stack-backed),
+	// so gather the candidates on the stack instead of allocating a throwaway
+	// slice for each resource on every ingest (#2199). Unusually long lists fall
+	// back cleanly to the heap.
 	var scratch [32]string
 	values := append(scratch[:0], resource.SupersededCanonicalIDs...)
 	if isDockerChildResource(resource) {
@@ -123,7 +192,7 @@ func canonicalAliases(resource *Resource, primaryID, platformID, hostname string
 			dockerChildTargetID(resource, resource.DiscoveryTarget),
 			platformID, hostname, resource.Name, resource.Identity.MachineID, resource.ID,
 		)
-		return uniqueTrimmed(append(values, resource.Identity.Hostnames...)...)
+		return uniqueTrimmedAppend(dst, append(values, resource.Identity.Hostnames...)...)
 	}
 	values = append(values,
 		primaryID,
@@ -179,7 +248,7 @@ func canonicalAliases(resource *Resource, primaryID, platformID, hostname string
 		}
 	}
 
-	return uniqueTrimmed(values...)
+	return uniqueTrimmedAppend(dst, values...)
 }
 
 func canonicalPlatformID(resource *Resource) string {
@@ -586,17 +655,27 @@ func equalLowerASCII(a, b string) bool {
 }
 
 func uniqueTrimmed(values ...string) []string {
+	var stack [24]string
+	items := uniqueTrimmedAppend(stack[:0], values...)
+	if len(items) == 0 {
+		return emptyCanonicalStrings
+	}
+	out := make([]string, len(items))
+	copy(out, items)
+	return out
+}
+
+func uniqueTrimmedAppend(dst []string, values ...string) []string {
 	// Canonical aliases usually contain only a handful of non-empty unique
 	// identities among many optional inputs. Keep small ASCII vocabularies
-	// stack-only without allocating lowercase key strings or maps, and size
-	// the returned slice to the exact deduplicated count.
-	var smallAliases [24]string
+	// stack-only without allocating lowercase key strings or maps.
 	var smallKeys [24]string
 	var smallHashes [24]uint32
-	var smallCount int
+	base := len(dst)
+	aliases := dst
+	smallCount := 0
 	var hasNonASCII bool
 	var seen map[string]struct{}
-	var aliases []string
 	for _, value := range values {
 		trimmed := strings.TrimSpace(value)
 		if trimmed == "" {
@@ -624,7 +703,7 @@ func uniqueTrimmed(values ...string) []string {
 							duplicate = true
 							break
 						}
-					} else if equalLowerASCII(smallAliases[i], trimmed) {
+					} else if equalLowerASCII(aliases[base+i], trimmed) {
 						duplicate = true
 						break
 					}
@@ -639,7 +718,7 @@ func uniqueTrimmed(values ...string) []string {
 			for i := 0; i < smallCount; i++ {
 				prevKey := smallKeys[i]
 				if prevKey == "" {
-					prevKey = strings.ToLower(smallAliases[i])
+					prevKey = strings.ToLower(aliases[base+i])
 					smallKeys[i] = prevKey
 				}
 				if prevKey == key {
@@ -651,8 +730,8 @@ func uniqueTrimmed(values ...string) []string {
 		if duplicate {
 			continue
 		}
-		if smallCount < len(smallAliases) {
-			smallAliases[smallCount] = trimmed
+		if smallCount < len(smallKeys) {
+			aliases = append(aliases, trimmed)
 			smallHashes[smallCount] = h
 			if !ascii {
 				smallKeys[smallCount] = key
@@ -667,12 +746,15 @@ func uniqueTrimmed(values ...string) []string {
 		for i := 0; i < smallCount; i++ {
 			prevKey := smallKeys[i]
 			if prevKey == "" {
-				prevKey = strings.ToLower(smallAliases[i])
+				prevKey = strings.ToLower(aliases[base+i])
 			}
 			seen[prevKey] = struct{}{}
 		}
-		aliases = make([]string, smallCount, min(len(values), 32))
-		copy(aliases, smallAliases[:smallCount])
+		if len(aliases) == cap(aliases) {
+			next := make([]string, len(aliases), max(len(aliases)+min(len(values), 32), len(aliases)*2))
+			copy(next, aliases)
+			aliases = next
+		}
 		if key == "" {
 			if ascii && !hasUpper {
 				key = trimmed
@@ -683,15 +765,10 @@ func uniqueTrimmed(values ...string) []string {
 		seen[key] = struct{}{}
 		aliases = append(aliases, trimmed)
 	}
-	if seen != nil {
-		return aliases
+	if len(aliases) == 0 {
+		return emptyCanonicalStrings
 	}
-	if smallCount == 0 {
-		return []string{}
-	}
-	out := make([]string, smallCount)
-	copy(out, smallAliases[:smallCount])
-	return out
+	return aliases
 }
 
 func (target *DiscoveryTarget) GetResourceType() string {
