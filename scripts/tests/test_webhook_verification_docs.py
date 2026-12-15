@@ -298,9 +298,27 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             "plain-language failure category (matching **Delivery rehearsal**) and attempt count when more than one attempt was made",
             "held and deferred rows show their reason and explanation inline without hover",
             "grouped multi-alert deliveries expand to list every alert ID in the batch",
+            "Both **Recent delivery activity** and active alert cards in **Alerts → Overview** render plain-language suppression reasons (**Snoozed**, **Grouped under primary alert**, **Awaiting backup check**, **Maintenance window**, **Resource muted**, **Resource retired**, **Expected offline**, **Container runtime muted**, and **Flapping** with its pause end time when available) rather than raw `snake_case` tokens.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
+
+        presentation = (
+            ROOT / "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "return 'Snoozed';",
+            "return 'Grouped under primary alert';",
+            "return 'Awaiting backup check';",
+            "return 'Maintenance window';",
+            "return 'Resource muted';",
+            "return 'Resource retired';",
+            "return 'Expected offline';",
+            "return 'Container runtime muted';",
+            "Flapping: notifications paused until ${until}",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, presentation)
 
     def test_webhook_form_safeguards_and_delivery_health_summary_match_source(self):
         text = " ".join(DOC.read_text(encoding="utf-8").split())
