@@ -100,7 +100,7 @@ A real-time progress modal shows:
 - Current step
 - Download progress
 - Any warnings or errors
-- A **No progress reported for a while** warning after two minutes without a new step or percentage, showing the last reported step, percentage, and local time it last changed alongside a live elapsed age, with a **Reload to check** button (reloading the page does not stop the update) and, when stuck on extraction, a link to the [low-memory update steps](#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
+- A **No progress reported for a while** warning after two minutes without a new step or percentage, showing the last reported step, percentage, and local time it last changed alongside a live elapsed age (measured on local elapsed time matching that recorded movement timestamp so workstation clock skew neither inflates a short stall nor hides a real one), with a **Reload to check** button (reloading the page does not stop the update) and, when stuck on extraction, a link to the [low-memory update steps](#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
 - Closing the modal while an update is still running hides the progress window without stopping the server-side update
 - When an update fails, **View History** stays available alongside **Reload Page** (reloading checks which version is running rather than starting another update) and **Close**
 - Automatic page reload when the update completes
@@ -123,11 +123,12 @@ scheduled poll or agent report, including normal retry delays.
   does not prove that reading arrived. Server updates do not update the agent.
   Relative ages across **Machines** (**Last seen**), **Settings →
   Infrastructure → Connections** activity ages, **Agent Doctor** freshness
-  targets, and stale or **Poll failed** banners are anchored to live server wall
-  time from non-cached HTTP `Date` headers and WebSocket `pong` heartbeats
-  rather than your browser's local clock, so a skewed workstation clock (such as
-  a one-hour DST offset) does not falsely mark freshly restarted connections or
-  agents as stale.
+  targets, live WebSocket auto-registration notifications, and stale or
+  **Poll failed** banners are anchored to live server wall time from
+  non-cached HTTP `Date` headers and WebSocket `pong` heartbeats rather than
+  your browser's local clock, so a skewed workstation clock (such as a one-hour
+  DST offset) does not falsely mark freshly restarted connections or agents as
+  stale or drop live auto-registration notices.
   On Docker hosts whose agent runs this release, image-update registry lookups
   share a two-minute per-cycle budget (at most 60 seconds per lookup), and an
   incomplete cycle fails rather than sending a partial container list, so a slow

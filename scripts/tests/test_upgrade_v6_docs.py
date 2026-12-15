@@ -534,14 +534,19 @@ class UpgradeV6DocsTest(unittest.TestCase):
                 self.assertIn(marker, content)
 
     def test_webhook_and_companion_metadata_floor_docs_match_runtime(self):
-        for rel in ('PULSE_PRO.md', 'MIGRATION.md', 'UPGRADE_v6.md'):
+        lead_by_guide = {
+            'PULSE_PRO.md': 'Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks enforce',
+            'MIGRATION.md': 'Alert webhooks, Apprise HTTP endpoints, External watchdog ping URLs, audit webhooks, and Cloud Companion off-site webhooks enforce',
+            'UPGRADE_v6.md': 'Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks enforce',
+        }
+        for rel, lead_phrase in lead_by_guide.items():
             canonical = ROOT / 'docs' / rel
             shipped = ROOT / 'frontend-modern/public/docs' / rel
             with self.subTest(guide=rel):
                 self.assertEqual(canonical.read_bytes(), shipped.read_bytes())
                 text = prose(canonical.read_text(encoding='utf-8'))
                 for phrase in (
-                    'Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks enforce',
+                    lead_phrase,
                     'Allowed Private IP Ranges for Webhooks',
                     'at both URL validation and dial time',
                     'trailing-dot metadata hostnames, and resolved DNS answers',
