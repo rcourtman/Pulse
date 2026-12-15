@@ -1192,6 +1192,14 @@ change. On those releases, unresolvable agent short hostnames can queue
 registration requests behind DNS lookups unless the hostnames resolve locally
 (for example via `/etc/hosts`).
 
+In the web UI on current `main` builds (not yet in `v6.10.0` or
+`v6.11.0-rc.2`), the WebSocket store also compares server-issued
+`node_auto_registered` timestamps against live server-anchored wall time and
+the server-offset-adjusted session open time (and anchors missing state
+`lastUpdate` fallbacks to live server wall time), so workstation browser clock
+skew such as a one-hour DST offset does not drop live auto-registration
+notifications or skew fallback timestamps.
+
 ### Auto-Unregister (Public)
 `POST /api/auto-unregister`
 Removes a Proxmox VE or PBS node during setup-script teardown using the
