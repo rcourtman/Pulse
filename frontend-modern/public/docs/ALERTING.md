@@ -335,6 +335,17 @@ Use **Show acknowledged** to inspect acknowledged incidents. An incident hidden
 from the default list has not necessarily recovered. These actions do not
 repair a workload or retry a failed notification.
 
+Snooze preset expiries, **Alerts → History** time ranges, active-row durations,
+frequency-chart windows, held delivery-activity lookbacks (7 days), and alert
+observation-window checks all measure time against the Pulse server's wall
+clock rather than raw browser time, using same-origin non-cached HTTP `Date`
+headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`).
+Pulse ignores offsets inside a 2.5 s engage / 1.5 s release deadband and skips
+samples whose round-trip time exceeds 10 s, so a skewed workstation clock (for
+example, a one-hour DST offset) cannot submit an already-expired snooze or drop
+recent incidents from **Alerts → History**. Published releases through v6.10.0
+do not yet include this server-clock anchoring.
+
 Quiet hours are also delivery controls. Non-critical notifications are held;
 critical notifications remain eligible unless you explicitly suppress their
 categories. See [quiet hours](CONFIGURATION.md#quiet-hours-and-notification-holds)

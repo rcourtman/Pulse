@@ -1637,6 +1637,71 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
 
+    def test_alert_history_and_snooze_clocks_anchored_to_server_time(self):
+        text = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+        public = (ROOT / "frontend-modern/public/docs/ALERTING.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(text, public)
+
+        section = " ".join(
+            text.split("## Control reminders and handle an incident\n", 1)[1]
+            .split("## Confirm recovery separately\n", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "Snooze preset expiries, **Alerts → History** time ranges, active-row durations, frequency-chart windows, held delivery-activity lookbacks (7 days), and alert observation-window checks all measure time against the Pulse server's wall clock rather than raw browser time",
+            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`)",
+            "2.5 s engage / 1.5 s release deadband",
+            "round-trip time exceeds 10 s",
+            "Published releases through v6.10.0 do not yet include this server-clock anchoring.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        clock_ts = (
+            ROOT / "frontend-modern/src/utils/relativeTimeClock.ts"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "export const SERVER_CLOCK_OFFSET_ENGAGE_MS = 2_500;",
+            "export const SERVER_CLOCK_OFFSET_RELEASE_MS = 1_500;",
+            "export const SERVER_CLOCK_MAX_SAMPLE_RTT_MS = 10_000;",
+            "export function getServerNow(): number",
+            "export function useServerClockOffsetMs()",
+        ):
+            with self.subTest(clock_marker=marker):
+                self.assertIn(marker, clock_ts)
+
+        runtime_checks = {
+            "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx": (
+                "export function snoozePresetExpiry(preset: SnoozePreset, now = new Date(getServerNow())): Date",
+            ),
+            "frontend-modern/src/features/alerts/useAlertSnoozeState.ts": (
+                "export function isAlertSnoozed(alert: Alert, now = getServerNow()): boolean",
+            ),
+            "frontend-modern/src/features/alerts/alertHistoryModel.ts": (
+                "export function buildAlertHistoryParams(range: AlertHistoryRange, now = getServerNow())",
+                "now: () => number = getServerNow",
+            ),
+            "frontend-modern/src/features/alerts/useAlertHistoryState.ts": (
+                "useServerClockOffsetMs",
+                "getServerNow",
+            ),
+            "frontend-modern/src/features/alerts/useNotificationDeliveryLog.ts": (
+                "const HELD_EVENT_WINDOW_DAYS = 7;",
+                "getServerNow() - HELD_EVENT_WINDOW_DAYS * 24 * 60 * 60 * 1000",
+            ),
+            "frontend-modern/src/stores/alertsActivation.ts": (
+                "useServerClockOffsetMs()();",
+                "return getServerNow() > expiryTime;",
+            ),
+        }
+        for rel_path, markers in runtime_checks.items():
+            source = (ROOT / rel_path).read_text(encoding="utf-8")
+            for marker in markers:
+                with self.subTest(path=rel_path, marker=marker):
+                    self.assertIn(marker, source)
+
 
 if __name__ == "__main__":
     unittest.main()
