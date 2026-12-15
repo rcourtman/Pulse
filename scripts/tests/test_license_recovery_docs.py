@@ -506,6 +506,31 @@ class PricingTieringDocsTest(unittest.TestCase):
             norm,
         )
 
+    def test_feature_status_api_documents_licence_read_scopes_and_redaction(self):
+        doc_bytes = (ROOT / "docs/PULSE_PRO.md").read_bytes()
+        mirror_bytes = (ROOT / "frontend-modern/public/docs/PULSE_PRO.md").read_bytes()
+        self.assertEqual(doc_bytes, mirror_bytes)
+
+        norm = " ".join(doc_bytes.decode("utf-8").split())
+        for phrase in (
+            "`GET /api/license/status` (admin, `settings:read`)",
+            "`GET /api/license/entitlements` (authenticated): returns active plan, capabilities, and limits, omitting `licensed_email`, `expires_at`, `days_remaining`, `in_grace_period`, `grace_period_end`, and `payment_failed` for API tokens without `settings:read`",
+            "`GET /api/license/commercial-posture` (authenticated): returns `payment_failed`, `payment_grace_end`, subscription state, and trial end without licensee email, licence expiry, or capabilities",
+            "`GET /api/license/monitored-system-ledger`, `POST /api/license/monitored-system-ledger/explain`, and `POST /api/license/monitored-system-ledger/preview` (`monitoring:read`)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, norm)
+
+        router_go = (ROOT / "internal/api/router_routes_licensing.go").read_text(encoding="utf-8")
+        self.assertIn(
+            'r.mux.HandleFunc("/api/license/status", RequireAdmin(r.config, RequireScope(config.ScopeSettingsRead, r.licenseHandlers.HandleLicenseStatus)))',
+            router_go,
+        )
+        self.assertIn(
+            'r.mux.HandleFunc("GET /api/license/monitored-system-ledger", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleMonitoredSystemLedger)))',
+            router_go,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

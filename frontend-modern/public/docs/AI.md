@@ -677,14 +677,17 @@ origin requires re-entering its saved API key or password so Pulse never
 replays a write-only credential to another server.
 
 Custom Ollama (`ollama_base_url`) and OpenAI-compatible (`openai_base_url`,
-`zai_base_url`) base URLs accept `http://` and `https://` targets on loopback
-and private LAN networks so local model servers work, while still blocking
-link-local, multicast, and unspecified addresses. Cloud metadata and
-instance-credential endpoints (`169.254.169.0/24`, `169.254.170.0/24`,
-`fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`,
-`168.63.129.16`, and `metadata.google.internal` / `metadata.goog` with or
-without a trailing dot, including IPv4-mapped and IPv6 transition forms) are
-always blocked ahead of every allow flag.
+`zai_base_url`) base URLs are validated and normalized at save time without a
+trailing slash. Non-HTTP(S) schemes, embedded `user:pass@` credentials, query
+strings, and fragments return HTTP `400` and leave the saved value untouched,
+while an empty value resets to the registry default. Valid overrides accept
+`http://` and `https://` targets on loopback and private LAN networks so local
+model servers work, while still blocking link-local, multicast, and unspecified
+addresses. Cloud metadata and instance-credential endpoints (`169.254.169.0/24`,
+`169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`,
+`192.0.0.192`, `168.63.129.16`, and `metadata.google.internal` / `metadata.goog`
+with or without a trailing dot, including IPv4-mapped and IPv6 transition forms)
+are always blocked ahead of every allow flag.
 
 ### Local subscription-agent routes
 
@@ -971,15 +974,22 @@ link-local, multicast, unspecified, private (`10.0.0.0/8`, `172.16.0.0/12`,
 `192.168.0.0/16`, `fc00::/7`), and special-use internal IPv4 ranges
 (`0.0.0.0/8`, CGNAT/overlay `100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`,
 and `240.0.0.0/4`), including IPv6 transition addresses (NAT64, 6to4, Teredo,
-ISATAP) that embed those destinations, by default. Only `http://` and
-`https://` URLs without embedded credentials (`user:pass@`) or fragments are
-permitted, redirects are capped at `3` hops and re-validated on each hop, and
-responses are truncated at `64KB`.
+ISATAP) that embed those destinations, by default. Cloud metadata and platform
+credential endpoints (`169.254.169.254`, `169.254.169.0/24`, `169.254.170.0/24`,
+`fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`,
+`168.63.129.16`, and `metadata.google.internal` / `metadata.goog`, including
+IPv4-mapped and IPv6 transition forms embedding them) are always blocked ahead
+of `PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS`. The transport
+resolves and checks every IP address before any TCP connection and dials only
+the checked IPs so refused listeners are never reached and DNS rebinding cannot
+bypass the check. Only `http://` and `https://` URLs without embedded
+credentials (`user:pass@`) or fragments are permitted, redirects are capped at
+`3` hops and re-validated on each hop, and responses are truncated at `64KB`.
 
 For trusted local development or private-network environments only:
 
-- `PULSE_AI_ALLOW_LOOPBACK=true`: permits loopback IP targets (link-local, multicast, and unspecified addresses remain blocked).
-- `PULSE_AI_ALLOW_PRIVATE_IPS=true`: permits private RFC1918/ULA and special-use internal IP targets (loopback, link-local, multicast, and unspecified addresses remain blocked unless separately allowed).
+- `PULSE_AI_ALLOW_LOOPBACK=true`: permits loopback IP targets (cloud metadata, link-local, multicast, and unspecified addresses remain blocked).
+- `PULSE_AI_ALLOW_PRIVATE_IPS=true`: permits private RFC1918/ULA and special-use internal IP targets (cloud metadata, loopback, link-local, multicast, and unspecified addresses remain blocked unless separately allowed).
 
 Use these overrides only in trusted environments.
 

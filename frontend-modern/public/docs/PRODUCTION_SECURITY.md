@@ -195,13 +195,20 @@ address probes, and SMTP targets) also refuse private RFC 1918 / `fc00::/7`
 networks and shared or special-use internal ranges (`100.64.0.0/10`,
 `192.0.0.0/24`, `198.18.0.0/15`, `240.0.0.0/4`), while self-hosted
 organizations retain private LAN/VLAN access and public-only audit webhooks
-keep their existing behaviour. Alert webhooks, Apprise HTTP endpoints, and
-Cloud Companion off-site webhooks enforce the same shared cloud metadata and
-platform credential floor ahead of **Allowed Private IP Ranges for Webhooks**
-at both URL validation and dial time (covering literals, IPv4-mapped and
-NAT64/6to4/Teredo transition forms, trailing-dot metadata hostnames, and
-resolved DNS answers), and Cloud Companion off-site webhooks also refuse
-private, loopback, link-local, and special-use internal ranges. See
+keep their existing behaviour. Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks
+enforce the same shared cloud metadata and platform credential floor ahead of
+**Allowed Private IP Ranges for Webhooks** at both URL validation and dial time
+(covering literals, IPv4-mapped and NAT64/6to4/Teredo transition forms,
+trailing-dot metadata hostnames, and resolved DNS answers), and Cloud Companion
+off-site webhooks also refuse private, loopback, link-local, and special-use
+internal ranges. External watchdog ping URLs, audit webhooks, and AI `fetch_url`
+calls enforce that same unconditional cloud metadata floor ahead of
+`PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS` (including
+NAT64/6to4/Teredo/ISATAP transition forms). AI `fetch_url` resolves and checks
+every IP before any TCP connect and dials only the checked IPs, and External
+watchdog saves in hosted **Pulse Cloud** enforce tenant outbound policy
+(returning HTTP `403` without saving when refused, while self-hosted LAN
+watchdogs keep working). See
 [Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches).
 
 For agents crossing an untrusted network, use HTTPS and consider the
