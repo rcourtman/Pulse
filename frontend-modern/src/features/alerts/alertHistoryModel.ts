@@ -1,7 +1,7 @@
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import {
-  ALERT_HISTORY_MOVED_STATUS,
+  getAlertHistoryResolutionStatus,
   getAlertResolutionDetail,
 } from '@/utils/alertIncidentPresentation';
 import { isPulseSystemAlert } from '@/utils/alertScope';
@@ -275,17 +275,15 @@ export function buildAlertHistoryItems({
   alertHistory.forEach((alert) => {
     if (activeAlertIds.has(alert.id)) return;
     const systemScoped = isPulseSystemAlert(alert);
-    // A close that was not a recovery must not read as "resolved".
+    // A close that was not a recovery must not read as "resolved", and each
+    // non-recovery reason keeps its own status instead of claiming it moved.
     const closeDetail = getAlertResolutionDetail(alert.resolution);
+    const closeStatus = getAlertHistoryResolutionStatus(alert.resolution);
 
     items.push({
       id: alert.id,
       source: 'alert',
-      status: closeDetail
-        ? ALERT_HISTORY_MOVED_STATUS
-        : alert.acknowledged
-          ? 'acknowledged'
-          : 'resolved',
+      status: closeStatus ?? (alert.acknowledged ? 'acknowledged' : 'resolved'),
       startTime: alert.startTime,
       endTime: alert.lastSeen,
       duration: formatAlertHistoryDuration(alert.startTime, alert.lastSeen, now),

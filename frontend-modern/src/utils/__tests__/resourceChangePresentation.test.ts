@@ -118,6 +118,30 @@ describe('resourceChangePresentation utils', () => {
       'Alert moved: node:pve1',
     );
 
+    // A container runtime mute reads as muted rather than a recovery or generic close.
+    const muted = {
+      ...moved,
+      id: 'change-muted',
+      resourceId: 'container:edge-proxy',
+      reason: 'Alert closed when container alerts were muted on this runtime.',
+      metadata: {
+        alert_resolution: 'container_runtime_muted',
+        alert_type: 'docker-container-restart-loop',
+      },
+    };
+    expect(getResourceChangeAlertResolution(muted)).toBe('container_runtime_muted');
+    expect(getResourceChangePresentation(muted)).toEqual({
+      label: 'Alert muted',
+      plural: 'Alerts muted',
+      className: 'bg-blue-100 text-blue-700 dark:bg-blue-900/25 dark:text-blue-300',
+    });
+    expect(formatResourceChangeHeadline(muted)).toBe(
+      'Alert closed when container alerts were muted on this runtime.',
+    );
+    expect(formatResourceChangeHeadline({ ...muted, reason: undefined })).toBe(
+      'Alert muted: container:edge-proxy',
+    );
+
     // A reason code this build does not know still never reads as a recovery.
     expect(
       getResourceChangePresentation({

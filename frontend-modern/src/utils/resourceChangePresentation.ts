@@ -228,6 +228,11 @@ const ALERT_CLOSED_WITHOUT_RECOVERY_PRESENTATIONS: Record<string, ResourceChange
       plural: 'Alerts moved',
       className: ALERT_CLOSED_WITHOUT_RECOVERY_CLASS,
     },
+    container_runtime_muted: {
+      label: 'Alert muted',
+      plural: 'Alerts muted',
+      className: ALERT_CLOSED_WITHOUT_RECOVERY_CLASS,
+    },
   };
 
 const ALERT_CLOSED_WITHOUT_RECOVERY_FALLBACK: ResourceChangeLabelPresentation = {
