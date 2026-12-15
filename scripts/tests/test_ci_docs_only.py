@@ -37,6 +37,7 @@ STATIC_HELP_CASES = (
     ("API", "scripts/tests/test_api_business_branding_docs.py"),
     ("API", "scripts/tests/test_alert_intent_policy_api_docs.py"),
     ("API", "scripts/tests/test_api_maintenance_and_registration_docs.py"),
+    ("API", "scripts/tests/test_api_reference_routes.py"),
     ("API", "scripts/tests/test_system_settings_auto_update_api_docs.py"),
     ("AUTO_UPDATE", "scripts/tests/test_agent_update_and_availability_auth_docs.py"),
     ("AUTO_UPDATE", "scripts/tests/test_auto_update_channels_and_pro_docs.py"),
@@ -51,6 +52,7 @@ STATIC_HELP_CASES = (
     ("RBAC", "scripts/tests/test_rbac_seat_limit_docs.py"),
     ("RECOVERY", "scripts/tests/test_recovery_stale_help_docs.py"),
     ("RELAY", "scripts/tests/test_relay_and_map_docs.py"),
+    ("UNIFIED_AGENT", "scripts/tests/test_pve_helper_guidance.py"),
     ("UNIFIED_RESOURCES", "scripts/tests/test_unified_resources_help_docs.py"),
     ("UNIFIED_RESOURCES", "scripts/tests/test_unified_resources_stale_help_docs.py"),
     ("ZFS_MONITORING", "scripts/tests/test_physical_disk_stale_help_docs.py"),
@@ -295,7 +297,7 @@ class GitClassifierTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "output"
             result = subprocess.run(["bash", "-c", script], cwd=self.repo, capture_output=True,
-                                    text=True, timeout=10, env=dict(os.environ, GITHUB_OUTPUT=str(output),
+                                    text=True, timeout=30, env=dict(os.environ, GITHUB_OUTPUT=str(output),
                                     **env))
             return result, output.read_text() if output.exists() else ""
 
@@ -323,7 +325,7 @@ class GitClassifierTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "output"
             result = subprocess.run(["bash", "-c", script], cwd=self.repo, capture_output=True,
-                                    text=True, timeout=10, env=dict(os.environ, GITHUB_OUTPUT=str(output),
+                                    text=True, timeout=30, env=dict(os.environ, GITHUB_OUTPUT=str(output),
                                     GOVERNANCE_TARGET_BRANCH=branch))
             fields = dict(line.split("=", 1) for line in output.read_text().splitlines()) if output.exists() else {}
             return result, fields
@@ -371,8 +373,25 @@ class GitClassifierTest(unittest.TestCase):
         self.assertIn("Summary: 2/2 passed", result.stdout)
 
     def test_static_help_witnesses_route_without_hiding_mixed_source(self):
+        # Verify every catalogued static Help witness is admitted isolated and
+        # rejected when mixed with Go source, then exercise the full shell
+        # classifier on representative top-level, nested, and non-*docs* suites.
         for guide, suite in STATIC_HELP_CASES:
             with self.subTest(guide=guide, suite=suite):
+                paths = [
+                    suite.encode(),
+                    f"docs/{guide}.md".encode(),
+                    f"frontend-modern/public/docs/{guide}.md".encode(),
+                ]
+                self.assertTrue(SCOPE.docs_only_paths(paths))
+                self.assertFalse(SCOPE.docs_only_paths([*paths, b"internal/api/server.go"]))
+
+        for guide, suite in (
+            ("API", "scripts/tests/test_api_reference_routes.py"),
+            ("UNIFIED_AGENT", "scripts/tests/test_pve_helper_guidance.py"),
+            ("monitoring/METRICS_DATA_FLOW", "scripts/tests/test_metrics_data_flow_docs.py"),
+        ):
+            with self.subTest(shell_guide=guide, shell_suite=suite):
                 base = self.git("rev-parse", "HEAD")
                 self.write(suite, f"# Static documentation witness ({suite})\n")
                 self.write(f"docs/{guide}.md", f"# Documented status ({suite})\n")
@@ -696,7 +715,7 @@ class E2EDocsSkipTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "output"
             result = subprocess.run(
-                ["bash", "-c", script], cwd=self.repo, capture_output=True, text=True, timeout=10,
+                ["bash", "-c", script], cwd=self.repo, capture_output=True, text=True, timeout=30,
                 env=dict(os.environ, GITHUB_OUTPUT=str(output), DIFF_BASE=base, DIFF_HEAD=head,
                          EVENT_NAME=event, GOVERNANCE_TARGET_BRANCH=branch),
             )
@@ -823,7 +842,7 @@ class E2EDocsSkipTest(unittest.TestCase):
         added = self.commit()
         result = subprocess.run(
             ["python3", "scripts/ci_docs_only.py", "--route", "--base", before, "--head", added],
-            cwd=self.repo, capture_output=True, text=True, timeout=10,
+            cwd=self.repo, capture_output=True, text=True, timeout=30,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "docs")

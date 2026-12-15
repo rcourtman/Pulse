@@ -20,6 +20,10 @@ import unittest
 
 COMMIT = re.compile(r"[0-9a-f]{40}")
 STATIC_HELP_WITNESS_PATH = re.compile(rb"scripts/tests/test_[a-z0-9_]+_docs\.py")
+LEGACY_STATIC_HELP_WITNESS_PATHS = frozenset({
+    b"scripts/tests/test_api_reference_routes.py",
+    b"scripts/tests/test_pve_helper_guidance.py",
+})
 STATIC_HELP_WITNESS_IMPORTS = frozenset({"__future__", "json", "pathlib", "re", "unittest"})
 FORBIDDEN_WITNESS_CALLS = frozenset({
     "__import__", "eval", "exec", "compile", "open", "breakpoint", "input",
@@ -53,6 +57,7 @@ DOC_SUITES = frozenset({
     b"scripts/tests/test_api_auth_docs.py",
     b"scripts/tests/test_api_business_branding_docs.py",
     b"scripts/tests/test_api_maintenance_and_registration_docs.py",
+    b"scripts/tests/test_api_reference_routes.py",
     b"scripts/tests/test_api_secret_body_docs.py",
     b"scripts/tests/test_audit_recovery_docs.py",
     b"scripts/tests/test_authentication_diagnostic_docs.py",
@@ -103,6 +108,7 @@ DOC_SUITES = frozenset({
     b"scripts/tests/test_public_docs_claims.py",
     b"scripts/tests/test_public_report_containment_docs.py",
     b"scripts/tests/test_pve_backup_troubleshooting_docs.py",
+    b"scripts/tests/test_pve_helper_guidance.py",
     b"scripts/tests/test_raid_troubleshooting_docs.py",
     b"scripts/tests/test_rbac_seat_limit_docs.py",
     b"scripts/tests/test_recovery_api_docs.py",
@@ -157,9 +163,16 @@ REGULAR_WITNESS_CHANGE = re.compile(
 LS_TREE_REGULAR_BLOB = re.compile(rb"^(?:100644|100755) blob ([a-f0-9]{40})\t(.+)$")
 
 
+def is_static_help_witness_path(path):
+    return (
+        STATIC_HELP_WITNESS_PATH.fullmatch(path) is not None
+        or path in LEGACY_STATIC_HELP_WITNESS_PATHS
+    )
+
+
 def is_static_help_witness_source(path, source):
     """Return True iff path+source is a pure stdlib static Help witness test."""
-    if STATIC_HELP_WITNESS_PATH.fullmatch(path) is None:
+    if not is_static_help_witness_path(path):
         return False
     try:
         tree = ast.parse(source)
@@ -196,7 +209,7 @@ def is_static_help_witness_source(path, source):
 
 def is_committed_static_help_witness(head, path):
     """Verify the exact committed blob at head is a regular static Help witness."""
-    if not COMMIT.fullmatch(head) or STATIC_HELP_WITNESS_PATH.fullmatch(path) is None:
+    if not COMMIT.fullmatch(head) or not is_static_help_witness_path(path):
         return False
     try:
         ls = subprocess.run(
@@ -239,7 +252,7 @@ def discover_static_help_witnesses(root):
             rel = f"scripts/tests/{entry.name}".encode("ascii")
         except UnicodeEncodeError:
             continue
-        if STATIC_HELP_WITNESS_PATH.fullmatch(rel) is None:
+        if not is_static_help_witness_path(rel):
             continue
         if is_static_help_witness_source(rel, entry.read_bytes()):
             witnesses.append(entry)

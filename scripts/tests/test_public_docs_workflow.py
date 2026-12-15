@@ -57,6 +57,7 @@ REQUIRED_SUITES = (
     "test_truenas_docs.py", "test_repo_docs_link_drift.py", "test_security_docs.py",
 )
 LEGACY_SUITES = {
+    "test_api_reference_routes.py", "test_pve_helper_guidance.py",
     "test_vm_disk_diagnostics.py", "test_troubleshooting_logs.py",
     "test-retired-trial-acquisition-docs.sh",
 }
