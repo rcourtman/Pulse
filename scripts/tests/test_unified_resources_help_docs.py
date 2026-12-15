@@ -298,6 +298,68 @@ class UnifiedResourcesHelpDocsTest(unittest.TestCase):
             with self.subTest(operator_help_phrase=phrase):
                 self.assertIn(phrase, section_text)
 
+    def test_operator_overrides_load_safety_and_clear_confirmation_help_matches_runtime(self):
+        section_text = " ".join(
+            doc("docs/UNIFIED_RESOURCES.md")
+            .split("### Operator monitoring modes and restore controls\n", 1)[1]
+            .split("\n## ", 1)[0]
+            .split()
+        )
+        pbs_text = " ".join(doc("docs/PBS.md").split())
+        autonomy_text = " ".join(doc("docs/AI_AUTONOMY.md").split())
+        self.assertEqual(
+            doc("docs/PBS.md"),
+            doc("frontend-modern/public/docs/PBS.md"),
+        )
+        self.assertEqual(
+            doc("docs/AI_AUTONOMY.md"),
+            doc("frontend-modern/public/docs/AI_AUTONOMY.md"),
+        )
+
+        operator_ui = doc(
+            "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx"
+        )
+        for marker in (
+            "Operator overrides unavailable",
+            "Retry overrides",
+            "Previous maintenance window ended.",
+            "Clear all operator overrides for this resource?",
+            "Clear overrides",
+            "Limited (${actionSummary}, ${windowSummary})",
+        ):
+            with self.subTest(operator_ui_marker=marker):
+                self.assertIn(marker, operator_ui)
+
+        for phrase in (
+            "**Operator overrides unavailable**",
+            "**Retry overrides**",
+            "**Clear all operator overrides for this resource?**",
+            "**Clear overrides**",
+            "**Previous maintenance window ended.**",
+            "this resource and its descendants",
+            "`Limited (1 action, 01:00–05:00 UTC)`",
+            "**Save window** and **Cancel window** stay disabled while draft automatic-action limits have a validation error",
+        ):
+            with self.subTest(unified_resources_phrase=phrase):
+                self.assertIn(phrase, section_text)
+
+        for phrase in (
+            "confirm **Clear overrides**",
+            "**Operator overrides unavailable**",
+            "**Retry overrides**",
+        ):
+            with self.subTest(pbs_phrase=phrase):
+                self.assertIn(phrase, pbs_text)
+
+        for phrase in (
+            "**Clear all overrides** asks for inline confirmation (**Clear overrides**)",
+            "**Operator overrides unavailable**",
+            "**Retry overrides**",
+            "`Limited (1 action, 01:00–05:00 UTC)`",
+        ):
+            with self.subTest(ai_autonomy_phrase=phrase):
+                self.assertIn(phrase, autonomy_text)
+
 
 if __name__ == "__main__":
     unittest.main()
