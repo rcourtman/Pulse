@@ -18,6 +18,8 @@ const stateMock = vi.hoisted(() => ({
   blockedThresholdValidationIssue: vi.fn(
     (): { message: string; locationLabel: string; path: string } | null => null,
   ),
+  saveError: vi.fn((): string | null => null),
+  clearSaveError: vi.fn(),
   loadAlertConfiguration: vi.fn(),
   saveAlertConfiguration: vi.fn(),
   guardedSetHasUnsavedChanges: vi.fn(),
@@ -86,6 +88,7 @@ describe('AlertsConfigurationSurface action accessibility', () => {
     stateMock.isConfigLoaded.mockReturnValue(true);
     stateMock.configLoadError.mockReturnValue(null);
     stateMock.blockedThresholdValidationIssue.mockReturnValue(null);
+    stateMock.saveError.mockReturnValue(null);
   });
 
   it('gives Save Changes and Discard buttons touch-safe mobile targets and focus-visible rings', () => {
@@ -198,5 +201,49 @@ describe('AlertsConfigurationSurface action accessibility', () => {
     expect(openBtn.className).toContain('min-h-11');
     fireEvent.click(openBtn);
     expect(navigateMock).toHaveBeenCalledWith('/alerts/thresholds/proxmox#pmg');
+  });
+
+  it('navigates and scrolls to Schedule and Notifications sections for non-threshold save blocks', async () => {
+    const anchor = document.createElement('div');
+    anchor.id = 'email-notifications';
+    anchor.scrollIntoView = vi.fn();
+    document.body.appendChild(anchor);
+    try {
+      stateMock.blockedThresholdValidationIssue.mockReturnValue({
+        message: 'Enter only the SMTP host name, not a URL or port.',
+        locationLabel: 'Notifications → Email',
+        path: '/alerts/notifications#email-notifications',
+      });
+
+      render(() => <AlertsConfigurationSurface {...baseProps()} activeTab={() => 'schedule'} />);
+
+      const openBtn = screen.getByRole('button', { name: 'Open Notifications → Email' });
+      fireEvent.click(openBtn);
+      await Promise.resolve();
+      expect(navigateMock).toHaveBeenCalledWith('/alerts/notifications#email-notifications');
+      expect(anchor.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    } finally {
+      anchor.remove();
+    }
+  });
+
+  it('renders a dismissible inline alert inside the unsaved-changes bar when a save fails', () => {
+    stateMock.saveError.mockReturnValue(
+      'Thresholds and schedule were saved, but notification destinations failed to save: SMTP store unavailable',
+    );
+
+    render(() => <AlertsConfigurationSurface {...baseProps()} activeTab={() => 'schedule'} />);
+
+    const alert = screen.getByTestId('alerts-save-error-alert');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveTextContent(
+      'Thresholds and schedule were saved, but notification destinations failed to save: SMTP store unavailable',
+    );
+
+    const dismissBtn = screen.getByRole('button', { name: 'Dismiss' });
+    expect(dismissBtn).toHaveAttribute('type', 'button');
+    expect(dismissBtn.className).toContain('min-h-11');
+    fireEvent.click(dismissBtn);
+    expect(stateMock.clearSaveError).toHaveBeenCalledTimes(1);
   });
 });

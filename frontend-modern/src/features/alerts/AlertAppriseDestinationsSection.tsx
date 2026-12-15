@@ -108,6 +108,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
 
   return (
     <SettingsPanel
+      id="apprise-notifications"
       titleId={fieldIds.title}
       title={ALERT_DESTINATIONS_APPRISE_PANEL_TITLE}
       description={ALERT_DESTINATIONS_APPRISE_PANEL_DESCRIPTION}
@@ -139,7 +140,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
           </Show>
         </div>
       }
-      class="min-w-0"
+      class="min-w-0 scroll-mt-24"
       bodyClass="space-y-4"
     >
       <Show

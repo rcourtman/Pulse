@@ -12,9 +12,20 @@ import {
   getAlertConfigDiscardedSuccess,
   getAlertConfigLoadError,
   getAlertConfigReloadFailure,
+  getAlertConfigSaveFailure,
   getAlertConfigSaveSuccess,
 } from '@/utils/alertConfigPresentation';
 import { getDeadManPingUrlValidationError } from '@/utils/alertDeadManPresentation';
+import {
+  ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR,
+  getAlertDestinationsAppriseConfigNotice,
+  isValidAppriseServerUrl,
+} from '@/utils/alertDestinationsPresentation';
+import {
+  getAlertEmailPortIssue,
+  getAlertEmailRecipientsIssue,
+  getAlertEmailServerIssue,
+} from '@/utils/alertEmailPresentation';
 import { logger } from '@/utils/logger';
 import { getOrgID } from '@/utils/apiClient';
 
@@ -26,10 +37,100 @@ import {
   readAlertsConfigurationSnapshot,
   type ThresholdsConfigurationValidationIssue,
 } from './alertsConfigurationModel';
+import { getQuietHoursValidationError, parseAppriseTargets } from './helpers';
 import { useAlertDestinationsState } from './useAlertDestinationsState';
 import { useAlertsConfigurationSnapshotState } from './useAlertsConfigurationSnapshotState';
 import { useAlertOverridesState } from './useAlertOverridesState';
-import type { AlertTab, Override } from './types';
+import type { AlertTab, Override, UIAppriseConfig, UIEmailConfig } from './types';
+
+export type AlertsSaveValidationIssue = ThresholdsConfigurationValidationIssue;
+
+const getIssueTab = (path: string): 'thresholds' | 'schedule' | 'destinations' => {
+  if (path.startsWith('/alerts/schedule')) return 'schedule';
+  if (path.startsWith('/alerts/notifications')) return 'destinations';
+  return 'thresholds';
+};
+
+export function getDestinationSaveValidationIssue(args: {
+  emailConfig?: UIEmailConfig | null;
+  appriseConfig?: UIAppriseConfig | null;
+  deadManPingUrl?: string | null;
+}): AlertsSaveValidationIssue | null {
+  const { emailConfig, appriseConfig, deadManPingUrl } = args;
+
+  if (emailConfig?.enabled) {
+    const serverIssue = getAlertEmailServerIssue(emailConfig.server);
+    if (serverIssue) {
+      return {
+        message: serverIssue.message,
+        locationLabel: 'Notifications → Email',
+        path: '/alerts/notifications#email-notifications',
+      };
+    }
+    const portIssue = getAlertEmailPortIssue(emailConfig.port);
+    if (portIssue) {
+      return {
+        message: portIssue,
+        locationLabel: 'Notifications → Email',
+        path: '/alerts/notifications#email-notifications',
+      };
+    }
+    const recipientsIssue = getAlertEmailRecipientsIssue(emailConfig.to);
+    if (recipientsIssue) {
+      return {
+        message: recipientsIssue.message,
+        locationLabel: 'Notifications → Email',
+        path: '/alerts/notifications#email-notifications',
+      };
+    }
+  }
+
+  if (appriseConfig?.enabled) {
+    const targets = parseAppriseTargets(appriseConfig.targetsText);
+    const dashTargets = targets.filter((target) => target.startsWith('-'));
+    const validTargets = targets.filter((target) => !target.startsWith('-'));
+
+    if (appriseConfig.mode === 'cli' && validTargets.length === 0 && dashTargets.length > 0) {
+      const notice = getAlertDestinationsAppriseConfigNotice({
+        enabled: true,
+        mode: 'cli',
+        targets,
+        serverUrl: appriseConfig.serverUrl,
+      });
+      if (notice) {
+        return {
+          message: notice,
+          locationLabel: 'Notifications → Apprise',
+          path: '/alerts/notifications#apprise-notifications',
+        };
+      }
+    }
+
+    const trimmedServerUrl = appriseConfig.serverUrl.trim();
+    if (
+      appriseConfig.mode === 'http' &&
+      trimmedServerUrl &&
+      !isValidAppriseServerUrl(trimmedServerUrl)
+    ) {
+      return {
+        message: ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR,
+        locationLabel: 'Notifications → Apprise',
+        path: '/alerts/notifications#apprise-notifications',
+      };
+    }
+  }
+
+  const deadManValidationError = getDeadManPingUrlValidationError(deadManPingUrl ?? '');
+  if (deadManValidationError) {
+    return {
+      message: deadManValidationError,
+      locationLabel: 'Notifications → External watchdog',
+      path: '/alerts/notifications#external-watchdog',
+    };
+  }
+
+  return null;
+}
 
 export interface AlertsConfigurationSurfaceProps {
   isCurrentReader?: Accessor<boolean>;
@@ -64,6 +165,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
   const [configLoadError, setConfigLoadError] = createSignal<string | null>(null);
   const [isSavingConfig, setIsSavingConfig] = createSignal(false);
   const [showBlockedThresholdGuidance, setShowBlockedThresholdGuidance] = createSignal(false);
+  const [saveError, setSaveError] = createSignal<string | null>(null);
   let draftRevision = 0;
   let configurationVersion = 0;
   const [suppressDirtyFlag, setSuppressDirtyFlag] = createSignal(false);
@@ -71,43 +173,59 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     if (!isCurrentReader()) return;
     if (value && suppressDirtyFlag()) return;
     if (value) ++draftRevision;
+    else setSaveError(null);
     props.setHasUnsavedChanges(value);
   };
   const configurationSnapshotState = useAlertsConfigurationSnapshotState({
     setHasUnsavedChanges: guardedSetHasUnsavedChanges,
   });
-  const currentThresholdValidationIssue = createMemo<ThresholdsConfigurationValidationIssue | null>(
-    () => {
-      if (!isConfigLoaded()) return null;
-      const snapshot = configurationSnapshotState.captureConfigurationSnapshot();
-      if (
-        snapshot.dockerDefaults.serviceCriticalGapPercent > 0 &&
-        snapshot.dockerDefaults.serviceWarnGapPercent >
-          snapshot.dockerDefaults.serviceCriticalGapPercent
-      ) {
-        return {
-          message: ALERT_DOCKER_GAP_VALIDATION_ERROR,
-          locationLabel: 'Thresholds → Docker (Swarm Services)',
-          path: '/alerts/thresholds/docker#dockerServiceGap',
-        };
-      }
-      return getThresholdsConfigurationValidationIssue(snapshot) ?? null;
-    },
-  );
-  createEffect(() => {
-    if (!currentThresholdValidationIssue()) {
-      setShowBlockedThresholdGuidance(false);
-    }
-  });
-  const blockedThresholdValidationIssue = createMemo<ThresholdsConfigurationValidationIssue | null>(
-    () => (showBlockedThresholdGuidance() ? currentThresholdValidationIssue() : null),
-  );
   const destinationsState = useAlertDestinationsState({
     activeTab: props.activeTab,
     isCurrentReader,
     canReload: () =>
       isConfigLoaded() && !props.hasUnsavedChanges() && !isSavingConfig() && !isReloadingConfig(),
   });
+  const currentThresholdValidationIssue = createMemo<AlertsSaveValidationIssue | null>(() => {
+    if (!isConfigLoaded()) return null;
+    const snapshot = configurationSnapshotState.captureConfigurationSnapshot();
+    if (
+      snapshot.dockerDefaults.serviceCriticalGapPercent > 0 &&
+      snapshot.dockerDefaults.serviceWarnGapPercent >
+        snapshot.dockerDefaults.serviceCriticalGapPercent
+    ) {
+      return {
+        message: ALERT_DOCKER_GAP_VALIDATION_ERROR,
+        locationLabel: 'Thresholds → Docker (Swarm Services)',
+        path: '/alerts/thresholds/docker#dockerServiceGap',
+      };
+    }
+    const thresholdIssue = getThresholdsConfigurationValidationIssue(snapshot);
+    if (thresholdIssue) return thresholdIssue;
+
+    const quietHoursError = getQuietHoursValidationError(snapshot.scheduleQuietHours);
+    if (quietHoursError) {
+      return {
+        message: quietHoursError,
+        locationLabel: 'Schedule → Quiet hours',
+        path: '/alerts/schedule#quiet-hours',
+      };
+    }
+
+    return getDestinationSaveValidationIssue({
+      emailConfig: destinationsState.emailConfig?.(),
+      appriseConfig: destinationsState.appriseConfig?.(),
+      deadManPingUrl: destinationsState.deadManPingUrl?.(),
+    });
+  });
+  createEffect(() => {
+    if (!currentThresholdValidationIssue()) {
+      setShowBlockedThresholdGuidance(false);
+    }
+  });
+  const blockedThresholdValidationIssue = createMemo<AlertsSaveValidationIssue | null>(() =>
+    showBlockedThresholdGuidance() ? currentThresholdValidationIssue() : null,
+  );
+  const clearSaveError = () => setSaveError(null);
   const overridesState = useAlertOverridesState({
     allResources: props.allResources,
     byType: props.byType,
@@ -127,6 +245,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     // cancel or undo a request that has already reached the server.
     setIsSavingConfig(false);
     setShowBlockedThresholdGuidance(false);
+    setSaveError(null);
     setIsReloadingConfig(true);
     setIsConfigLoaded(false);
     setConfigLoadError(null);
@@ -185,39 +304,56 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       destinationsState.destConfigLoadError()
     )
       return;
+    setSaveError(null);
     const result = buildAlertsConfigurationPayload({
       snapshot: configurationSnapshotState.captureConfigurationSnapshot(),
       rawOverridesConfig: overridesState.rawOverridesConfig(),
       alertsActivationState: props.alertsActivationState(),
       alertsActivationConfig: props.alertsActivationConfig(),
     });
-    if (result.dockerValidationError) {
+    const reportBlockedValidation = (issue: AlertsSaveValidationIssue) => {
       setShowBlockedThresholdGuidance(true);
       const locationSuffix =
-        props.activeTab() !== 'thresholds' && result.thresholdValidationIssue
-          ? ` Open ${result.thresholdValidationIssue.locationLabel} to fix it.`
+        props.activeTab() !== getIssueTab(issue.path)
+          ? ` Open ${issue.locationLabel} to fix it.`
           : '';
-      notificationStore.error(`${ALERT_DOCKER_GAP_VALIDATION_ERROR}${locationSuffix}`);
+      notificationStore.error(`${issue.message}${locationSuffix}`);
+    };
+    if (result.dockerValidationError) {
+      reportBlockedValidation(
+        result.thresholdValidationIssue ?? {
+          message: ALERT_DOCKER_GAP_VALIDATION_ERROR,
+          locationLabel: 'Thresholds → Docker (Swarm Services)',
+          path: '/alerts/thresholds/docker#dockerServiceGap',
+        },
+      );
       return;
     }
     if (result.thresholdValidationError) {
-      setShowBlockedThresholdGuidance(true);
-      const locationSuffix =
-        props.activeTab() !== 'thresholds' && result.thresholdValidationIssue
-          ? ` Open ${result.thresholdValidationIssue.locationLabel} to fix it.`
-          : '';
-      notificationStore.error(`${result.thresholdValidationError}${locationSuffix}`);
+      reportBlockedValidation(
+        result.thresholdValidationIssue ?? {
+          message: result.thresholdValidationError,
+          locationLabel: 'Thresholds',
+          path: '/alerts/thresholds',
+        },
+      );
       return;
     }
     if (result.quietHoursValidationError) {
-      notificationStore.error(result.quietHoursValidationError);
+      reportBlockedValidation({
+        message: result.quietHoursValidationError,
+        locationLabel: 'Schedule → Quiet hours',
+        path: '/alerts/schedule#quiet-hours',
+      });
       return;
     }
-    const deadManValidationError = getDeadManPingUrlValidationError(
-      destinationsState.deadManPingUrl?.() ?? '',
-    );
-    if (deadManValidationError) {
-      notificationStore.error(deadManValidationError);
+    const destinationValidationIssue = getDestinationSaveValidationIssue({
+      emailConfig: destinationsState.emailConfig?.(),
+      appriseConfig: destinationsState.appriseConfig?.(),
+      deadManPingUrl: destinationsState.deadManPingUrl?.(),
+    });
+    if (destinationValidationIssue) {
+      reportBlockedValidation(destinationValidationIssue);
       return;
     }
 
@@ -236,10 +372,21 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
 
       const hasNewerChanges = savedRevision !== draftRevision;
       setShowBlockedThresholdGuidance(false);
+      setSaveError(null);
       if (!hasNewerChanges) props.setHasUnsavedChanges(false);
       notificationStore.success(getAlertConfigSaveSuccess(hasNewerChanges));
     } catch (error) {
-      if (ownsSave()) throw error;
+      if (ownsSave()) {
+        const detail = error instanceof Error && error.message.trim() ? error.message.trim() : '';
+        setSaveError(
+          configSaved
+            ? detail
+              ? `Thresholds and schedule were saved, but notification destinations failed to save: ${detail}`
+              : 'Thresholds and schedule were saved, but notification destinations failed to save.'
+            : detail || getAlertConfigSaveFailure(),
+        );
+        throw error;
+      }
     } finally {
       if (ownsSave()) setIsSavingConfig(false);
       // Backup shields and metric bars on every page colour by the shared
@@ -272,6 +419,8 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     configLoadError,
     isSavingConfig,
     blockedThresholdValidationIssue,
+    saveError,
+    clearSaveError,
     guardedSetHasUnsavedChanges,
     isLoadingDestinations: destinationsState.isLoadingDestinations,
     destConfigLoadError: destinationsState.destConfigLoadError,

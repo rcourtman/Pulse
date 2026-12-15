@@ -62,6 +62,7 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
 
   return (
     <SettingsPanel
+      id="quiet-hours"
       titleId={fieldIds.title}
       title={ALERT_CONFIG_QUIET_HOURS_TITLE}
       description={ALERT_CONFIG_QUIET_HOURS_DESCRIPTION}
@@ -78,7 +79,7 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
           }
         />
       }
-      class="space-y-4"
+      class="space-y-4 scroll-mt-24"
       noPadding={!props.quietHours.enabled}
     >
       <Show when={props.quietHours.enabled}>
