@@ -3,6 +3,7 @@ package websocket
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
 	"reflect"
 	"testing"
@@ -519,5 +520,135 @@ func TestHubClientStateSnapshotOwnsMutableSource(t *testing.T) {
 	}
 	if len(delta) != 0 {
 		t.Fatalf("caller mutation leaked into captured snapshot: %+v", delta)
+	}
+}
+
+func TestHubClientStateSnapshotLabelSlabAndFallbackParity(t *testing.T) {
+	t.Parallel()
+
+	makeManyLabels := func(count int, mutateKey string, mutateVal string) map[string]string {
+		m := make(map[string]string, count)
+		for i := count - 1; i >= 0; i-- {
+			k := fmt.Sprintf("k-%02d", i)
+			m[k] = fmt.Sprintf("v-%02d", i)
+		}
+		if mutateKey != "" {
+			if mutateVal == "" {
+				delete(m, mutateKey)
+			} else {
+				m[mutateKey] = mutateVal
+			}
+		}
+		return m
+	}
+
+	makeState := func(labels []map[string]string) models.StateFrontend {
+		s := benchmarkFrontendState(len(labels))
+		s.LastUpdate = 100
+		for i, lbl := range labels {
+			s.Resources[i].Labels = lbl
+			s.Resources[i].Tags = []string{fmt.Sprintf("tag-%d", i)}
+			s.Resources[i].Sources = []string{"proxmox"}
+			s.Resources[i].Identity = &models.ResourceIdentityFrontend{IPs: []string{fmt.Sprintf("10.0.0.%d", i+1)}}
+		}
+		return s
+	}
+
+	prevState := makeState([]map[string]string{
+		nil,
+		{},
+		{"a": "1"},
+		{"b": "2", "a": "1"},
+		makeManyLabels(20, "", ""),
+	})
+	currState := makeState([]map[string]string{
+		{},
+		nil,
+		{"b": "2"},
+		{"b": "20", "c": "3"},
+		makeManyLabels(20, "k-05", "updated"),
+	})
+	// Also verify an inserted row preserves Labels in marshalFrontendResource.
+	currState.Resources = append(currState.Resources, currState.Resources[2])
+	currState.Resources[len(currState.Resources)-1].ID = "res-inserted"
+	currState.Resources[len(currState.Resources)-1].Labels = map[string]string{"z": "9", "a": "1"}
+
+	hubPrev, err := buildHubClientStateSnapshot(prevState)
+	if err != nil {
+		t.Fatalf("buildHubClientStateSnapshot(prev): %v", err)
+	}
+	hubCurr, err := buildHubClientStateSnapshot(currState)
+	if err != nil {
+		t.Fatalf("buildHubClientStateSnapshot(curr): %v", err)
+	}
+	genPrev, err := buildClientStateSnapshot(prevState)
+	if err != nil {
+		t.Fatalf("buildClientStateSnapshot(prev): %v", err)
+	}
+	genCurr, err := buildClientStateSnapshot(currState)
+	if err != nil {
+		t.Fatalf("buildClientStateSnapshot(curr): %v", err)
+	}
+
+	hubDelta, err := buildClientStateDelta(hubPrev, hubCurr)
+	if err != nil {
+		t.Fatalf("buildClientStateDelta(hub): %v", err)
+	}
+	genDelta, err := buildClientStateDelta(genPrev, genCurr)
+	if err != nil {
+		t.Fatalf("buildClientStateDelta(generic): %v", err)
+	}
+	hubJSON, err := json.Marshal(hubDelta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	genJSON, err := json.Marshal(genDelta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(hubJSON, genJSON) {
+		t.Fatalf("hub label slab delta mismatch vs generic:\nhub=%s\ngen=%s", hubJSON, genJSON)
+	}
+
+	// Verify mixed-mode fallback (ensureRawResources) reproduces nil/{}/populated Labels identically.
+	rawHub, err := hubCurr.ensureRawResources()
+	if err != nil {
+		t.Fatalf("ensureRawResources: %v", err)
+	}
+	rawGen, err := genCurr.ensureRawResources()
+	if err != nil {
+		t.Fatalf("genCurr ensureRawResources: %v", err)
+	}
+	if len(rawHub) != len(rawGen) {
+		t.Fatalf("ensureRawResources len=%d, want %d", len(rawHub), len(rawGen))
+	}
+	for id, want := range rawGen {
+		if !bytes.Equal(rawHub[id], want) {
+			t.Fatalf("ensureRawResources[%s]=%s, want %s", id, rawHub[id], want)
+		}
+	}
+
+	// Verify caller slice appends and empty-map insertion do not mutate captured hubPrev.
+	prevRef, err := buildHubClientStateSnapshot(makeState([]map[string]string{
+		nil,
+		{},
+		{"a": "1"},
+		{"b": "2", "a": "1"},
+		makeManyLabels(20, "", ""),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prevState.Resources[0].Tags = append(prevState.Resources[0].Tags, "MUTATED")
+	prevState.Resources[0].Sources = append(prevState.Resources[0].Sources, "MUTATED")
+	prevState.Resources[0].Identity.IPs = append(prevState.Resources[0].Identity.IPs, "10.9.9.9")
+	prevState.Resources[1].Labels["late"] = "leak"
+
+	leakDelta, err := buildClientStateDelta(hubPrev, prevRef)
+	if err != nil {
+		t.Fatalf("leakDelta: %v", err)
+	}
+	if len(leakDelta) != 0 {
+		t.Fatalf("caller slice/empty-map mutation leaked into hubPrev: %+v", leakDelta)
 	}
 }

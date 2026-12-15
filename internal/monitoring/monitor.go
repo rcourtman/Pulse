@@ -4889,10 +4889,19 @@ func (m *Monitor) applyBroadcastProjectionCacheEntry(
 	outRows := cloneBroadcastFrontendRows(entry.baseRows)
 	catalogs := cloneBroadcastResourceCatalogs(entry.baseCatalogs)
 	if recomputeHealth {
-		for i := range entry.coalesced {
-			health := unifiedresources.EvaluateResourceHealth(entry.coalesced[i], healthAlerts, now)
-			if !sameResourceHealth(health, entry.baseHealths[i]) {
-				outRows[entry.coalescedToSorted[i]].Health = monitorRawJSON(&health)
+		if len(healthAlerts) == 0 && !entry.baseHealthHadAlerts {
+			for _, i := range entry.healthTimeSensitiveIdx {
+				health := unifiedresources.EvaluateResourceHealthPtr(&entry.coalesced[i], nil, now)
+				if !sameResourceHealth(health, entry.baseHealths[i]) {
+					outRows[entry.coalescedToSorted[i]].Health = monitorRawJSON(&health)
+				}
+			}
+		} else {
+			for i := range entry.coalesced {
+				health := unifiedresources.EvaluateResourceHealthPtr(&entry.coalesced[i], healthAlerts, now)
+				if !sameResourceHealth(health, entry.baseHealths[i]) {
+					outRows[entry.coalescedToSorted[i]].Health = monitorRawJSON(&health)
+				}
 			}
 		}
 	}
@@ -4981,7 +4990,7 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot mode
 		baseHealths := make([]unifiedresources.ResourceHealth, len(broadcastResources))
 		for i := range broadcastResources {
 			m.applyPersistedMetadataToUnifiedResource(&broadcastResources[i])
-			health := unifiedresources.EvaluateResourceHealth(broadcastResources[i], healthAlerts, now)
+			health := unifiedresources.EvaluateResourceHealthPtr(&broadcastResources[i], healthAlerts, now)
 			baseHealths[i] = health
 			broadcastResources[i].Health = &baseHealths[i]
 		}
@@ -4997,6 +5006,7 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot mode
 			baseRows,
 			baseCatalogs,
 			baseHealths,
+			len(healthAlerts) > 0,
 			connectedInfra,
 			latestUnifiedResourceLastSeen(unifiedView.resources),
 		)
@@ -5015,7 +5025,7 @@ func (m *Monitor) buildBroadcastFrontendStateFromSnapshotWithClock(snapshot mode
 	// not three full-resource copies; nested store data is still read-only.
 	for i := range broadcastResources {
 		m.applyPersistedMetadataToUnifiedResource(&broadcastResources[i])
-		health := unifiedresources.EvaluateResourceHealth(broadcastResources[i], healthAlerts, now)
+		health := unifiedresources.EvaluateResourceHealthPtr(&broadcastResources[i], healthAlerts, now)
 		broadcastResources[i].Health = &health
 	}
 	m.attachBroadcastActionRefusals(broadcastResources)

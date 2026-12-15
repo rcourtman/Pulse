@@ -616,3 +616,81 @@ func TestBroadcastProjectionCachePeekSkipsRegistryList(t *testing.T) {
 		t.Fatalf("expected updated tag after Peek invalidation on %s", changed.ID)
 	}
 }
+
+func TestBroadcastProjectionCacheClockBackupStalenessAndSliceSlabIsolation(t *testing.T) {
+	previousMock := mock.IsMockEnabled()
+	mustSetMockEnabled(t, false)
+	t.Cleanup(func() {
+		mustSetMockEnabled(t, previousMock)
+	})
+
+	baseTime := time.Now().UTC().Truncate(time.Second)
+	vm := models.VM{
+		ID:         "pve-backup:pve-1:101",
+		VMID:       101,
+		Name:       "vm-backup",
+		Node:       "pve-1",
+		Instance:   "pve-backup",
+		Type:       "qemu",
+		Status:     "running",
+		Tags:       []string{"tag-a"},
+		LastSeen:   baseTime,
+		LastBackup: baseTime.Add(-7*24*time.Hour + time.Minute),
+	}
+	vmSecond := models.VM{
+		ID:       "pve-backup:pve-1:102",
+		VMID:     102,
+		Name:     "vm-clean",
+		Node:     "pve-1",
+		Instance: "pve-backup",
+		Type:     "qemu",
+		Status:   "running",
+		Tags:     []string{"tag-b"},
+		LastSeen: baseTime,
+	}
+	snapshot := models.StateSnapshot{
+		VMs:        []models.VM{vm, vmSecond},
+		LastUpdate: baseTime,
+	}
+	rr := unifiedresources.NewRegistry(nil)
+	rr.IngestSnapshot(snapshot)
+	m := &Monitor{resourceStore: unifiedresources.NewMonitorAdapter(rr)}
+
+	first := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime })
+	var vmHealthBefore unifiedresources.ResourceHealth
+	for i := range first.Resources {
+		if len(first.Resources[i].Tags) > 0 {
+			first.Resources[i].Tags = append(first.Resources[i].Tags, "APPENDED")
+		}
+		if len(first.Resources[i].Sources) > 0 {
+			first.Resources[i].Sources = append(first.Resources[i].Sources, "APPENDED")
+		}
+		if first.Resources[i].Name == "vm-backup" {
+			_ = json.Unmarshal(first.Resources[i].Health, &vmHealthBefore)
+		}
+	}
+	if vmHealthBefore.Verdict != unifiedresources.HealthOK {
+		t.Fatalf("initial vm-backup health = %+v, want ok", vmHealthBefore)
+	}
+
+	// Crossing 7d triggers backup_stale on cache hit despite empty alerts, and
+	// appended Tags/Sources on first state must not leak into subsequent hits.
+	afterWeek := m.buildBroadcastFrontendStateFromSnapshotWithClock(snapshot, m.mockModeFence.begin(), func() time.Time { return baseTime.Add(2 * time.Minute) })
+	var vmHealthAfter unifiedresources.ResourceHealth
+	for _, row := range afterWeek.Resources {
+		if len(row.Tags) != 1 || row.Tags[0] == "APPENDED" {
+			t.Fatalf("slice append leaked into row %s Tags=%v", row.ID, row.Tags)
+		}
+		for _, src := range row.Sources {
+			if src == "APPENDED" {
+				t.Fatalf("slice append leaked into row %s Sources=%v", row.ID, row.Sources)
+			}
+		}
+		if row.Name == "vm-backup" {
+			_ = json.Unmarshal(row.Health, &vmHealthAfter)
+		}
+	}
+	if vmHealthAfter.Verdict != unifiedresources.HealthAttention || len(vmHealthAfter.Reasons) == 0 || vmHealthAfter.Reasons[0].Code != "backup_stale" {
+		t.Fatalf("post-threshold vm-backup health = %+v, want attention/backup_stale", vmHealthAfter)
+	}
+}

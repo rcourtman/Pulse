@@ -38,6 +38,8 @@ type broadcastProjectionCacheEntry struct {
 	baseRows                  []models.ResourceFrontend
 	baseCatalogs              broadcastResourceCatalogs
 	baseHealths               []unifiedresources.ResourceHealth
+	baseHealthHadAlerts       bool
+	healthTimeSensitiveIdx    []int
 	connectedInfra            []models.ConnectedInfrastructureItemFrontend
 	fallbackFreshness         time.Time
 }
@@ -79,12 +81,19 @@ func newBroadcastProjectionCacheEntry(
 	baseRows []models.ResourceFrontend,
 	baseCatalogs broadcastResourceCatalogs,
 	baseHealths []unifiedresources.ResourceHealth,
+	baseHealthHadAlerts bool,
 	connectedInfra []models.ConnectedInfrastructureItemFrontend,
 	fallbackFreshness time.Time,
 ) *broadcastProjectionCacheEntry {
 	var thresholdsCopy map[unifiedresources.DataSource]time.Duration
 	if staleThresholds != nil {
 		thresholdsCopy = maps.Clone(staleThresholds)
+	}
+	var timeSensitive []int
+	for i := range coalesced {
+		if unifiedresources.ResourceHealthDependsOnClock(&coalesced[i]) {
+			timeSensitive = append(timeSensitive, i)
+		}
 	}
 	return &broadcastProjectionCacheEntry{
 		key:                       key,
@@ -97,6 +106,8 @@ func newBroadcastProjectionCacheEntry(
 		baseRows:                  baseRows,
 		baseCatalogs:              baseCatalogs,
 		baseHealths:               baseHealths,
+		baseHealthHadAlerts:       baseHealthHadAlerts,
+		healthTimeSensitiveIdx:    timeSensitive,
 		connectedInfra:            connectedInfra,
 		fallbackFreshness:         fallbackFreshness,
 	}
@@ -177,14 +188,29 @@ func cloneBroadcastFrontendRows(src []models.ResourceFrontend) []models.Resource
 	if len(src) == 0 {
 		return []models.ResourceFrontend{}
 	}
+	var strCount int
+	for i := range src {
+		strCount += len(src[i].Sources) + len(src[i].Tags)
+	}
 	out := make([]models.ResourceFrontend, len(src))
 	copy(out, src)
+	var strSlab []string
+	if strCount > 0 {
+		strSlab = make([]string, strCount)
+	}
+	si := 0
 	for i := range out {
-		if len(out[i].Sources) > 0 {
-			out[i].Sources = slices.Clone(out[i].Sources)
+		if n := len(out[i].Sources); n > 0 {
+			dst := strSlab[si : si+n : si+n]
+			copy(dst, out[i].Sources)
+			out[i].Sources = dst
+			si += n
 		}
-		if len(out[i].Tags) > 0 {
-			out[i].Tags = slices.Clone(out[i].Tags)
+		if n := len(out[i].Tags); n > 0 {
+			dst := strSlab[si : si+n : si+n]
+			copy(dst, out[i].Tags)
+			out[i].Tags = dst
+			si += n
 		}
 		if len(out[i].Labels) > 0 {
 			out[i].Labels = maps.Clone(out[i].Labels)

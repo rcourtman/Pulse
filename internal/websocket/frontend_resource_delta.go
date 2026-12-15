@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -12,6 +11,72 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
+
+type frontendLabelKV struct {
+	key   string
+	value string
+}
+
+type frontendLabelRange struct {
+	start int32
+	end   int32
+	isNil bool
+}
+
+func sortFrontendLabelKVs(s []frontendLabelKV) {
+	if len(s) <= 16 {
+		for i := 1; i < len(s); i++ {
+			cur := s[i]
+			j := i - 1
+			for j >= 0 && s[j].key > cur.key {
+				s[j+1] = s[j]
+				j--
+			}
+			s[j+1] = cur
+		}
+		return
+	}
+	slices.SortFunc(s, func(a, b frontendLabelKV) int {
+		if a.key < b.key {
+			return -1
+		}
+		if a.key > b.key {
+			return 1
+		}
+		return 0
+	})
+}
+
+func (s *clientStateSnapshot) labelsForIndex(idx int) ([]frontendLabelKV, bool) {
+	if idx < 0 || idx >= len(s.frontendLabelRanges) {
+		return nil, true
+	}
+	rng := s.frontendLabelRanges[idx]
+	if rng.isNil {
+		return nil, true
+	}
+	if rng.end <= rng.start {
+		return nil, false
+	}
+	return s.frontendLabelSlab[rng.start:rng.end], false
+}
+
+func (s *clientStateSnapshot) marshalFrontendResource(idx int) (json.RawMessage, error) {
+	res := s.frontendBacking[idx]
+	labels, isNil := s.labelsForIndex(idx)
+	if !isNil {
+		if len(labels) == 0 {
+			res.Labels = map[string]string{}
+		} else {
+			m := make(map[string]string, len(labels))
+			for _, kv := range labels {
+				m[kv.key] = kv.value
+			}
+			res.Labels = m
+		}
+	}
+	return json.Marshal(&res)
+}
 
 // buildHubClientStateSnapshot keeps typed models.ResourceFrontend values for hub
 // broadcasts instead of eagerly marshaling every row into json.RawMessage.
@@ -38,24 +103,25 @@ func buildHubFrontendStateSnapshot(state models.StateFrontend) (*clientStateSnap
 	}
 
 	snapshot.resources = nil
-	snapshot.frontendResources = make(map[string]*models.ResourceFrontend, len(resources))
+	snapshot.frontendIndex = make(map[string]int32, len(resources))
 	snapshot.resourceOrder = make([]string, 0, len(resources))
 	if len(resources) == 0 {
 		return snapshot, nil
 	}
 
-	var metricCount, netCount, ioCount, idCount, tempCount, uptimeCount int
-	seen := make(map[string]struct{}, len(resources))
+	var metricCount, netCount, ioCount, idCount, tempCount, uptimeCount, strCount, labelCount int
 	for i := range resources {
 		r := &resources[i]
 		id := r.ID
 		if id == "" {
 			return nil, fmt.Errorf("state resource entry is missing id")
 		}
-		if _, exists := seen[id]; exists {
+		if _, exists := snapshot.frontendIndex[id]; exists {
 			return nil, fmt.Errorf("state resource id %q is duplicated", id)
 		}
-		seen[id] = struct{}{}
+		snapshot.frontendIndex[id] = int32(i)
+		snapshot.resourceOrder = append(snapshot.resourceOrder, id)
+
 		if r.Temperature != nil {
 			if err := validateJSONFloat(*r.Temperature, "temperature"); err != nil {
 				return nil, fmt.Errorf("marshal state resource: %w", err)
@@ -91,7 +157,10 @@ func buildHubFrontendStateSnapshot(state models.StateFrontend) (*clientStateSnap
 		}
 		if r.Identity != nil {
 			idCount++
+			strCount += len(r.Identity.IPs)
 		}
+		strCount += len(r.Sources) + len(r.Tags)
+		labelCount += len(r.Labels)
 	}
 
 	backing := make([]models.ResourceFrontend, len(resources))
@@ -103,18 +172,45 @@ func buildHubFrontendStateSnapshot(state models.StateFrontend) (*clientStateSnap
 	idSlab := make([]models.ResourceIdentityFrontend, idCount)
 	tempSlab := make([]float64, tempCount)
 	uptimeSlab := make([]int64, uptimeCount)
-	var mi, ni, ii, idi, ti, ui int
+	var strSlab []string
+	if strCount > 0 {
+		strSlab = make([]string, strCount)
+	}
+	var labelSlab []frontendLabelKV
+	if labelCount > 0 {
+		labelSlab = make([]frontendLabelKV, labelCount)
+	}
+	labelRanges := make([]frontendLabelRange, len(resources))
+	var mi, ni, ii, idi, ti, ui, si, li int
 
 	for i := range backing {
 		b := &backing[i]
-		if len(b.Sources) > 0 {
-			b.Sources = slices.Clone(b.Sources)
+		if n := len(b.Sources); n > 0 {
+			dst := strSlab[si : si+n : si+n]
+			copy(dst, b.Sources)
+			b.Sources = dst
+			si += n
 		}
-		if len(b.Tags) > 0 {
-			b.Tags = slices.Clone(b.Tags)
+		if n := len(b.Tags); n > 0 {
+			dst := strSlab[si : si+n : si+n]
+			copy(dst, b.Tags)
+			b.Tags = dst
+			si += n
 		}
-		if len(b.Labels) > 0 {
-			b.Labels = maps.Clone(b.Labels)
+		if b.Labels == nil {
+			labelRanges[i] = frontendLabelRange{isNil: true}
+		} else if n := len(b.Labels); n == 0 {
+			labelRanges[i] = frontendLabelRange{start: int32(li), end: int32(li)}
+			b.Labels = nil
+		} else {
+			start := li
+			for k, v := range b.Labels {
+				labelSlab[li] = frontendLabelKV{key: k, value: v}
+				li++
+			}
+			sortFrontendLabelKVs(labelSlab[start:li])
+			labelRanges[i] = frontendLabelRange{start: int32(start), end: int32(li)}
+			b.Labels = nil
 		}
 		if b.Temperature != nil {
 			tempSlab[ti] = *b.Temperature
@@ -153,17 +249,19 @@ func buildHubFrontendStateSnapshot(state models.StateFrontend) (*clientStateSnap
 		}
 		if b.Identity != nil {
 			idSlab[idi] = *b.Identity
-			if len(b.Identity.IPs) > 0 {
-				idSlab[idi].IPs = slices.Clone(b.Identity.IPs)
+			if n := len(b.Identity.IPs); n > 0 {
+				dst := strSlab[si : si+n : si+n]
+				copy(dst, b.Identity.IPs)
+				idSlab[idi].IPs = dst
+				si += n
 			}
 			b.Identity = &idSlab[idi]
 			idi++
 		}
-
-		snapshot.frontendResources[b.ID] = b
-		snapshot.resourceOrder = append(snapshot.resourceOrder, b.ID)
 	}
 	snapshot.frontendBacking = backing
+	snapshot.frontendLabelSlab = labelSlab
+	snapshot.frontendLabelRanges = labelRanges
 	return snapshot, nil
 }
 
@@ -178,63 +276,148 @@ func (s *clientStateSnapshot) ensureRawResources() (map[string]json.RawMessage, 
 	if s.resources != nil {
 		return s.resources, nil
 	}
-	raw := make(map[string]json.RawMessage, len(s.frontendResources))
-	for id, res := range s.frontendResources {
-		encoded, err := json.Marshal(res)
+	raw := make(map[string]json.RawMessage, len(s.frontendBacking))
+	for i := range s.frontendBacking {
+		encoded, err := s.marshalFrontendResource(i)
 		if err != nil {
-			return nil, fmt.Errorf("marshal state resource %q: %w", id, err)
+			return nil, fmt.Errorf("marshal state resource %q: %w", s.frontendBacking[i].ID, err)
 		}
-		raw[id] = encoded
+		raw[s.frontendBacking[i].ID] = encoded
 	}
 	return raw, nil
 }
 
 func buildFrontendResourceArrayDelta(previous, current *clientStateSnapshot) (resourceDeltaPayload, error) {
 	payload := resourceDeltaPayload{}
-	for _, id := range current.resourceOrder {
-		currRes := current.frontendResources[id]
-		prevRes, exists := previous.frontendResources[id]
+	prevLen := len(previous.frontendBacking)
+	matched := 0
+
+	var patchBuf bytes.Buffer
+	type pendingUpsert struct {
+		raw   json.RawMessage
+		start int
+		end   int
+	}
+	var pending []pendingUpsert
+
+	for currIdx, id := range current.resourceOrder {
+		currRes := &current.frontendBacking[currIdx]
+		currLabels, currLabelsNil := current.labelsForIndex(currIdx)
+
+		var prevIdx int32
+		exists := false
+		if currIdx < prevLen && previous.frontendBacking[currIdx].ID == id {
+			prevIdx = int32(currIdx)
+			exists = true
+		} else if idx, ok := previous.frontendIndex[id]; ok {
+			prevIdx = idx
+			exists = true
+		}
 		if !exists {
-			encoded, err := json.Marshal(currRes)
+			encoded, err := current.marshalFrontendResource(currIdx)
 			if err != nil {
 				return resourceDeltaPayload{}, fmt.Errorf("build resource %q insert: %w", id, err)
 			}
-			payload.Upserts = append(payload.Upserts, encoded)
+			pending = append(pending, pendingUpsert{raw: encoded})
 			continue
 		}
-		patch, changed, err := diffResourceFrontend(prevRes, currRes)
+
+		matched++
+		prevRes := &previous.frontendBacking[prevIdx]
+		prevLabels, prevLabelsNil := previous.labelsForIndex(int(prevIdx))
+		if resourceFrontendEqualWithLabels(prevRes, prevLabels, prevLabelsNil, currRes, currLabels, currLabelsNil) {
+			continue
+		}
+		start := patchBuf.Len()
+		changed, err := appendResourceFrontendDiff(&patchBuf, prevRes, prevLabels, prevLabelsNil, currRes, currLabels, currLabelsNil)
 		if err != nil {
 			return resourceDeltaPayload{}, fmt.Errorf("build resource %q patch: %w", id, err)
 		}
 		if changed {
-			payload.Upserts = append(payload.Upserts, patch)
+			pending = append(pending, pendingUpsert{start: start, end: patchBuf.Len()})
 		}
 	}
-	for id := range previous.frontendResources {
-		if _, exists := current.frontendResources[id]; !exists {
-			payload.Removed = append(payload.Removed, id)
+
+	if len(pending) > 0 {
+		var slab []byte
+		if patchBuf.Len() > 0 {
+			slab = bytes.Clone(patchBuf.Bytes())
+		}
+		payload.Upserts = make([]json.RawMessage, len(pending))
+		for i, item := range pending {
+			if item.raw != nil {
+				payload.Upserts[i] = item.raw
+			} else {
+				payload.Upserts[i] = json.RawMessage(slab[item.start:item.end:item.end])
+			}
 		}
 	}
-	sort.Strings(payload.Removed)
+
+	if matched < prevLen {
+		for i := range previous.frontendBacking {
+			id := previous.frontendBacking[i].ID
+			if _, exists := current.frontendIndex[id]; !exists {
+				payload.Removed = append(payload.Removed, id)
+			}
+		}
+		sort.Strings(payload.Removed)
+	}
+
 	if !slices.Equal(previous.resourceOrder, current.resourceOrder) {
 		payload.Order = append([]string(nil), current.resourceOrder...)
 	}
 	return payload, nil
 }
 
+func labelsToSortedKV(m map[string]string) ([]frontendLabelKV, bool) {
+	if m == nil {
+		return nil, true
+	}
+	if len(m) == 0 {
+		return nil, false
+	}
+	out := make([]frontendLabelKV, 0, len(m))
+	for k, v := range m {
+		out = append(out, frontendLabelKV{key: k, value: v})
+	}
+	sortFrontendLabelKVs(out)
+	return out, false
+}
+
 func diffResourceFrontend(prev, curr *models.ResourceFrontend) (json.RawMessage, bool, error) {
-	if resourceFrontendEqual(prev, curr) {
+	prevLabels, prevNil := labelsToSortedKV(prev.Labels)
+	currLabels, currNil := labelsToSortedKV(curr.Labels)
+	if resourceFrontendEqualWithLabels(prev, prevLabels, prevNil, curr, currLabels, currNil) {
 		return nil, false, nil
 	}
-
 	var buf bytes.Buffer
 	buf.Grow(128)
+	changed, err := appendResourceFrontendDiff(&buf, prev, prevLabels, prevNil, curr, currLabels, currNil)
+	if err != nil || !changed {
+		return nil, false, err
+	}
+	return buf.Bytes(), true, nil
+}
+
+func appendResourceFrontendDiff(
+	buf *bytes.Buffer,
+	prev *models.ResourceFrontend,
+	prevLabels []frontendLabelKV,
+	prevLabelsNil bool,
+	curr *models.ResourceFrontend,
+	currLabels []frontendLabelKV,
+	currLabelsNil bool,
+) (bool, error) {
+	if resourceFrontendEqualWithLabels(prev, prevLabels, prevLabelsNil, curr, currLabels, currLabelsNil) {
+		return false, nil
+	}
+
 	changed := false
 
 	writeKey := func(name string) {
 		if !changed {
 			buf.WriteString(`{"id":`)
-			appendJSONString(&buf, curr.ID)
+			appendJSONString(buf, curr.ID)
 			changed = true
 		}
 		buf.WriteString(`,"`)
@@ -245,7 +428,7 @@ func diffResourceFrontend(prev, curr *models.ResourceFrontend) (json.RawMessage,
 	reqStr := func(name, p, c string) {
 		if p != c {
 			writeKey(name)
-			appendJSONString(&buf, c)
+			appendJSONString(buf, c)
 		}
 	}
 	optStr := func(name, p, c string) {
@@ -257,7 +440,7 @@ func diffResourceFrontend(prev, curr *models.ResourceFrontend) (json.RawMessage,
 			buf.WriteString("null")
 			return
 		}
-		appendJSONString(&buf, c)
+		appendJSONString(buf, c)
 	}
 	optInt := func(name string, p, c int) {
 		if p == c {
@@ -316,7 +499,7 @@ func diffResourceFrontend(prev, curr *models.ResourceFrontend) (json.RawMessage,
 		if len(curr.Sources) == 0 {
 			buf.WriteString("null")
 		} else {
-			appendStringSlice(&buf, curr.Sources)
+			appendStringSlice(buf, curr.Sources)
 		}
 	}
 
@@ -326,22 +509,21 @@ func diffResourceFrontend(prev, curr *models.ResourceFrontend) (json.RawMessage,
 		if curr.Tags == nil {
 			buf.WriteString("null")
 		} else {
-			appendStringSlice(&buf, curr.Tags)
+			appendStringSlice(buf, curr.Tags)
 		}
 	}
 
 	// Labels (non-omitempty map: nil -> null, {} -> {}).
-	if (prev.Labels == nil) != (curr.Labels == nil) || !maps.Equal(prev.Labels, curr.Labels) {
-		if prev.Labels == nil || curr.Labels == nil {
-			writeKey("labels")
-			if curr.Labels == nil {
+	if !labelsEqual(prevLabels, prevLabelsNil, currLabels, currLabelsNil) {
+		writeKey("labels")
+		if prevLabelsNil || currLabelsNil {
+			if currLabelsNil {
 				buf.WriteString("null")
 			} else {
-				appendStringMap(&buf, curr.Labels)
+				appendSortedLabelKV(buf, currLabels)
 			}
 		} else {
-			writeKey("labels")
-			appendStringMapPatch(&buf, prev.Labels, curr.Labels)
+			appendSortedLabelKVPatch(buf, prevLabels, currLabels)
 		}
 	}
 
@@ -353,7 +535,7 @@ func diffResourceFrontend(prev, curr *models.ResourceFrontend) (json.RawMessage,
 		} else {
 			encoded, err := json.Marshal(*curr.Temperature)
 			if err != nil {
-				return nil, false, err
+				return false, err
 			}
 			buf.Write(encoded)
 		}
@@ -369,27 +551,27 @@ func diffResourceFrontend(prev, curr *models.ResourceFrontend) (json.RawMessage,
 	}
 
 	// Pointer structs (omitempty): compare structurally, diff JSON only on mismatch.
-	if err := appendStructPtrDiff(&buf, writeKey, "cpu", prev.CPU, curr.CPU, resourceMetricEqual); err != nil {
-		return nil, false, err
+	if err := appendStructPtrDiff(buf, writeKey, "cpu", prev.CPU, curr.CPU, resourceMetricEqual); err != nil {
+		return false, err
 	}
-	if err := appendStructPtrDiff(&buf, writeKey, "memory", prev.Memory, curr.Memory, resourceMetricEqual); err != nil {
-		return nil, false, err
+	if err := appendStructPtrDiff(buf, writeKey, "memory", prev.Memory, curr.Memory, resourceMetricEqual); err != nil {
+		return false, err
 	}
-	if err := appendStructPtrDiff(&buf, writeKey, "disk", prev.Disk, curr.Disk, resourceMetricEqual); err != nil {
-		return nil, false, err
+	if err := appendStructPtrDiff(buf, writeKey, "disk", prev.Disk, curr.Disk, resourceMetricEqual); err != nil {
+		return false, err
 	}
-	if err := appendStructPtrDiff(&buf, writeKey, "network", prev.Network, curr.Network, resourceNetworkEqual); err != nil {
-		return nil, false, err
+	if err := appendStructPtrDiff(buf, writeKey, "network", prev.Network, curr.Network, resourceNetworkEqual); err != nil {
+		return false, err
 	}
-	if err := appendStructPtrDiff(&buf, writeKey, "diskIO", prev.DiskIO, curr.DiskIO, resourceDiskIOEqual); err != nil {
-		return nil, false, err
+	if err := appendStructPtrDiff(buf, writeKey, "diskIO", prev.DiskIO, curr.DiskIO, resourceDiskIOEqual); err != nil {
+		return false, err
 	}
-	if err := appendStructPtrDiff(&buf, writeKey, "identity", prev.Identity, curr.Identity, resourceIdentityEqual); err != nil {
-		return nil, false, err
+	if err := appendStructPtrDiff(buf, writeKey, "identity", prev.Identity, curr.Identity, resourceIdentityEqual); err != nil {
+		return false, err
 	}
 
 	// All json.RawMessage fields (omitempty).
-	rawFields := []struct {
+	rawFields := [26]struct {
 		name       string
 		prev, curr json.RawMessage
 	}{
@@ -427,28 +609,28 @@ func diffResourceFrontend(prev, curr *models.ResourceFrontend) (json.RawMessage,
 		switch {
 		case len(rf.curr) == 0:
 			if !json.Valid(rf.prev) {
-				return nil, false, fmt.Errorf("invalid JSON in %s", rf.name)
+				return false, fmt.Errorf("invalid JSON in %s", rf.name)
 			}
 			writeKey(rf.name)
 			buf.WriteString("null")
 		case len(rf.prev) == 0:
 			decoded, err := decodeJSONMergeValue(rf.curr)
 			if err != nil {
-				return nil, false, err
+				return false, err
 			}
 			encoded, err := json.Marshal(decoded)
 			if err != nil {
-				return nil, false, err
+				return false, err
 			}
 			writeKey(rf.name)
 			buf.Write(encoded)
 		default:
 			if !json.Valid(rf.prev) || !json.Valid(rf.curr) {
-				return nil, false, fmt.Errorf("invalid JSON in %s", rf.name)
+				return false, fmt.Errorf("invalid JSON in %s", rf.name)
 			}
 			patch, rawChanged, err := diffRawJSONMergeValue(rf.prev, rf.curr, false)
 			if err != nil {
-				return nil, false, err
+				return false, err
 			}
 			if rawChanged {
 				writeKey(rf.name)
@@ -458,13 +640,32 @@ func diffResourceFrontend(prev, curr *models.ResourceFrontend) (json.RawMessage,
 	}
 
 	if !changed {
-		return nil, false, nil
+		return false, nil
 	}
 	buf.WriteByte('}')
-	return buf.Bytes(), true, nil
+	return true, nil
 }
 
-func resourceFrontendEqual(a, b *models.ResourceFrontend) bool {
+func labelsEqual(a []frontendLabelKV, aNil bool, b []frontendLabelKV, bNil bool) bool {
+	if aNil != bNil || len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func resourceFrontendEqualWithLabels(
+	a *models.ResourceFrontend,
+	aLabels []frontendLabelKV,
+	aLabelsNil bool,
+	b *models.ResourceFrontend,
+	bLabels []frontendLabelKV,
+	bLabelsNil bool,
+) bool {
 	if a == b {
 		return true
 	}
@@ -509,7 +710,7 @@ func resourceFrontendEqual(a, b *models.ResourceFrontend) bool {
 	if !sameStringSliceWithNil(a.Tags, b.Tags) {
 		return false
 	}
-	if (a.Labels == nil) != (b.Labels == nil) || !maps.Equal(a.Labels, b.Labels) {
+	if !labelsEqual(aLabels, aLabelsNil, bLabels, bLabelsNil) {
 		return false
 	}
 	if !equalFloatPtr(a.Temperature, b.Temperature) || !equalInt64Ptr(a.Uptime, b.Uptime) {
@@ -553,7 +754,6 @@ func resourceFrontendEqual(a, b *models.ResourceFrontend) bool {
 	}
 	return true
 }
-
 func sameStringSliceWithNil(a, b []string) bool {
 	return (a == nil) == (b == nil) && slices.Equal(a, b)
 }
@@ -698,49 +898,57 @@ func appendStringSlice(buf *bytes.Buffer, items []string) {
 	buf.WriteByte(']')
 }
 
-func appendStringMap(buf *bytes.Buffer, m map[string]string) {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+func appendSortedLabelKV(buf *bytes.Buffer, items []frontendLabelKV) {
 	buf.WriteByte('{')
-	for i, k := range keys {
+	for i, item := range items {
 		if i > 0 {
 			buf.WriteByte(',')
 		}
-		appendJSONString(buf, k)
+		appendJSONString(buf, item.key)
 		buf.WriteByte(':')
-		appendJSONString(buf, m[k])
+		appendJSONString(buf, item.value)
 	}
 	buf.WriteByte('}')
 }
 
-func appendStringMapPatch(buf *bytes.Buffer, prev, curr map[string]string) {
-	keys := make([]string, 0, len(prev)+len(curr))
-	for k := range prev {
-		if _, exists := curr[k]; !exists {
-			keys = append(keys, k)
-		}
-	}
-	for k, cv := range curr {
-		if pv, exists := prev[k]; !exists || pv != cv {
-			keys = append(keys, k)
-		}
-	}
-	sort.Strings(keys)
+func appendSortedLabelKVPatch(buf *bytes.Buffer, prev, curr []frontendLabelKV) {
 	buf.WriteByte('{')
-	for i, k := range keys {
-		if i > 0 {
+	first := true
+	writeEntry := func(key, val string, exists bool) {
+		if !first {
 			buf.WriteByte(',')
 		}
-		appendJSONString(buf, k)
+		first = false
+		appendJSONString(buf, key)
 		buf.WriteByte(':')
-		if cv, exists := curr[k]; exists {
-			appendJSONString(buf, cv)
+		if exists {
+			appendJSONString(buf, val)
 		} else {
 			buf.WriteString("null")
 		}
+	}
+	i, j := 0, 0
+	for i < len(prev) && j < len(curr) {
+		pk, ck := prev[i].key, curr[j].key
+		if pk < ck {
+			writeEntry(pk, "", false)
+			i++
+		} else if ck < pk {
+			writeEntry(ck, curr[j].value, true)
+			j++
+		} else {
+			if prev[i].value != curr[j].value {
+				writeEntry(ck, curr[j].value, true)
+			}
+			i++
+			j++
+		}
+	}
+	for ; i < len(prev); i++ {
+		writeEntry(prev[i].key, "", false)
+	}
+	for ; j < len(curr); j++ {
+		writeEntry(curr[j].key, curr[j].value, true)
 	}
 	buf.WriteByte('}')
 }
