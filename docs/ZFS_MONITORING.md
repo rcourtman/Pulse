@@ -134,7 +134,15 @@ match.
   the poll error when one was reported. Pool silence ages use validated provider
   timestamps (rejecting pre-2000 zero timestamps and honouring backend
   `telemetry_stale` age when no timestamp is present), while healthy pool rows
-  stay unsubscribed from the clock. Expanding the
+  stay unsubscribed from the clock. Storage pool and member-disk silence ages,
+  refresh notices (`Last successful refresh ...`), and stale-source banner ages
+  anchor to live Pulse server wall time (synced from same-origin non-cached HTTP
+  `Date` headers and live WebSocket `pong` timestamps, never snapshot
+  `lastUpdate` timestamps, with a 2.5 s engage / 1.5 s release deadband so
+  synced browsers stay at 0 ms offset), so workstation clock skew (such as a
+  missed daylight saving change) cannot distort storage staleness ages or hide
+  genuine stalls. Published releases through v6.10.0 do not yet include this
+  server-clock anchoring. Expanding the
   pool drawer lists the stale **State** reason under **Worth checking** (with
   its refresh age ticking live) and
   defers inline Capacity History as a last-known value
