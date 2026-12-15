@@ -729,7 +729,9 @@ func TestFixtureGraphUpdateMetricsKeepsPlatformFixtureFreshnessCurrent(t *testin
 }
 
 func TestBuildFixtureGraphRefreshesPlatformFixtureMetricsFromCanonicalModel(t *testing.T) {
-	t.Parallel()
+	// Not parallel: this compares the graph against the global SampleMetric,
+	// whose persona registry every parallel fixture build replaces (including
+	// mid-build, between the registry sync and the metric refresh).
 	now := time.Date(2026, time.March, 31, 17, 30, 45, 0, time.UTC)
 
 	graph := buildFixtureGraph(compactMockTestConfig(), now)
@@ -833,7 +835,9 @@ func TestBuildFixtureGraphRefreshesPlatformFixtureMetricsFromCanonicalModel(t *t
 }
 
 func TestBuildFixtureGraphRefreshesStateMetricsFromCanonicalModel(t *testing.T) {
-	t.Parallel()
+	// Not parallel: this compares the graph against the global SampleMetric,
+	// whose persona registry every parallel fixture build replaces (including
+	// mid-build, between the registry sync and the metric refresh).
 	now := time.Date(2026, time.March, 31, 17, 30, 45, 0, time.UTC)
 
 	graph := buildFixtureGraph(compactMockTestConfig(), now)
