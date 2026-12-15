@@ -56,7 +56,14 @@ last received report rather than current conditions. The banner updates across
 **By host** and **By role** layouts and active search or filters, hides when you
 filter down to current-only resources or zero matches, avoids naming resources
 and redacts raw error details when **Hide names** is enabled, and
-clears automatically once fresh telemetry arrives. When there is more than one
+clears automatically once fresh telemetry arrives. Map freshness checks, the
+`Last sample <age>` pill, and inspector backup ages measure elapsed time
+against live Pulse server wall time (synced from same-origin non-cached HTTP
+`Date` headers and WebSocket `pong` timestamps) rather than raw workstation
+browser time, re-evaluating as soon as a server clock sample arrives so a fast
+or slow browser clock cannot trigger false estate-wide staleness. Published
+releases through `v6.10.0` do not yet include this server-clock anchoring and
+still compare timestamps against the browser clock. When there is more than one
 network, a coloured mark beside a tile matches the dot on its network's pill.
 
 - **Hover or focus** a tile to spotlight it and its connected peers (softly

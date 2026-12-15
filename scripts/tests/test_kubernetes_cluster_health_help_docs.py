@@ -137,6 +137,30 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_kubernetes_doc_matches_server_clock_anchoring_in_runtime_source(
+        self,
+    ) -> None:
+        doc = (ROOT / "docs/KUBERNETES.md").read_text(encoding="utf-8")
+        normalized = " ".join(doc.split())
+        model_src = (
+            ROOT / "frontend-modern/src/features/kubernetes/kubernetesPageModel.ts"
+        ).read_text(encoding="utf-8")
+        summary_src = (
+            ROOT / "frontend-modern/src/features/platformPage/staleSourceSummary.ts"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("nowMs = getServerNow()", model_src)
+        self.assertIn("getServerNow()", summary_src)
+
+        for phrase in (
+            "**Server-anchored silence ages.**",
+            "compare timestamps against live Pulse server wall time",
+            "same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps",
+            "Published releases through `v6.10.0` do not yet include this server-clock anchoring",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()

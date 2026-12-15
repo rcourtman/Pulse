@@ -661,6 +661,13 @@ presenting retained healthy states as current.
   drawers) whose silence age ticks live while the drawer stays open, keeping the
   last reported metrics, counts and record fields visible until live reporting
   recovers.
+- **Server-anchored silence ages.** Kubernetes banner silence ages, row badges,
+  and drawer freshness notices compare timestamps against live Pulse server wall
+  time (derived from same-origin non-cached HTTP `Date` headers and WebSocket
+  `pong` timestamps) rather than the workstation browser clock, so browser clock
+  skew does not inflate or hide Kubernetes staleness. Published releases through
+  `v6.10.0` do not yet include this server-clock anchoring and still compare
+  timestamps against the browser clock.
 
 Check the existing agent pod status, recent agent logs and the Pulse connection
 error before changing configuration. Do not restart pods, reapply the Secret or
