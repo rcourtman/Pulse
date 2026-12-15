@@ -3280,7 +3280,7 @@ func (rr *ResourceRegistry) ingestRecord(source DataSource, sourceID string, res
 	sighting.LastSeen = resource.LastSeen
 	sighting.reported = resource.Status
 	resource.SourceStatus = map[DataSource]SourceStatus{source: sighting}
-	resource.parentBySource = make(map[DataSource]string)
+	resource.parentBySource = nil
 	rr.setSourceParent(&resource, source, resource.ParentID)
 
 	// An availability target is always a first-class, source-owned resource.
@@ -5747,16 +5747,21 @@ func (rr *ResourceRegistry) setSourceParent(resource *Resource, source DataSourc
 	if resource == nil {
 		return
 	}
-	if resource.parentBySource == nil {
-		resource.parentBySource = make(map[DataSource]string)
-	}
 	if parentID == nil {
-		delete(resource.parentBySource, source)
+		if resource.parentBySource != nil {
+			delete(resource.parentBySource, source)
+		}
 		return
 	}
 	canonicalParentID := CanonicalResourceID(strings.TrimSpace(*parentID))
 	if canonicalParentID == "" {
-		delete(resource.parentBySource, source)
+		if resource.parentBySource != nil {
+			delete(resource.parentBySource, source)
+		}
+		return
+	}
+	if resource.parentBySource == nil {
+		resource.parentBySource = map[DataSource]string{source: canonicalParentID}
 		return
 	}
 	resource.parentBySource[source] = canonicalParentID
@@ -5808,8 +5813,8 @@ func (rr *ResourceRegistry) resolveCanonicalParentID(resource *Resource) *string
 	if resource.Proxmox != nil {
 		bestParent := rr.resources[bestParentID]
 		if bestParent == nil || proxmoxNodeParentAgentScore(bestParent) < 1500 {
-			if derivedParentID := rr.resolveDerivedParentIDLocked(resource); derivedParentID != nil {
-				derivedID := CanonicalResourceID(strings.TrimSpace(*derivedParentID))
+			if derivedParentID := rr.resolveDerivedParentIDStringLocked(resource); derivedParentID != "" {
+				derivedID := CanonicalResourceID(strings.TrimSpace(derivedParentID))
 				if rr.shouldPreferDerivedProxmoxParentLocked(resource, bestParentID, derivedID) {
 					return reuseOrAllocParentID(resource.ParentID, derivedID)
 				}
@@ -5847,8 +5852,16 @@ func (rr *ResourceRegistry) shouldPreferDerivedProxmoxParentLocked(resource *Res
 }
 
 func (rr *ResourceRegistry) resolveDerivedParentIDLocked(resource *Resource) *string {
-	if resource == nil || resource.Proxmox == nil {
+	parentID := rr.resolveDerivedParentIDStringLocked(resource)
+	if parentID == "" {
 		return nil
+	}
+	return reuseOrAllocParentID(resource.ParentID, parentID)
+}
+
+func (rr *ResourceRegistry) resolveDerivedParentIDStringLocked(resource *Resource) string {
+	if resource == nil || resource.Proxmox == nil {
+		return ""
 	}
 	guest := false
 	switch CanonicalResourceType(resource.Type) {
@@ -5856,26 +5869,73 @@ func (rr *ResourceRegistry) resolveDerivedParentIDLocked(resource *Resource) *st
 		guest = true
 	case ResourceTypeStorage, ResourceTypePhysicalDisk:
 	default:
-		return nil
+		return ""
 	}
 
-	parentID := rr.proxmoxNodeParentIDLocked(
+	return rr.proxmoxNodeParentIDLocked(
 		resource.Proxmox.Instance,
 		resource.Proxmox.ClusterName,
 		resource.Proxmox.NodeName,
 		resource.ID,
 		guest,
 	)
-	if parentID == "" {
-		return nil
-	}
-	return &parentID
 }
 
 func (rr *ResourceRegistry) proxmoxGuestNodeParentID(instance, clusterName, nodeName string) string {
 	rr.mu.RLock()
 	defer rr.mu.RUnlock()
 	return rr.proxmoxNodeParentIDLocked(instance, clusterName, nodeName, "", true)
+}
+
+func lookupProxmoxNodeParentSourceMapping(mapping map[string]string, prefix, nodeName string) string {
+	nodeName = strings.TrimSpace(nodeName)
+	if nodeName == "" || len(mapping) == 0 {
+		return ""
+	}
+	prefix = strings.TrimSpace(prefix)
+	if prefix == "" {
+		return mapping[nodeName]
+	}
+	// Stack-format "prefix-nodeName" for zero-alloc Go map lookup via string(buf).
+	needed := len(prefix) + 1 + len(nodeName)
+	if needed <= 256 {
+		var stack [256]byte
+		copy(stack[:], prefix)
+		stack[len(prefix)] = '-'
+		copy(stack[len(prefix)+1:], nodeName)
+		return mapping[string(stack[:needed])]
+	}
+	return mapping[prefix+"-"+nodeName]
+}
+
+func (rr *ResourceRegistry) considerProxmoxNodeParentSourceIDLocked(
+	mapping map[string]string,
+	prefix, nodeName, instance, excludeID string,
+	guest bool,
+	fallbackParentID *string,
+) (string, bool) {
+	rawParentID := lookupProxmoxNodeParentSourceMapping(mapping, prefix, nodeName)
+	if rawParentID == "" {
+		return "", false
+	}
+	parentID := CanonicalResourceID(rawParentID)
+	if parentID == "" || parentID == excludeID {
+		return "", false
+	}
+	parent := rr.resources[parentID]
+	if parent == nil || CanonicalResourceType(parent.Type) != ResourceTypeAgent {
+		return "", false
+	}
+	if guest && !proxmoxNodeOnConnection(instance, parent.Proxmox) {
+		return "", false
+	}
+	if proxmoxNodeParentAgentScore(parent) > 0 {
+		return parentID, true
+	}
+	if *fallbackParentID == "" {
+		*fallbackParentID = parentID
+	}
+	return "", false
 }
 
 // proxmoxNodeParentIDLocked finds the node record a Proxmox child belongs
@@ -5895,26 +5955,26 @@ func (rr *ResourceRegistry) proxmoxNodeParentIDLocked(instance, clusterName, nod
 		return ""
 	}
 
+	instanceTrimmed := strings.TrimSpace(instance)
+	clusterTrimmed := strings.TrimSpace(clusterName)
 	excludeID = CanonicalResourceID(strings.TrimSpace(excludeID))
 	fallbackParentID := ""
-	candidates, candidateCount := fillProxmoxNodeParentSourceIDCandidates(instance, clusterName, nodeName)
-	for _, sourceID := range candidates[:candidateCount] {
-		parentID := CanonicalResourceID(mapping[normalizeSourceID(sourceID)])
-		if parentID == "" || parentID == excludeID {
-			continue
+	checkedBare := instanceTrimmed == ""
+
+	if id, found := rr.considerProxmoxNodeParentSourceIDLocked(mapping, instanceTrimmed, nodeName, instance, excludeID, guest, &fallbackParentID); found {
+		return id
+	}
+	if clusterTrimmed != instanceTrimmed && (clusterTrimmed != "" || !checkedBare) {
+		if clusterTrimmed == "" {
+			checkedBare = true
 		}
-		parent := rr.resources[parentID]
-		if parent == nil || CanonicalResourceType(parent.Type) != ResourceTypeAgent {
-			continue
+		if id, found := rr.considerProxmoxNodeParentSourceIDLocked(mapping, clusterTrimmed, nodeName, instance, excludeID, guest, &fallbackParentID); found {
+			return id
 		}
-		if guest && !proxmoxNodeOnConnection(instance, parent.Proxmox) {
-			continue
-		}
-		if proxmoxNodeParentAgentScore(parent) > 0 {
-			return parentID
-		}
-		if fallbackParentID == "" {
-			fallbackParentID = parentID
+	}
+	if !checkedBare {
+		if id, found := rr.considerProxmoxNodeParentSourceIDLocked(mapping, "", nodeName, instance, excludeID, guest, &fallbackParentID); found {
+			return id
 		}
 	}
 	if parentID := rr.proxmoxNodeParentIDFromResourcesLocked(instance, clusterName, nodeName, excludeID, guest); parentID != "" {
@@ -5933,38 +5993,6 @@ func proxmoxNodeOnConnection(instance string, node *ProxmoxData) bool {
 		return true
 	}
 	return node != nil && strings.EqualFold(strings.TrimSpace(node.Instance), instance)
-}
-
-func fillProxmoxNodeParentSourceIDCandidates(instance, clusterName, nodeName string) ([3]string, int) {
-	var out [3]string
-	nodeName = strings.TrimSpace(nodeName)
-	if nodeName == "" {
-		return out, 0
-	}
-	raw := [3]string{
-		proxmoxNodeSourceID(strings.TrimSpace(instance), nodeName),
-		proxmoxNodeSourceID(strings.TrimSpace(clusterName), nodeName),
-		nodeName,
-	}
-	count := 0
-	for _, candidate := range raw {
-		candidate = normalizeSourceID(candidate)
-		if candidate == "" {
-			continue
-		}
-		duplicate := false
-		for _, prev := range out[:count] {
-			if prev == candidate {
-				duplicate = true
-				break
-			}
-		}
-		if !duplicate {
-			out[count] = candidate
-			count++
-		}
-	}
-	return out, count
 }
 
 func (rr *ResourceRegistry) proxmoxNodeParentIDFromResourcesLocked(instance, clusterName, nodeName, excludeID string, guest bool) string {
@@ -7391,8 +7419,56 @@ func populateRateObservedAt(metrics *ResourceMetrics, status map[DataSource]Sour
 	metrics.DiskWriteObservedAt = observedAtPtr(rateObservationInstant(metrics.DiskWrite, status, fallbackLastSeen))
 }
 
+type stampedRateMetricsBlock struct {
+	metrics     ResourceMetrics
+	netIn       MetricValue
+	netOut      MetricValue
+	diskRead    MetricValue
+	diskWrite   MetricValue
+	netInAt     time.Time
+	netOutAt    time.Time
+	diskReadAt  time.Time
+	diskWriteAt time.Time
+}
+
+func stampInitialRateSlot(
+	in *MetricValue,
+	persisted *time.Time,
+	source DataSource,
+	observedAt time.Time,
+	status map[DataSource]SourceStatus,
+	dstMetric *MetricValue,
+	dstAt *time.Time,
+) (*MetricValue, *time.Time) {
+	if in == nil {
+		return nil, nil
+	}
+	*dstMetric = *in
+	if dstMetric.ObservedAt.IsZero() && persisted != nil && !persisted.IsZero() {
+		dstMetric.ObservedAt = persisted.UTC()
+	}
+	if dstMetric.Source == "" {
+		dstMetric.Source = source
+	}
+	if dstMetric.ObservedAt.IsZero() && !observedAt.IsZero() {
+		dstMetric.ObservedAt = observedAt.UTC()
+	}
+	inst := rateObservationInstant(dstMetric, status, observedAt)
+	if inst.IsZero() {
+		return dstMetric, nil
+	}
+	*dstAt = inst.UTC()
+	return dstMetric, dstAt
+}
+
 func stampInitialRateObservations(resource *Resource, source DataSource) {
 	if resource == nil || resource.Metrics == nil {
+		return
+	}
+	src := resource.Metrics
+	if src.NetIn == nil && src.NetOut == nil && src.DiskRead == nil && src.DiskWrite == nil &&
+		src.NetInObservedAt == nil && src.NetOutObservedAt == nil &&
+		src.DiskReadObservedAt == nil && src.DiskWriteObservedAt == nil {
 		return
 	}
 	observedAt := resource.LastSeen
@@ -7401,14 +7477,21 @@ func stampInitialRateObservations(resource *Resource, source DataSource) {
 			observedAt = st.LastSeen
 		}
 	}
-	m := *resource.Metrics
-	hydrateRateMetricObservations(&m)
-	m.NetIn = stampRateMetricObservation(m.NetIn, source, observedAt)
-	m.NetOut = stampRateMetricObservation(m.NetOut, source, observedAt)
-	m.DiskRead = stampRateMetricObservation(m.DiskRead, source, observedAt)
-	m.DiskWrite = stampRateMetricObservation(m.DiskWrite, source, observedAt)
-	populateRateObservedAt(&m, resource.SourceStatus, observedAt)
-	resource.Metrics = &m
+	block := new(stampedRateMetricsBlock)
+	block.metrics = *src
+	block.metrics.NetIn, block.metrics.NetInObservedAt = stampInitialRateSlot(
+		src.NetIn, src.NetInObservedAt, source, observedAt, resource.SourceStatus, &block.netIn, &block.netInAt,
+	)
+	block.metrics.NetOut, block.metrics.NetOutObservedAt = stampInitialRateSlot(
+		src.NetOut, src.NetOutObservedAt, source, observedAt, resource.SourceStatus, &block.netOut, &block.netOutAt,
+	)
+	block.metrics.DiskRead, block.metrics.DiskReadObservedAt = stampInitialRateSlot(
+		src.DiskRead, src.DiskReadObservedAt, source, observedAt, resource.SourceStatus, &block.diskRead, &block.diskReadAt,
+	)
+	block.metrics.DiskWrite, block.metrics.DiskWriteObservedAt = stampInitialRateSlot(
+		src.DiskWrite, src.DiskWriteObservedAt, source, observedAt, resource.SourceStatus, &block.diskWrite, &block.diskWriteAt,
+	)
+	resource.Metrics = &block.metrics
 }
 
 func mergeMetrics(
