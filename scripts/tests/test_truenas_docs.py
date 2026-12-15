@@ -1034,10 +1034,98 @@ class TrueNASDocsTest(unittest.TestCase):
             "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx",
             "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
             "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
+            "frontend-modern/src/features/truenas/TrueNASServicesTable.tsx",
+            "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx",
+            "frontend-modern/src/features/truenas/TrueNASVirtualMachinesTable.tsx",
+            "frontend-modern/src/features/truenas/TrueNASNetworkSharesTable.tsx",
+            "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx",
         ):
             source = (ROOT / rel_path).read_text(encoding="utf-8")
             with self.subTest(truenas_surface=rel_path):
                 self.assertIn("useRelativeTimeNow", source)
+
+    def test_inventory_tabs_separate_collection_failures_from_stale_readings(self):
+        text = DOC.read_text(encoding="utf-8")
+        public = ROOT / "frontend-modern/public/docs/TRUENAS.md"
+        self.assertEqual(text, public.read_text(encoding="utf-8"))
+
+        section = " ".join(
+            text.split("### Stale TrueNAS data\n", 1)[1]
+            .split("### Disabling TrueNAS integration\n", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "**TrueNAS → Services** (`/truenas/services`)",
+            "**TrueNAS → Apps** (`/truenas/apps`)",
+            "**TrueNAS → VMs** (`/truenas/vms`)",
+            "**TrueNAS → Shares** (`/truenas/shares`)",
+            "**Some TrueNAS service collections failed.**",
+            "**Some TrueNAS app collections failed.**",
+            "**Some TrueNAS VM collections failed.**",
+            "**Some TrueNAS share collections failed.**",
+            "**Some TrueNAS service readings are stale.**",
+            "**Some TrueNAS app readings are stale.**",
+            "**Some TrueNAS VM readings are stale.**",
+            "**Some TrueNAS share readings are stale.**",
+            "live-ticking `Last TrueNAS reading: ...` detail line",
+            "disambiguating identically named appliances across buckets",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        frame_tsx = (
+            ROOT / "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx"
+        ).read_text(encoding="utf-8")
+        for marker in (
+            "export function TrueNASFreshnessNotices",
+            "sourceLabel: 'TrueNAS'",
+            "moreNoun: ['more system', 'more systems']",
+        ):
+            with self.subTest(frame_marker=marker):
+                self.assertIn(marker, frame_tsx)
+
+        for rel_path, markers in (
+            (
+                "frontend-modern/src/features/truenas/TrueNASServicesTable.tsx",
+                (
+                    'collectionTestId="truenas-services-collection-notice"',
+                    'collectionHeading="Some TrueNAS service collections failed."',
+                    'staleTestId="truenas-services-stale-notice"',
+                    'staleHeading="Some TrueNAS service readings are stale."',
+                ),
+            ),
+            (
+                "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx",
+                (
+                    'collectionTestId="truenas-apps-collection-notice"',
+                    'collectionHeading="Some TrueNAS app collections failed."',
+                    'staleTestId="truenas-apps-stale-notice"',
+                    'staleHeading="Some TrueNAS app readings are stale."',
+                ),
+            ),
+            (
+                "frontend-modern/src/features/truenas/TrueNASVirtualMachinesTable.tsx",
+                (
+                    'collectionTestId="truenas-vms-collection-notice"',
+                    'collectionHeading="Some TrueNAS VM collections failed."',
+                    'staleTestId="truenas-vms-stale-notice"',
+                    'staleHeading="Some TrueNAS VM readings are stale."',
+                ),
+            ),
+            (
+                "frontend-modern/src/features/truenas/TrueNASNetworkSharesTable.tsx",
+                (
+                    'collectionTestId="truenas-shares-collection-notice"',
+                    'collectionHeading="Some TrueNAS share collections failed."',
+                    'staleTestId="truenas-shares-stale-notice"',
+                    'staleHeading="Some TrueNAS share readings are stale."',
+                ),
+            ),
+        ):
+            source = (ROOT / rel_path).read_text(encoding="utf-8")
+            for marker in markers:
+                with self.subTest(source=rel_path, marker=marker):
+                    self.assertIn(marker, source)
 
 if __name__ == "__main__":
     unittest.main()

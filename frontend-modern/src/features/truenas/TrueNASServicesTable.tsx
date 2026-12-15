@@ -1,6 +1,7 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { TableCell, TableRow } from '@/components/shared/Table';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { asTrimmedString } from '@/utils/stringUtils';
 import {
   PlatformWindowedRows,
@@ -13,6 +14,7 @@ import {
   type PlatformTableSortValue,
 } from '@/features/platformPage/sharedPlatformPage';
 import {
+  TrueNASFreshnessNotices,
   TrueNASPhoneStateNote,
   TrueNASRowLead,
   TrueNASStateNoteDetails,
@@ -24,7 +26,9 @@ import {
 import { getPlatformResourceDetailRowClass } from '@/features/platformPage/PlatformResourceDetailTableRow';
 import {
   filterTrueNASServices,
+  getTrueNASStaleNotice,
   mapTrueNASServiceStatus,
+  partitionTrueNASServiceWarningSystems,
   type TrueNASServiceRow,
   type TrueNASServiceStatusFilter,
 } from './truenasPageModel';
@@ -71,6 +75,7 @@ const formatServiceName = (value: string | undefined): string => {
 const serviceStateNote = (
   row: TrueNASServiceRow,
   status: Exclude<TrueNASServiceStatusFilter, 'all'>,
+  nowMs?: number,
 ): TrueNASStateNote | null => {
   if (status === 'stopped') {
     return {
@@ -79,7 +84,9 @@ const serviceStateNote = (
       tone: 'danger',
     };
   }
-  return status === 'attention' ? resolveTrueNASAttentionNote(row.system, row.service.state) : null;
+  return status === 'attention'
+    ? resolveTrueNASAttentionNote(row.system, row.service.state, nowMs)
+    : null;
 };
 
 // The drawer value cell is one line on a phone, so it carries the short form
@@ -204,6 +211,21 @@ export const TrueNASServicesTable: Component<{
   const sortedRows = createMemo(() =>
     sort.sortRows(tableState.filtered(), getTrueNASServiceSortValue),
   );
+  const displayedFreshness = createMemo(() =>
+    partitionTrueNASServiceWarningSystems(sortedRows()),
+  );
+  const hasLiveStaleAge = createMemo(() =>
+    sortedRows().some(
+      (row) => typeof getTrueNASStaleNotice(row.system)?.lastReadingMs === 'number',
+    ),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
+  );
+  // Shallow-copy plain wrapper rows before passing them into PlatformWindowedRows
+  // so store unwrapping does not strip live reactive proxies from row.system on
+  // the caller's TrueNASServiceRow objects across filter toggles.
+  const windowedRows = createMemo(() => sortedRows().map((row) => ({ ...row })));
 
   return (
     <TrueNASTableFrame
@@ -213,6 +235,18 @@ export const TrueNASServicesTable: Component<{
       searchPlaceholder="Search TrueNAS services"
       statusOptions={TRUENAS_SERVICE_STATUS_OPTIONS}
       rowNoun="services"
+      notice={
+        <TrueNASFreshnessNotices
+          collectionFailed={displayedFreshness().collectionFailed}
+          stale={displayedFreshness().stale}
+          collectionTestId="truenas-services-collection-notice"
+          collectionHeading="Some TrueNAS service collections failed."
+          collectionBody="Affected service states, boot settings, and process details reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS service data. Check the affected TrueNAS connections in Settings."
+          staleTestId="truenas-services-stale-notice"
+          staleHeading="Some TrueNAS service readings are stale."
+          staleBody="Affected service states, boot settings, and process details reflect the last successful TrueNAS poll, not current conditions."
+        />
+      }
       title="Services"
       tableClass="min-w-full table-fixed text-xs md:min-w-[900px]"
       header={
@@ -253,10 +287,10 @@ export const TrueNASServicesTable: Component<{
       }
       body={
         <>
-          <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
+          <PlatformWindowedRows items={windowedRows} estimatedRowHeight={32}>
             {(row) => {
               const status = () => mapTrueNASServiceStatus(row);
-              const note = () => serviceStateNote(row, status());
+              const note = () => serviceStateNote(row, status(), readStaleNow()());
               const rawState = () => asTrimmedString(row.service.state) || '-';
               const detailRowId = () => detail.detailRowId(row);
               const isExpanded = () => detail.isExpanded(row);

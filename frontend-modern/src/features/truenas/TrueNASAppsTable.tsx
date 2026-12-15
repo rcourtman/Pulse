@@ -3,6 +3,7 @@ import { ResponsiveMetricCell } from '@/components/shared/responsive';
 import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { getShortImageName } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
@@ -23,6 +24,7 @@ import {
   type PlatformTableSortValue,
 } from '@/features/platformPage/sharedPlatformPage';
 import {
+  TrueNASFreshnessNotices,
   TrueNASResourceDetailRow,
   TrueNASRowLead,
   TrueNASTableFrame,
@@ -44,6 +46,7 @@ import {
   filterTrueNASApps,
   getTrueNASResourceDisplayStatus,
   getTrueNASStaleNotice,
+  partitionTrueNASResourceWarningSystems,
   type TrueNASAppStatusFilter,
 } from './truenasPageModel';
 
@@ -144,6 +147,7 @@ const appStatePresentation = (
   app: ResourceTrueNASAppMeta | undefined,
   fallbackVariant: ReturnType<typeof getSimpleStatusIndicator>['variant'],
   fallbackLabel: string,
+  nowMs?: number,
 ): {
   label: string;
   title?: string;
@@ -151,7 +155,7 @@ const appStatePresentation = (
 } => {
   const rawState = formatPlatformTableTitleCaseValue(app?.state, '');
   const normalized = (asTrimmedString(app?.state) ?? '').toLowerCase();
-  const stale = getTrueNASStaleNotice(resource);
+  const stale = getTrueNASStaleNotice(resource, nowMs);
   if (stale) {
     if (APP_ATTENTION_STATES.has(normalized)) {
       return {
@@ -239,6 +243,15 @@ export const TrueNASAppsTable: Component<{
     descendingFirst: ['cpu', 'memory', 'containers', 'updates'],
   });
   const sortedRows = createMemo(() => sort.sortRows(tableState.filtered(), getTrueNASAppSortValue));
+  const displayedFreshness = createMemo(() =>
+    partitionTrueNASResourceWarningSystems(sortedRows(), props.scope),
+  );
+  const hasLiveStaleAge = createMemo(() =>
+    sortedRows().some((resource) => typeof getTrueNASStaleNotice(resource)?.lastReadingMs === 'number'),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
+  );
 
   return (
     <TrueNASTableFrame
@@ -248,6 +261,18 @@ export const TrueNASAppsTable: Component<{
       searchPlaceholder="Search TrueNAS apps"
       statusOptions={TRUENAS_APP_STATUS_OPTIONS}
       rowNoun="apps"
+      notice={
+        <TrueNASFreshnessNotices
+          collectionFailed={displayedFreshness().collectionFailed}
+          stale={displayedFreshness().stale}
+          collectionTestId="truenas-apps-collection-notice"
+          collectionHeading="Some TrueNAS app collections failed."
+          collectionBody="Affected app states, resource usage, container counts, and update indicators reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS app data. Check the affected TrueNAS connections in Settings."
+          staleTestId="truenas-apps-stale-notice"
+          staleHeading="Some TrueNAS app readings are stale."
+          staleBody="Affected app states, resource usage, container counts, and update indicators reflect the last successful TrueNAS poll, not current conditions."
+        />
+      }
       title="Apps"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
       header={
@@ -329,7 +354,13 @@ export const TrueNASAppsTable: Component<{
               const displayStatus = () => getTrueNASResourceDisplayStatus(resource);
               const indicator = () => getSimpleStatusIndicator(displayStatus());
               const appState = () =>
-                appStatePresentation(resource, app(), indicator().variant, indicator().label);
+                appStatePresentation(
+                  resource,
+                  app(),
+                  indicator().variant,
+                  indicator().label,
+                  readStaleNow()(),
+                );
               const showAppState = () => isPlatformAttentionVariant(appState().variant);
               const metricsKey = () => buildMetricKeyForUnifiedResource(resource);
               const alertResourceIds = () => unifiedPlatformOverrideIdCandidates(resource);

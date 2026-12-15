@@ -1,5 +1,6 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
 import { TableCell, TableRow } from '@/components/shared/Table';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getSimpleStatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import {
@@ -15,6 +16,7 @@ import {
   type PlatformTableSortValue,
 } from '@/features/platformPage/sharedPlatformPage';
 import {
+  TrueNASFreshnessNotices,
   TrueNASPhoneStateNote,
   TrueNASResourceDetailRow,
   TrueNASRowLead,
@@ -32,7 +34,9 @@ import type { Resource, ResourceTrueNASVMMeta } from '@/types/resource';
 import {
   filterTrueNASVMs,
   getTrueNASResourceDisplayStatus,
+  getTrueNASStaleNotice,
   mapTrueNASVMStatus,
+  partitionTrueNASResourceWarningSystems,
   type TrueNASVMStatusFilter,
 } from './truenasPageModel';
 
@@ -77,7 +81,7 @@ const flagLabels = (vm: ResourceTrueNASVMMeta | undefined): string[] => {
 // for a state TrueNAS flags. Rows stay single-line (the shared platform-table
 // rhythm), so the full sentence rides on the title. Bootloader and device
 // counts are configuration, not condition, so they live in the drawer.
-const vmStateNote = (resource: Resource): TrueNASStateNote | null => {
+const vmStateNote = (resource: Resource, nowMs?: number): TrueNASStateNote | null => {
   const status = mapTrueNASVMStatus(resource);
   if (status === 'stopped') {
     return vmMeta(resource)?.autostart
@@ -88,6 +92,7 @@ const vmStateNote = (resource: Resource): TrueNASStateNote | null => {
     ? resolveTrueNASAttentionNote(
         resource,
         vmMeta(resource)?.state || vmMeta(resource)?.domainState,
+        nowMs,
       )
     : null;
 };
@@ -168,6 +173,15 @@ export const TrueNASVirtualMachinesTable: Component<{
     descendingFirst: ['cpu', 'memory'],
   });
   const sortedRows = createMemo(() => sort.sortRows(tableState.filtered(), getTrueNASVMSortValue));
+  const displayedFreshness = createMemo(() =>
+    partitionTrueNASResourceWarningSystems(sortedRows(), props.scope),
+  );
+  const hasLiveStaleAge = createMemo(() =>
+    sortedRows().some((resource) => typeof getTrueNASStaleNotice(resource)?.lastReadingMs === 'number'),
+  );
+  const readStaleNow = createMemo<() => number | undefined>(() =>
+    hasLiveStaleAge() ? useRelativeTimeNow() : () => undefined,
+  );
 
   return (
     <TrueNASTableFrame
@@ -177,6 +191,18 @@ export const TrueNASVirtualMachinesTable: Component<{
       searchPlaceholder="Search TrueNAS VMs"
       statusOptions={TRUENAS_VM_STATUS_OPTIONS}
       rowNoun="VMs"
+      notice={
+        <TrueNASFreshnessNotices
+          collectionFailed={displayedFreshness().collectionFailed}
+          stale={displayedFreshness().stale}
+          collectionTestId="truenas-vms-collection-notice"
+          collectionHeading="Some TrueNAS VM collections failed."
+          collectionBody="Affected VM states and configuration details reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS VM data. Check the affected TrueNAS connections in Settings."
+          staleTestId="truenas-vms-stale-notice"
+          staleHeading="Some TrueNAS VM readings are stale."
+          staleBody="Affected VM states and configuration details reflect the last successful TrueNAS poll, not current conditions."
+        />
+      }
       title="Virtual Machines"
       tableClass="min-w-full table-fixed text-xs md:min-w-[960px]"
       header={
@@ -236,7 +262,7 @@ export const TrueNASVirtualMachinesTable: Component<{
               const indicator = () => getSimpleStatusIndicator(displayStatus());
               const stateLabel = () =>
                 formatPlatformTableTitleCaseValue(vm()?.state || vm()?.domainState);
-              const note = () => vmStateNote(resource);
+              const note = () => vmStateNote(resource, readStaleNow()());
               const flags = createMemo(() => flagLabels(vm()));
               const isExpanded = () => drawer.isExpanded(resource);
               return (

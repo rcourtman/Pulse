@@ -1,9 +1,15 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
-import { afterEach, describe, expect, it } from 'vitest';
+import { batch } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TrueNASServicesTable } from '@/features/truenas/TrueNASServicesTable';
 import { buildTrueNASServiceRows } from '@/features/truenas/truenasPageModel';
 import type { Resource } from '@/types/resource';
+import {
+  observeServerClockSample,
+  resetServerClockOffset,
+} from '@/utils/relativeTimeClock';
 
 const makeSystem = (overrides: Partial<Resource> = {}): Resource =>
   ({
@@ -24,6 +30,8 @@ const makeSystem = (overrides: Partial<Resource> = {}): Resource =>
 
 afterEach(() => {
   cleanup();
+  resetServerClockOffset();
+  vi.useRealTimers();
 });
 
 describe('TrueNASServicesTable', () => {
@@ -186,5 +194,185 @@ describe('TrueNASServicesTable', () => {
       .closest('tr')
       ?.querySelector('[data-truenas-service-state-note]');
     expect(nfsNote).toBeNull();
+  });
+
+  it('separates collection-failed and stale service banners with filter awareness, server-clock ages, and live recovery', async () => {
+    vi.useFakeTimers();
+    const serverNow = Date.parse('2026-12-15T17:00:00Z');
+    // Browser clock skewed +1h ahead of Pulse server wall clock.
+    vi.setSystemTime(serverNow + 60 * 60_000);
+    observeServerClockSample(serverNow, { responseReceivedAtMs: serverNow + 60 * 60_000 });
+
+    const errorSystem = makeSystem({
+      id: 'sys-error',
+      name: 'nas-error',
+      displayName: 'nas-error',
+      sourceStatus: {
+        truenas: {
+          status: 'error',
+          error: 'API timeout',
+          lastSeen: new Date(serverNow - 2 * 60 * 60_000).toISOString(),
+        },
+      },
+      truenas: {
+        hostname: 'nas-error',
+        services: [{ id: '1', service: 'smb', enabled: true, state: 'RUNNING' }],
+      },
+    });
+    const staleSystem = makeSystem({
+      id: 'sys-stale',
+      name: 'nas-quiet',
+      displayName: 'nas-quiet',
+      sourceStatus: {
+        truenas: {
+          status: 'stale',
+          lastSeen: new Date(serverNow - 15 * 60_000).toISOString(),
+        },
+      },
+      truenas: {
+        hostname: 'nas-quiet',
+        services: [{ id: '2', service: 'nfs', enabled: true, state: 'RUNNING' }],
+      },
+    });
+    const freshSystem = makeSystem({
+      id: 'sys-fresh',
+      name: 'nas-fresh',
+      displayName: 'nas-fresh',
+      sourceStatus: { truenas: { status: 'online' } },
+      truenas: {
+        hostname: 'nas-fresh',
+        services: [{ id: '3', service: 'ssh', enabled: true, state: 'RUNNING' }],
+      },
+    });
+    const [store, setStore] = createStore<{ systems: Resource[] }>({
+      systems: [errorSystem, staleSystem, freshSystem],
+    });
+
+    render(() => (
+      <TrueNASServicesTable
+        services={buildTrueNASServiceRows(store.systems)}
+        emptyIcon={<span />}
+        emptyTitle="No services"
+        emptyDescription="No services"
+      />
+    ));
+
+    const collectionNotice = screen.getByTestId('truenas-services-collection-notice');
+    expect(collectionNotice).toHaveAttribute('role', 'status');
+    expect(collectionNotice).toHaveTextContent(
+      'Some TrueNAS service collections failed. Affected service states, boot settings, and process details reflect the last successful TrueNAS poll because Pulse could not refresh TrueNAS service data. Check the affected TrueNAS connections in Settings.',
+    );
+    expect(screen.getByTestId('truenas-services-collection-notice-detail')).toHaveTextContent(
+      'Last TrueNAS reading: nas-error 2h ago.',
+    );
+
+    const staleNotice = screen.getByTestId('truenas-services-stale-notice');
+    expect(staleNotice).toHaveAttribute('role', 'status');
+    expect(staleNotice).toHaveTextContent(
+      'Some TrueNAS service readings are stale. Affected service states, boot settings, and process details reflect the last successful TrueNAS poll, not current conditions.',
+    );
+    expect(screen.getByTestId('truenas-services-stale-notice-detail')).toHaveTextContent(
+      'Last TrueNAS reading: nas-quiet 15m ago.',
+    );
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Running/i }));
+    expect(screen.queryByTestId('truenas-services-collection-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('truenas-services-stale-notice')).not.toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Attention/i }));
+    expect(screen.getByTestId('truenas-services-collection-notice')).toBeInTheDocument();
+    expect(screen.getByTestId('truenas-services-stale-notice')).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: /^All/i }));
+    const searchInput = screen.getByPlaceholderText('Search TrueNAS services');
+    await fireEvent.input(searchInput, { target: { value: 'nas-error' } });
+    expect(screen.getByTestId('truenas-services-collection-notice')).toBeInTheDocument();
+    expect(screen.queryByTestId('truenas-services-stale-notice')).not.toBeInTheDocument();
+
+    await fireEvent.input(searchInput, { target: { value: 'nas-quiet' } });
+    expect(screen.queryByTestId('truenas-services-collection-notice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('truenas-services-stale-notice')).toBeInTheDocument();
+
+    await fireEvent.input(searchInput, { target: { value: 'nas-fresh' } });
+    expect(screen.queryByTestId('truenas-services-collection-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('truenas-services-stale-notice')).not.toBeInTheDocument();
+
+    await fireEvent.input(searchInput, { target: { value: '' } });
+    expect(screen.getByTestId('truenas-services-collection-notice')).toBeInTheDocument();
+    expect(screen.getByTestId('truenas-services-stale-notice')).toBeInTheDocument();
+
+    batch(() => {
+      setStore(
+        'systems',
+        reconcile([
+          makeSystem({
+            id: 'sys-error',
+            name: 'nas-error',
+            displayName: 'nas-error',
+            sourceStatus: { truenas: { status: 'online' } },
+            truenas: {
+              hostname: 'nas-error',
+              services: [{ id: '1', service: 'smb', enabled: true, state: 'RUNNING' }],
+            },
+          }),
+          staleSystem,
+          freshSystem,
+        ]),
+      );
+    });
+    expect(screen.queryByTestId('truenas-services-collection-notice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('truenas-services-stale-notice')).toBeInTheDocument();
+    expect(
+      screen.getByText('SMB').closest('tr')?.querySelector('[data-truenas-service-state-note]'),
+    ).toBeNull();
+
+    batch(() => {
+      setStore(
+        'systems',
+        reconcile([
+          makeSystem({
+            id: 'sys-error',
+            name: 'nas-error',
+            displayName: 'nas-error',
+            sourceStatus: { truenas: { status: 'online' } },
+            truenas: {
+              hostname: 'nas-error',
+              services: [{ id: '1', service: 'smb', enabled: true, state: 'RUNNING' }],
+            },
+          }),
+          makeSystem({
+            id: 'sys-stale',
+            name: 'nas-quiet',
+            displayName: 'nas-quiet',
+            sourceStatus: { truenas: { status: 'online' } },
+            truenas: {
+              hostname: 'nas-quiet',
+              services: [{ id: '2', service: 'nfs', enabled: true, state: 'RUNNING' }],
+            },
+          }),
+          freshSystem,
+        ]),
+      );
+    });
+    expect(screen.queryByTestId('truenas-services-collection-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('truenas-services-stale-notice')).not.toBeInTheDocument();
+  });
+
+  it('omits service freshness banners when all TrueNAS services are current', () => {
+    const rows = buildTrueNASServiceRows([
+      makeSystem({ sourceStatus: { truenas: { status: 'online' } } }),
+    ]);
+
+    render(() => (
+      <TrueNASServicesTable
+        services={rows}
+        emptyIcon={<span />}
+        emptyTitle="No services"
+        emptyDescription="No services"
+      />
+    ));
+
+    expect(screen.queryByTestId('truenas-services-collection-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('truenas-services-stale-notice')).not.toBeInTheDocument();
   });
 });

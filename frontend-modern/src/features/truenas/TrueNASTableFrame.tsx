@@ -1,6 +1,7 @@
 import { Show, type JSX } from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import type { FilterDef } from '@/components/shared/FilterBar';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import {
   PlatformResponsiveTableLabel,
@@ -22,7 +23,12 @@ import {
   createPlatformResourceDetailState,
   type PlatformResourceDetailState,
 } from '@/features/platformPage/PlatformResourceDetailTableRow';
+import {
+  describeStaleSourceItems,
+  type StaleSourceItem,
+} from '@/features/platformPage/staleSourceSummary';
 import type { Resource } from '@/types/resource';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { asTrimmedString } from '@/utils/stringUtils';
 import type { StatusIndicator, StatusIndicatorVariant } from '@/utils/status';
 import {
@@ -48,8 +54,9 @@ export const getTrueNASStaleNoteShort = (stale: Pick<TrueNASStaleNotice, 'kind'>
 export const resolveTrueNASAttentionNote = (
   resource: Resource,
   rawState: string | undefined,
+  nowMs?: number,
 ): TrueNASStateNote => {
-  const stale = getTrueNASStaleNotice(resource);
+  const stale = getTrueNASStaleNotice(resource, nowMs);
   if (stale) {
     return {
       short: getTrueNASStaleNoteShort(stale),
@@ -66,6 +73,61 @@ export const resolveTrueNASAttentionNote = (
     tone: 'warning',
   };
 };
+
+function TrueNASFreshnessDetail(props: {
+  items: readonly StaleSourceItem[];
+  testId: string;
+}) {
+  const now = useRelativeTimeNow();
+  const detail = () =>
+    describeStaleSourceItems(props.items, now(), {
+      sourceLabel: 'TrueNAS',
+      moreNoun: ['more system', 'more systems'],
+    });
+  return (
+    <Show when={detail()}>
+      {(text) => (
+        <p class="mt-1 text-xs font-medium leading-5" aria-live="off" data-testid={props.testId}>
+          {text()}
+        </p>
+      )}
+    </Show>
+  );
+}
+
+export function TrueNASFreshnessNotices(props: {
+  collectionFailed: readonly StaleSourceItem[];
+  stale: readonly StaleSourceItem[];
+  collectionTestId: string;
+  collectionHeading: string;
+  collectionBody: string;
+  staleTestId: string;
+  staleHeading: string;
+  staleBody: string;
+}) {
+  return (
+    <>
+      <Show when={props.collectionFailed.length > 0}>
+        <InlineNotice tone="warning" role="status" data-testid={props.collectionTestId}>
+          <strong>{props.collectionHeading}</strong> {props.collectionBody}
+          <TrueNASFreshnessDetail
+            items={props.collectionFailed}
+            testId={`${props.collectionTestId}-detail`}
+          />
+        </InlineNotice>
+      </Show>
+      <Show when={props.stale.length > 0}>
+        <InlineNotice tone="warning" role="status" data-testid={props.staleTestId}>
+          <strong>{props.staleHeading}</strong> {props.staleBody}
+          <TrueNASFreshnessDetail
+            items={props.stale}
+            testId={`${props.staleTestId}-detail`}
+          />
+        </InlineNotice>
+      </Show>
+    </>
+  );
+}
 
 export function TrueNASStateNoteDetails(props: {
   note: TrueNASStateNote | null;
