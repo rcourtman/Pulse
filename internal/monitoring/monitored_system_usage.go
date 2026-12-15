@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -83,16 +84,13 @@ func (m *Monitor) readStateWithStandaloneHostContinuityAt(
 		return readState
 	}
 
-	liveHosts := m.GetLiveHostsSnapshot()
-	liveHostIDs := make(map[string]struct{}, len(liveHosts))
-	for _, host := range liveHosts {
-		if id := strings.TrimSpace(host.ID); id != "" {
-			liveHostIDs[id] = struct{}{}
-		}
-	}
-
-	existingAgentIDs := make(map[string]struct{}, len(readState.Hosts()))
-	for _, host := range readState.Hosts() {
+	// Every reporting agent keeps an entry, so in steady state each one is
+	// already in the read state. Check that first: the live-state check only
+	// matters for an agent that reported since the registry was built, and it
+	// reads host IDs without copying any host's telemetry.
+	hosts := readState.Hosts()
+	existingAgentIDs := make(map[string]struct{}, len(hosts))
+	for _, host := range hosts {
 		if host == nil {
 			continue
 		}
@@ -104,16 +102,24 @@ func (m *Monitor) readStateWithStandaloneHostContinuityAt(
 		}
 	}
 
-	records := make([]unifiedresources.IngestRecord, 0, len(entries))
+	var liveHostIDs map[string]models.HostAgentHeartbeat
+	liveHostIDsRead := false
+	var records []unifiedresources.IngestRecord
 	for _, entry := range entries {
 		hostID := strings.TrimSpace(entry.HostID)
 		if hostID == "" {
 			continue
 		}
-		if _, ok := liveHostIDs[hostID]; ok {
+		if _, ok := existingAgentIDs[hostID]; ok {
 			continue
 		}
-		if _, ok := existingAgentIDs[hostID]; ok {
+		if !liveHostIDsRead {
+			liveHostIDsRead = true
+			if m.state != nil {
+				liveHostIDs = m.state.HostAgentHeartbeats()
+			}
+		}
+		if _, ok := liveHostIDs[hostID]; ok {
 			continue
 		}
 		// A continuity-only row has no live report in this monitor generation.
