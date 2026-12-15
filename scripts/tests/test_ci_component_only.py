@@ -112,11 +112,21 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
                 ],
             ),
             (
-                "component hook and presentation helper ts",
+                "component hook, model, and presentation helper ts",
                 [
                     "frontend-modern/src/components/Workloads/useWorkloadsState.ts",
                     "frontend-modern/src/components/Alerts/alertTablePresentation.ts",
+                    "frontend-modern/src/components/shared/dialogModel.ts",
+                    "frontend-modern/src/components/whatsNewModel.ts",
                     "frontend-modern/src/components/Workloads/__tests__/guestDrawerModel.branchcov2.test.ts",
+                ],
+            ),
+            (
+                "component and feature stylesheets",
+                [
+                    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css",
+                    "frontend-modern/src/components/Workloads/nodeDrawer.css",
+                    RECEIPT,
                 ],
             ),
             (
@@ -170,7 +180,10 @@ class ComponentOnlyAdmissionTest(unittest.TestCase):
 
         excluded_paths = (
             "frontend-modern/src/components/Settings/model.ts",
+            "frontend-modern/src/components/Settings/Model.ts",
             "frontend-modern/src/components/Settings/usemodel.ts",
+            "frontend-modern/src/index.css",
+            "frontend-modern/src/styles/theme.css",
             "frontend-modern/src/features/platformPage/types.d.ts",
             "frontend-modern/src/utils/featureReleases.json",
             "frontend-modern/src/utils/featureReleases.ts",
