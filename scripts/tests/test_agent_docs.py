@@ -708,6 +708,53 @@ Path(os.environ['HOME'], '.config/pulse/agent-install.sh').write_text('other sav
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_agent_security_conflict_diagnostics_registry_budget_and_server_clocks(self):
+        binding_go = (
+            ROOT / "internal/api/agent_exec_token_binding.go"
+        ).read_text(encoding="utf-8")
+        budget_go = (
+            ROOT / "internal/dockeragent/registry_check_budget.go"
+        ).read_text(encoding="utf-8")
+        nodes_ts = (ROOT / "frontend-modern/src/api/nodes.ts").read_text(
+            encoding="utf-8"
+        )
+        doctor_ts = (
+            ROOT
+            / "frontend-modern/src/components/Settings/infrastructureAgentUpdateCommandsModel.ts"
+        ).read_text(encoding="utf-8")
+        connections_ts = (
+            ROOT
+            / "frontend-modern/src/components/Settings/connectionsTableModel.ts"
+        ).read_text(encoding="utf-8")
+
+        for source_name, content, token in (
+            ("agent_exec_token_binding.go", binding_go, 'Strs("bound_by_token_ids", holderIDs)'),
+            ("agent_exec_token_binding.go", binding_go, 'Strs("bound_by_token_names", holderNames)'),
+            ("registry_check_budget.go", budget_go, "dockerRegistryCheckCycleBudget = 2 * time.Minute"),
+            ("registry_check_budget.go", budget_go, "dockerRegistryCheckTimeout = 60 * time.Second"),
+            ("nodes.ts", nodes_ts, "const nowUnix = getServerNow() / 1000;"),
+            ("infrastructureAgentUpdateCommandsModel.ts", doctor_ts, "nowMs = getServerNow(),"),
+            ("connectionsTableModel.ts", connections_ts, "nowMs: number = getServerNow(),"),
+        ):
+            with self.subTest(source=source_name, token=token):
+                self.assertIn(token, content)
+
+        src_bytes = (ROOT / "docs/AGENT_SECURITY.md").read_bytes()
+        self.assertEqual(
+            src_bytes,
+            (ROOT / "frontend-modern/public/docs/AGENT_SECURITY.md").read_bytes(),
+        )
+        normalized = " ".join(src_bytes.decode("utf-8").split())
+        for phrase in (
+            "bounded 2-minute per-cycle budget (at most 60 seconds per lookup)",
+            "incomplete cycle fails rather than sending a partial container list",
+            "Both Agent Doctor and the Connections table anchor agent and connection activity ages to live server wall time rather than the browser's local clock",
+            "logs the conflicting token IDs and names (`bound_by_token_ids` and `bound_by_token_names`)",
+            "validates the setup token's expiry against live server wall time rather than the local workstation clock",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, normalized)
+
 
 if __name__ == "__main__":
     unittest.main()

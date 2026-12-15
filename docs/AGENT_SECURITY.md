@@ -119,14 +119,17 @@ both for image update checks and to pass Docker's `X-Registry-Auth` header to
 the local daemon during governed container `ImagePull` updates (introduced in
 v6.11.0-beta.3). Those host credentials stay on the agent host and are never
 sent to the Pulse server, and enabling `DisableRegistryCredentials` disables
-host credential reads for both update checks and pulls. When signed remote configuration is required
+host credential reads for both update checks and pulls. Image-update registry
+lookups share a bounded 2-minute per-cycle budget (at most 60 seconds per
+lookup), and an incomplete cycle fails rather than sending a partial container
+list so a slow or unreachable registry does not drop containers from the host. When signed remote configuration is required
 (`PULSE_AGENT_CONFIG_SIGNATURE_REQUIRED=true`), an unsigned `commandsEnabled`
 flag in a host report acknowledgement can still turn command execution off, but
 cannot enable it. Enabling commands then waits for a verified response from the
 signed remote configuration endpoint. Selecting **Allow Pulse to run commands on this host** at install time (the combined
 command profile) adds `--enable-commands`, records `command-capable`, and issues an execution-
 scoped credential. The root monitoring process can then also accept server
-command requests through the existing policy and approval surfaces. Existing unmarked services upgrade as `legacy` during the migration window so upgrades do not silently revoke an operator's prior command choice. Agent Doctor shows the process privilege, local authority ceiling, and credential execution scope separately and warns about mismatches.
+command requests through the existing policy and approval surfaces. Existing unmarked services upgrade as `legacy` during the migration window so upgrades do not silently revoke an operator's prior command choice. Agent Doctor shows the process privilege, local authority ceiling, and credential execution scope separately and warns about mismatches. Both Agent Doctor and the Connections table anchor agent and connection activity ages to live server wall time rather than the browser's local clock, so a skewed workstation clock does not misreport active agents as stale.
 
 On a monitoring-only host, an administrator who clicks a locked container **Update** pill (in Docker Overview, the container detail drawer, or Workloads), a disabled container **Start**, **Stop**, or **Restart** control, or **Enable remote commands** inside **Settings → Infrastructure → Manage** opens the **Enable remote commands** dialog directly. That dialog keeps the host-side trust boundary intact: it mints a host-scoped command-capable token only when the administrator clicks **Generate command**, caches that in-flight token in tab memory for the host until commands reconnect so accidental closes do not mint duplicate tokens, keeps the shell script collapsed behind **View command** beside **Copy command**, offers a collapsible **Self-signed HTTPS certificate?** disclosure (with a custom CA certificate path or explicit `--insecure` opt-in) when Pulse uses HTTPS, and still requires running the update command on the host itself. For a least-privilege (`typed-helper-summary`) host, the dialog does not mint a root command token and instead points to **Open Agent Doctor** to issue and install a separate action-runner credential. Read-only and non-admin sessions stay passive with no token generation triggers.
 
@@ -159,7 +162,9 @@ already-bound command registrations: if you reinstall a commands-enabled agent
 with a fresh install token while an older unexpired token in the same
 organization remains bound to that host's agent ID, subsequent command-channel
 registrations fail closed. Generating another install command only mints another
-token and repeats the refusal. Instead, open **Settings → Security → API
+token and repeats the refusal. The server refusal warning logs the conflicting
+token IDs and names (`bound_by_token_ids` and `bound_by_token_names`) so you can
+identify the exact superseded token. Instead, open **Settings → Security → API
 Access**, revoke the older superseded token bound to that host, and let the
 running agent reconnect its command channel. Command sessions are scoped to a single
 organization (default or the token's single bound organization), reject control
@@ -320,7 +325,10 @@ steady-state monitoring uses the Proxmox API rather than a root Pulse agent.
 For PVE, the generated script creates a privilege-separated API token and
 mirrors the generated read/monitoring ACLs onto both the service user and the
 token. For PBS, the generated script grants the `Audit` ACL to both the service
-user and token.
+user and token. When generating a Proxmox setup command, the browser validates
+the setup token's expiry against live server wall time rather than the local
+workstation clock so a fast or DST-skewed browser clock does not reject a valid
+setup token.
 
 ## Least-Privilege Agent Profile
 
