@@ -354,11 +354,55 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
             "**Some TrueNAS storage readings are stale.** or **Some TrueNAS protection readings are stale.** when readings went quiet without a reported failure",
             "A system with both failed and stale rows is listed only under the failure banner",
             "identically named appliances are labelled `<name> (<connection ID>)`",
+            "**TrueNAS → Services** (`/truenas/services`), **TrueNAS → Apps** (`/truenas/apps`), **TrueNAS → VMs** (`/truenas/vms`), and **TrueNAS → Shares** (`/truenas/shares`) apply the same filter-aware split above their tables",
+            "**Some TrueNAS service collections failed.**, **Some TrueNAS app collections failed.**, **Some TrueNAS VM collections failed.**, or **Some TrueNAS share collections failed.**",
+            "**Some TrueNAS service readings are stale.**, **Some TrueNAS app readings are stale.**, **Some TrueNAS VM readings are stale.**, or **Some TrueNAS share readings are stale.**",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, doc)
 
         for source, markers in (
+            (
+                "frontend-modern/src/features/truenas/TrueNASTableFrame.tsx",
+                (
+                    "export type TrueNASInventoryFreshnessKind = 'services' | 'apps' | 'vms' | 'shares';",
+                    "services: ['service', 'service states, boot settings, and process details'],",
+                    "apps: ['app', 'app states, resource usage, container counts, and update indicators'],",
+                    "vms: ['VM', 'VM states and configuration details'],",
+                    "shares: ['share', 'share states, paths, access settings, and client rules'],",
+                    "`Some TrueNAS ${copy()[0]} collections failed.`",
+                    "`Some TrueNAS ${copy()[0]} readings are stale.`",
+                    "Check the affected TrueNAS connections in Settings.",
+                ),
+            ),
+            (
+                "frontend-modern/src/features/truenas/TrueNASServicesTable.tsx",
+                (
+                    'freshnessKind="services"',
+                    "freshness={displayedFreshness()}",
+                ),
+            ),
+            (
+                "frontend-modern/src/features/truenas/TrueNASAppsTable.tsx",
+                (
+                    'freshnessKind="apps"',
+                    "freshness={displayedFreshness()}",
+                ),
+            ),
+            (
+                "frontend-modern/src/features/truenas/TrueNASVirtualMachinesTable.tsx",
+                (
+                    'freshnessKind="vms"',
+                    "freshness={displayedFreshness()}",
+                ),
+            ),
+            (
+                "frontend-modern/src/features/truenas/TrueNASNetworkSharesTable.tsx",
+                (
+                    'freshnessKind="shares"',
+                    "freshness={displayedFreshness()}",
+                ),
+            ),
             (
                 "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
                 (
