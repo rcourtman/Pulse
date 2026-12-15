@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "c3721dfc5b5f0811c2f29b37ae512a89c9ed795c",
+  "verified_at": "2026-12-15T21:37:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx",
+    "frontend-modern/src/utils/alertIntentPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx": "a93251a3320f4f5763f164387749aa412741d25071f796a9ce54224c3beb5b7f",
+    "frontend-modern/src/utils/alertIntentPresentation.ts": "cb8d9a6c90a7b1882563df98e1a60db41847520b87b2ca2b083747963dd89d94"
+  },
+  "routes": [
+    "/alerts/thresholds"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base c3721dfc5b vs patched candidate verified via pulse-worker-browser in Chromium across desktop light (1440x900) and phone dark (390x844) with 0 console errors, 0 page errors, 0 failed requests, and 0px horizontal overflow across all 4 pixel-reviewed capture pairs",
+    "/alerts/thresholds Alert intent & grace expanded defaults: Honor maintenance and intentionally-offline state now defaults to checked when honorOperatorState is unset (matching backend factory default true) instead of unchecked before",
+    "/alerts/thresholds Saved resource overrides (3): all persisted per-resource overrides now appear in a scannable list with resource label, signal label, rule summary, Not in current inventory badge for machine sensors, Editing badge for the active selection, and direct Edit controls",
+    "/alerts/thresholds Preview current policy result: preview callout now renders policy provenance and explicit operator-state suppression status (Grace from resource override · Ignores operator state (resource override)) cleanly in both light desktop and dark phone themes"
+  ],
+  "interactions": [
+    "Expanded Alert intent & grace on /alerts/thresholds, verified Honor maintenance and intentionally-offline state starts checked, edited VM/container powered-off tolerance to 180 to verify inline unsaved-defaults status warning, clicked Save defaults and verified PUT /api/alerts/intent-policies preserved honorOperatorState: true on both guest state.offline and defaults incident.availability",
+    "Clicked Preview current policy on database (vm) Offline / powered off and verified Waiting in grace period card with Grace from resource override · Ignores operator state (resource override) provenance line",
+    "Clicked Edit on the non-inventory agent:macbook-pve/sensor:tb0t Temperature threshold saved override row and verified Resource select, Signal select, Grace override (900), and Remove override control became active"
+  ]
+}

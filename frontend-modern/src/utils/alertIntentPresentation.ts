@@ -1,11 +1,15 @@
 import type {
   AlertIntentPolicyDocument,
   AlertIntentPolicyPreview,
+  AlertIntentRule,
 } from '@/api/alertIntentPolicies';
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 60 * SECONDS_PER_MINUTE;
 const SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR;
+
+const DEFAULT_BACKUP_POST_GRACE_SECONDS = 60;
+const DEFAULT_BACKUP_MAX_DEFERRAL_SECONDS = 3600;
 
 interface IntentPreviewTimestamp {
   raw: string;
@@ -22,9 +26,44 @@ interface AlertIntentPreviewPresentation {
   tone: 'danger' | 'info' | 'warning';
   title: string;
   summaryLine: string;
+  sourceSummary: string | null;
   contexts: IntentPreviewContextItem[];
   warnings: string[];
 }
+
+export interface ResolvedAlertIntentDefaults {
+  offlineGraceSeconds?: number;
+  availabilityGraceSeconds?: number;
+  /** Effective checkbox value matching backend factory default (true). */
+  honorOperatorState: boolean;
+  /** Explicit guest offline honorOperatorState when configured in document. */
+  explicitOfflineHonorOperatorState?: boolean;
+  /** Explicit availability honorOperatorState when configured in document. */
+  explicitAvailabilityHonorOperatorState?: boolean;
+  backupOffline: {
+    enabled: boolean;
+    postGraceSeconds: number;
+    maxDeferralSeconds: number;
+  };
+}
+
+export interface SavedAlertIntentOverrideItem {
+  resourceId: string;
+  signal: string;
+  signalLabel: string;
+  rule: AlertIntentRule;
+  summary: string;
+}
+
+const SIGNAL_LABELS: Record<string, string> = {
+  '*': 'All signals',
+  'state.offline': 'Offline / powered off',
+  'incident.availability': 'Availability incident',
+  'metric.cpu': 'CPU threshold',
+  'metric.memory': 'Memory threshold',
+  'metric.disk': 'Disk threshold',
+  'metric.temperature': 'Temperature threshold',
+};
 
 const PREVIEW_STATUS_TITLES: Record<AlertIntentPolicyPreview['status'], string> = {
   would_activate: 'Would activate alert',
@@ -110,6 +149,138 @@ export function formatIntentPreviewReason(reason?: string, explicit?: boolean): 
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
+function mergeAlertIntentRules(
+  ...rules: ReadonlyArray<AlertIntentRule | undefined>
+): AlertIntentRule {
+  const merged: AlertIntentRule = {};
+  for (const rule of rules) {
+    if (!rule) continue;
+    if (rule.graceSeconds !== undefined) merged.graceSeconds = rule.graceSeconds;
+    if (rule.honorOperatorState !== undefined) merged.honorOperatorState = rule.honorOperatorState;
+    if (rule.backupOffline !== undefined) merged.backupOffline = { ...rule.backupOffline };
+  }
+  return merged;
+}
+
+/**
+ * Resolve the effective default fields for AlertIntentPolicyPanel following
+ * backend inheritance (`defaults['*']` → `defaults[signal]` →
+ * `resourceTypes.guest['*']` → `resourceTypes.guest['state.offline']`).
+ * Backend factory default for `honorOperatorState` is `true`
+ * (`internal/alerts/intent_policy.go`).
+ */
+export function resolveAlertIntentDefaults(
+  document: AlertIntentPolicyDocument | null,
+): ResolvedAlertIntentDefaults {
+  const offline = mergeAlertIntentRules(
+    document?.defaults?.['*'],
+    document?.defaults?.['state.offline'],
+    document?.resourceTypes?.guest?.['*'],
+    document?.resourceTypes?.guest?.['state.offline'],
+  );
+  const availability = mergeAlertIntentRules(
+    document?.defaults?.['*'],
+    document?.defaults?.['incident.availability'],
+  );
+  const honorOperatorState = offline.honorOperatorState ?? availability.honorOperatorState ?? true;
+
+  return {
+    offlineGraceSeconds: offline.graceSeconds,
+    availabilityGraceSeconds: availability.graceSeconds,
+    honorOperatorState,
+    explicitOfflineHonorOperatorState: offline.honorOperatorState,
+    explicitAvailabilityHonorOperatorState: availability.honorOperatorState,
+    backupOffline: {
+      enabled: offline.backupOffline?.enabled ?? false,
+      postGraceSeconds:
+        offline.backupOffline?.postGraceSeconds ?? DEFAULT_BACKUP_POST_GRACE_SECONDS,
+      maxDeferralSeconds:
+        offline.backupOffline?.maxDeferralSeconds ?? DEFAULT_BACKUP_MAX_DEFERRAL_SECONDS,
+    },
+  };
+}
+
+export function getAlertIntentSignalLabel(signal: string): string {
+  const normalized = signal.trim().toLowerCase();
+  if (!normalized) return signal;
+  const known = SIGNAL_LABELS[normalized];
+  if (known) return known;
+  if (normalized.startsWith('metric.')) {
+    const metric = normalized.slice('metric.'.length).replace(/[_-]+/g, ' ').trim();
+    if (metric) {
+      return `${metric.charAt(0).toUpperCase()}${metric.slice(1)} threshold`;
+    }
+  }
+  return signal;
+}
+
+export function summarizeAlertIntentRule(rule: AlertIntentRule, signal?: string): string {
+  const parts: string[] = [];
+  if (rule.graceSeconds !== undefined) {
+    parts.push(`Grace ${formatIntentDuration(rule.graceSeconds)}`);
+  }
+  if (rule.honorOperatorState === true) {
+    parts.push('Honor operator state');
+  } else if (rule.honorOperatorState === false) {
+    parts.push('Ignore operator state');
+  }
+  const supportsBackup = signal === undefined || signal === 'state.offline' || signal === '*';
+  if (supportsBackup && rule.backupOffline !== undefined) {
+    if (rule.backupOffline.enabled) {
+      const post = formatIntentDuration(
+        rule.backupOffline.postGraceSeconds ?? DEFAULT_BACKUP_POST_GRACE_SECONDS,
+      );
+      const max = formatIntentDuration(
+        rule.backupOffline.maxDeferralSeconds ?? DEFAULT_BACKUP_MAX_DEFERRAL_SECONDS,
+      );
+      parts.push(`Extend during backups (${post} post, ${max} max)`);
+    } else {
+      parts.push('Do not extend during backups');
+    }
+  }
+  return parts.length > 0 ? parts.join(' · ') : 'Custom override';
+}
+
+export function listAlertIntentResourceOverrides(
+  document: AlertIntentPolicyDocument | null,
+): SavedAlertIntentOverrideItem[] {
+  if (!document?.resources) return [];
+  const items: SavedAlertIntentOverrideItem[] = [];
+  for (const [resourceId, signals] of Object.entries(document.resources)) {
+    if (!resourceId.trim() || !signals) continue;
+    for (const [signal, rule] of Object.entries(signals)) {
+      if (!signal.trim() || !rule) continue;
+      items.push({
+        resourceId,
+        signal,
+        signalLabel: getAlertIntentSignalLabel(signal),
+        rule,
+        summary: summarizeAlertIntentRule(rule, signal),
+      });
+    }
+  }
+  return items.sort(
+    (left, right) =>
+      left.resourceId.localeCompare(right.resourceId) ||
+      left.signalLabel.localeCompare(right.signalLabel),
+  );
+}
+
+export function formatAlertIntentPolicySource(source?: string): string | null {
+  const trimmed = source?.trim();
+  if (!trimmed) return null;
+  if (trimmed === 'factory') return 'built-in default';
+  if (trimmed.startsWith('resources.')) return 'resource override';
+  if (trimmed.startsWith('resourceTypes.')) {
+    const typeKey = trimmed.slice('resourceTypes.'.length).split('.')[0]?.trim();
+    if (!typeKey) return 'type default';
+    return `${typeKey.replace(/[_-]+/g, ' ')} default`;
+  }
+  if (trimmed.startsWith('defaults.')) return 'global default';
+  if (trimmed.startsWith('legacy')) return 'legacy timing rule';
+  return trimmed.replace(/[_]+/g, ' ');
+}
+
 export function getAlertIntentPreviewPresentation(
   preview: AlertIntentPolicyPreview,
 ): AlertIntentPreviewPresentation {
@@ -125,6 +296,28 @@ export function getAlertIntentPreviewPresentation(
   const parts = [reasonLabel, `${formatIntentDuration(preview.effective.graceSeconds)} grace`];
   if (preview.remainingSeconds && preview.remainingSeconds > 0) {
     parts.push(`${formatIntentDuration(preview.remainingSeconds)} remaining`);
+  }
+
+  const provenanceParts: string[] = [];
+  const graceSource = formatAlertIntentPolicySource(preview.effective.sources?.graceSeconds);
+  if (graceSource) {
+    provenanceParts.push(`Grace from ${graceSource}`);
+  }
+  const operatorSource = formatAlertIntentPolicySource(
+    preview.effective.sources?.honorOperatorState,
+  );
+  if (preview.effective.honorOperatorState === false) {
+    provenanceParts.push(
+      operatorSource ? `Ignores operator state (${operatorSource})` : 'Ignores operator state',
+    );
+  } else if (operatorSource && operatorSource !== 'built-in default') {
+    provenanceParts.push(`Honors operator state (${operatorSource})`);
+  }
+  const backupSource = formatAlertIntentPolicySource(preview.effective.sources?.backupOffline);
+  if (preview.effective.backupOffline && backupSource) {
+    provenanceParts.push(
+      `${preview.effective.backupOffline.enabled ? 'Backup deferral enabled' : 'Backup deferral disabled'} (${backupSource})`,
+    );
   }
 
   const contexts: IntentPreviewContextItem[] = [];
@@ -165,6 +358,7 @@ export function getAlertIntentPreviewPresentation(
     tone,
     title,
     summaryLine: parts.join(' · '),
+    sourceSummary: provenanceParts.length > 0 ? provenanceParts.join(' · ') : null,
     contexts,
     warnings,
   };
@@ -185,20 +379,28 @@ export function countAlertIntentResourceOverrides(
 export function getAlertIntentPolicySummary(document: AlertIntentPolicyDocument | null): string {
   if (!document) return '';
   const parts: string[] = [];
-  const offline =
-    document.resourceTypes?.guest?.['state.offline'] ?? document.defaults?.['state.offline'] ?? {};
-  const availability = document.defaults?.['incident.availability'] ?? {};
+  const defaults = resolveAlertIntentDefaults(document);
 
-  if (offline.graceSeconds !== undefined) {
-    parts.push(`Guest offline grace ${formatIntentDuration(offline.graceSeconds)}`);
+  if (defaults.offlineGraceSeconds !== undefined) {
+    parts.push(`Guest offline grace ${formatIntentDuration(defaults.offlineGraceSeconds)}`);
   }
-  if (availability.graceSeconds !== undefined) {
-    parts.push(`Availability grace ${formatIntentDuration(availability.graceSeconds)}`);
+  if (defaults.availabilityGraceSeconds !== undefined) {
+    parts.push(`Availability grace ${formatIntentDuration(defaults.availabilityGraceSeconds)}`);
   }
-  if (offline.honorOperatorState) {
+  if (defaults.explicitOfflineHonorOperatorState === false) {
+    parts.push('Ignores operator state');
+  } else if (defaults.explicitOfflineHonorOperatorState === true) {
+    parts.push('Honors operator state');
+  } else if (defaults.explicitAvailabilityHonorOperatorState === true) {
     parts.push('Honors operator state');
   }
-  if (offline.backupOffline?.enabled) {
+  if (
+    defaults.explicitAvailabilityHonorOperatorState === false &&
+    defaults.explicitOfflineHonorOperatorState !== false
+  ) {
+    parts.push('Availability ignores operator state');
+  }
+  if (defaults.backupOffline.enabled) {
     parts.push('Backup-aware deferral');
   }
   const overrideCount = countAlertIntentResourceOverrides(document);

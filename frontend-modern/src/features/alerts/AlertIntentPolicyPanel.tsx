@@ -47,6 +47,10 @@ import { hasDockerRuntimeHostEvidence } from '@/utils/agentResources';
 import {
   getAlertIntentPolicySummary,
   getAlertIntentPreviewPresentation,
+  getAlertIntentSignalLabel,
+  listAlertIntentResourceOverrides,
+  resolveAlertIntentDefaults,
+  type SavedAlertIntentOverrideItem,
 } from '@/utils/alertIntentPresentation';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 import { getServerNow } from '@/utils/relativeTimeClock';
@@ -117,7 +121,7 @@ export function AlertIntentPolicyPanel(props: {
 
   const [offlineGrace, setOfflineGrace] = createSignal('');
   const [availabilityGrace, setAvailabilityGrace] = createSignal('');
-  const [honorOperatorState, setHonorOperatorState] = createSignal(false);
+  const [honorOperatorState, setHonorOperatorState] = createSignal(true);
   const [backupAware, setBackupAware] = createSignal(false);
   const [backupPostGrace, setBackupPostGrace] = createSignal('60');
   const [backupMaxDeferral, setBackupMaxDeferral] = createSignal('3600');
@@ -138,8 +142,8 @@ export function AlertIntentPolicyPanel(props: {
   const dockerHostIdentities = createMemo(() =>
     buildDockerHostIdentities(props.resources.filter(hasDockerRuntimeHostEvidence)),
   );
-  const resourceOptions = createMemo<AlertIntentResourceOption[]>(() => {
-    const listed = sortedResources().map((resource) => {
+  const listedResourceOptions = createMemo<AlertIntentResourceOption[]>(() =>
+    sortedResources().map((resource) => {
       const qualifier = hasDockerRuntimeHostEvidence(resource)
         ? dockerHostIdentities().qualifierFor(resource)
         : null;
@@ -148,7 +152,13 @@ export function AlertIntentPolicyPanel(props: {
         id: resource.id,
         label: `${qualifier ? `${name} (${qualifier})` : name} · ${resource.type}`,
       };
-    });
+    }),
+  );
+  const listedResourceLabelById = createMemo(
+    () => new Map(listedResourceOptions().map((option) => [option.id, option.label])),
+  );
+  const resourceOptions = createMemo<AlertIntentResourceOption[]>(() => {
+    const listed = listedResourceOptions();
     const target = targetOption();
     return target && !listed.some((option) => option.id === target.id)
       ? [target, ...listed]
@@ -156,6 +166,35 @@ export function AlertIntentPolicyPanel(props: {
   });
   const [resourceId, setResourceId] = createSignal('');
   const [signal, setSignal] = createSignal<AlertIntentSignal>('state.offline');
+  const signalOptions = createMemo<ReadonlyArray<{ value: AlertIntentSignal; label: string }>>(
+    () => {
+      const current = signal();
+      if (SIGNALS.some((item) => item.value === current)) {
+        return SIGNALS;
+      }
+      return [...SIGNALS, { value: current, label: getAlertIntentSignalLabel(current) }];
+    },
+  );
+  const savedOverrides = createMemo(() => {
+    const labels = listedResourceLabelById();
+    const target = targetOption();
+    return listAlertIntentResourceOverrides(document())
+      .map((item) => {
+        const listedLabel = labels.get(item.resourceId);
+        const fallbackLabel =
+          target && target.id === item.resourceId ? target.label : item.resourceId;
+        return {
+          ...item,
+          resourceLabel: listedLabel ?? fallbackLabel,
+          inInventory: listedLabel !== undefined,
+        };
+      })
+      .sort(
+        (left, right) =>
+          left.resourceLabel.localeCompare(right.resourceLabel) ||
+          left.signalLabel.localeCompare(right.signalLabel),
+      );
+  });
   const [overrideGrace, setOverrideGrace] = createSignal('');
   const [overrideOperatorMode, setOverrideOperatorMode] = createSignal<
     'inherit' | 'honor' | 'ignore'
@@ -193,8 +232,33 @@ export function AlertIntentPolicyPanel(props: {
       'this resource',
   );
   const selectedSignalLabel = createMemo(
-    () => SIGNALS.find((item) => item.value === signal())?.label ?? signal(),
+    () =>
+      signalOptions().find((item) => item.value === signal())?.label ??
+      getAlertIntentSignalLabel(signal()),
   );
+  const isReadOnly = () => presentationPolicyIsReadOnly();
+  const resolvedDefaults = createMemo(() => resolveAlertIntentDefaults(document()));
+  const hasUnsavedDefaultChanges = createMemo(() => {
+    if (!document()) return false;
+    const saved = resolvedDefaults();
+    const savedOfflineGrace =
+      saved.offlineGraceSeconds === undefined ? '' : String(saved.offlineGraceSeconds);
+    if (offlineGrace().trim() !== savedOfflineGrace) return true;
+    const savedAvailabilityGrace =
+      saved.availabilityGraceSeconds === undefined ? '' : String(saved.availabilityGraceSeconds);
+    if (availabilityGrace().trim() !== savedAvailabilityGrace) return true;
+    if (honorOperatorState() !== saved.honorOperatorState) return true;
+    if (backupAware() !== saved.backupOffline.enabled) return true;
+    if (backupAware()) {
+      if (
+        backupPostGrace().trim() !== String(saved.backupOffline.postGraceSeconds) ||
+        backupMaxDeferral().trim() !== String(saved.backupOffline.maxDeferralSeconds)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  });
   const policySummary = createMemo(() => getAlertIntentPolicySummary(document()));
   const savedOverrideRule = createMemo(() => ruleFor(document(), resourceId(), signal()));
   const hasUnsavedOverrideChanges = createMemo(() => {
@@ -236,17 +300,19 @@ export function AlertIntentPolicyPanel(props: {
     try {
       const loaded = await AlertIntentPoliciesAPI.get();
       setDocument(loaded);
-      const offline =
-        loaded.resourceTypes?.guest?.['state.offline'] ?? loaded.defaults?.['state.offline'] ?? {};
-      const availability = loaded.defaults?.['incident.availability'] ?? {};
-      setOfflineGrace(offline.graceSeconds === undefined ? '' : String(offline.graceSeconds));
-      setAvailabilityGrace(
-        availability.graceSeconds === undefined ? '' : String(availability.graceSeconds),
+      const defaults = resolveAlertIntentDefaults(loaded);
+      setOfflineGrace(
+        defaults.offlineGraceSeconds === undefined ? '' : String(defaults.offlineGraceSeconds),
       );
-      setHonorOperatorState(offline.honorOperatorState ?? false);
-      setBackupAware(offline.backupOffline?.enabled ?? false);
-      setBackupPostGrace(String(offline.backupOffline?.postGraceSeconds ?? 60));
-      setBackupMaxDeferral(String(offline.backupOffline?.maxDeferralSeconds ?? 3600));
+      setAvailabilityGrace(
+        defaults.availabilityGraceSeconds === undefined
+          ? ''
+          : String(defaults.availabilityGraceSeconds),
+      );
+      setHonorOperatorState(defaults.honorOperatorState);
+      setBackupAware(defaults.backupOffline.enabled);
+      setBackupPostGrace(String(defaults.backupOffline.postGraceSeconds));
+      setBackupMaxDeferral(String(defaults.backupOffline.maxDeferralSeconds));
       if (!resourceId() && resourceOptions().length > 0) {
         setResourceId(resourceOptions()[0].id);
       }
@@ -564,6 +630,21 @@ export function AlertIntentPolicyPanel(props: {
     }
   };
 
+  const selectSavedOverride = (
+    item: SavedAlertIntentOverrideItem & { resourceLabel: string; inInventory: boolean },
+  ) => {
+    if (!item.inInventory) {
+      setTargetOption((existing) =>
+        existing && existing.id === item.resourceId
+          ? existing
+          : { id: item.resourceId, label: item.resourceLabel },
+      );
+    }
+    setResourceId(item.resourceId);
+    setSignal(item.signal as AlertIntentSignal);
+    setConfirmingRemove(false);
+  };
+
   const hasSelectedOverride = createMemo(() =>
     Boolean(document()?.resources?.[resourceId()]?.[signal()]),
   );
@@ -745,17 +826,24 @@ export function AlertIntentPolicyPanel(props: {
                 </span>
               </label>
             </div>
-            <div class="flex justify-end">
-              <Button
-                variant="primary"
-                isLoading={saving()}
-                aria-busy={saving()}
-                disabled={saving()}
-                onClick={() => void saveDefaults()}
-              >
-                Save defaults
-              </Button>
-            </div>
+            <Show when={hasUnsavedDefaultChanges() && !isReadOnly()}>
+              <p role="status" class="text-xs text-amber-700 dark:text-amber-300">
+                Default policy has unsaved edits. Save defaults to apply them to alerts and preview.
+              </p>
+            </Show>
+            <Show when={!isReadOnly()}>
+              <div class="flex justify-end">
+                <Button
+                  variant="primary"
+                  isLoading={saving()}
+                  aria-busy={saving()}
+                  disabled={saving()}
+                  onClick={() => void saveDefaults()}
+                >
+                  Save defaults
+                </Button>
+              </div>
+            </Show>
 
             <div class="space-y-4 border-t border-border pt-4">
               <div>
@@ -766,6 +854,67 @@ export function AlertIntentPolicyPanel(props: {
                   Resource values override type and global policies field by field.
                 </p>
               </div>
+              <Show when={savedOverrides().length > 0}>
+                <div class="space-y-2 rounded-md border border-border bg-surface-alt/60 p-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h4 class="text-xs font-semibold uppercase tracking-wide text-muted">
+                      Saved resource overrides ({savedOverrides().length})
+                    </h4>
+                  </div>
+                  <ul data-testid="alert-intent-saved-overrides" class="divide-y divide-border">
+                    <For each={savedOverrides()}>
+                      {(item) => {
+                        const isSelected = () =>
+                          resourceId() === item.resourceId && signal() === item.signal;
+                        return (
+                          <li
+                            aria-current={isSelected() ? 'true' : undefined}
+                            class="flex flex-col gap-2 py-2 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div class="min-w-0 space-y-0.5">
+                              <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                                <span
+                                  class="break-all font-medium text-base-content"
+                                  title={item.resourceId}
+                                >
+                                  {item.resourceLabel}
+                                </span>
+                                <span class="text-muted">·</span>
+                                <span class="text-muted">{item.signalLabel}</span>
+                                <Show when={!item.inInventory}>
+                                  <span class="rounded-sm border border-border bg-surface px-1.5 py-0.5 text-[11px] font-medium text-muted">
+                                    Not in current inventory
+                                  </span>
+                                </Show>
+                              </div>
+                              <p class="text-xs text-muted">{item.summary}</p>
+                            </div>
+                            <div class="shrink-0">
+                              <Show
+                                when={!isSelected()}
+                                fallback={
+                                  <span class="inline-flex items-center rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+                                    Editing
+                                  </span>
+                                }
+                              >
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  aria-label={`Edit ${item.resourceLabel} ${item.signalLabel} override`}
+                                  onClick={() => selectSavedOverride(item)}
+                                >
+                                  Edit
+                                </Button>
+                              </Show>
+                            </div>
+                          </li>
+                        );
+                      }}
+                    </For>
+                  </ul>
+                </div>
+              </Show>
               <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <FormSelect
                   label="Resource"
@@ -782,7 +931,7 @@ export function AlertIntentPolicyPanel(props: {
                   value={signal()}
                   onChange={(event) => setSignal(event.currentTarget.value as AlertIntentSignal)}
                 >
-                  <For each={SIGNALS}>
+                  <For each={signalOptions()}>
                     {(item) => <option value={item.value}>{item.label}</option>}
                   </For>
                 </FormSelect>
@@ -943,7 +1092,7 @@ export function AlertIntentPolicyPanel(props: {
                 </div>
               </Show>
               <div class="flex flex-wrap justify-end gap-2">
-                <Show when={hasSelectedOverride() && !confirmingRemove()}>
+                <Show when={!isReadOnly() && hasSelectedOverride() && !confirmingRemove()}>
                   <Button
                     variant="danger"
                     disabled={saving()}
@@ -966,15 +1115,17 @@ export function AlertIntentPolicyPanel(props: {
                 >
                   Preview current policy
                 </Button>
-                <Button
-                  variant="primary"
-                  isLoading={saving()}
-                  aria-busy={saving()}
-                  disabled={!resourceId() || saving()}
-                  onClick={() => void saveOverride()}
-                >
-                  Save override
-                </Button>
+                <Show when={!isReadOnly()}>
+                  <Button
+                    variant="primary"
+                    isLoading={saving()}
+                    aria-busy={saving()}
+                    disabled={!resourceId() || saving()}
+                    onClick={() => void saveOverride()}
+                  >
+                    Save override
+                  </Button>
+                </Show>
               </div>
               <Show when={preview()}>
                 {(result) => {
@@ -996,6 +1147,16 @@ export function AlertIntentPolicyPanel(props: {
                       title={presentation().title}
                       description={presentation().summaryLine}
                     >
+                      <Show when={presentation().sourceSummary}>
+                        {(sourceSummary) => (
+                          <p
+                            data-testid="alert-intent-preview-provenance"
+                            class="mt-1 text-xs opacity-90"
+                          >
+                            {sourceSummary()}
+                          </p>
+                        )}
+                      </Show>
                       <Show when={presentation().contexts.length > 0}>
                         <ul class="mt-1.5 space-y-1 text-xs">
                           <For each={presentation().contexts}>
