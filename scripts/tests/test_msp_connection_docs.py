@@ -239,6 +239,7 @@ class MSPConnectionDocsTest(unittest.TestCase):
             "flags the workspace as **Stale**",
             "stop updating for more than 5 minutes",
             "with both ages shown in **Client onboarding**",
+            "anchored to the control plane's live HTTP `Date` clock rather than the browser's local clock",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
@@ -248,6 +249,11 @@ class MSPConnectionDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("WORKSPACE_HEALTH_STALE_MS = 5 * 60 * 1000", presentation)
         self.assertIn("workspaceLastAgentAge", presentation)
+        self.assertIn("getPortalServerDate", presentation)
+        portal_api = (
+            ROOT / "internal/cloudcp/portal/frontend/src/api.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("observePortalServerDateHeader", portal_api)
         shell_view = (
             ROOT / "internal/cloudcp/portal/frontend/src/shell_view.ts"
         ).read_text(encoding="utf-8")

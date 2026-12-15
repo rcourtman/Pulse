@@ -46,6 +46,82 @@
     }
   }
 
+  // src/server_clock.ts
+  var PORTAL_SERVER_CLOCK_OFFSET_ENGAGE_MS = 2500;
+  var PORTAL_SERVER_CLOCK_OFFSET_RELEASE_MS = 1500;
+  var PORTAL_SERVER_CLOCK_OFFSET_STEP_MS = 2e3;
+  var PORTAL_SERVER_CLOCK_MAX_SAMPLE_RTT_MS = 1e4;
+  var MIN_PLAUSIBLE_SERVER_TIME_MS = Date.UTC(2020, 0, 1);
+  var serverClockOffsetMs = 0;
+  var listeners = /* @__PURE__ */ new Set();
+  function notifyListeners() {
+    listeners.forEach(function(listener) {
+      listener();
+    });
+  }
+  function getPortalServerNow() {
+    return Date.now() + serverClockOffsetMs;
+  }
+  function getPortalServerDate() {
+    return new Date(getPortalServerNow());
+  }
+  function subscribePortalServerClock(listener) {
+    listeners.add(listener);
+    return function() {
+      listeners.delete(listener);
+    };
+  }
+  function observePortalServerClockSample(serverTimeMs, options) {
+    if (!Number.isFinite(serverTimeMs) || serverTimeMs < MIN_PLAUSIBLE_SERVER_TIME_MS) {
+      return false;
+    }
+    var receivedAtMs = options && typeof options.responseReceivedAtMs === "number" ? options.responseReceivedAtMs : Date.now();
+    if (!Number.isFinite(receivedAtMs)) {
+      return false;
+    }
+    var localReferenceMs = receivedAtMs;
+    if (options && typeof options.requestStartedAtMs === "number" && Number.isFinite(options.requestStartedAtMs)) {
+      var rttMs = receivedAtMs - options.requestStartedAtMs;
+      if (rttMs < 0 || rttMs > PORTAL_SERVER_CLOCK_MAX_SAMPLE_RTT_MS) {
+        return false;
+      }
+      localReferenceMs = options.requestStartedAtMs + Math.round(rttMs / 2);
+    }
+    var precisionMs = options && typeof options.precisionMs === "number" && Number.isFinite(options.precisionMs) && options.precisionMs > 0 ? options.precisionMs : 0;
+    var rawOffsetMs = Math.round(serverTimeMs + precisionMs / 2 - localReferenceMs);
+    var deadbandMs = serverClockOffsetMs === 0 ? PORTAL_SERVER_CLOCK_OFFSET_ENGAGE_MS : PORTAL_SERVER_CLOCK_OFFSET_RELEASE_MS;
+    var nextOffsetMs = Math.abs(rawOffsetMs) < deadbandMs ? 0 : rawOffsetMs;
+    if (nextOffsetMs === serverClockOffsetMs) {
+      return false;
+    }
+    if (nextOffsetMs !== 0 && serverClockOffsetMs !== 0 && Math.abs(nextOffsetMs - serverClockOffsetMs) < PORTAL_SERVER_CLOCK_OFFSET_STEP_MS) {
+      return false;
+    }
+    serverClockOffsetMs = nextOffsetMs;
+    notifyListeners();
+    return true;
+  }
+  function observePortalServerDateHeader(dateHeader, options) {
+    if (!dateHeader) {
+      return false;
+    }
+    if (options && options.ageHeader) {
+      var parsedAge = Number(options.ageHeader.trim());
+      if (Number.isFinite(parsedAge) && parsedAge > 0) {
+        return false;
+      }
+    }
+    var parsedMs = Date.parse(dateHeader);
+    if (!Number.isFinite(parsedMs)) {
+      return false;
+    }
+    return observePortalServerClockSample(parsedMs, {
+      requestStartedAtMs: options ? options.requestStartedAtMs : void 0,
+      responseReceivedAtMs: options ? options.responseReceivedAtMs : void 0,
+      precisionMs: 1e3
+    });
+  }
+
   // src/workspace_presentation.ts
   var WORKSPACE_HEALTH_STALE_MS = 5 * 60 * 1e3;
   function parseTimestampMs(value) {
@@ -53,7 +129,7 @@
     var ms = Date.parse(String(value));
     return Number.isNaN(ms) ? null : ms;
   }
-  function formatWorkspaceAge(value, now = /* @__PURE__ */ new Date()) {
+  function formatWorkspaceAge(value, now = getPortalServerDate()) {
     var timestampMs = parseTimestampMs(value);
     if (timestampMs === null) return "";
     var elapsedMs = Math.max(0, now.getTime() - timestampMs);
@@ -65,19 +141,19 @@
     var days = Math.floor(hours / 24);
     return String(days) + "d";
   }
-  function workspaceHealthCheckAge(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceHealthCheckAge(workspace, now = getPortalServerDate()) {
     return formatWorkspaceAge(workspace.last_health_check, now);
   }
-  function workspaceLastAgentAge(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceLastAgentAge(workspace, now = getPortalServerDate()) {
     return formatWorkspaceAge(workspace.last_agent_seen_at, now);
   }
-  function isWorkspaceHealthCheckStale(workspace, now = /* @__PURE__ */ new Date()) {
+  function isWorkspaceHealthCheckStale(workspace, now = getPortalServerDate()) {
     if (String(workspace.state || "") !== "active") return false;
     var checkedAt = parseTimestampMs(workspace.last_health_check);
     if (checkedAt === null) return false;
     return now.getTime() - checkedAt > WORKSPACE_HEALTH_STALE_MS;
   }
-  function workspaceHealthState(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceHealthState(workspace, now = getPortalServerDate()) {
     var baseStatus;
     if (workspace.health_status === "healthy" || workspace.health_status === "checking" || workspace.health_status === "unhealthy") {
       baseStatus = workspace.health_status;
@@ -93,7 +169,7 @@
     }
     return baseStatus;
   }
-  function workspaceStatusCopy(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceStatusCopy(workspace, now = getPortalServerDate()) {
     var status = workspaceHealthState(workspace, now);
     var state = String(workspace.state || "");
     var checkAge = workspaceHealthCheckAge(workspace, now);
@@ -112,7 +188,7 @@
     }
     return "Latest health check is still pending.";
   }
-  function workspaceHealthLabel(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceHealthLabel(workspace, now = getPortalServerDate()) {
     var status = workspaceHealthState(workspace, now);
     var checkAge = workspaceHealthCheckAge(workspace, now);
     if (status === "stale") {
@@ -122,7 +198,7 @@
     if (status === "unhealthy") return "Unhealthy";
     return "Checking";
   }
-  function workspaceHealthTitle(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceHealthTitle(workspace, now = getPortalServerDate()) {
     var status = workspaceHealthState(workspace, now);
     var checkAge = workspaceHealthCheckAge(workspace, now);
     if (status === "stale") {
@@ -136,7 +212,7 @@
     }
     return "Health check pending";
   }
-  function workspaceRowNote(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceRowNote(workspace, now = getPortalServerDate()) {
     var status = workspaceHealthState(workspace, now);
     var state = String(workspace.state || "");
     if (state === "suspended") return "Suspended";
@@ -178,7 +254,7 @@
     if (warning > 0) parts.push(String(warning) + " warning");
     return parts.join(", ");
   }
-  function workspaceActiveAlertsUpdatedLabel(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceActiveAlertsUpdatedLabel(workspace, now = getPortalServerDate()) {
     var age = formatWorkspaceAge(workspace.active_alerts_updated_at, now);
     if (!age) return "no alert data yet";
     return "as of " + age + " ago";
@@ -196,7 +272,7 @@
     }
     return "";
   }
-  function workspaceSetupState(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceSetupState(workspace, now = getPortalServerDate()) {
     var state = String(workspace.state || "");
     var health = workspaceHealthState(workspace, now);
     if (state !== "active" || health === "unhealthy" || health === "stale") return "review";
@@ -218,7 +294,7 @@
     if (explicit) return explicit;
     return "setup_path";
   }
-  function workspaceSetupLabel(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceSetupLabel(workspace, now = getPortalServerDate()) {
     switch (workspaceSetupState(workspace, now)) {
       case "ready":
         return "Ready";
@@ -232,7 +308,7 @@
         return "Setup path";
     }
   }
-  function workspaceSetupNextStep(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceSetupNextStep(workspace, now = getPortalServerDate()) {
     switch (workspaceSetupState(workspace, now)) {
       case "ready":
         return "Open the workspace when you need to work inside this client boundary.";
@@ -249,7 +325,7 @@
   function workspaceIdentityCopy(workspace) {
     return "Client workspace boundary: " + workspace.display_name + ". Hostnames can repeat across clients because agents, alerts, and reports stay scoped to this workspace.";
   }
-  function workspaceSetupDiagnostics(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceSetupDiagnostics(workspace, now = getPortalServerDate()) {
     var setup = workspaceSetupState(workspace, now);
     var diagnostics = [];
     if (setup === "ready") {
@@ -285,7 +361,7 @@
   function workspaceReportScheduleCount(workspace) {
     return workspace.report_schedule_count;
   }
-  function workspaceSetupGuide(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceSetupGuide(workspace, now = getPortalServerDate()) {
     var setup = workspaceSetupState(workspace, now);
     if (setup === "ready") {
       return {
@@ -333,7 +409,7 @@
       diagnostics: workspaceSetupDiagnostics(workspace, now)
     };
   }
-  function workspaceSetupSteps(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceSetupSteps(workspace, now = getPortalServerDate()) {
     var setup = workspaceSetupState(workspace, now);
     var state = String(workspace.state || "");
     var isActive = state === "active";
@@ -389,7 +465,7 @@
   function workspaceOutputsActionLabel(workspace) {
     return workspaceNeedsAlertRoutes(workspace) ? "Set up alerts" : "Open reports";
   }
-  function workspaceGuidanceCopy(workspace, now = /* @__PURE__ */ new Date()) {
+  function workspaceGuidanceCopy(workspace, now = getPortalServerDate()) {
     var status = workspaceHealthState(workspace, now);
     var state = String(workspace.state || "");
     if (state === "active" && status === "healthy") {
@@ -1141,6 +1217,19 @@
   }
 
   // src/api.ts
+  function isSameOriginRequestURL(url) {
+    if (url.startsWith("/") && !url.startsWith("//")) {
+      return true;
+    }
+    if (typeof window === "undefined" || !window.location || !window.location.origin) {
+      return false;
+    }
+    try {
+      return new URL(url, window.location.origin).origin === window.location.origin;
+    } catch {
+      return false;
+    }
+  }
   var PortalAPIError = class extends Error {
     constructor(message, status = 0, payload = null) {
       super(message);
@@ -1203,6 +1292,7 @@
     }
     async function request(input, init, fallbackMessage) {
       var response;
+      var requestStartedAtMs = Date.now();
       try {
         if (Object.keys(init).length > 0) {
           response = await fetch(input, init);
@@ -1211,6 +1301,13 @@
         }
       } catch {
         throw new PortalAPIError(fallbackMessage, 0, null);
+      }
+      if (isSameOriginRequestURL(input) && response && response.type !== "opaque" && response.status !== 304 && response.headers && typeof response.headers.get === "function") {
+        observePortalServerDateHeader(response.headers.get("date"), {
+          requestStartedAtMs,
+          responseReceivedAtMs: Date.now(),
+          ageHeader: response.headers.get("age")
+        });
       }
       var payload = await readPayload(response);
       if (!response.ok) {
@@ -3241,8 +3338,8 @@
     }
     return '<div class="billing-action-meta" role="group" aria-label="Billing period">' + button("monthly", hasMonthly ? "Monthly" : "Monthly (not listed)", hasMonthly) + " " + button("annual", hasAnnual ? "Annual, 2 months free" : "Annual (not listed)", hasAnnual) + "</div>";
   }
-  function renderCatalogueRecovery(view, message, now) {
-    var waiting = (view.reloadReadyAt || 0) > now;
+  function renderCatalogueRecovery(view, message, localNow = Date.now()) {
+    var waiting = (view.reloadReadyAt || 0) > localNow;
     return '<div class="provider-plan-catalogue-notice" data-provider-plan-catalogue-warning><p>' + escapeText(message) + '</p><button class="btn-secondary btn-compact" type="button" data-provider-plan-action="reload-plans"' + (view.loading || view.busy || waiting ? " disabled" : "") + ">" + (view.loading ? "Loading plans\u2026" : "Reload plans") + '</button> <span class="billing-action-meta" data-provider-plan-reload-wait>' + (waiting ? "Reload is available in about a minute." : "") + "</span></div>";
   }
   function renderOffer(option, canManage, busy) {
@@ -3250,7 +3347,7 @@
     var action = canManage ? '<button class="btn-primary billing-action-button" type="button" data-provider-plan-action="buy" data-provider-plan-version="' + escapeAttribute(option.plan_version) + '" data-provider-plan-cycle="' + escapeAttribute(option.billing_cycle) + '"' + (busy ? " disabled" : "") + ">" + (busy === "buy:" + option.plan_version ? "Opening checkout\u2026" : "Buy " + escapeText(name)) + "</button>" : "";
     return '<article class="billing-action-row" data-provider-plan-offer="' + escapeAttribute(option.plan_version) + '"><div class="billing-action-main"><div class="billing-action-copy"><h3>' + escapeText(name) + "</h3><p>Up to " + escapeText(clientWorkspaces(option.workspace_limit)) + '.</p></div><div class="billing-action-meta">' + escapeText(formatProviderPlanPrice(option)) + "</div></div>" + (action ? '<div class="billing-action-cta">' + action + "</div>" : "") + "</article>";
   }
-  function renderProviderPlanHTML(view, canManage, inUse = -1, now = Date.now()) {
+  function renderProviderPlanHTML(view, canManage, inUse = -1, now = getPortalServerNow()) {
     var plan = view.plan;
     var choosing = !!plan && (plan.evaluation || planEnded(plan, now));
     var problem = view.error || choosing && plan.plans_error || "";
@@ -3265,7 +3362,7 @@
       return parts.join("");
     }
     if (view.error && !view.plan) {
-      parts.push(renderCatalogueRecovery(view, view.error, now));
+      parts.push(renderCatalogueRecovery(view, view.error));
       return parts.join("");
     }
     if (!plan) return parts.join("");
@@ -3304,7 +3401,7 @@
       );
     }
     if (problem || incomplete) {
-      parts.push(renderCatalogueRecovery(view, problem || (plan.plans_complete === false ? "Some plans or billing periods could not be loaded. You can still choose an offer shown above." : "The full plan list is not confirmed by this server. Some plans or billing periods may be missing; offers shown above remain usable."), now));
+      parts.push(renderCatalogueRecovery(view, problem || (plan.plans_complete === false ? "Some plans or billing periods could not be loaded. You can still choose an offer shown above." : "The full plan list is not confirmed by this server. Some plans or billing periods may be missing; offers shown above remain usable.")));
     }
     return parts.join("");
   }
@@ -3549,6 +3646,9 @@
     });
     deps.store.subscribeBootstrap(function() {
       render();
+    });
+    subscribePortalServerClock(function() {
+      if (view.plan) render();
     });
     var search = deps.locationSearch ? deps.locationSearch() : window.location.search;
     var params = new URLSearchParams(search || "");
@@ -4543,6 +4643,11 @@
     });
     deps.store.subscribeShell(function() {
       syncShellSection();
+    });
+    subscribePortalServerClock(function() {
+      if (deps.store.getBootstrap().authenticated) {
+        renderPortalApp();
+      }
     });
     document.addEventListener("click", function(event) {
       var target = event.target instanceof HTMLElement ? event.target.closest('[data-shell-action="activate-section"]') : null;

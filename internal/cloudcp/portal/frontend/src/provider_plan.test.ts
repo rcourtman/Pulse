@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createPortalStore } from './store';
+import { observePortalServerDateHeader, resetPortalServerClockOffset } from './server_clock';
 import {
   formatProviderPlanPrice,
   installProviderPlan,
@@ -735,5 +736,40 @@ describe('installProviderPlan', () => {
     await controller.load();
     expect(api.fetchPlan).not.toHaveBeenCalled();
     expect(document.getElementById(PROVIDER_PLAN_ROOT_ID)!.innerHTML).toBe('');
+  });
+
+  describe('server-clock anchoring for plan expiry and local reload cooldown', () => {
+    afterEach(() => {
+      resetPortalServerClockOffset();
+      vi.useRealTimers();
+    });
+
+    it('uses the control-plane server clock for expiry checks while keeping local reload cooldown intact', () => {
+      vi.useFakeTimers();
+      const serverMs = Date.parse('2026-12-15T18:49:00Z');
+      // Browser clock is +1h ahead of control plane, past expires_at (19:19Z).
+      vi.setSystemTime(serverMs + 3_600_000);
+      observePortalServerDateHeader(new Date(serverMs).toUTCString());
+
+      const htmlFast = renderProviderPlanHTML(view({
+        plan: evaluationPlan({ expires_at: '2026-12-15T19:19:00Z', lapsed: false }),
+        error: 'Temporary catalogue error.',
+        reloadReadyAt: Date.now() + 60_000,
+      }), true);
+      expect(htmlFast).toContain('Your evaluation covers 2 client workspaces until');
+      expect(htmlFast).not.toContain('Your evaluation ended');
+      // Local 60s reload wait stays active despite the -1h server clock offset.
+      expect(htmlFast).toContain('Reload is available in about a minute.');
+
+      // Browser clock is -1h behind control plane, before expires_at (18:19Z), which has already passed on the server.
+      resetPortalServerClockOffset();
+      vi.setSystemTime(serverMs - 3_600_000);
+      observePortalServerDateHeader(new Date(serverMs).toUTCString());
+
+      const htmlSlow = renderProviderPlanHTML(view({
+        plan: evaluationPlan({ expires_at: '2026-12-15T18:19:00Z', lapsed: false }),
+      }), true);
+      expect(htmlSlow).toContain('Your evaluation ended');
+    });
   });
 });
