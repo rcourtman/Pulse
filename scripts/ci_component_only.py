@@ -15,8 +15,7 @@ FEATURE_HELPER = re.compile(
     rb"frontend-modern/src/features/(?:[A-Za-z0-9_-]+/)*[A-Za-z][A-Za-z0-9_-]*\.ts"
 )
 COMPONENT_HELPER = re.compile(
-    rb"frontend-modern/src/components/(?:[A-Za-z0-9_-]+/)*"
-    rb"(?:use[A-Z][A-Za-z0-9_-]*|[A-Za-z][A-Za-z0-9_-]*(?:Model|Presentation))\.ts"
+    rb"frontend-modern/src/components/(?:[A-Za-z0-9_-]+/)*[A-Za-z][A-Za-z0-9_-]*\.ts"
 )
 PAGE_COMPONENT = re.compile(
     rb"frontend-modern/src/pages/[A-Za-z][A-Za-z0-9_-]*\.tsx"
@@ -26,6 +25,15 @@ STORE_MODULE = re.compile(
 )
 UTIL_MODULE = re.compile(
     rb"frontend-modern/src/utils/[A-Za-z][A-Za-z0-9_-]*\.ts"
+)
+API_MODULE = re.compile(
+    rb"frontend-modern/src/api/[A-Za-z][A-Za-z0-9_-]*\.ts"
+)
+HOOK_MODULE = re.compile(
+    rb"frontend-modern/src/hooks/[A-Za-z][A-Za-z0-9_-]*\.ts"
+)
+TYPE_MODULE = re.compile(
+    rb"frontend-modern/src/types/[A-Za-z][A-Za-z0-9_-]*\.ts"
 )
 EXCLUDED_UTIL_STEMS = frozenset(
     {
@@ -43,11 +51,26 @@ EXCLUDED_UTIL_TEST = re.compile(
     rb"(?:" + b"|".join(sorted(EXCLUDED_UTIL_STEMS)) + rb")"
     rb"(?:\.[A-Za-z0-9_-]+)*\.(?:test|spec)\.tsx?"
 )
+EXCLUDED_API_STEMS = frozenset(
+    {
+        b"agentCapabilities",
+        b"connections",
+        b"settings",
+    }
+)
+EXCLUDED_API_MODULES = frozenset(
+    b"frontend-modern/src/api/" + stem + b".ts" for stem in EXCLUDED_API_STEMS
+)
+EXCLUDED_API_TEST = re.compile(
+    rb"frontend-modern/src/api/(?:__tests__/)?"
+    rb"(?:" + b"|".join(sorted(EXCLUDED_API_STEMS)) + rb")"
+    rb"(?:\.[A-Za-z0-9_-]+)*\.(?:test|spec)\.tsx?"
+)
 TEST = re.compile(
     rb"(?:"
     + SOURCE_DIR
     + rb"[A-Za-z0-9_.-]+\.(?:test|spec)\.tsx?|"
-    + rb"frontend-modern/src/(?:pages|stores|utils)/(?:__tests__/)?"
+    + rb"frontend-modern/src/(?:pages|stores|utils|api|hooks|types)/(?:__tests__/)?"
     + rb"[A-Za-z0-9_.-]+\.(?:test|spec)\.tsx?"
     + rb")"
 )
@@ -63,7 +86,7 @@ REGULAR_CHANGE = re.compile(
 def is_admitted_component_source(path):
     if b"/__tests__/" in path:
         return False
-    if path in EXCLUDED_UTIL_MODULES:
+    if path in EXCLUDED_UTIL_MODULES or path in EXCLUDED_API_MODULES:
         return False
     return bool(
         COMPONENT.fullmatch(path)
@@ -73,11 +96,14 @@ def is_admitted_component_source(path):
         or PAGE_COMPONENT.fullmatch(path)
         or STORE_MODULE.fullmatch(path)
         or UTIL_MODULE.fullmatch(path)
+        or API_MODULE.fullmatch(path)
+        or HOOK_MODULE.fullmatch(path)
+        or TYPE_MODULE.fullmatch(path)
     )
 
 
 def is_admitted_component_test(path):
-    if EXCLUDED_UTIL_TEST.fullmatch(path):
+    if EXCLUDED_UTIL_TEST.fullmatch(path) or EXCLUDED_API_TEST.fullmatch(path):
         return False
     return bool(TEST.fullmatch(path))
 
