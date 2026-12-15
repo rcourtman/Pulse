@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "base_sha": "095650666b6d6e7f0b3c738c5f92b8a63744631e",
+  "verified_at": "2026-12-15T08:15:21Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/nodes.ts",
+    "frontend-modern/src/components/AI/FindingsPanel.tsx",
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx",
+    "frontend-modern/src/components/Settings/connectionsTableModel.ts",
+    "frontend-modern/src/components/Settings/infrastructureAgentUpdateCommandsModel.ts",
+    "frontend-modern/src/components/Settings/useConnectionsLedger.ts",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/components/patrol/ApprovalBanner.tsx",
+    "frontend-modern/src/components/patrol/CountdownTimer.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceWorkspace.tsx",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts",
+    "frontend-modern/src/utils/aiFindingPresentation.ts",
+    "frontend-modern/src/utils/approvalRiskPresentation.ts",
+    "frontend-modern/src/utils/approvalState.ts",
+    "frontend-modern/src/utils/patrolSummaryPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/nodes.ts": "74afefd859327d62f75215c24b8e5d0e00ce6c1461d603d20c64291df23307fb",
+    "frontend-modern/src/components/AI/FindingsPanel.tsx": "3328eed7fe056e2f4eacf43430992d6bc32de25dfd8d43cdbffa2f22f0242b73",
+    "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx": "67fba2308d35bd52ce809267d33c0305c66eea0955cc4a578f3bad7a6744a1f9",
+    "frontend-modern/src/components/Settings/connectionsTableModel.ts": "1e314c3a66b10fc9cc73f4dc02e61634a24b74065da425ab910c21f222cd5497",
+    "frontend-modern/src/components/Settings/infrastructureAgentUpdateCommandsModel.ts": "c2299b73485cddcc6fd0db904ca4de474bffcca441c0859497bb80379e912cac",
+    "frontend-modern/src/components/Settings/useConnectionsLedger.ts": "3b20aca212c220beaa45a0be51fde858208a7ec6b299b168dbba2ba25c0f0ac8",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "ffff19345fb8d91e94fe565011ca63052639eb0bfd5c6de652622a3bd1f1d594",
+    "frontend-modern/src/components/patrol/ApprovalBanner.tsx": "7e0eba0ee7447b8c5a7950d6204201ca9011b3e0e0bc5987d455bc20c9ba27a9",
+    "frontend-modern/src/components/patrol/CountdownTimer.tsx": "d720cd0b8d0e55e83c678eab51f188baede139ddf91f0259aa6494ec388553d2",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceWorkspace.tsx": "4e66de5b8fa473f61b0b330cd970eac7dfb6a00c366a2264d63d91602549d422",
+    "frontend-modern/src/features/patrol/patrolControlPresentation.ts": "6dc560dedd089cfc9ae6cba0b37daa4df56d09e93fd14d8e8608aaa0fe81d7af",
+    "frontend-modern/src/utils/aiFindingPresentation.ts": "f97ff788732b1fe9596a65b8a2e4d8faf53d0a4f85b500d7407e9bb5a437f485",
+    "frontend-modern/src/utils/approvalRiskPresentation.ts": "53dd9f480aa216fc2da4bb9d541e2a18d2244e45288f01292a6ede270d5e04f0",
+    "frontend-modern/src/utils/approvalState.ts": "fb2625923ff957a58b062185fa568f4fae927f750afd9884f89c3666c8d5d3c0",
+    "frontend-modern/src/utils/patrolSummaryPresentation.ts": "ae4322b08396116e93acb9c3a934a422dd15d58f7138abdf769c026f1f3e1401"
+  },
+  "routes": [
+    "/patrol",
+    "/settings/infrastructure",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 095650666b vs patched source verified via pulse-worker-browser (Chromium) across 1440x900 and 390x844 viewports with 0 console errors, 0 page errors, and 0px horizontal overflow across all 6 after scenarios (12 captured PNGs / 6 before-and-after pairs directly inspected; all rendered in light theme because /api/runtime/display served theme=light)",
+    "/patrol under +1h fast browser clock (19:49:12Z vs HTTP Date 18:49:12Z) at 1440x900 and 390x844: before showed Next check Due now and falsely declared the 10m-old check out of date (No items in your Inbox / The last Patrol check is out of date, so run a check to refresh coverage.); after displays Next check 14:57 and clears the false out-of-date warning",
+    "/settings/infrastructure under +1h fast browser clock (19:49:12Z vs HTTP Date 18:49:12Z) at 1440x900 and 390x844: before showed Active 1h ago for both pve1.lan (12s old) and app-db-01 (30s old); after displays Active 12s ago and Active 30s ago",
+    "/proxmox/overview NodeDrawer -> Manage -> Schedule window under -1h slow browser clock (17:49:12Z vs HTTP Date 18:49:12Z) at 1440x900: before pre-filled Start 2026-12-15T17:49 and End 2026-12-15T18:49 (already expired on the 18:49:12Z server); after pre-fills Start 2026-12-15T18:49 and End 2026-12-15T19:49 aligned to live server wall time"
+  ],
+  "interactions": [
+    "Loaded /patrol at 1440x900 and 390x844 with browser clock shifted +1h ahead of HTTP Date and verified CountdownTimer (Next check) and Patrol coverage readiness state",
+    "Loaded /settings/infrastructure at 1440x900 and 390x844 with browser clock shifted +1h ahead of HTTP Date and verified Connections table last-activity ages for pve1.lan and app-db-01",
+    "Expanded pve1 NodeDrawer on /proxmox/overview at 1440x900 under -1h slow browser clock, switched to Manage, clicked Schedule window, and verified Start and End datetime-local input pre-fills"
+  ]
+}

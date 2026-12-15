@@ -17,6 +17,7 @@ import {
   getApprovalExpiryStatusLabel,
   getApprovalRiskPresentation,
 } from '@/utils/approvalRiskPresentation';
+import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { buildActionReviewPath } from '@/features/actions/actionRouting';
@@ -26,7 +27,8 @@ import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
 const APPROVAL_BANNER_BADGE_PROPS = { size: 'xs', shape: 'rounded' } as const;
 
 export const ApprovalBanner: Component<{ targetIds?: ReadonlySet<string> }> = (props) => {
-  const [tick, setTick] = createSignal(Date.now());
+  const serverClockOffsetMs = useServerClockOffsetMs();
+  const [tick, setTick] = createSignal(getServerNow());
 
   const pending = createMemo(() => {
     const approvals = aiIntelligenceStore.patrolPendingApprovals;
@@ -36,8 +38,10 @@ export const ApprovalBanner: Component<{ targetIds?: ReadonlySet<string> }> = (p
 
   // Only tick when there are pending approvals to avoid unnecessary work
   createEffect(() => {
+    serverClockOffsetMs();
+    setTick(getServerNow());
     if (pending().length > 0) {
-      const tickInterval = setInterval(() => setTick(Date.now()), 1000);
+      const tickInterval = setInterval(() => setTick(getServerNow()), 1000);
       onCleanup(() => clearInterval(tickInterval));
     }
   });

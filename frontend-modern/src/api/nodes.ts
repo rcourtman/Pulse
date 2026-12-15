@@ -1,6 +1,7 @@
 import type { ClusterEndpoint, NodeConfig } from '../types/nodes';
 import type { APITokenRecord } from '../types/api';
 import { apiFetch, apiFetchJSON } from '@/utils/apiClient';
+import { getServerNow } from '@/utils/relativeTimeClock';
 import {
   arrayOrUndefined,
   finiteNumberOrUndefined,
@@ -146,7 +147,7 @@ const normalizeProxmoxSetupCommandResponse = (
   const setupToken = trimmedString(response.setupToken);
   const expires = finiteNumberOrUndefined(response.expires);
   const tokenHint = trimmedString(response.tokenHint);
-  const nowUnix = Date.now() / 1000;
+  const nowUnix = getServerNow() / 1000;
 
   if (type !== expectedType) {
     throw new Error('Invalid Proxmox setup response type');

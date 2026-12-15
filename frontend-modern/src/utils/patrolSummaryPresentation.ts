@@ -1,4 +1,5 @@
 import type { PatrolRunRecord } from '@/api/patrol';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 // What Patrol run history proves about coverage of the whole estate.
 // `complete`: the latest completed full patrol ended without errors, checked
@@ -60,7 +61,7 @@ function formatRecencyResourcesCheckedLabel(run: PatrolRunRecord): string | unde
 
 export function getPatrolRunCoverage(
   runs: PatrolRunRecord[] | undefined,
-  nowMs: number = Date.now(),
+  nowMs: number = getServerNow(),
 ): PatrolRunCoverage {
   const completedRuns = (runs ?? []).filter((run) => isCompletedPatrolRun(run));
   const latestFullRunIndex = completedRuns.findIndex((run) => isFullPatrolRun(run));

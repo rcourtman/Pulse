@@ -1,4 +1,5 @@
 import { createSignal, onCleanup, onMount, createEffect } from 'solid-js';
+import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 
 interface CountdownTimerProps {
   targetDate: string;
@@ -9,12 +10,12 @@ interface CountdownTimerProps {
 }
 
 export function CountdownTimer(props: CountdownTimerProps) {
+  const serverClockOffsetMs = useServerClockOffsetMs();
   const [timeLeft, setTimeLeft] = createSignal('');
 
   const calculateTimeLeft = () => {
-    const now = new Date();
     const target = new Date(props.targetDate);
-    const diffMs = target.getTime() - now.getTime();
+    const diffMs = target.getTime() - getServerNow();
 
     if (diffMs <= 0) {
       return 'Due now';
@@ -39,7 +40,8 @@ export function CountdownTimer(props: CountdownTimerProps) {
   };
 
   createEffect(() => {
-    // Reset/update immediately when prop changes
+    serverClockOffsetMs();
+    // Reset/update immediately when target or live server clock offset changes
     if (props.targetDate) {
       update();
     }

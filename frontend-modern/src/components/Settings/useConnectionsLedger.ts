@@ -1,5 +1,6 @@
 import { createMemo } from 'solid-js';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
+import { useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 import {
   formatConnectionErrorMessage,
   formatPartialReadErrorMessage,
@@ -546,6 +547,7 @@ const EMPTY_CONNECTIONS_LEDGER_SNAPSHOT: ConnectionsLedgerSnapshot = {
 
 export const useConnectionsLedger = (): ConnectionsLedger => {
   const rowCache = new Map<string, CachedInfrastructureSystemRow>();
+  const serverClockOffsetMs = useServerClockOffsetMs();
 
   const cacheRow = (
     activeKeys: Set<string>,
@@ -592,6 +594,7 @@ export const useConnectionsLedger = (): ConnectionsLedger => {
   const snapshot = () => ledgerSnapshot.value() ?? EMPTY_CONNECTIONS_LEDGER_SNAPSHOT;
   const connections = () => snapshot().connections ?? [];
   const rows = createMemo<InfrastructureSystemRow[]>(() => {
+    serverClockOffsetMs();
     const allConnections = connections();
     const systems = snapshot().systems ?? [];
     const activeCacheKeys = new Set<string>();
