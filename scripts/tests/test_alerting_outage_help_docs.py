@@ -1605,6 +1605,9 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             'hostname == "localhost" || strings.HasSuffix(hostname, ".localhost")',
             "ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()",
             "net.InterfaceAddrs()",
+            "pkgsecurityutil.IsCloudMetadataHostname(hostname)",
+            "pkgsecurityutil.IsCloudMetadataIP(ip)",
+            "pkgsecurityutil.EmbeddedIPv4Candidates(ip)",
         ):
             with self.subTest(deadman_config_marker=marker):
                 self.assertIn(marker, deadman_cfg)
@@ -1613,7 +1616,8 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "transport.Proxy = nil",
             "transport.DialContext = deadManDialContext",
             "return http.ErrUseLastResponse",
-            "notifications.IsDeadManSameHostIP(ip)",
+            "notifications.IsDeadManForbiddenIP(candidate.IP)",
+            "pkgsecurityutil.IsCloudMetadataHostname(host)",
         ):
             with self.subTest(deadman_runtime_marker=marker):
                 self.assertIn(marker, deadman_runtime)
@@ -1631,6 +1635,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         for phrase in (
             "External watchdog ping URLs are capped at **2,048 characters** and must be absolute `http` or `https` base success URLs, without embedded user credentials, URL fragments, or `/start`, `/fail`, or `/log` path suffixes (Pulse appends `/fail` itself when signalling a stall).",
             "Pulse rejects `localhost`, `*.localhost`, loopback, unspecified, link-local, and its own local interface addresses both when saving literal IPs and after DNS resolution at dial time, while still allowing separately hosted LAN or private-network watchdogs.",
+            "Pulse also rejects cloud metadata, credential and platform service hosts and addresses (such as `metadata.google.internal`, `169.254.169.254`, `168.63.129.16`, and `100.100.100.200`), including IPv4 destinations embedded in NAT64, 6to4, Teredo, or ISATAP IPv6 addresses.",
             "Watchdog pings bypass process-wide HTTP proxy environment settings and refuse HTTP redirects so the secret ping URL path is not exposed to an environment proxy or forwarded to another origin.",
             "Pulse stores the saved ping URL encrypted, omits it from `GET /api/alerts/deadman/status`, and returns only a redacted placeholder (`***REDACTED***`) with `configured: true` from `GET /api/alerts/deadman/config` (re-submitting that placeholder in `PUT /api/alerts/deadman/config` keeps the existing URL unchanged).",
         ):

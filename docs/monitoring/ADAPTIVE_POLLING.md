@@ -258,7 +258,7 @@ over the normal interval. Do not wait for the recorded retry time or reset
 the breaker just to find out whether polling has resumed.
 
 ## 🩺 Health API
-`GET /api/monitoring/scheduler/health` (Auth required)
+`GET /api/monitoring/scheduler/health` (signed-in session or `monitoring:read` API token)
 
 Returns:
 - Queue depth & breakdown.

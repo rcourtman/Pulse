@@ -45,7 +45,7 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
         router = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
 
         self.assertIn(
-            'r.mux.HandleFunc("/api/monitoring/scheduler/health", RequireAuth(r.config, r.handleSchedulerHealth))',
+            'r.mux.HandleFunc("/api/monitoring/scheduler/health", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleSchedulerHealth)))',
             routes,
         )
         self.assertIn(
@@ -53,7 +53,8 @@ class SchedulerHealthAPIHelpDocsTest(unittest.TestCase):
             router.split("func (r *Router) handleSchedulerHealth", 1)[1][:400],
         )
         self.assertIn("`GET /api/monitoring/scheduler/health` (also accepts `HEAD`)", section)
-        self.assertIn("No specific scope is enforced.", section)
+        self.assertIn("Requires a signed-in browser session or an API token with `monitoring:read`; other tokens receive HTTP `403`.", section)
+        self.assertNotIn("No specific scope is enforced.", section)
 
     def test_documented_fields_match_go_response_structs(self) -> None:
         section = " ".join(scheduler_section().split())

@@ -704,3 +704,25 @@ func TestDeadManSupersededProgressCannotQueueAStall(t *testing.T) {
 			"cancelled cycle queued an obsolete stall after saved removal")
 	}
 }
+
+func TestDeadManDialRejectsCloudMetadataDestinations(t *testing.T) {
+	t.Parallel()
+	for _, address := range []string{
+		"169.254.169.254:80",
+		"168.63.129.16:80",
+		"100.100.100.200:80",
+		"[fd00:ec2::254]:80",
+		"[64:ff9b::a83f:8110]:80",
+		"metadata.google.internal:80",
+		"METADATA.GOOG.:80",
+	} {
+		connection, err := deadManDialContext(context.Background(), "tcp", address)
+		if connection != nil {
+			_ = connection.Close()
+			t.Fatalf("watchdog dial to %s unexpectedly succeeded", address)
+		}
+		if err == nil || !strings.Contains(err.Error(), "cloud metadata") {
+			t.Fatalf("watchdog dial to %s: error %v, want a cloud metadata refusal", address, err)
+		}
+	}
+}

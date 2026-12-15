@@ -5772,6 +5772,30 @@ cookie are judged by the cookie, the same as the Apprise CLI rule. The
 check runs when a destination is tested or saved; addresses saved before it,
 cluster member addresses a monitored Proxmox reports, and DNS changes after the
 check are not re-checked at poll time.
+The External watchdog ping URL (`PUT /api/alerts/deadman/config`, 14 December
+2026) is held to the same policy on save: `/api/alerts/` carries
+`withTenantOutboundPolicy` and a refused URL answers 403 without persisting.
+
+### Cloud metadata floor on remaining outbound validators (14 December 2026)
+
+The Assistant `fetch_url` tool, External watchdog validation and delivery, and
+audit webhook save-time validation (`internal/api/activity_audit_handlers.go`
+and `pkg/audit/webhook.go`) refuse `pkg/securityutil.IsCloudMetadataIP` and
+`IsCloudMetadataHostname` destinations, including IPv6 transition forms, with
+no setting that relaxes it. 168.63.129.16 is global unicast and
+100.100.100.200, 192.0.0.192 and fd00:ec2::254 sit in ranges the
+`PULSE_AI_ALLOW_*` flags open, so the floor is checked first. `fetch_url`
+checks every resolved address before any TCP connection and dials only those
+addresses. The API audit webhook validator also judges the IPv4 destination
+embedded in NAT64, 6to4, Teredo and ISATAP addresses. Audit webhook delivery
+already used the restricted outbound client and is unchanged. Private-network
+External watchdogs and the `PULSE_AI_ALLOW_*` loopback/private escape hatches
+keep their behaviour. Tests: `internal/ai/service_tools_test.go`,
+`internal/notifications/deadman_config_test.go`,
+`internal/monitoring/deadman_test.go`,
+`internal/api/alerting/deadman_handlers_test.go`,
+`internal/api/audit_handlers_test.go` and
+`pkg/audit/webhook_validation_test.go`.
 
 
 ### Appliance destination refusal feedback keeps the editor usable
