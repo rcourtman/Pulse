@@ -15,9 +15,15 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 API_DOC = ROOT / "docs/API.md"
 API_SHIPPED = ROOT / "frontend-modern/public/docs/API.md"
+ALERTING_DOC = ROOT / "docs/ALERTING.md"
+ALERTING_SHIPPED = ROOT / "frontend-modern/public/docs/ALERTING.md"
 ALERTS_HANDLER = ROOT / "internal/api/alerting/alerts.go"
 INTENT_CONFIG = ROOT / "internal/alerts/config/intent.go"
 INTENT_POLICY = ROOT / "internal/alerts/intent_policy.go"
+INTENT_PANEL = ROOT / "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx"
+INTENT_PRESENTATION = ROOT / "frontend-modern/src/utils/alertIntentPresentation.ts"
+ALERTS_HELPERS = ROOT / "frontend-modern/src/features/alerts/helpers.ts"
+INCIDENT_PRESENTATION = ROOT / "frontend-modern/src/utils/alertIncidentPresentation.ts"
 
 
 def normalized(path: Path) -> str:
@@ -117,6 +123,66 @@ class AlertIntentPolicyApiDocsTest(unittest.TestCase):
             "availability probe failure thresholds are evaluated before alert grace",
         ):
             self.assertIn(token, doc)
+
+    def test_alerting_help_matches_intent_panel_and_recovery_labels(self):
+        self.assertEqual(
+            ALERTING_DOC.read_bytes(),
+            ALERTING_SHIPPED.read_bytes(),
+            "frontend-modern/public/docs/ALERTING.md must match docs/ALERTING.md",
+        )
+        doc = normalized(ALERTING_DOC)
+        panel_src = INTENT_PANEL.read_text(encoding="utf-8")
+        presentation_src = INTENT_PRESENTATION.read_text(encoding="utf-8")
+        helpers_src = ALERTS_HELPERS.read_text(encoding="utf-8")
+        incident_src = INCIDENT_PRESENTATION.read_text(encoding="utf-8")
+
+        # Alert intent defaults, saved overrides list, preview provenance, and read-only gating (#6937).
+        self.assertIn("createSignal(true)", panel_src)
+        self.assertIn("Saved resource overrides", panel_src)
+        self.assertIn("Not in current inventory", panel_src)
+        self.assertIn("Confirm remove", panel_src)
+        self.assertIn("Preview is available for listed resources, not machine disks or sensors.", panel_src)
+        self.assertIn("Default policy has unsaved edits.", panel_src)
+        self.assertIn("Preview checks the saved policy.", panel_src)
+        for source_label in (
+            "built-in default",
+            "global default",
+            "resource override",
+            "legacy timing rule",
+        ):
+            self.assertIn(f"'{source_label}'", presentation_src)
+            self.assertIn(f"`{source_label}`", doc)
+
+        for token in (
+            "Honor maintenance and intentionally-offline state",
+            "(`honorOperatorState=true`)",
+            "**Saved resource overrides**",
+            "**Not in current inventory**",
+            "**Remove override**",
+            "**Confirm remove**",
+            "**Preview current policy** always evaluates the saved policy",
+            "Preview is available for listed resources, not machine disks or sensors.",
+            "Accounts without alert-policy write permission can still inspect saved defaults",
+        ):
+            self.assertIn(token, doc)
+
+        # Non-recovery History closure badges (#6930) and plain-language system alert labels (#6934).
+        for badge in ("moved to agent", "runtime muted", "closed"):
+            self.assertIn(badge, incident_src)
+            self.assertIn(f"**{badge}**", doc)
+
+        for label in (
+            "Monitoring stalled",
+            "Watchdog Delivery",
+            "Monitoring Interruption",
+            "Watchdog State",
+            "Notification Delivery",
+            "Backup Evaluation",
+            "Metrics Persistence",
+            "Availability Check",
+        ):
+            self.assertIn(f"'{label}'", helpers_src)
+            self.assertIn(label, doc)
 
 
 if __name__ == "__main__":
