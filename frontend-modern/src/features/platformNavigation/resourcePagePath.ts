@@ -167,7 +167,7 @@ const platformFromTypeHint = (type: string): PrimaryPlatformNavId | null => {
   if (type.startsWith('vmware-')) return 'vmware';
   if (isDockerType(type)) return 'docker';
   if (isKubernetesType(type) || type === 'kubernetes') return 'kubernetes';
-  if (type === 'agent') return 'standalone';
+  if (type === 'agent' || type.startsWith('agent-')) return 'standalone';
   if (
     type.startsWith('proxmox-') ||
     type === 'node' ||
@@ -331,9 +331,10 @@ export function buildResourcePagePath(subject: ResourcePageSubject): string | nu
         return isFeatureAvailable('standaloneVms')
           ? withQuery(STANDALONE_VMS_PATH, STANDALONE_QUERY_PARAMS.query, name)
           : null;
-      // Standalone/Unraid storage pools and disks live inside their parent host's
-      // detail view on Machines, not as standalone rows in the machines table.
-      if (isStorage || isDisk) {
+      // Standalone/Unraid storage pools, disks, and host-child alerts (filesystems,
+      // RAID/Unraid arrays, custom sensors) live inside their parent host's detail
+      // view on Machines, not as standalone rows in the machines table.
+      if (isStorage || isDisk || type.startsWith('agent-')) {
         const hostName = resource?.parentName?.trim();
         return hostName
           ? withQuery(buildStandalonePath(), STANDALONE_QUERY_PARAMS.query, hostName)

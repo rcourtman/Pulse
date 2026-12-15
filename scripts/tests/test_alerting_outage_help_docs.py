@@ -1315,6 +1315,9 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         alert_card = (
             ROOT / "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx"
         ).read_text(encoding="utf-8")
+        alert_helpers = (
+            ROOT / "frontend-modern/src/features/alerts/helpers.ts"
+        ).read_text(encoding="utf-8")
         claim_progress = (
             ROOT / "internal/monitoring/task_queue_claim_progress.go"
         ).read_text(encoding="utf-8")
@@ -1336,7 +1339,9 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "const MONITORING_RECOVERY_URL = `${getShippedDocUrl('ALERTING.md')}#detect-an-outage-of-pulse-itself`;",
             alert_card,
         )
-        self.assertIn("'Monitoring stalled'", alert_card)
+        self.assertIn("case 'deadman-monitoring-stalled':\n      return 'Monitoring stalled';", alert_helpers)
+        self.assertIn("alertTypeDisplayLabel(props.alert.type)", alert_card)
+        self.assertIn("systemAlertType() === 'deadman-monitoring-stalled'", alert_card)
         self.assertIn("Check monitoring progress", alert_card)
         self.assertIn("func (q *TaskQueue) pollDispatchStall(", claim_progress)
         self.assertIn("m.taskQueue.pollDispatchStall(now, pollBudget)", monitor_alerts)

@@ -293,6 +293,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
 
   return (
     <SettingsPanel
+      id="external-watchdog"
       titleId={titleId}
       title="External watchdog"
       description="Detect when Pulse itself stops monitoring by pinging a watchdog on a different host."
@@ -315,7 +316,7 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
           </Button>
         </div>
       }
-      class="min-w-0"
+      class="min-w-0 scroll-mt-24"
     >
       <div class="space-y-4">
         <Show when={status()?.state === 'monitor_stalled'}>
