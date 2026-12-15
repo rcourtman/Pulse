@@ -51,6 +51,7 @@ access), least-privilege licence and monitored-system ledger read scopes
 `days_remaining`, `in_grace_period`, `grace_period_end`, and `payment_failed`
 from API tokens without `settings:read`, and `GET /api/license/commercial-posture`
 remaining authenticated-only without licensee email, expiry, or capabilities),
+`GET /api/monitoring/scheduler/health` requiring `monitoring:read`,
 RBAC fail-closed store handling (HTTP `503` `rbac_store_unavailable`
 on store read or rejected legacy migration failures), case-insensitive
 self-modification (`403` `self_modification_denied`) and self-deprovision
@@ -80,6 +81,7 @@ Starting points:
 - `internal/api/sso_trusted_origins_test.go`
 - `internal/api/request_body_authority.go`
 - `internal/api/router_routes_licensing.go`
+- `internal/api/router_routes_monitoring.go`
 - `internal/api/subscription_entitlements.go`
 - `internal/api/license_route_scope_test.go`
 - `internal/api/runtime_branding.go`
@@ -193,7 +195,19 @@ every allow flag and ahead of **Allowed Private IP Ranges for Webhooks** at
 both URL validation and pinned dial time (with URL link-local literals parsed
 via `net.IP` refused unconditionally), Cloud Companion off-site webhook
 validation sharing the same cloud metadata floor and refusing private,
-loopback, link-local, and shared/special-use internal ranges, Pulse Cloud
+loopback, link-local, and shared/special-use internal ranges, AI `fetch_url`
+enforcing the same unconditional cloud metadata floor ahead of
+`PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS` with pre-connect
+resolution and pinned-IP dialing (`DialPinnedIPs`) to close the DNS rebinding
+window, save-time normalization and validation of `ollama_base_url`,
+`openai_base_url`, and `zai_base_url` (returning HTTP `400` without persisting
+invalid overrides), External watchdog (`/api/alerts/deadman`) save-time and
+dial-time refusal of cloud metadata hostnames and addresses plus NAT64, 6to4,
+Teredo, and ISATAP embedded IPv4 forms (`IsDeadManForbiddenIP`) alongside
+Pulse Cloud hosted-tenant HTTP `403` refusals via `withTenantOutboundPolicy`
+(leaving self-hosted LAN watchdogs unchanged), audit webhook save-time
+validation applying the same metadata floor and embedded IPv4 checks in both
+`internal/api` and `pkg/audit`, Pulse Cloud
 hosted-tenant outbound refusals covering private, loopback, link-local, and
 shared/special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`,
 `198.18.0.0/15`, `240.0.0.0/4`) while keeping self-hosted orgs and public-only
@@ -216,6 +230,20 @@ Starting points:
 - `internal/notifications/webhook_metadata_floor_test.go`
 - `internal/api/companion_handlers.go`
 - `internal/api/companion_webhook_validation_test.go`
+- `internal/ai/service.go`
+- `internal/ai/service_tools_test.go`
+- `internal/api/ai_handlers.go`
+- `internal/api/ai_handlers_test.go`
+- `internal/api/alerting/alerts.go`
+- `internal/api/alerting/deadman_handlers_test.go`
+- `internal/monitoring/deadman.go`
+- `internal/monitoring/deadman_test.go`
+- `internal/notifications/deadman_config.go`
+- `internal/notifications/deadman_config_test.go`
+- `internal/api/activity_audit_handlers.go`
+- `internal/api/audit_handlers_test.go`
+- `pkg/audit/webhook.go`
+- `pkg/audit/webhook_validation_test.go`
 - `internal/api/sso_outbound.go`
 - `internal/api/sso_trusted_origins_test.go`
 - `internal/securityutil/connection_outbound.go`

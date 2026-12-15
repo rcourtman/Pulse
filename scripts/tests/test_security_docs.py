@@ -1249,6 +1249,51 @@ class SecurityDocsTest(unittest.TestCase):
         ):
             self.assertIn(f"func {test_name}(", scope_tests_go)
 
+    def test_security_review_covers_fetch_url_watchdog_audit_and_scheduler_health(self):
+        review_src = ROOT / "docs/SECURITY_REVIEW.md"
+        review_mirror = ROOT / "frontend-modern/public/docs/SECURITY_REVIEW.md"
+        self.assertEqual(review_src.read_bytes(), review_mirror.read_bytes())
+
+        review_norm = " ".join(review_src.read_text(encoding="utf-8").split())
+        for phrase in (
+            "`GET /api/monitoring/scheduler/health` requiring `monitoring:read`",
+            "`internal/api/router_routes_monitoring.go`",
+            "AI `fetch_url` enforcing the same unconditional cloud metadata floor ahead of `PULSE_AI_ALLOW_LOOPBACK` and `PULSE_AI_ALLOW_PRIVATE_IPS` with pre-connect resolution and pinned-IP dialing (`DialPinnedIPs`) to close the DNS rebinding window",
+            "save-time normalization and validation of `ollama_base_url`, `openai_base_url`, and `zai_base_url` (returning HTTP `400` without persisting invalid overrides)",
+            "External watchdog (`/api/alerts/deadman`) save-time and dial-time refusal of cloud metadata hostnames and addresses plus NAT64, 6to4, Teredo, and ISATAP embedded IPv4 forms (`IsDeadManForbiddenIP`) alongside Pulse Cloud hosted-tenant HTTP `403` refusals via `withTenantOutboundPolicy` (leaving self-hosted LAN watchdogs unchanged)",
+            "audit webhook save-time validation applying the same metadata floor and embedded IPv4 checks in both `internal/api` and `pkg/audit`",
+            "`internal/ai/service.go`",
+            "`internal/ai/service_tools_test.go`",
+            "`internal/api/ai_handlers.go`",
+            "`internal/api/ai_handlers_test.go`",
+            "`internal/api/alerting/alerts.go`",
+            "`internal/api/alerting/deadman_handlers_test.go`",
+            "`internal/monitoring/deadman.go`",
+            "`internal/monitoring/deadman_test.go`",
+            "`internal/notifications/deadman_config.go`",
+            "`internal/notifications/deadman_config_test.go`",
+            "`internal/api/activity_audit_handlers.go`",
+            "`internal/api/audit_handlers_test.go`",
+            "`pkg/audit/webhook.go`",
+            "`pkg/audit/webhook_validation_test.go`",
+        ):
+            with self.subTest(doc="docs/SECURITY_REVIEW.md", phrase=phrase):
+                self.assertIn(phrase, review_norm)
+
+        ai_service = (ROOT / "internal/ai/service.go").read_text(encoding="utf-8")
+        self.assertIn("securityutil.DialPinnedIPs(", ai_service)
+        self.assertIn("func isBlockedFetchHost(", ai_service)
+        self.assertIn("func isBlockedFetchIP(", ai_service)
+        ai_handlers = (ROOT / "internal/api/ai_handlers.go").read_text(encoding="utf-8")
+        self.assertIn('"zai_base_url "+err.Error()', ai_handlers)
+        alerts_go = (ROOT / "internal/api/alerting/alerts.go").read_text(encoding="utf-8")
+        self.assertIn("securityutil.CheckTenantOutboundDestination(r.Context(), config.PingURL)", alerts_go)
+        monitoring_routes = (ROOT / "internal/api/router_routes_monitoring.go").read_text(encoding="utf-8")
+        self.assertIn(
+            'r.mux.HandleFunc("/api/monitoring/scheduler/health", RequireAuth(r.config, RequireScope(config.ScopeMonitoringRead, r.handleSchedulerHealth)))',
+            monitoring_routes,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
