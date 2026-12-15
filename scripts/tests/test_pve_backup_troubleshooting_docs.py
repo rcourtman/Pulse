@@ -184,6 +184,44 @@ class PVEBackupTroubleshootingDocsTest(unittest.TestCase):
             self.assertEqual((ROOT / "docs" / name).read_bytes(),
                              (ROOT / "frontend-modern/public/docs" / name).read_bytes())
 
+    def test_replication_help_uses_server_anchored_relative_time(self):
+        trouble = (ROOT / "docs/TROUBLESHOOTING.md").read_text(encoding="utf-8")
+        section = trouble.split(
+            "#### Replication jobs are Pending, stale or missing\n", 1
+        )[1].split("\n#### ", 1)[0]
+        text = " ".join(section.split())
+        table = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxReplicationTable.tsx"
+        ).read_text(encoding="utf-8")
+        clock_src = (
+            ROOT / "frontend-modern/src/utils/relativeTimeClock.ts"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("import { useRelativeTimeNow } from '@/utils/relativeTimeClock';", table)
+        self.assertIn("useRelativeTimeNow()", table)
+        for marker in (
+            "export function getServerNow()",
+            "export function observeServerDateHeader(",
+            "export function observeServerClockSample(",
+        ):
+            with self.subTest(source="relativeTimeClock.ts", marker=marker):
+                self.assertIn(marker, clock_src)
+
+        self.assertNotIn("browser clock advancing", text)
+        for phrase in (
+            "advancing server-anchored time, not evidence of a new poll",
+            "anchor to live Pulse server wall time",
+            "same-origin non-cached HTTP `Date` headers and WebSocket `pong` timestamps, never snapshot `lastUpdate`",
+            "2.5 s engage and 1.5 s release deadband so synced browsers stay at 0 ms offset",
+            "workstation clock skew does not turn live syncs falsely overdue",
+        ):
+            with self.subTest(doc="TROUBLESHOOTING.md", phrase=phrase):
+                self.assertIn(phrase, text)
+        self.assertEqual(
+            (ROOT / "docs/TROUBLESHOOTING.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes(),
+        )
+
     def test_multi_installation_help_is_mirrored_and_keeps_cosmetic_names_separate(self):
         for name in ("CONFIGURATION.md", "TROUBLESHOOTING.md", "PBS.md"):
             with self.subTest(guide=name):
