@@ -1,4 +1,5 @@
 import { renderAccountUI } from './account_view';
+import { subscribePortalServerClock } from './server_clock';
 import type { PortalStore } from './store';
 import {
   renderAuthenticatedPortalHTML,
@@ -116,6 +117,14 @@ export function installShell(deps: ShellDeps): void {
 
   deps.store.subscribeShell(function() {
     syncShellSection();
+  });
+
+  // Re-evaluate workspace health staleness and recency ages when a live
+  // control-plane response reveals browser clock skew.
+  subscribePortalServerClock(function() {
+    if (deps.store.getBootstrap().authenticated) {
+      renderPortalApp();
+    }
   });
 
   document.addEventListener('click', function(event) {
