@@ -22,10 +22,11 @@ function status(row: UpdateRow) {
   if (row.conflict) return 'Reports disagree';
   const check = row.checks.find((item) => !item.problem);
   if (!check) return row.checks[0].problem;
-  if (!check.count) return 'No updates reported';
+  const source = row.checks.some((item) => item.problem) ? `${check.source} · ` : '';
+  if (!check.count) return `${source}No updates reported`;
   return check.source === 'Image registry'
     ? 'Image update'
-    : `${check.count} ${check.count === 1 ? 'package' : 'packages'}`;
+    : `${source}${check.count} ${check.count === 1 ? 'package' : 'packages'}`;
 }
 
 function CheckDetails(props: { check: UpdateCheck }) {
@@ -66,9 +67,33 @@ function CheckDetails(props: { check: UpdateCheck }) {
         <p>{check().problem}</p>
       </Show>
       <Show when={check().source === 'APT' && check().count !== undefined}>
-        <p class="text-muted">
-          The agent checked the local package list. Its last refresh time is unknown.
-        </p>
+        <Show when={check().problem}>
+          <p>
+            The agent last reported {check().count} pending{' '}
+            {check().count === 1 ? 'package' : 'packages'}.
+          </p>
+        </Show>
+        <Show
+          when={check().aptRefreshMarkerAt}
+          fallback={
+            <p class="text-muted">
+              The agent could not confirm when the local package lists were refreshed.
+            </p>
+          }
+        >
+          {(when) => (
+            <p class="text-muted">
+              APT recorded a list refresh on{' '}
+              <time dateTime={new Date(when()).toISOString()}>
+                {new Date(when()).toLocaleString()}
+              </time>
+              . Some repositories may have failed to refresh.
+            </p>
+          )}
+        </Show>
+        <Show when={check().problem}>
+          <p>Check the package lists on this machine before relying on this count.</p>
+        </Show>
       </Show>
       <Show when={check().image}>
         <p class="[overflow-wrap:anywhere]">{check().image}</p>
@@ -156,11 +181,17 @@ export default function SoftwareUpdates() {
     >
       <PageHeader
         title="Software updates"
-        description="Review package and image checks from the last 24 hours. Security fixes are not classified."
+        description="APT counts need a check and a recorded list refresh within 24 hours. Security fixes are not classified."
         descriptionVisibility="always"
         updateDocumentTitle={false}
       />
-      <AptPermission />
+      <AptPermission>
+        <p>
+          With APT checks enabled, development agents also look for a local package index and send
+          Pulse and configured observers the latest recorded refresh time when available. This check
+          never refreshes the lists.
+        </p>
+      </AptPermission>
       <Switch>
         <Match when={error?.()}>
           <div role="alert">

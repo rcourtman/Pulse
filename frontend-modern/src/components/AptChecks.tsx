@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from 'solid-js';
+import { For, Show, createMemo, createSignal, type JSX } from 'solid-js';
 import type { Resource, ResourceAgentMeta } from '@/types/resource';
 import { getOrgID } from '@/utils/apiClient';
 import { InlineNotice } from './shared/InlineNotice';
@@ -79,7 +79,7 @@ export function AptUpgradeNotice(props: { resources: readonly Resource[]; userna
   );
 }
 
-export function AptPermission(props: { agents?: ResourceAgentMeta[] }) {
+export function AptPermission(props: { agents?: ResourceAgentMeta[]; children?: JSX.Element }) {
   return (
     <TechnicalDetailsDisclosure
       title="How to allow or stop APT checks"
@@ -119,6 +119,7 @@ export function AptPermission(props: { agents?: ResourceAgentMeta[] }) {
           update count, names and versions for up to 200 packages, an inventory fingerprint, check
           time, error status and whether a restart is needed.
         </p>
+        {props.children}
         <div class="space-y-1">
           <p>Set one value in the agent’s service environment and restart the agent.</p>
           <p>

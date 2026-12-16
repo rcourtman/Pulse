@@ -22,7 +22,14 @@ function machine(fields: Partial<Resource> = {}): Resource {
 }
 function apt(fields: Partial<HostPackageUpdateStatus> = {}): Resource['agent'] {
   return {
-    packageUpdates: { supported: true, manager: 'apt', pendingCount: 0, checkedAt, ...fields },
+    packageUpdates: {
+      supported: true,
+      manager: 'apt',
+      pendingCount: 0,
+      checkedAt,
+      aptRefreshMarkerAt: checkedAt,
+      ...fields,
+    },
   };
 }
 const row = (fields: Partial<Resource>) => softwareUpdateRows([machine(fields)], now)[0];
@@ -50,6 +57,68 @@ describe('Software update evidence', () => {
   ])('does not clear a machine from invalid evidence %j', (fields) => {
     expect(row({ agent: apt(fields) }).state).toBe('unknown');
   });
+  it.each([
+    undefined,
+    '',
+    'unknown',
+    '0001-01-01T00:00:00Z',
+    '2026-12-15T08:00:30Z',
+    '2026-12-20T08:00:00Z',
+  ])(
+    'withholds an all-clear for missing or impossible APT refresh evidence %s',
+    (aptRefreshMarkerAt) => {
+      expect(row({ agent: apt({ aptRefreshMarkerAt }) })).toMatchObject({
+        state: 'unknown',
+        checks: [{ count: 0, problem: 'APT list refresh unknown', aptRefreshMarkerAt: undefined }],
+      });
+    },
+  );
+  it('ages the refresh independently of the check and keeps the old observation inspectable', () => {
+    const marker = now - 24 * 60 * 60_000;
+    const resource = machine({
+      agent: apt({
+        pendingCount: 1,
+        rebootRequired: true,
+        aptRefreshMarkerAt: new Date(marker).toISOString(),
+        packages: [{ name: 'curl' }],
+      }),
+    });
+    expect(softwareUpdateRows([resource], now)[0].state).toBe('pending');
+    expect(softwareUpdateRows([resource], now + 1)[0]).toMatchObject({
+      state: 'unknown',
+      reboot: true,
+      checks: [
+        {
+          count: 1,
+          aptRefreshMarkerAt: marker,
+          problem: 'APT list refresh over 24 hours ago',
+          packages: [{ name: 'curl' }],
+        },
+      ],
+    });
+  });
+  it('keeps independent Proxmox evidence when the agent is stale or the list age is unknown', () => {
+    const proxmox = {
+      pendingUpdatesStatus: 'checked',
+      pendingUpdatesCheckedAt: checkedAt,
+      pendingUpdates: 4,
+    } as const;
+    for (const agent of [{ ...apt(), stale: true }, apt({ aptRefreshMarkerAt: undefined })]) {
+      expect(row({ agent }).state).toBe('unknown');
+      expect(row({ agent, proxmox })).toMatchObject({ state: 'pending', conflict: false });
+    }
+  });
+  it('does not let refresh evidence override opt-out, failure or an expired check', () => {
+    expect(row({ agent: { ...apt(), aptCheckState: 'disabled' } }).checks[0]).toEqual({
+      source: 'APT',
+      problem: 'APT checks are off on this machine',
+    });
+    expect(row({ agent: apt({ error: 'failed' }) }).checks[0].problem).toBe('Package check failed');
+    expect(row({ agent: apt({ checkedAt: '2026-12-01T08:00:00Z' }) }).checks[0].problem).toBe(
+      'Last check was over a day ago',
+    );
+  });
+
   it('retains a bounded package list independently of the total', () => {
     const packages = [{ name: 'openssl', installedVersion: '1', availableVersion: '2' }];
     expect(

@@ -242,15 +242,16 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 			}
 		}
 		agent.PackageUpdates = &AgentPackageUpdateMeta{
-			Supported:      host.PackageUpdates.Supported,
-			Manager:        host.PackageUpdates.Manager,
-			InventoryHash:  host.PackageUpdates.InventoryHash,
-			PendingCount:   host.PackageUpdates.PendingCount,
-			Packages:       packages,
-			CheckedAt:      host.PackageUpdates.CheckedAt,
-			ObservedAt:     host.PackageUpdates.ObservedAt,
-			RebootRequired: host.PackageUpdates.RebootRequired,
-			Error:          host.PackageUpdates.Error,
+			Supported:          host.PackageUpdates.Supported,
+			Manager:            host.PackageUpdates.Manager,
+			InventoryHash:      host.PackageUpdates.InventoryHash,
+			PendingCount:       host.PackageUpdates.PendingCount,
+			Packages:           packages,
+			CheckedAt:          host.PackageUpdates.CheckedAt,
+			APTRefreshMarkerAt: host.PackageUpdates.APTRefreshMarkerAt,
+			ObservedAt:         host.PackageUpdates.ObservedAt,
+			RebootRequired:     host.PackageUpdates.RebootRequired,
+			Error:              host.PackageUpdates.Error,
 		}
 	}
 	if host.StorageCleanup != nil {

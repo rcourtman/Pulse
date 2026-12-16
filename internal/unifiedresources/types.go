@@ -944,15 +944,16 @@ const (
 )
 
 type AgentPackageUpdateMeta struct {
-	Supported      bool                 `json:"supported"`
-	Manager        string               `json:"manager,omitempty"`
-	InventoryHash  string               `json:"inventoryHash,omitempty"`
-	PendingCount   int                  `json:"pendingCount"`
-	Packages       []AgentPackageUpdate `json:"packages,omitempty"`
-	CheckedAt      time.Time            `json:"checkedAt,omitempty"`
-	ObservedAt     time.Time            `json:"observedAt,omitempty"`
-	RebootRequired bool                 `json:"rebootRequired,omitempty"`
-	Error          string               `json:"error,omitempty"`
+	Supported          bool                 `json:"supported"`
+	Manager            string               `json:"manager,omitempty"`
+	InventoryHash      string               `json:"inventoryHash,omitempty"`
+	PendingCount       int                  `json:"pendingCount"`
+	Packages           []AgentPackageUpdate `json:"packages,omitempty"`
+	APTRefreshMarkerAt time.Time            `json:"aptRefreshMarkerAt,omitzero"`
+	CheckedAt          time.Time            `json:"checkedAt,omitempty"`
+	ObservedAt         time.Time            `json:"observedAt,omitempty"`
+	RebootRequired     bool                 `json:"rebootRequired,omitempty"`
+	Error              string               `json:"error,omitempty"`
 }
 
 type AgentPackageUpdate struct {

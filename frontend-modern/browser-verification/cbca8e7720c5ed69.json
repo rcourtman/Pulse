@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "f396783f95932275238ad002c1feadc2493ba769",
+  "verified_at": "2026-12-16T00:00:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AptChecks.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx",
+    "frontend-modern/src/types/api.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AptChecks.tsx": "e325856243a92e0949eb73b6f785f9cd62e543e4f1241328f22881c69ae5cc1c",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "d38c662b047eb150a5c2085afbcb27aa521aeed34321c110a005058ce6e12962",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "06d79b46d27fe6db9b878029256f311a27f57140d0107fe6f8bbe1c5bde7a4bd",
+    "frontend-modern/src/types/api.ts": "67641a4488627dbd5a2ddb0c3c64072824304db810f71e4300e1565725cb6659"
+  },
+  "routes": [
+    "/",
+    "/infrastructure",
+    "/settings/infrastructure",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium production frontend with Software updates unavailable by URL and navigation. Existing infrastructure upgrade notice, permission states and local instructions remain available.",
+    "Development test build with current APT zero and pending counts, restart flag, old lists with zero, undated lists with a count, impossible date, disabled checks, missing reports and failed checks.",
+    "A stale linked agent with current Proxmox data, two conflicting current reports, independent image evidence, partial version details, no matching rows, empty, failed, loading and recovered data."
+  ],
+  "interactions": [
+    "Open the release URL and home page. Follow the upgrade notice with the keyboard, expand instructions, inspect statuses, collapse with Space, dismiss the notice and reload settings.",
+    "Enter from the header with the keyboard, expand consent details and collapse with focus retained. Hover and focus the current machine, open its versions and compare check and list timestamps.",
+    "Expand the mixed-source row. Select Needs checking and inspect old and unknown list details, including the last reported count. Search by package, clear with Escape, re-enter text, clear filters and open image digests.",
+    "Reload to verify collapsed rows, inspect empty data, retry a failed request, delay the initial response and confirm recovery. Inspect desktop, intermediate and phone layouts for wrapping and overflow."
+  ]
+}

@@ -474,14 +474,16 @@ type HostPackageUpdate struct {
 }
 
 type HostPackageUpdateSnapshot struct {
-	Supported      bool                `json:"supported"`
-	Manager        string              `json:"manager,omitempty"`
-	InventoryHash  string              `json:"inventory_hash,omitempty"`
-	PendingCount   int                 `json:"pending_count"`
-	Packages       []HostPackageUpdate `json:"packages,omitempty"`
-	CheckedAt      time.Time           `json:"checked_at,omitempty"`
-	RebootRequired bool                `json:"reboot_required,omitempty"`
-	Error          string              `json:"error,omitempty"`
+	Supported     bool                `json:"supported"`
+	Manager       string              `json:"manager,omitempty"`
+	InventoryHash string              `json:"inventory_hash,omitempty"`
+	PendingCount  int                 `json:"pending_count"`
+	Packages      []HostPackageUpdate `json:"packages,omitempty"`
+	// Collector-only evidence. Never part of an action payload or inventory hash.
+	APTRefreshMarkerAt time.Time `json:"-"`
+	CheckedAt          time.Time `json:"checked_at,omitempty"`
+	RebootRequired     bool      `json:"reboot_required,omitempty"`
+	Error              string    `json:"error,omitempty"`
 }
 
 const (

@@ -9,6 +9,7 @@ import {
 export type UpdateCheck = {
   source: 'APT' | 'Proxmox' | 'Image registry';
   checkedAt?: number;
+  aptRefreshMarkerAt?: number;
   // A missing count always means unknown, even if the wire value defaults to zero.
   count?: number;
   problem?: string;
@@ -34,8 +35,13 @@ function time(value?: string) {
   return parsed > 0 ? parsed : undefined;
 }
 
+const day = 24 * 60 * 60_000;
+
 function observation(check: UpdateCheck, resource: Resource, now: number): UpdateCheck {
   if (check.problem) return check;
+  if (check.source === 'APT' && resource.agent?.stale) {
+    return { ...check, rebootRequired: undefined, problem: 'Agent stopped reporting' };
+  }
   const problem =
     resource.health?.verdict === 'stale'
       ? 'Monitoring data is stale'
@@ -45,14 +51,24 @@ function observation(check: UpdateCheck, resource: Resource, now: number): Updat
           ? 'Check time unavailable'
           : check.checkedAt > now + 5 * 60_000
             ? 'Check time is in the future'
-            : now - check.checkedAt > 24 * 60 * 60_000
+            : now - check.checkedAt > day
               ? 'Last check was over a day ago'
               : check.count === undefined || !Number.isSafeInteger(check.count) || check.count < 0
                 ? 'Invalid update count'
                 : undefined;
-  if (!problem) return check;
-  // Preserve the observation for inspection without presenting it as current.
-  return { ...check, problem };
+  if (problem) return { ...check, rebootRequired: undefined, problem };
+  if (check.source !== 'APT') return check;
+
+  // Use the same review window for both clocks. Receiving a cached result
+  // again cannot make its package lists newer.
+  const marker = check.aptRefreshMarkerAt;
+  if (!marker || !check.checkedAt || marker > check.checkedAt || marker > now) {
+    return { ...check, aptRefreshMarkerAt: undefined, problem: 'APT list refresh unknown' };
+  }
+  if (now - marker > day) {
+    return { ...check, problem: 'APT list refresh over 24 hours ago' };
+  }
+  return check;
 }
 
 function packageChecks(resource: Resource): UpdateCheck[] {
@@ -79,6 +95,7 @@ function packageChecks(resource: Resource): UpdateCheck[] {
       problem,
       ...(!problem && {
         count: apt.pendingCount,
+        aptRefreshMarkerAt: time(apt.aptRefreshMarkerAt),
         packages: apt.packages,
         rebootRequired: apt.rebootRequired,
       }),
@@ -164,7 +181,8 @@ export function softwareUpdateRows(resources: readonly Resource[], now: number):
       checks,
       state,
       conflict,
-      reboot: valid.some((check) => check.rebootRequired),
+      // A recent local restart flag is independent of package list age.
+      reboot: checks.some((check) => check.rebootRequired),
     });
   }
   const rank = { pending: 0, unknown: 1, reported: 2 };

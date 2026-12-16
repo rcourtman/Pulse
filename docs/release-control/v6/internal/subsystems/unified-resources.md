@@ -4425,6 +4425,8 @@ application resource-provider or WebSocket lifecycle.
 
 ## Current State
 
+Development builds evaluate the APT refresh marker and simulation time separately on the same resource. Both must be within 24 hours for a current count. Old or undated counts remain historical, including zero. An independent current Proxmox report can still supply a count with its source identified. A local restart flag depends on a current agent check, independently of list age.
+
 The agent's aptCheckState distinguishes permission from a package count. A disabled state needs the existing APT capability observation. Unsupported and unknown observations cannot be counted as disabled machines. Count each reporting agent once across linked resources.
 
 ### Infrastructure Map macOS host version normalization and storage capacity bytes projection (27 November 2026)

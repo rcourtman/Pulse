@@ -181,6 +181,7 @@ test("development builds open software updates from the header and on reload", a
           manager: "apt",
           pendingCount: 3,
           checkedAt,
+          aptRefreshMarkerAt: new Date(Date.now() - 3600000).toISOString(),
           rebootRequired: true,
           packages: [
             {
@@ -195,6 +196,35 @@ test("development builds open software updates from the header and on reload", a
         pendingUpdates: 3,
         pendingUpdatesStatus: "checked",
         pendingUpdatesCheckedAt: checkedAt,
+      },
+    },
+    {
+      ...base,
+      id: "old-lists",
+      name: "Vault",
+      displayName: "Vault",
+      agent: {
+        packageUpdates: {
+          supported: true,
+          manager: "apt",
+          pendingCount: 0,
+          checkedAt,
+          aptRefreshMarkerAt: new Date(Date.now() - 48 * 3600000).toISOString(),
+        },
+      },
+    },
+    {
+      ...base,
+      id: "unknown-lists",
+      name: "Mirror",
+      displayName: "Mirror",
+      agent: {
+        packageUpdates: {
+          supported: true,
+          manager: "apt",
+          pendingCount: 2,
+          checkedAt,
+        },
       },
     },
     {
@@ -263,6 +293,7 @@ test("development builds open software updates from the header and on reload", a
   const gateway = page.getByRole("button", { name: /Gateway/ });
   await expect(gateway).toContainText("3 packages");
   await gateway.press("Enter");
+  await expect(page.getByText(/APT recorded a list refresh on/)).toBeVisible();
   await expect(page.getByText("openssl", { exact: true })).toBeVisible();
   await expect(
     page.getByText(/Version details unavailable for 2 packages/),
@@ -277,6 +308,19 @@ test("development builds open software updates from the header and on reload", a
     "Package check failed",
   );
   await expect(gateway).toHaveCount(0);
+  const vault = page.getByRole("button", { name: /Vault/ });
+  await expect(vault).toContainText("APT list refresh over 24 hours ago");
+  await vault.press("Enter");
+  await expect(
+    page.getByText("The agent last reported 0 pending packages."),
+  ).toBeVisible();
+  const mirror = page.getByRole("button", { name: /Mirror/ });
+  await expect(mirror).toContainText("APT list refresh unknown");
+  await mirror.click();
+  await expect(
+    page.getByText("The agent last reported 2 pending packages."),
+  ).toBeVisible();
+  await expect(page.getByText(/No updates reported/)).toHaveCount(0);
   await page.getByRole("searchbox", { name: /Search systems/ }).fill("openssl");
   await page.getByRole("button", { name: "Clear filters" }).click();
   await page.getByRole("button", { name: /Web service/ }).click();

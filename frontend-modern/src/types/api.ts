@@ -492,6 +492,8 @@ export interface HostPackageUpdateStatus {
   pendingCount: number;
   packages?: HostPackageUpdate[];
   checkedAt?: string;
+  /** A local APT refresh marker, independent of the simulated upgrade time. */
+  aptRefreshMarkerAt?: string;
   rebootRequired?: boolean;
   error?: string;
 }

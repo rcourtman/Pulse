@@ -36,6 +36,7 @@ function server(count: number): Resource {
         supported: true,
         pendingCount: count,
         checkedAt: new Date().toISOString(),
+        aptRefreshMarkerAt: new Date(Date.now() - 3600000).toISOString(),
         rebootRequired: true,
         packages: [{ name: 'curl', installedVersion: '1.2', availableVersion: '2.1' }],
       },

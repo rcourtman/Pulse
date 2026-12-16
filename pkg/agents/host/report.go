@@ -283,14 +283,17 @@ type HostInfo struct {
 // the host OS. It reports only package identifiers and versions; execution is
 // a separate typed agent operation and never accepts model-authored commands.
 type PackageUpdateStatus struct {
-	Supported      bool            `json:"supported"`
-	Manager        string          `json:"manager,omitempty"`
-	InventoryHash  string          `json:"inventoryHash,omitempty"`
-	PendingCount   int             `json:"pendingCount"`
-	Packages       []PackageUpdate `json:"packages,omitempty"`
-	CheckedAt      time.Time       `json:"checkedAt,omitempty"`
-	RebootRequired bool            `json:"rebootRequired,omitempty"`
-	Error          string          `json:"error,omitempty"`
+	Supported     bool            `json:"supported"`
+	Manager       string          `json:"manager,omitempty"`
+	InventoryHash string          `json:"inventoryHash,omitempty"`
+	PendingCount  int             `json:"pendingCount"`
+	Packages      []PackageUpdate `json:"packages,omitempty"`
+	// The latest local refresh marker visible at check time. It does not
+	// guarantee that every repository was reachable.
+	APTRefreshMarkerAt time.Time `json:"aptRefreshMarkerAt,omitzero"`
+	CheckedAt          time.Time `json:"checkedAt,omitempty"`
+	RebootRequired     bool      `json:"rebootRequired,omitempty"`
+	Error              string    `json:"error,omitempty"`
 }
 
 // PackageUpdate identifies one package visible in the package manager's
