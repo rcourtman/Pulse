@@ -568,5 +568,42 @@ class UpgradeV6DocsTest(unittest.TestCase):
             with self.subTest(source=source_name, marker=marker):
                 self.assertIn(marker, content)
 
+    def test_apt_upgrade_opt_in_docs_match_runtime(self):
+        for rel in ('UPGRADE_v6.md', 'FAQ.md'):
+            canonical = ROOT / 'docs' / rel
+            shipped = ROOT / 'frontend-modern/public/docs' / rel
+            with self.subTest(guide=rel):
+                self.assertEqual(canonical.read_bytes(), shipped.read_bytes())
+                text = prose(canonical.read_text(encoding='utf-8'))
+                for phrase in (
+                    'PULSE_ENABLE_APT_UPDATE_CHECKS=true',
+                    '--enable-apt-update-checks',
+                    'unknown rather than zero',
+                    'Settings → Infrastructure → How to allow or stop APT checks',
+                    'Off after upgrade',
+                    'Automatic on older agent',
+                    'Waiting for a report',
+                    'Agent stopped reporting',
+                    'only hides',
+                    'safe service profile',
+                    'UNIFIED_AGENT.md#features',
+                ):
+                    self.assertIn(phrase, text)
+
+        apt_checks_tsx = (ROOT / 'frontend-modern/src/components/AptChecks.tsx').read_text(encoding='utf-8')
+        for marker in (
+            "agent.aptCheckState === 'disabled-after-upgrade'",
+            "return 'Off after upgrade'",
+            "'Automatic on older agent'",
+            "'Waiting for a report'",
+            "return 'Agent stopped reporting'",
+            'title="How to allow or stop APT checks"',
+            'dismissLabel="Dismiss APT upgrade notice"',
+            'PULSE_ENABLE_APT_UPDATE_CHECKS=true',
+            'Remove the systemd override before changing the agent',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, apt_checks_tsx)
+
 if __name__ == '__main__':
     unittest.main()

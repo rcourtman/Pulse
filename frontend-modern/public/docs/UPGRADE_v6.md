@@ -344,7 +344,20 @@ command, URL or report.
   **Settings → Infrastructure → Agent Doctor** so `install.ps1` prepares a `.exe`
   binary while keeping the saved agent ID and hostname, and trusting any private
   or self-signed HTTPS certificate in the Windows **Local Machine** Trusted Root
-  Certification Authorities store).
+  Certification Authorities store). On Linux, upgrading from an older agent that
+  checked for pending APT packages automatically turns APT checks off by default
+  until you opt in locally on that machine (`PULSE_ENABLE_APT_UPDATE_CHECKS=true`
+  in the agent service environment or `--enable-apt-update-checks`, then
+  restart). Off or missing means the pending package count is unknown rather
+  than zero (independent Proxmox checks can still report updates). Open
+  **Settings → Infrastructure → How to allow or stop APT checks** (or follow the
+  dismissible upgrade notice, which only hides the banner in your browser) to
+  review per-agent status (`Off after upgrade`, `Off`, `On`, `Automatic on older
+  agent`, `Unsupported`, `Check failed`, `Waiting for a report`, `No report`, or
+  `Agent stopped reporting`) and local setup steps. Remove any systemd APT
+  drop-in override before applying or rolling back the safe service profile,
+  then restore it and restart afterwards. See
+  [Unified Agent](UNIFIED_AGENT.md#features) for the full systemd instructions.
 - If monitoring was paused for backup safety, restore only its previously active
   services/timers after independent thaw, every-covered-filesystem writes and
   workload liveness checks pass. An OK backup task is not that proof.
