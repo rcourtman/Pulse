@@ -3,7 +3,7 @@ import {
   getSelfHostedFeaturesForRole,
 } from './selfHostedFeatureCatalog.generated';
 
-type SelfHostedTierKey = 'community' | 'relay' | 'pro' | 'business';
+type SelfHostedTierKey = 'community' | 'companion' | 'relay' | 'pro' | 'business';
 
 export interface SelfHostedPlanDefinition {
   tier: SelfHostedTierKey;
@@ -106,18 +106,25 @@ interface SelfHostedCommercialPresentation {
   footerLinks: readonly SelfHostedLinkCTA[];
 }
 
+const catalogTierForSelfHostedTier = (tier: SelfHostedTierKey): 'community' | 'relay' | 'pro' => {
+  if (tier === 'business') return 'pro';
+  if (tier === 'companion') return 'community';
+  return tier;
+};
+
 const getTierEntitlementHighlights = (tier: SelfHostedTierKey): readonly string[] =>
-  getSelfHostedFeaturesForRole(tier === 'business' ? 'pro' : tier, 'primary_pillar').map(
+  getSelfHostedFeaturesForRole(catalogTierForSelfHostedTier(tier), 'primary_pillar').map(
     (entry) => entry.comparisonName,
   );
 
 const getTierIncludedExtras = (tier: SelfHostedTierKey): readonly string[] =>
-  getSelfHostedFeaturesForRole(tier === 'business' ? 'pro' : tier, 'included_extra').map(
+  getSelfHostedFeaturesForRole(catalogTierForSelfHostedTier(tier), 'included_extra').map(
     (entry) => entry.displayName,
   );
 
 const SELF_HOSTED_PLAN_DEFAULT_ENTITLEMENT_LABELS: Record<SelfHostedTierKey, string> = {
   community: 'Community',
+  companion: 'Cloud Companion',
   relay: 'Relay',
   pro: 'Pulse Pro',
   business: 'Pulse Business',
@@ -130,6 +137,8 @@ export function getSelfHostedPlanEntitlementSummary(
   switch (tier) {
     case 'community':
       return `${planLabel} is active on this instance. It includes self-hosted monitoring, 90-day metric history, watch-only Patrol, update alerts, and SSO.`;
+    case 'companion':
+      return `${planLabel} is active on this instance. It includes off-site outage watchdog alerts and zero-config HTTPS browser remote access alongside all Community monitoring features.`;
     case 'relay':
       return `${planLabel} is active on this instance. It includes Pulse Mobile pairing and push notifications until 31 March 2027.`;
     case 'pro':
@@ -220,6 +229,27 @@ export const SELF_HOSTED_PLAN_DEFINITIONS: readonly SelfHostedPlanDefinition[] =
     comparisonGroups: BUSINESS_COMPARISON_GROUPS,
     highlights: BUSINESS_COMPARISON_GROUPS.flatMap((group) => group.items),
   },
+  {
+    tier: 'companion',
+    name: 'Cloud Companion',
+    price: '$5/month',
+    subline: 'or $49/year',
+    billingExtrasSummary: 'Off-site outage watchdog and HTTPS remote access',
+    entitlementSummary: getSelfHostedPlanEntitlementSummary('companion'),
+    entitlementHighlights: [
+      'Off-site outage watchdog alerts',
+      'Zero-config HTTPS browser remote access',
+    ],
+    includedExtras: [],
+    comparisonSummary:
+      'Off-site outage alerts when your server or home internet goes dark, plus zero-config HTTPS browser access on the standard Community build.',
+    comparisonTagline: 'Off-site watchdog and remote access',
+    highlights: [
+      'Off-site dead-man outage alerts (Discord, Slack, ntfy, webhook)',
+      'Zero-config HTTPS browser remote access without port forwarding',
+      'Runs on the standard Community build with no reinstall',
+    ],
+  },
 ] as const;
 
 export const SELF_HOSTED_PLAN_BY_TIER: Record<SelfHostedTierKey, SelfHostedPlanDefinition> = {
@@ -227,6 +257,7 @@ export const SELF_HOSTED_PLAN_BY_TIER: Record<SelfHostedTierKey, SelfHostedPlanD
   relay: SELF_HOSTED_PLAN_DEFINITIONS[1],
   pro: SELF_HOSTED_PLAN_DEFINITIONS[2],
   business: SELF_HOSTED_PLAN_DEFINITIONS[3],
+  companion: SELF_HOSTED_PLAN_DEFINITIONS[4],
 };
 
 export function getSelfHostedPlanDefinitionForBillingTier(
@@ -236,6 +267,11 @@ export function getSelfHostedPlanDefinitionForBillingTier(
     case 'community':
     case 'free':
       return SELF_HOSTED_PLAN_BY_TIER.community;
+    case 'companion':
+    case 'companion_trial':
+    case 'companion_monthly':
+    case 'companion_annual':
+      return SELF_HOSTED_PLAN_BY_TIER.companion;
     case 'relay':
       return SELF_HOSTED_PLAN_BY_TIER.relay;
     case 'pro':

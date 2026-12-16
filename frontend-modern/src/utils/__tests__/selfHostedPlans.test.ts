@@ -23,6 +23,7 @@ describe('selfHostedPlans', () => {
       'Relay',
       'Pro',
       'Business',
+      'Cloud Companion',
     ]);
 
     const monitoringScopeRow = SELF_HOSTED_FEATURE_ROWS.find(
@@ -217,6 +218,7 @@ describe('selfHostedPlans', () => {
       { tier: 'relay', extras: 'Pulse Mobile pairing and push' },
       { tier: 'pro', extras: 'Patrol modes and team controls' },
       { tier: 'business', extras: 'Unlimited seats, custom branding, and team controls' },
+      { tier: 'companion', extras: 'Off-site outage watchdog and HTTPS remote access' },
     ]);
     // Metric history is free on every plan, so it is not a comparison row.
     expect(SELF_HOSTED_FEATURE_ROWS.find((row) => row.key === 'history')).toBeUndefined();
@@ -254,6 +256,12 @@ describe('selfHostedPlans', () => {
     );
     expect(getSelfHostedPlanDefinitionForBillingTier('community')).toBe(
       SELF_HOSTED_PLAN_BY_TIER.community,
+    );
+    expect(getSelfHostedPlanDefinitionForBillingTier('companion')).toBe(
+      SELF_HOSTED_PLAN_BY_TIER.companion,
+    );
+    expect(getSelfHostedPlanDefinitionForBillingTier('companion_trial')).toBe(
+      SELF_HOSTED_PLAN_BY_TIER.companion,
     );
     expect(getSelfHostedPlanDefinitionForBillingTier('relay')).toBe(SELF_HOSTED_PLAN_BY_TIER.relay);
     expect(getSelfHostedPlanDefinitionForBillingTier('pro')).toBe(SELF_HOSTED_PLAN_BY_TIER.pro);

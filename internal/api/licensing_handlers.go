@@ -1097,6 +1097,178 @@ func (h *LicenseHandlers) HandleActivateLicense(w http.ResponseWriter, r *http.R
 	json.NewEncoder(w).Encode(response)
 }
 
+// CompanionTrialRequestBody is the admin request to send a 14-day Cloud Companion trial code.
+type CompanionTrialRequestBody struct {
+	Email string `json:"email"`
+}
+
+// CompanionTrialConfirmBody is the admin request to confirm and activate a 14-day Cloud Companion trial.
+type CompanionTrialConfirmBody struct {
+	Email string `json:"email"`
+	Code  string `json:"code"`
+}
+
+// HandleRequestCompanionTrial handles POST /api/license/trials/companion/request.
+func (h *LicenseHandlers) HandleRequestCompanionTrial(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if h.hostedMode {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": false,
+			"message": "Self-hosted Cloud Companion trials are not available on hosted workspaces",
+		})
+		return
+	}
+
+	var req CompanionTrialRequestBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": false,
+			"message": "Invalid request body",
+		})
+		return
+	}
+	if strings.TrimSpace(req.Email) == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": false,
+			"message": "Email address is required",
+		})
+		return
+	}
+
+	service, _, err := h.getTenantComponents(r.Context())
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": false,
+			"message": "Licensing service is unavailable",
+		})
+		return
+	}
+
+	result, err := service.RequestCompanionTrial(r.Context(), req.Email)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to request Cloud Companion trial")
+		statusCode := http.StatusBadRequest
+		var serverErr *licenseServerErrorModel
+		if errors.As(err, &serverErr) && serverErr.StatusCode >= 400 && serverErr.StatusCode < 600 && serverErr.StatusCode != http.StatusUnauthorized {
+			statusCode = serverErr.StatusCode
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(statusCode)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": false,
+			"message": userFriendlyActivationError(err),
+		})
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"success":            true,
+		"status":             result.Status,
+		"message":            result.Message,
+		"expires_in_seconds": result.ExpiresInSeconds,
+	})
+}
+
+// HandleConfirmCompanionTrial handles POST /api/license/trials/companion/confirm.
+func (h *LicenseHandlers) HandleConfirmCompanionTrial(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if h.hostedMode {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(ActivateLicenseResponse{
+			Success: false,
+			Message: "Self-hosted Cloud Companion trials are not available on hosted workspaces",
+		})
+		return
+	}
+
+	var req CompanionTrialConfirmBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&req); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(ActivateLicenseResponse{
+			Success: false,
+			Message: "Invalid request body",
+		})
+		return
+	}
+	if strings.TrimSpace(req.Email) == "" || strings.TrimSpace(req.Code) == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(ActivateLicenseResponse{
+			Success: false,
+			Message: "Email address and verification code are required",
+		})
+		return
+	}
+
+	service, persistence, err := h.getTenantComponents(r.Context())
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(ActivateLicenseResponse{
+			Success: false,
+			Message: "Licensing service is unavailable",
+		})
+		return
+	}
+
+	orgID := GetOrgID(r.Context())
+	lic, err := service.ConfirmCompanionTrial(r.Context(), req.Email, req.Code)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to confirm Cloud Companion trial")
+		statusCode := http.StatusBadRequest
+		var serverErr *licenseServerErrorModel
+		if errors.As(err, &serverErr) && serverErr.StatusCode >= 400 && serverErr.StatusCode < 600 && serverErr.StatusCode != http.StatusUnauthorized {
+			statusCode = serverErr.StatusCode
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(statusCode)
+		_ = json.NewEncoder(w).Encode(ActivateLicenseResponse{
+			Success: false,
+			Message: userFriendlyActivationError(err),
+		})
+		return
+	}
+
+	if service.IsActivated() {
+		h.stopHostedEntitlementRefreshLoop(orgID)
+		h.stopLegacyExchangeRetry(orgID)
+		service.StartGrantRefresh(context.Background())
+		service.StartInstallationStatusPoll(context.Background())
+		if persistence != nil {
+			_ = persistence.Delete()
+		}
+		log.Info().
+			Str("tier", string(lic.Claims.Tier)).
+			Msg("Cloud Companion 14-day trial activated")
+	}
+
+	h.syncReleaseDemoFixtureRuntime(orgID, service)
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(ActivateLicenseResponse{
+		Success: true,
+		Message: "Cloud Companion 14-day trial activated",
+		Status:  service.Status(),
+	})
+}
+
 // HandleCheckoutStart handles GET /auth/license-purchase-start.
 // It mints a short-lived signed return token and redirects the operator into
 // Pulse Account so checkout can safely return to the local instance.

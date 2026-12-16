@@ -627,6 +627,8 @@ var allRouteAllowlist = []string{
 	"/api/license/features",
 	"/api/license/activate",
 	"/api/license/clear",
+	"POST /api/license/trials/companion/request",
+	"POST /api/license/trials/companion/confirm",
 	"GET /api/license/runtime-capabilities",
 	"GET /api/license/commercial-posture",
 	"GET /api/license/entitlements",

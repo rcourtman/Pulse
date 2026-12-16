@@ -1968,3 +1968,38 @@ func TestLicenseGatedEmptyResponse_HostedEntitlementsReturnEmptyArrayWhenLocked(
 		t.Fatalf("expected empty array [], got %s", rec.Body.String())
 	}
 }
+
+func TestHandleCompanionTrialEndpoints_ValidationAndHostedRefusal(t *testing.T) {
+	tempDir := t.TempDir()
+	mtp := config.NewMultiTenantPersistence(tempDir)
+
+	hostedHandler := NewLicenseHandlers(mtp, true)
+	req := httptest.NewRequest(http.MethodPost, "/api/license/trials/companion/request", strings.NewReader(`{"email":"a@example.com"}`))
+	rec := httptest.NewRecorder()
+	hostedHandler.HandleRequestCompanionTrial(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("hosted request expected 403, got %d", rec.Code)
+	}
+
+	req2 := httptest.NewRequest(http.MethodPost, "/api/license/trials/companion/confirm", strings.NewReader(`{"email":"a@example.com","code":"123456"}`))
+	rec2 := httptest.NewRecorder()
+	hostedHandler.HandleConfirmCompanionTrial(rec2, req2)
+	if rec2.Code != http.StatusForbidden {
+		t.Fatalf("hosted confirm expected 403, got %d", rec2.Code)
+	}
+
+	selfHosted := NewLicenseHandlers(mtp, false)
+	badReq := httptest.NewRequest(http.MethodPost, "/api/license/trials/companion/request", strings.NewReader(`{"email":""}`))
+	badRec := httptest.NewRecorder()
+	selfHosted.HandleRequestCompanionTrial(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("empty email expected 400, got %d", badRec.Code)
+	}
+
+	badConfirm := httptest.NewRequest(http.MethodPost, "/api/license/trials/companion/confirm", strings.NewReader(`{"email":"a@example.com","code":""}`))
+	badConfirmRec := httptest.NewRecorder()
+	selfHosted.HandleConfirmCompanionTrial(badConfirmRec, badConfirm)
+	if badConfirmRec.Code != http.StatusBadRequest {
+		t.Fatalf("empty code expected 400, got %d", badConfirmRec.Code)
+	}
+}
