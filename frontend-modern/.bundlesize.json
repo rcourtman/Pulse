@@ -13,9 +13,6 @@
     "InfrastructureMap": {
       "baselineGzip": 122646
     },
-    "MetricBar": {
-      "baselineGzip": 118759
-    },
     "Settings": {
       "baselineGzip": 111946
     },
@@ -97,6 +94,9 @@
     "DiagnosticsPanel": {
       "baselineGzip": 8109
     },
+    "SoftwareUpdates": {
+      "baselineGzip": 8043
+    },
     "OrganizationSharingPanel": {
       "baselineGzip": 8017
     },
@@ -135,6 +135,9 @@
     },
     "SetupWizard": {
       "baselineGzip": 5873
+    },
+    "PlatformIssueReason": {
+      "baselineGzip": 5867
     },
     "AuditWebhookPanel": {
       "baselineGzip": 5757

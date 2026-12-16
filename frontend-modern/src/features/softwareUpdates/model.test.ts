@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Resource } from '@/types/resource';
 import type { HostPackageUpdateStatus } from '@/types/api';
 import { getFeatureStage } from '@/utils/featureReleases';
-import { softwareUpdateRows } from './model';
+import { bucketFor, groupUpdates, matchesUpdate, sectionFor, softwareUpdateRows } from './model';
 
 const checkedAt = '2026-12-15T08:00:00Z';
 const now = Date.parse(checkedAt) + 60000;
@@ -35,6 +35,40 @@ function apt(fields: Partial<HostPackageUpdateStatus> = {}): Resource['agent'] {
 const row = (fields: Partial<Resource>) => softwareUpdateRows([machine(fields)], now)[0];
 
 describe('Software update evidence', () => {
+  it('separates absent reports from opt-outs and keeps hybrid machines in one group', () => {
+    const disabled = { aptCheckState: 'disabled' } as const;
+    const off = row({ agent: disabled });
+    const partial = row({
+      agent: disabled,
+      proxmox: {
+        pendingUpdatesStatus: 'checked',
+        pendingUpdatesCheckedAt: checkedAt,
+        pendingUpdates: 3,
+      },
+    });
+    const missing = row({ type: 'vm', proxmox: { vmid: 213 }, parentName: 'Tower' });
+    const image = row({ type: 'app-container', docker: { image: 'db:stable' } });
+    const local = row({
+      type: 'app-container',
+      docker: {
+        updateStatus: { error: 'local image', updateAvailable: false, lastChecked: checkedAt },
+      },
+    });
+    const items = [off, partial, missing, image, local];
+    expect(items.map(bucketFor)).toEqual(['excluded', 'pending', 'unknown', 'unknown', 'excluded']);
+    expect(items.map(sectionFor)).toEqual([
+      'disabled',
+      'packages',
+      'missingPackages',
+      'missingImages',
+      'local',
+    ]);
+    expect(Array.from(groupUpdates(items).values()).flat()).toEqual(items);
+    expect(matchesUpdate(missing, 'vm 213')).toBeTruthy();
+    expect(matchesUpdate(missing, 'tower')).toBeTruthy();
+    expect(matchesUpdate(image, 'stable')).toBeTruthy();
+  });
+
   it('stays in development', () => expect(getFeatureStage('softwareUpdates')).toBe('build'));
   it.each([
     ['lists-missing', 'No local package lists found'],
@@ -146,6 +180,7 @@ describe('Software update evidence', () => {
   it('does not let refresh evidence override opt-out, failure or an expired check', () => {
     expect(row({ agent: { ...apt(), aptCheckState: 'disabled' } }).checks[0]).toEqual({
       source: 'APT',
+      coverage: 'disabled',
       problem: 'APT checks are off on this machine',
     });
     expect(row({ agent: apt({ error: 'failed' }) }).checks[0].problem).toBe('Package check failed');

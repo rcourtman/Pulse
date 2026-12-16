@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "15f89f6adbffd26d82acc93f29b0bf1b57162718",
+  "verified_at": "2026-12-16T11:45:04Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx": "8c62506192ca3f87d15b10169b5507d19f62648e68c6259d1ba34db978f632a7",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "c14e916ffb21d366e9013ff04440c43fce2682006b5f5ece815da672fa1463f1",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "70fd5759d3638995e34dfab5f49b1609362003d258a52c6e4570884d4ea42fb2",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "2560d5f57b5dd51063e1e5f8ac98284d3e471ec9d4112ef93cdd69a2734882c1"
+  },
+  "routes": [
+    "/",
+    "/infrastructure",
+    "/settings/infrastructure",
+    "/software-updates",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Release build without a Software updates link, title or route, with the APT upgrade notice and settings help still available",
+    "Anonymised two-page inventory with three image updates, three unchanged images, three unverified machines, 39 missing package reports, eight unchecked images and four exclusions",
+    "Historical and current package versions, truncated inventory, all four metadata reasons, conflicting sources, restart, old, future, disabled, local, pinned and unsupported checks",
+    "Duplicate guest names, online and offline status, loading, empty, no matches, failed read and recovery"
+  ],
+  "interactions": [
+    "Navigate from home with Enter, reload the development page and visit the release route directly. Open and close consent details, follow the settings link, dismiss the notice and reload.",
+    "Select and clear each filter. Expand and collapse groups, hover and focus rows, use Enter and Space, inspect independent source results and image digests.",
+    "Search by parent, guest, image and package. Inspect matching versions, show all 173 reported packages and switch back. Clear with Escape, reset filters and retry a failed load.",
+    "Use the shared table disclosure and row click, follow the Proxmox guest link by ID, check dark appearance, keyboard focus, long image names, wrapping and result cell widths on desktop, tablet and phone."
+  ]
+}

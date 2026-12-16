@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "base_sha": "374840b520e1b9d303b874e8eb8598d2513845a2",
+  "verified_at": "2026-12-16T12:36:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "659d525d03c854c3a34627ab275da07a88abf25d01227bb3b3e1ea6684999227"
+  },
+  "routes": [
+    "/",
+    "/infrastructure",
+    "/settings/infrastructure",
+    "/software-updates",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 393,
+      "height": 727
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "Release build without a Software updates link, title or route, with the APT upgrade notice and settings help still available",
+    "Anonymised two-page inventory with three image updates, three unchanged images, three unverified machines, 39 missing package reports, eight unchecked images and four exclusions",
+    "Historical and current package versions, truncated inventory, all four metadata reasons, conflicting sources, restart, old, future, disabled, local, pinned and unsupported checks",
+    "Duplicate guest names, online and offline status, loading, empty, no matches, failed read and recovery",
+    "Signed-in non-admin viewer with demo data, six lab observations, light, dark and system preferences, and 1,200 generated resources across twelve API pages."
+  ],
+  "interactions": [
+    "Run the release route, opt-in guidance and development journeys across Chromium, Firefox, WebKit and the mobile Chrome and mobile Safari profiles. Confirm a touch on the visible row opens Mirror, with the keyboard disclosure still available.",
+    "Select and clear each filter. Expand and collapse groups, hover and focus rows, use Enter and Space, inspect independent source results and image digests.",
+    "Search by parent, guest, image and package. Inspect matching versions, show all 173 reported packages and switch back. Clear with Escape, reset filters and retry a failed load.",
+    "Use the shared table disclosure and row click, follow the Proxmox guest link by ID, check dark appearance, keyboard focus, long image names, wrapping and result cell widths on desktop, tablet and phone.",
+    "Verify the shared accessible heading on navigation and reload. Open settings help, dismiss the upgrade notice and confirm it stays dismissed after reload.",
+    "Inspect the accessibility tree, heading and expanded state. Check focus after collapse. Open the missing group, find package-1200 on the final page, clear and reconcile all summary counts."
+  ]
+}
