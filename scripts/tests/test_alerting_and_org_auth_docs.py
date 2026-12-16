@@ -229,6 +229,60 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         notif_go = (ROOT / "internal/notifications/notifications.go").read_text(encoding="utf-8")
         self.assertIn("WebhookRateLimitMax    = 10", notif_go)
 
+    def test_alerting_and_rbac_help_document_ui_session_scope_gating(self):
+        alerting_doc = normalized(ALERTING_DOC)
+        rbac_doc = normalized(RBAC_DOC)
+
+        for token in (
+            "Read-only or demo sessions and scoped API tokens without `settings:read` still see truthful delivery-health, paused, and no-destinations status banners on **Alerts → Overview**",
+            "**Turn on delivery** requires a writable session with `monitoring:write`",
+            "**Retry retained deliveries** and **Dismiss retained failures** require a writable session with `settings:write`",
+            "Read-only or demo sessions and API-token sessions without `monitoring:write` keep read access and direct one-click **Timeline** inspection on active alerts",
+            "Maintenance Verification write actions) stay hidden unless the session is writable and carries `monitoring:write`",
+            "Alert-configuration links from active alert cards also require `settings:read`",
+            "the popover shows an inline error with **Retry**",
+        ):
+            with self.subTest(doc="ALERTING.md", token=token):
+                self.assertIn(token, alerting_doc)
+
+        for token in (
+            "Across Alerts, Maintenance, Machines, and Docker, the UI mirrors these session and token boundaries",
+            "Triage and verification writes (acknowledge, snooze, clear, incident notes, per-resource monitoring-policy changes, clearing **Alerts → History**, and Maintenance Verification writes) require a writable session with `monitoring:write`",
+            "Configuration and delivery-activity links require `settings:read`, and notification queue retry/dismiss controls require `settings:write`",
+            "Removing a machine in **Machines** requires a writable org-admin session or an API token with `settings:write` (`RequireOrgAdmin` + `settings:write`)",
+            "Docker host update checks and **Docker live logs** require a writable org-admin session or an API token with `docker:manage` (`RequireOrgAdmin` + `docker:manage`)",
+            "Docker **port check** suggestions require a writable org-admin session (with availability settings access) or an API token with both `settings:read` and `settings:write`, and skip background suggestion polls when unavailable",
+        ):
+            with self.subTest(doc="RBAC.md", token=token):
+                self.assertIn(token, rbac_doc)
+
+        session_caps = (ROOT / "frontend-modern/src/stores/sessionCapabilities.ts").read_text(encoding="utf-8")
+        self.assertIn("export function sessionCanWriteMonitoringMetadata()", session_caps)
+        self.assertIn("export function sessionCanReadSettings()", session_caps)
+        self.assertIn("export function sessionCanWriteSettings()", session_caps)
+
+        settings_caps = (ROOT / "frontend-modern/src/stores/sessionSettingsCapabilities.ts").read_text(encoding="utf-8")
+        self.assertIn("export function sessionCanWriteOrgSettings()", settings_caps)
+        self.assertIn("export function sessionCanManageDocker()", settings_caps)
+        self.assertIn("export function sessionCanManageDockerPortChecks()", settings_caps)
+
+        health_card = (ROOT / "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx").read_text(encoding="utf-8")
+        self.assertIn("const canReviewDeliveryActivity = () =>", health_card)
+        self.assertIn("const canManageQueue = () => !presentationPolicyIsReadOnly() && sessionCanWriteSettings();", health_card)
+
+        paused_card = (ROOT / "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx").read_text(encoding="utf-8")
+        self.assertIn("const canOpenSetup = () => !presentationPolicyIsReadOnly() && sessionCanReadSettings();", paused_card)
+        self.assertIn("sessionCanWriteMonitoringMetadata()", paused_card)
+
+        machines_table = (ROOT / "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx").read_text(encoding="utf-8")
+        self.assertIn("const canManageMachines = () => !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();", machines_table)
+
+        docker_logs = (ROOT / "frontend-modern/src/features/docker/DockerLiveLogs.tsx").read_text(encoding="utf-8")
+        self.assertIn("const canManageDocker = () => !presentationPolicyIsReadOnly() && sessionCanManageDocker();", docker_logs)
+
+        port_checks = (ROOT / "frontend-modern/src/features/docker/DockerPortChecksNotice.tsx").read_text(encoding="utf-8")
+        self.assertIn("sessionCanManageDockerPortChecks()", port_checks)
+
 
 if __name__ == "__main__":
     unittest.main()
