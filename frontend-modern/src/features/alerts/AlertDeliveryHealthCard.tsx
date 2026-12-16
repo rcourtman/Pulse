@@ -5,8 +5,11 @@ import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 import type { NotificationQueueHealth } from '@/api/notifications';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { Card } from '@/components/shared/Card';
-import { sessionCanReadSettings, sessionCanWriteSettings } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanAccessAlertConfiguration,
+  sessionCanManageNotificationQueue,
+} from '@/stores/sessionSettingsCapabilities';
 import {
   ALERT_DESTINATIONS_DELIVERY_NOT_RETRIED_NOTE,
   ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE,
@@ -68,9 +71,10 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
   const knownTerminalFailures = () =>
     (!props.unavailable || props.health?.status === 'unavailable') && terminalFailureCount() > 0;
   const canReviewDeliveryActivity = () =>
-    !presentationPolicyIsReadOnly() && sessionCanReadSettings();
-  // Mirrors POST /api/notifications/queue/retry and dismiss (`ScopeSettingsWrite`).
-  const canManageQueue = () => !presentationPolicyIsReadOnly() && sessionCanWriteSettings();
+    !presentationPolicyIsReadOnly() && sessionCanAccessAlertConfiguration();
+  // Mirrors POST /api/notifications/terminal-failures/retry and dismiss (`RequireAdmin` + `ScopeSettingsWrite`).
+  const canManageQueue = () =>
+    !presentationPolicyIsReadOnly() && sessionCanManageNotificationQueue();
   const actionBusy = () => Boolean(props.retryingFailures || props.dismissingFailures);
 
   // Close inline confirmation if retained failures clear, session turns read-only, or an action/refresh starts.
@@ -138,6 +142,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
       'notification_storage_bootstrap_unavailable',
     ),
     occurrenceUnavailable: props.health?.reasonCodes?.includes('occurrence_lifecycle_unavailable'),
+    canReviewDeliveryActivity: canReviewDeliveryActivity(),
   });
   const description = () =>
     isSummary()

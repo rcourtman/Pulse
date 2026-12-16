@@ -270,6 +270,34 @@ describe('alertDestinationsPresentation', () => {
     ).toBe(
       '1 failed delivery retained for 7 days and 2 dead-lettered deliveries retained for 30 days. These notifications were not delivered. Most common failure (7d): Connectivity failure (3). Review delivery activity for timestamps, destinations, alerts, and errors.',
     );
+
+    expect(
+      getAlertDestinationsDeliveryHealthSummary({
+        status: 'degraded',
+        failed: 1,
+        deadLetter: 2,
+        completedRetentionDays: 7,
+        deadLetterRetentionDays: 30,
+        failureClasses7d: { connectivity: 3 },
+        failureClassesAvailable: true,
+        canReviewDeliveryActivity: false,
+      }),
+    ).toBe(
+      '1 failed delivery retained for 7 days and 2 dead-lettered deliveries retained for 30 days. These notifications were not delivered. Most common failure (7d): Connectivity failure (3). An administrator with notification settings access can review delivery activity and retry or dismiss retained failures.',
+    );
+
+    expect(
+      getAlertDestinationsDeliveryHealthSummary({
+        status: 'unavailable',
+        failed: 0,
+        deadLetter: 0,
+        completedRetentionDays: 7,
+        deadLetterRetentionDays: 30,
+        canReviewDeliveryActivity: false,
+      }),
+    ).toBe(
+      'Pulse could not verify the notification queue. Ask an administrator with notification settings access to review notification delivery before relying on it.',
+    );
   });
 
   it('orders all non-zero failure classes with per-class guidance and builds queue metrics', () => {

@@ -4,6 +4,7 @@ import {
   SETTINGS_READ_SCOPE,
   SETTINGS_WRITE_SCOPE,
 } from '@/constants/apiScopes';
+import { sessionCanReadSettings, sessionCanWriteSettings } from '@/stores/sessionCapabilities';
 import type { SecurityStatus, SecurityStatusSettingsCapabilities } from '@/types/config';
 
 const [sessionSettingsCapabilities, setSessionSettingsCapabilities] =
@@ -187,6 +188,80 @@ export function sessionCanManageDockerPortChecks(): boolean {
     );
   }
   return sessionSettingsCapabilities()?.availabilityRead === true;
+}
+
+/**
+ * Mirrors the Alerts configuration surface gate (`AppLayout` `settings:read`
+ * token redirect plus `RequireOrgManager` on `/api/notifications/*` loaded by
+ * `AlertsConfigurationSurface`). Auth-free installs and unresolved sessions
+ * pass; API tokens require `settings:read` or `*`, while browser/proxy
+ * sessions mirror `infrastructureRead` (instance admin or org manager).
+ */
+export function sessionCanAccessAlertConfiguration(): boolean {
+  if (!sessionCanReadSettings()) {
+    return false;
+  }
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return true;
+  }
+  const scopes = sessionSettingsTokenScopes();
+  if (scopes) {
+    return scopes.includes('*') || scopes.includes(SETTINGS_READ_SCOPE);
+  }
+  const capabilities = sessionSettingsCapabilities();
+  if (!capabilities) {
+    return true;
+  }
+  return capabilities.infrastructureRead === true;
+}
+
+/**
+ * Mirrors `GET /api/notifications/health` (`RequireOrgManager` plus
+ * `settings:read` or `settings:write`) so non-admin viewers and monitoring-only
+ * tokens skip guaranteed-403 probes that would otherwise trigger a false
+ * "Notification delivery status is unavailable" alert on `/alerts/overview`.
+ */
+export function sessionCanReadNotificationHealth(): boolean {
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return sessionCanReadSettings() || sessionCanWriteSettings();
+  }
+  const scopes = sessionSettingsTokenScopes();
+  if (scopes) {
+    return (
+      scopes.includes('*') ||
+      scopes.includes(SETTINGS_READ_SCOPE) ||
+      scopes.includes(SETTINGS_WRITE_SCOPE)
+    );
+  }
+  const capabilities = sessionSettingsCapabilities();
+  if (!capabilities) {
+    return true;
+  }
+  return capabilities.infrastructureRead === true;
+}
+
+/**
+ * Mirrors `POST /api/notifications/terminal-failures/retry` and `/dismiss`
+ * (`RequireAdmin` + `settings:write`). Because the notification queue is
+ * instance-shared, org-scoped managers cannot mutate it even when they can
+ * read org notification health and destinations.
+ */
+export function sessionCanManageNotificationQueue(): boolean {
+  if (!sessionCanWriteSettings()) {
+    return false;
+  }
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return true;
+  }
+  const scopes = sessionSettingsTokenScopes();
+  if (scopes) {
+    return scopes.includes('*') || scopes.includes(SETTINGS_WRITE_SCOPE);
+  }
+  const capabilities = sessionSettingsCapabilities();
+  if (!capabilities) {
+    return true;
+  }
+  return capabilities.discoveryRead === true;
 }
 
 export { sessionSettingsCapabilities, sessionSettingsCapabilitiesResolved };

@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  sessionCanAccessAlertConfiguration,
   sessionCanApproveActions,
   sessionCanDiscoverNodes,
   sessionCanManageDocker,
   sessionCanManageDockerPortChecks,
+  sessionCanManageNotificationQueue,
   sessionCanReadAvailabilitySettings,
   sessionCanReadInfrastructureSettings,
+  sessionCanReadNotificationHealth,
   sessionCanReadSystemSettings,
   sessionCanRunPatrol,
   sessionCanWriteOrgSettings,
@@ -292,5 +295,96 @@ describe('sessionSettingsCapabilities', () => {
     expect(sessionCanWriteOrgSettings()).toBe(true);
     expect(sessionCanManageDocker()).toBe(true);
     expect(sessionCanManageDockerPortChecks()).toBe(true);
+  });
+
+  it('gates alert configuration, notification health reads, and instance-admin queue actions by role and token scope', async () => {
+    vi.resetModules();
+    const fresh = await import('@/stores/sessionSettingsCapabilities');
+    expect(fresh.sessionCanAccessAlertConfiguration()).toBe(true);
+    expect(fresh.sessionCanReadNotificationHealth()).toBe(true);
+    expect(fresh.sessionCanManageNotificationQueue()).toBe(true);
+
+    // Non-admin browser/proxy viewer
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({ infrastructureRead: false, discoveryRead: false }),
+    });
+    expect(sessionCanAccessAlertConfiguration()).toBe(false);
+    expect(sessionCanReadNotificationHealth()).toBe(false);
+    expect(sessionCanManageNotificationQueue()).toBe(false);
+
+    // Org manager browser session: can configure alerts and read org notification health,
+    // but cannot mutate the instance-shared notification queue (RequireAdmin).
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({ infrastructureRead: true, discoveryRead: false }),
+    });
+    expect(sessionCanAccessAlertConfiguration()).toBe(true);
+    expect(sessionCanReadNotificationHealth()).toBe(true);
+    expect(sessionCanManageNotificationQueue()).toBe(false);
+
+    // Instance admin browser session
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({ infrastructureRead: true, discoveryRead: true }),
+    });
+    expect(sessionCanAccessAlertConfiguration()).toBe(true);
+    expect(sessionCanReadNotificationHealth()).toBe(true);
+    expect(sessionCanManageNotificationQueue()).toBe(true);
+
+    // monitoring:read API token
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read'],
+      settingsCapabilities: capabilities({ infrastructureRead: false, discoveryRead: false }),
+    });
+    expect(sessionCanAccessAlertConfiguration()).toBe(false);
+    expect(sessionCanReadNotificationHealth()).toBe(false);
+    expect(sessionCanManageNotificationQueue()).toBe(false);
+
+    // monitoring:read + monitoring:write API token (still lacks settings:read/settings:write)
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'monitoring:write'],
+      settingsCapabilities: capabilities({ infrastructureRead: false, discoveryRead: false }),
+    });
+    expect(sessionCanAccessAlertConfiguration()).toBe(false);
+    expect(sessionCanReadNotificationHealth()).toBe(false);
+    expect(sessionCanManageNotificationQueue()).toBe(false);
+
+    // settings:read API token
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: capabilities({ infrastructureRead: true, discoveryRead: false }),
+    });
+    expect(sessionCanAccessAlertConfiguration()).toBe(true);
+    expect(sessionCanReadNotificationHealth()).toBe(true);
+    expect(sessionCanManageNotificationQueue()).toBe(false);
+
+    // settings:write-only API token (can read notification health and manage queue, cannot open settings:read tabs)
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['settings:write'],
+      settingsCapabilities: capabilities({ infrastructureRead: false, discoveryRead: false }),
+    });
+    expect(sessionCanAccessAlertConfiguration()).toBe(false);
+    expect(sessionCanReadNotificationHealth()).toBe(true);
+    expect(sessionCanManageNotificationQueue()).toBe(true);
+
+    // settings:read + settings:write and auth-free installs pass all three gates
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['settings:read', 'settings:write'],
+      settingsCapabilities: capabilities({ infrastructureRead: true, discoveryRead: true }),
+    });
+    expect(sessionCanAccessAlertConfiguration()).toBe(true);
+    expect(sessionCanReadNotificationHealth()).toBe(true);
+    expect(sessionCanManageNotificationQueue()).toBe(true);
+
+    syncSessionPresentationPolicy({ requiresAuth: false, settingsCapabilities: undefined });
+    expect(sessionCanAccessAlertConfiguration()).toBe(true);
+    expect(sessionCanReadNotificationHealth()).toBe(true);
+    expect(sessionCanManageNotificationQueue()).toBe(true);
   });
 });

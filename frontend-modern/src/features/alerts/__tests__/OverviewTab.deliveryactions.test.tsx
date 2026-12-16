@@ -51,6 +51,7 @@ vi.mock('@/components/Alerts/InvestigateAlertButton', () => ({
 }));
 
 import { notificationStore } from '@/stores/notifications';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 
 import { OverviewTab } from '../OverviewTab';
 
@@ -118,6 +119,7 @@ describe('OverviewTab delivery health actions', () => {
   });
 
   afterEach(() => {
+    syncSessionPresentationPolicy({ requiresAuth: false });
     cleanup();
     vi.restoreAllMocks();
     setActiveLocale(DEFAULT_LOCALE);
@@ -257,4 +259,45 @@ describe('OverviewTab delivery health actions', () => {
       expect(notificationStore.error).not.toHaveBeenCalled();
     });
   }
+
+  it('skips GET /api/notifications/health for monitoring:read tokens and non-admin viewers so no false unavailable alert appears', async () => {
+    getHealth.mockRejectedValue(new Error('Forbidden'));
+
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read'],
+      settingsCapabilities: { infrastructureRead: false, discoveryRead: false } as never,
+    });
+    const tokenView = render(() => <OverviewTab {...defaultProps()} />);
+    await Promise.resolve();
+    expect(getHealth).not.toHaveBeenCalled();
+    expect(screen.queryByText('Notification delivery status is unavailable')).toBeNull();
+    tokenView.unmount();
+
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: false, discoveryRead: false } as never,
+    });
+    render(() => <OverviewTab {...defaultProps()} />);
+    await Promise.resolve();
+    expect(getHealth).not.toHaveBeenCalled();
+    expect(screen.queryByText('Notification delivery status is unavailable')).toBeNull();
+  });
+
+  it('loads delivery health for org managers while withholding instance-admin retry and dismiss buttons', async () => {
+    getHealth.mockResolvedValue(degradedHealth());
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: true, discoveryRead: false } as never,
+    });
+
+    render(() => <OverviewTab {...defaultProps()} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy();
+    });
+    expect(getHealth).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Retry retained deliveries' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dismiss retained failures' })).toBeNull();
+  });
 });

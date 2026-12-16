@@ -1,9 +1,10 @@
 import { AlertQueueActionFeedback } from './AlertQueueActionFeedback';
-import { createSignal, onCleanup, createEffect, onMount, Show } from 'solid-js';
+import { createSignal, onCleanup, createEffect, Show } from 'solid-js';
 import { useLocation } from '@solidjs/router';
 
 import type { AlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
 import { useAlertsActivation } from '@/stores/alertsActivation';
+import { sessionCanReadNotificationHealth } from '@/stores/sessionSettingsCapabilities';
 import type { Alert } from '@/types/api';
 
 import { AlertDeliveryHealthCard } from './AlertDeliveryHealthCard';
@@ -59,7 +60,9 @@ export function OverviewTab(props: {
     ALERTS_NO_DESTINATIONS_DISMISSED_KEY,
     false,
   );
-  onMount(() => {
+  const canReadDeliveryHealth = () => sessionCanReadNotificationHealth();
+  createEffect(() => {
+    if (!canReadDeliveryHealth()) return;
     void deliveryHealthState.loadDeliveryHealth();
   });
 
@@ -106,7 +109,7 @@ export function OverviewTab(props: {
         message={deliveryHealthState.queueActionFeedback()}
         onClear={deliveryHealthState.clearQueueActionFeedback}
       />
-      <Show when={deliveryHealthState.deliveryNeedsAttention()}>
+      <Show when={canReadDeliveryHealth() && deliveryHealthState.deliveryNeedsAttention()}>
         <AlertDeliveryHealthCard
           health={deliveryHealthState.deliveryHealth()?.queue ?? null}
           unavailable={deliveryHealthState.deliveryHealthUnavailable()}
@@ -134,6 +137,7 @@ export function OverviewTab(props: {
       </Show>
       <Show
         when={
+          canReadDeliveryHealth() &&
           deliveryConfirmedActive() &&
           deliveryHealthState.hasNoEnabledDestinations() &&
           !deliveryHealthState.deliveryNeedsAttention() &&
