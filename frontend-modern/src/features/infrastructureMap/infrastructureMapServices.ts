@@ -223,7 +223,10 @@ export interface ServiceDiagram {
   /** Default gateways no monitored thing answers on, known only by address. */
   gateways: DiagramTile[];
   access?: DiagramGroup;
+  /** Connections between tiles visible in the capped role groups. */
   links: DiagramLink[];
+  /** Full set for host frames when role grouping has hidden an endpoint. */
+  hostLinks?: DiagramLink[];
   networks: DiagramNetwork[];
   groups: DiagramGroup[];
   hostFrames: DiagramHostFrame[];
@@ -1602,7 +1605,7 @@ export function buildServiceDiagram(
   const tie = (from: string, to: string, label?: string) => {
     const fromId = shownAs(from);
     const toId = shownAs(to);
-    if (fromId === toId || !drawn.has(fromId) || !drawn.has(toId)) return;
+    if (fromId === toId) return;
     const trimmed = label?.trim() || undefined;
     const key = fromId < toId ? `${fromId}>${toId}` : `${toId}>${fromId}`;
     const existing = linkByPair.get(key);
@@ -1621,7 +1624,11 @@ export function buildServiceDiagram(
   // says what kind of things it runs, most first, counted in the boxes they
   // are drawn in.
   for (const [hostId, runs] of runsOn) {
-    const tile = drawn.get(guestOfDockerHost.get(hostId) ?? hostId);
+    // A role group can fold either end while both are visible in By host.
+    // Record ownership first. Only the role summary needs the hardware tile.
+    const ownerId = guestOfDockerHost.get(hostId) ?? hostId;
+    for (const { id } of runs) tie(ownerId, id, 'runs on');
+    const tile = drawn.get(ownerId);
     if (!tile) continue;
     const kinds = new Map<MapCategoryId, number>();
     for (const { id, category } of runs) {
@@ -1638,7 +1645,6 @@ export function buildServiceDiagram(
         .map(([category, count]) => `${MAP_CATEGORY_LABEL[category]} ${count.toLocaleString()}`)
         .join(' · '),
     );
-    for (const { id } of runs) tie(tile.id, id, 'runs on');
   }
   const drawnPools = (list: PoolTile[]) => list.filter(({ tile }) => drawn.has(tile.id));
   for (const { tile, hostIds } of drawnPools(storagePools)) {
@@ -2268,6 +2274,7 @@ export function buildServiceDiagram(
       collator.compare(a.tile.name, b.tile.name),
   );
 
+  const roleLinks = links.filter(({ fromId, toId }) => drawn.has(fromId) && drawn.has(toId));
   const hasLinkSpeeds =
     hostFrames.some((frame) => frame.linkSpeedMbps !== undefined && frame.linkSpeedMbps > 0) ||
     (hardwareBox?.tiles ?? []).some(
@@ -2283,7 +2290,8 @@ export function buildServiceDiagram(
       : {}),
     gateways: visibleGateways,
     ...(access ? { access } : {}),
-    links,
+    links: roleLinks,
+    ...(roleLinks.length < links.length ? { hostLinks: links } : {}),
     networks: plan.networks,
     groups,
     hostFrames,

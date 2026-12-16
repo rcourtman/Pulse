@@ -824,6 +824,24 @@ describe('InfrastructureMapSurface connections', () => {
     );
   });
 
+  it('keeps a stationary tile ready for the second tap across browser scroll anchoring', () => {
+    const { container } = draw();
+    const guest = tile(container, 'qbittorrent');
+    const bounds = vi
+      .spyOn(guest, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(10, 200, 40, 40));
+    tap(guest);
+    window.dispatchEvent(new Event('scroll'));
+    expect(rings(container)).toHaveLength(3);
+    expect(tap(guest).defaultPrevented).toBe(false);
+
+    tap(guest);
+    bounds.mockReturnValue(new DOMRect(10, 160, 40, 40));
+    window.dispatchEvent(new Event('scroll'));
+    expect(rings(container)).toHaveLength(0);
+    expect(tap(guest).defaultPrevented).toBe(true);
+  });
+
   it('ends what a tap showed when the page is scrolled', () => {
     const { container } = draw();
 

@@ -229,7 +229,7 @@ export function showTooltip(content: string, x: number, y: number, options?: Too
  * A touch screen has no real mouse-leave to end it, and the synthesized one
  * arrives as soon as the tooltip mounts, so there the next press or scroll does.
  */
-export function showPressedTooltip(content: string, target: Element) {
+export function showPressedTooltip(content: string, target: Element, keepOnScroll?: () => boolean) {
   endPressedTooltip?.();
   const rect = target.getBoundingClientRect();
   tooltipInstance?.show(content, rect.left + rect.width / 2, rect.top, {
@@ -240,11 +240,14 @@ export function showPressedTooltip(content: string, target: Element) {
     endPressedTooltip?.();
     tooltipInstance?.hide();
   };
+  const scrolled = () => {
+    if (!keepOnScroll?.()) dismiss();
+  };
   document.addEventListener('pointerdown', dismiss, true);
-  window.addEventListener('scroll', dismiss, true);
+  window.addEventListener('scroll', scrolled, true);
   endPressedTooltip = () => {
     document.removeEventListener('pointerdown', dismiss, true);
-    window.removeEventListener('scroll', dismiss, true);
+    window.removeEventListener('scroll', scrolled, true);
     endPressedTooltip = null;
   };
 }

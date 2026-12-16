@@ -3308,6 +3308,8 @@ scan-friendly without hiding any container from drilldown.
    window from the viewport within the existing cap. Other tables retain
    their fixed budgets. Map spotlight styles dim SVG marks immediately so a
    single pointer movement cannot start thousands of opacity transitions.
+   The host layout resolves ownership against its visible tiles independently
+   of the role layout so a folded role group cannot suppress the spotlight.
 3. `frontend-modern/src/components/Settings/AgentIntegrationsPanel.tsx` shared with `ai-runtime`, `api-contracts`: the External agents settings panel is the optional settings-shell projection of Pulse MCP onboarding, the AI runtime connected-agent onboarding surface, and a presentation consumer of the shared agent capabilities frontend client.
 4. `frontend-modern/src/components/Settings/APIAccessPanel.tsx` shared with `security-privacy`: the API Access settings intro is both a security/privacy token-management trust surface and a canonical settings-shell presentation boundary.
    The panel may own shell placement and local action layout, but
@@ -11803,7 +11805,11 @@ tab; no local link styling or copy is drafted in the panel.
 `showPressedTooltip` in `frontend-modern/src/components/shared/useTooltipState.ts`,
 which shows on every device. On a touch screen it ignores hover calls, including
 the mouse-leave the browser synthesizes once the tooltip mounts, and ends on the
-next press or scroll. `ContainerUpdateBadge.tsx` uses it for a locked or settled
+next press or scroll. A caller can keep the card on scroll while the target
+remains in place. The Map checks the same tile and viewport bounds for both
+the card and its second tap. Browser scroll anchoring during a live update
+can change the scroll offset without moving that tile.
+`ContainerUpdateBadge.tsx` uses it for a locked or settled
 update. A disabled control's reason must not rest on `title` or hover alone.
 
 ### Relay settings capability helper (6 November 2026)
