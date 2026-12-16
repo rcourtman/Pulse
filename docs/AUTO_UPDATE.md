@@ -113,7 +113,7 @@ A real-time progress modal shows:
 - Any warnings or errors
 - A **No progress reported for a while** warning after two minutes without a new step or percentage, showing the last reported step, percentage, and local time it last changed alongside a live elapsed age (measured on local elapsed time matching that recorded movement timestamp so workstation clock skew neither inflates a short stall nor hides a real one), with a **Reload to check** button (reloading the page does not stop the update) and, when stuck on extraction, a link to the [low-memory update steps](#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
 - Closing the modal while an update is still running hides the progress window without stopping the server-side update
-- When an update fails, **View History** stays available alongside **Reload Page** (reloading checks which version is running rather than starting another update) and **Close**
+- When an update fails, **Reload Page** (reloading checks which version is running rather than starting another update) and **Close** stay available. **View History** appears beside them when your session can open the system update settings, which needs instance-administrator access with `settings:read` (`systemSettingsRead`) outside a read-only session. Other sessions see the result without that link
 - Automatic page reload when the update completes
 
 ### Check that monitoring resumed

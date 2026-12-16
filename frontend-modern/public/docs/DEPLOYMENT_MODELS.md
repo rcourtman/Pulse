@@ -152,8 +152,9 @@ to the
 [low-memory update steps](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
 when extraction stalls. Closing the progress modal while an update is still
 running hides the window without stopping the server-side update, and when an
-update fails, **View History** stays available alongside **Reload Page** and
-**Close**. When `/tmp` is
+update fails, **Reload Page** and **Close** stay available, with **View History** for
+administrators who can open update settings
+([details](AUTO_UPDATE.md#progress-tracking)). When `/tmp` is
 a `tmpfs` backed by host RAM, the in-app updater can pick `/tmp` over a smaller
 on-disk filesystem and unpack the archive into container RAM alongside the
 running Pulse process. If an update stalls after checksum verification or leaves
