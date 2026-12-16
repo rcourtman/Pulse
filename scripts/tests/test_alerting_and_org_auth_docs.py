@@ -293,6 +293,63 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         port_checks = (ROOT / "frontend-modern/src/features/docker/DockerPortChecksNotice.tsx").read_text(encoding="utf-8")
         self.assertIn("sessionCanManageDockerPortChecks()", port_checks)
 
+    def test_actions_docker_and_rbac_help_document_action_and_readonly_gating(self):
+        ai_autonomy_doc = ROOT / "docs/AI_AUTONOMY.md"
+        ai_autonomy_mirror = ROOT / "frontend-modern/public/docs/AI_AUTONOMY.md"
+        docker_doc = ROOT / "docs/DOCKER.md"
+        docker_mirror = ROOT / "frontend-modern/public/docs/DOCKER.md"
+        rbac_mirror = ROOT / "frontend-modern/public/docs/RBAC.md"
+        self.assertEqual(ai_autonomy_doc.read_bytes(), ai_autonomy_mirror.read_bytes())
+        self.assertEqual(docker_doc.read_bytes(), docker_mirror.read_bytes())
+        self.assertEqual(RBAC_DOC.read_bytes(), rbac_mirror.read_bytes())
+
+        ai_text = normalized(ai_autonomy_doc)
+        docker_text = normalized(docker_doc)
+        rbac_text = normalized(RBAC_DOC)
+
+        for token in (
+            "Viewing or reviewing governed actions in **Actions** requires administrator privileges or a role or API token granted action-approval access (`settingsCapabilities.actionApprove`)",
+            "hide the **Refresh** button and **Open**/**History** tabs, and see **Action review requires approval access**",
+            "Checking Patrol's Watch-only status (`/api/ai/patrol/autonomy`) on **Actions** also requires instance-administrator `settings:write` authority",
+        ):
+            with self.subTest(doc="AI_AUTONOMY.md", token=token):
+                self.assertIn(token, ai_text)
+
+        for token in (
+            "In read-only or demo sessions, per-container **Update** buttons are also hidden while update status badges remain visible.",
+            'Reading **Service deployments** history requires administrator privileges or action-approval access. Sessions without it skip deployment-history requests and see `"Service deployment history requires administrator privileges or action approval access."`.',
+            'In read-only or demo sessions, container start, stop, and restart controls are hidden in the resource detail drawer and replaced with `—` (`"Container actions are disabled in read-only mode"`) in the Docker table.',
+        ):
+            with self.subTest(doc="DOCKER.md", token=token):
+                self.assertIn(token, docker_text)
+
+        for token in (
+            "Viewing **Actions** (`/actions`) and **Docker → Applications → Service deployments** history requires administrator privileges or a role or token with action-approval access (`settingsCapabilities.actionApprove`)",
+            "Checking Patrol's Watch-only status on **Actions** also requires instance-administrator `settings:write` authority.",
+            "In read-only or demo sessions, per-container **Update** buttons are hidden (keeping update status badges visible), and container start/stop/restart controls are hidden in the resource detail drawer and shown as `—` in the Docker table.",
+        ):
+            with self.subTest(doc="RBAC.md", token=token):
+                self.assertIn(token, rbac_text)
+
+        actions_page = (ROOT / "frontend-modern/src/pages/Actions.tsx").read_text(encoding="utf-8")
+        self.assertIn("const canReviewActions = createMemo(() => sessionCanApproveActions());", actions_page)
+        self.assertIn("const canReadPatrolAutonomy = createMemo(() => canReviewActions() && sessionCanDiscoverNodes());", actions_page)
+        self.assertIn("Action review requires approval access", actions_page)
+
+        compose_deployments = (ROOT / "frontend-modern/src/features/docker/DockerComposeDeployments.tsx").read_text(encoding="utf-8")
+        self.assertIn("const canReadDeployments = createMemo(() => sessionCanApproveActions());", compose_deployments)
+        self.assertIn("Service deployment history requires administrator privileges or action approval access.", compose_deployments)
+
+        update_badge = (ROOT / "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx").read_text(encoding="utf-8")
+        self.assertIn("state.isReadOnly()", update_badge)
+        update_state = (ROOT / "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts").read_text(encoding="utf-8")
+        self.assertIn("const isReadOnly = () => presentationPolicyIsReadOnly();", update_state)
+        self.assertIn("const shouldHideButton = () => shouldHideDockerUpdateActions() || isReadOnly();", update_state)
+
+        lifecycle_controls = (ROOT / "frontend-modern/src/features/docker/DockerContainerLifecycleControls.tsx").read_text(encoding="utf-8")
+        self.assertIn("const isReadOnly = () => presentationPolicyIsReadOnly();", lifecycle_controls)
+        self.assertIn('title="Container actions are disabled in read-only mode"', lifecycle_controls)
+
 
 if __name__ == "__main__":
     unittest.main()
