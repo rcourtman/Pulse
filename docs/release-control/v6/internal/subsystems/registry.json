@@ -9628,6 +9628,45 @@
             ]
           },
           {
+            "id": "software-updates-offline-classification",
+            "label": "offline advisory classification proof",
+            "match_prefixes": [],
+            "match_files": [
+              "internal/unifiedresources/softwareupdates/classify.go"
+            ],
+            "allow_same_subsystem_tests": false,
+            "test_prefixes": [],
+            "exact_files": [
+              "internal/unifiedresources/softwareupdates/classify_test.go"
+            ]
+          },
+          {
+            "id": "software-updates-offline-replay",
+            "label": "offline advisory replay proof",
+            "match_prefixes": [],
+            "match_files": [
+              "internal/unifiedresources/softwareupdates/replay/main.go"
+            ],
+            "allow_same_subsystem_tests": false,
+            "test_prefixes": [],
+            "exact_files": [
+              "internal/unifiedresources/softwareupdates/replay/replay_test.go"
+            ]
+          },
+          {
+            "id": "software-updates-offline-snapshot",
+            "label": "offline advisory snapshot proof",
+            "match_prefixes": [],
+            "match_files": [
+              "internal/unifiedresources/softwareupdates/replay/snapshot.go"
+            ],
+            "allow_same_subsystem_tests": false,
+            "test_prefixes": [],
+            "exact_files": [
+              "internal/unifiedresources/softwareupdates/replay/snapshot_test.go"
+            ]
+          },
+          {
             "id": "unified-resource-runtime-support",
             "label": "unified resource runtime support proof",
             "match_prefixes": [

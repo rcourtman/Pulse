@@ -4425,6 +4425,20 @@ application resource-provider or WebSocket lifecycle.
 
 ## Current State
 
+The offline advisory experiment uses only opted-in development APT reports
+on standalone Debian 13 and Ubuntu 24.04 amd64 agents. It checks the existing
+45-minute telemetry window and a list marker within 24 hours. The experiment
+withholds stale, ambiguous, conflicting or revoked evidence. Count distinct
+notices separately from matched packages. An exact version match is evidence
+of a published update, not proof of repository provenance or exposure.
+
+Run `go run ./internal/unifiedresources/softwareupdates/replay` for the
+fixed lab replay and `go test ./internal/unifiedresources/softwareupdates/...`
+for the consent, freshness, version and coverage checks. These fixtures cover
+two notices only. Live classification, feed updates and wider coverage remain
+open under `software-updates-development`. No agent, observer or browser
+starts this experiment.
+
 Development builds evaluate the APT refresh marker and simulation time separately on the same resource. Both must be within 24 hours for a current count. Old or undated counts remain historical, including zero. An independent current Proxmox report can still supply a count with its source identified. A local restart flag depends on a current agent check, independently of list age.
 
 Show the age of the recorded refresh alongside the current APT result, using the same server clock for display and expiry. A zero describes what the local lists showed. A recorded refresh can miss repositories. Keep the exact check and refresh times separate, and never attach APT list age to an independent Proxmox count or conflicting reports.
