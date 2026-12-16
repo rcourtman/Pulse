@@ -5,6 +5,11 @@ import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 
 import { Card } from '@/components/shared/Card';
 import {
+  sessionCanReadSettings,
+  sessionCanWriteMonitoringMetadata,
+} from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import {
   type AlertDestinationsDeliveryPausedReason,
   getAlertDestinationsDeliveryPausedActionLabel,
   getAlertDestinationsDeliveryPausedDescription,
@@ -27,6 +32,11 @@ interface AlertDeliveryPausedCardProps {
 // test, and never learns that live alerts are being dropped before they reach
 // the queue; on the overview it replaces a warning repeated on every alert.
 export function AlertDeliveryPausedCard(props: AlertDeliveryPausedCardProps) {
+  const canOpenSetup = () => !presentationPolicyIsReadOnly() && sessionCanReadSettings();
+  // Mirrors POST /api/alerts/activate (`ScopeMonitoringWrite`) and read-only policy.
+  const canActivateDelivery = () =>
+    !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
+
   return (
     <Card
       tone="warning"
@@ -49,30 +59,34 @@ export function AlertDeliveryPausedCard(props: AlertDeliveryPausedCardProps) {
             </p>
           </div>
         </div>
-        <div class="flex shrink-0 flex-wrap items-center gap-2.5">
-          <Show when={props.setupHref}>
-            {(href) => (
-              <A
-                href={href()}
-                class="inline-flex min-h-11 items-center rounded-sm text-xs font-medium text-amber-800 underline underline-offset-2 hover:text-amber-900 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 dark:text-amber-200 dark:hover:text-amber-100"
-              >
-                {getAlertDestinationsDeliverySetupLinkLabel()}
-              </A>
-            )}
-          </Show>
-          <button
-            type="button"
-            class="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-md border border-amber-300 bg-transparent px-2.5 py-1 text-xs font-medium text-amber-800 transition hover:bg-amber-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/30"
-            disabled={props.activating}
-            aria-busy={props.activating}
-            onClick={props.onActivate}
-          >
-            <Show when={props.activating}>
-              <RefreshCwIcon class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        <Show when={(props.setupHref && canOpenSetup()) || canActivateDelivery()}>
+          <div class="flex shrink-0 flex-wrap items-center gap-2.5">
+            <Show when={canOpenSetup() ? props.setupHref : undefined}>
+              {(href) => (
+                <A
+                  href={href()}
+                  class="inline-flex min-h-11 items-center rounded-sm text-xs font-medium text-amber-800 underline underline-offset-2 hover:text-amber-900 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 dark:text-amber-200 dark:hover:text-amber-100"
+                >
+                  {getAlertDestinationsDeliverySetupLinkLabel()}
+                </A>
+              )}
             </Show>
-            {getAlertDestinationsDeliveryPausedActionLabel()}
-          </button>
-        </div>
+            <Show when={canActivateDelivery()}>
+              <button
+                type="button"
+                class="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-md border border-amber-300 bg-transparent px-2.5 py-1 text-xs font-medium text-amber-800 transition hover:bg-amber-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900/30"
+                disabled={props.activating}
+                aria-busy={props.activating}
+                onClick={props.onActivate}
+              >
+                <Show when={props.activating}>
+                  <RefreshCwIcon class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                </Show>
+                {getAlertDestinationsDeliveryPausedActionLabel()}
+              </button>
+            </Show>
+          </div>
+        </Show>
       </div>
     </Card>
   );

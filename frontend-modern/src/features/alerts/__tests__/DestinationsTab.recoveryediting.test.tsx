@@ -25,6 +25,7 @@ vi.mock('@/stores/license', () => ({ hasFeature: () => false }));
 vi.mock('@/stores/licenseCommercial', () => ({ getUpgradeActionDestination: () => null }));
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
   presentationPolicyHidesUpgradePrompts: () => true,
+  presentationPolicyIsReadOnly: () => false,
 }));
 vi.mock('@/stores/alertsActivation', () => ({
   useAlertsActivation: () => ({ config: () => null }),

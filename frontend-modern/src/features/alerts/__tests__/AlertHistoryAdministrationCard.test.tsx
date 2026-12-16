@@ -2,11 +2,15 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { AlertHistoryAdministrationCard } from '../AlertHistoryAdministrationCard';
 import type { AlertHistoryState } from '../useAlertHistoryState';
 
 describe('AlertHistoryAdministrationCard', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    syncSessionPresentationPolicy(null);
+    cleanup();
+  });
 
   it('requires inline confirmation with 44px touch targets before invoking clearAlertHistory', () => {
     const [clearingHistory, setClearingHistory] = createSignal(false);
@@ -48,5 +52,37 @@ describe('AlertHistoryAdministrationCard', () => {
     setClearingHistory(false);
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Clear All History' }));
     expect(clearAlertHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the clear history card in read-only and monitoring:read-only token sessions', () => {
+    const state = {
+      alertHistory: () => [{ id: 'alert-1' }],
+      clearingHistory: () => false,
+      clearAlertHistory: vi.fn(),
+    } as unknown as AlertHistoryState;
+
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: true,
+        demoMode: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+    const { unmount } = render(() => <AlertHistoryAdministrationCard state={state} />);
+    expect(screen.queryByRole('button', { name: 'Clear All History' })).not.toBeInTheDocument();
+    unmount();
+
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: ['monitoring:read'],
+    });
+    render(() => <AlertHistoryAdministrationCard state={state} />);
+    expect(screen.queryByRole('button', { name: 'Clear All History' })).not.toBeInTheDocument();
   });
 });
