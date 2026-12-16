@@ -542,6 +542,11 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
                 "View command",
                 "Self-signed HTTPS certificate?",
                 "Open Agent Doctor",
+                "non-read-only sessions with infrastructure-settings read access"
+                if rel == "docs/UNIFIED_AGENT.md"
+                else "non-read-only session with infrastructure-settings read access",
+                "Sessions without infrastructure-settings read access (such as non-admin viewers or scoped API tokens without `settings:read`) keep locked **Update** pills and disabled container lifecycle controls passive",
+                "In read-only sessions, container **Update** pills stay read-only status badges, container **Start**, **Stop**, and **Restart** controls are replaced by `—` in table rows and omitted from the resource detail drawer, and **Settings → Infrastructure → Manage** hides **Enable remote commands**.",
             ):
                 with self.subTest(doc=rel, phrase=phrase):
                     self.assertIn(phrase, norm)
@@ -549,10 +554,50 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
             (ROOT / "docs/AGENT_SECURITY.md").read_text(encoding="utf-8").split()
         )
         self.assertIn("typed-helper-summary", security_norm)
-        self.assertIn(
-            "Read-only and non-admin sessions stay passive with no token generation triggers.",
-            security_norm,
-        )
+
+        update_badge_src = (
+            ROOT / "frontend-modern/src/components/shared/ContainerUpdateBadge.tsx"
+        ).read_text(encoding="utf-8")
+        update_state_src = (
+            ROOT / "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts"
+        ).read_text(encoding="utf-8")
+        lifecycle_src = (
+            ROOT / "frontend-modern/src/features/docker/DockerContainerLifecycleControls.tsx"
+        ).read_text(encoding="utf-8")
+        workspace_src = (
+            ROOT / "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx"
+        ).read_text(encoding="utf-8")
+        for source_name, content, marker in (
+            ("ContainerUpdateBadge.tsx", update_badge_src, "state.isReadOnly()"),
+            (
+                "useContainerUpdateButtonState.ts",
+                update_state_src,
+                "const isReadOnly = () => presentationPolicyIsReadOnly();",
+            ),
+            (
+                "useContainerUpdateButtonState.ts",
+                update_state_src,
+                "sessionCanReadInfrastructureSettings()",
+            ),
+            (
+                "DockerContainerLifecycleControls.tsx",
+                lifecycle_src,
+                "!presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings()",
+            ),
+            (
+                "DockerContainerLifecycleControls.tsx",
+                lifecycle_src,
+                'data-docker-lifecycle-readonly="true"',
+            ),
+            (
+                "DockerContainerLifecycleControls.tsx",
+                lifecycle_src,
+                "props.surface === 'resource-detail' ? null",
+            ),
+            ("InfrastructureWorkspace.tsx", workspace_src, "<Show when={!readOnly()}>"),
+        ):
+            with self.subTest(source=source_name, marker=marker):
+                self.assertIn(marker, content)
 
     def test_relay_entitlements_and_investigation_runtime_limits_match_code(self) -> None:
         normalized = " ".join(
