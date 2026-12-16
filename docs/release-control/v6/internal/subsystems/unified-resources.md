@@ -4433,6 +4433,10 @@ An opted-in development agent reports either a refresh marker or one aptMetadata
 
 The agent's aptCheckState distinguishes permission from a package count. A disabled state needs the existing APT capability observation. Unsupported and unknown observations cannot be counted as disabled machines. Count each reporting agent once across linked resources.
 
+Software updates groups each eligible resource once, including machines with both agent and Proxmox evidence. Count containers individually and ignore their host aggregate. Keep actionable updates ahead of missing reports. A check that is off, unsupported, local or pinned is separate from a check that needs investigation. Only group a machine as excluded when it has no other report. Restart flags can overlap any count and are never added to the total.
+
+Show independent source problems before the package inventory. A package name search includes reported historical versions and distinguishes these from current results. Report incomplete inventories without inferring that a missing package is current. Use the existing resource destination only when it can focus the resource. Viewing or filtering reports does not request a new check.
+
 ### Infrastructure Map macOS host version normalization and storage capacity bytes projection (27 November 2026)
 
 `hostVersionLabelOf` in `infrastructureMapModel.ts` now normalizes raw `darwin` agent OS names cleanly to `macOS` instead of exposing raw Darwin kernel major numbers (`darwin 27`) on host frame headers, and `buildServiceDiagram` (`infrastructureMapServices.ts`) propagates positive storage pool `totalBytes` onto `DiagramTile` (taking the max across merged pools) so host storage bars can scale track width proportionally by capacity.

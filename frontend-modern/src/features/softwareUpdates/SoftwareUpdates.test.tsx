@@ -8,6 +8,7 @@ const [resources, setResources] = createSignal<Resource[]>([]);
 const [loading, setLoading] = createSignal(false);
 const [error, setError] = createSignal(false);
 const refetch = vi.fn(async () => []);
+vi.mock('@/features/platformPage/RecordOwnerLink', () => ({ RecordOwnerLink: () => null }));
 vi.mock('@/hooks/useResources', () => ({
   useResources: () => ({ resources, loading, error, refetch }),
 }));
@@ -53,21 +54,21 @@ describe('Software updates', () => {
     report.aptRefreshMarkerAt = new Date(Date.now() - 12 * 3600000).toISOString();
     setResources([resource]);
     render(() => <SoftwareUpdates />);
-    const row = screen.getByRole('button', { name: /Web server/ });
-    expect(row.textContent).toContain('No updates found in local lists');
-    expect(row.textContent).toContain('APT list refresh recorded 12h ago');
+    const row = () => screen.getByRole('row', { name: /Web server/ });
+    expect(row().textContent).toContain('No updates found in local lists');
+    expect(row().textContent).toContain('APT list refresh recorded 12h ago');
     expect(screen.getByText(/Some repositories may still be out of date/)).toBeTruthy();
-    expect(Array.from(row.querySelectorAll('time'), (t) => t.dateTime)).toEqual([
+    expect(Array.from(row().querySelectorAll('time'), (t) => t.dateTime)).toEqual([
       report.aptRefreshMarkerAt,
       report.checkedAt,
     ]);
-    fireEvent.click(row);
+    fireEvent.click(row());
     expect(screen.getByText(/Some repositories may have failed to refresh/)).toBeTruthy();
     vi.advanceTimersByTime(3600000);
-    expect(row.textContent).toContain('APT list refresh recorded 13h ago');
+    expect(row().textContent).toContain('APT list refresh recorded 13h ago');
     vi.advanceTimersByTime(11 * 3600000 + 60000);
-    expect(row.textContent).toContain('APT list refresh over 24 hours ago');
-    expect(row.textContent).not.toContain('No updates found');
+    expect(row().textContent).toContain('APT list refresh over 24 hours ago');
+    expect(row().textContent).not.toContain('No updates found');
     expect(screen.getByText('The agent last reported 0 pending packages.')).toBeTruthy();
   });
 
@@ -80,17 +81,17 @@ describe('Software updates', () => {
     } as const;
     setResources([resource]);
     render(() => <SoftwareUpdates />);
-    const row = screen.getByRole('button', { name: /Web server/ });
-    expect(row.textContent).toContain('APT list refresh recorded 1h ago');
+    const row = () => screen.getByRole('row', { name: /Web server/ });
+    expect(row().textContent).toContain('APT list refresh recorded 1h ago');
     setResources([{ ...resource, proxmox }]);
-    expect(row.textContent).toContain('Reports disagree');
-    expect(row.textContent).not.toContain('refresh recorded');
+    expect(row().textContent).toContain('Reports disagree');
+    expect(row().textContent).not.toContain('refresh recorded');
     setResources([{ ...resource, proxmox, agent: { ...resource.agent, stale: true } }]);
-    expect(row.textContent).toContain('Proxmox · No updates reported');
-    expect(row.textContent).not.toContain('refresh recorded');
+    expect(row().textContent).toContain('Proxmox · No updates reported');
+    expect(row().textContent).not.toContain('refresh recorded');
     setResources([{ ...resource, agent: { ...resource.agent, aptCheckState: 'disabled' } }]);
-    expect(row.textContent).toContain('APT checks are off');
-    expect(row.textContent).not.toContain('refresh recorded');
+    expect(row().textContent).toContain('APT checks are off');
+    expect(row().textContent).not.toContain('refresh recorded');
   });
 
   it('retains the expanded machine across updates and removes vanished rows', () => {
@@ -120,6 +121,31 @@ describe('Software updates', () => {
     fireEvent.click(screen.getByRole('button', { name: /Restart required 1/ }));
     expect(screen.getByText('Web server')).toBeTruthy();
     expect(screen.queryByText('Backup')).toBeNull();
+  });
+
+  it('brings matching versions forward without presenting unverified counts as current', () => {
+    const machine = server(8);
+    const report = machine.agent!.packageUpdates!;
+    report.aptRefreshMarkerAt = undefined;
+    report.packages = Array.from({ length: 7 }, (_, i) => ({
+      name: 'tool-' + i,
+      installedVersion: '1',
+      availableVersion: '2',
+    }));
+    setResources([machine]);
+    render(() => <SoftwareUpdates />);
+    expect(screen.getByRole('button', { name: /Updates available 0/ })).toBeTruthy();
+    expect(screen.getByText('Last reported · 8 packages')).toBeTruthy();
+    fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'TOOL-6' } });
+    expect(screen.getByText('Previously reported packages')).toBeTruthy();
+    expect(screen.getByText('tool-6')).toBeTruthy();
+    expect(screen.queryByText('tool-0')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Web server/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 7 reported' }));
+    expect(screen.getByText('tool-0')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show matches' }));
+    expect(screen.queryByText('tool-0')).toBeNull();
+    expect(screen.getByText(/Version details unavailable for 1 package/)).toBeTruthy();
   });
 
   it('offers retry on a failed load and only shows empty after a successful load', () => {

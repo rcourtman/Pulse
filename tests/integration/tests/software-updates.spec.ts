@@ -206,6 +206,26 @@ test("development builds open software updates from the header and on reload", a
         },
       },
     })),
+    {
+      ...base,
+      id: "off",
+      name: "Library",
+      displayName: "Library",
+      agent: { aptCheckState: "disabled" },
+    },
+    ...[101, 104].map((vmid) => ({
+      ...base,
+      id: "lab-guest-" + vmid,
+      name: "cloudworker",
+      displayName: "cloudworker",
+      type: "system-container",
+      platformType: "proxmox-pve",
+      platformScopes: ["proxmox-pve"],
+      sourceType: "proxmox",
+      parentName: "Atlas",
+      proxmox: { vmid },
+      status: vmid === 101 ? "online" : "offline",
+    })),
     { ...base, id: "quiet", name: "Quiet", displayName: "Quiet", agent: {} },
     {
       ...base,
@@ -343,11 +363,19 @@ test("development builds open software updates from the header and on reload", a
   await expect(grant).toBeHidden();
   await expect(permission).toBeFocused();
   const gateway = page.getByRole("button", { name: /Gateway/ });
-  await expect(gateway).toContainText("3 packages");
-  await expect(gateway).toContainText("APT list refresh recorded 1h ago");
+  await expect(gateway.locator("xpath=ancestor::tr")).toContainText(
+    "3 packages",
+  );
+  await expect(gateway.locator("xpath=ancestor::tr")).toContainText(
+    "APT list refresh recorded 1h ago",
+  );
   const orchard = page.getByRole("button", { name: /Orchard/ });
-  await expect(orchard).toContainText("No updates found in local lists");
-  await expect(orchard).toContainText("APT list refresh recorded 12h ago");
+  await expect(orchard.locator("xpath=ancestor::tr")).toContainText(
+    "No updates found in local lists",
+  );
+  await expect(orchard.locator("xpath=ancestor::tr")).toContainText(
+    "APT list refresh recorded 12h ago",
+  );
   await expect(
     page.getByText(/Some repositories may still be out of date/),
   ).toBeVisible();
@@ -360,17 +388,17 @@ test("development builds open software updates from the header and on reload", a
   await gateway.press("Space");
   await expect(gateway).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("button", { name: /Needs checking/ }).click();
-  await expect(page.getByRole("button", { name: /Quiet/ })).toContainText(
-    "No package report from an agent",
-  );
-  await expect(page.getByRole("button", { name: /Archive/ })).toContainText(
-    "Package check failed",
-  );
+  await expect(
+    page.getByRole("button", { name: /Quiet/ }).locator("xpath=ancestor::tr"),
+  ).toContainText("No package report from an agent");
+  await expect(
+    page.getByRole("button", { name: /Archive/ }).locator("xpath=ancestor::tr"),
+  ).toContainText("Package check failed");
   await expect(gateway).toHaveCount(0);
   await expect(orchard).toHaveCount(0);
   for (const [name, , label, detail] of metadataCases) {
     const row = page.getByRole("button", { name: new RegExp(name) });
-    await expect(row).toContainText(label);
+    await expect(row.locator("xpath=ancestor::tr")).toContainText(label);
     await row.press("Enter");
     await expect(page.getByText(detail, { exact: false })).toBeVisible();
     await expect(
@@ -380,13 +408,17 @@ test("development builds open software updates from the header and on reload", a
     await expect(row).toHaveAttribute("aria-expanded", "false");
   }
   const vault = page.getByRole("button", { name: /Vault/ });
-  await expect(vault).toContainText("APT list refresh over 24 hours ago");
+  await expect(vault.locator("xpath=ancestor::tr")).toContainText(
+    "APT list refresh over 24 hours ago",
+  );
   await vault.press("Enter");
   await expect(
     page.getByText("The agent last reported 0 pending packages."),
   ).toBeVisible();
   const mirror = page.getByRole("button", { name: /Mirror/ });
-  await expect(mirror).toContainText("APT list refresh unknown");
+  await expect(mirror.locator("xpath=ancestor::tr")).toContainText(
+    "APT list refresh unknown",
+  );
   await mirror.click();
   await expect(
     page.getByText("The agent last reported 2 pending packages."),
@@ -396,14 +428,63 @@ test("development builds open software updates from the header and on reload", a
   );
   await page.getByRole("searchbox", { name: /Search systems/ }).fill("openssl");
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await page.getByRole("button", { name: /Web service/ }).click();
-  await expect(page.getByText("web:stable")).toBeVisible();
+  const guests = page.getByRole("button", { name: /No package report 3/ });
+  await expect(guests).toHaveAttribute("aria-expanded", "false");
+  await guests.press("Enter");
+  const guest = page.getByRole("button", { name: /LXC 101/ });
+  await expect(guest.locator("xpath=ancestor::tr")).toContainText("Atlas");
+  await expect(
+    page.getByRole("button", { name: /LXC 104/ }).locator("xpath=ancestor::tr"),
+  ).toContainText("offline");
+  await guest.press("Space");
+  await expect(
+    page.getByRole("link", { name: "Open cloudworker" }),
+  ).toHaveAttribute("href", /lab-guest-101/);
+  await guests.press("Space");
+  await expect(guest).toHaveCount(0);
+  const excluded = page.getByRole("button", { name: /Off or excluded 1/ });
+  await excluded.click();
+  await expect(
+    page.getByRole("button", { name: /Library/ }).locator("xpath=ancestor::tr"),
+  ).toContainText("APT checks are off");
+  await expect(gateway).toHaveCount(0);
+  await excluded.press("Space");
+  const search = page.getByRole("searchbox", { name: /Search systems/ });
+  await search.fill("openssl");
+  await expect(page.getByText("openssl", { exact: true })).toBeVisible();
+  await expect(page.locator("[data-inline-detail-row]")).toContainText(
+    "Available 1.1",
+  );
+  await gateway.press("Enter");
+  await expect(gateway).toHaveAttribute("aria-expanded", "true");
+  await search.focus();
+  await search.press("Escape");
+  await expect(gateway).toHaveAttribute("aria-expanded", "false");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const web = page.getByRole("row", { name: /Web service/ });
+  await web.click();
+  await expect(
+    page.locator("[data-inline-detail-row]").getByText("web:stable"),
+  ).toBeVisible();
   await expect(page.getByText(/Available digest/)).toBeVisible();
   await expect
     .poll(() =>
       page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     )
     .toBe(true);
+  const results = page.locator(
+    "section[aria-label='Software updates'] tbody tr:not([data-inline-detail-row]) td:nth-child(3)",
+  );
+  await expect(results.first()).toBeVisible();
+  await expect
+    .poll(() =>
+      results.evaluateAll(
+        (cells) =>
+          cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1)
+            .length,
+      ),
+    )
+    .toBe(0);
   await page.reload();
   await expect(entry).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();

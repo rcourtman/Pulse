@@ -1,3 +1,5 @@
+import { getResourceVmid } from '@/features/proxmox/proxmoxPageModel';
+import { getWorkloadTypePresentation } from '@/utils/workloadTypePresentation';
 import type { Resource } from '@/types/resource';
 import type { HostPackageUpdateStatus } from '@/types/api';
 import { hasCurrentProxmoxUpdateEvidence } from '@/utils/proxmoxUpdateEvidence';
@@ -14,6 +16,7 @@ export type UpdateCheck = {
   // A missing count always means unknown, even if the wire value defaults to zero.
   count?: number;
   problem?: string;
+  coverage?: 'missingPackages' | 'missingImages' | 'disabled' | 'unsupported' | 'local' | 'pinned';
   packages?: HostPackageUpdateStatus['packages'];
   rebootRequired?: boolean;
   image?: string;
@@ -25,6 +28,8 @@ export type UpdateRow = {
   id: string;
   name: string;
   parent?: string;
+  resource: Resource;
+  guest?: string;
   checks: UpdateCheck[];
   state: 'pending' | 'reported' | 'unknown';
   reboot: boolean;
@@ -88,7 +93,14 @@ function observation(check: UpdateCheck, resource: Resource, now: number): Updat
               : check.count === undefined || !Number.isSafeInteger(check.count) || check.count < 0
                 ? 'Invalid update count'
                 : undefined;
-  if (problem) return { ...check, rebootRequired: undefined, problem };
+  if (problem)
+    return {
+      ...check,
+      rebootRequired: undefined,
+      problem,
+      count:
+        Number.isSafeInteger(check.count) && (check.count ?? -1) >= 0 ? check.count : undefined,
+    };
   if (check.source !== 'APT') return check;
 
   // Use the same review window for both clocks. Receiving a cached result
@@ -116,9 +128,13 @@ function packageChecks(resource: Resource): UpdateCheck[] {
   const apt = resource.agent?.packageUpdates;
   const state = resource.agent?.aptCheckState;
   if (state === 'disabled' || state === 'disabled-after-upgrade') {
-    checks.push({ source: 'APT', problem: 'APT checks are off on this machine' });
+    checks.push({
+      source: 'APT',
+      coverage: 'disabled',
+      problem: 'APT checks are off on this machine',
+    });
   } else if (state === 'unsupported') {
-    checks.push({ source: 'APT', problem: 'Package checks unsupported' });
+    checks.push({ source: 'APT', coverage: 'unsupported', problem: 'Package checks unsupported' });
   } else if (apt) {
     const problem = resource.agent?.identityConflict
       ? 'Multiple machines share this agent identity'
@@ -132,6 +148,7 @@ function packageChecks(resource: Resource): UpdateCheck[] {
     checks.push({
       source: 'APT',
       checkedAt: time(apt.checkedAt),
+      coverage: !resource.agent?.identityConflict && !apt.supported ? 'unsupported' : undefined,
       problem,
       ...(!problem && {
         count: apt.pendingCount,
@@ -168,24 +185,37 @@ function packageChecks(resource: Resource): UpdateCheck[] {
     });
   }
   if (!checks.length && ['agent', 'vm', 'system-container', 'pbs', 'pmg'].includes(resource.type)) {
-    checks.push({ source: 'APT', problem: 'No package report from an agent' });
+    checks.push({
+      source: 'APT',
+      coverage: 'missingPackages',
+      problem: 'No package report from an agent',
+    });
   }
   return checks;
 }
 
 function imageCheck(resource: Resource): UpdateCheck {
   const update = resource.docker?.updateStatus;
-  const problem = isContainerUpdatePinned(update)
-    ? 'Pinned image'
+  const coverage = isContainerUpdatePinned(update)
+    ? 'pinned'
     : isContainerUpdateLocalImage(update)
-      ? 'Local image'
-      : update?.error
-        ? 'Image check failed'
-        : typeof update?.updateAvailable !== 'boolean'
+      ? 'local'
+      : !update?.error && typeof update?.updateAvailable !== 'boolean'
+        ? 'missingImages'
+        : undefined;
+  const problem =
+    coverage === 'pinned'
+      ? 'Pinned image'
+      : coverage === 'local'
+        ? 'Local image'
+        : coverage === 'missingImages'
           ? 'No image check reported'
-          : undefined;
+          : update?.error
+            ? 'Image check failed'
+            : undefined;
   return {
     source: 'Image registry',
+    coverage,
     checkedAt: time(update?.lastChecked),
     problem,
     count: problem ? undefined : Number(update?.updateAvailable),
@@ -216,6 +246,13 @@ export function softwareUpdateRows(resources: readonly Resource[], now: number):
           : 'reported';
     rows.push({
       id: resource.id,
+      resource,
+      guest:
+        resource.type === 'vm' || resource.type === 'system-container'
+          ? [getWorkloadTypePresentation(resource.type).label, getResourceVmid(resource)]
+              .filter(Boolean)
+              .join(' ')
+          : undefined,
       name: resource.displayName || resource.name || resource.id,
       parent: resource.parentName,
       checks,
@@ -233,4 +270,75 @@ export function softwareUpdateRows(resources: readonly Resource[], now: number):
       a.name.localeCompare(b.name) ||
       a.id.localeCompare(b.id),
   );
+}
+
+export const sectionNames = {
+  packages: 'Package updates',
+  images: 'Image updates',
+  verify: 'Unverified reports',
+  missingPackages: 'No package report',
+  missingImages: 'No image check',
+  disabled: 'APT checks off',
+  unsupported: 'Package checks unsupported',
+  local: 'Local images',
+  pinned: 'Pinned images',
+  reported: 'No updates reported',
+};
+export type Section = keyof typeof sectionNames;
+export const primarySections: Section[] = ['packages', 'images', 'verify'];
+export const coverageSections = (Object.keys(sectionNames) as Section[]).filter(
+  (section) => !primarySections.includes(section),
+);
+export type Bucket = UpdateRow['state'] | 'excluded';
+
+// A missing second source does not disqualify a current result. Only a
+// standalone check can be grouped as missing, off or inapplicable.
+export function sectionFor(row: UpdateRow): Section {
+  if (row.state === 'pending')
+    return row.checks[0].source === 'Image registry' ? 'images' : 'packages';
+  if (row.state === 'reported') return 'reported';
+  return (row.checks.length === 1 && row.checks[0].coverage) || 'verify';
+}
+
+export function bucketFor(row: UpdateRow): Bucket {
+  switch (sectionFor(row)) {
+    case 'disabled':
+    case 'unsupported':
+    case 'pinned':
+    case 'local':
+      return 'excluded';
+    default:
+      return row.state;
+  }
+}
+
+export function matchingPackages(row: UpdateRow, query: string) {
+  return query
+    ? (row.checks
+        .find((check) => check.source === 'APT')
+        ?.packages?.filter((pkg) => pkg.name.toLowerCase().includes(query)) ?? [])
+    : [];
+}
+
+export function matchesUpdate(row: UpdateRow, query: string) {
+  const matches = (text?: string) => text?.toLowerCase().includes(query);
+  return (
+    !query ||
+    matches(row.name) ||
+    matches(row.parent) ||
+    matches(row.guest) ||
+    row.checks.some((check) => matches(check.image)) ||
+    matchingPackages(row, query).length > 0
+  );
+}
+
+export function groupUpdates(rows: UpdateRow[]) {
+  const groups = new Map<Section, UpdateRow[]>();
+  for (const row of rows) {
+    const key = sectionFor(row);
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  return groups;
 }
