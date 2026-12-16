@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "decision": "Selected 6 high-signal captures covering the major visible UI improvements in Pulse v6.11.0 across Map, Machines VMs, Plans & Billing, compact resource detail charts (Before/Now), Workloads I/O rate colouring and Availability Fleet freshness.",
+  "decision": "Selected 6 captures covering the v6.11.0 headline graduations (Map with docked inspector, Machines VMs, Pulse Business), a Before/Now comparison of compact resource drawer charts, Workloads I/O rate colouring, and Alert intent policies.",
   "captures": [
     {
-      "id": "infrastructure-map-docked-inspector",
-      "title": "Infrastructure Map with docked inspector",
-      "description": "Map graduates to the stable channel with a docked inspector beside the diagram for live traffic, networks, storage and backups.",
+      "id": "infrastructure-map-inspector",
+      "title": "Map graduates with a docked inspector",
+      "description": "Map runs on the stable channel with hosts, workloads, networks, storage and backups beside a docked split-pane inspector that keeps the diagram visible.",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -18,7 +18,7 @@
             "action": "wait",
             "locator": {
               "kind": "testid",
-              "value": "infrastructure-map-viewport",
+              "value": "infrastructure-map-stage",
               "exact": true,
               "nth": 0
             }
@@ -27,7 +27,7 @@
             "action": "click",
             "locator": {
               "kind": "testid",
-              "value": "infrastructure-map-traffic-summary",
+              "value": "infrastructure-map-networks-summary",
               "exact": true,
               "nth": 0
             }
@@ -35,7 +35,7 @@
         ],
         "ready": {
           "kind": "testid",
-          "value": "infrastructure-map-drawer",
+          "value": "infrastructure-map-network-list",
           "exact": true,
           "nth": 0
         }
@@ -43,9 +43,9 @@
       "section": "Highlights"
     },
     {
-      "id": "machines-vms-tab",
+      "id": "machines-vms-stable",
       "title": "Machines VMs tab on the stable channel",
-      "description": "Machines now lists Libvirt, KVM and XCP-ng virtual machines reported by standalone host agents on the stable channel.",
+      "description": "Machines includes the VMs tab on stable builds, listing Libvirt/KVM and XCP-ng virtual machines reported by standalone agents with status filters and inline details.",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -59,20 +59,14 @@
           "value": "kvm-app-prod-01",
           "exact": true,
           "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "standalone-page",
-          "exact": true,
-          "nth": 0
         }
       },
       "section": "Highlights"
     },
     {
-      "id": "plans-billing-pulse-business",
+      "id": "plans-billing-business",
       "title": "Pulse Business in Plans & Billing",
-      "description": "Plans & Billing now offers Pulse Business with unlimited seats, custom app and PDF branding, and next-business-day support.",
+      "description": "Plans & Billing introduces Pulse Business with unlimited seats, custom app and PDF branding, and next-business-day support.",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -99,51 +93,63 @@
       "section": "Highlights"
     },
     {
-      "id": "resource-drawer-compact-charts",
-      "title": "Charts closer to the top of resource details",
-      "description": "Expanding a Proxmox, Docker or Storage row puts charts near the top with time controls beside the tabs and compact header chrome.",
+      "id": "resource-drawer-charts-layout",
+      "title": "Charts open closer to the top of resource details",
+      "description": "Expanding a Proxmox node row combines the title, tabs and time controls into one bar so metric charts open much higher inside the drawer.",
       "viewport": {
         "width": 1440,
         "height": 900
       },
       "before": {
-        "route": "/proxmox",
+        "route": "/proxmox/overview",
         "steps": [
           {
             "action": "click",
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Expand details for pve1",
-              "exact": true,
+              "name": "Expand details for",
+              "exact": false,
               "nth": 0
             }
           }
         ],
         "ready": {
           "kind": "testid",
-          "value": "guest-history-plot",
+          "value": "guest-history-group-chart",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "node-drawer",
           "exact": true,
           "nth": 0
         }
       },
       "after": {
-        "route": "/proxmox",
+        "route": "/proxmox/overview",
         "steps": [
           {
             "action": "click",
             "locator": {
               "kind": "role",
               "role": "button",
-              "name": "Expand details for pve1",
-              "exact": true,
+              "name": "Expand details for",
+              "exact": false,
               "nth": 0
             }
           }
         ],
         "ready": {
           "kind": "testid",
-          "value": "guest-history-plot",
+          "value": "guest-history-group-chart",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "node-drawer",
           "exact": true,
           "nth": 0
         }
@@ -151,17 +157,37 @@
       "section": "What's improved"
     },
     {
-      "id": "workloads-io-rate-colors",
-      "title": "Workloads I/O rate colouring",
-      "description": "Open View on Workloads to colour disk and network throughput by rate band, with an inline legend separating activity from alerts.",
+      "id": "workloads-io-rate-colours",
+      "title": "Workloads colours disk and network I/O by rate",
+      "description": "Open View on the Proxmox workloads table and switch I/O values to By rate to highlight active throughput bands with an inline legend.",
       "viewport": {
-        "width": 1800,
-        "height": 960
+        "width": 1440,
+        "height": 900
       },
       "before": null,
       "after": {
-        "route": "/proxmox",
+        "route": "/proxmox/overview",
         "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Show guests on",
+              "exact": false,
+              "nth": 0
+            }
+          },
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "LXCs",
+              "exact": false,
+              "nth": 0
+            }
+          },
           {
             "action": "click",
             "locator": {
@@ -199,31 +225,36 @@
       "section": "What's improved"
     },
     {
-      "id": "availability-fleet-freshness",
-      "title": "Availability freshness and failures in view",
-      "description": "Availability keeps each check's freshness age beside its latency or error across Table and Fleet views, with history strips and retry on errors.",
+      "id": "alerts-intent-policies",
+      "title": "Alert intent policies and overrides in Thresholds",
+      "description": "Alerts Thresholds opens Alert intent & grace with default grace windows, maintenance handling, backup deferral and per-resource override controls.",
       "viewport": {
         "width": 1440,
         "height": 900
       },
       "before": null,
       "after": {
-        "route": "/availability?view=fleet",
-        "steps": [],
+        "route": "/alerts/thresholds",
+        "steps": [
+          {
+            "action": "click",
+            "locator": {
+              "kind": "role",
+              "role": "button",
+              "name": "Configure policies",
+              "exact": true,
+              "nth": 0
+            }
+          }
+        ],
         "ready": {
-          "kind": "testid",
-          "value": "availability-fleet-grid",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "availability-page",
+          "kind": "text",
+          "value": "Honor maintenance and intentionally-offline state",
           "exact": true,
           "nth": 0
         }
       },
-      "section": "Monitoring and service health"
+      "section": "Alerts and notifications"
     }
   ]
 }
