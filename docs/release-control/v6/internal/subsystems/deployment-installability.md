@@ -6622,6 +6622,13 @@ checkout and candidate manifest, and expose no standalone dispatch that could
 silently rebuild different bytes for an existing release tag. Before draft-tag
 creation it may validate an anticipated tag only through that exact SHA; if the
 tag already exists, its peeled commit must match the anticipated SHA.
+Each publisher and verifier job first switches to a new, empty Docker client
+directory under the runner temp directory, before QEMU, Buildx, registry login,
+build or attestation. The public QEMU and Buildx images are then pulled without
+inheriting a hosted runner's Docker Hub login, and the project logins write only
+to that directory. An existing directory fails the step; a registry refusal
+stays terminal with no retry or mirror. `TestPublishDockerIsolatesRunnerRegistryLogins`
+in `scripts/installtests/build_release_assets_test.go` holds the ordering.
 That same supply-chain boundary also owns the checked-in build roots
 themselves. `Dockerfile` must pin its Node, Go, and Alpine bases by immutable
 manifest-list digest so multi-arch release builds do not silently drift onto a

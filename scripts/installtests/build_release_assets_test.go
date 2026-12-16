@@ -3479,6 +3479,42 @@ func TestPromoteFloatingTagsReachableViaWorkflowCall(t *testing.T) {
 	}
 }
 
+// Hosted runners can carry a rejected Docker Hub login. v6.11.0-beta.6 run
+// 49871130910 failed both image jobs when Set up QEMU pulled its public
+// binfmt image with it. Each Docker job must switch to an empty client
+// configuration before any Docker setup, login, build or attestation.
+func TestPublishDockerIsolatesRunnerRegistryLogins(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile(".github", "workflows", "publish-docker.yml"))
+	if err != nil {
+		t.Fatalf("read publish-docker.yml: %v", err)
+	}
+	workflow := string(content)
+	isolation := strings.Join([]string{
+		"      - name: Isolate Docker client from runner registry logins",
+		"        run: |",
+		"          set -euo pipefail",
+		`          docker_config="$RUNNER_TEMP/pulse-release-docker"`,
+		`          mkdir -m 700 "$docker_config"`,
+		`          echo "DOCKER_CONFIG=$docker_config" >> "$GITHUB_ENV"`,
+	}, "\n")
+	for _, job := range []string{"publish", "verify"} {
+		block := workflowJobBlock(t, workflow, job)
+		at := strings.Index(block, isolation)
+		if at < 0 || strings.Count(block, isolation) != 1 {
+			t.Fatalf("publish-docker.yml job %s must isolate the Docker client configuration exactly once", job)
+		}
+		for _, use := range []string{"docker/setup-qemu-action@", "docker/setup-buildx-action@", "docker/login-action@", "docker/build-push-action@", "actions/attest@"} {
+			if first := strings.Index(block, use); first >= 0 && first < at {
+				t.Fatalf("publish-docker.yml job %s runs %s before isolating the Docker client configuration", job, use)
+			}
+		}
+		if !strings.Contains(block, "docker/setup-buildx-action@") {
+			t.Fatalf("publish-docker.yml job %s no longer sets up Buildx; revisit this contract", job)
+		}
+	}
+}
+
 func TestPublishHelmChartReachableViaWorkflowCall(t *testing.T) {
 	t.Parallel()
 	workflowPath := repoFile(".github", "workflows", "publish-helm-chart.yml")
