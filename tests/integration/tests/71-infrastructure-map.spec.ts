@@ -372,6 +372,14 @@ test.describe("Infrastructure map", () => {
     const inspector = page.locator('[data-testid="infrastructure-map-inspector"]');
     await expect(inspector).toBeVisible();
     await expect(inspector).toContainText(name);
+    // One hover can dim thousands of marks. Check the computed duration
+    // because a short fade may finish before the test can observe it running.
+    const dimmed = mapLocator
+      .locator("[data-map-tile]:not(.pulse-map-spotlight-lit)")
+      .first();
+    await expect(guest).toHaveCSS("opacity", "1");
+    await expect(dimmed).toHaveCSS("opacity", "0.28");
+    await expect(dimmed).toHaveCSS("transition-duration", "0s");
     const hoverMapBox = await mapLocator.boundingBox();
     const hoverFooterBox = await footerLocator.boundingBox();
     expect(hoverMapBox).toEqual(beforeMapBox);

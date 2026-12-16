@@ -1405,6 +1405,9 @@ const seedUnifiedResourcesCacheFromAllResources = (
   entry.hasSnapshot = true;
   entry.cachedAt = allResourcesEntry.cachedAt;
   entry.lastFetchAt = allResourcesEntry.lastFetchAt;
+  // These rows are already a projection of this realtime generation. They
+  // have no independent REST enrichment to merge back into the estate.
+  entry.realtimeVersion = allResourcesEntry.realtimeVersion;
 
   return entry;
 };
@@ -2036,7 +2039,7 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
     const incrementalPatchIndices =
       previousCacheHasSnapshot &&
       previousCacheRealtimeVersion > 0 &&
-      resourceChange.changedIds !== null &&
+      (resourceChange.changedIds !== null || realtimeSnapshotAlreadyApplied) &&
       resolvedProjectedResources === projectedResources
         ? resolveAppliedResourcePatchIndices(previouslyAppliedResources, resolvedProjectedResources)
         : null;

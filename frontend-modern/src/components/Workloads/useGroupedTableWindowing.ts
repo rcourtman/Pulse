@@ -7,6 +7,8 @@ export interface UseGroupedTableWindowingOptions {
   totalRowCount: () => number;
   /** Maximum rows to mount */
   windowSize?: number;
+  /** When supplied, size the initial window to the viewport plus scroll buffer. */
+  estimatedRowHeight?: number;
   /** Row count above which the bounded window activates */
   enableThreshold?: number;
   /** Whether windowing is enabled */
@@ -44,6 +46,7 @@ export const useGroupedTableWindowing = (
   const { isWindowed, startIndex, endIndex, onScroll, revealIndex } = useTableWindowing({
     totalCount: options.totalRowCount,
     windowSize: options.windowSize,
+    estimatedRowHeight: options.estimatedRowHeight,
     enableThreshold: options.enableThreshold,
     enabled: options.enabled,
     revealIndex: options.revealIndex,

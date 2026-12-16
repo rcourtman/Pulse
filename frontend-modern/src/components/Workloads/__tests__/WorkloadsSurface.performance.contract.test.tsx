@@ -1013,6 +1013,22 @@ describe('Workloads performance contract', () => {
   });
 
   describe('Workload windowing contracts', () => {
+    it('mounts just the selected viewport on a cold guest deep link', async () => {
+      mockLocationSearch = '?type=all&resource=guest-1177';
+      mockWorkloads = makeGuests(PROFILES.M);
+
+      const { container } = render(() => <PageOwnedWorkloadsSurface />);
+      await waitFor(() => {
+        expect(container.querySelector('[data-guest-id="guest-1177"] button')).toHaveAttribute(
+          'aria-expanded',
+          'true',
+        );
+      });
+      expect(guestRowUnmountCount).toBe(0);
+      expect(guestRowMountCount).toBe(getGuestRowCount(container));
+      expect(guestRowMountCount).toBeLessThanOrEqual(Math.ceil(window.innerHeight / 32) + 32);
+    });
+
     it('Profile M: caps mounted guest rows when windowing is active', async () => {
       mockLocationSearch = '?type=all';
       mockWorkloads = makeGuests(PROFILES.M);
@@ -1107,7 +1123,9 @@ describe('Workloads performance contract', () => {
 
         await waitFor(() => {
           expect(getGuestRowCount(container)).toBe(
-            expectedByMode[mode] > 140 ? 140 : expectedByMode[mode],
+            expectedByMode[mode] > 140
+              ? Math.ceil(window.innerHeight / 32) + 32
+              : expectedByMode[mode],
           );
         });
 

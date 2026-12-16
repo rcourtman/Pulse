@@ -146,9 +146,10 @@
   pointer-events: none;
 }
 
+/* A single hover dims thousands of SVG marks. Animating each one can
+ * keep the browser busy painting the old map as the next page opens. */
 svg.pulse-map-spotlight [data-map-tile] {
   opacity: 0.28;
-  transition: opacity 120ms ease-out;
 }
 
 svg.pulse-map-spotlight [data-map-tile].pulse-map-spotlight-lit {
@@ -169,9 +170,5 @@ svg.pulse-map-spotlight [data-map-tile].pulse-map-spotlight-lit {
 
   .pulse-map-packet {
     display: none !important;
-  }
-
-  svg.pulse-map-spotlight [data-map-tile] {
-    transition: none !important;
   }
 }

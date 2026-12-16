@@ -67,6 +67,20 @@ describe('useWorkloadSelectionState', () => {
     expect(resolveWorkloadResourceSelection(locationSearch)).toBe('cluster-a:node-1:101');
   });
 
+  it.each([true, false])(
+    'reads the initial reference before render only on an active route (%s)',
+    (enabled) => {
+      const { result } = renderHook(() => {
+        const selection = useWorkloadSelectionState({
+          filteredGuests: () => [],
+          routeStateEnabled: () => enabled,
+        });
+        return selection.selectedGuestId();
+      });
+      expect(result).toBe(enabled ? 'cluster-a:node-1:101' : null);
+    },
+  );
+
   it('clears stale hovered workload ids when filtered guests change', () => {
     const guest = {
       id: 'cluster-a:node-1:101',

@@ -15,6 +15,14 @@
 
 ## Purpose
 
+Opening a guest from the Map must mount the window containing the selected
+workload on the first render when the guest is already in the snapshot.
+Desktop workloads use the viewport height plus two scroll batches on each
+side, capped at 140 rows. The phone budget stays at 36. The actual scroll
+container and measured row height replace the estimate on viewport sync.
+The workload performance contract counts mounts and disposals as well as
+the final row count so a discarded first window fails the test.
+
 Docker project inventory reads each registered source at most once per report
 when a candidate image is present. Ordinary installations have no source
 files to read. Deployment history is requested on expansion or refresh,

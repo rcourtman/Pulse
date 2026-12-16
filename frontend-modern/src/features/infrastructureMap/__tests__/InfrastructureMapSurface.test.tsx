@@ -2153,20 +2153,22 @@ describe('InfrastructureMapSurface spotlight, thermal/disk telemetry, and traffi
     const svg = container.querySelector('svg[role="group"]')!;
     expect(svg.classList.contains('pulse-map-spotlight')).toBe(false);
 
-    // Hovering a linked tile spotlights it and its linked host while dimming unrelated tiles.
+    // Each resource has several SVG marks. They must all switch together,
+    // even when the pointer moves between guests without leaving the map.
+    const expectSpotlight = (lit: string[]) => {
+      expect(svg.classList.contains('pulse-map-spotlight')).toBe(true);
+      for (const id of ['vm-alpha', 'pve-a', 'vm-beta', 'pve-b']) {
+        const marks = svg.querySelectorAll(`[data-map-tile="${id}"]`);
+        expect(marks.length).toBeGreaterThan(0);
+        for (const mark of marks) {
+          expect(mark.classList.contains('pulse-map-spotlight-lit')).toBe(lit.includes(id));
+        }
+      }
+    };
     fireEvent.pointerOver(tile(container, 'alpha-vm'));
-    expect(svg.classList.contains('pulse-map-spotlight')).toBe(true);
-    expect(
-      svg
-        .querySelector('[data-map-tile="vm-alpha"]')
-        ?.classList.contains('pulse-map-spotlight-lit'),
-    ).toBe(true);
-    expect(
-      svg.querySelector('[data-map-tile="pve-a"]')?.classList.contains('pulse-map-spotlight-lit'),
-    ).toBe(true);
-    expect(
-      svg.querySelector('[data-map-tile="vm-beta"]')?.classList.contains('pulse-map-spotlight-lit'),
-    ).toBe(false);
+    expectSpotlight(['vm-alpha', 'pve-a']);
+    fireEvent.pointerOver(tile(container, 'beta-vm'));
+    expectSpotlight(['vm-beta', 'pve-b']);
 
     // Pointer leave restores all tiles to full brightness.
     fireEvent.pointerLeave(svg);
