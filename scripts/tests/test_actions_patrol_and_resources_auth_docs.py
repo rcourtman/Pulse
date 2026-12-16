@@ -859,6 +859,59 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             multi_tenant_doc,
         )
 
+    def test_operational_trust_patrol_and_operator_remediation_scope_gating_match_frontend(self):
+        doc = normalized(TRUST_DOC)
+        patrol_access_ts = (
+            ROOT / "frontend-modern/src/features/patrol/patrolSessionAccess.ts"
+        ).read_text(encoding="utf-8")
+        caps_ts = (
+            ROOT / "frontend-modern/src/stores/sessionSettingsCapabilities.ts"
+        ).read_text(encoding="utf-8")
+        operator_state_tsx = (
+            ROOT / "frontend-modern/src/components/Infrastructure/ResourceOperatorStateSection.tsx"
+        ).read_text(encoding="utf-8")
+        apt_checks_tsx = (ROOT / "frontend-modern/src/components/AptChecks.tsx").read_text(
+            encoding="utf-8"
+        )
+        outdated_agent_tsx = (
+            ROOT / "frontend-modern/src/features/platformPage/PlatformOutdatedAgentNotice.tsx"
+        ).read_text(encoding="utf-8")
+        outdated_sensor_tsx = (
+            ROOT / "frontend-modern/src/features/platformPage/PlatformOutdatedSensorSetupNotice.tsx"
+        ).read_text(encoding="utf-8")
+
+        for source_name, content, marker in (
+            ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanReadPatrolSettings()"),
+            ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanOpenPatrolSettingsLinks()"),
+            ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanManagePatrolSettings()"),
+            ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanTriggerPatrolRun()"),
+            ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanManagePatrolObjectives()"),
+            ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanManagePatrolSuppressionRules()"),
+            ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanOpenInfrastructureFromPatrol()"),
+            ("sessionSettingsCapabilities.ts", caps_ts, "export function sessionCanEditOperatorStateRemediation()"),
+            ("ResourceOperatorStateSection.tsx", operator_state_tsx, "sessionCanEditOperatorStateRemediation"),
+            ("ResourceOperatorStateSection.tsx", operator_state_tsx, "operator-state-remediation-readonly-notice"),
+            ("AptChecks.tsx", apt_checks_tsx, "sessionCanReadInfrastructureSettings"),
+            ("PlatformOutdatedAgentNotice.tsx", outdated_agent_tsx, "sessionCanReadInfrastructureSettings"),
+            ("PlatformOutdatedSensorSetupNotice.tsx", outdated_sensor_tsx, "sessionCanReadInfrastructureSettings"),
+        ):
+            with self.subTest(source=source_name, marker=marker):
+                self.assertIn(marker, content)
+
+        for doc_token in (
+            "Across **Patrol** (`/patrol`, `/patrol/protection`, and `/patrol/activity`)",
+            "`settingsCapabilities.pulseIntelligenceRead`",
+            "`settingsCapabilities.patrolRun`",
+            "Creating, editing, or deleting Patrol objectives (`/api/ai/patrol/objectives`)",
+            "Removing manual Patrol suppression rules (`DELETE /api/ai/patrol/suppressions/{id}`)",
+            "shared platform health notices (outdated agent, outdated sensor setup, and APT upgrade notices)",
+            "In a resource's **Manage** tab (`PUT`/`DELETE /api/resources/{id}/operator-state`), browser and proxy sessions require `settingsCapabilities.actionApprove`",
+            "**Lifecycle**, **Never auto-remediate**, or **Automatic action limits**, or to use **Clear all overrides**",
+            "can still update monitoring mode, priority, notes, and maintenance windows cleanly",
+        ):
+            with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
+                self.assertIn(doc_token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
