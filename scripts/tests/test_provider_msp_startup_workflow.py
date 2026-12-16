@@ -52,6 +52,10 @@ class ProviderMSPStartupWorkflowTest(unittest.TestCase):
                 "frontend-modern/src/__tests__/useAppRuntimeState.test.ts",
                 "frontend-modern/src/features/docs/__tests__/missingDataFAQ.test.ts",
                 "frontend-modern/src/components/__tests__/Login.test.tsx",
+                "frontend-modern/src/App.test.ts",
+                "frontend-modern/src/features/softwareUpdates/SoftwareUpdates.test.tsx",
+                "frontend-modern/src/features/softwareUpdates/model.test.ts",
+                "frontend-modern/browser-verification/9a90002213418475.json",
             ):
                 with self.subTest(event=event, path=path):
                     self.assertFalse(triggered(
@@ -62,6 +66,45 @@ class ProviderMSPStartupWorkflowTest(unittest.TestCase):
                     # workflow level; its frontend unit job owns the suites.
                     patterns = build[event].get("paths")
                     self.assertTrue(patterns is None or triggered([path], patterns))
+
+    def test_go_build_cache_is_optional_and_refreshed_only_on_main(self):
+        workflow = yaml.load(
+            (WORKFLOWS / "provider-msp-startup.yml").read_text(),
+            Loader=yaml.BaseLoader,
+        )
+        steps = workflow["jobs"]["startup"]["steps"]
+        by_name = {step["name"]: step for step in steps}
+        names = [step["name"] for step in steps]
+
+        go_setup = by_name["Set up Go"]
+        self.assertEqual(go_setup["id"], "go-setup")
+        self.assertEqual(go_setup["with"]["cache"], "true")
+
+        locate = by_name["Locate Provider MSP Go build cache"]
+        self.assertEqual(locate["id"], "go-build-cache")
+        self.assertIn("go env GOCACHE", locate["run"])
+
+        restore = by_name["Restore Provider MSP Go build objects"]
+        self.assertEqual(restore["id"], "msp-build-cache")
+        self.assertEqual(restore["continue-on-error"], "true")
+        self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
+        self.assertEqual(restore["with"]["path"], "${{ steps.go-build-cache.outputs.path }}")
+        self.assertIn("provider-msp-go-objects-v1-", restore["with"]["key"])
+        self.assertIn("${{ hashFiles('go.mod', 'go.sum') }}", restore["with"]["key"])
+        self.assertIn("${{ github.sha }}", restore["with"]["key"])
+
+        save = by_name["Save Provider MSP Go build objects"]
+        self.assertEqual(save["continue-on-error"], "true")
+        self.assertTrue(save["uses"].startswith("actions/cache/save@"))
+        self.assertEqual(save["with"]["path"], "${{ steps.go-build-cache.outputs.path }}")
+        self.assertEqual(save["with"]["key"], "${{ steps.msp-build-cache.outputs.cache-primary-key }}")
+        self.assertIn("github.event_name == 'push'", save["if"])
+        self.assertIn("github.ref == 'refs/heads/main'", save["if"])
+        self.assertIn("steps.msp-build-cache.outputs.cache-hit != 'true'", save["if"])
+
+        proof_idx = names.index("Prove mounted-secret startup, persistence and refusal")
+        self.assertLess(names.index("Restore Provider MSP Go build objects"), proof_idx)
+        self.assertGreater(names.index("Save Provider MSP Go build objects"), proof_idx)
 
     def test_mixed_diffs_still_prove_exact_source_startup(self):
         provider = triggers("provider-msp-startup.yml")

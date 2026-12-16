@@ -13,9 +13,15 @@ on:
       # Public docs validates these Markdown mirrors. A mixed diff still
       # runs Compose when another path matches a startup input.
       - '!frontend-modern/public/docs/**.md'
-      # Vitest suites are covered by Build and Test, not by the embedded
-      # production build or this native Compose journey. Keep other files
-      # (including fixtures and build inputs) conservatively in scope.
+      # Vitest suites and browser-verification JSON receipts are covered by
+      # Build and Test / Canonical Governance, not by the embedded production
+      # build or this native Compose journey. Keep other files (including
+      # fixtures and build inputs) conservatively in scope.
+      - '!frontend-modern/browser-verification/**'
+      - '!frontend-modern/src/*.test.ts'
+      - '!frontend-modern/src/*.test.tsx'
+      - '!frontend-modern/src/**/*.test.ts'
+      - '!frontend-modern/src/**/*.test.tsx'
       - '!frontend-modern/src/__tests__/*.test.ts'
       - '!frontend-modern/src/__tests__/*.test.tsx'
       - '!frontend-modern/src/**/__tests__/*.test.ts'
@@ -33,6 +39,11 @@ on:
       - 'scripts/installtests/provider_msp*'
       - 'frontend-modern/**'
       - '!frontend-modern/public/docs/**.md'
+      - '!frontend-modern/browser-verification/**'
+      - '!frontend-modern/src/*.test.ts'
+      - '!frontend-modern/src/*.test.tsx'
+      - '!frontend-modern/src/**/*.test.ts'
+      - '!frontend-modern/src/**/*.test.tsx'
       - '!frontend-modern/src/__tests__/*.test.ts'
       - '!frontend-modern/src/__tests__/*.test.tsx'
       - '!frontend-modern/src/**/__tests__/*.test.ts'
@@ -66,10 +77,31 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
 
       - name: Set up Go
+        id: go-setup
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
+
+      # setup-go's immutable module key can keep restoring objects from an old
+      # tree forever and never refreshes non-race GOCACHE objects. Reuse recent
+      # non-race build objects for this runner/toolchain/module graph so the
+      # installtest binary and release daemon do not rebuild unchanged packages
+      # from scratch. Go validates every object by content hash; the embedded
+      # frontend build and Compose proof remain uncached and mandatory.
+      - name: Locate Provider MSP Go build cache
+        id: go-build-cache
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Provider MSP Go build objects
+        id: msp-build-cache
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: provider-msp-go-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            provider-msp-go-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -94,3 +126,14 @@ jobs:
             -run '^TestProviderMSPProductionStartup$' -v \
             | tee "$RUNNER_TEMP/provider-msp-startup.log"
           grep -q '^--- PASS: TestProviderMSPProductionStartup ' "$RUNNER_TEMP/provider-msp-startup.log"
+
+      # Refresh non-race build objects on main after the startup proof passes.
+      # Pull requests restore from main's cache without saving branch caches.
+      # Cache transport is optional; startup proof execution is never optional.
+      - name: Save Provider MSP Go build objects
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.msp-build-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: ${{ steps.msp-build-cache.outputs.cache-primary-key }}
