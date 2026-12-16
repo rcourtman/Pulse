@@ -15,6 +15,19 @@ units and inherited defaults before changing a rule. Save Changes, then reload
 to confirm the saved value. A resource override takes precedence over its group
 default. Turning a metric rule Off leaves its readings visible.
 
+Before writing changes, **Save Changes** validates pending edits across
+**Thresholds**, **Schedule → Quiet hours**, and enabled **Notifications**
+destinations, covering **Email** (SMTP server, port, and recipients),
+**Apprise** (CLI targets and HTTP server URL), and **External watchdog** (ping
+URL). If an invalid setting blocks the save, the unsaved-changes bar shows the
+validation error with a one-click **Open** jump button to the affected tab and
+card (`#quiet-hours`, `#email-notifications`, `#apprise-notifications`, or
+`#external-watchdog`). If saving fails on the server, the unsaved-changes bar
+keeps a dismissible inline error banner (**Dismiss**) that distinguishes a
+partial save (**Thresholds and schedule were saved, but notification
+destinations failed to save**) from a full configuration save failure so you
+know which settings already landed before retrying.
+
 Changing alert policy (`PUT /api/alerts/config`, `PUT /api/alerts/deadman/config`,
 `PUT /api/alerts/intent-policies`, `POST /api/alerts/activate`, and clearing
 history with `DELETE /api/alerts/history`) requires an instance administrator,

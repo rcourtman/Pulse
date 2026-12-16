@@ -1723,6 +1723,63 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 with self.subTest(path=rel_path, marker=marker):
                     self.assertIn(marker, source)
 
+    def test_cross_tab_alerts_save_validation_and_partial_save_errors(self):
+        text = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+        public = (ROOT / "frontend-modern/public/docs/ALERTING.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(text, public)
+
+        section = " ".join(
+            text.split("## Choose what needs attention\n", 1)[1]
+            .split("### Wait before a CPU or memory alert fires\n", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "Before writing changes, **Save Changes** validates pending edits across **Thresholds**, **Schedule → Quiet hours**, and enabled **Notifications** destinations, covering **Email** (SMTP server, port, and recipients), **Apprise** (CLI targets and HTTP server URL), and **External watchdog** (ping URL).",
+            "one-click **Open** jump button",
+            "`#quiet-hours`, `#email-notifications`, `#apprise-notifications`, or `#external-watchdog`",
+            "dismissible inline error banner (**Dismiss**)",
+            "**Thresholds and schedule were saved, but notification destinations failed to save**",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, section)
+
+        runtime_checks = {
+            "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": (
+                "export function getDestinationSaveValidationIssue(",
+                "locationLabel: 'Notifications → Email'",
+                "path: '/alerts/notifications#email-notifications'",
+                "locationLabel: 'Notifications → Apprise'",
+                "path: '/alerts/notifications#apprise-notifications'",
+                "locationLabel: 'Notifications → External watchdog'",
+                "path: '/alerts/notifications#external-watchdog'",
+                "locationLabel: 'Schedule → Quiet hours'",
+                "path: '/alerts/schedule#quiet-hours'",
+                "Thresholds and schedule were saved, but notification destinations failed to save",
+            ),
+            "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": (
+                'data-testid="alerts-save-validation-alert"',
+                "Open {issue().locationLabel}",
+                'data-testid="alerts-save-error-alert"',
+                "Dismiss",
+            ),
+            "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx": (
+                'id="quiet-hours"',
+            ),
+            "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx": (
+                'id="email-notifications"',
+            ),
+            "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": (
+                'id="apprise-notifications"',
+            ),
+        }
+        for rel_path, markers in runtime_checks.items():
+            source = (ROOT / rel_path).read_text(encoding="utf-8")
+            for marker in markers:
+                with self.subTest(path=rel_path, marker=marker):
+                    self.assertIn(marker, source)
+
 
 if __name__ == "__main__":
     unittest.main()
