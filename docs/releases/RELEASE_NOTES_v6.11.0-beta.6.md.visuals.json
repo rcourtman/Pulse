@@ -1,14 +1,91 @@
 {
   "schema_version": 1,
-  "decision": "Selected six captures covering Map with its docked inspector, Machines VMs on stable, Pulse Business in Plans & Billing, a Before/Now comparison of compact Proxmox node drawer charts, Workloads I/O rate colouring, and Backup Coverage unprotected workload evidence. Every route, locator, and deterministic mock fixture was verified against HEAD and v6.10.0.",
+  "decision": "Capture six high-signal UI changes in Pulse v6.11.0: Map and Machines VMs on stable, Pulse Business in Plans & Billing, the docked Map inspector, compact resource drawer charts before and now, and Workloads I/O rate colouring.",
   "captures": [
     {
-      "id": "infrastructure-map-inspector",
-      "title": "Map graduates with a docked inspector",
-      "description": "Map runs on the stable channel with hosts, workloads, networks, storage and backups beside a docked inspector that keeps the diagram visible.",
+      "id": "infrastructure-map",
+      "title": "Infrastructure Map on the stable channel",
+      "description": "Map now ships on the stable channel, showing hosts, workloads, networks, storage and backups with live connections across your estate.",
       "viewport": {
-        "width": 1600,
-        "height": 1000
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/map",
+        "steps": [],
+        "ready": {
+          "kind": "testid",
+          "value": "infrastructure-map-viewport",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "machines-vms",
+      "title": "Machines VMs for Libvirt and XCP-ng",
+      "description": "Machines VMs graduates to the stable channel, listing Libvirt/KVM and XCP-ng virtual machines reported by standalone agents with live CPU, memory and I/O telemetry.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/standalone/vms",
+        "steps": [],
+        "ready": {
+          "kind": "text",
+          "value": "kvm-app-prod-01",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "testid",
+          "value": "standalone-page",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "pulse-business-plan",
+      "title": "Pulse Business plan in Plans & Billing",
+      "description": "Plans & Billing now includes Pulse Business with unlimited seats, custom app and PDF branding, and next-business-day support.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "before": null,
+      "after": {
+        "route": "/settings/pulse-intelligence/billing/plan",
+        "steps": [],
+        "ready": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        },
+        "crop": {
+          "kind": "role",
+          "role": "region",
+          "name": "Pulse Business plan",
+          "exact": true,
+          "nth": 0
+        }
+      },
+      "section": "Highlights"
+    },
+    {
+      "id": "map-docked-inspector",
+      "title": "Docked split-pane inspector on Map",
+      "description": "Inspect networks, live traffic and host details in a docked panel beside the diagram while keeping the map visible and interactive.",
+      "viewport": {
+        "width": 1440,
+        "height": 900
       },
       "before": null,
       "after": {
@@ -38,86 +115,14 @@
           "value": "infrastructure-map-network-list",
           "exact": true,
           "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "infrastructure-map",
-          "exact": true,
-          "nth": 0
         }
       },
-      "section": "Highlights"
+      "section": "What's improved"
     },
     {
-      "id": "machines-virtual-machines",
-      "title": "Libvirt and XCP-ng guests in Machines",
-      "description": "The VMs tab graduates to the stable channel, listing Libvirt/KVM and XCP-ng virtual machines reported by standalone agents in one table.",
-      "viewport": {
-        "width": 1440,
-        "height": 900
-      },
-      "before": null,
-      "after": {
-        "route": "/standalone/vms",
-        "steps": [
-          {
-            "action": "wait",
-            "locator": {
-              "kind": "text",
-              "value": "kvm-app-prod-01",
-              "exact": true,
-              "nth": 0
-            }
-          }
-        ],
-        "ready": {
-          "kind": "text",
-          "value": "xcp-gateway-01",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "standalone-page",
-          "exact": true,
-          "nth": 0
-        }
-      },
-      "section": "Highlights"
-    },
-    {
-      "id": "pulse-business-plan",
-      "title": "Pulse Business in Plans & Billing",
-      "description": "Plans & Billing adds Pulse Business with unlimited seats, custom app and PDF branding, and next-business-day support.",
-      "viewport": {
-        "width": 1280,
-        "height": 900
-      },
-      "before": null,
-      "after": {
-        "route": "/settings/pulse-intelligence/billing/plan",
-        "steps": [],
-        "ready": {
-          "kind": "role",
-          "role": "region",
-          "name": "Pulse Business plan",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "role",
-          "role": "region",
-          "name": "Pulse Business plan",
-          "exact": true,
-          "nth": 0
-        }
-      },
-      "section": "Highlights"
-    },
-    {
-      "id": "resource-drawer-charts-layout",
+      "id": "compact-drawer-charts",
       "title": "Charts open closer to the top of resource details",
-      "description": "Expanding a Proxmox node row combines the heading, tabs and time controls into one bar so metric charts open much higher inside the drawer.",
+      "description": "Expanding a Proxmox, Docker or Storage row merges tabs, time range and window controls into one top bar so metric charts appear immediately.",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -132,6 +137,15 @@
               "role": "button",
               "name": "Expand details for",
               "exact": false,
+              "nth": 0
+            }
+          },
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "node-drawer",
+              "exact": true,
               "nth": 0
             }
           }
@@ -159,6 +173,15 @@
               "role": "button",
               "name": "Expand details for",
               "exact": false,
+              "nth": 0
+            }
+          },
+          {
+            "action": "wait",
+            "locator": {
+              "kind": "testid",
+              "value": "node-drawer",
+              "exact": true,
               "nth": 0
             }
           }
@@ -179,9 +202,9 @@
       "section": "What's improved"
     },
     {
-      "id": "workloads-io-rate-colours",
-      "title": "Workloads colours disk and network I/O by rate",
-      "description": "Open View on the Proxmox workloads table and switch I/O values to By rate to colour active throughput bands with an inline legend.",
+      "id": "workloads-io-rate-colors",
+      "title": "I/O rate colours in Workloads View",
+      "description": "Workloads adds a By rate option under View that highlights Disk I/O and Net I/O at 1 MB/s and 10 MB/s with an inline throughput legend.",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -191,22 +214,11 @@
         "route": "/proxmox/overview",
         "steps": [
           {
-            "action": "click",
+            "action": "wait",
             "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "Show guests on",
-              "exact": false,
-              "nth": 0
-            }
-          },
-          {
-            "action": "click",
-            "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "LXCs",
-              "exact": false,
+              "kind": "testid",
+              "value": "workloads-table-surface",
+              "exact": true,
               "nth": 0
             }
           },
@@ -245,53 +257,6 @@
         }
       },
       "section": "What's improved"
-    },
-    {
-      "id": "backup-coverage-evidence",
-      "title": "Backup Coverage explains unprotected workloads",
-      "description": "Expanding an unprotected workload shows the evidence behind its status, including when only guest snapshots exist.",
-      "viewport": {
-        "width": 1440,
-        "height": 960
-      },
-      "before": null,
-      "after": {
-        "route": "/proxmox/backups/coverage?q=docs-portal-01&posture=unprotected",
-        "steps": [
-          {
-            "action": "wait",
-            "locator": {
-              "kind": "text",
-              "value": "Only guest snapshots",
-              "exact": true,
-              "nth": 0
-            }
-          },
-          {
-            "action": "click",
-            "locator": {
-              "kind": "role",
-              "role": "button",
-              "name": "Expand details for docs-portal-01",
-              "exact": false,
-              "nth": 0
-            }
-          }
-        ],
-        "ready": {
-          "kind": "testid",
-          "value": "proxmox-coverage-detail",
-          "exact": true,
-          "nth": 0
-        },
-        "crop": {
-          "kind": "testid",
-          "value": "proxmox-coverage-detail",
-          "exact": true,
-          "nth": 0
-        }
-      },
-      "section": "Proxmox, PBS and backups"
     }
   ]
 }

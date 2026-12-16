@@ -81,11 +81,12 @@ Map and Machines → VMs graduate to the stable channel in Pulse v6.11.0, alongs
 
 ## Security
 
-- **Runtime and web dependencies include recent security fixes.** Pulse builds with Go 1.26.12 for HTTP and multipart standard-library advisories alongside updated frontend sanitizers.
+- **Runtime and web dependencies include recent security fixes.** Pulse builds with Go 1.26.12 and `golang.org/x/net` v0.64.0 alongside updated frontend sanitizers.
 - **SSO adds same-host opt-in, timeouts and clear login errors.** Set `PULSE_SSO_TRUSTED_ORIGINS` for HTTPS loopback or Podman providers, time out OIDC calls at 15 seconds and map all OIDC and SAML error codes.
 - **Outbound checks block cloud metadata and unsafe imports.** Webhooks, External watchdog, audit webhooks and AI URL fetches refuse metadata addresses and pin IPs, and hosted backup imports check watchdog URLs.
 - **Licence, ledger and scheduler routes enforce read scopes.** API tokens now need `settings:read` or `monitoring:read` for billing status, the monitored-system ledger and Scheduler Health.
-- **Controls and config tabs match your session permissions.** Alert operators can edit Thresholds and Schedule without destination access, while scoped and read-only sessions hide unusable Alerts, Maintenance, Actions, Machines and Docker controls.
+- **Alerts and theme settings respect your session scopes.** Policy editors can update Thresholds and Schedule without destination access, destination controls follow write scopes and non-admins toggle theme and layout locally.
+- **Patrol, Manage and platform controls match session permissions.** Scoped and read-only sessions skip blocked Patrol polls and hide unusable Manage remediation, Actions, Machines, Docker and Infrastructure links.
 - **The security banner recognises trusted reverse proxies.** It accounts for HTTPS terminated at a trusted proxy and lists the individual checks behind your security score.
 - **Agent access and update logs keep credentials scoped.** Pulse checks credentials against the requested host and workspace for probe or removal calls, and update errors strip temporary download credentials.
 - **Telemetry honours privacy changes immediately.** Turning telemetry off stops pending reports, and optional Map usage counts never send your infrastructure layout.
