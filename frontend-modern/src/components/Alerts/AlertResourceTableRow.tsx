@@ -85,12 +85,14 @@ interface AlertResourceTableRowProps {
   isActiveLayout: () => boolean;
   setActiveMetricInput: (value: { resourceId: string; metric: string } | null) => void;
   showBulkSelection?: boolean;
+  readOnly?: boolean;
   selected?: boolean;
   onToggleSelection?: (checked: boolean) => void;
 }
 
 export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
-  const isEditing = () => props.editingId() === props.resource.id;
+  const isReadOnly = () => Boolean(props.readOnly);
+  const isEditing = () => !isReadOnly() && props.editingId() === props.resource.id;
   const thresholds = () =>
     isEditing() ? props.editingThresholds() : (props.resource.thresholds ?? {});
   const resourceLabel = () => getAlertResourceLabel(props.resource);
@@ -119,7 +121,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
 
   const startEditing = (metric?: string, event?: MouseEvent) => {
     event?.stopPropagation();
-    if (props.resource.editable === false) {
+    if (isReadOnly() || props.resource.editable === false) {
       return;
     }
     hasEditingFocus = false;
@@ -272,14 +274,15 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
             {(() => {
               const globallyDisabled = props.globalDisableFlag?.() ?? false;
               const isChecked = !globallyDisabled && !props.resource.disabled;
+              const isDisabledToggle = globallyDisabled || isReadOnly();
               return (
                 <div class="flex items-center justify-center">
                   <TogglePrimitive
                     size="sm"
                     checked={isChecked}
-                    disabled={globallyDisabled}
+                    disabled={isDisabledToggle}
                     onToggle={() =>
-                      !globallyDisabled && props.onToggleDisabled?.(props.resource.id)
+                      !isDisabledToggle && props.onToggleDisabled?.(props.resource.id)
                     }
                     class="-my-0.5"
                     title={
@@ -407,7 +410,11 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                   <div class="flex items-center justify-center">
                     <StatusBadge
                       isEnabled={isEnabled}
-                      onToggle={() => onToggle?.(props.resource.id)}
+                      disabled={isReadOnly()}
+                      onToggle={() => {
+                        if (isReadOnly()) return;
+                        onToggle?.(props.resource.id);
+                      }}
                       titleEnabled={`${titlePrefix} alerts enabled. Click to disable for this resource.`}
                       titleDisabled={`${titlePrefix} alerts disabled. Click to enable for this resource.`}
                       ariaLabel={`${titlePrefix} alerts for ${resourceLabel()}`}
@@ -437,26 +444,39 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                 <Show
                   when={isEditing()}
                   fallback={
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={openMetricEditor}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          openMetricEditor();
-                        }
-                      }}
-                      class="cursor-pointer hover:bg-surface-hover rounded-sm px-1 py-0.5 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400"
-                      title={getAlertResourceTableEditMetricTitle()}
-                      aria-label={`Edit ${column} threshold for ${resourceLabel()}: ${metricValueText(metric, displayValue(metric))}`}
+                    <Show
+                      when={!isReadOnly() && props.resource.editable !== false}
+                      fallback={
+                        <div class="rounded-sm px-1 py-0.5">
+                          <MetricValueWithHeat
+                            metric={metric}
+                            value={displayValue(metric)}
+                            isOverridden={isOverridden(metric)}
+                          />
+                        </div>
+                      }
                     >
-                      <MetricValueWithHeat
-                        metric={metric}
-                        value={displayValue(metric)}
-                        isOverridden={isOverridden(metric)}
-                      />
-                    </div>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={openMetricEditor}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            openMetricEditor();
+                          }
+                        }}
+                        class="cursor-pointer hover:bg-surface-hover rounded-sm px-1 py-0.5 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400"
+                        title={getAlertResourceTableEditMetricTitle()}
+                        aria-label={`Edit ${column} threshold for ${resourceLabel()}: ${metricValueText(metric, displayValue(metric))}`}
+                      >
+                        <MetricValueWithHeat
+                          metric={metric}
+                          value={displayValue(metric)}
+                          isOverridden={isOverridden(metric)}
+                        />
+                      </div>
+                    </Show>
                   }
                 >
                   <div class="flex w-full flex-col items-center justify-center gap-1.5">
@@ -561,9 +581,9 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
 
               return renderOfflineStateButton(
                 state,
-                disabledGlobally,
+                disabledGlobally || isReadOnly(),
                 () => {
-                  if (disabledGlobally) return;
+                  if (disabledGlobally || isReadOnly()) return;
                   const next = nextOfflineState(state);
                   props.onSetOfflineState?.(props.resource.id, next);
                 },
@@ -582,9 +602,9 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
             const globalOfflineDisabled = props.globalDisableOfflineFlag?.() ?? false;
             return renderToggleBadge({
               isEnabled: !globalOfflineDisabled && !props.resource.disableConnectivity,
-              disabled: disabledGlobally,
+              disabled: disabledGlobally || isReadOnly(),
               onToggle: () => {
-                if (disabledGlobally) return;
+                if (disabledGlobally || isReadOnly()) return;
                 props.onToggleNodeConnectivity?.(props.resource.id);
               },
               titleEnabled: 'Offline alerts enabled. Click to disable for this resource.',
@@ -614,12 +634,16 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
           >
             {(() => {
               const showEdit =
-                props.resource.type !== 'dockerHost' && props.resource.editable !== false;
+                !isReadOnly() &&
+                props.resource.type !== 'dockerHost' &&
+                props.resource.editable !== false;
               const showRevert =
-                props.resource.hasOverride ||
-                ((props.resource.type === 'agent' || props.resource.type === 'dockerHost') &&
-                  props.resource.disableConnectivity);
-              const showIntent = typeof props.onConfigureResourceIntent === 'function';
+                !isReadOnly() &&
+                (props.resource.hasOverride ||
+                  ((props.resource.type === 'agent' || props.resource.type === 'dockerHost') &&
+                    props.resource.disableConnectivity));
+              const showIntent =
+                !isReadOnly() && typeof props.onConfigureResourceIntent === 'function';
 
               return (
                 <Show

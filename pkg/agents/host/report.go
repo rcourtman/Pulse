@@ -274,9 +274,10 @@ type HostInfo struct {
 	LoadAverage   []float64 `json:"loadAverage,omitempty"`
 	ReportIP      string    `json:"reportIp,omitempty"` // User-specified IP for multi-NIC systems
 	// Omitted by agents predating local consent. False never means zero updates.
-	APTChecksEnabled *bool                 `json:"aptChecksEnabled,omitempty"`
-	PackageUpdates   *PackageUpdateStatus  `json:"packageUpdates,omitempty"`
-	StorageCleanup   *StorageCleanupStatus `json:"storageCleanup,omitempty"`
+	APTChecksEnabled       *bool                 `json:"aptChecksEnabled,omitempty"`
+	KernelInventoryEnabled bool                  `json:"kernelInventoryEnabled,omitempty"`
+	PackageUpdates         *PackageUpdateStatus  `json:"packageUpdates,omitempty"`
+	StorageCleanup         *StorageCleanupStatus `json:"storageCleanup,omitempty"`
 }
 
 // Development agents supply one reason in place of a refresh marker.
@@ -299,11 +300,12 @@ type PackageUpdateStatus struct {
 	Packages      []PackageUpdate `json:"packages,omitempty"`
 	// The latest local refresh marker visible at check time. It does not
 	// guarantee that every repository was reachable.
-	APTRefreshMarkerAt time.Time `json:"aptRefreshMarkerAt,omitzero"`
-	APTMetadataIssue   string    `json:"aptMetadataIssue,omitempty"`
-	CheckedAt          time.Time `json:"checkedAt,omitempty"`
-	RebootRequired     bool      `json:"rebootRequired,omitempty"`
-	Error              string    `json:"error,omitempty"`
+	APTRefreshMarkerAt time.Time        `json:"aptRefreshMarkerAt,omitzero"`
+	APTMetadataIssue   string           `json:"aptMetadataIssue,omitempty"`
+	KernelInventory    *KernelInventory `json:"kernelInventory,omitzero"`
+	CheckedAt          time.Time        `json:"checkedAt,omitempty"`
+	RebootRequired     bool             `json:"rebootRequired,omitempty"`
+	Error              string           `json:"error,omitempty"`
 }
 
 // PackageUpdate identifies one package visible in the package manager's

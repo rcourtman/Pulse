@@ -79,6 +79,8 @@ export interface ResourceTableProps {
   setEditingNote: (value: string) => void;
   onBulkEdit?: (resourceIds: string[]) => void;
   onClearFilters?: () => void;
+  /** When true, preserves threshold visibility while disabling all mutation controls. */
+  readOnly?: boolean;
 }
 
 export type OfflineState = 'off' | 'warning' | 'critical';
@@ -124,13 +126,14 @@ export function ResourceTable(props: ResourceTableProps) {
       return props.factoryDefaults;
     },
   });
+  const canBulkEdit = () => !props.readOnly && Boolean(props.onBulkEdit);
   const totalColumnCount = createMemo(
     () =>
       props.columns.length +
       2 +
       (props.showAlertsColumn === false ? 0 : 1) +
       (props.showOfflineAlertsColumn ? 1 : 0) +
-      (props.onBulkEdit ? 1 : 0),
+      (canBulkEdit() ? 1 : 0),
   );
   const useCardLayout = createMemo(() => {
     if (isMobile()) return true;
@@ -176,7 +179,7 @@ export function ResourceTable(props: ResourceTableProps) {
         />
       </Show>
 
-      <Show when={selectedIds().size > 0 && props.onBulkEdit}>
+      <Show when={selectedIds().size > 0 && canBulkEdit()}>
         <div
           role="region"
           aria-label="Bulk edit selection"

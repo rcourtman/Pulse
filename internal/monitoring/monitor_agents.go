@@ -1905,6 +1905,28 @@ func (m *Monitor) snapshotBackedAgentLookupReadState() unifiedresources.ReadStat
 	return unifiedresources.NewMonitorAdapterWithStaleThresholds(registry, thresholds)
 }
 
+// previousHostReportView finds the prior agent row that a host report without
+// its own token record inherits token details from. A report that carries a
+// token record never reads that row, so it builds no lookup registry.
+func (m *Monitor) previousHostReportView(
+	identifier string,
+	tokenRecord *config.APITokenRecord,
+) (*unifiedresources.HostView, bool) {
+	if tokenRecord != nil {
+		return nil, false
+	}
+	readState := m.snapshotBackedAgentLookupReadState()
+	if readState == nil {
+		return nil, false
+	}
+	for _, candidate := range readState.Hosts() {
+		if candidate != nil && candidate.AgentID() == identifier {
+			return candidate, true
+		}
+	}
+	return nil, false
+}
+
 func (m *Monitor) hostContinuitySince(now time.Time) time.Time {
 	if now.IsZero() {
 		now = time.Now().UTC()
@@ -3779,11 +3801,6 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		baseIdentifier = strings.TrimSpace(persisted.HostID)
 	}
 
-	readState := m.snapshotBackedAgentLookupReadState()
-	var existingHosts []*unifiedresources.HostView
-	if readState != nil {
-		existingHosts = readState.Hosts()
-	}
 	existingHostModels := m.state.GetHosts()
 
 	reportMachineID := strings.TrimSpace(report.Host.MachineID)
@@ -3975,13 +3992,8 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	defer unlockHostReport()
 
 	// Identity resolution happens before taking the per-host lock. Refresh the
-	// shared read model after waiting so token inheritance and previous-state
-	// comparisons use the latest accepted report, not the pre-wait snapshot.
-	readState = m.snapshotBackedAgentLookupReadState()
-	existingHosts = nil
-	if readState != nil {
-		existingHosts = readState.Hosts()
-	}
+	// host models after waiting so comparisons use the latest accepted report,
+	// not the pre-wait snapshot.
 	existingHostModels = m.state.GetHosts()
 
 	reportOrder, accepted := m.reserveHostReportOrder(identifier, report, receivedAt)
@@ -3989,15 +4001,11 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		return m.applyRejectedHostReportLiveness(identifier, report, receivedAt, reportOrder), false, nil
 	}
 
-	var previous *unifiedresources.HostView
-	var hasPrevious bool
-	for _, candidate := range existingHosts {
-		if candidate != nil && candidate.AgentID() == identifier {
-			previous = candidate
-			hasPrevious = true
-			break
-		}
-	}
+	// Only a report without its own token record inherits the prior agent
+	// row's token, and only that needs the snapshot-backed lookup registry.
+	// Building it re-ingests the whole estate, so a token-authenticated report
+	// skips it rather than rebuilding every resource on every report (#1803).
+	previous, hasPrevious := m.previousHostReportView(identifier, tokenRecord)
 
 	displayName := strings.TrimSpace(report.Host.DisplayName)
 	if displayName == "" {
@@ -4264,7 +4272,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		AgentUpdate:             agentUpdate,
 		AgentModules:            convertAgentModuleStatuses(report.Agent.Modules),
 		AgentPrivilege:          convertAgentPrivilegeStatus(report.Agent.Privilege),
-		PackageUpdates:          convertHostPackageUpdateStatus(report.Host, observedAt),
+		PackageUpdates:          convertHostPackageUpdateStatus(&report, observedAt),
 		StorageCleanup:          convertHostStorageCleanupStatus(report.Host.StorageCleanup, observedAt),
 		IsLegacy:                isLegacyAgent(report.Agent.Type),
 		IdentityConflict:        identityConflict,
@@ -4674,7 +4682,8 @@ func aptCheckState(report agentshost.Report, prior models.Host) string {
 	return "disabled"
 }
 
-func convertHostPackageUpdateStatus(host agentshost.HostInfo, observedAt time.Time) *models.HostPackageUpdateStatus {
+func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.Time) *models.HostPackageUpdateStatus {
+	host := report.Host
 	status := host.PackageUpdates
 	if status == nil || (host.APTChecksEnabled != nil && !*host.APTChecksEnabled) {
 		return nil
@@ -4703,6 +4712,9 @@ func convertHostPackageUpdateStatus(host agentshost.HostInfo, observedAt time.Ti
 	if agentshost.DevelopmentAPTMetadata && host.APTChecksEnabled != nil &&
 		result.Supported && result.Manager == "apt" && result.Error == "" &&
 		status.PendingCount >= len(packages) && result.CheckedAt.Unix() > 0 {
+		if report.AllowsKernelInventory() {
+			result.KernelInventory = status.KernelInventory.Validated()
+		}
 		// Accept only one form of evidence. Unknown or contradictory reports
 		// cannot establish freshness or supply arbitrary agent text.
 		switch status.APTMetadataIssue {

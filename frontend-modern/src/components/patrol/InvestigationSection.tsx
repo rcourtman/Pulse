@@ -28,6 +28,10 @@ import {
   buildPatrolCommandAccessHandover,
   buildPatrolGuestActionsHandover,
 } from '@/features/patrol/patrolCommandAccessModel';
+import {
+  sessionCanInvestigatePatrolFindings,
+  sessionCanOpenInfrastructureFromPatrol,
+} from '@/features/patrol/patrolSessionAccess';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { Button } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
@@ -146,7 +150,11 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
   // The thread follows the run's session id, not each re-read of the run.
   const sessionId = createMemo(() => investigation()?.session_id ?? '');
 
+  const canInvestigate = createMemo(() => sessionCanInvestigatePatrolFindings());
+  const canOpenInfrastructure = createMemo(() => sessionCanOpenInfrastructureFromPatrol());
+
   const canReinvestigate = () => {
+    if (!canInvestigate()) return false;
     // Until the first read answers, a running investigation or a queued fix
     // looks like no investigation at all, which would offer another run.
     // A failed read says nothing about whether a run already exists. Even a
@@ -176,6 +184,7 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
 
   const handleReinvestigate = async (e: Event) => {
     e.stopPropagation();
+    if (!canInvestigate()) return;
     setReinvestigating(true);
     try {
       await reinvestigateFinding(props.findingId);
@@ -282,8 +291,8 @@ export const InvestigationSection: Component<InvestigationSectionProps> = (props
             aria-label="Patrol could not read or act on this host"
             data-testid="patrol-commands-off-handover"
             icon={<TerminalIcon />}
-            actionHref={handover().actionHref}
-            actionLabel={handover().actionLabel}
+            actionHref={canOpenInfrastructure() ? handover().actionHref : undefined}
+            actionLabel={canOpenInfrastructure() ? handover().actionLabel : undefined}
           >
             <p class="font-medium">{handover().title}</p>
             <p class="text-xs">{handover().step}</p>

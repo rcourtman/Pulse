@@ -12,11 +12,15 @@ import (
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
-// Agent releases are stamped even where the server's release tag isn't
-// used. Neither a remote configuration nor opening a page can enable this.
-func allowAPTMetadata(version string, consent bool) bool {
-	return consent && runtime.GOOS == "linux" && agentshost.DevelopmentAPTMetadata &&
+// DevelopmentPackageInspection excludes stamped agents even when their
+// build does not use the server's release tag. It grants no local consent.
+func DevelopmentPackageInspection(version string) bool {
+	return runtime.GOOS == "linux" && agentshost.DevelopmentAPTMetadata &&
 		version == "dev" && agentidentity.ReleaseIdentity == ""
+}
+
+func allowAPTMetadata(version string, consent bool) bool {
+	return consent && DevelopmentPackageInspection(version)
 }
 
 func localAPTMetadata(checkedAt time.Time) (time.Time, string) {

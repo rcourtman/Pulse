@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "860ddb30e2b7cc06778a0de0332ded077e7308e6",
+  "verified_at": "2026-12-16T20:52:42Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "8be1b618693d54d77a6f5c5cb9434251950e7a6491919b4b44e5844a5cac2ff0"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium production build connected to live inventory in a read-only preview",
+    "By host and By role, Compact and Detailed, names hidden and restored",
+    "Adjacent workloads with three links, crowded storage connections and high fan-out",
+    "Unfocused, hovered, keyboard focused, tapped and dismissed"
+  ],
+  "interactions": [
+    "Compared hover before and after a live refresh. Verified three arcs, labels and highlighted peers remain visible without covering the adjacent tiles.",
+    "Focused every navigable Compact tile and checked rendered label bounds against tiles, inspector targets, text, other labels and map edges.",
+    "Checked pointer exit, Tab and Shift+Tab, Escape, zoom to 125%, Fit, layout and density changes, Hide names, reload, guest navigation and back.",
+    "Checked touch selection, outside dismissal and second tap navigation on a narrow viewport."
+  ]
+}

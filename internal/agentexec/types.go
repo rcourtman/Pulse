@@ -7,6 +7,7 @@ import (
 	"time"
 
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
 // MessageType identifies the type of WebSocket message
@@ -480,11 +481,12 @@ type HostPackageUpdateSnapshot struct {
 	PendingCount  int                 `json:"pending_count"`
 	Packages      []HostPackageUpdate `json:"packages,omitempty"`
 	// Collector-only evidence. Never part of an action payload or inventory hash.
-	APTRefreshMarkerAt time.Time `json:"-"`
-	APTMetadataIssue   string    `json:"-"`
-	CheckedAt          time.Time `json:"checked_at,omitempty"`
-	RebootRequired     bool      `json:"reboot_required,omitempty"`
-	Error              string    `json:"error,omitempty"`
+	APTRefreshMarkerAt time.Time                   `json:"-"`
+	APTMetadataIssue   string                      `json:"-"`
+	KernelInventory    *agentshost.KernelInventory `json:"-"`
+	CheckedAt          time.Time                   `json:"checked_at,omitempty"`
+	RebootRequired     bool                        `json:"reboot_required,omitempty"`
+	Error              string                      `json:"error,omitempty"`
 }
 
 const (

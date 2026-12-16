@@ -24,6 +24,13 @@ import { aiIntelligenceStore, type UnifiedFinding } from '@/stores/aiIntelligenc
 import { notificationStore } from '@/stores/notifications';
 import { getFlappingPresentation } from '@/features/patrol/patrolHomePresentation';
 import { getPatrolInvestigationVerdict } from '@/features/patrol/patrolInvestigationContextModel';
+import {
+  sessionCanInvestigatePatrolFindings,
+  sessionCanManagePatrolSuppressionRules,
+  sessionCanOpenPatrolSettingsLinks,
+  sessionCanTriagePatrolFindings,
+  sessionCanWritePatrolFindingNotes,
+} from '@/features/patrol/patrolSessionAccess';
 import { InvestigationSection, ApprovalSection } from '@/components/patrol';
 import { ActionReviewDialog } from '@/features/actions/ActionReviewDialog';
 import { ResourceActionsAPI } from '@/api/resourceActions';
@@ -210,6 +217,11 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
   const [dismissNote, setDismissNote] = createSignal('');
 
   const isPatrolFindingsSource = createMemo(() => props.findingsSource === 'patrol');
+  const canTriageFindings = createMemo(() => sessionCanTriagePatrolFindings());
+  const canWriteFindingNotes = createMemo(() => sessionCanWritePatrolFindingNotes());
+  const canCreateSuppressionRules = createMemo(() => sessionCanManagePatrolSuppressionRules());
+  const canInvestigateFindings = createMemo(() => sessionCanInvestigatePatrolFindings());
+  const canOpenSettingsLinks = createMemo(() => sessionCanOpenPatrolSettingsLinks());
   const hasUnknownRunSnapshot = createMemo(
     () => props.runSnapshot !== undefined && props.filterFindingIds === undefined,
   );
@@ -234,9 +246,10 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     finding.status === 'active' &&
     props.runSnapshot === undefined &&
     expandedId() !== finding.id &&
+    canOpenSettingsLinks() &&
     Boolean(getFindingPrimaryActionPresentation(finding));
   const shouldShowInlineManualControls = (finding: UnifiedFinding) =>
-    finding.status === 'active' && !isPatrolFindingsSource();
+    finding.status === 'active' && !isPatrolFindingsSource() && canTriageFindings();
   const sourceFindings = createMemo(() =>
     isPatrolFindingsSource() ? aiIntelligenceStore.patrolFindings : aiIntelligenceStore.findings,
   );
@@ -655,6 +668,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
 
   const handleAcknowledge = async (finding: UnifiedFinding, e: Event) => {
     e.stopPropagation();
+    if (!canTriageFindings()) return;
     setActionLoading(finding.id);
     const ok = await aiIntelligenceStore.acknowledgeFinding(finding.id);
     setActionLoading(null);
@@ -672,6 +686,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
   // re-detection still flows through the regression path.
   const handleResolve = async (finding: UnifiedFinding, e: Event) => {
     e.stopPropagation();
+    if (!canTriageFindings()) return;
     setActionLoading(finding.id);
     const ok = await aiIntelligenceStore.resolveFinding(finding.id);
     setActionLoading(null);
@@ -688,6 +703,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     e: Event,
   ) => {
     e.stopPropagation();
+    if (!canTriageFindings()) return;
     setDismissReason(reason);
     setDismissNote('');
     setDismissingId(finding.id);
@@ -696,8 +712,13 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
 
   const handleConfirmDismiss = async (findingId: string, e: Event) => {
     e.stopPropagation();
+    if (!canTriageFindings()) return;
     setActionLoading(findingId);
-    const ok = await aiIntelligenceStore.dismissFinding(findingId, dismissReason(), dismissNote());
+    const ok = await aiIntelligenceStore.dismissFinding(
+      findingId,
+      dismissReason(),
+      canWriteFindingNotes() ? dismissNote() : '',
+    );
     setActionLoading(null);
     setDismissingId(null);
     if (ok) {
@@ -714,6 +735,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
 
   const handleReopen = async (finding: UnifiedFinding, e: Event) => {
     e.stopPropagation();
+    if (!canTriageFindings()) return;
     setActionLoading(finding.id);
     const ok = await aiIntelligenceStore.reopenFinding(finding.id);
     setActionLoading(null);
@@ -726,6 +748,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
 
   const handleSnooze = async (finding: UnifiedFinding, durationHours: number, e: Event) => {
     e.stopPropagation();
+    if (!canTriageFindings()) return;
     setActionLoading(finding.id);
     const ok = await aiIntelligenceStore.snoozeFinding(finding.id, durationHours);
     setActionLoading(null);
@@ -743,6 +766,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
   // endpoint.
   const handleInvestigate = async (finding: UnifiedFinding, e: Event) => {
     e.stopPropagation();
+    if (!canInvestigateFindings()) return;
     setActionLoading(finding.id);
     try {
       const result = await reinvestigateFinding(finding.id);
@@ -764,12 +788,14 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
 
   const handleStartEditNote = (finding: UnifiedFinding, e: Event) => {
     e.stopPropagation();
+    if (!canWriteFindingNotes()) return;
     setEditingNoteId(finding.id);
     setNoteText(finding.userNote || '');
   };
 
   const handleSaveNote = async (finding: UnifiedFinding, e: Event) => {
     e.stopPropagation();
+    if (!canWriteFindingNotes()) return;
     setActionLoading(finding.id);
     const ok = await aiIntelligenceStore.setFindingNote(finding.id, noteText());
     setActionLoading(null);
@@ -798,6 +824,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
 
   const handleStartCreateRule = (finding: UnifiedFinding, e: Event) => {
     e.stopPropagation();
+    if (!canCreateSuppressionRules()) return;
     const scope = getFindingSuppressionRuleScope(finding);
     if (!scope.canCreate) {
       notificationStore.error(
@@ -817,6 +844,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
 
   const handleConfirmCreateRule = async (finding: UnifiedFinding, e: Event) => {
     e.stopPropagation();
+    if (!canCreateSuppressionRules()) return;
     const description = createRuleDescription().trim();
     if (!description) {
       notificationStore.error('A reason for the rule is required');
@@ -1381,7 +1409,8 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 isPatrolFindingsSource() &&
                 props.showControls !== false &&
                 finding.status === 'active' &&
-                manualControls.dismiss
+                manualControls.dismiss &&
+                canTriageFindings()
               }
             >
               <button
@@ -1452,15 +1481,16 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     finding: UnifiedFinding,
     options: { relatedFindings?: readonly UnifiedFinding[] } = {},
   ) => {
-    const primaryAction = getFindingPrimaryActionPresentation(finding);
+    const rawPrimaryAction = getFindingPrimaryActionPresentation(finding);
+    const primaryAction = () => (canOpenSettingsLinks() ? rawPrimaryAction : undefined);
     const manualControls = getFindingManualControlsPresentation(finding);
     // Read where it renders: the review passes a getter, so a change to a
     // related finding updates this list without redrawing the review.
     const relatedFindings = () => options.relatedFindings ?? [];
-    const proHandoff = !primaryAction ? props.patrolProHandoff?.(finding) : undefined;
-    const modeNudge = !primaryAction ? props.patrolModeNudge?.(finding) : undefined;
+    const proHandoff = !rawPrimaryAction ? props.patrolProHandoff?.(finding) : undefined;
+    const modeNudge = !rawPrimaryAction ? props.patrolModeNudge?.(finding) : undefined;
     const shouldShowExpandedManageMenu =
-      !primaryAction ||
+      !rawPrimaryAction ||
       manualControls.acknowledge ||
       manualControls.snooze ||
       manualControls.dismiss;
@@ -1666,7 +1696,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
         </Show>
 
         {/* User note display / editor */}
-        <Show when={editingNoteId() === finding.id}>
+        <Show when={canWriteFindingNotes() && editingNoteId() === finding.id}>
           <div
             class="mt-3 p-2 rounded-sm border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/25"
             onClick={(e) => e.stopPropagation()}
@@ -1698,7 +1728,9 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
             </div>
           </div>
         </Show>
-        <Show when={editingNoteId() !== finding.id && finding.userNote}>
+        <Show
+          when={(!canWriteFindingNotes() || editingNoteId() !== finding.id) && finding.userNote}
+        >
           <div class="mt-3 p-2 rounded-sm border border-border bg-surface-alt flex items-start gap-2">
             <svg
               class="w-4 h-4 text-muted mt-0.5 shrink-0"
@@ -1715,28 +1747,30 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               />
             </svg>
             <p class="text-sm text-muted flex-1">{finding.userNote}</p>
-            <button
-              type="button"
-              onClick={(e) => handleStartEditNote(finding, e)}
-              class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:min-w-0"
-              aria-label={`Edit note for ${getFindingTitlePresentation(finding).label}`}
-              title="Edit note"
-            >
-              <svg
-                class="w-3.5 h-3.5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
+            <Show when={canWriteFindingNotes()}>
+              <button
+                type="button"
+                onClick={(e) => handleStartEditNote(finding, e)}
+                class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:min-w-0"
+                aria-label={`Edit note for ${getFindingTitlePresentation(finding).label}`}
+                title="Edit note"
               >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
-                />
-              </svg>
-            </button>
+                <svg
+                  class="w-3.5 h-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
+                  />
+                </svg>
+              </button>
+            </Show>
           </div>
         </Show>
 
@@ -1744,7 +1778,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
           class="mt-3 flex flex-wrap items-start gap-2 text-xs"
           onClick={(e) => e.stopPropagation()}
         >
-          <Show when={primaryAction}>
+          <Show when={primaryAction()}>
             {(action) => (
               <a
                 href={action().href}
@@ -1757,7 +1791,8 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
           </Show>
           <Show
             when={
-              !primaryAction &&
+              !rawPrimaryAction &&
+              canInvestigateFindings() &&
               isPatrolFindingsSource() &&
               finding.status === 'active' &&
               !finding.investigationStatus &&
@@ -1808,134 +1843,153 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
           </Show>
 
           <Show when={shouldShowExpandedManageMenu}>
-            <details
-              id={`finding-${finding.id}-manage`}
-              open={manageOpenId() === finding.id}
-              onClick={(e) => e.stopPropagation()}
-              onToggle={(event) => setManageOpenId(event.currentTarget.open ? finding.id : null)}
-            >
-              <summary class="inline-flex min-h-11 list-none cursor-pointer items-center rounded-sm border border-border bg-surface px-3 py-1.5 font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0">
-                Resolve or dismiss
-              </summary>
-              <div class="mt-1 flex min-w-48 flex-col gap-1 rounded-sm border border-border bg-surface p-1 shadow-xs">
-                <Show when={editingNoteId() !== finding.id && !finding.userNote}>
-                  <button
-                    type="button"
-                    onClick={(e) => handleStartEditNote(finding, e)}
-                    class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
-                  >
-                    Add Note
-                  </button>
-                </Show>
+            <Show
+              when={canTriageFindings()}
+              fallback={
                 <button
                   type="button"
                   onClick={(e) => handleCopyFindingSummary(finding, e)}
-                  class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
+                  class="inline-flex min-h-11 items-center rounded-sm border border-border bg-surface px-3 py-1.5 font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                 >
                   Copy summary
                 </button>
-                <Show when={finding.status === 'active'}>
-                  <Show when={manualControls.acknowledge && !finding.acknowledgedAt}>
+              }
+            >
+              <details
+                id={`finding-${finding.id}-manage`}
+                open={manageOpenId() === finding.id}
+                onClick={(e) => e.stopPropagation()}
+                onToggle={(event) => setManageOpenId(event.currentTarget.open ? finding.id : null)}
+              >
+                <summary class="inline-flex min-h-11 list-none cursor-pointer items-center rounded-sm border border-border bg-surface px-3 py-1.5 font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0">
+                  Resolve or dismiss
+                </summary>
+                <div class="mt-1 flex min-w-48 flex-col gap-1 rounded-sm border border-border bg-surface p-1 shadow-xs">
+                  <Show
+                    when={
+                      canWriteFindingNotes() && editingNoteId() !== finding.id && !finding.userNote
+                    }
+                  >
                     <button
                       type="button"
-                      onClick={(e) => handleAcknowledge(finding, e)}
-                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
-                      disabled={actionLoading() === finding.id}
+                      onClick={(e) => handleStartEditNote(finding, e)}
+                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                     >
-                      Acknowledge
+                      Add Note
                     </button>
                   </Show>
-                  <Show when={manualControls.acknowledge}>
-                    <button
-                      type="button"
-                      onClick={(e) => handleResolve(finding, e)}
-                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left text-emerald-700 hover:bg-emerald-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 dark:text-emerald-300 dark:hover:bg-emerald-900/25"
-                      disabled={actionLoading() === finding.id}
-                    >
-                      Mark resolved
-                    </button>
-                  </Show>
-                  <Show when={manualControls.snooze}>
-                    <button
-                      type="button"
-                      onClick={(e) => handleSnooze(finding, 1, e)}
-                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
-                      disabled={actionLoading() === finding.id}
-                    >
-                      Snooze 1h
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => handleSnooze(finding, 24, e)}
-                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
-                      disabled={actionLoading() === finding.id}
-                    >
-                      Snooze 24h
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => handleSnooze(finding, 168, e)}
-                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
-                      disabled={actionLoading() === finding.id}
-                    >
-                      Snooze 7d
-                    </button>
-                  </Show>
-                  <Show when={manualControls.dismiss}>
-                    <button
-                      type="button"
-                      onClick={(e) => handleStartDismiss(finding, 'not_an_issue', e)}
-                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left text-red-700 hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 dark:text-red-300 dark:hover:bg-red-900/25"
-                      disabled={actionLoading() === finding.id}
-                    >
-                      Dismiss: Not an issue
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => handleStartDismiss(finding, 'expected_behavior', e)}
-                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
-                      disabled={actionLoading() === finding.id}
-                    >
-                      Remember as expected
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => handleStartDismiss(finding, 'will_fix_later', e)}
-                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
-                      disabled={actionLoading() === finding.id}
-                    >
-                      Dismiss: Later
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => handleStartCreateRule(finding, e)}
-                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
-                      disabled={
-                        actionLoading() === finding.id ||
-                        !getFindingSuppressionRuleScope(finding).canCreate
-                      }
-                      title={
-                        getFindingSuppressionRuleScope(finding).canCreate
-                          ? 'Promote this dismissal into a permanent rule for this resource and category'
-                          : 'This finding is missing the resource or category needed for a scoped rule'
-                      }
-                    >
-                      Create rule from this
-                    </button>
-                  </Show>
-                </Show>
-                <Show when={finding.status === 'dismissed'}>
                   <button
                     type="button"
-                    onClick={(e) => handleReopen(finding, e)}
-                    class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left text-blue-700 hover:bg-blue-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 dark:text-blue-300 dark:hover:bg-blue-900/25"
-                    disabled={actionLoading() === finding.id}
+                    onClick={(e) => handleCopyFindingSummary(finding, e)}
+                    class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
                   >
-                    Reopen finding
+                    Copy summary
                   </button>
-                </Show>
-              </div>
-            </details>
+                  <Show when={finding.status === 'active'}>
+                    <Show when={manualControls.acknowledge && !finding.acknowledgedAt}>
+                      <button
+                        type="button"
+                        onClick={(e) => handleAcknowledge(finding, e)}
+                        class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
+                        disabled={actionLoading() === finding.id}
+                      >
+                        Acknowledge
+                      </button>
+                    </Show>
+                    <Show when={manualControls.acknowledge}>
+                      <button
+                        type="button"
+                        onClick={(e) => handleResolve(finding, e)}
+                        class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left text-emerald-700 hover:bg-emerald-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 dark:text-emerald-300 dark:hover:bg-emerald-900/25"
+                        disabled={actionLoading() === finding.id}
+                      >
+                        Mark resolved
+                      </button>
+                    </Show>
+                    <Show when={manualControls.snooze}>
+                      <button
+                        type="button"
+                        onClick={(e) => handleSnooze(finding, 1, e)}
+                        class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
+                        disabled={actionLoading() === finding.id}
+                      >
+                        Snooze 1h
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleSnooze(finding, 24, e)}
+                        class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
+                        disabled={actionLoading() === finding.id}
+                      >
+                        Snooze 24h
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleSnooze(finding, 168, e)}
+                        class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
+                        disabled={actionLoading() === finding.id}
+                      >
+                        Snooze 7d
+                      </button>
+                    </Show>
+                    <Show when={manualControls.dismiss}>
+                      <button
+                        type="button"
+                        onClick={(e) => handleStartDismiss(finding, 'not_an_issue', e)}
+                        class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left text-red-700 hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 dark:text-red-300 dark:hover:bg-red-900/25"
+                        disabled={actionLoading() === finding.id}
+                      >
+                        Dismiss: Not an issue
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleStartDismiss(finding, 'expected_behavior', e)}
+                        class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
+                        disabled={actionLoading() === finding.id}
+                      >
+                        Remember as expected
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleStartDismiss(finding, 'will_fix_later', e)}
+                        class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
+                        disabled={actionLoading() === finding.id}
+                      >
+                        Dismiss: Later
+                      </button>
+                      <Show when={canCreateSuppressionRules()}>
+                        <button
+                          type="button"
+                          onClick={(e) => handleStartCreateRule(finding, e)}
+                          class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
+                          disabled={
+                            actionLoading() === finding.id ||
+                            !getFindingSuppressionRuleScope(finding).canCreate
+                          }
+                          title={
+                            getFindingSuppressionRuleScope(finding).canCreate
+                              ? 'Promote this dismissal into a permanent rule for this resource and category'
+                              : 'This finding is missing the resource or category needed for a scoped rule'
+                          }
+                        >
+                          Create rule from this
+                        </button>
+                      </Show>
+                    </Show>
+                  </Show>
+                  <Show when={finding.status === 'dismissed'}>
+                    <button
+                      type="button"
+                      onClick={(e) => handleReopen(finding, e)}
+                      class="flex min-h-11 items-center rounded-sm px-2 py-1 text-left text-blue-700 hover:bg-blue-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0 dark:text-blue-300 dark:hover:bg-blue-900/25"
+                      disabled={actionLoading() === finding.id}
+                    >
+                      Reopen finding
+                    </button>
+                  </Show>
+                </div>
+              </details>
+            </Show>
           </Show>
         </div>
         {/* Inline create-rule confirmation. Confirms scope (resource +
@@ -1943,7 +1997,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
             audit context. Mirrors the dismiss-confirmation panel
             visually but uses neutral surface styling — this isn't a
             dismissal, it's a permanent commitment. */}
-        <Show when={creatingRuleForId() === finding.id}>
+        <Show when={canCreateSuppressionRules() && creatingRuleForId() === finding.id}>
           <div class="mt-2 p-2 rounded-sm border border-border bg-surface-alt">
             <div class="flex items-center gap-2 mb-1.5">
               <span class="text-xs font-medium text-base-content">
@@ -1999,7 +2053,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
             intent: "Remembering as" for expected_behavior (future-looking,
             "Pulse should know this is expected"), "Dismiss as" for the
             other reasons (past-looking, "make this go away"). */}
-        <Show when={dismissingId() === finding.id}>
+        <Show when={canTriageFindings() && dismissingId() === finding.id}>
           <div class="mt-2 p-2 rounded-sm border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/25">
             <div class="flex items-center gap-2 mb-1.5">
               <span class="text-xs font-medium text-red-700 dark:text-red-300">
@@ -2045,15 +2099,17 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
                 permanently.
               </p>
             </Show>
-            <textarea
-              class="w-full text-xs px-2 py-1.5 rounded-sm border border-border bg-surface text-base-content resize-none focus:outline-hidden focus:ring-1 focus:ring-red-400"
-              rows={2}
-              aria-label="Optional dismissal note"
-              placeholder="Optional note (for learning context)..."
-              value={dismissNote()}
-              onInput={(e) => setDismissNote(e.currentTarget.value)}
-              onClick={(e) => e.stopPropagation()}
-            />
+            <Show when={canWriteFindingNotes()}>
+              <textarea
+                class="w-full text-xs px-2 py-1.5 rounded-sm border border-border bg-surface text-base-content resize-none focus:outline-hidden focus:ring-1 focus:ring-red-400"
+                rows={2}
+                aria-label="Optional dismissal note"
+                placeholder="Optional note (for learning context)..."
+                value={dismissNote()}
+                onInput={(e) => setDismissNote(e.currentTarget.value)}
+                onClick={(e) => e.stopPropagation()}
+              />
+            </Show>
             <div class="flex items-center gap-2 mt-1.5">
               <button
                 type="button"

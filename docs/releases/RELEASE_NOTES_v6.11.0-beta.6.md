@@ -74,7 +74,7 @@ Map and Machines → VMs graduate to the stable channel in Pulse v6.11.0, alongs
 - **The dashboard warns clearly when live updates stop.** It separates waiting for the first snapshot from stalled updates, keeps the banner visible until recovery and links to Troubleshooting.
 - **The external watchdog catches more monitoring stalls.** It reports stalled poll dispatch and wedged agent reports, validates URLs while masking secrets and shows the last heartbeat attempt.
 - **Metrics storage cuts database disk writes and flags stalled flushes.** Batches write in key order, new databases use incremental auto-vacuum and stalled writes time out and raise an alert.
-- **Live dashboard updates, lookups and charts cut server overhead.** Cached projections, lighter WebSocket diffs, direct chart reads and leaner host lookups reduce temporary memory use on larger installs.
+- **Live updates, charts and host reports cut server overhead.** Cached projections, lighter WebSocket diffs, direct chart reads and skipping unnecessary host-report lookups reduce allocation churn on larger installs.
 - **Availability keeps check freshness and failures in view.** Table and Fleet show each check's age beside its latency or error, and History offers Retry if loading fails.
 - **Kubernetes surfaces collection errors across every tab.** Banners name affected clusters, explain node readiness problems and distinguish missing quota readings from measured zero.
 - **Scheduler Health and Prometheus pinpoint stuck polling.** Metrics and diagnostics separate overdue polls, stalled dispatch, unfinished PBS scans and queued agent reports without blocking scrapes.
@@ -85,8 +85,8 @@ Map and Machines → VMs graduate to the stable channel in Pulse v6.11.0, alongs
 - **SSO adds same-host opt-in, timeouts and clear login errors.** Set `PULSE_SSO_TRUSTED_ORIGINS` for HTTPS loopback or Podman providers, time out OIDC calls at 15 seconds and map all OIDC and SAML error codes.
 - **Outbound checks block cloud metadata and unsafe imports.** Webhooks, External watchdog, audit webhooks and AI URL fetches refuse metadata addresses and pin IPs, and hosted backup imports check watchdog URLs.
 - **Licence, ledger and scheduler routes enforce read scopes.** API tokens now need `settings:read` or `monitoring:read` for billing status, the monitored-system ledger and Scheduler Health.
-- **Alerts and theme settings respect your session scopes.** Policy editors can update Thresholds and Schedule without destination access, destination controls follow write scopes and non-admins toggle theme and layout locally.
-- **Patrol, Manage and platform controls match session permissions.** Scoped and read-only sessions skip blocked Patrol polls and hide unusable Manage remediation, Actions, Machines, Docker and Infrastructure links.
+- **Alerts and theme settings match your session scopes.** Policy editors update Thresholds and Schedule without destination access, read-only sessions inspect them safely and non-admins keep theme and layout local.
+- **Patrol, banners and operator controls match session permissions.** Scoped and read-only sessions skip blocked org and Patrol calls, inspect actions read-only and hide unusable Settings, update and remediation links.
 - **The security banner recognises trusted reverse proxies.** It accounts for HTTPS terminated at a trusted proxy and lists the individual checks behind your security score.
 - **Agent access and update logs keep credentials scoped.** Pulse checks credentials against the requested host and workspace for probe or removal calls, and update errors strip temporary download credentials.
 - **Telemetry honours privacy changes immediately.** Turning telemetry off stops pending reports, and optional Map usage counts never send your infrastructure layout.
@@ -102,7 +102,7 @@ Map and Machines → VMs graduate to the stable channel in Pulse v6.11.0, alongs
 ## Known issues
 
 - **Guest freezes and unexpected Windows guest restarts remain unresolved.** If you stopped monitoring after either happened, leave it stopped and do not restart monitoring solely to test this release or a beta.
-- **Stop Pulse before freeze-enabled backups on affected installs.** Confirm polling stopped (monitoring pauses) and resume only after independently verifying thaw, fresh writes on every backed-up filesystem and normal workloads, even after an OK backup.
+- **Stop Pulse before freeze-enabled backups on affected installs.** Confirm polling stopped (monitoring pauses) and resume only after verifying thaw, fresh writes on every backed-up filesystem and normal workloads, even after an OK backup.
 - **Restore only what was active before the backup.** Resume only previously active services and timers, avoid hooks that ignore failed stops or inconclusive thaw checks, and prevent replacement Kubernetes pods while keeping Pulse storage.
 - **Guests can freeze without a VM lock.** Replication, live cloning and disk imports can freeze guests, so avoid manual guest-agent probes during these operations, backups, freezes and thaws.
 - **Some Windows guests still lack Proxmox disk readings.** Use Machines or check inside Windows directly, keeping existing agents in place and avoiding guest or agent restarts or forced probes solely to recover a reading.

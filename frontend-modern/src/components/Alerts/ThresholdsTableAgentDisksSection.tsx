@@ -35,6 +35,7 @@ export function ThresholdsTableAgentDisksSection(props: ThresholdsTableSectionPr
         <div ref={state.registerSection('agentDisks')} class="scroll-mt-24">
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             groupedResources={state.agentDisksGroupedByAgent()}
             groupHeaderMeta={state.agentGroupHeaderMeta()}

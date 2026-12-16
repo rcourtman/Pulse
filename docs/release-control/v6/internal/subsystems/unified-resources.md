@@ -728,6 +728,21 @@ guest power state does not override the provider's metric admission rules.
 
 ### Websocket-first routes always obtain their REST snapshot (21 October 2026)
 
+A scoped route seeded from fresh all-resource rows inherits their realtime
+generation. When that generation is already applied, compare the projected
+row identities before reconciling the route store. An unchanged projection
+has no changed IDs. The seed never supplies a scoped REST timestamp or
+authoritative scoped facets. Real updates, reordered rows and REST
+revalidation still flow through the shared hook.
+
+The Map highlights relationships by dimming unrelated SVG marks immediately.
+Hover and focus keep the connection arcs and peer rings visible even when
+there is no clear space for a relationship label. Adjacent Compact tiles can
+use an arc above or below the row to keep the label clear of both icons.
+The Map browser test checks the rendered opacity of the hovered guest and
+an unrelated mark. The unrelated mark must dim without a transition so the
+browser can open the guest without animating thousands of marks.
+
 Action readiness, scoped facets and other REST-only enrichment arrive only
 from the REST resource endpoints. A `prefer-ws-then-rest` route that mounted on
 a cache seeded from the websocket-fed all-resources cache (in-app navigation
@@ -4444,6 +4459,8 @@ Development builds evaluate the APT refresh marker and simulation time separatel
 Show the age of the recorded refresh alongside the current APT result, using the same server clock for display and expiry. A zero describes what the local lists showed. A recorded refresh can miss repositories. Keep the exact check and refresh times separate, and never attach APT list age to an independent Proxmox count or conflicting reports.
 
 An opted-in development agent reports either a refresh marker or one aptMetadataIssue after a successful simulation. Inspect names, file types, sizes and modification times only. A missing standard lists directory or a completed scan with no usable index means lists-missing. An index without a usable timestamp means refresh-unknown. Unsafe paths, failed reads or a future marker mean unverifiable. Reaching the scan limit without proving absence means incomplete. Do not transmit repository names, paths or raw errors. A report with neither field, an unknown reason or contradictory evidence remains undated. All such counts remain historical.
+
+Keep the optional installed image inventory on the reporting agent's package snapshot. Preserve `kernelVersion` separately as the last reported running release. Never infer the selected boot image, a pending reboot or an active security fix from installed package versions. A linked Proxmox node's update count cannot supply this inventory.
 
 The agent's aptCheckState distinguishes permission from a package count. A disabled state needs the existing APT capability observation. Unsupported and unknown observations cannot be counted as disabled machines. Count each reporting agent once across linked resources.
 

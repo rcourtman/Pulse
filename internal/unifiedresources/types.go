@@ -9,6 +9,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/agents/filesystem"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/diskinventory"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
@@ -944,17 +945,18 @@ const (
 )
 
 type AgentPackageUpdateMeta struct {
-	Supported          bool                 `json:"supported"`
-	Manager            string               `json:"manager,omitempty"`
-	InventoryHash      string               `json:"inventoryHash,omitempty"`
-	PendingCount       int                  `json:"pendingCount"`
-	Packages           []AgentPackageUpdate `json:"packages,omitempty"`
-	APTRefreshMarkerAt time.Time            `json:"aptRefreshMarkerAt,omitzero"`
-	APTMetadataIssue   string               `json:"aptMetadataIssue,omitempty"`
-	CheckedAt          time.Time            `json:"checkedAt,omitempty"`
-	ObservedAt         time.Time            `json:"observedAt,omitempty"`
-	RebootRequired     bool                 `json:"rebootRequired,omitempty"`
-	Error              string               `json:"error,omitempty"`
+	Supported          bool                        `json:"supported"`
+	Manager            string                      `json:"manager,omitempty"`
+	InventoryHash      string                      `json:"inventoryHash,omitempty"`
+	PendingCount       int                         `json:"pendingCount"`
+	Packages           []AgentPackageUpdate        `json:"packages,omitempty"`
+	APTRefreshMarkerAt time.Time                   `json:"aptRefreshMarkerAt,omitzero"`
+	APTMetadataIssue   string                      `json:"aptMetadataIssue,omitempty"`
+	KernelInventory    *agentshost.KernelInventory `json:"kernelInventory,omitzero"`
+	CheckedAt          time.Time                   `json:"checkedAt,omitempty"`
+	ObservedAt         time.Time                   `json:"observedAt,omitempty"`
+	RebootRequired     bool                        `json:"rebootRequired,omitempty"`
+	Error              string                      `json:"error,omitempty"`
 }
 
 type AgentPackageUpdate struct {

@@ -15,7 +15,7 @@ func TestConvertHostPackageUpdateStatusPreservesTypedInventoryWithoutAliasing(t 
 		Supported: true, Manager: " apt ", InventoryHash: " sha256:" + strings.Repeat("a", 64) + " ", PendingCount: 2, CheckedAt: now.Add(24 * time.Hour), RebootRequired: true,
 		Packages: []agentshost.PackageUpdate{{Name: " openssl ", InstalledVersion: " 1.0 ", AvailableVersion: " 1.1 "}},
 	}
-	got := convertHostPackageUpdateStatus(agentshost.HostInfo{PackageUpdates: input}, now)
+	got := convertHostPackageUpdateStatus(&agentshost.Report{Host: agentshost.HostInfo{PackageUpdates: input}}, now)
 	if got == nil || !got.Supported || got.Manager != "apt" || got.InventoryHash != "sha256:"+strings.Repeat("a", 64) || got.PendingCount != 2 || !got.RebootRequired || !got.CheckedAt.Equal(input.CheckedAt) || !got.ObservedAt.Equal(now) {
 		t.Fatalf("status = %#v", got)
 	}
@@ -52,7 +52,7 @@ func TestAPTRefreshMarkerRequiresConsentedValidSnapshot(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := agentshost.HostInfo{APTChecksEnabled: new(true), PackageUpdates: &agentshost.PackageUpdateStatus{Supported: true, Manager: "apt", CheckedAt: now, APTRefreshMarkerAt: marker}}
 			tc.change(&h)
-			got := convertHostPackageUpdateStatus(h, now)
+			got := convertHostPackageUpdateStatus(&agentshost.Report{Host: h}, now)
 			if tc.name == "denied" {
 				if got != nil {
 					t.Fatal("consent denied but inventory retained")
@@ -70,7 +70,7 @@ func TestAPTRefreshMarkerRequiresConsentedValidSnapshot(t *testing.T) {
 				h.PackageUpdates.APTRefreshMarkerAt = time.Time{}
 				h.PackageUpdates.APTMetadataIssue = issue
 				tc.change(&h)
-				got = convertHostPackageUpdateStatus(h, now)
+				got = convertHostPackageUpdateStatus(&agentshost.Report{Host: h}, now)
 				wantIssue := ""
 				if agentshost.DevelopmentAPTMetadata && tc.name == "valid" {
 					wantIssue = issue

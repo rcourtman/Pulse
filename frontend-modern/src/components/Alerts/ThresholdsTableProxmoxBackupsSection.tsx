@@ -26,6 +26,7 @@ const BACKUP_ALERT_SUMMARY_COLUMNS = ['Warning Days', 'Critical Days'];
 
 export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
+  const isReadOnly = () => tableProps.canWritePolicy?.() === false;
 
   const backupPairIssues = createMemo<ThresholdPairIssue[]>(() => {
     const current = tableProps.backupDefaults();
@@ -97,6 +98,7 @@ export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSecti
         <div ref={state.registerSection('backups')} class="scroll-mt-24">
           <ResourceTable
             title=""
+            readOnly={isReadOnly()}
             columns={BACKUP_THRESHOLD_COLUMNS}
             activeAlerts={tableProps.activeAlerts}
             onEdit={state.startEditing}
@@ -163,7 +165,10 @@ export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSecti
             }}
           />
 
-          <ThresholdPairValidationBanner issues={backupPairIssues()} />
+          <ThresholdPairValidationBanner
+            issues={backupPairIssues()}
+            hideQuickFixes={isReadOnly()}
+          />
 
           <Card padding="md" tone="card" class="mt-6">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -177,12 +182,14 @@ export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSecti
               </div>
               <Toggle
                 checked={tableProps.backupDefaults().alertOrphaned ?? true}
-                onToggle={() =>
+                disabled={isReadOnly()}
+                onToggle={() => {
+                  if (isReadOnly()) return;
                   state.updateBackupDefaults((prev) => ({
                     ...prev,
                     alertOrphaned: !(prev.alertOrphaned ?? true),
-                  }))
-                }
+                  }));
+                }}
                 label={
                   <span class="text-sm font-medium text-base-content">
                     {state.backupOrphanedPresentation.toggleLabel}
@@ -206,7 +213,9 @@ export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSecti
               <TagInput
                 tags={tableProps.backupDefaults().ignoreVMIDs ?? []}
                 label={state.backupOrphanedPresentation.ignoreVmidsLabel}
+                disabled={isReadOnly()}
                 onChange={(tags) => {
+                  if (isReadOnly()) return;
                   state.updateBackupDefaults((prev) => ({ ...prev, ignoreVMIDs: tags }));
                   tableProps.setHasUnsavedChanges(true);
                 }}

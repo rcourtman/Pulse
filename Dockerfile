@@ -61,6 +61,26 @@ COPY scripts/install.sh ./scripts/install.sh
 COPY scripts/install.ps1 ./scripts/install.ps1
 COPY VERSION ./
 
+# Pre-warm the Go build cache for all dependencies of cmd/pulse, pkg/server,
+# and internal/api that do not transitively depend on internal/api's embedded
+# frontend dist while frontend-builder runs npm ci and npm run build in parallel.
+ARG TARGETARCH
+RUN --mount=type=cache,id=pulse-go-mod,target=/go/pkg/mod \
+    --mount=type=cache,id=pulse-go-build,target=/root/.cache/go-build \
+    set -eu && \
+    candidates="$(CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}" \
+      go list -e -tags "${GO_BUILD_TAGS}" -f '{{range .Imports}}{{.}}{{"\n"}}{{end}}' ./cmd/pulse ./pkg/server ./internal/api \
+      | grep -Ev '^(C|unsafe)$' \
+      | sort -u)" && \
+    pkgs="$(CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}" \
+      go list -e -tags "${GO_BUILD_TAGS}" -f '{{if and (not .Error) (not .DepsErrors) (ne .Name "main")}}{{.ImportPath}}{{end}}' ${candidates})" && \
+    [ -n "${pkgs}" ] && \
+    CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}" go build \
+      -tags "${GO_BUILD_TAGS}" \
+      -buildvcs=false \
+      -trimpath \
+      ${pkgs}
+
 # Copy the synced embed artifact from the frontend builder stage.
 COPY --from=frontend-builder /app/internal/api/frontend-modern/dist ./internal/api/frontend-modern/dist
 

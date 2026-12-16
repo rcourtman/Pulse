@@ -258,13 +258,15 @@ export function ThresholdsTable(props: ThresholdsTableProps) {
         </Show>
       </div>
 
-      <BulkEditDialog
-        isOpen={state.isBulkEditDialogOpen()}
-        onClose={() => state.setIsBulkEditDialogOpen(false)}
-        selectedIds={state.bulkEditIds()}
-        columns={state.bulkEditColumns()}
-        onSave={state.handleSaveBulkEdit}
-      />
+      <Show when={props.canWritePolicy?.() !== false}>
+        <BulkEditDialog
+          isOpen={state.isBulkEditDialogOpen()}
+          onClose={() => state.setIsBulkEditDialogOpen(false)}
+          selectedIds={state.bulkEditIds()}
+          columns={state.bulkEditColumns()}
+          onSave={state.handleSaveBulkEdit}
+        />
+      </Show>
     </div>
   );
 }

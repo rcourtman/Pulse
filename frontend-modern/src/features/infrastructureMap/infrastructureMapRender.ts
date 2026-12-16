@@ -2,6 +2,7 @@ import { DOCKER_ICON_PATH } from '@/components/icons/DockerIcon';
 import { KUBERNETES_ICON_PATH } from '@/components/icons/KubernetesIcon';
 import { PROXMOX_ICON_PATH } from '@/components/icons/ProxmoxIcon';
 import { TRUENAS_ICON_PATH } from '@/components/icons/TrueNASIcon';
+import { estimateTextWidth } from '@/utils/format';
 import { resolveMapAppLogo } from './infrastructureMapCatalogue';
 import type { MapGlyphKey, MapHit, MapScene, MapTone, SceneNode } from './infrastructureMapLayout';
 import type { MapHealth, MapTrafficTier } from './infrastructureMapModel';
@@ -742,6 +743,68 @@ export const MAP_MAX_LINK_ARCS = 16;
 
 type HitSceneNode = Extract<SceneNode, { kind: 'hit' }>;
 
+type LabelBox = { x: number; y: number; w: number; h: number };
+
+// Hit boxes cover the tile artwork. Section headings and other standalone
+// captions also need room, but the enclosing host frames can carry labels.
+function linkLabelObstacles(scene: MapScene): LabelBox[] {
+  const boxes: LabelBox[] = [];
+  for (const node of scene.nodes) {
+    if (node.kind === 'hit' || node.kind === 'inspect') {
+      boxes.push(node);
+    } else if (node.kind === 'text' && !node.tileId) {
+      const w =
+        estimateTextWidth(node.text, { fontPx: node.size }) +
+        (node.caps ? node.text.length * 0.6 : 0);
+      const x = node.x - (node.anchor === 'end' ? w : node.anchor === 'middle' ? w / 2 : 0);
+      boxes.push({ x, y: node.y - node.size, w, h: node.size * 1.3 });
+    }
+  }
+  return boxes;
+}
+
+function placeLinkLabel(
+  scene: MapScene,
+  occupied: LabelBox[],
+  text: string,
+  arc: { sx: number; sy: number; dx: number; dy: number; nx: number; ny: number; bend: number },
+) {
+  const w = Math.max(36, estimateTextWidth(text, { fontPx: 9.5 }) + 12);
+  const h = 15;
+  const gap = 2;
+  const { sx, sy, dx, dy, nx, ny, bend } = arc;
+  // Try the original quadratic from the middle out. Neighbouring Compact
+  // tiles may have no gap at all. A control point 64 units away lifts the
+  // midpoint by 32, enough to clear a 44-unit row and half the label.
+  for (const offset of [bend, 64, -64]) {
+    for (let step = 0; step < 15; step++) {
+      const t = 0.5 + ((step % 2 ? -1 : 1) * Math.ceil(step / 2)) / 16;
+      const lift = 2 * t * (1 - t) * offset;
+      const mid = sx + t * dx + lift * nx;
+      const y = sy + t * dy + lift * ny - h / 2;
+      if (y < gap || y + h + gap > scene.height) continue;
+      // The arc must pass through the pill, even for a long route name.
+      // Leave the rounded ends clear when the centre is obstructed.
+      for (const x of [mid - w / 2, mid - 6, mid - w + 6]) {
+        if (x < gap || x + w + gap > scene.width) continue;
+        if (
+          occupied.some(
+            (box) =>
+              x < box.x + box.w + gap &&
+              x + w + gap > box.x &&
+              y < box.y + box.h + gap &&
+              y + h + gap > box.y,
+          )
+        )
+          continue;
+        occupied.push({ x, y, w, h });
+        return { x, y, w, h, offset, text };
+      }
+    }
+  }
+  return undefined;
+}
+
 /**
  * A ring round every tile that a connection joins to the given one, paired with
  * static curved arcs from the hovered or focused tile to its linked peers
@@ -770,6 +833,8 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
     const sx = source.x + source.w / 2;
     const sy = source.y + source.h / 2;
     const drawnTargets = targets.slice(0, MAP_MAX_LINK_ARCS);
+    const occupied =
+      drawnTargets.length <= 6 && of.linkLabels ? linkLabelObstacles(scene) : undefined;
     drawnTargets.forEach((target, index) => {
       const tx = target.x + target.w / 2;
       const ty = target.y + target.h / 2;
@@ -791,8 +856,15 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
         ny = -ny;
       }
       const bend = Math.min(48, Math.max(18, dist * 0.16));
-      const cx = mx + nx * bend;
-      const cy = my + ny * bend;
+      const rawLabel = of.linkLabels?.[target.hit.id]?.trim();
+      const text =
+        rawLabel && rawLabel.length > 24 ? `${rawLabel.slice(0, 23).trimEnd()}…` : rawLabel;
+      const label =
+        occupied && text
+          ? placeLinkLabel(scene, occupied, text, { sx, sy, dx, dy, nx, ny, bend })
+          : undefined;
+      const cx = mx + nx * (label?.offset ?? bend);
+      const cy = my + ny * (label?.offset ?? bend);
       const d = `M${n(sx)} ${n(sy)} Q${n(cx)} ${n(cy)} ${n(tx)} ${n(ty)}`;
       halos.push(
         `<path d="${d}" fill="none" stroke="${palette.surface}" stroke-width="4" stroke-opacity="0.72" class="pulse-map-link-halo"/>`,
@@ -803,17 +875,12 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
       dots.push(
         `<circle cx="${n(tx)}" cy="${n(ty)}" r="2.5" fill="${palette.accent}" fill-opacity="0.85"/>`,
       );
-      const rawLabel = of.linkLabels?.[target.hit.id]?.trim();
-      if (drawnTargets.length <= 6 && rawLabel) {
-        const text = rawLabel.length > 24 ? `${rawLabel.slice(0, 23).trimEnd()}…` : rawLabel;
-        const pillW = Math.max(36, text.length * 5.6 + 12);
-        const pillH = 15;
-        const bx = 0.25 * sx + 0.5 * cx + 0.25 * tx;
-        const by = 0.25 * sy + 0.5 * cy + 0.25 * ty;
+      if (label) {
+        const { x, y, w, h } = label;
         labelPills.push(
           `<g class="pulse-map-link-label">` +
-            `<rect x="${n(bx - pillW / 2)}" y="${n(by - pillH / 2)}" width="${n(pillW)}" height="${pillH}" rx="4" fill="${palette.surface}" stroke="${palette.accent}" stroke-opacity="0.55" stroke-width="1"/>` +
-            `<text x="${n(bx)}" y="${n(by + 3.2)}" font-size="9.5" font-weight="500" text-anchor="middle" fill="${palette.text}">${escapeXml(text)}</text>` +
+            `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${h}" rx="4" fill="${palette.surface}" stroke="${palette.accent}" stroke-opacity="0.55" stroke-width="1"/>` +
+            `<text x="${n(x + w / 2)}" y="${n(y + h / 2 + 3.2)}" font-size="9.5" font-weight="500" text-anchor="middle" fill="${palette.text}">${escapeXml(label.text)}</text>` +
             `</g>`,
         );
       }

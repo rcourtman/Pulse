@@ -3303,6 +3303,11 @@ scan-friendly without hiding any container from drilldown.
 
 1. `frontend-modern/src/components/CommercialMigrationBanner.tsx` shared with `cloud-paid`: the global commercial migration notice is both a cloud-paid entitlement recovery surface and a shared app-shell notice primitive consumer.
 2. `frontend-modern/src/components/Infrastructure/useTableWindowing.ts` shared with `performance-and-scalability`: the shared bounded table-window controller is both a canonical frontend rendering primitive and a fleet-scale scrolling hot-path boundary.
+   An initial reveal is resolved during render. Later scrolling can move away
+   from that row. Consumers that supply an estimated row height size their
+   window from the viewport within the existing cap. Other tables retain
+   their fixed budgets. Map spotlight styles dim SVG marks immediately so a
+   single pointer movement cannot start thousands of opacity transitions.
 3. `frontend-modern/src/components/Settings/AgentIntegrationsPanel.tsx` shared with `ai-runtime`, `api-contracts`: the External agents settings panel is the optional settings-shell projection of Pulse MCP onboarding, the AI runtime connected-agent onboarding surface, and a presentation consumer of the shared agent capabilities frontend client.
 4. `frontend-modern/src/components/Settings/APIAccessPanel.tsx` shared with `security-privacy`: the API Access settings intro is both a security/privacy token-management trust surface and a canonical settings-shell presentation boundary.
    The panel may own shell placement and local action layout, but
@@ -5718,7 +5723,7 @@ The APT upgrade notice reuses the settings-only shell banner and links to the sh
 
 ### Infrastructure Map automatic cluster frames, host micro-meters, VLAN cables, and labelled hover arcs (27 November 2026)
 
-`layoutHostDiagram` (`infrastructureMapHostDiagram.ts`) now automatically wraps clusters of 2 or more hosts sharing a `clusterId` inside a dashed cluster container with shared storage pools in its footer, upgrades host headers to a 2-row architectural strip carrying live CPU/RAM micro-meters, inline amber `BUSY` link-saturation and `DOWN` link-down pills, and a non-overlapping clickable workload count pill (`host:<id>`) that opens the host drawer without leaving the map. Host drop connectors adopt the host's single-network colour (`net0` to `net5`) or amber (`attention`) when NIC utilization reaches 80% or higher, busy host frames with 5 or more loose workloads across multiple categories automatically group them under uppercase category sub-headers, and `renderMapLinkRings` draws midpoint relationship pills (`.pulse-map-link-label`) on hover arcs when 6 or fewer arcs are shown. `InfrastructureMapSurface` and `drawPosterFooter` render a conditional link-speed width key whenever any host or network reports link speed.
+`layoutHostDiagram` (`infrastructureMapHostDiagram.ts`) now automatically wraps clusters of 2 or more hosts sharing a `clusterId` inside a dashed cluster container with shared storage pools in its footer, upgrades host headers to a 2-row architectural strip carrying live CPU/RAM micro-meters, inline amber `BUSY` link-saturation and `DOWN` link-down pills, and a non-overlapping clickable workload count pill (`host:<id>`) that opens the host drawer without leaving the map. Host drop connectors adopt the host's single-network colour (`net0` to `net5`) or amber (`attention`) when NIC utilization reaches 80% or higher, busy host frames with 5 or more loose workloads across multiple categories automatically group them under uppercase category sub-headers, and `renderMapLinkRings` places relationship labels (`.pulse-map-link-label`) along up to six hover arcs where they fit. Labels stay inside the scene and clear of tiles, inspector targets, headings and other labels. `InfrastructureMapSurface` and `drawPosterFooter` render a conditional link-speed width key whenever any host or network reports link speed.
 
 ### Infrastructure Map host-framed architectural view and Published & routed drawer (27 November 2026)
 

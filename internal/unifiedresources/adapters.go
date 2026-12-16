@@ -250,6 +250,7 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 			CheckedAt:          host.PackageUpdates.CheckedAt,
 			APTRefreshMarkerAt: host.PackageUpdates.APTRefreshMarkerAt,
 			APTMetadataIssue:   host.PackageUpdates.APTMetadataIssue,
+			KernelInventory:    host.PackageUpdates.KernelInventory.Clone(),
 			ObservedAt:         host.PackageUpdates.ObservedAt,
 			RebootRequired:     host.PackageUpdates.RebootRequired,
 			Error:              host.PackageUpdates.Error,

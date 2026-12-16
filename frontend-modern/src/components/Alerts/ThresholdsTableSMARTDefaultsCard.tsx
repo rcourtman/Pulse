@@ -111,9 +111,11 @@ const SMART_PERCENT_PAIRS: readonly SmartPercentPair[] = [
 ];
 
 export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionProps) {
+  const isReadOnly = () => props.tableProps.canWritePolicy?.() === false;
   const [clampNotices, setClampNotices] = createSignal<Record<string, string>>({});
 
   const updateValue = (key: string, value: number) => {
+    if (isReadOnly()) return;
     const normalized = Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
     props.tableProps.setAgentDefaults((previous) => ({ ...previous, [key]: normalized }));
     props.tableProps.setHasUnsavedChanges(true);
@@ -252,6 +254,7 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
         <TogglePrimitive
           size="sm"
           checked={(props.tableProps.agentDefaults.smartHealthFailure ?? 1) > 0}
+          disabled={isReadOnly()}
           onChange={(event) =>
             updateValue('smartHealthFailure', event.currentTarget.checked ? 1 : 0)
           }
@@ -282,7 +285,8 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
                     min="0"
                     max={rule.max}
                     step="1"
-                    class={`${SMART_NUMERIC_INPUT_BASE_CLASS} ${isInvalid() ? SMART_NUMERIC_INPUT_INVALID_CLASS : SMART_NUMERIC_INPUT_VALID_CLASS}`}
+                    disabled={isReadOnly()}
+                    class={`${SMART_NUMERIC_INPUT_BASE_CLASS} ${isInvalid() ? SMART_NUMERIC_INPUT_INVALID_CLASS : SMART_NUMERIC_INPUT_VALID_CLASS} ${isReadOnly() ? 'cursor-not-allowed opacity-70' : ''}`.trim()}
                     value={props.tableProps.agentDefaults[rule.key] ?? 0}
                     aria-invalid={isInvalid() ? 'true' : undefined}
                     aria-describedby={describedBy()}
@@ -311,7 +315,11 @@ export function ThresholdsTableSMARTDefaultsCard(props: ThresholdsTableSectionPr
         </For>
       </div>
 
-      <ThresholdPairValidationBanner id={SMART_PAIR_ALERT_ID} issues={pairIssues()} />
+      <ThresholdPairValidationBanner
+        id={SMART_PAIR_ALERT_ID}
+        issues={pairIssues()}
+        hideQuickFixes={isReadOnly()}
+      />
 
       <Show when={equalTierNotes().length > 0}>
         <div

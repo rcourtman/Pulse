@@ -21,6 +21,7 @@ import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { buildActionReviewPath } from '@/features/actions/actionRouting';
+import { sessionCanActOnPatrolActions } from '@/features/patrol/patrolSessionAccess';
 import { useResolvedResource } from '@/features/platformNavigation/useResolvedResource';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import type { ActionAuditState, PatrolActionReference } from '@/types/actionAudit';
@@ -102,7 +103,10 @@ function isOpenForReview(state: ActionAuditState): boolean {
   return state === 'planned' || state === 'pending_approval' || state === 'approved';
 }
 
-function reviewButtonLabel(state: ActionAuditState): string {
+function reviewButtonLabel(state: ActionAuditState, canAct: boolean): string {
+  if (!canAct) {
+    return 'View action';
+  }
   switch (state) {
     case 'pending_approval':
       return 'Review and approve';
@@ -135,6 +139,7 @@ function waitingSentence(state: ActionAuditState): string {
 }
 
 export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
+  const canActOnActions = createMemo(() => sessionCanActOnPatrolActions());
   const shouldShow = createMemo(() =>
     Boolean(
       props.hasAction ||
@@ -357,7 +362,7 @@ export const ApprovalSection: Component<ApprovalSectionProps> = (props) => {
                           void openReview(currentAction().action_id);
                         }}
                       >
-                        {reviewButtonLabel(currentAction().state)}
+                        {reviewButtonLabel(currentAction().state, canActOnActions())}
                       </Button>
                     </Show>
                     <ButtonLink

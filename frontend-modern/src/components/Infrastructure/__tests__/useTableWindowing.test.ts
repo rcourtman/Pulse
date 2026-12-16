@@ -424,6 +424,15 @@ describe('useTableWindowing', () => {
   // revealIndex option (reactive signal)
   // ──────────────────────────────────────────────────────────────
   describe('revealIndex option (reactive signal)', () => {
+    it('exposes the target in the first render before mounting row components', () => {
+      createRoot((dispose) => {
+        const rows = useTableWindowing({ totalCount: () => 1000, revealIndex: () => 730 });
+        expect(rows.isVisible(730)).toBe(true);
+        expect(rows.isVisible(0)).toBe(false);
+        dispose();
+      });
+    });
+
     it('reveals target when revealIndex signal changes', () => {
       const [revealIdx, setRevealIdx] = createSignal<number | null>(null);
       let result!: UseTableWindowingResult;

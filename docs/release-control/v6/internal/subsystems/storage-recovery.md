@@ -3880,6 +3880,9 @@ recovery scope, or a storage/recovery-owned secret source.
    when the policy exposes them, and they must not add edition- or
    license-sniffing of their own to re-suppress or re-expose paid prompts.
 3. Route canonical storage/recovery resource selection through `frontend-modern/src/hooks/useUnifiedResources.ts` and the owning `unified-resources` contract
+   A projection seeded from all resources may reuse the current realtime
+   generation without replaying each row. This does not establish scoped
+   REST freshness, grant recovery authority or suppress a subsequent change.
    REST projection retains its validated source list on `resource.sources` as
    well as platform metadata, so owning-snapshot consumers keep the same
    provider context as websocket consumers. That provenance describes inventory;
@@ -5258,6 +5261,8 @@ vdev layout is reported` in
 ## Current State
 
 APT refresh evidence belongs to the cached simulation. A heartbeat or replay preserves the original timestamps. Both collector queues drop package data on local opt-out and strip refresh markers when returning to a release agent or replaying a report without explicit permission. The optional reason for a missing APT marker belongs to the same snapshot. Both the main and observer queues remove the reason whenever they remove refresh evidence, including after a build change. A new simulation replaces the previous reason or timestamp.
+
+Replaying an installed kernel inventory to Pulse or an observer requires both original permissions and both current permissions on a development agent. Revoking inventory alone removes the image records and their consent marker while retaining the ordinary APT observation. Revoking APT removes the entire package observation. A build change to release also strips the development evidence.
 
 Agent continuity stores the APT permission transition alongside the agent version. No package inventory is retained in that journal. Missing capability evidence is unknown until the collector reports.
 

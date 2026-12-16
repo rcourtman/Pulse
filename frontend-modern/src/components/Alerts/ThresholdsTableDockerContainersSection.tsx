@@ -92,9 +92,14 @@ export function ThresholdsTableDockerContainersSection(props: ThresholdsTableSec
         onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div ref={state.registerSection('dockerContainers')} class="scroll-mt-24">
-          <ThresholdPairValidationBanner issues={memoryPairIssues()} class="mb-3" />
+          <ThresholdPairValidationBanner
+            issues={memoryPairIssues()}
+            class="mb-3"
+            hideQuickFixes={tableProps.canWritePolicy?.() === false}
+          />
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             groupedResources={state.dockerContainersGroupedByHost()}
             groupHeaderMeta={state.dockerHostGroupMeta()}

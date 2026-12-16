@@ -46,6 +46,7 @@ export function ThresholdsTableProxmoxGuestsSection(props: ThresholdsTableSectio
         <div ref={state.registerSection('guests')} class="scroll-mt-24">
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             groupedResources={state.guestsGroupedByNode()}
             groupHeaderMeta={state.guestGroupHeaderMeta()}

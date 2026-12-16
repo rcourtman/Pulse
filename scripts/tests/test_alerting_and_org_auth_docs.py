@@ -361,6 +361,97 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         self.assertIn("const isReadOnly = () => presentationPolicyIsReadOnly();", lifecycle_controls)
         self.assertIn('title="Container actions are disabled in read-only mode"', lifecycle_controls)
 
+    def test_alert_destinations_update_banner_and_appearance_write_scope_docs(self):
+        auto_update_doc = ROOT / "docs/AUTO_UPDATE.md"
+        auto_update_mirror = ROOT / "frontend-modern/public/docs/AUTO_UPDATE.md"
+        alerting_mirror = ROOT / "frontend-modern/public/docs/ALERTING.md"
+        rbac_mirror = ROOT / "frontend-modern/public/docs/RBAC.md"
+
+        self.assertEqual(ALERTING_DOC.read_bytes(), alerting_mirror.read_bytes())
+        self.assertEqual(auto_update_doc.read_bytes(), auto_update_mirror.read_bytes())
+        self.assertEqual(RBAC_DOC.read_bytes(), rbac_mirror.read_bytes())
+
+        alerting_text = normalized(ALERTING_DOC)
+        auto_update_text = normalized(auto_update_doc)
+        rbac_text = normalized(RBAC_DOC)
+
+        for token in (
+            "Changing webhooks, email, or Apprise destinations and running tests or rehearsals require `settings:write` (with `RequireOrgManager`).",
+            "Changing the **External watchdog** requires alert-policy write (`monitoring:write`), and changing **Mobile push** requires an instance-administrator session with `settings:write`.",
+            "When a session can open the tab but lacks one or both write scopes, Pulse shows an inline notice naming the required scope and disables only the affected mutation controls.",
+        ):
+            with self.subTest(doc="ALERTING.md", token=token):
+                self.assertIn(token, alerting_text)
+
+        for token in (
+            "The global update banner and `GET /api/updates/plan` checks are shown only to sessions that can read instance system settings (instance administrators or scoped API tokens with `settings:read` on self-hosted installs)",
+            "In-app **Apply Update** / **Apply Update Automatically** controls require a writable instance-administrator session (or API token) with `settings:write`.",
+            "Read-only sessions and sessions without `settings:write` still see the available version and readiness checks in the expanded banner",
+        ):
+            with self.subTest(doc="AUTO_UPDATE.md", token=token):
+                self.assertIn(token, auto_update_text)
+
+        for token in (
+            "Inside **Notifications**, editing webhooks, email, or Apprise destinations and running tests or rehearsals require `settings:write` (`RequireOrgManager` + `settings:write`), editing **External watchdog** requires alert-policy write (`monitoring:write`), and editing **Mobile push** requires a writable instance-administrator session with `settings:write`.",
+            "**Server updates & appearance:** The global server update banner is shown only on self-hosted sessions that can read instance system settings (`systemSettingsRead`), so non-admin users, organization-only managers, and hosted Pulse Cloud sessions do not inherit a cached update banner from `localStorage`.",
+            "Theme and full-width layout toggles persist to `/api/system/settings/update` only for writable instance-administrator sessions with `settings:write`.",
+            "Non-admin, read-only, and scoped sessions without `settings:write` still toggle theme and full-width layout locally in `localStorage` without triggering `403` errors.",
+        ):
+            with self.subTest(doc="RBAC.md", token=token):
+                self.assertIn(token, rbac_text)
+
+        dest_tab = (ROOT / "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx").read_text(encoding="utf-8")
+        self.assertIn("const canWriteDestinations = () =>", dest_tab)
+        self.assertIn("const canWriteDeadMan = () => !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy();", dest_tab)
+        self.assertIn("const canWritePush = () =>", dest_tab)
+        self.assertIn('data-testid="alerts-destinations-readonly-notice"', dest_tab)
+
+        update_banner = (ROOT / "frontend-modern/src/components/UpdateBanner.tsx").read_text(encoding="utf-8")
+        self.assertIn("sessionCanApplySystemUpdates", update_banner)
+        self.assertIn("sessionCanReadSystemSettings", update_banner)
+        self.assertIn('data-testid="update-banner-apply-restricted"', update_banner)
+
+        settings_caps = (ROOT / "frontend-modern/src/stores/sessionSettingsCapabilities.ts").read_text(encoding="utf-8")
+        self.assertIn("export function sessionCanApplySystemUpdates(): boolean", settings_caps)
+
+        runtime_state = (ROOT / "frontend-modern/src/useAppRuntimeState.ts").read_text(encoding="utf-8")
+        self.assertIn("sessionCanReadSystemSettings()", runtime_state)
+        layout_ts = (ROOT / "frontend-modern/src/utils/layout.ts").read_text(encoding="utf-8")
+        self.assertIn("sessionCanReadSystemSettings()", layout_ts)
+
+    def test_alert_thresholds_and_schedule_readonly_gating_docs(self):
+        alerting_mirror = ROOT / "frontend-modern/public/docs/ALERTING.md"
+        rbac_mirror = ROOT / "frontend-modern/public/docs/RBAC.md"
+        self.assertEqual(ALERTING_DOC.read_bytes(), alerting_mirror.read_bytes())
+        self.assertEqual(RBAC_DOC.read_bytes(), rbac_mirror.read_bytes())
+
+        alerting_text = normalized(ALERTING_DOC)
+        rbac_text = normalized(RBAC_DOC)
+
+        for token in (
+            "When a session can open **Alerts → Thresholds** or **Alerts → Schedule** without alert-policy write capability, Pulse shows an inline notice that distinguishes a read-only session from one missing `monitoring:write`.",
+            "Saved thresholds, **Alert Delay (s)** disclosure panels, overrides, notes, and schedule settings stay readable while inputs, tag filters, **Reset defaults**, bulk-edit controls, row Edit/Timer/Revert actions, pair-validation quick-fix buttons, and schedule controls are disabled or hidden.",
+        ):
+            with self.subTest(doc="ALERTING.md", token=token):
+                self.assertIn(token, alerting_text)
+
+        self.assertIn(
+            "Sessions that can view **Thresholds** or **Schedule** without alert-policy write capability see an inline notice distinguishing a read-only session from missing `monitoring:write` while keeping saved thresholds, **Alert Delay (s)** disclosures, overrides, notes, and schedules readable with mutation controls disabled or hidden.",
+            rbac_text,
+        )
+
+        surface = (ROOT / "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx").read_text(encoding="utf-8")
+        self.assertIn('data-testid="alerts-policy-readonly-notice"', surface)
+        self.assertIn("presentationPolicyIsReadOnly()", surface)
+        self.assertIn("This read-only session can view alert thresholds and schedule settings, but cannot save changes.", surface)
+
+        thresholds_tab = (ROOT / "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx").read_text(encoding="utf-8")
+        self.assertIn("const canWritePolicy = () => props.canWritePolicy?.() !== false;", thresholds_tab)
+        self.assertIn("disabled={!canWritePolicy()}", thresholds_tab)
+
+        schedule_tab = (ROOT / "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx").read_text(encoding="utf-8")
+        self.assertIn("disabled={!canWritePolicy()}", schedule_tab)
+
 
 if __name__ == "__main__":
     unittest.main()
