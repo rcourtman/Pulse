@@ -1,3 +1,5 @@
+import { createEffect } from 'solid-js';
+import { useLocation } from '@solidjs/router';
 import {
   ALERT_CONFIG_SCHEDULING_DESCRIPTION,
   ALERT_CONFIG_SCHEDULING_TITLE,
@@ -17,10 +19,27 @@ import type { QuietHoursConfig } from '../types';
 import type { ScheduleTabProps } from './ScheduleTab';
 
 function ScheduleTabContent(props: ScheduleTabProps) {
+  let location: ReturnType<typeof useLocation> | undefined;
+  try {
+    location = useLocation();
+  } catch {
+    location = undefined;
+  }
   const quietHourSuppressOptions = getAlertConfigQuietHourSuppressOptions().map((option) => ({
     ...option,
   }));
   const scheduleState = useAlertScheduleState(props);
+
+  createEffect(() => {
+    const hash = location?.hash?.replace(/^#/, '') || '';
+    if (!hash) return;
+    queueMicrotask(() => {
+      const target = document.getElementById(hash);
+      if (target?.isConnected) {
+        target.scrollIntoView?.({ block: 'start' });
+      }
+    });
+  });
 
   return (
     <div class="space-y-6">

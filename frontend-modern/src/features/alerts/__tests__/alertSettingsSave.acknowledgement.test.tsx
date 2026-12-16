@@ -422,4 +422,161 @@ describe('alert settings save acknowledgement', () => {
     expect(NotificationsAPI.updateEmailConfig).not.toHaveBeenCalled();
     expect(notificationStore.success).not.toHaveBeenCalled();
   });
+
+  it('blocks saving malformed enabled Email settings before writing alert config and clears once fixed', async () => {
+    const { result } = await editor();
+    result.setActiveTab('schedule');
+    editEmail(result, 'smtp://smtp.gmail.com:587');
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateEmailConfig).not.toHaveBeenCalled();
+    expect(result.blockedThresholdValidationIssue()).toEqual({
+      message: expect.stringContaining('Enter only the SMTP'),
+      locationLabel: 'Notifications → Email',
+      path: '/alerts/notifications#email-notifications',
+    });
+    expect(notificationStore.error).toHaveBeenCalledWith(
+      expect.stringContaining('Open Notifications → Email to fix it.'),
+    );
+
+    editEmail(result, 'smtp.gmail.com');
+    await waitFor(() => expect(result.blockedThresholdValidationIssue()).toBeNull());
+
+    await result.saveAlertConfiguration();
+    expect(AlertsAPI.updateConfig).toHaveBeenCalledTimes(1);
+    expect(NotificationsAPI.updateEmailConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not block saving when malformed Email or Apprise settings are disabled', async () => {
+    const { result } = await editor();
+    result.setEmailConfig({
+      ...result.emailConfig(),
+      enabled: false,
+      server: 'smtp://invalid:587',
+    });
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
+      enabled: false,
+      mode: 'http',
+      serverUrl: 'ftp://invalid.local',
+    });
+    result.guardedSetHasUnsavedChanges(true);
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).toHaveBeenCalledTimes(1);
+    expect(NotificationsAPI.updateEmailConfig).toHaveBeenCalledTimes(1);
+    expect(result.blockedThresholdValidationIssue()).toBeNull();
+  });
+
+  it('blocks saving malformed enabled Apprise settings and surfaces Notifications → Apprise location', async () => {
+    const { result } = await editor();
+    result.setActiveTab('thresholds');
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
+      enabled: true,
+      mode: 'http',
+      serverUrl: 'ftp://apprise.internal:8000',
+    });
+    result.guardedSetHasUnsavedChanges(true);
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(result.blockedThresholdValidationIssue()).toEqual({
+      message: 'Apprise server URL must start with http:// or https://.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+    expect(notificationStore.error).toHaveBeenCalledWith(
+      expect.stringContaining('Open Notifications → Apprise to fix it.'),
+    );
+
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
+      mode: 'cli',
+      targetsText: '--verbose',
+    });
+    await result.saveAlertConfiguration();
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(result.blockedThresholdValidationIssue()?.locationLabel).toBe('Notifications → Apprise');
+
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
+      targetsText: 'discord://token',
+    });
+    await waitFor(() => expect(result.blockedThresholdValidationIssue()).toBeNull());
+  });
+
+  it('surfaces Schedule → Quiet hours and Notifications → External watchdog jump targets on cross-tab save blocks', async () => {
+    const { result } = await editor();
+    result.setActiveTab('thresholds');
+    result.setScheduleQuietHours({
+      ...result.scheduleQuietHours(),
+      enabled: true,
+      days: {
+        sunday: false,
+        monday: false,
+        tuesday: false,
+        wednesday: false,
+        thursday: false,
+        friday: false,
+        saturday: false,
+      },
+    });
+    result.guardedSetHasUnsavedChanges(true);
+
+    await result.saveAlertConfiguration();
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(result.blockedThresholdValidationIssue()).toEqual({
+      message: 'Select at least one quiet day, or disable quiet hours.',
+      locationLabel: 'Schedule → Quiet hours',
+      path: '/alerts/schedule#quiet-hours',
+    });
+    expect(notificationStore.error).toHaveBeenCalledWith(
+      expect.stringContaining('Open Schedule → Quiet hours to fix it.'),
+    );
+
+    result.setScheduleQuietHours({
+      ...result.scheduleQuietHours(),
+      enabled: false,
+    });
+    result.setDeadManPingUrl('ftp://watchdog.example.test/ping');
+    await result.saveAlertConfiguration();
+    expect(result.blockedThresholdValidationIssue()).toEqual({
+      message: expect.stringContaining('http:// or https://'),
+      locationLabel: 'Notifications → External watchdog',
+      path: '/alerts/notifications#external-watchdog',
+    });
+    expect(notificationStore.error).toHaveBeenCalledWith(
+      expect.stringContaining('Open Notifications → External watchdog to fix it.'),
+    );
+  });
+
+  it('records a distinct partial-save error when alert config saves but destination writes fail', async () => {
+    const { result } = await editor();
+    editEmail(result, 'smtp.partial-failure.example.test');
+    vi.mocked(NotificationsAPI.updateEmailConfig).mockRejectedValueOnce(
+      new Error('SMTP settings could not be written to disk'),
+    );
+
+    await expect(result.saveAlertConfiguration()).rejects.toThrow(
+      'SMTP settings could not be written to disk',
+    );
+    expect(result.saveError()).toBe(
+      'Thresholds and schedule were saved, but notification destinations failed to save: SMTP settings could not be written to disk',
+    );
+
+    result.clearSaveError();
+    expect(result.saveError()).toBeNull();
+
+    vi.mocked(AlertsAPI.updateConfig).mockRejectedValueOnce(new Error('Alert store read-only'));
+    await expect(result.saveAlertConfiguration()).rejects.toThrow('Alert store read-only');
+    expect(result.saveError()).toBe('Alert store read-only');
+
+    await result.saveAlertConfiguration();
+    expect(result.saveError()).toBeNull();
+  });
 });

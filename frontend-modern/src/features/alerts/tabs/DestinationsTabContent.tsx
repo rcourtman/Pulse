@@ -1,4 +1,5 @@
 import { createEffect, createSignal, on, Show } from 'solid-js';
+import { useLocation } from '@solidjs/router';
 import { hasFeature } from '@/stores/license';
 import { sessionCanReadRelaySettings } from '@/stores/sessionSettingsCapabilities';
 import { AlertAppriseDestinationsSection } from '../AlertAppriseDestinationsSection';
@@ -18,8 +19,25 @@ import { useAlertDestinationsTabState } from '../useAlertDestinationsTabState';
 import type { DestinationsTabProps } from './DestinationsTab';
 
 export function DestinationsTabContent(props: DestinationsTabProps) {
+  let location: ReturnType<typeof useLocation> | undefined;
+  try {
+    location = useLocation();
+  } catch {
+    location = undefined;
+  }
   const state = useAlertDestinationsTabState(props);
   const [selectedFailureClass, setSelectedFailureClass] = createSignal<string | null>(null);
+  createEffect(() => {
+    if (state.isLoading() || state.hasLoadError()) return;
+    const hash = location?.hash?.replace(/^#/, '') || '';
+    if (!hash) return;
+    queueMicrotask(() => {
+      const target = document.getElementById(hash);
+      if (target?.isConnected) {
+        target.scrollIntoView?.({ block: 'start' });
+      }
+    });
+  });
   createEffect(
     on(
       [state.deliveryNeedsAttention, state.deliveryHealthUnavailable],

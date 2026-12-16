@@ -33,6 +33,7 @@ export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSecti
 
   return (
     <SettingsPanel
+      id="email-notifications"
       titleId={titleId}
       title={ALERT_DESTINATIONS_EMAIL_PANEL_TITLE}
       description={ALERT_DESTINATIONS_EMAIL_PANEL_DESCRIPTION}
@@ -55,7 +56,7 @@ export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSecti
           }
         />
       }
-      class="min-w-0"
+      class="min-w-0 scroll-mt-24"
       bodyClass=""
     >
       <Show
