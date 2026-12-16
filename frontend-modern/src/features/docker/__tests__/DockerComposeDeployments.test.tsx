@@ -2,6 +2,7 @@ import { Route, Router } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ResourceActionsAPI } from '@/api/resourceActions';
+import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { DockerComposeDeployments } from '../DockerComposeDeployments';
 
 vi.mock('@/api/resourceActions', () => ({
@@ -13,6 +14,7 @@ vi.mock('@/api/resourceActions', () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  syncSessionSettingsCapabilities({ requiresAuth: false });
 });
 
 describe('DockerComposeDeployments', () => {
@@ -172,5 +174,32 @@ describe('DockerComposeDeployments', () => {
       await screen.findByText('No reviewed service updates for this application.'),
     ).toBeInTheDocument();
     expect(ResourceActionsAPI.listComposeDeployments).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips compose deployment reads and shows a calm restricted notice without action approval access', async () => {
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      settingsCapabilities: { actionApprove: false } as never,
+    });
+
+    const { container } = render(() => (
+      <Router>
+        <Route
+          path="*"
+          component={() => <DockerComposeDeployments runtime="host-1" project="media-stack" />}
+        />
+      </Router>
+    ));
+
+    const details = container.querySelector('details')!;
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+
+    expect(await screen.findByTestId('docker-compose-deployments-restricted')).toHaveTextContent(
+      'Service deployment history requires administrator privileges or action approval access.',
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /refresh observations/i })).not.toBeInTheDocument();
+    expect(ResourceActionsAPI.listComposeDeployments).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { ResourceActionsAPI } from '@/api/resourceActions';
 import { createTooltipSystem, hideTooltip } from '@/components/shared/Tooltip';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import type { Resource } from '@/types/resource';
 import { DockerContainerLifecycleControls } from '../DockerContainerLifecycleControls';
 
@@ -192,5 +193,42 @@ describe('DockerContainerLifecycleControls without hover', () => {
     expect(
       await screen.findByRole('heading', { name: 'Enable remote commands on Tower' }),
     ).toBeInTheDocument();
+  });
+
+  it('hides lifecycle mutation controls in read-only sessions across table and drawer surfaces', () => {
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: true,
+        readOnly: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+    try {
+      const runnable = { ...refusedContainer(), actionReadiness: [] } as Resource;
+
+      const { container, unmount } = render(() => (
+        <DockerContainerLifecycleControls resource={runnable} />
+      ));
+
+      expect(container.querySelector('[data-docker-lifecycle-readonly="true"]')).toHaveTextContent(
+        '—',
+      );
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+
+      unmount();
+
+      const drawerView = render(() => (
+        <DockerContainerLifecycleControls resource={runnable} surface="resource-detail" />
+      ));
+      expect(drawerView.container.textContent).toBe('');
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    } finally {
+      syncSessionPresentationPolicy({
+        requiresAuth: false,
+        settingsCapabilities: { infrastructureRead: true } as never,
+      });
+    }
   });
 });

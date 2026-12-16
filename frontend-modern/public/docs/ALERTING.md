@@ -281,6 +281,15 @@ enabled destinations:
   controls stay hidden until **Retry** succeeds so saved settings cannot be
   overwritten blind.
 
+Read-only or demo sessions and scoped API tokens without `settings:read` still
+see truthful delivery-health, paused, and no-destinations status banners on
+**Alerts → Overview**, while configuration links (**Review delivery activity**,
+**Set up where alerts go**, and **Manage destinations**) require a writable
+session with `settings:read`. **Turn on delivery** requires a writable session
+with `monitoring:write`, and **Retry retained deliveries** and **Dismiss
+retained failures** require a writable session with `settings:write` (in
+addition to instance-administrator authority on the backend).
+
 #### What each failure cause means
 
 Pulse retries **Connectivity failure**, **Rate limited**, **Destination server
@@ -380,6 +389,16 @@ In **Alerts → Overview**:
 Use **Show acknowledged** to inspect acknowledged incidents. An incident hidden
 from the default list has not necessarily recovered. These actions do not
 repair a workload or retry a failed notification.
+
+Read-only or demo sessions and API-token sessions without `monitoring:write`
+keep read access and direct one-click **Timeline** inspection on active alerts,
+while mutation controls (Acknowledge, Snooze, Clear, incident notes,
+per-resource monitoring-policy actions, clearing **Alerts → History**, and
+Maintenance Verification write actions) stay hidden unless the session is
+writable and carries `monitoring:write`. Alert-configuration links from active
+alert cards also require `settings:read`. If loading a resource's monitoring
+policy fails from an active alert card, the popover shows an inline error with
+**Retry**.
 
 Snooze preset expiries, **Alerts → History** time ranges, active-row durations,
 frequency-chart windows, held delivery-activity lookbacks (7 days), and alert

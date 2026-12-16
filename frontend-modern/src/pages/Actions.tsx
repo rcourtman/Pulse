@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, createSignal, onMount } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal } from 'solid-js';
 import { useLocation, useNavigate, useSearchParams } from '@solidjs/router';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import EyeIcon from 'lucide-solid/icons/eye';
@@ -14,6 +14,10 @@ import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { hasFeature } from '@/stores/license';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
 import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanApproveActions,
+  sessionCanDiscoverNodes,
+} from '@/stores/sessionSettingsCapabilities';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Subtabs } from '@/components/shared/Subtabs';
@@ -69,15 +73,28 @@ export function Actions() {
   const [loadError, setLoadError] = createSignal('');
   const [readOnly, setReadOnly] = createSignal(false);
   const [patrolWatchOnly, setPatrolWatchOnly] = createSignal(false);
+  const canReviewActions = createMemo(() => sessionCanApproveActions());
+  const canReadPatrolAutonomy = createMemo(() => canReviewActions() && sessionCanDiscoverNodes());
   let listRequestGeneration = 0;
   let detailRequestGeneration = 0;
+  let patrolAutonomyGeneration = 0;
 
   // The Open tab is where users land wondering why nothing is queued. When
   // Patrol runs Watch only it never proposes fixes, so the calm state must say
   // that instead of implying actions will eventually show up on their own.
-  onMount(() => {
+  // Only query /api/ai/patrol/autonomy when the session carries admin
+  // settings:write authority so viewer/scoped sessions do not trigger 403s.
+  createEffect(() => {
+    const generation = ++patrolAutonomyGeneration;
+    if (!canReadPatrolAutonomy()) {
+      setPatrolWatchOnly(false);
+      return;
+    }
     void getPatrolAutonomySettings()
-      .then((settings) => setPatrolWatchOnly(settings.effective_autonomy_level === 'monitor'))
+      .then((settings) => {
+        if (generation !== patrolAutonomyGeneration) return;
+        setPatrolWatchOnly(settings.effective_autonomy_level === 'monitor');
+      })
       .catch(() => {});
   });
 
@@ -94,6 +111,13 @@ export function Actions() {
 
   const loadActions = async () => {
     const generation = ++listRequestGeneration;
+    if (!canReviewActions()) {
+      setActions([]);
+      setReadOnly(false);
+      setLoadError('');
+      setLoading(false);
+      return;
+    }
     const requestedView = view();
     setLoading(true);
     setLoadError('');
@@ -170,6 +194,7 @@ export function Actions() {
 
   createEffect(() => {
     view();
+    canReviewActions();
     void loadActions();
   });
 
@@ -178,6 +203,7 @@ export function Actions() {
     const generation = ++detailRequestGeneration;
     setSelected(null);
     setDetailError('');
+    if (!canReviewActions()) return;
     if (actionId) void openActionById(actionId, generation);
   });
 
@@ -187,36 +213,55 @@ export function Actions() {
         title="Actions"
         description="Review approvals, run ready work, and see what happened."
         actions={
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="Refresh actions"
-            onClick={() => void loadActions()}
-            disabled={loading()}
-            aria-busy={loading()}
-          >
-            <RefreshCwIcon
-              class={`mr-2 h-4 w-4 ${loading() ? 'motion-safe:animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-            Refresh
-          </Button>
-        }
-      />
-      <Subtabs
-        value={view()}
-        onChange={(nextView) => setView(nextView as ActionInboxView)}
-        tabs={[
-          { value: 'pending', label: 'Open' },
-          { value: 'settled', label: 'History' },
-        ]}
-        ariaLabel="Action views"
-        trailing={
-          <Show when={!loading() && actions().length > 0}>
-            <span class="pb-2 text-xs text-muted">{queueSummary()}</span>
+          <Show when={canReviewActions()}>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Refresh actions"
+              onClick={() => void loadActions()}
+              disabled={loading()}
+              aria-busy={loading()}
+            >
+              <RefreshCwIcon
+                class={`mr-2 h-4 w-4 ${loading() ? 'motion-safe:animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              Refresh
+            </Button>
           </Show>
         }
       />
+      <Show when={canReviewActions()}>
+        <Subtabs
+          value={view()}
+          onChange={(nextView) => setView(nextView as ActionInboxView)}
+          tabs={[
+            { value: 'pending', label: 'Open' },
+            { value: 'settled', label: 'History' },
+          ]}
+          ariaLabel="Action views"
+          trailing={
+            <Show when={!loading() && actions().length > 0}>
+              <span class="pb-2 text-xs text-muted">{queueSummary()}</span>
+            </Show>
+          }
+        />
+      </Show>
+
+      <Show when={!canReviewActions()}>
+        <div
+          data-testid="actions-access-restricted"
+          class="rounded-md border border-dashed border-border bg-surface p-6 text-center"
+        >
+          <h2 class="text-lg font-semibold text-base-content">
+            Action review requires approval access
+          </h2>
+          <p class="mx-auto mt-2 max-w-xl text-sm text-muted">
+            Your current session does not have permission to view or review governed actions. Sign
+            in with an administrator account or a role or token granted action approval access.
+          </p>
+        </div>
+      </Show>
 
       <Show when={readOnly()}>
         <div class="flex items-center gap-2 rounded-md border border-border-subtle px-3 py-2 text-xs text-muted">
@@ -248,7 +293,7 @@ export function Actions() {
           </Button>
         </div>
       </Show>
-      <Show when={loading() && !loadError() && actions().length === 0}>
+      <Show when={canReviewActions() && loading() && !loadError() && actions().length === 0}>
         <div
           role="status"
           data-testid="actions-loading-state"
@@ -257,7 +302,7 @@ export function Actions() {
           {view() === 'pending' ? 'Loading open actions…' : 'Loading action history…'}
         </div>
       </Show>
-      <Show when={!loading() && !loadError() && actions().length === 0}>
+      <Show when={canReviewActions() && !loading() && !loadError() && actions().length === 0}>
         <div
           data-testid="actions-calm-state"
           class="rounded-md border border-dashed border-border bg-surface p-6 text-center"
