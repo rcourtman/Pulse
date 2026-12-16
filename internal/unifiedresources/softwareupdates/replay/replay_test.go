@@ -88,24 +88,40 @@ func TestConsentAndEvidence(t *testing.T) {
 func TestKernelExamples(t *testing.T) {
 	s := kernelSnapshot()
 	now := s.AsOf.Add(time.Hour)
-	for i, r := range kernelExamples(now) {
+	want := []struct {
+		id        string
+		installed bool
+		running   softwareupdates.ReleaseComparison
+	}{
+		{"DSA-6688-1", false, softwareupdates.ReleaseDiffers},
+		{"DSA-6688-1", true, softwareupdates.ReleaseDiffers},
+		{"USN-9768-1", true, softwareupdates.ReleaseMatches},
+		{"DLA-4991-1", true, softwareupdates.ReleaseMatches},
+		{"USN-7383-1", true, softwareupdates.ReleaseMatches},
+		{}, {},
+	}
+	examples := kernelExamples(now)
+	if len(examples) != len(want) {
+		t.Fatal("unexpected replay sample count")
+	}
+	for i, r := range examples {
 		got := s.ClassifyKernels(&r, now)
-		if i >= 4 {
+		w := want[i]
+		if w.id == "" {
 			if got != nil {
 				t.Fatal(r.Name, got)
 			}
 			continue
 		}
-		if len(got) != 1 || got[0].Installed != (i > 0) || (got[0].RunningRelease == "matches") != (i >= 2) {
+		if len(got) != 1 || got[0].Advisory != w.id || got[0].Installed != w.installed || got[0].RunningRelease != w.running {
 			t.Fatal(r.Name, got)
 		}
-		if i == 3 {
-			if got[0].Advisory != "DLA-4991-1" || s.Classify(&r, now) != nil {
+		out := s.Classify(&r, now)
+		if r.Agent.OSVersion == "12" {
+			if out != nil {
 				t.Fatal("LTS kernel evidence must stay separate from package support")
 			}
-			continue
-		}
-		if out := s.Classify(&r, now); out == nil || out.MatchedPackages != 0 || len(out.ByAdvisory) != 0 {
+		} else if out == nil || out.MatchedPackages != 0 || len(out.ByAdvisory) != 0 {
 			t.Fatal(out)
 		}
 	}

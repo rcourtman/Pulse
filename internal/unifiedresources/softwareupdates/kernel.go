@@ -82,8 +82,8 @@ func kernelRelease(a *u.AgentData, now time.Time) string {
 	return supportedRelease(a)
 }
 
-func (n Notice) kernelAdvisory(asOf time.Time) bool {
-	if n.Withdrawn || n.Source != "linux" {
+func (n Notice) kernelAdvisory(issuedDate time.Time) bool {
+	if n.Withdrawn || n.Source != "linux" || len(n.KernelFixes) != 1 || len(n.Binaries) != 0 {
 		return false
 	}
 	if n.Channel == "standard" && n.DebianLTS == nil {
@@ -92,12 +92,12 @@ func (n Notice) kernelAdvisory(asOf time.Time) bool {
 	}
 	record := n.DebianLTS
 	if n.Distribution != "debian" || n.Channel != "debian-lts" || !dla.MatchString(n.ID) ||
-		record == nil || record.Kind != "security update" || len(n.KernelFixes) != 1 ||
+		record == nil || record.Kind != "security update" ||
 		record.FixedVersion != n.KernelFixes[0].FixedSourceVersion {
 		return false
 	}
 	issued, err := time.Parse("2 Jan 2006", record.Issued)
-	if err != nil || issued.After(asOf) {
+	if err != nil || !issued.Equal(issuedDate) {
 		return false
 	}
 	return (n.Release == "12" && record.Suite == "bookworm") ||
@@ -111,15 +111,25 @@ func reviewedImage(i host.KernelImage, track *regexp.Regexp) bool {
 	return !(&host.KernelInventory{Images: []host.KernelImage{i}}).Validated().Unverified
 }
 
-func (f KernelFix) valid(track *regexp.Regexp) bool {
-	fixed, err := deb.NewVersion(f.Image.Version)
-	if err != nil || !reviewedImage(f.Image, track) || f.Image.Version != f.FixedSourceVersion ||
-		f.BuiltUsing != "linux (= "+f.FixedSourceVersion+")" {
+func (e kernelEvidence) accepts(f KernelFix, release string) bool {
+	if f.Image != e.image || f.FixedSourceVersion != e.sourceVersion ||
+		f.BuiltUsing != "linux (= "+e.sourceVersion+")" {
+		return false
+	}
+	fixed, err := deb.NewVersion(e.sourceVersion)
+	if err != nil {
 		return false
 	}
 	for _, prior := range f.Predecessors {
-		v, err := deb.NewVersion(prior.Version)
-		if err != nil || !reviewedImage(prior, track) || !v.LessThan(fixed) {
+		if !reviewedImage(prior, series[release]) {
+			return false
+		}
+		source, ok := kernelArchive[kernelBinaryKey{release, prior.Package, prior.Version}]
+		if !ok {
+			return false
+		}
+		v, err := deb.NewVersion(source)
+		if err != nil || !v.LessThan(fixed) {
 			return false
 		}
 	}
@@ -170,30 +180,30 @@ func (s Snapshot) ClassifyKernels(r *u.Resource, now time.Time) []KernelFinding 
 	// choose whichever arrived first or count a duplicate twice.
 	seen := make(map[host.KernelImage]bool)
 	for _, n := range s.Notices {
-		if n.Distribution != a.OSName || n.Release != release || !n.kernelAdvisory(s.AsOf) {
+		evidence, ok := kernelEvidenceByID[kernelAdvisoryKey{release, n.ID}]
+		if n.Distribution != a.OSName || n.Release != release || !n.kernelAdvisory(evidence.issued) {
 			continue
 		}
-		for _, f := range n.KernelFixes {
-			if !f.valid(track) {
-				continue
-			}
-			if seen[f.Image] {
-				return nil
-			}
-			seen[f.Image] = true
-			installed := slices.Contains(inv.Images, f.Image)
-			if !installed && !f.follows(inv.Images, track) {
-				continue
-			}
-			running := ReleaseUnknown
-			if runningKnown {
-				running = ReleaseDiffers
-				if a.KernelVersion == f.Image.Release {
-					running = ReleaseMatches
-				}
-			}
-			results = append(results, KernelFinding{Advisory: n.ID, Published: f.Image, Installed: installed, RunningRelease: running})
+		f := n.KernelFixes[0]
+		if seen[f.Image] {
+			return nil
 		}
+		seen[f.Image] = true
+		if !ok || evidence.issued.After(s.AsOf) || !evidence.accepts(f, release) {
+			continue
+		}
+		installed := slices.Contains(inv.Images, f.Image)
+		if !installed && !f.follows(inv.Images, track) {
+			continue
+		}
+		running := ReleaseUnknown
+		if runningKnown {
+			running = ReleaseDiffers
+			if a.KernelVersion == f.Image.Release {
+				running = ReleaseMatches
+			}
+		}
+		results = append(results, KernelFinding{Advisory: n.ID, Published: f.Image, Installed: installed, RunningRelease: running})
 	}
 	return results
 }
