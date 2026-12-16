@@ -76,7 +76,10 @@ function ScheduleTabContent(props: ScheduleTabProps) {
         </Show>
       </div>
 
-      <div class="grid items-start gap-6 xl:grid-cols-2">
+      <fieldset
+        disabled={!canWritePolicy()}
+        class="m-0 grid min-w-0 items-start gap-6 border-0 p-0 xl:grid-cols-2 disabled:[&_button]:cursor-not-allowed disabled:[&_button]:opacity-50 disabled:[&_input]:cursor-not-allowed disabled:[&_input]:opacity-65 disabled:[&_select]:cursor-not-allowed disabled:[&_select]:opacity-65"
+      >
         <AlertQuietHoursSection
           quietHours={props.quietHours()}
           quietHourSuppressOptions={quietHourSuppressOptions}
@@ -143,7 +146,7 @@ function ScheduleTabContent(props: ScheduleTabProps) {
           quietHourSuppressOptions={quietHourSuppressOptions}
           destinations={destinationsAvailable() ? props.escalationDestinations() : undefined}
         />
-      </div>
+      </fieldset>
     </div>
   );
 }

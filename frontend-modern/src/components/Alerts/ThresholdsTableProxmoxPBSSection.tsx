@@ -36,6 +36,7 @@ export function ThresholdsTableProxmoxPBSSection(props: ThresholdsTableSectionPr
         <div id="threshold-section-pbs" ref={state.registerSection('pbs')} class="scroll-mt-24">
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             resources={state.pbsServersWithOverrides()}
             columns={PBS_THRESHOLD_COLUMNS}

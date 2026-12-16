@@ -18,6 +18,7 @@ const DISK_TEMP_TYPE_FIELDS: readonly { key: string; label: string }[] = [
 
 export function ThresholdsTableAgentsResourcesSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
+  const isReadOnly = () => tableProps.canWritePolicy?.() === false;
 
   return (
     <Show when={state.hasSection('agents')}>
@@ -39,6 +40,7 @@ export function ThresholdsTableAgentsResourcesSection(props: ThresholdsTableSect
         <div ref={state.registerSection('agents')} class="scroll-mt-24">
           <ResourceTable
             title=""
+            readOnly={isReadOnly()}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             resources={state.agentsWithOverrides()}
             columns={AGENT_THRESHOLD_COLUMNS}
@@ -101,8 +103,10 @@ export function ThresholdsTableAgentsResourcesSection(props: ThresholdsTableSect
                       min="1"
                       max="100"
                       id={`disk-temp-by-type-${field.key}`}
+                      disabled={isReadOnly()}
                       value={tableProps.diskTempByType[field.key] ?? ''}
                       onInput={(event) => {
+                        if (isReadOnly()) return;
                         const value = Number(event.currentTarget.value);
                         if (!Number.isFinite(value) || value <= 0) return;
                         const normalized = Math.max(1, Math.min(100, Math.round(value)));

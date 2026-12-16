@@ -7,6 +7,7 @@ import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/t
 
 export function ThresholdsTableProxmoxGuestFilteringSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
+  const isReadOnly = () => tableProps.canWritePolicy?.() === false;
 
   return (
     <CollapsibleSection
@@ -30,7 +31,9 @@ export function ThresholdsTableProxmoxGuestFilteringSection(props: ThresholdsTab
           <TagInput
             tags={tableProps.ignoredGuestPrefixes()}
             label={state.guestFilterPresentation.ignoredPrefixes.title}
+            disabled={isReadOnly()}
             onChange={(tags) => {
+              if (isReadOnly()) return;
               tableProps.setIgnoredGuestPrefixes(tags);
               tableProps.setHasUnsavedChanges(true);
             }}
@@ -50,7 +53,9 @@ export function ThresholdsTableProxmoxGuestFilteringSection(props: ThresholdsTab
           <TagInput
             tags={tableProps.guestTagWhitelist()}
             label={state.guestFilterPresentation.tagWhitelist.title}
+            disabled={isReadOnly()}
             onChange={(tags) => {
+              if (isReadOnly()) return;
               tableProps.setGuestTagWhitelist(tags);
               tableProps.setHasUnsavedChanges(true);
             }}
@@ -70,7 +75,9 @@ export function ThresholdsTableProxmoxGuestFilteringSection(props: ThresholdsTab
           <TagInput
             tags={tableProps.guestTagBlacklist()}
             label={state.guestFilterPresentation.tagBlacklist.title}
+            disabled={isReadOnly()}
             onChange={(tags) => {
+              if (isReadOnly()) return;
               tableProps.setGuestTagBlacklist(tags);
               tableProps.setHasUnsavedChanges(true);
             }}

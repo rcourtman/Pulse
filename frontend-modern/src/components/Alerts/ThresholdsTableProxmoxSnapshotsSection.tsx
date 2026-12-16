@@ -102,6 +102,7 @@ export function ThresholdsTableProxmoxSnapshotsSection(props: ThresholdsTableSec
         <div ref={state.registerSection('snapshots')} class="scroll-mt-24">
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             columns={SNAPSHOT_THRESHOLD_COLUMNS}
             activeAlerts={tableProps.activeAlerts}
             onEdit={state.startEditing}
@@ -167,7 +168,10 @@ export function ThresholdsTableProxmoxSnapshotsSection(props: ThresholdsTableSec
               }
             }}
           />
-          <ThresholdPairValidationBanner issues={snapshotPairIssues()} />
+          <ThresholdPairValidationBanner
+            issues={snapshotPairIssues()}
+            hideQuickFixes={tableProps.canWritePolicy?.() === false}
+          />
         </div>
       </CollapsibleSection>
     </Show>

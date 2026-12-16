@@ -7,6 +7,7 @@ import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/t
 
 export function ThresholdsTableDockerUpdateAlertsSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
+  const isReadOnly = () => tableProps.canWritePolicy?.() === false;
 
   const updateAlertsEnabled = () => tableProps.dockerDefaults.updateAlertDelayHours > 0;
   // Remember the last positive delay so toggling off and back on restores it.
@@ -29,7 +30,9 @@ export function ThresholdsTableDockerUpdateAlertsSection(props: ThresholdsTableS
         </div>
         <Toggle
           checked={updateAlertsEnabled()}
+          disabled={isReadOnly()}
           onToggle={() => {
+            if (isReadOnly()) return;
             setClampNotice('');
             if (updateAlertsEnabled()) {
               setLastDelayHours(tableProps.dockerDefaults.updateAlertDelayHours);
@@ -70,9 +73,11 @@ export function ThresholdsTableDockerUpdateAlertsSection(props: ThresholdsTableS
               min="1"
               step="1"
               id={state.dockerUpdateDelayInputId}
+              disabled={isReadOnly()}
               value={tableProps.dockerDefaults.updateAlertDelayHours}
               aria-describedby={clampNotice() ? clampNoticeId : undefined}
               onInput={(event) => {
+                if (isReadOnly()) return;
                 const raw = event.currentTarget.value.trim();
                 if (!raw) {
                   setClampNotice('');

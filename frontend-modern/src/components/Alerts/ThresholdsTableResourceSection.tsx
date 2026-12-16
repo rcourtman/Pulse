@@ -72,6 +72,7 @@ export function ThresholdsTableResourceSection(props: ThresholdsTableResourceSec
           </Show>
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             resources={props.resources()}
             columns={props.columns}

@@ -35,6 +35,7 @@ export function ThresholdsTableProxmoxGuestDisksSection(props: ThresholdsTableSe
         <div ref={state.registerSection('guestDisks')} class="scroll-mt-24">
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             groupedResources={state.guestDisksGroupedByGuest()}
             columns={GUEST_DISK_THRESHOLD_COLUMNS}

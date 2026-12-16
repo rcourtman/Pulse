@@ -7,6 +7,7 @@ interface ThresholdPairValidationBannerProps {
   id?: string;
   issues: readonly ThresholdPairIssue[];
   class?: string;
+  hideQuickFixes?: boolean;
 }
 
 export function ThresholdPairValidationBanner(props: ThresholdPairValidationBannerProps) {
@@ -28,7 +29,7 @@ export function ThresholdPairValidationBanner(props: ThresholdPairValidationBann
                   />
                   <span class="font-medium leading-5">{issue.message}</span>
                 </div>
-                <Show when={issue.quickFixes.length > 0}>
+                <Show when={!props.hideQuickFixes && issue.quickFixes.length > 0}>
                   <div class="flex shrink-0 flex-wrap items-center gap-2">
                     <For each={issue.quickFixes}>
                       {(fix) => (

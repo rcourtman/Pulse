@@ -16,6 +16,7 @@ const SERVICE_GAP_INPUT_INVALID_CLASS =
 
 export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSectionProps) {
   const { state, tableProps } = props;
+  const isReadOnly = () => tableProps.canWritePolicy?.() === false;
   const [warnNotice, setWarnNotice] = createSignal('');
   const [critNotice, setCritNotice] = createSignal('');
 
@@ -29,6 +30,7 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
     input: HTMLInputElement,
     setNotice: (value: string) => void,
   ) => {
+    if (isReadOnly()) return;
     const raw = input.value.trim();
     if (!raw) {
       setNotice('');
@@ -107,7 +109,9 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
           </div>
           <Toggle
             checked={!tableProps.disableAllDockerServices()}
+            disabled={isReadOnly()}
             onToggle={() => {
+              if (isReadOnly()) return;
               tableProps.setDisableAllDockerServices(!tableProps.disableAllDockerServices());
               tableProps.setHasUnsavedChanges(true);
             }}
@@ -139,6 +143,7 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
               max="100"
               step="1"
               id={state.serviceWarnInputId}
+              disabled={isReadOnly()}
               value={tableProps.dockerDefaults.serviceWarnGapPercent}
               aria-invalid={hasValidationError() ? 'true' : undefined}
               aria-describedby={describeField(warnNoticeId, warnNotice())}
@@ -176,6 +181,7 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
               max="100"
               step="1"
               id={state.serviceCriticalInputId}
+              disabled={isReadOnly()}
               value={tableProps.dockerDefaults.serviceCriticalGapPercent}
               aria-invalid={hasValidationError() ? 'true' : undefined}
               aria-describedby={describeField(critNoticeId, critNotice())}
@@ -204,7 +210,11 @@ export function ThresholdsTableDockerServiceGapSection(props: ThresholdsTableSec
           </div>
         </div>
 
-        <ThresholdPairValidationBanner id={SERVICE_GAP_ALERT_ID} issues={gapIssues()} />
+        <ThresholdPairValidationBanner
+          id={SERVICE_GAP_ALERT_ID}
+          issues={gapIssues()}
+          hideQuickFixes={isReadOnly()}
+        />
       </Card>
     </div>
   );

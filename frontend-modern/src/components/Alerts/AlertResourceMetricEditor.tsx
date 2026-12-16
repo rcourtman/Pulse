@@ -28,6 +28,7 @@ interface AlertResourceMetricEditorProps {
   resourceName?: string;
   autoFocus?: boolean;
   onFocus?: () => void;
+  readOnly?: boolean;
 }
 
 /** Numeric threshold editing owns one Off/inherit contract across both layouts. */
@@ -114,9 +115,10 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
                 ? props.fallback?.title
                 : getAlertResourceTableMetricInputTitle(isOff())
           }
-          disabled={isDefault() && isOff()}
-          class={inputClass()}
+          disabled={Boolean(props.readOnly) || (isDefault() && isOff())}
+          class={`${inputClass()} ${props.readOnly ? 'cursor-not-allowed opacity-70' : ''}`.trim()}
           onInput={(event) => {
+            if (props.readOnly) return;
             const raw = event.currentTarget.value;
             // Clearing an override inherits. A blank global default is mid-edit.
             if (raw === '') {
@@ -138,7 +140,7 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
             event.currentTarget.value = String(shownValue());
           }}
         />
-        <Show when={isDefault() && isOff()}>
+        <Show when={!props.readOnly && isDefault() && isOff()}>
           <button
             type="button"
             class="absolute inset-0 w-full rounded-sm cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400"
@@ -151,8 +153,13 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
       <div onMouseDown={(event) => event.preventDefault()}>
         <StatusBadge
           isEnabled={!isOff()}
-          onToggle={() => props.onChange(isOff() ? enableValue() : ALERT_RESOURCE_METRIC_OFF_VALUE)}
+          disabled={props.readOnly}
+          onToggle={() => {
+            if (props.readOnly) return;
+            props.onChange(isOff() ? enableValue() : ALERT_RESOURCE_METRIC_OFF_VALUE);
+          }}
           {...getAlertResourceTableMetricOffToggleProps()}
+          titleWhenDisabled={props.readOnly ? 'Read-only session' : undefined}
           ariaLabel={`${controlName()} alerts`}
         />
       </div>
