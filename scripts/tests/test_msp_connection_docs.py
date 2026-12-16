@@ -350,6 +350,27 @@ class MSPConnectionDocsTest(unittest.TestCase):
         self.assertIn("if pkgsecurityutil.IsCloudMetadataHostname(host)", webhook_delivery)
         self.assertIn("if pkgsecurityutil.IsCloudMetadataIP(ip)", webhook_delivery)
 
+    def test_msp_multi_tenant_and_pro_help_track_backup_import_watchdog_outbound_policy(self):
+        import_limits = (
+            ROOT / "internal/api/configapi/config_import_tenant_limits.go"
+        ).read_text(encoding="utf-8")
+        self.assertIn('checkTenantImportDestination(ctx, "External watchdog", archive.DeadMan.PingURL)', import_limits)
+        self.assertIn('"Backup not imported. "', import_limits)
+
+        for name in ("MSP.md", "MULTI_TENANT.md", "PULSE_PRO.md"):
+            doc_path = ROOT / "docs" / name
+            mirror_path = ROOT / "frontend-modern/public/docs" / name
+            with self.subTest(doc=name):
+                self.assertEqual(doc_path.read_bytes(), mirror_path.read_bytes())
+                text = " ".join(doc_path.read_text(encoding="utf-8").split())
+                for phrase in (
+                    "POST /api/config/import",
+                    "deadMan.pingUrl",
+                    "Backup not imported.",
+                    "403",
+                ):
+                    self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()
