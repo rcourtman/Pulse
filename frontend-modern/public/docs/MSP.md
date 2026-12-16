@@ -182,14 +182,19 @@ control plane runs on Pulse Cloud or on your own host:
   endpoints (`169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`,
   `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`,
   `metadata.google.internal`, `metadata.goog`), and IPv6 transition addresses
-  embedding any blocked IPv4 destination. Use outbound agent reporting and the
+  embedding any blocked IPv4 destination. Configuration backup imports
+  (`POST /api/config/import`) hold Proxmox connections, SMTP servers, and
+  External watchdog (`deadMan.pingUrl`) ping URLs to the same policy, refusing
+  the entire archive with HTTP `403` (`Backup not imported.`) before staging
+  anything when any target violates it. Use outbound agent reporting and the
   zero-VPN [outbound agent proxy](#connecting-proxmox-or-pbs-without-a-vpn-outbound-agent-proxy)
   rather than direct private-IP polling.
 - **Provider-hosted MSP and self-hosted shared-process organizations:** Private
   and overlay networks remain reachable through your VPN or tunnel (including
-  LAN External watchdog receivers), while tenant
-  administrators remain blocked from loopback, link-local, and those cloud
-  metadata and credential endpoints.
+  LAN External watchdog receivers and self-hosted tenant backup imports), while
+  tenant administrators remain blocked from loopback, link-local, and those
+  cloud metadata and credential endpoints on both live settings and
+  `POST /api/config/import` (including `deadMan.pingUrl`).
 - **OIDC and SAML identity-provider fetches:** OIDC discovery, JWKS key
   refreshes, token exchanges, and token refreshes apply a 15-second per-request
   timeout on both default and custom CA clients. On self-hosted deployments, an
