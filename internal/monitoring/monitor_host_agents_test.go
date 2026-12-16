@@ -2952,6 +2952,36 @@ func TestApplyHostReport_PreservesPreviousTokenMetadata(t *testing.T) {
 	}
 }
 
+func TestPreviousHostReportViewOnlyBuildsLookupForTokenlessReports(t *testing.T) {
+	t.Parallel()
+
+	monitor := &Monitor{state: models.NewState()}
+	monitor.state.UpsertHost(models.Host{
+		ID:        "host-prev",
+		Hostname:  "preserve.local",
+		TokenID:   "token-prev",
+		TokenName: "Previous Token",
+	})
+
+	previous, ok := monitor.previousHostReportView("host-prev", nil)
+	if !ok || previous == nil {
+		t.Fatalf("tokenless report should find the prior agent row")
+	}
+	if previous.TokenID() != "token-prev" || previous.TokenName() != "Previous Token" {
+		t.Fatalf("prior row token = %q/%q, want token-prev/Previous Token", previous.TokenID(), previous.TokenName())
+	}
+
+	if previous, ok := monitor.previousHostReportView("host-missing", nil); ok || previous != nil {
+		t.Fatalf("unknown agent should have no prior row, got %v", previous)
+	}
+
+	// A token-authenticated report takes its token details from the record, so
+	// it must not pay for the estate-wide lookup rebuild even when a row exists.
+	if previous, ok := monitor.previousHostReportView("host-prev", &config.APITokenRecord{ID: "token-new"}); ok || previous != nil {
+		t.Fatalf("token-authenticated report should skip the prior-row lookup, got %v", previous)
+	}
+}
+
 func TestApplyHostReportStoresUnraidTopology(t *testing.T) {
 	t.Parallel()
 	t.Helper()
