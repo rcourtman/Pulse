@@ -78,6 +78,30 @@ an older unexpired token is still bound to that host's agent ID, check the
 another reinstall. See [Unified Agent](UNIFIED_AGENT.md#auto-update) and
 [Agent Security](AGENT_SECURITY.md).
 
+### Why did Linux APT package update counts stop after an agent upgrade?
+
+Earlier Linux agents checked for pending APT packages automatically. Upgrading
+the agent turns APT checks off by default until you allow them on each machine,
+and the server, remote profiles, or command access cannot turn them on for you.
+Other monitoring continues as normal, and a missing package count means the
+pending count is unknown rather than zero (independent Proxmox checks can still
+report updates).
+
+Open **Settings → Infrastructure → How to allow or stop APT checks** to see the
+last reported state by agent (`Off after upgrade`, `Off`, `On`, `Automatic on
+older agent`, `Unsupported`, `Check failed`, `Waiting for a report`, `No
+report`, or `Agent stopped reporting`) and the local instructions. When Pulse
+detects an upgrade that leaves APT checks off, a banner links there. Dismissing
+the banner only hides it in your browser without changing the agent's
+permission. To resume checks on a machine, set
+`PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the agent service environment (or pass
+`--enable-apt-update-checks`) and restart the agent. Set it to `false` and
+restart to revoke permission (an explicit denial takes precedence). Remove any
+systemd APT drop-in override before applying or rolling back the safe service
+profile, then restore it and restart afterwards. See
+[Unified Agent](UNIFIED_AGENT.md#features) for the systemd override steps and
+what each report includes.
+
 ### Why can't I change settings in the UI?
 
 A warning that names an environment variable means that deployment setting
