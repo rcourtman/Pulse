@@ -14,6 +14,12 @@ import { logger } from '@/utils/logger';
 import { LOW_MEMORY_UPDATE_DOC_URL } from '@/utils/docsLinks';
 import { getServerClockOffsetMs, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { updateStore } from '@/stores/updates';
+import { sessionCanReadSettings } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanReadSystemSettings,
+  sessionSettingsCapabilities,
+} from '@/stores/sessionSettingsCapabilities';
 import {
   RESTART_SUSPECT_POLL_FAILURES,
   UPDATE_PROGRESS_STALL_TIMEOUT_MS,
@@ -837,9 +843,17 @@ export function UpdateProgressModal(props: UpdateProgressModalProps) {
         {/* Footer */}
         <Show when={isComplete()}>
           <div class="shrink-0 px-6 py-4 bg-surface-alt border-t border-border flex flex-wrap items-center justify-end gap-3">
-            <Button onClick={props.onViewHistory} variant="ghost" size="md" type="button">
-              View History
-            </Button>
+            <Show
+              when={
+                !presentationPolicyIsReadOnly() &&
+                sessionCanReadSettings() &&
+                (sessionSettingsCapabilities() === null || sessionCanReadSystemSettings())
+              }
+            >
+              <Button onClick={props.onViewHistory} variant="ghost" size="md" type="button">
+                View History
+              </Button>
+            </Show>
             <Show when={hasError()}>
               <Button
                 onClick={() => window.location.reload()}

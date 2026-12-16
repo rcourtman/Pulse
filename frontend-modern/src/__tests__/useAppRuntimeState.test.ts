@@ -2494,4 +2494,125 @@ describe('useAppRuntimeState', () => {
     syncSessionPresentationPolicy(null);
     dispose();
   });
+
+  it('skips /api/orgs, hides OrgSwitcher, and preserves stored org for API tokens lacking settings:read', async () => {
+    isMultiTenantEnabledMock.mockReturnValue(true);
+    getOrgIDMock.mockReturnValue('acme-prod');
+    orgsListMock.mockRejectedValue(new Error('403 Forbidden'));
+    apiFetchMock.mockImplementation((url) => {
+      if (url === '/api/security/status') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              detailLevel: 'authenticated',
+              hasAuthentication: true,
+              requiresAuth: true,
+              currentUsername: 'kiosk-token',
+              tokenScopes: ['monitoring:read'],
+              settingsCapabilities: {
+                infrastructureRead: false,
+                systemSettingsRead: false,
+              },
+            }),
+          ),
+        );
+      }
+      if (url === '/api/state/summary') {
+        return Promise.resolve(new Response(JSON.stringify({ status: 'ok' })));
+      }
+      if (url === '/api/health') {
+        return Promise.resolve(
+          new Response(JSON.stringify({ status: 'healthy', dependencies: { websocket: true } })),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({})));
+    });
+
+    const { hookState, dispose } = mountHook();
+    await waitFor(() => expect(hookState.isLoading()).toBe(false));
+    await flushAsync();
+
+    expect(orgsListMock).not.toHaveBeenCalled();
+    expect(setOrgIDMock).not.toHaveBeenCalledWith('default');
+    expect(hookState.showOrgSwitcher()).toBe(false);
+    expect(hookState.organizationListIssue()).toBeNull();
+    expect(hookState.activeOrgID()).toBe('acme-prod');
+    expect(hookState.organizations()).toEqual([{ id: 'acme-prod', displayName: 'acme-prod' }]);
+
+    // Explicit retry and organizations_changed events must also stay silent without settings:read.
+    hookState.retryOrganizationList();
+    const orgsChangedHandler = mocks.eventBus.on.mock.calls.find(
+      (call) => call[0] === 'organizations_changed',
+    )?.[1] as (() => void) | undefined;
+    orgsChangedHandler?.();
+    await flushAsync();
+    expect(orgsListMock).not.toHaveBeenCalled();
+    expect(setOrgIDMock).not.toHaveBeenCalledWith('default');
+    expect(hookState.organizationListIssue()).toBeNull();
+
+    syncSessionPresentationPolicy(null);
+    dispose();
+  });
+
+  it('leaves org selection unbound when getOrgID returns null for API tokens lacking settings:read', async () => {
+    isMultiTenantEnabledMock.mockReturnValue(true);
+    getOrgIDMock.mockReturnValue(null);
+    orgsListMock.mockRejectedValue(new Error('403 Forbidden'));
+    apiFetchMock.mockImplementation((url) => {
+      if (url === '/api/security/status') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              detailLevel: 'authenticated',
+              hasAuthentication: true,
+              requiresAuth: true,
+              currentUsername: 'kiosk-token',
+              tokenScopes: ['monitoring:read'],
+              settingsCapabilities: {
+                infrastructureRead: false,
+                systemSettingsRead: false,
+              },
+            }),
+          ),
+        );
+      }
+      if (url === '/api/state/summary') {
+        return Promise.resolve(new Response(JSON.stringify({ status: 'ok' })));
+      }
+      if (url === '/api/health') {
+        return Promise.resolve(
+          new Response(JSON.stringify({ status: 'healthy', dependencies: { websocket: true } })),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({})));
+    });
+
+    const { hookState, dispose } = mountHook();
+    await waitFor(() => expect(hookState.isLoading()).toBe(false));
+    await flushAsync();
+
+    expect(orgsListMock).not.toHaveBeenCalled();
+    expect(setOrgIDMock).not.toHaveBeenCalledWith('default');
+    expect(setOrgIDMock).not.toHaveBeenCalled();
+    expect(hookState.showOrgSwitcher()).toBe(false);
+    expect(hookState.organizationListIssue()).toBeNull();
+    expect(hookState.activeOrgID()).toBe('');
+    expect(hookState.organizations()).toEqual([]);
+
+    // Explicit retry and organizations_changed events must keep selection unbound and silent.
+    hookState.retryOrganizationList();
+    const orgsChangedHandler = mocks.eventBus.on.mock.calls.find(
+      (call) => call[0] === 'organizations_changed',
+    )?.[1] as (() => void) | undefined;
+    orgsChangedHandler?.();
+    await flushAsync();
+    expect(orgsListMock).not.toHaveBeenCalled();
+    expect(setOrgIDMock).not.toHaveBeenCalledWith('default');
+    expect(setOrgIDMock).not.toHaveBeenCalled();
+    expect(hookState.activeOrgID()).toBe('');
+    expect(hookState.organizationListIssue()).toBeNull();
+
+    syncSessionPresentationPolicy(null);
+    dispose();
+  });
 });

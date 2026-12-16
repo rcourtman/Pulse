@@ -15,6 +15,8 @@ import { isPulseHttps } from '@/utils/url';
 import { logger } from '@/utils/logger';
 import { apiFetchJSON } from '@/utils/apiClient';
 import { SECURITY_DOC_URL } from '@/utils/docsLinks';
+import { sessionCanReadSettings } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
   getSecurityFeatureStatePresentation,
   getSecurityScoreIconComponent,
@@ -303,6 +305,9 @@ export const SecurityWarning: Component = () => {
     );
   };
 
+  // /settings/security-overview requires settings:read and is withheld in read-only sessions.
+  const canOpenSecuritySettings = () => !presentationPolicyIsReadOnly() && sessionCanReadSettings();
+
   return (
     <Show when={shouldShow()}>
       <div
@@ -378,12 +383,14 @@ export const SecurityWarning: Component = () => {
               </Show>
 
               <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <a
-                  href="/settings/security-overview"
-                  class="inline-flex min-h-11 sm:min-h-0 items-center rounded-sm text-sm font-medium text-blue-700 dark:text-blue-300 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
-                >
-                  Enable Security →
-                </a>
+                <Show when={canOpenSecuritySettings()}>
+                  <a
+                    href="/settings/security-overview"
+                    class="inline-flex min-h-11 sm:min-h-0 items-center rounded-sm text-sm font-medium text-blue-700 dark:text-blue-300 hover:underline focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+                  >
+                    Enable Security →
+                  </a>
+                </Show>
                 <a
                   href={SECURITY_DOC_URL}
                   target="_blank"

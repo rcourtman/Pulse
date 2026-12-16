@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import type { JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { AlertPushDestinationsSection } from './AlertPushDestinationsSection';
 import {
   ALERT_DESTINATIONS_PUSH_MINIMUM_SEVERITY_HELP,
@@ -19,6 +20,7 @@ function renderWithRouter(ui: () => JSX.Element) {
 
 describe('AlertPushDestinationsSection', () => {
   afterEach(() => {
+    syncSessionPresentationPolicy(null);
     cleanup();
   });
 
@@ -60,6 +62,48 @@ describe('AlertPushDestinationsSection', () => {
 
     expect(screen.queryByText(ALERT_DESTINATIONS_PUSH_READY_MESSAGE)).not.toBeInTheDocument();
     expect(screen.queryByText(/Relay/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('hides the Pulse Mobile settings link in read-only, non-settings-read, or non-relayRead sessions', () => {
+    // 1. Read-only presentation session
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      presentationPolicy: {
+        demoMode: false,
+        readOnly: true,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      settingsCapabilities: { relayRead: true } as never,
+    });
+    renderWithRouter(() => (
+      <AlertPushDestinationsSection relayLicensed={true} minimumSeverity="all" canWrite={false} />
+    ));
+    expect(screen.getByRole('combobox', { name: 'Minimum alert severity' })).toBeDisabled();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+
+    // 2. Scoped API token lacking settings:read
+    cleanup();
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read'],
+      settingsCapabilities: { relayRead: true } as never,
+    });
+    renderWithRouter(() => (
+      <AlertPushDestinationsSection relayLicensed={true} minimumSeverity="all" canWrite={false} />
+    ));
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+
+    // 3. Resolved session without relayRead
+    cleanup();
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { relayRead: false } as never,
+    });
+    renderWithRouter(() => (
+      <AlertPushDestinationsSection relayLicensed={true} minimumSeverity="all" canWrite={false} />
+    ));
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });
