@@ -11,6 +11,7 @@ import {
   resolvePatrolBlockedActionCause,
   type PatrolIntelligenceState,
 } from './usePatrolIntelligenceState';
+import { sessionCanOpenPatrolSettingsLinks } from './patrolSessionAccess';
 
 // Strip a provider prefix ("deepseek:deepseek-v4-flash" -> "deepseek-v4-flash")
 // so the model id reads cleanly to operators without losing the provider
@@ -31,8 +32,9 @@ export function PatrolIntelligenceBanners(props: { state: PatrolIntelligenceStat
       resolvePatrolBlockedActionCause(state.blockedCause(), state.patrolReadiness()?.cause),
     ),
   );
+  const canOpenSettings = createMemo(() => sessionCanOpenPatrolSettingsLinks());
   const shouldShowReadinessAction = createMemo(
-    () => state.patrolReadiness()?.status !== 'not_ready',
+    () => canOpenSettings() && state.patrolReadiness()?.status !== 'not_ready',
   );
 
   return (
@@ -248,15 +250,17 @@ export function PatrolIntelligenceBanners(props: { state: PatrolIntelligenceStat
                 </Show>
               </div>
             </div>
-            <div class="flex items-center gap-2">
-              <a
-                href={setupAction().href}
-                class="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-amber-300 bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-200 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-600 sm:min-h-0 dark:border-amber-700 dark:bg-amber-900/35 dark:text-amber-100 dark:hover:bg-amber-900/55"
-              >
-                <SettingsIcon class="w-3.5 h-3.5" aria-hidden="true" />
-                {setupAction().label}
-              </a>
-            </div>
+            <Show when={canOpenSettings()}>
+              <div class="flex items-center gap-2">
+                <a
+                  href={setupAction().href}
+                  class="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-amber-300 bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-200 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-600 sm:min-h-0 dark:border-amber-700 dark:bg-amber-900/35 dark:text-amber-100 dark:hover:bg-amber-900/55"
+                >
+                  <SettingsIcon class="w-3.5 h-3.5" aria-hidden="true" />
+                  {setupAction().label}
+                </a>
+              </div>
+            </Show>
           </div>
         </div>
       </Show>
