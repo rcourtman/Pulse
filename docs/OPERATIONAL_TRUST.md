@@ -493,6 +493,16 @@ thresholds:
   copy) and surfaces an inline **Reset filters** button in both the page-level
   filtered empty state and individual desktop or mobile card sections so
   zero-match filters clear in one click.
+- **Configuration tabs, delivery health, and queue recovery access:** **Alerts**
+  configuration tabs (**Thresholds**, **Schedule**, **Notifications**) require
+  an organization-manager or instance-administrator browser session (or an API
+  token with `settings:read` or `*`) and are hidden in read-only sessions.
+  **Alerts → Overview** skips `GET /api/notifications/health` probes for
+  sessions without notification-health access (`settings:read`,
+  `settings:write`, or org-manager/admin authority), and queue-level **Retry
+  retained deliveries** and **Dismiss retained failures** controls require an
+  instance administrator (or an API token with `settings:write` or `*`) rather
+  than an organization-scoped manager.
 
 ## API and authorization
 
@@ -538,6 +548,8 @@ Action decision, execution, detail, and audit use `/api/actions`, with separate 
 Under the default authorizer (without custom RBAC grants), browser and proxy sessions require administrator privileges for every action capability. Action decisions, execution, and live agent pre-dispatch checks require a human-bound API token (tokens minted by callers without action review or execution authority have action capabilities withheld and return HTTP `403` `action_capability_denied`). Long-running action admission revalidates live session or token revocation and scope changes before execution.
 
 `POST /api/actions/{id}/force-fail` is a local administrator escape hatch for an action wedged in `executing` when its agent never returned durable completion evidence. It only terminalizes the audit record (never sending, resending, or cancelling anything on the agent transport), refuses already-final actions, and is excluded from external agent capabilities and Relay mobile routes.
+
+In the **Actions** (`/actions`) UI, browser sessions without action approval access (non-admin viewers without custom RBAC action grants) and scoped API tokens without `actions:approve`, `ai:execute`, or `*` see an **Action review requires approval access** notice instead of firing `/api/actions` requests. Patrol watch-only autonomy checks (`/api/ai/patrol/autonomy`) additionally require administrator `settings:write` authority so viewer and scoped sessions do not trigger HTTP `403` requests.
 
 All IDs are opaque. Clients must path-escape operational-record and evidence
 IDs because canonical IDs can contain `/`, `:`, and provider-specific

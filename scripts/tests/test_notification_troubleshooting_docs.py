@@ -391,6 +391,36 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertIn(expected, prose)
 
+    def test_troubleshooting_aligns_with_alerts_scope_and_queue_admin_gating(self):
+        caps_ts = (ROOT / "frontend-modern/src/stores/sessionSettingsCapabilities.ts").read_text(encoding="utf-8")
+        alerts_tsx = (ROOT / "frontend-modern/src/pages/Alerts.tsx").read_text(encoding="utf-8")
+        overview_tsx = (ROOT / "frontend-modern/src/features/alerts/OverviewTab.tsx").read_text(encoding="utf-8")
+        health_card_tsx = (ROOT / "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx").read_text(encoding="utf-8")
+        presentation_ts = (ROOT / "frontend-modern/src/utils/alertDestinationsPresentation.ts").read_text(encoding="utf-8")
+
+        for source_name, content, marker in (
+            ("sessionSettingsCapabilities.ts", caps_ts, "export function sessionCanAccessAlertConfiguration()"),
+            ("sessionSettingsCapabilities.ts", caps_ts, "export function sessionCanReadNotificationHealth()"),
+            ("sessionSettingsCapabilities.ts", caps_ts, "export function sessionCanManageNotificationQueue()"),
+            ("Alerts.tsx", alerts_tsx, "sessionCanAccessAlertConfiguration"),
+            ("OverviewTab.tsx", overview_tsx, "sessionCanReadNotificationHealth"),
+            ("AlertDeliveryHealthCard.tsx", health_card_tsx, "sessionCanManageNotificationQueue"),
+            ("alertDestinationsPresentation.ts", presentation_ts, "administrator with notification settings access"),
+        ):
+            with self.subTest(source=source_name, marker=marker):
+                self.assertIn(marker, content)
+
+        prose = " ".join(DOC.read_text(encoding="utf-8").split())
+        for expected in (
+            "The configuration tabs (**Thresholds**, **Schedule**, **Notifications**) and the **Send notifications** toggle require an organization-manager or instance-administrator browser session",
+            "Non-admin viewers and scoped API tokens without `settings:read` stay on **Overview** and **History** and skip `GET /api/notifications/health` checks so they do not see a false `Notification delivery status is unavailable` banner",
+            "Because the persistent notification queue is instance-shared, **Retry retained deliveries** and **Dismiss retained failures** require an instance-administrator session (or an API token with `settings:write` or `*`) and are hidden in read-only sessions",
+            "Organization-scoped managers can still inspect delivery health and **Recent delivery activity**",
+            "asking an administrator with notification settings access to review delivery activity",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, prose)
+
 
 if __name__ == "__main__":
     unittest.main()
