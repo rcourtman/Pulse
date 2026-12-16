@@ -70,10 +70,14 @@ func kernelExamples(now time.Time) []unifiedresources.Resource {
 	old := image("6.12.118+deb13-amd64", "6.12.118-1")
 	fixed := image("6.12.121+deb13-amd64", "6.12.121-1")
 	ubuntu := image("6.8.0-155-generic", "6.8.0-155.155")
+	lts := image("6.1.0-59-amd64", "6.1.195-1")
+	bookworm := makeReport("Debian LTS image", 0, true, lts.Release, lts)
+	bookworm.Agent.OSVersion = "12"
 	return []unifiedresources.Resource{
 		makeReport("Earlier Debian image", 0, true, old.Release, old),
 		makeReport("Both Debian images", 0, true, old.Release, old, fixed),
 		makeReport("Ubuntu image", 1, true, ubuntu.Release, ubuntu),
+		bookworm,
 		makeReport("Inventory revoked", 1, false, ubuntu.Release, ubuntu),
 		makeReport("APT revoked", 2, true, fixed.Release, fixed),
 	}

@@ -29,6 +29,7 @@ type Notice struct {
 	Withdrawn                                  bool
 	Binaries                                   []BinaryFix
 	KernelFixes                                []KernelFix
+	DebianLTS                                  *DebianLTSRecord
 }
 
 type BinaryFix struct {
@@ -142,7 +143,7 @@ func (s Snapshot) Classify(r *unifiedresources.Resource, now time.Time) *Result 
 
 func (n Notice) matches(p unifiedresources.AgentPackageUpdate) bool {
 	// A kernel metapackage proposal never establishes an image transaction.
-	if n.Withdrawn || n.Channel != "standard" || n.Source == "" || len(n.KernelFixes) != 0 ||
+	if n.Withdrawn || n.Channel != "standard" || n.Source == "" || len(n.KernelFixes) != 0 || n.DebianLTS != nil ||
 		n.Source == "linux-meta" || strings.HasPrefix(n.Source, "linux-meta-") ||
 		strings.HasPrefix(p.Name, "linux-image-") || strings.HasPrefix(p.Name, "proxmox-kernel-") || strings.HasPrefix(p.Name, "pve-kernel-") {
 		return false

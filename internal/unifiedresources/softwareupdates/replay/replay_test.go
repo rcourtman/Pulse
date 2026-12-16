@@ -90,14 +90,20 @@ func TestKernelExamples(t *testing.T) {
 	now := s.AsOf.Add(time.Hour)
 	for i, r := range kernelExamples(now) {
 		got := s.ClassifyKernels(&r, now)
-		if i >= 3 {
+		if i >= 4 {
 			if got != nil {
 				t.Fatal(r.Name, got)
 			}
 			continue
 		}
-		if len(got) != 1 || got[0].Installed != (i > 0) || (got[0].RunningRelease == "matches") != (i == 2) {
+		if len(got) != 1 || got[0].Installed != (i > 0) || (got[0].RunningRelease == "matches") != (i >= 2) {
 			t.Fatal(r.Name, got)
+		}
+		if i == 3 {
+			if got[0].Advisory != "DLA-4991-1" || s.Classify(&r, now) != nil {
+				t.Fatal("LTS kernel evidence must stay separate from package support")
+			}
+			continue
 		}
 		if out := s.Classify(&r, now); out == nil || out.MatchedPackages != 0 || len(out.ByAdvisory) != 0 {
 			t.Fatal(out)

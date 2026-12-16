@@ -5,7 +5,74 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources/softwareupdates"
+	host "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
+
+func TestBookwormKernelHistory(t *testing.T) {
+	s := kernelSnapshot()
+	r := kernelExamples(s.AsOf)[3]
+	r.Agent.OSVersion = "12.13"
+	for _, tc := range []struct{ release, version, installed, successor string }{
+		{"6.1.0-36-amd64", "6.1.139-1", "", ""},
+		{"6.1.0-49-amd64", "6.1.174-1", "", "DLA-4665-1"},
+		{"6.1.0-50-amd64", "6.1.176-1", "DLA-4665-1", "DLA-4688-1"},
+		{"6.1.0-51-amd64", "6.1.177-1", "DLA-4688-1", "DLA-4720-1"},
+		{"6.1.0-52-amd64", "6.1.180-1", "DLA-4720-1", "DLA-4777-1"},
+		{"6.1.0-53-amd64", "6.1.187-1", "DLA-4777-1", "DLA-4841-1"},
+		{"6.1.0-54-amd64", "6.1.190-1", "DLA-4841-1", "DLA-4906-1"},
+		{"6.1.0-55-amd64", "6.1.192-1", "DLA-4906-1", ""},
+		{"6.1.0-56-amd64", "6.1.192-2", "", "DLA-4942-1"},
+		{"6.1.0-57-amd64", "6.1.192-3", "DLA-4942-1", "DLA-4974-1"},
+		{"6.1.0-58-amd64", "6.1.194-1", "DLA-4974-1", "DLA-4991-1"},
+		{"6.1.0-59-amd64", "6.1.195-1", "DLA-4991-1", ""},
+	} {
+		r.Agent.KernelVersion = tc.release
+		r.Agent.PackageUpdates.KernelInventory.Images = []host.KernelImage{image(tc.release, tc.version)}
+		want := map[bool]string{true: tc.installed, false: tc.successor}
+		for _, f := range s.ClassifyKernels(&r, s.AsOf) {
+			if f.Advisory != want[f.Installed] || (f.RunningRelease == softwareupdates.ReleaseMatches) != f.Installed {
+				t.Fatalf("%s unexpected finding %+v", tc.release, f)
+			}
+			delete(want, f.Installed)
+		}
+		if want[true] != "" || want[false] != "" {
+			t.Fatalf("%s missing findings %v", tc.release, want)
+		}
+	}
+}
+
+func TestLTSRequiresSourceEvidence(t *testing.T) {
+	for name, mutate := range map[string]func(*softwareupdates.Notice){
+		"bare identifier":   func(n *softwareupdates.Notice) { n.DebianLTS = nil },
+		"regression":        func(n *softwareupdates.Notice) { n.DebianLTS.Kind = "regression update" },
+		"unknown kind":      func(n *softwareupdates.Notice) { n.DebianLTS.Kind = "" },
+		"wrong suite":       func(n *softwareupdates.Notice) { n.DebianLTS.Suite = "bullseye" },
+		"wrong source":      func(n *softwareupdates.Notice) { n.Source = "linux-6.12" },
+		"wrong channel":     func(n *softwareupdates.Notice) { n.Channel = "standard" },
+		"wrong family":      func(n *softwareupdates.Notice) { n.ID = "DSA-4991-1" },
+		"broken ID":         func(n *softwareupdates.Notice) { n.ID = "DLA-4991" },
+		"future":            func(n *softwareupdates.Notice) { n.DebianLTS.Issued = "17 Dec 2026" },
+		"undated":           func(n *softwareupdates.Notice) { n.DebianLTS.Issued = "" },
+		"withdrawn":         func(n *softwareupdates.Notice) { n.Withdrawn = true },
+		"different version": func(n *softwareupdates.Notice) { n.DebianLTS.FixedVersion = "6.1.194-1" },
+		"unverified build":  func(n *softwareupdates.Notice) { n.KernelFixes[0].BuiltUsing = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := kernelSnapshot()
+			r := kernelExamples(s.AsOf)[3]
+			for i := range s.Notices {
+				if s.Notices[i].ID == "DLA-4991-1" {
+					mutate(&s.Notices[i])
+				}
+			}
+			if got := s.ClassifyKernels(&r, s.AsOf); got != nil {
+				t.Fatal(got)
+			}
+		})
+	}
+}
 
 func TestSnapshotBoundaries(t *testing.T) {
 	s := snapshot()

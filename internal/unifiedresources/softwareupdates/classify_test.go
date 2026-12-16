@@ -8,6 +8,20 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
+func TestLTSRecordsStayOutOfPackageMatches(t *testing.T) {
+	// Even a malformed import carrying a non-kernel binary under the
+	// standard channel cannot turn a DLA into a pending package count.
+	n := Notice{
+		ID: "DLA-4991-1", Source: "linux", Channel: "standard",
+		DebianLTS: &DebianLTSRecord{Suite: "bookworm", Kind: "security update", FixedVersion: "6.1.195-1", Issued: "16 Dec 2026"},
+		Binaries:  []BinaryFix{{Name: "linux-libc-dev", From: []string{"6.1.194-1"}, Fixed: "6.1.195-1"}},
+	}
+	p := unifiedresources.AgentPackageUpdate{Name: "linux-libc-dev", InstalledVersion: "6.1.194-1", AvailableVersion: "6.1.195-1"}
+	if n.matches(p) {
+		t.Fatal("LTS record counted as a package proposal")
+	}
+}
+
 func TestKernelProposalsDoNotBecomePackageFixes(t *testing.T) {
 	for _, name := range []string{"linux-generic", "linux-image-generic", "linux-image-6.8.0-155-generic", "proxmox-kernel-7.0", "pve-kernel-6.8"} {
 		n := Notice{Channel: "standard", Source: "linux-meta", Binaries: []BinaryFix{{Name: name, Fixed: "2", From: []string{"1"}}}}

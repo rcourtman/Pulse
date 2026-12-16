@@ -4465,6 +4465,15 @@ Ubuntu 22.04 and 24.04, a reviewed security archive record must tie the exact
 image to the advisory source version through Built-Using. Use Debian source
 notices and confirm Ubuntu binary listings against the corresponding source
 notice. Only explicit same-track predecessors establish a transition.
+
+The offline Debian LTS replay requires a dated DLA security update for the
+same suite, linux source and exact fixed version. A regression update may
+identify a reviewed predecessor but cannot establish a security fix. Reject
+missing records, unsupported suites and records issued after the snapshot.
+Use Debian 12 for the reviewed LTS examples. Debian 11 is restricted to
+historical LTS snapshots through August 2026. The exercise makes no claim
+about extended support or the completeness of future notice coverage.
+
 Distinguish a published build, its presence in the inventory and a running
 release comparison. None establishes a pending upgrade, effective runtime
 protection or reboot need. Keep kernel findings out of package counts.
