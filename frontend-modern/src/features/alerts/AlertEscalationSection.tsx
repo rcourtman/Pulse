@@ -22,6 +22,7 @@ import {
   ALERT_CONFIG_ESCALATION_SORT_LABEL,
   ALERT_CONFIG_ESCALATION_TITLE,
   getAlertConfigEscalationHelp,
+  getAlertConfigEscalationNotifyLabel,
   getAlertConfigEscalationRemoveLabel,
   getAlertConfigToggleStatusLabel,
   getAlertEscalationOrderingIssue,
@@ -41,6 +42,7 @@ interface AlertEscalationSectionProps {
   setEscalationAfter: (index: number, value: string) => void;
   setEscalationNotify: (index: number, value: EscalationNotifyTarget) => void;
   destinations: EscalationDestination[];
+  destinationsAvailable?: boolean;
   setEscalationDestinationIds: (index: number, destinationIds: string[]) => void;
   setEscalationRepeatCritical: (value: boolean) => void;
   setEscalationRepeatEvery: (value: string) => void;
@@ -224,49 +226,69 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                         {ALERT_CONFIG_ESCALATION_NOTIFY_LABEL}
                       </legend>
                       <Show
-                        when={destinationOptions().length > 0}
+                        when={props.destinationsAvailable !== false}
                         fallback={
-                          <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP}</p>
+                          <div class="space-y-1">
+                            <p class="text-xs font-medium text-base-content">
+                              {level.destinationIds && level.destinationIds.length > 0
+                                ? `${level.destinationIds.length} configured destination${level.destinationIds.length === 1 ? '' : 's'}`
+                                : getAlertConfigEscalationNotifyLabel(level.notify)}
+                            </p>
+                            <p class={formHelpText}>
+                              Notification destination details require organization-manager or
+                              administrator access. Existing escalation targets are preserved when
+                              you save.
+                            </p>
+                          </div>
                         }
                       >
-                        <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
-                          <For each={destinationOptions()}>
-                            {(destination) => {
-                              const checked = () =>
-                                selectedDestinationIds().includes(destination.id);
-                              return (
-                                <label class="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-2 text-sm transition-colors hover:bg-surface-hover focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-1 sm:min-h-0 dark:focus-within:ring-offset-surface">
-                                  <input
-                                    type="checkbox"
-                                    checked={checked()}
-                                    disabled={checked() && selectedDestinationIds().length === 1}
-                                    onChange={(event) => {
-                                      const next = event.currentTarget.checked
-                                        ? [...selectedDestinationIds(), destination.id]
-                                        : selectedDestinationIds().filter(
-                                            (id) => id !== destination.id,
-                                          );
-                                      props.setEscalationDestinationIds(index(), next);
-                                    }}
-                                    class="h-4 w-4 rounded-sm border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
-                                  />
-                                  <span class="min-w-0 truncate">{destination.label}</span>
-                                  <Show when={!destination.enabled}>
-                                    <span class="ml-auto text-xs text-muted">
-                                      {ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED}
-                                    </span>
-                                  </Show>
-                                </label>
-                              );
-                            }}
-                          </For>
-                        </div>
-                        <Show when={allSelectedDestinationsDisabled()}>
-                          <p class="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                            {ALERT_CONFIG_ESCALATION_ALL_DISABLED_WARNING}
-                          </p>
+                        <Show
+                          when={destinationOptions().length > 0}
+                          fallback={
+                            <p class={formHelpText}>
+                              {ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP}
+                            </p>
+                          }
+                        >
+                          <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+                            <For each={destinationOptions()}>
+                              {(destination) => {
+                                const checked = () =>
+                                  selectedDestinationIds().includes(destination.id);
+                                return (
+                                  <label class="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-2 text-sm transition-colors hover:bg-surface-hover focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-1 sm:min-h-0 dark:focus-within:ring-offset-surface">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked()}
+                                      disabled={checked() && selectedDestinationIds().length === 1}
+                                      onChange={(event) => {
+                                        const next = event.currentTarget.checked
+                                          ? [...selectedDestinationIds(), destination.id]
+                                          : selectedDestinationIds().filter(
+                                              (id) => id !== destination.id,
+                                            );
+                                        props.setEscalationDestinationIds(index(), next);
+                                      }}
+                                      class="h-4 w-4 rounded-sm border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+                                    />
+                                    <span class="min-w-0 truncate">{destination.label}</span>
+                                    <Show when={!destination.enabled}>
+                                      <span class="ml-auto text-xs text-muted">
+                                        {ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED}
+                                      </span>
+                                    </Show>
+                                  </label>
+                                );
+                              }}
+                            </For>
+                          </div>
+                          <Show when={allSelectedDestinationsDisabled()}>
+                            <p class="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                              {ALERT_CONFIG_ESCALATION_ALL_DISABLED_WARNING}
+                            </p>
+                          </Show>
+                          <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP}</p>
                         </Show>
-                        <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP}</p>
                       </Show>
                     </fieldset>
                   </div>

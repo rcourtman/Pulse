@@ -56,26 +56,31 @@ export function AlertsConfigurationSurface(
     props.hasUnsavedChanges() &&
     props.activeTab() !== 'overview' &&
     props.activeTab() !== 'history';
-  const escalationDestinations = createMemo(() => [
-    {
-      id: 'email',
-      label: 'Email',
-      kind: 'email' as const,
-      enabled: state.emailConfig().enabled,
-    },
-    {
-      id: 'apprise',
-      label: 'Apprise',
-      kind: 'apprise' as const,
-      enabled: state.appriseConfig().enabled,
-    },
-    ...state.webhooks().map((webhook) => ({
-      id: `webhook:${webhook.id}`,
-      label: webhook.name || webhook.id,
-      kind: 'webhook' as const,
-      enabled: webhook.enabled,
-    })),
-  ]);
+  const canManageDestinations = () => props.canManageDestinations?.() !== false;
+  const escalationDestinations = createMemo(() =>
+    canManageDestinations()
+      ? [
+          {
+            id: 'email',
+            label: 'Email',
+            kind: 'email' as const,
+            enabled: state.emailConfig().enabled,
+          },
+          {
+            id: 'apprise',
+            label: 'Apprise',
+            kind: 'apprise' as const,
+            enabled: state.appriseConfig().enabled,
+          },
+          ...state.webhooks().map((webhook) => ({
+            id: `webhook:${webhook.id}`,
+            label: webhook.name || webhook.id,
+            kind: 'webhook' as const,
+            enabled: webhook.enabled,
+          })),
+        ]
+      : [],
+  );
 
   return (
     // Keep a real wrapper element instead of a fragment so each <Show> owns a
@@ -185,9 +190,9 @@ export function AlertsConfigurationSurface(
                   disabled={
                     !state.isConfigLoaded() ||
                     state.isReloadingConfig() ||
-                    state.isLoadingDestinations() ||
                     state.isSavingConfig() ||
-                    !!state.destConfigLoadError()
+                    (canManageDestinations() &&
+                      (state.isLoadingDestinations() || !!state.destConfigLoadError()))
                   }
                   aria-busy={state.isSavingConfig()}
                   onClick={async () => {
@@ -356,7 +361,11 @@ export function AlertsConfigurationSurface(
         />
       </Show>
 
-      <Show when={props.activeTab() === 'destinations' && state.isConfigLoaded()}>
+      <Show
+        when={
+          canManageDestinations() && props.activeTab() === 'destinations' && state.isConfigLoaded()
+        }
+      >
         <DestinationsTab
           requestedRehearsalID={props.requestedRehearsalID}
           hasUnsavedChanges={props.hasUnsavedChanges}
@@ -396,6 +405,7 @@ export function AlertsConfigurationSurface(
           escalation={state.scheduleEscalation}
           setEscalation={state.setScheduleEscalation}
           escalationDestinations={escalationDestinations}
+          destinationsAvailable={canManageDestinations}
         />
       </Show>
 

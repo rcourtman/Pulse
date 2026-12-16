@@ -194,7 +194,7 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
 
         caps_go = (ROOT / "internal/api/security_status_capabilities.go").read_text(encoding="utf-8")
         self.assertIn('DiscoveryRead bool `json:"discoveryRead"`', caps_go)
-        self.assertIn('ActionApprove       bool `json:"actionApprove"`', caps_go)
+        self.assertRegex(caps_go, r'ActionApprove\s+bool\s+`json:"actionApprove"`')
 
         entitlement_payload = (ROOT / "pkg/licensing/entitlement_payload.go").read_text(encoding="utf-8")
         self.assertIn('CloudPortalURL string `json:"cloud_portal_url,omitempty"`', entitlement_payload)
@@ -236,8 +236,9 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         for token in (
             "Read-only or demo sessions still see truthful delivery-health, paused, and no-destinations status banners on **Alerts → Overview**",
             "skip the delivery-health check instead of showing a false **Notification delivery status is unavailable** warning",
-            "the **Thresholds**, **Notifications**, and **Schedule** tabs require a writable session with `settings:read` and, for browser sessions, instance-administrator or organization owner/admin authority",
-            "**Turn on delivery** and the **Send notifications** switch require a writable session with `monitoring:write`",
+            "the **Notifications** tab require a writable session with `settings:read` and, for browser sessions, instance-administrator or organization owner/admin authority (`RequireOrgManager`)",
+            "The **Thresholds** and **Schedule** tabs, **Turn on delivery**, the **Send notifications** switch, and clearing **Alerts → History** follow alert-policy write authority (`settingsCapabilities.alertPolicyWrite` on `/api/security/status`)",
+            "Non-admin RBAC alert operators save threshold and schedule changes through `PUT /api/alerts/config` without reading or writing `/api/notifications/*`",
             "**Retry retained deliveries** and **Dismiss retained failures** require a writable instance-administrator session (or instance-wide API token) with `settings:write`",
             "Read-only or demo sessions and API-token sessions without `monitoring:write` keep read access and direct one-click **Timeline** inspection on active alerts",
             "Maintenance Verification write actions) stay hidden unless the session is writable and carries `monitoring:write`",
@@ -249,8 +250,9 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
 
         for token in (
             "Across Alerts, Maintenance, Machines, and Docker, the UI mirrors these session and token boundaries",
-            "Triage and verification writes (acknowledge, snooze, clear, incident notes, per-resource monitoring-policy changes, clearing **Alerts → History**, and Maintenance Verification writes) require a writable session with `monitoring:write`",
-            "Configuration tabs and delivery-activity links require `settings:read` and, for browser sessions, instance-administrator or organization owner/admin authority",
+            "Per-alert triage and verification writes (acknowledge, snooze, clear, incident notes, per-resource monitoring-policy changes, and Maintenance Verification writes) require a writable session with `monitoring:write`",
+            "Alert-policy mutations (**Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on delivery**, and clearing **Alerts → History**) follow `settingsCapabilities.alertPolicyWrite` (`requireAlertPolicyManager` + `monitoring:write`)",
+            "The **Notifications** tab and delivery-activity links require `settings:read` and, for browser sessions, instance-administrator or organization owner/admin authority (`RequireOrgManager`), so non-admin RBAC alert operators save threshold and schedule edits without accessing `/api/notifications/*`",
             "Notification queue retry/dismiss controls require an instance-administrator session or instance-wide API token with `settings:write`",
             "Removing a machine in **Machines** requires a writable org-admin session or an API token with `settings:write` (`RequireOrgAdmin` + `settings:write`)",
             "Docker host update checks and **Docker live logs** require a writable org-admin session or an API token with `docker:manage` (`RequireOrgAdmin` + `docker:manage`)",
@@ -258,6 +260,9 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         ):
             with self.subTest(doc="RBAC.md", token=token):
                 self.assertIn(token, rbac_doc)
+
+        caps_go = (ROOT / "internal/api/security_status_capabilities.go").read_text(encoding="utf-8")
+        self.assertRegex(caps_go, r'AlertPolicyWrite\s+bool\s+`json:"alertPolicyWrite"`')
 
         session_caps = (ROOT / "frontend-modern/src/stores/sessionCapabilities.ts").read_text(encoding="utf-8")
         self.assertIn("export function sessionCanWriteMonitoringMetadata()", session_caps)
@@ -268,21 +273,27 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         self.assertIn("export function sessionCanWriteOrgSettings()", settings_caps)
         self.assertIn("export function sessionCanManageDocker()", settings_caps)
         self.assertIn("export function sessionCanManageDockerPortChecks()", settings_caps)
+        self.assertIn("export function sessionCanWriteAlertPolicy()", settings_caps)
+        self.assertIn("export function sessionCanAccessAlertPolicyConfiguration()", settings_caps)
+        self.assertIn("export function sessionCanAccessAlertDestinations()", settings_caps)
         self.assertIn("export function sessionCanAccessAlertConfiguration()", settings_caps)
         self.assertIn("export function sessionCanReadNotificationHealth()", settings_caps)
         self.assertIn("export function sessionCanManageNotificationQueue()", settings_caps)
 
         health_card = (ROOT / "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx").read_text(encoding="utf-8")
         self.assertIn("const canReviewDeliveryActivity = () =>", health_card)
-        self.assertIn("!presentationPolicyIsReadOnly() && sessionCanAccessAlertConfiguration();", health_card)
+        self.assertIn("!presentationPolicyIsReadOnly() && sessionCanAccessAlertDestinations();", health_card)
         self.assertIn("const canManageQueue = () =>\n    !presentationPolicyIsReadOnly() && sessionCanManageNotificationQueue();", health_card)
 
-        paused_card = (ROOT / "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx").read_text(encoding="utf-8")
-        self.assertIn("const canOpenSetup = () =>\n    !presentationPolicyIsReadOnly() && sessionCanAccessAlertConfiguration();", paused_card)
+        paused_card = normalized(ROOT / "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx")
+        self.assertIn("const canOpenSetup = () => !presentationPolicyIsReadOnly() && sessionCanAccessAlertDestinations();", paused_card)
+        self.assertIn("sessionCanWriteAlertPolicy()", paused_card)
+
+        history_admin = (ROOT / "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx").read_text(encoding="utf-8")
+        self.assertIn("sessionCanWriteAlertPolicy()", history_admin)
 
         overview_tab = (ROOT / "frontend-modern/src/features/alerts/OverviewTab.tsx").read_text(encoding="utf-8")
         self.assertIn("const canReadDeliveryHealth = () => sessionCanReadNotificationHealth();", overview_tab)
-        self.assertIn("sessionCanWriteMonitoringMetadata()", paused_card)
 
         machines_table = (ROOT / "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx").read_text(encoding="utf-8")
         self.assertIn("const canManageMachines = () => !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();", machines_table)

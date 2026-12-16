@@ -134,6 +134,7 @@ export function getDestinationSaveValidationIssue(args: {
 
 export interface AlertsConfigurationSurfaceProps {
   isCurrentReader?: Accessor<boolean>;
+  canManageDestinations?: Accessor<boolean>;
   activeTab: Accessor<AlertTab>;
   allResources: Accessor<Resource[]>;
   resourcesLoading?: Accessor<boolean>;
@@ -159,6 +160,7 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
   let readController: AbortController | undefined;
   const isCurrentReader = () =>
     !disposed && props.isCurrentReader?.() !== false && (getOrgID() || 'default') === org;
+  const canManageDestinations = () => props.canManageDestinations?.() !== false;
   const alertsActivation = useAlertsActivation();
   const [isReloadingConfig, setIsReloadingConfig] = createSignal(false);
   const [isConfigLoaded, setIsConfigLoaded] = createSignal(false);
@@ -183,7 +185,11 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
     activeTab: props.activeTab,
     isCurrentReader,
     canReload: () =>
-      isConfigLoaded() && !props.hasUnsavedChanges() && !isSavingConfig() && !isReloadingConfig(),
+      canManageDestinations() &&
+      isConfigLoaded() &&
+      !props.hasUnsavedChanges() &&
+      !isSavingConfig() &&
+      !isReloadingConfig(),
   });
   const currentThresholdValidationIssue = createMemo<AlertsSaveValidationIssue | null>(() => {
     if (!isConfigLoaded()) return null;
@@ -209,6 +215,10 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
         locationLabel: 'Schedule → Quiet hours',
         path: '/alerts/schedule#quiet-hours',
       };
+    }
+
+    if (!canManageDestinations()) {
+      return null;
     }
 
     return getDestinationSaveValidationIssue({
@@ -269,8 +279,10 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
 
       overridesState.replaceRawOverridesConfig(config.overrides || {});
 
-      await destinationsState.loadDestinations();
-      if (!ownsRead()) return;
+      if (canManageDestinations()) {
+        await destinationsState.loadDestinations();
+        if (!ownsRead()) return;
+      }
       setIsConfigLoaded(true);
 
       if (options.notify) {
@@ -295,13 +307,15 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
   };
 
   const saveAlertConfiguration = async () => {
+    const managingDestinations = canManageDestinations();
     if (
       !isCurrentReader() ||
       !isConfigLoaded() ||
       isSavingConfig() ||
       isReloadingConfig() ||
-      destinationsState.isLoadingDestinations() ||
-      destinationsState.destConfigLoadError()
+      (managingDestinations &&
+        (destinationsState.isLoadingDestinations() ||
+          Boolean(destinationsState.destConfigLoadError())))
     )
       return;
     setSaveError(null);
@@ -347,17 +361,21 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       });
       return;
     }
-    const destinationValidationIssue = getDestinationSaveValidationIssue({
-      emailConfig: destinationsState.emailConfig?.(),
-      appriseConfig: destinationsState.appriseConfig?.(),
-      deadManPingUrl: destinationsState.deadManPingUrl?.(),
-    });
-    if (destinationValidationIssue) {
-      reportBlockedValidation(destinationValidationIssue);
-      return;
+    if (managingDestinations) {
+      const destinationValidationIssue = getDestinationSaveValidationIssue({
+        emailConfig: destinationsState.emailConfig?.(),
+        appriseConfig: destinationsState.appriseConfig?.(),
+        deadManPingUrl: destinationsState.deadManPingUrl?.(),
+      });
+      if (destinationValidationIssue) {
+        reportBlockedValidation(destinationValidationIssue);
+        return;
+      }
     }
 
-    const destinationsSnapshot = destinationsState.captureDestinations();
+    const destinationsSnapshot = managingDestinations
+      ? destinationsState.captureDestinations()
+      : null;
     const savedRevision = draftRevision;
     const savedVersion = configurationVersion;
     const ownsSave = () => isCurrentReader() && savedVersion === configurationVersion;
@@ -367,8 +385,10 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
       await AlertsAPI.updateConfig(result.alertConfig!, requestOptions);
       configSaved = true;
       if (!ownsSave()) return;
-      await destinationsState.saveDestinations(destinationsSnapshot, ownsSave);
-      if (!ownsSave()) return;
+      if (managingDestinations && destinationsSnapshot) {
+        await destinationsState.saveDestinations(destinationsSnapshot, ownsSave);
+        if (!ownsSave()) return;
+      }
 
       const hasNewerChanges = savedRevision !== draftRevision;
       setShowBlockedThresholdGuidance(false);

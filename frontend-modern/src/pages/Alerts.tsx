@@ -28,6 +28,8 @@ import {
   getAlertsSidebarTabClass,
   getAlertsTabTitle,
   isAlertsConfigurationTab,
+  isAlertsDestinationsTab,
+  isAlertsPolicyConfigurationTab,
 } from '@/utils/alertTabsPresentation';
 import {
   getAlertOverviewHydrationState,
@@ -42,9 +44,12 @@ import LayoutDashboard from 'lucide-solid/icons/layout-dashboard';
 import History from 'lucide-solid/icons/history';
 import Gauge from 'lucide-solid/icons/gauge';
 import Send from 'lucide-solid/icons/send';
-import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
-import { sessionCanAccessAlertConfiguration } from '@/stores/sessionSettingsCapabilities';
+import {
+  sessionCanAccessAlertDestinations,
+  sessionCanAccessAlertPolicyConfiguration,
+  sessionCanWriteAlertPolicy,
+} from '@/stores/sessionSettingsCapabilities';
 import type { SecurityStatus } from '@/types/config';
 import { getOrgID } from '@/utils/apiClient';
 import { eventBus } from '@/stores/events';
@@ -67,11 +72,17 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
   const location = useLocation();
   const alertsActivation = useAlertsActivation();
   const readOnlySession = createMemo(() => presentationPolicyIsReadOnly());
+  const canConfigureAlertPolicy = createMemo(
+    () => !readOnlySession() && sessionCanAccessAlertPolicyConfiguration(),
+  );
+  const canConfigureAlertDestinations = createMemo(
+    () => !readOnlySession() && sessionCanAccessAlertDestinations(),
+  );
   const canAccessAlertConfiguration = createMemo(
-    () => !readOnlySession() && sessionCanAccessAlertConfiguration(),
+    () => canConfigureAlertPolicy() || canConfigureAlertDestinations(),
   );
   const canToggleNotificationDelivery = createMemo(
-    () => !readOnlySession() && sessionCanWriteMonitoringMetadata(),
+    () => !readOnlySession() && sessionCanWriteAlertPolicy(),
   );
   const [workspaceRevision, setWorkspaceRevision] = createSignal(0);
   let disposed = false;
@@ -156,7 +167,8 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
     const currentPath = location.pathname;
     const requestedTab = tabFromPath(currentPath);
     const tab =
-      !canAccessAlertConfiguration() && isAlertsConfigurationTab(requestedTab)
+      (isAlertsPolicyConfigurationTab(requestedTab) && !canConfigureAlertPolicy()) ||
+      (isAlertsDestinationsTab(requestedTab) && !canConfigureAlertDestinations())
         ? 'overview'
         : requestedTab;
 
@@ -233,7 +245,8 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
   >(() =>
     getAlertsTabGroups({
       readOnly: readOnlySession(),
-      canConfigure: canAccessAlertConfiguration(),
+      canConfigurePolicy: canConfigureAlertPolicy(),
+      canConfigureDestinations: canConfigureAlertDestinations(),
     }).map((group) => ({
       ...group,
       items: group.items.map((item) => ({
@@ -483,6 +496,7 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
                       new URLSearchParams(location.search).get('rehearsal') || undefined
                     }
                     isCurrentReader={() => configurationReader() === acceptedReader}
+                    canManageDestinations={canConfigureAlertDestinations}
                     activeTab={activeTab}
                     allResources={allResources}
                     byType={byType}

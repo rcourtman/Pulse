@@ -11,10 +11,12 @@ import type { Alert, Incident } from '@/types/api';
 
 import { AlertDeliveryHealthCard } from '../AlertDeliveryHealthCard';
 import { AlertDeliveryPausedCard } from '../AlertDeliveryPausedCard';
+import { AlertHistoryAdministrationCard } from '../AlertHistoryAdministrationCard';
 import { AlertNoDestinationsCard } from '../AlertNoDestinationsCard';
 import { AlertOverviewActiveAlertsSection } from '../AlertOverviewActiveAlertsSection';
 import { AlertOverviewAlertCard } from '../AlertOverviewAlertCard';
 import { AlertSnoozeAction } from '../AlertSnoozeAction';
+import type { AlertHistoryState } from '../useAlertHistoryState';
 import type { AlertIncidentTimelineState } from '../useAlertIncidentTimelineState';
 import type { AlertGroup, AlertOverviewState } from '../useAlertOverviewState';
 
@@ -678,7 +680,8 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
     ).not.toBeInTheDocument();
     orgManagerView.unmount();
 
-    // 3. Non-admin browser viewer (infrastructureRead: false) hides all dead /alerts/notifications links.
+    // 3. Non-admin browser viewer (infrastructureRead: false, alertPolicyWrite: false) hides all dead
+    // /alerts/notifications links as well as policy-mutation buttons (Turn on delivery, Clear Alert History).
     syncSessionPresentationPolicy({
       requiresAuth: true,
       presentationPolicy: {
@@ -690,6 +693,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       settingsCapabilities: {
         infrastructureRead: false,
         discoveryRead: false,
+        alertPolicyWrite: false,
       } as never,
     });
     const deliveryAlert = makeAlert({
@@ -702,6 +706,62 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
     });
     const overviewState = createStubOverviewState([deliveryAlert], []);
     const timelineState = createStubTimelineState();
+    const createStubHistoryState = () =>
+      ({
+        alertHistory: () => [makeAlert()],
+        clearingHistory: () => false,
+        clearAlertHistory: vi.fn(async () => undefined),
+      }) as unknown as AlertHistoryState;
+    const viewerView = render(() => (
+      <MemoryRouter>
+        <Route
+          path="*"
+          component={() => (
+            <div>
+              <AlertOverviewAlertCard
+                alert={deliveryAlert}
+                state={overviewState}
+                timelineState={timelineState}
+              />
+              <AlertDeliveryPausedCard
+                reason="not_activated"
+                activating={false}
+                onActivate={vi.fn()}
+                surface="overview"
+                setupHref="/alerts/notifications"
+              />
+              <AlertNoDestinationsCard setupHref="/alerts/notifications" onDismiss={vi.fn()} />
+              <AlertHistoryAdministrationCard state={createStubHistoryState()} />
+            </div>
+          )}
+        />
+      </MemoryRouter>
+    ));
+    expect(
+      screen.queryByRole('link', { name: 'Review delivery activity' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Set up where alerts go' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Manage destinations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Turn on delivery' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear All History' })).not.toBeInTheDocument();
+    viewerView.unmount();
+
+    // 4. Non-admin RBAC alert operator (alertPolicyWrite: true, infrastructureRead: false) keeps
+    // Turn on delivery and Clear Alert History while hiding dead /alerts/notifications links.
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      settingsCapabilities: {
+        infrastructureRead: false,
+        discoveryRead: false,
+        alertPolicyWrite: true,
+      } as never,
+    });
     render(() => (
       <MemoryRouter>
         <Route
@@ -721,6 +781,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
                 setupHref="/alerts/notifications"
               />
               <AlertNoDestinationsCard setupHref="/alerts/notifications" onDismiss={vi.fn()} />
+              <AlertHistoryAdministrationCard state={createStubHistoryState()} />
             </div>
           )}
         />
@@ -731,5 +792,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Set up where alerts go' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Manage destinations' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Turn on delivery' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear All History' })).toBeInTheDocument();
   });
 });

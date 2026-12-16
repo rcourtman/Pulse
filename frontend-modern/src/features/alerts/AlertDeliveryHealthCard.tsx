@@ -7,7 +7,7 @@ import { Button, ButtonLink } from '@/components/shared/Button';
 import { Card } from '@/components/shared/Card';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
-  sessionCanAccessAlertConfiguration,
+  sessionCanAccessAlertDestinations,
   sessionCanManageNotificationQueue,
 } from '@/stores/sessionSettingsCapabilities';
 import {
@@ -71,7 +71,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
   const knownTerminalFailures = () =>
     (!props.unavailable || props.health?.status === 'unavailable') && terminalFailureCount() > 0;
   const canReviewDeliveryActivity = () =>
-    !presentationPolicyIsReadOnly() && sessionCanAccessAlertConfiguration();
+    !presentationPolicyIsReadOnly() && sessionCanAccessAlertDestinations();
   // Mirrors POST /api/notifications/terminal-failures/retry and dismiss (`RequireAdmin` + `ScopeSettingsWrite`).
   const canManageQueue = () =>
     !presentationPolicyIsReadOnly() && sessionCanManageNotificationQueue();
