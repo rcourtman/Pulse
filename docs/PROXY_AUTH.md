@@ -60,6 +60,8 @@ change needs recreation/redeployment; a restart alone does not apply it. Follow
 
 Setting `PROXY_AUTH_ROLE_HEADER` turns on role gating. From then on admin access fails closed unless the role header is present and contains the admin role — `PROXY_AUTH_ADMIN_ROLE` if you set it, otherwise the `admin` default. A missing or blank role header still authenticates the user, but the user is treated as non-admin.
 
+Non-admin proxy users receive `detailLevel: "authenticated"` on `GET /api/security/status` with `settingsCapabilities` reflecting their exact role: they keep dashboard reads and per-alert triage (acknowledge, snooze, clear, and incident notes), are refused instance-admin settings and notification-destination routes (`403`), and can only edit alert thresholds/schedule, toggle delivery, or clear alert history when RBAC grants `write` on `alerts` (`settingsCapabilities.alertPolicyWrite`), or review pending actions when granted action-approval access (`settingsCapabilities.actionApprove`).
+
 If you intentionally want every proxy-authenticated user to be an admin, leave `PROXY_AUTH_ROLE_HEADER` unset and protect Pulse entirely at the proxy/IdP layer.
 
 Running Pulse 5.x? Role gating behaves differently there and needs two extra steps — see [Pulse 5.x (end-of-life)](#pulse-5x-end-of-life).
