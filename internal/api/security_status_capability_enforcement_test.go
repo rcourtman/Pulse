@@ -88,6 +88,7 @@ func TestSettingsCapabilitiesMatchRouteEnforcementWithoutRBAC(t *testing.T) {
 		"patrolRun",
 		"discoveryRead",
 		"actionApprove",
+		"alertPolicyWrite",
 	} {
 		if caps[key] != false {
 			t.Fatalf("%s = %v for a non-admin session, want false", key, caps[key])
@@ -147,6 +148,7 @@ func TestSettingsCapabilitiesGrantConfiguredAdminWithoutRBAC(t *testing.T) {
 		"patrolRun",
 		"discoveryRead",
 		"actionApprove",
+		"alertPolicyWrite",
 	} {
 		if caps[key] != true {
 			t.Fatalf("%s = %v for the configured admin, want true", key, caps[key])

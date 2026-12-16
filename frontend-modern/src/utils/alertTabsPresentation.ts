@@ -43,27 +43,46 @@ function getLocalizedAlertTabGroups(): AlertTabGroup[] {
   ];
 }
 
+export function isAlertsPolicyConfigurationTab(tab: AlertTab): boolean {
+  return tab === 'thresholds' || tab === 'schedule';
+}
+
+export function isAlertsDestinationsTab(tab: AlertTab): boolean {
+  return tab === 'destinations';
+}
+
 export function isAlertsConfigurationTab(tab: AlertTab): boolean {
-  return tab === 'thresholds' || tab === 'destinations' || tab === 'schedule';
+  return isAlertsPolicyConfigurationTab(tab) || isAlertsDestinationsTab(tab);
 }
 
 export function getAlertsTabGroups(options?: {
   readOnly?: boolean;
   canConfigure?: boolean;
+  canConfigurePolicy?: boolean;
+  canConfigureDestinations?: boolean;
 }): AlertTabGroup[] {
   const groups = getLocalizedAlertTabGroups();
-  if (options?.readOnly || options?.canConfigure === false) {
-    return groups
-      .filter((group) => group.id === 'status')
-      .map((group) => ({
+  const canConfigure = !options?.readOnly && options?.canConfigure !== false;
+  const canConfigurePolicy = canConfigure && options?.canConfigurePolicy !== false;
+  const canConfigureDestinations = canConfigure && options?.canConfigureDestinations !== false;
+
+  return groups
+    .map((group) => {
+      if (group.id !== 'configuration') {
+        return {
+          ...group,
+          items: [...group.items],
+        };
+      }
+      const items = group.items.filter((item) =>
+        isAlertsDestinationsTab(item.id) ? canConfigureDestinations : canConfigurePolicy,
+      );
+      return {
         ...group,
-        items: [...group.items],
-      }));
-  }
-  return groups.map((group) => ({
-    ...group,
-    items: [...group.items],
-  }));
+        items,
+      };
+    })
+    .filter((group) => group.items.length > 0);
 }
 
 export function getAlertsSidebarTabClass({

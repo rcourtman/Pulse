@@ -1,10 +1,15 @@
 import { createSignal } from 'solid-js';
 import {
   DOCKER_MANAGE_SCOPE,
+  MONITORING_WRITE_SCOPE,
   SETTINGS_READ_SCOPE,
   SETTINGS_WRITE_SCOPE,
 } from '@/constants/apiScopes';
-import { sessionCanReadSettings, sessionCanWriteSettings } from '@/stores/sessionCapabilities';
+import {
+  sessionCanReadSettings,
+  sessionCanWriteMonitoringMetadata,
+  sessionCanWriteSettings,
+} from '@/stores/sessionCapabilities';
 import type { SecurityStatus, SecurityStatusSettingsCapabilities } from '@/types/config';
 
 const [sessionSettingsCapabilities, setSessionSettingsCapabilities] =
@@ -191,13 +196,62 @@ export function sessionCanManageDockerPortChecks(): boolean {
 }
 
 /**
- * Mirrors the Alerts configuration surface gate (`AppLayout` `settings:read`
- * token redirect plus `RequireOrgManager` on `/api/notifications/*` loaded by
- * `AlertsConfigurationSurface`). Auth-free installs and unresolved sessions
- * pass; API tokens require `settings:read` or `*`, while browser/proxy
- * sessions mirror `infrastructureRead` (instance admin or org manager).
+ * Mirrors `requireAlertPolicyManager` + `monitoring:write` on alert policy
+ * mutations (`PUT /api/alerts/config`, `PUT /api/alerts/deadman/config`,
+ * `PUT /api/alerts/intent-policies`, `POST /api/alerts/activate`, and
+ * `DELETE /api/alerts/history`). Auth-free installs and unresolved sessions
+ * pass; API tokens require `monitoring:write` or `*`, while browser/proxy
+ * sessions check `settingsCapabilities.alertPolicyWrite` (falling back to
+ * `infrastructureRead` when an older fixture omits it).
  */
-export function sessionCanAccessAlertConfiguration(): boolean {
+export function sessionCanWriteAlertPolicy(): boolean {
+  if (!sessionCanWriteMonitoringMetadata()) {
+    return false;
+  }
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return true;
+  }
+  const scopes = sessionSettingsTokenScopes();
+  if (scopes) {
+    return scopes.includes('*') || scopes.includes(MONITORING_WRITE_SCOPE);
+  }
+  const capabilities = sessionSettingsCapabilities();
+  if (!capabilities) {
+    return true;
+  }
+  if (typeof capabilities.alertPolicyWrite === 'boolean') {
+    return capabilities.alertPolicyWrite;
+  }
+  return capabilities.infrastructureRead === true;
+}
+
+/**
+ * Mirrors access to Alerts → Thresholds and Alerts → Schedule: browser and
+ * proxy sessions holding `alertPolicyWrite` (instance admins, org managers,
+ * and RBAC users with `write` on `alerts`, such as the built-in `operator`
+ * role), plus API tokens that pass `AppLayout`'s `settings:read` tab guard.
+ */
+export function sessionCanAccessAlertPolicyConfiguration(): boolean {
+  if (!sessionCanReadSettings()) {
+    return false;
+  }
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return true;
+  }
+  const scopes = sessionSettingsTokenScopes();
+  if (scopes) {
+    return scopes.includes('*') || scopes.includes(SETTINGS_READ_SCOPE);
+  }
+  return sessionCanWriteAlertPolicy();
+}
+
+/**
+ * Mirrors `RequireOrgManager` + `settings:read` on `/api/notifications/*`
+ * (Alerts → Notifications and links targeting `/alerts/notifications`).
+ * Non-admin RBAC alert operators (`alertPolicyWrite: true`,
+ * `infrastructureRead: false`) stay gated out of notification destinations.
+ */
+export function sessionCanAccessAlertDestinations(): boolean {
   if (!sessionCanReadSettings()) {
     return false;
   }
@@ -213,6 +267,16 @@ export function sessionCanAccessAlertConfiguration(): boolean {
     return true;
   }
   return capabilities.infrastructureRead === true;
+}
+
+/**
+ * True when the session can reach at least one Alerts configuration tab
+ * (Thresholds/Schedule via `alertPolicyWrite` or Notifications via
+ * `RequireOrgManager`). Surfaces linking specifically to `/alerts/notifications`
+ * should use `sessionCanAccessAlertDestinations()`.
+ */
+export function sessionCanAccessAlertConfiguration(): boolean {
+  return sessionCanAccessAlertPolicyConfiguration() || sessionCanAccessAlertDestinations();
 }
 
 /**

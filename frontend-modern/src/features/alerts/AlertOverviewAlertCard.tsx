@@ -41,7 +41,7 @@ import { formatTemperature } from '@/utils/temperature';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
-import { sessionCanAccessAlertConfiguration } from '@/stores/sessionSettingsCapabilities';
+import { sessionCanAccessAlertDestinations } from '@/stores/sessionSettingsCapabilities';
 import {
   normalizeSourcePlatformQueryValue,
   resolvePlatformTypeFromSources,
@@ -215,7 +215,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
   // from the wall clock, so a card that mounts between ticks is current.
   const now = useRelativeTimeNow();
   const isReadOnly = () => presentationPolicyIsReadOnly();
-  const canOpenAlertConfig = () => !isReadOnly() && sessionCanAccessAlertConfiguration();
+  const canOpenAlertConfig = () => !isReadOnly() && sessionCanAccessAlertDestinations();
   const canWriteMonitoring = () => !isReadOnly() && sessionCanWriteMonitoringMetadata();
   const alertKey = () => getCanonicalAlertId(props.alert);
   const hasResource = () =>

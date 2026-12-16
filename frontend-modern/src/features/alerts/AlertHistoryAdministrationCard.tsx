@@ -1,8 +1,8 @@
 import { Show, createEffect, createSignal } from 'solid-js';
 
 import { Button } from '@/components/shared/Button';
-import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanWriteAlertPolicy } from '@/stores/sessionSettingsCapabilities';
 import {
   getAlertAdministrationClearHistoryCancelLabel,
   getAlertAdministrationClearHistoryConfirmLabel,
@@ -21,9 +21,8 @@ interface AlertHistoryAdministrationCardProps {
 export function AlertHistoryAdministrationCard(props: AlertHistoryAdministrationCardProps) {
   const [confirmingClear, setConfirmingClear] = createSignal(false);
   const clearing = () => Boolean(props.state.clearingHistory?.());
-  // Mirrors DELETE /api/alerts/history (`ScopeMonitoringWrite`) and read-only policy.
-  const canClearHistory = () =>
-    !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
+  // Mirrors DELETE /api/alerts/history (`requireAlertPolicyManager` + `ScopeMonitoringWrite`) and read-only policy.
+  const canClearHistory = () => !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy();
 
   createEffect(() => {
     if (!canClearHistory() || props.state.alertHistory().length === 0) {
