@@ -546,7 +546,7 @@ These are stored in `system.json` and managed via the UI (**Settings → System 
 | Key | Description | Default |
 | ----- | ------------- | --------- |
 | `updateChannel` | Update channel (`stable` or `rc`) | `stable` |
-| `autoUpdateEnabled` | Allow unattended automatic updates (systemd update timer or Pulse Pro in-app updater; `rc` also requires `autoUpdatePreviewConsent`, and Pro in-app scheduling requires `autoUpdateProConsent`) | `false` |
+| `autoUpdateEnabled` | Allow unattended automatic updates (systemd update timer or Pulse Pro in-app updater). On `rc`, `autoUpdatePreviewConsent` is also required, and Pro in-app scheduling also requires `autoUpdateProConsent` | `false` |
 | `autoUpdatePreviewConsent` | Explicit opt-in required alongside `autoUpdateEnabled` before unattended updates run on the `rc` Preview channel | `false` |
 | `autoUpdateProConsent` | Explicit opt-in required alongside `autoUpdateEnabled` before Pulse Pro's in-app automatic updater runs | `false` |
 
@@ -554,7 +554,7 @@ These are stored in `system.json` and managed via the UI (**Settings → System 
 | ----- | ------------- | --------- |
 | `PULSE_DISABLE_AUTO_UPDATE` | Set to `1`, `true`, or `yes` to veto unattended server auto-updates regardless of saved `system.json` settings (`env_disabled` / `env_locked`) | `false` |
 
-> **Note**: Update settings are stored in `system.json`. Legacy `.env` entries (`UPDATE_CHANNEL`, `AUTO_UPDATE_ENABLED`) are kept in sync for backwards compatibility but are not read at runtime. The former `autoUpdateCheckInterval` / `autoUpdateTime` fields were never consumed and are ignored if present; systemd-timer installs keep their schedule in the systemd timer, while Pulse Pro's in-app updater runs in its local maintenance window.
+> **Note**: Update settings are stored in `system.json`. Legacy `.env` entries (`UPDATE_CHANNEL`, `AUTO_UPDATE_ENABLED`) are kept in sync for backwards compatibility but are not read at runtime. The former `autoUpdateCheckInterval` / `autoUpdateTime` fields were never consumed and are ignored if present. Systemd-timer installs keep their schedule in the systemd timer, while Pulse Pro's in-app updater runs in its local maintenance window.
 >
 > `stable` is the default and recommended production channel. `rc` is an
 > opt-in preview channel: unattended updates on `rc` require both
@@ -639,8 +639,8 @@ These are primarily for development or test harnesses and should not be used in 
 | `PULSE_UPDATE_STAGE_DELAY_MS` | Adds artificial delays between update stages (testing only) | *(unset)* |
 | `PULSE_ALLOW_DOCKER_UPDATES` | Expose update UI/actions in Docker (debug only) | `false` |
 | `PULSE_DEV_ALLOW_CONTAINER_SSH` | Allow SSH-based temperature collection from containers (dev/test only) | `false` |
-| `PULSE_AI_ALLOW_LOOPBACK` | Allow AI `fetch_url` HTTP fetches to loopback addresses; cloud metadata, credential, and platform service endpoints (including IPv6 transition forms) remain unconditionally refused ahead of this flag with pre-connect pinned-IP dialing | `false` |
-| `PULSE_AI_ALLOW_PRIVATE_IPS` | Allow AI `fetch_url` HTTP fetches to private RFC1918 and special-use internal IP ranges; cloud metadata, credential, and platform service endpoints (including IPv6 transition forms) remain unconditionally refused ahead of this flag with pre-connect pinned-IP dialing | `false` |
+| `PULSE_AI_ALLOW_LOOPBACK` | Allow AI `fetch_url` HTTP fetches to loopback addresses. Cloud metadata, credential, and platform service endpoints (including IPv6 transition forms) remain unconditionally refused ahead of this flag with pre-connect pinned-IP dialing | `false` |
+| `PULSE_AI_ALLOW_PRIVATE_IPS` | Allow AI `fetch_url` HTTP fetches to private RFC1918 and special-use internal IP ranges. Cloud metadata, credential, and platform service endpoints (including IPv6 transition forms) remain unconditionally refused ahead of this flag with pre-connect pinned-IP dialing | `false` |
 | `PULSE_LICENSE_PUBLIC_KEY` | Override embedded license public key (base64, dev only) | *(unset)* |
 | `PULSE_LICENSE_DEV_MODE` | Skip license verification (development only) | `false` |
 
