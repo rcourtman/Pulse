@@ -4,6 +4,18 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Align Actions, Docker, and RBAC Help with #6957 UI gating (#6962)
+- test(smoke): parallelize test_auto_update_service_state.py batches (#6961)
+- Gate Alerts config tabs, health probes, and delivery copy on scopes (#6959)
+- Align Machines, Availability, and Docker Help with scope gating (#6960)
+- Align Alerting and RBAC Help with UI session scope gating (#6958)
+- Gate Actions and Docker container controls on access and read-only (#6957)
+- Align MSP, Multi-Tenant, and Pro Help with watchdog import policy (#6956)
+- Gate alert and maintenance mutations and config links on session scopes (#6955)
+- Align Security, Deployment, and API Help with watchdog import policy (#6954)
+- Align Troubleshooting Help with SSO, alert, TrueNAS, and Map updates (#6953)
+- Release v6.11.0-beta.6 (#6952)
+- Align Upgrade v6 and FAQ Help with Linux agent APT opt-in (#6951)
 - Align Alerting Help with cross-tab save validation and error banners (#6950)
 - test(installtests): widen parallel Python fixture observer budgets (#6948)
 - Align Auto Update and Recovery Help with agent, alert, and import guards (#6949)
