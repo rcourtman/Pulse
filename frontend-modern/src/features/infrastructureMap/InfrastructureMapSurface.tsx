@@ -1932,6 +1932,24 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
   // what that tap does.
   let keyedLast = false;
   let armedAtPress: string | null = null;
+  // A live update above the drawing can change scrollTop while the browser
+  // keeps the very same tile under the finger. The card and its second tap
+  // must agree about whether the tile actually moved, even after a redraw.
+  let pressedBounds: DOMRect | undefined;
+  const pressedTileInPlace = () => {
+    const id = armed();
+    if (!id || !pressedBounds?.width || !pressedBounds.height) return false;
+    const index = hits().findIndex((hit) => hit.id === id);
+    const tile = svgElement()?.querySelector(`[${MAP_HIT_ATTRIBUTE}="${index}"]`);
+    const box = tile?.getBoundingClientRect();
+    return Boolean(
+      box &&
+      box.width === pressedBounds.width &&
+      box.height === pressedBounds.height &&
+      Math.abs(box.left - pressedBounds.left) < 1 &&
+      Math.abs(box.top - pressedBounds.top) < 1,
+    );
+  };
   const disarm = () => {
     if (armed() === null) return;
     setArmed(null);
@@ -2013,6 +2031,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     // of something that does not hold the map, a menu's list, moves no tile.
     let scrolledAway: string | null = null;
     const scrolled = (event: Event) => {
+      if (pressedTileInPlace()) return;
       disarm();
       const within = event.target;
       if (within instanceof Element && frameRef && !within.contains(frameRef)) return;
@@ -2069,6 +2088,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     event.preventDefault();
     point(found);
     setArmed(found.hit.id);
+    pressedBounds = found.element.getBoundingClientRect();
     showPressedTooltip(
       [
         found.hit.name,
@@ -2078,6 +2098,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         .filter(Boolean)
         .join('\n'),
       found.element,
+      pressedTileInPlace,
     );
   };
 

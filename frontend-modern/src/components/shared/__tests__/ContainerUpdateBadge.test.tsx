@@ -237,7 +237,7 @@ describe('ContainerUpdateBadge', () => {
     };
     const tooltipText = () => document.body.querySelector('[data-tooltip="true"]')?.textContent;
 
-    it('explains a locked update on a tap', () => {
+    it('explains a locked update on a tap and dismisses the reason on scroll', () => {
       renderOnTouchScreen(() => (
         <UpdateButton
           agentId="agent-1"
@@ -266,6 +266,8 @@ describe('ContainerUpdateBadge', () => {
       );
 
       expect(tooltipText()).toContain('Docker / Podman command agent is not connected.');
+      fireEvent.scroll(window);
+      expect(tooltipText()).toBeUndefined();
     });
 
     it('says why an update failed on a tap', () => {

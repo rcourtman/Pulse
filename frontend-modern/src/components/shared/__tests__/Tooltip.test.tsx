@@ -142,6 +142,19 @@ describe('Tooltip', () => {
       expect(screen.queryByText('why')).toBeNull();
     });
 
+    it('can stay open across scroll anchoring until its target moves', () => {
+      useTouchScreen();
+      const TooltipRoot = createTooltipSystem();
+      render(() => <TooltipRoot />);
+      let inPlace = true;
+      showPressedTooltip('why', document.body, () => inPlace);
+      fireEvent.scroll(window);
+      expect(screen.getByText('why')).toBeInTheDocument();
+      inPlace = false;
+      fireEvent.scroll(window);
+      expect(screen.queryByText('why')).toBeNull();
+    });
+
     it('ends on mouse leave where the pointer can hover', () => {
       const TooltipRoot = createTooltipSystem();
       render(() => <TooltipRoot />);

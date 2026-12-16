@@ -2431,6 +2431,27 @@ describe('layoutServiceDiagram', () => {
       });
     });
 
+    it('keeps host links when the role group folds a visible guest or its host', () => {
+      const resources = ['alpha', 'bravo', 'charlie'].flatMap((name) => [
+        resource({ id: name, name, type: 'agent', platformType: 'proxmox-pve' }),
+        guest(`worker-${name}`, { parentId: name }),
+      ]);
+      const diagram = buildServiceDiagram(buildInfrastructureMapModel(resources), {
+        maxTilesPerGroup: 2,
+      });
+      for (const density of ['names', 'marks'] as const) {
+        const hosts = layoutHostDiagram(diagram, { width: 1400, density });
+        const roles = layoutServiceDiagram(diagram, { width: 1400, density });
+        const guestId = 'ct-worker-charlie';
+        const byId = (id: string) => ofKind(hosts, 'hit').find((node) => node.hit.id === id)?.hit;
+        expect(byId(guestId)?.linked).toEqual(['charlie']);
+        expect(byId(guestId)?.linkLabels?.charlie).toBe('runs on');
+        expect(byId('charlie')?.linked).toEqual([guestId]);
+        expect(ofKind(roles, 'hit').some((node) => node.hit.id === guestId)).toBe(false);
+        expect(ofKind(roles, 'hit').some((node) => node.hit.linked?.includes(guestId))).toBe(false);
+      }
+    });
+
     it('draws compact 40x40 icon tiles inside host frames in marks density and handles overflow bars', () => {
       const manyGuests = Array.from({ length: 10 }, (_, index) =>
         guest(`svc-${index}`, {

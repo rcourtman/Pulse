@@ -4268,7 +4268,7 @@ function placeHostDiagram(
   const drawn = new Map(
     out.hits.flatMap((node) => (node.kind === 'hit' ? [[node.hit.id, node.hit] as const] : [])),
   );
-  for (const link of diagram.links) {
+  for (const link of diagram.hostLinks ?? diagram.links) {
     const from = drawn.get(link.fromId);
     const to = drawn.get(link.toId);
     if (!from || !to) continue;
