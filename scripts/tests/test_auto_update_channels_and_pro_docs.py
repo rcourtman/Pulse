@@ -127,6 +127,44 @@ class AutoUpdateChannelsAndProDocsTests(unittest.TestCase):
         ):
             self.assertIn(phrase, section)
 
+    def test_configuration_doc_matches_auto_update_sso_and_ai_outbound_controls(self) -> None:
+        config_src = read("internal/config/config.go")
+        sso_src = read("internal/api/sso_outbound.go")
+        ai_src = read("internal/ai/service.go")
+        doc = read("docs/CONFIGURATION.md")
+
+        self.assertEqual(
+            (ROOT / "docs/CONFIGURATION.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/CONFIGURATION.md").read_bytes(),
+        )
+
+        # Anchor runtime markers in source so Configuration Help cannot drift silently.
+        for marker in (
+            'os.Getenv("PULSE_DISABLE_AUTO_UPDATE")',
+            "func EffectiveAutoUpdateEnabledForChannel(",
+            "func EffectiveAutoUpdateProConsent(",
+        ):
+            self.assertIn(marker, config_src)
+        self.assertIn('const ssoTrustedOriginsEnv = "PULSE_SSO_TRUSTED_ORIGINS"', sso_src)
+        self.assertIn('os.Getenv("PULSE_AI_ALLOW_LOOPBACK") == "true"', ai_src)
+        self.assertIn('os.Getenv("PULSE_AI_ALLOW_PRIVATE_IPS") == "true"', ai_src)
+        self.assertIn("securityutil.IsCloudMetadataIP(ip)", ai_src)
+
+        self.assertNotIn("remain `stable`-only even when `updateChannel` is set to `rc`", doc)
+        for phrase in (
+            "PULSE_SSO_TRUSTED_ORIGINS",
+            "PULSE_HOSTED_MODE",
+            "OIDC.md#outbound-network-boundaries-for-idp-fetches",
+            "autoUpdatePreviewConsent",
+            "autoUpdateProConsent",
+            "PULSE_DISABLE_AUTO_UPDATE",
+            'PULSE_AUTO_UPDATE_CHANNELS="stable rc"',
+            "PULSE_AI_ALLOW_LOOPBACK",
+            "PULSE_AI_ALLOW_PRIVATE_IPS",
+            "pre-connect pinned-IP dialing",
+        ):
+            self.assertIn(phrase, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
