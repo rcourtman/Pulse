@@ -45,7 +45,7 @@ func main() {
 			if k.Installed {
 				state = "installed"
 			}
-			fmt.Printf("%s · %s · %s %s · running release %s\n", sample.Name, k.Advisory, k.Published.Package, state, k.RunningRelease)
+			fmt.Printf("%s · %s · %s %s %s · running release %s\n", sample.Name, k.Advisory, k.Published.Package, k.Published.Version, state, k.RunningRelease)
 		}
 	}
 }
@@ -73,11 +73,13 @@ func kernelExamples(now time.Time) []unifiedresources.Resource {
 	lts := image("6.1.0-59-amd64", "6.1.195-1")
 	bookworm := makeReport("Debian LTS image", 0, true, lts.Release, lts)
 	bookworm.Agent.OSVersion = "12"
+	rebuilt := image("6.8.0-56-generic", "6.8.0-56.58+1")
 	return []unifiedresources.Resource{
 		makeReport("Earlier Debian image", 0, true, old.Release, old),
 		makeReport("Both Debian images", 0, true, old.Release, old, fixed),
 		makeReport("Ubuntu image", 1, true, ubuntu.Release, ubuntu),
 		bookworm,
+		makeReport("Ubuntu signing rebuild", 1, true, rebuilt.Release, rebuilt),
 		makeReport("Inventory revoked", 1, false, ubuntu.Release, ubuntu),
 		makeReport("APT revoked", 2, true, fixed.Release, fixed),
 	}

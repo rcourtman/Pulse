@@ -10,6 +10,30 @@ import (
 	host "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
+func TestReviewedSigningRebuildHistory(t *testing.T) {
+	s := kernelSnapshot()
+	now := s.AsOf.Add(time.Hour)
+	r := kernelExamples(now)[2]
+	for _, tc := range []struct{ release, version, id string }{
+		{"6.8.0-55-generic", "6.8.0-55.57", "USN-7383-1"},
+		{"6.8.0-57-generic", "6.8.0-57.59", "USN-7449-1"},
+	} {
+		r.Agent.KernelVersion = tc.release
+		r.Agent.PackageUpdates.KernelInventory.Images = []host.KernelImage{image(tc.release, tc.version)}
+		got := s.ClassifyKernels(&r, now)
+		if len(got) != 1 || got[0].Installed || got[0].Advisory != tc.id || got[0].RunningRelease != softwareupdates.ReleaseDiffers {
+			t.Fatal(tc.id, got)
+		}
+	}
+	// Same release string as the signed image. Neither revision guessing
+	// nor an inference from a running release is permitted.
+	r.Agent.KernelVersion = "6.8.0-56-generic"
+	r.Agent.PackageUpdates.KernelInventory.Images = []host.KernelImage{image(r.Agent.KernelVersion, "6.8.0-56.58")}
+	if got := s.ClassifyKernels(&r, now); got != nil {
+		t.Fatal(got)
+	}
+}
+
 func TestBookwormKernelHistory(t *testing.T) {
 	s := kernelSnapshot()
 	r := kernelExamples(s.AsOf)[3]

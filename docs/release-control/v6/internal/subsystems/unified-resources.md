@@ -4460,11 +4460,26 @@ only with both local permissions. A missing, revoked, conflicting or unverified
 observation withholds the result. The replay never reconstructs inventory
 from a running release, package proposals or a previous report.
 
-For standard signed amd64 images on Debian 12 and 13 and generic GA images on
-Ubuntu 22.04 and 24.04, a reviewed security archive record must tie the exact
-image to the advisory source version through Built-Using. Use Debian source
-notices and confirm Ubuntu binary listings against the corresponding source
-notice. Only explicit same-track predecessors establish a transition.
+The development replay trusts two separately reviewed tables in
+`softwareupdates/kernel_data.go`. A replay notice selects a vendor record
+by distribution release and advisory ID. Its own claims and host inventory
+cannot add records. Check the publication date against the snapshot and
+require an exact match to the reviewed image, source version and Built-Using.
+Only explicitly selected, archived images on the same track with an earlier
+linux source version establish a transition.
+
+When refreshing the offline sample, take dated linux security updates from
+the [Debian tracker](https://security-tracker.debian.org/tracker/) and
+[Ubuntu Security Notices](https://ubuntu.com/security/notices). Exclude
+withdrawn and regression-only entries. Independently verify archive signatures
+and package index hashes before recording signed amd64 image names, versions
+and linux Built-Using values. Keep the two inputs independent of test results.
+For Debian 12 and 13, require a unique standard image with the fixed source
+version as its binary version. For Ubuntu 22.04 and 24.04 generic GA images,
+require the same notice to name the exact package and binary version for
+that series. This admits documented signing rebuilds such as
+[USN-7383-1](https://ubuntu.com/security/notices/USN-7383-1) without
+stripping revision suffixes or treating a running release as binary proof.
 
 The offline Debian LTS replay requires a dated DLA security update for the
 same suite, linux source and exact fixed version. A regression update may
