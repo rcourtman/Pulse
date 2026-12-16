@@ -351,7 +351,9 @@ canonical incident records:
   beside each duration preset. The action tracks the live clock so **Resume**
   returns to **Snooze** automatically once the snooze expires.
 - **Clearing alert history** under **Administrative Actions** in
-  **Alerts → History** via **Clear All History** opens an inline confirmation
+  **Alerts → History** via **Clear All History** (requiring alert-policy write
+  authority, `settingsCapabilities.alertPolicyWrite`, and hidden in read-only
+  sessions) opens an inline confirmation
   panel (**Confirm Clear All History** / **Cancel**) warning that all historical
   alert records will be permanently deleted, instead of a blocking browser
   confirmation dialog, and prevents duplicate clear requests while clearing is
@@ -493,10 +495,20 @@ thresholds:
   copy) and surfaces an inline **Reset filters** button in both the page-level
   filtered empty state and individual desktop or mobile card sections so
   zero-match filters clear in one click.
-- **Configuration tabs, delivery health, and queue recovery access:** **Alerts**
-  configuration tabs (**Thresholds**, **Schedule**, **Notifications**) require
-  an organization-manager or instance-administrator browser session (or an API
-  token with `settings:read` or `*`) and are hidden in read-only sessions.
+- **Configuration tabs, delivery health, and queue recovery access:** The
+  **Notifications** tab and destination links (**Review delivery activity**,
+  **Set up where alerts go**, **Manage destinations**) require an
+  organization-manager or instance-administrator browser session (or an API
+  token with `settings:read` or `*`) and are hidden in read-only sessions. The
+  **Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on
+  delivery**, and **Clear All History** follow alert-policy write authority
+  (`settingsCapabilities.alertPolicyWrite`), admitting instance administrators,
+  organization owners/admins, browser/proxy users with an explicit RBAC `write`
+  grant on `alerts` (such as the built-in `operator` role), and API tokens with
+  `monitoring:write` (plus `settings:read` for scoped API tokens on
+  configuration tabs), so non-admin RBAC alert operators edit thresholds and
+  schedules through `PUT /api/alerts/config` without reading
+  `/api/notifications/*` while existing escalation targets remain preserved.
   **Alerts → Overview** skips `GET /api/notifications/health` probes for
   sessions without notification-health access (`settings:read`,
   `settings:write`, or org-manager/admin authority), and queue-level **Retry
