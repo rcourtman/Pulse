@@ -1,7 +1,14 @@
 import { createEffect, createSignal, on, Show } from 'solid-js';
 import { useLocation } from '@solidjs/router';
 import { hasFeature } from '@/stores/license';
-import { sessionCanReadRelaySettings } from '@/stores/sessionSettingsCapabilities';
+import { sessionCanWriteSettings } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanAccessAlertDestinations,
+  sessionCanReadRelaySettings,
+  sessionCanWriteAlertPolicy,
+  sessionSettingsCapabilities,
+} from '@/stores/sessionSettingsCapabilities';
 import { AlertAppriseDestinationsSection } from '../AlertAppriseDestinationsSection';
 import { AlertDeadManDestinationSection } from '../AlertDeadManDestinationSection';
 import { AlertDeliveryHealthCard } from '../AlertDeliveryHealthCard';
@@ -51,6 +58,30 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
   // Destinations configured here are inert while delivery is gated off, so the
   // pause has to be visible on this surface rather than only on the overview.
   const deliveryPaused = useAlertDeliveryPausedReason();
+  // Mirrors RequireOrgManager + settings:write on /api/notifications/{webhooks,email,apprise,test,rehearsals}.
+  const canWriteDestinations = () =>
+    !presentationPolicyIsReadOnly() &&
+    sessionCanAccessAlertDestinations() &&
+    sessionCanWriteSettings();
+  // Mirrors requireAlertPolicyManager + monitoring:write on PUT /api/alerts/deadman/config.
+  const canWriteDeadMan = () => !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy();
+  // Mirrors RequireAdmin + settings:write on PUT /api/settings/relay.
+  const canWritePush = () =>
+    !presentationPolicyIsReadOnly() &&
+    sessionCanWriteSettings() &&
+    (sessionSettingsCapabilities() === null || sessionCanReadRelaySettings());
+  const scopeNotice = () => {
+    const canDest = canWriteDestinations();
+    const canWatchdog = canWriteDeadMan();
+    if (canDest && canWatchdog) return null;
+    if (!canDest && !canWatchdog) {
+      return 'This session can inspect notification destinations, delivery health, and rehearsal results, but changing destinations or running tests requires settings:write, and changing the external watchdog requires monitoring:write.';
+    }
+    if (!canDest) {
+      return 'This session can update the external watchdog, but changing webhooks, email, Apprise, or sending tests and rehearsals requires settings:write.';
+    }
+    return 'This session can manage webhooks, email, Apprise, and delivery rehearsals, but changing the external watchdog requires monitoring:write.';
+  };
   const deliveryLog = () => (
     <AlertDeliveryLogCard
       log={state.deliveryLog()}
@@ -115,6 +146,17 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
           delivery activity follows the destinations.
         */}
         <Show when={!state.hasLoadError()}>
+          <Show when={scopeNotice()}>
+            {(notice) => (
+              <div
+                role="status"
+                data-testid="alerts-destinations-readonly-notice"
+                class="rounded-md border border-border bg-surface-alt px-3.5 py-2.5 text-xs leading-5 text-muted"
+              >
+                {notice()}
+              </div>
+            )}
+          </Show>
           <AlertWebhookDestinationsSection
             webhooks={state.webhooks()}
             addWebhook={state.addWebhook}
@@ -122,6 +164,7 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
             deleteWebhook={state.deleteWebhook}
             testWebhook={state.testWebhook}
             testingWebhook={state.testingWebhook()}
+            canWrite={canWriteDestinations()}
           />
 
           <AlertEmailDestinationsSection
@@ -130,6 +173,7 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
             setHasUnsavedChanges={props.setHasUnsavedChanges}
             onTest={state.testEmailConfig}
             testing={state.testingEmail()}
+            canWrite={canWriteDestinations()}
           />
 
           <AlertAppriseDestinationsSection
@@ -138,6 +182,7 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
             setHasUnsavedChanges={props.setHasUnsavedChanges}
             onTest={state.testApprise}
             testing={state.testingApprise()}
+            canWrite={canWriteDestinations()}
           />
         </Show>
 
@@ -145,6 +190,7 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
           <AlertDeliveryRehearsal
             hasUnsavedChanges={props.hasUnsavedChanges}
             requestedRehearsalID={props.requestedRehearsalID}
+            canWrite={canWriteDestinations()}
           />
         </Show>
         <Show when={!state.deliveryNeedsAttention()}>{deliveryLog()}</Show>
@@ -156,11 +202,13 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
             setHasUnsavedChanges={props.setHasUnsavedChanges}
             savedConfigured={props.deadManSavedConfigured}
             statusRefreshVersion={props.deadManStatusRefreshVersion}
+            canWrite={canWriteDeadMan()}
           />
 
           <AlertPushDestinationsSection
             relayLicensed={hasFeature('relay') && sessionCanReadRelaySettings()}
             minimumSeverity={props.pushMinimumSeverity()}
+            canWrite={canWritePush()}
             onMinimumSeverityChange={(minimumSeverity) => {
               props.setPushMinimumSeverity(minimumSeverity);
               props.setHasUnsavedChanges(true);

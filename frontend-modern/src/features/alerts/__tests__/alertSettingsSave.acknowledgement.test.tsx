@@ -1,11 +1,12 @@
 import { cleanup, renderHook, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertsAPI } from '@/api/alerts';
 import { NotificationsAPI } from '@/api/notifications';
 import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { useAlertsConfigurationState } from '../useAlertsConfigurationState';
 import type { AlertTab } from '../types';
 
@@ -77,6 +78,7 @@ function editEmail(state: Awaited<ReturnType<typeof editor>>['result'], server: 
 describe('alert settings save acknowledgement', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    syncSessionPresentationPolicy(null);
     vi.mocked(AlertsAPI.getConfig).mockResolvedValue({ overrides: {} } as never);
     vi.mocked(AlertsAPI.updateConfig).mockResolvedValue({ success: true });
     vi.mocked(AlertsAPI.getDeadManConfig).mockResolvedValue({ pingUrl: '', configured: false });
@@ -578,5 +580,68 @@ describe('alert settings save acknowledgement', () => {
 
     await result.saveAlertConfiguration();
     expect(result.saveError()).toBeNull();
+  });
+
+  afterEach(() => {
+    syncSessionPresentationPolicy(null);
+    cleanup();
+  });
+
+  it('saves only alert policy and watchdog when a token has monitoring:write + settings:read without settings:write', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'monitoring:write', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true, alertPolicyWrite: true } as never,
+    });
+    const { result } = await editor();
+    result.setDeadManPingUrl('https://watchdog.example.test/scoped');
+    result.guardedSetHasUnsavedChanges(true);
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).toHaveBeenCalledTimes(1);
+    expect(AlertsAPI.updateDeadManConfig).toHaveBeenCalledWith(
+      'https://watchdog.example.test/scoped',
+      expect.any(Object),
+    );
+    expect(NotificationsAPI.updateEmailConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateAppriseConfig).not.toHaveBeenCalled();
+    expect(result.dirty()).toBe(false);
+  });
+
+  it('saves only notification destinations when a token has monitoring:read + settings:read + settings:write without monitoring:write', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read', 'settings:write'],
+      settingsCapabilities: { infrastructureRead: true, alertPolicyWrite: false } as never,
+    });
+    const { result } = await editor();
+    editEmail(result, 'smtp.scoped-writer.example.test');
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(AlertsAPI.updateDeadManConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateEmailConfig).toHaveBeenCalledTimes(1);
+    expect(NotificationsAPI.updateAppriseConfig).toHaveBeenCalledTimes(1);
+    expect(result.dirty()).toBe(false);
+  });
+
+  it('ignores dirty marks and skips every write request when a token has only monitoring:read + settings:read', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true, alertPolicyWrite: false } as never,
+    });
+    const { result } = await editor();
+    result.guardedSetHasUnsavedChanges(true);
+    expect(result.dirty()).toBe(false);
+
+    await result.saveAlertConfiguration();
+
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(AlertsAPI.updateDeadManConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateEmailConfig).not.toHaveBeenCalled();
+    expect(NotificationsAPI.updateAppriseConfig).not.toHaveBeenCalled();
   });
 });

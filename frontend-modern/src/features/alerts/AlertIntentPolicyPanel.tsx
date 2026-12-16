@@ -41,6 +41,7 @@ import {
 import { FormSelect } from '@/components/shared/FormSelect';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanWriteAlertPolicy } from '@/stores/sessionSettingsCapabilities';
 import type { Resource } from '@/types/resource';
 import { buildDockerHostIdentities } from '@/features/docker/dockerHostIdentity';
 import { hasDockerRuntimeHostEvidence } from '@/utils/agentResources';
@@ -236,7 +237,9 @@ export function AlertIntentPolicyPanel(props: {
       signalOptions().find((item) => item.value === signal())?.label ??
       getAlertIntentSignalLabel(signal()),
   );
-  const isReadOnly = () => presentationPolicyIsReadOnly();
+  // Mirrors PUT /api/alerts/intent-policies (`requireAlertPolicyManager` + `monitoring:write`)
+  // and read-only presentation policy.
+  const isReadOnly = () => presentationPolicyIsReadOnly() || !sessionCanWriteAlertPolicy();
   const resolvedDefaults = createMemo(() => resolveAlertIntentDefaults(document()));
   const hasUnsavedDefaultChanges = createMemo(() => {
     if (!document()) return false;

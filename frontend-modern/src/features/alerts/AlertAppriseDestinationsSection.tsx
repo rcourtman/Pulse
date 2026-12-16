@@ -56,9 +56,11 @@ interface AlertAppriseDestinationsSectionProps {
   setHasUnsavedChanges: (value: boolean) => void;
   onTest: () => void;
   testing: boolean;
+  canWrite?: boolean;
 }
 
 export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsSectionProps) {
+  const canWrite = () => props.canWrite !== false;
   const fieldIdPrefix = `alert-apprise-${createUniqueId()}`;
   const fieldIds = {
     title: `${fieldIdPrefix}-title`,
@@ -116,7 +118,9 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
         <div class="flex items-center gap-3 sm:self-start">
           <Toggle
             checked={props.config.enabled}
+            disabled={!canWrite()}
             onChange={(event) => {
+              if (!canWrite()) return;
               props.updateApprise({ enabled: event.currentTarget.checked });
               props.setHasUnsavedChanges(true);
             }}
@@ -127,7 +131,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
               </span>
             }
           />
-          <Show when={props.config.enabled || showSettings()}>
+          <Show when={canWrite() && (props.config.enabled || showSettings())}>
             <button
               type="button"
               class="min-h-11 rounded-sm border border-blue-500 px-3 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-900/25 dark:focus-visible:ring-offset-surface"
@@ -153,7 +157,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
         }
       >
         <div ref={settingsRegion} class="space-y-4">
-          <Show when={!props.config.enabled}>
+          <Show when={canWrite() && !props.config.enabled}>
             <p class="text-xs text-muted">Enable Apprise notifications to send a test.</p>
           </Show>
           <Show when={missingRequirementNotice()}>
@@ -171,7 +175,9 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
             label={ALERT_DESTINATIONS_APPRISE_MODE_LABEL}
             labelClass="text-xs uppercase tracking-[0.08em]"
             value={props.config.mode}
+            disabled={!canWrite()}
             onInput={(event) => {
+              if (!canWrite()) return;
               props.updateApprise({ mode: event.currentTarget.value as 'cli' | 'http' });
               props.setHasUnsavedChanges(true);
             }}
@@ -189,9 +195,11 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
             rows={4}
             textareaBaseClass={`${formControl} min-h-[120px] font-mono`}
             value={props.config.targetsText}
+            disabled={!canWrite()}
             placeholder={ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER}
             aria-invalid={targetsInvalid() ? 'true' : undefined}
             onInput={(event) => {
+              if (!canWrite()) return;
               props.updateApprise({ targetsText: event.currentTarget.value });
               props.setHasUnsavedChanges(true);
             }}
@@ -201,7 +209,9 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
           <DestinationSeveritySelect
             id={fieldIds.minimumSeverity}
             value={props.config.minimumSeverity ?? 'all'}
+            disabled={!canWrite()}
             onChange={(minimumSeverity) => {
+              if (!canWrite()) return;
               props.updateApprise({ minimumSeverity });
               props.setHasUnsavedChanges(true);
             }}
@@ -224,10 +234,12 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                   id={fieldIds.serverUrl}
                   type="text"
                   value={props.config.serverUrl}
+                  disabled={!canWrite()}
                   aria-invalid={serverUrlInvalid() ? 'true' : undefined}
                   class={formControl}
                   placeholder={ALERT_DESTINATIONS_APPRISE_SERVER_URL_PLACEHOLDER}
                   onInput={(event) => {
+                    if (!canWrite()) return;
                     props.updateApprise({ serverUrl: event.currentTarget.value });
                     props.setHasUnsavedChanges(true);
                   }}
@@ -245,9 +257,11 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                   id={fieldIds.configKey}
                   type="text"
                   value={props.config.configKey}
+                  disabled={!canWrite()}
                   class={formControl}
                   placeholder={ALERT_DESTINATIONS_APPRISE_CONFIG_KEY_PLACEHOLDER}
                   onInput={(event) => {
+                    if (!canWrite()) return;
                     props.updateApprise({ configKey: event.currentTarget.value });
                     props.setHasUnsavedChanges(true);
                   }}
@@ -265,6 +279,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                   id={fieldIds.apiKey}
                   type="password"
                   value={props.config.apiKey}
+                  disabled={!canWrite()}
                   class={formControl}
                   placeholder={
                     props.config.hasApiKey
@@ -273,6 +288,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                   }
                   autocomplete="new-password"
                   onInput={(event) => {
+                    if (!canWrite()) return;
                     props.updateApprise({ apiKey: event.currentTarget.value });
                     props.setHasUnsavedChanges(true);
                   }}
@@ -294,9 +310,11 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                   id={fieldIds.apiKeyHeader}
                   type="text"
                   value={props.config.apiKeyHeader}
+                  disabled={!canWrite()}
                   class={formControl}
                   placeholder={ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_PLACEHOLDER}
                   onInput={(event) => {
+                    if (!canWrite()) return;
                     props.updateApprise({ apiKeyHeader: event.currentTarget.value });
                     props.setHasUnsavedChanges(true);
                   }}
@@ -320,7 +338,9 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                     type="checkbox"
                     class="h-4 w-4 rounded-sm border border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-surface"
                     checked={props.config.skipTlsVerify}
+                    disabled={!canWrite()}
                     onChange={(event) => {
+                      if (!canWrite()) return;
                       props.updateApprise({ skipTlsVerify: event.currentTarget.checked });
                       props.setHasUnsavedChanges(true);
                     }}
@@ -345,8 +365,10 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
               min={APPRISE_TIMEOUT_MIN_SECONDS}
               max={APPRISE_TIMEOUT_MAX_SECONDS}
               value={timeoutText()}
+              disabled={!canWrite()}
               class={formControl}
               onInput={(event) => {
+                if (!canWrite()) return;
                 const text = event.currentTarget.value;
                 setTimeoutText(text);
                 const parsed = Number.parseInt(text, 10);
@@ -360,6 +382,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                 }
               }}
               onBlur={(event) => {
+                if (!canWrite()) return;
                 const raw = event.currentTarget.value.trim();
                 const parsed = raw === '' ? Number.NaN : Number.parseInt(raw, 10);
                 const clamped = clampAppriseTimeoutSeconds(parsed);

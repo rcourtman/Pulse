@@ -61,6 +61,7 @@ interface EmailProviderSelectProps extends EmailProviderSelectStateProps {
   config: UIEmailConfig;
   onTest: () => void;
   testing?: boolean;
+  canWrite?: boolean;
 }
 
 const EMAIL_LABEL_CLASS = labelClass();
@@ -73,6 +74,7 @@ const EMAIL_WARNING_ACTION_CLASS =
   'min-h-11 shrink-0 rounded-sm border border-amber-400 bg-white/70 px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/60';
 
 export function EmailProviderSelect(props: EmailProviderSelectProps) {
+  const canWrite = () => props.canWrite !== false;
   const state = useEmailProviderSelectState(props);
   const serverIssue = () => getAlertEmailServerIssue(props.config.server);
   const portIssue = () => getAlertEmailPortIssue(props.config.port);
@@ -106,6 +108,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             id="alert-email-provider-select"
             label={ALERT_EMAIL_PROVIDER_LABEL}
             value={props.config.provider}
+            disabled={!canWrite()}
             onChange={(e) => state.handleProviderChange(e.currentTarget.value)}
             selectBaseClass={EMAIL_CONTROL_CLASS}
             selectClass="sm:w-auto sm:min-w-[180px]"
@@ -117,7 +120,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
               )}
             </For>
           </FormSelect>
-          <Show when={props.config.provider}>
+          <Show when={canWrite() && props.config.provider}>
             <button
               type="button"
               onClick={() => {
@@ -176,6 +179,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             id={fieldIds.smtpServer}
             type="text"
             value={props.config.server}
+            disabled={!canWrite()}
             aria-invalid={Boolean(serverIssue())}
             aria-describedby={serverIssue() ? fieldIds.smtpServerIssue : undefined}
             onInput={(e) => props.onChange({ ...props.config, server: e.currentTarget.value })}
@@ -194,6 +198,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             min="1"
             max="65535"
             value={props.config.port || ''}
+            disabled={!canWrite()}
             aria-invalid={Boolean(portIssue())}
             aria-describedby={portIssue() ? fieldIds.smtpPortIssue : undefined}
             onInput={(e) => {
@@ -223,7 +228,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
               class={`sm:col-span-2 ${EMAIL_WARNING_BOX_CLASS}`}
             >
               <span>{issue().message}</span>
-              <Show when={issue().patch && issue().actionLabel}>
+              <Show when={canWrite() && issue().patch && issue().actionLabel}>
                 <button
                   type="button"
                   onClick={() => props.onChange({ ...props.config, ...issue().patch })}
@@ -259,17 +264,19 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
               }`}
             >
               <span>{notice().message}</span>
-              <button
-                type="button"
-                onClick={() => props.onChange({ ...props.config, ...notice().patch })}
-                class={`min-h-11 shrink-0 rounded-sm border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 ${
-                  notice().tone === 'warning'
-                    ? 'border-amber-400 bg-white/70 text-amber-900 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/60'
-                    : 'border-blue-300 bg-white/70 text-blue-900 hover:bg-blue-100 dark:border-blue-600 dark:bg-blue-900/40 dark:text-blue-100 dark:hover:bg-blue-900/60'
-                }`}
-              >
-                {notice().actionLabel}
-              </button>
+              <Show when={canWrite()}>
+                <button
+                  type="button"
+                  onClick={() => props.onChange({ ...props.config, ...notice().patch })}
+                  class={`min-h-11 shrink-0 rounded-sm border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 ${
+                    notice().tone === 'warning'
+                      ? 'border-amber-400 bg-white/70 text-amber-900 hover:bg-amber-100 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/60'
+                      : 'border-blue-300 bg-white/70 text-blue-900 hover:bg-blue-100 dark:border-blue-600 dark:bg-blue-900/40 dark:text-blue-100 dark:hover:bg-blue-900/60'
+                  }`}
+                >
+                  {notice().actionLabel}
+                </button>
+              </Show>
             </div>
           )}
         </Show>
@@ -282,6 +289,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             id={fieldIds.fromAddress}
             type="email"
             value={props.config.from}
+            disabled={!canWrite()}
             onInput={(e) => props.onChange({ ...props.config, from: e.currentTarget.value })}
             placeholder={ALERT_EMAIL_FROM_ADDRESS_PLACEHOLDER}
             class={EMAIL_CONTROL_CLASS}
@@ -296,6 +304,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             id={fieldIds.username}
             type="text"
             value={props.config.username}
+            disabled={!canWrite()}
             onInput={(e) => props.onChange({ ...props.config, username: e.currentTarget.value })}
             placeholder={getAlertEmailUsernamePlaceholder(props.config.provider)}
             class={EMAIL_CONTROL_CLASS}
@@ -311,6 +320,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             id={fieldIds.password}
             type="password"
             value={props.config.password}
+            disabled={!canWrite()}
             aria-describedby={fieldIds.passwordHelp}
             onInput={(e) => props.onChange({ ...props.config, password: e.currentTarget.value })}
             placeholder={ALERT_EMAIL_PASSWORD_PLACEHOLDER}
@@ -328,6 +338,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           id={fieldIds.recipients}
           label={ALERT_EMAIL_RECIPIENTS_LABEL}
           value={props.config.to.join('\n')}
+          disabled={!canWrite()}
           aria-invalid={Boolean(recipientsIssue())}
           aria-describedby={recipientsIssue() ? fieldIds.recipientsIssue : undefined}
           onInput={(e) => {
@@ -348,13 +359,15 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           {(issue) => (
             <div id={fieldIds.recipientsIssue} role="alert" class={EMAIL_WARNING_BOX_CLASS}>
               <span>{issue().message}</span>
-              <button
-                type="button"
-                onClick={() => props.onChange({ ...props.config, to: issue().splitRecipients })}
-                class={EMAIL_WARNING_ACTION_CLASS}
-              >
-                {issue().actionLabel}
-              </button>
+              <Show when={canWrite()}>
+                <button
+                  type="button"
+                  onClick={() => props.onChange({ ...props.config, to: issue().splitRecipients })}
+                  class={EMAIL_WARNING_ACTION_CLASS}
+                >
+                  {issue().actionLabel}
+                </button>
+              </Show>
             </div>
           )}
         </Show>
@@ -365,6 +378,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           id={fieldIds.minimumSeverity}
           value={props.config.minimumSeverity ?? 'all'}
           compact
+          disabled={!canWrite()}
           onChange={(minimumSeverity) => props.onChange({ ...props.config, minimumSeverity })}
         />
       </div>
@@ -377,17 +391,38 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             resources.
           </p>
         </div>
-        <TagInput
-          tags={props.config.tagFilter ?? []}
-          label="Resource tag routing"
-          onChange={(tagFilter) => props.onChange({ ...props.config, tagFilter })}
-          placeholder="Add a resource tag"
-        />
+        <Show
+          when={canWrite()}
+          fallback={
+            <div class="flex flex-wrap gap-1.5 text-xs text-muted">
+              <Show
+                when={(props.config.tagFilter?.length ?? 0) > 0}
+                fallback={<span>All resources (no tag filter)</span>}
+              >
+                <For each={props.config.tagFilter ?? []}>
+                  {(tag) => (
+                    <span class="rounded-sm bg-sky-50 px-2 py-0.5 text-sky-700 dark:bg-sky-900/25 dark:text-sky-300">
+                      {tag}
+                    </span>
+                  )}
+                </For>
+              </Show>
+            </div>
+          }
+        >
+          <TagInput
+            tags={props.config.tagFilter ?? []}
+            label="Resource tag routing"
+            onChange={(tagFilter) => props.onChange({ ...props.config, tagFilter })}
+            placeholder="Add a resource tag"
+          />
+        </Show>
         <Show when={(props.config.tagFilter?.length ?? 0) > 1}>
           <FormSelect
             id={fieldIds.tagMode}
             label="Tag matching"
             value={props.config.tagFilterMode === 'any' ? 'any' : 'all'}
+            disabled={!canWrite()}
             onChange={(event) =>
               props.onChange({
                 ...props.config,
@@ -419,6 +454,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                 id="alert-email-security-select"
                 label={ALERT_EMAIL_SECURITY_LABEL}
                 value={props.config.tls ? 'tls' : props.config.startTLS ? 'starttls' : 'none'}
+                disabled={!canWrite()}
                 onChange={(e) => {
                   const value = e.currentTarget.value;
                   props.onChange({
@@ -449,6 +485,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                   type="number"
                   min="1"
                   value={props.config.rateLimit || 60}
+                  disabled={!canWrite()}
                   onInput={(e) => {
                     const n = parseInt(e.currentTarget.value, 10);
                     if (n >= 1) props.onChange({ ...props.config, rateLimit: n });
@@ -481,6 +518,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                     type="text"
                     maxLength={ALERT_EMAIL_SUBJECT_PREFIX_MAX_LENGTH}
                     value={props.config.subjectPrefix ?? ''}
+                    disabled={!canWrite()}
                     onInput={(e) =>
                       props.onChange({ ...props.config, subjectPrefix: e.currentTarget.value })
                     }
@@ -497,6 +535,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                     type="text"
                     maxLength={ALERT_EMAIL_BRAND_NAME_MAX_LENGTH}
                     value={props.config.brandName ?? ''}
+                    disabled={!canWrite()}
                     onInput={(e) =>
                       props.onChange({ ...props.config, brandName: e.currentTarget.value })
                     }
@@ -513,6 +552,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
                     type="text"
                     maxLength={ALERT_EMAIL_FOOTER_NOTE_MAX_LENGTH}
                     value={props.config.footerNote ?? ''}
+                    disabled={!canWrite()}
                     onInput={(e) =>
                       props.onChange({ ...props.config, footerNote: e.currentTarget.value })
                     }
@@ -526,20 +566,22 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
         </Show>
       </div>
 
-      <div class="flex flex-wrap items-center justify-end gap-3 pt-2">
-        <Show when={!props.config.enabled}>
-          <span class="text-xs text-muted">{ALERT_EMAIL_TEST_DISABLED_HINT}</span>
-        </Show>
-        <button
-          type="button"
-          onClick={props.onTest}
-          disabled={props.testing || !props.config.enabled}
-          aria-busy={Boolean(props.testing)}
-          class="min-h-11 rounded-sm border border-blue-500 px-3 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-900/25 dark:focus-visible:ring-offset-surface"
-        >
-          {getAlertEmailTestButtonLabel(Boolean(props.testing))}
-        </button>
-      </div>
+      <Show when={canWrite()}>
+        <div class="flex flex-wrap items-center justify-end gap-3 pt-2">
+          <Show when={!props.config.enabled}>
+            <span class="text-xs text-muted">{ALERT_EMAIL_TEST_DISABLED_HINT}</span>
+          </Show>
+          <button
+            type="button"
+            onClick={props.onTest}
+            disabled={props.testing || !props.config.enabled}
+            aria-busy={Boolean(props.testing)}
+            class="min-h-11 rounded-sm border border-blue-500 px-3 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-900/25 dark:focus-visible:ring-offset-surface"
+          >
+            {getAlertEmailTestButtonLabel(Boolean(props.testing))}
+          </button>
+        </div>
+      </Show>
     </div>
   );
 }
