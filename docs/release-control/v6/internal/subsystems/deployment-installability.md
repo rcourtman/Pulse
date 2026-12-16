@@ -4927,6 +4927,12 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+The offline APT replay pins `github.com/knqyf263/go-deb-version` for
+Debian version ordering without invoking dpkg. Build the replay only
+outside the release tag. Verify with `go list -tags release -deps ./cmd/pulse ./cmd/pulse-agent`
+that neither the matcher nor its version library enters a shipped binary.
+The experiment adds no installer dependency, network access or service.
+
 The next release including local APT consent must include the APT change from RELEASE_NOTES_UNRELEASED.md. Preserve the default-off upgrade warning, the Settings > Infrastructure path and the local restart instructions.
 
 ### Windows Authenticode restoration via SignPath Foundation (9 December 2026)

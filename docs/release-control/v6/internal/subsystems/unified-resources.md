@@ -4440,6 +4440,38 @@ application resource-provider or WebSocket lifecycle.
 
 ## Current State
 
+The offline package proposal experiment uses only opted-in development APT reports
+on standalone Debian 13 and Ubuntu 24.04 amd64 agents. It checks the existing
+45-minute telemetry window and a list marker within 24 hours. The experiment
+withholds stale, ambiguous, conflicting or revoked evidence. Count distinct
+notices separately from matched packages. An exact version match is evidence
+of a published update, not proof of repository provenance or exposure.
+
+Run `go run ./internal/unifiedresources/softwareupdates/replay` for the
+fixed lab replay and `go test ./internal/unifiedresources/softwareupdates/...`
+for the consent, freshness, version and coverage checks. These fixtures cover
+two notices only. Live classification, feed updates and wider coverage remain
+open under `software-updates-development`. No agent, observer or browser
+starts this experiment.
+
+The kernel replay uses the same fresh development observation and the current
+validated kernel inventory on that resource. Ingestion accepts the inventory
+only with both local permissions. A missing, revoked, conflicting or unverified
+observation withholds the result. The replay never reconstructs inventory
+from a running release, package proposals or a previous report.
+
+For standard signed amd64 images on Debian 12 and 13 and generic GA images on
+Ubuntu 22.04 and 24.04, a reviewed security archive record must tie the exact
+image to the advisory source version through Built-Using. Use Debian source
+notices and confirm Ubuntu binary listings against the corresponding source
+notice. Only explicit same-track predecessors establish a transition.
+Distinguish a published build, its presence in the inventory and a running
+release comparison. None establishes a pending upgrade, effective runtime
+protection or reboot need. Keep kernel findings out of package counts.
+Proxmox and other kernel tracks need their own vendor evidence. The release
+build excludes both replays. This remains offline under
+`software-updates-development` with no new collection, storage or UI.
+
 Development builds evaluate the APT refresh marker and simulation time separately on the same resource. Both must be within 24 hours for a current count. Old or undated counts remain historical, including zero. An independent current Proxmox report can still supply a count with its source identified. A local restart flag depends on a current agent check, independently of list age.
 
 Show the age of the recorded refresh alongside the current APT result, using the same server clock for display and expiry. A zero describes what the local lists showed. A recorded refresh can miss repositories. Keep the exact check and refresh times separate, and never attach APT list age to an independent Proxmox count or conflicting reports.
