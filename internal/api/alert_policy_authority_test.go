@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -138,9 +139,19 @@ func TestAlertPolicyRoutesAdmitRequestOrganizationManagers(t *testing.T) {
 			GetSessionStore().CreateSession(session, time.Hour, "agent", "127.0.0.1", tc.user)
 			capReq.AddCookie(&http.Cookie{Name: cookieNameSession, Value: session})
 		}
-		caps := router.securityStatusSettingsCapabilitiesFromSnapshot(router.buildSecurityStatusAuthSnapshot(capReq))
-		if caps.AlertPolicyWrite != tc.wantCap {
-			t.Fatalf("user %q token %q alertPolicyWrite = %v, want %v", tc.user, tc.token, caps.AlertPolicyWrite, tc.wantCap)
+		capRec := httptest.NewRecorder()
+		router.Handler().ServeHTTP(capRec, capReq)
+		if capRec.Code != http.StatusOK {
+			t.Fatalf("user %q token %q security status = %d, want 200: %s", tc.user, tc.token, capRec.Code, capRec.Body.String())
+		}
+		var payload struct {
+			SettingsCapabilities securityStatusSettingsCapabilities `json:"settingsCapabilities"`
+		}
+		if err := json.Unmarshal(capRec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode security status: %v", err)
+		}
+		if payload.SettingsCapabilities.AlertPolicyWrite != tc.wantCap {
+			t.Fatalf("user %q token %q alertPolicyWrite = %v, want %v", tc.user, tc.token, payload.SettingsCapabilities.AlertPolicyWrite, tc.wantCap)
 		}
 	}
 }
