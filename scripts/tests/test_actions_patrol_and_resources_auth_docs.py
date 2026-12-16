@@ -864,6 +864,18 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         patrol_access_ts = (
             ROOT / "frontend-modern/src/features/patrol/patrolSessionAccess.ts"
         ).read_text(encoding="utf-8")
+        session_caps_ts = (
+            ROOT / "frontend-modern/src/stores/sessionCapabilities.ts"
+        ).read_text(encoding="utf-8")
+        findings_panel_tsx = (
+            ROOT / "frontend-modern/src/components/AI/FindingsPanel.tsx"
+        ).read_text(encoding="utf-8")
+        approval_tsx = (
+            ROOT / "frontend-modern/src/components/patrol/ApprovalSection.tsx"
+        ).read_text(encoding="utf-8")
+        investigation_tsx = (
+            ROOT / "frontend-modern/src/components/patrol/InvestigationSection.tsx"
+        ).read_text(encoding="utf-8")
         caps_ts = (
             ROOT / "frontend-modern/src/stores/sessionSettingsCapabilities.ts"
         ).read_text(encoding="utf-8")
@@ -881,13 +893,26 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for source_name, content, marker in (
+            ("sessionCapabilities.ts", session_caps_ts, "export function sessionCanExecuteAI()"),
             ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanReadPatrolSettings()"),
             ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanOpenPatrolSettingsLinks()"),
             ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanManagePatrolSettings()"),
             ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanTriggerPatrolRun()"),
             ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanManagePatrolObjectives()"),
             ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanManagePatrolSuppressionRules()"),
+            ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanTriagePatrolFindings()"),
+            ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanWritePatrolFindingNotes()"),
+            ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanInvestigatePatrolFindings()"),
+            ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanActOnPatrolActions()"),
             ("patrolSessionAccess.ts", patrol_access_ts, "export function sessionCanOpenInfrastructureFromPatrol()"),
+            ("FindingsPanel.tsx", findings_panel_tsx, "sessionCanTriagePatrolFindings"),
+            ("FindingsPanel.tsx", findings_panel_tsx, "sessionCanWritePatrolFindingNotes"),
+            ("FindingsPanel.tsx", findings_panel_tsx, "sessionCanInvestigatePatrolFindings"),
+            ("FindingsPanel.tsx", findings_panel_tsx, "Copy summary"),
+            ("ApprovalSection.tsx", approval_tsx, "sessionCanActOnPatrolActions"),
+            ("ApprovalSection.tsx", approval_tsx, "return 'View action';"),
+            ("InvestigationSection.tsx", investigation_tsx, "sessionCanInvestigatePatrolFindings"),
+            ("InvestigationSection.tsx", investigation_tsx, "sessionCanOpenInfrastructureFromPatrol"),
             ("sessionSettingsCapabilities.ts", caps_ts, "export function sessionCanEditOperatorStateRemediation()"),
             ("ResourceOperatorStateSection.tsx", operator_state_tsx, "sessionCanEditOperatorStateRemediation"),
             ("ResourceOperatorStateSection.tsx", operator_state_tsx, "operator-state-remediation-readonly-notice"),
@@ -901,9 +926,16 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         for doc_token in (
             "Across **Patrol** (`/patrol`, `/patrol/protection`, and `/patrol/activity`)",
             "`settingsCapabilities.pulseIntelligenceRead`",
+            "**Check Patrol model**",
             "`settingsCapabilities.patrolRun`",
-            "Creating, editing, or deleting Patrol objectives (`/api/ai/patrol/objectives`)",
-            "Removing manual Patrol suppression rules (`DELETE /api/ai/patrol/suppressions/{id}`)",
+            "Triaging Patrol findings",
+            "replaced by a direct **Copy summary** button",
+            "Adding or editing finding notes (**Add Note**, **Edit note**, and the optional dismissal note field)",
+            "**Investigate**, **Re-investigate**",
+            "creating, editing, or deleting Patrol objectives (`/api/ai/patrol/objectives`)",
+            "Creating (**Create rule from this**) or removing manual Patrol suppression rules (`POST /api/ai/patrol/suppressions`, `DELETE /api/ai/patrol/suppressions/{id}`)",
+            "the review button shows **View action** instead of **Review and approve** or **Review and run**",
+            "the install-command link in Patrol's commands-off diagnosis notice",
             "shared platform health notices (outdated agent, outdated sensor setup, and APT upgrade notices)",
             "In a resource's **Manage** tab (`PUT`/`DELETE /api/resources/{id}/operator-state`), browser and proxy sessions require `settingsCapabilities.actionApprove`",
             "**Lifecycle**, **Never auto-remediate**, or **Automatic action limits**, or to use **Clear all overrides**",
@@ -923,7 +955,11 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         for doc_token in (
             "**Patrol & shared platform health notices:**",
             "`settingsCapabilities.pulseIntelligenceRead`",
+            "**Check Patrol model**",
             "`settingsCapabilities.patrolRun`",
+            "replacing **Finding options** with a direct **Copy summary** button",
+            "proposed-action review buttons labeled **View action**",
+            "**Create rule from this**",
             "`settingsCapabilities.infrastructureRead`",
             "shared platform health notices (outdated agent, outdated sensor setup, and APT upgrade notices)",
             "**Resource Manage tab:**",
