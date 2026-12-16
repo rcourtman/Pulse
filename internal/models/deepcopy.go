@@ -394,6 +394,7 @@ func cloneHostPackageUpdateStatus(src *HostPackageUpdateStatus) *HostPackageUpda
 	}
 	dest := *src
 	dest.Packages = append([]HostPackageUpdate(nil), src.Packages...)
+	dest.KernelInventory = src.KernelInventory.Clone()
 	return &dest
 }
 
