@@ -208,7 +208,11 @@ NAT64/6to4/Teredo/ISATAP transition forms). AI `fetch_url` resolves and checks
 every IP before any TCP connect and dials only the checked IPs, and External
 watchdog saves in hosted **Pulse Cloud** enforce tenant outbound policy
 (returning HTTP `403` without saving when refused, while self-hosted LAN
-watchdogs keep working). See
+watchdogs keep working). Organization backup imports (`POST /api/config/import`)
+enforce that same tenant outbound policy on `deadMan.pingUrl`, refusing the
+whole archive with HTTP `403` (`Backup not imported.`) before staging anything
+when it points at a blocked address, while instance administrators and
+self-hosted tenant imports with private addresses keep working. See
 [Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches).
 
 For agents crossing an untrusted network, use HTTPS and consider the
