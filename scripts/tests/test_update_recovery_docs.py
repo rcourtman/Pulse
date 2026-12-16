@@ -859,7 +859,8 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         for phrase in (
             "live elapsed age",
             "hides the progress window without stopping the server-side update",
-            "**View History** stays available alongside **Reload Page**",
+            "**Reload Page** (reloading checks which version is running rather than starting another update) and **Close** stay available",
+            "**View History** appears beside them when your session can open the system update settings",
             "**Close**",
         ):
             with self.subTest(progress_phrase=phrase):
@@ -883,7 +884,8 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
                 "**Retry**",
                 "live elapsed age",
                 "without stopping the server-side update",
-                "**View History** stays available alongside **Reload Page** and **Close**",
+                "**Reload Page** and **Close** stay available, with **View History** for administrators who can open update settings",
+                "(AUTO_UPDATE.md#progress-tracking)",
             ):
                 with self.subTest(doc=label, phrase=phrase):
                     self.assertIn(phrase, text)

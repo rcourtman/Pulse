@@ -387,8 +387,9 @@ the
 [low-memory update steps](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
 when the last step is extraction. Closing the modal while an update is still
 running hides the progress window without stopping the server-side update, and
-when an update fails, **View History** stays available alongside **Reload
-Page** and **Close**. If an in-app update on a low-memory LXC or
+when an update fails, **Reload Page** and **Close** stay available, with **View History** for
+administrators who can open update settings
+([details](AUTO_UPDATE.md#progress-tracking)). If an in-app update on a low-memory LXC or
 small systemd host stalled immediately after `Checksum verification passed`
 (pinning CPU and leaving an `In progress` row in **Update History** after the
 process was stopped), follow
