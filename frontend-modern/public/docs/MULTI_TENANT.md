@@ -257,7 +257,11 @@ than `/api/system/settings/update`. `/api/security/status` also reports
 `settingsCapabilities.discoveryRead` (host LAN `/api/discover`, instance admin +
 `settings:write`) and `settingsCapabilities.actionApprove` (`/api/ai/approvals`
 and `/api/actions/pending`) so org-scoped and non-approver sessions do not poll
-routes they cannot access. In hosted workspaces,
+routes they cannot access. It also reports
+`settingsCapabilities.alertPolicyWrite` (`PUT /api/alerts/config`,
+**Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on
+delivery**, and **Clear All History**) so non-admin RBAC alert operators can
+edit alert policies without reading `/api/notifications/*`. In hosted workspaces,
 `/api/license/runtime-capabilities` includes `cloud_portal_url` so the
 application header renders a **Portal** link back to the hosted Pulse Account
 portal.

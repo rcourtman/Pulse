@@ -1578,15 +1578,23 @@ alert was generated, routed or delivered to the intended recipient.
 
 - Open **Alerts → Notifications**. If **Notifications are paused** is shown,
   configured destinations and a successful test do not enable real delivery.
-  Turn delivery on there only when you intend to send alerts. The configuration
-  tabs (**Thresholds**, **Schedule**, **Notifications**) and the **Send
-  notifications** toggle require an organization-manager or
-  instance-administrator browser session (or an API token with `settings:read`
-  to view and `settings:write` or `monitoring:write` to change delivery state)
-  and are hidden in read-only sessions. Non-admin viewers and scoped API tokens
-  without `settings:read` stay on **Overview** and **History** and skip
-  `GET /api/notifications/health` checks so they do not see a false
-  `Notification delivery status is unavailable` banner.
+  Turn delivery on there only when you intend to send alerts. The
+  **Notifications** tab and destination links (**Review delivery activity**,
+  **Set up where alerts go**, **Manage destinations**) require an
+  organization-manager or instance-administrator browser session (or an API
+  token with `settings:read`) and are hidden in read-only sessions. The
+  **Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on
+  delivery**, and **Clear All History** follow alert-policy write authority
+  (`settingsCapabilities.alertPolicyWrite`: instance administrators,
+  organization owners/admins, browser/proxy users holding an explicit RBAC
+  `write` grant on `alerts` such as the built-in `operator` role, or API tokens
+  with `monitoring:write`, plus `settings:read` for scoped API tokens on
+  configuration tabs) and are hidden in read-only sessions. Non-admin RBAC
+  alert operators save threshold and schedule edits via
+  `PUT /api/alerts/config` without accessing `/api/notifications/*`, while
+  existing escalation targets are preserved on **Schedule**. Viewers without
+  notification-health access skip `GET /api/notifications/health` checks so
+  they do not see a false `Notification delivery status is unavailable` banner.
 - Check the affected alert, the destination's **Enabled** state and
   [minimum severity and tag filters](CONFIGURATION.md#destination-severity-and-tag-routing).
   Both must match: an empty tag filter does not bypass minimum severity, and

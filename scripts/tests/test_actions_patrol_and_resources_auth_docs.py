@@ -841,7 +841,9 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
 
         for doc_token in (
             "**Configuration tabs, delivery health, and queue recovery access:**",
-            "**Alerts** configuration tabs (**Thresholds**, **Schedule**, **Notifications**) require an organization-manager or instance-administrator browser session (or an API token with `settings:read` or `*`) and are hidden in read-only sessions",
+            "The **Notifications** tab and destination links (**Review delivery activity**, **Set up where alerts go**, **Manage destinations**) require an organization-manager or instance-administrator browser session (or an API token with `settings:read` or `*`) and are hidden in read-only sessions",
+            "The **Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on delivery**, and **Clear All History** follow alert-policy write authority (`settingsCapabilities.alertPolicyWrite`)",
+            "non-admin RBAC alert operators edit thresholds and schedules through `PUT /api/alerts/config` without reading `/api/notifications/*` while existing escalation targets remain preserved",
             "**Alerts → Overview** skips `GET /api/notifications/health` probes for sessions without notification-health access",
             "queue-level **Retry retained deliveries** and **Dismiss retained failures** controls require an instance administrator (or an API token with `settings:write` or `*`) rather than an organization-scoped manager",
             "In the **Actions** (`/actions`) UI, browser sessions without action approval access",
@@ -850,6 +852,12 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
         ):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
+
+        multi_tenant_doc = normalized(ROOT / "docs/MULTI_TENANT.md")
+        self.assertIn(
+            "`settingsCapabilities.alertPolicyWrite` (`PUT /api/alerts/config`, **Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on delivery**, and **Clear All History**)",
+            multi_tenant_doc,
+        )
 
 
 if __name__ == "__main__":
