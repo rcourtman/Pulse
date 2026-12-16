@@ -563,6 +563,17 @@ Under the default authorizer (without custom RBAC grants), browser and proxy ses
 
 In the **Actions** (`/actions`) UI, browser sessions without action approval access (non-admin viewers without custom RBAC action grants) and scoped API tokens without `actions:approve`, `ai:execute`, or `*` see an **Action review requires approval access** notice instead of firing `/api/actions` requests. Patrol watch-only autonomy checks (`/api/ai/patrol/autonomy`) additionally require administrator `settings:write` authority so viewer and scoped sessions do not trigger HTTP `403` requests.
 
+Across **Patrol** (`/patrol`, `/patrol/protection`, and `/patrol/activity`), UI polling, controls, and Settings links mirror those same session capabilities so non-admin viewers, organization managers, read-only demo sessions, and scoped tokens keep truthful status readback without firing guaranteed-403 requests or showing false refresh-error banners:
+
+- Reading `/api/settings/ai` requires `settings:read` and `settingsCapabilities.pulseIntelligenceRead`, and Patrol links to **Settings** (`/settings/system-ai-*`) are hidden in read-only sessions or when AI settings are unreadable.
+- Changing Patrol configuration (`POST /api/settings/ai/update`, `PUT /api/ai/patrol/autonomy`, autonomy acknowledgements, provider tests, and readiness checks) requires an editable instance-administrator session with `settings:read` and `settings:write` (while read-only demo sessions with auth disabled still read autonomy truthfully).
+- Starting a Patrol run (`POST /api/ai/patrol/run`) requires an editable session with `settingsCapabilities.patrolRun` (`RequireAdmin` and `ai:execute`).
+- Creating, editing, or deleting Patrol objectives (`/api/ai/patrol/objectives`) requires an editable session with `settingsCapabilities.actionApprove` (`execute` action capability and `ai:execute`), while reading objectives remains available to every signed-in session.
+- Removing manual Patrol suppression rules (`DELETE /api/ai/patrol/suppressions/{id}`) requires an editable instance-administrator or organization-manager session (`settingsCapabilities.infrastructureRead`), while non-admin viewers and read-only sessions keep read-only rule visibility.
+- Infrastructure links from Patrol and shared platform health notices (outdated agent, outdated sensor setup, and APT upgrade notices) are shown only to editable sessions with `settingsCapabilities.infrastructureRead`, while the health notices themselves remain visible to every viewer.
+
+In a resource's **Manage** tab (`PUT`/`DELETE /api/resources/{id}/operator-state`), browser and proxy sessions require `settingsCapabilities.actionApprove` in addition to monitoring-metadata write access to change **Lifecycle**, **Never auto-remediate**, or **Automatic action limits**, or to use **Clear all overrides** while any of those remediation fields is non-default (API tokens keep the documented `monitoring:write` or `*` scope). Non-admin sessions without action-review access keep truthful readback of those fields and can still update monitoring mode, priority, notes, and maintenance windows cleanly.
+
 All IDs are opaque. Clients must path-escape operational-record and evidence
 IDs because canonical IDs can contain `/`, `:`, and provider-specific
 segments.
