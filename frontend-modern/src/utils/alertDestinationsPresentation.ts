@@ -247,6 +247,7 @@ type AlertDestinationsDeliveryHealthInput = {
   configurationUnavailable?: boolean;
   storageBootstrapUnavailable?: boolean;
   occurrenceUnavailable?: boolean;
+  canReviewDeliveryActivity?: boolean;
 };
 
 type AlertDestinationsRetainedOutcomesInput = Pick<
@@ -458,7 +459,9 @@ function getUnavailableDeliveryDescription(
   if (causes.length === 0) {
     causes.push(
       summary
-        ? 'Pulse could not verify the notification queue. Review notification delivery before relying on it.'
+        ? input.canReviewDeliveryActivity === false
+          ? 'Pulse could not verify the notification queue. Ask an administrator with notification settings access to review notification delivery before relying on it.'
+          : 'Pulse could not verify the notification queue. Review notification delivery before relying on it.'
         : 'Pulse could not verify the notification queue. Review the destination settings below and send a test before relying on delivery.',
     );
   }
@@ -488,7 +491,11 @@ export function getAlertDestinationsDeliveryHealthSummary(
   const diagnosis = dominant
     ? ` Most common failure (${windowDays}d): ${dominant.label} (${dominant.count}).`
     : '';
-  return `${getAlertDestinationsDeliveryLeadSummary(input)}${diagnosis} Review delivery activity for timestamps, destinations, alerts, and errors.`;
+  const followUp =
+    input.canReviewDeliveryActivity === false
+      ? 'An administrator with notification settings access can review delivery activity and retry or dismiss retained failures.'
+      : 'Review delivery activity for timestamps, destinations, alerts, and errors.';
+  return `${getAlertDestinationsDeliveryLeadSummary(input)}${diagnosis} ${followUp}`;
 }
 
 export function getAlertDestinationsDeliveryHealthDescription(

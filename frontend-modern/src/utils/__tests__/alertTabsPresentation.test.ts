@@ -77,8 +77,8 @@ describe('alertTabsPresentation', () => {
     ]);
   });
 
-  it('limits read-only sessions to reporting tabs', () => {
-    expect(getAlertsTabGroups({ readOnly: true })).toEqual([
+  it('limits read-only and non-configuring sessions to reporting tabs', () => {
+    const statusOnly = [
       {
         id: 'status',
         label: 'Status',
@@ -87,7 +87,9 @@ describe('alertTabsPresentation', () => {
           { id: 'history', label: 'History' },
         ],
       },
-    ]);
+    ];
+    expect(getAlertsTabGroups({ readOnly: true })).toEqual(statusOnly);
+    expect(getAlertsTabGroups({ readOnly: false, canConfigure: false })).toEqual(statusOnly);
   });
 
   it('classifies configuration tabs through the shared helper', () => {

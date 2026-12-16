@@ -588,4 +588,148 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
     expect(screen.getByRole('button', { name: 'Retry retained deliveries' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Dismiss retained failures' })).toBeEnabled();
   });
+
+  it('rewords AlertDeliveryHealthCard summary copy when delivery activity cannot be reviewed and gates queue mutations for org managers and viewers', () => {
+    // 1. Read-only demo summary mode replaces dead "Review delivery activity for timestamps..." copy.
+    syncSessionPresentationPolicy({
+      requiresAuth: false,
+      presentationPolicy: {
+        readOnly: true,
+        demoMode: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+    const demoView = render(() => (
+      <MemoryRouter>
+        <Route
+          path="*"
+          component={() => (
+            <AlertDeliveryHealthCard
+              health={degradedQueueHealth}
+              unavailable={false}
+              refreshing={false}
+              onRefresh={vi.fn()}
+              onRetryFailures={vi.fn()}
+              onDismissFailures={vi.fn()}
+              detailsHref="/alerts/notifications#notification-delivery-activity"
+              detailLevel="summary"
+              showRefresh={false}
+            />
+          )}
+        />
+      </MemoryRouter>
+    ));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'An administrator with notification settings access can review delivery activity and retry or dismiss retained failures.',
+    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent(
+      'Review delivery activity for timestamps, destinations, alerts, and errors.',
+    );
+    expect(
+      screen.queryByRole('link', { name: 'Review delivery activity' }),
+    ).not.toBeInTheDocument();
+    demoView.unmount();
+
+    // 2. Org manager (infrastructureRead: true, discoveryRead: false) keeps Review delivery activity link & copy
+    // while hiding instance-admin-only Retry/Dismiss queue buttons.
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      settingsCapabilities: {
+        infrastructureRead: true,
+        discoveryRead: false,
+      } as never,
+    });
+    const orgManagerView = render(() => (
+      <MemoryRouter>
+        <Route
+          path="*"
+          component={() => (
+            <AlertDeliveryHealthCard
+              health={degradedQueueHealth}
+              unavailable={false}
+              refreshing={false}
+              onRefresh={vi.fn()}
+              onRetryFailures={vi.fn()}
+              onDismissFailures={vi.fn()}
+              detailsHref="/alerts/notifications#notification-delivery-activity"
+              detailLevel="summary"
+              showRefresh={false}
+            />
+          )}
+        />
+      </MemoryRouter>
+    ));
+    expect(screen.getByRole('link', { name: 'Review delivery activity' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Review delivery activity for timestamps, destinations, alerts, and errors.',
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Retry retained deliveries' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Dismiss retained failures' }),
+    ).not.toBeInTheDocument();
+    orgManagerView.unmount();
+
+    // 3. Non-admin browser viewer (infrastructureRead: false) hides all dead /alerts/notifications links.
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      settingsCapabilities: {
+        infrastructureRead: false,
+        discoveryRead: false,
+      } as never,
+    });
+    const deliveryAlert = makeAlert({
+      id: 'pulse-system-notification-delivery',
+      type: 'notification-delivery',
+      resourceId: 'pulse:system',
+      resourceName: 'Pulse notification delivery',
+      message: 'Webhook failed',
+      metadata: { systemAlert: true },
+    });
+    const overviewState = createStubOverviewState([deliveryAlert], []);
+    const timelineState = createStubTimelineState();
+    render(() => (
+      <MemoryRouter>
+        <Route
+          path="*"
+          component={() => (
+            <div>
+              <AlertOverviewAlertCard
+                alert={deliveryAlert}
+                state={overviewState}
+                timelineState={timelineState}
+              />
+              <AlertDeliveryPausedCard
+                reason="not_activated"
+                activating={false}
+                onActivate={vi.fn()}
+                surface="overview"
+                setupHref="/alerts/notifications"
+              />
+              <AlertNoDestinationsCard setupHref="/alerts/notifications" onDismiss={vi.fn()} />
+            </div>
+          )}
+        />
+      </MemoryRouter>
+    ));
+    expect(
+      screen.queryByRole('link', { name: 'Review delivery activity' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Set up where alerts go' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Manage destinations' })).not.toBeInTheDocument();
+  });
 });

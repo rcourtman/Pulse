@@ -7,6 +7,8 @@ import { createSignal, onCleanup } from 'solid-js';
 import type { SecurityStatus } from '@/types/config';
 import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
+import { syncSessionCapabilities } from '@/stores/sessionCapabilities';
+import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { getAlertDeactivationSuccess } from '@/utils/alertActivationPresentation';
 import { setOrgID } from '@/utils/apiClient';
 
@@ -152,7 +154,11 @@ describe('Alerts read-only presentation', () => {
     storeFixture.alertAcknowledgementRequests = createAlertAcknowledgementRequests();
   });
 
-  afterEach(() => cleanup());
+  afterEach(() => {
+    syncSessionCapabilities(null);
+    syncSessionSettingsCapabilities({ requiresAuth: false });
+    cleanup();
+  });
 
   it('withholds configuration until the current security status is known', () => {
     locationState.pathname = '/alerts/destinations';
@@ -436,4 +442,101 @@ describe('Alerts read-only presentation', () => {
       expect(notificationStore.error).not.toHaveBeenCalled();
     },
   );
+
+  it('hides configuration tabs, skips AlertsConfigurationSurface, redirects config routes, and hides Send notifications for monitoring:read tokens', async () => {
+    const monitoringReadStatus = {
+      detailLevel: 'authenticated',
+      hasAuthentication: true,
+      requiresAuth: true,
+      apiTokenHint: 'mon...read',
+      tokenScopes: ['monitoring:read'],
+      settingsCapabilities: { infrastructureRead: false, discoveryRead: false },
+    } as SecurityStatus;
+    syncSessionCapabilities(monitoringReadStatus);
+    syncSessionSettingsCapabilities(monitoringReadStatus);
+    locationState.pathname = '/alerts/thresholds';
+
+    render(() => <Alerts securityStatus={monitoringReadStatus} />);
+
+    await waitFor(() => {
+      expect(navigateSpy).toHaveBeenCalledWith('/alerts/overview', { replace: true });
+    });
+    expect(screen.queryByTestId('alerts-config-surface')).not.toBeInTheDocument();
+    expect(configurationSurfaceSpy).not.toHaveBeenCalled();
+    expect(screen.queryByText('Thresholds')).not.toBeInTheDocument();
+    expect(screen.queryByText('Notifications')).not.toBeInTheDocument();
+    expect(screen.queryByText('Schedule')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Send notifications' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('Overview').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('History').length).toBeGreaterThan(0);
+  });
+
+  it('keeps Send notifications toggle for monitoring:write tokens without settings:read while hiding configuration tabs', async () => {
+    const monitoringWriteStatus = {
+      detailLevel: 'authenticated',
+      hasAuthentication: true,
+      requiresAuth: true,
+      apiTokenHint: 'mon...write',
+      tokenScopes: ['monitoring:read', 'monitoring:write'],
+      settingsCapabilities: { infrastructureRead: false, discoveryRead: false },
+    } as SecurityStatus;
+    syncSessionCapabilities(monitoringWriteStatus);
+    syncSessionSettingsCapabilities(monitoringWriteStatus);
+    locationState.pathname = '/alerts/overview';
+
+    render(() => <Alerts securityStatus={monitoringWriteStatus} />);
+
+    expect(await screen.findByTestId('overview-tab')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Send notifications' })).toBeChecked();
+    expect(screen.queryByTestId('alerts-config-surface')).not.toBeInTheDocument();
+    expect(configurationSurfaceSpy).not.toHaveBeenCalled();
+    expect(screen.queryByText('Thresholds')).not.toBeInTheDocument();
+    expect(screen.queryByText('Notifications')).not.toBeInTheDocument();
+    expect(screen.queryByText('Schedule')).not.toBeInTheDocument();
+  });
+
+  it('hides configuration tabs and redirects direct config routes for non-admin browser viewers', async () => {
+    const viewerStatus = {
+      detailLevel: 'authenticated',
+      hasAuthentication: true,
+      requiresAuth: true,
+      currentUsername: 'viewer',
+      settingsCapabilities: { infrastructureRead: false, discoveryRead: false },
+    } as SecurityStatus;
+    syncSessionCapabilities(viewerStatus);
+    syncSessionSettingsCapabilities(viewerStatus);
+    locationState.pathname = '/alerts/schedule';
+
+    render(() => <Alerts securityStatus={viewerStatus} />);
+
+    await waitFor(() => {
+      expect(navigateSpy).toHaveBeenCalledWith('/alerts/overview', { replace: true });
+    });
+    expect(screen.queryByTestId('alerts-config-surface')).not.toBeInTheDocument();
+    expect(configurationSurfaceSpy).not.toHaveBeenCalled();
+    expect(screen.queryByText('Thresholds')).not.toBeInTheDocument();
+    expect(screen.queryByText('Notifications')).not.toBeInTheDocument();
+    expect(screen.queryByText('Schedule')).not.toBeInTheDocument();
+  });
+
+  it('preserves configuration tabs and AlertsConfigurationSurface for org managers', async () => {
+    const orgManagerStatus = {
+      detailLevel: 'authenticated',
+      hasAuthentication: true,
+      requiresAuth: true,
+      currentUsername: 'org-owner',
+      settingsCapabilities: { infrastructureRead: true, discoveryRead: false },
+    } as SecurityStatus;
+    syncSessionCapabilities(orgManagerStatus);
+    syncSessionSettingsCapabilities(orgManagerStatus);
+    locationState.pathname = '/alerts/notifications';
+
+    render(() => <Alerts securityStatus={orgManagerStatus} />);
+
+    expect(await screen.findByTestId('alerts-config-surface')).toBeInTheDocument();
+    expect(screen.getAllByText('Thresholds').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Notifications').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Schedule').length).toBeGreaterThan(0);
+    expect(navigateSpy).not.toHaveBeenCalledWith('/alerts/overview', { replace: true });
+  });
 });

@@ -47,9 +47,12 @@ export function isAlertsConfigurationTab(tab: AlertTab): boolean {
   return tab === 'thresholds' || tab === 'destinations' || tab === 'schedule';
 }
 
-export function getAlertsTabGroups(options?: { readOnly?: boolean }): AlertTabGroup[] {
+export function getAlertsTabGroups(options?: {
+  readOnly?: boolean;
+  canConfigure?: boolean;
+}): AlertTabGroup[] {
   const groups = getLocalizedAlertTabGroups();
-  if (options?.readOnly) {
+  if (options?.readOnly || options?.canConfigure === false) {
     return groups
       .filter((group) => group.id === 'status')
       .map((group) => ({

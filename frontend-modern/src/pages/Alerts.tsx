@@ -42,7 +42,9 @@ import LayoutDashboard from 'lucide-solid/icons/layout-dashboard';
 import History from 'lucide-solid/icons/history';
 import Gauge from 'lucide-solid/icons/gauge';
 import Send from 'lucide-solid/icons/send';
+import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanAccessAlertConfiguration } from '@/stores/sessionSettingsCapabilities';
 import type { SecurityStatus } from '@/types/config';
 import { getOrgID } from '@/utils/apiClient';
 import { eventBus } from '@/stores/events';
@@ -65,6 +67,12 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
   const location = useLocation();
   const alertsActivation = useAlertsActivation();
   const readOnlySession = createMemo(() => presentationPolicyIsReadOnly());
+  const canAccessAlertConfiguration = createMemo(
+    () => !readOnlySession() && sessionCanAccessAlertConfiguration(),
+  );
+  const canToggleNotificationDelivery = createMemo(
+    () => !readOnlySession() && sessionCanWriteMonitoringMetadata(),
+  );
   const [workspaceRevision, setWorkspaceRevision] = createSignal(0);
   let disposed = false;
   const unsubscribeWorkspace = eventBus.on('org_switched', () => {
@@ -84,7 +92,7 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
       status?.requiresAuth === false ||
       status?.detailLevel === 'authenticated' ||
       status?.detailLevel === 'privileged';
-    if (!status || !readerKnown || readOnlySession()) return undefined;
+    if (!status || !readerKnown || !canAccessAlertConfiguration()) return undefined;
     return JSON.stringify([
       workspaceRevision(),
       getOrgID() || 'default',
@@ -107,11 +115,14 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
   );
 
   const handleNotificationDeliveryChange = async (enable: boolean) => {
-    if (alertsActivation.isLoading() || readOnlySession()) return;
+    if (alertsActivation.isLoading() || !canToggleNotificationDelivery()) return;
     const revision = workspaceRevision();
     const orgID = getOrgID();
     const ownsFeedback = () =>
-      !disposed && workspaceRevision() === revision && getOrgID() === orgID && !readOnlySession();
+      !disposed &&
+      workspaceRevision() === revision &&
+      getOrgID() === orgID &&
+      canToggleNotificationDelivery();
     const successMessage = enable ? getAlertActivationSuccess : getAlertDeactivationSuccess;
     const failureMessage = enable ? getAlertActivationFailure : getAlertDeactivationFailure;
     try {
@@ -145,7 +156,9 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
     const currentPath = location.pathname;
     const requestedTab = tabFromPath(currentPath);
     const tab =
-      readOnlySession() && isAlertsConfigurationTab(requestedTab) ? 'overview' : requestedTab;
+      !canAccessAlertConfiguration() && isAlertsConfigurationTab(requestedTab)
+        ? 'overview'
+        : requestedTab;
 
     if (tab !== activeTab()) {
       setActiveTab(tab);
@@ -218,7 +231,10 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
       items: { id: AlertTab; label: string; icon: JSX.Element }[];
     }[]
   >(() =>
-    getAlertsTabGroups({ readOnly: readOnlySession() }).map((group) => ({
+    getAlertsTabGroups({
+      readOnly: readOnlySession(),
+      canConfigure: canAccessAlertConfiguration(),
+    }).map((group) => ({
       ...group,
       items: group.items.map((item) => ({
         ...item,
@@ -254,7 +270,7 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
         title={headerMeta().title}
         description={headerMeta().description}
         actions={
-          <Show when={activeTab() === 'overview' && !readOnlySession()}>
+          <Show when={activeTab() === 'overview' && canToggleNotificationDelivery()}>
             <label class="flex cursor-pointer items-center gap-3">
               <span class="text-sm font-medium text-base-content">
                 {alertActivationPresentation().label}
@@ -448,7 +464,7 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
               </Show>
             </Show>
 
-            <Show when={!readOnlySession()}>
+            <Show when={canAccessAlertConfiguration()}>
               <Show
                 when={configurationReader()}
                 keyed
