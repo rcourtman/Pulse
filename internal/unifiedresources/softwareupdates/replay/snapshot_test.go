@@ -10,6 +10,9 @@ import (
 func TestSnapshotBoundaries(t *testing.T) {
 	s := snapshot()
 	for _, now := range []time.Time{s.AsOf.Add(-time.Second), s.Expires} {
+		if kernelSnapshot().ClassifyKernels(&kernelExamples(now)[0], now) != nil {
+			t.Fatal("expired kernel snapshot")
+		}
 		report := examples(now)[0]
 		if s.Classify(&report, now) != nil {
 			t.Fatal("snapshot used outside review window")

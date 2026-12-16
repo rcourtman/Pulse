@@ -74,7 +74,34 @@ func TestConsentAndEvidence(t *testing.T) {
 			if got := snapshot().Classify(&r, now); got != nil {
 				t.Fatalf("expected no classification, got %+v", got)
 			}
+			r = kernelExamples(now)[1]
+			r.Agent.PackageUpdates.Packages = examples(now)[0].Agent.PackageUpdates.Packages
+			r.Agent.PackageUpdates.PendingCount = 2
+			change(&r)
+			if got := kernelSnapshot().ClassifyKernels(&r, now); got != nil {
+				t.Fatal(got)
+			}
 		})
+	}
+}
+
+func TestKernelExamples(t *testing.T) {
+	s := kernelSnapshot()
+	now := s.AsOf.Add(time.Hour)
+	for i, r := range kernelExamples(now) {
+		got := s.ClassifyKernels(&r, now)
+		if i >= 3 {
+			if got != nil {
+				t.Fatal(r.Name, got)
+			}
+			continue
+		}
+		if len(got) != 1 || got[0].Installed != (i > 0) || (got[0].RunningRelease == "matches") != (i == 2) {
+			t.Fatal(r.Name, got)
+		}
+		if out := s.Classify(&r, now); out == nil || out.MatchedPackages != 0 || len(out.ByAdvisory) != 0 {
+			t.Fatal(out)
+		}
 	}
 }
 

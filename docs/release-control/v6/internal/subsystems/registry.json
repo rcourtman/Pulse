@@ -9628,6 +9628,20 @@
             ]
           },
           {
+            "id": "software-updates-offline-kernels",
+            "label": "offline kernel advisory evidence",
+            "match_prefixes": [],
+            "match_files": [
+              "internal/unifiedresources/softwareupdates/kernel.go"
+            ],
+            "allow_same_subsystem_tests": false,
+            "test_prefixes": [],
+            "exact_files": [
+              "internal/unifiedresources/softwareupdates/kernel_test.go",
+              "internal/unifiedresources/softwareupdates/kernel_transitions_test.go"
+            ]
+          },
+          {
             "id": "software-updates-offline-classification",
             "label": "offline advisory classification proof",
             "match_prefixes": [],

@@ -7,6 +7,7 @@ package softwareupdates
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	deb "github.com/knqyf263/go-deb-version"
@@ -27,6 +28,7 @@ type Notice struct {
 	ID, Distribution, Release, Source, Channel string
 	Withdrawn                                  bool
 	Binaries                                   []BinaryFix
+	KernelFixes                                []KernelFix
 }
 
 type BinaryFix struct {
@@ -60,10 +62,9 @@ func supportedRelease(a *unifiedresources.AgentData) string {
 	return ""
 }
 
-// Classify is stateless. The caller supplies the current authorised resource
-// at each evaluation, including after a permission change. A nil result
-// withholds all details, even counts from a previously enabled report.
-func (s Snapshot) Classify(r *unifiedresources.Resource, now time.Time) *Result {
+// observation applies the same consent, identity and freshness boundary to
+// both replays. Distribution support is specific to each evidence catalogue.
+func (s Snapshot) observation(r *unifiedresources.Resource, now time.Time) *unifiedresources.AgentData {
 	if !agentshost.DevelopmentAPTMetadata || r == nil || r.Type != unifiedresources.ResourceTypeAgent || r.Proxmox != nil {
 		return nil
 	}
@@ -76,10 +77,7 @@ func (s Snapshot) Classify(r *unifiedresources.Resource, now time.Time) *Result 
 	if delivery, ok := r.SourceStatus[unifiedresources.SourceAgent]; ok && (delivery.Status != "online" || delivery.Error != "") {
 		return nil
 	}
-	// Only the two reviewed amd64 distribution branches are represented.
-	// A Proxmox summary alone cannot identify a Debian binary or its origin.
-	release := supportedRelease(a)
-	if release == "" || (a.Architecture != "amd64" && a.Architecture != "x86_64") ||
+	if (a.Architecture != "amd64" && a.Architecture != "x86_64") ||
 		s.AsOf.IsZero() || now.Before(s.AsOf) || !now.Before(s.Expires) || len(s.Notices) == 0 {
 		return nil
 	}
@@ -100,13 +98,31 @@ func (s Snapshot) Classify(r *unifiedresources.Resource, now time.Time) *Result 
 		}
 		ids[n.ID] = true
 	}
-	result := &Result{ByAdvisory: make(map[string][]string), Omitted: p.PendingCount - len(p.Packages)}
 	seen := make(map[string]bool)
 	for _, pkg := range p.Packages {
 		if pkg.Name == "" || seen[pkg.Name] {
 			return nil
 		}
 		seen[pkg.Name] = true
+	}
+	return a
+}
+
+// Classify is stateless. The caller supplies the current authorised resource
+// at each evaluation, including after a permission change. A nil result
+// withholds all details, even counts from a previously enabled report.
+func (s Snapshot) Classify(r *unifiedresources.Resource, now time.Time) *Result {
+	a := s.observation(r, now)
+	if a == nil {
+		return nil
+	}
+	release := supportedRelease(a)
+	if release == "" {
+		return nil
+	}
+	p := a.PackageUpdates
+	result := &Result{ByAdvisory: make(map[string][]string), Omitted: p.PendingCount - len(p.Packages)}
+	for _, pkg := range p.Packages {
 		matched := false
 		for _, n := range s.Notices {
 			if n.Distribution != a.OSName || n.Release != release || !n.matches(pkg) {
@@ -125,7 +141,10 @@ func (s Snapshot) Classify(r *unifiedresources.Resource, now time.Time) *Result 
 }
 
 func (n Notice) matches(p unifiedresources.AgentPackageUpdate) bool {
-	if n.Withdrawn || n.Channel != "standard" || n.Source == "" {
+	// A kernel metapackage proposal never establishes an image transaction.
+	if n.Withdrawn || n.Channel != "standard" || n.Source == "" || len(n.KernelFixes) != 0 ||
+		n.Source == "linux-meta" || strings.HasPrefix(n.Source, "linux-meta-") ||
+		strings.HasPrefix(p.Name, "linux-image-") || strings.HasPrefix(p.Name, "proxmox-kernel-") || strings.HasPrefix(p.Name, "pve-kernel-") {
 		return false
 	}
 	for _, b := range n.Binaries {

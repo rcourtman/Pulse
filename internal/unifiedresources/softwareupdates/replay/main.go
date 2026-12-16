@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	host "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
 func main() {
@@ -31,6 +32,50 @@ func main() {
 		for _, id := range slices.Sorted(maps.Keys(result.ByAdvisory)) {
 			fmt.Printf("  %s  %s\n", id, strings.Join(result.ByAdvisory[id], ", "))
 		}
+	}
+	fmt.Println("Offline kernel examples · published images only")
+	kernels := kernelSnapshot()
+	for _, sample := range kernelExamples(now) {
+		findings := kernels.ClassifyKernels(&sample, now)
+		if len(findings) == 0 {
+			fmt.Printf("%s · classification withheld\n", sample.Name)
+		}
+		for _, k := range findings {
+			state := "published"
+			if k.Installed {
+				state = "installed"
+			}
+			fmt.Printf("%s · %s · %s %s · running release %s\n", sample.Name, k.Advisory, k.Published.Package, state, k.RunningRelease)
+		}
+	}
+}
+
+// Model the server's consent boundary with synthetic local report settings.
+func kernelExamples(now time.Time) []unifiedresources.Resource {
+	makeReport := func(name string, idx int, grant bool, running string, images ...host.KernelImage) unifiedresources.Resource {
+		r := examples(now)[idx]
+		r.Name = name
+		r.Agent.KernelVersion = running
+		p := r.Agent.PackageUpdates
+		p.PendingCount, p.Packages = 0, nil
+		var report host.Report
+		report.Agent.Version = r.Agent.AgentVersion
+		report.Host.APTChecksEnabled = new(r.Agent.APTCheckState == "enabled")
+		report.Host.KernelInventoryEnabled = grant
+		if report.AllowsKernelInventory() {
+			p.KernelInventory = (&host.KernelInventory{Images: images}).Validated()
+		}
+		return r
+	}
+	old := image("6.12.118+deb13-amd64", "6.12.118-1")
+	fixed := image("6.12.121+deb13-amd64", "6.12.121-1")
+	ubuntu := image("6.8.0-155-generic", "6.8.0-155.155")
+	return []unifiedresources.Resource{
+		makeReport("Earlier Debian image", 0, true, old.Release, old),
+		makeReport("Both Debian images", 0, true, old.Release, old, fixed),
+		makeReport("Ubuntu image", 1, true, ubuntu.Release, ubuntu),
+		makeReport("Inventory revoked", 1, false, ubuntu.Release, ubuntu),
+		makeReport("APT revoked", 2, true, fixed.Release, fixed),
 	}
 }
 

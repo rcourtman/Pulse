@@ -8,6 +8,15 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
+func TestKernelProposalsDoNotBecomePackageFixes(t *testing.T) {
+	for _, name := range []string{"linux-generic", "linux-image-generic", "linux-image-6.8.0-155-generic", "proxmox-kernel-7.0", "pve-kernel-6.8"} {
+		n := Notice{Channel: "standard", Source: "linux-meta", Binaries: []BinaryFix{{Name: name, Fixed: "2", From: []string{"1"}}}}
+		if n.matches(unifiedresources.AgentPackageUpdate{Name: name, InstalledVersion: "1", AvailableVersion: "2"}) {
+			t.Fatal(name)
+		}
+	}
+}
+
 func TestBinaryVersionOrder(t *testing.T) {
 	for _, tc := range []struct {
 		from, fixed string
