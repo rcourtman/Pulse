@@ -1578,7 +1578,15 @@ alert was generated, routed or delivered to the intended recipient.
 
 - Open **Alerts → Notifications**. If **Notifications are paused** is shown,
   configured destinations and a successful test do not enable real delivery.
-  Turn delivery on there only when you intend to send alerts.
+  Turn delivery on there only when you intend to send alerts. The configuration
+  tabs (**Thresholds**, **Schedule**, **Notifications**) and the **Send
+  notifications** toggle require an organization-manager or
+  instance-administrator browser session (or an API token with `settings:read`
+  to view and `settings:write` or `monitoring:write` to change delivery state)
+  and are hidden in read-only sessions. Non-admin viewers and scoped API tokens
+  without `settings:read` stay on **Overview** and **History** and skip
+  `GET /api/notifications/health` checks so they do not see a false
+  `Notification delivery status is unavailable` banner.
 - Check the affected alert, the destination's **Enabled** state and
   [minimum severity and tag filters](CONFIGURATION.md#destination-severity-and-tag-routing).
   Both must match: an empty tag filter does not bypass minimum severity, and
@@ -1667,7 +1675,13 @@ alert instead; do not use a batch retry to test a settings edit.
 Use **Dismiss retained failures** only when those deliveries should not be sent.
 Dismissal clears the warning without retrying them; delivery history remains.
 Neither action deletes the audit trail. Do not delete `notification_queue.db`
-or audit data to clear the warning.
+or audit data to clear the warning. Because the persistent notification queue is
+instance-shared, **Retry retained deliveries** and **Dismiss retained failures**
+require an instance-administrator session (or an API token with `settings:write`
+or `*`) and are hidden in read-only sessions. Organization-scoped managers can
+still inspect delivery health and **Recent delivery activity**, while sessions
+that cannot open **Alerts → Notifications** see summary copy asking an
+administrator with notification settings access to review delivery activity.
 
 #### Pause and cancellation limits
 

@@ -819,6 +819,38 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
 
+    def test_operational_trust_actions_and_alerts_ui_scope_gating_match_frontend(self):
+        doc = normalized(TRUST_DOC)
+        actions_tsx = (ROOT / "frontend-modern/src/pages/Actions.tsx").read_text(encoding="utf-8")
+        caps_ts = (ROOT / "frontend-modern/src/stores/sessionSettingsCapabilities.ts").read_text(encoding="utf-8")
+        overview_tsx = (ROOT / "frontend-modern/src/features/alerts/OverviewTab.tsx").read_text(encoding="utf-8")
+        health_card_tsx = (ROOT / "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx").read_text(encoding="utf-8")
+
+        for source_name, content, marker in (
+            ("Actions.tsx", actions_tsx, "sessionCanApproveActions"),
+            ("Actions.tsx", actions_tsx, "sessionCanDiscoverNodes"),
+            ("Actions.tsx", actions_tsx, "Action review requires approval access"),
+            ("sessionSettingsCapabilities.ts", caps_ts, "export function sessionCanAccessAlertConfiguration()"),
+            ("sessionSettingsCapabilities.ts", caps_ts, "export function sessionCanReadNotificationHealth()"),
+            ("sessionSettingsCapabilities.ts", caps_ts, "export function sessionCanManageNotificationQueue()"),
+            ("OverviewTab.tsx", overview_tsx, "sessionCanReadNotificationHealth"),
+            ("AlertDeliveryHealthCard.tsx", health_card_tsx, "sessionCanManageNotificationQueue"),
+        ):
+            with self.subTest(source=source_name, marker=marker):
+                self.assertIn(marker, content)
+
+        for doc_token in (
+            "**Configuration tabs, delivery health, and queue recovery access:**",
+            "**Alerts** configuration tabs (**Thresholds**, **Schedule**, **Notifications**) require an organization-manager or instance-administrator browser session (or an API token with `settings:read` or `*`) and are hidden in read-only sessions",
+            "**Alerts → Overview** skips `GET /api/notifications/health` probes for sessions without notification-health access",
+            "queue-level **Retry retained deliveries** and **Dismiss retained failures** controls require an instance administrator (or an API token with `settings:write` or `*`) rather than an organization-scoped manager",
+            "In the **Actions** (`/actions`) UI, browser sessions without action approval access",
+            "**Action review requires approval access**",
+            "Patrol watch-only autonomy checks (`/api/ai/patrol/autonomy`) additionally require administrator `settings:write` authority",
+        ):
+            with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
+                self.assertIn(doc_token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
