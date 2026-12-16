@@ -4,6 +4,16 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Skip agent lookup rebuild on token-authenticated host reports (#6995)
+- Gate org bootstrap and global banner settings actions on session scopes (#6994)
+- Align Operational Trust and RBAC Help with Patrol finding scope gates (#6993)
+- Gate Patrol findings, notes, investigations, and action labels (#6991)
+- Align Alerting and RBAC Help with threshold/schedule read-only gates (#6992)
+- Align Alerting, Auto-Update, and RBAC Help with write-scope gates (#6989)
+- Gate alert threshold and schedule controls on write capability (#6988)
+- Report Go runtime heap counters in the memory watch (#6987)
+- Release v6.11.0-beta.6 (#6986)
+- Gate server update banner and remote-command minting on write scopes (#6985)
 - ci(msp-startup): cache Go build objects and skip test/receipt paths (#6984)
 - Gate alert destinations and theme/layout saves by session write scopes (#6983)
 - Group software updates by maintenance need and report coverage (#6981)
