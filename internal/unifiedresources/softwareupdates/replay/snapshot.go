@@ -65,6 +65,7 @@ func kernelSnapshot() softwareupdates.Snapshot {
 	add("12", "DLA-4974-1", image("6.1.0-57-amd64", "6.1.192-3"))
 	add("12", "DLA-4991-1", image("6.1.0-58-amd64", "6.1.194-1"))
 	add("13", "DSA-6688-1", image("6.12.118+deb13-amd64", "6.12.118-1"))
+	add("22.04", "USN-6686-1")
 	add("24.04", "USN-9768-1", image("6.8.0-151-generic", "6.8.0-151.151"))
 	add("24.04", "USN-6816-1")
 	add("24.04", "USN-7383-1", image("6.8.0-55-generic", "6.8.0-55.57"))

@@ -23,6 +23,10 @@ func TestKernelCatalogueIntegrity(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing or ambiguous archive record for %+v", k)
 		}
+		issued := kernelEvidenceByID[k].issued
+		if !ReviewedKernelRecord(n, issued) || ReviewedKernelRecord(n, issued.Add(-time.Second)) {
+			t.Fatalf("invalid reconciliation boundary for %+v", k)
+		}
 		image := n.KernelFixes[0].Image
 		key := kernelBinaryKey{k.release, image.Package, image.Version}
 		if id, duplicate := seen[key]; duplicate {
