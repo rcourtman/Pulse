@@ -279,6 +279,15 @@ type HostInfo struct {
 	StorageCleanup   *StorageCleanupStatus `json:"storageCleanup,omitempty"`
 }
 
+// Development agents supply one reason in place of a refresh marker.
+// An empty reason and no marker carry no evidence, including on older agents.
+const (
+	APTListsMissing         = "lists-missing"
+	APTRefreshUnknown       = "refresh-unknown"
+	APTMetadataUnverifiable = "unverifiable"
+	APTScanIncomplete       = "incomplete"
+)
+
 // PackageUpdateStatus is the agent-authored, read-only package posture for
 // the host OS. It reports only package identifiers and versions; execution is
 // a separate typed agent operation and never accepts model-authored commands.
@@ -291,6 +300,7 @@ type PackageUpdateStatus struct {
 	// The latest local refresh marker visible at check time. It does not
 	// guarantee that every repository was reachable.
 	APTRefreshMarkerAt time.Time `json:"aptRefreshMarkerAt,omitzero"`
+	APTMetadataIssue   string    `json:"aptMetadataIssue,omitempty"`
 	CheckedAt          time.Time `json:"checkedAt,omitempty"`
 	RebootRequired     bool      `json:"rebootRequired,omitempty"`
 	Error              string    `json:"error,omitempty"`

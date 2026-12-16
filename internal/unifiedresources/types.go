@@ -950,6 +950,7 @@ type AgentPackageUpdateMeta struct {
 	PendingCount       int                  `json:"pendingCount"`
 	Packages           []AgentPackageUpdate `json:"packages,omitempty"`
 	APTRefreshMarkerAt time.Time            `json:"aptRefreshMarkerAt,omitzero"`
+	APTMetadataIssue   string               `json:"aptMetadataIssue,omitempty"`
 	CheckedAt          time.Time            `json:"checkedAt,omitempty"`
 	ObservedAt         time.Time            `json:"observedAt,omitempty"`
 	RebootRequired     bool                 `json:"rebootRequired,omitempty"`

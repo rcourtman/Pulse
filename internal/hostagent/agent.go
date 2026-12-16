@@ -432,7 +432,7 @@ func New(cfg Config) (*Agent, error) {
 
 	packageUpdates, storageCleanup := configurePackageManagers(platform, cfg.EnableAPTUpdateChecks, cfg.packageUpdates, cfg.storageCleanup)
 	if inspector, ok := packageUpdates.(*packageUpdateInspector); ok && allowAPTMetadata(agentVersion, cfg.EnableAPTUpdateChecks) {
-		inspector.manager.aptRefreshMarker = localAPTRefreshMarker
+		inspector.manager.aptMetadata = localAPTMetadata
 	}
 	// The collector's command client does not own package remediation. Its
 	// report-only inspector must not make legacy host_update calls feasible.
@@ -1337,6 +1337,7 @@ func (a *Agent) loadPersistedReportQueue(queue *utils.Queue[agentshost.Report], 
 		} else if status := item.Host.PackageUpdates; status != nil &&
 			(!allowAPTMetadata(a.agentVersion, a.cfg.EnableAPTUpdateChecks) || item.Host.APTChecksEnabled == nil || !*item.Host.APTChecksEnabled) {
 			status.APTRefreshMarkerAt = time.Time{}
+			status.APTMetadataIssue = ""
 		}
 		queue.Push(item)
 	}
@@ -1544,6 +1545,7 @@ func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapsho
 		PendingCount:       snapshot.PendingCount,
 		Packages:           packages,
 		APTRefreshMarkerAt: snapshot.APTRefreshMarkerAt,
+		APTMetadataIssue:   snapshot.APTMetadataIssue,
 		CheckedAt:          snapshot.CheckedAt,
 		RebootRequired:     snapshot.RebootRequired,
 		Error:              snapshot.Error,

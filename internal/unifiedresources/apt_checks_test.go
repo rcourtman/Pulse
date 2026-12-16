@@ -18,6 +18,12 @@ func TestAPTRefreshMarkerProjection(t *testing.T) {
 	if got == nil || !got.APTRefreshMarkerAt.Equal(marker) || !got.CheckedAt.Equal(checked) {
 		t.Fatalf("lost independent marker and check timestamps: %+v", got)
 	}
+	host.PackageUpdates.APTRefreshMarkerAt = time.Time{}
+	host.PackageUpdates.APTMetadataIssue = "incomplete"
+	resource, _ = resourceFromHost(host)
+	if got := resource.Agent.PackageUpdates; got == nil || got.APTMetadataIssue != "incomplete" || !got.APTRefreshMarkerAt.IsZero() {
+		t.Fatalf("lost metadata issue: %+v", got)
+	}
 }
 
 func TestAPTResourceNeedsPlatformEvidence(t *testing.T) {

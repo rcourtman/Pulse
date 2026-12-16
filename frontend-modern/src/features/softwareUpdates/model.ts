@@ -10,6 +10,7 @@ export type UpdateCheck = {
   source: 'APT' | 'Proxmox' | 'Image registry';
   checkedAt?: number;
   aptRefreshMarkerAt?: number;
+  metadataDetail?: string;
   // A missing count always means unknown, even if the wire value defaults to zero.
   count?: number;
   problem?: string;
@@ -37,6 +38,37 @@ function time(value?: string) {
 
 const day = 24 * 60 * 60_000;
 
+function metadataProblem(issue: HostPackageUpdateStatus['aptMetadataIssue']) {
+  switch (issue) {
+    case 'lists-missing':
+      return {
+        problem: 'No local package lists found',
+        metadataDetail:
+          'The agent found no usable package lists in the standard APT folder. Check whether this machine keeps its lists elsewhere or clears them after use.',
+      };
+    case 'refresh-unknown':
+      return {
+        problem: 'Package lists found, refresh time unknown',
+        metadataDetail:
+          'The agent found a local package list but no usable refresh time. Check when this machine last refreshed its lists.',
+      };
+    case 'unverifiable':
+      return {
+        problem: 'Unable to verify package lists',
+        metadataDetail:
+          'The agent could not verify the local APT files or their timestamps. Check the APT folder and the machine’s clock.',
+      };
+    case 'incomplete':
+      return {
+        problem: 'Package list check incomplete',
+        metadataDetail:
+          'The agent reached its scan limit before finding a usable list. Check the package lists on this machine.',
+      };
+    default:
+      return { problem: 'APT list refresh unknown' };
+  }
+}
+
 function observation(check: UpdateCheck, resource: Resource, now: number): UpdateCheck {
   if (check.problem) return check;
   if (check.source === 'APT' && resource.agent?.stale) {
@@ -62,6 +94,14 @@ function observation(check: UpdateCheck, resource: Resource, now: number): Updat
   // Use the same review window for both clocks. Receiving a cached result
   // again cannot make its package lists newer.
   const marker = check.aptRefreshMarkerAt;
+  const apt = resource.agent?.packageUpdates;
+  if (apt?.aptMetadataIssue) {
+    return {
+      ...check,
+      aptRefreshMarkerAt: undefined,
+      ...metadataProblem(apt.aptRefreshMarkerAt ? undefined : apt.aptMetadataIssue),
+    };
+  }
   if (!marker || !check.checkedAt || marker > check.checkedAt || marker > now) {
     return { ...check, aptRefreshMarkerAt: undefined, problem: 'APT list refresh unknown' };
   }

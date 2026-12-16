@@ -47,11 +47,11 @@ func TestAPTConsentAcrossUpgradeAndRevocation(t *testing.T) {
 			var calls atomic.Int32
 			if step.consent {
 				manager := agent.packageUpdates.(*packageUpdateInspector).manager
-				if (manager.aptRefreshMarker != nil) != allowAPTMetadata("dev", true) {
+				if (manager.aptMetadata != nil) != allowAPTMetadata("dev", true) {
 					t.Fatal("unexpected metadata inspection authority")
 				}
-				if manager.aptRefreshMarker != nil {
-					manager.aptRefreshMarker = func(checked time.Time) time.Time { return checked.Add(-time.Hour) }
+				if manager.aptMetadata != nil {
+					manager.aptMetadata = func(time.Time) (time.Time, string) { return time.Time{}, host.APTListsMissing }
 				}
 				manager.lookPath = func(string) (string, error) { return "/usr/bin/apt-get", nil }
 				manager.stat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
@@ -69,7 +69,7 @@ func TestAPTConsentAcrossUpgradeAndRevocation(t *testing.T) {
 					t.Fatal("missing or incorrect local APT permission")
 				}
 				status := report.Host.PackageUpdates
-				if status != nil && !status.APTRefreshMarkerAt.IsZero() != allowAPTMetadata("dev", step.consent) {
+				if status != nil && (status.APTMetadataIssue == host.APTListsMissing) != allowAPTMetadata("dev", step.consent) {
 					t.Fatal("incorrect APT metadata evidence")
 				}
 				if (status != nil) != step.consent || (status != nil && (status.PendingCount != 1 || calls.Load() != 1)) {
@@ -91,7 +91,7 @@ func TestAPTConsentAppliesToPersistedReports(t *testing.T) {
 			Hostname: "keep",
 			PackageUpdates: &host.PackageUpdateStatus{
 				PendingCount: 1, InventoryHash: "old", Packages: []host.PackageUpdate{{Name: "private"}},
-				APTRefreshMarkerAt: time.Now(),
+				APTRefreshMarkerAt: time.Now(), APTMetadataIssue: host.APTListsMissing,
 			},
 		}}
 		a.reportBuffer.Push(report)
@@ -104,7 +104,7 @@ func TestAPTConsentAppliesToPersistedReports(t *testing.T) {
 		a.loadPersistedObserverBuffers()
 		for _, queue := range []*utils.Queue[host.Report]{a.reportBuffer, a.observerReporters[0].reportBuffer} {
 			got, ok := queue.Pop()
-			if got.Host.PackageUpdates != nil && !got.Host.PackageUpdates.APTRefreshMarkerAt.IsZero() {
+			if got.Host.PackageUpdates != nil && (!got.Host.PackageUpdates.APTRefreshMarkerAt.IsZero() || got.Host.PackageUpdates.APTMetadataIssue != "") {
 				t.Fatal("replayed development evidence after switching builds")
 			}
 			if !ok || got.Host.Hostname != "keep" || (got.Host.PackageUpdates != nil) != allow || got.Host.APTChecksEnabled != nil {

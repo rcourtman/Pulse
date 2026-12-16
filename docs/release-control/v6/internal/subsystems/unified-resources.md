@@ -4429,6 +4429,8 @@ Development builds evaluate the APT refresh marker and simulation time separatel
 
 Show the age of the recorded refresh alongside the current APT result, using the same server clock for display and expiry. A zero describes what the local lists showed. A recorded refresh can miss repositories. Keep the exact check and refresh times separate, and never attach APT list age to an independent Proxmox count or conflicting reports.
 
+An opted-in development agent reports either a refresh marker or one aptMetadataIssue after a successful simulation. Inspect names, file types, sizes and modification times only. A missing standard lists directory or a completed scan with no usable index means lists-missing. An index without a usable timestamp means refresh-unknown. Unsafe paths, failed reads or a future marker mean unverifiable. Reaching the scan limit without proving absence means incomplete. Do not transmit repository names, paths or raw errors. A report with neither field, an unknown reason or contradictory evidence remains undated. All such counts remain historical.
+
 The agent's aptCheckState distinguishes permission from a package count. A disabled state needs the existing APT capability observation. Unsupported and unknown observations cannot be counted as disabled machines. Count each reporting agent once across linked resources.
 
 ### Infrastructure Map macOS host version normalization and storage capacity bytes projection (27 November 2026)

@@ -5892,7 +5892,7 @@ Agent` secondary handoff against the live setup wizard instead of relying
 
 ## Current State
 
-Only an unstamped Linux development collector with local APT permission inspects refresh markers and checks for a nonempty package index after a successful simulation. It uses file metadata under `/var/lib/apt`, issues no extra commands and reports no file names or repository details. An action runner or a release agent never enables the observation.
+Only an unstamped Linux development collector with local APT permission inspects refresh markers and checks for a nonempty package index after a successful simulation. It uses file metadata under `/var/lib/apt`, issues no extra commands and reports no file names or repository details. An action runner or a release agent never enables the observation. A completed scan with no usable list is distinct from a missing refresh time, a verification error or reaching the 4096-entry limit. The collector sends only a fixed reason when it cannot establish the marker. It never reads package list contents for this check.
 
 APT checks default to off on agent upgrade. Normal builds show the transition and local opt-in steps in Settings > Infrastructure. The collector reports permission separately from package results. The installed collector test covers default denial, temporary permission and revocation on both monitoring profiles.
 

@@ -168,7 +168,44 @@ test("development builds open software updates from the header and on reload", a
     lastSeen: Date.now(),
     type: "agent",
   };
+  const metadataCases = [
+    [
+      "Stone",
+      "lists-missing",
+      "No local package lists found",
+      "standard APT folder",
+    ],
+    [
+      "Ocean",
+      "refresh-unknown",
+      "Package lists found, refresh time unknown",
+      "no usable refresh time",
+    ],
+    [
+      "Maple",
+      "unverifiable",
+      "Unable to verify package lists",
+      "machine’s clock",
+    ],
+    ["Reed", "incomplete", "Package list check incomplete", "scan limit"],
+  ];
   const data = [
+    ...metadataCases.map(([name, aptMetadataIssue]) => ({
+      ...base,
+      id: name,
+      name,
+      displayName: name,
+      agent: {
+        aptCheckState: "enabled",
+        packageUpdates: {
+          supported: true,
+          manager: "apt",
+          pendingCount: 0,
+          checkedAt,
+          aptMetadataIssue,
+        },
+      },
+    })),
     { ...base, id: "quiet", name: "Quiet", displayName: "Quiet", agent: {} },
     {
       ...base,
@@ -331,6 +368,17 @@ test("development builds open software updates from the header and on reload", a
   );
   await expect(gateway).toHaveCount(0);
   await expect(orchard).toHaveCount(0);
+  for (const [name, , label, detail] of metadataCases) {
+    const row = page.getByRole("button", { name: new RegExp(name) });
+    await expect(row).toContainText(label);
+    await row.press("Enter");
+    await expect(page.getByText(detail, { exact: false })).toBeVisible();
+    await expect(
+      page.getByText("The agent last reported 0 pending packages."),
+    ).toBeVisible();
+    await row.press("Space");
+    await expect(row).toHaveAttribute("aria-expanded", "false");
+  }
   const vault = page.getByRole("button", { name: /Vault/ });
   await expect(vault).toContainText("APT list refresh over 24 hours ago");
   await vault.press("Enter");
@@ -343,7 +391,9 @@ test("development builds open software updates from the header and on reload", a
   await expect(
     page.getByText("The agent last reported 2 pending packages."),
   ).toBeVisible();
-  await expect(page.getByText(/No updates found in local lists/)).toHaveCount(0);
+  await expect(page.getByText(/No updates found in local lists/)).toHaveCount(
+    0,
+  );
   await page.getByRole("searchbox", { name: /Search systems/ }).fill("openssl");
   await page.getByRole("button", { name: "Clear filters" }).click();
   await page.getByRole("button", { name: /Web service/ }).click();

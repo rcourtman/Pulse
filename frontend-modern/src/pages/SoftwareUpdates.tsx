@@ -80,7 +80,8 @@ function CheckDetails(props: { check: UpdateCheck }) {
           when={check().aptRefreshMarkerAt}
           fallback={
             <p class="text-muted">
-              The agent could not confirm when the local package lists were refreshed.
+              {check().metadataDetail ??
+                'The agent could not confirm when the local package lists were refreshed.'}
             </p>
           }
         >
@@ -94,7 +95,7 @@ function CheckDetails(props: { check: UpdateCheck }) {
             </p>
           )}
         </Show>
-        <Show when={check().problem}>
+        <Show when={check().problem && !check().metadataDetail}>
           <p>Check the package lists on this machine before relying on this count.</p>
         </Show>
       </Show>
@@ -186,9 +187,9 @@ export default function SoftwareUpdates() {
       />
       <AptPermission>
         <p>
-          With APT checks enabled, development agents also look for a local package index and send
-          Pulse and configured observers the latest recorded refresh time when available. This check
-          never refreshes the lists.
+          With APT checks enabled, development agents check local package list names, sizes and
+          refresh times. Pulse and configured observers receive the recorded refresh time or a
+          reason it could not be verified. This check never refreshes the lists.
         </p>
       </AptPermission>
       <Switch>
