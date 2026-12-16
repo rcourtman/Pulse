@@ -4,6 +4,19 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- ci(msp-startup): cache Go build objects and skip test/receipt paths (#6984)
+- Gate alert destinations and theme/layout saves by session write scopes (#6983)
+- Group software updates by maintenance need and report coverage (#6981)
+- Align RBAC and Unified Resources Help with Patrol and Manage gates (#6982)
+- Align Operational Trust Help with Patrol and operator scope gating (#6979)
+- Align Configuration Help with SSO, auto-update, and AI outbound controls (#6978)
+- Explain why Pulse cannot verify local APT package lists (#6977)
+- Gate operator remediation controls and notice links on scopes (#6976)
+- ci(benchmarks): cache non-race Go build objects across benchmark shards (#6975)
+- Gate Patrol polling and controls on session scopes and read-only (#6972)
+- Release v6.11.0-beta.6 (#6973)
+- Show recorded APT list age alongside local package counts (#6971)
+- build(deps): upgrade golang.org/x/net to v0.64.0 and semver lockfile (#6969)
 - Document /api/security/status capabilities in API and Proxy Auth Help (#6970)
 - Align Help and doc-parity tests with #6966 alertPolicyWrite split (#6968)
 - Expose alertPolicyWrite and split alert policy from destinations (#6966)
