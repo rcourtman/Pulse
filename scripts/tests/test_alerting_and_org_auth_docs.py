@@ -419,6 +419,39 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         layout_ts = (ROOT / "frontend-modern/src/utils/layout.ts").read_text(encoding="utf-8")
         self.assertIn("sessionCanReadSystemSettings()", layout_ts)
 
+    def test_alert_thresholds_and_schedule_readonly_gating_docs(self):
+        alerting_mirror = ROOT / "frontend-modern/public/docs/ALERTING.md"
+        rbac_mirror = ROOT / "frontend-modern/public/docs/RBAC.md"
+        self.assertEqual(ALERTING_DOC.read_bytes(), alerting_mirror.read_bytes())
+        self.assertEqual(RBAC_DOC.read_bytes(), rbac_mirror.read_bytes())
+
+        alerting_text = normalized(ALERTING_DOC)
+        rbac_text = normalized(RBAC_DOC)
+
+        for token in (
+            "When a session can open **Alerts → Thresholds** or **Alerts → Schedule** without alert-policy write capability, Pulse shows an inline notice that distinguishes a read-only session from one missing `monitoring:write`.",
+            "Saved thresholds, **Alert Delay (s)** disclosure panels, overrides, notes, and schedule settings stay readable while inputs, tag filters, **Reset defaults**, bulk-edit controls, row Edit/Timer/Revert actions, pair-validation quick-fix buttons, and schedule controls are disabled or hidden.",
+        ):
+            with self.subTest(doc="ALERTING.md", token=token):
+                self.assertIn(token, alerting_text)
+
+        self.assertIn(
+            "Sessions that can view **Thresholds** or **Schedule** without alert-policy write capability see an inline notice distinguishing a read-only session from missing `monitoring:write` while keeping saved thresholds, **Alert Delay (s)** disclosures, overrides, notes, and schedules readable with mutation controls disabled or hidden.",
+            rbac_text,
+        )
+
+        surface = (ROOT / "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx").read_text(encoding="utf-8")
+        self.assertIn('data-testid="alerts-policy-readonly-notice"', surface)
+        self.assertIn("presentationPolicyIsReadOnly()", surface)
+        self.assertIn("This read-only session can view alert thresholds and schedule settings, but cannot save changes.", surface)
+
+        thresholds_tab = (ROOT / "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx").read_text(encoding="utf-8")
+        self.assertIn("const canWritePolicy = () => props.canWritePolicy?.() !== false;", thresholds_tab)
+        self.assertIn("disabled={!canWritePolicy()}", thresholds_tab)
+
+        schedule_tab = (ROOT / "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx").read_text(encoding="utf-8")
+        self.assertIn("disabled={!canWritePolicy()}", schedule_tab)
+
 
 if __name__ == "__main__":
     unittest.main()

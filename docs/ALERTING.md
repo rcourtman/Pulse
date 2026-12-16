@@ -311,7 +311,14 @@ holding an explicit RBAC `write` grant on `alerts` (such as the built-in
 API tokens). Non-admin RBAC alert operators save threshold and schedule changes
 through `PUT /api/alerts/config` without reading or writing
 `/api/notifications/*`, and existing escalation targets are preserved on
-**Schedule** while destination details stay restricted. When **Review delivery
+**Schedule** while destination details stay restricted. When a session can open
+**Alerts → Thresholds** or **Alerts → Schedule** without alert-policy write
+capability, Pulse shows an inline notice that distinguishes a read-only session
+from one missing `monitoring:write`. Saved thresholds, **Alert Delay (s)**
+disclosure panels, overrides, notes, and schedule settings stay readable while
+inputs, tag filters, **Reset defaults**, bulk-edit controls, row
+Edit/Timer/Revert actions, pair-validation quick-fix buttons, and schedule
+controls are disabled or hidden. When **Review delivery
 activity** is unavailable, the delivery summary asks you to contact an
 administrator instead. **Retry retained deliveries** and **Dismiss retained
 failures** require a writable instance-administrator session (or instance-wide
