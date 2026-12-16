@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -34,6 +35,7 @@ class DockerDouble:
     """Record real helper invocations; supply local deterministic saved bytes."""
 
     def __init__(self):
+        self.lock = threading.Lock()
         self.calls = []
         self.fail = None
         self.records = {
@@ -48,7 +50,8 @@ class DockerDouble:
         self.records["pulse-e2e-seed:test"]["Config"]["Labels"] = None
 
     def __call__(self, *args, capture=False):
-        self.calls.append(args)
+        with self.lock:
+            self.calls.append(args)
         if self.fail and args[:len(self.fail)] == self.fail:
             raise subprocess.CalledProcessError(1, args)
         if args == ("git", "rev-parse", "HEAD"):
@@ -104,12 +107,17 @@ class E2EImageBundleTest(unittest.TestCase):
         IMAGES.build(self.directory, IDENTITY)
         builds = [args for args in self.docker.calls if args[:2] == ("docker", "build")]
         self.assertEqual(len(builds), 2)
-        self.assertEqual(builds[0], (
+        expected_pulse = (
             "docker", "build", "--platform=linux/amd64", "--label",
             f"{IMAGES.REVISION_LABEL}={SOURCE}", "-t", "pulse:test", "--target",
             "e2e_runtime", "--build-arg", "GO_BUILD_TAGS=", ".",
-        ))
-        self.assertEqual(builds[1][-3:], ("-t", "pulse-mock-github:test", "./tests/integration/mock-github-server"))
+        )
+        expected_mock = (
+            "docker", "build", "--platform=linux/amd64", "--label",
+            f"{IMAGES.REVISION_LABEL}={SOURCE}", "-t", "pulse-mock-github:test",
+            "./tests/integration/mock-github-server",
+        )
+        self.assertEqual(set(builds), {expected_pulse, expected_mock})
         pulls = [args for args in self.docker.calls if args[:3] == ("docker", "image", "pull")]
         self.assertEqual(pulls, [("docker", "image", "pull", "--platform=linux/amd64", IMAGES.seed_image())])
         saved = next(args for args in self.docker.calls if args[:3] == ("docker", "image", "save"))
@@ -124,6 +132,19 @@ class E2EImageBundleTest(unittest.TestCase):
         self.assertEqual(self.docker.calls[0], ("docker", "image", "load", "--input", str(self.directory / IMAGES.ARCHIVE)))
         self.assertEqual(len(self.docker.calls), 4)  # one load, three identity reads
         self.assertFalse(any("build" in args or "pull" in args for args in self.docker.calls))
+
+    def test_independent_image_builds_and_seed_pull_run_concurrently(self):
+        barrier = threading.Barrier(3, timeout=5)
+        original = self.docker
+
+        def synchronized(*args, capture=False):
+            if args[:2] == ("docker", "build") or args[:3] == ("docker", "image", "pull"):
+                barrier.wait()
+            return original(*args, capture=capture)
+
+        with patch.object(IMAGES, "run", synchronized):
+            IMAGES.build(self.directory, IDENTITY)
+        self.assertTrue((self.directory / IMAGES.MANIFEST).is_file())
 
     def test_binding_rejects_another_checkout_and_malformed_run(self):
         self.assertEqual(IMAGES.binding(), IDENTITY)
@@ -148,7 +169,9 @@ class E2EImageBundleTest(unittest.TestCase):
                 self.docker.fail = command
                 with self.assertRaises(subprocess.CalledProcessError):
                     IMAGES.build(self.directory, IDENTITY)
-                self.assertEqual(sum(args[:len(command)] == command for args in self.docker.calls), 1)
+                matching = [args for args in self.docker.calls if args[:len(command)] == command]
+                self.assertGreaterEqual(len(matching), 1)
+                self.assertEqual(len(matching), len(set(matching)))
                 self.assertFalse((self.directory / IMAGES.MANIFEST).exists())
                 self.assertFalse(self.output.exists())
 

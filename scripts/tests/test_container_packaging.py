@@ -275,6 +275,26 @@ class DockerfileTests(unittest.TestCase):
         self.assertEqual(len(result.stdout.splitlines()), 1)
         self.assertIn('<linux/arm64/0><build>', result.stdout)
 
+    def test_backend_builder_prewarms_go_cache_before_waiting_on_frontend_dist(self):
+        commands = self.stages['backend-builder']
+        prewarm_idx = next(
+            i for i, cmd in enumerate(commands)
+            if cmd.startswith('RUN ') and 'go list -e' in cmd and 'go build' in cmd
+        )
+        frontend_copy_idx = next(
+            i for i, cmd in enumerate(commands)
+            if cmd.startswith('COPY --from=frontend-builder ')
+        )
+        self.assertLess(prewarm_idx, frontend_copy_idx)
+        prewarm = commands[prewarm_idx]
+        self.assertIn('--mount=type=cache,id=pulse-go-build,target=/root/.cache/go-build', prewarm)
+        self.assertIn('CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}"', prewarm)
+        self.assertIn('-tags "${GO_BUILD_TAGS}"', prewarm)
+        self.assertIn('-buildvcs=false', prewarm)
+        self.assertIn('-trimpath', prewarm)
+        self.assertIn('./cmd/pulse ./pkg/server ./internal/api', prewarm)
+        self.assertIn('(not .Error) (not .DepsErrors) (ne .Name "main")', prewarm)
+
     def test_all_source_payload_copies_have_final_ownership_not_recursive_copyup(self):
         commands = self.stages['runtime']
         for copy in (c for c in commands if c.startswith('COPY ')):
