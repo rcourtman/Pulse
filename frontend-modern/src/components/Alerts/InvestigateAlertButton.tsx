@@ -2,6 +2,7 @@ import { Show, createSignal } from 'solid-js';
 import ShieldCheckIcon from 'lucide-solid/icons/shield-check';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { notificationStore } from '@/stores/notifications';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanRunPatrol } from '@/stores/sessionSettingsCapabilities';
 import { triggerPatrolRun } from '@/api/patrol';
 import { t } from '@/i18n';
@@ -33,6 +34,7 @@ interface InvestigateAlertButtonProps {
 export function InvestigateAlertButton(props: InvestigateAlertButtonProps) {
   const resourceId = () => (props.alert.resourceId || '').trim();
   const available = () =>
+    !presentationPolicyIsReadOnly() &&
     aiAvailabilityStore.enabled === true &&
     sessionCanRunPatrol() &&
     !isPulseSystemAlert(props.alert) &&

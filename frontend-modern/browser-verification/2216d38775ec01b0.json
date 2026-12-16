@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "base_sha": "4131ebed1caba2859969c8c260ea4cd1a886038b",
+  "verified_at": "2026-12-16T01:18:53Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx",
+    "frontend-modern/src/components/Alerts/InvestigateAlertButton.tsx",
+    "frontend-modern/src/components/Infrastructure/MaintenanceVerificationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx",
+    "frontend-modern/src/features/alerts/AlertNoDestinationsCard.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx",
+    "frontend-modern/src/features/alerts/ResourceMonitoringPolicyAction.tsx",
+    "frontend-modern/src/stores/sessionCapabilities.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/IncidentTimelinePanel.tsx": "6a29ce163efa0f576c9228a5e371fd8cea546a28fab9f326d5d638dfe128266d",
+    "frontend-modern/src/components/Alerts/InvestigateAlertButton.tsx": "25b2f9dcb8b66d579170ab156ef3f40502be711f9c867f25c936de464ecd7ec9",
+    "frontend-modern/src/components/Infrastructure/MaintenanceVerificationSection.tsx": "74a31ed40008f08e85714984064563a3cbdeab6ebc3a5a1a0a3e20e15c40661b",
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "4f0ad8ba4254d233e0fc1ba1aedf2471a0695807af9cc77cc241955e808bd69d",
+    "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx": "58c8a1b3a7dd9635a4ea4709bc39c3633961cabb8021989fc7c692f0ce340cd5",
+    "frontend-modern/src/features/alerts/AlertHistoryAdministrationCard.tsx": "5daa560e5450f025df4de669f046f6df33bc65c3599ee5014f42cfe9d4b14179",
+    "frontend-modern/src/features/alerts/AlertNoDestinationsCard.tsx": "2fd91f7f2c40dee5ce75e8faba00bf614d06fd2bd5aca48675e8b6448d6dc506",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx": "f2c643ed9ccfaad2ccce24e56c7fce5e97203e728308ee4a8c7c1dfbb6ade283",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "de91ba0dccca4a7b5ee143a9c3e2fcc212a83de035ff074944ac87c4cc2263d3",
+    "frontend-modern/src/features/alerts/AlertSnoozeAction.tsx": "a22662c32f90701ce9ddb7cfdf69196a3e59982c998332ab57c56b96da2ba083",
+    "frontend-modern/src/features/alerts/ResourceMonitoringPolicyAction.tsx": "38c81ef327b5320addf47b8876a2a319cfaeb5dcfb6fdf1fd3a84769a25bea7a",
+    "frontend-modern/src/stores/sessionCapabilities.ts": "caf6a8f8c874ad2f753b09455fa4dbad263d3fe4251af829d906913ab290c880"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/history",
+    "/maint-fixture.html"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Paired production builds of base 4131ebed1c vs patched candidate verified via pulse-worker-browser in Chromium across desktop light (1440x900) and phone dark (390x844) with 0 console errors, 0 page errors, 0 failed requests, and 0px horizontal overflow across all 10 pixel-reviewed before/after capture pairs (20 PNGs)",
+    "/alerts/overview read-only demo session (1440x900 light): delivery health and paused banners stay truthful while dead /alerts/notifications links and doomed Retry, Dismiss, Turn on delivery, Acknowledge all, Acknowledge, Snooze, Monitoring, More, and timeline Save note controls are withheld; direct one-click Timeline inspection opens cleanly",
+    "/alerts/overview monitoring:read-only API token session without settings:read (390x844 dark): monitoring:write, settings:write, and dead /alerts/notifications links (Review delivery activity on AlertDeliveryHealthCard and notification-delivery alert card, Set up where alerts go on AlertDeliveryPausedCard) are all withheld while truthful banners, group disclosure, and direct Timeline buttons remain accessible",
+    "/alerts/history monitoring:read-only API token session (1440x900 light and 390x844 dark): destructive Clear All History administration card and both desktop inline and mobile drawer timeline Save note composers are withheld while alert rows/cards and Timeline/Resource inspection remain readable",
+    "/alerts/overview writable operator Monitoring menu (1440x900 light and 390x844 dark): failed GET /api/resources/{id}/operator-state renders inline monitoring-policy-load-error warning with Retry control and re-clamps menu vertically inside both 900px desktop and 844px phone viewports (menuFitsViewport: true); clicking Retry reloads and highlights Expected offline as Current",
+    "ResourceDetailDrawer Manage tab MaintenanceVerificationSection (1440x900 light and 390x844 dark): writable session preserves compact desktop buttons (26px/30px sm:min-h-0), enlarges phone touch targets to 44px (min-h-11), and renders unknown status queued_unknown with styled fallback label instead of blank badge; monitoring:read session hides Rerun verification and Mark reviewed while preserving report evidence and fallback status label"
+  ],
+  "interactions": [
+    "Loaded /alerts/overview in read-only demo mode (1440x900 light), clicked direct Timeline button on db-primary, verified incident events rendered with 0 Save note buttons, 0 Acknowledge/Snooze/More/Retry/Dismiss/Turn on delivery buttons, and 0 dead /alerts/notifications links",
+    "Loaded /alerts/overview with a monitoring:read-only API token (390x844 dark), verified 0 write buttons and 0 dead /alerts/notifications links (Review delivery activity 2->0, Set up where alerts go 1->0) alongside direct Timeline buttons (0->2)",
+    "Loaded /alerts/history with a monitoring:read-only API token at 1440x900 light and 390x844 dark, expanded desktop inline timeline and mobile Timeline drawer, and verified Clear All History (1->0) and Save note (1->0 at both widths) were withheld",
+    "Loaded /alerts/overview in a writable session at 1440x900 light and 390x844 dark with first GET /operator-state returning 500, opened More -> Monitoring, verified inline error banner with Retry and unclipped viewport bounds at both widths, clicked Retry and confirmed Expected offline updated to aria-current=true with error cleared",
+    "Mounted production ResourceDetailDrawer (presentation=full) Manage tab MaintenanceVerificationSection at 1440x900 light and 390x844 dark for both writable and monitoring:read sessions with healthy and queued_unknown reports, verifying 44px phone vs compact desktop button heights, hidden write controls in monitoring:read, and readable fallback badge text"
+  ]
+}

@@ -23,6 +23,8 @@ import { AlertOverviewAlertCard } from './AlertOverviewAlertCard';
 import { AlertOverviewStatsCards } from './AlertOverviewStatsCards';
 import { useAlertGroupExpansion } from './useAlertGroupExpansion';
 import { AlertIncidentSynthesisSummary } from './AlertIncidentSynthesisSummary';
+import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import type { AlertIncidentTimelineState } from './useAlertIncidentTimelineState';
 import type {
   AlertGroup,
@@ -71,6 +73,8 @@ interface AlertOverviewActiveAlertsSectionProps {
 export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlertsSectionProps) {
   const { isGroupExpanded, toggleGroup } = useAlertGroupExpansion();
   const { isMobile } = useBreakpoint();
+  const canWriteMonitoring = () =>
+    !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
   const buildFilters = (): FilterDef[] => [
     {
       id: 'active-alert-severity',
@@ -123,7 +127,8 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
         <Show
           when={
             Object.keys(props.activeAlerts).length > 0 &&
-            (props.state.alertStats().acknowledged > 0 || props.state.alertStats().active > 0)
+            (props.state.alertStats().acknowledged > 0 ||
+              (canWriteMonitoring() && props.state.alertStats().active > 0))
           }
         >
           <div class="flex flex-wrap items-center gap-2">
@@ -135,7 +140,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                 {getAlertOverviewAcknowledgedToggleLabel(props.showAcknowledged)}
               </button>
             </Show>
-            <Show when={props.state.alertStats().active > 0}>
+            <Show when={canWriteMonitoring() && props.state.alertStats().active > 0}>
               <button
                 type="button"
                 class="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200 dark:hover:bg-blue-900/25"
@@ -265,7 +270,8 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                       <Show
                         when={
                           folded.length > 0 ||
-                          [group.primary, ...group.related].some((a) => !a.acknowledged)
+                          (canWriteMonitoring() &&
+                            [group.primary, ...group.related].some((a) => !a.acknowledged))
                         }
                       >
                         <div class="flex items-center gap-3 py-1">
@@ -283,7 +289,10 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                             </button>
                           </Show>
                           <Show
-                            when={[group.primary, ...group.related].some((a) => !a.acknowledged)}
+                            when={
+                              canWriteMonitoring() &&
+                              [group.primary, ...group.related].some((a) => !a.acknowledged)
+                            }
                           >
                             <button
                               type="button"

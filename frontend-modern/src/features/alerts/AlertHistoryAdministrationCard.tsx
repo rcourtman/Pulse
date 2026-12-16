@@ -1,6 +1,8 @@
 import { Show, createEffect, createSignal } from 'solid-js';
 
 import { Button } from '@/components/shared/Button';
+import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
   getAlertAdministrationClearHistoryCancelLabel,
   getAlertAdministrationClearHistoryConfirmLabel,
@@ -19,15 +21,18 @@ interface AlertHistoryAdministrationCardProps {
 export function AlertHistoryAdministrationCard(props: AlertHistoryAdministrationCardProps) {
   const [confirmingClear, setConfirmingClear] = createSignal(false);
   const clearing = () => Boolean(props.state.clearingHistory?.());
+  // Mirrors DELETE /api/alerts/history (`ScopeMonitoringWrite`) and read-only policy.
+  const canClearHistory = () =>
+    !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
 
   createEffect(() => {
-    if (props.state.alertHistory().length === 0) {
+    if (!canClearHistory() || props.state.alertHistory().length === 0) {
       setConfirmingClear(false);
     }
   });
 
   return (
-    <Show when={props.state.alertHistory().length > 0}>
+    <Show when={canClearHistory() && props.state.alertHistory().length > 0}>
       <div class="mt-8 border-t border-border pt-6">
         <div class="rounded-md bg-surface-alt p-4">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

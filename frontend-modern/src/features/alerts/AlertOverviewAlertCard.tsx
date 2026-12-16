@@ -40,6 +40,11 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { formatTemperature } from '@/utils/temperature';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
+  sessionCanReadSettings,
+  sessionCanWriteMonitoringMetadata,
+} from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import {
   normalizeSourcePlatformQueryValue,
   resolvePlatformTypeFromSources,
 } from '@/utils/sourcePlatforms';
@@ -211,6 +216,9 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
   // The started age and the live reading's stale cut-off and ages measure
   // from the wall clock, so a card that mounts between ticks is current.
   const now = useRelativeTimeNow();
+  const isReadOnly = () => presentationPolicyIsReadOnly();
+  const canOpenAlertConfig = () => !isReadOnly() && sessionCanReadSettings();
+  const canWriteMonitoring = () => !isReadOnly() && sessionCanWriteMonitoringMetadata();
   const alertKey = () => getCanonicalAlertId(props.alert);
   const hasResource = () =>
     !isPulseSystemAlert(props.alert) && Boolean(props.alert.resourceId?.trim());
@@ -593,7 +601,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                 Pulse’s failure signal.
               </p>
             </Show>
-            <Show when={systemAlertType() === 'notification-delivery'}>
+            <Show when={systemAlertType() === 'notification-delivery' && canOpenAlertConfig()}>
               <p class="mt-1 text-xs text-muted">
                 <A href={DELIVERY_ACTIVITY_URL} class={RECOVERY_LINK_CLASS}>
                   Review delivery activity
@@ -601,7 +609,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                 to inspect failed destinations, error causes, and retry or dismiss controls.
               </p>
             </Show>
-            <Show when={systemAlertType() === 'deadman-delivery'}>
+            <Show when={systemAlertType() === 'deadman-delivery' && canOpenAlertConfig()}>
               <p class="mt-1 text-xs text-muted">
                 <A href={EXTERNAL_WATCHDOG_URL} class={RECOVERY_LINK_CLASS}>
                   Open external watchdog
@@ -616,13 +624,22 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
               }
             >
               <p class="mt-1 text-xs text-muted">
-                <A href={EXTERNAL_WATCHDOG_URL} class={RECOVERY_LINK_CLASS}>
-                  Open external watchdog
-                </A>{' '}
-                or{' '}
-                <A href={MONITORING_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
-                  check monitoring recovery steps
-                </A>
+                <Show
+                  when={canOpenAlertConfig()}
+                  fallback={
+                    <A href={MONITORING_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
+                      Check monitoring recovery steps
+                    </A>
+                  }
+                >
+                  <A href={EXTERNAL_WATCHDOG_URL} class={RECOVERY_LINK_CLASS}>
+                    Open external watchdog
+                  </A>{' '}
+                  or{' '}
+                  <A href={MONITORING_RECOVERY_URL} class={RECOVERY_LINK_CLASS}>
+                    check monitoring recovery steps
+                  </A>
+                </Show>
                 .
               </p>
             </Show>
@@ -678,50 +695,73 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
           </div>
         </div>
         <div class="flex flex-wrap items-center justify-end gap-1.5 self-end sm:ml-4 sm:shrink-0 sm:flex-nowrap sm:self-start">
-          <button
-            type="button"
-            class={getAlertOverviewPrimaryActionClass(props.alert.acknowledged)}
-            disabled={processing()}
-            aria-busy={processing()}
-            onClick={async (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              await props.state.handleAlertAcknowledgement(props.alert);
-            }}
+          <Show
+            when={canWriteMonitoring()}
+            fallback={
+              <>
+                {investigateAction()}
+                <button
+                  type="button"
+                  class={getAlertOverviewSecondaryActionClass()}
+                  aria-expanded={timelineOpen()}
+                  onClick={() => {
+                    void props.timelineState.toggleIncidentTimeline(
+                      alertKey(),
+                      alertKey(),
+                      props.alert.startTime,
+                    );
+                  }}
+                >
+                  {getAlertOverviewTimelineActionLabel(timelineOpen())}
+                </button>
+              </>
+            }
           >
-            {getAlertOverviewPrimaryActionLabel({
-              acknowledged: props.alert.acknowledged,
-              processing: processing(),
-            })}
-          </button>
-          {snoozeAction()}
-          <Show when={!compactActions()}>{investigateAction()}</Show>
-          <button
-            type="button"
-            class={getAlertOverviewSecondaryActionClass()}
-            aria-expanded={moreOpen() || timelineOpen()}
-            aria-controls={moreOpen() || timelineOpen() ? moreActionsId() : undefined}
-            onClick={() => {
-              if (moreOpen() || timelineOpen()) {
-                // Less closes everything the disclosure opened, timeline included.
-                setMoreOpen(false);
-                if (timelineOpen()) {
-                  void props.timelineState.toggleIncidentTimeline(
-                    alertKey(),
-                    alertKey(),
-                    props.alert.startTime,
-                  );
+            <button
+              type="button"
+              class={getAlertOverviewPrimaryActionClass(props.alert.acknowledged)}
+              disabled={processing()}
+              aria-busy={processing()}
+              onClick={async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                await props.state.handleAlertAcknowledgement(props.alert);
+              }}
+            >
+              {getAlertOverviewPrimaryActionLabel({
+                acknowledged: props.alert.acknowledged,
+                processing: processing(),
+              })}
+            </button>
+            {snoozeAction()}
+            <Show when={!compactActions()}>{investigateAction()}</Show>
+            <button
+              type="button"
+              class={getAlertOverviewSecondaryActionClass()}
+              aria-expanded={moreOpen() || timelineOpen()}
+              aria-controls={moreOpen() || timelineOpen() ? moreActionsId() : undefined}
+              onClick={() => {
+                if (moreOpen() || timelineOpen()) {
+                  // Less closes everything the disclosure opened, timeline included.
+                  setMoreOpen(false);
+                  if (timelineOpen()) {
+                    void props.timelineState.toggleIncidentTimeline(
+                      alertKey(),
+                      alertKey(),
+                      props.alert.startTime,
+                    );
+                  }
+                  return;
                 }
-                return;
-              }
-              setMoreOpen(true);
-            }}
-          >
-            {getAlertOverviewMoreActionsLabel(moreOpen() || timelineOpen())}
-          </button>
+                setMoreOpen(true);
+              }}
+            >
+              {getAlertOverviewMoreActionsLabel(moreOpen() || timelineOpen())}
+            </button>
+          </Show>
         </div>
       </div>
-      <Show when={moreOpen() || timelineOpen()}>
+      <Show when={canWriteMonitoring() && (moreOpen() || timelineOpen())}>
         <div
           id={moreActionsId()}
           class="mt-2 flex flex-wrap items-center justify-end gap-1.5 border-t border-border pt-2"
