@@ -1520,11 +1520,17 @@ Alert configuration and history (requires `monitoring:read`/`monitoring:write`).
 
 Scopes apply to API tokens. In a browser or proxy session, every signed-in user
 can read these routes and acknowledge, snooze or clear single alerts. Saving
-the alert configuration, the intent policies or the external watchdog,
-activating delivery and deleting alert history also need an administrator, with
-multiple organizations a manager of the organization, or, where RBAC roles are
+the alert configuration (`PUT /api/alerts/config`), the intent policies
+(`PUT /api/alerts/intent-policies`) or the external watchdog
+(`PUT /api/alerts/deadman/config`), activating delivery (`POST /api/alerts/activate`)
+and deleting alert history (`DELETE /api/alerts/history`) also need an administrator,
+with multiple organizations a manager of the organization, or, where RBAC roles are
 enforced, a role that grants `write` on `alerts` such as the built-in `operator`
-(`403` otherwise).
+(`403` otherwise). `GET /api/security/status` exposes that exact policy-write check as
+`settingsCapabilities.alertPolicyWrite`, separate from notification-destination
+management (`/api/notifications/*`, which follows `settingsCapabilities.infrastructureRead`
+and `settings:read`/`settings:write`, with queue retry/dismiss requiring instance-admin
+`settings:write`).
 
 For planned downtime, use [Resource Maintenance and Operator State](#resource-maintenance-and-operator-state).
 For an existing incident whose notifications should be paused without clearing
@@ -1691,6 +1697,12 @@ Returns authentication status and posture in three tiered `detailLevel` views:
 - `public` (unauthenticated): returns only login-discovery fields (`hasAuthentication`, `requiresAuth`, `ssoEnabled`, `hideLocalLogin`, `ssoProviders`, and `presentationPolicy`). `Authorization: Bearer` and query-string tokens are intentionally ignored here. Only a browser session cookie, proxy authentication, or `X-API-Token` elevates detail.
 - `authenticated` (signed-in non-admin or token without admin and `settings:read`): adds `currentUsername`, proxy and SSO session fields, `tokenScopes`, `sessionCapabilities`, and `settingsCapabilities`, while omitting deployment and security posture flags.
 - `privileged` (admin with `settings:read`): adds security posture flags (`apiTokenConfigured`, `apiTokenHint`, `exportProtected`, `unprotectedExportAllowed`, `configuredButPendingRestart`, `hasAuditLogging`, `credentialsEncrypted`, `hasHTTPS`, `clientIP`, `isPrivateNetwork`, `isTrustedNetwork`, `publicAccess`, `authUsername`, `authLastModified`, and `agentUrl`).
+
+`settingsCapabilities` mirrors the backend route guards so UI and API clients can discover what the active session or token is allowed to reach without probing protected routes:
+- **Org-bound settings (`infrastructureRead`, `availabilityRead`, `reportingRead`):** true for an instance administrator (or API token) with `settings:read`, or for an organization owner/admin in an org-scoped session (`reportingRead` also requires `read` on `nodes`).
+- **Instance administration (`diagnosticsRead`, `systemLogsRead`, `systemSettingsRead`, `pulseIntelligenceRead`, `discoveryRead`, `billingAdmin`):** restricted to instance administrators with the matching token scopes (`settings:read` for read surfaces, `read` on `settings` for `pulseIntelligenceRead`, `settings:read` + `settings:write` for `discoveryRead` on `GET`/`POST /api/discover`, and an instance-admin session or proxy admin for `billingAdmin`).
+- **Alert-policy writes (`alertPolicyWrite`):** mirrors `requireAlertPolicyManager` + `monitoring:write` on `PUT /api/alerts/config`, `PUT /api/alerts/deadman/config`, `PUT /api/alerts/intent-policies`, `POST /api/alerts/activate`, and `DELETE /api/alerts/history`. It admits instance administrators, organization owners/admins, browser/proxy users with an explicit RBAC `write` grant on `alerts` (such as the built-in `operator` role), and API tokens with `monitoring:write` (separately from `/api/notifications/*`).
+- **Delegated operational actions (`patrolRun`, `actionApprove`):** `patrolRun` mirrors instance-admin + `ai:execute` on `POST /api/ai/patrol/run` (rejecting org-bound tokens). `actionApprove` mirrors `actions:approve` / RBAC `approve` on `actions` for `/api/ai/approvals` and `/api/actions/pending`.
 
 ### Change Password
 `POST /api/security/change-password`
