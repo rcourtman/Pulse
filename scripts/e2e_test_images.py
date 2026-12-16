@@ -7,6 +7,7 @@ fallback is performed. Only the existing secret-free E2E stack is distributed.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import gzip
 import hashlib
 import json
@@ -84,15 +85,31 @@ def inspect_images(source):
 def build(directory, identity):
     directory.mkdir(parents=True, exist_ok=False)
     label = f"{REVISION_LABEL}={identity['source_sha']}"
-    # Keep the e2e_runtime target and empty release tags: both mock and
-    # non-mock registration jobs already used this exact build contract.
-    run("docker", "build", "--platform=linux/amd64", "--label", label,
-        "-t", IMAGES[0], "--target", "e2e_runtime", "--build-arg", "GO_BUILD_TAGS=", ".")
-    run("docker", "build", "--platform=linux/amd64", "--label", label,
-        "-t", IMAGES[1], "./tests/integration/mock-github-server")
     pinned_seed = seed_image()
-    run("docker", "image", "pull", "--platform=linux/amd64", pinned_seed)
-    run("docker", "image", "tag", pinned_seed, IMAGES[2])
+
+    def build_pulse():
+        # Keep the e2e_runtime target and empty release tags: both mock and
+        # non-mock registration jobs already used this exact build contract.
+        run("docker", "build", "--platform=linux/amd64", "--label", label,
+            "-t", IMAGES[0], "--target", "e2e_runtime", "--build-arg", "GO_BUILD_TAGS=", ".")
+
+    def build_mock_github():
+        run("docker", "build", "--platform=linux/amd64", "--label", label,
+            "-t", IMAGES[1], "./tests/integration/mock-github-server")
+
+    def pull_seed():
+        run("docker", "image", "pull", "--platform=linux/amd64", pinned_seed)
+        run("docker", "image", "tag", pinned_seed, IMAGES[2])
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures = [
+            pool.submit(build_pulse),
+            pool.submit(build_mock_github),
+            pool.submit(pull_seed),
+        ]
+        for future in futures:
+            future.result()
+
     ids = inspect_images(identity["source_sha"])
     raw = directory / "images.tar"
     run("docker", "image", "save", "--output", str(raw), *IMAGES)
