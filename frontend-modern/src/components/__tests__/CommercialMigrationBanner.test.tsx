@@ -10,6 +10,9 @@ const commercialPostureMock = vi.hoisted(() => vi.fn());
 const commercialPostureLoadedMock = vi.hoisted(() => vi.fn());
 const loadCommercialPostureMock = vi.hoisted(() => vi.fn());
 const sessionPresentationPolicyResolvedMock = vi.hoisted(() => vi.fn());
+const presentationPolicyIsReadOnlyMock = vi.hoisted(() => vi.fn());
+const sessionCanReadSettingsMock = vi.hoisted(() => vi.fn());
+const sessionCanReadSystemSettingsMock = vi.hoisted(() => vi.fn());
 const navigateMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/stores/licenseCommercial', () => ({
@@ -18,8 +21,18 @@ vi.mock('@/stores/licenseCommercial', () => ({
   loadCommercialPosture: (force?: boolean) => loadCommercialPostureMock(force),
 }));
 
+vi.mock('@/stores/sessionCapabilities', () => ({
+  sessionCanReadSettings: () => sessionCanReadSettingsMock(),
+}));
+
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
+  presentationPolicyIsReadOnly: () => presentationPolicyIsReadOnlyMock(),
   sessionPresentationPolicyResolved: () => sessionPresentationPolicyResolvedMock(),
+}));
+
+vi.mock('@/stores/sessionSettingsCapabilities', () => ({
+  sessionCanReadSystemSettings: () => sessionCanReadSystemSettingsMock(),
+  sessionSettingsCapabilities: () => ({ systemSettingsRead: sessionCanReadSystemSettingsMock() }),
 }));
 
 vi.mock('@solidjs/router', () => ({
@@ -56,6 +69,12 @@ describe('CommercialMigrationBanner', () => {
     loadCommercialPostureMock.mockReset();
     sessionPresentationPolicyResolvedMock.mockReset();
     sessionPresentationPolicyResolvedMock.mockReturnValue(true);
+    presentationPolicyIsReadOnlyMock.mockReset();
+    presentationPolicyIsReadOnlyMock.mockReturnValue(false);
+    sessionCanReadSettingsMock.mockReset();
+    sessionCanReadSettingsMock.mockReturnValue(true);
+    sessionCanReadSystemSettingsMock.mockReset();
+    sessionCanReadSystemSettingsMock.mockReturnValue(true);
     navigateMock.mockReset();
     sessionStorage.clear();
   });
@@ -211,5 +230,38 @@ describe('CommercialMigrationBanner', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  /* ---------- Scope and read-only gating ---------- */
+
+  it('keeps the migration notice but hides Open license settings for non-admins, scoped tokens, and read-only sessions', async () => {
+    setMigration({
+      source: 'v5_license',
+      state: 'failed',
+      reason: 'persisted_license_unreadable',
+      recommended_action: 'enter_supported_v5_key',
+    });
+
+    // 1. Non-admin viewer / org manager without instance systemSettingsRead
+    sessionCanReadSystemSettingsMock.mockReturnValue(false);
+    await renderBanner();
+    expect(screen.getByText(/v5 license migration needs attention/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open license settings' })).not.toBeInTheDocument();
+
+    // 2. API token without settings:read
+    cleanup();
+    sessionCanReadSystemSettingsMock.mockReturnValue(true);
+    sessionCanReadSettingsMock.mockReturnValue(false);
+    await renderBanner();
+    expect(screen.getByText(/v5 license migration needs attention/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open license settings' })).not.toBeInTheDocument();
+
+    // 3. Read-only presentation session
+    cleanup();
+    sessionCanReadSettingsMock.mockReturnValue(true);
+    presentationPolicyIsReadOnlyMock.mockReturnValue(true);
+    await renderBanner();
+    expect(screen.getByText(/v5 license migration needs attention/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open license settings' })).not.toBeInTheDocument();
   });
 });

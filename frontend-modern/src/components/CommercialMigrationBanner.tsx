@@ -7,7 +7,15 @@ import {
   commercialPostureLoaded,
   loadCommercialPosture,
 } from '@/stores/licenseCommercial';
-import { sessionPresentationPolicyResolved } from '@/stores/sessionPresentationPolicy';
+import { sessionCanReadSettings } from '@/stores/sessionCapabilities';
+import {
+  presentationPolicyIsReadOnly,
+  sessionPresentationPolicyResolved,
+} from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanReadSystemSettings,
+  sessionSettingsCapabilities,
+} from '@/stores/sessionSettingsCapabilities';
 import { getCommercialMigrationNotice } from '@/utils/licensePresentation';
 import { SELF_HOSTED_PRO_BILLING_PLAN_ROUTE } from '@/utils/pricingHandoff';
 
@@ -65,6 +73,14 @@ export function CommercialMigrationBanner() {
     sessionStorage.setItem(DISMISSED_KEY_PREFIX + state, 'true');
   };
 
+  // Resolving a v5 license migration in Settings requires settings:read and
+  // instance-admin system settings access (license status/activate/clear routes
+  // enforce RequireAdmin + settings:read/write), and is withheld in read-only mode.
+  const canOpenLicenseSettings = () =>
+    !presentationPolicyIsReadOnly() &&
+    sessionCanReadSettings() &&
+    (sessionSettingsCapabilities() === null || sessionCanReadSystemSettings());
+
   return (
     <Show when={!dismissed() && notice()}>
       {(activeNotice) => (
@@ -73,8 +89,12 @@ export function CommercialMigrationBanner() {
           tone={migration()?.state === 'failed' ? 'danger' : 'warning'}
           layout="banner"
           icon={<AlertTriangleIcon class="h-4 w-4" aria-hidden="true" />}
-          actionLabel="Open license settings"
-          actionOnClick={() => navigate(SELF_HOSTED_PRO_BILLING_PLAN_ROUTE)}
+          actionLabel={canOpenLicenseSettings() ? 'Open license settings' : undefined}
+          actionOnClick={
+            canOpenLicenseSettings()
+              ? () => navigate(SELF_HOSTED_PRO_BILLING_PLAN_ROUTE)
+              : undefined
+          }
           onDismiss={handleDismiss}
           dismissLabel="Dismiss commercial migration notice"
           dismissTitle="Dismiss for this session"

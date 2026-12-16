@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 
 const apiFetchJSONMock = vi.hoisted(() => vi.fn());
 const isPulseHttpsMock = vi.hoisted(() => vi.fn(() => false));
@@ -33,6 +34,7 @@ describe('SecurityWarning', () => {
   });
 
   afterEach(() => {
+    syncSessionPresentationPolicy(null);
     cleanup();
     vi.restoreAllMocks();
   });
@@ -370,5 +372,52 @@ describe('SecurityWarning', () => {
     });
     await Promise.resolve();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('hides the Enable Security settings link in read-only and non-settings-read sessions while keeping Learn More and Dismiss', async () => {
+    apiFetchJSONMock.mockResolvedValue({
+      detailLevel: 'privileged',
+      apiTokenConfigured: true,
+      credentialsEncrypted: true,
+      exportProtected: false,
+      hasAuditLogging: false,
+      hasAuthentication: true,
+      hasHTTPS: true,
+      publicAccess: false,
+    });
+
+    // 1. Read-only presentation session
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: false,
+        readOnly: true,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+    });
+    const { SecurityWarning } = await import('../SecurityWarning');
+    render(() => <SecurityWarning />);
+
+    expect(await screen.findByText(/Security score:/i)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Enable Security/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Learn More' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Dismiss$/i })).toBeInTheDocument();
+
+    // 2. Scoped API token lacking settings:read
+    cleanup();
+    syncSessionPresentationPolicy({
+      tokenScopes: ['monitoring:read'],
+      presentationPolicy: {
+        demoMode: false,
+        readOnly: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+    });
+    render(() => <SecurityWarning />);
+
+    expect(await screen.findByText(/Security score:/i)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Enable Security/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Learn More' })).toBeInTheDocument();
   });
 });

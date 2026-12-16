@@ -32,6 +32,7 @@ vi.mock('@/utils/logger', () => ({
 }));
 
 import { UpdateProgressModal } from '@/components/UpdateProgressModal';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import * as updatesStoreModule from '@/stores/updates';
 import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 
@@ -123,6 +124,7 @@ describe('UpdateProgressModal progress feed', () => {
   });
 
   afterEach(() => {
+    syncSessionPresentationPolicy(null);
     cleanup();
     vi.useRealTimers();
     (globalThis as unknown as { EventSource: typeof EventSource }).EventSource =
@@ -624,6 +626,38 @@ describe('UpdateProgressModal progress feed', () => {
       const reloadBtn = screen.getByRole('button', { name: 'Reload Page' });
       fireEvent.click(reloadBtn);
       expect(reloadMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('hides View History in the completion footer when the session cannot open system update settings', async () => {
+      syncSessionPresentationPolicy({
+        requiresAuth: true,
+        settingsCapabilities: { systemSettingsRead: false } as never,
+      });
+
+      const onViewHistory = vi.fn();
+      render(() => (
+        <UpdateProgressModal
+          isOpen={true}
+          onClose={() => undefined}
+          onViewHistory={onViewHistory}
+          connected={() => true}
+          reconnecting={() => false}
+        />
+      ));
+
+      const stream = MockEventSource.instances[0];
+      stream.emitOpen();
+      stream.emitStatus({
+        status: 'error',
+        progress: 40,
+        message: 'Failed to extract update archive',
+        error: 'no space left on device',
+      });
+
+      expect(await screen.findByText('Update Failed')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'View History' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reload Page' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
     });
 
     it.each([
