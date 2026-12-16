@@ -138,17 +138,38 @@ scheduled poll or agent report, including normal retry delays.
   (`bound_by_token_ids` and `bound_by_token_names`) so you can revoke the old
   token in **Settings → Security → API Access** instead of reinstalling again
   (see [Commands enabled, but remote control is blocked](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked)).
+  On Windows hosts, agent updates stage `pulse-agent-*.exe` and retry transient
+  pre-start access or file-contention errors within the identity probe deadline
+  while still refusing persistent denials or failed validation before replacing
+  the binary (see [Auto-update](UNIFIED_AGENT.md#auto-update)). On upgraded
+  Linux agents, APT package-update checks are off by default until you opt in on
+  each machine (`PULSE_ENABLE_APT_UPDATE_CHECKS=true`). Open **Settings →
+  Infrastructure → How to allow or stop APT checks** to review per-agent status
+  (a missing package count means unknown rather than zero updates, and
+  dismissing the upgrade notice only hides it in your browser).
 - **Alerts:** In **Alerts → Overview**, look for the live summary on an open
   threshold alert to change after restart, for example to **now, recovering**.
   **Last reading:** marks a stale value. A saved alert message, an unchanged
-  summary or an empty list does not confirm a new evaluation. If you updated
-  during an active `resource_and_descendants` maintenance window, Pulse
+  summary or an empty list does not confirm a new evaluation. System, watchdog,
+  backup, storage, and availability alerts use plain-language labels
+  (**Monitoring stalled**, **Watchdog Delivery**, **Monitoring Interruption**,
+  **Watchdog State**, **Notification Delivery**, **Backup Evaluation**,
+  **Metrics Persistence**, and **Availability Check**) and link directly to
+  recovery actions (**Check monitoring progress**, **Review delivery activity**,
+  **Open external watchdog**, **check monitoring recovery steps**, **Open
+  Proxmox Backups**, and **Check metrics storage health**). In **Alerts →
+  History**, alerts that closed without recovering are marked **moved to
+  agent**, **runtime muted**, or **closed** rather than **resolved**. If you
+  updated during an active `resource_and_descendants` maintenance window, Pulse
   publishes missing Proxmox VE/PBS poll resources and resolves Docker container
   ancestry before evaluating startup alerts so the window continues suppressing
   restart noise. Also check that resources you expect to alert are not left in
   **Alerts muted**, **Expected offline**, or **Retired** mode (shown as badges
   with direct **Resume monitoring** / **Resume normal monitoring** controls in
-  Backups and Alerts). If a notification was due,
+  Backups and Alerts). In a resource drawer's **Operator overrides** section,
+  if saved overrides fail to load, Pulse pauses edits with **Retry overrides**
+  instead of showing empty defaults, and **Clear all overrides** asks for inline
+  confirmation before removing them. If a notification was due,
   [check delivery separately](ALERTING.md#choose-where-notifications-go): in
   **Alerts → Notifications** (`/alerts/notifications`), non-retryable delivery
   failures are tagged **Not retried**, while bursts hitting Pulse's local email
