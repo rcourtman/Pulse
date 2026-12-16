@@ -261,7 +261,10 @@ func (f *protectedReadFixture) assertJobAndSubscription(t *testing.T, kind strin
 }
 
 func TestProtectedReadStreamsWithdrawAuthority(t *testing.T) {
-	t.Parallel()
+	// Keep serial: newProtectedReadFixture calls NewRouter, which points the
+	// package-global session/CSRF/recovery stores, approval store and RBAC
+	// manager at this subtest's TempDir. Parallel router tests could otherwise
+	// write into that directory while its cleanup removes it.
 	for _, kind := range protectedReadKinds {
 		for _, transport := range []string{"header", "bearer"} {
 			for _, change := range []string{"revoked", "expired", "scope_removed", "org_access_removed", "credential_replaced", "principal_replaced", "invalid_role"} {
@@ -353,7 +356,8 @@ func TestProtectedReadStreamsDurableDeletion(t *testing.T) {
 }
 
 func TestProtectedReadStreamsIdleWithdrawal(t *testing.T) {
-	t.Parallel()
+	// Keep serial: newProtectedReadFixture calls NewRouter (package-global
+	// auth, approval and RBAC stores backed by the fixture TempDir).
 	f := newProtectedReadFixture(t, []string{config.ScopeSettingsRead, config.ScopeAIExecute})
 	readers := make(map[string]*bufio.Reader)
 	for _, kind := range protectedReadKinds {
