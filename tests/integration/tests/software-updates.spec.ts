@@ -200,6 +200,21 @@ test("development builds open software updates from the header and on reload", a
     },
     {
       ...base,
+      id: "local-zero",
+      name: "Orchard",
+      displayName: "Orchard",
+      agent: {
+        packageUpdates: {
+          supported: true,
+          manager: "apt",
+          pendingCount: 0,
+          checkedAt,
+          aptRefreshMarkerAt: new Date(Date.now() - 12 * 3600000).toISOString(),
+        },
+      },
+    },
+    {
+      ...base,
       id: "old-lists",
       name: "Vault",
       displayName: "Vault",
@@ -292,6 +307,13 @@ test("development builds open software updates from the header and on reload", a
   await expect(permission).toBeFocused();
   const gateway = page.getByRole("button", { name: /Gateway/ });
   await expect(gateway).toContainText("3 packages");
+  await expect(gateway).toContainText("APT list refresh recorded 1h ago");
+  const orchard = page.getByRole("button", { name: /Orchard/ });
+  await expect(orchard).toContainText("No updates found in local lists");
+  await expect(orchard).toContainText("APT list refresh recorded 12h ago");
+  await expect(
+    page.getByText(/Some repositories may still be out of date/),
+  ).toBeVisible();
   await gateway.press("Enter");
   await expect(page.getByText(/APT recorded a list refresh on/)).toBeVisible();
   await expect(page.getByText("openssl", { exact: true })).toBeVisible();
@@ -308,6 +330,7 @@ test("development builds open software updates from the header and on reload", a
     "Package check failed",
   );
   await expect(gateway).toHaveCount(0);
+  await expect(orchard).toHaveCount(0);
   const vault = page.getByRole("button", { name: /Vault/ });
   await expect(vault).toContainText("APT list refresh over 24 hours ago");
   await vault.press("Enter");
@@ -320,7 +343,7 @@ test("development builds open software updates from the header and on reload", a
   await expect(
     page.getByText("The agent last reported 2 pending packages."),
   ).toBeVisible();
-  await expect(page.getByText(/No updates reported/)).toHaveCount(0);
+  await expect(page.getByText(/No updates found in local lists/)).toHaveCount(0);
   await page.getByRole("searchbox", { name: /Search systems/ }).fill("openssl");
   await page.getByRole("button", { name: "Clear filters" }).click();
   await page.getByRole("button", { name: /Web service/ }).click();

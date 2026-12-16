@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "6e2234ef195ea7b2e9e2d5a9c83d3f6397979d16",
+  "verified_at": "2026-12-16T09:36:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "135c52a517b42782462b57e59b516011a8ad343cc38dd409665a97807181b975"
+  },
+  "routes": [
+    "/",
+    "/infrastructure",
+    "/settings/infrastructure",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Release build with no Software updates navigation or direct access and independent APT upgrade guidance",
+    "Development page with positive and zero local APT counts, list ages and distinct check times, repository warning and expanded timestamps",
+    "Unknown, expired, invalid, future, failed and disabled APT reports, restart required, conflicting reports, Proxmox fallback and image updates",
+    "Loading, empty, no search matches and error with retry",
+    "Mixed agent versions before and after upgrade, opt-in and revocation, plus replayed Debian, Ubuntu and Proxmox reports"
+  ],
+  "interactions": [
+    "Visit the direct route and home, follow the upgrade notice by keyboard, open and close APT help, dismiss and reload",
+    "Open Software updates from the header, check hover and focus, expand and collapse rows by keyboard and click, inspect versions and timestamps and reload",
+    "Filter by status, search, clear with Escape, retry a failed read and inspect desktop, tablet and phone layouts for clipping",
+    "Observe live agent changes and verify revoked counts stay absent after reload"
+  ]
+}
