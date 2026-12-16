@@ -5257,7 +5257,7 @@ vdev layout is reported` in
 
 ## Current State
 
-APT refresh evidence belongs to the cached simulation. A heartbeat or replay preserves the original timestamps. Both collector queues drop package data on local opt-out and strip refresh markers when returning to a release agent or replaying a report without explicit permission.
+APT refresh evidence belongs to the cached simulation. A heartbeat or replay preserves the original timestamps. Both collector queues drop package data on local opt-out and strip refresh markers when returning to a release agent or replaying a report without explicit permission. The optional reason for a missing APT marker belongs to the same snapshot. Both the main and observer queues remove the reason whenever they remove refresh evidence, including after a build change. A new simulation replaces the previous reason or timestamp.
 
 Agent continuity stores the APT permission transition alongside the agent version. No package inventory is retained in that journal. Missing capability evidence is unknown until the collector reports.
 

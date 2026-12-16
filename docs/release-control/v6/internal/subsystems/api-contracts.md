@@ -6515,7 +6515,7 @@ auto-register mutation boundary.
 
 ## Current State
 
-The optional `agent.packageUpdates.aptRefreshMarkerAt` is the UTC time of a recorded local APT list refresh. `checkedAt` dates the simulation and `observedAt` dates server receipt. Neither timestamp substitutes for a missing marker. The development field is omitted when unknown and excluded from package action payloads.
+The optional `agent.packageUpdates.aptRefreshMarkerAt` is the UTC time of a recorded local APT list refresh. `checkedAt` dates the simulation and `observedAt` dates server receipt. Neither timestamp substitutes for a missing marker. The development field is omitted when unknown and excluded from package action payloads. When the marker is absent, development reports can carry `agent.packageUpdates.aptMetadataIssue` with one of `lists-missing`, `refresh-unknown`, `unverifiable` or `incomplete`. Absence of both fields remains compatible with older agents and gives no specific reason. The reason is independent of simulation errors and excluded from action payloads.
 
 - Unattended Pulse Pro settings contract (2026-11-30): `GET /api/system/settings`, `POST /api/system/settings/update`, `/api/config`, and `configapi` now carry `autoUpdateProConsent`, report `autoUpdateCapability.mechanism` (`systemd_timer` or `in_app`) plus `env_disabled`, `pro_not_activated`, and `binary_not_writable` reasons, normalize dormant Pro `autoUpdateEnabled: true` configs off without explicit `autoUpdateProConsent`, expose `envOverrides.autoUpdateEnabled` when `PULSE_DISABLE_AUTO_UPDATE` is active, and return HTTP 409 `env_locked` if a request attempts to enable auto-updates while the host env veto is set.
 

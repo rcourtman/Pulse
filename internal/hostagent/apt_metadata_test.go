@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"testing"
 	"time"
 
@@ -42,41 +43,44 @@ func TestAPTMetadataLocalMarkers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check := func(want time.Time) {
+	check := func(want time.Time, issue string) {
 		t.Helper()
-		if got := aptRefreshMarkerAt(root, now); !got.Equal(want) {
-			t.Fatalf("got %v want %v", got, want)
+		if got, reason := aptMetadataAt(root, now); !got.Equal(want) || reason != issue {
+			t.Fatalf("got %v %q want %v %q", got, reason, want, issue)
 		}
 	}
 	var unknown time.Time
 	old := now.Add(-30 * 24 * time.Hour)
 	recent := now.Add(-time.Hour)
-	check(unknown)
+	check(unknown, agentshost.APTListsMissing)
+	write("lists/repo_Packages.lz4", "index", now)
+	check(unknown, agentshost.APTRefreshUnknown)
+	write("lists/repo_Packages.lz4", "", now)
 	write("lists/repo_InRelease", "release", recent)
 	write("lists/repo_Packages.old", "backup", recent)
 	write("lists/repo_Packages.gz", "", recent)
 	write("periodic/update-stamp", "", old)
-	check(unknown)
+	check(unknown, agentshost.APTListsMissing)
 	write("lists/repo_Packages.lz4", "index", now)
-	check(old)
+	check(old, "")
 	if err := os.Symlink("update-stamp", filepath.Join(root, "periodic/update-success-stamp")); err != nil {
 		t.Fatal(err)
 	}
-	check(old)
+	check(old, "")
 	if err := os.Remove(filepath.Join(root, "periodic/update-success-stamp")); err != nil {
 		t.Fatal(err)
 	}
 	write("periodic/update-success-stamp", "", recent)
-	check(recent)
+	check(recent, "")
 	write("periodic/update-stamp", "", now)
-	check(now)
+	check(now, "")
 	write("periodic/update-success-stamp", "", now.Add(time.Second))
-	check(unknown)
+	check(unknown, agentshost.APTMetadataUnverifiable)
 }
 
 func TestAPTMetadataBoundToSuccessfulInspection(t *testing.T) {
 	m := newPackageUpdateManager("debian", newPackageManagerLease())
-	if m.aptRefreshMarker != nil {
+	if m.aptMetadata != nil {
 		t.Fatal("action manager gained extra inspection")
 	}
 	now := time.Now().UTC()
@@ -84,7 +88,7 @@ func TestAPTMetadataBoundToSuccessfulInspection(t *testing.T) {
 	m.lookPath = func(string) (string, error) { return "/usr/bin/apt-get", nil }
 	m.stat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
 	var reads int
-	m.aptRefreshMarker = func(checked time.Time) time.Time { reads++; return checked.Add(-time.Hour) }
+	m.aptMetadata = func(checked time.Time) (time.Time, string) { reads++; return checked.Add(-time.Hour), "" }
 	m.run = func(context.Context, []string, string, ...string) packageUpdateCommandResult {
 		return packageUpdateCommandResult{}
 	}
@@ -94,11 +98,41 @@ func TestAPTMetadataBoundToSuccessfulInspection(t *testing.T) {
 	if reads != 1 || !first.APTRefreshMarkerAt.Equal(first.CheckedAt.Add(-time.Hour)) || !first.APTRefreshMarkerAt.Equal(cached.APTRefreshMarkerAt) {
 		t.Fatalf("marker detached from snapshot: %+v %+v", first, cached)
 	}
+	m.aptMetadata = func(time.Time) (time.Time, string) { reads++; return time.Time{}, agentshost.APTListsMissing }
+	missing := m.Snapshot(context.Background(), true)
+	if missing.APTMetadataIssue != agentshost.APTListsMissing || !missing.APTRefreshMarkerAt.IsZero() || m.Snapshot(context.Background(), false).APTMetadataIssue != missing.APTMetadataIssue || reads != 2 {
+		t.Fatal("metadata issue was not bound to the new snapshot")
+	}
 	m.run = func(context.Context, []string, string, ...string) packageUpdateCommandResult {
 		return packageUpdateCommandResult{exitCode: 1}
 	}
 	failed := m.Snapshot(context.Background(), true)
-	if failed.Error == "" || !failed.APTRefreshMarkerAt.IsZero() || reads != 1 {
+	if failed.Error == "" || !failed.APTRefreshMarkerAt.IsZero() || failed.APTMetadataIssue != "" || reads != 2 {
 		t.Fatal("failed simulation produced refresh evidence")
+	}
+}
+
+func TestAPTMetadataCannotConfirmAbsence(t *testing.T) {
+	root := t.TempDir()
+	lists := filepath.Join(root, "lists")
+	if err := os.Symlink(t.TempDir(), lists); err != nil {
+		t.Fatal(err)
+	}
+	if stamp, issue := aptMetadataAt(root, time.Now()); !stamp.IsZero() || issue != agentshost.APTMetadataUnverifiable {
+		t.Fatalf("unsafe directory: %v %q", stamp, issue)
+	}
+	if err := os.Remove(lists); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(lists, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 4097 {
+		if err := os.WriteFile(filepath.Join(lists, strconv.Itoa(i)), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if stamp, issue := aptMetadataAt(root, time.Now()); !stamp.IsZero() || issue != agentshost.APTScanIncomplete {
+		t.Fatalf("bounded scan: %v %q", stamp, issue)
 	}
 }

@@ -481,6 +481,7 @@ type HostPackageUpdateSnapshot struct {
 	Packages      []HostPackageUpdate `json:"packages,omitempty"`
 	// Collector-only evidence. Never part of an action payload or inventory hash.
 	APTRefreshMarkerAt time.Time `json:"-"`
+	APTMetadataIssue   string    `json:"-"`
 	CheckedAt          time.Time `json:"checked_at,omitempty"`
 	RebootRequired     bool      `json:"reboot_required,omitempty"`
 	Error              string    `json:"error,omitempty"`

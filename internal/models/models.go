@@ -562,6 +562,7 @@ type HostPackageUpdateStatus struct {
 	PendingCount       int                 `json:"pendingCount"`
 	Packages           []HostPackageUpdate `json:"packages,omitempty"`
 	APTRefreshMarkerAt time.Time           `json:"aptRefreshMarkerAt,omitzero"`
+	APTMetadataIssue   string              `json:"aptMetadataIssue,omitempty"`
 	CheckedAt          time.Time           `json:"checkedAt,omitempty"`
 	ObservedAt         time.Time           `json:"observedAt,omitempty"`
 	RebootRequired     bool                `json:"rebootRequired,omitempty"`

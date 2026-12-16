@@ -29,14 +29,14 @@ var (
 // catalog allowed to mutate OS packages. Callers select a typed operation;
 // package-manager commands and flags never cross the network boundary.
 type packageUpdateManager struct {
-	platform         string
-	now              func() time.Time
-	cacheTTL         time.Duration
-	run              func(context.Context, []string, string, ...string) packageUpdateCommandResult
-	lookPath         func(string) (string, error)
-	stat             func(string) (os.FileInfo, error)
-	aptRefreshMarker func(time.Time) time.Time
-	lease            *packageManagerLease
+	platform    string
+	now         func() time.Time
+	cacheTTL    time.Duration
+	run         func(context.Context, []string, string, ...string) packageUpdateCommandResult
+	lookPath    func(string) (string, error)
+	stat        func(string) (os.FileInfo, error)
+	aptMetadata func(time.Time) (time.Time, string)
+	lease       *packageManagerLease
 
 	mu     sync.Mutex
 	cached *agentexec.HostPackageUpdateSnapshot
@@ -126,8 +126,8 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 	snapshot.PendingCount = countAPTSimulatedUpgrades(result.stdout)
 	snapshot.InventoryHash = aptUpgradeInventoryHash(result.stdout)
 	// Bind the evidence to this simulation, never to a later heartbeat.
-	if m.aptRefreshMarker != nil && ctx.Err() == nil {
-		snapshot.APTRefreshMarkerAt = m.aptRefreshMarker(snapshot.CheckedAt)
+	if m.aptMetadata != nil && ctx.Err() == nil {
+		snapshot.APTRefreshMarkerAt, snapshot.APTMetadataIssue = m.aptMetadata(snapshot.CheckedAt)
 	}
 	snapshot.RebootRequired = m.hostRebootRequired()
 	m.storeSnapshot(snapshot)

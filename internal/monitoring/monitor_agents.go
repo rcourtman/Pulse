@@ -4702,9 +4702,19 @@ func convertHostPackageUpdateStatus(host agentshost.HostInfo, observedAt time.Ti
 	// A stamp observed after the simulation cannot vouch for that snapshot.
 	if agentshost.DevelopmentAPTMetadata && host.APTChecksEnabled != nil &&
 		result.Supported && result.Manager == "apt" && result.Error == "" &&
-		status.PendingCount >= len(packages) && status.APTRefreshMarkerAt.Unix() > 0 &&
-		!status.APTRefreshMarkerAt.After(result.CheckedAt) {
-		result.APTRefreshMarkerAt = status.APTRefreshMarkerAt.UTC()
+		status.PendingCount >= len(packages) && result.CheckedAt.Unix() > 0 {
+		// Accept only one form of evidence. Unknown or contradictory reports
+		// cannot establish freshness or supply arbitrary agent text.
+		switch status.APTMetadataIssue {
+		case "":
+			if status.APTRefreshMarkerAt.Unix() > 0 && !status.APTRefreshMarkerAt.After(result.CheckedAt) {
+				result.APTRefreshMarkerAt = status.APTRefreshMarkerAt.UTC()
+			}
+		case agentshost.APTListsMissing, agentshost.APTRefreshUnknown, agentshost.APTMetadataUnverifiable, agentshost.APTScanIncomplete:
+			if status.APTRefreshMarkerAt.IsZero() {
+				result.APTMetadataIssue = status.APTMetadataIssue
+			}
+		}
 	}
 	return result
 }

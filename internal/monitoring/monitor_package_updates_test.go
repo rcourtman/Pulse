@@ -42,6 +42,11 @@ func TestAPTRefreshMarkerRequiresConsentedValidSnapshot(t *testing.T) {
 		{"not APT", func(h *agentshost.HostInfo) { h.PackageUpdates.Manager = "other" }},
 		{"failure", func(h *agentshost.HostInfo) { h.PackageUpdates.Error = "failed" }},
 		{"invalid count", func(h *agentshost.HostInfo) { h.PackageUpdates.PendingCount = -1 }},
+		{"unknown issue", func(h *agentshost.HostInfo) { h.PackageUpdates.APTMetadataIssue = "untrusted text" }},
+		{"conflicting issue", func(h *agentshost.HostInfo) {
+			h.PackageUpdates.APTMetadataIssue = agentshost.APTListsMissing
+			h.PackageUpdates.APTRefreshMarkerAt = marker
+		}},
 		{"after simulation", func(h *agentshost.HostInfo) { h.PackageUpdates.APTRefreshMarkerAt = now.Add(time.Second) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -58,8 +63,21 @@ func TestAPTRefreshMarkerRequiresConsentedValidSnapshot(t *testing.T) {
 			if tc.name == "valid" && agentshost.DevelopmentAPTMetadata {
 				want = marker
 			}
-			if got == nil || !got.APTRefreshMarkerAt.Equal(want) || !got.CheckedAt.Equal(now) {
+			if got == nil || got.APTMetadataIssue != "" || !got.APTRefreshMarkerAt.Equal(want) || !got.CheckedAt.Equal(now) {
 				t.Fatalf("expected %v: %+v", want, got)
+			}
+			for _, issue := range []string{agentshost.APTListsMissing, agentshost.APTRefreshUnknown, agentshost.APTScanIncomplete, agentshost.APTMetadataUnverifiable} {
+				h.PackageUpdates.APTRefreshMarkerAt = time.Time{}
+				h.PackageUpdates.APTMetadataIssue = issue
+				tc.change(&h)
+				got = convertHostPackageUpdateStatus(h, now)
+				wantIssue := ""
+				if agentshost.DevelopmentAPTMetadata && tc.name == "valid" {
+					wantIssue = issue
+				}
+				if got == nil || got.APTMetadataIssue != wantIssue || !got.APTRefreshMarkerAt.IsZero() {
+					t.Fatalf("issue %s: %+v", issue, got)
+				}
 			}
 		})
 	}

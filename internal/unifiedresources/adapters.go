@@ -249,6 +249,7 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 			Packages:           packages,
 			CheckedAt:          host.PackageUpdates.CheckedAt,
 			APTRefreshMarkerAt: host.PackageUpdates.APTRefreshMarkerAt,
+			APTMetadataIssue:   host.PackageUpdates.APTMetadataIssue,
 			ObservedAt:         host.PackageUpdates.ObservedAt,
 			RebootRequired:     host.PackageUpdates.RebootRequired,
 			Error:              host.PackageUpdates.Error,

@@ -36,6 +36,41 @@ const row = (fields: Partial<Resource>) => softwareUpdateRows([machine(fields)],
 
 describe('Software update evidence', () => {
   it('stays in development', () => expect(getFeatureStage('softwareUpdates')).toBe('build'));
+  it.each([
+    ['lists-missing', 'No local package lists found'],
+    ['refresh-unknown', 'Package lists found, refresh time unknown'],
+    ['unverifiable', 'Unable to verify package lists'],
+    ['incomplete', 'Package list check incomplete'],
+  ] as const)(
+    'keeps %s historical without overriding other evidence',
+    (aptMetadataIssue, problem) => {
+      const agent = apt({ aptRefreshMarkerAt: undefined, aptMetadataIssue, rebootRequired: true });
+      expect(row({ agent })).toMatchObject({
+        state: 'unknown',
+        reboot: true,
+        checks: [{ problem, count: 0, metadataDetail: expect.any(String) }],
+      });
+      expect(row({ agent: { ...agent, stale: true } }).checks[0].problem).toBe(
+        'Agent stopped reporting',
+      );
+      expect(row({ agent: { ...agent, aptCheckState: 'disabled' } }).checks[0].problem).toMatch(
+        /off/,
+      );
+      expect(row({ agent: apt({ aptMetadataIssue }) }).checks[0].problem).toBe(
+        'APT list refresh unknown',
+      );
+      expect(
+        row({
+          agent,
+          proxmox: {
+            pendingUpdatesStatus: 'checked',
+            pendingUpdates: 2,
+            pendingUpdatesCheckedAt: checkedAt,
+          },
+        }),
+      ).toMatchObject({ state: 'pending', conflict: false });
+    },
+  );
   it('distinguishes checked zero from a missing report', () => {
     expect(row({ agent: apt() }).state).toBe('reported');
     expect(row({}).state).toBe('unknown');
