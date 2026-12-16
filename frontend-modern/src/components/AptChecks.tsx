@@ -1,4 +1,6 @@
 import { For, Show, createMemo, createSignal, type JSX } from 'solid-js';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanReadInfrastructureSettings } from '@/stores/sessionSettingsCapabilities';
 import type { Resource, ResourceAgentMeta } from '@/types/resource';
 import { getOrgID } from '@/utils/apiClient';
 import { InlineNotice } from './shared/InlineNotice';
@@ -51,6 +53,9 @@ export function AptUpgradeNotice(props: { resources: readonly Resource[]; userna
     }
     return upgraded;
   });
+  const canOpenInfrastructure = createMemo(
+    () => !presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings(),
+  );
   function dismiss() {
     setDismissed(key());
     try {
@@ -65,8 +70,10 @@ export function AptUpgradeNotice(props: { resources: readonly Resource[]; userna
         role="status"
         tone="warning"
         layout="banner"
-        actionHref={buildInfrastructureWorkspacePath()}
-        actionLabel="See machines and how to turn checks back on"
+        actionHref={canOpenInfrastructure() ? buildInfrastructureWorkspacePath() : undefined}
+        actionLabel={
+          canOpenInfrastructure() ? 'See machines and how to turn checks back on' : undefined
+        }
         onDismiss={dismiss}
         dismissLabel="Dismiss APT upgrade notice"
       >

@@ -5,6 +5,7 @@ import {
   sessionCanAccessAlertPolicyConfiguration,
   sessionCanApproveActions,
   sessionCanDiscoverNodes,
+  sessionCanEditOperatorStateRemediation,
   sessionCanManageDocker,
   sessionCanManageDockerPortChecks,
   sessionCanManageNotificationQueue,
@@ -470,5 +471,48 @@ describe('sessionSettingsCapabilities', () => {
     expect(sessionCanAccessAlertConfiguration()).toBe(true);
     expect(sessionCanReadNotificationHealth()).toBe(true);
     expect(sessionCanManageNotificationQueue()).toBe(true);
+  });
+
+  it('mirrors SetOperatorStateRemediationAuthority for browser/proxy sessions vs monitoring:write tokens', () => {
+    // Non-admin browser/proxy viewer (no actionApprove)
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({ actionApprove: false, infrastructureRead: false }),
+    });
+    expect(sessionCanEditOperatorStateRemediation()).toBe(false);
+
+    // Org manager without actionApprove
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({ actionApprove: false, infrastructureRead: true }),
+    });
+    expect(sessionCanEditOperatorStateRemediation()).toBe(false);
+
+    // Admin or RBAC user with actionApprove
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({ actionApprove: true }),
+    });
+    expect(sessionCanEditOperatorStateRemediation()).toBe(true);
+
+    // API token with monitoring:write passes even when actionApprove is false
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'monitoring:write'],
+      settingsCapabilities: capabilities({ actionApprove: false }),
+    });
+    expect(sessionCanEditOperatorStateRemediation()).toBe(true);
+
+    // API token without monitoring:write is refused
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read'],
+      settingsCapabilities: capabilities({ actionApprove: true }),
+    });
+    expect(sessionCanEditOperatorStateRemediation()).toBe(false);
+
+    // Auth-free install passes
+    syncSessionPresentationPolicy({ requiresAuth: false, settingsCapabilities: undefined });
+    expect(sessionCanEditOperatorStateRemediation()).toBe(true);
   });
 });

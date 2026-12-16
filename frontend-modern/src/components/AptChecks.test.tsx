@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import type { Resource, ResourceAgentMeta } from '@/types/resource';
 import { AptUpgradeNotice, aptStatus } from './AptChecks';
 import { softwareUpdateRows } from '@/features/softwareUpdates/model';
@@ -10,6 +11,10 @@ const upgraded = resource({ aptCheckState: 'disabled-after-upgrade' });
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  syncSessionPresentationPolicy({
+    requiresAuth: false,
+    settingsCapabilities: { infrastructureRead: true } as never,
+  });
 });
 
 it('only counts upgraded agents, once per agent, with a dismissal scoped to the operator', () => {
@@ -68,4 +73,37 @@ it('keeps off, missing, failed and successful zero reports distinct', () => {
   );
   expect(row.checks[0].count).toBeUndefined();
   expect(row.state).toBe('unknown');
+});
+
+it('hides the Infrastructure settings link when infrastructureRead is withheld or the session is read-only', () => {
+  syncSessionPresentationPolicy({
+    requiresAuth: true,
+    settingsCapabilities: { infrastructureRead: true } as never,
+  });
+  const first = render(() => <AptUpgradeNotice username="admin" resources={[upgraded]} />);
+  expect(
+    screen.getByRole('link', { name: 'See machines and how to turn checks back on' }),
+  ).toHaveAttribute('href', '/settings/infrastructure');
+  first.unmount();
+
+  syncSessionPresentationPolicy({
+    requiresAuth: true,
+    settingsCapabilities: { infrastructureRead: false } as never,
+  });
+  const second = render(() => <AptUpgradeNotice username="viewer" resources={[upgraded]} />);
+  expect(screen.getByText('APT checks are off on 1 upgraded agent.')).toBeTruthy();
+  expect(
+    screen.queryByRole('link', { name: 'See machines and how to turn checks back on' }),
+  ).toBeNull();
+  second.unmount();
+
+  syncSessionPresentationPolicy({
+    presentationPolicy: { demoMode: true, readOnly: true, hideCommercial: true, hideUpgrade: true },
+    settingsCapabilities: { infrastructureRead: true } as never,
+  });
+  render(() => <AptUpgradeNotice username="demo" resources={[upgraded]} />);
+  expect(screen.getByText('APT checks are off on 1 upgraded agent.')).toBeTruthy();
+  expect(
+    screen.queryByRole('link', { name: 'See machines and how to turn checks back on' }),
+  ).toBeNull();
 });
