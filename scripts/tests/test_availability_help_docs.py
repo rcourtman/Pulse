@@ -433,7 +433,7 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
         self.assertIn("props.label ?? 'Reset filters'", shared_page)
 
         for marker in (
-            "const canManageMachines = () => !presentationPolicyIsReadOnly();",
+            "const canManageMachines = () => !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();",
             "columns.filter((column) => column.id !== 'actions')",
             "View {vmLabel()}",
             "<span>Remove from Pulse</span>",

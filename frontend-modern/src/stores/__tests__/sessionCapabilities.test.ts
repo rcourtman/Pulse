@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  sessionCanReadSettings,
   sessionCanWriteMonitoringMetadata,
+  sessionCanWriteSettings,
   sessionCapabilities,
   sessionCapabilitiesResolved,
   syncSessionCapabilities,
@@ -153,5 +155,51 @@ describe('session capabilities store', () => {
 
     syncSessionCapabilities(null);
     expect(sessionCanWriteMonitoringMetadata()).toBe(true);
+  });
+
+  it('mirrors AppLayout sessionHasSettingsAccess (settings:read) for API-token sessions', () => {
+    syncSessionCapabilities({ sessionCapabilities: { demoMode: false } });
+    expect(sessionCanReadSettings()).toBe(true);
+
+    syncSessionCapabilities({ tokenScopes: [] });
+    expect(sessionCanReadSettings()).toBe(true);
+
+    syncSessionCapabilities({ tokenScopes: ['monitoring:read'] });
+    expect(sessionCanReadSettings()).toBe(false);
+
+    syncSessionCapabilities({ tokenScopes: ['monitoring:read', 'monitoring:write'] });
+    expect(sessionCanReadSettings()).toBe(false);
+
+    syncSessionCapabilities({ tokenScopes: ['settings:write'] });
+    expect(sessionCanReadSettings()).toBe(false);
+
+    syncSessionCapabilities({ tokenScopes: ['monitoring:read', 'settings:read'] });
+    expect(sessionCanReadSettings()).toBe(true);
+
+    syncSessionCapabilities({ tokenScopes: ['*'] });
+    expect(sessionCanReadSettings()).toBe(true);
+
+    syncSessionCapabilities(null);
+    expect(sessionCanReadSettings()).toBe(true);
+  });
+
+  it('mirrors the backend settings:write scope gate for API-token sessions', () => {
+    syncSessionCapabilities({ sessionCapabilities: { demoMode: false } });
+    expect(sessionCanWriteSettings()).toBe(true);
+
+    syncSessionCapabilities({ tokenScopes: ['monitoring:read', 'monitoring:write'] });
+    expect(sessionCanWriteSettings()).toBe(false);
+
+    syncSessionCapabilities({ tokenScopes: ['settings:read'] });
+    expect(sessionCanWriteSettings()).toBe(false);
+
+    syncSessionCapabilities({ tokenScopes: ['settings:read', 'settings:write'] });
+    expect(sessionCanWriteSettings()).toBe(true);
+
+    syncSessionCapabilities({ tokenScopes: ['*'] });
+    expect(sessionCanWriteSettings()).toBe(true);
+
+    syncSessionCapabilities(null);
+    expect(sessionCanWriteSettings()).toBe(true);
   });
 });

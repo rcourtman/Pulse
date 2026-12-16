@@ -8,6 +8,7 @@ import {
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { buildAvailabilityPath } from '@/routing/resourceLinks';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanManageDockerPortChecks } from '@/stores/sessionSettingsCapabilities';
 import { eventBus } from '@/stores/events';
 import { getOrgID } from '@/utils/apiClient';
 import {
@@ -59,8 +60,12 @@ export function DockerPortChecksNotice(props: DockerPortChecksNoticeProps) {
     retry: false,
     signal: run.controller.signal,
   });
+  // GET /api/availability-targets/docker-suggestions requires RequireOrgAdmin +
+  // settings:read, and POST requires RequireOrgAdmin + settings:write.
+  const canManagePortChecks = () =>
+    !presentationPolicyIsReadOnly() && sessionCanManageDockerPortChecks();
   const [suggestions, { refetch }] = createResource(
-    () => (presentationPolicyIsReadOnly() ? undefined : props.containerSignature),
+    () => (canManagePortChecks() ? props.containerSignature : undefined),
     async (): Promise<DockerPortCheckSuggestion[]> => {
       const run = captureContext();
       try {
@@ -137,7 +142,7 @@ export function DockerPortChecksNotice(props: DockerPortChecksNoticeProps) {
 
   const addChecks = async () => {
     const ports = offered();
-    if (adding() || ports.length === 0) return;
+    if (!canManagePortChecks() || adding() || ports.length === 0) return;
     if (offeredOrg !== currentOrg()) return invalidate();
     const run = captureContext();
     setAdding(true);
@@ -166,7 +171,7 @@ export function DockerPortChecksNotice(props: DockerPortChecksNoticeProps) {
   };
 
   return (
-    <Show when={!presentationPolicyIsReadOnly()}>
+    <Show when={canManagePortChecks()}>
       <Show
         when={summary()}
         fallback={

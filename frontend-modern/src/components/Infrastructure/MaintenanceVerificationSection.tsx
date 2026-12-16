@@ -1,6 +1,8 @@
 import { Component, For, Show, createMemo, createSignal } from 'solid-js';
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
 import { notificationStore } from '@/stores/notifications';
+import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { Button } from '@/components/shared/Button';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import {
@@ -50,6 +52,10 @@ export const MaintenanceVerificationSection: Component<MaintenanceVerificationSe
   props,
 ) => {
   const now = useRelativeTimeNow();
+  // Mirrors POST /api/resources/{id}/maintenance-verifications/rerun and
+  // POST /api/maintenance-verifications/{id}/review (`ScopeMonitoringWrite`).
+  const canWriteMonitoring = () =>
+    !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
   // Age only the recorded events. Ticks neither refresh the report nor change
   // its verdict, and a rerun's completion time is not the window's end time.
   const reportAge = (timestamp?: string) => {
@@ -125,15 +131,18 @@ export const MaintenanceVerificationSection: Component<MaintenanceVerificationSe
             current health.
           </p>
         </div>
-        <button
-          type="button"
-          class="rounded-sm border border-border bg-surface-hover px-2 py-1 text-xs font-medium hover:bg-surface"
-          disabled={rerunning() || !props.resourceId}
-          onClick={handleRerun}
-          data-testid="maintenance-verification-rerun"
-        >
-          {rerunning() ? 'Rerunning…' : 'Rerun verification'}
-        </button>
+        <Show when={canWriteMonitoring()}>
+          <button
+            type="button"
+            class="min-h-11 rounded-sm border border-border bg-surface-hover px-2 py-1 text-xs font-medium hover:bg-surface focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
+            disabled={rerunning() || !props.resourceId}
+            aria-busy={rerunning()}
+            onClick={handleRerun}
+            data-testid="maintenance-verification-rerun"
+          >
+            {rerunning() ? 'Rerunning…' : 'Rerun verification'}
+          </button>
+        </Show>
       </header>
 
       <Show when={query.error()}>
@@ -189,21 +198,22 @@ export const MaintenanceVerificationSection: Component<MaintenanceVerificationSe
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex flex-wrap items-center gap-2">
                     <span
-                      class={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-[10px] font-medium ${STATUS_CLASSES[report.status]}`}
+                      class={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-[10px] font-medium ${STATUS_CLASSES[report.status] ?? STATUS_CLASSES.pending}`}
                       data-testid={`maintenance-verification-status-${report.status}`}
                     >
-                      {STATUS_LABELS[report.status]}
+                      {STATUS_LABELS[report.status] ?? report.status}
                     </span>
                     <span class="text-xs text-muted">Checked {reportAge(report.completedAt)}</span>
                     <span class="text-xs text-muted">
                       Window ended {reportAge(report.windowEndedAt)}
                     </span>
                   </div>
-                  <Show when={!report.userOutcome}>
+                  <Show when={canWriteMonitoring() && !report.userOutcome}>
                     <button
                       type="button"
-                      class="rounded-sm border border-border bg-surface px-2 py-1 text-[11px] font-medium hover:bg-surface-hover"
+                      class="min-h-11 rounded-sm border border-border bg-surface px-2 py-1 text-[11px] font-medium hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50 sm:min-h-0"
                       disabled={reviewingId() === report.id}
+                      aria-busy={reviewingId() === report.id}
                       onClick={() => handleReview(report)}
                       data-testid="maintenance-verification-review"
                     >

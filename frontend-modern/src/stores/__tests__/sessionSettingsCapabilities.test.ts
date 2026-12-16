@@ -2,10 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   sessionCanApproveActions,
   sessionCanDiscoverNodes,
+  sessionCanManageDocker,
+  sessionCanManageDockerPortChecks,
   sessionCanReadAvailabilitySettings,
   sessionCanReadInfrastructureSettings,
   sessionCanReadSystemSettings,
   sessionCanRunPatrol,
+  sessionCanWriteOrgSettings,
   sessionSettingsCapabilities,
   sessionCanReadRelaySettings,
   syncSessionSettingsCapabilities,
@@ -198,5 +201,96 @@ describe('sessionSettingsCapabilities', () => {
     expect(sessionCanReadSystemSettings()).toBe(true);
     expect(sessionCanDiscoverNodes()).toBe(true);
     expect(sessionCanApproveActions()).toBe(true);
+  });
+
+  it('gates org-settings writes, Docker management, and Docker port check offers on admin capabilities and token scopes', async () => {
+    vi.resetModules();
+    const fresh = await import('@/stores/sessionSettingsCapabilities');
+    expect(fresh.sessionCanWriteOrgSettings()).toBe(true);
+    expect(fresh.sessionCanManageDocker()).toBe(true);
+    expect(fresh.sessionCanManageDockerPortChecks()).toBe(true);
+
+    // Non-admin browser/proxy viewer
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({ infrastructureRead: false, availabilityRead: false }),
+    });
+    expect(sessionCanWriteOrgSettings()).toBe(false);
+    expect(sessionCanManageDocker()).toBe(false);
+    expect(sessionCanManageDockerPortChecks()).toBe(false);
+
+    // Instance admin / org manager browser session
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({ infrastructureRead: true, availabilityRead: true }),
+    });
+    expect(sessionCanWriteOrgSettings()).toBe(true);
+    expect(sessionCanManageDocker()).toBe(true);
+    expect(sessionCanManageDockerPortChecks()).toBe(true);
+
+    // monitoring:read API token
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read'],
+      settingsCapabilities: capabilities({ infrastructureRead: false, availabilityRead: false }),
+    });
+    expect(sessionCanWriteOrgSettings()).toBe(false);
+    expect(sessionCanManageDocker()).toBe(false);
+    expect(sessionCanManageDockerPortChecks()).toBe(false);
+
+    // settings:read-only API token (can read suggestions, cannot apply or manage Docker/agents)
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: capabilities({ infrastructureRead: true, availabilityRead: true }),
+    });
+    expect(sessionCanWriteOrgSettings()).toBe(false);
+    expect(sessionCanManageDocker()).toBe(false);
+    expect(sessionCanManageDockerPortChecks()).toBe(false);
+
+    // settings:write-only API token (can delete agents, cannot GET port suggestions without settings:read)
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['settings:write'],
+      settingsCapabilities: capabilities({ infrastructureRead: false, availabilityRead: false }),
+    });
+    expect(sessionCanWriteOrgSettings()).toBe(true);
+    expect(sessionCanManageDocker()).toBe(false);
+    expect(sessionCanManageDockerPortChecks()).toBe(false);
+
+    // settings:read + settings:write API token
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['settings:read', 'settings:write'],
+      settingsCapabilities: capabilities({ infrastructureRead: true, availabilityRead: true }),
+    });
+    expect(sessionCanWriteOrgSettings()).toBe(true);
+    expect(sessionCanManageDocker()).toBe(false);
+    expect(sessionCanManageDockerPortChecks()).toBe(true);
+
+    // docker:manage API token
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'docker:manage'],
+      settingsCapabilities: capabilities({ infrastructureRead: false, availabilityRead: false }),
+    });
+    expect(sessionCanWriteOrgSettings()).toBe(false);
+    expect(sessionCanManageDocker()).toBe(true);
+    expect(sessionCanManageDockerPortChecks()).toBe(false);
+
+    // Wildcard token and auth-free installs pass all three gates
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['*'],
+      settingsCapabilities: capabilities({ infrastructureRead: true, availabilityRead: true }),
+    });
+    expect(sessionCanWriteOrgSettings()).toBe(true);
+    expect(sessionCanManageDocker()).toBe(true);
+    expect(sessionCanManageDockerPortChecks()).toBe(true);
+
+    syncSessionPresentationPolicy({ requiresAuth: false, settingsCapabilities: undefined });
+    expect(sessionCanWriteOrgSettings()).toBe(true);
+    expect(sessionCanManageDocker()).toBe(true);
+    expect(sessionCanManageDockerPortChecks()).toBe(true);
   });
 });

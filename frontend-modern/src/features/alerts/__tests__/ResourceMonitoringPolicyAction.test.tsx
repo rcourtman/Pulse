@@ -19,10 +19,12 @@ vi.mock('@/stores/notifications', () => ({
   notificationStore: { success: vi.fn(), error: vi.fn() },
 }));
 
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { ResourceMonitoringPolicyAction } from '../ResourceMonitoringPolicyAction';
 
 describe('ResourceMonitoringPolicyAction', () => {
   afterEach(() => {
+    syncSessionPresentationPolicy(null);
     cleanup();
     vi.clearAllMocks();
   });
@@ -311,5 +313,74 @@ describe('ResourceMonitoringPolicyAction', () => {
     await Promise.resolve();
     const { notificationStore } = await import('@/stores/notifications');
     expect(notificationStore.success).not.toHaveBeenCalled();
+  });
+
+  it('hides the Monitoring control in read-only and monitoring:read-only token sessions', () => {
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: true,
+        demoMode: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+    const { unmount } = render(() => (
+      <ResourceMonitoringPolicyAction
+        resourceId="vm:101"
+        resourceName="legacy-lxc"
+        resourceType="system-container"
+      />
+    ));
+    expect(screen.queryByRole('button', { name: 'Monitoring' })).not.toBeInTheDocument();
+    unmount();
+
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: ['monitoring:read'],
+    });
+    render(() => (
+      <ResourceMonitoringPolicyAction
+        resourceId="vm:101"
+        resourceName="legacy-lxc"
+        resourceType="system-container"
+      />
+    ));
+    expect(screen.queryByRole('button', { name: 'Monitoring' })).not.toBeInTheDocument();
+  });
+
+  it('surfaces inline error and retry when loading current monitoring policy fails', async () => {
+    operatorStateMock.get
+      .mockRejectedValueOnce(new Error('Backend unavailable'))
+      .mockResolvedValueOnce({
+        canonicalId: 'vm:101',
+        monitoringMode: 'muted',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: false,
+        autoRemediationPolicy: { enabled: false, capabilityNames: [] },
+        setAt: '2026-12-06T12:00:00Z',
+      });
+    render(() => (
+      <ResourceMonitoringPolicyAction
+        resourceId="vm:101"
+        resourceName="legacy-lxc"
+        resourceType="system-container"
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Monitoring' }));
+    const errorBanner = await screen.findByTestId('monitoring-policy-load-error');
+    expect(errorBanner).toHaveTextContent('Could not load current monitoring policy.');
+    expect(screen.queryByText('Current')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    const mutedChoice = await screen.findByRole('menuitem', { name: /Mute all attention/ });
+    await waitFor(() => expect(mutedChoice).toHaveAttribute('aria-current', 'true'));
+    expect(screen.queryByTestId('monitoring-policy-load-error')).not.toBeInTheDocument();
   });
 });

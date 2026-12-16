@@ -5,6 +5,8 @@ import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 import type { NotificationQueueHealth } from '@/api/notifications';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { Card } from '@/components/shared/Card';
+import { sessionCanReadSettings, sessionCanWriteSettings } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
   ALERT_DESTINATIONS_DELIVERY_NOT_RETRIED_NOTE,
   ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE,
@@ -65,11 +67,15 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
   const terminalFailureCount = () => failed() + deadLetter();
   const knownTerminalFailures = () =>
     (!props.unavailable || props.health?.status === 'unavailable') && terminalFailureCount() > 0;
+  const canReviewDeliveryActivity = () =>
+    !presentationPolicyIsReadOnly() && sessionCanReadSettings();
+  // Mirrors POST /api/notifications/queue/retry and dismiss (`ScopeSettingsWrite`).
+  const canManageQueue = () => !presentationPolicyIsReadOnly() && sessionCanWriteSettings();
   const actionBusy = () => Boolean(props.retryingFailures || props.dismissingFailures);
 
-  // Close inline confirmation if retained failures clear or an action/refresh starts.
+  // Close inline confirmation if retained failures clear, session turns read-only, or an action/refresh starts.
   createEffect(() => {
-    if (!knownTerminalFailures() || actionBusy() || props.refreshing) {
+    if (!knownTerminalFailures() || !canManageQueue() || actionBusy() || props.refreshing) {
       setPendingAction(null);
     }
   });
@@ -180,7 +186,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
           </div>
         </div>
         <div class="flex max-w-full flex-wrap items-center gap-2">
-          {props.detailsHref ? (
+          {props.detailsHref && canReviewDeliveryActivity() ? (
             <ButtonLink
               variant="secondary"
               size="sm"
@@ -190,7 +196,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
               {getAlertDestinationsDeliveryReviewLabel()}
             </ButtonLink>
           ) : null}
-          {props.onRetryFailures && knownTerminalFailures() ? (
+          {props.onRetryFailures && knownTerminalFailures() && canManageQueue() ? (
             <Button
               ref={(el) => {
                 retryTriggerRef = el;
@@ -207,7 +213,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
               {getAlertDestinationsDeliveryRetryLabel()}
             </Button>
           ) : null}
-          {props.onDismissFailures && knownTerminalFailures() ? (
+          {props.onDismissFailures && knownTerminalFailures() && canManageQueue() ? (
             <Button
               ref={(el) => {
                 dismissTriggerRef = el;
@@ -245,7 +251,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
         </div>
       </div>
 
-      <Show when={knownTerminalFailures() ? pendingAction() : null}>
+      <Show when={knownTerminalFailures() && canManageQueue() ? pendingAction() : null}>
         {(action) => (
           <div
             id={confirmRegionId}

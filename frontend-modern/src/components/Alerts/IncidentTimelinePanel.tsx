@@ -6,6 +6,8 @@ import { IncidentTimelineEventCard } from '@/components/Alerts/IncidentTimelineE
 import { Button } from '@/components/shared/Button';
 import { FormTextarea } from '@/components/shared/FormTextarea';
 import { PlatformWindowedList } from '@/features/platformPage/PlatformWindowedList';
+import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
   getAlertTimelineEmptyState,
   getAlertTimelineAcknowledgedLabel,
@@ -53,6 +55,8 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
   const timeline = props.timeline;
   const events = createMemo(() => timeline()?.events || []);
   const filteredEvents = createMemo(() => filterIncidentEvents(events(), props.filters()));
+  // Mirrors POST /api/alerts/incidents/note (`ScopeMonitoringWrite`) and read-only policy.
+  const canAddNote = () => !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
 
   return (
     <>
@@ -175,31 +179,33 @@ export function IncidentTimelinePanel(props: IncidentTimelinePanelProps) {
               <Show when={events().length === 0}>
                 <p class="text-xs text-muted">{getAlertTimelineEmptyState().text}</p>
               </Show>
-              <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div class="min-w-0 flex-1">
-                  <FormTextarea
-                    label={getAlertTimelineNoteLabel()}
-                    labelClass="sr-only"
-                    fieldBaseClass="contents"
-                    textareaBaseClass={getAlertIncidentNoteTextareaClass()}
-                    rows={1}
-                    placeholder={getAlertTimelineNotePlaceholder()}
-                    value={props.noteDraft()}
-                    onInput={(event) => props.onNoteDraftChange(event.currentTarget.value)}
-                  />
+              <Show when={canAddNote()}>
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div class="min-w-0 flex-1">
+                    <FormTextarea
+                      label={getAlertTimelineNoteLabel()}
+                      labelClass="sr-only"
+                      fieldBaseClass="contents"
+                      textareaBaseClass={getAlertIncidentNoteTextareaClass()}
+                      rows={1}
+                      placeholder={getAlertTimelineNotePlaceholder()}
+                      value={props.noteDraft()}
+                      onInput={(event) => props.onNoteDraftChange(event.currentTarget.value)}
+                    />
+                  </div>
+                  <div class="flex shrink-0 justify-end">
+                    <Button
+                      size="sm"
+                      class={getAlertIncidentNoteSaveButtonClass()}
+                      disabled={props.noteSaving() || !props.noteDraft().trim()}
+                      aria-busy={props.noteSaving()}
+                      onClick={() => props.onSaveNote()}
+                    >
+                      {getAlertTimelineSaveNoteLabel(props.noteSaving())}
+                    </Button>
+                  </div>
                 </div>
-                <div class="flex shrink-0 justify-end">
-                  <Button
-                    size="sm"
-                    class={getAlertIncidentNoteSaveButtonClass()}
-                    disabled={props.noteSaving() || !props.noteDraft().trim()}
-                    aria-busy={props.noteSaving()}
-                    onClick={() => props.onSaveNote()}
-                  >
-                    {getAlertTimelineSaveNoteLabel(props.noteSaving())}
-                  </Button>
-                </div>
-              </div>
+              </Show>
             </div>
           );
         }}
