@@ -4,6 +4,13 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Document /api/security/status capabilities in API and Proxy Auth Help (#6970)
+- Align Help and doc-parity tests with #6966 alertPolicyWrite split (#6968)
+- Expose alertPolicyWrite and split alert policy from destinations (#6966)
+- Align Troubleshooting and Operational Trust Help with UI scope gating (#6967)
+- test(api): keep protected-read stream router tests serial (#6965)
+- Release v6.11.0-beta.6 (#6964)
+- Align Agent Security and Unified Agent Help with #6957 UI gating (#6963)
 - Align Actions, Docker, and RBAC Help with #6957 UI gating (#6962)
 - test(smoke): parallelize test_auto_update_service_state.py batches (#6961)
 - Gate Alerts config tabs, health probes, and delivery copy on scopes (#6959)
