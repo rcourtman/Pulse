@@ -852,8 +852,11 @@ resume alerts.
    the server row itself if it has no datastores, choose **Show server**, and
    switch to the **Manage** tab.
 4. Under **Operator overrides**, set **Monitoring** back to **Normal
-   monitoring** and choose **Save overrides** (or **Clear all overrides** to
-   remove all operator overrides on that PBS server).
+   monitoring** and choose **Save overrides** (or choose **Clear all overrides**
+   and confirm **Clear overrides** to remove all operator overrides on that PBS
+   server). If operator overrides fail to load, the panel shows **Operator
+   overrides unavailable** with **Retry overrides** and pauses editing so saved
+   maintenance windows and locks are not overwritten.
 
 You can also restore **Normal monitoring** from **Alerts → Thresholds → Alert
 intent & grace → Configure policies → Per-resource override and preview**: when
