@@ -15,6 +15,10 @@
 
 ## Purpose
 
+### Standalone Cloud Companion tier and 14-day no-card trial (Stage 2 Build, 16 December 2026)
+
+`pkg/licensing/features.go`, `activation_types.go`, `license_server_client.go`, `service.go`, `internal/license/features.go`, and `frontend-modern/src/utils/selfHostedPlans.ts` add `TierCompanion` (`companion`) granting all Community features plus `FeatureRelay` (excluding retired `mobile_app`/`push_notifications` and Pro/Business features) and `PlanKeyCompanionTrial` (`companion_trial`). Expired `companion_trial` grants bypass the local 7-day offline grace period so trial access reverts cleanly to Community at expiry. `CloudCompanionPanel.tsx` and `useCloudCompanionPanelState.ts` expose the 2-step email verification trial flow on the Community locked card while remaining gated behind `cloudCompanion` in `featureReleases.json`. Covered by `pkg/licensing/companion_trial_test.go`, `selfHostedPlans.test.ts`, `CloudCompanionPanel.test.tsx`, and Playwright desktop/mobile verification.
+
 ### Self-hosted Business plan includes white_label and in-app plan comparison (1 December 2026)
 
 `pkg/licensing/features.go` includes `FeatureWhiteLabel` (`white_label`) on `TierBusiness` alongside `rbac`, `audit_logging`, `compliance_reports`, `fleet_management`, `multi_tenant`, `multi_tenant_organizations`, and `agent_profiles`. `frontend-modern/src/stores/licenseCommercial.ts`, `utils/selfHostedPlans.ts`, `utils/licensePresentation.ts`, `components/Settings/ProLicensePlanSection.tsx`, and `useProLicensePanelState.ts` recognize `business` alongside `pro` in `PRO_TIERS`, `PRO_RUNTIME_REQUIRED_TIERS`, Patrol operator status, and the in-app **Plans & Billing** comparison cards under a single **Available plans** heading (Pulse Pro and Pulse Business) without adding prompts to core monitoring views. Covered by `pkg/licensing/features_test.go`, `selfHostedPlans.test.ts`, `licensePresentation.test.ts`, `ProLicensePanel.test.tsx`, and Playwright verification across desktop and phone viewports.

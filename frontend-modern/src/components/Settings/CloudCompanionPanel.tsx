@@ -62,15 +62,152 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
         <Show
           when={state.companionEntitled()}
           fallback={
-            <Card padding="md">
-              <FeatureGateSection
-                icon={<Cloud size={20} strokeWidth={2} />}
-                title="Hosted Cloud Companion"
-                body="Get off-site outage alerts when your network or Pulse server goes down, plus zero-config HTTPS browser access without opening ports or managing a VPN."
-                upgradeDestination={getUpgradeActionDestination('relay')}
-                showUpgradePrompts={state.showCommercialPreview()}
-              />
-            </Card>
+            <div class="space-y-4">
+              <Card padding="md">
+                <FeatureGateSection
+                  icon={<Cloud size={20} strokeWidth={2} />}
+                  title="Hosted Cloud Companion"
+                  body="Get off-site outage alerts when your network or Pulse server goes down, plus zero-config HTTPS browser access without opening ports or managing a VPN."
+                  upgradeDestination={getUpgradeActionDestination('relay')}
+                  showUpgradePrompts={state.showCommercialPreview()}
+                />
+              </Card>
+
+              <Show when={state.showCommercialPreview() && state.canManage()}>
+                <Card padding="md">
+                  <div class="space-y-3">
+                    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p class="text-sm font-medium text-base-content">
+                          Try Cloud Companion free for 14 days
+                        </p>
+                        <p class="text-xs text-muted mt-0.5">
+                          No card required. Runs directly on this Community build with no reinstall,
+                          then reverts cleanly to Community when the trial ends.
+                        </p>
+                      </div>
+                      <Show when={state.trialStep() === 'idle'}>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          class="shrink-0 whitespace-nowrap"
+                          onClick={state.handleOpenTrialForm}
+                        >
+                          Start 14-day free trial
+                        </Button>
+                      </Show>
+                    </div>
+
+                    <Show when={state.trialError()}>
+                      {(msg) => (
+                        <InlineNotice tone="danger" role="alert">
+                          {msg()}
+                        </InlineNotice>
+                      )}
+                    </Show>
+
+                    <Show when={state.trialNotice()}>
+                      {(msg) => (
+                        <InlineNotice tone="info" role="status">
+                          {msg()}
+                        </InlineNotice>
+                      )}
+                    </Show>
+
+                    <Show when={state.trialStep() === 'email'}>
+                      <div class="space-y-3 border-t border-border pt-3">
+                        <div class={formField}>
+                          <label for="companion-trial-email" class={labelClass()}>
+                            Email address
+                          </label>
+                          <input
+                            id="companion-trial-email"
+                            type="email"
+                            autocomplete="email"
+                            placeholder="you@example.com"
+                            class={controlClass()}
+                            value={state.trialEmail()}
+                            disabled={state.trialSubmitting()}
+                            onInput={(e) => state.setTrialEmail(e.currentTarget.value)}
+                          />
+                          <p class={formHelpText}>
+                            I will email a 6-digit code to confirm this trial. No card is collected.
+                          </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            disabled={state.trialSubmitting()}
+                            onClick={() => void state.handleRequestTrialCode()}
+                          >
+                            {state.trialSubmitting() ? 'Sending code...' : 'Send verification code'}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={state.trialSubmitting()}
+                            onClick={state.handleCancelTrialForm}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    </Show>
+
+                    <Show when={state.trialStep() === 'code'}>
+                      <div class="space-y-3 border-t border-border pt-3">
+                        <div class={formField}>
+                          <label for="companion-trial-code" class={labelClass()}>
+                            Verification code
+                          </label>
+                          <input
+                            id="companion-trial-code"
+                            type="text"
+                            inputmode="numeric"
+                            autocomplete="one-time-code"
+                            placeholder="123456"
+                            class={controlClass()}
+                            value={state.trialCode()}
+                            disabled={state.trialSubmitting()}
+                            onInput={(e) => state.setTrialCode(e.currentTarget.value)}
+                          />
+                          <p class={formHelpText}>
+                            Enter the 6-digit code sent to {state.trialEmail().trim()}.
+                          </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            disabled={state.trialSubmitting()}
+                            onClick={() => void state.handleConfirmTrialCode()}
+                          >
+                            {state.trialSubmitting() ? 'Activating...' : 'Activate 14-day trial'}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={state.trialSubmitting()}
+                            onClick={() => void state.handleRequestTrialCode()}
+                          >
+                            Resend code
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={state.trialSubmitting()}
+                            onClick={state.handleCancelTrialForm}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    </Show>
+                  </div>
+                </Card>
+              </Show>
+            </div>
           }
         >
           <Show when={!state.canManage()}>

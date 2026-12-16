@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { CompanionAPI } from '@/api/companion';
+import { LicenseAPI } from '@/api/license';
 import { CloudCompanionPanel } from '../CloudCompanionPanel';
 import {
   canMountSettingsPanel,
@@ -229,5 +230,40 @@ describe('CloudCompanionPanel and Stage 2 release gate', () => {
     expect(screen.getByRole('button', { name: 'Send off-site test alert' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Generate remote access link' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Revoke active link' })).toBeDisabled();
+  });
+
+  it('completes the 14-day no-card Cloud Companion trial flow on Community installs and hides it when commercial surfaces are suppressed', async () => {
+    presentationState.hideCommercial = true;
+    const { unmount } = render(() => <CloudCompanionPanel canManage />);
+    expect(await screen.findByText('Hosted Cloud Companion')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Start 14-day free trial' }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    presentationState.hideCommercial = false;
+    const requestSpy = vi.spyOn(LicenseAPI, 'requestCompanionTrial').mockResolvedValue({
+      success: true,
+      status: 'code_sent',
+      message: 'Verification code sent.',
+      expires_in_seconds: 900,
+    });
+    const confirmSpy = vi.spyOn(LicenseAPI, 'confirmCompanionTrial').mockResolvedValue({
+      success: true,
+      message: 'Cloud Companion 14-day trial activated',
+    });
+
+    render(() => <CloudCompanionPanel canManage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start 14-day free trial' }));
+    const emailInput = await screen.findByLabelText('Email address');
+    fireEvent.input(emailInput, { target: { value: 'trial@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send verification code' }));
+
+    await waitFor(() => expect(requestSpy).toHaveBeenCalledWith('trial@example.com'));
+    const codeInput = await screen.findByLabelText('Verification code');
+    fireEvent.input(codeInput, { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Activate 14-day trial' }));
+
+    await waitFor(() => expect(confirmSpy).toHaveBeenCalledWith('trial@example.com', '123456'));
   });
 });

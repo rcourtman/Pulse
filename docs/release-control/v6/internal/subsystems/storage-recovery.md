@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### Cloud Companion trial persistence leaves backup and recovery unchanged (16 December 2026)
+
+`internal/api/licensing_handlers.go` activates signed `companion_trial` grants through existing encrypted `license_v6.enc` persistence without changing backup polling, recovery storage, or recovery exports. Covered by `pkg/licensing/companion_trial_test.go` and `internal/api/license_handlers_test.go`.
+
 ### First backup connection
 
 Backup ingestion and cleanup may open the same recovery database concurrently.

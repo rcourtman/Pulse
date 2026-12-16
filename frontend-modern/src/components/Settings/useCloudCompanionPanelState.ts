@@ -5,6 +5,7 @@ import {
   type CompanionConfigState,
   type CompanionWebhookFormat,
 } from '@/api/companion';
+import { LicenseAPI } from '@/api/license';
 import { hasFeature, loadRuntimeCapabilities, runtimeCapabilitiesLoaded } from '@/stores/license';
 import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
 
@@ -58,6 +59,13 @@ export function useCloudCompanionPanelState(props: CloudCompanionPanelProps) {
     null,
   );
   const [copiedLink, setCopiedLink] = createSignal(false);
+
+  const [trialStep, setTrialStep] = createSignal<'idle' | 'email' | 'code'>('idle');
+  const [trialEmail, setTrialEmail] = createSignal('');
+  const [trialCode, setTrialCode] = createSignal('');
+  const [trialSubmitting, setTrialSubmitting] = createSignal(false);
+  const [trialError, setTrialError] = createSignal<string | null>(null);
+  const [trialNotice, setTrialNotice] = createSignal<string | null>(null);
 
   let loadGeneration = 0;
 
@@ -214,6 +222,70 @@ export function useCloudCompanionPanelState(props: CloudCompanionPanelProps) {
     }
   };
 
+  const handleOpenTrialForm = () => {
+    setTrialError(null);
+    setTrialNotice(null);
+    setTrialStep('email');
+  };
+
+  const handleCancelTrialForm = () => {
+    setTrialError(null);
+    setTrialNotice(null);
+    setTrialCode('');
+    setTrialStep('idle');
+  };
+
+  const handleRequestTrialCode = async () => {
+    if (!canManage() || trialSubmitting()) return;
+    const email = trialEmail().trim();
+    if (!email) {
+      setTrialError('Enter an email address to receive your verification code.');
+      return;
+    }
+    setTrialSubmitting(true);
+    setTrialError(null);
+    setTrialNotice(null);
+    try {
+      const resp = await LicenseAPI.requestCompanionTrial(email);
+      setTrialStep('code');
+      setTrialNotice(
+        resp.message || 'Verification code sent. Check your inbox and enter the 6-digit code.',
+      );
+    } catch (err) {
+      setTrialError(
+        err instanceof Error ? err.message : 'Could not send a verification code right now.',
+      );
+    } finally {
+      setTrialSubmitting(false);
+    }
+  };
+
+  const handleConfirmTrialCode = async () => {
+    if (!canManage() || trialSubmitting()) return;
+    const email = trialEmail().trim();
+    const code = trialCode().trim();
+    if (!email || !code) {
+      setTrialError('Enter the verification code sent to your email.');
+      return;
+    }
+    setTrialSubmitting(true);
+    setTrialError(null);
+    setTrialNotice(null);
+    try {
+      await LicenseAPI.confirmCompanionTrial(email, code);
+      setTrialStep('idle');
+      setTrialCode('');
+      setNoticeMessage('14-day Cloud Companion trial activated.');
+      await loadRuntimeCapabilities(true);
+    } catch (err) {
+      setTrialError(
+        err instanceof Error ? err.message : 'Could not verify the code and start the trial.',
+      );
+    } finally {
+      setTrialSubmitting(false);
+    }
+  };
+
   return {
     canManage,
     licenseReady,
@@ -241,6 +313,18 @@ export function useCloudCompanionPanelState(props: CloudCompanionPanelProps) {
     setBrowserRemoteEnabled,
     revealedToken,
     copiedLink,
+    trialStep,
+    trialEmail,
+    setTrialEmail,
+    trialCode,
+    setTrialCode,
+    trialSubmitting,
+    trialError,
+    trialNotice,
+    handleOpenTrialForm,
+    handleCancelTrialForm,
+    handleRequestTrialCode,
+    handleConfirmTrialCode,
     refresh,
     handleSave,
     handleClearWebhook,

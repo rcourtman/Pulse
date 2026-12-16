@@ -109,6 +109,13 @@ interface ActivateLicenseResponse {
   status?: LicenseStatus;
 }
 
+interface CompanionTrialRequestResponse {
+  success: boolean;
+  status?: string;
+  message?: string;
+  expires_in_seconds?: number;
+}
+
 interface ClearLicenseResponse {
   success: boolean;
   message?: string;
@@ -192,5 +199,22 @@ export class LicenseAPI {
       method: 'POST',
       body: JSON.stringify({}),
     }) as Promise<ClearLicenseResponse>;
+  }
+
+  static async requestCompanionTrial(email: string): Promise<CompanionTrialRequestResponse> {
+    return apiFetchJSON(`${this.baseUrl}/trials/companion/request`, {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }) as Promise<CompanionTrialRequestResponse>;
+  }
+
+  static async confirmCompanionTrial(
+    email: string,
+    code: string,
+  ): Promise<ActivateLicenseResponse> {
+    return apiFetchJSON(`${this.baseUrl}/trials/companion/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({ email, code }),
+    }) as Promise<ActivateLicenseResponse>;
   }
 }

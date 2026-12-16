@@ -51,6 +51,7 @@ type Tier string
 
 const (
 	TierFree       Tier = "free"
+	TierCompanion  Tier = "companion"
 	TierRelay      Tier = "relay"
 	TierPro        Tier = "pro"
 	TierProPlus    Tier = "pro_plus"
@@ -61,6 +62,15 @@ const (
 	TierMSP        Tier = "msp"
 	TierEnterprise Tier = "enterprise"
 )
+
+// PlanKeyCompanionTrial identifies a no-card 14-day Cloud Companion trial licence.
+const PlanKeyCompanionTrial = "companion_trial"
+
+// IsNoCardTrialPlanKey reports whether planKey denotes a time-limited no-card trial
+// that must expire cleanly with no local offline grace period.
+func IsNoCardTrialPlanKey(planKey string) bool {
+	return strings.EqualFold(strings.TrimSpace(planKey), PlanKeyCompanionTrial)
+}
 
 // PriceIDToPlanVersion maps Stripe price IDs to canonical plan version strings.
 // This is the authoritative reverse lookup: given a price ID from a checkout
@@ -140,7 +150,7 @@ func IsSelfHostedCommunityPlanVersion(planVersion string) bool {
 // self-hosted v6 contract where core monitoring volume is not monetized.
 func IsSelfHostedCoreMonitoringUncappedTier(tier Tier) bool {
 	switch Tier(strings.ToLower(strings.TrimSpace(string(tier)))) {
-	case TierFree, TierRelay, TierPro, TierProPlus, TierProAnnual, TierLifetime, TierBusiness:
+	case TierFree, TierCompanion, TierRelay, TierPro, TierProPlus, TierProAnnual, TierLifetime, TierBusiness:
 		return true
 	default:
 		return false
@@ -152,6 +162,10 @@ func IsSelfHostedCoreMonitoringUncappedPlanVersion(planVersion string) bool {
 	switch normalized {
 	case "community",
 		string(TierFree),
+		string(TierCompanion),
+		"companion_monthly",
+		"companion_annual",
+		PlanKeyCompanionTrial,
 		string(TierRelay),
 		string(TierPro),
 		string(TierProPlus),
@@ -236,6 +250,12 @@ var freeFeatures = []string{
 	FeatureLongTermMetrics, // Metric history is free; storage retention settings decide how far back it goes.
 }
 
+// companionFeatures adds hosted Cloud Companion (off-site watchdog + browser remote access)
+// on top of free Community features without re-enabling retired mobile/push capabilities.
+var companionFeatures = appendFeatures(freeFeatures,
+	FeatureRelay,
+)
+
 // relayFeatures adds remote access and mobile on top of free.
 var relayFeatures = appendFeatures(freeFeatures,
 	FeatureRelay,
@@ -282,6 +302,7 @@ func appendFeatures(base []string, extra ...string) []string {
 // TierFeatures maps each tier to its included features.
 var TierFeatures = map[Tier][]string{
 	TierFree:       freeFeatures,
+	TierCompanion:  companionFeatures,
 	TierRelay:      relayFeatures,
 	TierPro:        proFeatures,
 	TierProPlus:    proFeatures,      // Legacy compatibility tier; same runtime features as Pro
@@ -410,6 +431,8 @@ func GetTierDisplayName(tier Tier) string {
 	switch tier {
 	case TierFree:
 		return "Community"
+	case TierCompanion:
+		return "Cloud Companion"
 	case TierRelay:
 		return "Relay"
 	case TierPro:
