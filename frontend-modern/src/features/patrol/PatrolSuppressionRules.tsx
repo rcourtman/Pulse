@@ -18,6 +18,7 @@ import { Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
 import { eventBus } from '@/stores/events';
 import { getOrgID } from '@/utils/apiClient';
+import { sessionCanManagePatrolSuppressionRules } from './patrolSessionAccess';
 
 export const PATROL_SUPPRESSION_RULES_PATH = '/patrol/activity#patrol-suppression-rules';
 
@@ -47,6 +48,7 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
   const [notice, setNotice] = createSignal('');
+  const canManageRules = createMemo(() => sessionCanManagePatrolSuppressionRules());
   const manualRules = createMemo(() => rules()?.filter(isManualSuppressionRule) ?? []);
   const otherCount = createMemo(() => (rules()?.length ?? 0) - manualRules().length);
   let loadedOrg = '';
@@ -104,7 +106,7 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
     }
   };
   const choose = (rule: PatrolSuppressionRule, button: HTMLElement) => {
-    if (busy() || !rules() || !isManualSuppressionRule(rule)) return;
+    if (!canManageRules() || busy() || !rules() || !isManualSuppressionRule(rule)) return;
     if (loadedOrg !== currentOrg()) return invalidate();
     trigger = button;
     setNotice('');
@@ -112,7 +114,7 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
   };
   const remove = async () => {
     const rule = selected();
-    if (!rule || busy() || !rules()) return;
+    if (!canManageRules() || !rule || busy() || !rules()) return;
     if (loadedOrg !== currentOrg()) return invalidate();
     const run = begin();
     setBusy(true);
@@ -245,16 +247,18 @@ export function PatrolSuppressionRules(props: { openForLink?: boolean } = {}) {
                           </Show>
                           <p class="break-all text-xs text-muted">Rule ID: {rule.id}</p>
                         </div>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          class="min-h-11 shrink-0 self-start"
-                          disabled={busy()}
-                          aria-label={`Remove rule for ${ruleScope(rule).resource}, ${ruleScope(rule).category}`}
-                          onClick={(event) => choose(rule, event.currentTarget)}
-                        >
-                          Remove rule
-                        </Button>
+                        <Show when={canManageRules()}>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            class="min-h-11 shrink-0 self-start"
+                            disabled={busy()}
+                            aria-label={`Remove rule for ${ruleScope(rule).resource}, ${ruleScope(rule).category}`}
+                            onClick={(event) => choose(rule, event.currentTarget)}
+                          >
+                            Remove rule
+                          </Button>
+                        </Show>
                       </div>
                     </li>
                   )}
