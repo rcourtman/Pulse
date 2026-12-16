@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-li
 import { NodesAPI } from '@/api/nodes';
 import { ResourceAPI } from '@/api/resources';
 import { SecurityAPI } from '@/api/security';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { copyToClipboard } from '@/utils/clipboard';
 import {
   EnableRemoteCommandsDialog,
@@ -74,6 +75,16 @@ describe('EnableRemoteCommandsDialog', () => {
   afterEach(() => {
     cleanup();
     clearInFlightEnableTokensForTests();
+    syncSessionPresentationPolicy({
+      requiresAuth: false,
+      settingsCapabilities: { infrastructureRead: true } as never,
+      presentationPolicy: {
+        demoMode: false,
+        readOnly: false,
+        hideCommercial: false,
+        hideUpgrade: false,
+      },
+    });
     vi.clearAllMocks();
   });
 
@@ -342,5 +353,52 @@ describe('EnableRemoteCommandsDialog', () => {
     expect(
       await screen.findByText('1. Run the enable command in the Unraid terminal or SSH on Tower'),
     ).toBeInTheDocument();
+  });
+
+  it('gates install-command minting on settings:write and hides Settings links when infrastructureRead is absent', async () => {
+    // settings:read-only token: can open Settings -> Infrastructure, cannot POST /api/agent-install-command
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true } as never,
+    });
+
+    const { unmount } = render(() => (
+      <EnableRemoteCommandsDialog
+        isOpen={true}
+        target={unraidTarget}
+        commandsEnabled={false}
+        onClose={vi.fn()}
+      />
+    ));
+
+    expect(await screen.findByTestId('enable-remote-commands-restricted')).toHaveTextContent(
+      'settings:write',
+    );
+    expect(screen.queryByRole('button', { name: /Generate command/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open full installer/i })).toBeInTheDocument();
+    expect(NodesAPI.createHostAgentInstallToken).not.toHaveBeenCalled();
+    unmount();
+
+    // Non-admin viewer on a least-privilege host: hides Generate command and Agent Doctor link
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: false } as never,
+    });
+    render(() => (
+      <EnableRemoteCommandsDialog
+        isOpen={true}
+        target={{ ...unraidTarget, collectionMode: 'typed-helper-summary' }}
+        commandsEnabled={false}
+        onClose={vi.fn()}
+      />
+    ));
+
+    expect(
+      await screen.findByText('Tower uses the least-privilege agent profile.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open Agent Doctor' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Open full installer/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/issued from Agent Doctor by an administrator/i)).toBeInTheDocument();
   });
 });
