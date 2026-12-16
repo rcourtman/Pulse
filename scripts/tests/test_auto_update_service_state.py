@@ -6,9 +6,12 @@ The versioned executable and signature verifier are synthetic; existing Go
 transaction tests separately exercise real local SSH signatures and metadata.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import shlex
 import signal
@@ -2130,5 +2133,119 @@ trap '
                 self.assertEqual(len(result["calls"]), 1, result)
 
 
+def _discover_module_test_ids(module) -> list[str]:
+    ids: list[str] = []
+
+    def walk(suite) -> None:
+        for item in suite:
+            if isinstance(item, unittest.TestSuite):
+                walk(item)
+            else:
+                ids.append(f"{item.__class__.__name__}.{item._testMethodName}")
+
+    walk(unittest.defaultTestLoader.loadTestsFromModule(module))
+    return sorted(ids)
+
+
+def _partition_test_ids(test_ids: list[str], workers: int) -> list[list[str]]:
+    count = max(1, min(workers, len(test_ids)))
+    batches: list[list[str]] = [[] for _ in range(count)]
+    for index, test_id in enumerate(test_ids):
+        batches[index % count].append(test_id)
+    return [batch for batch in batches if batch]
+
+
+_UNITTEST_RAN_RE = re.compile(r"^Ran (\d+) tests? in ", re.MULTILINE)
+
+
+def _run_parallel_main(workers: int | None = None) -> int:
+    test_ids = _discover_module_test_ids(sys.modules[__name__])
+    worker_count = max(1, min(4, os.cpu_count() or 2)) if workers is None else max(1, workers)
+    if worker_count <= 1 or len(test_ids) <= 1:
+        unittest.main()
+        return 0
+
+    batches = _partition_test_ids(test_ids, worker_count)
+    script = str(Path(__file__).resolve())
+    worker_env = {**os.environ, "PULSE_AUTO_UPDATE_SERIAL_TESTS": "1"}
+    started = time.monotonic()
+
+    def run_batch(batch: list[str]) -> tuple[list[str], subprocess.CompletedProcess]:
+        proc = subprocess.run(
+            [sys.executable, script, *batch],
+            env=worker_env,
+            capture_output=True,
+            text=True,
+        )
+        return batch, proc
+
+    with ThreadPoolExecutor(max_workers=len(batches)) as pool:
+        results = list(pool.map(run_batch, batches))
+
+    total_ran = 0
+    failed = False
+    for batch, proc in results:
+        matches = _UNITTEST_RAN_RE.findall(proc.stderr)
+        ran_count = int(matches[-1]) if matches else -1
+        if proc.returncode != 0 or ran_count != len(batch):
+            failed = True
+            if proc.stdout:
+                sys.stdout.write(proc.stdout)
+            if proc.stderr:
+                sys.stderr.write(proc.stderr)
+            if ran_count != len(batch):
+                sys.stderr.write(
+                    f"Batch count mismatch: expected {len(batch)} tests, observed {ran_count}\n"
+                )
+        else:
+            total_ran += ran_count
+
+    elapsed = time.monotonic() - started
+    if failed or total_ran != len(test_ids):
+        return 1
+    sys.stderr.write(f"Ran {total_ran} tests in {elapsed:.3f}s\n\nOK\n")
+    return 0
+
+
+class ParallelMainPartition(unittest.TestCase):
+    def test_partition_covers_every_discovered_test_once(self):
+        test_ids = _discover_module_test_ids(sys.modules[__name__])
+        self.assertGreater(len(test_ids), 100)
+        batches = _partition_test_ids(test_ids, 4)
+        self.assertEqual(len(batches), 4)
+        flattened = [item for batch in batches for item in batch]
+        self.assertEqual(sorted(flattened), test_ids)
+        self.assertEqual(len(flattened), len(set(flattened)))
+
+    def test_parallel_main_fails_closed_on_nonzero_or_count_mismatch(self):
+        with mock.patch(__name__ + "._discover_module_test_ids", return_value=["A.test_1", "B.test_2"]):
+            with mock.patch.object(sys, "stderr", io.StringIO()), mock.patch(
+                __name__ + ".subprocess.run",
+                side_effect=[
+                    subprocess.CompletedProcess(["py"], 0, "", "Ran 1 test in 0.001s\n\nOK\n"),
+                    subprocess.CompletedProcess(["py"], 1, "", "FAIL: B.test_2\nRan 1 test in 0.001s\n"),
+                ],
+            ):
+                self.assertEqual(_run_parallel_main(workers=2), 1)
+            with mock.patch.object(sys, "stderr", io.StringIO()), mock.patch(
+                __name__ + ".subprocess.run",
+                side_effect=[
+                    subprocess.CompletedProcess(["py"], 0, "", "Ran 1 test in 0.001s\n\nOK\n"),
+                    subprocess.CompletedProcess(["py"], 0, "", "Ran 0 tests in 0.001s\n\nOK\n"),
+                ],
+            ):
+                self.assertEqual(_run_parallel_main(workers=2), 1)
+            with mock.patch.object(sys, "stderr", io.StringIO()), mock.patch(
+                __name__ + ".subprocess.run",
+                side_effect=[
+                    subprocess.CompletedProcess(["py"], 0, "", "Ran 1 test in 0.001s\n\nOK\n"),
+                    subprocess.CompletedProcess(["py"], 0, "", "Ran 1 test in 0.001s\n\nOK\n"),
+                ],
+            ):
+                self.assertEqual(_run_parallel_main(workers=2), 0)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 1 and os.environ.get("PULSE_AUTO_UPDATE_SERIAL_TESTS") != "1":
+        sys.exit(_run_parallel_main())
     unittest.main()
