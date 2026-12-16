@@ -2999,6 +2999,73 @@ describe('layoutServiceDiagram', () => {
       expect(crowdedOverlay).not.toContain('pulse-map-link-label');
     });
 
+    it('keeps Compact relationship labels clear of adjacent tiles, headings and each other', () => {
+      const tile = (id: string, x: number): Extract<SceneNode, { kind: 'hit' }> => ({
+        kind: 'hit',
+        x,
+        y: 72,
+        w: 40,
+        h: 40,
+        r: 4,
+        hit: { id, name: id, meta: '', health: 'ok', navigable: true },
+      });
+      const source = tile('guest', 40);
+      source.hit.linkLabels = { app: 'runs on', host: 'runs on', pool: 'storage' };
+      source.hit.linked = Object.keys(source.hit.linkLabels);
+      const scene: MapScene = {
+        width: 400,
+        height: 160,
+        nodes: [
+          source,
+          tile('app', 84),
+          tile('other', 166),
+          tile('host', 290),
+          tile('pool', 334),
+          {
+            kind: 'text',
+            text: 'GUESTS',
+            x: 82,
+            y: 64,
+            size: 10,
+            weight: 600,
+            fill: 'muted',
+            anchor: 'middle',
+            caps: true,
+          },
+        ],
+      };
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.innerHTML = renderMapLinkRings(scene, source.hit, MAP_PAGE_PALETTES.light);
+      const labels = svg.querySelectorAll('.pulse-map-link-label rect');
+      expect(labels).toHaveLength(3);
+      const occupied = ofKind(scene, 'hit').map(({ x, y, w, h }) => ({ x, y, w, h }));
+      occupied.push({ x: 62, y: 54, w: 40, h: 13 });
+      for (const rect of labels) {
+        const x = Number(rect.getAttribute('x'));
+        const y = Number(rect.getAttribute('y'));
+        const w = Number(rect.getAttribute('width'));
+        const h = Number(rect.getAttribute('height'));
+        expect(Math.min(x, y, scene.width - x - w, scene.height - y - h)).toBeGreaterThan(0);
+        for (const box of occupied) {
+          expect(
+            Math.max(x - box.x - box.w, box.x - x - w, y - box.y - box.h, box.y - y - h),
+          ).toBeGreaterThan(0);
+        }
+        occupied.push({ x, y, w, h });
+      }
+
+      // Without space on either side of the row, keep every link and its ring.
+      const tight = {
+        ...scene,
+        height: 40,
+        nodes: [...ofKind(scene, 'hit'), tile('neighbour', 228)].map((node) => ({ ...node, y: 0 })),
+      };
+      svg.innerHTML = renderMapLinkRings(tight, source.hit, MAP_PAGE_PALETTES.light);
+      expect(svg.querySelectorAll('.pulse-map-link-label')).toHaveLength(0);
+      expect(svg.querySelectorAll('.pulse-map-link-arc')).toHaveLength(3);
+      expect(svg.querySelectorAll('rect')).toHaveLength(3);
+    });
+
     it('draws compact inline link-speed key in poster footer when showLinkSpeedKey is true and space permits', () => {
       const diagram = buildServiceDiagram(buildInfrastructureMapModel(richEstate()));
       const withKey = layoutHostDiagram(diagram, {

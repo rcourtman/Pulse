@@ -736,6 +736,9 @@ authoritative scoped facets. Real updates, reordered rows and REST
 revalidation still flow through the shared hook.
 
 The Map highlights relationships by dimming unrelated SVG marks immediately.
+Hover and focus keep the connection arcs and peer rings visible even when
+there is no clear space for a relationship label. Adjacent Compact tiles can
+use an arc above or below the row to keep the label clear of both icons.
 The Map browser test checks the rendered opacity of the hovered guest and
 an unrelated mark. The unrelated mark must dim without a transition so the
 browser can open the guest without animating thousands of marks.
