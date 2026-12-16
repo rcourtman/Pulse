@@ -25,6 +25,7 @@ export interface ScheduleTabProps {
   setEscalation: (value: EscalationConfig) => void;
   escalationDestinations: () => EscalationDestination[];
   destinationsAvailable?: () => boolean;
+  canWritePolicy?: () => boolean;
 }
 
 const LazyScheduleTabContent = lazy(() => import('./ScheduleTabContent'));

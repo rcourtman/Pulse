@@ -57,12 +57,18 @@ import {
 } from '@/stores/license';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { loadCommercialPosture } from '@/stores/licenseCommercial';
+import { sessionCanWriteSettings } from '@/stores/sessionCapabilities';
 import {
   presentationPolicyHidesOrganizationSurfaces,
   presentationPolicyHidesUpgradePrompts,
+  presentationPolicyIsReadOnly,
   syncSessionPresentationPolicy,
 } from '@/stores/sessionPresentationPolicy';
-import { sessionCanApproveActions } from '@/stores/sessionSettingsCapabilities';
+import {
+  sessionCanApproveActions,
+  sessionCanReadSystemSettings,
+  sessionSettingsCapabilities,
+} from '@/stores/sessionSettingsCapabilities';
 import { layoutStore } from '@/utils/layout';
 import {
   loadRuntimeBranding,
@@ -692,7 +698,14 @@ export const useAppRuntimeState = () => {
       active: computeIsDark(newPreference) ? 'dark' : 'light',
     });
 
-    if (!needsAuth()) {
+    // /api/system/settings/update requires RequireAdmin + settings:write. Keep
+    // local theme toggles working for every role without firing guaranteed 403s.
+    if (
+      !needsAuth() &&
+      !presentationPolicyIsReadOnly() &&
+      sessionCanWriteSettings() &&
+      (sessionSettingsCapabilities() === null || sessionCanReadSystemSettings())
+    ) {
       try {
         await SettingsAPI.updateSystemSettings({ theme: newPreference });
         logger.info('Theme preference saved to server');

@@ -30,6 +30,9 @@ import {
   formatAlertSeverityLabel,
   getAlertSeverityBadgeClass,
 } from '@/utils/alertSeverityPresentation';
+import { sessionCanWriteSettings } from '@/stores/sessionCapabilities';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanAccessAlertDestinations } from '@/stores/sessionSettingsCapabilities';
 import { getOrgID } from '@/utils/apiClient';
 
 function formatRehearsalTimestamp(value?: string): string | null {
@@ -200,8 +203,15 @@ function firingSummary(run: DeliveryRehearsal) {
 export function AlertDeliveryRehearsal(props: {
   hasUnsavedChanges?: () => boolean;
   requestedRehearsalID?: () => string | undefined;
+  canWrite?: boolean;
 }) {
   const inputID = `delivery-rehearsal-${createUniqueId()}`;
+  // Mirrors POST /api/notifications/rehearsals and .../recover (`RequireOrgManager` + `settings:write`).
+  const canWriteRehearsals = () =>
+    (props.canWrite ??
+      (!presentationPolicyIsReadOnly() &&
+        sessionCanAccessAlertDestinations() &&
+        sessionCanWriteSettings())) === true;
   const org = getOrgID() || 'default';
   const requestOptions = { expectedOrgID: org, retry: false } as const;
   const [historyRows, setHistoryRows] = createStore<DeliveryRehearsal[]>([]);
@@ -299,7 +309,15 @@ export function AlertDeliveryRehearsal(props: {
     }
   };
   const start = async () => {
-    if (!current() || busy() || unavailable() || props.hasUnsavedChanges?.() || active()) return;
+    if (
+      !current() ||
+      !canWriteRehearsals() ||
+      busy() ||
+      unavailable() ||
+      props.hasUnsavedChanges?.() ||
+      active()
+    )
+      return;
     const routingTags = tags()
       .split(',')
       .map((tag) => tag.trim())
@@ -340,6 +358,7 @@ export function AlertDeliveryRehearsal(props: {
     const run = selected();
     if (
       !current() ||
+      !canWriteRehearsals() ||
       !run ||
       run.recoveredAt ||
       busy() ||
@@ -464,45 +483,58 @@ export function AlertDeliveryRehearsal(props: {
               Show recent rehearsals
             </Button>
           </Show>
-          <Show when={!active() || uncertainStart()}>
-            <div class="flex flex-wrap items-end gap-3">
-              <FormSelect
-                id={`${inputID}-level`}
-                label="Rehearsal severity"
-                fieldClass="min-w-32 flex-1 sm:max-w-40"
-                value={level()}
-                disabled={busy() || !!active() || uncertainStart()}
-                onChange={(event) =>
-                  setLevel(event.currentTarget.value as DeliveryRehearsal['level'])
-                }
-              >
-                <option value="info">Info</option>
-                <option value="warning">Warning</option>
-                <option value="critical">Critical</option>
-              </FormSelect>
-              <label class={`${formField} min-w-40 flex-[2]`} for={`${inputID}-tags`}>
-                <span class={formLabel}>
-                  Routing tags{' '}
-                  <span class="text-xs font-normal text-muted">optional, comma-separated</span>
-                </span>
-                <input
-                  id={`${inputID}-tags`}
-                  class={formControl}
-                  value={tags()}
-                  maxLength={2080}
+          <Show
+            when={canWriteRehearsals()}
+            fallback={
+              <p class="text-xs leading-5 text-muted" data-testid="rehearsal-readonly-notice">
+                Starting or finishing a delivery rehearsal requires{' '}
+                <code class="font-mono text-base-content">settings:write</code>. Saved rehearsal
+                results remain available to inspect below.
+              </p>
+            }
+          >
+            <Show when={!active() || uncertainStart()}>
+              <div class="flex flex-wrap items-end gap-3">
+                <FormSelect
+                  id={`${inputID}-level`}
+                  label="Rehearsal severity"
+                  fieldClass="min-w-32 flex-1 sm:max-w-40"
+                  value={level()}
                   disabled={busy() || !!active() || uncertainStart()}
-                  onInput={(event) => setTags(event.currentTarget.value)}
-                />
-              </label>
-              <Button
-                variant={active() ? 'secondary' : 'primary'}
-                isLoading={busy()}
-                disabled={loading() || unavailable() || !!active() || !!props.hasUnsavedChanges?.()}
-                onClick={() => void start()}
-              >
-                {uncertainStart() ? 'Retry same rehearsal request' : 'Send rehearsal alert'}
-              </Button>
-            </div>
+                  onChange={(event) =>
+                    setLevel(event.currentTarget.value as DeliveryRehearsal['level'])
+                  }
+                >
+                  <option value="info">Info</option>
+                  <option value="warning">Warning</option>
+                  <option value="critical">Critical</option>
+                </FormSelect>
+                <label class={`${formField} min-w-40 flex-[2]`} for={`${inputID}-tags`}>
+                  <span class={formLabel}>
+                    Routing tags{' '}
+                    <span class="text-xs font-normal text-muted">optional, comma-separated</span>
+                  </span>
+                  <input
+                    id={`${inputID}-tags`}
+                    class={formControl}
+                    value={tags()}
+                    maxLength={2080}
+                    disabled={busy() || !!active() || uncertainStart()}
+                    onInput={(event) => setTags(event.currentTarget.value)}
+                  />
+                </label>
+                <Button
+                  variant={active() ? 'secondary' : 'primary'}
+                  isLoading={busy()}
+                  disabled={
+                    loading() || unavailable() || !!active() || !!props.hasUnsavedChanges?.()
+                  }
+                  onClick={() => void start()}
+                >
+                  {uncertainStart() ? 'Retry same rehearsal request' : 'Send rehearsal alert'}
+                </Button>
+              </div>
+            </Show>
           </Show>
           <Show when={active() && selected()?.id !== active()?.id}>
             <Button
@@ -523,7 +555,9 @@ export function AlertDeliveryRehearsal(props: {
           </Show>
           <Show when={!loading() && !selected() && !unavailable()}>
             <p class="py-4 text-sm text-muted">
-              No rehearsal in the last seven days. Start with a warning to check your saved routes.
+              {canWriteRehearsals()
+                ? 'No rehearsal in the last seven days. Start with a warning to check your saved routes.'
+                : 'No rehearsal in the last seven days.'}
             </p>
           </Show>
           <Show when={selected()}>
@@ -568,16 +602,21 @@ export function AlertDeliveryRehearsal(props: {
                     when={!run().recoveredAt}
                     fallback={<span class="text-xs text-muted">Recovery requested</span>}
                   >
-                    <Button
-                      variant="primary"
-                      aria-label="Send recovery and finish rehearsal"
-                      aria-busy={busy()}
-                      isLoading={busy()}
-                      disabled={busy() || unavailable() || !!props.hasUnsavedChanges?.()}
-                      onClick={() => void recover()}
+                    <Show
+                      when={canWriteRehearsals()}
+                      fallback={<span class="text-xs text-muted">In progress</span>}
                     >
-                      Send recovery and finish
-                    </Button>
+                      <Button
+                        variant="primary"
+                        aria-label="Send recovery and finish rehearsal"
+                        aria-busy={busy()}
+                        isLoading={busy()}
+                        disabled={busy() || unavailable() || !!props.hasUnsavedChanges?.()}
+                        onClick={() => void recover()}
+                      >
+                        Send recovery and finish
+                      </Button>
+                    </Show>
                   </Show>
                 </div>
                 <Show when={unavailable()}>

@@ -16,6 +16,7 @@ interface DestinationSeveritySelectProps {
   compact?: boolean;
   help?: string;
   includeWarning?: boolean;
+  disabled?: boolean;
 }
 
 export function DestinationSeveritySelect(props: DestinationSeveritySelectProps) {
@@ -25,6 +26,7 @@ export function DestinationSeveritySelect(props: DestinationSeveritySelectProps)
       label={ALERT_DESTINATION_MINIMUM_SEVERITY_LABEL}
       labelClass={props.compact ? undefined : 'text-xs uppercase tracking-[0.08em]'}
       value={props.value}
+      disabled={props.disabled}
       onChange={(event) => {
         const value = event.currentTarget.value;
         props.onChange(value === 'critical' || value === 'warning' ? value : 'all');

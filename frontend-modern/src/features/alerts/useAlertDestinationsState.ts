@@ -164,38 +164,53 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     reloadVersion,
   });
 
-  const saveDestinations = async (snapshot = captureDestinations(), ownsSave = () => true) => {
+  const saveDestinations = async (
+    snapshot = captureDestinations(),
+    ownsSave = () => true,
+    writeScopes: {
+      saveDestinations?: boolean;
+      saveDeadMan?: boolean;
+      saveRelay?: boolean;
+    } = {},
+  ) => {
+    const saveDestinationSettings = writeScopes.saveDestinations !== false;
+    const saveDeadMan = writeScopes.saveDeadMan !== false;
+    const saveRelay = writeScopes.saveRelay !== false;
     const ownsWrite = () =>
       isCurrentReader() &&
       hasLoadedDestinations &&
       ownsSave() &&
       snapshot.reloadVersion === reloadVersion;
     if (!ownsWrite()) return;
-    await NotificationsAPI.updateEmailConfig(snapshot.email, requestOptions);
-    if (!ownsWrite()) return;
 
-    const updatedApprise = await NotificationsAPI.updateAppriseConfig(
-      snapshot.apprise,
-      requestOptions,
-    );
-    if (!ownsWrite()) return;
+    let updatedApprise: Awaited<ReturnType<typeof NotificationsAPI.updateAppriseConfig>> | null =
+      null;
+    if (saveDestinationSettings) {
+      await NotificationsAPI.updateEmailConfig(snapshot.email, requestOptions);
+      if (!ownsWrite()) return;
 
-    const updatedDeadMan = await AlertsAPI.updateDeadManConfig(snapshot.pingUrl, requestOptions);
-    if (!ownsWrite()) return;
-
-    const deadManConfigured =
-      typeof updatedDeadMan?.configured === 'boolean'
-        ? updatedDeadMan.configured
-        : Boolean(snapshot.pingUrl);
-    if (reloadVersion === snapshot.reloadVersion) {
-      setDeadManSavedConfigured(deadManConfigured);
-      if (deadManPingUrl() === snapshot.deadManDraft) {
-        setDeadManPingUrl(deadManConfigured ? REDACTED_DEAD_MAN_PING_URL : '');
-      }
-      setDeadManStatusRefreshVersion((version) => version + 1);
+      updatedApprise = await NotificationsAPI.updateAppriseConfig(snapshot.apprise, requestOptions);
+      if (!ownsWrite()) return;
     }
 
-    if (snapshot.relayEnabled && relayDestinationAvailable()) {
+    if (saveDeadMan) {
+      const updatedDeadMan = await AlertsAPI.updateDeadManConfig(snapshot.pingUrl, requestOptions);
+      if (!ownsWrite()) return;
+
+      const deadManConfigured =
+        typeof updatedDeadMan?.configured === 'boolean'
+          ? updatedDeadMan.configured
+          : Boolean(snapshot.pingUrl);
+      if (reloadVersion === snapshot.reloadVersion) {
+        setDeadManSavedConfigured(deadManConfigured);
+        if (deadManPingUrl() === snapshot.deadManDraft) {
+          setDeadManPingUrl(deadManConfigured ? REDACTED_DEAD_MAN_PING_URL : '');
+        }
+        setDeadManStatusRefreshVersion((version) => version + 1);
+      }
+    }
+
+    if (saveRelay && snapshot.relayEnabled && relayDestinationAvailable()) {
       await RelayAPI.updateConfig(
         { alert_minimum_severity: snapshot.pushMinimumSeverity },
         requestOptions,
@@ -205,6 +220,7 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
     // An acknowledgement is not a reload: it may replace the submitted draft
     // with masked fields, but must not overwrite edits or another context.
     if (
+      updatedApprise &&
       ownsWrite() &&
       reloadVersion === snapshot.reloadVersion &&
       appriseConfig() === snapshot.appriseDraft

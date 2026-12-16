@@ -52,8 +52,15 @@ export function AlertsConfigurationSurface(
     props.resourcesLoading
       ? props.resourcesLoading()
       : props.allResources().length === 0 && unifiedResources.loading();
+  const canWritePolicy = () => state.canWritePolicy?.() !== false;
+  const canSaveAnyConfiguration = () => state.canSaveAnyConfiguration?.() !== false;
+  const guardedPolicySetHasUnsavedChanges = (value: boolean) => {
+    if (value && !canWritePolicy()) return;
+    state.guardedSetHasUnsavedChanges(value);
+  };
   const showUnsavedChangesBar = () =>
     props.hasUnsavedChanges() &&
+    canSaveAnyConfiguration() &&
     props.activeTab() !== 'overview' &&
     props.activeTab() !== 'history';
   const canManageDestinations = () => props.canManageDestinations?.() !== false;
@@ -225,6 +232,23 @@ export function AlertsConfigurationSurface(
         </div>
       </Show>
 
+      <Show
+        when={
+          state.isConfigLoaded() &&
+          !canWritePolicy() &&
+          (props.activeTab() === 'thresholds' || props.activeTab() === 'schedule')
+        }
+      >
+        <div
+          role="status"
+          data-testid="alerts-policy-readonly-notice"
+          class="mb-4 rounded-md border border-border bg-surface-alt px-3.5 py-2.5 text-xs leading-5 text-muted"
+        >
+          This session can view alert thresholds and schedule settings, but saving changes requires{' '}
+          <code class="font-mono text-base-content">monitoring:write</code>.
+        </div>
+      </Show>
+
       <Show when={props.activeTab() === 'thresholds' && state.isConfigLoaded()}>
         <ThresholdsTab
           overrides={state.overrides}
@@ -298,7 +322,7 @@ export function AlertsConfigurationSurface(
           pmgThresholds={state.pmgThresholds}
           setPMGThresholds={state.setPMGThresholds}
           activeAlerts={props.activeAlerts}
-          setHasUnsavedChanges={state.guardedSetHasUnsavedChanges}
+          setHasUnsavedChanges={guardedPolicySetHasUnsavedChanges}
           removeAlerts={props.removeAlerts}
           disableAllNodes={state.disableAllNodes}
           setDisableAllNodes={state.setDisableAllNodes}
@@ -391,7 +415,7 @@ export function AlertsConfigurationSurface(
 
       <Show when={props.activeTab() === 'schedule' && state.isConfigLoaded()}>
         <ScheduleTab
-          setHasUnsavedChanges={state.guardedSetHasUnsavedChanges}
+          setHasUnsavedChanges={guardedPolicySetHasUnsavedChanges}
           quietHours={state.scheduleQuietHours}
           setQuietHours={state.setScheduleQuietHours}
           cooldown={state.scheduleCooldown}
@@ -406,6 +430,7 @@ export function AlertsConfigurationSurface(
           setEscalation={state.setScheduleEscalation}
           escalationDestinations={escalationDestinations}
           destinationsAvailable={canManageDestinations}
+          canWritePolicy={canWritePolicy}
         />
       </Show>
 

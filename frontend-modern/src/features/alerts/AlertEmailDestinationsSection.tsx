@@ -18,9 +18,11 @@ interface AlertEmailDestinationsSectionProps {
   setHasUnsavedChanges: (value: boolean) => void;
   onTest: () => void;
   testing: boolean;
+  canWrite?: boolean;
 }
 
 export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSectionProps) {
+  const canWrite = () => props.canWrite !== false;
   const titleId = `alert-email-destinations-${createUniqueId()}-title`;
   const [showSettings, setShowSettings] = createSignal(false);
   let settingsRegion: HTMLDivElement | undefined;
@@ -40,7 +42,9 @@ export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSecti
       action={
         <Toggle
           checked={props.config.enabled}
+          disabled={!canWrite()}
           onChange={(event) => {
+            if (!canWrite()) return;
             props.setConfig({
               ...props.config,
               enabled: event.currentTarget.checked,
@@ -71,7 +75,9 @@ export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSecti
         <div ref={settingsRegion}>
           <EmailProviderSelect
             config={props.config}
+            canWrite={canWrite()}
             onChange={(config) => {
+              if (!canWrite()) return;
               props.setConfig(config);
               props.setHasUnsavedChanges(true);
             }}

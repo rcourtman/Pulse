@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "base_sha": "20fcefd278b56552c68c3e6bf993b9da6da577d6",
+  "verified_at": "2026-12-16T12:22:15Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/DestinationSeveritySelect.tsx",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx",
+    "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx",
+    "frontend-modern/src/features/alerts/AlertPushDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertWebhookDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTab.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx",
+    "frontend-modern/src/features/alerts/useAlertDestinationsState.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/useAppRuntimeState.ts",
+    "frontend-modern/src/utils/layout.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/DestinationSeveritySelect.tsx": "1dd2db0369215b308f64f486518371538f738033121d380425ec9a981e5a659a",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "cc671ed7a5a408b073a2ef202f1b7c433edf5e2c4dc451723ce02473ab8b275c",
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx": "5bbf004b1ce93cfece183a6b11b716777cfcaf9238f2dd8c038435ff57b4f045",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "3bc13e112297f1748c762620c0f46187a64cc6d5a028cfd0b39c74aecee009e0",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "b96e9e935a64fd8ec4b0f03d299872704b2439b1c71e13b8ce0125471c915069",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "18e2d2a078222e18efb0f8fa9338b131c3b3c67140eb90abdc19f298e1530a14",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx": "9d8abc9ee97e33ebe3e7983f75697971b65b4887bad6c6aa9285b8e232bf15d6",
+    "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx": "211c29f1c62dd529574398a85395a3835fe57238ed6a6d2171b5f142441e242a",
+    "frontend-modern/src/features/alerts/AlertIntentPolicyPanel.tsx": "a1f3a855a20f5685cc528873c39ab6c46398459d0c77beca1781a037dbb05430",
+    "frontend-modern/src/features/alerts/AlertPushDestinationsSection.tsx": "fb8259eabb05866b0e6e5acf23619a55057c75e2c5b1d74534f19892279cbaad",
+    "frontend-modern/src/features/alerts/AlertWebhookDestinationsSection.tsx": "2186bda50f5ce78e3a29a47dd3f2d5c1a99fac0733226f865a884971fbdc6f88",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "f2e08860551f36ea4bd26e6de9af7ddec610691f105e881b27d01210989239ca",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "d9bce255f90d2a9955f036f1284fda4ee738bbb174fc1a30e2fc2a9cdaa7601a",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTab.tsx": "dac18bc4b38bfb8dd3ef61700209b4ae8925babd1ee82258b724042a96042509",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx": "d5226a5fb43ba0cb3c3a63fb521c9655f4872341703a24cb91038d6c435deeb1",
+    "frontend-modern/src/features/alerts/useAlertDestinationsState.ts": "12f5fcb6f01275d0c7ccbdbf8d1467515932ac7604f6b61ac0e2d03e41d46586",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "0d81cf168310c02e74be58c57ea200af108553dd4b3a8de180d0751f3b0862a0",
+    "frontend-modern/src/useAppRuntimeState.ts": "900f00b4220dcacff758152c28b8850b9dfa386e467088488a67a2374cba507a",
+    "frontend-modern/src/utils/layout.ts": "6e7cbb342db37b22546645653dd2a62358cdd87f0465595a1a4ed8fbbca42e09"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/schedule",
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Seven paired before/after production-bundle Chromium runs via pulse-worker-browser against unmodified base 20fcefd278 and final candidate content across desktop 1440x900 light and narrow phone 390x844 dark viewports; all 14 paired screenshots pixel-reviewed directly.",
+    "Read-only scoped token on /alerts/notifications (desktop light top, desktop light expanded delivery rehearsal, and phone 390x844 dark): displays read-only scope banner, hides Add Webhook/Test/Edit/Delete/Watchdog Remove/Rehearsal Finish controls, disables destination inputs, and preserves inspection of Ops Discord, delivery health refresh, and rehearsal results with 0px overflow.",
+    "monitoring:write-only scoped token on /alerts/schedule (desktop light): before failed with 403 PUT /api/notifications/email and stuck unsaved-changes banner; after saves via PUT /api/alerts/config and PUT /api/alerts/deadman/config without touching /api/notifications/email or /api/notifications/apprise, clearing the unsaved bar with zero console or 403 errors.",
+    "settings:write-only scoped token on /alerts/notifications (desktop light): before failed with 403 PUT /api/alerts/config; after saves SMTP/Apprise via PUT /api/notifications/email and PUT /api/notifications/apprise without calling /api/alerts/config or /api/alerts/deadman/config, showing the partial-scope watchdog notice and zero 403 errors.",
+    "Non-admin org manager on /settings/system-general (desktop light): before fired two 403 POST /api/system/settings/update requests when toggling Dark theme and Full-width mode; after applies Dark theme and Full-width layout locally via localStorage with zero /api/system/settings/update calls and zero console errors.",
+    "Full admin control on /alerts/notifications (desktop light): unchanged before and after with full webhook, test, edit, delete, and watchdog controls intact and zero console, page, or network errors."
+  ],
+  "interactions": [
+    "Expanded Rehearse alert delivery disclosure on /alerts/notifications at desktop 1440x900 light and phone 390x844 dark and verified Send recovery and finish is replaced by In progress and scope notice while saved Ops Discord results and Refresh remain usable.",
+    "Toggled Quiet hours and clicked Save in the unsaved-changes bar on /alerts/schedule as a monitoring:write-only token and verified successful save with zero 403s.",
+    "Edited SMTP server to smtp.updated.example.test and clicked Save in the unsaved-changes bar on /alerts/notifications as a settings:write-only token and verified successful save with zero 403s.",
+    "Clicked Dark theme and toggled Full-width mode on /settings/system-general as an org manager without systemSettingsWrite and verified Dark class and full-width shell applied cleanly with zero POST /api/system/settings/update requests."
+  ]
+}

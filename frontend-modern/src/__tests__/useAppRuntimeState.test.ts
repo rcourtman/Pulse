@@ -2436,4 +2436,62 @@ describe('useAppRuntimeState', () => {
     expect(signals[0]?.aborted).toBe(true);
     dispose();
   });
+
+  it('switches theme locally without calling /api/system/settings/update for non-admin, settings:read-only, or read-only sessions', async () => {
+    const { hookState, dispose } = mountHook();
+    await flushAsync();
+    mocks.updateSystemSettings.mockClear();
+
+    // 1. Org manager without instance systemSettingsRead
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: true, systemSettingsRead: false } as never,
+    });
+    await hookState.handleThemeChange('dark');
+    expect(mocks.theme.persistThemePreference).toHaveBeenCalledWith('dark');
+    expect(mocks.updateSystemSettings).not.toHaveBeenCalled();
+
+    // 2. settings:read-only API token
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { systemSettingsRead: true } as never,
+    });
+    await hookState.handleThemeChange('light');
+    expect(mocks.theme.persistThemePreference).toHaveBeenCalledWith('light');
+    expect(mocks.updateSystemSettings).not.toHaveBeenCalled();
+
+    // 3. Read-only presentation session
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      presentationPolicy: {
+        readOnly: true,
+        demoMode: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+      settingsCapabilities: { systemSettingsRead: true } as never,
+    });
+    await hookState.handleThemeChange('system');
+    expect(mocks.theme.persistThemePreference).toHaveBeenCalledWith('system');
+    expect(mocks.updateSystemSettings).not.toHaveBeenCalled();
+
+    // 4. Instance admin still persists theme to the server
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      presentationPolicy: {
+        readOnly: false,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: false,
+      },
+      settingsCapabilities: { systemSettingsRead: true } as never,
+    });
+    await hookState.handleThemeChange('dark');
+    expect(mocks.updateSystemSettings).toHaveBeenCalledTimes(1);
+    expect(mocks.updateSystemSettings).toHaveBeenCalledWith({ theme: 'dark' });
+
+    syncSessionPresentationPolicy(null);
+    dispose();
+  });
 });

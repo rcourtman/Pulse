@@ -12,6 +12,8 @@ import {
 import { AlertsAPI } from '@/api/alerts';
 import { Button } from '@/components/shared/Button';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanWriteAlertPolicy } from '@/stores/sessionSettingsCapabilities';
 import type { DeadManStatus } from '@/types/alerts';
 import {
   getDeadManPingUrlIssue,
@@ -28,6 +30,7 @@ interface AlertDeadManDestinationSectionProps {
   setHasUnsavedChanges: (value: boolean) => void;
   savedConfigured?: Accessor<boolean>;
   statusRefreshVersion?: Accessor<number>;
+  canWrite?: boolean;
 }
 
 const REDACTED_PING_URL = '***REDACTED***';
@@ -147,6 +150,9 @@ function isWatchdogStatus(value: unknown): value is DeadManStatus {
 }
 
 export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSectionProps) {
+  // Mirrors PUT /api/alerts/deadman/config (`requireAlertPolicyManager` + `monitoring:write`).
+  const canWrite = () =>
+    (props.canWrite ?? (!presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy())) === true;
   const inputId = `alert-deadman-url-${createUniqueId()}`;
   const titleId = `${inputId}-title`;
   const helpId = `${inputId}-help`;
@@ -336,47 +342,57 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
               id={inputId}
               type={showUrl() ? 'text' : 'password'}
               value={inputValue()}
+              disabled={!canWrite()}
               maxLength={MAX_DEAD_MAN_PING_URL_LENGTH}
               spellcheck={false}
               autocomplete="off"
               placeholder={
-                hasStoredUrl() ? 'Configured. Enter a new URL to replace' : 'https://hc-ping.com/…'
+                !canWrite()
+                  ? hasStoredUrl() || hasSavedUrl()
+                    ? 'Configured'
+                    : 'Not configured'
+                  : hasStoredUrl()
+                    ? 'Configured. Enter a new URL to replace'
+                    : 'https://hc-ping.com/…'
               }
-              aria-invalid={urlIssue() ? 'true' : undefined}
-              aria-describedby={urlIssue() ? `${errorId} ${helpId}` : helpId}
-              class={`min-w-0 flex-1 rounded-md border bg-surface px-3 py-2 font-mono text-sm text-base-content shadow-xs focus:outline-hidden focus:ring-2 ${
-                urlIssue()
+              aria-invalid={canWrite() && urlIssue() ? 'true' : undefined}
+              aria-describedby={canWrite() && urlIssue() ? `${errorId} ${helpId}` : helpId}
+              class={`min-w-0 flex-1 rounded-md border bg-surface px-3 py-2 font-mono text-sm text-base-content shadow-xs focus:outline-hidden focus:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${
+                canWrite() && urlIssue()
                   ? 'border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-700'
                   : 'border-border focus:border-blue-500 focus:ring-blue-500/20'
               }`}
               onInput={(event) => {
+                if (!canWrite()) return;
                 props.setPingUrl(event.currentTarget.value);
                 props.setHasUnsavedChanges(true);
               }}
             />
-            <Show
-              when={!hasStoredUrl()}
-              fallback={
-                <button
-                  type="button"
-                  class="min-h-11 shrink-0 rounded-md border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 sm:min-h-0 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/25"
-                  onClick={() => {
-                    props.setPingUrl('');
-                    props.setHasUnsavedChanges(true);
-                  }}
-                >
-                  Remove
-                </button>
-              }
-            >
-              <Button
-                variant="outline"
-                size="settingsAction"
-                aria-pressed={showUrl()}
-                onClick={() => setShowUrl((value) => !value)}
+            <Show when={canWrite()}>
+              <Show
+                when={!hasStoredUrl()}
+                fallback={
+                  <button
+                    type="button"
+                    class="min-h-11 shrink-0 rounded-md border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 sm:min-h-0 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/25"
+                    onClick={() => {
+                      props.setPingUrl('');
+                      props.setHasUnsavedChanges(true);
+                    }}
+                  >
+                    Remove
+                  </button>
+                }
               >
-                {showUrl() ? 'Hide' : 'Show'}
-              </Button>
+                <Button
+                  variant="outline"
+                  size="settingsAction"
+                  aria-pressed={showUrl()}
+                  onClick={() => setShowUrl((value) => !value)}
+                >
+                  {showUrl() ? 'Hide' : 'Show'}
+                </Button>
+              </Show>
             </Show>
           </div>
           <Show when={urlIssue()}>

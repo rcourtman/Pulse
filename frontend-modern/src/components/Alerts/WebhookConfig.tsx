@@ -14,10 +14,12 @@ export interface WebhookConfigProps {
   onDelete: (id: string) => boolean | Promise<boolean>;
   onTest: (id: string, webhookData?: Omit<Webhook, 'id'>) => void;
   testing?: string | null;
+  canWrite?: boolean;
 }
 
 export function WebhookConfig(props: WebhookConfigProps) {
   const state = useWebhookConfigState(props);
+  const canWrite = () => props.canWrite !== false;
 
   return (
     <div class="space-y-6 min-w-0 w-full">
@@ -27,6 +29,7 @@ export function WebhookConfig(props: WebhookConfigProps) {
           templates={state.templates}
           testing={props.testing}
           saving={state.saving() || state.adding()}
+          canWrite={canWrite()}
           allEnabled={state.allEnabled}
           someEnabled={state.someEnabled}
           toggleAllWebhooks={state.toggleAllWebhooks}
@@ -48,7 +51,7 @@ export function WebhookConfig(props: WebhookConfigProps) {
         </p>
       </Show>
 
-      <Show when={state.adding()}>
+      <Show when={canWrite() && state.adding()}>
         <WebhookConfigForm
           editingId={state.editingId}
           originalUrl={state.originalUrl}
@@ -80,7 +83,7 @@ export function WebhookConfig(props: WebhookConfigProps) {
         />
       </Show>
 
-      <Show when={!state.adding()}>
+      <Show when={canWrite() && !state.adding()}>
         <button
           type="button"
           onClick={state.openAddForm}

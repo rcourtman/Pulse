@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/te
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import { NotificationsAPI, type DeliveryRehearsal } from '@/api/notifications';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { AlertDeliveryRehearsal } from './AlertDeliveryRehearsal';
 
 let org = 'org-a';
@@ -50,7 +51,10 @@ describe('AlertDeliveryRehearsal', () => {
     vi.resetAllMocks();
     vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([]);
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    syncSessionPresentationPolicy(null);
+    cleanup();
+  });
 
   it('summarizes firing separately from recovery and keeps destination evidence expandable', async () => {
     const run = fixture();
@@ -395,5 +399,31 @@ describe('AlertDeliveryRehearsal', () => {
 
     resolveRecover({ ...activeRun, recoveredAt: '2026-11-16T12:06:00Z' });
     expect(await screen.findByText('Recovery requested')).toBeInTheDocument();
+  });
+
+  it('keeps saved rehearsal reports inspectable while hiding start and recovery controls for settings:read-only tokens', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true } as never,
+    });
+    const activeRun: DeliveryRehearsal = { ...fixture(), level: 'warning', tags: ['prod'] };
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([activeRun]);
+
+    render(() => <AlertDeliveryRehearsal />);
+    open();
+
+    expect(await screen.findByTestId('rehearsal-readonly-notice')).toHaveTextContent(
+      'settings:write',
+    );
+    expect(await screen.findByText('Receiver rejected the message.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Send rehearsal alert' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send recovery and finish rehearsal' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh rehearsal' })).toBeEnabled();
+    expect(within(screen.getByTestId('rehearsal-report')).getByText('In progress')).toBeVisible();
+    fireEvent.click(screen.getByText('Delivery details', { exact: true }));
+    expect(screen.getByText('Firing notification')).toBeVisible();
+    expect(NotificationsAPI.startRehearsal).not.toHaveBeenCalled();
+    expect(NotificationsAPI.recoverRehearsal).not.toHaveBeenCalled();
   });
 });

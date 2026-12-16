@@ -13,6 +13,7 @@ interface AlertWebhookDestinationsSectionProps {
   deleteWebhook: WebhookConfigProps['onDelete'];
   testWebhook: (webhookId: string, webhookData?: Omit<Webhook, 'id'>) => void;
   testingWebhook: string | null;
+  canWrite?: boolean;
 }
 
 export function AlertWebhookDestinationsSection(props: AlertWebhookDestinationsSectionProps) {
@@ -33,6 +34,7 @@ export function AlertWebhookDestinationsSection(props: AlertWebhookDestinationsS
         onDelete={props.deleteWebhook}
         onTest={props.testWebhook}
         testing={props.testingWebhook}
+        canWrite={props.canWrite}
       />
     </SettingsPanel>
   );

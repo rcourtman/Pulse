@@ -13,11 +13,14 @@ interface AlertPushDestinationsSectionProps {
   relayLicensed: boolean;
   minimumSeverity?: 'all' | 'critical';
   onMinimumSeverityChange?: (value: 'all' | 'critical') => void;
+  canWrite?: boolean;
 }
 
 // Pulse Mobile is being retired on 31 March 2027 and is no longer sold, so the
 // panel only appears on instances that already have it; there is no upsell.
 export function AlertPushDestinationsSection(props: AlertPushDestinationsSectionProps) {
+  const canWrite = () => props.canWrite !== false;
+
   return (
     <Show when={props.relayLicensed}>
       <SettingsPanel
@@ -32,9 +35,11 @@ export function AlertPushDestinationsSection(props: AlertPushDestinationsSection
             id="alert-push-minimum-severity"
             value={props.minimumSeverity ?? 'all'}
             includeWarning={false}
-            onChange={(value) =>
-              props.onMinimumSeverityChange?.(value === 'warning' ? 'all' : value)
-            }
+            disabled={!canWrite()}
+            onChange={(value) => {
+              if (!canWrite()) return;
+              props.onMinimumSeverityChange?.(value === 'warning' ? 'all' : value);
+            }}
             help={ALERT_DESTINATIONS_PUSH_MINIMUM_SEVERITY_HELP}
           />
           <a
