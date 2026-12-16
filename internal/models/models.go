@@ -556,15 +556,16 @@ type Host struct {
 // HostPackageUpdateStatus is the server-side normalized package posture
 // reported by a Unified Agent.
 type HostPackageUpdateStatus struct {
-	Supported      bool                `json:"supported"`
-	Manager        string              `json:"manager,omitempty"`
-	InventoryHash  string              `json:"inventoryHash,omitempty"`
-	PendingCount   int                 `json:"pendingCount"`
-	Packages       []HostPackageUpdate `json:"packages,omitempty"`
-	CheckedAt      time.Time           `json:"checkedAt,omitempty"`
-	ObservedAt     time.Time           `json:"observedAt,omitempty"`
-	RebootRequired bool                `json:"rebootRequired,omitempty"`
-	Error          string              `json:"error,omitempty"`
+	Supported          bool                `json:"supported"`
+	Manager            string              `json:"manager,omitempty"`
+	InventoryHash      string              `json:"inventoryHash,omitempty"`
+	PendingCount       int                 `json:"pendingCount"`
+	Packages           []HostPackageUpdate `json:"packages,omitempty"`
+	APTRefreshMarkerAt time.Time           `json:"aptRefreshMarkerAt,omitzero"`
+	CheckedAt          time.Time           `json:"checkedAt,omitempty"`
+	ObservedAt         time.Time           `json:"observedAt,omitempty"`
+	RebootRequired     bool                `json:"rebootRequired,omitempty"`
+	Error              string              `json:"error,omitempty"`
 }
 
 type HostPackageUpdate struct {

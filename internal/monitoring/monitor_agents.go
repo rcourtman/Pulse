@@ -4264,7 +4264,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		AgentUpdate:             agentUpdate,
 		AgentModules:            convertAgentModuleStatuses(report.Agent.Modules),
 		AgentPrivilege:          convertAgentPrivilegeStatus(report.Agent.Privilege),
-		PackageUpdates:          convertHostPackageUpdateStatus(report.Host.PackageUpdates, observedAt),
+		PackageUpdates:          convertHostPackageUpdateStatus(report.Host, observedAt),
 		StorageCleanup:          convertHostStorageCleanupStatus(report.Host.StorageCleanup, observedAt),
 		IsLegacy:                isLegacyAgent(report.Agent.Type),
 		IdentityConflict:        identityConflict,
@@ -4322,9 +4322,6 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		}
 	}
 	host.APTCheckState = aptCheckState(report, prior)
-	if enabled := report.Host.APTChecksEnabled; enabled != nil && !*enabled {
-		host.PackageUpdates = nil
-	}
 	// Link host agent to matching PVE node/VM/container by hostname
 	// This prevents duplication when users install agents on PVE cluster nodes
 	linkedNodeID, linkedVMID, linkedContainerID := m.findLinkedProxmoxEntityFromPrior(
@@ -4677,8 +4674,9 @@ func aptCheckState(report agentshost.Report, prior models.Host) string {
 	return "disabled"
 }
 
-func convertHostPackageUpdateStatus(status *agentshost.PackageUpdateStatus, observedAt time.Time) *models.HostPackageUpdateStatus {
-	if status == nil {
+func convertHostPackageUpdateStatus(host agentshost.HostInfo, observedAt time.Time) *models.HostPackageUpdateStatus {
+	status := host.PackageUpdates
+	if status == nil || (host.APTChecksEnabled != nil && !*host.APTChecksEnabled) {
 		return nil
 	}
 	packages := make([]models.HostPackageUpdate, len(status.Packages))
@@ -4689,7 +4687,7 @@ func convertHostPackageUpdateStatus(status *agentshost.PackageUpdateStatus, obse
 			AvailableVersion: strings.TrimSpace(pkg.AvailableVersion),
 		}
 	}
-	return &models.HostPackageUpdateStatus{
+	result := &models.HostPackageUpdateStatus{
 		Supported:      status.Supported,
 		Manager:        strings.TrimSpace(status.Manager),
 		InventoryHash:  strings.TrimSpace(status.InventoryHash),
@@ -4700,6 +4698,15 @@ func convertHostPackageUpdateStatus(status *agentshost.PackageUpdateStatus, obse
 		RebootRequired: status.RebootRequired,
 		Error:          strings.TrimSpace(status.Error),
 	}
+	// Legacy reports keep their package count, never a fabricated refresh.
+	// A stamp observed after the simulation cannot vouch for that snapshot.
+	if agentshost.DevelopmentAPTMetadata && host.APTChecksEnabled != nil &&
+		result.Supported && result.Manager == "apt" && result.Error == "" &&
+		status.PendingCount >= len(packages) && status.APTRefreshMarkerAt.Unix() > 0 &&
+		!status.APTRefreshMarkerAt.After(result.CheckedAt) {
+		result.APTRefreshMarkerAt = status.APTRefreshMarkerAt.UTC()
+	}
+	return result
 }
 
 func convertHostStorageCleanupStatus(status *agentshost.StorageCleanupStatus, observedAt time.Time) *models.HostStorageCleanupStatus {

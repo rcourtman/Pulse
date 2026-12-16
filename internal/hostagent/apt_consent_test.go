@@ -5,6 +5,7 @@ import (
 	"os"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
@@ -26,7 +27,7 @@ func TestAPTConsentAcrossUpgradeAndRevocation(t *testing.T) {
 	} {
 		t.Run(step.name, func(t *testing.T) {
 			agent, err := New(Config{
-				StateDir: dir, APIToken: "fixture", UpdatedFromVersion: &previous,
+				StateDir: dir, APIToken: "fixture", UpdatedFromVersion: &previous, AgentVersion: "dev",
 				EnableCommands: step.commands, EnableAPTUpdateChecks: step.consent, RunOnce: true,
 				LogLevel: zerolog.Disabled,
 				Collector: &mockCollector{hostInfoFn: func(context.Context) (*gohost.InfoStat, error) {
@@ -46,6 +47,12 @@ func TestAPTConsentAcrossUpgradeAndRevocation(t *testing.T) {
 			var calls atomic.Int32
 			if step.consent {
 				manager := agent.packageUpdates.(*packageUpdateInspector).manager
+				if (manager.aptRefreshMarker != nil) != allowAPTMetadata("dev", true) {
+					t.Fatal("unexpected metadata inspection authority")
+				}
+				if manager.aptRefreshMarker != nil {
+					manager.aptRefreshMarker = func(checked time.Time) time.Time { return checked.Add(-time.Hour) }
+				}
 				manager.lookPath = func(string) (string, error) { return "/usr/bin/apt-get", nil }
 				manager.stat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
 				manager.run = func(context.Context, []string, string, ...string) packageUpdateCommandResult {
@@ -62,6 +69,9 @@ func TestAPTConsentAcrossUpgradeAndRevocation(t *testing.T) {
 					t.Fatal("missing or incorrect local APT permission")
 				}
 				status := report.Host.PackageUpdates
+				if status != nil && !status.APTRefreshMarkerAt.IsZero() != allowAPTMetadata("dev", step.consent) {
+					t.Fatal("incorrect APT metadata evidence")
+				}
 				if (status != nil) != step.consent || (status != nil && (status.PendingCount != 1 || calls.Load() != 1)) {
 					t.Fatalf("consent=%v, calls=%d, report=%+v", step.consent, calls.Load(), status)
 				}
@@ -81,6 +91,7 @@ func TestAPTConsentAppliesToPersistedReports(t *testing.T) {
 			Hostname: "keep",
 			PackageUpdates: &host.PackageUpdateStatus{
 				PendingCount: 1, InventoryHash: "old", Packages: []host.PackageUpdate{{Name: "private"}},
+				APTRefreshMarkerAt: time.Now(),
 			},
 		}}
 		a.reportBuffer.Push(report)
@@ -93,6 +104,9 @@ func TestAPTConsentAppliesToPersistedReports(t *testing.T) {
 		a.loadPersistedObserverBuffers()
 		for _, queue := range []*utils.Queue[host.Report]{a.reportBuffer, a.observerReporters[0].reportBuffer} {
 			got, ok := queue.Pop()
+			if got.Host.PackageUpdates != nil && !got.Host.PackageUpdates.APTRefreshMarkerAt.IsZero() {
+				t.Fatal("replayed development evidence after switching builds")
+			}
 			if !ok || got.Host.Hostname != "keep" || (got.Host.PackageUpdates != nil) != allow || got.Host.APTChecksEnabled != nil {
 				t.Fatalf("allow=%v: wrong restored report %+v", allow, got.Host)
 			}

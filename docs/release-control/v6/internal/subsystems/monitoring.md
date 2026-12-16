@@ -6775,6 +6775,8 @@ and confirmed-empty rosters, recovery, and isolation from another tenant.
 
 ## Current State
 
+On development builds a supported, successful APT report with explicit permission can supply a refresh marker no later than the check. A missing marker, failed check or inconsistent count provides no freshness evidence. A recent marker does not establish that every repository refreshed.
+
 Agent reports distinguish an explicit APT opt-out from an older agent omitting the permission field. An observed upgrade or previous automatic report can establish the transition. Fresh installs and subsequent revocation do not trigger upgrade notices. An opt-out discards any package payload.
 
 `pulse_scheduler_claimed_poll_count` reports outstanding scheduler claims
