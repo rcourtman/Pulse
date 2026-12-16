@@ -374,6 +374,23 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, retry_section)
 
+    def test_troubleshooting_aligns_with_alert_triage_truenas_banners_and_map_expiry(self):
+        prose = " ".join(DOC.read_text(encoding="utf-8").split())
+        for expected in (
+            "On the [Map](MAP.md#read-the-map), healthy green dots switch to **not reporting** after two minutes without a new sample",
+            "plain-language suppression and held-notification reasons (also shown in **Alerts → Overview**)",
+            "one-click **Open** jump button to the affected tab and card",
+            "Thresholds and schedule were saved, but notification destinations failed to save",
+            "carry a **Not retried** tag next to their count in **Failure causes (last 7 days)**",
+            "**Cause (recent list)** filter chips",
+            "ALERTING.md#read-delivery-health-and-status-banners",
+            "Some TrueNAS ... collections failed.",
+            "Some TrueNAS ... readings are stale.",
+            "`Last TrueNAS reading: ...`",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, prose)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -187,6 +187,32 @@ class LoginTroubleshootingDocsTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, router)
 
+    def test_sso_return_error_guidance_matches_login_screen_mapping(self):
+        text = section("#### Cannot login / 401 Unauthorized")
+        for expected in (
+            "OIDC.md#-troubleshooting",
+            "`oidc_error` and `saml_error`",
+            "`oidc_init_failed`",
+            "`nonce_mismatch`",
+            "`missing_subject`",
+            "`provider_not_initialized`",
+            "`access_denied`",
+            "safe generic notice for unrecognised codes without reflecting arbitrary query text",
+        ):
+            with self.subTest(statement=expected):
+                self.assertIn(expected, text)
+
+        sso_err = (ROOT / "frontend-modern/src/components/SSOReturnError.tsx").read_text(encoding="utf-8")
+        for marker in (
+            "case 'oidc_init_failed':",
+            "case 'nonce_mismatch':",
+            "case 'missing_subject':",
+            "case 'provider_not_initialized':",
+            "case 'access_denied':",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, sso_err)
+
 
 if __name__ == "__main__":
     unittest.main()
