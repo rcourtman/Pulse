@@ -1,5 +1,6 @@
 import { createSignal } from 'solid-js';
 import {
+  AI_EXECUTE_SCOPE,
   MONITORING_WRITE_SCOPE,
   SETTINGS_READ_SCOPE,
   SETTINGS_WRITE_SCOPE,
@@ -68,6 +69,18 @@ export function sessionCanWriteSettings(): boolean {
   const scopes = sessionTokenScopes();
   if (!scopes) return true;
   return scopes.includes('*') || scopes.includes(SETTINGS_WRITE_SCOPE);
+}
+
+/**
+ * Mirrors the backend Patrol/AI action scope gate (`EnsureScope(ai:execute)`):
+ * browser and proxy sessions carry no token scopes and pass, while API-token
+ * sessions need `ai:execute` or the wildcard scope to triage findings, write
+ * notes, manage objectives/suppressions, or run investigations.
+ */
+export function sessionCanExecuteAI(): boolean {
+  const scopes = sessionTokenScopes();
+  if (!scopes) return true;
+  return scopes.includes('*') || scopes.includes(AI_EXECUTE_SCOPE);
 }
 
 export { sessionCapabilities, sessionCapabilitiesResolved };

@@ -5,6 +5,8 @@ import { syncSessionCapabilities } from '@/stores/sessionCapabilities';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import {
+  sessionCanActOnPatrolActions,
+  sessionCanInvestigatePatrolFindings,
   sessionCanManagePatrolObjectives,
   sessionCanManagePatrolSettings,
   sessionCanManagePatrolSuppressionRules,
@@ -12,7 +14,9 @@ import {
   sessionCanOpenPatrolSettingsLinks,
   sessionCanReadPatrolAutonomy,
   sessionCanReadPatrolSettings,
+  sessionCanTriagePatrolFindings,
   sessionCanTriggerPatrolRun,
+  sessionCanWritePatrolFindingNotes,
 } from '../patrolSessionAccess';
 
 function makeSettingsCapabilities(
@@ -79,6 +83,10 @@ describe('patrolSessionAccess', () => {
     expect(sessionCanTriggerPatrolRun()).toBe(true);
     expect(sessionCanManagePatrolObjectives()).toBe(true);
     expect(sessionCanManagePatrolSuppressionRules()).toBe(true);
+    expect(sessionCanTriagePatrolFindings()).toBe(true);
+    expect(sessionCanWritePatrolFindingNotes()).toBe(true);
+    expect(sessionCanInvestigatePatrolFindings()).toBe(true);
+    expect(sessionCanActOnPatrolActions()).toBe(true);
     expect(sessionCanOpenInfrastructureFromPatrol()).toBe(true);
   });
 
@@ -105,6 +113,10 @@ describe('patrolSessionAccess', () => {
     expect(sessionCanTriggerPatrolRun()).toBe(false);
     expect(sessionCanManagePatrolObjectives()).toBe(false);
     expect(sessionCanManagePatrolSuppressionRules()).toBe(false);
+    expect(sessionCanTriagePatrolFindings()).toBe(false);
+    expect(sessionCanWritePatrolFindingNotes()).toBe(false);
+    expect(sessionCanInvestigatePatrolFindings()).toBe(false);
+    expect(sessionCanActOnPatrolActions()).toBe(false);
     expect(sessionCanOpenInfrastructureFromPatrol()).toBe(false);
   });
 
@@ -130,6 +142,12 @@ describe('patrolSessionAccess', () => {
     expect(sessionCanTriggerPatrolRun()).toBe(false);
     expect(sessionCanManagePatrolObjectives()).toBe(false);
     expect(sessionCanManagePatrolSuppressionRules()).toBe(false);
+    // Signed-in non-admin viewers keep finding triage (acknowledge/resolve/snooze/dismiss without note)
+    // while note writes, investigations, action approvals, and suppression rules stay withheld.
+    expect(sessionCanTriagePatrolFindings()).toBe(true);
+    expect(sessionCanWritePatrolFindingNotes()).toBe(false);
+    expect(sessionCanInvestigatePatrolFindings()).toBe(false);
+    expect(sessionCanActOnPatrolActions()).toBe(false);
     expect(sessionCanOpenInfrastructureFromPatrol()).toBe(false);
   });
 
@@ -159,7 +177,45 @@ describe('patrolSessionAccess', () => {
     expect(sessionCanTriggerPatrolRun()).toBe(false);
     expect(sessionCanManagePatrolObjectives()).toBe(false);
     expect(sessionCanManagePatrolSuppressionRules()).toBe(true);
+    expect(sessionCanTriagePatrolFindings()).toBe(true);
+    expect(sessionCanWritePatrolFindingNotes()).toBe(false);
+    expect(sessionCanInvestigatePatrolFindings()).toBe(false);
+    expect(sessionCanActOnPatrolActions()).toBe(false);
     expect(sessionCanOpenInfrastructureFromPatrol()).toBe(true);
+  });
+
+  it('withholds Patrol finding and rule mutations from API tokens that lack ai:execute', () => {
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: false,
+        readOnly: false,
+        hideCommercial: false,
+        hideUpgrade: false,
+      },
+    });
+    syncSessionCapabilities({
+      sessionCapabilities: { demoMode: false },
+      tokenScopes: ['settings:read', 'monitoring:read'],
+    });
+    syncSessionSettingsCapabilities({
+      requiresAuth: true,
+      tokenScopes: ['settings:read', 'monitoring:read'],
+      settingsCapabilities: makeSettingsCapabilities({
+        infrastructureRead: true,
+        pulseIntelligenceRead: true,
+        actionApprove: false,
+      }),
+    });
+
+    expect(sessionCanReadPatrolSettings()).toBe(true);
+    expect(sessionCanOpenPatrolSettingsLinks()).toBe(true);
+    expect(sessionCanOpenInfrastructureFromPatrol()).toBe(true);
+    expect(sessionCanManagePatrolObjectives()).toBe(false);
+    expect(sessionCanManagePatrolSuppressionRules()).toBe(false);
+    expect(sessionCanTriagePatrolFindings()).toBe(false);
+    expect(sessionCanWritePatrolFindingNotes()).toBe(false);
+    expect(sessionCanInvestigatePatrolFindings()).toBe(false);
+    expect(sessionCanActOnPatrolActions()).toBe(false);
   });
 
   it('distinguishes settings:read tokens from settings:write + ai:execute tokens', () => {
