@@ -1,9 +1,11 @@
-import { For, Match, Show, Switch, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Match, Show, Switch, createMemo, createSignal } from 'solid-js';
 import ChevronRight from 'lucide-solid/icons/chevron-right';
 import { useResources } from '@/hooks/useResources';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { SearchField } from '@/components/shared/SearchField';
 import { AptPermission } from '@/components/AptChecks';
+import { formatRelativeTime } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   softwareUpdateRows,
   type UpdateCheck,
@@ -18,11 +20,12 @@ const filters = [
 ] as const;
 type Filter = (typeof filters)[number][0];
 
-function status(row: UpdateRow) {
+function status(row: UpdateRow, check: UpdateCheck) {
   if (row.conflict) return 'Reports disagree';
-  const check = row.checks.find((item) => !item.problem);
-  if (!check) return row.checks[0].problem;
+  if (check.problem) return check.problem;
   const source = row.checks.some((item) => item.problem) ? `${check.source} · ` : '';
+  if (check.source === 'APT' && check.count === 0)
+    return `${source}No updates found in local lists`;
   if (!check.count) return `${source}No updates reported`;
   return check.source === 'Image registry'
     ? 'Image update'
@@ -141,14 +144,10 @@ function CheckDetails(props: { check: UpdateCheck }) {
 
 export default function SoftwareUpdates() {
   const { resources, loading, error, refetch } = useResources(undefined, { retainReadError: true });
-  const [now, setNow] = createSignal(Date.now());
+  const now = useRelativeTimeNow();
   const [filter, setFilter] = createSignal<Filter>('all');
   const [search, setSearch] = createSignal('');
   const [expanded, setExpanded] = createSignal<string>();
-  onMount(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-    onCleanup(() => window.clearInterval(timer));
-  });
   const rows = createMemo(() => softwareUpdateRows(resources(), now()));
   const byId = createMemo(() => new Map(rows().map((row) => [row.id, row] as const)));
   const searched = createMemo(() => {
@@ -181,7 +180,7 @@ export default function SoftwareUpdates() {
     >
       <PageHeader
         title="Software updates"
-        description="APT counts need a check and a recorded list refresh within 24 hours. Security fixes are not classified."
+        description="APT counts require a check and a recorded list refresh within 24 hours. Some repositories may still be out of date. Security fixes are not classified."
         descriptionVisibility="always"
         updateDocumentTitle={false}
       />
@@ -269,9 +268,13 @@ export default function SoftwareUpdates() {
                 {(id) => {
                   const row = () => byId().get(id)!;
                   const open = () => expanded() === id;
-                  const checked = () =>
-                    row().checks.find((check) => !check.problem)?.checkedAt ??
-                    row().checks[0].checkedAt;
+                  const primary = () =>
+                    row().checks.find((check) => !check.problem) ?? row().checks[0];
+                  const refresh = () => {
+                    const check = primary();
+                    if (row().conflict || check.problem || check.source !== 'APT') return;
+                    return check.aptRefreshMarkerAt;
+                  };
                   return (
                     <li>
                       <button
@@ -293,23 +296,37 @@ export default function SoftwareUpdates() {
                             {row().parent ? ' · ' + row().parent : ''}
                           </span>
                         </span>
-                        <span class="col-start-2 flex flex-wrap items-center gap-2 md:col-start-auto">
-                          <span
-                            classList={{
-                              'font-semibold': row().state === 'pending',
-                              'text-muted': row().state === 'reported',
-                            }}
-                          >
-                            {status(row())}
-                          </span>
-                          <Show when={row().reboot}>
-                            <span class="rounded border border-border px-1.5 text-xs font-medium">
-                              Restart required
+                        <span class="col-start-2 min-w-0 md:col-start-auto">
+                          <span class="flex flex-wrap items-center gap-2">
+                            <span
+                              classList={{
+                                'font-semibold': row().state === 'pending',
+                                'text-muted': row().state === 'reported',
+                              }}
+                            >
+                              {status(row(), primary())}
                             </span>
+                            <Show when={row().reboot}>
+                              <span class="rounded border border-border px-1.5 text-xs font-medium">
+                                Restart required
+                              </span>
+                            </Show>
+                          </span>
+                          <Show when={refresh()}>
+                            {(stamp) => (
+                              <time
+                                class="block text-xs text-muted"
+                                dateTime={new Date(stamp()).toISOString()}
+                                title={new Date(stamp()).toLocaleString()}
+                              >
+                                APT list refresh recorded{' '}
+                                {formatRelativeTime(stamp(), { compact: true, now: now() })}
+                              </time>
+                            )}
                           </Show>
                         </span>
                         <span class="col-start-2 text-xs text-muted md:col-start-auto md:text-right">
-                          <Show when={checked()} fallback="No check time">
+                          <Show when={primary().checkedAt} fallback="No check time">
                             {(time) => (
                               <time dateTime={new Date(time()).toISOString()}>
                                 Checked {new Date(time()).toLocaleString()}

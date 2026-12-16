@@ -14,6 +14,7 @@ vi.mock('@/hooks/useResources', () => ({
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   setResources([]);
   setLoading(false);
   setError(false);
@@ -38,13 +39,60 @@ function server(count: number): Resource {
         checkedAt: new Date().toISOString(),
         aptRefreshMarkerAt: new Date(Date.now() - 3600000).toISOString(),
         rebootRequired: true,
-        packages: [{ name: 'curl', installedVersion: '1.2', availableVersion: '2.1' }],
+        packages: count ? [{ name: 'curl', installedVersion: '1.2', availableVersion: '2.1' }] : [],
       },
     },
   };
 }
 
 describe('Software updates', () => {
+  it('dates local zeros from the recorded refresh and expires them while the page is open', () => {
+    vi.useFakeTimers();
+    const resource = server(0);
+    const report = resource.agent!.packageUpdates!;
+    report.aptRefreshMarkerAt = new Date(Date.now() - 12 * 3600000).toISOString();
+    setResources([resource]);
+    render(() => <SoftwareUpdates />);
+    const row = screen.getByRole('button', { name: /Web server/ });
+    expect(row.textContent).toContain('No updates found in local lists');
+    expect(row.textContent).toContain('APT list refresh recorded 12h ago');
+    expect(screen.getByText(/Some repositories may still be out of date/)).toBeTruthy();
+    expect(Array.from(row.querySelectorAll('time'), (t) => t.dateTime)).toEqual([
+      report.aptRefreshMarkerAt,
+      report.checkedAt,
+    ]);
+    fireEvent.click(row);
+    expect(screen.getByText(/Some repositories may have failed to refresh/)).toBeTruthy();
+    vi.advanceTimersByTime(3600000);
+    expect(row.textContent).toContain('APT list refresh recorded 13h ago');
+    vi.advanceTimersByTime(11 * 3600000 + 60000);
+    expect(row.textContent).toContain('APT list refresh over 24 hours ago');
+    expect(row.textContent).not.toContain('No updates found');
+    expect(screen.getByText('The agent last reported 0 pending packages.')).toBeTruthy();
+  });
+
+  it('keeps the refresh age with the count it describes', () => {
+    const resource = server(2);
+    const proxmox = {
+      pendingUpdatesStatus: 'checked',
+      pendingUpdatesCheckedAt: new Date().toISOString(),
+      pendingUpdates: 0,
+    } as const;
+    setResources([resource]);
+    render(() => <SoftwareUpdates />);
+    const row = screen.getByRole('button', { name: /Web server/ });
+    expect(row.textContent).toContain('APT list refresh recorded 1h ago');
+    setResources([{ ...resource, proxmox }]);
+    expect(row.textContent).toContain('Reports disagree');
+    expect(row.textContent).not.toContain('refresh recorded');
+    setResources([{ ...resource, proxmox, agent: { ...resource.agent, stale: true } }]);
+    expect(row.textContent).toContain('Proxmox · No updates reported');
+    expect(row.textContent).not.toContain('refresh recorded');
+    setResources([{ ...resource, agent: { ...resource.agent, aptCheckState: 'disabled' } }]);
+    expect(row.textContent).toContain('APT checks are off');
+    expect(row.textContent).not.toContain('refresh recorded');
+  });
+
   it('retains the expanded machine across updates and removes vanished rows', () => {
     setResources([server(2)]);
     render(() => <SoftwareUpdates />);
