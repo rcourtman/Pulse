@@ -291,9 +291,18 @@ still see the paused banner and any **Pulse notification delivery** alerts.
 Configuration links (**Review delivery activity**, **Set up where alerts go**,
 and **Manage destinations**) and the **Notifications** tab require a writable
 session with `settings:read` and, for browser sessions, instance-administrator
-or organization owner/admin authority (`RequireOrgManager`). The **Thresholds**
-and **Schedule** tabs, **Turn on delivery**, the **Send notifications** switch,
-and clearing **Alerts → History** follow alert-policy write authority
+or organization owner/admin authority (`RequireOrgManager`). Inside **Alerts →
+Notifications**, interactive edits and tests are split by backend write scope
+while keeping saved destinations, delivery health/logs, and rehearsal results
+readable. Changing webhooks, email, or Apprise destinations and running tests
+or rehearsals require `settings:write` (with `RequireOrgManager`). Changing the
+**External watchdog** requires alert-policy write (`monitoring:write`), and
+changing **Mobile push** requires an instance-administrator session with
+`settings:write`. When a session can open the tab but lacks one or both write
+scopes, Pulse shows an inline notice naming the required scope and disables
+only the affected mutation controls. The **Thresholds** and **Schedule** tabs,
+**Turn on delivery**, the **Send notifications** switch, and clearing
+**Alerts → History** follow alert-policy write authority
 (`settingsCapabilities.alertPolicyWrite` on `/api/security/status`): they admit
 instance administrators, organization owners or admins, browser/proxy users
 holding an explicit RBAC `write` grant on `alerts` (such as the built-in

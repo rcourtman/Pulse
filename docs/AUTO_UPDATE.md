@@ -79,6 +79,17 @@ expanded banner shows a **Could not load update instructions or upgrade checks**
 alert with **Retry** so you can re-fetch the readiness plan without reloading
 the page.
 
+The global update banner and `GET /api/updates/plan` checks are shown only to
+sessions that can read instance system settings (instance administrators or
+scoped API tokens with `settings:read` on self-hosted installs): non-admin
+users, organization-only managers, and hosted Pulse Cloud sessions do not see a
+cached update banner from `localStorage`. In-app **Apply Update** / **Apply
+Update Automatically** controls require a writable instance-administrator
+session (or API token) with `settings:write`. Read-only sessions and sessions
+without `settings:write` still see the available version and readiness checks
+in the expanded banner with a notice explaining that applying updates is
+unavailable in read-only mode or requires `settings:write`.
+
 Resolve any **blocked** checks before installing an update. Review **warning**
 checks before proceeding, even though they do not disable installation.
 
