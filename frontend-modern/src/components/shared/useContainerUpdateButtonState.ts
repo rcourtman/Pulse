@@ -45,7 +45,8 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
   const [enableCommandsOpen, setEnableCommandsOpen] = createSignal(false);
 
   const settingsLoaded = () => areSystemSettingsLoaded();
-  const shouldHideButton = () => shouldHideDockerUpdateActions();
+  const isReadOnly = () => presentationPolicyIsReadOnly();
+  const shouldHideButton = () => shouldHideDockerUpdateActions() || isReadOnly();
 
   const storeState = createMemo(() => {
     updateStates();
@@ -186,6 +187,7 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
   // the container's update capability and opens the review dialog, which owns
   // approval and execution. The legacy direct-update endpoint is retired.
   const planUpdateReview = async () => {
+    if (isReadOnly()) return;
     const resourceId = (props.resourceId ?? '').trim();
     if (!resourceId) {
       const message = 'Container update action is unavailable for this row.';
@@ -315,6 +317,7 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
     hostCommandTarget,
     isButtonDisabled,
     isCommandChannelOffline,
+    isReadOnly,
     isUpdateUnavailable,
     reviewDetail,
     setEnableCommandsOpen,

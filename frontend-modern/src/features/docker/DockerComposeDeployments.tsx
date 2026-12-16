@@ -6,6 +6,7 @@ import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { buildActionReviewPath } from '@/features/actions/actionRouting';
 import { eventBus } from '@/stores/events';
+import { sessionCanApproveActions } from '@/stores/sessionSettingsCapabilities';
 import type { ActionAuditRecord, ActionAuditState } from '@/types/actionAudit';
 import { getOrgID } from '@/utils/apiClient';
 import { formatAbsoluteTime, formatRelativeTime } from '@/utils/format';
@@ -94,6 +95,7 @@ export function DockerComposeDeployments(props: { runtime: string; project: stri
   const [records, setRecords] = createSignal<ActionAuditRecord[]>([]);
   const [error, setError] = createSignal('');
   const [loading, setLoading] = createSignal(false);
+  const canReadDeployments = createMemo(() => sessionCanApproveActions());
   const refresh = () => setRevision((n) => n + 1);
   const offOrg = eventBus.on('org_switched', refresh);
   const offMembership = eventBus.on('organizations_changed', refresh);
@@ -111,7 +113,7 @@ export function DockerComposeDeployments(props: { runtime: string; project: stri
     setRecords([]);
     setError('');
     setLoading(false);
-    if (!open()) return;
+    if (!open() || !canReadDeployments()) return;
     const controller = new AbortController();
     onCleanup(() => controller.abort());
     setLoading(true);
@@ -155,109 +157,118 @@ export function DockerComposeDeployments(props: { runtime: string; project: stri
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary class={`cursor-pointer font-semibold ${FOCUS_CLASS}`}>Service deployments</summary>
-      <div class="mt-2">
-        <Button size="mdCompact" onClick={refresh} disabled={loading()} aria-busy={loading()}>
-          {loading() ? 'Refreshing…' : 'Refresh observations'}
-        </Button>
-      </div>
-      <Show when={loading()}>
-        <p role="status" class="mt-3 text-xs text-muted">
-          Reading deployment history…
-        </p>
-      </Show>
-      <Show when={error()}>
-        {(message) => (
-          <InlineNotice tone="danger" role="alert" class="mt-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="wrap-break-word">{message()}</span>
-              <button
-                type="button"
-                class={`min-h-11 font-semibold underline underline-offset-2 hover:no-underline sm:min-h-0 ${FOCUS_CLASS}`}
-                onClick={refresh}
-              >
-                Retry
-              </button>
-            </div>
-          </InlineNotice>
-        )}
-      </Show>
-      <Show when={!loading() && !error()}>
-        <ol class="mt-2 divide-y divide-border">
-          <For
-            each={records()}
-            fallback={
-              <li class="mt-2 text-muted">No reviewed service updates for this application.</li>
-            }
-          >
-            {(record) => {
-              const serviceName = () =>
-                String(record.request.params?.composeService || 'Service update');
-              const afterImage = () => String(record.request.params?.afterImage || '').trim();
-              const badge = () => deploymentState(record);
-              const updatedAtMs = () => parseTimestampMs(record.updatedAt);
-              return (
-                <li class={`space-y-1.5 border-l-2 py-3 pl-3 ${badge()[1]}`}>
-                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span
-                      class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badge()[2]}`}
-                    >
-                      {badge()[0]}
-                    </span>
-                    <A
-                      class={`font-medium text-blue-600 hover:underline dark:text-blue-400 ${FOCUS_CLASS}`}
-                      href={buildActionReviewPath(record.id)}
-                      aria-label={`${serviceName()} · ${badge()[0]}`}
-                    >
-                      {serviceName()}
-                    </A>
-                    <Show when={updatedAtMs()} keyed>
-                      {(ts) => {
-                        const rel = () => formatRelativeTime(ts, { now: readNow()() });
-                        return (
-                          <time
-                            class="text-xs text-muted"
-                            dateTime={record.updatedAt}
-                            title={formatAbsoluteTime(ts)}
-                          >
-                            {rel()
-                              ? `${rel()} · ${formatAbsoluteTime(ts)}`
-                              : formatAbsoluteTime(ts)}
-                          </time>
-                        );
-                      }}
+      <Show
+        when={canReadDeployments()}
+        fallback={
+          <p data-testid="docker-compose-deployments-restricted" class="mt-2 text-xs text-muted">
+            Service deployment history requires administrator privileges or action approval access.
+          </p>
+        }
+      >
+        <div class="mt-2">
+          <Button size="mdCompact" onClick={refresh} disabled={loading()} aria-busy={loading()}>
+            {loading() ? 'Refreshing…' : 'Refresh observations'}
+          </Button>
+        </div>
+        <Show when={loading()}>
+          <p role="status" class="mt-3 text-xs text-muted">
+            Reading deployment history…
+          </p>
+        </Show>
+        <Show when={error()}>
+          {(message) => (
+            <InlineNotice tone="danger" role="alert" class="mt-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="wrap-break-word">{message()}</span>
+                <button
+                  type="button"
+                  class={`min-h-11 font-semibold underline underline-offset-2 hover:no-underline sm:min-h-0 ${FOCUS_CLASS}`}
+                  onClick={refresh}
+                >
+                  Retry
+                </button>
+              </div>
+            </InlineNotice>
+          )}
+        </Show>
+        <Show when={!loading() && !error()}>
+          <ol class="mt-2 divide-y divide-border">
+            <For
+              each={records()}
+              fallback={
+                <li class="mt-2 text-muted">No reviewed service updates for this application.</li>
+              }
+            >
+              {(record) => {
+                const serviceName = () =>
+                  String(record.request.params?.composeService || 'Service update');
+                const afterImage = () => String(record.request.params?.afterImage || '').trim();
+                const badge = () => deploymentState(record);
+                const updatedAtMs = () => parseTimestampMs(record.updatedAt);
+                return (
+                  <li class={`space-y-1.5 border-l-2 py-3 pl-3 ${badge()[1]}`}>
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span
+                        class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badge()[2]}`}
+                      >
+                        {badge()[0]}
+                      </span>
+                      <A
+                        class={`font-medium text-blue-600 hover:underline dark:text-blue-400 ${FOCUS_CLASS}`}
+                        href={buildActionReviewPath(record.id)}
+                        aria-label={`${serviceName()} · ${badge()[0]}`}
+                      >
+                        {serviceName()}
+                      </A>
+                      <Show when={updatedAtMs()} keyed>
+                        {(ts) => {
+                          const rel = () => formatRelativeTime(ts, { now: readNow()() });
+                          return (
+                            <time
+                              class="text-xs text-muted"
+                              dateTime={record.updatedAt}
+                              title={formatAbsoluteTime(ts)}
+                            >
+                              {rel()
+                                ? `${rel()} · ${formatAbsoluteTime(ts)}`
+                                : formatAbsoluteTime(ts)}
+                            </time>
+                          );
+                        }}
+                      </Show>
+                    </div>
+                    <Show when={afterImage()}>
+                      {(image) => <p class="break-all font-mono text-xs text-muted">{image()}</p>}
                     </Show>
-                  </div>
-                  <Show when={afterImage()}>
-                    {(image) => <p class="break-all font-mono text-xs text-muted">{image()}</p>}
-                  </Show>
-                  <Show when={record.result?.actionResultV2?.execution.summary}>
-                    {(summary) => <p>{summary()}</p>}
-                  </Show>
-                  <Show when={record.composeObservation}>
-                    {(observation) => (
-                      <div class="space-y-1 pt-0.5 text-xs">
-                        {renderObs(imageObsMap[observation().image])}
-                        {renderObs(endpointObsMap[observation().endpoint])}
-                      </div>
-                    )}
-                  </Show>
-                  <Show when={record.result?.actionResultV2?.compensation.summary}>
-                    {(summary) => (
-                      <details class="pt-0.5">
-                        <summary
-                          class={`cursor-pointer text-xs font-medium text-muted hover:text-base-content ${FOCUS_CLASS}`}
-                        >
-                          Recovery
-                        </summary>
-                        <p class="mt-1 text-xs text-muted">{summary()}</p>
-                      </details>
-                    )}
-                  </Show>
-                </li>
-              );
-            }}
-          </For>
-        </ol>
+                    <Show when={record.result?.actionResultV2?.execution.summary}>
+                      {(summary) => <p>{summary()}</p>}
+                    </Show>
+                    <Show when={record.composeObservation}>
+                      {(observation) => (
+                        <div class="space-y-1 pt-0.5 text-xs">
+                          {renderObs(imageObsMap[observation().image])}
+                          {renderObs(endpointObsMap[observation().endpoint])}
+                        </div>
+                      )}
+                    </Show>
+                    <Show when={record.result?.actionResultV2?.compensation.summary}>
+                      {(summary) => (
+                        <details class="pt-0.5">
+                          <summary
+                            class={`cursor-pointer text-xs font-medium text-muted hover:text-base-content ${FOCUS_CLASS}`}
+                          >
+                            Recovery
+                          </summary>
+                          <p class="mt-1 text-xs text-muted">{summary()}</p>
+                        </details>
+                      )}
+                    </Show>
+                  </li>
+                );
+              }}
+            </For>
+          </ol>
+        </Show>
       </Show>
     </details>
   );
