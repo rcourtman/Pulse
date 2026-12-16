@@ -29,6 +29,13 @@ Over the same final third it also reports CPU (percent of one core) and disk
 writes extrapolated to a day (#2199, #1966). Those rates are reported, not
 gated, until measured budgets exist for them.
 
+A measured comparison also reports each build's Go runtime heap counters from
+one runtime.MemStats read taken with the ordinary heap profile after sampling:
+the GC heap goal, the heap allocated at the read, idle heap spans not yet
+returned to the OS, bytes allocated since start and completed GC cycles. They
+separate live-data growth from allocation churn and retained idle spans in the
+Go heap mapping (#1803). A missing or incomplete read is unavailable, not zero.
+
 The estate file names what was measured. For the agents estate the summary
 also shows each driver's accepted reports and dashboard traffic. For the
 Proxmox estate it shows fixture polling and sightings. A measured Proxmox
@@ -73,6 +80,16 @@ ACTIVITY_LABELS = {
     "write_mib_per_day": ("Disk writes (write_bytes)", "MiB/day"),
     "wchar_mib_per_day": ("Bytes passed to write-like calls (wchar)", "MiB/day"),
 }
+# One runtime.MemStats read per build (/debug/pprof/heap?debug=1). Byte rows
+# are reported in MiB; the GC cycle count is reported as is.
+MEMSTATS_FIELDS = ("HeapAlloc", "HeapIdle", "HeapReleased", "NextGC", "TotalAlloc", "NumGC")
+RUNTIME_HEAP_ROWS = (
+    ("next_gc_bytes", "GC heap goal (from the heap live at the last collection)", "MiB"),
+    ("heap_alloc_bytes", "Heap allocated at the read (live and not yet collected)", "MiB"),
+    ("heap_idle_retained_bytes", "Idle heap spans not returned to the OS", "MiB"),
+    ("total_alloc_bytes", "Allocated since start", "MiB"),
+    ("num_gc", "Completed GC cycles", "count"),
+)
 ESTATES = {
     "mock": "the fixed small mock estate (2 nodes, 24 guests, a Docker host with 10 containers)",
     "agents": "a real Pulse fed by synthetic Unified Agents and one connected dashboard",
@@ -837,6 +854,53 @@ def agent_state_advance_report(
     return lines, limits
 
 
+def read_runtime_heap(out: Path, label: str) -> dict[str, int] | None:
+    """Return one build's runtime heap counters, or None if the read is unusable."""
+    try:
+        text = (out / f"memstats-{label}.txt").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    values: dict[str, int] = {}
+    for match in re.finditer(r"^# (\w+) = (\d+)$", text, re.MULTILINE):
+        values.setdefault(match.group(1), int(match.group(2)))
+    if any(field not in values for field in MEMSTATS_FIELDS) or values["HeapReleased"] > values["HeapIdle"]:
+        return None
+    return {
+        "next_gc_bytes": values["NextGC"],
+        "heap_alloc_bytes": values["HeapAlloc"],
+        "heap_idle_retained_bytes": values["HeapIdle"] - values["HeapReleased"],
+        "total_alloc_bytes": values["TotalAlloc"],
+        "num_gc": values["NumGC"],
+    }
+
+
+def runtime_heap_lines(baseline: dict[str, int] | None, candidate: dict[str, int] | None) -> list[str]:
+    lines = [
+        "",
+        "### Go runtime heap counters",
+        "",
+        "One `runtime.MemStats` read per build, taken with the ordinary heap profile after sampling. "
+        "It is a single read, not a steady-state median. A larger Go heap mapping with an unchanged "
+        "GC heap goal is allocation churn or idle spans, not more live data.",
+        "",
+        "| | Unit | Baseline | Candidate | Change |",
+        "|---|---|---:|---:|---:|",
+    ]
+    for key, label, unit in RUNTIME_HEAP_ROWS:
+        scale = MIB if unit == "MiB" else 1
+        base = None if baseline is None else baseline[key] / scale
+        cand = None if candidate is None else candidate[key] / scale
+        if unit == "count":
+            change = "n/a" if base is None or cand is None else f"{int(cand - base):+d}"
+            base_text = "n/a" if base is None else str(int(base))
+            cand_text = "n/a" if cand is None else str(int(cand))
+            lines.append(f"| {label} | {unit} | {base_text} | {cand_text} | {change} |")
+        else:
+            lines.append(f"| {label} | {unit} | {format_rate(base)} | {format_rate(cand)} | "
+                         f"{format_change(base, cand)} |")
+    return lines
+
+
 def format_rate(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.1f}"
 
@@ -1103,6 +1167,8 @@ def main(argv: list[str]) -> int:
     for key, (label, unit) in ACTIVITY_LABELS.items():
         base, cand = baseline_activity[key], candidate_activity[key]
         lines.append(f"| {label} | {unit} | {format_rate(base)} | {format_rate(cand)} | {format_change(base, cand)} |")
+    runtime_heap = {label: read_runtime_heap(out, label) for label in ("baseline", "candidate")}
+    lines += runtime_heap_lines(runtime_heap["baseline"], runtime_heap["candidate"])
     if uses_agents:
         lines += agent_evidence
     if uses_proxmox:
@@ -1140,6 +1206,7 @@ def main(argv: list[str]) -> int:
         "process_rss_end_observations": end_peaks,
         "baseline_activity": baseline_activity,
         "candidate_activity": candidate_activity,
+        "runtime_heap": runtime_heap,
         "clk_tck": clk_tck,
         "estate": estate,
         "baseline_agents": baseline_agents,

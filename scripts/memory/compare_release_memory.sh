@@ -18,6 +18,12 @@
 # can include peaks between samples. Read it again at the end of sampling
 # before profiling or backup readback can change it. This is not cgroup usage.
 #
+# With the ordinary end-of-sampling heap profile, one read of the Go runtime's
+# own counters (/debug/pprof/heap?debug=1, runtime.MemStats) is saved. The
+# summary uses it to say whether a larger Go heap mapping holds more live data
+# (a higher GC heap goal) or more allocation churn and idle spans kept from the
+# OS. It is one end read, not a steady-state median (#1803).
+#
 # Each sample also records the process's CPU ticks (/proc/<pid>/stat) and its
 # storage and write-syscall byte counters (/proc/<pid>/io), so the summary can
 # report steady-state CPU and disk-write rates beside memory (#2199, #1966).
@@ -303,6 +309,7 @@ run_tree() {
   local heap="${OUT_DIR}/heap-${label}.pb.gz"
   if (( USES_PROXMOX && ! driver_ended_early )); then
     capture_heap "${pid}" "${port}" "${heap}"
+    capture_heap "${pid}" "${port}" "${OUT_DIR}/memstats-${label}.txt" '?debug=1'
     # Keep the synthetic PVE/PBS servers alive for the post-sample API read.
     # Tearing them down first can turn a healthy watch into a read of the
     # disconnect state. Keep the request outside RSS sampling and profiling.
@@ -339,6 +346,7 @@ run_tree() {
   if (( ! driver_ended_early )); then
     if (( ! USES_PROXMOX )); then
       capture_heap "${pid}" "${port}" "${heap}"
+      capture_heap "${pid}" "${port}" "${OUT_DIR}/memstats-${label}.txt" '?debug=1'
     fi
     # Profile only after sampling and driver shutdown. Keep the ordinary
     # endpoint snapshot for continuity; compare survivors separately.
