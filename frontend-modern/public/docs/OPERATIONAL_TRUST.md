@@ -108,11 +108,14 @@ releases.
 Across **Machines** (`/standalone/machines`), **Machines → VMs**
 (`/standalone/vms`), and **Availability** (`/availability`), pressing `Escape`
 closes the expanded inline detail drawer while leaving open dialogs or external
-form inputs undisturbed. On **Machines**, read-only and kiosk sessions hide the
-**Actions** column and **Remove from Pulse** controls, agentless rows omit the
-row actions menu, and the expanded machine drawer exposes a **View N VMs** link
-(or **View 1 VM**) when standalone VMs exist alongside a two-step **Remove from
-Pulse** confirmation (**Confirm remove** / **Cancel**) for agent-backed hosts.
+form inputs undisturbed. On **Machines**, read-only and kiosk sessions hide the **Actions** column and
+**Remove from Pulse** controls, agentless rows omit the row actions menu, and
+the expanded machine drawer exposes a **View N VMs** link (or **View 1 VM**)
+when standalone VMs exist alongside a two-step **Remove from Pulse**
+confirmation (**Confirm remove** / **Cancel**) for agent-backed hosts. Non-admin
+browser viewers and API tokens without `settings:write` (or `*`) likewise hide
+the **Actions** column and **Remove from Pulse** controls while keeping
+read-only machine facts visible.
 Explicit Pulse Agent collection failures (`error`, `failed`, or `unauthorized`,
 or an error before a status is established on a non-stale host) appear in a
 separate **Agent collection failed** banner with **Collection error**
