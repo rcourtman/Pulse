@@ -120,13 +120,27 @@ func TestAlertPolicyRoutesAdmitRequestOrganizationManagers(t *testing.T) {
 	for _, tc := range []struct {
 		user, token string
 		status      int
+		wantCap     bool
 	}{
-		{"org-owner", "", http.StatusOK},
-		{"org-viewer", "", http.StatusForbidden},
-		{"", writeToken, http.StatusOK},
+		{"org-owner", "", http.StatusOK, true},
+		{"org-viewer", "", http.StatusForbidden, false},
+		{"", writeToken, http.StatusOK, true},
 	} {
 		if rec := saveConfig(tc.user, tc.token); rec.Code != tc.status {
 			t.Fatalf("user %q token %q alert config save = %d, want %d: %s", tc.user, tc.token, rec.Code, tc.status, rec.Body.String())
+		}
+		capReq := httptest.NewRequest(http.MethodGet, "/api/security/status", nil)
+		capReq.Header.Set("X-Pulse-Org-ID", "org-a")
+		if tc.token != "" {
+			capReq.Header.Set("X-API-Token", tc.token)
+		} else {
+			session := "alert-policy-cap-" + tc.user + "-" + strconv.FormatInt(time.Now().UnixNano(), 10)
+			GetSessionStore().CreateSession(session, time.Hour, "agent", "127.0.0.1", tc.user)
+			capReq.AddCookie(&http.Cookie{Name: cookieNameSession, Value: session})
+		}
+		caps := router.securityStatusSettingsCapabilitiesFromSnapshot(router.buildSecurityStatusAuthSnapshot(capReq))
+		if caps.AlertPolicyWrite != tc.wantCap {
+			t.Fatalf("user %q token %q alertPolicyWrite = %v, want %v", tc.user, tc.token, caps.AlertPolicyWrite, tc.wantCap)
 		}
 	}
 }
@@ -165,5 +179,89 @@ func TestAlertPolicyRoutesAdmitRBACAlertWriteGrant(t *testing.T) {
 		if refused := rec.Code == http.StatusForbidden; refused != tc.refused {
 			t.Errorf("%s %s %s = %d, refused = %v, want %v: %s", tc.user, tc.method, tc.path, rec.Code, refused, tc.refused, rec.Body.String())
 		}
+	}
+
+	// /api/security/status must mirror the same split: an RBAC operator holds
+	// alertPolicyWrite without infrastructureRead (notification destinations
+	// stay RequireOrgManager), while a viewer holds neither.
+	for _, tc := range []struct {
+		user             string
+		wantPolicyWrite  bool
+		wantInfraRead    bool
+		wantNotifRefused bool
+	}{
+		{"operator", true, false, true},
+		{"viewer", false, false, true},
+	} {
+		statusReq := httptest.NewRequest(http.MethodGet, "/api/security/status", nil)
+		statusReq.Header.Set("X-Proxy-Secret", "proxy-secret")
+		statusReq.Header.Set("X-Proxy-User", tc.user)
+		statusReq.Header.Set("X-Proxy-Roles", "user")
+		caps := router.securityStatusSettingsCapabilitiesFromSnapshot(router.buildSecurityStatusAuthSnapshot(statusReq))
+		if caps.AlertPolicyWrite != tc.wantPolicyWrite || caps.InfrastructureRead != tc.wantInfraRead {
+			t.Errorf("%s capabilities = {alertPolicyWrite:%v infrastructureRead:%v}, want {%v %v}",
+				tc.user, caps.AlertPolicyWrite, caps.InfrastructureRead, tc.wantPolicyWrite, tc.wantInfraRead)
+		}
+		notifReq := httptest.NewRequest(http.MethodGet, "/api/notifications/email", nil)
+		notifReq.Header.Set("X-Proxy-Secret", "proxy-secret")
+		notifReq.Header.Set("X-Proxy-User", tc.user)
+		notifReq.Header.Set("X-Proxy-Roles", "user")
+		notifRec := httptest.NewRecorder()
+		router.Handler().ServeHTTP(notifRec, notifReq)
+		if refused := notifRec.Code == http.StatusForbidden; refused != tc.wantNotifRefused {
+			t.Errorf("%s GET /api/notifications/email = %d, refused = %v, want %v", tc.user, notifRec.Code, refused, tc.wantNotifRefused)
+		}
+	}
+}
+
+func TestSecurityStatusAlertPolicyWriteMatchesSessionRBACAndTokenScopes(t *testing.T) {
+	previous := internalauth.GetAuthorizer()
+	internalauth.SetAuthorizer(alertOperatorAuthorizer{})
+	t.Cleanup(func() { internalauth.SetAuthorizer(previous) })
+
+	readToken := "alert-policy-read.12345678"
+	settingsReadToken := "alert-policy-settings-read.12345678"
+	writeToken := "alert-policy-write-only.12345678"
+	cfg := newTestConfigWithTokens(
+		t,
+		newTokenRecord(t, readToken, []string{config.ScopeMonitoringRead}, nil),
+		newTokenRecord(t, settingsReadToken, []string{config.ScopeMonitoringRead, config.ScopeSettingsRead}, nil),
+		newTokenRecord(t, writeToken, []string{config.ScopeMonitoringRead, config.ScopeMonitoringWrite}, nil),
+	)
+	hashed, err := internalauth.HashPassword("capability-password")
+	if err != nil {
+		t.Fatalf("hash password: %v", err)
+	}
+	cfg.AuthUser = "admin"
+	cfg.AuthPass = hashed
+	router := newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
+
+	for _, tc := range []struct {
+		name            string
+		user            string
+		token           string
+		wantPolicyWrite bool
+		wantInfraRead   bool
+	}{
+		{"admin session", "admin", "", true, true},
+		{"rbac operator session", "operator", "", true, false},
+		{"viewer session", "viewer", "", false, false},
+		{"monitoring:read token", "", readToken, false, false},
+		{"settings:read token without monitoring:write", "", settingsReadToken, false, true},
+		{"monitoring:write token", "", writeToken, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/security/status", nil)
+			if tc.token != "" {
+				req.Header.Set("X-API-Token", tc.token)
+			} else {
+				req.AddCookie(capabilitySessionCookie(t, tc.user))
+			}
+			caps := router.securityStatusSettingsCapabilitiesFromSnapshot(router.buildSecurityStatusAuthSnapshot(req))
+			if caps.AlertPolicyWrite != tc.wantPolicyWrite || caps.InfrastructureRead != tc.wantInfraRead {
+				t.Fatalf("%s capabilities = {alertPolicyWrite:%v infrastructureRead:%v}, want {%v %v}",
+					tc.name, caps.AlertPolicyWrite, caps.InfrastructureRead, tc.wantPolicyWrite, tc.wantInfraRead)
+			}
+		})
 	}
 }

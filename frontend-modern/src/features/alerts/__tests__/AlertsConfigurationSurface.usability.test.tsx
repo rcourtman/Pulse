@@ -246,4 +246,23 @@ describe('AlertsConfigurationSurface action accessibility', () => {
     fireEvent.click(dismissBtn);
     expect(stateMock.clearSaveError).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps Save Changes enabled and hides DestinationsTab when canManageDestinations is false even if destConfigLoadError is set', () => {
+    stateMock.destConfigLoadError.mockReturnValue('Notification settings could not be loaded.');
+
+    const thresholdsView = render(() => (
+      <AlertsConfigurationSurface {...baseProps()} canManageDestinations={() => false} />
+    ));
+    expect(screen.getByRole('button', { name: 'Save Changes' })).not.toBeDisabled();
+    thresholdsView.unmount();
+
+    render(() => (
+      <AlertsConfigurationSurface
+        {...baseProps()}
+        activeTab={() => 'destinations'}
+        canManageDestinations={() => false}
+      />
+    ));
+    expect(screen.queryByTestId('destinations-tab')).not.toBeInTheDocument();
+  });
 });

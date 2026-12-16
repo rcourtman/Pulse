@@ -29,6 +29,7 @@ function ScheduleTabContent(props: ScheduleTabProps) {
     ...option,
   }));
   const scheduleState = useAlertScheduleState(props);
+  const destinationsAvailable = () => props.destinationsAvailable?.() !== false;
 
   createEffect(() => {
     const hash = location?.hash?.replace(/^#/, '') || '';
@@ -106,7 +107,7 @@ function ScheduleTabContent(props: ScheduleTabProps) {
         <AlertDeliveryRoutingSection
           initialNotify={props.initialNotify()}
           setInitialNotifyTarget={scheduleState.setInitialNotifyTarget}
-          destinations={props.escalationDestinations()}
+          destinations={destinationsAvailable() ? props.escalationDestinations() : undefined}
         />
 
         <AlertRecoverySection
@@ -120,6 +121,7 @@ function ScheduleTabContent(props: ScheduleTabProps) {
           setEscalationAfter={scheduleState.setEscalationAfter}
           setEscalationNotify={scheduleState.setEscalationNotify}
           destinations={props.escalationDestinations()}
+          destinationsAvailable={destinationsAvailable()}
           setEscalationDestinationIds={scheduleState.setEscalationDestinationIds}
           setEscalationRepeatCritical={scheduleState.setEscalationRepeatCritical}
           setEscalationRepeatEvery={scheduleState.setEscalationRepeatEvery}
@@ -136,7 +138,7 @@ function ScheduleTabContent(props: ScheduleTabProps) {
           notifyOnResolve={props.notifyOnResolve()}
           escalation={props.escalation()}
           quietHourSuppressOptions={quietHourSuppressOptions}
-          destinations={props.escalationDestinations()}
+          destinations={destinationsAvailable() ? props.escalationDestinations() : undefined}
         />
       </div>
     </div>

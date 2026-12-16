@@ -281,4 +281,37 @@ describe('useAlertsConfigurationState', () => {
       }
     },
   );
+
+  it('skips destination reads, validation, and writes when canManageDestinations is false so RBAC operators can save thresholds', async () => {
+    const setHasUnsavedChanges = vi.fn();
+    const { result } = renderHook(() =>
+      useAlertsConfigurationState({
+        activeTab: () => 'thresholds',
+        canManageDestinations: () => false,
+        allResources: () => [],
+        byType: () => [],
+        children: () => [],
+        activeAlerts: {},
+        removeAlerts: vi.fn(),
+        setOverviewOverrides: vi.fn(),
+        hasUnsavedChanges: () => true,
+        setHasUnsavedChanges,
+        alertsActivationState: () => 'active',
+        alertsActivationConfig: () => ({ enabled: true }),
+      }),
+    );
+
+    await waitFor(() => {
+      expect(mockGetConfig).toHaveBeenCalledTimes(1);
+      expect(result.isConfigLoaded()).toBe(true);
+      expect(result.isReloadingConfig()).toBe(false);
+    });
+    expect(mockLoadDestinations).not.toHaveBeenCalled();
+
+    await result.saveAlertConfiguration();
+
+    expect(mockUpdateConfig).toHaveBeenCalledTimes(1);
+    expect(mockSaveDestinations).not.toHaveBeenCalled();
+    expect(setHasUnsavedChanges).toHaveBeenLastCalledWith(false);
+  });
 });

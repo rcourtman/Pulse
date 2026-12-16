@@ -635,4 +635,38 @@ describe('Alert schedule sections', () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it('preserves escalation targets without false disabled warnings when destinationsAvailable is false', () => {
+    render(() => (
+      <AlertEscalationSection
+        escalation={{
+          enabled: true,
+          levels: [
+            { after: 15, notify: 'webhook', destinationIds: ['webhook:pager', 'email'] },
+            { after: 45, notify: 'all' },
+          ],
+          repeatCritical: false,
+          repeatEvery: 30,
+        }}
+        setEscalationEnabled={vi.fn()}
+        setEscalationAfter={vi.fn()}
+        setEscalationNotify={vi.fn()}
+        destinations={[]}
+        destinationsAvailable={false}
+        setEscalationDestinationIds={vi.fn()}
+        setEscalationRepeatCritical={vi.fn()}
+        setEscalationRepeatEvery={vi.fn()}
+        removeEscalationLevel={vi.fn()}
+        addEscalationLevel={vi.fn()}
+      />
+    ));
+
+    expect(screen.getByText('2 configured destinations')).toBeInTheDocument();
+    expect(screen.getByText('All channels')).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/Notification destination details require organization-manager/),
+    ).toHaveLength(2);
+    expect(screen.queryByText(/All selected destinations/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Unavailable \(webhook:pager\)/)).not.toBeInTheDocument();
+  });
 });

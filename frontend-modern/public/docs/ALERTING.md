@@ -289,16 +289,25 @@ nor an organization owner or admin) skip the delivery-health check instead of
 showing a false **Notification delivery status is unavailable** warning. They
 still see the paused banner and any **Pulse notification delivery** alerts.
 Configuration links (**Review delivery activity**, **Set up where alerts go**,
-and **Manage destinations**) and the **Thresholds**, **Notifications**, and
-**Schedule** tabs require a writable session with `settings:read` and, for
-browser sessions, instance-administrator or organization owner/admin authority.
-When **Review delivery activity** is unavailable, the delivery summary asks you
-to contact an administrator instead. **Turn on delivery** and the **Send
-notifications** switch require a writable session with `monitoring:write`, and
-**Retry retained deliveries** and **Dismiss retained failures** require a
-writable instance-administrator session (or instance-wide API token) with
-`settings:write`, so organization owners and admins see delivery status without
-those controls.
+and **Manage destinations**) and the **Notifications** tab require a writable
+session with `settings:read` and, for browser sessions, instance-administrator
+or organization owner/admin authority (`RequireOrgManager`). The **Thresholds**
+and **Schedule** tabs, **Turn on delivery**, the **Send notifications** switch,
+and clearing **Alerts → History** follow alert-policy write authority
+(`settingsCapabilities.alertPolicyWrite` on `/api/security/status`): they admit
+instance administrators, organization owners or admins, browser/proxy users
+holding an explicit RBAC `write` grant on `alerts` (such as the built-in
+`operator` role), and API tokens with `monitoring:write` (with the
+**Thresholds** and **Schedule** tabs also requiring `settings:read` for scoped
+API tokens). Non-admin RBAC alert operators save threshold and schedule changes
+through `PUT /api/alerts/config` without reading or writing
+`/api/notifications/*`, and existing escalation targets are preserved on
+**Schedule** while destination details stay restricted. When **Review delivery
+activity** is unavailable, the delivery summary asks you to contact an
+administrator instead. **Retry retained deliveries** and **Dismiss retained
+failures** require a writable instance-administrator session (or instance-wide
+API token) with `settings:write`, so organization owners and admins see delivery
+status without those controls.
 
 #### What each failure cause means
 

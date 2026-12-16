@@ -4,7 +4,7 @@ import BellIcon from 'lucide-solid/icons/bell';
 
 import { Card } from '@/components/shared/Card';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
-import { sessionCanAccessAlertConfiguration } from '@/stores/sessionSettingsCapabilities';
+import { sessionCanAccessAlertDestinations } from '@/stores/sessionSettingsCapabilities';
 
 interface AlertNoDestinationsCardProps {
   setupHref: string;
@@ -15,8 +15,7 @@ interface AlertNoDestinationsCardProps {
 // notification channels are enabled, so operators know nobody is being
 // notified outside the dashboard yet and have a direct setup link.
 export function AlertNoDestinationsCard(props: AlertNoDestinationsCardProps) {
-  const canOpenSetup = () =>
-    !presentationPolicyIsReadOnly() && sessionCanAccessAlertConfiguration();
+  const canOpenSetup = () => !presentationPolicyIsReadOnly() && sessionCanAccessAlertDestinations();
 
   return (
     <Card

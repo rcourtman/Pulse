@@ -89,6 +89,14 @@ export interface SecurityStatusSettingsCapabilities {
   patrolRun: boolean;
   discoveryRead?: boolean;
   actionApprove?: boolean;
+  /**
+   * Mirrors requireAlertPolicyManager + monitoring:write on alert policy
+   * mutations (PUT /api/alerts/config, PUT /api/alerts/deadman/config,
+   * PUT /api/alerts/intent-policies, POST /api/alerts/activate, and
+   * DELETE /api/alerts/history), so RBAC alert operators can edit thresholds
+   * and schedule without notification-destination authority.
+   */
+  alertPolicyWrite?: boolean;
   apiAccessRead: boolean;
   apiAccessWrite: boolean;
   authenticationRead: boolean;

@@ -4,9 +4,11 @@ import BellOffIcon from 'lucide-solid/icons/bell-off';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 
 import { Card } from '@/components/shared/Card';
-import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
-import { sessionCanAccessAlertConfiguration } from '@/stores/sessionSettingsCapabilities';
+import {
+  sessionCanAccessAlertDestinations,
+  sessionCanWriteAlertPolicy,
+} from '@/stores/sessionSettingsCapabilities';
 import {
   type AlertDestinationsDeliveryPausedReason,
   getAlertDestinationsDeliveryPausedActionLabel,
@@ -30,11 +32,9 @@ interface AlertDeliveryPausedCardProps {
 // test, and never learns that live alerts are being dropped before they reach
 // the queue; on the overview it replaces a warning repeated on every alert.
 export function AlertDeliveryPausedCard(props: AlertDeliveryPausedCardProps) {
-  const canOpenSetup = () =>
-    !presentationPolicyIsReadOnly() && sessionCanAccessAlertConfiguration();
-  // Mirrors POST /api/alerts/activate (`ScopeMonitoringWrite`) and read-only policy.
-  const canActivateDelivery = () =>
-    !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
+  const canOpenSetup = () => !presentationPolicyIsReadOnly() && sessionCanAccessAlertDestinations();
+  // Mirrors POST /api/alerts/activate (`requireAlertPolicyManager` + `ScopeMonitoringWrite`) and read-only policy.
+  const canActivateDelivery = () => !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy();
 
   return (
     <Card

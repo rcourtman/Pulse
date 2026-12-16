@@ -495,13 +495,17 @@ describe('Alerts read-only presentation', () => {
     expect(screen.queryByText('Schedule')).not.toBeInTheDocument();
   });
 
-  it('hides configuration tabs and redirects direct config routes for non-admin browser viewers', async () => {
+  it('hides configuration tabs, Send notifications toggle, and redirects direct config routes for non-admin browser viewers', async () => {
     const viewerStatus = {
       detailLevel: 'authenticated',
       hasAuthentication: true,
       requiresAuth: true,
       currentUsername: 'viewer',
-      settingsCapabilities: { infrastructureRead: false, discoveryRead: false },
+      settingsCapabilities: {
+        infrastructureRead: false,
+        discoveryRead: false,
+        alertPolicyWrite: false,
+      },
     } as SecurityStatus;
     syncSessionCapabilities(viewerStatus);
     syncSessionSettingsCapabilities(viewerStatus);
@@ -517,6 +521,53 @@ describe('Alerts read-only presentation', () => {
     expect(screen.queryByText('Thresholds')).not.toBeInTheDocument();
     expect(screen.queryByText('Notifications')).not.toBeInTheDocument();
     expect(screen.queryByText('Schedule')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Send notifications' })).not.toBeInTheDocument();
+  });
+
+  it('gives RBAC alert operators Thresholds, Schedule, and Send notifications without Notifications tab or destination access', async () => {
+    const operatorStatus = {
+      detailLevel: 'authenticated',
+      hasAuthentication: true,
+      requiresAuth: true,
+      currentUsername: 'operator',
+      settingsCapabilities: {
+        infrastructureRead: false,
+        discoveryRead: false,
+        alertPolicyWrite: true,
+      },
+    } as SecurityStatus;
+    syncSessionCapabilities(operatorStatus);
+    syncSessionSettingsCapabilities(operatorStatus);
+    locationState.pathname = '/alerts/overview';
+
+    const overviewView = render(() => <Alerts securityStatus={operatorStatus} />);
+
+    expect(await screen.findByTestId('overview-tab')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Send notifications' })).toBeChecked();
+    expect(screen.getByTestId('alerts-config-surface')).toBeInTheDocument();
+    expect(screen.getAllByText('Thresholds').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Schedule').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Notifications')).not.toBeInTheDocument();
+    const lastSurfaceCall = configurationSurfaceSpy.mock.calls.at(-1) as unknown as [
+      { canManageDestinations?: () => boolean },
+    ];
+    expect(lastSurfaceCall[0].canManageDestinations?.()).toBe(false);
+    overviewView.unmount();
+
+    // Direct /alerts/notifications redirects back to overview, while /alerts/thresholds stays open.
+    navigateSpy.mockReset();
+    locationState.pathname = '/alerts/notifications';
+    const destRedirectView = render(() => <Alerts securityStatus={operatorStatus} />);
+    await waitFor(() => {
+      expect(navigateSpy).toHaveBeenCalledWith('/alerts/overview', { replace: true });
+    });
+    destRedirectView.unmount();
+
+    navigateSpy.mockReset();
+    locationState.pathname = '/alerts/thresholds';
+    render(() => <Alerts securityStatus={operatorStatus} />);
+    expect(await screen.findByTestId('alerts-config-surface')).toBeInTheDocument();
+    expect(navigateSpy).not.toHaveBeenCalledWith('/alerts/overview', { replace: true });
   });
 
   it('preserves configuration tabs and AlertsConfigurationSurface for org managers', async () => {

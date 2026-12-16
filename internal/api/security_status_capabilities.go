@@ -55,7 +55,16 @@ type securityStatusSettingsCapabilities struct {
 	// ActionApprove mirrors requireActionCapability(..., ActionApprove) on
 	// /api/ai/approvals and /api/actions/pending so sessions without approval
 	// authority do not poll those queues.
-	ActionApprove       bool `json:"actionApprove"`
+	ActionApprove bool `json:"actionApprove"`
+	// AlertPolicyWrite mirrors requireAlertPolicyManager + ScopeMonitoringWrite
+	// on /api/alerts/config (PUT), /api/alerts/deadman/config (PUT),
+	// /api/alerts/intent-policies (PUT), /api/alerts/activate (POST), and
+	// /api/alerts/history (DELETE). It admits instance administrators,
+	// organization owners/admins, browser/proxy users holding an explicit RBAC
+	// write grant on alerts (such as the built-in operator role), and API
+	// tokens carrying monitoring:write, allowing Alerts to gate threshold and
+	// schedule editing separately from notification-destination management.
+	AlertPolicyWrite    bool `json:"alertPolicyWrite"`
 	APIAccessRead       bool `json:"apiAccessRead"`
 	APIAccessWrite      bool `json:"apiAccessWrite"`
 	AuthenticationRead  bool `json:"authenticationRead"`
@@ -329,6 +338,7 @@ func (r *Router) securityStatusSettingsCapabilitiesFromSnapshot(snapshot securit
 		PatrolRun:             r.securityStatusCanRunPatrol(snapshot),
 		DiscoveryRead:         canAdminSettings,
 		ActionApprove:         r.securityStatusCanApproveActions(snapshot),
+		AlertPolicyWrite:      r.securityStatusCanWriteAlertPolicy(snapshot),
 		APIAccessRead:         r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceUsers, config.ScopeSettingsRead),
 		APIAccessWrite:        r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceUsers, config.ScopeSettingsWrite),
 		AuthenticationRead:    canReadSettings,
@@ -383,6 +393,37 @@ func (r *Router) securityStatusCanApproveActions(snapshot securityStatusAuthSnap
 		return false
 	}
 	return requestHasActionCapability(r.config, r.authorizer, snapshot.request, internalauth.ActionApprove)
+}
+
+func (r *Router) securityStatusCanWriteAlertPolicy(snapshot securityStatusAuthSnapshot) bool {
+	if r == nil || r.config == nil || !snapshot.authenticated || snapshot.request == nil {
+		return false
+	}
+	switch snapshot.authMethod {
+	case "bypass":
+		return true
+	case "api_token":
+		if !snapshot.hasScopes(config.ScopeMonitoringWrite) {
+			return false
+		}
+		if sessionUser, bySession := requestSessionUser(snapshot.request); bySession {
+			return sessionUserCarriesAdminPrivileges(r.config, sessionUser) ||
+				sessionUserHasSettingsAdminPrivileges(r.config, snapshot.request, sessionUser)
+		}
+		return true
+	case "session":
+		if snapshot.sessionIsAdmin || snapshot.sessionManagesOrg {
+			return true
+		}
+		return requestHoldsAlertWriteGrant(r.authorizer, snapshot.request)
+	case "proxy":
+		if snapshot.proxyIsAdmin {
+			return true
+		}
+		return requestHoldsAlertWriteGrant(r.authorizer, snapshot.request)
+	default:
+		return false
+	}
 }
 
 func (r *Router) securityStatusSessionCapabilities(ctx context.Context) securityStatusSessionCapabilities {
