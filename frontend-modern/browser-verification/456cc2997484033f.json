@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "base_sha": "3a86f0d4b078ee2fc3eac57c60dcc89407afb0f3",
+  "verified_at": "2026-12-16T14:03:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx",
+    "frontend-modern/src/components/Alerts/Thresholds/ThresholdPairValidationBanner.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTable.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentDisksSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentSensorsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsResourcesSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerHostsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerIgnoredPrefixesSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerServiceGapSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerUpdateAlertsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxBackupsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestDisksSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestFilteringSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxNodesSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPBSSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPMGSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxSnapshotsSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxStorageSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx",
+    "frontend-modern/src/components/shared/TagInput.tsx",
+    "frontend-modern/src/components/shared/useTagInputState.ts",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx",
+    "frontend-modern/src/features/alerts/thresholds/types.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx": "136b4cb9f03a7de4a84ac715dc73db8d54c95eed17b6b2cf484470278880fb0f",
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx": "0faf404650088e90e15e298637029553059f62db136d1104aaf1f5d25c9a3b67",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "b701b10b0651f4482f3d23bb9e3fb0fbe4d6f1411e8a26f3ad9be43599d6fe4f",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx": "0509e884847b3784d94dea4df8c820927bb4f538303c487ee8481ad424594f04",
+    "frontend-modern/src/components/Alerts/ResourceTable.tsx": "1031580531e6da84fa7606a9b8f8358d713ab1bb1c404c6bb83adf47f350b0b3",
+    "frontend-modern/src/components/Alerts/Thresholds/ThresholdPairValidationBanner.tsx": "586a30fa5e397365c5718563c01a88bada0bfb99e3e3c2f8166c5bc85390aa7c",
+    "frontend-modern/src/components/Alerts/ThresholdsTable.tsx": "7acfe6a139f8c4c4f7f811003600bbfbc9e48354fc35b584b33e9db0f0b512ce",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentDisksSection.tsx": "ba1eba38ecf6b6d5bfc1bdaccfdec117c96638d4af518eeccf4ddf1746d8b018",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentSensorsSection.tsx": "1bd21a890d8ef98d20f7fbcad7c61041e525f662dd0b7f89c99994240de3034d",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsResourcesSection.tsx": "efd3e7994926e533a27976b48760cf0e4bf2f7cd33255a60a6e2ebfc30af48a9",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerContainersSection.tsx": "1f6b415c10c263d4899cbb8ef5789324bde2b0063fba3a0d993401f9c946be7f",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerHostsSection.tsx": "888f9d5a3e1aca0e17a18a7f9c5bd9c562a06ea46a6867030abfe5dd455b72c6",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerIgnoredPrefixesSection.tsx": "1c0a46ca1b8ddf5c87c688258dba73c05baa7f24d505d0f54d6de460fb98b2e4",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerServiceGapSection.tsx": "251b0c8e693cdf19b17dd8b31c79e25e05f58b6f372215986758ff319b783f9c",
+    "frontend-modern/src/components/Alerts/ThresholdsTableDockerUpdateAlertsSection.tsx": "465e1cb6b4adb1526fdb1bf23f159a1aa9b6ba3924dc441877183f381cf832d9",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxBackupsSection.tsx": "1d36db2bbc1eb83e0cf9568870454240a261bf36ecf0a7dc145a72e0a5022bfe",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestDisksSection.tsx": "0fb70832aac47b819cb5afd17347068a4a8856c3505e114753af8595460539dc",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestFilteringSection.tsx": "26dfd01c299933a6720de4bf491ac58957d37d944d0584eb959406ab8ea06bd8",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxGuestsSection.tsx": "e35b442f280bbee786ecdc7291f9c1f31e2a29e32171b6540c9fd452e9b2898e",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxNodesSection.tsx": "c1d196579219dbd43bcd2fc3334930520fd2c457af9d05b98d7e1392fea00ac3",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPBSSection.tsx": "c1b0ff5cbf6542478cbafcb3ab7ec3eecd4e949412806c71d852c52c31332d49",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxPMGSection.tsx": "7cab76a5f1bc4e23f7e3d354a843558438274fee34f71f670a5d8aa15cb74131",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxSnapshotsSection.tsx": "7aaf6103b5d2c054f43abc7dc4ecc6ba9a4ff3e01ee8b53bc455ce5cb8f03db1",
+    "frontend-modern/src/components/Alerts/ThresholdsTableProxmoxStorageSection.tsx": "e051c8934a3b73649b7bbbb6725973f3d1a9cf9a8daf129e8fb6a9589e973ced",
+    "frontend-modern/src/components/Alerts/ThresholdsTableResourceSection.tsx": "3ebbfc577fe7d28a28b73ea44e856f225d84709af3ba0f60ac0911ba38bfba6a",
+    "frontend-modern/src/components/Alerts/ThresholdsTableSMARTDefaultsCard.tsx": "2f3d77e02e6396f3da5ba88a6d19a7fd3a6421cb4937476a3831d87fa4b68428",
+    "frontend-modern/src/components/shared/TagInput.tsx": "225eeb5a9dab6f06af93f02f18e0df9c9264756760ebab682bb4f89ce748d504",
+    "frontend-modern/src/components/shared/useTagInputState.ts": "2dac3e387ee731e35a790b1b3afb8ff988632d0f9106c39cd3b75ea1f6faa657",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "d7386c2dc1ff34320a9fc4a7eb3b60755754441a0a6dbc488a9beb3b6068e3f2",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx": "5443a7b81bb0874b710e18c2176272eaf753835c56d3880973ed7b399afd0190",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx": "63da0637f05ff72495f85cc64d4ccb1fe44dd469ce3cb21c5b9963650ab6679d",
+    "frontend-modern/src/features/alerts/thresholds/types.ts": "c7e03f016695928819637d69aee933310ff8e72333976ea09230ec3fdaa7ad62"
+  },
+  "routes": [
+    "/alerts/thresholds",
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "/alerts/thresholds with settings:read + monitoring:read token (no monitoring:write) at 1440x900 light and 390x844 dark: read-only notice visible, all 10 CPU averaging selects, global default inputs/toggles, alert delay inputs, and resource toggles disabled, Reset/Select all/Edit/Timer/Revert controls hidden, saved overrides and notes remain visible with 0px horizontal overflow",
+    "/alerts/schedule with settings:read + monitoring:read token (no monitoring:write) at 1440x900 light and 390x844 dark: read-only notice visible, all quiet hours, cooldown, grouping, recovery, escalation, and reset controls disabled and visually muted via fieldset gating with 0px horizontal overflow",
+    "/alerts/thresholds with full admin session at 1440x900 light: positive control confirms all 10 CPU selects, 35 threshold/delay inputs, 30 toggles, Reset defaults, Select all checkboxes, and row Edit/Timer/Revert controls remain enabled"
+  ],
+  "interactions": [
+    "Compared unmodified base 3a86f0d4b0 against final production build across all 5 desktop/mobile and light/dark scenarios in offline Chromium via pulse-worker-browser",
+    "Opened Alert Delay disclosure on /alerts/thresholds in read-only token session to confirm inspection works while delay inputs stay disabled",
+    "Verified 0 enabled policy-mutation inputs, selects, toggles, or action buttons on /alerts/thresholds and /alerts/schedule for read-only token sessions and 0 page errors or failed API calls",
+    "Inspected all 10 paired before/after PNG screenshots pixel-by-pixel"
+  ]
+}

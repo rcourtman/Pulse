@@ -32,6 +32,7 @@ export function ThresholdsTableProxmoxNodesSection(props: ThresholdsTableSection
         <div ref={state.registerSection('nodes')} class="scroll-mt-24">
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             resources={state.nodesWithOverrides()}
             columns={NODE_THRESHOLD_COLUMNS}

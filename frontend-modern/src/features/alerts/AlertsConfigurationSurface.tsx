@@ -13,6 +13,7 @@ import {
 } from '@/utils/alertConfigPresentation';
 import { logger } from '@/utils/logger';
 import { notificationStore } from '@/stores/notifications';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 
 import { DestinationsTab } from './tabs/DestinationsTab';
 import { ScheduleTab } from './tabs/ScheduleTab';
@@ -244,13 +245,19 @@ export function AlertsConfigurationSurface(
           data-testid="alerts-policy-readonly-notice"
           class="mb-4 rounded-md border border-border bg-surface-alt px-3.5 py-2.5 text-xs leading-5 text-muted"
         >
-          This session can view alert thresholds and schedule settings, but saving changes requires{' '}
-          <code class="font-mono text-base-content">monitoring:write</code>.
+          <Show
+            when={!presentationPolicyIsReadOnly()}
+            fallback="This read-only session can view alert thresholds and schedule settings, but cannot save changes."
+          >
+            This session can view alert thresholds and schedule settings, but saving changes
+            requires <code class="font-mono text-base-content">monitoring:write</code>.
+          </Show>
         </div>
       </Show>
 
       <Show when={props.activeTab() === 'thresholds' && state.isConfigLoaded()}>
         <ThresholdsTab
+          canWritePolicy={canWritePolicy}
           overrides={state.overrides}
           setOverrides={state.setOverrides}
           rawOverridesConfig={state.rawOverridesConfig}

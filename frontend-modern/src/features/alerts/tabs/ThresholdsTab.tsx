@@ -11,6 +11,7 @@ import type { AlertIntentSignal } from '@/api/alertIntentPolicies';
 import type { ThresholdsTabProps } from '../thresholds/thresholdsTabModel';
 
 export function ThresholdsTab(props: ThresholdsTabProps) {
+  const canWritePolicy = () => props.canWritePolicy?.() !== false;
   const [intentSelectionTarget, setIntentSelectionTarget] =
     createSignal<AlertIntentPolicySelectionTarget | null>(null);
   let intentSelectionRequest = 0;
@@ -20,6 +21,7 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
     signal: AlertIntentSignal,
     label?: string,
   ) => {
+    if (!canWritePolicy()) return;
     intentSelectionRequest += 1;
     setIntentSelectionTarget({
       resourceId,
@@ -67,7 +69,7 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
     return 300;
   };
   const updateCPUWindow = (profile: string, rawValue: string) => {
-    if (!props.setMetricEvaluationWindows) return;
+    if (!canWritePolicy() || !props.setMetricEvaluationWindows) return;
     props.setMetricEvaluationWindows((previous) => {
       const next = structuredClone(previous);
       if (rawValue === 'inherit') {
@@ -107,6 +109,7 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
         aria-label={`${profile.label} CPU averaging`}
         fieldClass="rounded-md border border-border p-3"
         density="compact"
+        disabled={!canWritePolicy()}
         value={
           profile.key === 'all'
             ? String(configured() ?? 300)
@@ -174,7 +177,8 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
         </Show>
       </div>
       <ThresholdsTable
-        onConfigureResourceIntent={configureResourceIntent}
+        canWritePolicy={props.canWritePolicy}
+        onConfigureResourceIntent={canWritePolicy() ? configureResourceIntent : undefined}
         overrides={props.overrides}
         setOverrides={props.setOverrides}
         rawOverridesConfig={props.rawOverridesConfig}

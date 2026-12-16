@@ -89,9 +89,14 @@ export function ThresholdsTableProxmoxPMGSection(props: ThresholdsTableSectionPr
         onClearFilters={state.hasActiveFilters() ? state.clearFilters : undefined}
       >
         <div id="threshold-section-pmg" ref={state.registerSection('pmg')} class="scroll-mt-24">
-          <ThresholdPairValidationBanner issues={pmgPairIssues()} class="mb-3" />
+          <ThresholdPairValidationBanner
+            issues={pmgPairIssues()}
+            class="mb-3"
+            hideQuickFixes={tableProps.canWritePolicy?.() === false}
+          />
           <ResourceTable
             title=""
+            readOnly={tableProps.canWritePolicy?.() === false}
             onConfigureResourceIntent={tableProps.onConfigureResourceIntent}
             resources={state.pmgServersWithOverrides()}
             columns={PMG_THRESHOLD_TABLE_COLUMNS}
