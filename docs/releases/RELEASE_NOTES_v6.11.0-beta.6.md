@@ -2,7 +2,7 @@
 
 This beta follows `v6.11.0-beta.5` on the way to stable `v6.11.0`. Stable `v6.10.0` remains the rollback target.
 
-Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Across the dashboard, failed polls now stand out from quiet stale readings, relative times stay accurate when your browser clock drifts, charts open closer to the top, and alerts and Docker updates explain failures clearly.
+Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Across the dashboard, failed polls stand out from quiet stale readings, relative times follow server time, charts open closer to the top, alerts and Docker updates explain failures clearly, and upgraded Linux agents require local opt-in for APT checks.
 
 ## Highlights
 
@@ -13,7 +13,7 @@ Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Ac
 ## What's improved
 
 - **Map adds a docked inspector and clear expiry cues.** Inspect beside the diagram, group guest Docker containers, clear healthy dots after two silent minutes and spot failed polls.
-- **Relative times stay accurate when browser clocks drift.** Staleness banners, Map, alert snoozes, workload drawers, watchdog checks and Patrol stay synced to server time.
+- **Relative times stay accurate when browser clocks drift.** Staleness banners, Map, alert snoozes, workload drawers, watchdog checks and Patrol follow server time.
 - **Charts open closer to the top of resource details.** Expanding a Proxmox, Docker or Storage row puts charts near the top with time controls beside the tabs.
 - **Workloads adds I/O rate colours and a QEMU agent column.** Open View to colour disk and network rates, add a searchable QEMU guest-agent column and spot failing nodes.
 - **What's New leads with visual previews and page shortcuts.** Browse screenshots in a spotlight filmstrip or Before/Now slider and jump straight to the updated page.
@@ -21,12 +21,12 @@ Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Ac
 
 ## Alerts and notifications
 
-- **Bulk threshold edits stay staged and validated.** Proxmox and Docker edits survive refreshes, invalid threshold pairs flag inline and blank delays show the active default.
-- **Maintenance windows and muted PBS servers behave reliably.** Host maintenance suppresses guest and Docker alerts on startup, and Backups and Thresholds let you unmute API-only PBS servers.
-- **Active alerts use plain labels and direct recovery links.** Overview links system alerts to watchdog, backup or storage checks, routes resource links to owning tabs and keeps timelines live.
+- **Alerts saves validate across every tab.** Saving checks enabled Email, Apprise and quiet-hours fields, jumps to invalid inputs and clearly flags partial saves.
+- **Bulk threshold edits and intent overrides stay in place.** Staged Proxmox and Docker edits survive refreshes, invalid pairs flag inline and saved overrides list for direct edits.
+- **Manage overrides and maintenance windows protect saved settings.** Failed loads show Retry, clearing overrides confirms, host maintenance suppresses startup alerts and muted PBS servers can unmute.
+- **Active alerts use plain labels and direct recovery links.** Overview links system alerts to watchdog, backup or storage checks, routes links to owning tabs and keeps timelines live.
 - **Delivery Activity and History explain held and muted alerts.** Filter by failure cause, see plain suppression reasons, spot Not retried rows, retry rate-limited email and distinguish muted closures.
-- **Destination and schedule forms catch setup mistakes.** SMTP offers quick fixes, Webhook and Apprise check templates and secrets, and schedules validate quiet days, escalation order and targets.
-- **More alert destinations work out of the box.** Telegram accepts public channel and supergroup usernames, Webhooks adds HaloPSA and ConnectWise presets and PagerDuty exposes its routing key.
+- **More alert destinations and setup checks work out of the box.** SMTP offers quick fixes, Telegram accepts public channel usernames, HaloPSA and ConnectWise presets ship and PagerDuty exposes its routing key.
 
 ## Disks and storage
 
@@ -42,6 +42,7 @@ Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Ac
 - **Backup Servers keeps PBS job failures and capacity gaps visible.** Headers flag unreadable capacity or task history while retaining prior failures, and edits keep disabled collectors off.
 - **Backup Coverage explains unprotected workloads and failed polls.** Rows explain why guests are unprotected, flag failed checks and colour freshness with each guest's own thresholds.
 - **Replication preserves jobs across failed refreshes.** The table keeps the last job list visible and separates failed polls from failed jobs, late runs and old schedules.
+- **Cluster temperature checks try every root SSH key within budget.** Peer sensor reads offer both Ed25519 and RSA root keys and stay within the 10-second poll budget.
 
 ## TrueNAS, vSphere and Docker
 
@@ -53,11 +54,12 @@ Map and the Machines VMs tab graduate to the stable channel in Pulse v6.11.0. Ac
 
 ## Install, updates and agents
 
+- **Upgraded Linux agents require local opt-in for APT checks.** Upgrading turns APT checks off by default until you set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` and restart the agent, with per-agent status in Settings → Infrastructure.
 - **Manual v5 server upgrades work again.** On systemd and Proxmox LXC, use the Pulse server installer for your target v6 release because the old v5 updater ignores version pins.
 - **Agent upgrades preserve enrollment and name token conflicts.** The Linux installer upgrades v5 agents without hanging or losing their ID and token, and reinstall errors name superseded tokens.
 - **Windows agent updates handle transient launch blocks.** Updated agents stage `.exe` files and retry brief pre-start access denials while still refusing replacement on persistent blocks.
 - **Updates warns low-memory hosts and shows stalls.** The dialog flags low-memory risks upfront, keeps the last step and elapsed time visible on stalls and lets you retry checks from the banner.
-- **Host agents report sooner and flag outdated versions.** Background package checks speed up first reports, logs show slow startup stages and Machines flags older agent versions.
+- **Host agents report sooner and flag outdated versions.** Opted-in package checks run in the background so first reports arrive faster, logs show slow startup stages and Machines flags older agent versions.
 
 ## Pulse Pro, AI and hosted
 

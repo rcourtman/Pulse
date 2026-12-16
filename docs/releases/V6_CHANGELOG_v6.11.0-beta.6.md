@@ -4,6 +4,21 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Align Alerting Help with cross-tab save validation and error banners (#6950)
+- test(installtests): widen parallel Python fixture observer budgets (#6948)
+- Align Auto Update and Recovery Help with agent, alert, and import guards (#6949)
+- Align Help guides with operator overrides load safety and clear flow (#6947)
+- Harden cross-tab Alerts save validation, jumps, and error banners (#6946)
+- Distinguish APT list freshness from package checks in development (#6945)
+- Explain APT opt-in when agents upgrade (#6944)
+- Align Alerting Help with intent defaults, overrides, and recovery (#6943)
+- Harden operator overrides load safety, maintenance UX, and clear flow (#6942)
+- ci: admit companion Help docs and static doc tests to component-only (#6941)
+- Show software update coverage in development builds (#6936)
+- Align Operational Trust Help with system alert labels and History (#6940)
+- Align Availability and Metrics History Help with system alert labels (#6939)
+- Release v6.11.0-beta.6 (#6938)
+- Fix Alert intent defaults, saved overrides list, and preview provenance (#6937)
 - Improve alert type labels, system recovery links, and resource routing (#6934)
 - Align Cloud and Unified Resources Help with Map expiry and portal clocks (#6935)
 - Fail tests when any mutex in the module is re-acquired while held (#6931)
