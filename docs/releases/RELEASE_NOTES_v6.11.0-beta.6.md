@@ -85,7 +85,7 @@ Map and Machines → VMs graduate to the stable channel in Pulse v6.11.0, alongs
 - **SSO adds same-host opt-in, timeouts and clear login errors.** Set `PULSE_SSO_TRUSTED_ORIGINS` for HTTPS loopback or Podman providers, time out OIDC calls at 15 seconds and map all OIDC and SAML error codes.
 - **Outbound checks block cloud metadata and unsafe imports.** Webhooks, External watchdog, audit webhooks and AI URL fetches refuse metadata addresses and pin IPs, and hosted backup imports check watchdog URLs.
 - **Licence, ledger and scheduler routes enforce read scopes.** API tokens now need `settings:read` or `monitoring:read` for billing status, the monitored-system ledger and Scheduler Health.
-- **Controls and config tabs match your session permissions.** Read-only viewers and scoped tokens no longer see unusable Alerts, Maintenance, Actions, Machines or Docker controls or fire 403 checks.
+- **Controls and config tabs match your session permissions.** Alert operators can edit Thresholds and Schedule without destination access, while scoped and read-only sessions hide unusable Alerts, Maintenance, Actions, Machines and Docker controls.
 - **The security banner recognises trusted reverse proxies.** It accounts for HTTPS terminated at a trusted proxy and lists the individual checks behind your security score.
 - **Agent access and update logs keep credentials scoped.** Pulse checks credentials against the requested host and workspace for probe or removal calls, and update errors strip temporary download credentials.
 - **Telemetry honours privacy changes immediately.** Turning telemetry off stops pending reports, and optional Map usage counts never send your infrastructure layout.
