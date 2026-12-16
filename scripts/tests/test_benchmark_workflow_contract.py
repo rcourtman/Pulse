@@ -73,7 +73,74 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         text = WORKFLOW.read_text(encoding="utf-8")
         benchmark_jobs = text[text.index("  benchmarks:"):]
         self.assertNotIn("go-bench-baseline-", benchmark_jobs)
-        self.assertNotIn("actions/cache/restore@", benchmark_jobs)
+        for job_name in ("benchmarks", "benchmarks-verdict"):
+            for step in self.workflow["jobs"][job_name]["steps"]:
+                uses = step.get("uses", "")
+                if uses.startswith("actions/cache/"):
+                    self.assertEqual(job_name, "benchmarks")
+                    self.assertEqual(step["with"]["path"], "${{ steps.go-build-cache.outputs.path }}")
+                    for forbidden in ("bench-baseline", "bench-results", "bench-comparison", "bench-metadata"):
+                        self.assertNotIn(forbidden, str(step["with"]))
+
+    def test_benchmark_build_object_cache_is_optional_and_main_saved(self) -> None:
+        collector = self.workflow["jobs"]["benchmarks"]
+        steps = {step["name"]: step for step in collector["steps"]}
+        names = [step["name"] for step in collector["steps"]]
+        cache_action = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+        prefix = (
+            "backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
+            "${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-"
+        )
+        setup = steps["Set up Go"]
+        self.assertEqual(setup["id"], "go-setup")
+        locate = steps["Locate benchmark Go build cache"]
+        self.assertEqual(locate["id"], "go-build-cache")
+        self.assertEqual(locate["run"], 'echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"')
+        restore = steps["Restore benchmark Go build objects"]
+        self.assertEqual(restore["id"], "bench-build-cache")
+        self.assertIs(restore["continue-on-error"], True)
+        self.assertEqual(restore["uses"], f"actions/cache/restore@{cache_action}")
+        self.assertEqual(restore["with"]["path"], "${{ steps.go-build-cache.outputs.path }}")
+        self.assertEqual(restore["with"]["key"], prefix + "${{ matrix.shard }}-${{ github.sha }}")
+        self.assertEqual(
+            restore["with"]["restore-keys"].splitlines(),
+            [prefix + "${{ matrix.shard }}-", prefix],
+        )
+        save = steps["Save benchmark Go build objects"]
+        self.assertEqual(
+            save["if"],
+            "github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bench-build-cache.outputs.cache-hit != 'true'",
+        )
+        self.assertIs(save["continue-on-error"], True)
+        self.assertEqual(save["uses"], f"actions/cache/save@{cache_action}")
+        self.assertEqual(save["with"], {
+            "path": "${{ steps.go-build-cache.outputs.path }}",
+            "key": "${{ steps.bench-build-cache.outputs.cache-primary-key }}",
+        })
+        self.assertLess(names.index("Set up Go"), names.index("Locate benchmark Go build cache"))
+        self.assertLess(names.index("Locate benchmark Go build cache"), names.index("Restore benchmark Go build objects"))
+        self.assertLess(names.index("Restore benchmark Go build objects"), names.index("Provide frontend embed stub"))
+        self.assertLess(names.index("Go benchmarks (non-PR)"), names.index("Save benchmark Go build objects"))
+        for step in collector["steps"]:
+            optional = step["name"] in ("Restore benchmark Go build objects", "Save benchmark Go build objects")
+            self.assertEqual(step.get("continue-on-error", False), optional, step["name"])
+            if not optional:
+                self.assertNotIn("bench-build-cache", str(step))
+                self.assertNotIn("cache-hit", str(step))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fake_go = root / "go"
+            fake_go.write_text('#!/bin/sh\n[ "$*" = "env GOCACHE" ] || exit 91\nprintf "%s\\n" "$FIXTURE_CACHE"\n', encoding="utf-8")
+            fake_go.chmod(0o700)
+            output = root / "output with spaces"
+            cache_dir = root / "bench build objects"
+            result = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", locate["run"]],
+                env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(output), "FIXTURE_CACHE": str(cache_dir)},
+                capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(output.read_text(encoding="utf-8"), f"path={cache_dir}\n")
 
     def test_incomplete_matrix_or_weakened_result_is_rejected(self) -> None:
         mutations = [

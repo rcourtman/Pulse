@@ -1488,10 +1488,32 @@ jobs:
           path: benchmark-base
 
       - name: Set up Go
+        id: go-setup
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
+
+      # setup-go's immutable module key can keep restoring objects from an old
+      # tree forever and never refreshes non-race GOCACHE objects. Reuse recent
+      # non-race build objects for this runner/toolchain/module graph so paired
+      # baseline and candidate compilation does not rebuild CGo and unchanged
+      # packages from scratch. Go validates every object by content hash; no
+      # benchmark result or baseline measurement is ever cached.
+      - name: Locate benchmark Go build cache
+        id: go-build-cache
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore benchmark Go build objects
+        id: bench-build-cache
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: |
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ matrix.shard }}-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
 
       - name: Provide frontend embed stub
         run: |
@@ -1511,6 +1533,17 @@ jobs:
         env:
           PULSE_BENCH_SAMPLE_COUNT: "10"
         run: bash scripts/run-ci-benchmarks.sh
+
+      # Refresh non-race build objects on main after Go benchmarks compile and
+      # pass. Pull requests restore from main's cache without saving branch
+      # caches. Cache transport is optional; benchmark execution is never optional.
+      - name: Save benchmark Go build objects
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bench-build-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: ${{ steps.bench-build-cache.outputs.cache-primary-key }}
 
       # Only packages whose dependency closure the pull request changes are
       # sampled. Each package's complete same-host pair stays in one fixed
