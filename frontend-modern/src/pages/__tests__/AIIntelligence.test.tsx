@@ -1302,8 +1302,9 @@ describe('AIIntelligence entitlement gating', () => {
       expect(screen.getByRole('heading', { name: 'Patrol' })).toBeInTheDocument();
     });
     await waitFor(() => {
-      expect(apiFetchJSONMock).toHaveBeenCalledWith('/api/ai/models');
+      expect(apiFetchJSONMock).toHaveBeenCalledWith('/api/settings/ai');
     });
+    expect(apiFetchJSONMock).not.toHaveBeenCalledWith('/api/ai/models');
 
     expect(screen.getByRole('link', { name: 'Open Patrol settings' })).toHaveAttribute(
       'href',
