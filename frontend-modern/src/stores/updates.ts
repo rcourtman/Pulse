@@ -369,11 +369,15 @@ const checkForUpdates = async (force = false): Promise<void> => {
   }
 };
 
+const canReadServerUpdates = () => !isHostedModeEnabled() && sessionCanReadSystemSettings();
+
 const performUpdateCheck = async (force: boolean): Promise<void> => {
   const state = loadState();
   const now = Date.now();
 
-  // Skip if checked recently (unless forced)
+  // Skip if checked recently (unless forced). Never serve another user's cached
+  // admin update check to a hosted workspace or a session without update-read
+  // authority, because UpdateBanner would immediately hit 403 on /api/updates/plan.
   const checkInterval = state.updateInfo?.preparingVersion
     ? PREPARING_CHECK_INTERVAL
     : CHECK_INTERVAL;
@@ -383,7 +387,13 @@ const performUpdateCheck = async (force: boolean): Promise<void> => {
     state.updateInfo?.available ||
     state.updateInfo?.availability === 'up_to_date' ||
     state.updateInfo?.availability === 'preparing';
-  if (!force && hasVerifiedResult && state.lastCheck && now - state.lastCheck < checkInterval) {
+  if (
+    !force &&
+    canReadServerUpdates() &&
+    hasVerifiedResult &&
+    state.lastCheck &&
+    now - state.lastCheck < checkInterval
+  ) {
     // Use cached data if available
     if (state.updateInfo) {
       // First check if version matches (in case user updated)
@@ -464,7 +474,7 @@ const performUpdateCheck = async (force: boolean): Promise<void> => {
 
     // Hosted workspaces are upgraded centrally by Pulse Cloud, and non-admin
     // sessions (including org owners) are refused by /api/updates/check.
-    if (!force && (isHostedModeEnabled() || !sessionCanReadSystemSettings())) {
+    if (!force && !canReadServerUpdates()) {
       setUpdateAvailable(false);
       setUpdateInfo(null);
       setIsDismissed(false);
@@ -497,7 +507,7 @@ const performUpdateCheck = async (force: boolean): Promise<void> => {
   } catch (error) {
     logger.error('Failed to check for updates:', error);
     setLastError(error instanceof Error ? error.message : 'Failed to check for updates');
-    const fallbackInfo = state.updateInfo ?? updateInfo();
+    const fallbackInfo = canReadServerUpdates() ? (state.updateInfo ?? updateInfo()) : null;
     if (fallbackInfo) {
       logger.warn('Using cached update info after update check failure');
       setUpdateInfo(fallbackInfo);
@@ -506,6 +516,7 @@ const performUpdateCheck = async (force: boolean): Promise<void> => {
       setIsDismissed(state.dismissedVersion === fallbackInfo.latestVersion);
     } else {
       setUpdateAvailable(false);
+      setUpdateInfo(null);
       setIsDismissed(false);
     }
   } finally {
@@ -535,8 +546,8 @@ const clearDismissed = () => {
   setIsDismissed(false);
 };
 
-// Check if update is visible (available and not dismissed)
-const isUpdateVisible = () => updateAvailable() && !isDismissed();
+// Check if update is visible (available, not dismissed, and authorized to read updates)
+const isUpdateVisible = () => updateAvailable() && !isDismissed() && canReadServerUpdates();
 
 // Export store
 export const updateStore = {

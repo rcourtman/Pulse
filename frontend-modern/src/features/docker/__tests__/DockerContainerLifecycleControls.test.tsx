@@ -231,4 +231,69 @@ describe('DockerContainerLifecycleControls without hover', () => {
       });
     }
   });
+
+  it('hides Enable remote commands triggers for settings:read-only tokens without settings:write', () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true } as never,
+    });
+
+    try {
+      const host = {
+        id: 'agent:tower-1',
+        type: 'agent',
+        name: 'tower',
+        displayName: 'Tower',
+        agent: {
+          agentId: 'tower-1',
+          hostname: 'tower',
+          platform: 'linux',
+          hostProfile: 'unraid',
+          commandsEnabled: false,
+        },
+      } as unknown as Resource;
+      const container = {
+        ...refusedContainer(),
+        parentId: 'agent:tower-1',
+        actionReadiness: [
+          {
+            name: 'stop',
+            available: false,
+            reasonCode: 'host_commands_disabled',
+            reason: 'Commands are not enabled on the Pulse agent on Tower.',
+          },
+          {
+            name: 'restart',
+            available: false,
+            reasonCode: 'host_commands_disabled',
+            reason: 'Commands are not enabled on the Pulse agent on Tower.',
+          },
+        ],
+      } as Resource;
+
+      const { unmount } = render(() => (
+        <DockerContainerLifecycleControls resource={container} host={host} />
+      ));
+
+      const restart = screen.getByRole('button', {
+        name: 'Restart unavailable: Remote commands are off on Tower.',
+      });
+      expect(restart).toHaveAttribute('aria-disabled', 'true');
+      expect(restart).not.toHaveAttribute('aria-haspopup', 'dialog');
+      unmount();
+
+      render(() => <DockerContainerLifecycleControls resource={container} host={host} collapsed />);
+      fireEvent.click(screen.getByRole('button', { name: 'Container actions for web' }));
+      const menu = screen.getByRole('menu', { name: 'Container actions for web' });
+      expect(
+        within(menu).queryByRole('menuitem', { name: 'Enable remote commands' }),
+      ).not.toBeInTheDocument();
+    } finally {
+      syncSessionPresentationPolicy({
+        requiresAuth: false,
+        settingsCapabilities: { infrastructureRead: true } as never,
+      });
+    }
+  });
 });

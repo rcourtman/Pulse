@@ -949,6 +949,51 @@ describe('ContainerUpdateBadge', () => {
       });
     }
   });
+
+  it('keeps the locked update badge passive for settings:read-only tokens that cannot mint an install command', () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true } as never,
+    });
+
+    try {
+      render(() => (
+        <UpdateButton
+          agentId="tower-1"
+          containerId="container-1"
+          containerName="gluetun"
+          hostName="Tower"
+          hostCommandsEnabled={false}
+          resourceId="app-container:tower-1:gluetun"
+          updateStatus={{
+            updateAvailable: true,
+            currentDigest: 'sha256:current',
+            latestDigest: 'sha256:latest',
+            lastChecked: 0,
+          }}
+          actionReadiness={[
+            {
+              name: 'update',
+              available: false,
+              reasonCode: 'host_commands_disabled',
+              reason: 'Commands are not enabled on the Pulse agent on Tower.',
+            },
+          ]}
+        />
+      ));
+
+      expect(screen.getByText('Update')).toBeInTheDocument();
+      expect(
+        document.querySelector('[data-enable-remote-commands-trigger="update"]'),
+      ).not.toBeInTheDocument();
+    } finally {
+      syncSessionPresentationPolicy({
+        requiresAuth: false,
+        settingsCapabilities: { infrastructureRead: true } as never,
+      });
+    }
+  });
 });
 
 describe('getUpdatePlanErrorMessage', () => {
