@@ -136,6 +136,59 @@ class ReleaseMemorySummaryTests(unittest.TestCase):
         self.assertIn("Host state-advance counts are unavailable", text)
         self.assertNotIn("Mock mode keeps", text)
 
+    @staticmethod
+    def memstats(heap_alloc, heap_idle, heap_released, next_gc, total_alloc, num_gc):
+        # The tail of /debug/pprof/heap?debug=1: profile text, then MemStats.
+        return (
+            "heap profile: 1: 2 [3: 4] @ heap/1048576\n"
+            "# runtime.MemStats\n"
+            f"# Alloc = {heap_alloc}\n# TotalAlloc = {total_alloc}\n# Sys = 1\n"
+            f"# HeapAlloc = {heap_alloc}\n# HeapSys = 1\n# HeapIdle = {heap_idle}\n"
+            f"# HeapInuse = 1\n# HeapReleased = {heap_released}\n# HeapObjects = 1\n"
+            f"# NextGC = {next_gc}\n# LastGC = 1\n"
+            "# PauseNs = [1 2 3]\n"
+            f"# NumGC = {num_gc}\n# NumForcedGC = 0\n# DebugGC = false\n"
+        )
+
+    def test_runtime_heap_counters_separate_live_heap_from_churn(self):
+        mib = 1024 * 1024
+        code, result, text = self.run_summary(
+            samples(130000, 25, 0), samples(140000, 25, 0), estate="agents", env={"PULSE_MEMORY_GATE": "0"},
+            profiles={
+                "memstats-baseline.txt": self.memstats(30 * mib, 10 * mib, 6 * mib, 40 * mib, 900 * mib, 120),
+                "memstats-candidate.txt": self.memstats(34 * mib, 15 * mib, 6 * mib, 40 * mib, 1500 * mib, 180),
+            },
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(result["runtime_heap"], {
+            "baseline": {"next_gc_bytes": 40 * mib, "heap_alloc_bytes": 30 * mib,
+                         "heap_idle_retained_bytes": 4 * mib, "total_alloc_bytes": 900 * mib, "num_gc": 120},
+            "candidate": {"next_gc_bytes": 40 * mib, "heap_alloc_bytes": 34 * mib,
+                          "heap_idle_retained_bytes": 9 * mib, "total_alloc_bytes": 1500 * mib, "num_gc": 180},
+        })
+        self.assertIn("### Go runtime heap counters", text)
+        self.assertIn("| GC heap goal (from the heap live at the last collection) | MiB | 40.0 | 40.0 | +0.0 |", text)
+        self.assertIn("| Idle heap spans not returned to the OS | MiB | 4.0 | 9.0 | +5.0 |", text)
+        self.assertIn("| Allocated since start | MiB | 900.0 | 1500.0 | +600.0 |", text)
+        self.assertIn("| Completed GC cycles | count | 120 | 180 | +60 |", text)
+
+    def test_unusable_runtime_heap_reads_are_unavailable_not_zero(self):
+        mib = 1024 * 1024
+        incomplete = self.memstats(30 * mib, 10 * mib, 6 * mib, 40 * mib, 900 * mib, 120).replace("# NumGC", "# Num")
+        released_past_idle = self.memstats(30 * mib, 6 * mib, 10 * mib, 40 * mib, 900 * mib, 120)
+        for profiles in ({}, {"memstats-baseline.txt": incomplete,
+                              "memstats-candidate.txt.partial": released_past_idle},
+                         {"memstats-baseline.txt": released_past_idle}):
+            with self.subTest(files=sorted(profiles)):
+                code, result, text = self.run_summary(
+                    samples(130000, 25, 0), samples(130000, 25, 0), profiles=profiles,
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual(result["runtime_heap"], {"baseline": None, "candidate": None})
+                self.assertIn("| Completed GC cycles | count | n/a | n/a | n/a |", text)
+                self.assertIn("| GC heap goal (from the heap live at the last collection) | MiB | n/a | n/a | n/a |",
+                              text)
+
     def test_equal_repeated_agent_coverage_can_hide_unequal_applied_work(self):
         def stats(host_total, host_min):
             return {
@@ -1794,6 +1847,15 @@ exec bash "$@"
                     self.assertEqual(args[args.index("--max-time") + 1], "5")
                     self.assertEqual((output / f"heap-{side}.pb.gz.partial").read_text(), "partial")
                     self.assertFalse((output / f"heap-{side}.pb.gz").exists())
+                    # The runtime counter read shares the heap profile's bound
+                    # and is never kept from a partial download. A Pulse that
+                    # exited during the heap profile is not asked for it.
+                    memstats = output / f"memstats-{side}.txt.partial"
+                    if mode == "exit-during-profile" and side == "candidate":
+                        self.assertFalse(memstats.exists())
+                    else:
+                        self.assertEqual(memstats.read_text(), "partial")
+                    self.assertFalse((output / f"memstats-{side}.txt").exists())
 
 
 if __name__ == "__main__":

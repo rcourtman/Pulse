@@ -238,7 +238,12 @@ rows cannot supply one.
 Over the same steady-state window it also reports CPU as a percentage of one
 core and extrapolates disk writes and write calls to MiB per day, from
 `/proc/<pid>/stat` and `/proc/<pid>/io`. Those rates are reported, not gated, until measured budgets
-exist for them. The step summary has the tables, and the `memory-regression` artifact holds the samples, both heap profiles
+exist for them. With the ordinary heap profile it reads each build's
+`runtime.MemStats` once and reports the GC heap goal, heap allocated at the
+read, idle heap spans not returned to the OS, bytes allocated since start and
+completed GC cycles. A larger Go heap mapping with an unchanged heap goal is
+allocation churn or retained idle spans, not more live data. This is one end
+read, not a median, and an unusable read is shown as unavailable. The step summary has the tables, and the `memory-regression` artifact holds the samples, both heap profiles
 and `heap-growth.txt`, which lists what grew by function. Mock fixtures live in
 the heap, so a growth list led by `internal/mock` is not production memory. A
 failed scheduled mock comparison opens its own marked CI watch issue or records
