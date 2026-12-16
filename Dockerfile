@@ -61,16 +61,16 @@ COPY scripts/install.sh ./scripts/install.sh
 COPY scripts/install.ps1 ./scripts/install.ps1
 COPY VERSION ./
 
-# Pre-warm the Go build cache for all dependencies of cmd/pulse and internal/api
-# (everything except internal/api's embedded frontend dist) while frontend-builder
-# runs npm ci and npm run build in parallel.
+# Pre-warm the Go build cache for all dependencies of cmd/pulse, pkg/server,
+# and internal/api (everything except internal/api's embedded frontend dist)
+# while frontend-builder runs npm ci and npm run build in parallel.
 ARG TARGETARCH
 RUN --mount=type=cache,id=pulse-go-mod,target=/go/pkg/mod \
     --mount=type=cache,id=pulse-go-build,target=/root/.cache/go-build \
     set -eu && \
     pkgs="$(CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}" \
-      go list -e -tags "${GO_BUILD_TAGS}" -f '{{range .Imports}}{{.}}{{"\n"}}{{end}}' ./cmd/pulse ./internal/api \
-      | grep -Ev '^(C|unsafe|github\.com/rcourtman/pulse-go-rewrite/internal/api)$' \
+      go list -e -tags "${GO_BUILD_TAGS}" -f '{{range .Imports}}{{.}}{{"\n"}}{{end}}' ./cmd/pulse ./pkg/server ./internal/api \
+      | grep -Ev '^(C|unsafe|github\.com/rcourtman/pulse-go-rewrite/(internal/api|pkg/server))$' \
       | sort -u)" && \
     [ -n "${pkgs}" ] && \
     CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}" go build \

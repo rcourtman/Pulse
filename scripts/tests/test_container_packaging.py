@@ -292,7 +292,7 @@ class DockerfileTests(unittest.TestCase):
         self.assertIn('-tags "${GO_BUILD_TAGS}"', prewarm)
         self.assertIn('-buildvcs=false', prewarm)
         self.assertIn('-trimpath', prewarm)
-        self.assertIn('./cmd/pulse ./internal/api', prewarm)
+        self.assertIn('./cmd/pulse ./pkg/server ./internal/api', prewarm)
 
     def test_all_source_payload_copies_have_final_ownership_not_recursive_copyup(self):
         commands = self.stages['runtime']
