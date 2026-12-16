@@ -19,6 +19,7 @@ import { onResourceOperatorStateChanged } from '@/api/resourceOperatorStateEvent
 import { createNonSuspendingQuery } from '@/hooks/createNonSuspendingQuery';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanEditOperatorStateRemediation } from '@/stores/sessionSettingsCapabilities';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import { formatRelativeTime } from '@/utils/format';
 import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -55,6 +56,11 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   // Mirror the backend monitoring:write + read-only demo gate so kiosk tokens
   // and read-only sessions inspect persisted overrides without 403-failing forms.
   const canEdit = () => !presentationPolicyIsReadOnly() && sessionCanWriteMonitoringMetadata();
+  // Mirror backend SetOperatorStateRemediationAuthority: browser/proxy sessions
+  // need actionApprove to change lifecycle, remediation lock, or automatic-action
+  // limits (or DELETE when any of them is non-default), while API tokens keep
+  // monitoring:write.
+  const canEditRemediation = () => canEdit() && sessionCanEditOperatorStateRemediation();
   // Fetch the persisted state via the non-suspending helper so the
   // drawer's parent Suspense boundary does not flicker the page-level
   // fallback while operator-state is in flight. null means "no entry"
@@ -170,6 +176,21 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     ['sunday', 'Sun'],
   ] as const;
 
+  const hasPersistedRemediationPolicy = createMemo(() => {
+    const current = persisted();
+    if (!current) return false;
+    if (current.neverAutoRemediate) return true;
+    if ((current.lifecycleState ?? 'active') === 'retired') return true;
+    const policy = current.autoRemediationPolicy;
+    if (!policy) return false;
+    const hasCapabilityNames = (policy.capabilityNames ?? []).some(
+      (name) => name.trim().length > 0,
+    );
+    return Boolean(policy.enabled || hasCapabilityNames || policy.window);
+  });
+
+  const canClearAllOverrides = () => canEditRemediation() || !hasPersistedRemediationPolicy();
+
   // Reset transient editor prompts and scheduler state when the drawer
   // switches to a different resource so Resource A's form state cannot leak
   // into Resource B.
@@ -178,6 +199,15 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     setSchedulerOpen(false);
     setConfirmingLock(false);
     setConfirmingClear(false);
+  });
+
+  createEffect(() => {
+    if (!canEditRemediation()) {
+      setConfirmingLock(false);
+    }
+    if (!canClearAllOverrides()) {
+      setConfirmingClear(false);
+    }
   });
 
   // Hydrate edit state from persisted record on first load and on resource change.
@@ -226,12 +256,17 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
         persistedAuto.window.startMinute !== parseTimeToMinute(autoWindowStart()) ||
         persistedAuto.window.endMinute !== parseTimeToMinute(autoWindowEnd())
       : Boolean(persistedAuto.window);
-    return (
+    const nonRemediationDirty =
       monitoringMode() !== persistedMonitoringMode ||
+      criticality() !== persistedCriticality ||
+      note().trim() !== persistedNote;
+    if (!canEditRemediation()) {
+      return nonRemediationDirty;
+    }
+    return (
+      nonRemediationDirty ||
       lifecycleState() !== persistedLifecycleState ||
       neverAutoRemediate() !== persistedLocked ||
-      criticality() !== persistedCriticality ||
-      note().trim() !== persistedNote ||
       autoRemediationEnabled() !== persistedAuto.enabled ||
       JSON.stringify(selected) !== JSON.stringify(persistedSelected) ||
       windowChanged
@@ -244,6 +279,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   // true. Flipping back to false from true is just a release and does
   // not need confirmation.
   const handleNeverAutoRemediateToggle = (next: boolean) => {
+    if (!canEditRemediation()) return;
     if (next && !neverAutoRemediate()) {
       setConfirmingLock(true);
       return;
@@ -252,6 +288,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   };
 
   const confirmLockToggle = () => {
+    if (!canEditRemediation()) return;
     setNeverAutoRemediate(true);
     setConfirmingLock(false);
   };
@@ -272,6 +309,30 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     };
   };
 
+  const remediationFieldsForSave = () => {
+    if (!canEditRemediation()) {
+      const current = persisted();
+      return {
+        lifecycleState: (current?.lifecycleState ?? 'active') as ResourceLifecycleState,
+        neverAutoRemediate: current?.neverAutoRemediate ?? false,
+        autoRemediationPolicy: current?.autoRemediationPolicy ?? {
+          enabled: false,
+          capabilityNames: [],
+        },
+      };
+    }
+    const autoWindow = buildAutoRemediationWindow();
+    return {
+      lifecycleState: lifecycleState(),
+      neverAutoRemediate: neverAutoRemediate(),
+      autoRemediationPolicy: {
+        enabled: autoRemediationEnabled(),
+        capabilityNames: autoCapabilities(),
+        ...(autoWindow ? { window: autoWindow } : {}),
+      },
+    };
+  };
+
   const handleSave = async () => {
     if (loadError()) return;
     const policyError = autoPolicyValidationError();
@@ -282,17 +343,10 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     setSaving(true);
     try {
       const current = persisted();
-      const autoWindow = buildAutoRemediationWindow();
       const input: ResourceOperatorStateInput = {
         monitoringMode: monitoringMode(),
-        lifecycleState: lifecycleState(),
         intentionallyOffline: monitoringMode() === 'expected_offline',
-        neverAutoRemediate: neverAutoRemediate(),
-        autoRemediationPolicy: {
-          enabled: autoRemediationEnabled(),
-          capabilityNames: autoCapabilities(),
-          ...(autoWindow ? { window: autoWindow } : {}),
-        },
+        ...remediationFieldsForSave(),
         // Preserve any maintenance-window data the API currently holds
         // — window scheduling is a separate action and clobbering it
         // on save would surprise the operator.
@@ -340,7 +394,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   };
 
   const handleClear = async () => {
-    if (loadError()) return;
+    if (loadError() || !canClearAllOverrides()) return;
     setConfirmingClear(false);
     setSaving(true);
     try {
@@ -369,12 +423,14 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
   };
 
   const toggleAutoCapability = (name: string, checked: boolean) => {
+    if (!canEditRemediation()) return;
     setAutoCapabilities((current) =>
       checked ? [...new Set([...current, name])] : current.filter((value) => value !== name),
     );
   };
 
   const autoPolicyValidationError = createMemo(() => {
+    if (!canEditRemediation()) return '';
     if (!autoRemediationEnabled()) return '';
     if (autoCapabilities().length === 0) return 'Select at least one eligible capability.';
     if (autoWindowEnabled()) {
@@ -638,19 +694,12 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     const recurringEndMinute = parseTimeToMinute(scheduleRecurringEnd());
     setSaving(true);
     try {
-      const autoWindow = buildAutoRemediationWindow();
       const input: ResourceOperatorStateInput = {
         // Keep the toggle state intact when scheduling — operator
         // editing one facet must not lose work on the other.
         monitoringMode: monitoringMode(),
-        lifecycleState: lifecycleState(),
         intentionallyOffline: monitoringMode() === 'expected_offline',
-        neverAutoRemediate: neverAutoRemediate(),
-        autoRemediationPolicy: {
-          enabled: autoRemediationEnabled(),
-          capabilityNames: autoCapabilities(),
-          ...(autoWindow ? { window: autoWindow } : {}),
-        },
+        ...remediationFieldsForSave(),
         maintenanceStartAt: scheduleKind() === 'once' ? start!.toISOString() : undefined,
         maintenanceEndAt: scheduleKind() === 'once' ? end!.toISOString() : undefined,
         maintenanceRecurrence:
@@ -689,17 +738,10 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     }
     setSaving(true);
     try {
-      const autoWindow = buildAutoRemediationWindow();
       const input: ResourceOperatorStateInput = {
         monitoringMode: monitoringMode(),
-        lifecycleState: lifecycleState(),
         intentionallyOffline: monitoringMode() === 'expected_offline',
-        neverAutoRemediate: neverAutoRemediate(),
-        autoRemediationPolicy: {
-          enabled: autoRemediationEnabled(),
-          capabilityNames: autoCapabilities(),
-          ...(autoWindow ? { window: autoWindow } : {}),
-        },
+        ...remediationFieldsForSave(),
         maintenanceStartAt: undefined,
         maintenanceEndAt: undefined,
         maintenanceRecurrence: undefined,
@@ -1179,6 +1221,17 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
             </div>
           </Show>
 
+          <Show when={!canEditRemediation()}>
+            <div
+              data-testid="operator-state-remediation-readonly-notice"
+              class="rounded-sm border border-border bg-surface-alt px-3 py-2 text-xs text-muted"
+            >
+              {hasPersistedRemediationPolicy()
+                ? 'Action-review access is required to change lifecycle, remediation lock, or automatic-action limits, or to clear all overrides while they are set.'
+                : 'Action-review access is required to change lifecycle, remediation lock, or automatic-action limits. Monitoring mode, priority, notes, and maintenance windows can still be updated here.'}
+            </div>
+          </Show>
+
           <Show when={eligibleAutoCapabilities().length > 0}>
             <div
               class="space-y-3 border-t border-border-subtle pt-3"
@@ -1196,8 +1249,11 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                 <Toggle
                   ariaLabel="Limit automatic actions for this resource"
                   checked={autoRemediationEnabled()}
-                  onChange={(event) => setAutoRemediationEnabled(event.currentTarget.checked)}
-                  disabled={saving() || neverAutoRemediate()}
+                  onChange={(event) => {
+                    if (!canEditRemediation()) return;
+                    setAutoRemediationEnabled(event.currentTarget.checked);
+                  }}
+                  disabled={saving() || neverAutoRemediate() || !canEditRemediation()}
                 />
               </div>
 
@@ -1215,7 +1271,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                           onChange={(event) =>
                             toggleAutoCapability(capability.name, event.currentTarget.checked)
                           }
-                          disabled={saving()}
+                          disabled={saving() || !canEditRemediation()}
                           class="mt-0.5"
                         />
                         <span class="min-w-0">
@@ -1247,8 +1303,11 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                     <Toggle
                       ariaLabel="Restrict automatic actions to daily hours"
                       checked={autoWindowEnabled()}
-                      onChange={(event) => setAutoWindowEnabled(event.currentTarget.checked)}
-                      disabled={saving()}
+                      onChange={(event) => {
+                        if (!canEditRemediation()) return;
+                        setAutoWindowEnabled(event.currentTarget.checked);
+                      }}
+                      disabled={saving() || !canEditRemediation()}
                     />
                   </div>
 
@@ -1259,8 +1318,11 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         <input
                           type="time"
                           value={autoWindowStart()}
-                          onInput={(event) => setAutoWindowStart(event.currentTarget.value)}
-                          disabled={saving()}
+                          onInput={(event) => {
+                            if (!canEditRemediation()) return;
+                            setAutoWindowStart(event.currentTarget.value);
+                          }}
+                          disabled={saving() || !canEditRemediation()}
                           class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                         />
                       </label>
@@ -1269,8 +1331,11 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         <input
                           type="time"
                           value={autoWindowEnd()}
-                          onInput={(event) => setAutoWindowEnd(event.currentTarget.value)}
-                          disabled={saving()}
+                          onInput={(event) => {
+                            if (!canEditRemediation()) return;
+                            setAutoWindowEnd(event.currentTarget.value);
+                          }}
+                          disabled={saving() || !canEditRemediation()}
                           class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                         />
                       </label>
@@ -1279,8 +1344,11 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
                         <input
                           type="text"
                           value={autoWindowTimezone()}
-                          onInput={(event) => setAutoWindowTimezone(event.currentTarget.value)}
-                          disabled={saving()}
+                          onInput={(event) => {
+                            if (!canEditRemediation()) return;
+                            setAutoWindowTimezone(event.currentTarget.value);
+                          }}
+                          disabled={saving() || !canEditRemediation()}
                           class={`mt-0.5 min-h-11 w-full rounded-sm border border-border bg-surface px-2 py-1 text-xs text-base-content sm:min-h-0 ${INPUT_FOCUS}`}
                         />
                       </label>
@@ -1317,10 +1385,11 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
               label="Lifecycle"
               density="compact"
               value={lifecycleState()}
-              onChange={(event) =>
-                setLifecycleState(event.currentTarget.value as ResourceLifecycleState)
-              }
-              disabled={controlsDisabled()}
+              onChange={(event) => {
+                if (!canEditRemediation()) return;
+                setLifecycleState(event.currentTarget.value as ResourceLifecycleState);
+              }}
+              disabled={controlsDisabled() || !canEditRemediation()}
               help={inventoryOwnership().retirementDescription}
               helpClass="text-[11px] leading-tight"
             >
@@ -1351,11 +1420,13 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
               ariaLabel="Never auto-remediate this resource"
               checked={neverAutoRemediate()}
               onChange={(e) => handleNeverAutoRemediateToggle(e.currentTarget.checked)}
-              disabled={controlsDisabled() || lifecycleState() === 'retired'}
+              disabled={
+                controlsDisabled() || lifecycleState() === 'retired' || !canEditRemediation()
+              }
             />
           </div>
 
-          <Show when={confirmingLock()}>
+          <Show when={confirmingLock() && canEditRemediation()}>
             <div class="rounded-sm border border-red-300 bg-red-50 px-3 py-2.5 text-xs text-red-900 dark:border-red-800 dark:bg-red-950/25 dark:text-red-100">
               <p class="font-semibold">Lock this resource against all automated remediation?</p>
               <p class="mt-1 leading-relaxed">
@@ -1381,7 +1452,7 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
             </div>
           </Show>
 
-          <Show when={confirmingClear() && persisted() && !isDirty()}>
+          <Show when={confirmingClear() && persisted() && !isDirty() && canClearAllOverrides()}>
             <div
               role="alert"
               class="rounded-sm border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/25 dark:text-amber-100"
@@ -1412,36 +1483,45 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
             </div>
           </Show>
 
-          <div class="flex items-center justify-end gap-2 pt-2 border-t border-border-subtle">
-            <Show when={persisted() && !isDirty() && !confirmingClear()}>
-              <button
-                type="button"
-                onClick={() => setConfirmingClear(true)}
-                disabled={controlsDisabled()}
-                class={`min-h-11 px-2.5 py-1 text-xs font-medium text-muted hover:text-base-content hover:bg-surface-hover rounded-sm transition-colors disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
+          <Show
+            when={
+              (persisted() && !isDirty() && !confirmingClear() && canClearAllOverrides()) ||
+              isDirty()
+            }
+          >
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-border-subtle">
+              <Show
+                when={persisted() && !isDirty() && !confirmingClear() && canClearAllOverrides()}
               >
-                Clear all overrides
-              </button>
-            </Show>
-            <Show when={isDirty()}>
-              <button
-                type="button"
-                onClick={handleDiscard}
-                disabled={controlsDisabled()}
-                class={`min-h-11 px-2.5 py-1 text-xs font-medium text-muted hover:text-base-content hover:bg-surface-hover rounded-sm transition-colors disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
-              >
-                Discard
-              </button>
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={controlsDisabled() || Boolean(autoPolicyValidationError())}
-                class={`min-h-11 px-2.5 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-sm transition-colors sm:min-h-0 ${FOCUS_RING}`}
-              >
-                {saving() ? 'Saving…' : 'Save overrides'}
-              </button>
-            </Show>
-          </div>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingClear(true)}
+                  disabled={controlsDisabled()}
+                  class={`min-h-11 px-2.5 py-1 text-xs font-medium text-muted hover:text-base-content hover:bg-surface-hover rounded-sm transition-colors disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
+                >
+                  Clear all overrides
+                </button>
+              </Show>
+              <Show when={isDirty()}>
+                <button
+                  type="button"
+                  onClick={handleDiscard}
+                  disabled={controlsDisabled()}
+                  class={`min-h-11 px-2.5 py-1 text-xs font-medium text-muted hover:text-base-content hover:bg-surface-hover rounded-sm transition-colors disabled:opacity-50 sm:min-h-0 ${FOCUS_RING}`}
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={controlsDisabled() || Boolean(autoPolicyValidationError())}
+                  class={`min-h-11 px-2.5 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-sm transition-colors sm:min-h-0 ${FOCUS_RING}`}
+                >
+                  {saving() ? 'Saving…' : 'Save overrides'}
+                </button>
+              </Show>
+            </div>
+          </Show>
         </Show>
       </Show>
     </section>

@@ -328,4 +328,31 @@ export function sessionCanManageNotificationQueue(): boolean {
   return capabilities.discoveryRead === true;
 }
 
+/**
+ * Mirrors `SetOperatorStateRemediationAuthority` + `EnsureScope(monitoring:write)`
+ * on `PUT`/`DELETE /api/resources/{id}/operator-state`:
+ * - API tokens keep the documented `monitoring:write` (or `*`) scope.
+ * - Browser and proxy sessions need `settingsCapabilities.actionApprove`
+ *   (`requestHasActionCapability(..., ActionApprove)`) to change the
+ *   remediation lock, lifecycle state, or automatic-remediation policy, or to
+ *   clear the record while any of those fields is non-default.
+ */
+export function sessionCanEditOperatorStateRemediation(): boolean {
+  if (!sessionCanWriteMonitoringMetadata()) {
+    return false;
+  }
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return true;
+  }
+  const scopes = sessionSettingsTokenScopes();
+  if (scopes) {
+    return true;
+  }
+  const capabilities = sessionSettingsCapabilities();
+  if (!capabilities) {
+    return true;
+  }
+  return capabilities.actionApprove === true;
+}
+
 export { sessionSettingsCapabilities, sessionSettingsCapabilitiesResolved };

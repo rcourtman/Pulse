@@ -589,4 +589,184 @@ describe('ResourceOperatorStateSection safety and maintenance UX regressions', (
     fireEvent.click(screen.getByRole('button', { name: 'Edit window' }));
     expect(screen.getByRole('button', { name: 'Save window' })).toBeDisabled();
   });
+
+  it('gates remediation controls and protected Clear all overrides for non-admin sessions while preserving note edits', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      presentationPolicy: {
+        demoMode: false,
+        readOnly: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      settingsCapabilities: { actionApprove: false, infrastructureRead: false } as never,
+    });
+
+    const lockedState: ResourceOperatorState = {
+      canonicalId: 'host:viewer-locked',
+      monitoringMode: 'normal',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: true,
+      autoRemediationPolicy: {
+        enabled: true,
+        capabilityNames: ['restart'],
+        window: { timezone: 'UTC', startMinute: 60, endMinute: 300 },
+      },
+      criticality: 'high',
+      note: 'Protected production DB',
+      setAt: '2026-12-16T07:00:00Z',
+      setBy: 'admin',
+    };
+
+    const putBodies: unknown[] = [];
+    apiClientMock.apiFetchJSON.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        const parsed = JSON.parse(String(init.body));
+        putBodies.push(parsed);
+        return { ...lockedState, note: parsed.note };
+      }
+      return { configured: true, state: lockedState };
+    });
+
+    render(() => (
+      <ResourceOperatorStateSection
+        resourceId="host:viewer-locked"
+        capabilities={RESTART_CAPABILITY}
+      />
+    ));
+
+    await screen.findByText(/Set by admin/);
+    const notice = screen.getByTestId('operator-state-remediation-readonly-notice');
+    expect(notice).toHaveTextContent(
+      'Action-review access is required to change lifecycle, remediation lock, or automatic-action limits, or to clear all overrides while they are set.',
+    );
+
+    // Remediation-protected controls stay visible for truthful readback, but are disabled
+    expect(screen.getByLabelText('Lifecycle')).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Never auto-remediate this resource' }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Limit automatic actions for this resource' }),
+    ).toBeDisabled();
+    expect(screen.getByRole('checkbox')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Clear all overrides' })).toBeNull();
+
+    // Non-remediation overrides remain editable and round-trip persisted remediation policy cleanly
+    const noteInput = screen.getByLabelText('Operator note') as HTMLTextAreaElement;
+    expect(noteInput).toBeEnabled();
+    fireEvent.input(noteInput, { target: { value: 'Updated shift note' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save overrides' }));
+
+    await waitFor(() => expect(putBodies).toHaveLength(1));
+    expect(putBodies[0]).toMatchObject({
+      monitoringMode: 'normal',
+      lifecycleState: 'active',
+      neverAutoRemediate: true,
+      autoRemediationPolicy: {
+        enabled: true,
+        capabilityNames: ['restart'],
+        window: { timezone: 'UTC', startMinute: 60, endMinute: 300 },
+      },
+      note: 'Updated shift note',
+    });
+  });
+
+  it('keeps Clear all overrides working for non-admin sessions when no remediation policy is persisted', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      presentationPolicy: {
+        demoMode: false,
+        readOnly: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      settingsCapabilities: { actionApprove: false, infrastructureRead: false } as never,
+    });
+
+    const noteOnlyState: ResourceOperatorState = {
+      canonicalId: 'host:viewer-note-only',
+      monitoringMode: 'muted',
+      lifecycleState: 'active',
+      intentionallyOffline: false,
+      neverAutoRemediate: false,
+      note: 'Watching disk fill',
+      setAt: '2026-12-16T07:00:00Z',
+      setBy: 'viewer',
+    };
+
+    let cleared = false;
+    apiClientMock.apiFetchJSON.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        cleared = true;
+        return undefined;
+      }
+      return cleared ? { configured: false } : { configured: true, state: noteOnlyState };
+    });
+
+    render(() => (
+      <ResourceOperatorStateSection
+        resourceId="host:viewer-note-only"
+        capabilities={RESTART_CAPABILITY}
+      />
+    ));
+
+    await screen.findByText(/Set by viewer/);
+    const notice = screen.getByTestId('operator-state-remediation-readonly-notice');
+    expect(notice).toHaveTextContent(
+      'Monitoring mode, priority, notes, and maintenance windows can still be updated here.',
+    );
+    expect(screen.getByLabelText('Lifecycle')).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Never auto-remediate this resource' }),
+    ).toBeDisabled();
+
+    const clearTrigger = screen.getByRole('button', { name: 'Clear all overrides' });
+    expect(clearTrigger).toBeEnabled();
+    fireEvent.click(clearTrigger);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear overrides' }));
+
+    await waitFor(() => {
+      expect(
+        apiClientMock.apiFetchJSON.mock.calls.filter(([, init]) => init?.method === 'DELETE'),
+      ).toHaveLength(1);
+    });
+  });
+
+  it('keeps remediation controls enabled for monitoring:write API tokens and action-approving admins', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'monitoring:write'],
+      settingsCapabilities: { actionApprove: false } as never,
+    });
+    apiClientMock.apiFetchJSON.mockResolvedValue({
+      configured: true,
+      state: {
+        canonicalId: 'host:token-write',
+        monitoringMode: 'normal',
+        lifecycleState: 'active',
+        intentionallyOffline: false,
+        neverAutoRemediate: true,
+        setAt: '2026-12-16T07:00:00Z',
+        setBy: 'token',
+      },
+    });
+
+    render(() => (
+      <ResourceOperatorStateSection
+        resourceId="host:token-write"
+        capabilities={RESTART_CAPABILITY}
+      />
+    ));
+
+    await screen.findByText(/Set by token/);
+    const lifecycle = screen.getByLabelText('Lifecycle');
+    expect(lifecycle).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: 'Never auto-remediate this resource' }),
+    ).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Clear all overrides' })).toBeEnabled();
+    expect(screen.queryByTestId('operator-state-remediation-readonly-notice')).toBeNull();
+  });
 });
