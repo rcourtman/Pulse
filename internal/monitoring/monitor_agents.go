@@ -4272,7 +4272,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		AgentUpdate:             agentUpdate,
 		AgentModules:            convertAgentModuleStatuses(report.Agent.Modules),
 		AgentPrivilege:          convertAgentPrivilegeStatus(report.Agent.Privilege),
-		PackageUpdates:          convertHostPackageUpdateStatus(report.Host, observedAt),
+		PackageUpdates:          convertHostPackageUpdateStatus(&report, observedAt),
 		StorageCleanup:          convertHostStorageCleanupStatus(report.Host.StorageCleanup, observedAt),
 		IsLegacy:                isLegacyAgent(report.Agent.Type),
 		IdentityConflict:        identityConflict,
@@ -4682,7 +4682,8 @@ func aptCheckState(report agentshost.Report, prior models.Host) string {
 	return "disabled"
 }
 
-func convertHostPackageUpdateStatus(host agentshost.HostInfo, observedAt time.Time) *models.HostPackageUpdateStatus {
+func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.Time) *models.HostPackageUpdateStatus {
+	host := report.Host
 	status := host.PackageUpdates
 	if status == nil || (host.APTChecksEnabled != nil && !*host.APTChecksEnabled) {
 		return nil
@@ -4711,6 +4712,9 @@ func convertHostPackageUpdateStatus(host agentshost.HostInfo, observedAt time.Ti
 	if agentshost.DevelopmentAPTMetadata && host.APTChecksEnabled != nil &&
 		result.Supported && result.Manager == "apt" && result.Error == "" &&
 		status.PendingCount >= len(packages) && result.CheckedAt.Unix() > 0 {
+		if report.AllowsKernelInventory() {
+			result.KernelInventory = status.KernelInventory.Validated()
+		}
 		// Accept only one form of evidence. Unknown or contradictory reports
 		// cannot establish freshness or supply arbitrary agent text.
 		switch status.APTMetadataIssue {

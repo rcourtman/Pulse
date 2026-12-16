@@ -2554,6 +2554,12 @@ the `white_label` branding entitlement.
     restart applies revocation to future checks and buffered inventory.
     `TestAPTUpdateChecksLocalConsent` and `TestAPTConsentAppliesToPersistedReports`
     cover local configuration and both delivery queues.
+    The development collector requires both local APT permission and a
+    separate kernel inventory opt-in before querying installed image packages.
+    Only the fixed trusted dpkg-query executable can read package status and
+    selected manifests. Never disclose raw file lists, run a privileged helper
+    or enable an action to collect this evidence. TestKernelInventoryLocalConsent
+    and TestKernelInventoryQueueConsent cover grant, denial and replay.
     Helper-backed update recovery is part of the same local executable trust
     boundary. On startup, a pending update handoff must be compared with the
     SHA-256 identity of `/proc/self/exe`: the candidate identity may proceed

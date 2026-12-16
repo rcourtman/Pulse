@@ -5259,6 +5259,8 @@ vdev layout is reported` in
 
 APT refresh evidence belongs to the cached simulation. A heartbeat or replay preserves the original timestamps. Both collector queues drop package data on local opt-out and strip refresh markers when returning to a release agent or replaying a report without explicit permission. The optional reason for a missing APT marker belongs to the same snapshot. Both the main and observer queues remove the reason whenever they remove refresh evidence, including after a build change. A new simulation replaces the previous reason or timestamp.
 
+Replaying an installed kernel inventory to Pulse or an observer requires both original permissions and both current permissions on a development agent. Revoking inventory alone removes the image records and their consent marker while retaining the ordinary APT observation. Revoking APT removes the entire package observation. A build change to release also strips the development evidence.
+
 Agent continuity stores the APT permission transition alongside the agent version. No package inventory is retained in that journal. Missing capability evidence is unknown until the collector reports.
 
 - Persisted system settings and graceful shutdown touchpoint (2026-11-30): `system.json` adds `autoUpdateProConsent` through `internal/api/system_settings.go` and `configapi`, while `internal/api/router.go` routes in-app update restarts through `pkg/server/server.go`'s graceful shutdown drain so open stores and background workers flush cleanly before restart.

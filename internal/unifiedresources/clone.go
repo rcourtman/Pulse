@@ -326,6 +326,7 @@ func cloneAgentPackageUpdateMeta(in *AgentPackageUpdateMeta) *AgentPackageUpdate
 	}
 	out := *in
 	out.Packages = append([]AgentPackageUpdate(nil), in.Packages...)
+	out.KernelInventory = in.KernelInventory.Clone()
 	return &out
 }
 

@@ -66,6 +66,7 @@ type Config struct {
 	// Security options
 	EnableCommands          bool                    // If true, enables the command execution feature (AI auto-fix)
 	EnableAPTUpdateChecks   bool                    // Machine-local opt-in for the fixed APT report simulation only.
+	EnableKernelInventory   bool                    // Separate local permission for read-only dpkg queries.
 	CommandAuthorityProfile CommandAuthorityProfile // Immutable local ceiling; empty preserves legacy update continuity.
 
 	// Enrollment
@@ -433,6 +434,9 @@ func New(cfg Config) (*Agent, error) {
 	packageUpdates, storageCleanup := configurePackageManagers(platform, cfg.EnableAPTUpdateChecks, cfg.packageUpdates, cfg.storageCleanup)
 	if inspector, ok := packageUpdates.(*packageUpdateInspector); ok && allowAPTMetadata(agentVersion, cfg.EnableAPTUpdateChecks) {
 		inspector.manager.aptMetadata = localAPTMetadata
+		if cfg.EnableKernelInventory {
+			inspector.manager.kernelInventory = inspectInstalledKernels
+		}
 	}
 	// The collector's command client does not own package remediation. Its
 	// report-only inspector must not make legacy host_update calls feasible.
@@ -1339,6 +1343,16 @@ func (a *Agent) loadPersistedReportQueue(queue *utils.Queue[agentshost.Report], 
 			status.APTRefreshMarkerAt = time.Time{}
 			status.APTMetadataIssue = ""
 		}
+		// Replaying to either destination requires both the original and
+		// current permissions, including the development build gate.
+		item.Host.KernelInventoryEnabled = a.kernelInventoryEnabled() && item.AllowsKernelInventory()
+		if status := item.Host.PackageUpdates; status != nil {
+			if !item.Host.KernelInventoryEnabled {
+				status.KernelInventory = nil
+			} else {
+				status.KernelInventory = status.KernelInventory.Validated()
+			}
+		}
 		queue.Push(item)
 	}
 
@@ -1473,23 +1487,24 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 			Privilege:               collectPrivilegeStatus(a.commandAuthorityProfile),
 		},
 		Host: agentshost.HostInfo{
-			ID:               a.machineID,
-			Hostname:         a.hostname,
-			DisplayName:      a.displayName,
-			MachineID:        a.machineID,
-			Platform:         a.platform,
-			OSName:           a.osName,
-			OSVersion:        a.osVersion,
-			KernelVersion:    a.kernelVersion,
-			Architecture:     a.architecture,
-			CPUModel:         "",
-			CPUCount:         snapshot.CPUCount,
-			UptimeSeconds:    int64(uptime),
-			LoadAverage:      append([]float64(nil), snapshot.LoadAverage...),
-			ReportIP:         runtimeConfig.reportIP,
-			APTChecksEnabled: new(a.cfg.EnableAPTUpdateChecks),
-			PackageUpdates:   packageUpdates,
-			StorageCleanup:   storageCleanup,
+			ID:                     a.machineID,
+			Hostname:               a.hostname,
+			DisplayName:            a.displayName,
+			MachineID:              a.machineID,
+			Platform:               a.platform,
+			OSName:                 a.osName,
+			OSVersion:              a.osVersion,
+			KernelVersion:          a.kernelVersion,
+			Architecture:           a.architecture,
+			CPUModel:               "",
+			CPUCount:               snapshot.CPUCount,
+			UptimeSeconds:          int64(uptime),
+			LoadAverage:            append([]float64(nil), snapshot.LoadAverage...),
+			ReportIP:               runtimeConfig.reportIP,
+			APTChecksEnabled:       new(a.cfg.EnableAPTUpdateChecks),
+			KernelInventoryEnabled: a.kernelInventoryEnabled(),
+			PackageUpdates:         packageUpdates,
+			StorageCleanup:         storageCleanup,
 		},
 		Metrics: agentshost.Metrics{
 			CPUUsagePercent: snapshot.CPUUsagePercent,
@@ -1529,6 +1544,10 @@ func (a *Agent) currentPackageUpdateStatus(ctx context.Context) *agentshost.Pack
 	return packageUpdateStatusFromSnapshot(a.packageUpdates.Snapshot(ctx, false))
 }
 
+func (a *Agent) kernelInventoryEnabled() bool {
+	return a.cfg.EnableKernelInventory && allowAPTMetadata(a.agentVersion, a.cfg.EnableAPTUpdateChecks)
+}
+
 func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapshot) *agentshost.PackageUpdateStatus {
 	packages := make([]agentshost.PackageUpdate, len(snapshot.Packages))
 	for i, pkg := range snapshot.Packages {
@@ -1546,6 +1565,7 @@ func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapsho
 		Packages:           packages,
 		APTRefreshMarkerAt: snapshot.APTRefreshMarkerAt,
 		APTMetadataIssue:   snapshot.APTMetadataIssue,
+		KernelInventory:    snapshot.KernelInventory.Clone(),
 		CheckedAt:          snapshot.CheckedAt,
 		RebootRequired:     snapshot.RebootRequired,
 		Error:              snapshot.Error,

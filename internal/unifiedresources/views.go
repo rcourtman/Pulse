@@ -1405,9 +1405,7 @@ func (v HostView) PackageUpdates() *AgentPackageUpdateMeta {
 	if v.r == nil || v.r.Agent == nil || v.r.Agent.PackageUpdates == nil {
 		return nil
 	}
-	copy := *v.r.Agent.PackageUpdates
-	copy.Packages = append([]AgentPackageUpdate(nil), v.r.Agent.PackageUpdates.Packages...)
-	return &copy
+	return cloneAgentPackageUpdateMeta(v.r.Agent.PackageUpdates)
 }
 
 func (v HostView) StorageCleanup() *AgentStorageCleanupMeta {

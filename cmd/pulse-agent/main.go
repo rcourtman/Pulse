@@ -727,6 +727,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			ProxmoxType:               cfg.ProxmoxType,
 			EnableCommands:            cfg.EnableCommands,
 			EnableAPTUpdateChecks:     cfg.EnableAPTUpdateChecks,
+			EnableKernelInventory:     cfg.EnableKernelInventory,
 			CommandAuthorityProfile:   cfg.CommandAuthorityProfile,
 			Enroll:                    cfg.Enroll,
 			DiskExclude:               cfg.DiskExclude,
@@ -1209,6 +1210,7 @@ type Config struct {
 	// Module flags
 	EnableHost               bool
 	EnableAPTUpdateChecks    bool // Local permission only. Never populated by enrollment or a remote profile.
+	EnableKernelInventory    bool // Local only. Requires APT permission and a development build.
 	EnableDocker             bool
 	DockerConfigured         bool
 	DockerExplicitlyDisabled bool
@@ -1444,21 +1446,33 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 	logFileFlag := fs.String("log-file", envLogFile, "Write rotating JSON logs to this file")
 
 	enableHostFlag := fs.Bool("enable-host", defaultEnableHost, "Enable Host Agent module")
-	allowAPTChecks := strings.EqualFold(envAPTChecks, "true")
-	denyAPTChecks := envAPTChecks != "" && !allowAPTChecks
-	fs.BoolFunc("enable-apt-update-checks",
-		"Allow apt-get -s -o Debug::NoLocking=1 upgrade on the first host report and at most every 30 minutes per run. "+
-			"Send package names, installed and available versions, count, inventory hash, check time, error and restart status to Pulse and configured observers. "+
-			"No index refresh, install or restart. Off by default. Set PULSE_ENABLE_APT_UPDATE_CHECKS=true to opt in or false to revoke and restart the agent. A denial takes precedence.",
-		func(value string) error {
+	// Both permissions are local and independent. A denial in either
+	// source wins, including when the same flag appears more than once.
+	localOptIn := func(name, env, usage string) func() bool {
+		allowed := strings.EqualFold(env, "true")
+		denied := env != "" && !allowed
+		fs.BoolFunc(name, usage, func(value string) error {
 			enabled, err := strconv.ParseBool(value)
 			if err != nil {
 				return err
 			}
-			allowAPTChecks = allowAPTChecks || enabled
-			denyAPTChecks = denyAPTChecks || !enabled
+			allowed = allowed || enabled
+			denied = denied || !enabled
 			return nil
 		})
+		return func() bool { return allowed && !denied && fs.NArg() == 0 }
+	}
+	aptAllowed := localOptIn("enable-apt-update-checks", envAPTChecks,
+		"Allow apt-get -s -o Debug::NoLocking=1 upgrade on the first host report and at most every 30 minutes per run. "+
+			"Send package names, installed and available versions, count, inventory hash, check time, error and restart status to Pulse and configured observers. "+
+			"No index refresh, install or restart. Off by default. Set PULSE_ENABLE_APT_UPDATE_CHECKS=true to opt in or false to revoke and restart the agent. A denial takes precedence.")
+	kernelAllowed := func() bool { return false }
+	if hostagent.DevelopmentPackageInspection(Version) {
+		kernelAllowed = localOptIn("enable-kernel-inventory", strings.TrimSpace(getenv("PULSE_ENABLE_KERNEL_INVENTORY")),
+			"Also allow read-only dpkg-query checks for installed kernel images with APT checks enabled. "+
+				"Send image names, versions, architectures and kernel releases to Pulse and configured observers on the APT check schedule. "+
+				"Off by default. Set PULSE_ENABLE_KERNEL_INVENTORY=true to opt in or false to revoke and restart the agent. A denial takes precedence.")
+	}
 	enableDockerFlag := fs.Bool("enable-docker", defaultEnableDocker, "Enable Docker / Podman Agent module")
 	enableKubernetesFlag := fs.Bool("enable-kubernetes", defaultEnableKubernetes, "Enable Kubernetes Agent module")
 	enableProxmoxFlag := fs.Bool("enable-proxmox", defaultEnableProxmox, "Enable Proxmox mode (creates API token, registers node)")
@@ -1505,7 +1519,7 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 	}
 	// Go parses "--flag false" as a true flag and a positional argument.
 	// Never turn ambiguous input into permission to execute a command.
-	enableAPTChecks := allowAPTChecks && !denyAPTChecks && fs.NArg() == 0
+	enableAPTChecks := aptAllowed()
 
 	if *showReleaseIdentity {
 		identity, err := agentidentity.RuntimeReleaseIdentity(Version)
@@ -1667,6 +1681,7 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 		LogFile:                    strings.TrimSpace(*logFileFlag),
 		EnableHost:                 *enableHostFlag,
 		EnableAPTUpdateChecks:      enableAPTChecks,
+		EnableKernelInventory:      enableAPTChecks && kernelAllowed(),
 		EnableDocker:               *enableDockerFlag,
 		DockerConfigured:           dockerConfigured,
 		DockerExplicitlyDisabled:   dockerExplicitlyDisabled,

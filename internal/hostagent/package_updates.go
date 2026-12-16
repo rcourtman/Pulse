@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
 const (
@@ -29,14 +30,15 @@ var (
 // catalog allowed to mutate OS packages. Callers select a typed operation;
 // package-manager commands and flags never cross the network boundary.
 type packageUpdateManager struct {
-	platform    string
-	now         func() time.Time
-	cacheTTL    time.Duration
-	run         func(context.Context, []string, string, ...string) packageUpdateCommandResult
-	lookPath    func(string) (string, error)
-	stat        func(string) (os.FileInfo, error)
-	aptMetadata func(time.Time) (time.Time, string)
-	lease       *packageManagerLease
+	platform        string
+	now             func() time.Time
+	cacheTTL        time.Duration
+	run             func(context.Context, []string, string, ...string) packageUpdateCommandResult
+	lookPath        func(string) (string, error)
+	stat            func(string) (os.FileInfo, error)
+	aptMetadata     func(time.Time) (time.Time, string)
+	kernelInventory func(context.Context) *agentshost.KernelInventory
+	lease           *packageManagerLease
 
 	mu     sync.Mutex
 	cached *agentexec.HostPackageUpdateSnapshot
@@ -128,6 +130,11 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 	// Bind the evidence to this simulation, never to a later heartbeat.
 	if m.aptMetadata != nil && ctx.Err() == nil {
 		snapshot.APTRefreshMarkerAt, snapshot.APTMetadataIssue = m.aptMetadata(snapshot.CheckedAt)
+	}
+	// Only a locally authorised report inspector sets this callback.
+	// A failed inventory must not invalidate APT counts or change action hashes.
+	if m.kernelInventory != nil && ctx.Err() == nil {
+		snapshot.KernelInventory = m.kernelInventory(ctx)
 	}
 	snapshot.RebootRequired = m.hostRebootRequired()
 	m.storeSnapshot(snapshot)
@@ -395,5 +402,6 @@ func (m *packageUpdateManager) storeSnapshot(snapshot agentexec.HostPackageUpdat
 
 func cloneHostPackageUpdateSnapshot(snapshot agentexec.HostPackageUpdateSnapshot) agentexec.HostPackageUpdateSnapshot {
 	snapshot.Packages = append([]agentexec.HostPackageUpdate(nil), snapshot.Packages...)
+	snapshot.KernelInventory = snapshot.KernelInventory.Clone()
 	return snapshot
 }
