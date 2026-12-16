@@ -664,6 +664,90 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             with self.subTest(clock_phrase=phrase):
                 self.assertIn(phrase, self.guide)
 
+    def test_machines_and_docker_ui_session_scope_gating_match_source(self) -> None:
+        trust_doc = ROOT / "docs/OPERATIONAL_TRUST.md"
+        trust_mirror = ROOT / "frontend-modern/public/docs/OPERATIONAL_TRUST.md"
+        docker_doc = ROOT / "docs/DOCKER.md"
+        docker_mirror = ROOT / "frontend-modern/public/docs/DOCKER.md"
+        self.assertEqual(trust_doc.read_bytes(), trust_mirror.read_bytes())
+        self.assertEqual(docker_doc.read_bytes(), docker_mirror.read_bytes())
+
+        trust_guide = plain(trust_doc.read_text(encoding="utf-8"))
+        docker_guide = plain(docker_doc.read_text(encoding="utf-8"))
+
+        capabilities_ts = (
+            ROOT / "frontend-modern/src/stores/sessionSettingsCapabilities.ts"
+        ).read_text(encoding="utf-8")
+        machines_tsx = (
+            ROOT / "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+        ).read_text(encoding="utf-8")
+        docker_drawer_tsx = (
+            ROOT / "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx"
+        ).read_text(encoding="utf-8")
+        docker_logs_tsx = (
+            ROOT / "frontend-modern/src/features/docker/DockerLiveLogs.tsx"
+        ).read_text(encoding="utf-8")
+        docker_ports_tsx = (
+            ROOT / "frontend-modern/src/features/docker/DockerPortChecksNotice.tsx"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "export function sessionCanWriteOrgSettings(): boolean",
+            "export function sessionCanManageDocker(): boolean",
+            "export function sessionCanManageDockerPortChecks(): boolean",
+        ):
+            with self.subTest(capability_marker=marker):
+                self.assertIn(marker, capabilities_ts)
+
+        self.assertIn(
+            "const canManageMachines = () => !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();",
+            machines_tsx,
+        )
+        self.assertIn(
+            "const canManageDocker = () => !presentationPolicyIsReadOnly() && sessionCanManageDocker();",
+            docker_drawer_tsx,
+        )
+        self.assertIn(
+            "const canManageDocker = () => !presentationPolicyIsReadOnly() && sessionCanManageDocker();",
+            docker_logs_tsx,
+        )
+        self.assertIn(
+            "Live reads require an administrator session on your Pulse instance.",
+            docker_logs_tsx,
+        )
+        self.assertIn(
+            "const canManagePortChecks =",
+            docker_ports_tsx,
+        )
+        self.assertIn(
+            "!presentationPolicyIsReadOnly() && sessionCanManageDockerPortChecks();",
+            docker_ports_tsx,
+        )
+
+        for phrase in (
+            "Non-admin browser viewers and API tokens without settings:write (or *) likewise hide the Actions column and Remove from Pulse controls",
+            "while keeping read-only machine facts visible",
+        ):
+            with self.subTest(trust_phrase=phrase):
+                self.assertIn(phrase, trust_guide)
+
+        for phrase in (
+            "Docker port-check suggestions notice and its background GET /api/availability-targets/docker-suggestions poll",
+            "browser sessions with Availability access, or API tokens carrying both settings:read and settings:write, or *",
+            "hide the notice and skip polling so they do not trigger 403 requests",
+        ):
+            with self.subTest(availability_phrase=phrase):
+                self.assertIn(phrase, self.guide)
+
+        for phrase in (
+            "organization administrator (or an API token with docker:manage or *) in a non-read-only session",
+            'Live reads require an administrator session on your Pulse instance.',
+            "Check updates (and Update all when shown) require a non-read-only organization-admin session or an API token with docker:manage (or *)",
+            "still see host facts and update counts, but the action buttons are hidden",
+        ):
+            with self.subTest(docker_phrase=phrase):
+                self.assertIn(phrase, docker_guide)
+
 
 if __name__ == "__main__":
     unittest.main()

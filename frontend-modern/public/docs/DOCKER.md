@@ -272,8 +272,12 @@ the reason shows "Failing" until it updates.
 
 In **Docker → Applications**, select the runtime and Compose project, open
 **Live container logs**, choose a container and select **Follow logs**. An
-administrator can read the latest 30 lines again at each agent report. Closing
-the panel or choosing **Stop following** clears the displayed lines.
+organization administrator (or an API token with `docker:manage` or `*`) in a
+non-read-only session can read the latest 30 lines again at each agent report.
+Closing the panel or choosing **Stop following** clears the displayed lines.
+Read-only, demo, non-admin, and unscoped token sessions cannot follow live logs
+and see `"Live reads require an administrator session on your Pulse instance."`
+instead.
 
 To allow these reads, set `PULSE_ENABLE_LIVE_LOGS=true` in the Docker agent’s
 service environment and restart it. For a manually launched agent, use
@@ -497,6 +501,8 @@ end-to-end application or data-integrity test.
 ### Batch Updates
 
 Updates run as reviewed per-container actions, so there is currently no bulk update flow: update each container individually with its own update button. The **"Update all"** button in the host drawer only points you to the per-container buttons.
+
+In the Docker host drawer, **Check updates** (and **Update all** when shown) require a non-read-only organization-admin session or an API token with `docker:manage` (or `*`). Non-admin viewers, read-only/demo sessions, and tokens without `docker:manage` still see host facts and update counts, but the action buttons are hidden.
 
 ### Safety Features
 
