@@ -32,7 +32,7 @@ import { hideTooltip, showPressedTooltip } from '@/components/shared/Tooltip';
 import { useMenuButton } from '@/components/shared/useMenuButton';
 import { notificationStore } from '@/stores/notifications';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
-import { sessionCanReadInfrastructureSettings } from '@/stores/sessionSettingsCapabilities';
+import { sessionCanWriteOrgSettings } from '@/stores/sessionSettingsCapabilities';
 import type { ActionDetailResponse } from '@/types/actionAudit';
 import type { Resource } from '@/types/resource';
 import { asTrimmedString } from '@/utils/stringUtils';
@@ -207,8 +207,9 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
         undefined,
     }),
   );
+  // POST /api/agent-install-command requires RequireOrgAdmin + settings:write.
   const canManageHostCommands = () =>
-    !presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings();
+    !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();
   const isCommandsDisabledForAction = (action: DockerContainerLifecycleAction) =>
     isDockerContainerLifecycleHostCommandsDisabled(
       props.resource,

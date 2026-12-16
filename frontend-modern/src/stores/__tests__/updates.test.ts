@@ -460,4 +460,54 @@ describe('updateStore', () => {
     expect(mockCheckForUpdates).not.toHaveBeenCalled();
     expect(updateStore.updateInfo()?.dockerUpdate).toEqual(dockerUpdate);
   });
+
+  it('does not leak cached admin update info to non-admin or hosted sessions', async () => {
+    const { syncSessionPresentationPolicy } = await import('@/stores/sessionPresentationPolicy');
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { systemSettingsRead: false, infrastructureRead: true } as never,
+    });
+    mockGetVersion.mockResolvedValue(baseVersionInfo);
+    localStorage.setItem(
+      STORAGE_KEYS.UPDATES,
+      JSON.stringify({
+        lastCheck: Date.now(),
+        updateInfo: baseUpdateInfo,
+      }),
+    );
+
+    const updateStore = await loadUpdateStore();
+    await updateStore.checkForUpdates();
+
+    expect(mockGetVersion).toHaveBeenCalledTimes(1);
+    expect(mockCheckForUpdates).not.toHaveBeenCalled();
+    expect(updateStore.versionInfo()?.version).toBe('v1.0.0');
+    expect(updateStore.updateAvailable()).toBe(false);
+    expect(updateStore.updateInfo()).toBeNull();
+    expect(updateStore.isUpdateVisible()).toBe(false);
+  });
+
+  it('does not fall back to cached admin update info when version check fails for a non-admin session', async () => {
+    const { syncSessionPresentationPolicy } = await import('@/stores/sessionPresentationPolicy');
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { systemSettingsRead: false } as never,
+    });
+    localStorage.setItem(
+      STORAGE_KEYS.UPDATES,
+      JSON.stringify({
+        lastCheck: Date.now(),
+        updateInfo: baseUpdateInfo,
+      }),
+    );
+    mockGetVersion.mockRejectedValue(new Error('Failed to fetch'));
+
+    const updateStore = await loadUpdateStore();
+    await updateStore.checkForUpdates();
+
+    expect(updateStore.updateAvailable()).toBe(false);
+    expect(updateStore.updateInfo()).toBeNull();
+    expect(updateStore.isUpdateVisible()).toBe(false);
+    expect(mockCheckForUpdates).not.toHaveBeenCalled();
+  });
 });

@@ -542,10 +542,10 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
                 "View command",
                 "Self-signed HTTPS certificate?",
                 "Open Agent Doctor",
-                "non-read-only sessions with infrastructure-settings read access"
+                "non-read-only administrator or organization manager sessions with `settings:write` access"
                 if rel == "docs/UNIFIED_AGENT.md"
-                else "non-read-only session with infrastructure-settings read access",
-                "Sessions without infrastructure-settings read access (such as non-admin viewers or scoped API tokens without `settings:read`) keep locked **Update** pills and disabled container lifecycle controls passive",
+                else "non-read-only administrator or organization manager session with `settings:write` access",
+                "Sessions without organization-settings write access (such as non-admin viewers or scoped API tokens without `settings:write`) keep locked **Update** pills and disabled container lifecycle controls passive",
                 "In read-only sessions, container **Update** pills stay read-only status badges, container **Start**, **Stop**, and **Restart** controls are replaced by `—` in table rows and omitted from the resource detail drawer, and **Settings → Infrastructure → Manage** hides **Enable remote commands**.",
             ):
                 with self.subTest(doc=rel, phrase=phrase):
@@ -570,6 +570,16 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
         for source_name, content, marker in (
             ("ContainerUpdateBadge.tsx", update_badge_src, "state.isReadOnly()"),
             (
+                "EnableRemoteCommandsDialog.tsx",
+                dialog_src,
+                "const canGenerateCommand = () => !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();",
+            ),
+            (
+                "EnableRemoteCommandsDialog.tsx",
+                dialog_src,
+                "!presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings()",
+            ),
+            (
                 "useContainerUpdateButtonState.ts",
                 update_state_src,
                 "const isReadOnly = () => presentationPolicyIsReadOnly();",
@@ -577,12 +587,12 @@ class AIAutonomyHelpDocsTest(unittest.TestCase):
             (
                 "useContainerUpdateButtonState.ts",
                 update_state_src,
-                "sessionCanReadInfrastructureSettings()",
+                "sessionCanWriteOrgSettings()",
             ),
             (
                 "DockerContainerLifecycleControls.tsx",
                 lifecycle_src,
-                "!presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings()",
+                "!presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings()",
             ),
             (
                 "DockerContainerLifecycleControls.tsx",

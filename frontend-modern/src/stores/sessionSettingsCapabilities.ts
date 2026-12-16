@@ -121,6 +121,27 @@ export function sessionCanReadSystemSettings(): boolean {
 }
 
 /**
+ * Mirrors the RequireAdmin + settings:write gate on POST /api/updates/apply
+ * and POST /api/updates/rollback. Auth-free installs and unresolved sessions
+ * pass; API tokens require `settings:write` or `*`, while browser/proxy
+ * sessions require instance administration (`systemSettingsRead`), excluding
+ * non-admin viewers and org-scoped managers.
+ */
+export function sessionCanApplySystemUpdates(): boolean {
+  if (!sessionCanWriteSettings()) {
+    return false;
+  }
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return true;
+  }
+  const scopes = sessionSettingsTokenScopes();
+  if (scopes) {
+    return scopes.includes('*') || scopes.includes(SETTINGS_WRITE_SCOPE);
+  }
+  return sessionSettingsCapabilities()?.systemSettingsRead === true;
+}
+
+/**
  * Mirrors the RequireAdmin + settings:write gate on /api/discover.
  */
 export function sessionCanDiscoverNodes(): boolean {

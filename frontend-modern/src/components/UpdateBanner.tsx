@@ -7,6 +7,11 @@ import XIcon from 'lucide-solid/icons/x';
 import { ActionIconButton, Button, CopyValueButton } from '@/components/shared/Button';
 import { updateStore } from '@/stores/updates';
 import { runtimeCapabilities } from '@/stores/license';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanApplySystemUpdates,
+  sessionCanReadSystemSettings,
+} from '@/stores/sessionSettingsCapabilities';
 import { UpdatesAPI, type UpdatePlan } from '@/api/updates';
 import { UpdateConfirmationModal } from './UpdateConfirmationModal';
 import { UpdateReadinessChecksPanel, getUpdateReadinessCounts } from './UpdateReadinessChecksPanel';
@@ -44,10 +49,17 @@ export function UpdateBanner() {
     if (copiedTimer) clearTimeout(copiedTimer);
   });
 
-  // Fetch update plan when update info is available or retry is requested
+  const canReadUpdates = () =>
+    runtimeCapabilities()?.hosted_mode !== true && sessionCanReadSystemSettings();
+  const canApplyUpdate = () =>
+    canReadUpdates() && !presentationPolicyIsReadOnly() && sessionCanApplySystemUpdates();
+  const bannerVisible = () => updateStore.isUpdateVisible() && canReadUpdates();
+
+  // Fetch update plan when update info is available for an authorized session or retry is requested
   createEffect(() => {
+    const visible = bannerVisible();
     const info = updateStore.updateInfo();
-    const version = info?.available ? info.latestVersion?.trim() : '';
+    const version = visible && info?.available ? info.latestVersion?.trim() : '';
     planRetryCount();
     const requestID = ++latestPlanRequestID;
     setUpdatePlan(null);
@@ -114,6 +126,9 @@ export function UpdateBanner() {
   };
 
   const handleApplyUpdate = () => {
+    if (!canApplyUpdate()) {
+      return;
+    }
     if (readinessBlocked()) {
       setIsExpanded(true);
       return;
@@ -187,7 +202,7 @@ export function UpdateBanner() {
   };
 
   return (
-    <Show when={updateStore.isUpdateVisible()}>
+    <Show when={bannerVisible()}>
       <div
         data-testid="update-banner"
         role="region"
@@ -248,7 +263,14 @@ export function UpdateBanner() {
 
                 {/* Apply Update Button (automated deployments; Pro applies
                     the private build from the license server broker) */}
-                <Show when={updatePlan()?.canAutoUpdate && !isExpanded() && !readinessBlocked()}>
+                <Show
+                  when={
+                    canApplyUpdate() &&
+                    updatePlan()?.canAutoUpdate &&
+                    !isExpanded() &&
+                    !readinessBlocked()
+                  }
+                >
                   <Button type="button" variant="primary" size="sm" onClick={handleApplyUpdate}>
                     Apply Update
                   </Button>
@@ -610,14 +632,28 @@ export function UpdateBanner() {
                     <Show
                       when={readinessBlocked()}
                       fallback={
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="md"
-                          onClick={handleApplyUpdate}
+                        <Show
+                          when={canApplyUpdate()}
+                          fallback={
+                            <p
+                              data-testid="update-banner-apply-restricted"
+                              class="text-xs text-blue-800 dark:text-blue-200"
+                            >
+                              {presentationPolicyIsReadOnly()
+                                ? 'Applying updates is unavailable in read-only mode.'
+                                : 'Applying updates from Pulse requires write access (settings:write).'}
+                            </p>
+                          }
                         >
-                          Apply Update Automatically
-                        </Button>
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="md"
+                            onClick={handleApplyUpdate}
+                          >
+                            Apply Update Automatically
+                          </Button>
+                        </Show>
                       }
                     >
                       <button
@@ -660,7 +696,7 @@ export function UpdateBanner() {
 
       {/* Update Confirmation Modal */}
       <UpdateConfirmationModal
-        isOpen={showConfirmModal()}
+        isOpen={showConfirmModal() && canApplyUpdate()}
         onClose={() => setShowConfirmModal(false)}
         onConfirm={handleConfirmUpdate}
         currentVersion={updateStore.versionInfo()?.version || 'Unknown'}

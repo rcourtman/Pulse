@@ -9,7 +9,7 @@ import {
   updateStates,
 } from '@/stores/containerUpdates';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
-import { sessionCanReadInfrastructureSettings } from '@/stores/sessionSettingsCapabilities';
+import { sessionCanWriteOrgSettings } from '@/stores/sessionSettingsCapabilities';
 import { areSystemSettingsLoaded, shouldHideDockerUpdateActions } from '@/stores/systemSettings';
 import { getActionReadinessRefusal } from '@/utils/actionReadiness';
 import type { ActionDetailResponse } from '@/types/actionAudit';
@@ -130,10 +130,9 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
       reasonCode: updateUnavailableReasonCode(),
       hostCommandsEnabled: effectiveHostCommandsEnabled(),
     });
+  // POST /api/agent-install-command requires RequireOrgAdmin + settings:write.
   const canEnableRemoteCommands = () =>
-    isHostCommandsDisabled() &&
-    !presentationPolicyIsReadOnly() &&
-    sessionCanReadInfrastructureSettings();
+    isHostCommandsDisabled() && !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();
   const hostCommandTarget = createMemo<EnableRemoteCommandsTarget | null>(() => {
     if (!enableCommandsOpen()) return null;
     const base = props.hostCommandAccess;

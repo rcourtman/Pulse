@@ -29,6 +29,11 @@ import { getButtonClass } from '@/components/shared/buttonModel';
 import { Dialog } from '@/components/shared/Dialog';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { notificationStore } from '@/stores/notifications';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanReadInfrastructureSettings,
+  sessionCanWriteOrgSettings,
+} from '@/stores/sessionSettingsCapabilities';
 import type { SecurityStatus } from '@/types/config';
 import type { Resource } from '@/types/resource';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -221,6 +226,10 @@ export const EnableRemoteCommandsDialog: Component<EnableRemoteCommandsDialogPro
   const isHttps = createMemo(() => baseUrl().trim().toLowerCase().startsWith('https://'));
   const platform = createMemo(() => resolveTargetCommandPlatform(effectiveTarget()));
   const isLeastPrivilege = createMemo(() => isLeastPrivilegeAgentTarget(effectiveTarget()));
+  // POST /api/agent-install-command requires RequireOrgAdmin + settings:write.
+  const canGenerateCommand = () => !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();
+  const canOpenInfrastructureLinks = () =>
+    !presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings();
 
   const commandReady = createMemo(() => {
     if (isLeastPrivilege() || isEnabled()) return false;
@@ -275,7 +284,7 @@ export const EnableRemoteCommandsDialog: Component<EnableRemoteCommandsDialogPro
 
   const handleGenerateCommand = async () => {
     const target = effectiveTarget();
-    if (!target || generating()) return;
+    if (!target || generating() || !canGenerateCommand()) return;
     setGenerating(true);
     setError('');
     try {
@@ -401,8 +410,9 @@ export const EnableRemoteCommandsDialog: Component<EnableRemoteCommandsDialogPro
                         {target().hostName} uses the least-privilege agent profile.
                       </p>
                       <p class="mt-1">
-                        Container actions on least-privilege hosts require a separate action-runner
-                        credential. Open Agent Doctor to issue and install it.
+                        {canOpenInfrastructureLinks()
+                          ? 'Container actions on least-privilege hosts require a separate action-runner credential. Open Agent Doctor to issue and install it.'
+                          : 'Container actions on least-privilege hosts require a separate action-runner credential issued from Agent Doctor by an administrator or organization manager.'}
                       </p>
                     </InlineNotice>
                   }
@@ -437,17 +447,31 @@ export const EnableRemoteCommandsDialog: Component<EnableRemoteCommandsDialogPro
                               ) and gives you the one-time command to run on {target().hostName}.
                             </p>
                           </div>
-                          <div>
-                            <Button
-                              type="button"
-                              variant="primary"
-                              size="sm"
-                              isLoading={generating()}
-                              onClick={() => void handleGenerateCommand()}
-                            >
-                              Generate command for {target().hostName}
-                            </Button>
-                          </div>
+                          <Show
+                            when={canGenerateCommand()}
+                            fallback={
+                              <InlineNotice
+                                tone="info"
+                                data-testid="enable-remote-commands-restricted"
+                              >
+                                {presentationPolicyIsReadOnly()
+                                  ? 'Generating a host install command is unavailable in read-only mode.'
+                                  : 'Generating a command-capable install token requires write access (settings:write) in an administrator or organization manager session.'}
+                              </InlineNotice>
+                            }
+                          >
+                            <div>
+                              <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                isLoading={generating()}
+                                onClick={() => void handleGenerateCommand()}
+                              >
+                                Generate command for {target().hostName}
+                              </Button>
+                            </div>
+                          </Show>
                         </div>
                       }
                     >
@@ -608,7 +632,7 @@ export const EnableRemoteCommandsDialog: Component<EnableRemoteCommandsDialogPro
 
             <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3">
               <div>
-                <Show when={!isEnabled() && !isLeastPrivilege()}>
+                <Show when={!isEnabled() && !isLeastPrivilege() && canOpenInfrastructureLinks()}>
                   <a
                     href={installerHref()}
                     onClick={props.onClose}
@@ -627,7 +651,7 @@ export const EnableRemoteCommandsDialog: Component<EnableRemoteCommandsDialogPro
                       <Button type="button" variant="outline" size="sm" onClick={props.onClose}>
                         Close
                       </Button>
-                      <Show when={isLeastPrivilege()}>
+                      <Show when={isLeastPrivilege() && canOpenInfrastructureLinks()}>
                         <a
                           href={agentDoctorHref()}
                           class={getButtonClass({ variant: 'primary', size: 'sm' })}

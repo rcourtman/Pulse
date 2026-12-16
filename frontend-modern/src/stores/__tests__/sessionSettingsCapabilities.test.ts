@@ -3,6 +3,7 @@ import {
   sessionCanAccessAlertConfiguration,
   sessionCanAccessAlertDestinations,
   sessionCanAccessAlertPolicyConfiguration,
+  sessionCanApplySystemUpdates,
   sessionCanApproveActions,
   sessionCanDiscoverNodes,
   sessionCanEditOperatorStateRemediation,
@@ -514,5 +515,56 @@ describe('sessionSettingsCapabilities', () => {
     // Auth-free install passes
     syncSessionPresentationPolicy({ requiresAuth: false, settingsCapabilities: undefined });
     expect(sessionCanEditOperatorStateRemediation()).toBe(true);
+  });
+
+  it('mirrors RequireAdmin + settings:write for sessionCanApplySystemUpdates', () => {
+    // Instance admin browser/proxy session
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({ systemSettingsRead: true, discoveryRead: true }),
+    });
+    expect(sessionCanApplySystemUpdates()).toBe(true);
+
+    // Org-scoped manager (can manage org infrastructure, not instance server updates)
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({ infrastructureRead: true, systemSettingsRead: false }),
+    });
+    expect(sessionCanApplySystemUpdates()).toBe(false);
+
+    // Non-admin viewer
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: capabilities({ systemSettingsRead: false }),
+    });
+    expect(sessionCanApplySystemUpdates()).toBe(false);
+
+    // settings:read-only API token can read update plans but cannot POST /api/updates/apply
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: capabilities({ systemSettingsRead: true }),
+    });
+    expect(sessionCanReadSystemSettings()).toBe(true);
+    expect(sessionCanApplySystemUpdates()).toBe(false);
+
+    // settings:write or wildcard API token passes
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['settings:read', 'settings:write'],
+      settingsCapabilities: capabilities({ systemSettingsRead: true }),
+    });
+    expect(sessionCanApplySystemUpdates()).toBe(true);
+
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['*'],
+      settingsCapabilities: capabilities({ systemSettingsRead: true }),
+    });
+    expect(sessionCanApplySystemUpdates()).toBe(true);
+
+    // Auth-free install passes
+    syncSessionPresentationPolicy({ requiresAuth: false, settingsCapabilities: undefined });
+    expect(sessionCanApplySystemUpdates()).toBe(true);
   });
 });
