@@ -2,6 +2,7 @@ import { For, Match, Show, Switch, createMemo, createSignal } from 'solid-js';
 import { useResources } from '@/hooks/useResources';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { Card } from '@/components/shared/Card';
+import { PageHeader } from '@/components/shared/PageHeader';
 import { FilterButtonGroup } from '@/components/shared/FilterButtonGroup';
 import { SearchField } from '@/components/shared/SearchField';
 import { AptPermission } from '@/components/AptChecks';
@@ -81,7 +82,7 @@ export default function SoftwareUpdates() {
   );
   return (
     <section class="space-y-3 text-base-content" aria-label="Software updates">
-      <h1 class="sr-only">Software updates</h1>
+      <PageHeader title="Software updates" class="sr-only" updateDocumentTitle={false} />
       <Switch>
         <Match when={error?.()}>
           <div role="alert">

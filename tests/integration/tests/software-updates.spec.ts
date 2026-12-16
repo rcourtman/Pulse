@@ -415,11 +415,15 @@ test("development builds open software updates from the header and on reload", a
   await expect(
     page.getByText("The agent last reported 0 pending packages."),
   ).toBeVisible();
-  const mirror = page.getByRole("button", { name: /Mirror/ });
-  await expect(mirror.locator("xpath=ancestor::tr")).toContainText(
-    "APT list refresh unknown",
+  const mirror = page.getByRole("row", { name: /Mirror/ });
+  await expect(mirror).toContainText("APT list refresh unknown");
+  // On phones the row is the touch target. The chevron remains keyboard accessible.
+  if (test.info().project.use.hasTouch) await mirror.tap();
+  else await mirror.click();
+  await expect(mirror.getByRole("button")).toHaveAttribute(
+    "aria-expanded",
+    "true",
   );
-  await mirror.click();
   await expect(
     page.getByText("The agent last reported 2 pending packages."),
   ).toBeVisible();
