@@ -288,11 +288,16 @@ jobs:
         with:
           persist-credentials: false
 
-      # Same provider, pins and e2e_runtime contract as the former nine builds.
+      # All inputs are public. A rejected Docker Hub login inherited from
+      # the hosted runner would fail both builds and the pinned seed pull.
       # A provider refusal remains terminal: no mirror, login or pull retry.
       - name: Build and bind the test images
         id: bundle
-        run: python3 scripts/e2e_test_images.py build "$RUNNER_TEMP/pulse-e2e-images"
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/pulse-e2e-docker
+        run: |
+          mkdir -m 700 "$DOCKER_CONFIG"
+          python3 scripts/e2e_test_images.py build "$RUNNER_TEMP/pulse-e2e-images"
 
       - name: Upload this run's exact test images
         id: images

@@ -1049,7 +1049,11 @@ stub builds, workflow success, releases and installed recovery remain distinct.
 
 The secret-free Core E2E workflow builds its existing `e2e_runtime` server and
 mock GitHub images once after tier validation. It also pulls the unchanged,
-committed Alpine seed pin once. The stable browser shards and non-mock agent
+committed Alpine seed pin once. Only the producer step uses a fresh Docker
+client directory outside the checkout and artifact. Both builds and the seed
+pull use public images without inheriting the hosted runner's Docker Hub login.
+An existing directory fails the step before Docker runs.
+The stable browser shards and non-mock agent
 registration job load the same short-retention, current-run artifact by its
 producer's immutable artifact ID; they do not select another run, image cache,
 registry, credential or rebuild fallback. Local compose keeps its pinned seed

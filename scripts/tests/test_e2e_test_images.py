@@ -406,7 +406,15 @@ class E2EImageWorkflowTest(unittest.TestCase):
             producer,
         )
         self.assertIn("timeout-minutes: 30", producer)
-        self.assertIn('python3 scripts/e2e_test_images.py build "$RUNNER_TEMP/pulse-e2e-images"', producer)
+        self.assertIn(
+            '        id: bundle\n'
+            '        env:\n'
+            '          DOCKER_CONFIG: ${{ runner.temp }}/pulse-e2e-docker\n'
+            '        run: |\n'
+            '          mkdir -m 700 "$DOCKER_CONFIG"\n'
+            '          python3 scripts/e2e_test_images.py build "$RUNNER_TEMP/pulse-e2e-images"\n',
+            producer,
+        )
         self.assertIn("artifact-id: ${{ steps.images.outputs.artifact-id }}", producer)
         self.assertIn("manifest-sha256: ${{ steps.bundle.outputs.manifest-sha256 }}", producer)
         self.assertIn("if-no-files-found: error", producer)
@@ -477,6 +485,8 @@ class E2EImageWorkflowTest(unittest.TestCase):
     def test_rebuild_cross_run_and_ignored_admission_mutants_rejected(self):
         source = WORKFLOW.read_text()
         for old, new in (
+            ("DOCKER_CONFIG: ${{ runner.temp }}/pulse-e2e-docker", "DOCKER_CONFIG: ~/.docker"),
+            ('mkdir -m 700 "$DOCKER_CONFIG"', 'mkdir -p "$DOCKER_CONFIG"'),
             ("needs: [tier-selection, test-images]", "needs: tier-selection"),
             ("  test-images:\n    name: Build source-bound E2E images once\n    needs: scope\n    if: needs.scope.outputs.proof_only != 'true' && needs.scope.outputs.docs_only != 'true'\n",
              "  test-images:\n    name: Build source-bound E2E images once\n    needs: scope\n"),
