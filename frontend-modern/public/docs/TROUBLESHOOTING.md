@@ -307,7 +307,7 @@ Use observations from the original failure, not a new diagnostic run:
 | --- | --- |
 | Pulse's page does not open | Check the [installation and service distinction](INSTALL.md#installation-did-not-reach-a-usable-server) and [connection path](#connection-refused). A healthy response from another address, proxy or earlier time does not establish this page's availability. |
 | Sign-in succeeds and the page stays on “Connecting to Pulse” | Authentication worked for that attempt; the dashboard still did not become usable. A successful `/ws` upgrade or welcome message opens the transport, but does not establish receipt of initial state. It does not identify a lock owner or prove a proxy, browser-cache or credential fault. |
-| The dashboard opens but readings stop advancing | Compare the affected resource's last visible observation with the original incident time. An open connection does not prove that collection or delivery continues; a current value, a retained value and stored History are separate evidence. Follow the [missing-data checks](FAQ.md#no-data-showing) for the affected source. |
+| The dashboard opens but readings stop advancing | Compare the affected resource's last visible observation with the original incident time. An open connection does not prove that collection or delivery continues. A current value, a retained value and stored History are separate evidence. On the [Map](MAP.md#read-the-map), healthy green dots switch to **not reporting** after two minutes without a new sample while keeping warnings, critical findings and powered-off states visible. Follow the [missing-data checks](FAQ.md#no-data-showing) for the affected source. |
 
 Keep the failure time and timezone, running server version and exact displayed
 message when already available. If you already have browser network evidence,
@@ -520,8 +520,14 @@ Identify which request failed before clearing cookies or changing credentials:
   expired session, not a wrong password. Open the same public Pulse URL in a
   fresh browser session and sign in through the configured method. Preserve any
   working administrator session; do not clear unrelated sites' cookies.
-- **SSO or proxy login:** see [OIDC `invalid_client` after saving](OIDC.md#invalid_client-after-saving-an-oidc-provider).
-  For other SSO errors, ask your provider or Pulse admin. Proxy signed you in
+- **SSO or proxy login:** see [OIDC `invalid_client` after saving](OIDC.md#invalid_client-after-saving-an-oidc-provider)
+  and the [OIDC and SAML error reference](OIDC.md#-troubleshooting). The login
+  screen maps known OIDC and SAML redirect error codes (`oidc_error` and
+  `saml_error`, such as `oidc_init_failed`, `nonce_mismatch`, `missing_subject`,
+  `provider_not_initialized`, and standard OAuth2/OIDC provider errors like
+  `access_denied`) to specific messages and falls back to a safe generic notice
+  for unrecognised codes without reflecting arbitrary query text. For other SSO
+  errors, ask your provider or Pulse admin. Proxy signed you in
   but Pulse refused? See [proxy authentication](PROXY_AUTH.md). A local lockout
   reset does not repair provider accounts or missing trusted proxy headers.
 - **Local login form:** an **Account locked** response gives the remaining wait.
@@ -1587,18 +1593,32 @@ alert was generated, routed or delivered to the intended recipient.
   delivery to that destination. Their absence does not establish whether the
   workload recovered: check fresh readings and the incident state separately.
 - Use **Recent delivery activity** to correlate the original alert, destination
-  and absolute timestamp, including held-notification reasons. An empty window
+  and absolute timestamp, including plain-language suppression and
+  held-notification reasons (also shown in **Alerts → Overview**). An empty window
   is not proof of healthy delivery; an **unavailable** read is not an empty log.
   Do not create an outage or repeat a notification storm to populate it.
+- If a change to **Thresholds**, **Schedule → Quiet hours**, or enabled
+  **Notifications** destinations does not take effect, check the unsaved-changes
+  bar: pre-save validation shows the blocking error with a one-click **Open**
+  jump button to the affected tab and card, and a server save failure keeps a
+  dismissible error banner that distinguishes a partial save (**Thresholds and
+  schedule were saved, but notification destinations failed to save**) from a
+  full save failure.
 
 #### Recover retained delivery failures
 
 Pulse shows a delivery warning for failed or dead-lettered notifications in its
 persistent queue, not for every recoverable retry. Authentication,
 configuration and rejected failures stop automatic retries as soon as they are
-classified, even with attempts left. A terminal failure can therefore appear
+classified, even with attempts left. On **Alerts → Notifications**, non-retryable
+causes (**Authentication failure**, **Configuration problem**, **Rejected by
+destination**, and **TLS failure**) carry a **Not retried** tag next to their
+count in **Failure causes (last 7 days)** and on failed rows in **Recent delivery
+activity**, where you can select a cause or use the **Cause (recent list)**
+filter chips to isolate matching attempts. A terminal failure can therefore appear
 without exhausting the retry budget; waiting alone will not resend it. See
-[webhook retry behaviour](WEBHOOKS.md#-delivery-contract) for HTTP exceptions,
+[Alerting delivery health](ALERTING.md#read-delivery-health-and-status-banners)
+and [webhook retry behaviour](WEBHOOKS.md#-delivery-contract) for HTTP exceptions,
 transient failures and the normal queued attempt limit.
 
 **Recent delivery activity** masks recognised credentials in URLs, **not all
@@ -1781,7 +1801,12 @@ a successful **Test Connection** does not prove collection has recovered.
   (`/truenas/storage`) for pools, datasets and disks, and **TrueNAS → Protection**
   (`/truenas/protection`) for snapshots and replication. These are tabs within
   TrueNAS, not separate top-level Storage or Recovery pages.
-- For data that stops refreshing, use the [TrueNAS polling checks](TRUENAS.md#stale-truenas-data)
+- For data that stops refreshing, check whether **TrueNAS → Storage**,
+  **Services**, **Apps**, **VMs**, or **Shares** shows a collection-failure
+  banner (`Some TrueNAS ... collections failed.`) or a staleness banner
+  (`Some TrueNAS ... readings are stale.`), each with a live-ticking
+  `Last TrueNAS reading: ...` detail line, and follow the
+  [TrueNAS polling checks](TRUENAS.md#stale-truenas-data)
   before testing or restarting. A stale badge is not proof of an invalid key,
   and a successful connection test is not proof that collection has recovered.
 
