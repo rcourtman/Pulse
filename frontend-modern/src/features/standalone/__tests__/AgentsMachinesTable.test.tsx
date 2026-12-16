@@ -189,7 +189,7 @@ beforeEach(() => {
 
 afterEach(() => {
   temperatureThresholds.value = undefined;
-  syncSessionPresentationPolicy(null);
+  syncSessionPresentationPolicy({ requiresAuth: false });
   cleanup();
   setActiveAlerts(reconcile({}));
   window.localStorage.clear();
@@ -2333,5 +2333,53 @@ describe('AgentsMachinesTable', () => {
         document.querySelector('[data-agent-machine-ip-tooltip="true"]'),
       ).not.toBeInTheDocument();
     });
+  });
+
+  it('hides machine removal controls for non-admin viewers and tokens without settings:write', async () => {
+    const box = resource({
+      id: 'agent:scoped-box',
+      name: 'Scoped Box',
+      platformId: 'host-scoped-box',
+    });
+
+    // Non-admin browser viewer
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: false } as never,
+    });
+    render(() => (
+      <AgentsMachinesTable
+        resources={[box]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+    expect(screen.queryByRole('button', { name: 'Machine actions for Scoped Box' })).toBeNull();
+    await fireEvent.click(screen.getByText('Scoped Box'));
+    expect(screen.getByTestId('resource-detail-drawer')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Scoped Box from Pulse' })).toBeNull();
+
+    // settings:read-only API token (no settings:write)
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:read'],
+      settingsCapabilities: { infrastructureRead: true } as never,
+    });
+    expect(screen.queryByRole('button', { name: 'Machine actions for Scoped Box' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Scoped Box from Pulse' })).toBeNull();
+
+    // API token with settings:write restores both controls
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'settings:write'],
+      settingsCapabilities: { infrastructureRead: false } as never,
+    });
+    expect(
+      screen.getByRole('button', { name: 'Machine actions for Scoped Box' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Remove Scoped Box from Pulse' }),
+    ).toBeInTheDocument();
   });
 });

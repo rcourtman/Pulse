@@ -27,6 +27,8 @@ import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import { getAlertAttentionCopy } from '@/features/alerts/metricAlertPresentation';
 import { areSystemSettingsLoaded, shouldHideDockerUpdateActions } from '@/stores/systemSettings';
 import { useAlertsActivation } from '@/stores/alertsActivation';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanManageDocker } from '@/stores/sessionSettingsCapabilities';
 import type { Resource } from '@/types/resource';
 import { getAlertsForUnifiedResource, getOwnAlertsForUnifiedResource } from '@/utils/alerts';
 import {
@@ -164,6 +166,8 @@ export function DockerHostDrawerManagement(props: { host: Resource }) {
   });
   const updateActionsLoading = () => !areSystemSettingsLoaded();
   const updateAllHidden = () => shouldHideDockerUpdateActions();
+  // POST /api/agents/docker/runtimes/{id}/check-updates requires RequireOrgAdmin + docker:manage.
+  const canManageDocker = () => !presentationPolicyIsReadOnly() && sessionCanManageDocker();
   const checkedAt = () => cleanText(docker()?.updatesLastCheckedAt);
   const checkedAtMillis = createMemo(() => {
     const parsed = Date.parse(checkedAt());
@@ -231,37 +235,45 @@ export function DockerHostDrawerManagement(props: { host: Resource }) {
             </InlineNotice>
           )}
         </Show>
-        <div class="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={
-              updateActions.dockerActionBusy() || updateActionsLoading() || hostCommandActive()
-            }
-            aria-busy={updateActions.dockerActionBusy()}
-            onClick={() => void updateActions.queueDockerUpdateCheck()}
-            title={updateActionsLoading() ? 'Loading settings...' : undefined}
-          >
-            {updateActions.dockerActionBusy() ? 'Queuing check…' : 'Check updates'}
-          </Button>
-          <Show when={!updateAllHidden()}>
+        <Show when={canManageDocker()}>
+          <div class="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
             <Button
-              variant="primaryFlat"
+              variant="secondary"
               size="sm"
               disabled={
-                updateActions.dockerActionBusy() ||
-                updateActionsLoading() ||
-                hostCommandActive() ||
-                updatesAvailable() <= 0
+                updateActions.dockerActionBusy() || updateActionsLoading() || hostCommandActive()
               }
-              onClick={() => void updateActions.queueDockerUpdateAll()}
+              aria-busy={updateActions.dockerActionBusy()}
+              onClick={() => {
+                if (!canManageDocker()) return;
+                void updateActions.queueDockerUpdateCheck();
+              }}
+              title={updateActionsLoading() ? 'Loading settings...' : undefined}
             >
-              {updateActions.confirmUpdateAll()
-                ? 'Confirm update'
-                : `Update all${updatesAvailable() > 0 ? ` (${updatesAvailable()})` : ''}`}
+              {updateActions.dockerActionBusy() ? 'Queuing check…' : 'Check updates'}
             </Button>
-          </Show>
-        </div>
+            <Show when={!updateAllHidden()}>
+              <Button
+                variant="primaryFlat"
+                size="sm"
+                disabled={
+                  updateActions.dockerActionBusy() ||
+                  updateActionsLoading() ||
+                  hostCommandActive() ||
+                  updatesAvailable() <= 0
+                }
+                onClick={() => {
+                  if (!canManageDocker()) return;
+                  void updateActions.queueDockerUpdateAll();
+                }}
+              >
+                {updateActions.confirmUpdateAll()
+                  ? 'Confirm update'
+                  : `Update all${updatesAvailable() > 0 ? ` (${updatesAvailable()})` : ''}`}
+              </Button>
+            </Show>
+          </div>
+        </Show>
       </InfoCardFrame>
     </Show>
   );

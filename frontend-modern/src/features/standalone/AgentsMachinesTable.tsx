@@ -82,6 +82,7 @@ import { STORAGE_KEYS } from '@/utils/localStorage';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { notificationStore } from '@/stores/notifications';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanWriteOrgSettings } from '@/stores/sessionSettingsCapabilities';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 import {
   RAID_LAST_KNOWN_DEVICE_BADGE_CLASS,
@@ -1373,7 +1374,8 @@ export const AgentsMachinesTable: Component<{
       return next;
     });
   });
-  const canManageMachines = () => !presentationPolicyIsReadOnly();
+  // DELETE /api/agents/agent/{id} requires RequireOrgAdmin + settings:write.
+  const canManageMachines = () => !presentationPolicyIsReadOnly() && sessionCanWriteOrgSettings();
   const visibleMachineResources = createMemo(() =>
     props.resources.filter((machine) => !locallyRemovedResourceIds()[machine.id]),
   );

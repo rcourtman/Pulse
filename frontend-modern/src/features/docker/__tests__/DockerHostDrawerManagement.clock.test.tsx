@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
 import { MonitoringAPI } from '@/api/monitoring';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import { DockerHostDrawerManagement } from '../DockerHostDrawerOverview';
 
 vi.mock('@/stores/systemSettings', () => ({
@@ -12,6 +13,7 @@ vi.mock('@/stores/systemSettings', () => ({
 vi.mock('@/api/monitoring', () => ({ MonitoringAPI: { checkDockerUpdates: vi.fn() } }));
 
 afterEach(() => {
+  syncSessionPresentationPolicy({ requiresAuth: false });
   cleanup();
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -114,5 +116,63 @@ describe('mounted Docker update evidence', () => {
     expect(screen.getByTestId('docker-host-command-message')).toHaveTextContent(
       'Checked 4 images with no newer digests.',
     );
+  });
+
+  it('hides update controls in read-only, non-admin, and unscoped token sessions while preserving facts', () => {
+    const host = {
+      id: 'docker-lab',
+      type: 'docker-host',
+      docker: {
+        hostSourceId: 'docker-lab',
+        updatesAvailableCount: 3,
+        updatesLastCheckedAt: '2026-10-10T11:55:00Z',
+        command: {
+          type: 'update_check',
+          status: 'completed',
+          message: 'Checked 4 images; 3 updates available.',
+        },
+      },
+    } as Resource;
+
+    // Read-only demo session
+    syncSessionPresentationPolicy({
+      requiresAuth: false,
+      presentationPolicy: {
+        demoMode: true,
+        readOnly: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+      settingsCapabilities: { infrastructureRead: true } as never,
+    });
+    render(() => <DockerHostDrawerManagement host={host} />);
+    expect(screen.getByText('Container updates')).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
+    expect(screen.getByText('Completed')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Check updates' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Update all/ })).toBeNull();
+
+    // monitoring:read API token without docker:manage
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read'],
+      settingsCapabilities: { infrastructureRead: false } as never,
+    });
+    expect(screen.queryByRole('button', { name: 'Check updates' })).toBeNull();
+
+    // Non-admin browser viewer
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: false } as never,
+    });
+    expect(screen.queryByRole('button', { name: 'Check updates' })).toBeNull();
+
+    // API token with docker:manage restores Check updates
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      tokenScopes: ['monitoring:read', 'docker:manage'],
+      settingsCapabilities: { infrastructureRead: false } as never,
+    });
+    expect(screen.getByRole('button', { name: 'Check updates' })).toBeInTheDocument();
   });
 });
