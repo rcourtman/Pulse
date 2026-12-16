@@ -5901,7 +5901,24 @@ func TestProviderMSPStartupWorkflowRequiresMountedDaemonAcceptance(t *testing.T)
 	}
 	built, accepted, exact := false, false, false
 	for _, step := range job.Steps {
-		if step.Tolerant != nil || step.Conditional != nil {
+		isCacheRestore := strings.HasPrefix(step.Uses, "actions/cache/restore@")
+		isCacheSave := strings.HasPrefix(step.Uses, "actions/cache/save@")
+		if isCacheRestore {
+			if step.Conditional != nil {
+				t.Fatalf("cache restore step must not be conditional: %s", step.Name)
+			}
+			if step.With["path"] != "${{ steps.go-build-cache.outputs.path }}" {
+				t.Fatalf("cache restore must target GOCACHE only: %s", step.Name)
+			}
+		} else if isCacheSave {
+			cond, _ := step.Conditional.(string)
+			if !accepted || !strings.Contains(cond, "github.event_name == 'push'") || !strings.Contains(cond, "github.ref == 'refs/heads/main'") {
+				t.Fatalf("cache save must run only on main pushes after the startup proof passes: %s", step.Name)
+			}
+			if step.With["path"] != "${{ steps.go-build-cache.outputs.path }}" {
+				t.Fatalf("cache save must target GOCACHE only: %s", step.Name)
+			}
+		} else if step.Tolerant != nil || step.Conditional != nil {
 			t.Fatalf("startup proof step must not be optional/tolerant: %s", step.Name)
 		}
 		if strings.HasPrefix(step.Uses, "actions/checkout@") {
