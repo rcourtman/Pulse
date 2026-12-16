@@ -249,7 +249,7 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
                 self.assertIn(token, alerting_doc)
 
         for token in (
-            "Across Alerts, Maintenance, Machines, and Docker, the UI mirrors these session and token boundaries",
+            "Across Alerts, Maintenance, Machines, Docker, Actions, Patrol, and resource Manage tabs, the UI mirrors these session and token boundaries",
             "Per-alert triage and verification writes (acknowledge, snooze, clear, incident notes, per-resource monitoring-policy changes, and Maintenance Verification writes) require a writable session with `monitoring:write`",
             "Alert-policy mutations (**Thresholds** and **Schedule** tabs, **Send notifications**, **Turn on delivery**, and clearing **Alerts → History**) follow `settingsCapabilities.alertPolicyWrite` (`requireAlertPolicyManager` + `monitoring:write`)",
             "The **Notifications** tab and delivery-activity links require `settings:read` and, for browser sessions, instance-administrator or organization owner/admin authority (`RequireOrgManager`), so non-admin RBAC alert operators save threshold and schedule edits without accessing `/api/notifications/*`",

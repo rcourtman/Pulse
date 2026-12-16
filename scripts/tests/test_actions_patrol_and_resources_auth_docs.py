@@ -912,6 +912,37 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             with self.subTest(doc="OPERATIONAL_TRUST.md", token=doc_token):
                 self.assertIn(doc_token, doc)
 
+        rbac_doc_path = ROOT / "docs/RBAC.md"
+        rbac_shipped_path = ROOT / "frontend-modern/public/docs/RBAC.md"
+        self.assertEqual(
+            rbac_doc_path.read_bytes(),
+            rbac_shipped_path.read_bytes(),
+            "mirror drift for RBAC.md",
+        )
+        rbac_doc = normalized(rbac_doc_path)
+        for doc_token in (
+            "**Patrol & shared platform health notices:**",
+            "`settingsCapabilities.pulseIntelligenceRead`",
+            "`settingsCapabilities.patrolRun`",
+            "`settingsCapabilities.infrastructureRead`",
+            "shared platform health notices (outdated agent, outdated sensor setup, and APT upgrade notices)",
+            "**Resource Manage tab:**",
+            "browser and proxy sessions require `settingsCapabilities.actionApprove`",
+            "**Lifecycle**, **Never auto-remediate**, or **Automatic action limits**, or to use **Clear all overrides**",
+        ):
+            with self.subTest(doc="RBAC.md", token=doc_token):
+                self.assertIn(doc_token, rbac_doc)
+
+        unified_doc = normalized(UNIFIED_DOC)
+        for doc_token in (
+            "remediation authority (`settingsCapabilities.actionApprove` for browser and proxy sessions, or `monitoring:write` / `*` for API tokens)",
+            "Non-admin browser and proxy sessions without `settingsCapabilities.actionApprove` keep truthful readback of **Lifecycle**, **Never auto-remediate**, and **Automatic action limits**",
+            "cannot use **Clear all overrides** while any of those remediation fields is non-default",
+            "can still update monitoring mode, priority, notes, and maintenance windows cleanly",
+        ):
+            with self.subTest(doc="UNIFIED_RESOURCES.md", token=doc_token):
+                self.assertIn(doc_token, unified_doc)
+
 
 if __name__ == "__main__":
     unittest.main()
