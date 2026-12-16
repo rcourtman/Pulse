@@ -1294,6 +1294,38 @@ class SecurityDocsTest(unittest.TestCase):
             monitoring_routes,
         )
 
+    def test_security_deployment_and_api_docs_cover_watchdog_import_policy(self):
+        expectations = {
+            "PRODUCTION_SECURITY.md": (
+                "Organization backup imports (`POST /api/config/import`) enforce that same tenant outbound policy on `deadMan.pingUrl`",
+                "HTTP `403` (`Backup not imported.`) before staging anything",
+            ),
+            "SECURITY_REVIEW.md": (
+                "organization backup imports (`POST /api/config/import`) holding `archive.DeadMan.PingURL` to `CheckTenantOutboundDestination` in `checkTenantImport`",
+                "`internal/api/configapi/config_import_tenant_limits.go`",
+                "`internal/api/configapi/config_import_tenant_limits_test.go`",
+            ),
+            "DEPLOYMENT_MODELS.md": (
+                "Organization backup imports (`POST /api/config/import`) hold `deadMan.pingUrl` to that same tenant outbound policy",
+                "HTTP `403` (`Backup not imported.`) before staging anything",
+            ),
+            "API.md": (
+                "External watchdog `deadMan.pingUrl` excluded by tenant outbound policy",
+                "Organization backup imports (`POST /api/config/import`) enforce that same tenant outbound policy on `deadMan.pingUrl`",
+            ),
+        }
+        for name, phrases in expectations.items():
+            src = ROOT / "docs" / name
+            mirror = ROOT / "frontend-modern/public/docs" / name
+            self.assertEqual(src.read_bytes(), mirror.read_bytes(), f"{name} mirror out of sync")
+            norm = " ".join(src.read_text(encoding="utf-8").split())
+            for phrase in phrases:
+                with self.subTest(doc=f"docs/{name}", phrase=phrase):
+                    self.assertIn(phrase, norm)
+
+        import_limits = (ROOT / "internal/api/configapi/config_import_tenant_limits.go").read_text(encoding="utf-8")
+        self.assertIn('checkTenantImportDestination(ctx, "External watchdog", archive.DeadMan.PingURL)', import_limits)
+
 
 if __name__ == "__main__":
     unittest.main()

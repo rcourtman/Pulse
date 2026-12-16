@@ -205,7 +205,10 @@ invalid overrides), External watchdog (`/api/alerts/deadman`) save-time and
 dial-time refusal of cloud metadata hostnames and addresses plus NAT64, 6to4,
 Teredo, and ISATAP embedded IPv4 forms (`IsDeadManForbiddenIP`) alongside
 Pulse Cloud hosted-tenant HTTP `403` refusals via `withTenantOutboundPolicy`
-(leaving self-hosted LAN watchdogs unchanged), audit webhook save-time
+(leaving self-hosted LAN watchdogs unchanged) and organization backup imports
+(`POST /api/config/import`) holding `archive.DeadMan.PingURL` to
+`CheckTenantOutboundDestination` in `checkTenantImport` (returning HTTP `403`
+with `Backup not imported.` before staging anything when refused), audit webhook save-time
 validation applying the same metadata floor and embedded IPv4 checks in both
 `internal/api` and `pkg/audit`, Pulse Cloud
 hosted-tenant outbound refusals covering private, loopback, link-local, and
@@ -240,6 +243,8 @@ Starting points:
 - `internal/monitoring/deadman_test.go`
 - `internal/notifications/deadman_config.go`
 - `internal/notifications/deadman_config_test.go`
+- `internal/api/configapi/config_import_tenant_limits.go`
+- `internal/api/configapi/config_import_tenant_limits_test.go`
 - `internal/api/activity_audit_handlers.go`
 - `internal/api/audit_handlers_test.go`
 - `pkg/audit/webhook.go`

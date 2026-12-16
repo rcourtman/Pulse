@@ -1095,8 +1095,9 @@ applied. Do not automatically retry this POST after an error or lost response.
 
 HTTP 403 with `Backup not imported.` means nothing was saved. A tenant manager
 or organization-bound token cannot import a backup that connects Pulse to an
-address [organization admins cannot use](MULTI_TENANT.md), or that adds
-Apprise command-line targets. An instance administrator can import it.
+address [organization admins cannot use](MULTI_TENANT.md) (including an
+External watchdog `deadMan.pingUrl` excluded by tenant outbound policy), or
+that adds Apprise command-line targets. An instance administrator can import it.
 
 HTTP 409 can mean an import is still running or the same backup was submitted
 recently. It does not establish the original attempt's outcome. The duplicate
@@ -1549,7 +1550,10 @@ it, use the snooze and unsnooze endpoints below.
   IPv4 transition addresses) and same-host targets with `400`. On hosted
   Pulse Cloud, organization administrators are also held to the tenant
   outbound policy and receive `403` without persisting when saving a
-  private-network ping URL.
+  private-network ping URL. Organization backup imports (`POST /api/config/import`)
+  enforce that same tenant outbound policy on `deadMan.pingUrl` and refuse the
+  archive with `403` (`Backup not imported.`) before staging anything when it
+  targets a blocked address.
 - `GET /api/alerts/deadman/status` — live watchdog health, monitor-loop
   progress (or the last poll or agent-intake progress while stalled), sanitized
   delivery failure state, and the most recent restart interruption, never
