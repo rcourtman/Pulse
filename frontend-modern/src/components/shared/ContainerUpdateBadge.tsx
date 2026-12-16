@@ -282,6 +282,7 @@ export const UpdateButton: Component<UpdateButtonProps> = (props) => {
       hasContainerUpdateCurrent(props.updateStatus) ||
       isContainerUpdateUncheckable(props.updateStatus) ||
       state.isUpdateUnavailable() ||
+      state.isReadOnly() ||
       (state.settingsLoaded() && state.shouldHideButton()));
 
   return (

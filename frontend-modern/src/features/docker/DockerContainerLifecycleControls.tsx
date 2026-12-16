@@ -130,6 +130,14 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
     });
   };
 
+  const isReadOnly = () => presentationPolicyIsReadOnly();
+
+  createEffect(() => {
+    if (isReadOnly() && menuOpen()) {
+      menuButton.closeMenu(false);
+    }
+  });
+
   createEffect(() => {
     if (!menuOpen() || typeof window === 'undefined') return;
     updateMenuPosition();
@@ -153,6 +161,7 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
     action: DockerContainerLifecycleAction,
     options?: { bypassReadinessCheck?: boolean },
   ) => {
+    if (isReadOnly()) return;
     const disabledReason = options?.bypassReadinessCheck
       ? undefined
       : getDockerContainerLifecycleDisabledReason(props.resource, action);
@@ -256,234 +265,250 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
   };
 
   return (
-    <div
-      class={`inline-flex items-center justify-center gap-1 ${props.class ?? ''}`.trim()}
-      data-prevent-toggle
-      data-docker-container-actions-surface={props.surface ?? 'docker-page'}
-      data-docker-lifecycle-menu-root
+    <Show
+      when={!isReadOnly()}
+      fallback={
+        props.surface === 'resource-detail' ? null : (
+          <span
+            class="text-xs text-muted"
+            data-docker-lifecycle-readonly="true"
+            aria-label="Container actions unavailable in read-only mode"
+            title="Container actions are disabled in read-only mode"
+          >
+            —
+          </span>
+        )
+      }
     >
-      <Show
-        when={props.collapsed}
-        fallback={
-          <For each={DOCKER_CONTAINER_LIFECYCLE_ACTIONS}>
-            {(spec) => {
-              const unavailable = () =>
-                Boolean(getDockerContainerLifecycleDisabledReason(props.resource, spec.action));
-              const canEnable = () =>
-                unavailable() &&
-                isCommandsDisabledForAction(spec.action) &&
-                canManageHostCommands();
-              const busy = () => planningAction() !== null && planningAction() !== spec.action;
-              const Icon = iconForAction(spec.action);
-              return (
-                <button
-                  type="button"
-                  class={`${buttonBaseClass} ${
-                    planningAction() === spec.action
-                      ? runningButtonClass
-                      : canEnable() && !busy()
-                        ? enableCommandsButtonClass
-                        : unavailable() || busy()
-                          ? disabledButtonClass
-                          : enabledButtonClass
-                  }`}
-                  disabled={busy()}
-                  // Not `disabled`, which would swallow the tap that asks why or opens setup.
-                  aria-disabled={unavailable() && !canEnable() ? 'true' : undefined}
-                  aria-haspopup={canEnable() ? 'dialog' : undefined}
-                  title={titleForAction(spec.action, spec.label)}
-                  aria-label={titleForAction(spec.action, spec.label)}
-                  data-docker-container-action={spec.action}
-                  data-enable-remote-commands-trigger={canEnable() ? spec.action : undefined}
-                  onMouseDown={(event) => event.stopPropagation()}
-                  onMouseLeave={() => hideTooltip()}
-                  onBlur={() => hideTooltip()}
-                  onKeyDown={(event) => event.stopPropagation()}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (canEnable()) {
-                      openEnableCommandsFor(spec.action, event.currentTarget);
-                      return;
-                    }
-                    if (unavailable()) {
-                      showPressedTooltip(
-                        titleForAction(spec.action, spec.label),
-                        event.currentTarget,
-                      );
-                      return;
-                    }
-                    void prepareLifecycleReview(spec.action);
-                  }}
-                >
-                  <Switch>
-                    <Match when={planningAction() === spec.action}>
-                      <Loader2Icon class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    </Match>
-                    <Match when={true}>
-                      <Icon class="h-3.5 w-3.5" aria-hidden="true" />
-                    </Match>
-                  </Switch>
-                </button>
-              );
-            }}
-          </For>
-        }
+      <div
+        class={`inline-flex items-center justify-center gap-1 ${props.class ?? ''}`.trim()}
+        data-prevent-toggle
+        data-docker-container-actions-surface={props.surface ?? 'docker-page'}
+        data-docker-lifecycle-menu-root
       >
-        {/* The 28px menu button overhangs the row by 2px each way, so it no
+        <Show
+          when={props.collapsed}
+          fallback={
+            <For each={DOCKER_CONTAINER_LIFECYCLE_ACTIONS}>
+              {(spec) => {
+                const unavailable = () =>
+                  Boolean(getDockerContainerLifecycleDisabledReason(props.resource, spec.action));
+                const canEnable = () =>
+                  unavailable() &&
+                  isCommandsDisabledForAction(spec.action) &&
+                  canManageHostCommands();
+                const busy = () => planningAction() !== null && planningAction() !== spec.action;
+                const Icon = iconForAction(spec.action);
+                return (
+                  <button
+                    type="button"
+                    class={`${buttonBaseClass} ${
+                      planningAction() === spec.action
+                        ? runningButtonClass
+                        : canEnable() && !busy()
+                          ? enableCommandsButtonClass
+                          : unavailable() || busy()
+                            ? disabledButtonClass
+                            : enabledButtonClass
+                    }`}
+                    disabled={busy()}
+                    // Not `disabled`, which would swallow the tap that asks why or opens setup.
+                    aria-disabled={unavailable() && !canEnable() ? 'true' : undefined}
+                    aria-haspopup={canEnable() ? 'dialog' : undefined}
+                    title={titleForAction(spec.action, spec.label)}
+                    aria-label={titleForAction(spec.action, spec.label)}
+                    data-docker-container-action={spec.action}
+                    data-enable-remote-commands-trigger={canEnable() ? spec.action : undefined}
+                    onMouseDown={(event) => event.stopPropagation()}
+                    onMouseLeave={() => hideTooltip()}
+                    onBlur={() => hideTooltip()}
+                    onKeyDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (canEnable()) {
+                        openEnableCommandsFor(spec.action, event.currentTarget);
+                        return;
+                      }
+                      if (unavailable()) {
+                        showPressedTooltip(
+                          titleForAction(spec.action, spec.label),
+                          event.currentTarget,
+                        );
+                        return;
+                      }
+                      void prepareLifecycleReview(spec.action);
+                    }}
+                  >
+                    <Switch>
+                      <Match when={planningAction() === spec.action}>
+                        <Loader2Icon class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      </Match>
+                      <Match when={true}>
+                        <Icon class="h-3.5 w-3.5" aria-hidden="true" />
+                      </Match>
+                    </Switch>
+                  </button>
+                );
+              }}
+            </For>
+          }
+        >
+          {/* The 28px menu button overhangs the row by 2px each way, so it no
             longer sets a 37px row height beside the 33px rows of every other
             table. */}
-        <button
-          ref={menuTriggerRef}
-          type="button"
-          id={menuButton.triggerId}
-          class={`-my-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border ${enabledButtonClass}`}
-          title={`Container actions for ${dockerContainerLifecycleName(props.resource)}`}
-          aria-label={`Container actions for ${dockerContainerLifecycleName(props.resource)}`}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen() ? 'true' : 'false'}
-          aria-controls={menuButton.menuId}
-          onMouseDown={(event) => event.stopPropagation()}
-          onKeyDown={(event) => {
-            event.stopPropagation();
-            menuButton.handleTriggerKeyDown(event);
-          }}
-          onClick={(event) => {
-            event.stopPropagation();
-            updateMenuPosition();
-            menuButton.toggleMenu();
-          }}
-        >
-          <MoreHorizontalIcon class="h-4 w-4" aria-hidden="true" />
-        </button>
+          <button
+            ref={menuTriggerRef}
+            type="button"
+            id={menuButton.triggerId}
+            class={`-my-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border ${enabledButtonClass}`}
+            title={`Container actions for ${dockerContainerLifecycleName(props.resource)}`}
+            aria-label={`Container actions for ${dockerContainerLifecycleName(props.resource)}`}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen() ? 'true' : 'false'}
+            aria-controls={menuButton.menuId}
+            onMouseDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              menuButton.handleTriggerKeyDown(event);
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              updateMenuPosition();
+              menuButton.toggleMenu();
+            }}
+          >
+            <MoreHorizontalIcon class="h-4 w-4" aria-hidden="true" />
+          </button>
 
-        <Show when={menuOpen()}>
-          <Portal mount={document.body}>
-            <div
-              ref={menuRef}
-              id={menuButton.menuId}
-              data-prevent-toggle
-              data-docker-lifecycle-menu-root
-              role="menu"
-              aria-labelledby={menuButton.triggerId}
-              aria-describedby={disabledReasons().length > 0 ? reasonsId() : undefined}
-              class="fixed z-9999 w-52 rounded-md border border-border bg-surface p-1 text-left shadow-lg"
-              style={{ left: `${menuPosition().left}px`, top: `${menuPosition().top}px` }}
-              onMouseDown={(event) => event.stopPropagation()}
-              onClick={(event) => event.stopPropagation()}
-              onKeyDown={(event) => {
-                event.stopPropagation();
-                menuButton.handleMenuKeyDown(event);
-              }}
-            >
-              <For each={DOCKER_CONTAINER_LIFECYCLE_ACTIONS}>
-                {(spec) => {
-                  const disabled = () =>
-                    Boolean(
-                      getDockerContainerLifecycleDisabledReason(props.resource, spec.action),
-                    ) ||
-                    (planningAction() !== null && planningAction() !== spec.action);
-                  const Icon = iconForAction(spec.action);
-                  return (
+          <Show when={menuOpen()}>
+            <Portal mount={document.body}>
+              <div
+                ref={menuRef}
+                id={menuButton.menuId}
+                data-prevent-toggle
+                data-docker-lifecycle-menu-root
+                role="menu"
+                aria-labelledby={menuButton.triggerId}
+                aria-describedby={disabledReasons().length > 0 ? reasonsId() : undefined}
+                class="fixed z-9999 w-52 rounded-md border border-border bg-surface p-1 text-left shadow-lg"
+                style={{ left: `${menuPosition().left}px`, top: `${menuPosition().top}px` }}
+                onMouseDown={(event) => event.stopPropagation()}
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  menuButton.handleMenuKeyDown(event);
+                }}
+              >
+                <For each={DOCKER_CONTAINER_LIFECYCLE_ACTIONS}>
+                  {(spec) => {
+                    const disabled = () =>
+                      Boolean(
+                        getDockerContainerLifecycleDisabledReason(props.resource, spec.action),
+                      ) ||
+                      (planningAction() !== null && planningAction() !== spec.action);
+                    const Icon = iconForAction(spec.action);
+                    return (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        tabindex="-1"
+                        class="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={disabled()}
+                        title={titleForAction(spec.action, spec.label)}
+                        aria-label={titleForAction(spec.action, spec.label)}
+                        data-docker-container-action={spec.action}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          menuButton.closeMenu(true);
+                          void prepareLifecycleReview(spec.action);
+                        }}
+                      >
+                        <Show
+                          when={planningAction() === spec.action}
+                          fallback={<Icon class="h-3.5 w-3.5" aria-hidden="true" />}
+                        >
+                          <Loader2Icon class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        </Show>
+                        <span>{spec.label}</span>
+                      </button>
+                    );
+                  }}
+                </For>
+                <Show when={disabledReasons().length > 0}>
+                  <div
+                    id={reasonsId()}
+                    class="mt-1 space-y-1 border-t border-border-subtle px-2 pt-1.5 pb-1 text-[11px] leading-snug text-muted"
+                    data-docker-lifecycle-disabled-reasons
+                  >
+                    <For each={disabledReasons()}>{(reason) => <div>{reason}</div>}</For>
+                  </div>
+                </Show>
+                <Show when={canManageHostCommands() ? firstCommandsDisabledAction() : undefined}>
+                  {(action) => (
                     <button
                       type="button"
                       role="menuitem"
                       tabindex="-1"
-                      class="flex w-full items-center gap-2 rounded-sm px-2 py-2 text-left text-xs font-medium text-base-content transition-colors hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 disabled:cursor-not-allowed disabled:opacity-50"
-                      disabled={disabled()}
-                      title={titleForAction(spec.action, spec.label)}
-                      aria-label={titleForAction(spec.action, spec.label)}
-                      data-docker-container-action={spec.action}
+                      class="mt-1 flex w-full items-center gap-2 rounded-sm border-t border-border-subtle px-2 py-2 text-left text-xs font-medium text-amber-700 transition-colors hover:bg-amber-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 dark:text-amber-300 dark:hover:bg-amber-950/35"
+                      data-enable-remote-commands-trigger="menu"
                       onClick={(event) => {
                         event.stopPropagation();
-                        menuButton.closeMenu(true);
-                        void prepareLifecycleReview(spec.action);
+                        menuButton.closeMenu(false);
+                        openEnableCommandsFor(action(), menuTriggerRef);
                       }}
                     >
-                      <Show
-                        when={planningAction() === spec.action}
-                        fallback={<Icon class="h-3.5 w-3.5" aria-hidden="true" />}
-                      >
-                        <Loader2Icon class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      </Show>
-                      <span>{spec.label}</span>
+                      <TerminalIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Enable remote commands</span>
                     </button>
-                  );
-                }}
-              </For>
-              <Show when={disabledReasons().length > 0}>
-                <div
-                  id={reasonsId()}
-                  class="mt-1 space-y-1 border-t border-border-subtle px-2 pt-1.5 pb-1 text-[11px] leading-snug text-muted"
-                  data-docker-lifecycle-disabled-reasons
-                >
-                  <For each={disabledReasons()}>{(reason) => <div>{reason}</div>}</For>
-                </div>
-              </Show>
-              <Show when={canManageHostCommands() ? firstCommandsDisabledAction() : undefined}>
-                {(action) => (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    tabindex="-1"
-                    class="mt-1 flex w-full items-center gap-2 rounded-sm border-t border-border-subtle px-2 py-2 text-left text-xs font-medium text-amber-700 transition-colors hover:bg-amber-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/60 dark:text-amber-300 dark:hover:bg-amber-950/35"
-                    data-enable-remote-commands-trigger="menu"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      menuButton.closeMenu(false);
-                      openEnableCommandsFor(action(), menuTriggerRef);
-                    }}
-                  >
-                    <TerminalIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Enable remote commands</span>
-                  </button>
-                )}
-              </Show>
-            </div>
-          </Portal>
+                  )}
+                </Show>
+              </div>
+            </Portal>
+          </Show>
         </Show>
-      </Show>
-      <Show when={Boolean(enableCommandsAction())}>
-        <Suspense>
-          <EnableRemoteCommandsDialog
-            isOpen={Boolean(enableCommandsAction())}
-            target={enableCommandsTarget()}
-            commandsEnabled={hostCommandContext().commandsEnabled}
-            onClose={() => setEnableCommandsAction(null)}
-            onContinue={() => {
-              const action = enableCommandsAction();
-              if (action) {
-                void prepareLifecycleReview(action, { bypassReadinessCheck: true });
-              }
-            }}
-            returnFocus={() => lastEnableTriggerRef}
-          />
-        </Suspense>
-      </Show>
-      <ActionReviewDialog
-        detail={reviewDetail()}
-        onClose={() => setReviewDetail(null)}
-        onChanged={async (detail) => {
-          setReviewDetail(detail);
-          const action = reviewAction();
-          if (
-            !action ||
-            !['completed', 'failed', 'rejected', 'expired'].includes(detail.audit.state)
-          )
-            return;
-          try {
-            await props.onActionSettled?.({
-              action,
-              actionId: detail.audit.id,
-              resource: props.resource,
-            });
-          } catch {
-            notificationStore.warning(
-              'Action recorded. Refresh container inventory to see the latest state.',
-            );
-          }
-        }}
-      />
-    </div>
+        <Show when={Boolean(enableCommandsAction())}>
+          <Suspense>
+            <EnableRemoteCommandsDialog
+              isOpen={Boolean(enableCommandsAction())}
+              target={enableCommandsTarget()}
+              commandsEnabled={hostCommandContext().commandsEnabled}
+              onClose={() => setEnableCommandsAction(null)}
+              onContinue={() => {
+                const action = enableCommandsAction();
+                if (action) {
+                  void prepareLifecycleReview(action, { bypassReadinessCheck: true });
+                }
+              }}
+              returnFocus={() => lastEnableTriggerRef}
+            />
+          </Suspense>
+        </Show>
+        <ActionReviewDialog
+          detail={reviewDetail()}
+          onClose={() => setReviewDetail(null)}
+          onChanged={async (detail) => {
+            setReviewDetail(detail);
+            const action = reviewAction();
+            if (
+              !action ||
+              !['completed', 'failed', 'rejected', 'expired'].includes(detail.audit.state)
+            )
+              return;
+            try {
+              await props.onActionSettled?.({
+                action,
+                actionId: detail.audit.id,
+                resource: props.resource,
+              });
+            } catch {
+              notificationStore.warning(
+                'Action recorded. Refresh container inventory to see the latest state.',
+              );
+            }
+          }}
+        />
+      </div>
+    </Show>
   );
 };
 

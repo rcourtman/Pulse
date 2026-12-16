@@ -12,6 +12,7 @@ import {
 } from '@/components/shared/containerUpdateBadgeModel';
 import { createTooltipSystem, hideTooltip } from '@/components/shared/Tooltip';
 import { ResourceActionsAPI } from '@/api/resourceActions';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import {
   getContainerUpdateState,
   markContainerUpdateError,
@@ -910,6 +911,43 @@ describe('ContainerUpdateBadge', () => {
         'The update failed and the agent rolled back to the original container.',
       ),
     );
+  });
+
+  it('renders a passive read-only update badge instead of a clickable update button in read-only sessions', () => {
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: true,
+        readOnly: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+
+    try {
+      render(() => (
+        <UpdateButton
+          agentId="agent-1"
+          containerId="container-1"
+          containerName="web"
+          resourceId="resource-1"
+          updateStatus={{
+            updateAvailable: true,
+            currentDigest: 'sha256:current',
+            latestDigest: 'sha256:latest',
+            lastChecked: 0,
+          }}
+        />
+      ));
+
+      expect(screen.getByText('Update')).toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+    } finally {
+      syncSessionPresentationPolicy({
+        requiresAuth: false,
+        settingsCapabilities: { infrastructureRead: true } as never,
+      });
+    }
   });
 });
 
