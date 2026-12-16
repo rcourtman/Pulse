@@ -293,6 +293,7 @@ class DockerfileTests(unittest.TestCase):
         self.assertIn('-buildvcs=false', prewarm)
         self.assertIn('-trimpath', prewarm)
         self.assertIn('./cmd/pulse ./pkg/server ./internal/api', prewarm)
+        self.assertIn('(not .Error) (not .DepsErrors) (ne .Name "main")', prewarm)
 
     def test_all_source_payload_copies_have_final_ownership_not_recursive_copyup(self):
         commands = self.stages['runtime']
