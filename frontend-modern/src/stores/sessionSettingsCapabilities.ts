@@ -1,4 +1,9 @@
 import { createSignal } from 'solid-js';
+import {
+  DOCKER_MANAGE_SCOPE,
+  SETTINGS_READ_SCOPE,
+  SETTINGS_WRITE_SCOPE,
+} from '@/constants/apiScopes';
 import type { SecurityStatus, SecurityStatusSettingsCapabilities } from '@/types/config';
 
 const [sessionSettingsCapabilities, setSessionSettingsCapabilities] =
@@ -6,6 +11,10 @@ const [sessionSettingsCapabilities, setSessionSettingsCapabilities] =
 const [sessionSettingsCapabilitiesResolved, setSessionSettingsCapabilitiesResolved] =
   createSignal(false);
 const [sessionRequiresAuth, setSessionRequiresAuth] = createSignal(true);
+// Present only for API-token sessions; browser and proxy sessions carry no token scopes.
+const [sessionSettingsTokenScopes, setSessionSettingsTokenScopes] = createSignal<
+  readonly string[] | null
+>(null);
 
 /**
  * Publishes the session's Settings capabilities from `/api/security/status` so
@@ -15,11 +24,15 @@ const [sessionRequiresAuth, setSessionRequiresAuth] = createSignal(true);
  * no help to a page deciding whether to link there in the first place.
  */
 export function syncSessionSettingsCapabilities(
-  status?: (Pick<SecurityStatus, 'settingsCapabilities'> & { requiresAuth?: boolean }) | null,
+  status?:
+    | (Pick<SecurityStatus, 'settingsCapabilities' | 'tokenScopes'> & { requiresAuth?: boolean })
+    | null,
 ): SecurityStatusSettingsCapabilities | null {
   const next = status?.settingsCapabilities ?? null;
   setSessionSettingsCapabilities(next);
   setSessionRequiresAuth(status?.requiresAuth !== false);
+  const scopes = status?.tokenScopes?.filter((scope) => scope.trim());
+  setSessionSettingsTokenScopes(scopes && scopes.length > 0 ? scopes : null);
   setSessionSettingsCapabilitiesResolved(true);
   return next;
 }
@@ -120,6 +133,60 @@ export function sessionCanApproveActions(): boolean {
     return true;
   }
   return sessionSettingsCapabilities()?.actionApprove === true;
+}
+
+/**
+ * Mirrors RequireOrgAdmin + settings:write on org-scoped management writes such
+ * as DELETE /api/agents/agent/{id}. Auth-free installs and unresolved sessions
+ * pass; API tokens require `settings:write` or `*`, while browser/proxy
+ * sessions mirror `infrastructureRead` (instance admin or org manager).
+ */
+export function sessionCanWriteOrgSettings(): boolean {
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return true;
+  }
+  const scopes = sessionSettingsTokenScopes();
+  if (scopes) {
+    return scopes.includes('*') || scopes.includes(SETTINGS_WRITE_SCOPE);
+  }
+  return sessionSettingsCapabilities()?.infrastructureRead === true;
+}
+
+/**
+ * Mirrors RequireOrgAdmin + docker:manage on POST /api/agents/docker/log-tail
+ * and POST /api/agents/docker/runtimes/{id}/check-updates. Auth-free installs
+ * and unresolved sessions pass; API tokens require `docker:manage` or `*`,
+ * while browser/proxy sessions mirror `infrastructureRead` (instance admin or
+ * org manager).
+ */
+export function sessionCanManageDocker(): boolean {
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return true;
+  }
+  const scopes = sessionSettingsTokenScopes();
+  if (scopes) {
+    return scopes.includes('*') || scopes.includes(DOCKER_MANAGE_SCOPE);
+  }
+  return sessionSettingsCapabilities()?.infrastructureRead === true;
+}
+
+/**
+ * Mirrors RequireOrgAdmin + settings:read (GET) and settings:write (POST) on
+ * /api/availability-targets/docker-suggestions so sessions that cannot read and
+ * apply port check offers skip guaranteed-403 polls and doomed apply buttons.
+ */
+export function sessionCanManageDockerPortChecks(): boolean {
+  if (!sessionSettingsCapabilitiesResolved() || !sessionRequiresAuth()) {
+    return true;
+  }
+  const scopes = sessionSettingsTokenScopes();
+  if (scopes) {
+    return (
+      scopes.includes('*') ||
+      (scopes.includes(SETTINGS_READ_SCOPE) && scopes.includes(SETTINGS_WRITE_SCOPE))
+    );
+  }
+  return sessionSettingsCapabilities()?.availabilityRead === true;
 }
 
 export { sessionSettingsCapabilities, sessionSettingsCapabilitiesResolved };

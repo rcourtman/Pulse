@@ -5,6 +5,7 @@ import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { eventBus } from '@/stores/events';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanManageDocker } from '@/stores/sessionSettingsCapabilities';
 import type { Resource } from '@/types/resource';
 import { apiFetchJSON, getOrgID } from '@/utils/apiClient';
 
@@ -36,12 +37,14 @@ export function DockerLiveLogs(props: {
     setTail(undefined);
     setError('');
   };
+  // POST /api/agents/docker/log-tail requires RequireOrgAdmin + docker:manage.
+  const canManageDocker = () => !presentationPolicyIsReadOnly() && sessionCanManageDocker();
   const scope = createMemo(() =>
     JSON.stringify([
       props.hostId,
       props.enabled,
       container()?.docker?.containerId,
-      presentationPolicyIsReadOnly(),
+      canManageDocker(),
     ]),
   );
   createEffect(on(scope, stop, { defer: true }));
@@ -55,7 +58,7 @@ export function DockerLiveLogs(props: {
 
   const follow = () => {
     const id = container()?.docker?.containerId;
-    if (!props.enabled || !id || following() || presentationPolicyIsReadOnly()) return;
+    if (!props.enabled || !id || following() || !canManageDocker()) return;
     const controller = new AbortController();
     active = controller;
     const org = getOrgID() || 'default';
@@ -94,10 +97,10 @@ export function DockerLiveLogs(props: {
         Live container logs
       </summary>
       <Show
-        when={props.enabled && !presentationPolicyIsReadOnly()}
+        when={props.enabled && canManageDocker()}
         fallback={
           <p class="mt-2 text-muted">
-            {presentationPolicyIsReadOnly()
+            {!canManageDocker()
               ? 'Live reads require an administrator session on your Pulse instance.'
               : 'To allow live reads, set PULSE_ENABLE_LIVE_LOGS=true on the Docker agent and restart it.'}
           </p>

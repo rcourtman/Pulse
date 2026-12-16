@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "b99872701ff49e207c8a93530bfbf163045e47cb",
+  "verified_at": "2026-12-16T01:57:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx",
+    "frontend-modern/src/features/docker/DockerLiveLogs.tsx",
+    "frontend-modern/src/features/docker/DockerPortChecksNotice.tsx",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerHostDrawerOverview.tsx": "ff067d9c63f9aa5390605da244bae6568ace7bacd286bfee1adf61a08b762a77",
+    "frontend-modern/src/features/docker/DockerLiveLogs.tsx": "e4782b26f5709c2c9961a71fd12a0d8cd4dfe29242a866b5282757ccf03391f8",
+    "frontend-modern/src/features/docker/DockerPortChecksNotice.tsx": "35784c6153d35baaa99514d1c089a73f04ca8850b08633bee1bec3eff10af315",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "223da5c2637bbc4227175cece4d5e72144e06254a0363d16434370b99c88cccf",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts": "a54cc824f55e2366a958188cfcf32aa7d364155bf2e10c5092be759b96091434"
+  },
+  "routes": [
+    "/standalone",
+    "/docker/overview",
+    "/docker/applications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Machines table and expanded detail drawer under monitoring:read token (1440x900 light) with Actions column and Remove from Pulse hidden",
+    "Machines table and expanded detail drawer under non-admin browser viewer (390x844 dark) with Actions column and Remove from Pulse hidden",
+    "Machines table and expanded detail drawer under writable admin session (1440x900 light) confirming Actions menu and Remove from Pulse unchanged",
+    "Docker host Manage tab Container updates card under monitoring:read token (1440x900 light) preserving read-only facts while hiding Check updates, Update all, and skipping 403 docker-suggestions poll",
+    "Docker host Manage tab Container updates card under read-only demo session (390x844 dark) preserving read-only facts while hiding Check updates and Update all",
+    "Docker host Manage tab and Overview under writable admin session (1440x900 light) confirming Check updates, Update all, and port-check offer unchanged",
+    "Docker application detail under settings:read-only token (1440x900 light) showing administrator-session notice in Live container logs, hiding Follow logs, and skipping docker-suggestions poll and Add checks banner",
+    "Docker application detail under writable admin session (390x844 dark) confirming Follow logs and port-check offer unchanged"
+  ],
+  "interactions": [
+    "Expanded machine row detail drawer on /standalone across monitoring:read token, non-admin viewer, and admin sessions",
+    "Expanded Docker host detail drawer on /docker/overview and switched to Manage tab across monitoring:read token, read-only demo, and admin sessions",
+    "Navigated from /docker/applications into edge-gateway application detail and toggled Live container logs disclosure across settings:read-only token and admin sessions",
+    "Verified 0 console errors, 0 page errors, 0 failed requests, 0 px horizontal overflow, and paired before/after pixel inspection across all 16 captures"
+  ]
+}
