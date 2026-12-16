@@ -502,7 +502,7 @@ end-to-end application or data-integrity test.
 
 Updates run as reviewed per-container actions, so there is currently no bulk update flow: update each container individually with its own update button. The **"Update all"** button in the host drawer only points you to the per-container buttons.
 
-In the Docker host drawer, **Check updates** (and **Update all** when shown) require a non-read-only organization-admin session or an API token with `docker:manage` (or `*`). Non-admin viewers, read-only/demo sessions, and tokens without `docker:manage` still see host facts and update counts, but the action buttons are hidden.
+In the Docker host drawer, **Check updates** (and **Update all** when shown) require a non-read-only organization-admin session or an API token with `docker:manage` (or `*`). Non-admin viewers, read-only/demo sessions, and tokens without `docker:manage` still see host facts and update counts, but the action buttons are hidden. In read-only or demo sessions, per-container **Update** buttons are also hidden while update status badges remain visible.
 
 ### Safety Features
 
@@ -831,7 +831,11 @@ multi-file deployments stay with their deployment owner.
   compares the running service's image inventory with the reviewed manifest
   and shows the result of fresh linked HTTP checks. A published proposal, a
   running replacement and a successful endpoint check are separate events.
-  If no HTTP check is attached, add one under **Service checks**.
+  If no HTTP check is attached, add one under **Service checks**. Reading
+  **Service deployments** history requires administrator privileges or
+  action-approval access. Sessions without it skip deployment-history requests
+  and see `"Service deployment history requires administrator privileges or
+  action approval access."`.
 - **Recover** a local deployment by inspecting the registered file and its
   adjacent `.pulse-before-<action-id>` copy. Review subsequent edits before
   restoring the previous image and redeploying the service. After an
@@ -858,6 +862,7 @@ Pulse can start, stop, and restart Docker / Podman containers directly from the 
 
 - If the Docker daemon has **authorization plugins** configured, Pulse blocks all daemon-mutating commands on that host (see advisory GO-2026-4887) and the lifecycle buttons are not offered. Podman hosts are not affected.
 - Actions are unavailable while the host's Docker inventory is stale or the agent is disconnected.
+- In read-only or demo sessions, container start, stop, and restart controls are hidden in the resource detail drawer and replaced with `—` (`"Container actions are disabled in read-only mode"`) in the Docker table.
 
 ---
 

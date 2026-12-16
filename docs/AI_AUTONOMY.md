@@ -155,6 +155,15 @@ JSON
 5. Read the recorded execution and independent verification outcome before
    concluding that the operation worked. Do not repeat an uncertain operation.
 
+Viewing or reviewing governed actions in **Actions** requires administrator
+privileges or a role or API token granted action-approval access
+(`settingsCapabilities.actionApprove`). Sessions without that access do not
+request action lists or Patrol autonomy status, hide the **Refresh** button and
+**Open**/**History** tabs, and see **Action review requires approval access**.
+Checking Patrol's Watch-only status (`/api/ai/patrol/autonomy`) on **Actions**
+also requires instance-administrator `settings:write` authority, so scoped
+non-admin approvers do not trigger `403` responses.
+
 ---
 
 ## Investigation Configuration
