@@ -9637,6 +9637,7 @@
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
+              "internal/unifiedresources/softwareupdates/kernel_lts_test.go",
               "internal/unifiedresources/softwareupdates/kernel_test.go",
               "internal/unifiedresources/softwareupdates/kernel_transitions_test.go"
             ]
