@@ -25,7 +25,13 @@ follow the [transfer and validation steps](MIGRATION.md#transfer-the-included-co
 First [confirm the installation, organisation and access](MIGRATION.md#confirm-organisation-and-access)
 for each side of the transfer. The archive passphrase does not grant permission
 to replace settings, and configuration import does not migrate organisation
-membership or rebind API tokens to a different organisation.
+membership or rebind API tokens to a different organisation. On Hosted Pulse
+Cloud, tenant administrators' configuration imports are also checked against
+the tenant outbound destination policy, including any saved External watchdog
+ping URL (`deadMan.pingUrl`): a disallowed private-network target is rejected
+with HTTP `403` before anything is staged, leaving the saved watchdog unchanged
+(instance administrators and self-hosted tenant imports still restore
+private-network targets).
 Do not import configuration, restore Pulse data or restart monitoring to clear
 a guest freeze or an incorrect backup badge. Follow the independent guest-safety
 checks below and the provider's recovery procedure instead.
@@ -43,7 +49,9 @@ There is no top-level Recovery page. Open the existing platform view:
   including monitoring-mode badges and direct restore controls when alerts are
   muted or expected offline. When Proxmox VE or PBS polling goes quiet or hits
   an error, separate stale and failed-poll indicators mark affected summaries
-  and rows rather than showing retained data as fresh. See
+  and rows rather than showing retained data as fresh. Active **Backup
+  Evaluation** system alerts in **Alerts → Overview** link straight here via
+  **Open Proxmox Backups**. See
   [Stale Proxmox backup telemetry](#stale-proxmox-backup-telemetry).
 - **Proxmox → Replication** (`/proxmox/replication`): scheduled ZFS
   replication jobs between Proxmox VE nodes, read separately from PBS backups.
