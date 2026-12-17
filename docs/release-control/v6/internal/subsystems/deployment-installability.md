@@ -4008,7 +4008,11 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    audit, including its bottom-position assertion. Its SPA route assertions
    observe the requested URL rather than wait for the document's load event.
    Organization audits use the worker's authenticated cookie context to create
-   and activate their API fixtures before entering the workspace. The initial
+   and activate their API fixtures before entering the workspace. A single
+   authenticated detail read scoped to the new organization verifies its ID
+   and allows up to 60 seconds for the first tenant monitor startup within
+   the existing journey deadline. The browser still selects the organization
+   and checks the result under its usual assertion deadline. The initial
    load observes the complete organization list without an intervening reload.
    The audit owns created organization IDs before preparation starts, so a
    preparation failure still reaches the same explicit cleanup boundary.

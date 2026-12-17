@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -945,4 +946,67 @@ func TestPatrolHistoryPersistenceAdapter_LoadError(t *testing.T) {
 	if _, err := adapter.LoadPatrolRunHistory(); err == nil {
 		t.Fatal("expected error when patrol runs path is a directory")
 	}
+}
+
+func TestPatrolRunHistoryStoreServiceShutdown(t *testing.T) {
+	store := NewPatrolRunHistoryStore(10)
+	store.saveDebounce = time.Hour
+	persistence := &mockPatrolHistoryPersistence{}
+	if err := store.SetPersistence(persistence); err != nil {
+		t.Fatal(err)
+	}
+	service := &Service{patrolService: &PatrolService{runHistoryStore: store}}
+	store.Add(PatrolRunRecord{ID: "queued"})
+	service.Stop()
+	store.Add(PatrolRunRecord{ID: "late"})
+	service.Stop()
+	if calls := persistence.saveCalls.Load(); calls != 1 {
+		t.Fatalf("history writes = %d, want one final write", calls)
+	}
+	if len(persistence.runs) != 1 || persistence.runs[0].ID != "queued" {
+		t.Fatal("shutdown did not persist the queued snapshot")
+	}
+	if _, _, attached := store.GetPersistenceStatus(); attached {
+		t.Fatal("stopped service retained tenant persistence")
+	}
+}
+
+type blockedHistoryWrite struct {
+	mockPatrolHistoryPersistence
+	started chan struct{}
+	release chan struct{}
+}
+
+func (p *blockedHistoryWrite) SavePatrolRunHistory(runs []PatrolRunRecord) error {
+	if len(runs) == 1 {
+		close(p.started)
+		<-p.release
+	}
+	return p.mockPatrolHistoryPersistence.SavePatrolRunHistory(runs)
+}
+
+func TestPatrolRunHistoryStoreDrainsActiveSaveBeforeFinalSnapshot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := NewPatrolRunHistoryStore(10)
+		p := &blockedHistoryWrite{started: make(chan struct{}), release: make(chan struct{})}
+		if err := store.SetPersistence(p); err != nil {
+			t.Fatal(err)
+		}
+		store.Add(PatrolRunRecord{ID: "first"})
+		<-p.started
+		store.Add(PatrolRunRecord{ID: "last"})
+		done := make(chan error, 1)
+		go func() { done <- store.closePersistence() }()
+		synctest.Wait()
+		if len(done) != 0 {
+			t.Error("shutdown returned with a save still running")
+		}
+		close(p.release)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if len(p.runs) != 2 || p.runs[0].ID != "last" {
+			t.Fatal("shutdown lost the newest history")
+		}
+	})
 }

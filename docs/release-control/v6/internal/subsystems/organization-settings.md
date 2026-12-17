@@ -383,6 +383,19 @@ in three tenants, empty/missing roles, error-aware partial results and legacy
 compatibility. This changes no route, gate, grant, mutation, UI or inheritance
 evaluation. It is source protection for a role read, not original-client recovery.
 
+### Reading organization metadata cannot provision storage
+
+The organization list and tenant middleware can select an ID just before its
+owner deletes it. Their metadata reads use read-only persistence. An existing
+directory without metadata retains its legacy display name. A deleted directory
+stays missing, and a list omits an entry that disappeared during enumeration.
+Malformed metadata still fails the list.
+
+Organization deletion stops tenant services while their storage is available
+for final writes. A reported shutdown failure retains the directory. The
+configuration tests under `TestOrganizationRead` and the API test
+`TestOrgDeleteStopsServicesBeforeRemovingStorage` exercise these boundaries.
+
 ### Overlapping organization edits preserve current access
 
 The saved-organization boundary refuses a complete snapshot superseded by

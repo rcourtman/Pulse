@@ -8719,6 +8719,8 @@ than drifting into "has ever used"
 
 Tenant offboarding and process shutdown use the [API store-lifecycle contract](api-contracts.md#per-tenant-resource-stores-are-released-on-offboarding-and-shutdown),
 including its source controls and qualification limits.
+Organization deletion closes the recovery store before removing its directory.
+A reported close failure retains the directory and returns HTTP 503.
 
 ### Report-ack version echo persists nothing
 

@@ -784,7 +784,13 @@ func (h *LicenseHandlers) ensureEvaluatorForOrg(orgID string, service *licenseSe
 }
 
 func (h *LicenseHandlers) getPersistenceForOrg(orgID string) (*licensePersistence, error) {
-	configPersistence, err := h.mtPersistence.GetPersistence(orgID)
+	// A late feature check must not provision a tenant that was deleted
+	// after middleware admitted its ID. Only the installation bootstraps here.
+	resolve := h.mtPersistence.GetPersistenceReadOnly
+	if orgID == "default" {
+		resolve = h.mtPersistence.GetPersistence
+	}
+	configPersistence, err := resolve(orgID)
 	if err != nil {
 		return nil, err
 	}

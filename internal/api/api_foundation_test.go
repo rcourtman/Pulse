@@ -23,10 +23,8 @@ func TestTenantMiddleware_ContextHelpers(t *testing.T) {
 }
 
 func TestTenantMiddleware_FullChain(t *testing.T) {
-	defer func() {
-		SetMultiTenantEnabled(false)
-		SetLicenseServiceProvider(nil)
-	}()
+	previous := IsMultiTenantEnabled()
+	t.Cleanup(func() { SetMultiTenantEnabled(previous) })
 
 	tests := []struct {
 		name           string
@@ -68,7 +66,9 @@ func TestTenantMiddleware_FullChain(t *testing.T) {
 				t.Setenv("PULSE_DEV", "false")
 			}
 
-			mw := NewTenantMiddleware(nil)
+			persistence, _ := newOrgAccessFixture(t, false)
+			installTenantMiddlewareLicensing(t, persistence)
+			mw := NewTenantMiddleware(persistence)
 			handler := mw.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusOK)
 			}))

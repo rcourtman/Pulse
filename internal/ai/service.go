@@ -1189,6 +1189,11 @@ func (s *Service) StopPatrol() {
 // Stop stops all background services
 func (s *Service) Stop() {
 	s.StopPatrol()
+	if patrol := s.GetPatrolService(); patrol != nil && patrol.runHistoryStore != nil {
+		if err := patrol.runHistoryStore.closePersistence(); err != nil {
+			log.Error().Err(err).Msg("failed to flush patrol run history")
+		}
+	}
 
 	s.mu.Lock()
 	store := s.resourceExportStore

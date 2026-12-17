@@ -306,11 +306,27 @@ func orgAccessTestRequest(t *testing.T, method, path, user string, configure fun
 	return req
 }
 
+// The middleware consults the process-wide provider. Bind it to the same
+// tenant store as the request, even if another test initialized a router.
+func installTenantMiddlewareLicensing(t *testing.T, persistence *config.MultiTenantPersistence) {
+	t.Helper()
+	handlers := NewLicenseHandlers(persistence, false)
+	licenseServiceMu.RLock()
+	previous := licenseServiceProvider
+	licenseServiceMu.RUnlock()
+	SetLicenseServiceProvider(handlers)
+	t.Cleanup(func() {
+		SetLicenseServiceProvider(previous)
+		handlers.StopAllBackgroundLoops()
+	})
+}
+
 func TestTenantMiddleware_SharedMultiOrgDefaultAccess(t *testing.T) {
 	installTestRBACManager(t)
 	enableSharedMultiOrgForTest(t)
 	t.Setenv("PULSE_DEV", "true")
 	persistence, checker := newOrgAccessFixture(t, false)
+	installTenantMiddlewareLicensing(t, persistence)
 	mw := NewTenantMiddlewareWithConfig(TenantMiddlewareConfig{Persistence: persistence, AuthChecker: checker})
 
 	serve := func(req *http.Request) (int, string) {

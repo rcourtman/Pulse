@@ -4987,6 +4987,9 @@ names.
 
 Tenant offboarding and process shutdown use the [API store-lifecycle contract](api-contracts.md#per-tenant-resource-stores-are-released-on-offboarding-and-shutdown),
 including its source controls and qualification limits.
+Tenant services finish their final encrypted writes before the deletion
+handler removes the tenant key. Listing organizations cannot generate a
+replacement key for a deleted tenant.
 
 ### Report-ack server versions cannot steer agents beyond one validated check
 

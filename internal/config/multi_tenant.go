@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -218,39 +219,26 @@ func (mtp *MultiTenantPersistence) LoadOrganizationReadOnlyNoLock(orgID string) 
 	return &org, nil
 }
 
-// LoadOrganization loads the organization metadata including members.
-// Org metadata is stored in <orgDir>/org.json.
+// LoadOrganization permits a default or legacy directory without org.json.
+// A named organization that disappeared since discovery must stay gone.
 func (mtp *MultiTenantPersistence) LoadOrganization(orgID string) (*models.Organization, error) {
-	persistence, err := mtp.GetPersistence(orgID)
-	if err != nil {
-		return nil, fmt.Errorf("get persistence for org %s: %w", orgID, err)
+	org, err := mtp.LoadOrganizationStrict(orgID)
+	if errors.Is(err, os.ErrNotExist) && mtp != nil && mtp.OrgExists(orgID) {
+		return &models.Organization{ID: orgID, DisplayName: orgID}, nil
 	}
-
-	org, err := persistence.LoadOrganization()
-	if err != nil {
-		// If org.json doesn't exist, return a default org.
-		if !os.IsNotExist(err) {
-			return nil, fmt.Errorf("load organization %s: %w", orgID, err)
-		}
-		return &models.Organization{
-			ID:          orgID,
-			DisplayName: orgID,
-		}, nil
-	}
-
-	return org, nil
+	return org, err
 }
 
-// LoadOrganizationStrict loads organization metadata from org.json and returns an error when it does not exist.
-// This is useful for hosted control-plane paths that need to distinguish "missing org metadata" from defaults.
+// LoadOrganizationStrict requires saved metadata. Never provision storage on a
+// read: deletion can evict a tenant after a request or list selected its ID.
 func (mtp *MultiTenantPersistence) LoadOrganizationStrict(orgID string) (*models.Organization, error) {
 	if mtp == nil {
 		return nil, fmt.Errorf("no persistence configured")
 	}
-	if orgID != "default" && !mtp.OrgExists(orgID) {
-		return nil, os.ErrNotExist
+	if !isValidOrgID(orgID) {
+		return nil, fmt.Errorf("invalid organization ID: %s", orgID)
 	}
-	persistence, err := mtp.GetPersistence(orgID)
+	persistence, err := mtp.GetPersistenceReadOnly(orgID)
 	if err != nil {
 		return nil, fmt.Errorf("get persistence for org %s: %w", orgID, err)
 	}
@@ -334,6 +322,10 @@ func (mtp *MultiTenantPersistence) ListOrganizations() ([]*models.Organization, 
 	orgs := make([]*models.Organization, 0, len(orgIDs))
 	for _, orgID := range orgIDs {
 		org, loadErr := mtp.LoadOrganization(orgID)
+		if errors.Is(loadErr, os.ErrNotExist) {
+			// Deleted between enumeration and the metadata read.
+			continue
+		}
 		if loadErr != nil {
 			return nil, fmt.Errorf("failed to load organization %s: %w", orgID, loadErr)
 		}
