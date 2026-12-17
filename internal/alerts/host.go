@@ -811,6 +811,9 @@ func (m *Manager) CheckHost(host models.Host) {
 			}
 		}
 	}
+
+	// Release alerts for arrays a complete inventory no longer lists.
+	m.reconcileRetiredHostRAIDAlerts(host)
 }
 
 // HandleHostOnline clears offline tracking and alerts for a host agent.
@@ -868,6 +871,7 @@ func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 	m.interruptHostDiskTemperatureRuns(host.ID)
 	m.interruptHostNativeSensorRuns(host.ID)
 	m.resetHostSMARTDiskAbsences(host.ID)
+	m.resetHostRAIDAbsences(host.ID)
 
 	if host.Unraid != nil {
 		unraid := *host.Unraid
@@ -1888,6 +1892,7 @@ func (m *Manager) clearHostRAIDAlerts(hostID string) {
 		m.mu.Unlock()
 		clears.emit()
 	}()
+	m.resetHostRAIDAbsencesNoLock(hostID)
 
 	for storageKey, alert := range m.activeAlerts {
 		if alert == nil || alert.Type != "raid" {

@@ -169,6 +169,7 @@ type hostTracker struct {
 	hostDiskTempPendingContexts map[string]hostDiskTempContext     // Only live pending temperature runs; config saves need link/type identity
 	hostNativeSensorPendingCtx  map[string]hostNativeSensorContext // Only live pending native sensor runs; config saves need the host's link identity
 	hostSMARTRiskAbsences       map[string]int                     // Consecutive non-empty reports omitting a SMART risk resource
+	hostRAIDAbsences            map[string]int                     // Consecutive complete RAID inventories omitting an alerting array
 	hostDiskTempAbsences        map[string]int                     // Track consecutive SMART reports missing a disk that holds temperature alert state
 	// SMART counter snapshots let alert evaluation distinguish historical
 	// counters from new disk errors. They are keyed by the canonical disk

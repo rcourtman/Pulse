@@ -552,6 +552,11 @@ type Host struct {
 	LinkedNodeID      string `json:"linkedNodeId,omitempty"`      // ID of the PVE node this agent is running on
 	LinkedVMID        string `json:"linkedVmId,omitempty"`        // ID of the VM this agent is running inside
 	LinkedContainerID string `json:"linkedContainerId,omitempty"` // ID of the container this agent is running inside
+
+	// RAIDInventoryComplete records that this report's RAID list is the
+	// agent's complete md inventory, so alerting may treat a missing array as
+	// retired. It describes one report, so it is not persisted or served.
+	RAIDInventoryComplete bool `json:"-"`
 }
 
 // HostPackageUpdateStatus is the server-side normalized package posture

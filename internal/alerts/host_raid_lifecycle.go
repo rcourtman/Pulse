@@ -1,0 +1,148 @@
+package alerts
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+)
+
+// A retired md array is released after the same number of consecutive
+// confirmations as a departed SMART disk, so one odd inventory read cannot
+// resolve a failed-array alert.
+const hostRAIDAbsenceConfirmations = hostDiskTemperatureAbsenceConfirmations
+
+func hostRAIDAlertPrefixes(hostID string) (specPrefix, legacyPrefix string) {
+	return hostResourceID(hostID) + "/raid:", fmt.Sprintf("host-%s-raid-", hostID)
+}
+
+// hostRAIDAlertArrayKey returns the sanitized md device an active RAID alert
+// belongs to, or "" when the alert is not one of this host's RAID alerts.
+func hostRAIDAlertArrayKey(alert *Alert, hostID string) string {
+	if alert == nil || alert.Type != "raid" {
+		return ""
+	}
+	specPrefix, legacyPrefix := hostRAIDAlertPrefixes(hostID)
+	if strings.HasPrefix(alert.CanonicalSpecID, specPrefix) {
+		return strings.TrimSuffix(strings.TrimPrefix(alert.CanonicalSpecID, specPrefix), "-health")
+	}
+	if strings.HasPrefix(alert.ResourceID, specPrefix) {
+		return strings.TrimPrefix(alert.ResourceID, specPrefix)
+	}
+	if strings.HasPrefix(alert.ResourceID, legacyPrefix) {
+		return strings.TrimPrefix(alert.ResourceID, legacyPrefix)
+	}
+	return ""
+}
+
+func (m *Manager) resetHostRAIDAbsencesNoLock(hostID string) {
+	prefix := hostResourceID(hostID) + "/raid:"
+	for key := range m.hostRAIDAbsences {
+		if strings.HasPrefix(key, prefix) {
+			delete(m.hostRAIDAbsences, key)
+		}
+	}
+}
+
+func (m *Manager) resetHostRAIDAbsences(hostID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.resetHostRAIDAbsencesNoLock(hostID)
+}
+
+// Caller holds m.mu. Keep counts only for arrays that still hold a RAID alert.
+func (m *Manager) pruneHostRAIDAbsencesNoLock() {
+	if len(m.hostRAIDAbsences) == 0 {
+		return
+	}
+	active := make(map[string]struct{})
+	if m.config.Enabled {
+		for _, alert := range m.activeAlerts {
+			if alert == nil || alert.Type != "raid" {
+				continue
+			}
+			if id := strings.TrimSuffix(alert.CanonicalSpecID, "-health"); id != "" {
+				active[id] = struct{}{}
+			}
+			active[alert.ResourceID] = struct{}{}
+		}
+	}
+	for key := range m.hostRAIDAbsences {
+		if _, exists := active[key]; !exists {
+			delete(m.hostRAIDAbsences, key)
+		}
+	}
+}
+
+// reconcileRetiredHostRAIDAlerts resolves RAID alerts for md arrays that a
+// still-reporting host no longer has (#7015). CheckHost only evaluates arrays
+// present in the report, so without this an alert for a retired array stayed
+// active, acknowledged or not, for as long as the host kept reporting.
+//
+// Only a complete inventory is evidence of absence: an agent that could not
+// read the md inventory, or an older agent that does not say, sends no RAID
+// list either, and that must never look like recovery. Such a report keeps
+// every RAID alert and restarts the confirmation sequence. An array missing
+// from hostRAIDAbsenceConfirmations consecutive complete inventories is
+// released; an array that is listed again is evaluated normally and restarts
+// its count.
+func (m *Manager) reconcileRetiredHostRAIDAlerts(host models.Host) {
+	if host.ID == "" {
+		return
+	}
+	if !host.RAIDInventoryComplete {
+		m.resetHostRAIDAbsences(host.ID)
+		return
+	}
+
+	present := make(map[string]struct{}, len(host.RAID))
+	for _, array := range host.RAID {
+		present[sanitizeRAIDDevice(array.Device)] = struct{}{}
+	}
+	specPrefix, _ := hostRAIDAlertPrefixes(host.ID)
+
+	var clears alertClearDiagnostics
+	m.mu.Lock()
+	defer func() {
+		m.mu.Unlock()
+		clears.emit()
+	}()
+
+	absent := make(map[string][]string)
+	for storageKey, alert := range m.activeAlerts {
+		device := hostRAIDAlertArrayKey(alert, host.ID)
+		if device == "" {
+			continue
+		}
+		if _, listed := present[device]; listed {
+			continue
+		}
+		key := specPrefix + device
+		absent[key] = append(absent[key], storageKey)
+	}
+
+	for key := range m.hostRAIDAbsences {
+		if !strings.HasPrefix(key, specPrefix) {
+			continue
+		}
+		if _, missing := absent[key]; !missing {
+			delete(m.hostRAIDAbsences, key)
+		}
+	}
+	if len(absent) == 0 {
+		return
+	}
+	if m.hostRAIDAbsences == nil {
+		m.hostRAIDAbsences = make(map[string]int)
+	}
+	for key, storageKeys := range absent {
+		m.hostRAIDAbsences[key]++
+		if m.hostRAIDAbsences[key] < hostRAIDAbsenceConfirmations {
+			continue
+		}
+		delete(m.hostRAIDAbsences, key)
+		for _, storageKey := range storageKeys {
+			clears.resolveNoLock(m, storageKey)
+		}
+	}
+}

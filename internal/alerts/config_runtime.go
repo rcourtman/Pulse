@@ -156,6 +156,7 @@ func (m *Manager) updateConfigLocked(config AlertConfig) alertConfigDiagnostics 
 	// Re-evaluate active alerts against new thresholds
 	diagnostics.resolutions = m.reevaluateActiveAlertsLocked()
 	m.pruneHostSMARTDiskAbsencesNoLock()
+	m.pruneHostRAIDAbsencesNoLock()
 	return diagnostics
 }
 
