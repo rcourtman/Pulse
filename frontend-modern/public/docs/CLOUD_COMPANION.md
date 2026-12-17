@@ -54,7 +54,9 @@ Browser remote access is off by default and requires explicit opt-in:
 
 ## Plan availability and access
 
-Individual homelab monitoring in Pulse stays free with no host or container limits. Hosted Cloud Companion uses dedicated off-site relay infrastructure and requires the `relay` licence entitlement (included with **Pulse Pro**, **Pulse Business**, continuing **Relay**, legacy **Pro+**, **Cloud**, **MSP**, and **Enterprise/custom** licences).
+Individual homelab monitoring in Pulse stays free with no host or container limits. Hosted Cloud Companion uses dedicated off-site relay infrastructure and requires the `relay` licence entitlement (available on standalone **Cloud Companion** and included with **Pulse Pro**, **Pulse Business**, continuing **Relay**, legacy **Pro+**, **Cloud**, **MSP**, and **Enterprise/custom** licences).
+
+Self-hosted Community installs can start a **14-day free Cloud Companion trial** directly from **Settings → System → Cloud Companion** using email verification with no card required and no reinstall. When a trial expires, the hosted relay disables off-site watchdogs automatically before disconnecting so no false outage alerts fire, and the instance reverts cleanly to Community.
 
 Managing Cloud Companion requires administrator access. Non-admin accounts see **Cloud Companion settings are read-only for this account.** Over the API, `GET /api/settings/companion` requires administrator access, `settings:read`, and the `relay` licence entitlement, while `PUT /api/settings/companion`, `POST /api/settings/companion/test-alert`, `POST /api/settings/companion/browser-token`, and `DELETE /api/settings/companion/browser-token` require administrator access, `settings:write`, and `relay`.
 

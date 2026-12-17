@@ -60,6 +60,13 @@ describe('CloudCompanionPanel and Stage 2 release gate', () => {
     featureReleaseState.inPreview = false;
     presentationState.hideCommercial = false;
     vi.restoreAllMocks();
+    vi.spyOn(LicenseAPI, 'getStatus').mockResolvedValue({
+      valid: true,
+      tier: 'pro',
+      is_lifetime: false,
+      days_remaining: 300,
+      features: ['relay'],
+    });
   });
 
   afterEach(() => {
@@ -265,5 +272,43 @@ describe('CloudCompanionPanel and Stage 2 release gate', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Activate 14-day trial' }));
 
     await waitFor(() => expect(confirmSpy).toHaveBeenCalledWith('trial@example.com', '123456'));
+  });
+
+  it('shows active trial countdown banner with plans link for companion_trial licenses and hides it for paid plans or suppressed commercial surfaces', async () => {
+    licenseState.features = new Set(['relay']);
+    vi.spyOn(CompanionAPI, 'getConfig').mockResolvedValue({
+      watchdog_enabled: false,
+      grace_seconds: 300,
+      webhook_configured: false,
+      webhook_format: 'generic',
+      instance_label: 'Trial Lab',
+      browser_remote_enabled: false,
+      browser_token_active: false,
+      tunnel_enabled: false,
+      tunnel_connected: false,
+    });
+    vi.spyOn(LicenseAPI, 'getStatus').mockResolvedValue({
+      valid: true,
+      tier: 'companion',
+      plan_version: 'companion_trial',
+      is_lifetime: false,
+      days_remaining: 11,
+      features: ['relay'],
+    });
+
+    const { unmount } = render(() => <CloudCompanionPanel canManage />);
+    expect(
+      await screen.findByText(/Cloud Companion 14-day trial active \(11 days remaining\)/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View plans' })).toHaveAttribute(
+      'href',
+      '/settings/pulse-intelligence/billing/plan',
+    );
+    unmount();
+
+    presentationState.hideCommercial = true;
+    render(() => <CloudCompanionPanel canManage />);
+    expect(await screen.findByText('Cloud Companion tunnel inactive')).toBeInTheDocument();
+    expect(screen.queryByText(/Cloud Companion 14-day trial active/i)).not.toBeInTheDocument();
   });
 });

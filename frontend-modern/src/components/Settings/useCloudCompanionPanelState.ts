@@ -5,7 +5,7 @@ import {
   type CompanionConfigState,
   type CompanionWebhookFormat,
 } from '@/api/companion';
-import { LicenseAPI } from '@/api/license';
+import { LicenseAPI, type LicenseStatus } from '@/api/license';
 import { hasFeature, loadRuntimeCapabilities, runtimeCapabilitiesLoaded } from '@/stores/license';
 import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
 
@@ -66,6 +66,19 @@ export function useCloudCompanionPanelState(props: CloudCompanionPanelProps) {
   const [trialSubmitting, setTrialSubmitting] = createSignal(false);
   const [trialError, setTrialError] = createSignal<string | null>(null);
   const [trialNotice, setTrialNotice] = createSignal<string | null>(null);
+  const [activeCompanionTrial, setActiveCompanionTrial] = createSignal<{
+    daysRemaining: number;
+  } | null>(null);
+
+  const applyCompanionTrialStatus = (status?: LicenseStatus | null) => {
+    if (status?.valid && status.plan_version === 'companion_trial') {
+      setActiveCompanionTrial({
+        daysRemaining: Math.max(0, Math.round(status.days_remaining ?? 0)),
+      });
+      return;
+    }
+    setActiveCompanionTrial(null);
+  };
 
   let loadGeneration = 0;
 
@@ -105,10 +118,20 @@ export function useCloudCompanionPanelState(props: CloudCompanionPanelProps) {
       setLoading(false);
       setState(null);
       setRevealedToken(null);
+      setActiveCompanionTrial(null);
       return;
     }
     setLoading(true);
     void refresh();
+    if (showCommercialPreview()) {
+      void LicenseAPI.getStatus()
+        .then((status) => applyCompanionTrialStatus(status))
+        .catch(() => {
+          // Non-critical display metadata; keep existing trial badge state on transient failure.
+        });
+    } else {
+      setActiveCompanionTrial(null);
+    }
   });
 
   onCleanup(() => {
@@ -272,9 +295,14 @@ export function useCloudCompanionPanelState(props: CloudCompanionPanelProps) {
     setTrialError(null);
     setTrialNotice(null);
     try {
-      await LicenseAPI.confirmCompanionTrial(email, code);
+      const resp = await LicenseAPI.confirmCompanionTrial(email, code);
       setTrialStep('idle');
       setTrialCode('');
+      if (resp?.status) {
+        applyCompanionTrialStatus(resp.status);
+      } else {
+        setActiveCompanionTrial({ daysRemaining: 14 });
+      }
       setNoticeMessage('14-day Cloud Companion trial activated.');
       await loadRuntimeCapabilities(true);
     } catch (err) {
@@ -321,6 +349,7 @@ export function useCloudCompanionPanelState(props: CloudCompanionPanelProps) {
     trialSubmitting,
     trialError,
     trialNotice,
+    activeCompanionTrial,
     handleOpenTrialForm,
     handleCancelTrialForm,
     handleRequestTrialCode,

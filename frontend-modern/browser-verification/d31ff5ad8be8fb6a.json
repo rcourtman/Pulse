@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "9301fc98ce1b96dbaad78ba74681f44ff526d78e",
+  "verified_at": "2026-12-17T11:07:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/CloudCompanionPanel.tsx",
+    "frontend-modern/src/components/Settings/useCloudCompanionPanelState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/CloudCompanionPanel.tsx": "b5fc6ecb59701169dd787a2954a258c9a9b172d6764186904ffc5614b48db90f",
+    "frontend-modern/src/components/Settings/useCloudCompanionPanelState.ts": "eecb474c84d56b40e34ebaa4d0b44b5aded422e0560cd9275f23d92555916144"
+  },
+  "routes": [
+    "/settings/system-cloud-companion",
+    "/docs/CLOUD_COMPANION"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Active Cloud Companion 14-day trial countdown banner with View plans link in desktop light (1440x900) and mobile dark (390x844)",
+    "Read-only Community account with trial signup hidden",
+    "Admin 2-step email verification trial flow including inline invalid-code error and in-place unlock",
+    "Release-hidden Cloud Companion gate and shipped CLOUD_COMPANION guide parity"
+  ],
+  "interactions": [
+    "Submitted email address and 6-digit verification code via native keyboard Enter on both trial form steps",
+    "Verified inline danger alert on invalid code without admin logout",
+    "Ran full 12-test Playwright integration suite 73-cloud-companion.spec.ts across chromium and mobile-chrome with zero page errors and zero horizontal overflow"
+  ]
+}
