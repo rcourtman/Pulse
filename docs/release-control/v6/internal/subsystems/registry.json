@@ -9634,11 +9634,13 @@
             "match_files": [
               "internal/unifiedresources/softwareupdates/replay/catalogue.go",
               "internal/unifiedresources/softwareupdates/replay/catalogue_command.go",
+              "internal/unifiedresources/softwareupdates/replay/catalogue_review.go",
               "internal/unifiedresources/softwareupdates/replay/catalogue_store.go"
             ],
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
+              "internal/unifiedresources/softwareupdates/replay/catalogue_review_test.go",
               "internal/unifiedresources/softwareupdates/replay/catalogue_store_test.go",
               "internal/unifiedresources/softwareupdates/replay/catalogue_test.go"
             ]
@@ -9666,7 +9668,8 @@
             "label": "offline advisory classification proof",
             "match_prefixes": [],
             "match_files": [
-              "internal/unifiedresources/softwareupdates/classify.go"
+              "internal/unifiedresources/softwareupdates/classify.go",
+              "internal/unifiedresources/softwareupdates/package_review.go"
             ],
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],

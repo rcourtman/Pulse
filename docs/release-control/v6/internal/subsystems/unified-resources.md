@@ -4534,6 +4534,45 @@ publication attests to the reviewer's dates and selection. Its package and
 kernel bindings must still agree with the independently reviewed records.
 An archive signature or vendor feed is never verified by this local command.
 
+**Independent package review.** Frozen v1 stores still accept only the
+original bindings. To try new ordinary packages, create a separate store
+and pass `-review-key "$reviewer"` alongside `-key "$pin"` on init, import
+and check. Pin two different, independently provisioned Ed25519 public keys.
+The ordered pair requires v2 on every read and write. Omitting, exchanging
+or adding a key cannot change an existing store's policy.
+
+The reviewer independently checks the vendor notice, release and update
+type. Verify the distribution signature on InRelease and check the size and
+SHA-256 of each compressed main amd64 Packages index before extracting rows.
+Record the advisory input digest, publication date, source and fixed version.
+Include the security index target and each explicitly reviewed predecessor
+with its own index digest. For an absent Source field use the binary name.
+For an absent source version use the binary version. Reject differing source
+and binary versions in this experiment. Use only the same series, source,
+package and architecture for earlier builds. A lower version alone gives
+no evidence of eligibility.
+
+Use schema `pulse-offline-advisories-v2`. Keep frozen records in `notices`
+and put the normalized evidence in `reviews` using `PackageReview`. The
+reviewer signs the concatenation of ASCII `pulse-offline-package-review-v1`,
+one zero byte, the raw 32-byte publisher public key and the compact Go JSON
+publication with `approval` omitted. Encode that signature as standard base64
+in `approval`. The publisher signs the resulting complete bytes as in v1.
+Both signatures cover the release, generation, clocks, selection and
+withdrawals. See `TestCatalogueReviewRoles` for an executable example.
+
+Derive new bindings only after both signatures verify. Accept Debian 12
+bookworm DLA and Debian 13 trixie DSA security fixes. Require the Ubuntu
+22.04 jammy or 24.04 noble USN to name the exact binary and version too.
+Active reviewed records must agree on one target index. Keep earlier
+bindings immutable under their ID, including when withdrawn. Reject
+conflicting evidence as one unit for that release. Preserve its previous
+generation only until its existing deadline. Kernel evidence stays frozen.
+Digests support review of the original inputs. The local replay depends on
+the reviewer for their authenticity and on separate custody of the two
+keys. It cannot detect collusion, missed notices or unreported withdrawals.
+An unmatched proposal remains unclassified.
+
 Reject future evidence, conflicting or decreasing generations and regressions
 in publication, reconciliation or archive times. A replacement includes
 every prior ID. Retain a withdrawn record with `Withdrawn` set to true.

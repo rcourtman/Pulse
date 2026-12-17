@@ -30,6 +30,8 @@ type Notice struct {
 	Binaries                                   []BinaryFix
 	KernelFixes                                []KernelFix
 	DebianLTS                                  *DebianLTSRecord
+	// Only a successful join of package evidence enables additional series.
+	reviewedPackage bool
 }
 
 type BinaryFix struct {
@@ -119,6 +121,16 @@ func (s Snapshot) Classify(r *unifiedresources.Resource, now time.Time) *Result 
 	}
 	release := supportedRelease(a)
 	if release == "" {
+		for _, n := range s.Notices {
+			if n.reviewedPackage && !n.Withdrawn && n.Distribution == a.OSName &&
+				(n.Release == "12" && bookworm.MatchString(a.OSVersion) ||
+					n.Release == "22.04" && jammy.MatchString(a.OSVersion)) {
+				release = n.Release
+				break
+			}
+		}
+	}
+	if release == "" {
 		return nil
 	}
 	p := a.PackageUpdates
@@ -143,7 +155,9 @@ func (s Snapshot) Classify(r *unifiedresources.Resource, now time.Time) *Result 
 
 func (n Notice) matches(p unifiedresources.AgentPackageUpdate) bool {
 	// A kernel metapackage proposal never establishes an image transaction.
-	if n.Withdrawn || n.Channel != "standard" || n.Source == "" || len(n.KernelFixes) != 0 || n.DebianLTS != nil ||
+	standard := n.Channel == "standard" && n.DebianLTS == nil && n.Release != "12"
+	lts := n.reviewedPackage && n.Release == "12" && n.Channel == "debian-lts" && n.DebianLTS != nil
+	if n.Withdrawn || (!standard && !lts) || (n.Release == "22.04" && !n.reviewedPackage) || n.Source == "" || len(n.KernelFixes) != 0 ||
 		n.Source == "linux-meta" || strings.HasPrefix(n.Source, "linux-meta-") ||
 		strings.HasPrefix(p.Name, "linux-image-") || strings.HasPrefix(p.Name, "proxmox-kernel-") || strings.HasPrefix(p.Name, "pve-kernel-") {
 		return false
