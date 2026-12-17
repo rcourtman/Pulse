@@ -1,0 +1,12 @@
+{
+  "schema_version": 2,
+  "tag": "v6.11.0-beta.8",
+  "target_commitish": "ee1419d7d07557c4bd7bfecf1849193153b99a27",
+  "release_id": "485974218",
+  "source_release_run_id": "49995796580",
+  "r2_prefix": "v6.11.0-beta.8-pro-20261217-49995796580",
+  "activation_owner_run_id": "50006512643",
+  "activation_marker_sha256": "43cc13e4784d726d569638f08fc295c2e0eb3288d601f3ab7860f87431b33811",
+  "convergence_run_id": "50006512643",
+  "owner_asset_name": "release-convergence-owner-50006512643-1.json"
+}
