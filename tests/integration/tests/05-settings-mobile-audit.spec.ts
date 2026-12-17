@@ -115,9 +115,16 @@ const prepareOrganizationAuditFixture = async (
 
   const source = await createOrg(page, "Mobile Audit Organization");
   createdOrgIDs.push(source.id);
-  // The worker fixture already supplies a cookie session. Arrange the API
-  // fixtures before the first workspace load so admission sees the complete
-  // organization list without a second bootstrap or an intervening reload.
+  // The first tenant-scoped request starts its monitor. Complete that work
+  // before the switcher starts concurrent bootstrap and WebSocket requests.
+  const scope = { "X-Org-ID": source.id, "X-Pulse-Org-ID": source.id };
+  const ready = await apiRequest(page, `/api/orgs/${encodeURIComponent(source.id)}`, {
+    headers: scope,
+    timeout: 60_000,
+  });
+  expect(ready.ok(), `mobile audit tenant startup: ${ready.status()}`).toBeTruthy();
+  expect((await ready.json()).id).toBe(source.id);
+
   await page.goto("/settings/infrastructure", {
     waitUntil: "domcontentloaded",
   });
@@ -139,8 +146,7 @@ const prepareOrganizationAuditFixture = async (
         data: { userId: "mobile-audit-viewer", role: "viewer" },
         headers: {
           "Content-Type": "application/json",
-          "X-Org-ID": source.id,
-          "X-Pulse-Org-ID": source.id,
+          ...scope,
         },
       },
     );
@@ -165,8 +171,7 @@ const prepareOrganizationAuditFixture = async (
         },
         headers: {
           "Content-Type": "application/json",
-          "X-Org-ID": source.id,
-          "X-Pulse-Org-ID": source.id,
+          ...scope,
         },
       },
     );

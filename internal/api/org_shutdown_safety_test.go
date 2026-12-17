@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -104,5 +105,63 @@ func TestOrgDeleteRetainsDataWhenGuestMetadataPersistenceFails(t *testing.T) {
 	}
 	if err := monitor.GuestMetadataStore().RememberIdentity("late", "late", "qemu"); err == nil {
 		t.Fatal("original retained writer was not closed by recovered deletion")
+	}
+}
+
+func TestOrgDeleteStopsServicesBeforeRemovingStorage(t *testing.T) {
+	t.Setenv("PULSE_DEV", "true")
+	previous := IsMultiTenantEnabled()
+	SetMultiTenantEnabled(true)
+	t.Cleanup(func() { SetMultiTenantEnabled(previous) })
+
+	store := config.NewMultiTenantPersistence(t.TempDir())
+	if err := store.SaveOrganization(&models.Organization{ID: "acme", OwnerUserID: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	h := NewOrgHandlers(store, nil)
+	stopErr := errors.New("pending write")
+	h.stopTenantServices = func(_ context.Context, orgID string) error {
+		if orgID != "acme" || !store.OrgExists(orgID) {
+			t.Fatal("service shutdown lost its tenant storage")
+		}
+		return stopErr
+	}
+	removed := false
+	h.SetOnDelete(func(_ context.Context, orgID string) error {
+		removed = !store.OrgExists(orgID)
+		return nil
+	})
+	remove := func() int {
+		req := withUser(httptest.NewRequest(http.MethodDelete, "/api/orgs/acme", nil), "alice")
+		req.SetPathValue("id", "acme")
+		rec := httptest.NewRecorder()
+		h.HandleDeleteOrg(rec, req)
+		return rec.Code
+	}
+	if code := remove(); code != http.StatusServiceUnavailable || removed || !store.OrgExists("acme") {
+		t.Fatalf("incomplete shutdown returned %d, removed = %v", code, removed)
+	}
+	stopErr = nil
+	if code := remove(); code != http.StatusNoContent || !removed {
+		t.Fatalf("completed shutdown returned %d, removed = %v", code, removed)
+	}
+}
+
+func TestOrgDeleteLateLicenseReadDoesNotProvisionTenant(t *testing.T) {
+	store := config.NewMultiTenantPersistence(t.TempDir())
+	if err := store.SaveOrganization(&models.Organization{ID: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	h := NewLicenseHandlers(store, false)
+	ctx := context.WithValue(context.Background(), OrgIDContextKey, "acme")
+	if _, _, err := h.getTenantComponents(ctx); err != nil {
+		t.Fatal(err)
+	}
+	h.RemoveTenantService("acme")
+	if err := store.DeleteOrganization("acme"); err != nil {
+		t.Fatal(err)
+	}
+	if svc := h.Service(ctx); svc != nil || store.OrgExists("acme") {
+		t.Fatal("late license read recreated a deleted tenant")
 	}
 }

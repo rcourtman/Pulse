@@ -660,8 +660,10 @@ func (r *Router) setupRoutes() {
 	orgHandlers.SetHostedMode(r.hostedMode)
 	orgHandlers.SetAccessPolicy(r.orgAccess)
 	orgHandlers.SetCredentialRevoker(r.revokeTenantCredentials)
-	orgHandlers.SetOnDelete(func(ctx context.Context, orgID string) error {
-		return r.CleanupTenant(ctx, orgID)
+	orgHandlers.stopTenantServices = r.stopTenantServices
+	orgHandlers.SetOnDelete(func(_ context.Context, orgID string) error {
+		// Catch any credentials issued during shutdown.
+		return r.revokeTenantCredentials(orgID)
 	})
 	// Wire license service provider so middleware can access per-tenant license services
 	SetLicenseServiceProvider(r.licenseHandlers)
@@ -1093,12 +1095,17 @@ func (r *Router) CleanupTenant(ctx context.Context, orgID string) error {
 		return nil
 	}
 
-	var errs []error
-
-	if err := r.revokeTenantCredentials(orgID); err != nil {
-		errs = append(errs, fmt.Errorf("credential cleanup: %w", err))
+	err := r.revokeTenantCredentials(orgID)
+	if err != nil {
+		err = fmt.Errorf("credential cleanup: %w", err)
 	}
+	return errors.Join(err, r.stopTenantServices(ctx, orgID))
+}
 
+// Tenant services flush state on shutdown. The organization deletion handler
+// must stop them before removing the directory, including its encryption key.
+func (r *Router) stopTenantServices(ctx context.Context, orgID string) error {
+	var errs []error
 	r.StopPatrolForOrg(orgID)
 
 	if r.aiSettingsHandler != nil {

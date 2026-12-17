@@ -13525,7 +13525,12 @@ fields.
 
 The API `resourceapi.QueryService` owns and caches SQLite handles per org.
 `ResourceHandlers.getStore` delegates to that owner. `CloseTenantStore` releases
-and evicts one org's handle and is called from `Router.CleanupTenant` alongside the other per-tenant teardown;
+and evicts one org's handle. Both `Router.CleanupTenant` and owner-initiated
+deletion use `Router.stopTenantServices`. The deletion handler stops services
+after credential revocation and before directory removal so final writes
+can still use the tenant key. A reported service shutdown error returns
+`503 tenant_shutdown_incomplete` and retains the directory.
+The handler checks credential revocation again after removal.
 `CloseStores`, exposed as `Router.ShutdownResourceStores`, releases all of them.
 Without this an offboarded tenant kept its file descriptors and its
 `unified_resources.db-wal`/`-shm` files alive and its directory could not be
@@ -13534,6 +13539,7 @@ a fresh handle rather than using a closed one
 (`TestResourceHandlers_CloseTenantStoreReleasesTheHandle`), and both entry points
 are idempotent and nil-safe
 (`TestResourceHandlers_CloseIsIdempotentAndNilSafe`).
+
 ### Unified-agent report ack optionally carries serverVersion
 
 The `POST /api/agents/agent/report` acknowledgement now includes a

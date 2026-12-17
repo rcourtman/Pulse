@@ -15,7 +15,11 @@ const path = "/proxmox/backups/coverage";
 const button = "Compare availability";
 const longAddress = "primary-resolver.internal.services.example.test";
 
-async function setup(page: Page, development: boolean) {
+async function setup(
+  page: Page,
+  development: boolean,
+  scenario: "normal" | "no checks" | "estimated timing" | "newer backup" = "normal",
+) {
   await ensureAuthenticated(page);
   const start = Math.floor(Date.now() / 60000) * 60000 - 3600000;
   const at = (seconds: number) =>
@@ -49,9 +53,6 @@ async function setup(page: Page, development: boolean) {
       uptime: 3600,
     },
   };
-  let newer = false;
-  let recorded = true;
-  let checks = true;
   const resources = [
     "during",
     "after",
@@ -93,7 +94,7 @@ async function setup(page: Page, development: boolean) {
   await page.route("**/api/resources**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname !== "/api/resources") return route.continue();
-    const data = [guest, ...(checks ? resources : [])].filter((item) => {
+    const data = [guest, ...(scenario === "no checks" ? [] : resources)].filter((item) => {
       const types = url.searchParams.get("type")?.split(",");
       return !types || types.includes(item.type);
     });
@@ -121,7 +122,7 @@ async function setup(page: Page, development: boolean) {
               instance: guest.instance,
               vmid: 104,
               type: "vm",
-              time: at(newer ? 900 : 600),
+              time: at(scenario === "newer backup" ? 900 : 600),
               storage: "local",
               format: "zst",
               size: 1048576,
@@ -139,7 +140,7 @@ async function setup(page: Page, development: boolean) {
               status: "OK",
               startTime: at(0),
               endTime: at(600),
-              guestTimingRecorded: recorded,
+              guestTimingRecorded: scenario !== "estimated timing",
             },
           ],
         },
@@ -231,31 +232,14 @@ async function setup(page: Page, development: boolean) {
       },
     });
   });
-  const open = async () => {
-    await page.goto(path, { waitUntil: "domcontentloaded" });
-    const toggle = page.getByRole("button", {
-      name: /Expand details for .*resolver/i,
-    });
-    await toggle.focus();
-    await toggle.press("Enter");
-    await expect(page.getByTestId("proxmox-coverage-detail")).toBeVisible();
-  };
-  await open();
-  return {
-    open,
-    release,
-    reads: () => reads,
-    clear: () => {
-      checks = false;
-    },
-    newerBackup: () => {
-      newer = true;
-      recorded = true;
-    },
-    estimate: () => {
-      recorded = false;
-    },
-  };
+  await page.goto(path, { waitUntil: "domcontentloaded" });
+  const toggle = page.getByRole("button", {
+    name: /Expand details for .*resolver/i,
+  });
+  await toggle.focus();
+  await toggle.press("Enter");
+  await expect(page.getByTestId("proxmox-coverage-detail")).toBeVisible();
+  return { release, reads: () => reads };
 }
 
 test.describe("Guest backup availability", () => {
@@ -427,34 +411,28 @@ test.describe("Guest backup availability", () => {
             name: /Collapse details for .*DNS after/i,
           }),
         ).toBeVisible();
-        if (width === 1440) {
-          fixture.clear();
-          await fixture.open();
-          await toggle.click();
-          await expect(
-            page.getByText("No availability checks to compare."),
-          ).toBeVisible();
-          fixture.estimate();
-          await fixture.open();
-          await toggle.click();
-          await expect(
-            page.getByText(/recorded start and finish/),
-          ).toBeVisible();
-          await expect(picker).toHaveCount(0);
-          const previousReads = fixture.reads();
-          fixture.newerBackup();
-          await fixture.open();
-          await toggle.click();
-          await expect(
-            page.getByText(
-              "A newer backup exists. Check task history in Proxmox.",
-              { exact: true },
-            ),
-          ).toBeVisible();
-          await expect(picker).toHaveCount(0);
-          expect(fixture.reads()).toBe(previousReads);
-        }
       },
     );
+  }
+
+  // Each state starts with its own document. The comparison above ends on
+  // the linked check, where navigation and data requests may still be active.
+  for (const [scenario, message] of [
+    ["no checks", "No availability checks to compare."],
+    ["estimated timing", /recorded start and finish/],
+    ["newer backup", "A newer backup exists. Check task history in Proxmox."],
+  ] as const) {
+    test(`explains unavailable comparison with ${scenario}`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const fixture = await setup(page, true, scenario);
+      await page.getByRole("button", { name: button }).click();
+      await expect(
+        page.getByText(message, { exact: typeof message === "string" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("combobox", { name: "Availability check" }),
+      ).toHaveCount(0);
+      expect(fixture.reads()).toBe(0);
+    });
   }
 });

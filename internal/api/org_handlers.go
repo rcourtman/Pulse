@@ -108,6 +108,8 @@ type OrgHandlers struct {
 	onDelete     func(ctx context.Context, orgID string) error
 	hostedMode   bool
 	accessPolicy *DefaultAuthorizationChecker
+	// Stop writers while their storage and encryption key still exist.
+	stopTenantServices func(context.Context, string) error
 	// revokeCredentials withdraws the credentials bound to an org ID.
 	revokeCredentials func(orgID string) error
 }
@@ -602,6 +604,14 @@ func (h *OrgHandlers) HandleDeleteOrg(w http.ResponseWriter, r *http.Request) {
 		if err := h.revokeCredentials(orgID); err != nil {
 			log.Error().Err(err).Str("org_id", orgID).Msg("Failed to revoke organization credentials; retaining data")
 			writeErrorResponse(w, http.StatusInternalServerError, "delete_failed", "Failed to delete organization", nil)
+			return
+		}
+	}
+
+	if h.stopTenantServices != nil {
+		if err := h.stopTenantServices(r.Context(), orgID); err != nil {
+			log.Error().Err(err).Str("org_id", orgID).Msg("Organization service shutdown incomplete, retaining data")
+			writeErrorResponse(w, http.StatusServiceUnavailable, "tenant_shutdown_incomplete", "Organization services have not shut down cleanly, so the data has been retained", nil)
 			return
 		}
 	}

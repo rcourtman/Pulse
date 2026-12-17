@@ -10358,6 +10358,8 @@ workload liveness or containment in installed software.
 
 Tenant offboarding and process shutdown use the [API store-lifecycle contract](api-contracts.md#per-tenant-resource-stores-are-released-on-offboarding-and-shutdown),
 including its source controls and qualification limits.
+After the monitoring loop stops, organization deletion waits for service
+shutdown before removing the files used by those services.
 
 ### Server upgrades nudge agent self-update within one report cycle
 

@@ -640,6 +640,9 @@ establish Compose mounts, tenant provisioning or installed provider recovery.
    truth.
 4. `internal/api/licensing_bridge.go` shared with `api-contracts`: commercial licensing bridge handlers carry both API payload contract and cloud-paid entitlement boundary ownership.
 5. `internal/api/licensing_handlers.go` shared with `api-contracts`: commercial licensing handlers carry both API payload contract and cloud-paid entitlement boundary ownership.
+   A named organization's license lookup opens existing tenant storage only.
+   A late feature check cannot recreate a deleted directory or key. The
+   default installation keeps its first-use initialization path.
    That same shared licensing boundary also owns installation-version and
    runtime-build continuity for authenticated v6 installs: `internal/api/router.go`
    and `internal/api/licensing_handlers.go` must hand the canonical process

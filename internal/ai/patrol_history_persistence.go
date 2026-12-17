@@ -221,6 +221,8 @@ type PatrolRunHistoryStore struct {
 	saveTimer    *time.Timer
 	savePending  bool
 	saveDebounce time.Duration
+	// Register writers under mu before releasing a persistence handle.
+	writes sync.WaitGroup
 
 	// Error tracking for persistence
 	lastSaveError error
@@ -328,11 +330,14 @@ func (s *PatrolRunHistoryStore) SetSchedule(next time.Time, interval time.Durati
 	}
 	s.nextScheduledAt, s.scheduleInterval = next, interval
 	persistence := s.persistence
-	s.mu.Unlock()
 	if persistence == nil {
+		s.mu.Unlock()
 		return nil
 	}
+	s.writes.Add(1)
+	s.mu.Unlock()
 	err := persistence.SavePatrolSchedule(next, interval)
+	s.writes.Done()
 	s.mu.Lock()
 	s.lastSaveError = err
 	if err == nil {
@@ -438,11 +443,16 @@ func (s *PatrolRunHistoryStore) scheduleSaveLocked() {
 		runs := make([]PatrolRunRecord, len(s.runs))
 		copy(runs, s.runs)
 		persistence := s.persistence
+		if persistence != nil {
+			s.writes.Add(1)
+		}
 		s.mu.Unlock()
 
 		// Save outside lock
 		if persistence != nil {
-			if err := persistence.SavePatrolRunHistory(runs); err != nil {
+			err := persistence.SavePatrolRunHistory(runs)
+			s.writes.Done()
+			if err != nil {
 				log.Error().Err(err).Msg("failed to save patrol run history")
 				s.mu.Lock()
 				s.lastSaveError = err
@@ -485,9 +495,35 @@ func (s *PatrolRunHistoryStore) FlushPersistence() error {
 	runs := make([]PatrolRunRecord, len(s.runs))
 	copy(runs, s.runs)
 	persistence := s.persistence
+	if persistence != nil {
+		s.writes.Add(1)
+		defer s.writes.Done()
+	}
 	s.mu.Unlock()
 
 	if persistence != nil {
+		return persistence.SavePatrolRunHistory(runs)
+	}
+	return nil
+}
+
+// closePersistence is for permanent service shutdown, not a Patrol pause.
+// Detach under the same lock that admits writers, then drain them before the
+// final pending snapshot so a slow, older save cannot overwrite it.
+func (s *PatrolRunHistoryStore) closePersistence() error {
+	s.mu.Lock()
+	if s.saveTimer != nil {
+		s.saveTimer.Stop()
+	}
+	persistence := s.persistence
+	s.persistence = nil
+	pending := s.savePending
+	s.savePending = false
+	runs := append([]PatrolRunRecord(nil), s.runs...)
+	s.mu.Unlock()
+
+	s.writes.Wait()
+	if pending && persistence != nil {
 		return persistence.SavePatrolRunHistory(runs)
 	}
 	return nil
