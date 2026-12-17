@@ -197,3 +197,51 @@ func TestReviewFreshnessAndOrder(t *testing.T) {
 		t.Fatal("ambiguous cycle")
 	}
 }
+
+// Equivalent RFC3339 encodings of one Valid-Until instant must not hold claims
+// as an archive or policy mismatch, nor read as a rollback between cycles.
+func TestReviewValidUntilComparesInstants(t *testing.T) {
+	plus1 := time.FixedZone("+01:00", 3600)
+	minus5 := time.FixedZone("-05:00", -5*3600)
+
+	a, b := reviewFixture(1)
+	utc := a[0].At.Add(time.Hour).UTC()
+	shifted := utc.In(plus1)
+	a[0].ValidUntil, b[0].ValidUntil = &utc, &shifted
+	reports, err := reviewHistory(a, b, nil)
+	if err != nil || reports[0].Problem != "" || reports[0].Counts.Pending != 1 {
+		t.Fatal("same instant at different offsets was held", err, reports)
+	}
+	d := firstReview(t, a, b)
+	if _, err := reviewHistory(a, b, []decision{d}); err != nil {
+		t.Fatal("decision for a reviewable claim was refused", err)
+	}
+
+	later := utc.Add(time.Minute)
+	b[0].ValidUntil = &later
+	if reports, err = reviewHistory(a, b, nil); err != nil || reports[0].Problem != "archive or policy mismatch" {
+		t.Fatal("different instants were not a mismatch", err, reports)
+	}
+
+	// Cycle 1 republishes cycle 0's unchanged archive and index; only the offset
+	// used to write the same Valid-Until instant differs between cycles.
+	a, b = reviewFixture(2)
+	until := a[0].At.Add(10 * time.Hour).UTC()
+	for _, s := range [][]reviewCycle{a, b} {
+		s[1].Archive = s[0].Archive
+		s[1].IndexSHA256 = s[0].IndexSHA256
+		s[1].Records[0].Builds[0].Target.IndexSHA256 = s[0].IndexSHA256
+		first, second := until.In(plus1), until.In(minus5)
+		s[0].ValidUntil, s[1].ValidUntil = &first, &second
+	}
+	reports, err = reviewHistory(a, b, nil)
+	if err != nil || len(reports) != 2 || reports[1].Problem != "" || reports[1].Counts.Pending != 1 {
+		t.Fatal("unchanged archive with an equivalent Valid-Until read as rollback", err, reports)
+	}
+
+	moved := until.Add(time.Hour)
+	a[1].ValidUntil = &moved
+	if _, err := reviewHistory(a, b, nil); !errors.Is(err, errRollback) {
+		t.Fatal("changed Valid-Until on an unchanged archive was accepted", err)
+	}
+}

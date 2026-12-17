@@ -4643,7 +4643,10 @@ the replay. Different digests alone cannot establish independence.
 - `Checked` records the latest advisory reconciliation. `Archive`,
   `ValidUntil` and `IndexSHA256` identify the authenticated archive.
   Debian requires an expiry. Use null when Ubuntu omits it. Both histories
-  must agree on the archive and policy. The earlier reconciliation, archive
+  must agree on the archive and policy. Times compare by instant, so the
+  same `ValidUntil` written with different RFC 3339 offsets agrees, both
+  between the two histories and across cycles that republish one archive
+  (`TestReviewValidUntilComparesInstants`). The earlier reconciliation, archive
   date and archive expiry limit the evidence lifetime to at most 24 hours.
 - Set `Complete` only for a complete observation of the chosen sample.
   To model an outage, retain the last known clocks and digests and set it
