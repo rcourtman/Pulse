@@ -651,10 +651,10 @@ func (e dockerContainerActionExecutor) dockerTokenHasAmbiguousHosts(ctx context.
 		return false
 	}
 	if batch == nil {
-		return indexDockerReportHosts(registry.List(), tokenID).ambiguous(tokenID, agentID, singleTokenSession)
+		return indexDockerReportHosts(registry.DockerReportIdentities(), tokenID).ambiguous(tokenID, agentID, singleTokenSession)
 	}
 	if batch.reportHosts == nil {
-		batch.reportHosts = indexDockerReportHosts(registry.List(), "")
+		batch.reportHosts = indexDockerReportHosts(registry.DockerReportIdentities(), "")
 	}
 	return batch.reportHosts.ambiguous(tokenID, agentID, singleTokenSession)
 }

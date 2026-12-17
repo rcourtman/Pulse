@@ -1759,6 +1759,44 @@ func (rr *ResourceRegistry) ListReadOnlyWithMetricsTargets() ([]Resource, map[st
 	return out, targets, ReadGeneration{Registry: rr, MutationSeq: seq}
 }
 
+// DockerReportIdentity is the token, host and agent identity a Docker report
+// carries. Action admission uses it to detect one token reporting for several
+// Docker hosts without cloning the estate.
+type DockerReportIdentity struct {
+	TokenID      string
+	HostSourceID string
+	AgentID      string
+}
+
+// DockerReportIdentities returns the Docker report identity of every canonical
+// resource that carries Docker data. It reads the same materialized generation
+// as List but copies only three strings per Docker resource.
+func (rr *ResourceRegistry) DockerReportIdentities() []DockerReportIdentity {
+	for {
+		rr.mu.RLock()
+		if rr.canonicalMetadataDirty {
+			rr.mu.RUnlock()
+			rr.mu.Lock()
+			rr.ensureCanonicalMetadataLocked()
+			rr.mu.Unlock()
+			continue
+		}
+		var out []DockerReportIdentity
+		for _, r := range rr.resources {
+			if r == nil || r.Docker == nil {
+				continue
+			}
+			out = append(out, DockerReportIdentity{
+				TokenID:      r.Docker.TokenID,
+				HostSourceID: r.Docker.HostSourceID,
+				AgentID:      r.Docker.AgentID,
+			})
+		}
+		rr.mu.RUnlock()
+		return out
+	}
+}
+
 func (rr *ResourceRegistry) listMaterialized(withTargets bool) ([]Resource, map[string]MetricsTarget) {
 	for {
 		rr.mu.RLock()
