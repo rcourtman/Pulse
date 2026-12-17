@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "018a6e35baba8e43c9c3add3485161eba64a8a3e",
+  "verified_at": "2026-12-17T15:01:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "796f11637681382e9e34f776669a9630abb3ab28d6cd6d779bb00c0671a42bd7"
+  },
+  "routes": [
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Collapsed Machines rows in dark and light desktop themes and dark mobile viewport with an active Unraid no-parity storage-topology warning alongside healthy neighbors (uniform single-line row heights, amber StatusDot tooltip and row tint, no inline array alert prose)",
+    "Expanded Tower detail drawer displaying the full Unraid array warning under Needs attention, followed by collapsing back to a uniform single-line row"
+  ],
+  "interactions": [
+    "Loaded /standalone/machines in Chromium with active storage-topology alert on Tower, verified StatusDot title and uniform bounding-box row heights against healthy neighbors",
+    "Clicked Tower row to open the detail drawer and verified full Needs attention alert text, then collapsed and re-checked row height"
+  ]
+}
