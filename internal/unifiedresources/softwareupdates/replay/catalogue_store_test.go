@@ -142,10 +142,16 @@ func TestCatalogueAtomicReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Generation++
+	beforeFailure := now
+	now = now.Add(time.Hour)
 	if _, _, err := s.current(sign(t, priv, p)); err == nil {
 		t.Fatal("expected write failure")
 	}
-	if old, _, err := s.current(nil); err != nil || old.Generation != 1 {
+	// Reopen at the last committed time. A partial clock update would now
+	// reject the original, still-current document as a clock rollback.
+	now = beforeFailure
+	reopened := testStore(t, path, key, &now)
+	if old, _, err := reopened.current(nil); err != nil || old.Generation != 1 {
 		t.Fatal(old.Generation, err)
 	}
 	if _, err := s.db.Exec("DROP TRIGGER fail"); err != nil {

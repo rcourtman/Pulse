@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
-	_ "modernc.org/sqlite"
+	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 )
 
 // This private database is separate from Pulse storage. Never create missing
@@ -39,14 +39,22 @@ func openCatalogue(path string, key ed25519.PublicKey) (*catalogueStore, error) 
 		return nil, err
 	}
 	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "mode=rw&_txlock=immediate&_pragma=busy_timeout(5000)"}
-	db, err := sql.Open("sqlite", uri.String())
+	db, err := pdb.OpenSQLite(uri.String())
 	if err != nil {
 		return nil, err
 	}
 	return &catalogueStore{db: db, key: bytes.Clone(key), now: time.Now}, nil
 }
 
-func initializeCatalogue(path string, key ed25519.PublicKey, release string, minimum int64) error {
+// A completed commit already closed the transaction. On an interrupted
+// write, preserve both the original error and any failure to undo it.
+func rollbackCatalogue(tx *sql.Tx, failure *error) {
+	if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+		*failure = errors.Join(*failure, fmt.Errorf("roll back catalogue transaction: %w", err))
+	}
+}
+
+func initializeCatalogue(path string, key ed25519.PublicKey, release string, minimum int64) (err error) {
 	if !supportedSeries(release) || minimum < 1 || len(key) != ed25519.PublicKeySize || bytes.Equal(key, make([]byte, ed25519.PublicKeySize)) {
 		return errors.New("specify a trusted key, supported release and positive minimum generation")
 	}
@@ -66,7 +74,7 @@ func initializeCatalogue(path string, key ed25519.PublicKey, release string, min
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollbackCatalogue(tx, &err)
 	_, err = tx.Exec(`CREATE TABLE catalogue (
 		id INTEGER PRIMARY KEY CHECK(id=1), pin BLOB NOT NULL, release TEXT NOT NULL,
 		minimum INTEGER NOT NULL, observed TEXT NOT NULL, generation INTEGER NOT NULL,
@@ -89,13 +97,13 @@ type signedFile struct {
 // Every lookup and import takes the same immediate transaction. Record time
 // even on expiry, so a clock reset cannot resurrect an expired generation.
 // Only the public catalogue and verification state are stored, never results.
-func (s *catalogueStore) current(candidate *signedFile) (publication, time.Time, error) {
+func (s *catalogueStore) current(candidate *signedFile) (result publication, checked time.Time, err error) {
 	var empty publication
 	tx, err := s.db.Begin()
 	if err != nil {
 		return empty, time.Time{}, err
 	}
-	defer tx.Rollback()
+	defer rollbackCatalogue(tx, &err)
 	now := s.now().UTC()
 	var pin, digest, body, sig []byte
 	var release, observed string

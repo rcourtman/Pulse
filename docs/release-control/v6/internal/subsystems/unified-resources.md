@@ -4502,6 +4502,7 @@ build excludes both replays. This remains offline under
 **Local signed catalogue experiment.** Only the development replay command
 imports catalogues. Its separate SQLite file holds the current signed public
 document, trust pin, generation, digest and clock history for one release.
+Open it through the shared `pkg/db.OpenSQLite` driver boundary.
 Never use an application database for this file. Check runs classify only
 synthetic observations through the same development, consent and freshness
 checks. No network fetch, host observation or classification result is saved.
@@ -4538,7 +4539,10 @@ deadline at every use. The experiment cuts off at the earliest of publisher
 expiry, archive Valid-Until (required for Debian), 24 hours after the archive
 date and 24 hours after the advisory check. Host evidence can expire sooner.
 Expired evidence yields no findings. An invalid import cannot replace
-the last verified generation or extend its lifetime.
+the last verified generation or extend its lifetime. A failed database
+write must roll back the generation and clock together. Report rollback
+errors alongside the original write error. Reopening after interruption
+must never expose a partially updated generation or clock.
 
 This assumes a protected local state file and clock. Clock regression blocks
 use. Restoring a database backup can also restore old counters. After state
