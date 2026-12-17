@@ -9682,12 +9682,14 @@
             "label": "offline advisory replay proof",
             "match_prefixes": [],
             "match_files": [
-              "internal/unifiedresources/softwareupdates/replay/main.go"
+              "internal/unifiedresources/softwareupdates/replay/main.go",
+              "internal/unifiedresources/softwareupdates/replay/review.go"
             ],
             "allow_same_subsystem_tests": false,
             "test_prefixes": [],
             "exact_files": [
-              "internal/unifiedresources/softwareupdates/replay/replay_test.go"
+              "internal/unifiedresources/softwareupdates/replay/replay_test.go",
+              "internal/unifiedresources/softwareupdates/replay/review_test.go"
             ]
           },
           {

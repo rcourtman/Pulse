@@ -6,6 +6,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"slices"
@@ -16,9 +17,16 @@ import (
 	host "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
+func runReplay(args []string, out io.Writer) error {
+	if args[0] == "review" {
+		return reviewCommand(args[1:], out)
+	}
+	return catalogueCommand(args, out, time.Now)
+}
+
 func main() {
 	if len(os.Args) > 1 {
-		if err := catalogueCommand(os.Args[1:], os.Stdout, time.Now); err != nil {
+		if err := runReplay(os.Args[1:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

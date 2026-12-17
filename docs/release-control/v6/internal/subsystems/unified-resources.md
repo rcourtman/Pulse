@@ -4593,6 +4593,85 @@ loss, recovery or key replacement, bootstrap a separate store with a trusted
 current generation floor. Automatic key rotation, remote distribution and
 publisher completeness remain outside the local experiment.
 
+**Offline package review experiment.**
+
+The development-only `review` command compares proposed package transitions with an
+independent reconstruction. It writes a simulation to standard output.
+It cannot import a catalogue, contact a publisher, change a decision file,
+read a Pulse database or request a host observation. Release builds exclude
+the command. Existing consent checks remain in the classifier.
+
+Run from the repository root with private local files. Use one release per
+invocation. The first run needs no decisions.
+
+```sh
+tool=./internal/unifiedresources/softwareupdates/replay
+go run "$tool" review -proposals proposed.json -evidence independent.json -queue
+go run "$tool" review -proposals proposed.json -evidence independent.json -decisions decisions.json
+go test ./internal/unifiedresources/softwareupdates/replay -run TestReview
+```
+
+The queue groups unresolved sources by advisory in the last observation.
+The default JSON report includes every observation, both underlying records,
+the exact fingerprint, the reviewer and the decision deadline. Compare
+adjacent records to inspect changes, including earlier versions and evidence
+references. Counts are per advisory and source. Carried decisions are a
+subset of reviewed and rejected claims. No count indicates host coverage.
+
+**Review inputs.**
+
+Use the JSON field order and casing of the Go structs in
+`replay/review.go` and `package_review.go`.
+Whitespace is optional. Include zero values. Use RFC 3339 times and
+lowercase hex SHA-256 digests. Each file is a regular file up to 16 MiB.
+`TestReviewOnlyCommand` constructs an example with two cycles.
+
+Each collector supplies an array of `reviewCycle` values in increasing
+replay time. Pair observations by release and `At`. The independent collector
+must reconstruct its own records before seeing proposed versions. Verify
+original vendor evidence, signer authorization and archive signatures outside
+the command. Store the raw inputs and the exact extraction policy alongside
+the replay. Different digests alone cannot establish independence.
+
+- `Checked` records the latest advisory reconciliation. `Archive`,
+  `ValidUntil` and `IndexSHA256` identify the authenticated archive.
+  Debian requires an expiry. Use null when Ubuntu omits it. Both histories
+  must agree on the archive and policy. The earlier reconciliation, archive
+  date and archive expiry limit the evidence lifetime to at most 24 hours.
+- Set `Complete` only for a complete observation of the chosen sample.
+  To model an outage, retain the last known clocks and digests and set it
+  false. Missing rows and partial observations withhold decisions. They do
+  not prove withdrawal. Omitted input on both sides before first observation
+  is undetectable.
+- `Records` contains package reviews with an additional `Replaces` string.
+  Use an empty string unless a correction supersedes a specific earlier ID
+  for this source. Supply this link even for an incomplete fix. A link on
+  either side suppresses the old claim for the rest of the replay. Never
+  infer it from a revision suffix.
+- `AdvisorySHA256` identifies the individual evidence record on each side.
+  Include its security meaning, correction context and signer information.
+  Include the verification rules and trust roots in `PolicySHA256`.
+  Hashing a whole feed here would reopen unrelated decisions at every change.
+  A current index refresh can preserve a decision only after both collectors
+  reproduce the same transition. Prior index digests remain part of the claim.
+  Build and predecessor order are immaterial.
+
+**Simulated decisions.**
+
+Copy a pending fingerprint and its observation time from the report into
+a separate JSON array. Each entry contains `At`, `Fingerprint`, `Reviewer`,
+`Reason`, `Action` (accept or reject) and `Until`, in that order. Use an
+explicit later expiry. Decisions are local test inputs. Reviewer names have
+no authentication and confer no authority outside this replay.
+
+Run again with the same history and the decisions file. Unmatched decisions,
+ambiguous records, clock reversals and invalid file structure abort the
+run without a partial report. A conflict, withdrawal or evidence gap holds
+the affected claim. An interrupted or expired decision cannot silently
+return. Changed evidence or policy requires a fresh decision. A later
+complete observation can reuse an unexpired decision for identical facts.
+No claim here can enable a finding, even if marked reviewed.
+
 Development builds evaluate the APT refresh marker and simulation time separately on the same resource. Both must be within 24 hours for a current count. Old or undated counts remain historical, including zero. An independent current Proxmox report can still supply a count with its source identified. A local restart flag depends on a current agent check, independently of list age.
 
 Show the age of the recorded refresh alongside the current APT result, using the same server clock for display and expiry. A zero describes what the local lists showed. A recorded refresh can miss repositories. Keep the exact check and refresh times separate, and never attach APT list age to an independent Proxmox count or conflicting reports.

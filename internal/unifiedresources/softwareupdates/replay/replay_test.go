@@ -3,7 +3,11 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -12,6 +16,51 @@ import (
 	u "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources/softwareupdates"
 )
+
+func TestReviewOnlyCommand(t *testing.T) {
+	a, b := reviewFixture(2)
+	dir := t.TempDir()
+	write := func(name string, v any) string {
+		p := filepath.Join(dir, name)
+		data, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	d := firstReview(t, a, b)
+	args := []string{"review", "-proposals", write("proposals", a), "-evidence", write("evidence", b), "-decisions", write("decisions", []decision{d})}
+	var out bytes.Buffer
+	if err := runReplay(args, &out); err != nil {
+		t.Fatal(err)
+	}
+	var got []reviewReport
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || len(got) != 2 || got[1].Counts.Carried != 1 || got[1].Items[0].ID != "USN-9466-1" {
+		t.Fatal(out.String(), err)
+	}
+	out.Reset()
+	if err := runReplay(append(args[:5:5], "-queue"), &out); err != nil || !bytes.Contains(out.Bytes(), []byte("1 pending")) || !bytes.Contains(out.Bytes(), []byte(d.Fingerprint)) || !bytes.Contains(out.Bytes(), []byte("3.0.13-0ubuntu3.12 → 3.0.13-0ubuntu3.18")) {
+		t.Fatal(err, out.String())
+	}
+	for _, extra := range []string{"-state", "-signature", "-key"} {
+		out.Reset()
+		if err := runReplay(append(args, extra, filepath.Join(dir, "forbidden")), &out); err == nil || out.Len() != 0 {
+			t.Fatal(extra)
+		}
+	}
+	if err := os.WriteFile(args[2], []byte(`[{"Release":"12","Release":"13"}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runReplay(args, &out); err == nil || out.Len() != 0 {
+		t.Fatal("ambiguous evidence")
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 3 {
+		t.Fatal(entries, err)
+	}
+}
 
 func TestOfflineReplay(t *testing.T) {
 	s := snapshot()
