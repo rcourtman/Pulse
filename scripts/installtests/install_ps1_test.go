@@ -824,17 +824,22 @@ func TestInstallPS1RequiresPinnedSignatureVerificationForReleaseDownloads(t *tes
 	required := []string{
 		`$PinnedInstallerSshPublicKey = "__PULSE_INSTALLER_SSH_PUBLIC_KEY__"`,
 		`function Test-HasPinnedInstallerSignatureKey {`,
+		`function Initialize-SshSigVerifier {`,
 		`function Invoke-InstallerSignatureVerification {`,
-		`Get-Command ssh-keygen.exe -ErrorAction SilentlyContinue`,
+		`[PulseSshSigVerifier]::VerifyFile($FilePath, $armoredSignature, $PinnedInstallerSshPublicKey, $InstallerSignatureNamespace)`,
 		`$serverSshSignature = Get-ResponseHeaderValue -Headers $downloadPreflightResponse.Headers -Name $InstallerSignatureHeaderName`,
 		`Show-Error "Server did not provide checksum header; refusing signed install."`,
 		`Show-Error "Server did not provide SSH signature header; refusing signed install."`,
 		`Invoke-InstallerSignatureVerification -FilePath $TempPath -SignatureHeader $serverSshSignature`,
-		`-Y verify -f`,
 	}
 	for _, needle := range required {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("install.ps1 missing signed-download verification contract: %s", needle)
+		}
+	}
+	for _, forbidden := range []string{`Get-Command ssh-keygen`, `-Y verify -f`} {
+		if strings.Contains(script, forbidden) {
+			t.Fatalf("install.ps1 still shells out to Win32-OpenSSH ssh-keygen (%s), which hangs on payloads larger than 8 KiB", forbidden)
 		}
 	}
 }
