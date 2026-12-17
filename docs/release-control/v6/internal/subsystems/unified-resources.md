@@ -2737,7 +2737,8 @@ stays with the embedded workloads table below it, so the nodes table adds no
 guest-history poll to the page. The same node reader backs the History
 hover lens on node rows and requests the node `temperature` series with
 CPU, memory and disk, so the Temp column charts the node's own stored
-readings. The value beside that line keeps the node's own temperature
+readings. Previewing history preserves the node's measured usage bars and
+their live readings. The value beside the temperature line keeps the node's own temperature
 thresholds and open-alert tone, matching the gauge it replaces. Workload status buckets read the canonical
 health too: a running workload whose unified health names an open
 `warning_alert` or `critical_alert` reason counts under Attention, while
@@ -2915,6 +2916,9 @@ those rows through a variant-switched generic inventory table. Swarm service
 rows must preserve the service update status emitted by the Docker adapter, and
 engine storage rows must stay host-scoped with table proof hooks so browser
 proof can distinguish a populated disk-usage tab from an empty fixture.
+On phones the storage row keeps image, container and volume sizes with
+their units. Build cache remains in the host detail alongside the other
+three buckets. The volume list reserves room for size and creation time.
 Runtime container detail payloads must preserve the agent-reported lifecycle
 timestamps, Podman pod/compose/auto-update/user-namespace metadata, and
 cumulative block I/O totals on `DockerData`. They must also preserve nullable,

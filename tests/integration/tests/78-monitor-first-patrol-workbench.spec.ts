@@ -696,7 +696,7 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
       page.getByRole("heading", { level: 1, name: "Patrol" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "No decisions are waiting" }),
+      page.getByRole("heading", { level: 2, name: "No issues to review" }),
     ).toBeVisible();
     await expect(page.getByText("Nothing needs you right now")).toBeVisible();
     await expect(
@@ -742,7 +742,7 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
     await primaryNavigationLink(page, /Patrol/).click();
     await expect(page).toHaveURL(/\/patrol$/);
     await expect(
-      page.getByRole("heading", { level: 2, name: "1 decision needs you" }),
+      page.getByRole("heading", { level: 2, name: "1 issue to review" }),
     ).toBeVisible();
     await expect(
       page.getByRole("list", { name: "Patrol attention items" }),

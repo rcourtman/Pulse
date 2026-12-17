@@ -370,6 +370,9 @@ async function configureBillingFixtures(
     activationState?: { current: boolean };
   } = {},
 ) {
+  // Complete real setup and sign-in before replacing security and state
+  // responses. A fresh shard has no earlier session to reuse.
+  await ensureAuthenticated(page);
   const activationState = options.activationState ?? { current: false };
   const requestCounts: BillingFixtureRequests = {
     inactive: {
@@ -449,14 +452,9 @@ async function configureBillingFixtures(
 }
 
 async function openMonitoredSystemUpgradeArrival(page: Page) {
-  await ensureAuthenticated(page);
-  await page.goto(`${DEV_SERVER_URL}/settings/pulse-intelligence/billing/plan?intent=self_hosted_plan`, {
-    waitUntil: "domcontentloaded",
-  });
-  await expect(page.getByRole("tab", { name: "Plan" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await page.goto(FINAL_RESTARTABLE_BILLING_URL, { waitUntil: "domcontentloaded" });
+  await expect(page).toHaveURL(FINAL_RESTARTABLE_BILLING_URL);
+  await expect(page.getByRole("heading", { level: 3, name: "Current plan", exact: true })).toBeVisible();
   await expect(page.getByText("Select a plan", { exact: true })).toBeVisible();
   await expect(page.getByText("Current plan: Community")).toBeVisible();
   await expect(page.getByRole("button", { name: "Hide counting rules" })).toHaveCount(0);
