@@ -389,6 +389,33 @@ func TestHealthAssessmentEscalationDelivery(t *testing.T) {
 	}
 }
 
+func TestCheckDiskHealthRespectsDetectionPause(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	disk := proxmox.Disk{
+		DevPath: "/dev/nvme0n1", Model: "Crucial CT1000MX500", Serial: "disk-1",
+		Type: "nvme", Health: "FAILED", Wearout: 5,
+	}
+	check := func(want int) {
+		t.Helper()
+		m.CheckDiskHealth("pve", "node", disk)
+		if active := m.GetActiveAlerts(); len(active) != want {
+			t.Fatalf("got %d disk alerts, want %d: %+v", len(active), want, active)
+		}
+	}
+
+	check(2)
+	config := m.GetConfig()
+	config.Enabled = false
+	m.UpdateConfig(config)
+	m.ClearActiveAlerts()
+	check(0)
+
+	config.Enabled = true
+	m.UpdateConfig(config)
+	check(2)
+}
+
 // A single optimistic endurance reading must not close a still-worn disk's
 // occurrence. Otherwise the next physical-disk poll fires and notifies again,
 // as reported in #2112 after the host-agent SMART merge correction shipped.

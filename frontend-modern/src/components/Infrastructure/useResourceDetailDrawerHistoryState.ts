@@ -18,6 +18,8 @@ import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 interface UseResourceDetailDrawerHistoryStateOptions {
   resource: Resource;
   enableRemoteHistory?: boolean;
+  enableIntelligence?: boolean;
+  enableActionAudit?: boolean;
 }
 
 type ResourceFacetBundle = Awaited<ReturnType<typeof ResourceAPI.getFacetBundle>> | null;
@@ -37,7 +39,7 @@ export const useResourceDetailDrawerHistoryState = (
   options: UseResourceDetailDrawerHistoryStateOptions,
 ) => {
   const resource = () => options.resource;
-  const enableRemoteHistory = options.enableRemoteHistory ?? true;
+  const enableRemoteHistory = () => options.enableRemoteHistory ?? true;
 
   const resourceFacetId = createMemo(() => resource().id.trim());
   const [timelineKindFilter, setTimelineKindFilter] = createSignal<ResourceChangeKind | ''>('');
@@ -49,7 +51,7 @@ export const useResourceDetailDrawerHistoryState = (
   >('');
 
   const resourceFacetRequest = createMemo(() => {
-    if (!enableRemoteHistory) return null;
+    if (!enableRemoteHistory()) return null;
     const id = resourceFacetId();
     return id ? { id } : null;
   });
@@ -69,7 +71,7 @@ export const useResourceDetailDrawerHistoryState = (
     ResourceIntelligence | null,
     { id: string }
   >({
-    source: resourceFacetRequest,
+    source: () => (options.enableIntelligence === false ? null : resourceFacetRequest()),
     fetcher: async (request) => {
       if (!request?.id) return null;
       return AIAPI.getResourceIntelligence(request.id);
@@ -79,7 +81,7 @@ export const useResourceDetailDrawerHistoryState = (
   const resourceIntelligence = resourceIntelligenceState.value;
 
   const actionAuditRequest = createMemo(() => {
-    if (!enableRemoteHistory) return null;
+    if (!enableRemoteHistory() || options.enableActionAudit === false) return null;
     const id = resourceFacetId();
     return id ? { id, limit: 5 } : null;
   });
@@ -98,7 +100,7 @@ export const useResourceDetailDrawerHistoryState = (
   const actionAuditResponse = actionAuditState.value;
 
   const timelineFacetRequest = createMemo(() => {
-    if (!enableRemoteHistory) return null;
+    if (!enableRemoteHistory()) return null;
     const id = resourceFacetId();
     if (!id) return null;
     const kind = timelineKindFilter();

@@ -5,15 +5,23 @@ import { apiRequest, ensureAuthenticated } from './helpers';
 // a shared runtime or substitutes the application's websocket store.
 const enabled = process.env.PULSE_E2E_NAVIGATION_RECOVERY === '1' &&
   process.env.PULSE_E2E_USE_LOCAL_BACKEND === '1';
-const healthy = 'Backend and live data stream are connected.';
+
+// First load and reconnect both wait for a complete dashboard snapshot.
+async function expectConnected(page: Page) {
+  await expect(page.getByRole('status', {
+    name: 'Live updates are connected. Source readings may be older.',
+    exact: true,
+  })).toBeVisible({ timeout: 45_000 });
+}
 
 async function navigation(page: Page) {
   return page.locator('[aria-label="Primary navigation"]').evaluateAll(nodes =>
     nodes.map(node => ({
       visible: node.getBoundingClientRect().height > 0,
       tabs: Array.from(node.querySelectorAll('.tab')).map(tab => ({
-        label: tab.getAttribute('aria-label')?.replace(/^\d+ /, '').split(':')[0],
-        // Counts may change independently while the socket recovers.
+        // Counts can change in both the accessible name and the visible text.
+        href: tab.getAttribute('href'),
+        label: tab.getAttribute('aria-label')?.replace(/(?:\s+\d+)+$/, ''),
         text: (tab as HTMLElement).innerText.replace(/\d+/g, '').replace(/\s+/g, ' ').trim(),
         icons: tab.querySelectorAll('svg').length,
         visible: tab.getBoundingClientRect().height > 0,
@@ -24,21 +32,17 @@ async function navigation(page: Page) {
 
 async function mobileDestinations(page: Page) {
   const nav = page.getByRole('navigation', { name: 'Mobile navigation' });
-  await nav.getByRole('button', { name: 'More navigation', exact: true }).click();
-  const more = page.getByRole('menu', { name: 'More navigation destinations' });
-  await expect(more).toBeVisible();
-  await expect(more.getByRole('menuitem', { name: /Settings/ })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(more).toBeHidden();
-  await nav.getByRole('button', { name: 'More navigation', exact: true }).click();
-  await more.getByRole('menuitem', { name: /Settings/ }).click();
+  await nav.locator('[data-tab-id="settings"]').click();
   await expect(page).toHaveURL(/\/settings/);
-  await expect(more).toBeHidden();
+  await nav.locator('[data-tab-id="platform-switcher"]').click();
+  const switcher = page.getByRole('menu', { name: 'Switch platform', exact: true });
+  await expect(switcher).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(switcher).toBeHidden();
   for (const platform of ['Proxmox', 'Docker']) {
     await nav.locator('[data-tab-id="platform-switcher"]').click();
-    const menu = page.getByRole('menu', { name: 'Switch platform', exact: true });
-    await menu.getByRole('menuitem', { name: platform, exact: true }).click();
-    await expect(menu).toBeHidden();
+    await switcher.getByRole('menuitem', { name: platform, exact: true }).click();
+    await expect(switcher).toBeHidden();
     await expect(page).toHaveURL(new RegExp('/' + platform.toLowerCase()));
     await expect(page.locator(platform === 'Docker'
       ? 'tr[data-docker-container-row]' : '[data-proxmox-host-row]').first()).toBeVisible();
@@ -46,8 +50,7 @@ async function mobileDestinations(page: Page) {
   await nav.locator('[data-tab-id="alerts"]').click();
   await expect(page.getByRole('button', { name: 'Acknowledge', exact: true }).first()).toBeEnabled();
   await nav.locator('[data-tab-id="platform-switcher"]').click();
-  await page.getByRole('menu', { name: 'Switch platform', exact: true })
-    .getByRole('menuitem', { name: 'Docker', exact: true }).click();
+  await switcher.getByRole('menuitem', { name: 'Docker', exact: true }).click();
 }
 
 for (const admissionFailure of [false, true]) {
@@ -81,20 +84,21 @@ for (const admissionFailure of [false, true]) {
       await page.goto('/proxmox');
       await expect(page.locator('[data-proxmox-host-row]').first()).toBeVisible({ timeout: 60_000 });
       await expect(page.locator('tr[data-guest-id]').first()).toBeVisible();
-      await expect(page.getByRole('status', { name: healthy })).toBeVisible();
+      await expectConnected(page);
       // Verify both platform inventories before interrupting the live connection.
       await page.goto('/docker');
       await expect(page.locator('tr[data-docker-host-row]').first()).toBeVisible();
       await expect(page.locator('tr[data-docker-container-row]').first()).toBeVisible();
-      await expect(page.getByRole('status', { name: healthy })).toBeVisible();
+      await expectConnected(page);
       const before = await navigation(page);
       expect(before).toHaveLength(1);
-      expect(before[0].visible).toBe(width >= 1280);
+      const desktop = width >= 1024;
+      expect(before[0].visible).toBe(desktop);
       expect(before[0].tabs.map(tab => tab.label)).toEqual(expect.arrayContaining(['Proxmox', 'Docker']));
       const capture = async (stage: string) => {
         await testInfo.attach(stage, { body: await page.screenshot({ path: testInfo.outputPath(`${stage}.png`) }), contentType: 'image/png' });
       };
-      if (width <= 390) await mobileDestinations(page);
+      if (!desktop) await mobileDestinations(page);
       await capture('healthy');
       const documentIdentity = await page.evaluate(() => performance.timeOrigin);
       blocked = true;
@@ -105,21 +109,21 @@ for (const admissionFailure of [false, true]) {
       await capture('reconnecting');
       expect.soft(await navigation(page)).toEqual(before);
       await expect(page.locator('tr[data-docker-container-row]').first()).toBeVisible();
-      if (width >= 1280) {
+      if (desktop) {
         await page.locator('[aria-label="Primary navigation"]').getByRole('link', { name: /Alerts/ }).click();
         await expect(page.getByRole('button', { name: 'Acknowledge', exact: true }).first()).toBeEnabled();
         await capture('active-incidents-during-reconnect');
       }
-      if (width <= 390) await mobileDestinations(page);
+      if (!desktop) await mobileDestinations(page);
       const admissionResponse = admissionFailure
-        ? page.waitForResponse(response => response.url().includes('/api/resources?page=1&limit=1') && response.status() === 503)
+        ? page.waitForResponse(response => response.url().includes('/api/resources?page=1&limit=1') && response.status() === 503, { timeout: 45_000 })
         : null;
       blocked = false;
       if (admissionResponse) await (await admissionResponse).finished();
-      await expect(page.getByRole('status', { name: healthy })).toBeVisible({ timeout: 45_000 });
+      await expectConnected(page);
       if (admissionFailure) await expect.poll(() => failedAdmissions).toBeGreaterThan(0);
       expect.soft(await navigation(page)).toEqual(before);
-      if (width <= 390) await mobileDestinations(page);
+      if (!desktop) await mobileDestinations(page);
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentIdentity);
       await capture('recovered');
       if (width <= 390 && !admissionFailure && process.env.PULSE_E2E_TABLE_ACCESS === '1') {
@@ -224,12 +228,9 @@ for (const width of [1440, 320]) {
       socket.connectToServer();
       sockets.push(socket);
     });
-    // Prevent periodic REST reads from hiding a missing reconnect refresh.
-    // APIRequestContext mutations/reads below do not pass through page routing.
-    await page.route('**/api/alerts/active', route => blocked ? route.abort() : route.continue());
     await ensureAuthenticated(page);
     await page.goto('/alerts');
-    await expect(page.getByRole('status', { name: healthy })).toBeVisible();
+    await expectConnected(page);
     const readActive = async () => {
       const response = await apiRequest(page, '/api/alerts/active');
       expect(response.ok()).toBe(true);
@@ -248,6 +249,10 @@ for (const width of [1440, 320]) {
       });
       expect(reset.ok()).toBe(true);
     }
+    // Acknowledged incidents sort last and can leave the rendered window.
+    // Pin the service by name and still verify the exact server alert ID.
+    const filters = page.getByRole('group', { name: 'Active alert filters' });
+    await filters.getByRole('textbox').fill(target!.resourceName);
     const card = page.locator(`[id=${JSON.stringify('alert-' + target!.id)}]`);
     await expect(card.getByRole('button', { name: 'Acknowledge', exact: true })).toBeVisible();
     const documentIdentity = await page.evaluate(() => performance.timeOrigin);
@@ -257,13 +262,15 @@ for (const width of [1440, 320]) {
       await expect(page.getByRole('status', { name: 'Backend is healthy. Live updates are reconnecting.' })).toBeVisible();
     };
     const reconnect = async () => {
-      const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/alerts/active' && r.ok());
       blocked = false;
-      const snapshot = await (await response).json();
-      await expect(page.getByRole('status', { name: healthy })).toBeVisible({ timeout: 45_000 });
+      await expectConnected(page);
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentIdentity);
-      return snapshot;
+      return readActive();
     };
+    // A warm reconnect delivers the active snapshot over the socket. Keep the
+    // cold-start REST fallback blocked even after reconnect, so it cannot
+    // repair a missed frame. The independent API client still reads the server.
+    await page.route('**/api/alerts/active', route => route.abort());
     await disconnect();
     const ack = await apiRequest(page, '/api/alerts/acknowledge', {
       method: 'POST', data: { alertIdentifier: target!.id, user: 'reconnect-qualification' },
@@ -274,11 +281,8 @@ for (const width of [1440, 320]) {
     await expect(card.getByRole('button', { name: 'Acknowledge', exact: true })).toBeVisible();
     const acknowledgedSnapshot = await reconnect();
     expect(acknowledgedSnapshot.find((a: { id: string }) => a.id === target!.id)?.acknowledged).toBe(true);
-    // Acknowledged incidents sort last. The production list windows large
-    // estates, so a correct update can remove this card from the current DOM.
-    await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
     await expect(card.getByRole('button', { name: 'Unacknowledge', exact: true })).toBeVisible();
-    await card.scrollIntoViewIfNeeded();
+    await card.getByRole('button', { name: 'Unacknowledge', exact: true }).click({ trial: true });
     await testInfo.attach('changed-incident', { body: await page.screenshot(), contentType: 'image/png' });
 
     const configResponse = await apiRequest(page, '/api/alerts/config');
@@ -299,6 +303,8 @@ for (const width of [1440, 320]) {
       await expect(card.getByRole('button', { name: 'Unacknowledge', exact: true })).toBeVisible();
       const emptySnapshot = await reconnect();
       expect(emptySnapshot).toEqual([]);
+      await expect(filters).toBeHidden();
+      await expect(page.getByText('Alerting is paused', { exact: true })).toBeVisible();
       await expect(page.locator('[id^="alert-"]').filter({ has: page.getByRole('button', { name: /^(Unacknowledge|Acknowledge)$/ }) })).toHaveCount(0);
       await expect(card).toHaveCount(0);
       await testInfo.attach('empty-active-response', {

@@ -1058,6 +1058,12 @@ threshold boundary (`bytes/s / 1024 / 1024`); that display/threshold conversion
 must not be applied to the upstream cumulative-counter divisor.
 
 
+Pausing alert detection stops Proxmox disk health and endurance checks, just
+as it stops disk temperature checks. A poll during a pause cannot reopen a
+cleared disk alert. The next poll after detection resumes evaluates the
+current reading. `TestCheckDiskHealthRespectsDetectionPause` covers both
+alert types across pause, clear and resume.
+
 Disk wearout is an evidence boundary, not a plain threshold. The field carries
 two distinct absent states and one real zero: `-1` is the canonical unreported
 sentinel, and `0` is genuine evidence only from a device that reports endurance

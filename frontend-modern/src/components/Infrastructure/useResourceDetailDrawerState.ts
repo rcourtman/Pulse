@@ -1,4 +1,5 @@
 import { createEffect, createSignal } from 'solid-js';
+import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import type { Resource } from '@/types/resource';
 import type { HistoryTimeRange } from '@/api/charts';
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from '@/components/Workloads/guestDrawerModel';
@@ -42,11 +43,22 @@ export const useResourceDetailDrawerState = (options: UseResourceDetailDrawerSta
   const [showPbsJobDetail, setShowPbsJobDetail] = createSignal(false);
   const [showPmgMailFlowDetail, setShowPmgMailFlowDetail] = createSignal(false);
 
+  // The vSphere host row is the inspector for that host's vCenter events.
+  // Other inline rows keep their local snapshot and avoid extra requests.
+  const inline = options.presentation === 'table-row';
+  const vsphereHost = () =>
+    resource().type === 'agent' && resolveResourcePlatformType(resource()) === 'vmware-vsphere';
   const history = useResourceDetailDrawerHistoryState({
     get resource() {
       return resource();
     },
-    enableRemoteHistory: options.presentation !== 'table-row',
+    get enableRemoteHistory() {
+      return !inline || vsphereHost();
+    },
+    enableIntelligence: !inline,
+    get enableActionAudit() {
+      return !inline || activeTab() === 'manage';
+    },
   });
   const derived = useResourceDetailDrawerDerivedState({
     get resource() {

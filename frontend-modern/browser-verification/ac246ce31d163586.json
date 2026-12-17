@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "e025871db37ffcc5c2e8d4c32ffa95507e56dd7a",
+  "verified_at": "2026-12-17T09:36:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerHistoryState.ts",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerHistoryState.ts": "797cc97b31251d27d33694804195bf5a4f3343210e910207974ce816b1efdad9",
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerState.ts": "c7fbb84ba634e290d9414f95c23f6de36fca9b43269b5cb4a2023f07ba8fcb32"
+  },
+  "routes": [
+    "/vmware"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Expanded ESXi host with activity and inferred alert history on Overview",
+    "Manage with confirmed and refused actions for the same host",
+    "Activity filtered to the VMware adapter with task metadata expanded",
+    "Unavailable history, successful retry and an empty history after reload"
+  ],
+  "interactions": [
+    "Focused the host row disclosure and pressed Enter, retried a failed read and collapsed the row.",
+    "Switched from Overview to Manage and back, selected Activity and VMware adapter, opened Metadata and cleared the filters.",
+    "Checked change and action screenshots in desktop Chromium and narrow mobile projects. Verified that an empty response left no stale history after reload."
+  ]
+}
