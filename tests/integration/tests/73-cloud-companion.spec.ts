@@ -611,4 +611,204 @@ test.describe("Hosted Cloud Companion", () => {
 
     expect(pageErrors).toEqual([]);
   });
+
+  test("Community admins can start a 14-day no-card trial in place while read-only accounts do not see trial signup", async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await asDevelopmentBuild(page);
+
+    let trialActivated = false;
+    await page.route("**/api/license/runtime-capabilities", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        json: {
+          capabilities: trialActivated
+            ? ["update_alerts", "sso", "advanced_sso", "ai_patrol", "long_term_metrics", "relay"]
+            : ["update_alerts", "sso", "advanced_sso", "ai_patrol", "long_term_metrics"],
+          limits: [],
+          hosted_mode: false,
+          runtime: { build: "community", label: "Community build" },
+          blocked_capabilities: [],
+        },
+      });
+    });
+
+    await page.route("**/api/license/status", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        json: trialActivated
+          ? {
+              valid: true,
+              tier: "companion",
+              plan_version: "companion_trial",
+              is_lifetime: false,
+              days_remaining: 14,
+              features: [
+                "update_alerts",
+                "sso",
+                "advanced_sso",
+                "ai_patrol",
+                "long_term_metrics",
+                "relay",
+              ],
+            }
+          : {
+              valid: false,
+              tier: "free",
+              is_lifetime: false,
+              days_remaining: 0,
+              features: [
+                "update_alerts",
+                "sso",
+                "advanced_sso",
+                "ai_patrol",
+                "long_term_metrics",
+              ],
+            },
+      });
+    });
+
+    await page.route("**/api/settings/companion", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        json: {
+          watchdog_enabled: false,
+          grace_seconds: 300,
+          webhook_configured: false,
+          webhook_format: "generic",
+          instance_label: "Trial Lab",
+          browser_remote_enabled: false,
+          browser_token_active: false,
+          tunnel_enabled: false,
+          tunnel_connected: false,
+        },
+      });
+    });
+
+    await page.route("**/api/license/trials/companion/request", async (route) => {
+      const body = route.request().postDataJSON() as { email?: string } | null;
+      if (!body?.email) {
+        await route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          json: { success: false, message: "Email address is required" },
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        json: {
+          success: true,
+          status: "code_sent",
+          message: "Verification code sent.",
+          expires_in_seconds: 900,
+        },
+      });
+    });
+
+    await page.route("**/api/license/trials/companion/confirm", async (route) => {
+      const body = route.request().postDataJSON() as { code?: string } | null;
+      if (body?.code !== "123456") {
+        await route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          json: { success: false, message: "Invalid verification code" },
+        });
+        return;
+      }
+      trialActivated = true;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        json: {
+          success: true,
+          message: "Cloud Companion 14-day trial activated",
+          status: {
+            valid: true,
+            tier: "companion",
+            plan_version: "companion_trial",
+            is_lifetime: false,
+            days_remaining: 14,
+            features: ["relay"],
+          },
+        },
+      });
+    });
+
+    // 1. Read-only account on a locked Community install cannot start a trial.
+    await withSettingsCapabilitiesOverride(page, {
+      relayRead: true,
+      relayWrite: false,
+    });
+    await page.goto("/settings/system-cloud-companion", {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(page.getByText("Hosted Cloud Companion")).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(
+      page.getByRole("button", { name: "Start 14-day free trial" }),
+    ).toHaveCount(0);
+
+    // 2. Admin completes the 2-step email verification trial using keyboard Enter.
+    await page.unroute("**/api/security/status");
+    await withSettingsCapabilitiesOverride(page, {
+      relayRead: true,
+      relayWrite: true,
+    });
+    await page.goto("/settings/system-cloud-companion", {
+      waitUntil: "domcontentloaded",
+    });
+
+    await page.getByRole("button", { name: "Start 14-day free trial" }).click();
+    const emailInput = page.getByLabel("Email address");
+    await emailInput.fill("trial@example.com");
+    await emailInput.press("Enter");
+
+    const codeInput = page.getByLabel("Verification code");
+    await expect(codeInput).toBeVisible();
+    await expect(page.getByText("Verification code sent.")).toBeVisible();
+
+    // Invalid code renders inline without logging the admin out.
+    await codeInput.fill("000000");
+    await codeInput.press("Enter");
+    await expect(page.getByRole("alert")).toContainText("Invalid verification code");
+    await expect(page).toHaveURL(/\/settings\/system-cloud-companion$/);
+
+    // Valid code unlocks Cloud Companion in place and displays the active trial banner.
+    await codeInput.fill("123456");
+    await codeInput.press("Enter");
+    await expect(
+      page.getByText("14-day Cloud Companion trial activated."),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByText(/Cloud Companion 14-day trial active \(14 days remaining\)/i),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "View plans" })).toHaveAttribute(
+      "href",
+      "/settings/pulse-intelligence/billing/plan",
+    );
+    await expect(
+      page.getByText("Cloud Companion tunnel inactive"),
+    ).toBeVisible();
+
+    // Verify overflow-free in both dark and light themes.
+    await page.evaluate(() => {
+      document.documentElement.classList.add("dark");
+    });
+    await assertNoHorizontalOverflow(page);
+    await page.evaluate(() => {
+      document.documentElement.classList.remove("dark");
+    });
+    await assertNoHorizontalOverflow(page);
+
+    expect(pageErrors).toEqual([]);
+  });
 });

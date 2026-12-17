@@ -115,7 +115,13 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                     </Show>
 
                     <Show when={state.trialStep() === 'email'}>
-                      <div class="space-y-3 border-t border-border pt-3">
+                      <form
+                        class="space-y-3 border-t border-border pt-3"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void state.handleRequestTrialCode();
+                        }}
+                      >
                         <div class={formField}>
                           <label for="companion-trial-email" class={labelClass()}>
                             Email address
@@ -136,14 +142,15 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                           <Button
+                            type="submit"
                             variant="primary"
                             size="sm"
                             disabled={state.trialSubmitting()}
-                            onClick={() => void state.handleRequestTrialCode()}
                           >
                             {state.trialSubmitting() ? 'Sending code...' : 'Send verification code'}
                           </Button>
                           <Button
+                            type="button"
                             variant="ghost"
                             size="sm"
                             disabled={state.trialSubmitting()}
@@ -152,11 +159,17 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                             Cancel
                           </Button>
                         </div>
-                      </div>
+                      </form>
                     </Show>
 
                     <Show when={state.trialStep() === 'code'}>
-                      <div class="space-y-3 border-t border-border pt-3">
+                      <form
+                        class="space-y-3 border-t border-border pt-3"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void state.handleConfirmTrialCode();
+                        }}
+                      >
                         <div class={formField}>
                           <label for="companion-trial-code" class={labelClass()}>
                             Verification code
@@ -178,14 +191,15 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                           <Button
+                            type="submit"
                             variant="primary"
                             size="sm"
                             disabled={state.trialSubmitting()}
-                            onClick={() => void state.handleConfirmTrialCode()}
                           >
                             {state.trialSubmitting() ? 'Activating...' : 'Activate 14-day trial'}
                           </Button>
                           <Button
+                            type="button"
                             variant="secondary"
                             size="sm"
                             disabled={state.trialSubmitting()}
@@ -194,6 +208,7 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                             Resend code
                           </Button>
                           <Button
+                            type="button"
                             variant="ghost"
                             size="sm"
                             disabled={state.trialSubmitting()}
@@ -202,7 +217,7 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
                             Cancel
                           </Button>
                         </div>
-                      </div>
+                      </form>
                     </Show>
                   </div>
                 </Card>
@@ -210,6 +225,29 @@ export const CloudCompanionPanel: Component<CloudCompanionPanelProps> = (props) 
             </div>
           }
         >
+          <Show when={state.showCommercialPreview() && state.activeCompanionTrial()}>
+            {(trial) => {
+              const remainingLabel = () => {
+                const days = trial().daysRemaining;
+                if (days <= 0) return 'less than 1 day remaining';
+                return days === 1 ? '1 day remaining' : `${days} days remaining`;
+              };
+              const planDest = () => getUpgradeActionDestination('relay');
+              return (
+                <InlineNotice
+                  tone="info"
+                  role="status"
+                  actionHref={planDest().href || undefined}
+                  actionLabel={planDest().href ? 'View plans' : undefined}
+                >
+                  Cloud Companion 14-day trial active ({remainingLabel()}). When the trial ends,
+                  off-site watchdogs pause automatically and this instance reverts cleanly to
+                  Community.
+                </InlineNotice>
+              );
+            }}
+          </Show>
+
           <Show when={!state.canManage()}>
             <InlineNotice tone="info" role="note">
               Cloud Companion settings are read-only for this account.
