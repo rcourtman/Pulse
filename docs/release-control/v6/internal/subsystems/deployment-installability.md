@@ -6627,7 +6627,12 @@ directory under the runner temp directory, before QEMU, Buildx, registry login,
 build or attestation. The public QEMU and Buildx images are then pulled without
 inheriting a hosted runner's Docker Hub login, and the project logins write only
 to that directory. An existing directory fails the step; a registry refusal
-stays terminal with no retry or mirror. `TestPublishDockerIsolatesRunnerRegistryLogins`
+stays terminal with no retry or mirror. `actions/attest` reads only the home
+Docker client configuration, so after both project logins the publisher copies
+that directory's `config.json` to `$HOME/.docker/config.json` before any
+attestation and always removes the copy at the end of the job; otherwise the
+attestation push presents the runner's rejected login (run 49943263055).
+`TestPublishDockerIsolatesRunnerRegistryLogins`
 in `scripts/installtests/build_release_assets_test.go` holds the ordering.
 That same supply-chain boundary also owns the checked-in build roots
 themselves. `Dockerfile` must pin its Node, Go, and Alpine bases by immutable

@@ -3513,6 +3513,35 @@ func TestPublishDockerIsolatesRunnerRegistryLogins(t *testing.T) {
 			t.Fatalf("publish-docker.yml job %s no longer sets up Buildx; revisit this contract", job)
 		}
 	}
+
+	// actions/attest reads the home Docker client configuration, not
+	// DOCKER_CONFIG (run 49943263055: images pushed, attestations got 401).
+	publish := workflowJobBlock(t, workflow, "publish")
+	share := strings.Join([]string{
+		"      - name: Share project registry logins with attestation",
+		"        run: |",
+		"          set -euo pipefail",
+		`          install -d -m 700 "$HOME/.docker"`,
+		`          install -m 600 "$DOCKER_CONFIG/config.json" "$HOME/.docker/config.json"`,
+	}, "\n")
+	shareAt := strings.Index(publish, share)
+	if shareAt < 0 || strings.Count(publish, share) != 1 {
+		t.Fatal("publish-docker.yml publish job must share the project registry logins with actions/attest exactly once")
+	}
+	if lastLogin := strings.LastIndex(publish, "docker/login-action@"); lastLogin < 0 || lastLogin > shareAt {
+		t.Fatal("publish-docker.yml must share registry logins with attestation only after every project login")
+	}
+	if firstAttest := strings.Index(publish, "actions/attest@"); firstAttest < 0 || firstAttest < shareAt {
+		t.Fatal("publish-docker.yml must share registry logins before any actions/attest step")
+	}
+	cleanup := strings.Join([]string{
+		"      - name: Remove shared registry logins",
+		"        if: always()",
+		`        run: rm -f "$HOME/.docker/config.json"`,
+	}, "\n")
+	if cleanupAt := strings.Index(publish, cleanup); cleanupAt < 0 || cleanupAt < strings.LastIndex(publish, "actions/attest@") {
+		t.Fatal("publish-docker.yml publish job must always remove the shared registry logins after the last attestation")
+	}
 }
 
 func TestPublishHelmChartReachableViaWorkflowCall(t *testing.T) {
