@@ -230,7 +230,7 @@ export const DockerVolumesTable: Component<
                   kind="numeric-value"
                   sort={sort}
                   sortKey="size"
-                  class="platform-table-mobile-w-15 md:w-[10%]"
+                  class="platform-table-mobile-w-25 md:w-[10%]"
                 >
                   Size
                 </PlatformSortableTableHead>
@@ -246,7 +246,7 @@ export const DockerVolumesTable: Component<
                   kind="text"
                   sort={sort}
                   sortKey="created"
-                  class="platform-table-mobile-w-15 md:w-[14%]"
+                  class="platform-table-mobile-w-30 md:w-[14%]"
                 >
                   Created
                 </PlatformSortableTableHead>

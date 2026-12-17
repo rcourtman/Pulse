@@ -100,6 +100,31 @@ import {
 // metricDisplayMode signal so the hosts table swaps to MetricMiniSparkline
 // whenever the user flips the toggle.
 
+// Swapping out a measured bar on hover discards its ResizeObserver width.
+// Keep it in the same grid cell while the preview is visible. Permanent
+// Trends mode only needs the sparkline.
+const NodeMetricBar: Component<{
+  trends: boolean;
+  preview: boolean;
+  bar: JSX.Element;
+  children: JSX.Element;
+}> = (props) => (
+  <div class="grid grid-cols-1 items-center">
+    <Show when={!props.trends}>
+      <div
+        class="col-start-1 row-start-1 min-w-0"
+        classList={{ invisible: props.preview }}
+        inert={props.preview}
+      >
+        {props.bar}
+      </div>
+    </Show>
+    <Show when={props.trends || props.preview}>
+      <div class="col-start-1 row-start-1 min-w-0">{props.children}</div>
+    </Show>
+  </div>
+);
+
 const formatNodeUptime = (
   seconds: number | undefined,
   compact = false,
@@ -753,9 +778,10 @@ export const ProxmoxNodesTable: Component<{
                       return (
                         <TableCell class={getPlatformTableCellClassForKind(column.kind)}>
                           <Show when={showReadings()} fallback={<PlatformTableMetricFallback />}>
-                            <Show
-                              when={showsHistory()}
-                              fallback={
+                            <NodeMetricBar
+                              trends={isSparklineMode()}
+                              preview={historyLensVisible()}
+                              bar={
                                 <ResponsiveMetricCell
                                   class="w-full"
                                   value={cpuPercent()}
@@ -773,7 +799,7 @@ export const ProxmoxNodesTable: Component<{
                                 title={`${name()} CPU history`}
                                 {...historyCursorProps()}
                               />
-                            </Show>
+                            </NodeMetricBar>
                           </Show>
                         </TableCell>
                       );
@@ -786,9 +812,10 @@ export const ProxmoxNodesTable: Component<{
                             }
                             fallback={<PlatformTableMetricFallback />}
                           >
-                            <Show
-                              when={showsHistory()}
-                              fallback={
+                            <NodeMetricBar
+                              trends={isSparklineMode()}
+                              preview={historyLensVisible()}
+                              bar={
                                 <StackedMemoryBar
                                   used={memoryUsed()}
                                   total={memoryTotal()}
@@ -813,7 +840,7 @@ export const ProxmoxNodesTable: Component<{
                                 title={`${name()} memory history`}
                                 {...historyCursorProps()}
                               />
-                            </Show>
+                            </NodeMetricBar>
                           </Show>
                         </TableCell>
                       );
@@ -824,9 +851,10 @@ export const ProxmoxNodesTable: Component<{
                             when={showReadings() && (aggregateDisk() || node.agent?.disks?.length)}
                             fallback={<PlatformTableMetricFallback />}
                           >
-                            <Show
-                              when={showsHistory()}
-                              fallback={
+                            <NodeMetricBar
+                              trends={isSparklineMode()}
+                              preview={historyLensVisible()}
+                              bar={
                                 <StackedDiskBar
                                   mode="aggregate"
                                   // Keep a consistent horizontal usage bar across single-disk
@@ -847,7 +875,7 @@ export const ProxmoxNodesTable: Component<{
                                 title={`${name()} disk history`}
                                 {...historyCursorProps()}
                               />
-                            </Show>
+                            </NodeMetricBar>
                           </Show>
                         </TableCell>
                       );

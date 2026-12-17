@@ -71,16 +71,18 @@ async function asDevelopmentBuild(page: Page) {
   });
 }
 
-async function withRelayEntitlement(page: Page) {
+async function withRelayEntitlement(page: Page, entitled = true) {
   await page.route("**/api/license/runtime-capabilities", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       json: {
-        capabilities: ["relay"],
+        capabilities: entitled ? ["relay"] : [],
         limits: [],
         hosted_mode: false,
-        runtime: { build: "pro", label: "Pulse Pro runtime" },
+        runtime: entitled
+          ? { build: "pro", label: "Pulse Pro runtime" }
+          : { build: "community", label: "Pulse Community runtime" },
         blocked_capabilities: [],
       },
     });
@@ -215,6 +217,9 @@ test.describe("Hosted Cloud Companion", () => {
     });
 
     await asDevelopmentBuild(page);
+    // The shared mock estate can have relay access. Exercise Community
+    // explicitly and leave companion endpoints unmocked to detect any call.
+    await withRelayEntitlement(page, false);
     await page.goto("/settings/system-cloud-companion", {
       waitUntil: "domcontentloaded",
     });
@@ -247,7 +252,7 @@ test.describe("Hosted Cloud Companion", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("non-admin accounts without relayRead cannot reach Cloud Companion and read-only accounts cannot mutate it", async ({
+  test("non-admin accounts without relayRead cannot reach Cloud Companion", async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -255,7 +260,6 @@ test.describe("Hosted Cloud Companion", () => {
     await asDevelopmentBuild(page);
     await withRelayEntitlement(page);
 
-    // 1. Account lacking relayRead is hidden from nav and redirected away.
     await withSettingsCapabilitiesOverride(page, {
       relayRead: false,
       relayWrite: false,
@@ -268,8 +272,15 @@ test.describe("Hosted Cloud Companion", () => {
     });
     await expect(page.getByText("Off-Site Dead-Man Watchdog")).toHaveCount(0);
 
-    // 2. Account with relayRead but without relayWrite sees read-only state.
-    await page.unroute("**/api/security/status");
+    await expect(page.locator("[data-settings-content]")).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("read-only accounts cannot mutate Cloud Companion", async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+    await asDevelopmentBuild(page);
+    await withRelayEntitlement(page);
     await withSettingsCapabilitiesOverride(page, {
       relayRead: true,
       relayWrite: false,

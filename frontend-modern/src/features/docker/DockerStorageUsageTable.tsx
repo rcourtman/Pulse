@@ -258,24 +258,24 @@ export const DockerStorageUsageTable: Component<{
                   Host
                 </TableHead>
                 <TableHead
-                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-15 md:w-[19%]`}
+                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-20 md:w-[19%]`}
                 >
                   Images
                 </TableHead>
                 <TableHead
-                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-15 md:w-[19%]`}
+                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-20 md:w-[19%]`}
                 >
                   <PlatformResponsiveTableLabel compact="Ctrs" full="Containers" />
                 </TableHead>
                 <TableHead
-                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-15 md:w-[20%]`}
+                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-20 md:w-[20%]`}
                 >
                   <PlatformResponsiveTableLabel compact="Vols" full="Volumes" />
                 </TableHead>
                 <TableHead
-                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-mobile-w-15 md:w-[20%]`}
+                  class={`${getPlatformTableHeadClassForKind('numeric-value')} platform-table-phone-hidden md:w-[20%]`}
                 >
-                  <PlatformResponsiveTableLabel compact="Cache" full="Build Cache" />
+                  Build Cache
                 </TableHead>
               </>
             }
@@ -350,7 +350,7 @@ export const DockerStorageUsageTable: Component<{
                             {bucketValue(host.docker?.volumesUsage)}
                           </TableCell>
                           <TableCell
-                            class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
+                            class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-phone-hidden text-base-content`}
                           >
                             {bucketValue(host.docker?.buildCacheUsage)}
                           </TableCell>

@@ -630,7 +630,7 @@ test("APT history keeps update execution verification recovery and delayed recei
   await expect(dialog.getByText("Confirmed by executing agent")).toBeVisible();
   await expect(dialog.getByText("Source: Executing agent")).toBeVisible();
   await expect(
-    dialog.getByText("Yes — fact only. No reboot was authorized"),
+    dialog.getByText("Yes (fact only, no reboot was authorized)", { exact: true }),
   ).toBeVisible();
   await expect(dialog.getByTestId("action-execution-truth")).toBeVisible();
   await expect(dialog.getByTestId("action-verification-truth")).toBeVisible();
@@ -718,7 +718,7 @@ test("APT cleanup history shows measured bytes and irreversible rescan recovery"
   await expect(dialog.getByText("100 MB")).toBeVisible();
   await expect(dialog.getByText("50.0 MB")).toHaveCount(2);
   await expect(
-    dialog.getByText("Unavailable — cleanup is irreversible"),
+    dialog.getByText("Unavailable (cleanup is irreversible)", { exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await page

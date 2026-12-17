@@ -1037,6 +1037,9 @@ describe('ProxmoxNodesTable', () => {
     const options = metricHistoryMock.mock.calls[0][0] as { enabled: () => boolean };
     const row = container.querySelector('[data-proxmox-host-row]') as HTMLElement;
 
+    const disk = screen.getByTestId('stacked-disk-bar');
+    const cpu = screen.getByTestId('responsive-metric-cell');
+
     // No history is read until someone hovers a row.
     expect(options.enabled()).toBe(false);
     expect(screen.queryByTestId('metric-mini-sparkline')).not.toBeInTheDocument();
@@ -1044,6 +1047,11 @@ describe('ProxmoxNodesTable', () => {
     fireEvent.pointerEnter(row, { pointerType: 'mouse' });
     expect(options.enabled()).toBe(true);
     expect(row).toHaveAttribute('data-history-lens-active', 'true');
+    for (const bar of [cpu, disk]) {
+      expect(bar).toBeInTheDocument();
+      expect(bar.parentElement).toHaveClass('invisible');
+      expect(bar.parentElement?.inert).toBe(true);
+    }
     expect(
       screen.getAllByTestId('metric-mini-sparkline').map((el) => el.getAttribute('data-title')),
     ).toEqual([
@@ -1057,6 +1065,12 @@ describe('ProxmoxNodesTable', () => {
     fireEvent.pointerLeave(row, { pointerType: 'mouse' });
     expect(screen.queryByTestId('metric-mini-sparkline')).not.toBeInTheDocument();
     expect(screen.getByTestId('temperature-gauge')).toBeInTheDocument();
+    expect(screen.getByTestId('stacked-disk-bar')).toBe(disk);
+    expect(screen.getByTestId('responsive-metric-cell')).toBe(cpu);
+    for (const bar of [cpu, disk]) {
+      expect(bar.parentElement).not.toHaveClass('invisible');
+      expect(bar.parentElement?.inert).toBe(false);
+    }
 
     setHoverMode('details');
     fireEvent.pointerEnter(row, { pointerType: 'mouse' });

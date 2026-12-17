@@ -2464,7 +2464,9 @@ horizontal overflow, while `overscroll-behavior-y: chain` progressively removes
 Chromium's table-local boundary effect without blocking propagation to the app
 scroll shell. A platform page must not remove this variant or create a competing
 phone table scroller to recover columns that should be handled by responsive
-priority.
+priority. The phone route sweep checks that these tables fit inside the
+shell and that visible tracks retain width. Other dense tables keep their
+horizontal scroll boundary when their columns exceed the available space.
 
 Expandable platform summary rows use
 `getPlatformResourceDetailRowInteractionProps` (or
@@ -9946,6 +9948,11 @@ it polls the infrastructure summary and no guest history. The embedded
 workloads table below it owns guest history and passes `series: 'guests'`.
 `ProxmoxNodesTable.test.tsx` pins the option; the per-page polling budget
 belongs to performance-and-scalability.
+
+A temporary History preview keeps the measured CPU, memory and disk bars
+mounted in the same cells, invisible and inert. Leaving the row restores
+the same bars without measuring their labels from scratch. Permanent Trends
+mode renders only the sparklines.
 
 ### Proxmox Storage reuses the shared product-family source scope
 
