@@ -435,26 +435,27 @@ test.describe("Operational trust availability resource facet", () => {
       waitUntil: "domcontentloaded",
     });
 
-    const standalonePage = page.getByTestId("standalone-page");
-    await expect(standalonePage).toBeVisible({ timeout: 30_000 });
-    await expect(standalonePage.getByText(DOCKER_HOST_NAME)).toHaveCount(0);
-    await expect(standalonePage.getByText("Operations API")).toBeVisible();
-    await expect(standalonePage.getByText("Operations Web")).toBeVisible();
+    await expect(page).toHaveURL("/availability");
+    const availabilityPage = page.getByTestId("availability-page");
+    await expect(availabilityPage).toBeVisible({ timeout: 30_000 });
+    await expect(availabilityPage.getByText(DOCKER_HOST_NAME)).toHaveCount(0);
+    await expect(availabilityPage.getByText("Operations API")).toBeVisible();
+    await expect(availabilityPage.getByText("Operations Web")).toBeVisible();
     await expect(
-      standalonePage.locator(
+      availabilityPage.locator(
         `[data-availability-check-row="${ATTACHED_TCP_RESOURCE_ID}"]`,
       ),
     ).toBeVisible();
     await expect(
-      standalonePage.locator(
+      availabilityPage.locator(
         `[data-availability-check-row="${ATTACHED_HTTPS_RESOURCE_ID}"]`,
       ),
     ).toBeVisible();
     await expect(
-      standalonePage.getByText("Standalone lab switch"),
+      availabilityPage.getByText("Standalone lab switch"),
     ).toBeVisible();
 
-    const staleRow = standalonePage.locator(
+    const staleRow = availabilityPage.locator(
       '[data-availability-check-row="network-endpoint:stale-success"]',
     );
     await expect(staleRow).toBeVisible();
@@ -465,7 +466,7 @@ test.describe("Operational trust availability resource facet", () => {
     );
     await expect(staleRow).not.toContainText("Healthy");
 
-    const unobservedRow = standalonePage.locator(
+    const unobservedRow = availabilityPage.locator(
       '[data-availability-check-row="network-endpoint:not-observed"]',
     );
     await expect(unobservedRow).toBeVisible();
@@ -474,7 +475,7 @@ test.describe("Operational trust availability resource facet", () => {
     ).toBeVisible();
     await expect(unobservedRow).not.toContainText("Healthy");
 
-    const posture = standalonePage.getByTestId("standalone-posture-summary");
+    const posture = availabilityPage.getByTestId("standalone-posture-summary");
     await expect(posture).toContainText("3 healthy");
     await expect(posture).toContainText("2 need attention");
     await expect(posture).not.toContainText("All 5 checks reporting normally");
