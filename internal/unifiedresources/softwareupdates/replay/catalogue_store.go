@@ -4,7 +4,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -21,17 +20,17 @@ import (
 // state on import or read. A fresh installation needs an explicit trust pin
 // and a minimum acceptable generation from outside the publication.
 type catalogueStore struct {
-	db  *sql.DB
-	key ed25519.PublicKey
-	now func() time.Time
+	db   *sql.DB
+	keys catalogueKeys
+	now  func() time.Time
 }
 
-func openCatalogue(path string, key ed25519.PublicKey) (*catalogueStore, error) {
+func openCatalogue(path string, keys catalogueKeys) (*catalogueStore, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || len(key) != ed25519.PublicKeySize {
+	if !info.Mode().IsRegular() || !keys.valid() {
 		return nil, errors.New("invalid state file or trusted key")
 	}
 	abs, err := filepath.Abs(path)
@@ -43,7 +42,7 @@ func openCatalogue(path string, key ed25519.PublicKey) (*catalogueStore, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &catalogueStore{db: db, key: bytes.Clone(key), now: time.Now}, nil
+	return &catalogueStore{db: db, keys: catalogueKeys{publisher: bytes.Clone(keys.publisher), reviewer: bytes.Clone(keys.reviewer)}, now: time.Now}, nil
 }
 
 // A completed commit already closed the transaction. On an interrupted
@@ -54,8 +53,8 @@ func rollbackCatalogue(tx *sql.Tx, failure *error) {
 	}
 }
 
-func initializeCatalogue(path string, key ed25519.PublicKey, release string, minimum int64) (err error) {
-	if !supportedSeries(release) || minimum < 1 || len(key) != ed25519.PublicKeySize || bytes.Equal(key, make([]byte, ed25519.PublicKeySize)) {
+func initializeCatalogue(path string, keys catalogueKeys, release string, minimum int64) (err error) {
+	if !supportedSeries(release) || minimum < 1 || !keys.valid() {
 		return errors.New("specify a trusted key, supported release and positive minimum generation")
 	}
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
@@ -65,7 +64,7 @@ func initializeCatalogue(path string, key ed25519.PublicKey, release string, min
 	if err = f.Close(); err != nil {
 		return err
 	}
-	s, err := openCatalogue(path, key)
+	s, err := openCatalogue(path, keys)
 	if err != nil {
 		return err
 	}
@@ -83,7 +82,7 @@ func initializeCatalogue(path string, key ed25519.PublicKey, release string, min
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec("INSERT INTO catalogue VALUES(1,?,?,?,?,0,NULL,NULL,NULL)", key, release, minimum, time.Time{}.UTC().Format(time.RFC3339Nano))
+	_, err = tx.Exec("INSERT INTO catalogue VALUES(1,?,?,?,?,0,NULL,NULL,NULL)", keys.pin(), release, minimum, time.Time{}.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return err
 	}
@@ -109,7 +108,7 @@ func (s *catalogueStore) current(candidate *signedFile) (result publication, che
 	var release, observed string
 	var minimum, generation int64
 	err = tx.QueryRow(`SELECT pin,release,minimum,observed,generation,digest,payload,signature
-		FROM catalogue WHERE id=1 AND length(pin)=32 AND
+		FROM catalogue WHERE id=1 AND length(pin) IN (32,64) AND
 		(generation=0 AND digest IS NULL AND payload IS NULL AND signature IS NULL OR
 		generation>=minimum AND length(digest)=32 AND length(payload) BETWEEN 1 AND ? AND length(signature)=64)`, maxCatalogueSize).
 		Scan(&pin, &release, &minimum, &observed, &generation, &digest, &body, &sig)
@@ -117,7 +116,7 @@ func (s *catalogueStore) current(candidate *signedFile) (result publication, che
 		return empty, now, fmt.Errorf("read trusted state: %w", err)
 	}
 	last, err := time.Parse(time.RFC3339Nano, observed)
-	if err != nil || minimum < 1 || !supportedSeries(release) || !bytes.Equal(pin, s.key) {
+	if err != nil || minimum < 1 || !supportedSeries(release) || !bytes.Equal(pin, s.keys.pin()) {
 		return empty, now, errors.New("invalid state or mismatched public key")
 	}
 	if now.Before(last) {
@@ -126,7 +125,7 @@ func (s *catalogueStore) current(candidate *signedFile) (result publication, che
 	var old publication
 	if generation != 0 {
 		sum := sha256.Sum256(body)
-		old, err = verifyPublication(s.key, body, sig, release)
+		old, err = verifyPublication(s.keys, body, sig, release)
 		if err != nil || old.Generation != generation || !bytes.Equal(digest, sum[:]) || old.Issued.After(last) {
 			return empty, now, errors.New("stored catalogue failed verification")
 		}
@@ -134,7 +133,7 @@ func (s *catalogueStore) current(candidate *signedFile) (result publication, che
 	if _, err = tx.Exec("UPDATE catalogue SET observed=? WHERE id=1", now.Format(time.RFC3339Nano)); err != nil {
 		return empty, now, err
 	}
-	active, decision := selectPublication(s.key, release, minimum, old, body, candidate, now)
+	active, decision := selectPublication(s.keys, release, minimum, old, body, candidate, now)
 	if decision == nil && active.Generation != generation {
 		sum := sha256.Sum256(candidate.body)
 		if _, err = tx.Exec("UPDATE catalogue SET generation=?,digest=?,payload=?,signature=? WHERE id=1",
@@ -151,10 +150,10 @@ func (s *catalogueStore) current(candidate *signedFile) (result publication, che
 	return active, now, nil
 }
 
-func selectPublication(key ed25519.PublicKey, release string, minimum int64, old publication, body []byte, candidate *signedFile, now time.Time) (publication, error) {
+func selectPublication(keys catalogueKeys, release string, minimum int64, old publication, body []byte, candidate *signedFile, now time.Time) (publication, error) {
 	active := old
 	if candidate != nil {
-		p, err := verifyPublication(key, candidate.body, candidate.signature, release)
+		p, err := verifyPublication(keys, candidate.body, candidate.signature, release)
 		if err != nil {
 			return publication{}, err
 		}

@@ -55,11 +55,12 @@ func specimen(release string) publication {
 
 func catalogueCommand(args []string, out io.Writer, clock func() time.Time) error {
 	flags := flag.NewFlagSet("replay "+args[0], flag.ContinueOnError)
-	var path, pin, release, file, signature string
+	var path, pin, reviewer, release, file, signature string
 	var minimum int64
 	if args[0] != "example" {
 		flags.StringVar(&path, "state", "", "private catalogue database")
-		flags.StringVar(&pin, "key", "", "independently trusted Ed25519 public key in hex")
+		flags.StringVar(&pin, "key", "", "trusted catalogue publisher Ed25519 public key in hex")
+		flags.StringVar(&reviewer, "review-key", "", "separate trusted reviewer Ed25519 public key in hex for v2")
 	}
 	if args[0] == "init" || args[0] == "example" {
 		flags.StringVar(&release, "release", "", "distribution release")
@@ -97,10 +98,17 @@ func catalogueCommand(args []string, out io.Writer, clock func() time.Time) erro
 	if err != nil || len(key) != ed25519.PublicKeySize || path == "" {
 		return errors.New("specify -state and -key with a trusted Ed25519 public key")
 	}
-	if args[0] == "init" {
-		return initializeCatalogue(path, key, release, minimum)
+	keys := catalogueKeys{publisher: key}
+	if reviewer != "" {
+		keys.reviewer, err = hex.DecodeString(reviewer)
+		if err != nil || !keys.valid() {
+			return errors.New("specify distinct trusted publisher and reviewer public keys")
+		}
 	}
-	store, err := openCatalogue(path, key)
+	if args[0] == "init" {
+		return initializeCatalogue(path, keys, release, minimum)
+	}
+	store, err := openCatalogue(path, keys)
 	if err != nil {
 		return err
 	}

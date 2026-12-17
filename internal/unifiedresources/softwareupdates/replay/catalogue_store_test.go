@@ -12,7 +12,7 @@ import (
 
 func testStore(t *testing.T, path string, key ed25519.PublicKey, now *time.Time) *catalogueStore {
 	t.Helper()
-	s, err := openCatalogue(path, key)
+	s, err := openCatalogue(path, catalogueKeys{publisher: key})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func testStore(t *testing.T, path string, key ed25519.PublicKey, now *time.Time)
 func TestCatalogueLifecycle(t *testing.T) {
 	key, priv := testKeys(t)
 	path := filepath.Join(t.TempDir(), "state.db")
-	if err := initializeCatalogue(path, key, "24.04", 2); err != nil {
+	if err := initializeCatalogue(path, catalogueKeys{publisher: key}, "24.04", 2); err != nil {
 		t.Fatal(err)
 	}
 	p := specimen("24.04")
@@ -125,7 +125,7 @@ func TestCatalogueRejectsStaleReplacement(t *testing.T) {
 func TestCatalogueAtomicReplacement(t *testing.T) {
 	key, priv := testKeys(t)
 	path := filepath.Join(t.TempDir(), "state.db")
-	if err := initializeCatalogue(path, key, "13", 1); err != nil {
+	if err := initializeCatalogue(path, catalogueKeys{publisher: key}, "13", 1); err != nil {
 		t.Fatal(err)
 	}
 	p := specimen("13")

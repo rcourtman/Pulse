@@ -67,29 +67,29 @@ func TestCatalogueAuthentication(t *testing.T) {
 			p := specimen("24.04")
 			change(&p)
 			bad := sign(t, priv, p)
-			if _, err := verifyPublication(key, bad.body, bad.signature, "24.04"); err == nil {
+			if _, err := verifyPublication(catalogueKeys{publisher: key}, bad.body, bad.signature, "24.04"); err == nil {
 				t.Fatal("signed invalid record accepted")
 			}
 		})
 	}
 	for _, prefix := range []string{`{"extra":1,`, `{"generation":2,`, `{"Generation":2,`} {
 		data := append([]byte(prefix), f.body[1:]...)
-		if _, err := verifyPublication(key, data, ed25519.Sign(priv, data), "24.04"); err == nil {
+		if _, err := verifyPublication(catalogueKeys{publisher: key}, data, ed25519.Sign(priv, data), "24.04"); err == nil {
 			t.Fatal(prefix)
 		}
 	}
-	if _, err := verifyPublication(other, f.body, f.signature, "24.04"); err == nil {
+	if _, err := verifyPublication(catalogueKeys{publisher: other}, f.body, f.signature, "24.04"); err == nil {
 		t.Fatal("untrusted key")
 	}
 	for _, b := range [][]byte{nil, f.body[:20], append(bytes.Clone(f.body), ' '), make([]byte, maxCatalogueSize+1)} {
-		if _, err := verifyPublication(key, b, f.signature, "24.04"); err == nil {
+		if _, err := verifyPublication(catalogueKeys{publisher: key}, b, f.signature, "24.04"); err == nil {
 			t.Fatal("invalid bytes")
 		}
 	}
 	p := specimen("13")
 	p.ValidUntil = nil
 	bad := sign(t, priv, p)
-	if _, err := verifyPublication(key, bad.body, bad.signature, "13"); err == nil {
+	if _, err := verifyPublication(catalogueKeys{publisher: key}, bad.body, bad.signature, "13"); err == nil {
 		t.Fatal("missing Debian expiry")
 	}
 }
@@ -117,7 +117,7 @@ func TestCatalogueDeadlines(t *testing.T) {
 			}
 			f := sign(t, priv, p)
 			for _, now := range []time.Time{p.Issued.Add(-1), p.Issued, cutoff.Add(-1), cutoff, cutoff.Add(1)} {
-				got, err := selectPublication(key, p.Release, 1, publication{}, nil, f, now)
+				got, err := selectPublication(catalogueKeys{publisher: key}, p.Release, 1, publication{}, nil, f, now)
 				want := !now.Before(p.Issued) && now.Before(cutoff)
 				if (err == nil) != want || want && !got.deadline().Equal(cutoff) {
 					t.Fatalf("%s: %v", now, err)
@@ -205,7 +205,7 @@ func TestImportedCatalogueConsent(t *testing.T) {
 	for _, release := range []string{"12", "13", "22.04", "24.04"} {
 		p := specimen(release)
 		f := sign(t, priv, p)
-		verified, err := verifyPublication(key, f.body, f.signature, release)
+		verified, err := verifyPublication(catalogueKeys{publisher: key}, f.body, f.signature, release)
 		if err != nil {
 			t.Fatal(release, err)
 		}
