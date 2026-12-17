@@ -3,6 +3,7 @@
 package softwareupdates
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -79,6 +80,20 @@ var kernelEvidenceByID = func() map[kernelAdvisoryKey]kernelEvidence {
 	}
 	return index
 }()
+
+// ReviewedKernelRecord checks a complete candidate against both frozen inputs.
+// A publication must already exist at the advisory reconciliation time.
+func ReviewedKernelRecord(n Notice, checked time.Time) bool {
+	if len(n.KernelFixes) != 1 {
+		return false
+	}
+	e, ok := kernelEvidenceByID[kernelAdvisoryKey{n.Release, n.ID}]
+	if !ok || e.issued.After(checked) {
+		return false
+	}
+	known, ok := ReviewedKernelNotice(n.Release, n.ID, n.KernelFixes[0].Predecessors...)
+	return ok && reflect.DeepEqual(n, known)
+}
 
 // ReviewedKernelNotice returns a detached copy for a development replay.
 // The caller selects explicit earlier images. No version range is inferred.

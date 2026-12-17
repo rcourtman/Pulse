@@ -10,6 +10,26 @@ import (
 	host "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
+func TestCatalogueSpecimensKeepOneRelease(t *testing.T) {
+	for _, tc := range []struct{ release, id string }{
+		{"12", "DLA-4991-1"}, {"13", "DSA-6688-1"}, {"22.04", "USN-6686-1"}, {"24.04", "USN-7383-1"},
+	} {
+		p := specimen(tc.release)
+		found := false
+		for _, n := range p.Notices {
+			if n.Release != tc.release || !reviewed(n, p.Checked) {
+				t.Fatalf("unexpected record %s for %s", n.ID, tc.release)
+			}
+			if n.ID == tc.id {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("missing %s from %s", tc.id, tc.release)
+		}
+	}
+}
+
 func TestReviewedSigningRebuildHistory(t *testing.T) {
 	s := kernelSnapshot()
 	now := s.AsOf.Add(time.Hour)

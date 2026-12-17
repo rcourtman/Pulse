@@ -4497,7 +4497,58 @@ release comparison. None establishes a pending upgrade, effective runtime
 protection or reboot need. Keep kernel findings out of package counts.
 Proxmox and other kernel tracks need their own vendor evidence. The release
 build excludes both replays. This remains offline under
-`software-updates-development` with no new collection, storage or UI.
+`software-updates-development` with no new agent collection, Pulse storage or UI.
+
+**Local signed catalogue experiment.** Only the development replay command
+imports catalogues. Its separate SQLite file holds the current signed public
+document, trust pin, generation, digest and clock history for one release.
+Open it through the shared `pkg/db.OpenSQLite` driver boundary.
+Never use an application database for this file. Check runs classify only
+synthetic observations through the same development, consent and freshness
+checks. No network fetch, host observation or classification result is saved.
+The no-argument replay remains a fixed historical exercise.
+
+Use a private directory and supply an independently trusted Ed25519 public
+key as 64 hex characters. Obtain a minimum acceptable generation through the
+same trusted channel. Never accept a public key from the catalogue. The
+development command supports Debian 12 and 13 and Ubuntu 22.04 and 24.04.
+
+```sh
+replay=./internal/unifiedresources/softwareupdates/replay
+go run "$replay" example -release 24.04
+go run "$replay" init -state "$state" -key "$pin" -release 24.04 -minimum "$floor"
+go run "$replay" import -state "$state" -key "$pin" -file "$catalogue" -signature "$signature"
+go run "$replay" check -state "$state" -key "$pin"
+```
+
+The example prints an unsigned historical specimen. Never advance its dates
+to represent fresh evidence. For a repeatable test with temporary signing
+keys and controlled time, run `go test ./internal/unifiedresources/softwareupdates/replay -run Catalogue`.
+Sign the exact compact Go JSON encoding of the v1 publication, up to 1 MiB,
+with no trailing newline. The detached signature is 64 raw bytes. An accepted
+publication attests to the reviewer's dates and selection. Its package and
+kernel bindings must still agree with the independently reviewed records.
+An archive signature or vendor feed is never verified by this local command.
+
+Reject future evidence, conflicting or decreasing generations and regressions
+in publication, reconciliation or archive times. A replacement includes
+every prior ID. Retain a withdrawn record with `Withdrawn` set to true.
+Removal, silent reinstatement and extending unchanged evidence are invalid.
+Reimporting identical bytes cannot refresh them. Recheck the signature and
+deadline at every use. The experiment cuts off at the earliest of publisher
+expiry, archive Valid-Until (required for Debian), 24 hours after the archive
+date and 24 hours after the advisory check. Host evidence can expire sooner.
+Expired evidence yields no findings. An invalid import cannot replace
+the last verified generation or extend its lifetime. A failed database
+write must roll back the generation and clock together. Report rollback
+errors alongside the original write error. Reopening after interruption
+must never expose a partially updated generation or clock.
+
+This assumes a protected local state file and clock. Clock regression blocks
+use. Restoring a database backup can also restore old counters. After state
+loss, recovery or key replacement, bootstrap a separate store with a trusted
+current generation floor. Automatic key rotation, remote distribution and
+publisher completeness remain outside the local experiment.
 
 Development builds evaluate the APT refresh marker and simulation time separately on the same resource. Both must be within 24 hours for a current count. Old or undated counts remain historical, including zero. An independent current Proxmox report can still supply a count with its source identified. A local restart flag depends on a current agent check, independently of list age.
 

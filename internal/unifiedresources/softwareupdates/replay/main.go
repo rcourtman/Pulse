@@ -7,6 +7,7 @@ package main
 import (
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +17,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 {
+		if err := catalogueCommand(os.Args[1:], os.Stdout, time.Now); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	now := time.Date(2026, 12, 16, 14, 20, 0, 0, time.UTC)
 	fmt.Println("Offline APT advisory replay · 16 December 2026 · selected updates only")
 	catalog := snapshot()
@@ -74,6 +82,9 @@ func kernelExamples(now time.Time) []unifiedresources.Resource {
 	bookworm := makeReport("Debian LTS image", 0, true, lts.Release, lts)
 	bookworm.Agent.OSVersion = "12"
 	rebuilt := image("6.8.0-56-generic", "6.8.0-56.58+1")
+	jammyImage := image("5.15.0-100-generic", "5.15.0-100.110")
+	jammy := makeReport("Ubuntu 22.04 image", 1, true, jammyImage.Release, jammyImage)
+	jammy.Agent.OSVersion = "22.04"
 	return []unifiedresources.Resource{
 		makeReport("Earlier Debian image", 0, true, old.Release, old),
 		makeReport("Both Debian images", 0, true, old.Release, old, fixed),
@@ -82,6 +93,7 @@ func kernelExamples(now time.Time) []unifiedresources.Resource {
 		makeReport("Ubuntu signing rebuild", 1, true, rebuilt.Release, rebuilt),
 		makeReport("Inventory revoked", 1, false, ubuntu.Release, ubuntu),
 		makeReport("APT revoked", 2, true, fixed.Release, fixed),
+		jammy,
 	}
 }
 

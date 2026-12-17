@@ -99,6 +99,7 @@ func TestKernelExamples(t *testing.T) {
 		{"DLA-4991-1", true, softwareupdates.ReleaseMatches},
 		{"USN-7383-1", true, softwareupdates.ReleaseMatches},
 		{}, {},
+		{"USN-6686-1", true, softwareupdates.ReleaseMatches},
 	}
 	examples := kernelExamples(now)
 	if len(examples) != len(want) {
@@ -117,9 +118,9 @@ func TestKernelExamples(t *testing.T) {
 			t.Fatal(r.Name, got)
 		}
 		out := s.Classify(&r, now)
-		if r.Agent.OSVersion == "12" {
+		if r.Agent.OSVersion == "12" || r.Agent.OSVersion == "22.04" {
 			if out != nil {
-				t.Fatal("LTS kernel evidence must stay separate from package support")
+				t.Fatal("kernel evidence must stay separate from package support")
 			}
 		} else if out == nil || out.MatchedPackages != 0 || len(out.ByAdvisory) != 0 {
 			t.Fatal(out)
