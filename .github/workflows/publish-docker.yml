@@ -147,6 +147,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # actions/attest pushes attestations with the credentials in the home
+      # Docker client configuration and ignores DOCKER_CONFIG. Run 49943263055
+      # pushed the images, then every attestation got a 401 because that home
+      # file still held the runner's rejected Docker Hub login. Give it exactly
+      # the project logins above; the last step removes the copy.
+      - name: Share project registry logins with attestation
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.docker"
+          install -m 600 "$DOCKER_CONFIG/config.json" "$HOME/.docker/config.json"
+
       - name: Assemble and push Pulse server image (multi-arch)
         if: matrix.image == 'server'
         id: build_server_image
@@ -241,6 +252,10 @@ jobs:
             echo "  - rcourtman/pulse-control-plane:${WORKFLOW_OUTPUT_2}"
           fi
           echo "Floating aliases are promoted separately at the activation barrier."
+
+      - name: Remove shared registry logins
+        if: always()
+        run: rm -f "$HOME/.docker/config.json"
 
   verify:
     environment: release
