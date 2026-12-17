@@ -201,6 +201,53 @@ verify_download_signature "$1" "$2"
 	}
 
 	if pwshPath, lookErr := exec.LookPath("pwsh"); lookErr == nil {
+		largePayload := filepath.Join(dir, "large-payload.bin")
+		largeBytes := make([]byte, 64*1024+137)
+		for i := range largeBytes {
+			largeBytes[i] = byte((i*31 + 7) & 0xff)
+		}
+		if err := os.WriteFile(largePayload, largeBytes, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("ssh-keygen", "-q", "-Y", "sign", "-f", key, "-n", "pulse-install", largePayload).CombinedOutput(); err != nil {
+			t.Fatalf("sign large payload: %v\n%s", err, out)
+		}
+		largeSigBytes, err := os.ReadFile(largePayload + ".sig")
+		if err != nil {
+			t.Fatal(err)
+		}
+		largeSignature := base64.StdEncoding.EncodeToString(largeSigBytes)
+
+		wrongNsPayload := filepath.Join(dir, "wrong-ns.bin")
+		if err := os.WriteFile(wrongNsPayload, signedBytes, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("ssh-keygen", "-q", "-Y", "sign", "-f", key, "-n", "other-namespace", wrongNsPayload).CombinedOutput(); err != nil {
+			t.Fatalf("sign wrong-namespace payload: %v\n%s", err, out)
+		}
+		wrongNsSigBytes, err := os.ReadFile(wrongNsPayload + ".sig")
+		if err != nil {
+			t.Fatal(err)
+		}
+		wrongNsSignature := base64.StdEncoding.EncodeToString(wrongNsSigBytes)
+
+		otherKey := filepath.Join(dir, "other-key")
+		if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "other", "-f", otherKey).CombinedOutput(); err != nil {
+			t.Fatalf("generate other key: %v\n%s", err, out)
+		}
+		wrongKeyPayload := filepath.Join(dir, "wrong-key.bin")
+		if err := os.WriteFile(wrongKeyPayload, signedBytes, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("ssh-keygen", "-q", "-Y", "sign", "-f", otherKey, "-n", "pulse-install", wrongKeyPayload).CombinedOutput(); err != nil {
+			t.Fatalf("sign wrong-key payload: %v\n%s", err, out)
+		}
+		wrongKeySigBytes, err := os.ReadFile(wrongKeyPayload + ".sig")
+		if err != nil {
+			t.Fatal(err)
+		}
+		wrongKeySignature := base64.StdEncoding.EncodeToString(wrongKeySigBytes)
+
 		verifyPS1 := func(t *testing.T, renderedDir string, content []byte, sig string) (int, string) {
 			t.Helper()
 			rendered := read(renderedDir, "install.ps1")
@@ -215,7 +262,7 @@ $script:TempFiles = @()
 $InstallerSignatureIdentity = "pulse-installer"
 $InstallerSignatureNamespace = "pulse-install"
 ` + pin + "\n"
-			for _, name := range []string{"Test-HasPinnedInstallerSignatureKey", "Get-SshKeygenPath", "Invoke-InstallerSignatureVerification"} {
+			for _, name := range []string{"Test-HasPinnedInstallerSignatureKey", "Initialize-SshSigVerifier", "Invoke-InstallerSignatureVerification"} {
 				harness += renderedInstallPowerShellFunction(t, rendered, name) + "\n"
 			}
 			harness += `try {
@@ -254,7 +301,10 @@ $InstallerSignatureNamespace = "pulse-install"
 			want              int
 		}{
 			{"signed", pinnedDir, signedBytes, signature, 0},
+			{"signed large payload", pinnedDir, largeBytes, largeSignature, 0},
 			{"changed after signing", pinnedDir, tamperedBytes, signature, exitSignatureFailed},
+			{"wrong namespace", pinnedDir, signedBytes, wrongNsSignature, exitSignatureFailed},
+			{"wrong signing key", pinnedDir, signedBytes, wrongKeySignature, exitSignatureFailed},
 			{"unsigned", pinnedDir, signedBytes, "", exitSignatureFailed},
 			{"malformed signature", pinnedDir, signedBytes, base64.StdEncoding.EncodeToString([]byte("not a valid sshsig")), exitSignatureFailed},
 			{"no release key", unpinnedDir, signedBytes, "", exitUnpinned},
