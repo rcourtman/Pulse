@@ -788,6 +788,22 @@ continuity and resolution; collector and ingestion tests check both health and
 canonical alert severity. Routine scrub/resync remains silent, and genuine
 recovery/reshape keeps its warning when no critical deficit exists.
 
+### Retired md arrays clear from a reporting host — issue #7015
+
+`CheckHost` evaluates only arrays present in a host report, so a RAID alert
+for an md array the host no longer has must be released separately.
+`internal/alerts/host_raid_lifecycle.go` resolves such an alert, acknowledged
+or not, only after `hostRAIDAbsenceConfirmations` (the SMART disk departure
+count) consecutive reports whose `raidInventoryComplete` is true omit that
+array. A report with an incomplete or unknown inventory (unreadable
+`/proc/mdstat`, non-Linux host or an agent that predates the flag) keeps every
+RAID alert and restarts the count, so a host clears retired arrays only once
+its agent is upgraded. An array listed again restarts its own count; counts
+reset on telemetry expiry and host RAID clear and are pruned on config update.
+Only the retired array clears; other arrays on the host keep their alerts.
+`internal/alerts/host_raid_lifecycle_test.go` pins the confirmed clear and
+re-raise, the incomplete-inventory hold and the one-of-several retirement.
+
 ### Retained occurrence re-fires preserve incident truth
 
 A reducer re-fire inside the retention window keeps its original occurrence
