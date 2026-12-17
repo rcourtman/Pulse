@@ -1001,6 +1001,23 @@ func userFriendlyActivationError(err error) string {
 	return "License activation failed. Please try again or contact support if the problem persists."
 }
 
+// settleNativeActivation is the shared bookkeeping for an interactive native
+// activation (license key, checkout return or Cloud Companion trial). The
+// hosted refresh and legacy-exchange retry loops stop, the persisted v5
+// commercial-migration notice is cleared because an active native grant now
+// supersedes it, and the grant refresh and installation status loops start.
+// Keeping every interactive path on this helper stops one of them from
+// leaving a stale "migration pending" banner over an active license.
+func (h *LicenseHandlers) settleNativeActivation(orgID string, service *licenseService) {
+	h.stopHostedEntitlementRefreshLoop(orgID)
+	h.stopLegacyExchangeRetry(orgID)
+	if clearErr := h.setCommercialMigrationState(orgID, nil); clearErr != nil {
+		log.Warn().Err(clearErr).Str("org_id", orgID).Msg("Failed to clear commercial migration state after activation")
+	}
+	service.StartGrantRefresh(context.Background())
+	service.StartInstallationStatusPoll(context.Background())
+}
+
 // HandleActivateLicense handles POST /api/license/activate
 // Validates and activates a license key.
 func (h *LicenseHandlers) activateLicenseKey(ctx context.Context, licenseKey string) (ActivateLicenseResponse, error) {
@@ -1019,14 +1036,9 @@ func (h *LicenseHandlers) activateLicenseKey(ctx context.Context, licenseKey str
 	}
 
 	if service.IsActivated() {
-		h.stopHostedEntitlementRefreshLoop(orgID)
-		h.stopLegacyExchangeRetry(orgID)
-		if clearErr := h.setCommercialMigrationState(orgID, nil); clearErr != nil {
-			log.Warn().Err(clearErr).Str("org_id", orgID).Msg("Failed to clear commercial migration state after activation")
-		}
-		// Activation state is already persisted by ActivateWithKey, but start the refresh loop.
-		service.StartGrantRefresh(context.Background())
-		service.StartInstallationStatusPoll(context.Background())
+		// Activation state is already persisted by ActivateWithKey; settle the
+		// shared post-activation state and start the refresh loops.
+		h.settleNativeActivation(orgID, service)
 		if persistence != nil {
 			if strings.HasPrefix(trimmedKey, activationKeyPrefixValue) {
 				_ = persistence.Delete()
@@ -1253,10 +1265,7 @@ func (h *LicenseHandlers) HandleConfirmCompanionTrial(w http.ResponseWriter, r *
 	}
 
 	if service.IsActivated() {
-		h.stopHostedEntitlementRefreshLoop(orgID)
-		h.stopLegacyExchangeRetry(orgID)
-		service.StartGrantRefresh(context.Background())
-		service.StartInstallationStatusPoll(context.Background())
+		h.settleNativeActivation(orgID, service)
 		if persistence != nil {
 			_ = persistence.Delete()
 		}

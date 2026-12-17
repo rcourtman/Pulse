@@ -1387,7 +1387,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	sensorData.Custom = a.customSensors.collect(collectCtx)
 
 	// Collect RAID array data (best effort - don't fail if unavailable)
-	raidData := a.collectRAIDArrays(collectCtx)
+	raidData, raidInventoryComplete := a.collectRAIDArrays(collectCtx)
 
 	// Collect Ceph cluster data (best effort - only on Ceph nodes)
 	cephData := a.collectCephStatus(collectCtx, runtimeConfig.disableCeph)
@@ -1532,6 +1532,9 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 		// The counters were read inside the metrics snapshot, before the
 		// optional collectors above; Timestamp only marks the report's end.
 		IOCountersCollectedAt: snapshotIOCountersCollectedAt(snapshot),
+		// An empty RAID list only means "no arrays" when the md inventory
+		// was actually read (#7015).
+		RAIDInventoryComplete: raidInventoryComplete,
 	}
 
 	return report, nil
@@ -2335,18 +2338,21 @@ func parseFreeBSDSysctlTemperatures(sysctlOutput string) agentshost.Sensors {
 	return result
 }
 
-// collectRAIDArrays attempts to collect mdadm RAID array information.
-// Returns an empty slice if collection fails (best-effort).
-func (a *Agent) collectRAIDArrays(ctx context.Context) []agentshost.RAIDArray {
+// collectRAIDArrays attempts to collect mdadm RAID array information
+// (best-effort). complete is true only when the kernel's md inventory was
+// read, so the returned list (possibly empty) is every array the host has.
+// A failed read returns nil, false: the server must not treat it as the
+// arrays having gone away.
+func (a *Agent) collectRAIDArrays(ctx context.Context) (arrays []agentshost.RAIDArray, complete bool) {
 	// Only collect on Linux (mdadm is Linux-specific)
 	if a.collector.GOOS() != "linux" {
-		return nil
+		return nil, false
 	}
 
 	arrays, err := a.collector.RAIDArrays(ctx)
 	if err != nil {
 		a.logger.Debug().Err(err).Msg("Failed to collect RAID array data (mdadm may not be installed)")
-		return nil
+		return nil, false
 	}
 
 	if len(arrays) > 0 {
@@ -2355,7 +2361,7 @@ func (a *Agent) collectRAIDArrays(ctx context.Context) []agentshost.RAIDArray {
 			Msg("Collected RAID array data")
 	}
 
-	return arrays
+	return arrays, true
 }
 
 // collectUnraidStorage attempts to collect Unraid array topology.

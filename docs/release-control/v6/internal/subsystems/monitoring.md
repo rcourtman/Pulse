@@ -3753,6 +3753,19 @@ never hide a member deficit. `TestRAIDRequiredMembersReportAndReadState` pins
 the wire/ingestion/snapshot/readback and canonical alert/risk paths; storage
 health tests pin legacy compatibility and reconstruction/maintenance boundaries.
 
+### Retired md arrays on a reporting host — issue #7015
+
+Host ingestion carries the agent's `raidInventoryComplete` onto the per-report
+`models.Host` (never persisted or served) beside the vendor-filtered RAID list.
+Alert evaluation treats an array missing from that list as retired only when
+the inventory is complete: once three consecutive complete inventories omit an
+array, its RAID alerts resolve, acknowledged or not. An incomplete or legacy
+report is not recovery evidence; it keeps every RAID alert and restarts the
+count, and an array that is listed again restarts its own count. Telemetry
+expiry keeps its existing whole-host RAID clear.
+`internal/alerts/host_raid_lifecycle_test.go` pins the confirmation, the held
+incomplete/legacy path, partial retirement and re-raising on return.
+
 ### Single-pass live broadcast projection — issue #2199
 
 A frontend broadcast lists the continuity-aware read store once, coalesces host

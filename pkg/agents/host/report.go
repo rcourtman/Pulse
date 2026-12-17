@@ -79,6 +79,11 @@ type Report struct {
 	// after every optional collector, so only this bounds the counter read.
 	// Optional: older agents omit it.
 	IOCountersCollectedAt *time.Time `json:"ioCountersCollectedAt,omitempty"`
+	// RAIDInventoryComplete is true when RAID lists every md array the
+	// kernel exposed at collection time (/proc/mdstat was read), so an array
+	// missing from RAID has been retired rather than missed. False means the
+	// inventory is unknown: a failed read, a non-Linux host or an older agent.
+	RAIDInventoryComplete bool `json:"raidInventoryComplete,omitempty"`
 }
 
 // LibvirtInventory is the bounded, read-only domain inventory collected from

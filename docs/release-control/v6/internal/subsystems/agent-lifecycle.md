@@ -1856,6 +1856,18 @@ retain CPU topology without requiring an installed collector.
 
 Unraid collection preserves optional nonnegative `mdNumDisks` as `numDisks` through the host report. Explicit zero survives JSON encoding; absent, negative, or malformed source counts remain unknown. This telemetry does not change enrollment or command authority; older agents retain unknown-count behaviour.
 
+### md RAID inventory completeness — issue #7015
+
+The host report's `raid` list is best-effort, so an absent or empty list cannot
+say whether the host has no md arrays or the agent could not read them. A
+current Linux agent sets `raidInventoryComplete` only when `/proc/mdstat` was
+read; `raid` then lists every array the kernel exposed, possibly none. A failed
+read, a non-Linux host and an older agent all omit the flag (false), meaning
+the inventory is unknown rather than empty. The flag changes no enrollment,
+command authority or collection cadence.
+`TestAgent_collectRAIDArrays_GuardsAndErrors` pins complete, empty-complete,
+failed and non-Linux collection.
+
 ### Portable installer lifecycle ownership
 
 The shared shell installer lifecycle directory (outside the least-privilege
