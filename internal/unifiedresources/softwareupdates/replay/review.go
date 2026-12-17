@@ -163,6 +163,16 @@ func digestOK(s string) bool {
 	return err == nil && len(v) == sha256.Size && strings.Trim(s, "0") != "" && s == strings.ToLower(s)
 }
 
+// sameOptionalTime compares optional timestamps by instant. Evidence files
+// carry RFC3339 offsets as written, so the same Valid-Until instant can arrive
+// in different locations; reflect.DeepEqual would treat those as different.
+func sameOptionalTime(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Equal(*b)
+}
+
 func (c reviewCycle) window() (time.Time, error) {
 	if !supportedSeries(c.Release) || c.At.IsZero() || c.Checked.IsZero() || c.Archive.IsZero() || c.Checked.After(c.At) || c.Archive.After(c.At) ||
 		!digestOK(c.IndexSHA256) || !digestOK(c.PolicySHA256) || (c.ValidUntil == nil && (c.Release == "12" || c.Release == "13")) {
@@ -321,7 +331,7 @@ func reviewHistory(proposals, evidence []reviewCycle, decisions []decision) ([]r
 			if i > 0 {
 				c, prev := history[i], history[i-1]
 				if !c.At.After(prev.At) || c.Checked.Before(prev.Checked) || c.Archive.Before(prev.Archive) ||
-					c.Archive.Equal(prev.Archive) && (c.IndexSHA256 != prev.IndexSHA256 || !reflect.DeepEqual(c.ValidUntil, prev.ValidUntil)) {
+					c.Archive.Equal(prev.Archive) && (c.IndexSHA256 != prev.IndexSHA256 || !sameOptionalTime(c.ValidUntil, prev.ValidUntil)) {
 					return nil, errRollback
 				}
 			}
@@ -343,7 +353,7 @@ func reviewHistory(proposals, evidence []reviewCycle, decisions []decision) ([]r
 			report.Problem = "incomplete reconciliation"
 		case !a.At.Before(end):
 			report.Problem = "expired evidence"
-		case a.PolicySHA256 != b.PolicySHA256 || a.IndexSHA256 != b.IndexSHA256 || !a.Archive.Equal(b.Archive) || !reflect.DeepEqual(a.ValidUntil, b.ValidUntil):
+		case a.PolicySHA256 != b.PolicySHA256 || a.IndexSHA256 != b.IndexSHA256 || !a.Archive.Equal(b.Archive) || !sameOptionalTime(a.ValidUntil, b.ValidUntil):
 			report.Problem = "archive or policy mismatch"
 		}
 		left, err := a.index()
