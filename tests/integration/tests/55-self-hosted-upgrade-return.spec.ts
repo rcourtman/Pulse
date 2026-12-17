@@ -6,7 +6,7 @@ import {
   type Route,
 } from "@playwright/test";
 import { preferredPlaywrightRouteBaseURL } from "./runtime-defaults";
-import { ensureAuthenticated } from "./helpers";
+import { ensureSessionAuthenticated } from "./helpers";
 
 const DEV_SERVER_URL = preferredPlaywrightRouteBaseURL();
 const PURCHASE_START_PATH = "/auth/license-purchase-start";
@@ -370,9 +370,8 @@ async function configureBillingFixtures(
     activationState?: { current: boolean };
   } = {},
 ) {
-  // Complete real setup and sign-in before replacing security and state
-  // responses. A fresh shard has no earlier session to reuse.
-  await ensureAuthenticated(page);
+  // A checkout popup opened with noopener cannot inherit tab-local token auth.
+  await ensureSessionAuthenticated(page);
   const activationState = options.activationState ?? { current: false };
   const requestCounts: BillingFixtureRequests = {
     inactive: {
@@ -742,11 +741,6 @@ test.describe("Self-hosted upgrade return flow", () => {
   test("reopens owned billing when Pulse Account handoff is unavailable", async ({
     page,
   }, testInfo) => {
-    // Real product defect, not spec rot: the plans link opens with
-    // rel=noopener so the failure page can never redirect the original tab,
-    // and the in-popup fallback redirect strands the popup on "/" without
-    // the unavailable notice. Re-enable once the return flow is fixed.
-    test.fixme(true, "unavailable-handoff return strands users on / (tracked)");
     test.skip(
       testInfo.project.name.startsWith("mobile-"),
       "Desktop-only billing continuity",

@@ -1374,6 +1374,13 @@ unfiltered reads retain their own ownership; this is not a global revocation
 broadcast. Transient failures still retain applicable snapshots, and compact
 snapshot-only rows still make no remote history reads.
 
+Expanding an ESXi host on the vSphere overview reads that host's change
+history through resource facets. Opening Manage requests its action audits.
+The inline drawer leaves the intelligence query off. Other inline rows keep
+their snapshot-only behaviour. The mounted drawer test and
+`37-vmware-resource-history-drawer.spec.ts` cover the request boundaries,
+host identity, action outcomes and filtering.
+
 Failed change/action reads are unavailable, not “loaded” or empty. The Manage
 tab keeps a failed action read's retry visible even without retained rows,
 without changing the action client's existing unavailable-plan responses.

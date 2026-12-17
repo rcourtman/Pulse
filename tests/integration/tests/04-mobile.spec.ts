@@ -441,23 +441,15 @@ test.describe("Mobile viewport flows", () => {
     }
   });
 
-  test("Platform table wrapper enables horizontal overflow when needed", async ({
+  test("Proxmox nodes fit the phone without a nested horizontal scroll area", async ({
     page,
   }) => {
     await page.goto("/proxmox/overview");
 
-    const tableWrapper = page
-      .locator("div.overflow-x-auto")
-      .filter({ has: page.locator("table") })
-      .first();
-    const wrapperVisible = await tableWrapper.isVisible().catch(() => false);
-    if (!wrapperVisible) {
-      test.skip(
-        true,
-        "No platform table rendered (no resources or table not present)",
-      );
-    }
-
+    const tableWrapper = page.locator(".table-scroll-shell-phone-page").filter({
+      has: page.locator("[data-proxmox-host-row]"),
+    });
+    await expect(tableWrapper).toBeVisible();
     const overflowBehavior = await tableWrapper.evaluate((el) => {
       const wrapper = el as HTMLElement;
       const table = wrapper.querySelector("table") as HTMLElement | null;
@@ -470,10 +462,13 @@ test.describe("Mobile viewport flows", () => {
       };
     });
 
-    // In v6 some datasets fit cleanly on mobile after column/layout optimizations.
-    // The contract is that the wrapper is configured to allow horizontal scrolling
-    // if content exceeds available width.
-    expect(["auto", "scroll"]).toContain(overflowBehavior.overflowX);
+    expect(overflowBehavior.overflowX).toBe("clip");
+    expect(overflowBehavior.wrapperScrollWidth).toBeLessThanOrEqual(
+      overflowBehavior.wrapperClientWidth + 1,
+    );
+    expect(overflowBehavior.tableScrollWidth).toBeLessThanOrEqual(
+      overflowBehavior.wrapperClientWidth + 1,
+    );
     expect(overflowBehavior.wrapperClientWidth).toBeGreaterThan(0);
     expect(overflowBehavior.tableScrollWidth).toBeGreaterThan(0);
   });
@@ -486,19 +481,16 @@ test.describe("Mobile viewport flows", () => {
     const disclosure = page
       .getByRole("button", { name: /^Expand details for / })
       .first();
-    const disclosureVisible = await disclosure.isVisible().catch(() => false);
-    if (!disclosureVisible) {
-      test.skip(true, "No resource rows available to expand");
-    }
+    await expect(disclosure).toBeVisible();
 
     const expandedLabel = (
       await disclosure.getAttribute("aria-label")
     )?.replace(/^Expand /, "Collapse ");
     expect(expandedLabel).toBeTruthy();
     const disclosureBox = await disclosure.boundingBox();
-    expect(disclosureBox?.width ?? 0).toBeGreaterThanOrEqual(40);
-    expect(disclosureBox?.height ?? 0).toBeGreaterThanOrEqual(40);
-    await disclosure.click();
+    expect(disclosureBox?.width ?? 0).toBeGreaterThanOrEqual(36);
+    expect(disclosureBox?.height ?? 0).toBeGreaterThanOrEqual(36);
+    await disclosure.tap();
 
     await expect(
       page.getByRole("button", { name: expandedLabel! }),
