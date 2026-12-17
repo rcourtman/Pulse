@@ -13,16 +13,16 @@ import (
 
 func TestDockerReportHostIndexKeepsTokenAndAgentScopes(t *testing.T) {
 	t.Parallel()
-	rows := []unified.Resource{
-		{Docker: &unified.DockerData{TokenID: " shared ", AgentID: " agent-a ", HostSourceID: " host-a "}},
-		{Docker: &unified.DockerData{TokenID: "shared", AgentID: "agent-a", HostSourceID: "host-a"}}, // Another row on the same host.
-		{Docker: &unified.DockerData{TokenID: "shared", AgentID: "agent-a", HostSourceID: " "}},
-		{Docker: &unified.DockerData{TokenID: "shared", AgentID: "agent-b", HostSourceID: "host-b"}},
-		{Docker: &unified.DockerData{TokenID: " shared ", AgentID: "agent-b", HostSourceID: "host-c"}},
-		{Docker: &unified.DockerData{TokenID: "different", AgentID: "agent-a", HostSourceID: "host-d"}},
-		{Docker: &unified.DockerData{TokenID: "shared", HostSourceID: "host-e"}},
-		{Docker: &unified.DockerData{TokenID: "no-agent", HostSourceID: "host-a"}},
-		{Docker: &unified.DockerData{TokenID: "no-agent", HostSourceID: "host-b"}},
+	rows := []unified.DockerReportIdentity{
+		{TokenID: " shared ", AgentID: " agent-a ", HostSourceID: " host-a "},
+		{TokenID: "shared", AgentID: "agent-a", HostSourceID: "host-a"}, // Another row on the same host.
+		{TokenID: "shared", AgentID: "agent-a", HostSourceID: " "},
+		{TokenID: "shared", AgentID: "agent-b", HostSourceID: "host-b"},
+		{TokenID: " shared ", AgentID: "agent-b", HostSourceID: "host-c"},
+		{TokenID: "different", AgentID: "agent-a", HostSourceID: "host-d"},
+		{TokenID: "shared", HostSourceID: "host-e"},
+		{TokenID: "no-agent", HostSourceID: "host-a"},
+		{TokenID: "no-agent", HostSourceID: "host-b"},
 		{},
 	}
 	batch := indexDockerReportHosts(rows, "")

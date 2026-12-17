@@ -69,22 +69,19 @@ func (index dockerReportHostIndex) add(key dockerReportHostKey, host string) {
 	index[key] = entry
 }
 
-// Build from the canonical tenant registry, not from the filtered or
-// coalesced rows being presented. Rows outside the projection still count.
-func indexDockerReportHosts(resources []unified.Resource, onlyToken string) dockerReportHostIndex {
+// Build from the canonical tenant registry's Docker report identities, not
+// from the filtered or coalesced rows being presented. Rows outside the
+// projection still count.
+func indexDockerReportHosts(reports []unified.DockerReportIdentity, onlyToken string) dockerReportHostIndex {
 	index := make(dockerReportHostIndex)
-	for i := range resources {
-		docker := resources[i].Docker
-		if docker == nil {
-			continue
-		}
-		tokenID := strings.TrimSpace(docker.TokenID)
-		hostID := strings.TrimSpace(docker.HostSourceID)
+	for _, report := range reports {
+		tokenID := strings.TrimSpace(report.TokenID)
+		hostID := strings.TrimSpace(report.HostSourceID)
 		if tokenID == "" || hostID == "" || (onlyToken != "" && tokenID != onlyToken) {
 			continue
 		}
 		index.add(dockerReportHostKey{tokenID: tokenID}, hostID)
-		if agentID := strings.TrimSpace(docker.AgentID); agentID != "" {
+		if agentID := strings.TrimSpace(report.AgentID); agentID != "" {
 			index.add(dockerReportHostKey{tokenID: tokenID, agentID: agentID}, hostID)
 		}
 	}
