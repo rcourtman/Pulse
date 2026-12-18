@@ -61,6 +61,7 @@
     "scripts/installtests/native_guidance_tools_test.go",
     "scripts/installtests/native_helper_workflow_test.go",
     "scripts/installtests/native_installer_fixture_tools_test.go",
+    "scripts/installtests/native_installer_matrix_test.go",
     "scripts/installtests/native_installer_triggers_test.go",
     "scripts/installtests/native_powershell_admission_test.go",
     "scripts/installtests/native_powershell_environment_test.go",
