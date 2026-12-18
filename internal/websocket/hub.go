@@ -10,6 +10,8 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"runtime"
+	"runtime/pprof"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,6 +43,15 @@ const (
 	initialWelcomeDelay       = 500 * time.Millisecond
 	initialStateMessageDelay  = 100 * time.Millisecond
 	stateBuildStallThreshold  = 30 * time.Second
+	// stateBuildStallCheckInterval is how often the stall watch samples the
+	// slot owner, so a stall is logged within this long of crossing the
+	// threshold.
+	stateBuildStallCheckInterval = 5 * time.Second
+	// stateBuildStallStackInterval rate-limits goroutine profiles: a stall
+	// inside this window of the last profile is logged without one.
+	stateBuildStallStackInterval = time.Hour
+	// stateBuildStallStackLimit bounds the profile carried in one log entry.
+	stateBuildStallStackLimit = 256 << 10
 	// clientReadDeadline is how long a client may stay silent before the server
 	// drops it. Liveness is proven by ANY inbound frame (data, JSON heartbeat,
 	// or protocol pong) — proxies and middleboxes (Cloudflare, AV products)
@@ -800,9 +811,12 @@ func (h *Hub) Run() {
 		h.runBroadcastSequencer()
 	}()
 	go h.runStateBroadcastWorker()
+	stallWatchDone := make(chan struct{})
+	go h.runStateBuildStallWatch(stallWatchDone)
 	defer func() {
 		<-sequencerDone
 		<-h.stateBroadcastDone
+		<-stallWatchDone
 		h.runDoneOnce.Do(func() {
 			close(h.runDone)
 		})
@@ -876,6 +890,7 @@ func (h *Hub) Run() {
 
 			<-sequencerDone
 			<-h.stateBroadcastDone
+			<-stallWatchDone
 			h.initialStateWG.Wait()
 
 			h.mu.Lock()
@@ -1064,6 +1079,94 @@ func (h *Hub) StateBuildStalled() bool {
 	elapsed := time.Since(h.stateBuildEpoch)
 	started := h.stateBuildStarted.Load()
 	return started != 0 && elapsed-time.Duration(started-1) >= stateBuildStallThreshold
+}
+
+// runStateBuildStallWatch logs, once per slot owner, a state build that has
+// held the shared slot for stateBuildStallThreshold, and logs again when that
+// owner releases it. The first stall in each stateBuildStallStackInterval
+// carries a bounded, grouped goroutine profile (no argument values) so the
+// owner's stack reaches ordinary logs without a process-terminating dump
+// (#3105). It reads the owner's start time without locks and never touches the
+// slot, so it cannot delay or reorder builds.
+func (h *Hub) runStateBuildStallWatch(done chan<- struct{}) {
+	defer close(done)
+	ticker := time.NewTicker(stateBuildStallCheckInterval)
+	defer ticker.Stop()
+
+	var reportedStart int64
+	var reportedAge time.Duration
+	var lastStacks time.Time
+	stacked := false
+	for {
+		select {
+		case <-h.stopChan:
+			return
+		case <-ticker.C:
+		}
+
+		started := h.stateBuildStarted.Load()
+		age := time.Since(h.stateBuildEpoch) - time.Duration(started-1)
+		if reportedStart != 0 {
+			if started == reportedStart {
+				reportedAge = age
+				continue
+			}
+			log.Warn().
+				Str("component", websocketHubComponent).
+				Str("action", "state_build_stall_cleared").
+				Dur("held_for_at_least", reportedAge).
+				Msg("WebSocket state build stall cleared")
+			reportedStart = 0
+		}
+		if started == 0 || age < stateBuildStallThreshold {
+			continue
+		}
+
+		reportedStart, reportedAge = started, age
+		event := log.Error().
+			Str("component", websocketHubComponent).
+			Str("action", "state_build_stalled").
+			Dur("held_for", age).
+			Int("goroutine_count", runtime.NumGoroutine())
+		if now := time.Now(); stacked && now.Sub(lastStacks) < stateBuildStallStackInterval {
+			event = event.Bool("stacks_omitted", true)
+		} else {
+			stacked, lastStacks = true, now
+			event = event.Str("goroutines", boundedGoroutineProfile(stateBuildStallStackLimit))
+		}
+		event.Msg("WebSocket state build stalled")
+	}
+}
+
+// cappedProfileWriter keeps the first limit bytes and discards the rest
+// without failing the profile write.
+type cappedProfileWriter struct {
+	buf       []byte
+	limit     int
+	truncated bool
+}
+
+func (w *cappedProfileWriter) Write(p []byte) (int, error) {
+	if room := w.limit - len(w.buf); len(p) > room {
+		w.buf = append(w.buf, p[:room]...)
+		w.truncated = true
+	} else {
+		w.buf = append(w.buf, p...)
+	}
+	return len(p), nil
+}
+
+// boundedGoroutineProfile returns the grouped (debug=1) goroutine profile,
+// cut to limit bytes with a marker when it is longer.
+func boundedGoroutineProfile(limit int) string {
+	w := &cappedProfileWriter{limit: limit}
+	if profile := pprof.Lookup("goroutine"); profile != nil {
+		_ = profile.WriteTo(w, 1)
+	}
+	if w.truncated {
+		return string(w.buf) + "\n[truncated]"
+	}
+	return string(w.buf)
 }
 
 func (h *Hub) tryRegisterClient(client *Client) bool {
