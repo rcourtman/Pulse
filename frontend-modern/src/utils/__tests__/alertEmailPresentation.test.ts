@@ -107,6 +107,16 @@ describe('alertEmailPresentation', () => {
 
   it('detects SMTP server schemes, host:port suffixes, bracketed IPv6, and whitespace without flagging valid hosts', () => {
     expect(getAlertEmailServerIssue('')).toBeNull();
+    expect(getAlertEmailServerIssue('   ', { required: false })).toBeNull();
+    expect(getAlertEmailServerIssue('', { required: true })).toEqual({
+      message:
+        'Enter an SMTP server, or choose an email provider to fill it in. Without one, no alert email can be sent.',
+    });
+    expect(getAlertEmailServerIssue('  ', { required: true })).toEqual({
+      message:
+        'Enter an SMTP server, or choose an email provider to fill it in. Without one, no alert email can be sent.',
+    });
+    expect(getAlertEmailServerIssue('smtp.gmail.com', { required: true })).toBeNull();
     expect(getAlertEmailServerIssue('smtp.gmail.com')).toBeNull();
     expect(getAlertEmailServerIssue('192.168.1.25')).toBeNull();
     expect(getAlertEmailServerIssue('::1')).toBeNull();

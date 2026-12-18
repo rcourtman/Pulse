@@ -163,7 +163,9 @@ requires entering the SMTP password again for both saving and **Send test
 email**. Changing the Apprise server origin or turning off its certificate
 check requires entering the Apprise API key again for both saving and testing.
 A blank SMTP server host is refused as a configuration error instead of dialing
-loopback.
+loopback. While email notifications are on, **Alerts → Notifications** marks a
+blank **SMTP server** and will not save until you enter one, choose an email
+provider, or turn email off. Choosing a provider fills in its server.
 
 When using Apprise CLI mode, Pulse passes the alert body over standard input
 with NUL bytes removed and truncates the CLI title argument to one line (at

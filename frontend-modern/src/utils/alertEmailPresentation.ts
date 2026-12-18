@@ -21,6 +21,8 @@ export const ALERT_EMAIL_PASSWORD_HELP =
 export const ALERT_EMAIL_PROVIDER_LOAD_ERROR =
   'Could not load email provider presets. You can still configure SMTP manually.';
 export const ALERT_EMAIL_PROVIDER_RETRY_LABEL = 'Retry';
+export const ALERT_EMAIL_SMTP_SERVER_REQUIRED_ERROR =
+  'Enter an SMTP server, or choose an email provider to fill it in. Without one, no alert email can be sent.';
 export const ALERT_EMAIL_SMTP_PORT_RANGE_ERROR =
   'SMTP port must be between 1 and 65535. Out-of-range ports reset to 587.';
 export const ALERT_EMAIL_RECIPIENTS_DELIMITER_ERROR =
@@ -94,9 +96,21 @@ function stripIpv6Brackets(host: string): string {
   return host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
 }
 
-export function getAlertEmailServerIssue(server: string): AlertEmailServerIssue | null {
+/**
+ * Describes what is wrong with the SMTP server field, if anything.
+ *
+ * `required` is set while email notifications are on: the server refuses to
+ * send through a blank host, so an enabled destination without one can never
+ * deliver and must not be saved that way.
+ */
+export function getAlertEmailServerIssue(
+  server: string,
+  options: { required?: boolean } = {},
+): AlertEmailServerIssue | null {
   const trimmed = server.trim();
-  if (!trimmed) return null;
+  if (!trimmed) {
+    return options.required ? { message: ALERT_EMAIL_SMTP_SERVER_REQUIRED_ERROR } : null;
+  }
 
   const schemeMatch = /^([a-z][a-z0-9+.-]*):\/\//i.exec(trimmed);
   if (schemeMatch) {
