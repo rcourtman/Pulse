@@ -9127,7 +9127,9 @@ libraries in a grouped dependency proposal.
 ### Node setup and artifact action refresh (14 October 2026)
 
 Workflow consumers pin `actions/setup-node` to
-`949feb2413d6458794dcd2491c4babbbce0c15c1` (v7.1.0), `actions/upload-artifact`
+`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` (v7.2.0, refreshed 18 December 2026
+from v7.1.0 together with `actions/setup-go`
+`d8cbb8045d7f43706b9177cceb36c1f91a6644d5` (v7.1.0, from v7.0.0)), `actions/upload-artifact`
 to `cf430e030ddbb5b0abf93d22962f4752f3646cd9` (v7.0.2), and
 `actions/download-artifact` to `9000827ccba6bdab643e8b6fd33ac0654aef8333`
 (v8.0.2). The download action remains an exact reviewed trust baseline, not
