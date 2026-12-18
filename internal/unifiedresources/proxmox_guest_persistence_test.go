@@ -1,0 +1,231 @@
+//go:build !release
+
+package unifiedresources
+
+import (
+	"fmt"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"testing"
+	"time"
+)
+
+func guestIdentitySnapshot(kind ResourceType, instance, node string, number int, uid string) models.StateSnapshot {
+	now := time.Now().UTC()
+	s := models.StateSnapshot{}
+	id := fmt.Sprintf("%s:%s:%d", instance, node, number)
+	if kind == ResourceTypeVM {
+		s.VMs = []models.VM{{ID: id, Instance: instance, Node: node, VMID: number, GuestUID: uid, Name: "database", Status: "running", LastSeen: now}}
+	} else {
+		s.Containers = []models.Container{{ID: id, Instance: instance, Node: node, VMID: number, GuestUID: uid, Name: "database", Type: "lxc", Status: "running", LastSeen: now}}
+	}
+	return s
+}
+
+func TestGuestIdentityAcrossMonitorRebuilds(t *testing.T) {
+	for _, kind := range []ResourceType{ResourceTypeVM, ResourceTypeSystemContainer} {
+		t.Run(string(kind), func(t *testing.T) {
+			dir := t.TempDir()
+			var store *SQLiteResourceStore
+			var adapter *MonitorAdapter
+			open := func() {
+				if store != nil {
+					if err := store.Close(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var err error
+				store, err = NewSQLiteResourceStore(dir, "tenant")
+				if err != nil {
+					t.Fatal(err)
+				}
+				adapter = NewMonitorAdapter(NewRegistry(store))
+			}
+			open()
+			defer func() { store.Close() }()
+			now := time.Now().UTC()
+			reporter := models.Host{ID: "inside", Hostname: "database", MachineID: "machine-one", Status: "online", LastSeen: now, APTCheckState: "enabled",
+				StorageCleanup: &models.HostStorageCleanupStatus{Supported: true, Provider: "apt-package-cache"},
+				PackageUpdates: &models.HostPackageUpdateStatus{Manager: "apt", Supported: true, CheckedAt: now, PendingCount: 12, APTRefreshMarkerAt: now}}
+			poll := func(uid, node string, vmid int) Resource {
+				t.Helper()
+				s := guestIdentitySnapshot(kind, "lab", node, vmid, uid)
+				s.Hosts = []models.Host{reporter}
+				adapter.PopulateFromSnapshot(s)
+				guests := adapter.GetByType(kind)
+				if len(guests) != 1 {
+					t.Fatalf("got %d guests", len(guests))
+				}
+				return guests[0]
+			}
+			original := poll("first", "a", 801)
+			agent := adapter.GetByType(ResourceTypeAgent)[0]
+			if original.ID != ProxmoxGuestCanonicalID(kind, "lab", 801) || original.Agent != nil {
+				t.Fatal("first sighting changed the guest ID or inferred a link")
+			}
+			if err := store.AddLink(ResourceLink{ResourceA: original.ID, ResourceB: agent.ID, PrimaryID: original.ID}); err != nil {
+				t.Fatal(err)
+			}
+			checkOriginal := func(r Resource) {
+				t.Helper()
+				if r.ID != original.ID || r.Agent == nil || r.Agent.PackageUpdates == nil || r.Agent.PackageUpdates.PendingCount != 12 {
+					t.Fatalf("lost confirmed guest %q", r.ID)
+				}
+			}
+			checkOriginal(poll("FIRST", "b", 801))
+			open()
+			checkOriginal(poll("first", "b", 801))
+			adapter.PopulateFromSnapshot(models.StateSnapshot{Hosts: []models.Host{reporter}})
+			checkSeparate := func(r Resource) {
+				t.Helper()
+				if r.ID == original.ID || r.Agent != nil || len(r.SupersededCanonicalIDs) != 0 || len(adapter.GetByType(ResourceTypeAgent)) != 1 {
+					t.Fatalf("replacement %q inherited original identity or report", r.ID)
+				}
+			}
+			second := poll("second", "b", 801)
+			checkSeparate(second)
+			if second.ID != ProxmoxGuestUIDCanonicalID(kind, "lab", "second") {
+				t.Fatal("unexpected replacement ID")
+			}
+			open()
+			moved := poll("second", "c", 801)
+			checkSeparate(moved)
+			if moved.ID != second.ID {
+				t.Fatal("replacement changed identity on migration")
+			}
+			if got, _, ok := adapter.GetByReference("lab:b:801"); !ok || got.ID != second.ID {
+				t.Fatal("migrated source reference resolved to the wrong guest")
+			}
+			checkSeparate(poll("", "c", 801))
+			checkSeparate(poll("third", "c", 801))
+			checkOriginal(poll("first", "d", 902))
+			checkSeparate(poll("fourth", "d", 902))
+			open()
+			checkOriginal(poll("first", "a", 801))
+			reporter.APTCheckState = "disabled"
+			reporter.PackageUpdates = nil
+			off := poll("first", "a", 801)
+			if off.Agent == nil || off.Agent.APTCheckState != "disabled" || off.Agent.PackageUpdates != nil || off.Agent.CommandsEnabled {
+				t.Fatal("link must not confer consent")
+			}
+			if err := store.AddExclusion(ResourceExclusion{ResourceA: original.ID, ResourceB: agent.ID}); err != nil {
+				t.Fatal(err)
+			}
+			open()
+			if poll("first", "a", 801).Agent != nil {
+				t.Fatal("relink after explicit split")
+			}
+		})
+	}
+}
+
+func TestGuestIdentityHistoryScope(t *testing.T) {
+	for _, store := range []ResourceStore{nil, NewMemoryStore()} {
+		m := NewMonitorAdapter(NewRegistry(store))
+		poll := func(typ ResourceType, site, uid string) string {
+			m.PopulateFromSnapshot(guestIdentitySnapshot(typ, site, "a", 801, uid))
+			return m.GetByType(typ)[0].ID
+		}
+		old := poll(ResourceTypeVM, "lab", "")
+		if poll(ResourceTypeVM, "lab", "first") != old {
+			t.Fatal("first UID must preserve legacy ID")
+		}
+		if store != nil {
+			m = NewMonitorAdapter(NewRegistry(store))
+		}
+		if poll(ResourceTypeVM, "lab", "other") == old {
+			t.Fatal("reused slot retained old identity")
+		}
+		for _, other := range []struct {
+			kind ResourceType
+			site string
+		}{{ResourceTypeSystemContainer, "lab"}, {ResourceTypeVM, "remote"}} {
+			if poll(other.kind, other.site, "other") != ProxmoxGuestCanonicalID(other.kind, other.site, 801) {
+				t.Fatal("UID crossed type or instance boundary")
+			}
+		}
+	}
+}
+
+func TestGuestIdentityBindingFailure(t *testing.T) {
+	dir := t.TempDir()
+	db, err := NewSQLiteResourceStore(dir, "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.db.Exec("CREATE TRIGGER block_guest_pin BEFORE INSERT ON proxmox_guest_identity WHEN NEW.binding LIKE 'uid:%' BEGIN SELECT RAISE(ABORT, 'test failure'); END"); err != nil {
+		t.Fatal(err)
+	}
+	adapter := NewMonitorAdapter(NewRegistry(db))
+	s := guestIdentitySnapshot(ResourceTypeVM, "lab", "a", 801, "first")
+	adapter.PopulateFromSnapshot(s)
+	slot := ProxmoxGuestCanonicalID(ResourceTypeVM, "lab", 801)
+	if adapter.GetByType(ResourceTypeVM)[0].ID == slot {
+		t.Fatal("failed write trusted unconfirmed slot")
+	}
+	var n int
+	if err = db.db.QueryRow("SELECT count(*) FROM proxmox_guest_identity").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("partial write: %d %v", n, err)
+	}
+	if _, err = db.db.Exec("DROP TRIGGER block_guest_pin"); err != nil {
+		t.Fatal(err)
+	}
+	adapter.PopulateFromSnapshot(s)
+	if adapter.GetByType(ResourceTypeVM)[0].ID != slot {
+		t.Fatal("could not retry binding")
+	}
+	other, err := NewSQLiteResourceStore(dir, "two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	rr := NewRegistry(other)
+	rr.IngestSnapshot(guestIdentitySnapshot(ResourceTypeVM, "lab", "a", 801, "different"))
+	if rr.ListByType(ResourceTypeVM)[0].ID != slot {
+		t.Fatal("identity crossed tenant boundary")
+	}
+}
+
+func TestGuestIdentityRehydratedSlot(t *testing.T) {
+	seed := NewRegistry(nil)
+	seed.IngestSnapshot(guestIdentitySnapshot(ResourceTypeVM, "lab", "a", 801, "first"))
+	db, err := NewSQLiteResourceStore(t.TempDir(), "lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rr := NewRegistry(db)
+	rr.IngestResources(seed.List())
+	var count int
+	if err := db.db.QueryRow("SELECT count(*) FROM proxmox_guest_identity").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("read projection wrote bindings %d %v", count, err)
+	}
+	rr.IngestSnapshot(guestIdentitySnapshot(ResourceTypeVM, "lab", "a", 801, "second"))
+	want := ProxmoxGuestUIDCanonicalID(ResourceTypeVM, "lab", "second")
+	if _, ok := rr.Get(want); !ok {
+		t.Fatal("rehydrated slot taken by a replacement")
+	}
+}
+
+func TestGuestIdentityRenumberedSlotReuse(t *testing.T) {
+	adapter := NewMonitorAdapter(NewRegistry(NewMemoryStore()))
+	s := guestIdentitySnapshot(ResourceTypeVM, "lab", "a", 801, "first")
+	adapter.PopulateFromSnapshot(s)
+	before := adapter.GetByType(ResourceTypeVM)[0].ID
+	moved := guestIdentitySnapshot(ResourceTypeVM, "lab", "a", 802, "first")
+	replacement := guestIdentitySnapshot(ResourceTypeVM, "lab", "a", 801, "second")
+	moved.VMs = append(moved.VMs, replacement.VMs...)
+	for range 2 {
+		adapter.PopulateFromSnapshot(moved)
+		if len(adapter.GetByType(ResourceTypeVM)) != 2 {
+			t.Fatal("renumbering merged distinct guests")
+		}
+		for vmid, want := range map[int]string{801: ProxmoxGuestUIDCanonicalID(ResourceTypeVM, "lab", "second"), 802: before} {
+			got, _, ok := adapter.GetByReference(fmt.Sprintf("lab:old-node:%d", vmid))
+			if !ok || got.ID != want {
+				t.Fatalf("VMID %d: expected %s", vmid, want)
+			}
+		}
+		moved.VMs[0], moved.VMs[1] = moved.VMs[1], moved.VMs[0]
+	}
+}
