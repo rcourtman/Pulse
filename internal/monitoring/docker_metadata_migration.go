@@ -1,7 +1,6 @@
 package monitoring
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -84,7 +83,7 @@ func dockerContainerRuntimeMetadataKey(hostID, containerID string) string {
 	if hostID == "" || containerID == "" {
 		return ""
 	}
-	return fmt.Sprintf("%s:container:%s", hostID, containerID)
+	return hostID + ":container:" + containerID
 }
 
 func dockerContainerNameMetadataKey(hostID, containerName string) string {
@@ -93,7 +92,7 @@ func dockerContainerNameMetadataKey(hostID, containerName string) string {
 	if hostID == "" || containerName == "" {
 		return ""
 	}
-	return fmt.Sprintf("%s:container-name:%s", hostID, containerName)
+	return hostID + ":container-name:" + containerName
 }
 
 func dockerAppContainerMetadataKey(hostID, containerName string) string {
@@ -102,7 +101,7 @@ func dockerAppContainerMetadataKey(hostID, containerName string) string {
 	if hostID == "" || containerName == "" {
 		return ""
 	}
-	return fmt.Sprintf("app-container:%s:name:%s", hostID, containerName)
+	return "app-container:" + hostID + ":name:" + containerName
 }
 
 func dockerAppContainerLegacyResourceID(hostID, containerID string) string {
@@ -114,7 +113,7 @@ func dockerAppContainerLegacyResourceID(hostID, containerID string) string {
 	return unifiedresources.SourceSpecificID(
 		unifiedresources.ResourceTypeAppContainer,
 		unifiedresources.SourceDocker,
-		fmt.Sprintf("%s/container/%s", hostID, containerID),
+		hostID+"/container/"+containerID,
 	)
 }
 
@@ -124,7 +123,7 @@ func dockerAppContainerLegacyMetadataKey(hostID, containerID string) string {
 	if hostID == "" || containerID == "" {
 		return ""
 	}
-	return fmt.Sprintf("app-container:%s:%s", hostID, containerID)
+	return "app-container:" + hostID + ":" + containerID
 }
 
 func dockerAppContainerGuestMetadataLegacyKeys(hostID, containerID string) []string {
