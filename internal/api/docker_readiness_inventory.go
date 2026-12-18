@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -43,6 +44,65 @@ func (e dockerContainerActionExecutor) dockerReadinessRegistry(ctx context.Conte
 	inventory := &dockerReadinessInventory{registry: registry}
 	memo.dockerInventories[key] = inventory
 	return registry, inventory
+}
+
+// dockerCommandSessionKey is every resource field connectedDockerCommandAgentID
+// reads, untrimmed as it reads them. Everything else it reads is already
+// answered once per pass: the session lookups and the tenant inventory.
+type dockerCommandSessionKey struct {
+	agentID  string
+	tokenID  string
+	hostname string
+}
+
+type dockerCommandSession struct {
+	agentID string
+	err     error
+}
+
+// passDockerCommandAgentID answers connectedDockerCommandAgentID once per
+// Docker identity for a read-only availability pass. A host's containers share
+// that identity and each offers several capabilities, so a broadcast otherwise
+// re-derived the same session, and formatted the same refusal error, for every
+// capability of every container on the host. Outside a pass, as in planning,
+// preflight and dispatch, every call resolves live.
+func (e dockerContainerActionExecutor) passDockerCommandAgentID(ctx context.Context, resource unified.Resource) (string, error) {
+	memo := agentLookupMemoForContext(ctx)
+	if memo == nil || resource.Docker == nil {
+		return e.connectedDockerCommandAgentID(ctx, resource)
+	}
+	key := dockerCommandSessionKey{
+		agentID:  resource.Docker.AgentID,
+		tokenID:  resource.Docker.TokenID,
+		hostname: resource.Docker.Hostname,
+	}
+	if session, ok := memo.dockerSessions[key]; ok {
+		return session.agentID, session.err
+	}
+	agentID, err := e.connectedDockerCommandAgentID(ctx, resource)
+	if memo.dockerSessions == nil {
+		memo.dockerSessions = make(map[dockerCommandSessionKey]dockerCommandSession)
+	}
+	memo.dockerSessions[key] = dockerCommandSession{agentID: agentID, err: err}
+	return agentID, err
+}
+
+// passHostCommandsDisabledRefusal formats a host's commands-off refusal once
+// per pass. The text depends only on the host name.
+func passHostCommandsDisabledRefusal(ctx context.Context, hostName string) string {
+	memo := agentLookupMemoForContext(ctx)
+	if memo == nil {
+		return actionlifecycle.HostCommandsDisabledRefusal(hostName)
+	}
+	if refusal, ok := memo.dockerRefusals[hostName]; ok {
+		return refusal
+	}
+	refusal := actionlifecycle.HostCommandsDisabledRefusal(hostName)
+	if memo.dockerRefusals == nil {
+		memo.dockerRefusals = make(map[string]string)
+	}
+	memo.dockerRefusals[hostName] = refusal
+	return refusal
 }
 
 type dockerReportHostKey struct {
