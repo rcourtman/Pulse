@@ -153,4 +153,9 @@ var staticAssetExactAllowlist = []string{
 	"/index.html",
 	"/favicon.ico",
 	"/logo.svg",
+	"/manifest.webmanifest",
+	"/apple-touch-icon.png",
+	"/pwa-192.png",
+	"/pwa-512.png",
+	"/pwa-maskable-512.png",
 }
