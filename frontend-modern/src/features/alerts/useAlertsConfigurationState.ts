@@ -67,7 +67,7 @@ export function getDestinationSaveValidationIssue(args: {
   const { emailConfig, appriseConfig, deadManPingUrl } = args;
 
   if (emailConfig?.enabled) {
-    const serverIssue = getAlertEmailServerIssue(emailConfig.server);
+    const serverIssue = getAlertEmailServerIssue(emailConfig.server, { required: true });
     if (serverIssue) {
       return {
         message: serverIssue.message,

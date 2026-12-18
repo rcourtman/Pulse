@@ -55,7 +55,48 @@ vi.mock('../useAlertOverridesState', () => ({
 
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { notificationStore } from '@/stores/notifications';
-import { useAlertsConfigurationState } from '../useAlertsConfigurationState';
+import {
+  getDestinationSaveValidationIssue,
+  useAlertsConfigurationState,
+} from '../useAlertsConfigurationState';
+import type { UIEmailConfig } from '../types';
+
+const emailConfig = (overrides: Partial<UIEmailConfig> = {}): UIEmailConfig => ({
+  enabled: true,
+  provider: '',
+  server: 'smtp.example.com',
+  port: 587,
+  from: 'noreply@example.com',
+  username: '',
+  password: '',
+  to: ['ops@example.com'],
+  tls: false,
+  startTLS: true,
+  rateLimit: 60,
+  ...overrides,
+});
+
+describe('getDestinationSaveValidationIssue', () => {
+  it('blocks saving an enabled email destination with a blank SMTP server', () => {
+    expect(
+      getDestinationSaveValidationIssue({ emailConfig: emailConfig({ server: '  ' }) }),
+    ).toEqual({
+      message:
+        'Enter an SMTP server, or choose an email provider to fill it in. Without one, no alert email can be sent.',
+      locationLabel: 'Notifications → Email',
+      path: '/alerts/notifications#email-notifications',
+    });
+  });
+
+  it('lets a disabled email destination keep a blank SMTP server', () => {
+    expect(
+      getDestinationSaveValidationIssue({
+        emailConfig: emailConfig({ enabled: false, server: '' }),
+      }),
+    ).toBeNull();
+    expect(getDestinationSaveValidationIssue({ emailConfig: emailConfig() })).toBeNull();
+  });
+});
 
 describe('useAlertsConfigurationState', () => {
   beforeEach(() => {

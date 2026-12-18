@@ -15442,3 +15442,21 @@ Two additive, optional fields. Existing clients that ignore them are unaffected.
 
 `frontend-modern/src/api/license.ts` mirrors both on
 `LicenseCommercialPosture`. Neither payload gains billing identity.
+
+### Installable web app metadata (18 December 2026)
+
+The embedded frontend ships a web app manifest at `/manifest.webmanifest`
+(`frontend-modern/public/manifest.webmanifest`), linked from `index.html`
+together with `/apple-touch-icon.png` and the iOS/Android standalone meta
+tags. The manifest uses relative `id`, `start_url` and `scope` (`./`) so
+it resolves against the serving origin, declares `display: standalone`,
+and lists `/pwa-192.png`, `/pwa-512.png` (purpose `any`) and
+`/pwa-maskable-512.png` (purpose `maskable`). There is no service worker
+and no offline cache: an installed Pulse is the same online app in its own
+window.
+
+`internal/api/frontend_embed.go` serves `.webmanifest` as
+`application/manifest+json` and `.png` as `image/png` instead of the
+`application/octet-stream` fallback, so the `nosniff` frontend responses
+carry their real types. `TestServeFrontendHandler_StaticAndSPA` pins both
+types.

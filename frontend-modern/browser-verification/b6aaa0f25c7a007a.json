@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "e5eba2c418f44995ebe189ce331d580ea91b8fd2",
+  "verified_at": "2026-12-18T00:23:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/patrol/RunHistoryEntry.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/patrol/RunHistoryEntry.tsx": "d6d59dbc3919f77a8b7be0b2eeacd25789e42d4eb0c5fa63138364275b7d1ab2"
+  },
+  "routes": [
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Expanded failed Patrol run in Patrol history for a read-only demo session: base build showed the 'Check Patrol model' settings link inside the red runtime-error box; change keeps the error summary and detail visible with no settings link",
+    "Same expanded failed run for an authenticated viewer without pulseIntelligenceRead: base showed the link, change hides it while the error stays visible",
+    "Admin (auth-free) session on the change still shows 'Check Patrol model' linking to /settings/pulse-intelligence/patrol"
+  ],
+  "interactions": [
+    "Loaded production builds of base and change in Chromium against a synthetic offline API (no live Pulse, off-origin traffic blocked) with one failed run whose provider rejected tool calls",
+    "Opened Finding options and history, opened History, selected the failed run, reopened History to show the expanded entry, then counted 'Check Patrol model' links and checked the alert text"
+  ]
+}

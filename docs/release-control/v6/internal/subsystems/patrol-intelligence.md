@@ -1687,6 +1687,12 @@ builds the model-only `[Patrol Run Context]` block and scoped resource
 references from the run ID. The row must not create a second
 prompt-only Assistant shortcut or imply that Assistant can retry Patrol,
 change provider configuration, or execute remediation from run-history context.
+An expanded failed run's runtime-error box keeps its summary and detail visible
+to every viewer, but its `Check Patrol model` settings link renders only when
+`sessionCanOpenPatrolSettingsLinks()` allows it, the same gate the selected-run
+banner in `PatrolIntelligenceWorkspace.tsx` applies. Read-only sessions and
+sessions without `pulseIntelligenceRead` see the error without a link to a
+settings page they cannot use; `RunHistoryEntry.test.tsx` covers both.
 That active-runtime label must stay operational rather than verdict-like: the
 header chip should communicate that Patrol is enabled or available, not imply
 that infrastructure health is currently good merely because the runtime is on.

@@ -1,4 +1,4 @@
-import { createEffect, createSignal } from 'solid-js';
+import { createEffect, createMemo, createSignal } from 'solid-js';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import type { Resource } from '@/types/resource';
 import type { HistoryTimeRange } from '@/api/charts';
@@ -46,8 +46,12 @@ export const useResourceDetailDrawerState = (options: UseResourceDetailDrawerSta
   // The vSphere host row is the inspector for that host's vCenter events.
   // Other inline rows keep their local snapshot and avoid extra requests.
   const inline = options.presentation === 'table-row';
-  const vsphereHost = () =>
-    resource().type === 'agent' && resolveResourcePlatformType(resource()) === 'vmware-vsphere';
+  // Memoized so a replacement snapshot of the same host only notifies the
+  // history queries when the answer changes, not on every live refresh.
+  const vsphereHost = createMemo(
+    () =>
+      resource().type === 'agent' && resolveResourcePlatformType(resource()) === 'vmware-vsphere',
+  );
   const history = useResourceDetailDrawerHistoryState({
     get resource() {
       return resource();
