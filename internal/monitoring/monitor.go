@@ -7533,21 +7533,22 @@ func (m *Monitor) dockerAppContainerCustomURL(
 	}
 
 	if m.guestMetadataStore != nil {
-		if stableKey := dockerAppContainerMetadataKey(hostID, resource.Name); stableKey != "" {
-			if meta := m.guestMetadataStore.Get(stableKey); meta != nil {
-				return strings.TrimSpace(meta.CustomURL), true
-			}
+		// Every container on every read state misses all of these keys unless
+		// an operator saved metadata for it, so the keys are built one at a
+		// time and only until one is found, without a candidate list per row.
+		// The order is the precedence: stable name key, resource ID, then the
+		// legacy keys of dockerAppContainerGuestMetadataLegacyKeys.
+		if meta := guestMetadataForKey(m.guestMetadataStore, dockerAppContainerMetadataKey(hostID, resource.Name)); meta != nil {
+			return strings.TrimSpace(meta.CustomURL), true
 		}
-		for _, key := range append(
-			[]string{strings.TrimSpace(resource.ID)},
-			dockerAppContainerGuestMetadataLegacyKeys(hostID, containerID)...,
-		) {
-			if key == "" {
-				continue
-			}
-			if meta := m.guestMetadataStore.Get(key); meta != nil {
-				return strings.TrimSpace(meta.CustomURL), true
-			}
+		if meta := guestMetadataForKey(m.guestMetadataStore, strings.TrimSpace(resource.ID)); meta != nil {
+			return strings.TrimSpace(meta.CustomURL), true
+		}
+		if meta := guestMetadataForKey(m.guestMetadataStore, dockerAppContainerLegacyResourceID(hostID, containerID)); meta != nil {
+			return strings.TrimSpace(meta.CustomURL), true
+		}
+		if meta := guestMetadataForKey(m.guestMetadataStore, dockerAppContainerLegacyMetadataKey(hostID, containerID)); meta != nil {
+			return strings.TrimSpace(meta.CustomURL), true
 		}
 	}
 
@@ -7568,6 +7569,15 @@ func (m *Monitor) dockerAppContainerCustomURL(
 	}
 
 	return "", false
+}
+
+// guestMetadataForKey reads one candidate key, treating an empty key as absent
+// as the candidate lists it replaces did.
+func guestMetadataForKey(store *config.GuestMetadataStore, key string) *config.GuestMetadata {
+	if key == "" {
+		return nil
+	}
+	return store.Get(key)
 }
 
 // broadcastResourceCatalogs carries the content-addressed dedupe catalogs the
