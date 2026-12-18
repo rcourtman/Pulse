@@ -42,6 +42,8 @@ func sortedGuestSnapshot(m *Monitor) models.StateSnapshot {
 
 func newGuestRetentionPoll(t *testing.T) (*Monitor, *guestRetentionClient, func([]proxmox.Node, map[string]string)) {
 	t.Helper()
+	// Stopped guests can persist power alerts. Keep them local to this poll fixture.
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
 	m := newTestPVEMonitor("lab")
 	t.Cleanup(m.alertManager.Stop)
 	t.Cleanup(m.notificationMgr.Stop)
