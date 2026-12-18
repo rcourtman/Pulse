@@ -350,7 +350,7 @@ command, URL or report.
   in the agent service environment or `--enable-apt-update-checks`, then
   restart). Off or missing means the pending package count is unknown rather
   than zero (independent Proxmox checks can still report updates). Open
-  **Settings → Infrastructure → How to allow or stop APT checks** (or follow the
+  **Settings → Infrastructure → Package update checks (APT)** (or follow the
   dismissible upgrade notice, which only hides the banner in your browser) to
   review per-agent status (`Off after upgrade`, `Off`, `On`, `Automatic on older
   agent`, `Unsupported`, `Check failed`, `Waiting for a report`, `No report`, or

@@ -87,7 +87,7 @@ Other monitoring continues as normal, and a missing package count means the
 pending count is unknown rather than zero (independent Proxmox checks can still
 report updates).
 
-Open **Settings → Infrastructure → How to allow or stop APT checks** to see the
+Open **Settings → Infrastructure → Package update checks (APT)** to see the
 last reported state by agent (`Off after upgrade`, `Off`, `On`, `Automatic on
 older agent`, `Unsupported`, `Check failed`, `Waiting for a report`, `No
 report`, or `Agent stopped reporting`) and the local instructions. When Pulse

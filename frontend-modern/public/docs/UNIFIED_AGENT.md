@@ -331,10 +331,12 @@ unrestricted file reads, and deploy requests remain forbidden.
 
 **Local permission for APT checks.** Older Linux agents checked for pending
 packages automatically. After upgrading the agent, checks are off until you
-opt in on that machine. A missing report means Pulse has no agent count.
+opt in on that machine. The check runs a local APT simulation and reports
+package names and versions to Pulse and any configured observers. You
+can leave it off and keep monitoring the machine without a package count.
 Independent Proxmox checks can still report updates.
 
-In **Settings > Infrastructure**, open **How to allow or stop APT checks**
+In **Settings > Infrastructure**, open **Package update checks (APT)**
 to see the last reported status by agent. When Pulse detects an upgrade
 that leaves APT checks off, a notice links here. Dismissing the notice
 only hides it in your browser. If Pulse has no upgrade history, check the

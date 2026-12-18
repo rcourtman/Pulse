@@ -26,8 +26,11 @@ it('only counts upgraded agents, once per agent, with a dismissal scoped to the 
       />
     ));
   show('first');
-  expect(screen.getByText('APT checks are off on 1 upgraded agent.')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Dismiss APT upgrade notice' }));
+  expect(screen.getByText('1 machine')).toBeTruthy();
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'Package checks are off on 1 machine. After this upgrade, Pulse needs permission to show available updates.',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss package check notice' }));
   expect(screen.queryByRole('status')).toBeNull();
   cleanup();
   show('first');
@@ -81,9 +84,10 @@ it('hides the Infrastructure settings link when infrastructureRead is withheld o
     settingsCapabilities: { infrastructureRead: true } as never,
   });
   const first = render(() => <AptUpgradeNotice username="admin" resources={[upgraded]} />);
-  expect(
-    screen.getByRole('link', { name: 'See machines and how to turn checks back on' }),
-  ).toHaveAttribute('href', '/settings/infrastructure');
+  expect(screen.getByRole('link', { name: 'View machines and setup' })).toHaveAttribute(
+    'href',
+    '/settings/infrastructure#apt-checks',
+  );
   first.unmount();
 
   syncSessionPresentationPolicy({
@@ -91,10 +95,9 @@ it('hides the Infrastructure settings link when infrastructureRead is withheld o
     settingsCapabilities: { infrastructureRead: false } as never,
   });
   const second = render(() => <AptUpgradeNotice username="viewer" resources={[upgraded]} />);
-  expect(screen.getByText('APT checks are off on 1 upgraded agent.')).toBeTruthy();
-  expect(
-    screen.queryByRole('link', { name: 'See machines and how to turn checks back on' }),
-  ).toBeNull();
+  expect(screen.getByText('1 machine')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'View machines and setup' })).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('Ask your administrator');
   second.unmount();
 
   syncSessionPresentationPolicy({
@@ -102,8 +105,21 @@ it('hides the Infrastructure settings link when infrastructureRead is withheld o
     settingsCapabilities: { infrastructureRead: true } as never,
   });
   render(() => <AptUpgradeNotice username="demo" resources={[upgraded]} />);
-  expect(screen.getByText('APT checks are off on 1 upgraded agent.')).toBeTruthy();
-  expect(
-    screen.queryByRole('link', { name: 'See machines and how to turn checks back on' }),
-  ).toBeNull();
+  expect(screen.getByText('1 machine')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'View machines and setup' })).toBeNull();
+});
+
+it('explains the opt-in only for reporting agents affected by the upgrade', () => {
+  render(() => (
+    <AptUpgradeNotice
+      resources={[
+        upgraded,
+        resource({ agentId: 'two', aptCheckState: 'disabled-after-upgrade' }),
+        resource({ agentId: 'three', aptCheckState: 'disabled-after-upgrade', stale: true }),
+      ]}
+    />
+  ));
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'Package checks are off on 2 machines. After this upgrade, Pulse needs permission to show available updates.',
+  );
 });
