@@ -391,7 +391,7 @@ func guestHistoryVMCollector(t *testing.T, collector string) (*Monitor, *atomic.
 		ctx := context.Background()
 		if collector == "per-node" {
 			m.pollVMsWithNodes(ctx, "collectors", "", false, client, []proxmox.Node{{Node: "node", Status: "online"}}, online)
-		} else if !m.pollVMsAndContainersEfficient(ctx, "collectors", "", false, client, online) {
+		} else if !m.pollVMsAndContainersEfficient(ctx, "collectors", "", false, client, []proxmox.Node{{Node: "node", Status: "online"}}, online) {
 			t.Fatal("cluster/resources collector fell back")
 		}
 		// Publication is what supplies the next poll's previous guests.

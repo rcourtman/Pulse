@@ -38,7 +38,7 @@ func TestCollectVMsWithNodesRetainsFailedNodeRuntimeState(t *testing.T) {
 		stubPVEClient: &stubPVEClient{},
 		failedNodes:   map[string]bool{"node-b": true},
 	}
-	vms := monitor.collectVMsWithNodes(
+	monitor.pollVMsWithNodes(
 		context.Background(),
 		"lab",
 		"",
@@ -48,6 +48,7 @@ func TestCollectVMsWithNodesRetainsFailedNodeRuntimeState(t *testing.T) {
 		map[string]string{"node-b": "online"},
 	)
 
+	vms := monitor.state.GetSnapshot().VMs
 	if len(vms) != 1 || vms[0].ID != "lab:node-b:201" || vms[0].Status != "running" {
 		t.Fatalf("failed-node VM continuity = %+v, want retained source ID and running state", vms)
 	}

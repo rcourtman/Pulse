@@ -61,6 +61,9 @@ func (m *Monitor) previousGuestContextForInstance(instanceName string) previousG
 		}
 		ctx.vms = append(ctx.vms, previousVMFromView(vm))
 		row := &ctx.vms[len(ctx.vms)-1]
+		if reconcileGuestInventory {
+			row.GuestUID, row.GuestRTime = vm.GuestUID(), vm.GuestRTime()
+		}
 		if guestID := row.ID; guestID != "" {
 			ctx.vmsByID[guestID] = row
 			agent := models.Host{LinkedVMID: guestID, Status: "online"}
@@ -80,6 +83,9 @@ func (m *Monitor) previousGuestContextForInstance(instanceName string) previousG
 		}
 		ctx.containers = append(ctx.containers, previousContainerFromView(ct))
 		row := &ctx.containers[len(ctx.containers)-1]
+		if reconcileGuestInventory {
+			row.GuestUID, row.GuestRTime = ct.GuestUID(), ct.GuestRTime()
+		}
 		if guestID := row.ID; guestID != "" {
 			ctx.containersByID[guestID] = row
 			agent := models.Host{LinkedContainerID: guestID, Status: "online"}
