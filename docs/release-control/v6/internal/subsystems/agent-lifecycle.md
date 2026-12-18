@@ -899,8 +899,8 @@ persisted-task and API/tool parity regressions cover this separation.
 
 ### Native CI tooling refresh (14 October 2026)
 
-The native agent matrix uses the exact setup-node v7.1.0 and upload-artifact
-v7.0.2 pins in the [deployment tooling contract](deployment-installability.md#node-setup-and-artifact-action-refresh-14-october-2026).
+The native agent matrix uses the exact setup-node v7.2.0, setup-go v7.1.0 and
+upload-artifact v7.0.2 pins in the [deployment tooling contract](deployment-installability.md#node-setup-and-artifact-action-refresh-14-october-2026).
 The Node 24 application toolchain, locked frontend cache, real asset build before
 all-platform runtime tests, generated Windows command execution and retained
 Linux removal receipt are unchanged. `TestNativeAgentWorkflowBuildsRealFrontendBeforeRuntime`,
