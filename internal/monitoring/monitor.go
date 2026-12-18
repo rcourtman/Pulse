@@ -7363,10 +7363,21 @@ func (m *Monitor) applyPersistedMetadataToUnifiedResources(resources []unifiedre
 
 	out := make([]unifiedresources.Resource, len(resources))
 	copy(out, resources)
-	for i := range out {
-		m.applyPersistedMetadataToUnifiedResource(&out[i])
-	}
+	m.applyPersistedMetadataToOwnedUnifiedResources(out)
 	return out
+}
+
+// applyPersistedMetadataToOwnedUnifiedResources decorates rows whose slice the
+// caller already owns. Like applyPersistedMetadataToUnifiedResource it writes
+// only top-level row fields, so rows may still share nested state with a
+// read-only registry view.
+func (m *Monitor) applyPersistedMetadataToOwnedUnifiedResources(resources []unifiedresources.Resource) {
+	if m == nil {
+		return
+	}
+	for i := range resources {
+		m.applyPersistedMetadataToUnifiedResource(&resources[i])
+	}
 }
 
 // applyPersistedMetadataToUnifiedResource changes only a caller-owned resource

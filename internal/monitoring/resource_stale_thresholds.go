@@ -197,7 +197,8 @@ func (m *Monitor) UnifiedResourceSnapshotWithStaleThresholdsAndProvenance() ([]u
 
 	before := m.captureMockProvenanceSample()
 	view := m.currentUnifiedStateView()
-	resources := m.applyPersistedMetadataToUnifiedResources(unifiedSnapshotResources(view))
+	resources := unifiedSnapshotResources(view)
+	m.applyPersistedMetadataToOwnedUnifiedResources(resources)
 	after := m.captureMockProvenanceSample()
 	if m != nil && m.testAfterProvenanceSample != nil {
 		m.testAfterProvenanceSample()
@@ -230,11 +231,14 @@ func (m *Monitor) UnifiedResourceSnapshotWithStaleThresholdsAndProvenance() ([]u
 // targets already belong to this read, so never consult the live store again or
 // guess from a display name. Copy top-level rows before decorating: mock views
 // and cached read-state overlays may share their resource slice with readers.
+// The copy is the caller's, so the persisted-metadata decoration that follows
+// edits it in place rather than copying the estate a second time on every
+// REST read and broadcast readiness pass.
 func unifiedSnapshotResources(view monitorUnifiedStateView) []unifiedresources.Resource {
-	if view.metricsTargets == nil {
-		return view.resources
-	}
 	resources := append([]unifiedresources.Resource(nil), view.resources...)
+	if view.metricsTargets == nil {
+		return resources
+	}
 	for i := range resources {
 		// Missing in this captured generation is authoritative too; do not
 		// carry a stale target from an earlier presentation row.
