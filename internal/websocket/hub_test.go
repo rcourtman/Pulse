@@ -1,6 +1,7 @@
 package websocket
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,8 @@ import (
 	gorillawebsocket "github.com/gorilla/websocket"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 )
 
 func TestNormalClientCloseIsNotAnError(t *testing.T) {
@@ -76,6 +79,110 @@ func TestStateBuildStallFollowsCurrentSlotHolder(t *testing.T) {
 			t.Fatal("idle slot retained a stall")
 		}
 	})
+}
+
+// stallEntries decodes the stall watch's entries. A json.Decoder is used
+// because a goroutine profile exceeds bufio.Scanner's default line limit.
+func (b *lockedLogBuffer) stallEntries(t *testing.T) []map[string]any {
+	t.Helper()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var entries []map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(b.buf.Bytes()))
+	for decoder.More() {
+		var entry map[string]any
+		if err := decoder.Decode(&entry); err != nil {
+			t.Fatalf("log output is not JSON: %v", err)
+		}
+		// Ignore unrelated hub output from goroutines outside this test.
+		if action, _ := entry["action"].(string); strings.HasPrefix(action, "state_build_stall") {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
+}
+
+// Not parallel: replaces the global logger.
+func TestStateBuildStallWatchLogsHolderStackOncePerOwner(t *testing.T) {
+	logs := &lockedLogBuffer{}
+	original := log.Logger
+	log.Logger = zerolog.New(logs).Level(zerolog.InfoLevel)
+	defer func() { log.Logger = original }()
+
+	synctest.Test(t, func(t *testing.T) {
+		hub := NewHub(nil)
+		done := make(chan struct{})
+		go hub.runStateBuildStallWatch(done)
+		defer func() {
+			hub.Stop()
+			<-done
+		}()
+		expect := func(count int) map[string]any {
+			t.Helper()
+			synctest.Wait()
+			entries := logs.stallEntries(t)
+			if len(entries) != count {
+				t.Fatalf("got %d stall log entries, want %d: %v", len(entries), count, entries)
+			}
+			if count == 0 {
+				return nil
+			}
+			return entries[count-1]
+		}
+
+		if !hub.acquireStateBuildSlot(nil) {
+			t.Fatal("build could not take the slot")
+		}
+		time.Sleep(29 * time.Second)
+		expect(0)
+		time.Sleep(6 * time.Second)
+		stalled := expect(1)
+		profile, _ := stalled["goroutines"].(string)
+		if stalled["level"] != "error" || stalled["action"] != "state_build_stalled" ||
+			!strings.HasPrefix(profile, "goroutine profile: total") ||
+			!strings.Contains(profile, "TestStateBuildStallWatchLogsHolderStackOncePerOwner") {
+			t.Fatalf("stall entry lacks the owner's stack: %v", stalled)
+		}
+
+		time.Sleep(time.Minute)
+		expect(1)
+
+		hub.releaseStateBuildSlot()
+		time.Sleep(7 * time.Second)
+		if cleared := expect(2); cleared["level"] != "warn" || cleared["action"] != "state_build_stall_cleared" {
+			t.Fatalf("release was not logged as cleared: %v", cleared)
+		}
+
+		if !hub.acquireStateBuildSlot(nil) {
+			t.Fatal("next build could not take the slot")
+		}
+		time.Sleep(35 * time.Second)
+		if repeat := expect(3); repeat["action"] != "state_build_stalled" ||
+			repeat["stacks_omitted"] != true || repeat["goroutines"] != nil {
+			t.Fatalf("second stall within the rate window carried stacks: %v", repeat)
+		}
+		hub.releaseStateBuildSlot()
+
+		time.Sleep(time.Hour)
+		expect(4)
+		if !hub.acquireStateBuildSlot(nil) {
+			t.Fatal("later build could not take the slot")
+		}
+		time.Sleep(35 * time.Second)
+		if later := expect(5); later["goroutines"] == nil {
+			t.Fatalf("stall after the rate window lacked stacks: %v", later)
+		}
+		hub.releaseStateBuildSlot()
+	})
+}
+
+func TestBoundedGoroutineProfileMarksTruncation(t *testing.T) {
+	t.Parallel()
+	profile := boundedGoroutineProfile(64)
+	if !strings.HasPrefix(profile, "goroutine profile: total") ||
+		!strings.HasSuffix(profile, "\n[truncated]") || len(profile) != 64+len("\n[truncated]") {
+		t.Fatalf("profile was not cut to the limit with a marker: %q", profile)
+	}
 }
 
 func TestClientSafeSendAndCloseAreSynchronized(t *testing.T) {

@@ -2321,6 +2321,16 @@ dependency flags do not change. Do not cache the transient response.
 `TestContract_HealthObservesWebSocketStateStallWithoutChangingLiveness` pins the
 wire shape during a controlled initial-state stall through the real hub, and
 `TestStateBuildStallFollowsCurrentSlotHolder` pins owner handoff and recovery.
+The hub's own stall watch reads the same owner start time without locks and
+never touches the slot. It samples every 5 seconds and writes one local
+Error entry per stalled owner (`action` `state_build_stalled`). The first such
+entry in any hour carries a grouped goroutine profile (debug=1, no argument
+values), cut at 256 KiB with a `[truncated]` marker. Later entries in that hour
+set `stacks_omitted`. When that owner releases the slot, one Warn entry
+(`state_build_stall_cleared`) follows. This puts the owner's stack in
+ordinary logs without a process-terminating dump (#3105). It changes nothing
+in the health response. `TestStateBuildStallWatchLogsHolderStackOncePerOwner`
+and `TestBoundedGoroutineProfileMarksTruncation` pin this.
 
 Invalidation coalescing is a throttle, not a restart-on-signal debounce. The
 first invalidation after a quiet period broadcasts after the 100 ms coalesce
