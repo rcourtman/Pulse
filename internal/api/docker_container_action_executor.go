@@ -411,7 +411,7 @@ func (e dockerContainerActionExecutor) CheckActionAvailable(ctx context.Context,
 	if _, err := e.executableDockerContainerResource(ctx, resource, operation); err != nil {
 		return unavailableDockerActionReadiness(operation, dockerActionUnavailableReasonCode(err), dockerActionUnavailableReason(err))
 	}
-	agentID, connectErr := e.connectedDockerCommandAgentID(ctx, resource)
+	agentID, connectErr := e.passDockerCommandAgentID(ctx, resource)
 	if errors.Is(connectErr, errDockerHostHasNoCommandAgent) {
 		return unavailableDockerActionReadiness(operation, "no_command_agent", "Pulse sees this guest's containers through its Proxmox node and cannot control them from there. Install the Pulse agent inside the guest to manage them.")
 	}
@@ -423,7 +423,7 @@ func (e dockerContainerActionExecutor) CheckActionAvailable(ctx context.Context,
 		// from this line, so both stay literal here.
 		readiness := unavailableDockerActionReadiness(operation, "command_agent_disconnected", "Docker / Podman command agent is not connected.")
 		if e.dockerHostCommandsDisabled(ctx, resource) {
-			readiness = unavailableDockerActionReadiness(operation, actionlifecycle.ReasonCodeHostCommandsDisabled, actionlifecycle.HostCommandsDisabledRefusal(dockerContainerHostName(resource)))
+			readiness = unavailableDockerActionReadiness(operation, actionlifecycle.ReasonCodeHostCommandsDisabled, passHostCommandsDisabledRefusal(ctx, dockerContainerHostName(resource)))
 		}
 		readiness.Detail = connectErr.Error()
 		return readiness

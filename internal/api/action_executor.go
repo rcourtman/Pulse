@@ -177,6 +177,8 @@ type agentLookupResult struct {
 type agentLookupMemo struct {
 	answers           map[agentLookupKey]agentLookupResult
 	dockerInventories map[dockerReadinessInventoryKey]*dockerReadinessInventory
+	dockerSessions    map[dockerCommandSessionKey]dockerCommandSession
+	dockerRefusals    map[string]string
 }
 
 type agentLookupMemoContextKey struct{}
