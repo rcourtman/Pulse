@@ -243,7 +243,7 @@ type ResourceRegistry struct {
 	// History outlives a generation. Source lookups, by contrast, must use
 	// only this generation's observed occupants.
 	guestHistory   *proxmoxGuestHistory
-	guestOccupants map[string]string
+	guestOccupants map[proxmoxGuestSlot]string
 
 	// resourceSlab holds an exact-sized slab reserved by bulk ingest
 	// entrypoints when the registry is empty.
@@ -520,10 +520,13 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 	// agents by node once for the guest loops instead of walking the registry
 	// per guest: that walk made every agent report's rebuild quadratic in the
 	// estate (#2199).
+	guestCount := len(snapshot.VMs) + len(snapshot.Containers)
 	rr.mu.Lock()
 	rr.agentNodeScanIndex = rr.buildAgentNodeScanIndexLocked()
+	if rr.guestHistory != nil && guestCount > 0 && rr.guestOccupants == nil {
+		rr.guestOccupants = make(map[proxmoxGuestSlot]string, guestCount)
+	}
 	rr.mu.Unlock()
-	guestCount := len(snapshot.VMs) + len(snapshot.Containers)
 	if guestCount > 0 {
 		rr.prepareGuestIdentities(snapshot)
 		guestBundles := make([]proxmoxGuestIngestBundle, guestCount)
@@ -2504,6 +2507,14 @@ func (rr *ResourceRegistry) ingestPMGInstance(instance models.PMGInstance) {
 	resource, identity := resourceFromPMGInstance(instance)
 	sourceID := pmgInstanceSourceID(instance)
 	rr.ingest(SourcePMG, sourceID, resource, identity)
+}
+
+// Use the provider coordinates directly for the current generation. Unlike
+// durable bindings, this index needs no encoded string key per guest.
+type proxmoxGuestSlot struct {
+	kind     ResourceType
+	instance string
+	vmid     int
 }
 
 type proxmoxNodeParentKey struct {

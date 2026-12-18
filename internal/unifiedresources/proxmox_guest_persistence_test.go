@@ -4,9 +4,10 @@ package unifiedresources
 
 import (
 	"fmt"
-	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
 func guestIdentitySnapshot(kind ResourceType, instance, node string, number int, uid string) models.StateSnapshot {

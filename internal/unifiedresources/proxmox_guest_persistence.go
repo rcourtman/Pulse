@@ -5,6 +5,7 @@ package unifiedresources
 import (
 	"database/sql"
 	"log"
+	"strings"
 	"sync"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -243,18 +244,18 @@ func (rr *ResourceRegistry) seedGuestIdentityLocked(r *Resource) {
 }
 
 func (rr *ResourceRegistry) recordGuestOccupantLocked(r *Resource) {
-	slot := proxmoxGuestSlotKey(r.Type, r.Proxmox.Instance, r.Proxmox.VMID)
-	if slot == "" {
+	slot := proxmoxGuestSlot{r.Type, strings.TrimSpace(r.Proxmox.Instance), r.Proxmox.VMID}
+	if slot.instance == "" || slot.vmid <= 0 {
 		return
 	}
 	if rr.guestOccupants == nil {
-		rr.guestOccupants = make(map[string]string)
+		rr.guestOccupants = make(map[proxmoxGuestSlot]string)
 	}
 	rr.guestOccupants[slot] = r.ID
 }
 
 func (rr *ResourceRegistry) guestAtSlotLocked(kind ResourceType, instance string, vmid int) string {
-	id := rr.guestOccupants[proxmoxGuestSlotKey(kind, instance, vmid)]
+	id := rr.guestOccupants[proxmoxGuestSlot{kind, strings.TrimSpace(instance), vmid}]
 	if r := rr.resources[id]; r != nil && r.Proxmox != nil && r.Proxmox.VMID == vmid {
 		return id
 	}
