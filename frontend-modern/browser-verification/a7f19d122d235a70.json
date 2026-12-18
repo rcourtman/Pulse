@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "a29cdd7fae7e09761fd9b1130e880c4077318d5a",
+  "verified_at": "2026-12-18T15:01:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx": "03405a069ce19d183960f93ba4584d6a8a48aa532f2461fa4b7a507ae5d10209",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "256aae98fb1b61846cd85f8a8d104baae159dd89bd6cc2690d6c598066c982d0",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "ddab3f8945002a82344ed4a4e1d31b36e31e935ab9e045959914574d1fceded7",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "93b80a3b242d742fbe5d6cc5d037df7426a2d81b756b8a099432bc38ff4dd0ca"
+  },
+  "routes": [
+    "/",
+    "/software-updates",
+    "/infrastructure",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build hides the entry, title and route while keeping APT upgrade guidance available",
+    "Development view with zero current machine reports, current and missing image checks, excluded machines, image-only and empty inventories",
+    "Partial package lists, stale data, failed checks, conflicting sources, independent Proxmox results and restart required",
+    "Loading, failed read and successful retry"
+  ],
+  "interactions": [
+    "Open from the header and reload. Inspect desktop, intermediate and narrow layouts for overflow",
+    "Hover and focus filters, switch between machines and images by keyboard, toggle a selection, check disabled counts, clear filters and filter by restart",
+    "Expand image and package details, search names, show all 173 historical versions, return to matches, clear search with Escape and check no matches",
+    "Retry a failed read and open and close APT permission guidance without changing consent"
+  ]
+}

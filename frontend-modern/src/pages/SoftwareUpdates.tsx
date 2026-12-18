@@ -1,45 +1,30 @@
 import { For, Match, Show, Switch, createMemo, createSignal } from 'solid-js';
 import { useResources } from '@/hooks/useResources';
-import { StatusDot } from '@/components/shared/StatusDot';
+import { UpdateCoverage } from '@/features/softwareUpdates/UpdateCoverage';
 import { Card } from '@/components/shared/Card';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { FilterButtonGroup } from '@/components/shared/FilterButtonGroup';
+import RotateCcw from 'lucide-solid/icons/rotate-ccw';
 import { SearchField } from '@/components/shared/SearchField';
 import { AptPermission } from '@/components/AptChecks';
 import { TableCard } from '@/components/shared/TableCard';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
-  bucketFor,
+  matchesCoverage,
+  updateCoverage,
   groupUpdates,
   matchesUpdate,
   primarySections,
   coverageSections,
   softwareUpdateRows,
-  type Bucket,
+  type CoverageFilter,
   type Section,
-  type UpdateRow,
 } from '@/features/softwareUpdates/model';
 import { UpdateGroup } from '@/features/softwareUpdates/UpdateGroup';
-
-type Filter = Bucket | 'all' | 'reboot';
-const filters = [
-  ['all', 'All', 'All', ''],
-  ['pending', 'Updates available', 'Updates', 'info'],
-  ['reported', 'No updates reported', 'None reported', 'success'],
-  ['unknown', 'Needs checking', 'Needs checking', 'warning'],
-  ['excluded', 'Off or excluded', 'Excluded', 'muted'],
-  ['reboot', 'Restart required', 'Restart', ''],
-] as const;
-
-function includes(row: UpdateRow, key: Filter) {
-  if (key === 'all') return true;
-  return key === 'reboot' ? row.reboot : bucketFor(row) === key;
-}
 
 export default function SoftwareUpdates() {
   const { resources, loading, error, refetch } = useResources(undefined, { retainReadError: true });
   const now = useRelativeTimeNow();
-  const [filter, setFilter] = createSignal<Filter>('all');
+  const [filter, setFilter] = createSignal<CoverageFilter>();
   const [search, setSearch] = createSignal('');
   const [expanded, setExpanded] = createSignal<string>();
   const [collapsed, setCollapsed] = createSignal(new Map<Section, boolean>());
@@ -47,9 +32,9 @@ export default function SoftwareUpdates() {
   const byId = createMemo(() => new Map(rows().map((row) => [row.id, row] as const)));
   const query = createMemo(() => search().trim().toLowerCase());
   const searched = createMemo(() => rows().filter((row) => matchesUpdate(row, query())));
-  const count = (key: Filter) => searched().filter((row) => includes(row, key)).length;
+  const coverage = createMemo(() => updateCoverage(searched()));
   const groups = createMemo(() =>
-    groupUpdates(searched().filter((row) => includes(row, filter()))),
+    groupUpdates(searched().filter((row) => matchesCoverage(row, filter()))),
   );
   const partial = () =>
     rows().some((row) =>
@@ -60,7 +45,7 @@ export default function SoftwareUpdates() {
             (row.checks.find((source) => source.source === 'APT')?.packages?.length ?? 0),
       ),
     );
-  function select(key: Filter, value = search()) {
+  function select(key: CoverageFilter, value = search()) {
     setFilter(key);
     setSearch(value);
     setExpanded(undefined);
@@ -73,7 +58,7 @@ export default function SoftwareUpdates() {
       byId={byId()}
       now={now()}
       query={query()}
-      filtered={!!query() || filter() !== 'all'}
+      filtered={!!query() || !!filter()}
       collapsed={collapsed().get(section)}
       onCollapse={(value) => setCollapsed((prev) => new Map(prev).set(section, value))}
       expanded={expanded()}
@@ -104,44 +89,40 @@ export default function SoftwareUpdates() {
         </Match>
         <Match when={rows().length}>
           <Card padding="sm" class="space-y-2">
-            <SearchField
-              role="searchbox"
-              title="Search systems, packages or images"
-              placeholder="Search systems, packages or images"
-              value={search()}
-              class="w-full"
-              clearOnFocusedEscape
-              onChange={(value) => select(filter(), value)}
-            />
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <FilterButtonGroup<Filter>
-                ariaLabel="Filter checks"
-                variant="compact"
-                class="max-w-full flex-wrap"
-                value={filter()}
-                onChange={(key) => select(key === filter() ? 'all' : key)}
-                options={filters.map(([value, label, compactLabel, tone]) => {
-                  const total = count(value);
-                  return {
-                    value,
-                    label,
-                    compactLabel,
-                    count: total,
-                    ariaLabel: label + ' ' + total,
-                    leading: tone ? <StatusDot variant={tone} size="xs" /> : undefined,
-                  };
-                })}
-              />
-              <Show when={filter() !== 'all' || query()}>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="w-full sm:min-w-80 sm:flex-1">
+                <SearchField
+                  role="searchbox"
+                  title="Search systems, packages or images"
+                  placeholder="Search systems, packages or images"
+                  value={search()}
+                  class="w-full"
+                  clearOnFocusedEscape
+                  onChange={(value) => select(filter(), value)}
+                />
+              </div>
+              <Show when={coverage().reboot || filter() === 'reboot'}>
                 <button
                   type="button"
-                  class="rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-surface-hover hover:text-base-content"
-                  onClick={() => select('all', '')}
+                  class="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border px-2 text-xs font-medium hover:bg-surface-hover aria-pressed:bg-blue-50 aria-pressed:text-blue-700 dark:aria-pressed:bg-blue-900/30 dark:aria-pressed:text-blue-300"
+                  aria-pressed={filter() === 'reboot'}
+                  onClick={() => select(filter() === 'reboot' ? undefined : 'reboot')}
+                >
+                  <RotateCcw class="size-3.5" aria-hidden="true" />
+                  Restart required {coverage().reboot}
+                </button>
+              </Show>
+              <Show when={filter() || query()}>
+                <button
+                  type="button"
+                  class="min-h-9 rounded-md px-2 text-xs font-medium text-muted hover:bg-surface-hover hover:text-base-content"
+                  onClick={() => select(undefined, '')}
                 >
                   Clear filters
                 </button>
               </Show>
             </div>
+            <UpdateCoverage coverage={coverage()} filter={filter()} onSelect={select} />
           </Card>
           <p class="text-xs text-muted">
             APT counts need a check and list refresh within 24 hours. Some repositories may still be
