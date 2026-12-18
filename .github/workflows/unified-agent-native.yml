@@ -306,23 +306,34 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The Unix installer inventory exercises shell/Python installer
+          # scripts with stubbed hosts; no check depends on CPU architecture.
+          # macOS ARM64 owns its macOS execution. Hosted macOS Intel is
+          # Homebrew Tier 3: its GNU fixture tools (and OpenSSL) build from
+          # source, took 22 of 41 minutes and failed GNU-mirror downloads in
+          # most red runs. Intel keeps the darwin/amd64 runtime tests and the
+          # native build/self-test, which need no GNU tools.
           - name: Linux x64
             runner: ubuntu-24.04
             unix: true
+            installer_contracts: true
           - name: Linux ARM64
             runner: ubuntu-24.04-arm
             unix: true
+            installer_contracts: true
           - name: macOS ARM64
             runner: macos-15
             unix: true
+            installer_contracts: true
           - name: macOS Intel
             runner: macos-15-intel
             unix: true
+            installer_contracts: false
           - name: Windows x64
             runner: windows-2025
             unix: false
+            installer_contracts: false
     runs-on: ${{ matrix.runner }}
-    # Intel Homebrew provisioning took 28 minutes before native tests on PR 6554.
     timeout-minutes: 60
     steps:
       - name: Checkout repository
@@ -399,7 +410,7 @@ jobs:
           printf '%s\n' "$contract_python/bin" >> "$GITHUB_PATH"
 
       - name: Supply GNU timeout for macOS guidance checks
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && matrix.installer_contracts
         shell: bash
         # Acquire missing tools, not newer revisions of tools the runner
         # already has. On Intel, formula upgrades can fall back to source
@@ -418,7 +429,7 @@ jobs:
           printf '%s\n' "$timeout_bin" >> "$GITHUB_PATH"
 
       - name: Verify native Unix timeout prerequisite
-        if: matrix.unix
+        if: matrix.installer_contracts
         shell: bash
         run: |
           set -euo pipefail
@@ -428,7 +439,7 @@ jobs:
       # Keep their Bash/GNU metadata, archive, checksum and rename semantics local to that step;
       # native macOS agent/runtime tests still use the runner's own utilities.
       - name: Supply Linux server installer fixture tools on macOS
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && matrix.installer_contracts
         shell: bash
         env:
           HOMEBREW_NO_INSTALL_UPGRADE: '1'
@@ -476,7 +487,7 @@ jobs:
       # phases partition the same discovered checks; no check runs twice or is
       # dropped, and the production process/cleanup deadlines stay unchanged.
       - name: Test NAS removal contracts before frontend preparation
-        if: matrix.unix
+        if: matrix.installer_contracts
         shell: bash
         run: |
           set -euo pipefail
@@ -535,7 +546,7 @@ jobs:
         run: go build -o pulse-agent-helper-native ./cmd/pulse-agent-helper
 
       - name: Test native Unix installer contracts
-        if: matrix.unix
+        if: matrix.installer_contracts
         shell: bash
         run: |
           set -euo pipefail

@@ -54,13 +54,13 @@ func validateNativeInstallerPhaseOrder(steps []nativeGuidanceStep) error {
 		previous = index
 	}
 	supply := steps[indices[names[3]]]
-	if supply.If != "runner.os == 'macOS'" || supply.Shell != "bash" || supply.ContinueOnError ||
+	if supply.If != nativeMacOSInstallerToolsIf || supply.Shell != "bash" || supply.ContinueOnError ||
 		supply.WorkingDirectory != "" || strings.Contains(supply.Run, "GITHUB_PATH") {
 		return fmt.Errorf("Linux fixture tools must not replace the native runtime tools or hide a failure")
 	}
 	for name, phase := range map[string]string{names[4]: "preflight", names[7]: "remaining"} {
 		step := steps[indices[name]]
-		if step.If != "matrix.unix" || step.Shell != "bash" || step.ContinueOnError || step.WorkingDirectory != "" ||
+		if step.If != nativeInstallerContractsIf || step.Shell != "bash" || step.ContinueOnError || step.WorkingDirectory != "" ||
 			strings.TrimSpace(step.Run) != nativeInstallerPhaseRun(phase) {
 			return fmt.Errorf("both native installer phases must execute the exact fail-closed runner with step-local tools: %s", name)
 		}

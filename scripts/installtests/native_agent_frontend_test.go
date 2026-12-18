@@ -41,7 +41,7 @@ func TestNativeMacOSFixtureProvisioningDoesNotUpgradeInstalledFormulae(t *testin
 		if !ok {
 			continue
 		}
-		if step.If != "runner.os == 'macOS'" || step.ContinueOnError ||
+		if step.If != nativeMacOSInstallerToolsIf || step.ContinueOnError ||
 			step.Env["HOMEBREW_NO_INSTALL_UPGRADE"] != "1" ||
 			!strings.Contains("\n"+step.Run, "\n"+install+"\n") {
 			t.Errorf("%s must provision missing tools without upgrading installed formulae or masking failure", step.Name)
