@@ -985,6 +985,10 @@ const HELPER_RULES = [
   },
   {
     rule: 'canonical-alerts/no-local-bulk-edit-copy',
+    // "Unchanged" also describes a successful image digest comparison.
+    // Only the generic word needs context. The dialog phrases are unique.
+    applies: (match, file, source) =>
+      match !== 'Unchanged' || /alert|bulkEdit/i.test(file) || /bulkEdit|selectedIds/i.test(source),
     regex:
       /Bulk Edit Settings|Applying changes to \{props\.selectedIds\.length\} items\. Leave fields empty to keep existing options\.|Unchanged|Apply to \{props\.selectedIds\.length\} items/g,
     message:
@@ -1494,9 +1498,10 @@ for (const dir of TARGET_DIRS) {
 
     const content = fs.readFileSync(filePath, 'utf8');
 
-    for (const { rule, regex, message, allowFiles } of HELPER_RULES) {
+    for (const { rule, regex, message, allowFiles, applies } of HELPER_RULES) {
       if (allowFiles && allowFiles.has(relativePath)) continue;
       for (const match of content.matchAll(regex)) {
+        if (applies && !applies(match[0], relativePath, content)) continue;
         pushMatch(relativePath, content, match.index ?? 0, rule, message);
       }
     }
