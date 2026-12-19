@@ -13,7 +13,11 @@ func TestPackageUpdateQueuedWithdrawal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer q.Stop()
+	defer func() {
+		if err := q.Stop(); err != nil {
+			t.Errorf("stop notification queue: %v", err)
+		}
+	}()
 
 	// The first member lost consent while waiting for delivery. The ordinary
 	// alert sharing its destination and grouping window must still be sent.
@@ -27,19 +31,27 @@ func TestPackageUpdateQueuedWithdrawal(t *testing.T) {
 	if err := q.Enqueue(row); err != nil {
 		t.Fatal(err)
 	}
-	var sent []*alerts.Alert
-	q.SetProcessor(func(job *QueuedNotification) error { sent = append(sent, job.Alerts...); return nil })
+	// Leave the worker idle until the withdrawal has rewritten the group.
 	q.processNotification(row)
-	if len(sent) != 0 {
-		t.Fatal("sent obsolete group")
-	}
 	pending, err := q.GetPending(2)
 	if err != nil || len(pending) != 1 {
 		t.Fatalf("remaining group missing: %v, %v", pending, err)
 	}
-	q.processNotification(pending[0])
-	if len(sent) != 1 || sent[0].ID != "cpu" {
-		t.Fatalf("expected only unrelated member, got %+v", sent)
+	if members := pending[0].Alerts; len(members) != 1 || members[0].ID != other.ID {
+		t.Fatalf("unexpected group after withdrawal: %+v", members)
+	}
+	delivered := make(chan []*alerts.Alert, 1)
+	q.SetProcessor(func(job *QueuedNotification) error {
+		delivered <- job.Alerts
+		return nil
+	})
+	select {
+	case sent := <-delivered:
+		if len(sent) != 1 || sent[0].ID != other.ID {
+			t.Fatalf("expected only unrelated member, got %+v", sent)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for the remaining alert")
 	}
 	active := func(string, time.Time) alerts.NotificationOccurrenceLifecycle {
 		return alerts.NotificationOccurrenceLifecycle{State: alerts.NotificationOccurrenceActive}
