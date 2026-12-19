@@ -979,6 +979,52 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         )
         self.assertIn("/alerts/notifications#notification-delivery-activity", overview_tab)
 
+    def test_update_history_inline_failure_causes_match_ui_and_drop_hover_instruction(self):
+        presentation = (
+            ROOT / "frontend-modern/src/components/Settings/updateHistoryPresentation.ts"
+        ).read_text(encoding="utf-8")
+        section_tsx = (
+            ROOT / "frontend-modern/src/components/Settings/UpdateHistorySection.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Failure cause: ", section_tsx)
+
+        history_doc = " ".join(section("AUTO_UPDATE", "Update History", "##").split())
+        for label in (
+            "Interrupted",
+            "Disk space",
+            "Download",
+            "Signature check",
+            "Checksum check",
+            "Extraction",
+            "Pre-install check",
+            "Backup",
+            "Install",
+            "Staging",
+            "Restart",
+        ):
+            with self.subTest(label=label):
+                self.assertIn(f"'{label}'", presentation)
+                self.assertIn(f"`{label}`", history_doc)
+        self.assertIn("inline directly beneath the entry row (without requiring hover)", history_doc)
+
+        stall_doc = " ".join(
+            section(
+                "AUTO_UPDATE",
+                "In-app update stalls during extraction on a low-memory LXC or small host",
+                "###",
+            ).split()
+        )
+        self.assertNotIn("Hover the status", stall_doc)
+        self.assertIn("shows an `Interrupted` badge inline beneath the row", stall_doc)
+        self.assertIn(
+            "*Pulse stopped before this update finished, so no result was recorded.*",
+            stall_doc,
+        )
+        self.assertEqual(
+            (ROOT / "docs/AUTO_UPDATE.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/AUTO_UPDATE.md").read_bytes(),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
