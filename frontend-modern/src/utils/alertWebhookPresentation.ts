@@ -231,6 +231,10 @@ const ALERT_WEBHOOK_NUMERIC_IPV4_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 const ALERT_WEBHOOK_TELEGRAM_NUMERIC_ID_RE = /^-?\d+$/;
 const ALERT_WEBHOOK_TELEGRAM_USERNAME_RE = /^@[A-Za-z][A-Za-z0-9_]{3,31}$/;
 const ALERT_WEBHOOK_PUSHOVER_PRIORITY_RE = /^(?:-2|-1|0|1|2)$/;
+const ALERT_WEBHOOK_WHOLE_NUMBER_RE = /^\d+$/;
+const ALERT_WEBHOOK_PUSHOVER_MIN_RETRY_SECONDS = 30;
+const ALERT_WEBHOOK_PUSHOVER_MIN_EXPIRE_SECONDS = 1;
+const ALERT_WEBHOOK_PUSHOVER_MAX_EXPIRE_SECONDS = 10800;
 
 function formatHumanList(items: readonly string[]): string {
   if (items.length === 0) return '';
@@ -649,6 +653,35 @@ export function getAlertWebhookCustomFieldsIssue(
       !ALERT_WEBHOOK_PUSHOVER_PRIORITY_RE.test(priorityValue)
     ) {
       return 'Pushover priority must be a whole number from -2 to 2 (non-numeric values break the JSON payload).';
+    }
+
+    const retryField = customFields.find((field) => field.key.trim() === 'retry');
+    const retryValue = retryField?.value.trim() ?? '';
+    if (retryValue && retryValue !== ALERT_WEBHOOK_REDACTED_VALUE) {
+      const retrySeconds = ALERT_WEBHOOK_WHOLE_NUMBER_RE.test(retryValue)
+        ? Number.parseInt(retryValue, 10)
+        : Number.NaN;
+      if (
+        !Number.isSafeInteger(retrySeconds) ||
+        retrySeconds < ALERT_WEBHOOK_PUSHOVER_MIN_RETRY_SECONDS
+      ) {
+        return 'Pushover retry must be a whole number of seconds, at least 30 (default 60).';
+      }
+    }
+
+    const expireField = customFields.find((field) => field.key.trim() === 'expire');
+    const expireValue = expireField?.value.trim() ?? '';
+    if (expireValue && expireValue !== ALERT_WEBHOOK_REDACTED_VALUE) {
+      const expireSeconds = ALERT_WEBHOOK_WHOLE_NUMBER_RE.test(expireValue)
+        ? Number.parseInt(expireValue, 10)
+        : Number.NaN;
+      if (
+        !Number.isSafeInteger(expireSeconds) ||
+        expireSeconds < ALERT_WEBHOOK_PUSHOVER_MIN_EXPIRE_SECONDS ||
+        expireSeconds > ALERT_WEBHOOK_PUSHOVER_MAX_EXPIRE_SECONDS
+      ) {
+        return 'Pushover expire must be a whole number of seconds from 1 to 10800 (default 3600).';
+      }
     }
   }
 

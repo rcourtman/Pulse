@@ -5985,6 +5985,20 @@ round-tripping, and supported-settings invariants alongside desktop (`1280x900`
 light/dark) and mobile (`390x844`) browser verification on `/alerts/notifications`.
 
 
+### Pushover emergency retry/expire validation and setup guidance (19 December 2026)
+
+`getAlertWebhookCustomFieldsIssue` in
+`frontend-modern/src/utils/alertWebhookPresentation.ts` validates optional
+Pushover `retry` (whole number of seconds, `>= 30`, default `60`) and `expire`
+(whole number of seconds, `1..10800`, default `3600`) custom fields alongside
+`priority` (`-2..2`), while permitting blank and `***REDACTED***` values.
+`WebhookConfigForm` renders those inline errors and the updated Pushover setup
+instructions served from `/api/notifications/webhook-templates` (`device`
+defaults to all devices; optional `retry`/`expire` for emergency `priority: 2`).
+`alertWebhookPresentation.test.ts` and `WebhookConfig.test.tsx` cover valid,
+invalid, and redacted values alongside before/after desktop and mobile browser
+captures on `/alerts/notifications`.
+
 ### Top-level Availability page and inline management (24 November 2026)
 
 `frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx` now links

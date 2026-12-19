@@ -2381,3 +2381,15 @@ IPv4 destination embedded in NAT64, 6to4, Teredo and ISATAP addresses, and
 watchdogs on another host stay valid. `TestValidateDeadManPingURL` and
 `TestIsDeadManForbiddenIP` in `internal/notifications/deadman_config_test.go`
 pin the refusals and the private-network control.
+
+### Pushover webhook setup instructions match Messages API defaults (19 December 2026)
+
+`GetWebhookTemplates` in `internal/notifications/webhook_templates.go` describes
+Pushover's optional `device` custom field as defaulting to all devices (removing
+the stale `(optional, overrides ResourceName)` text after `#7072` stopped
+falling back to `ResourceName`), and documents optional `retry` (default 60s,
+min 30s) and `expire` (default 3600s, max 10800s) custom fields for emergency
+`priority: 2`. `TestGetWebhookTemplates_PushoverSettings` in
+`internal/notifications/templates_test.go` pins the instruction text and
+conditional template fields; `scripts/tests/test_webhook_verification_docs.py`
+pins the same instruction text in the template source.

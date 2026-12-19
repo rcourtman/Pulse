@@ -2054,6 +2054,26 @@ describe('WebhookConfig', () => {
     fireEvent.input(screen.getByLabelText('Custom field 3 value'), { target: { value: 'high' } });
     expect(screen.getByText(/Pushover priority must be a whole number/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+
+    // Emergency priority 2 + retry/expire validation
+    fireEvent.input(screen.getByLabelText('Custom field 3 value'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: '+ Add custom field' }));
+    fireEvent.input(screen.getByLabelText('Custom field 4 key'), { target: { value: 'retry' } });
+    fireEvent.input(screen.getByLabelText('Custom field 4 value'), { target: { value: '15' } });
+    expect(
+      screen.getByText(/Pushover retry must be a whole number of seconds, at least 30/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+    fireEvent.input(screen.getByLabelText('Custom field 4 value'), { target: { value: '60' } });
+    fireEvent.click(screen.getByRole('button', { name: '+ Add custom field' }));
+    fireEvent.input(screen.getByLabelText('Custom field 5 key'), { target: { value: 'expire' } });
+    fireEvent.input(screen.getByLabelText('Custom field 5 value'), { target: { value: '20000' } });
+    expect(
+      screen.getByText(/Pushover expire must be a whole number of seconds from 1 to 10800/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+    fireEvent.input(screen.getByLabelText('Custom field 5 value'), { target: { value: '3600' } });
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeEnabled();
   });
 
   it('allows compact nested JSON payloads when adding and editing generic webhooks', async () => {

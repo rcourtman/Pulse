@@ -422,6 +422,57 @@ func TestGetWebhookTemplates_PagerDutySettings(t *testing.T) {
 	}
 }
 
+func TestGetWebhookTemplates_PushoverSettings(t *testing.T) {
+	t.Parallel()
+	templates := GetWebhookTemplates()
+
+	var pushover *WebhookTemplate
+	for i := range templates {
+		if templates[i].Service == "pushover" {
+			pushover = &templates[i]
+			break
+		}
+	}
+
+	if pushover == nil {
+		t.Fatal("Pushover template not found")
+	}
+
+	if pushover.Label != "Pushover" {
+		t.Errorf("Pushover Label = %q, want Pushover", pushover.Label)
+	}
+	if pushover.URLPattern != "https://api.pushover.net/1/messages.json" {
+		t.Errorf("Pushover URLPattern = %q, want https://api.pushover.net/1/messages.json", pushover.URLPattern)
+	}
+	if pushover.Method != "POST" {
+		t.Errorf("Pushover Method = %q, want POST", pushover.Method)
+	}
+	if strings.Contains(pushover.Instructions, "overrides ResourceName") {
+		t.Errorf("Pushover Instructions still contain stale ResourceName device claim: %q", pushover.Instructions)
+	}
+	for _, expected := range []string{
+		"device: specific device name (optional, defaults to all devices)",
+		"retry: seconds between emergency retries for priority 2 (optional, default 60, min 30)",
+		"expire: seconds before emergency retries stop for priority 2 (optional, default 3600, max 10800)",
+	} {
+		if !strings.Contains(pushover.Instructions, expected) {
+			t.Errorf("Pushover Instructions missing %q; got %q", expected, pushover.Instructions)
+		}
+	}
+	for _, field := range []string{
+		`{{if .CustomFields.device}}"device": "{{.CustomFields.device | jsonString}}",{{end}}`,
+		`{{if .CustomFields.retry}}"retry": "{{.CustomFields.retry | jsonString}}",{{end}}`,
+		`{{if .CustomFields.expire}}"expire": "{{.CustomFields.expire | jsonString}}",{{end}}`,
+	} {
+		if !strings.Contains(pushover.PayloadTemplate, field) {
+			t.Errorf("Pushover PayloadTemplate missing %s", field)
+		}
+	}
+	if !strings.Contains(pushover.ResolvedPayloadTemplate, `{{if .CustomFields.device}}"device": "{{.CustomFields.device | jsonString}}",{{end}}`) {
+		t.Error("Pushover ResolvedPayloadTemplate missing conditional device field")
+	}
+}
+
 func TestGetWebhookTemplates_GenericSettings(t *testing.T) {
 	t.Parallel()
 	templates := GetWebhookTemplates()

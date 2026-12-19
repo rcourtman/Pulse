@@ -517,6 +517,41 @@ describe('alertWebhookPresentation', () => {
         { key: 'priority', value: ALERT_WEBHOOK_REDACTED_VALUE },
       ]),
     ).toBeNull();
+    expect(getAlertWebhookCustomFieldsIssue('pushover', [{ key: 'retry', value: '15' }])).toContain(
+      'at least 30',
+    );
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [{ key: 'retry', value: '60s' }]),
+    ).toContain('at least 30');
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [{ key: 'retry', value: '30' }]),
+    ).toBeNull();
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [
+        { key: 'retry', value: ALERT_WEBHOOK_REDACTED_VALUE },
+      ]),
+    ).toBeNull();
+    expect(getAlertWebhookCustomFieldsIssue('pushover', [{ key: 'expire', value: '0' }])).toContain(
+      '1 to 10800',
+    );
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [{ key: 'expire', value: '10801' }]),
+    ).toContain('1 to 10800');
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [{ key: 'expire', value: '1h' }]),
+    ).toContain('1 to 10800');
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [
+        { key: 'priority', value: '2' },
+        { key: 'retry', value: '60' },
+        { key: 'expire', value: '3600' },
+      ]),
+    ).toBeNull();
+    expect(
+      getAlertWebhookCustomFieldsIssue('pushover', [
+        { key: 'expire', value: ALERT_WEBHOOK_REDACTED_VALUE },
+      ]),
+    ).toBeNull();
 
     expect(getAlertWebhookHeadersIssue([{ key: '', value: 'Bearer x' }])).toContain(
       'Enter a header name',
