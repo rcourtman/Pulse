@@ -439,7 +439,7 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
                 onChange={(event) =>
                   state.updateField('monitorBackups', event.currentTarget.checked)
                 }
-                class={formCheckbox + ' mt-0.5'}
+                class={formCheckbox + ' mt-0.5 shrink-0'}
               />
               <div>
                 <div id={`${descriptionId}-pbs-backups-label`}>Backup snapshots</div>
