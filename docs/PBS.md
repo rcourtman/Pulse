@@ -649,21 +649,26 @@ backup-collection gates before changing PBS permissions or recreating tokens:
    and the affected datastore is not listed in **Excluded datastores**.
 3. **Per-connection backup scope (`scope.backups`):** Pulse also stores a
    per-connection backup-collection flag (`monitorBackups`). If a saved PBS
-   connection has it set to `false`, Pulse skips PBS backup collection. The
-   PBS edit dialog currently has no **Backups** toggle to show or change it.
-   In a signed-in administrator browser tab, open
-   `/api/connections` on your Pulse server and find the matching PBS entry
-   (`"type": "pbs"`). Inspect `scope.backups` and `scope.datastores` locally.
-   Do not paste the full response, cookies, or headers into a report.
-   - If `scope.backups` is `false`, update the existing connection with
+   connection has it set to `false`, Pulse skips PBS backup collection.
+   - In the PBS edit dialog under **Settings → Infrastructure → Manage**, check
+     that **Backup snapshots** is enabled alongside **Datastores** (backup
+     snapshots are collected only while **Datastores** is on) and save the
+     connection. Saving from the edit dialog keeps the saved PBS token secret
+     intact. On the next eligible scan, look for `PBS backups fetched` for that
+     connection and check that its inventory appears.
+   - On Pulse releases before the **Backup snapshots** toggle was added to the
+     PBS edit dialog, open `/api/connections` on your Pulse server in a
+     signed-in administrator browser tab and find the matching PBS entry
+     (`"type": "pbs"`). Inspect `scope.backups` and `scope.datastores` locally.
+     Do not paste the full response, cookies, or headers into a report. If
+     `scope.backups` is `false`, update the existing connection with
      `PUT /api/config/nodes/<id>` sending `{"monitorBackups": true}` (using
      its `pbs-<index>` id from `GET /api/config/nodes` and omitting credential
-     fields). That keeps the saved PBS token secret intact. On the next
-     eligible scan, look for `PBS backups fetched` for that connection and
-     check that its inventory appears. Only consider removing and re-adding
-     the PBS connection if you already have the PBS token secret or password
-     on hand, because Pulse does not reveal saved token secrets. Record any
-     **Excluded datastores** entries first so you can re-enter them.
+     fields). That keeps the saved PBS token secret intact. Only consider
+     removing and re-adding the PBS connection if you already have the PBS
+     token secret or password on hand, because Pulse does not reveal saved
+     token secrets. Record any **Excluded datastores** entries first so you can
+     re-enter them.
    - If `scope.backups`, `scope.datastores`, and global **Enable backup
      polling** are all enabled and the datastore is not excluded, report the
      Pulse version, whether the datastore appears under **Backup servers**, and
