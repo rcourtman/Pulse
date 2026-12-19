@@ -44,7 +44,7 @@ func TestPackageUpdateEvidence(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := packageMachine(now, 3)
 			mutate(&r)
-			if _, ok := packageUpdateCount(&r, now); ok {
+			if observePackageUpdates(&r, now).known {
 				t.Fatal("unverified evidence was counted")
 			}
 		})
@@ -107,8 +107,8 @@ func TestPackageUpdateMonitoringOnlyLifecycle(t *testing.T) {
 	}
 	r.Agent.PackageUpdates.Error = ""
 	sync()
-	if len(m.GetActiveAlerts()) != 1 {
-		t.Fatal("valid evidence did not restore warning")
+	if a := m.GetActiveAlerts(); len(a) != 1 || !a[0].Acknowledged || !a[0].StartTime.Equal(active[0].StartTime) || sent.Load() != 1 {
+		t.Fatalf("interruption repeated or reset warning: %+v, sent %d", a, sent.Load())
 	}
 	r.Agent.APTCheckState = "disabled"
 	sync()
@@ -217,4 +217,133 @@ func TestPackageUpdateSourcesAndPolicy(t *testing.T) {
 		t.Fatal("turning off did not retire silently")
 	}
 	check(0)
+}
+
+func TestPackageUpdateInterruptedRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		count int
+		cause string
+		want  string
+	}{
+		{"first heartbeat", 42, "gap", "42 package updates pending, below the minimum of 43"},
+		{"failed simulation", 0, "error", "0 package updates pending, below the minimum of 43"},
+		{"single remaining", 1, "gap", "1 package update pending, below the minimum of 43"},
+		{"revocation", 0, "off", ""},
+		{"missing machine", 0, "removed", ""},
+		{"policy disabled", 0, "disabled", ""},
+		{"changed reporter", 0, "changed", ""},
+		{"direct replacement", 0, "direct", ""},
+		{"late report", 1, "late", "1 package update pending, below the minimum of 43"},
+		{"expired marker", 0, "expired", ""},
+		{"changed identity", 0, "replacement", ""},
+		{"reset", 0, "reset", ""},
+		{"conflicting counts", 0, "conflict", ""},
+		{"offline", 0, "offline", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := NewManagerWithDataDir(t.TempDir())
+			t.Cleanup(m.Stop)
+			cfg := m.GetConfig()
+			cfg.Enabled = true
+			cfg.ActivationState = ActivationActive
+			cfg.PackageUpdateMinimum = 43
+			m.UpdateConfig(cfg)
+			r := packageMachine(time.Now().Add(-time.Minute), 43)
+			r.Agent.AgentID = "original"
+			r.Agent.MachineID = "first"
+			sync := func() { m.SyncPackageUpdateAlerts([]u.Resource{r}) }
+			sync()
+			initial := m.GetActiveAlerts()
+			if len(initial) != 1 {
+				t.Fatal("no initial warning")
+			}
+			first := initial[0]
+			p := r.Agent.PackageUpdates
+			if tc.cause == "direct" {
+				r.Agent.MachineID = "replacement"
+				p.PendingCount = 0
+				sync()
+				if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 0 {
+					t.Fatal("replacement inherited the old occurrence")
+				}
+				return
+			}
+			r.Agent.PackageUpdates = nil
+			sync()
+			sync()
+			if len(m.GetActiveAlerts()) != 0 || first.AllowsPackageNotification(false, m.NotificationOccurrenceLifecycle) {
+				t.Fatal("missing count kept a visible or deliverable warning")
+			}
+			switch tc.cause {
+			case "off":
+				r.Agent.APTCheckState = "disabled"
+				sync()
+				r.Agent.APTCheckState = "enabled"
+			case "removed":
+				m.SyncPackageUpdateAlerts(nil)
+			case "reset":
+				m.ClearActiveAlerts()
+			case "disabled":
+				c := cfg
+				c.PackageUpdateMinimum = 0
+				m.UpdateConfig(c)
+				m.UpdateConfig(cfg)
+			case "changed":
+				r.Agent.AgentID = "new"
+			case "replacement":
+				r.Agent.MachineID = "new"
+			case "expired":
+				r.Agent.PackageUpdates = p
+				p.APTRefreshMarkerAt = time.Now().Add(-25 * time.Hour)
+				sync()
+			case "offline":
+				r.Status = u.StatusOffline
+				sync()
+				r.Status = u.StatusOnline
+			case "conflict":
+				r.Agent.PackageUpdates = p
+				r.Proxmox = &u.ProxmoxData{PendingUpdates: 2, PendingUpdatesStatus: "checked", PendingUpdatesCheckedAt: &p.CheckedAt}
+				sync()
+				r.Proxmox = nil
+			case "late":
+				r.Agent.PackageUpdates = p
+				p.CheckedAt = p.CheckedAt.Add(-time.Minute)
+				p.PendingCount = 0
+				sync()
+			case "error":
+				r.Agent.PackageUpdates = p
+				p.Error = "inspection failed"
+				p.PendingCount = 0
+				sync()
+				p.Error = ""
+			}
+			if len(m.GetRecentlyResolved()) != 0 {
+				t.Fatal("unverified recovery")
+			}
+			r.Agent.PackageUpdates = p
+			p.CheckedAt = time.Now()
+			p.APTRefreshMarkerAt = p.CheckedAt.Add(-time.Hour)
+			p.PendingCount = tc.count
+			sync()
+			sync()
+			resolved := m.GetRecentlyResolved()
+			if tc.want == "" {
+				if len(resolved) != 0 {
+					t.Fatalf("lost eligibility recovered: %+v", resolved)
+				}
+				return
+			}
+			if len(resolved) != 1 {
+				t.Fatalf("want one recovery, got %d", len(resolved))
+			}
+			a := resolved[0]
+			if a.Value != float64(tc.count) || a.Threshold != 43 || a.ID != first.ID || !a.StartTime.Equal(first.StartTime) || a.Summary != strings.Replace(tc.want, " pending, below the minimum of 43", " (minimum 43)", 1) || a.Message != "Library has "+tc.want {
+				t.Fatalf("bad recovery: %+v", a)
+			}
+			if rows := m.historyManager.GetAllHistory(1); len(rows) != 1 || rows[0].Value != a.Value || rows[0].Summary != a.Summary || rows[0].Message != a.Message || rows[0].Threshold != a.Threshold {
+				t.Fatalf("fallback history disagrees with recovery: %+v", rows)
+			}
+		})
+	}
 }

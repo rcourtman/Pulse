@@ -968,6 +968,12 @@ already persisted summary strings.
 `TestProviderIncidentSummaryDoesNotInventThreshold` in
 `internal/ai/memory/provider_incident_summary_test.go` verifies both boundaries.
 
+Development incident timelines show the package alert's recovery message
+only when the recorded pending count is below the recorded minimum. Keep
+the generic resolution for missing counts and older snapshots that still
+carry the firing value. `TestPackageRecoveryTimeline` checks both stored
+events and resource change projections, including the release boundary.
+
 Own the Pulse Intelligence Core: canonical context, governed actions, safety
 gates, approval state, action audit, and verification. That core backs Pulse
 Patrol as the primary built-in operator that checks infrastructure, investigates

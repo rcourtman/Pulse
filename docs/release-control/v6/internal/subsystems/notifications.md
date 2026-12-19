@@ -761,7 +761,11 @@ Before delivering a package warning, verify the exact occurrence against
 the alert owner. A retired warning has no recovery receipt. Exclude it
 from queued retries and direct delivery without cancelling unrelated
 members of a grouped notification. Release builds must also suppress
-delivery of pending development package notifications.
+delivery of pending development package notifications. A verified package
+recovery uses the original occurrence ID and start time, with the current
+pending count and minimum in both structured and human-readable delivery.
+Crossing the minimum does not establish that the machine is healthy or
+that every package is up to date.
 
 1. Update this contract when canonical notification entry points move
 2. Keep notification API transport and backend delivery proofs aligned in `registry.json`

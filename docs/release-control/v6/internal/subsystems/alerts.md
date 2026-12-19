@@ -1796,8 +1796,15 @@ In development builds the package threshold is off by default. A positive
 minimum evaluates current, consenting APT reports and independently checked
 Proxmox node counts once per machine. Conflicting counts, lost consent and
 missing evidence retire warnings silently. Only a current count below the
-minimum can resolve a warning. Restored acknowledgements must survive a
-restart. Release builds ignore this policy and exclude its occurrences.
+minimum can resolve a warning. During an opted-in agent's first heartbeat
+without a result or a failed check, keep the occurrence in memory only,
+hidden from active alerts and delivery. Resume it only for the same agent
+and machine with a current result before the original metadata expires.
+Ignore older results. Drop continuity on withdrawal, loss of coverage,
+conflicting evidence, policy exclusion or reset. Preserve acknowledgement
+and start time on a continuing breach. Restored active acknowledgements
+must survive a restart. Release builds ignore this policy and exclude its
+occurrences.
 
 1. Update alert spec/evaluator tests when a new rule kind is added
 2. Update this contract if alert truth or identity rules change
