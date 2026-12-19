@@ -75,9 +75,17 @@ chmod() {
     if [[ "$FAULT" != ordinary && "$2" == "$TMP_BIN" ]]; then
         command chmod 0644 "$2"
     fi
-    if [[ "$FAULT" == exec-denied-at-destination && "$2" == "$INSTALL_DIR"/.pulse-agent.install.* ]]; then
+    if [[ "$FAULT" == exec-denied-* && "$2" == "$INSTALL_DIR"/.pulse-agent.install.* ]]; then
         command chmod 0644 "$2"
     fi
+    if [[ "$FAULT" == exec-denied-everywhere && "$2" == "$TRUENAS_RUNTIME_FALLBACK_DIR"/.pulse-agent.validate.* ]]; then
+        command chmod 0644 "$2"
+    fi
+}
+cp() {
+    command cp "$@" || return
+    printf 'runtime-copy\n' >> "$TRACE"
+    if [[ "$FAULT" == exec-denied-changed-runtime-copy ]]; then printf 'tampered\n' >> "$2"; fi
 }
 mv() {
     command mv "$@" || return
@@ -95,6 +103,7 @@ mv() {
 		"has_pinned_installer_signature_key", "decode_base64_to_file", "verify_download_signature",
 		"pulse_url_uses_plain_http", "json_event", "fail", "stage_agent_binary_for_install",
 		"validate_staged_agent_url", "prepare_truenas_scale_url_validator",
+		"prepare_truenas_scale_runtime_url_validator",
 		"truenas_scale_staging_directory_is_private", "portable_path_mode",
 	} {
 		definitions.WriteString(extractInstallShellFunction(t, name) + "\n")
@@ -111,14 +120,21 @@ mv() {
 	script := setup + definitions.String() + "\ntrap cleanup EXIT\n" + string(source[start:end])
 	for _, tc := range []struct {
 		name, fault, url, verdict string
-		upgrade, stage            bool
+		upgrade, stage, runtime   bool
 		exit                      int
 	}{
 		{name: "ordinary-scratch", fault: "ordinary", stage: true},
 		{name: "protected-scratch", stage: true},
 		{name: "protected-scratch-upgrade", stage: true, upgrade: true},
 		{name: "nonlocal-http-still-refused", url: "http://203.0.113.10:7655", upgrade: true, stage: true, exit: 14, verdict: "Plain HTTP requires a local or private address"},
-		{name: "protected-scratch-and-storage", fault: "exec-denied-at-destination", upgrade: true, stage: true, exit: 14, verdict: "This check uses the agent installation directory."},
+		// #4748: SCALE 25.10.8 mounts /tmp and /data noexec but /root executable.
+		{name: "protected-scratch-and-storage", fault: "exec-denied-at-destination", stage: true, runtime: true},
+		{name: "protected-scratch-and-storage-upgrade", fault: "exec-denied-at-destination", upgrade: true, stage: true, runtime: true},
+		{name: "protected-storage-nonlocal-http-still-refused", fault: "exec-denied-at-destination", url: "http://203.0.113.10:7655", upgrade: true, stage: true, runtime: true, exit: 14, verdict: "Plain HTTP requires a local or private address"},
+		{name: "protected-storage-untrusted-runtime", fault: "exec-denied-untrusted-runtime", upgrade: true, stage: true, exit: 14, verdict: "This check uses the agent installation directory."},
+		{name: "protected-storage-symlink-runtime", fault: "exec-denied-symlink-runtime", upgrade: true, stage: true, exit: 14, verdict: "This check uses the agent installation directory."},
+		{name: "protected-everywhere", fault: "exec-denied-everywhere", upgrade: true, stage: true, runtime: true, exit: 14, verdict: "so this check uses the TrueNAS runtime directory"},
+		{name: "changed-runtime-copy", fault: "exec-denied-changed-runtime-copy", upgrade: true, stage: true, runtime: true, exit: 12, verdict: "runtime copy of the agent does not match"},
 		{name: "untrusted-storage", fault: "writable-storage", upgrade: true, exit: 14, verdict: "Could not safely stage"},
 		{name: "untrusted-storage-ancestor", fault: "writable-parent", upgrade: true, exit: 14, verdict: "Could not safely stage"},
 		{name: "symlink-storage", fault: "symlink", upgrade: true, exit: 14, verdict: "Could not safely stage"},
@@ -153,6 +169,25 @@ mv() {
 					t.Fatal(err)
 				}
 			}
+			runtimeParent := filepath.Join(root, "root-home")
+			runtimeDir := filepath.Join(runtimeParent, "bin")
+			if err := os.MkdirAll(runtimeParent, 0700); err != nil {
+				t.Fatal(err)
+			}
+			switch tc.fault {
+			case "exec-denied-untrusted-runtime":
+				if err := os.Chmod(runtimeParent, 0770); err != nil {
+					t.Fatal(err)
+				}
+			case "exec-denied-symlink-runtime":
+				elsewhere := filepath.Join(root, "elsewhere")
+				if err := os.MkdirAll(elsewhere, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(elsewhere, runtimeDir); err != nil {
+					t.Fatal(err)
+				}
+			}
 			download := filepath.Join(root, "download")
 			headers := filepath.Join(root, "headers")
 			trace := filepath.Join(root, "trace")
@@ -177,12 +212,16 @@ mv() {
 			if tc.fault == "custom" {
 				defaultStorage = filepath.Join(dataParent, "other-path")
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			// A hang guard, not a speed limit: each case runs in about a second
+			// alone, but 18 parallel signature and checksum runs beside the rest
+			// of the package exceeded 15 seconds on a 4-vCPU runner.
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, "bash", "-c", script)
 			cmd.Env = []string{
 				"PATH=" + os.Getenv("PATH"), "HOME=" + root, "TMPDIR=" + root, "LC_ALL=C",
 				"INSTALL_DIR=" + storage, "TRUENAS_DEFAULT_STATE_DIR=" + defaultStorage,
+				"TRUENAS_RUNTIME_FALLBACK_DIR=" + runtimeDir,
 				fmt.Sprintf("TRUENAS=%t", tc.fault != "ordinary-linux"),
 				"TMP_BIN=" + download, "TMP_HEADERS=" + headers, "TRACE=" + trace,
 				"PINNED_INSTALLER_SSH_PUBLIC_KEY=" + strings.TrimSpace(string(publicKey)),
@@ -211,6 +250,11 @@ mv() {
 			if stageCount > 1 || (stageCount == 1) != tc.stage {
 				t.Fatalf("unexpected staging trace: %q", operations)
 			}
+			runtimeCopies := strings.Count(operations, "runtime-copy\n")
+			if runtimeCopies > 1 || (runtimeCopies == 1) != tc.runtime {
+				t.Fatalf("unexpected runtime validator trace: %q", operations)
+			}
+			operations = strings.Replace(operations, "stage\nruntime-copy\n", "stage\n", 1)
 			if tc.exit == 0 {
 				wantOrder := "stage\n"
 				if tc.upgrade {
@@ -242,6 +286,12 @@ mv() {
 			leftover, err := filepath.Glob(filepath.Join(storage, ".pulse-agent.install.*"))
 			if err != nil || len(leftover) != 0 {
 				t.Fatalf("staged collector escaped cleanup: %d, %v", len(leftover), err)
+			}
+			for _, dir := range []string{runtimeDir, filepath.Join(root, "elsewhere")} {
+				leftover, err = filepath.Glob(filepath.Join(dir, ".pulse-agent.validate.*"))
+				if err != nil || len(leftover) != 0 {
+					t.Fatalf("runtime URL validator escaped cleanup: %d, %v", len(leftover), err)
+				}
 			}
 			for _, path := range []string{download, headers, filepath.Join(root, "unexpected-agent-state")} {
 				if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {

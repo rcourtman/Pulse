@@ -862,20 +862,27 @@ If you do run the Linux install command on TrueNAS SCALE, it can stop with
 `/usr/local/bin` read-only, so the installer uses `/data/pulse-agent` instead.
 Since v6.9.0 it also runs its check there when `/tmp` blocks programs from
 starting. On some SCALE releases, reported on 25.10.8, `/data`, `/tmp`, `/run`,
-`/home` and `/mnt` all block programs from starting. The installer then has
-nowhere to run the agent, so it stops before changing anything.
+`/home` and `/mnt` all block programs from starting. Versions before v6.12.0
+then have nowhere to run the check, so they stop before changing anything.
 
-These read-only commands show whether that is what happened:
+From v6.12.0 the installer runs the check from `/root/bin` in that case. That
+is the directory the agent service already runs from when `/data` blocks
+programs, and the agent's stored copy stays in `/data/pulse-agent`. Use a fresh
+install command from the updated Pulse server.
+
+These read-only commands show whether `/tmp` and `/data` block programs:
 
 ```sh
 findmnt -n -o TARGET,VFS-OPTIONS --target /tmp
 findmnt -n -o TARGET,VFS-OPTIONS --target /data
+findmnt -n -o TARGET,VFS-OPTIONS --target /root
 ```
 
-If both lines include `noexec`, keep using the API connection. Pulse doesn't
-yet support putting the agent anywhere else on TrueNAS, so don't remount
-system paths or point `--state-dir` at a pool to get around it. Progress is
-tracked in [#4748](https://github.com/rcourtman/Pulse/issues/4748).
+If the first two lines include `noexec` and your Pulse server is older than
+v6.12.0, keep using the API connection until you update. If the `/root` line
+also includes `noexec`, the agent can't run on that system. Keep using the API
+connection. Don't remount system paths or point `--state-dir` at a pool to get
+around it.
 
 ### Pool health without capacity
 

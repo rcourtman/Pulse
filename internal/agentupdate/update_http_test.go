@@ -91,14 +91,14 @@ func writeNASUpdateExecutable(t *testing.T, path string, data []byte) {
 
 func TestNASAuthenticatedUpdateKeepsExecutableCopies(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("QNAP/Unraid executable-layout controls require Linux")
+		t.Skip("QNAP/Unraid/TrueNAS executable-layout controls require Linux")
 	}
 	oldBinary := buildNASUpdateExecutable(t, "6.4.5")
 	newBinary := buildNASUpdateExecutable(t, "6.5.0")
 	key := configureTrustedUpdateSigningKey(t)
 	signature := signedUpdateHeader(t, newBinary, key)
 
-	for _, layout := range []string{"qnap-unified", "qnap-directory-alias", "qnap-executable-alias", "qnap-persistent-alias", "qnap-split", "unraid-split", "ordinary"} {
+	for _, layout := range []string{"qnap-unified", "qnap-directory-alias", "qnap-executable-alias", "qnap-persistent-alias", "qnap-split", "unraid-split", "truenas-split", "truenas-unified", "ordinary"} {
 		t.Run(layout, func(t *testing.T) {
 			dir := t.TempDir()
 			stateDir := filepath.Join(dir, "state")
@@ -110,8 +110,14 @@ func TestNASAuthenticatedUpdateKeepsExecutableCopies(t *testing.T) {
 			}
 			execPath := filepath.Join(runtimeDir, "pulse-agent")
 			persistPath := filepath.Join(stateDir, "pulse-agent")
-			if layout == "qnap-unified" || layout == "qnap-directory-alias" || layout == "qnap-executable-alias" {
+			if layout == "qnap-unified" || layout == "qnap-directory-alias" || layout == "qnap-executable-alias" || layout == "truenas-unified" {
 				execPath = persistPath
+			}
+			if strings.HasPrefix(layout, "truenas-") {
+				// The boot task, not a platform marker, is what restores the stored copy.
+				if err := os.WriteFile(filepath.Join(stateDir, "bootstrap-pulse-agent.sh"), []byte("#!/bin/bash\n"), 0755); err != nil {
+					t.Fatal(err)
+				}
 			}
 			for _, path := range []string{execPath, persistPath} {
 				writeNASUpdateExecutable(t, path, oldBinary)
@@ -906,4 +912,46 @@ func TestRunLoopRunsCheckOnNudge(t *testing.T) {
 
 	cancel()
 	<-done
+}
+
+func TestTrueNASPersistentPathRequiresBootTaskAndStoredBinary(t *testing.T) {
+	if truenasPersistentPath("") != "" || truenasPersistentPath("  ") != "" {
+		t.Fatal("empty state directory selected a stored binary")
+	}
+	stateDir := t.TempDir()
+	bootTask := filepath.Join(stateDir, "bootstrap-pulse-agent.sh")
+	stored := filepath.Join(stateDir, "pulse-agent")
+	if err := os.WriteFile(stored, []byte("old"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if got := truenasPersistentPath(stateDir); got != "" {
+		t.Fatalf("state directory without a boot task selected %q", got)
+	}
+	if err := os.Mkdir(bootTask, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if got := truenasPersistentPath(stateDir); got != "" {
+		t.Fatalf("non-regular boot task selected %q", got)
+	}
+	if err := os.Remove(bootTask); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bootTask, []byte("#!/bin/bash\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if got := truenasPersistentPath(stateDir); got != stored {
+		t.Fatalf("stored binary = %q, want %q", got, stored)
+	}
+	if err := os.Remove(stored); err != nil {
+		t.Fatal(err)
+	}
+	if got := truenasPersistentPath(stateDir); got != "" {
+		t.Fatalf("missing stored binary selected %q", got)
+	}
+	if err := os.Mkdir(stored, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if got := truenasPersistentPath(stateDir); got != "" {
+		t.Fatalf("non-regular stored binary selected %q", got)
+	}
 }

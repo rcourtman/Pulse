@@ -97,6 +97,9 @@ LOG_FILE="/var/log/${AGENT_NAME}.log"
 # TrueNAS SCALE configuration (immutable root filesystem)
 TRUENAS=false
 TRUENAS_DEFAULT_STATE_DIR="/data/pulse-agent"
+# SCALE runtime used when the state directory is mounted noexec (25.10 mounts
+# /data, /tmp, /run, /home and /mnt noexec; /root stays executable).
+TRUENAS_RUNTIME_FALLBACK_DIR="/root/bin"
 TRUENAS_STATE_DIR="$TRUENAS_DEFAULT_STATE_DIR"
 TRUENAS_LOG_DIR="$TRUENAS_STATE_DIR/logs"
 TRUENAS_LOG_FILE=""    # Set during TrueNAS detection
@@ -7323,6 +7326,8 @@ validate_staged_agent_url() {
         local hint
         if [[ "$location" == "download" ]]; then
             hint="This check uses the temporary download directory (TMPDIR, default /tmp), not the installer script directory."
+        elif [[ "$location" == "runtime" ]]; then
+            hint="The installation directory does not allow execution, so this check uses the TrueNAS runtime directory ${TRUENAS_RUNTIME_FALLBACK_DIR}."
         else
             hint="This check uses the agent installation directory."
         fi
@@ -7369,6 +7374,39 @@ prepare_truenas_scale_url_validator() {
         fail "The staged TrueNAS agent does not match the verified download. The installed service and saved credentials have not been changed." "$EXIT_CHECKSUM_FAILED"
     fi
     VERSION_PROBE_BINARY="$STAGED_AGENT_BIN"
+    # Some SCALE releases (reported on 25.10.8) mount the state directory
+    # noexec too. The service below then runs the agent from the fixed runtime
+    # fallback directory, so check the URL from a private verified copy there.
+    # This is decided from the mount before the check runs, never as a retry
+    # after the validator has refused the URL.
+    if [[ ! -x "$STAGED_AGENT_BIN" ]]; then
+        prepare_truenas_scale_runtime_url_validator
+    fi
+}
+
+# Copy the verified staged agent into the TrueNAS runtime fallback directory
+# for the URL check only. The copy is removed on exit; the service step later
+# publishes its own runtime copy from persistent storage. If the directory is
+# not private to this user, keep the installation-directory probe so the
+# existing "cannot run" failure is reported unchanged.
+prepare_truenas_scale_runtime_url_validator() {
+    local runtime_dir="$TRUENAS_RUNTIME_FALLBACK_DIR" validator
+    if ! truenas_scale_staging_directory_is_private "${runtime_dir%/*}" ||
+       [[ -L "$runtime_dir" ]] ||
+       ! mkdir -p "$runtime_dir" ||
+       ! truenas_scale_staging_directory_is_private "$runtime_dir"; then
+        return 0
+    fi
+    validator=$(mktemp "${runtime_dir}/.${BINARY_NAME}.validate.XXXXXX") || return 0
+    TMP_FILES+=("$validator")
+    if ! cp "$STAGED_AGENT_BIN" "$validator" || ! chmod 0700 "$validator"; then
+        rm -f "$validator" 2>/dev/null || true
+        return 0
+    fi
+    if [[ "$(installer_file_sha256 "$validator")" != "$EXPECTED_SHA" ]]; then
+        fail "The TrueNAS runtime copy of the agent does not match the verified download. The installed service and saved credentials have not been changed." "$EXIT_CHECKSUM_FAILED"
+    fi
+    VERSION_PROBE_BINARY="$validator"
 }
 
 truenas_scale_staging_directory_is_private() {
@@ -8069,8 +8107,10 @@ VERSION_PROBE_BINARY="$TMP_BIN"
 prepare_truenas_scale_url_validator
 if [[ "$VERSION_PROBE_BINARY" == "$TMP_BIN" ]]; then
     validate_staged_agent_url "$VERSION_PROBE_BINARY" download
-else
+elif [[ "$VERSION_PROBE_BINARY" == "$STAGED_AGENT_BIN" ]]; then
     validate_staged_agent_url "$VERSION_PROBE_BINARY" install
+else
+    validate_staged_agent_url "$VERSION_PROBE_BINARY" runtime
 fi
 if [[ "$SAFE_PROFILE_ACTION" == "apply" ]]; then
     # The irreversible server-side reduction must run only through the staged
@@ -8630,8 +8670,8 @@ if [[ "$TRUENAS" == true ]]; then
     else
         # /data has noexec, need to copy to an executable location
         # Try locations in order of preference
-        for RUNTIME_DIR in "/usr/local/bin" "/root/bin" "/var/tmp"; do
-            if [[ "$RUNTIME_DIR" == "/root/bin" ]]; then
+        for RUNTIME_DIR in "/usr/local/bin" "$TRUENAS_RUNTIME_FALLBACK_DIR" "/var/tmp"; do
+            if [[ "$RUNTIME_DIR" == "$TRUENAS_RUNTIME_FALLBACK_DIR" ]]; then
                 mkdir -p "$RUNTIME_DIR" 2>/dev/null || continue
             fi
 
