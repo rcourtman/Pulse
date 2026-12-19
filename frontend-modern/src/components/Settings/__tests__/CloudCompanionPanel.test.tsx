@@ -1,7 +1,10 @@
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { CompanionAPI } from '@/api/companion';
-import { LicenseAPI } from '@/api/license';
+import { LicenseAPI, type LicenseStatus } from '@/api/license';
+import { eventBus } from '@/stores/events';
+import { setOrgID } from '@/utils/apiClient';
 import { CloudCompanionPanel } from '../CloudCompanionPanel';
 import {
   canMountSettingsPanel,
@@ -9,29 +12,52 @@ import {
   shouldHideSettingsNavItem,
 } from '../settingsNavVisibility';
 
-const licenseState = vi.hoisted(() => ({
-  loaded: true,
-  features: new Set<string>(),
-}));
+const [licenseLoaded, setLicenseLoaded] = createSignal(true);
+const [licenseFeatures, setLicenseFeatures] = createSignal<Set<string>>(new Set());
+const [hideCommercial, setHideCommercial] = createSignal(false);
+
+const licenseState = {
+  get loaded() {
+    return licenseLoaded();
+  },
+  set loaded(value: boolean) {
+    setLicenseLoaded(value);
+  },
+  get features() {
+    return licenseFeatures();
+  },
+  set features(value: Set<string>) {
+    setLicenseFeatures(value);
+  },
+};
 
 const featureReleaseState = vi.hoisted(() => ({
   cloudCompanion: 'off' as 'on' | 'off' | 'pending',
   inPreview: false,
 }));
 
-const presentationState = vi.hoisted(() => ({
-  hideCommercial: false,
-}));
+const presentationState = {
+  get hideCommercial() {
+    return hideCommercial();
+  },
+  set hideCommercial(value: boolean) {
+    setHideCommercial(value);
+  },
+};
 
 vi.mock('@/stores/license', () => ({
-  hasFeature: (feature: string) => licenseState.features.has(feature),
-  runtimeCapabilitiesLoaded: () => licenseState.loaded,
+  hasFeature: (feature: string) => licenseFeatures().has(feature),
+  runtimeCapabilitiesLoaded: () => licenseLoaded(),
   loadRuntimeCapabilities: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('@/stores/sessionPresentationPolicy', () => ({
-  presentationPolicyHidesCommercialSurfaces: () => presentationState.hideCommercial,
-}));
+vi.mock('@/stores/sessionPresentationPolicy', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/stores/sessionPresentationPolicy')>();
+  return {
+    ...actual,
+    presentationPolicyHidesCommercialSurfaces: () => hideCommercial(),
+  };
+});
 
 vi.mock('@/utils/featureReleases', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/utils/featureReleases')>();
@@ -54,6 +80,7 @@ vi.mock('@/components/shared/UpgradeLink', () => ({
 
 describe('CloudCompanionPanel and Stage 2 release gate', () => {
   beforeEach(() => {
+    setOrgID(null);
     licenseState.loaded = true;
     licenseState.features = new Set();
     featureReleaseState.cloudCompanion = 'off';
@@ -70,6 +97,7 @@ describe('CloudCompanionPanel and Stage 2 release gate', () => {
   });
 
   afterEach(() => {
+    setOrgID(null);
     cleanup();
   });
 
@@ -309,6 +337,154 @@ describe('CloudCompanionPanel and Stage 2 release gate', () => {
     presentationState.hideCommercial = true;
     render(() => <CloudCompanionPanel canManage />);
     expect(await screen.findByText('Cloud Companion tunnel inactive')).toBeInTheDocument();
+    expect(screen.queryByText(/Cloud Companion 14-day trial active/i)).not.toBeInTheDocument();
+  });
+
+  it('clears the active trial banner across org switches even when the new tenant status read fails', async () => {
+    setOrgID('org-a');
+    licenseState.features = new Set(['relay']);
+    vi.spyOn(CompanionAPI, 'getConfig')
+      .mockResolvedValueOnce({
+        watchdog_enabled: false,
+        grace_seconds: 300,
+        webhook_configured: false,
+        webhook_format: 'generic',
+        instance_label: 'Org A Lab',
+        browser_remote_enabled: false,
+        browser_token_active: false,
+        tunnel_enabled: false,
+        tunnel_connected: false,
+      })
+      .mockResolvedValueOnce({
+        watchdog_enabled: false,
+        grace_seconds: 300,
+        webhook_configured: false,
+        webhook_format: 'generic',
+        instance_label: 'Org B Paid Lab',
+        browser_remote_enabled: false,
+        browser_token_active: false,
+        tunnel_enabled: false,
+        tunnel_connected: false,
+      });
+
+    const getStatusSpy = vi
+      .spyOn(LicenseAPI, 'getStatus')
+      .mockResolvedValueOnce({
+        valid: true,
+        tier: 'companion',
+        plan_version: 'companion_trial',
+        is_lifetime: false,
+        days_remaining: 11,
+        features: ['relay'],
+      })
+      .mockRejectedValueOnce(new Error('transient org B license read failure'));
+
+    render(() => <CloudCompanionPanel canManage />);
+    expect(
+      await screen.findByText(/Cloud Companion 14-day trial active \(11 days remaining\)/i),
+    ).toBeInTheDocument();
+    expect(getStatusSpy).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        expectedOrgID: 'org-a',
+        retry: false,
+        preferSessionAuth: true,
+      }),
+    );
+
+    // Switch org in place: stores/license resets runtimeCapabilitiesLoaded then reloads for Org B.
+    setOrgID('org-b');
+    licenseState.loaded = false;
+    eventBus.emit('org_switched', 'org-b');
+    licenseState.features = new Set(['relay']);
+    licenseState.loaded = true;
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Instance label')).toHaveValue('Org B Paid Lab'),
+    );
+    expect(getStatusSpy).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        expectedOrgID: 'org-b',
+        retry: false,
+        preferSessionAuth: true,
+      }),
+    );
+    expect(screen.queryByText(/Cloud Companion 14-day trial active/i)).not.toBeInTheDocument();
+  });
+
+  it('aborts and ignores a stale trial status response that resolves after switching to a paid org', async () => {
+    setOrgID('org-a');
+    licenseState.features = new Set(['relay']);
+    vi.spyOn(CompanionAPI, 'getConfig')
+      .mockResolvedValueOnce({
+        watchdog_enabled: false,
+        grace_seconds: 300,
+        webhook_configured: false,
+        webhook_format: 'generic',
+        instance_label: 'Org A Lab',
+        browser_remote_enabled: false,
+        browser_token_active: false,
+        tunnel_enabled: false,
+        tunnel_connected: false,
+      })
+      .mockResolvedValueOnce({
+        watchdog_enabled: false,
+        grace_seconds: 300,
+        webhook_configured: false,
+        webhook_format: 'generic',
+        instance_label: 'Org B Paid Lab',
+        browser_remote_enabled: false,
+        browser_token_active: false,
+        tunnel_enabled: false,
+        tunnel_connected: false,
+      });
+
+    let resolveOrgA!: (status: LicenseStatus) => void;
+    let orgASignal: AbortSignal | undefined;
+    const orgAPromise = new Promise<LicenseStatus>((resolve) => {
+      resolveOrgA = resolve;
+    });
+
+    vi.spyOn(LicenseAPI, 'getStatus')
+      .mockImplementationOnce((options) => {
+        orgASignal = options?.signal;
+        return orgAPromise;
+      })
+      .mockResolvedValueOnce({
+        valid: true,
+        tier: 'pro',
+        is_lifetime: false,
+        days_remaining: 300,
+        features: ['relay'],
+      });
+
+    render(() => <CloudCompanionPanel canManage />);
+    await waitFor(() => expect(orgASignal).toBeDefined());
+
+    setOrgID('org-b');
+    licenseState.loaded = false;
+    eventBus.emit('org_switched', 'org-b');
+    licenseState.features = new Set(['relay']);
+    licenseState.loaded = true;
+
+    expect(orgASignal?.aborted).toBe(true);
+    await waitFor(() =>
+      expect(screen.getByLabelText('Instance label')).toHaveValue('Org B Paid Lab'),
+    );
+
+    // Late resolution from Org A must be discarded.
+    resolveOrgA({
+      valid: true,
+      tier: 'companion',
+      plan_version: 'companion_trial',
+      is_lifetime: false,
+      days_remaining: 11,
+      features: ['relay'],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
     expect(screen.queryByText(/Cloud Companion 14-day trial active/i)).not.toBeInTheDocument();
   });
 });

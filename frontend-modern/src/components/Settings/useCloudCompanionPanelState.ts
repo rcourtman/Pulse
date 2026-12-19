@@ -6,8 +6,11 @@ import {
   type CompanionWebhookFormat,
 } from '@/api/companion';
 import { LicenseAPI, type LicenseStatus } from '@/api/license';
+import { eventBus } from '@/stores/events';
 import { hasFeature, loadRuntimeCapabilities, runtimeCapabilitiesLoaded } from '@/stores/license';
 import { presentationPolicyHidesCommercialSurfaces } from '@/stores/sessionPresentationPolicy';
+import { getOrgID } from '@/utils/apiClient';
+import { normalizeOrgScope } from '@/utils/orgScope';
 
 export interface CloudCompanionPanelProps {
   canManage?: boolean;
@@ -80,7 +83,58 @@ export function useCloudCompanionPanelState(props: CloudCompanionPanelProps) {
     setActiveCompanionTrial(null);
   };
 
+  const activeOrgID = () => normalizeOrgScope(getOrgID());
+
   let loadGeneration = 0;
+  let trialStatusGeneration = 0;
+  let trialStatusController: AbortController | undefined;
+  let trialStatusOrgID: string | null = null;
+  let disposed = false;
+
+  const invalidateTrialStatus = (clearValue: boolean) => {
+    trialStatusGeneration += 1;
+    trialStatusController?.abort();
+    trialStatusController = undefined;
+    if (clearValue) {
+      trialStatusOrgID = null;
+      setActiveCompanionTrial(null);
+    }
+  };
+
+  const loadTrialStatus = () => {
+    if (disposed) return;
+    const orgId = activeOrgID();
+    const tenantChanged = trialStatusOrgID !== null && trialStatusOrgID !== orgId;
+    trialStatusGeneration += 1;
+    const gen = trialStatusGeneration;
+    trialStatusController?.abort();
+    if (tenantChanged) {
+      setActiveCompanionTrial(null);
+    }
+    trialStatusOrgID = orgId;
+
+    const controller = new AbortController();
+    trialStatusController = controller;
+    void LicenseAPI.getStatus({
+      expectedOrgID: orgId,
+      signal: controller.signal,
+      retry: false,
+      preferSessionAuth: true,
+    })
+      .then((status) => {
+        if (disposed || gen !== trialStatusGeneration || activeOrgID() !== orgId) return;
+        applyCompanionTrialStatus(status);
+      })
+      .catch(() => {
+        // Non-critical display metadata; keep existing same-tenant trial badge on transient failure,
+        // while org switches and entitlement resets clear it before requesting.
+      })
+      .finally(() => {
+        if (trialStatusController === controller) {
+          trialStatusController = undefined;
+        }
+      });
+  };
 
   const hydrateDraft = (cfg: CompanionConfigState) => {
     setState(cfg);
@@ -96,46 +150,56 @@ export function useCloudCompanionPanelState(props: CloudCompanionPanelProps) {
     setErrorMessage(null);
     try {
       const cfg = await CompanionAPI.getConfig();
-      if (gen !== loadGeneration) return;
+      if (disposed || gen !== loadGeneration) return;
       hydrateDraft(cfg);
     } catch (err) {
-      if (gen !== loadGeneration) return;
+      if (disposed || gen !== loadGeneration) return;
       setErrorMessage(err instanceof Error ? err.message : 'Failed to load Cloud Companion state.');
     } finally {
-      if (gen === loadGeneration) {
+      if (!disposed && gen === loadGeneration) {
         setLoading(false);
       }
     }
   };
+
+  const unsubscribeOrgSwitched = eventBus.on('org_switched', () => {
+    loadGeneration += 1;
+    invalidateTrialStatus(true);
+    setState(null);
+    setRevealedToken(null);
+  });
 
   createEffect(() => {
     void loadRuntimeCapabilities();
   });
 
   createEffect(() => {
-    if (!licenseReady()) return;
+    if (!licenseReady()) {
+      invalidateTrialStatus(true);
+      return;
+    }
     if (!companionEntitled()) {
+      loadGeneration += 1;
+      invalidateTrialStatus(true);
       setLoading(false);
       setState(null);
       setRevealedToken(null);
-      setActiveCompanionTrial(null);
       return;
     }
     setLoading(true);
     void refresh();
     if (showCommercialPreview()) {
-      void LicenseAPI.getStatus()
-        .then((status) => applyCompanionTrialStatus(status))
-        .catch(() => {
-          // Non-critical display metadata; keep existing trial badge state on transient failure.
-        });
+      loadTrialStatus();
     } else {
-      setActiveCompanionTrial(null);
+      invalidateTrialStatus(true);
     }
   });
 
   onCleanup(() => {
-    loadGeneration++;
+    disposed = true;
+    loadGeneration += 1;
+    invalidateTrialStatus(false);
+    unsubscribeOrgSwitched();
   });
 
   const handleSave = async () => {
@@ -298,6 +362,7 @@ export function useCloudCompanionPanelState(props: CloudCompanionPanelProps) {
       const resp = await LicenseAPI.confirmCompanionTrial(email, code);
       setTrialStep('idle');
       setTrialCode('');
+      trialStatusOrgID = activeOrgID();
       if (resp?.status) {
         applyCompanionTrialStatus(resp.status);
       } else {
