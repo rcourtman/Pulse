@@ -427,7 +427,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 				{{if .CustomFields.device}}"device": "{{.CustomFields.device | jsonString}}",{{end}}
 				"timestamp": "{{.Timestamp | jsonString}}"
 			}`,
-			Instructions: "1. Create an application at https://pushover.net/apps\n2. Copy your Application Token\n3. Get your User Key from your Pushover dashboard\n4. URL: https://api.pushover.net/1/messages.json\n5. Add custom fields:\n   • token: YOUR_APP_TOKEN (required)\n   • user: YOUR_USER_KEY (required)\n   • sound: notification sound (optional, e.g., spacealarm, siren, tugboat)\n   • priority: -2 to 2 (optional, overrides level-based default)\n   • device: specific device name (optional, overrides ResourceName)",
+			Instructions: "1. Create an application at https://pushover.net/apps\n2. Copy your Application Token\n3. Get your User Key from your Pushover dashboard\n4. URL: https://api.pushover.net/1/messages.json\n5. Add custom fields:\n   • token: YOUR_APP_TOKEN (required)\n   • user: YOUR_USER_KEY (required)\n   • sound: notification sound (optional, e.g., spacealarm, siren, tugboat)\n   • priority: -2 to 2 (optional, overrides level-based default)\n   • device: specific device name (optional, defaults to all devices)\n   • retry: seconds between emergency retries for priority 2 (optional, default 60, min 30)\n   • expire: seconds before emergency retries stop for priority 2 (optional, default 3600, max 10800)",
 		},
 		{
 			Service:     "gotify",
