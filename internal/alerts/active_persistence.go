@@ -579,6 +579,7 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 	m.mu.Lock()
 	if replace {
 		m.activeAlerts = make(map[string]*Alert)
+		m.packageChecks = nil
 		m.resetActiveRecoveryState()
 		m.restoredBackupNotifications = nil
 		m.activeAlertAlias = make(map[string]string)

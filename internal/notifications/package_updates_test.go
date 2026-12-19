@@ -60,3 +60,10 @@ func TestPackageUpdateQueuedWithdrawal(t *testing.T) {
 		t.Fatal("delivery escaped package notification policy")
 	}
 }
+
+func TestPackageRecoveryNotificationText(t *testing.T) {
+	a := &alerts.Alert{Type: "package-updates", ResourceName: "library", Message: "library has 42 package updates pending, below the minimum of 43"}
+	if resolvedAlertMessage(a) != a.Message || resolvedAlertListEntry(a) != a.Message {
+		t.Fatal("a threshold recovery must not claim the machine is healthy")
+	}
+}

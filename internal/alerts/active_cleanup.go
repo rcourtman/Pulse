@@ -413,6 +413,7 @@ func (m *Manager) cleanupAlertsForNodes(existingNodes map[string]bool, captureDe
 func (m *Manager) ClearActiveAlerts() {
 	var eventLogs notificationPolicyDiagnostics
 	m.mu.Lock()
+	m.packageChecks = nil
 	if len(m.activeAlerts) == 0 && len(m.intentPending) == 0 && len(m.smartCounterSnapshots) == 0 && len(m.hostDiskTempPendingContexts) == 0 && len(m.hostNativeSensorPendingCtx) == 0 {
 		m.resetActiveRecoveryState()
 		m.mu.Unlock()

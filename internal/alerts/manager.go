@@ -43,7 +43,10 @@ type Manager struct {
 	alertsDir                  string
 	config                     AlertConfig
 	activeAlerts               map[string]*Alert
-	activeAlertAlias           map[string]string
+	// Complete package generations must not interleave their reconciliation.
+	packageSyncMu    sync.Mutex
+	packageChecks    map[string]packageCheck // protected by mu, never persisted
+	activeAlertAlias map[string]string
 	// activeRecoveryState is a lock-independent projection of activeAlerts.
 	// Lifecycle emission can run while m.mu is held, so durable-store failure
 	// recovery must never reacquire m.mu to produce the JSON recovery mirror.

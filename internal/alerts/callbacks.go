@@ -465,6 +465,8 @@ func (m *Manager) safeCallResolvedAlertCallback(resolved *ResolvedAlert, fallbac
 	if alert != nil {
 		if summary := alert.Resolution.Summary(); summary != "" {
 			eventReason, eventMessage = string(alert.Resolution.Reason), summary
+		} else if packageAlertsAvailable && alert.Type == packageUpdateAlert && alert.Message != "" {
+			eventMessage = alert.Message
 		}
 	}
 	m.recordAlertEvent(eventlog.TypeResolved, alert, fallbackID, eventReason, eventMessage, nil)

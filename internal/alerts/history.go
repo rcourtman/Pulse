@@ -453,6 +453,11 @@ func (hm *HistoryManager) UpdateAlertOperationalContractForAlert(alert *Alert) {
 			entry.Resolution = snapshot.Resolution
 			if snapshotResolved {
 				entry.Value = snapshot.Value
+				if snapshot.Type == packageUpdateAlert && packageAlertsAvailable {
+					entry.Summary = snapshot.Summary
+					entry.Threshold = snapshot.Threshold
+					entry.ResourceName = snapshot.ResourceName
+				}
 				if snapshot.Message != "" {
 					entry.Message = snapshot.Message
 				}

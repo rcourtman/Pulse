@@ -70,6 +70,9 @@ type canonicalStatefulAlertParams struct {
 	// A matching lower bound can establish a warning without disproving
 	// critical. Do not downgrade an existing critical incident on that reading.
 	SeverityIsLowerBound bool
+
+	// Package checks carry a verified reading on both sides of the threshold.
+	PackageCheck *packageCheck
 }
 
 func buildCanonicalConnectivitySpec(resourceID, title string, resourceType unifiedresources.ResourceType, severity AlertLevel, confirmations int, disabled bool) (alertspecs.ResourceAlertSpec, error) {
@@ -688,6 +691,9 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 	storageKey := canonicalTrackingKeyForSpec(params.Spec, params.AlertID)
 	trackingKey := storageKey
 
+	if params.PackageCheck != nil && !m.preparePackageCheckNoLock(storageKey, params.Spec.ResourceID, *params.PackageCheck, params.Evidence.ObservedAt, &dispatchLogs) {
+		return alertspecs.EvaluationResult{}, true
+	}
 	var existing *Alert
 	if current, ok := m.getActiveAlertNoLock(storageKey); ok {
 		existing = current
@@ -926,6 +932,14 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		var recoveryEvidenceRef *operationaltrust.EvidenceEnvelope
 		if hasRecoveryEvidence {
 			recoveryEvidenceRef = &recoveryEvidence
+		}
+		// Keep the original firing event and queued warning intact. The resolved
+		// snapshot carries the current count and the reason it cleared.
+		if params.PackageCheck != nil {
+			existing = existing.Clone()
+			existing.Value, existing.Threshold = params.Value, params.Threshold
+			existing.Message, existing.Summary = params.Message, params.Summary
+			existing.ResourceName = params.ResourceName
 		}
 		resolvedAlert := m.newResolvedAlert(
 			existing,

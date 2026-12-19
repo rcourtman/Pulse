@@ -3,6 +3,7 @@
 package monitoring
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,12 @@ import (
 )
 
 func TestPackageUpdateWebhookWithoutCommandAccess(t *testing.T) {
+	t.Run("withdrawal", func(t *testing.T) { testPackageWebhook(t, -1) })
+	t.Run("verified zero after failure", func(t *testing.T) { testPackageWebhook(t, 0) })
+	t.Run("below threshold after restart", func(t *testing.T) { testPackageWebhook(t, 4) })
+}
+
+func testPackageWebhook(t *testing.T, remaining int) {
 	payloads := make(chan string, 4)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(r.Body)
@@ -38,6 +45,7 @@ func TestPackageUpdateWebhookWithoutCommandAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	notifier.SetGroupingWindow(0)
+	notifier.SetNotifyOnResolve(true)
 	notifier.AddWebhook(notifications.WebhookConfig{ID: "updates", URL: server.URL, Service: "generic", Enabled: true})
 	manager := alerts.NewManagerWithDataDir(t.TempDir())
 	defer manager.Stop()
@@ -51,6 +59,7 @@ func TestPackageUpdateWebhookWithoutCommandAccess(t *testing.T) {
 	defer monitor.notificationProducers.stop()
 	notifier.SetOccurrenceLifecycleProvider(manager.NotificationOccurrenceLifecycle)
 	manager.SetAlertCallback(monitor.handleAlertFired)
+	manager.SetResolvedAlertCallback(monitor.handleResolvedAlert)
 	now := time.Now()
 	report := agentshost.Report{Host: agentshost.HostInfo{
 		APTChecksEnabled: new(true),
@@ -79,6 +88,48 @@ func TestPackageUpdateWebhookWithoutCommandAccess(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatalf("missing package notification, active alerts: %+v", manager.GetActiveAlerts())
+	}
+	if remaining >= 0 {
+		initial := manager.GetActiveAlerts()[0]
+		host.PackageUpdates = nil
+		syncHost()
+		if len(manager.GetActiveAlerts()) != 0 || len(manager.GetRecentlyResolved()) != 0 {
+			t.Fatal("a startup heartbeat is not a recovery")
+		}
+		p := report.Host.PackageUpdates
+		if remaining == 0 {
+			p.Error = "inspection failed"
+			p.PendingCount = 0
+			p.Packages = nil
+			host.PackageUpdates = convertHostPackageUpdateStatus(&report, time.Now())
+			syncHost()
+			p.Error = ""
+		}
+		p.PendingCount = remaining
+		p.CheckedAt = time.Now()
+		host.PackageUpdates = convertHostPackageUpdateStatus(&report, time.Now())
+		syncHost()
+		syncHost()
+		select {
+		case body := <-payloads:
+			var delivery struct {
+				Event  string
+				Alerts []alerts.Alert
+			}
+			if err := json.Unmarshal([]byte(body), &delivery); err != nil {
+				t.Fatal(err)
+			}
+			if delivery.Event != "resolved" || len(delivery.Alerts) != 1 || strings.Contains(body, "private-package") {
+				t.Fatalf("unexpected recovery %s", body)
+			}
+			a := delivery.Alerts[0]
+			if a.ID != initial.ID || !a.StartTime.Equal(initial.StartTime) || a.Value != float64(remaining) || a.Threshold != 5 || !strings.Contains(a.Message, "below the minimum of 5") || strings.Contains(a.Summary, "5 package updates available") {
+				t.Fatalf("wrong resolved occurrence: %+v", a)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("missing recovery, recently resolved: %+v", manager.GetRecentlyResolved())
+		}
+		return
 	}
 	report.Host.APTChecksEnabled = new(false)
 	host.APTCheckState = "disabled"
