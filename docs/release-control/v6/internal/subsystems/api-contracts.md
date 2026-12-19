@@ -931,6 +931,13 @@ Existing PVE `monitorVMs`, `monitorContainers`, `monitorStorage` and
 scope would make the editor substitute its new-connection defaults and enable
 collectors during an unrelated trust save.
 `TestPVEEndpointTrustEditorPreservesDisabledCollectors` verifies the round-trip.
+PBS responses likewise include `monitorBackups`, `monitorDatastores` and the
+four job collector flags when false. The PBS editor reads `monitorBackups`
+from the saved connection and sends it back in the same update as the other
+PBS collection flags, so a rename or token change keeps backup snapshot
+collection off. `TestPBSEditorPreservesDisabledCollectors` sends that editor
+body, and the `NodesAPI` test keeps a false PBS `monitorBackups` through GET
+normalisation and the PUT payload.
 
 ### Scoped Proxmox trust edits and connection tests
 
