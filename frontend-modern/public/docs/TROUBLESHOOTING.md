@@ -331,6 +331,14 @@ Pulse, it means one dashboard state build held the WebSocket slot for at least
 multi-workspace servers omit it. A missing flag does not prove the dashboard
 was ready.
 
+**Checking server logs?** Starting in `v6.12.0` builds (not in `v6.10.0` or
+`v6.11.0`), Pulse automatically logs `action: "state_build_stalled"` (with a
+rate-limited grouped goroutine profile once per hour) when a WebSocket state
+build holds the slot for at least 30 seconds, and
+`action: "state_build_stall_cleared"` when the slot is released. Preserve those
+log entries before restarting and see [System Health](API.md#system-health) for
+the exact fields and size limits.
+
 ### Proxmox or PBS rejects an HTTP to HTTPS redirect
 
 The error **infrastructure redirects must stay on the same origin** means a
