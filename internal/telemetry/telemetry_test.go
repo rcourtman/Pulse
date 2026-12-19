@@ -721,6 +721,35 @@ func TestAllTelemetryFieldsAreDisclosed(t *testing.T) {
 	}
 }
 
+func TestPrivacyDocsDiscloseEveryUpdateFailureCategory(t *testing.T) {
+	// The disclosure once fell behind the categories actually sent
+	// (cancelled was missing), so each accepted value must be named.
+	for _, relativePath := range []string{
+		filepath.Join("..", "..", "docs", "PRIVACY.md"),
+		filepath.Join("..", "..", "frontend-modern", "public", "docs", "PRIVACY.md"),
+	} {
+		raw, err := os.ReadFile(relativePath)
+		if err != nil {
+			t.Fatalf("read %s: %v", relativePath, err)
+		}
+		var row string
+		for _, line := range strings.Split(string(raw), "\n") {
+			if strings.HasPrefix(line, "| Update last failure category |") {
+				row = line
+				break
+			}
+		}
+		if row == "" {
+			t.Fatalf("%s has no Update last failure category row", relativePath)
+		}
+		for _, category := range licenceServerUpdateFailureCategories {
+			if !strings.Contains(row, "`"+category+"`") {
+				t.Errorf("%s must disclose update failure category %q", relativePath, category)
+			}
+		}
+	}
+}
+
 func TestTelemetryPrivacyReleaseNoticeCoversExtendedHistory(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "releases", "TELEMETRY_SCHEMA_V19.md"))
 	if err != nil {
