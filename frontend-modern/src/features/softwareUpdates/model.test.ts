@@ -258,6 +258,24 @@ describe('Software update evidence', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: 'web', state: 'pending', checks: [{ image: 'web:1' }] });
   });
+  it('requires the local digest before counting a negative image report as unchanged', () => {
+    const result = (currentDigest?: string) =>
+      row({
+        type: 'app-container',
+        docker: { updateStatus: { updateAvailable: false, lastChecked: checkedAt, currentDigest } },
+      });
+    for (const digest of [undefined, '', '   ']) {
+      const legacy = result(digest);
+      expect(legacy.checks[0].problem).toBe('Installed image digest unavailable');
+      expect(legacy.checks[0].count).toBeUndefined();
+      expect(sectionFor(legacy)).toBe('verify');
+      expect(updateCoverage([legacy, result('sha256:current')]).images).toMatchObject({
+        reported: 1,
+        unknown: 1,
+      });
+    }
+  });
+
   it.each(['digest-pinned image', 'local image', 'registry failed'])(
     'keeps %s separate from current',
     (error) => {

@@ -1,6 +1,7 @@
 import { For, Show } from 'solid-js';
 import ServerIcon from 'lucide-solid/icons/server';
 import BoxIcon from 'lucide-solid/icons/box';
+import { FilterButtonGroup } from '@/components/shared/FilterButtonGroup';
 import { StatusDot } from '@/components/shared/StatusDot';
 import type { Bucket, CoverageFilter, UpdateKind, updateCoverage } from './model';
 
@@ -33,7 +34,7 @@ export function UpdateCoverage(props: {
   }
 
   return (
-    <div class="grid divide-y divide-border lg:grid-flow-col lg:auto-cols-fr lg:divide-x lg:divide-y-0">
+    <div class="grid divide-y divide-border xl:grid-flow-col xl:auto-cols-fr xl:divide-x xl:divide-y-0">
       <For each={categories}>
         {([kind, title, Icon]) => {
           const counts = () => props.coverage[kind];
@@ -46,7 +47,7 @@ export function UpdateCoverage(props: {
               <div
                 role="group"
                 aria-label={title}
-                class="min-w-0 py-2 first:pt-0 last:pb-0 lg:px-3 lg:py-0 lg:first:pl-0 lg:last:pr-0"
+                class="@container min-w-0 space-y-1 py-2 first:pt-0 last:pb-0 xl:px-3 xl:py-0 xl:first:pl-0 xl:last:pr-0"
               >
                 <button
                   type="button"
@@ -55,16 +56,16 @@ export function UpdateCoverage(props: {
                   onClick={() => toggle(kind)}
                 >
                   <span class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                    <span class="inline-flex items-center gap-1.5 text-sm font-semibold">
+                    <span class="inline-flex items-center gap-1.5 text-xs font-medium">
                       <Icon class="size-4 text-muted" aria-hidden="true" />
                       {title}
                     </span>
                     <span class="text-xs tabular-nums text-muted">
                       <Show when={eligible()} fallback={total() ? 'All excluded' : 'No matches'}>
                         Current reports{' '}
-                        <strong class="text-base-content">
+                        <span class="text-base-content">
                           {current()} of {eligible()}
-                        </strong>
+                        </span>
                       </Show>
                     </span>
                   </span>
@@ -78,40 +79,32 @@ export function UpdateCoverage(props: {
                     />
                   </span>
                 </button>
-                <div class="grid grid-cols-4 gap-0.5">
-                  <For each={outcomes}>
-                    {([bucket, machineLabel, imageLabel, tone]) => {
-                      const label = machines ? machineLabel : imageLabel;
-                      const count = () => counts()[bucket];
-                      // Without any current evidence, a zero could read as an all-clear.
-                      const unavailable = () =>
-                        !current() && (bucket === 'pending' || bucket === 'reported');
-                      return (
-                        <button
-                          type="button"
-                          class={
-                            buttonClass +
-                            ' flex min-h-11 flex-col items-center gap-0.5 px-0.5 py-1 disabled:cursor-default disabled:hover:bg-transparent'
-                          }
-                          aria-pressed={selected(kind, bucket)}
-                          aria-label={
-                            title + ', ' + label + ' ' + (unavailable() ? 'unknown' : count())
-                          }
-                          disabled={!count() && !selected(kind, bucket)}
-                          onClick={() => toggle(kind, bucket)}
-                        >
-                          <span class="inline-flex items-center gap-1.5 text-base font-semibold tabular-nums">
-                            <Show when={!unavailable()} fallback="–">
-                              <StatusDot variant={count() ? tone : 'muted'} size="xs" />
-                              {count()}
-                            </Show>
-                          </span>
-                          <span class="text-xs text-muted">{label}</span>
-                        </button>
-                      );
-                    }}
-                  </For>
-                </div>
+                <FilterButtonGroup<Bucket | ''>
+                  ariaLabel="Report status"
+                  variant="compact"
+                  class="w-full flex-wrap [&>button]:grow @max-[36rem]:[&>button]:basis-[46%]"
+                  value={selection()?.kind === kind ? (selection()?.bucket ?? '') : ''}
+                  onChange={(bucket) => bucket && toggle(kind, bucket)}
+                  options={outcomes.map(([bucket, machineLabel, imageLabel, tone]) => {
+                    const label = machines ? machineLabel : imageLabel;
+                    const count = counts()[bucket];
+                    // Without any current evidence, a zero could read as an all-clear.
+                    const unavailable =
+                      !current() && (bucket === 'pending' || bucket === 'reported');
+                    return {
+                      value: bucket,
+                      label,
+                      compactLabel: label,
+                      ariaLabel: title + ', ' + label + ' ' + (unavailable ? 'unknown' : count),
+                      disabled: !count && !selected(kind, bucket),
+                      leading: !unavailable && (
+                        <StatusDot variant={count ? tone : 'muted'} size="xs" />
+                      ),
+                      count: unavailable ? undefined : count,
+                      visualLabel: unavailable ? label + ' –' : undefined,
+                    };
+                  })}
+                />
               </div>
             </Show>
           );

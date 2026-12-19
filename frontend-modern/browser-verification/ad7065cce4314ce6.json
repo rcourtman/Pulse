@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "base_sha": "d8e0ce734db6c1cec25a4d8206b192e4f8db62c6",
+  "verified_at": "2026-12-19T10:11:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetup.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx": "40ff0b8e3250b62f905de84ee097a4d147a691d938f41bb0d4e446b840a3e1d2",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "344117773fe682bb452e34f118bcef71c136be3489b69d035ad6f7494c7b6a0d",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetup.tsx": "f3d7fb0f55d7bf547b838dddb4b3784c389fb58531fa2269ff8908beb89a3a0c",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx": "1b96255c1d68d9baa09fc57a1d220f1755f1718a2cd68400ec77cdc4b61c9142",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "233f2b2ab21c27d7c122f2b5f4fb57417d3a07f3677945dc00dc767e0f7ec0e3",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "54ad0d7e4c7e7b5afe6f17bfcfac2773332f7871a408346dd8e02b48f9e6a221"
+  },
+  "routes": [
+    "/",
+    "/software-updates",
+    "/infrastructure",
+    "/settings/infrastructure",
+    "/settings/infrastructure?add=linux-host",
+    "/settings/infrastructure?add=docker",
+    "/docker/overview",
+    "/proxmox/backups/coverage",
+    "/alerts/thresholds/docker",
+    "/docker/overview?q=edge-proxy-3"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "width": 412,
+      "height": 839
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Release page absent with the ordinary APT upgrade notice still available. Development view via page-local version fixture in Chromium, Firefox, WebKit and mobile emulation.",
+    "Light, dark and system themes, signed-in viewer, administrator, mixed estate replay, guest links and empty sources, six package observations, 1,200 machines, empty, loading, error and retry.",
+    "Machine and image coverage, current zero, pending, conflicts, offline, stale, missing, unsupported and off. A negative image result without an installed digest stays unverified.",
+    "Setup and permission steps collapsed and expanded. Report and search detail, machine-only, image-only, no matches, restart and exclusions. Compared actual table and filter layout with Docker and backup coverage."
+  ],
+  "interactions": [
+    "Navigate from the header, reload and check direct release denial. Follow upgrade guidance into infrastructure, open settings, dismiss and reload.",
+    "Hover, focus, select, clear and combine filters. Search for an image and a package. Expand rows by touch, pointer, Enter and Space. Check versions, digests, timestamps and the 173-package history.",
+    "Open setup from the toolbar and individual rows, switch tabs, expand consent instructions, scroll to the service override, close by button, backdrop or Escape and verify focus return. Follow both administrator setup links without submitting. Check viewer restrictions and accessibility tree.",
+    "Check layout at intermediate and mobile widths, search the final page of the large inventory, verify individual guest rows and confirm that changing the image filter restores the appropriate package guidance.",
+    "Open the changed image in Docker, return to Software updates and open the guide. Check that the two deferred modules load only when needed."
+  ]
+}

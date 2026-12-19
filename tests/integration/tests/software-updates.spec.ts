@@ -27,6 +27,9 @@ test("release builds have no software updates entry, page or title", async ({
   await expect(page.getByRole("link", { name })).toHaveCount(0);
   await expect(page.getByRole("heading", { name })).toHaveCount(0);
   await expect(page).not.toHaveTitle(/Software updates/);
+  await expect(page.getByRole("button", { name: "Setup guide" })).toHaveCount(
+    0,
+  );
   await expect(page.getByText("How to allow or stop APT checks")).toHaveCount(
     0,
   );
@@ -315,6 +318,17 @@ test("development builds open software updates from the header and on reload", a
     },
     {
       ...base,
+      id: "legacy",
+      type: "app-container",
+      name: "Old agent",
+      displayName: "Old agent",
+      docker: {
+        image: "worker:stable",
+        updateStatus: { lastChecked: checkedAt, updateAvailable: false },
+      },
+    },
+    {
+      ...base,
       id: "web",
       type: "app-container",
       name: "Web service",
@@ -345,7 +359,16 @@ test("development builds open software updates from the header and on reload", a
   await expect(page).toHaveURL(/\/software-updates$/);
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(page).toHaveTitle(/Software updates/);
-  const permission = page.getByText("How to allow or stop APT checks");
+  const setup = page.getByRole("button", { name: "Setup guide" });
+  await setup.focus();
+  await setup.press("Enter");
+  const guide = page.getByRole("dialog", { name: "Update checks" });
+  await expect(
+    guide.getByRole("link", { name: "Linux agent setup" }),
+  ).toHaveAttribute("href", "/settings/infrastructure?add=linux-host");
+  const permission = guide.getByRole("button", {
+    name: "How to allow or stop APT checks",
+  });
   const grant = page.getByText("PULSE_ENABLE_APT_UPDATE_CHECKS=true", {
     exact: true,
   });
@@ -362,13 +385,27 @@ test("development builds open software updates from the header and on reload", a
   await permission.press("Space");
   await expect(grant).toBeHidden();
   await expect(permission).toBeFocused();
+  await guide.getByRole("button", { name: "Container images" }).press("Space");
+  await expect(grant).toHaveCount(0);
+  await expect(
+    guide.getByRole("link", { name: "Docker setup" }),
+  ).toHaveAttribute("href", "/settings/infrastructure?add=docker");
+  await page.keyboard.press("Escape");
+  await expect(setup).toBeFocused();
   const machines = page.getByRole("group", { name: "Machines" });
   const images = page.getByRole("group", { name: "Container images" });
   await expect(machines).toContainText("2 of 12");
-  await expect(images).toContainText("1 of 1");
+  await expect(images).toContainText("1 of 2");
+  await expect(page.getByRole("row", { name: /Old agent/ })).toContainText(
+    "Installed image digest unavailable",
+  );
   const changed = images.getByRole("button", { name: /Changed 1/ });
   await changed.press("Enter");
   await expect(changed).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/APT counts need/)).toHaveCount(0);
+  await expect(
+    page.getByText(/Security fixes are not classified/),
+  ).toBeVisible();
   await expect(page.getByRole("row", { name: /Web service/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Gateway/ })).toHaveCount(0);
   const pending = machines.getByRole("button", { name: /With updates 1/ });
@@ -458,6 +495,16 @@ test("development builds open software updates from the header and on reload", a
   await expect(
     page.getByRole("link", { name: "Open cloudworker" }),
   ).toHaveAttribute("href", /lab-guest-101/);
+  await expect(page.getByText(/inside this guest/)).toBeVisible();
+  const guestSetup = page.getByRole("button", { name: "Package setup" });
+  await guestSetup.press("Enter");
+  await expect(guide.getByRole("button", { name: "Machines" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(grant).toHaveCount(0);
+  await guide.getByRole("button", { name: "Close setup guide" }).click();
+  await expect(guestSetup).toBeFocused();
   await guests.press("Space");
   await expect(guest).toHaveCount(0);
   const excluded = page.getByRole("button", { name: /Off or excluded 1/ });

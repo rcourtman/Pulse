@@ -1,4 +1,4 @@
-import { createMemo, For, Show } from 'solid-js';
+import { createMemo, For, Show, Suspense, lazy } from 'solid-js';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableHead, TableCell, TableRow } from '@/components/shared/Table';
 import { SummaryRowActionButton } from '@/components/shared/SummaryRowActionButton';
@@ -23,7 +23,8 @@ import {
   type Section,
   type UpdateRow,
 } from './model';
-import { PackageVersion, UpdateDetails } from './UpdateDetails';
+
+const UpdateDetails = lazy(() => import('./UpdateDetails'));
 
 function problems(row: UpdateRow) {
   return row.checks.flatMap((check) => (check.problem ? [check.problem] : [])).join(' · ');
@@ -63,7 +64,7 @@ function Report(props: { row: UpdateRow; now: number; commonProblem?: string }) 
           <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span
               classList={{
-                'font-semibold text-blue-700 dark:text-blue-300': row().state === 'pending',
+                'text-blue-700 dark:text-blue-300': row().state === 'pending',
                 'text-muted': row().state === 'reported',
                 'font-medium': row().state === 'unknown',
               }}
@@ -172,7 +173,7 @@ export function UpdateGroup(props: {
               aria-hidden="true"
             />
             <span class="font-medium">{title()}</span>
-            <span class="rounded bg-surface-alt px-1.5 text-xs font-semibold tabular-nums">
+            <span class="rounded bg-surface-alt px-1.5 text-xs tabular-nums">
               {props.rows.length}
             </span>
             <span class="ml-auto text-right text-xs text-muted [overflow-wrap:anywhere]">
@@ -292,26 +293,15 @@ export function UpdateGroup(props: {
                         data-inline-detail-for={id}
                         colSpan={4}
                       >
-                        <Show
-                          when={expanded()}
+                        <Suspense
                           fallback={
-                            <div class="space-y-1 text-xs [overflow-wrap:anywhere]">
-                              <Show
-                                when={row().checks.find((check) => check.source === 'APT')?.problem}
-                              >
-                                <span class="text-muted">Previously reported packages</span>
-                              </Show>
-                              <For each={matches().slice(0, 3)}>
-                                {(pkg) => <PackageVersion pkg={pkg} />}
-                              </For>
-                              <Show when={matches().length > 3}>
-                                <span class="text-muted">+{matches().length - 3} more matches</span>
-                              </Show>
-                            </div>
+                            <span role="status" class="text-xs text-muted">
+                              Loading report…
+                            </span>
                           }
                         >
-                          <UpdateDetails row={row()} query={props.query} />
-                        </Show>
+                          <UpdateDetails row={row()} expanded={expanded()} matches={matches()} />
+                        </Suspense>
                       </InlineDetailTableRow>
                     </Show>
                   </>
