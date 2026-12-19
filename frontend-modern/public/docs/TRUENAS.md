@@ -880,7 +880,7 @@ findmnt -n -o TARGET,VFS-OPTIONS --target /root
 
 If the first two lines include `noexec` and your Pulse server is older than
 v6.12.0, keep using the API connection until you update. If the `/root` line
-also includes `noexec`, the agent can't run on that system; keep using the API
+also includes `noexec`, the agent can't run on that system. Keep using the API
 connection. Don't remount system paths or point `--state-dir` at a pool to get
 around it.
 
