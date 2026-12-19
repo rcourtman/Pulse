@@ -61,8 +61,8 @@ def recipe(source):
     for command in ("set -euo pipefail", "checkout_sha=$(git rev-parse HEAD)", "test -s frontend-modern/dist/index.html",
                     "test -d frontend-modern/dist/assets",
                     "python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist",
-                    'go build -mod=readonly -p=2 -o "$RUNNER_TEMP/pulse-real-embed" ./cmd/pulse',
-                    "go vet -mod=readonly -p=2 ./cmd/pulse ./internal/api"):
+                    'go build -mod=readonly -o "$RUNNER_TEMP/pulse-real-embed" ./cmd/pulse',
+                    "go vet -mod=readonly ./cmd/pulse ./internal/api"):
         if command not in shell:
             raise AssertionError("required real-embed command missing: " + command)
     return shell
@@ -116,8 +116,8 @@ class FrontendRealEmbed(unittest.TestCase):
     def test_success_uses_readonly_graph_and_same_checkout_assets(self):
         result, calls, output, built = self.run_recipe()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(calls, [["version"], ["build", "-mod=readonly", "-p=2", "-o", output, "./cmd/pulse"],
-                                ["vet", "-mod=readonly", "-p=2", "./cmd/pulse", "./internal/api"]])
+        self.assertEqual(calls, [["version"], ["build", "-mod=readonly", "-o", output, "./cmd/pulse"],
+                                ["vet", "-mod=readonly", "./cmd/pulse", "./internal/api"]])
         self.assertTrue(built)
         self.assertIn("REAL_EMBED_CHECKOUT=0123456789012345678901234567890123456789", result.stdout)
 
@@ -179,7 +179,7 @@ class FrontendRealEmbed(unittest.TestCase):
                               (f"- name: {VERIFY}\n", f"- name: {VERIFY}\n        working-directory: frontend-modern\n"),
                               (f"- name: {GO_SETUP}\n", "- name: Checkout repository\n"),
                               ("persist-credentials: false\n", "persist-credentials: false\n          ref: other-source\n"),
-                              ("go vet -mod=readonly -p=2 ./cmd/pulse ./internal/api", "echo skipped vet")):
+                              ("go vet -mod=readonly ./cmd/pulse ./internal/api", "echo skipped vet")):
             with self.subTest(after=after):
                 self.assertIn(before, source)
                 with self.assertRaises(AssertionError): recipe(source.replace(before, after))

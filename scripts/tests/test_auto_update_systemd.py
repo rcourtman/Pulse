@@ -51,7 +51,7 @@ def recipe(source):
                     "git diff --quiet HEAD",
                     "python3 scripts/verify_frontend_embed.py frontend-modern/dist internal/api/frontend-modern/dist",
                     "-ldflags='-X main.Version=v0.0.1'", "-ldflags='-X main.Version=v0.0.2'",
-                    "go build -mod=readonly -p=2", "sudo env -i",
+                    "go build -mod=readonly", "sudo env -i",
                     "GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted GITHUB_REPOSITORY=rcourtman/Pulse",
                     "python3 scripts/installtests/auto_update_systemd.py",
                     '--receipt "$RUNNER_TEMP/pulse-native-updater.json"'):
