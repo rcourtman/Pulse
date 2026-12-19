@@ -554,6 +554,78 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, raw_guide)
 
+    def test_slack_pagerduty_and_smtp_identity_docs_match_implementation(self):
+        slack_src = (ROOT / "internal/notifications/slack_payload_budget.go").read_text(encoding="utf-8")
+        pd_src = (ROOT / "internal/notifications/pagerduty_payload_budget.go").read_text(encoding="utf-8")
+        smtp_src = (ROOT / "internal/notifications/email_enhanced.go").read_text(encoding="utf-8")
+        delivery_src = (ROOT / "internal/notifications/webhook_delivery.go").read_text(encoding="utf-8")
+        for marker, src in (
+            ("slackBlocksLimit           = 50", slack_src),
+            ("slackSectionTextLimit      = 3000", slack_src),
+            ("pagerDutySummaryLimit          = 1024", pd_src),
+            ("pagerDutyDedupKeyLimit         = 255", pd_src),
+            ('pagerDutyDefaultSource         = "pulse-monitoring"', pd_src),
+            ("return fitSlackPayload(jsonData), nil", delivery_src),
+            ("return fitPagerDutyPayload(jsonData), nil", delivery_src),
+            ('const fallbackSMTPDomain = "pulse.local"', smtp_src),
+            ('client.Extension("AUTH=PLAIN")', smtp_src),
+            ('client.Extension("AUTH=LOGIN")', smtp_src),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, src)
+
+        raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
+        self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
+        for anchor in (
+            "[Slack Block Kit limits and long messages](#slack-block-kit-limits-and-long-messages)",
+            "[PagerDuty Events API v2 limits and deduplication](#pagerduty-events-api-v2-limits-and-deduplication)",
+        ):
+            with self.subTest(anchor=anchor):
+                self.assertIn(anchor, raw_guide)
+
+        slack_section = " ".join(
+            raw_guide.split("### Slack Block Kit limits and long messages", 1)[1]
+            .split("### PagerDuty Events API v2 limits and deduplication", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "Starting in `v6.12.0`, every **Slack** webhook send",
+            "`header` 150, `section` text 3,000, section `fields` 2,000, `context` elements 3,000, and top-level fallback `text` 40,000 characters",
+            "50 blocks, 10 section fields, and 10 context elements",
+            "… and K more not shown",
+            "These protections apply only when the webhook service is set to **Slack**.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, slack_section)
+
+        pd_section = " ".join(
+            raw_guide.split("### PagerDuty Events API v2 limits and deduplication", 1)[1]
+            .split("## 📦 Delivery Contract", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "Starting in `v6.12.0`, every **PagerDuty** webhook send",
+            "`pulse-monitoring` for `payload.source`",
+            "`dedup_key` values longer than 255 characters are deterministically shortened with a SHA-256 suffix",
+            "within 1,024 characters",
+            "These protections apply only when the webhook service is set to **PagerDuty**.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, pd_section)
+
+        alerting_doc = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+        self.assertEqual(alerting_doc, (ROOT / "frontend-modern/public/docs/ALERTING.md").read_text(encoding="utf-8"))
+        alerting_flat = " ".join(alerting_doc.split())
+        for phrase in (
+            "Starting in `v6.12.0`, Pulse also sends a valid ASCII FQDN in `EHLO`",
+            "collision-free FQDN `Message-ID` headers aligned with the sender domain",
+            "legacy `AUTH=PLAIN` and `AUTH=LOGIN` `EHLO` advertisements",
+            "[Slack Block Kit limits and long messages](WEBHOOKS.md#slack-block-kit-limits-and-long-messages)",
+            "[PagerDuty Events API v2 limits and deduplication](WEBHOOKS.md#pagerduty-events-api-v2-limits-and-deduplication)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, alerting_flat)
+
 
 if __name__ == "__main__":
     unittest.main()
