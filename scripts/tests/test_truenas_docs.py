@@ -996,11 +996,29 @@ class TrueNASDocsTest(unittest.TestCase):
             "findmnt -n -o TARGET,VFS-OPTIONS --target /data",
             "findmnt -n -o TARGET,VFS-OPTIONS --target /root",
             "keep using the API connection",
+            "Self-updates on v6.12.0 and later also update that stored copy so a reboot does not roll the agent back to an older build.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
         public = ROOT / "frontend-modern/public/docs/TRUENAS.md"
         self.assertEqual(text, public.read_text(encoding="utf-8"))
+
+        agent_doc = ROOT / "docs/UNIFIED_AGENT.md"
+        agent_public = ROOT / "frontend-modern/public/docs/UNIFIED_AGENT.md"
+        agent_text = agent_doc.read_text(encoding="utf-8")
+        self.assertEqual(agent_text, agent_public.read_text(encoding="utf-8"))
+        agent_section = " ".join(
+            agent_text.split("### Agent URL and executable checks\n", 1)[1]
+            .split("### Proxmox or PBS auto-registration times out or queues\n", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "On TrueNAS SCALE where both `/tmp` and `/data` are `noexec`, Pulse v6.12.0 and later run the URL check from `/root/bin`",
+            "stored copy in `/data/pulse-agent` in sync across self-updates",
+            "[Agent install stops at the URL check on SCALE](TRUENAS.md#agent-install-stops-at-the-url-check-on-scale)",
+        ):
+            with self.subTest(agent_phrase=phrase):
+                self.assertIn(phrase, agent_section)
 
     def test_stale_truenas_data_section_covers_server_anchored_clock(self):
         text = DOC.read_text(encoding="utf-8")

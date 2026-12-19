@@ -2160,7 +2160,11 @@ staging default, see
 For the later check, use the installation directory as the target. If both
 checks apply and you cannot tell which one failed, inspect both mounts.
 `noexec` means files cannot run from that mount. Its absence does not prove
-that the binary can start.
+that the binary can start. On TrueNAS SCALE where both `/tmp` and `/data` are
+`noexec`, Pulse v6.12.0 and later run the URL check from `/root/bin` and keep
+the stored copy in `/data/pulse-agent` in sync across self-updates. See
+[Agent install stops at the URL check on SCALE](TRUENAS.md#agent-install-stops-at-the-url-check-on-scale)
+for mount checks and the API-only option.
 
 ### Proxmox or PBS auto-registration times out or queues
 
