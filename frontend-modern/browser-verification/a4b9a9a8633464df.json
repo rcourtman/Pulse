@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "186fa6b305ad1413eb9a3da42ee892e0f9a8078c",
+  "base_sha": "8875a37bba6a4c964e07965a477fc0fea084846e",
   "verified_at": "2026-12-19T17:42:25Z",
   "result": "passed",
   "changed_paths": [
@@ -9,7 +9,7 @@
   ],
   "content_sha256": {
     "frontend-modern/src/components/Settings/UpdateHistorySection.tsx": "f1bbe270abeff566eb5b3425bc48259925fa0aa59940d2242cfbba56cd5d53a5",
-    "frontend-modern/src/components/Settings/updateHistoryPresentation.ts": "c8fc1720f30dd098ca0de4e202fe8bde54ce441378be3d237f04b0c634fd059"
+    "frontend-modern/src/components/Settings/updateHistoryPresentation.ts": "c8fc1720f30dd098ca0de4e202fe8bde54ce2441378be3d237f04b0c634fd059"
   },
   "routes": [
     "/settings/system-updates"
