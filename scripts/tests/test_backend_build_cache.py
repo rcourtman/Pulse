@@ -533,7 +533,19 @@ func TestTrailing(t *testing.T) { record(t) }
             temp = Path(temporary)
             root = temp / "repo"
             gocache = temp / "gocache"
-            gocache.mkdir()
+            prewarmed = os.environ.get("PULSE_GO_STDLIB_GOCACHE", "").strip()
+            hex_chars = frozenset("0123456789abcdef")
+            if prewarmed and Path(prewarmed).is_dir() and any(
+                len(entry.name) == 2
+                and all(ch in hex_chars for ch in entry.name)
+                and entry.is_dir()
+                for entry in Path(prewarmed).iterdir()
+            ):
+                # Seed only pure Go standard-library objects into this isolated
+                # GOCACHE copy so the fixture does not recompile stdlib from scratch.
+                shutil.copytree(prewarmed, gocache)
+            else:
+                gocache.mkdir()
             (root / "scripts").mkdir(parents=True)
             for script in ("compile-go-tests.sh", "select-go-test-compile-packages.py"):
                 shutil.copyfile(ROOT / "scripts" / script, root / "scripts" / script)

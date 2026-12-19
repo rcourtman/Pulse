@@ -1291,10 +1291,67 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Go
+        id: go-setup
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+
+      # Pre-warm only pure Go standard-library objects (no repo source or modules)
+      # so concurrent Go fixture suites do not race to compile -race stdlib from
+      # scratch on every PR. Cache transport is optional; smoke tests remain required.
+      - name: Restore Go stdlib cache for script smoke fixtures
+        id: stdlib-cache
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/go-stdlib-gocache
+          key: script-smoke-go-stdlib-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}
+
+      - name: Warm Go stdlib cache for script smoke fixtures
+        if: steps.stdlib-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          stdlib_cache="${RUNNER_TEMP}/go-stdlib-gocache"
+          rm -rf "$stdlib_cache"
+          mkdir -p "$stdlib_cache"
+          work_dir="$(mktemp -d)"
+          trap 'rm -rf "$work_dir"' EXIT
+          (
+            cd "$work_dir"
+            GOCACHE="$stdlib_cache" GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+              go build -race os os/exec testing testing/internal/testdeps &
+            pid1=$!
+            GOCACHE="$stdlib_cache" GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+              go build os testing testing/internal/testdeps &
+            pid2=$!
+            GOCACHE="$stdlib_cache" GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+              CGO_ENABLED=0 GOFLAGS= go build -trimpath -buildvcs=false os &
+            pid3=$!
+            wait "$pid1" "$pid2" "$pid3"
+          )
+
+      - name: Save Go stdlib cache for script smoke fixtures
+        if: steps.stdlib-cache.outputs.cache-hit != 'true' && matrix.shard == 0
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/go-stdlib-gocache
+          key: ${{ steps.stdlib-cache.outputs.cache-primary-key }}
+
+      - name: Seed Go build cache with stdlib objects
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          stdlib_cache="${RUNNER_TEMP}/go-stdlib-gocache"
+          if [ -d "$stdlib_cache" ] && [ -n "$(ls -A "$stdlib_cache")" ]; then
+            go_cache="$(go env GOCACHE)"
+            if [ -n "$go_cache" ] && [ "$go_cache" != "off" ]; then
+              mkdir -p "$go_cache"
+              cp -rn "$stdlib_cache"/. "$go_cache"/
+            fi
+          fi
 
       - name: Provide frontend embed stub
         run: |
@@ -1306,6 +1363,7 @@ jobs:
         # Isolated runners preserve each recipe's deadlines and process cleanup.
         # Discover all suites in both shards; never maintain a second allowlist.
         env:
+          PULSE_GO_STDLIB_GOCACHE: ${{ runner.temp }}/go-stdlib-gocache
           PULSE_SCRIPT_TEST_RECEIPT: ${{ runner.temp }}/script-smoke-${{ matrix.shard }}-${{ github.run_attempt }}.json
           PULSE_SCRIPT_TEST_SOURCE_SHA: ${{ github.sha }}
         run: scripts/tests/run.sh --smoke-shard ${{ matrix.shard }}

@@ -16,6 +16,26 @@ SELECTOR = ROOT / "scripts/select-go-test-compile-packages.py"
 FIXTURE_WORKERS = max(1, min(4, os.cpu_count() or 2))
 
 
+def _prewarmed_stdlib_gocache():
+    candidate = os.environ.get("PULSE_GO_STDLIB_GOCACHE", "").strip()
+    if not candidate:
+        return None
+    path = Path(candidate)
+    if not path.is_dir():
+        return None
+    hex_chars = frozenset("0123456789abcdef")
+    try:
+        has_shard = any(
+            len(entry.name) == 2
+            and all(ch in hex_chars for ch in entry.name)
+            and entry.is_dir()
+            for entry in path.iterdir()
+        )
+    except OSError:
+        return None
+    return path if has_shard else None
+
+
 class LifecycleFixtureCacheWarmupTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -24,6 +44,11 @@ class LifecycleFixtureCacheWarmupTest(unittest.TestCase):
         # scripts/compile-go-tests.sh exercises so each test starts from an
         # isolated GOCACHE copy with zero fixture-module entries instead of
         # recompiling the standard library from scratch five times.
+        prewarmed = _prewarmed_stdlib_gocache()
+        if prewarmed is not None:
+            cls._stdlib_temp = None
+            cls.stdlib_gocache = prewarmed
+            return
         cls._stdlib_temp = tempfile.TemporaryDirectory()
         cls.stdlib_gocache = Path(cls._stdlib_temp.name) / "stdlib-gocache"
         cls.stdlib_gocache.mkdir(parents=True)
@@ -56,7 +81,8 @@ class LifecycleFixtureCacheWarmupTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls._stdlib_temp.cleanup()
+        if cls._stdlib_temp is not None:
+            cls._stdlib_temp.cleanup()
         super().tearDownClass()
 
     def setUp(self):
