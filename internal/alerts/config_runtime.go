@@ -60,6 +60,7 @@ func (m *Manager) ApplyConfigUpdate(update []byte) (AlertConfig, error) {
 // Capture only owned fields while reconciling under m.mu. A stalled log
 // writer must not keep a different resource from evaluating an alert.
 type alertConfigDiagnostics struct {
+	packageEvents  notificationPolicyDiagnostics
 	normalization  func()
 	report         bool
 	activation     string
@@ -71,6 +72,7 @@ type alertConfigDiagnostics struct {
 }
 
 func (d alertConfigDiagnostics) emit() {
+	d.packageEvents.emit()
 	if d.normalization != nil {
 		d.normalization()
 	}
@@ -135,6 +137,7 @@ func (m *Manager) updateConfigLocked(config AlertConfig) alertConfigDiagnostics 
 			m.clearUnretainedRecoveryAlertsLocked("backup-age", "", nil)...)
 	}
 
+	m.retirePackageAlertsNoLock(nil, &diagnostics.packageEvents)
 	diagnostics.policyClears = m.reconcileMutedDockerContainersNoLock()
 	diagnostics.policyClears = append(diagnostics.policyClears, m.applyGlobalOfflineSettingsLocked()...)
 
@@ -524,6 +527,10 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 	for storageKey, alert := range m.activeAlerts {
 		alertID := effectiveAlertID(alert, storageKey)
 		backfillCanonicalIdentity(alert)
+		if alert.Type == packageUpdateAlert {
+			// A policy edit is not a package recovery.
+			continue
+		}
 		if alert.Type == "docker-container-update" || strings.HasPrefix(alertID, "docker-container-update-") {
 			if m.shouldResolveDockerContainerUpdateAlertLocked(alert) {
 				alertsToResolve = append(alertsToResolve, alertID)

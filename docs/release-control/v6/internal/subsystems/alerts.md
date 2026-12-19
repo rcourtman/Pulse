@@ -1792,6 +1792,13 @@ timeline says the alert moved instead of "Alert resolved: <breach message>".
 
 ## Completion Obligations
 
+In development builds the package threshold is off by default. A positive
+minimum evaluates current, consenting APT reports and independently checked
+Proxmox node counts once per machine. Conflicting counts, lost consent and
+missing evidence retire warnings silently. Only a current count below the
+minimum can resolve a warning. Restored acknowledgements must survive a
+restart. Release builds ignore this policy and exclude its occurrences.
+
 1. Update alert spec/evaluator tests when a new rule kind is added
 2. Update this contract if alert truth or identity rules change
 3. Route runtime changes through the explicit alert proof policies in `registry.json`; default fallback proof routing is not allowed

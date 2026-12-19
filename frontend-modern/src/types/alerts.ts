@@ -129,6 +129,7 @@ export type ActivationState = 'pending_review' | 'active' | 'snoozed';
 
 export interface AlertConfig {
   identitySchemaVersion?: number;
+  packageUpdateMinimum?: number;
   enabled: boolean;
   activationState?: ActivationState;
   observationWindowHours?: number;

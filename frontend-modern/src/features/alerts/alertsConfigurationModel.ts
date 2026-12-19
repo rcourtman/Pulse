@@ -1,3 +1,4 @@
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import type {
   AlertConfig,
   ActivationState,
@@ -148,6 +149,7 @@ const QUIET_HOUR_WEEKDAYS = [
 
 export interface AlertsConfigurationSnapshot extends Record<DisableAllKey, boolean> {
   identitySchemaVersion: number;
+  packageUpdateMinimum: number;
   scheduleQuietHours: QuietHoursConfig;
   scheduleCooldown: CooldownConfig;
   scheduleGrouping: GroupingConfig;
@@ -348,6 +350,7 @@ export function createDefaultAlertsConfigurationSnapshot(): AlertsConfigurationS
   return {
     ...disableAll,
     identitySchemaVersion: 0,
+    packageUpdateMinimum: 0,
     scheduleQuietHours: createDefaultQuietHours(),
     scheduleCooldown: createDefaultCooldown(),
     scheduleGrouping: createDefaultGrouping(),
@@ -387,6 +390,7 @@ export function createDefaultAlertsConfigurationSnapshot(): AlertsConfigurationS
 export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConfigurationSnapshot {
   const snapshot = createDefaultAlertsConfigurationSnapshot();
 
+  snapshot.packageUpdateMinimum = config.packageUpdateMinimum ?? 0;
   snapshot.identitySchemaVersion = Math.max(0, Math.trunc(config.identitySchemaVersion ?? 0));
 
   if (config.guestDefaults) {
@@ -839,6 +843,9 @@ export function buildAlertsConfigurationPayload({
   return {
     alertConfig: {
       identitySchemaVersion: snapshot.identitySchemaVersion || undefined,
+      ...(isFeatureAvailable('softwareUpdates')
+        ? { packageUpdateMinimum: snapshot.packageUpdateMinimum }
+        : {}),
       enabled: alertsActivationConfig?.enabled ?? true,
       activationState: alertsActivationState ?? undefined,
       activationTime: alertsActivationConfig?.activationTime ?? undefined,

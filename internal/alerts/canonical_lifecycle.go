@@ -40,6 +40,9 @@ type canonicalLifecycleAlertParams struct {
 }
 
 type canonicalStatefulAlertParams struct {
+	// Recheck policy under the same lock as admission if it could have
+	// changed while the detector was preparing evidence.
+	PolicyDisabledNoLock  func() bool
 	Spec                  alertspecs.ResourceAlertSpec
 	Evidence              alertspecs.AlertEvidence
 	RecoveryConfirmations int
@@ -675,6 +678,9 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		}
 		migrationLog.emit()
 	}()
+	if params.PolicyDisabledNoLock != nil && params.PolicyDisabledNoLock() {
+		return alertspecs.EvaluationResult{}, false
+	}
 	if m.dockerContainerResourceMutedNoLock(params.Spec.ResourceID) {
 		return alertspecs.EvaluationResult{}, false
 	}
