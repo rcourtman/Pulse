@@ -260,6 +260,17 @@ func (n *NotificationManager) renderWebhookPayloadJSON(webhook WebhookConfig, da
 		// passes here so Pushover receives a valid Unix timestamp, bounded
 		// fields, no blank device, and emergency retry/expire when priority=2.
 		return fitPushoverPayload(jsonData), nil
+	case "slack":
+		// Every Slack send (live, grouped, resolved, enhanced and test) passes
+		// here so Block Kit text lengths, block/field/context counts, and
+		// non-empty text requirements stay within Slack's documented limits.
+		return fitSlackPayload(jsonData), nil
+	case "pagerduty":
+		// Every PagerDuty send (live, grouped, resolved, enhanced and test)
+		// passes here so Events API v2 receives non-empty source/summary within
+		// 1,024 chars, deterministic dedup_key <= 255 chars, valid severity,
+		// and only valid HTTP(S) client_url/links.
+		return fitPagerDutyPayload(jsonData), nil
 	default:
 		return jsonData, nil
 	}
@@ -385,6 +396,10 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 				primaryAlert.Message = discordGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if strings.TrimSpace(webhook.Template) != "" {
 				primaryAlert.Message = fmt.Sprintf("%s\\n\\nAll %d alerts:\\n%s", primaryAlert.Message, len(alertList), strings.Join(otherAlerts, "\\n"))
+			} else if webhook.Service == "slack" {
+				primaryAlert.Message = slackGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
+			} else if webhook.Service == "pagerduty" {
+				primaryAlert.Message = pagerDutyGroupedSummary(primaryAlert.Message, len(alertList), otherAlerts)
 			} else {
 				primaryAlert.Message = fmt.Sprintf("%s\n\nAll %d alerts:\n%s", primaryAlert.Message, len(alertList), strings.Join(otherAlerts, "\n"))
 			}
@@ -496,6 +511,8 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 		if webhook.Service == "pushover" && strings.TrimSpace(webhook.Template) == "" {
 			detailsLen := pushoverBuiltInResolvedDetailsLen(data)
 			data.Message = pushoverGroupedResolvedMessage(len(alertList), names, pushoverMessageLimit-detailsLen)
+		} else if webhook.Service == "slack" && strings.TrimSpace(webhook.Template) == "" {
+			data.Message = slackGroupedResolvedMessage(len(alertList), names)
 		} else {
 			data.Message = fmt.Sprintf("%d alerts resolved: %s", len(alertList), strings.Join(names, "; "))
 		}

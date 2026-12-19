@@ -185,6 +185,58 @@ against a local receiver that enforces Pushover's documented rules and returns
 HTTP 400 on any violation. This is source validation against documented limits,
 not a Pushover-server acceptance result.
 
+### Fit Slack and PagerDuty payloads and built-in templates to provider limits
+
+Slack Incoming Webhooks reject a whole Block Kit payload with HTTP 400
+(`invalid_blocks` / `no_text`) when block, field, or context counts exceed
+their limits, when any `header` (150), `section.text` (3,000), `section.fields`
+(2,000), or `context` (3,000) text object is blank or oversized, or when a
+section has neither text nor fields. PagerDuty Events API v2 rejects
+`POST /v2/enqueue` with HTTP 400 when `payload.summary` is blank or exceeds
+1,024 characters, `payload.source` is blank (affecting node-less system or
+availability alerts), `dedup_key` exceeds 255 characters, `payload.severity` is
+invalid, or `client_url` / `links[].href` is empty or not an HTTP(S) URL. The
+queue settles HTTP 400 as a terminal `rejected` failure that retries cannot
+fix.
+
+- The built-in Slack firing template emits the `View in <URL|Pulse> | ` link
+  prefix only when `AlertURL` is non-empty instead of rendering a broken
+  `View in <|Pulse>` link.
+- The built-in PagerDuty firing template falls back from `Node` to
+  `ResourceName` to `"pulse-monitoring"` for `payload.source`, and emits
+  `client_url` and `links` only when `AlertURL` is non-empty.
+- Before sending, every Slack body (live, grouped, resolved, enhanced and Test,
+  built-in or custom template) passes through `renderWebhookPayloadJSON`, which
+  applies `fitSlackPayload`. It bounds top-level `text` (40,000), caps `blocks`
+  and `attachments[].blocks` at 50, truncates text objects without splitting
+  UTF-8, caps `section.fields` and `context.elements` at 10, drops blank text
+  objects and emptied blocks, and supplies `"Pulse Alert"` in top-level `text`
+  if fitting removes all blocks without attachments. Already-valid JSON bodies
+  and non-object bodies are returned byte for byte unchanged.
+- Before sending, every PagerDuty body passes through `renderWebhookPayloadJSON`,
+  which applies `fitPagerDutyPayload`. It deterministically shortens any
+  `dedup_key` over 255 code points with a 16-hex SHA-256 suffix so `trigger`
+  and `resolve` events still correlate, omits invalid or blank `client_url`,
+  `links`, `images`, and `payload.timestamp` values, fills blank `payload.source`
+  and `payload.summary`, truncates `payload.summary` to 1,024 code points, and
+  normalizes `payload.severity` to `critical`, `error`, `warning`, or `info`.
+  Already-valid JSON bodies and non-object bodies are returned byte for byte
+  unchanged.
+- Grouped Slack firing and resolved notifications (`slackGroupedMessage`,
+  `slackGroupedResolvedMessage`) and grouped PagerDuty firing notifications
+  (`pagerDutyGroupedSummary`) keep their existing format unchanged when they
+  fit, and otherwise keep whole entries and end with `… and K more not shown`.
+  Queue-level partitioning (as Telegram does) is not implemented for Slack or
+  PagerDuty.
+
+`slack_payload_budget_test.go` and `pagerduty_payload_budget_test.go` verify
+byte-identical pass-through, UTF-8 truncation, blank/oversized fields,
+deterministic `dedup_key` correlation across `trigger` and `resolve`, oversized
+grouped batches, node-less alerts without a public URL, and `SendTestWebhook`
+against strict local receivers enforcing Slack Block Kit and PagerDuty Events
+API v2 validation rules. This is source validation against documented limits,
+not a live Slack or PagerDuty acceptance result.
+
 ### Request-owned HTTP transports release completed connections
 
 HTTP Apprise creates a client for each delivery. A webhook request also owns
