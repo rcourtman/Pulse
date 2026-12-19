@@ -145,7 +145,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"elements": [
 							{
 								"type": "mrkdwn",
-								"text": "View in <{{.AlertURL | jsonString}}|Pulse> | Alert Identifier: {{.ID | jsonString}}"
+								"text": "{{if .AlertURL}}View in <{{.AlertURL | jsonString}}|Pulse> | {{end}}Alert Identifier: {{.ID | jsonString}}"
 							}
 						]
 					}
@@ -278,7 +278,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 					"summary": "{{.Message | jsonString}}",
 					"timestamp": "{{.Timestamp | jsonString}}",
 					"severity": "{{if eq .Level "critical"}}critical{{else if eq .Level "warning"}}warning{{else}}info{{end}}",
-					"source": "{{.Node | jsonString}}",
+					"source": "{{if .Node}}{{.Node | jsonString}}{{else if .ResourceName}}{{.ResourceName | jsonString}}{{else}}pulse-monitoring{{end}}",
 					"component": "{{.ResourceName | jsonString}}",
 					"group": "{{.Type | jsonString}}",
 					"class": "{{.Type | jsonString}}",
@@ -291,12 +291,12 @@ func GetWebhookTemplates() []WebhookTemplate {
 						"instance": "{{.Instance | jsonString}}"
 					}
 				},
-				"client": "Pulse Monitoring",
-				"client_url": "{{.AlertURL | jsonString}}",
+				{{if .AlertURL}}"client_url": "{{.AlertURL | jsonString}}",
 				"links": [{
 					"href": "{{.AlertURL | jsonString}}",
 					"text": "View in Pulse"
-				}]
+				}],{{end}}
+				"client": "Pulse Monitoring"
 			}`,
 			ResolvedPayloadTemplate: `{
 				"routing_key": "{{.CustomFields.routing_key | jsonString}}",
