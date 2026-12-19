@@ -234,7 +234,7 @@ class WebhookVerificationDocsTest(unittest.TestCase):
         for phrase in (
             "| **Mattermost** | `https://{your-mattermost-server}/hooks/{webhook_id}` |",
             "`{{.ResolvedAt}}`, `{{.ResolvedAtISO}}`",
-            "Optional `priority` (`-2` to `2`) and `sound` override the level-based defaults, `device` targets a specific device instead of all devices, and for emergency `priority` `2`, optional `retry` (seconds, default `60`, minimum `30`) and `expire` (seconds, default `3600`, maximum `10800`) control repeat delivery.",
+            "Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults.",
             "Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers.",
             "For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`).",
             "**Mattermost**: uses an incoming webhook URL (`https://{your-mattermost-server}/hooks/{webhook_id}`)",

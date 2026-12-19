@@ -2392,4 +2392,4 @@ min 30s) and `expire` (default 3600s, max 10800s) custom fields for emergency
 `priority: 2`. `TestGetWebhookTemplates_PushoverSettings` in
 `internal/notifications/templates_test.go` pins the instruction text and
 conditional template fields; `scripts/tests/test_webhook_verification_docs.py`
-pins `docs/WEBHOOKS.md` and its in-app Help mirror against the template.
+pins the same instruction text in the template source.
