@@ -787,8 +787,8 @@ occurrence must appear once, in order within its group, with its start time and
 resolution timestamp intact. The fixture does not change production deadlines,
 rate limits, or retries. It checks unseen-destination and
 unannounced-alert suppression, per-occurrence resolution metadata, eleven
-recovery renderers, individual PagerDuty keys, and the disabled-grouping burst's
-rate-limit/dead-letter consequence. The HTTP adapter is in-process; queue and
+recovery renderers, individual PagerDuty keys, and the six individual deliveries
+queued for retry when the ungrouped burst exceeds the destination rate limit. The HTTP adapter is in-process; queue and
 receipt persistence are real. Focused and race runs establish this synthetic
 boundary, not a full notification-suite result, installed monitor recovery,
 provider acceptance, reporter confirmation or release qualification. The existing
@@ -2141,6 +2141,12 @@ projection cannot omit that destination or its actual queue outcome after reopen
 The checkpoint evidence-failure regression covers this interrupted boundary.
 
 ### Progressive queue retry and rate-limit backoff (20 November 2026)
+
+Ordinary alert dispatch and firing groups saved at shutdown inherit the
+queue's retry limit at admission. The saved row carries that limit across a
+restart. `TestOriginalAlertDeliveredAfterTwoMinuteOutage` sends one alert and
+checks that the same queue row delivers its original occurrence after the
+destination recovers, including when the firing group was buffered at shutdown.
 
 `NotificationQueue` keeps `defaultQueueMaxAttempts = 8` with fast initial
 retries (`1s`, `2s`, `4s` for attempts 0–2) so transient blips and delivery
