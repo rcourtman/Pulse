@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
@@ -1141,6 +1142,63 @@ func TestPublicURLCaptureLeavesBasicCredentialsToAuthentication(t *testing.T) {
 	}
 	if cfg.PublicURL != "https://pulse.example.test" || !cfg.PublicURLAutoDetected {
 		t.Fatalf("authenticated Basic request did not capture the public URL: %q", cfg.PublicURL)
+	}
+}
+
+// A browser fetches the web app manifest and install icons before anyone signs
+// in, so they must stay reachable without credentials on a password-protected
+// instance and carry real content types (frontend assets are served nosniff).
+func TestInstallMetadataServedWithoutAuthentication(t *testing.T) {
+	t.Setenv("PULSE_AUTH_BYPASS", "false")
+	t.Setenv("FRONTEND_DEV_SERVER", "")
+	resetDevProxy()
+	resetFailedLogins()
+	t.Cleanup(resetFailedLogins)
+	hashed, err := auth.HashPassword("Correct-Horse-9battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	frontendDir := t.TempDir()
+	files := map[string]string{
+		"/index.html":           "<html>ok</html>",
+		"/manifest.webmanifest": `{"name":"Pulse"}`,
+		"/apple-touch-icon.png": "\x89PNG\r\n\x1a\n",
+		"/pwa-192.png":          "\x89PNG\r\n\x1a\n",
+		"/pwa-512.png":          "\x89PNG\r\n\x1a\n",
+		"/pwa-maskable-512.png": "\x89PNG\r\n\x1a\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(frontendDir+name, []byte(body), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	t.Setenv("PULSE_FRONTEND_DIR", frontendDir)
+
+	dataPath := t.TempDir()
+	cfg := &config.Config{DataPath: dataPath, ConfigPath: dataPath, AuthUser: "admin", AuthPass: hashed}
+	router := newTestRouter(t, cfg, nil, nil, nil, nil, "test")
+
+	for path, want := range map[string]string{
+		"/manifest.webmanifest": "application/manifest+json",
+		"/apple-touch-icon.png": "image/png",
+		"/pwa-192.png":          "image/png",
+		"/pwa-512.png":          "image/png",
+		"/pwa-maskable-512.png": "image/png",
+	} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://pulse.example.test"+path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("unauthenticated %s status = %d, want %d", path, rec.Code, http.StatusOK)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != want {
+			t.Fatalf("%s content type = %q, want %q", path, ct, want)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://pulse.example.test/api/state", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated /api/state status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
 }
 

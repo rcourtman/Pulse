@@ -167,6 +167,32 @@ describe('NodesAPI', () => {
       });
     });
 
+    it('keeps a disabled PBS backup snapshot collector false through read and update', async () => {
+      const saved = {
+        id: 'pbs-0',
+        type: 'pbs',
+        name: 'Off-site PBS',
+        host: 'https://pbs.example.invalid:8007',
+        user: 'pulse@pbs',
+        verifySSL: true,
+        monitorBackups: false,
+        monitorDatastores: true,
+        monitorSyncJobs: false,
+        monitorVerifyJobs: false,
+        monitorPruneJobs: false,
+        monitorGarbageJobs: false,
+        excludeDatastores: [],
+      } as NodeConfig;
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce([saved]);
+      const [read] = await NodesAPI.getNodes();
+      expect(read).toMatchObject({ type: 'pbs', monitorBackups: false, monitorDatastores: true });
+
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce({ success: true });
+      await NodesAPI.updateNode('pbs-0', { ...read, name: 'Off-site PBS renamed' });
+      const body = JSON.parse(vi.mocked(apiFetchJSON).mock.calls[1][1]!.body as string);
+      expect(body).toMatchObject({ monitorBackups: false, monitorDatastores: true });
+    });
+
     it('preserves nodes without array clusterEndpoints', async () => {
       const mockNodes = [
         {

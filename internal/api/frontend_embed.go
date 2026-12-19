@@ -280,6 +280,13 @@ func serveFrontendHandler() http.HandlerFunc {
 						contentType = "application/json"
 					} else if strings.HasSuffix(lookupPath, ".svg") {
 						contentType = "image/svg+xml"
+					} else if strings.HasSuffix(lookupPath, ".png") {
+						// Install icons (/pwa-*.png, /apple-touch-icon.png) are
+						// served with nosniff; give them their real type rather
+						// than relying on each client to tolerate octet-stream.
+						contentType = "image/png"
+					} else if strings.HasSuffix(lookupPath, ".webmanifest") {
+						contentType = "application/manifest+json"
 					} else if strings.HasSuffix(lookupPath, ".md") {
 						// Shipped docs (/docs/*.md) open in a browser tab from
 						// in-app links; text/plain renders them readable instead

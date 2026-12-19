@@ -6,6 +6,7 @@ import { renderMarkdown } from '@/components/AI/aiChatUtils';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { StatusIndicatorBadge } from '@/components/shared/StatusIndicatorBadge';
 import { RunToolCallTrace } from './RunToolCallTrace';
+import { sessionCanOpenPatrolSettingsLinks } from '@/features/patrol/patrolSessionAccess';
 import {
   formatDurationMs,
   formatPatrolRuntimeFailureDetail,
@@ -169,7 +170,10 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
   const runErrorSummary = formatPatrolRuntimeFailureDetail(run.error_summary);
   const runErrorDetail = formatPatrolRuntimeFailureDetail(run.error_detail);
   const hasRunErrorDetail = run.error_count > 0 && (runErrorSummary || runErrorDetail);
-  const primaryAction = getPatrolRunPrimaryActionPresentation(run);
+  const runPrimaryAction = getPatrolRunPrimaryActionPresentation(run);
+  // The error text stays visible to every viewer; only sessions that can open
+  // Patrol settings get the link to fix the model there.
+  const primaryAction = () => (sessionCanOpenPatrolSettingsLinks() ? runPrimaryAction : undefined);
 
   return (
     <div
@@ -233,7 +237,7 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
                     {runErrorDetail}
                   </p>
                 </Show>
-                <Show when={primaryAction}>
+                <Show when={primaryAction()}>
                   {(action) => (
                     <a
                       href={action().href}

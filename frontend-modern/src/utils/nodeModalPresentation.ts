@@ -195,6 +195,7 @@ export function buildNodeModalMonitoringPayload(
       };
     case 'pbs':
       return {
+        monitorBackups: formData.monitorBackups,
         monitorDatastores: formData.monitorDatastores,
         monitorSyncJobs: formData.monitorSyncJobs,
         monitorVerifyJobs: formData.monitorVerifyJobs,

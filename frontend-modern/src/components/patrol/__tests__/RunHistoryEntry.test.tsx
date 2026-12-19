@@ -2,6 +2,8 @@ import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolRunRecord } from '@/api/patrol';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
+import type { SecurityStatusSettingsCapabilities } from '@/types/config';
 import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 import { RunHistoryEntry } from '../RunHistoryEntry';
 
@@ -235,6 +237,87 @@ describe('RunHistoryEntry', () => {
       'href',
       '/settings/pulse-intelligence/patrol',
     );
+  });
+
+  describe('Patrol settings link access', () => {
+    const allSettingsCapabilities = (pulseIntelligenceRead: boolean) =>
+      ({
+        infrastructureRead: true,
+        availabilityRead: true,
+        pulseIntelligenceRead,
+        diagnosticsRead: true,
+        systemLogsRead: true,
+        reportingRead: true,
+        systemSettingsRead: true,
+        patrolRun: true,
+        discoveryRead: true,
+        actionApprove: false,
+        apiAccessRead: false,
+        apiAccessWrite: false,
+        authenticationRead: false,
+        authenticationWrite: false,
+        singleSignOnRead: false,
+        singleSignOnWrite: false,
+        roles: false,
+        users: false,
+        auditLog: false,
+        auditWebhooksRead: false,
+        auditWebhooksWrite: false,
+        relayRead: false,
+        relayWrite: false,
+        billingAdmin: false,
+      }) as SecurityStatusSettingsCapabilities;
+
+    const renderFailedRun = () =>
+      render(() => (
+        <RunHistoryEntry
+          run={{
+            ...run,
+            id: 'run-runtime-error-gated',
+            error_count: 1,
+            status: 'error',
+            error_summary: 'Selected model does not support Patrol tools',
+          }}
+          isLive={false}
+          patrolStream={patrolStream}
+          selected={true}
+          onSelect={vi.fn()}
+        />
+      ));
+
+    afterEach(() => {
+      // Restore the auth-free session the rest of this file runs under.
+      syncSessionPresentationPolicy({ requiresAuth: false });
+    });
+
+    it.each([
+      ['read-only demo session', { requiresAuth: false, presentationPolicy: { readOnly: true } }],
+      [
+        'session without Pulse Intelligence settings access',
+        { requiresAuth: true, settingsCapabilities: allSettingsCapabilities(false) },
+      ],
+    ])('keeps the run error but hides Check Patrol model for a %s', (_name, status) => {
+      syncSessionPresentationPolicy(status as Parameters<typeof syncSessionPresentationPolicy>[0]);
+      renderFailedRun();
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Selected model does not support Patrol tools',
+      );
+      expect(screen.queryByRole('link', { name: 'Check Patrol model' })).toBeNull();
+    });
+
+    it('offers Check Patrol model to a session that can open Patrol settings', () => {
+      syncSessionPresentationPolicy({
+        requiresAuth: true,
+        settingsCapabilities: allSettingsCapabilities(true),
+      });
+      renderFailedRun();
+
+      expect(screen.getByRole('link', { name: 'Check Patrol model' })).toHaveAttribute(
+        'href',
+        '/settings/pulse-intelligence/patrol',
+      );
+    });
   });
 
   it('does not show provider settings for healthy runs', () => {

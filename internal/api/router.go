@@ -2484,6 +2484,11 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 				req.URL.Path == "/index.html" ||
 				req.URL.Path == "/favicon.ico" ||
 				req.URL.Path == "/logo.svg" ||
+				req.URL.Path == "/manifest.webmanifest" ||
+				req.URL.Path == "/apple-touch-icon.png" ||
+				req.URL.Path == "/pwa-192.png" ||
+				req.URL.Path == "/pwa-512.png" ||
+				req.URL.Path == "/pwa-maskable-512.png" ||
 				strings.HasSuffix(req.URL.Path, ".js") ||
 				strings.HasSuffix(req.URL.Path, ".css") ||
 				strings.HasSuffix(req.URL.Path, ".map") ||

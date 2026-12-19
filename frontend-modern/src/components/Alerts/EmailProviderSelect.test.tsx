@@ -941,7 +941,7 @@ describe('EmailProviderSelect', () => {
 
   it('warns on port 587 without encryption and port 25 with implicit TLS with one-click fixes', () => {
     const [config, setConfig] = createSignal(
-      makeConfig({ port: 587, tls: false, startTLS: false }),
+      makeConfig({ server: 'smtp.example.com', port: 587, tls: false, startTLS: false }),
     );
     render(() => (
       <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
@@ -962,6 +962,30 @@ describe('EmailProviderSelect', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Switch to None' }));
     expect(config().tls).toBe(false);
     expect(config().startTLS).toBe(false);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('requires an SMTP server only while email notifications are on', () => {
+    const [config, setConfig] = createSignal(makeConfig({ enabled: true, server: '' }));
+    render(() => (
+      <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
+    ));
+
+    const serverInput = screen.getByLabelText('SMTP server');
+    expect(serverInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter an SMTP server, or choose an email provider to fill it in. Without one, no alert email can be sent.',
+    );
+    expect(document.getElementById(serverInput.getAttribute('aria-describedby')!)).toBe(
+      screen.getByRole('alert'),
+    );
+
+    fireEvent.input(serverInput, { target: { value: 'smtp.example.com' } });
+    expect(serverInput).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    setConfig(makeConfig({ enabled: false, server: '' }));
+    expect(serverInput).toHaveAttribute('aria-invalid', 'false');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -988,7 +1012,7 @@ describe('EmailProviderSelect', () => {
   });
 
   it('flags out-of-range SMTP ports and resets them to 587 on blur', () => {
-    const [config, setConfig] = createSignal(makeConfig({ port: 587 }));
+    const [config, setConfig] = createSignal(makeConfig({ server: 'smtp.example.com', port: 587 }));
     render(() => (
       <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
     ));
@@ -1008,7 +1032,7 @@ describe('EmailProviderSelect', () => {
 
   it('warns on comma- or semicolon-separated recipients and splits them onto separate lines on click', () => {
     const [config, setConfig] = createSignal(
-      makeConfig({ to: ['ops@example.com, oncall@example.com'] }),
+      makeConfig({ server: 'smtp.example.com', to: ['ops@example.com, oncall@example.com'] }),
     );
     render(() => (
       <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
