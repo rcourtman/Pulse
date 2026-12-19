@@ -395,6 +395,26 @@ share its rate-limit state without mutating its configuration. Saved settings
 and already-admitted queue snapshots remain independent. This does not refresh
 retained destinations or credentials after an edit, or add automatic replay.
 
+Plain, implicit-TLS and STARTTLS email delivery and `TestConnection` explicitly
+introduce the client with `client.Hello(...)` using a valid ASCII FQDN rather
+than `net/smtp`'s default `EHLO localhost`: preferring a valid FQDN OS hostname,
+then the configured `From` address domain (for Docker/LXC containers whose OS
+hostname is bare), and finally `pulse.local`. STARTTLS reuses that same client
+name on the post-upgrade `EHLO`. `buildMultipartEmailMessage` and
+`buildMultipartEmailMessageWithAttachments` emit a unique per-send RFC 5322
+`Message-ID` combining `now.UnixNano()` with 8 random hex bytes (atomic
+sequence fallback) and the sender's valid FQDN domain (falling back to the
+resolved EHLO FQDN, never `@pulse-monitoring`), while keeping
+`alertThreadMessageID` unchanged for `In-Reply-To`/`References`.
+`negotiateAuth` also recognises legacy `AUTH=LOGIN` and `AUTH=PLAIN` EHLO
+advertisements alongside standard `AUTH <mechanisms>` while preserving `PLAIN`
+preference, unsupported-mechanism refusal, and the legacy empty-AUTH probe.
+`email_smtp_identity_test.go` verifies FQDN validation, strict-MTA wire sessions
+(refusing non-FQDN `EHLO` with 504 and non-FQDN `Message-ID` with 550 across
+plain/TLS/STARTTLS and `TestConnection`), same-timestamp `Message-ID`
+uniqueness, EHLO error classification, and legacy `AUTH=` negotiation; this is
+synthetic wire proof, not attribution of fleet SMTP rejection counters.
+
 ### Delivery verdicts survive session cleanup and interrupted diagnostics
 
 A successful final SMTP DATA reply establishes server acceptance. Plain SMTP,

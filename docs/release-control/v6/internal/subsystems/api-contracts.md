@@ -14236,6 +14236,10 @@ separate retry classification. Reporting also inherits the notification-owned
 [provider authentication and per-delivery envelope boundary](notifications.md#smtp-authentication-and-envelopes-belong-to-each-delivery).
 It must not suppress a supported provider's default SMTP username or mutate
 another delivery's configuration when preparing a report.
+Report attachment delivery and `POST /api/notifications/test` also inherit the
+shared SMTP client's valid-FQDN `EHLO` greeting (never `net/smtp`'s default
+`localhost`), unique sender-domain FQDN `Message-ID` headers, and legacy
+`AUTH=LOGIN` / `AUTH=PLAIN` negotiation (`email_smtp_identity_test.go`).
 That transport stops on authentication,
 configuration, or rejection failures and preserves temporary-failure retries.
 Its returned failure retains the structured cause and actual attempt count.
