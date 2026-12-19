@@ -745,8 +745,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require applicable triage proof when runtime is not applicable
-        if: always() && needs.changes.outputs.code == 'false'
+      # Mixed changes also run the application suites, but none of those run
+      # the issue-event tests. Without this verdict a failed triage check is
+      # advisory, and published main then skips issue label sync.
+      - name: Require applicable triage proof
+        if: always()
         env:
           TRIAGE_REQUIRED: ${{ needs.changes.outputs.triage_helper }}
           TRIAGE_RESULT: ${{ needs.triage-helper.result }}
