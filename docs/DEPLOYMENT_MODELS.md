@@ -158,9 +158,11 @@ administrators who can open update settings
 unpacks the archive on disk rather than in a `/tmp` that is a `tmpfs` backed by
 host RAM, unless no disk location has room. An update started from an earlier
 Pulse version can still pick that `/tmp` and unpack the archive into container
-RAM alongside the running Pulse process. If an update stalls after checksum verification or leaves
-an `In progress` row in Update History, do not retry from the UI: check
-`systemctl is-active pulse` and follow
+RAM alongside the running Pulse process. If an update stalls after checksum verification or shows an `In progress` row in
+Update History while stalled, that row does not prove an updater is still
+running, and once Pulse starts again the interrupted attempt is listed as
+`Failed` because Pulse stopped before it finished. Do not retry from the UI:
+check `systemctl is-active pulse` and follow
 [low-memory LXC extraction-stall recovery](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
 to stop Pulse first (`sudo systemctl stop pulse`) and run a signed manual update
 on disk.
