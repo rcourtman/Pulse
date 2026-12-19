@@ -16,6 +16,62 @@ if (E2E_TIER && E2E_TIER !== 'stable' && E2E_TIER !== 'probation') {
 // Stable tier ignores probation specs; probation tier runs only them.
 const TIER_IGNORE = E2E_TIER === 'stable' ? PROBATION_SPECS : [];
 
+const KNOWN_PROJECTS = new Set(['chromium', 'mobile-chrome', 'mobile-safari']);
+
+function parseProjectSpecsOverride(
+  raw: string,
+  tier: string,
+): Record<string, string[]> | null {
+  if (!raw) return null;
+  if (tier !== 'probation') {
+    throw new Error(
+      `PULSE_E2E_PROJECT_SPECS_JSON is only supported when PULSE_E2E_TIER="probation" (got "${tier}")`,
+    );
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(
+      `PULSE_E2E_PROJECT_SPECS_JSON is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('PULSE_E2E_PROJECT_SPECS_JSON must be a JSON object mapping project names to spec arrays');
+  }
+  const result: Record<string, string[]> = {};
+  let totalSpecs = 0;
+  for (const [projectName, specs] of Object.entries(parsed)) {
+    if (!KNOWN_PROJECTS.has(projectName)) {
+      throw new Error(`PULSE_E2E_PROJECT_SPECS_JSON contains unknown project "${projectName}"`);
+    }
+    if (!Array.isArray(specs)) {
+      throw new Error(`PULSE_E2E_PROJECT_SPECS_JSON["${projectName}"] must be an array of spec paths`);
+    }
+    for (const spec of specs) {
+      if (
+        typeof spec !== 'string' ||
+        !/^[A-Za-z0-9._/-]+\.spec\.ts$/.test(spec) ||
+        spec.startsWith('/') ||
+        spec.includes('..')
+      ) {
+        throw new Error(`PULSE_E2E_PROJECT_SPECS_JSON["${projectName}"] contains invalid spec path "${String(spec)}"`);
+      }
+    }
+    result[projectName] = specs;
+    totalSpecs += specs.length;
+  }
+  if (totalSpecs === 0) {
+    throw new Error('PULSE_E2E_PROJECT_SPECS_JSON must select at least one spec');
+  }
+  return result;
+}
+
+const PROJECT_SPECS_OVERRIDE = parseProjectSpecsOverride(
+  String(process.env.PULSE_E2E_PROJECT_SPECS_JSON || '').trim(),
+  E2E_TIER,
+);
+
 // CI runs both tiers inside one job; separate output roots keep the
 // probation pass from clobbering the stable pass's report and artifacts.
 const REPORT_DIR = process.env.PULSE_E2E_REPORT_DIR || 'playwright-report';
@@ -139,7 +195,17 @@ export default defineConfig({
     //   name: 'webkit',
     //   use: { ...devices['Desktop Safari'] },
     // },
-  ],
+  ].flatMap((project) => {
+    if (!PROJECT_SPECS_OVERRIDE) return [project];
+    const assigned = PROJECT_SPECS_OVERRIDE[project.name] ?? [];
+    if (assigned.length === 0) return [];
+    return [
+      {
+        ...project,
+        testMatch: assigned.map((spec) => `**/${spec}`),
+      },
+    ];
+  }),
 
   /* Run local dev server before starting the tests */
   // We use docker-compose instead, managed via npm scripts

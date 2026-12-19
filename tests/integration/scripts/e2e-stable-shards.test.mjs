@@ -238,7 +238,7 @@ test('weights file has valid positive numbers and covers all live stable specs',
   }
 });
 
-test('run-playwright.mjs applies weighted stable sharding end-to-end and passes probation through', async (t) => {
+test('run-playwright.mjs applies weighted stable sharding end-to-end and passes untiered invocations through', async (t) => {
   const stubDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pulse-weighted-shard-'));
   t.after(() => fs.rm(stubDir, { recursive: true, force: true }));
 
@@ -276,8 +276,8 @@ fs.writeFileSync(${JSON.stringify(recordFile)}, JSON.stringify(process.argv.slic
   await execute(
     process.execPath,
     ['./scripts/run-playwright.mjs', '--shard=2/4'],
-    { cwd: integrationRoot, env: { ...baseEnv, PULSE_E2E_TIER: 'probation' }, timeout: 10000 },
+    { cwd: integrationRoot, env: { ...baseEnv, PULSE_E2E_TIER: '' }, timeout: 10000 },
   );
-  const probationArgs = JSON.parse(await fs.readFile(recordFile, 'utf8'));
-  assert.deepEqual(probationArgs, ['playwright', 'test', '--shard=2/4']);
+  const untieredArgs = JSON.parse(await fs.readFile(recordFile, 'utf8'));
+  assert.deepEqual(untieredArgs, ['playwright', 'test', '--shard=2/4']);
 });
