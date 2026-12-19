@@ -197,3 +197,31 @@ func TestTenantAdministratorCannotReachLoopbackThroughBlankSMTPServer(t *testing
 		t.Fatalf("blank SMTP server reached the loopback listener %d times", got)
 	}
 }
+
+// Refusing a blank SMTP server removed the implicit route to a mail relay on
+// the Pulse host. The instance operator's route stays: naming the server's own
+// loopback explicitly saves and dials it, because the instance administrator
+// carries no tenant outbound policy. The alerting Help's upgrade guidance for
+// local mail relays depends on this.
+func TestInstanceAdministratorCanNameLoopbackSMTPServerExplicitly(t *testing.T) {
+	router := notificationAuthorityRouter(t)
+	port, accepted := loopbackListener(t)
+
+	settings := fmt.Sprintf(`{"enabled":true,"server":"127.0.0.1","port":%d,"from":"a@example.com","to":["b@example.com"]}`, port)
+	rec := notificationAuthorityRequest(t, router, http.MethodPut, "/api/notifications/email", settings, "platform-admin", "default")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("instance administrator saving a loopback SMTP server = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// The listener closes every connection, so the send itself fails; what
+	// matters is that the instance's own relay address was dialed at all.
+	notificationAuthorityRequest(t, router, http.MethodPost, "/api/notifications/test",
+		`{"method":"email","config":`+settings+`}`, "platform-admin", "default")
+	deadline := time.Now().Add(2 * time.Second)
+	for accepted.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if accepted.Load() == 0 {
+		t.Fatal("instance administrator test mail never reached the loopback SMTP server")
+	}
+}
