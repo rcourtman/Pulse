@@ -20,6 +20,7 @@ import {
   ALERT_DESTINATIONS_PUSH_MINIMUM_SEVERITY_HELP,
   ALERT_DESTINATIONS_PUSH_SETUP_LINK_LABEL,
   ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP,
+  ALERT_DESTINATIONS_APPRISE_API_KEY_REENTRY_ERROR,
   ALERT_DESTINATIONS_APPRISE_ENABLE_FOR_TEST_ERROR,
   ALERT_DESTINATIONS_APPRISE_MISSING_TARGETS_ERROR,
   ALERT_DESTINATIONS_APPRISE_MISSING_SERVER_URL_ERROR,
@@ -47,12 +48,16 @@ import {
   getAlertDestinationsHeldEventsLoading,
   getAlertDestinationsHeldEventsUnavailable,
   getAlertDestinationsTestPausedWarning,
+  getAlertDestinationsAppriseApiKeyIssue,
+  getAlertDestinationsAppriseServerUrlIssue,
+  getAlertDestinationsAppriseServerUrlNotice,
   getAlertDestinationsAppriseTargetsHelp,
   getAlertDestinationsAppriseTestLabel,
   getAlertDestinationsAppriseTestError,
   getAlertDestinationsAppriseTestFailure,
   getAlertDestinationsAppriseTestSuccess,
   getAlertDestinationsAppriseValidationError,
+  isValidAppriseServerUrl,
   getAlertDestinationsConfigLoadError,
   getAlertDestinationsDeliveryHealthDescription,
   getAlertDestinationsDeliveryHealthSummary,
@@ -608,5 +613,130 @@ describe('alert destinations delivery paused copy', () => {
         hasRateLimited: false,
       }),
     ).toBe(getAlertDestinationsDeliveryRetryConfirmation(2));
+  });
+
+  it('validates Apprise HTTP server URLs, offers quick-fixes, and warns on /notify or IP HTTPS', () => {
+    expect(getAlertDestinationsAppriseServerUrlIssue('  ', { required: true })).toEqual({
+      message: 'Enter an Apprise server URL to send HTTP notifications.',
+    });
+    expect(getAlertDestinationsAppriseServerUrlIssue('  ')).toBeNull();
+
+    expect(getAlertDestinationsAppriseServerUrlIssue('apprise.internal:8000')).toEqual({
+      message: 'Apprise server URL must start with http:// or https://.',
+      actionLabel: 'Add https://',
+      suggestedUrl: 'https://apprise.internal:8000',
+    });
+    expect(getAlertDestinationsAppriseServerUrlIssue('ftp://apprise.internal:8000')).toEqual({
+      message: 'Apprise server URL must start with http:// or https://.',
+    });
+    expect(
+      getAlertDestinationsAppriseServerUrlIssue('https://apprise.internal:8000 /notify')?.message,
+    ).toContain('cannot contain spaces or control characters');
+    expect(
+      getAlertDestinationsAppriseServerUrlIssue('https://user:pass@apprise.internal:8000')?.message,
+    ).toContain('Remove credentials (user:pass@)');
+    expect(
+      getAlertDestinationsAppriseServerUrlIssue('https://apprise.internal:8000?tag=prod'),
+    ).toEqual({
+      message: 'Apprise server URL cannot include a query string.',
+      actionLabel: 'Remove query',
+      suggestedUrl: 'https://apprise.internal:8000',
+    });
+    expect(
+      getAlertDestinationsAppriseServerUrlIssue('https://apprise.internal:8000#section'),
+    ).toEqual({
+      message: 'Apprise server URL cannot include a #fragment.',
+      actionLabel: 'Remove fragment',
+      suggestedUrl: 'https://apprise.internal:8000',
+    });
+    expect(
+      getAlertDestinationsAppriseServerUrlIssue('https://apprise.internal:8000?tag=prod#section'),
+    ).toEqual({
+      message: 'Apprise server URL cannot include a query string or #fragment.',
+      actionLabel: 'Remove query & fragment',
+      suggestedUrl: 'https://apprise.internal:8000',
+    });
+    expect(getAlertDestinationsAppriseServerUrlIssue('http://0.0.0.0:8000')?.message).toContain(
+      'unspecified addresses',
+    );
+    expect(getAlertDestinationsAppriseServerUrlIssue('http://169.254.169.254')?.message).toContain(
+      'link-local addresses',
+    );
+    expect(
+      getAlertDestinationsAppriseServerUrlIssue('http://metadata.google.internal')?.message,
+    ).toContain('cloud metadata endpoints');
+    expect(isValidAppriseServerUrl('https://apprise.internal:8000')).toBe(true);
+    expect(isValidAppriseServerUrl('https://apprise.internal:8000?foo=bar')).toBe(false);
+    expect(isValidAppriseServerUrl('https://')).toBe(false);
+
+    expect(
+      getAlertDestinationsAppriseServerUrlNotice('https://apprise.internal:8000/notify', false),
+    ).toEqual({
+      message:
+        'Use the base Apprise server URL without /notify. Pulse appends /notify (or /notify/<config key>) automatically.',
+      actionLabel: 'Use base URL',
+      suggestedUrl: 'https://apprise.internal:8000',
+    });
+    expect(
+      getAlertDestinationsAppriseServerUrlNotice('https://apprise.internal:8000/notify/ops', false),
+    ).toEqual({
+      message:
+        'Pulse appends /notify/<config key> automatically. Use only the base Apprise server URL here and set Config key below.',
+    });
+    expect(
+      getAlertDestinationsAppriseServerUrlNotice('https://10.0.0.50:8000', false)?.message,
+    ).toContain('Using https:// with an IP address will fail TLS verification');
+    expect(getAlertDestinationsAppriseServerUrlNotice('https://10.0.0.50:8000', true)).toBeNull();
+  });
+
+  it('requires re-entering a saved Apprise API key when server origin or TLS verification weakens', () => {
+    const base = {
+      enabled: true,
+      mode: 'http' as const,
+      serverUrl: 'https://apprise.internal:8000',
+      apiKey: '',
+      hasApiKey: true,
+      skipTlsVerify: false,
+      savedServerUrl: 'https://apprise.internal:8000',
+      savedSkipTlsVerify: false,
+    };
+    expect(getAlertDestinationsAppriseApiKeyIssue(base)).toBeNull();
+    // Same origin path change keeps the saved API key.
+    expect(
+      getAlertDestinationsAppriseApiKeyIssue({
+        ...base,
+        serverUrl: 'https://apprise.internal:8000/apprise',
+      }),
+    ).toBeNull();
+    // Host/port/scheme change requires re-entering the API key.
+    expect(
+      getAlertDestinationsAppriseApiKeyIssue({
+        ...base,
+        serverUrl: 'https://apprise-other.internal:8000',
+      }),
+    ).toBe(ALERT_DESTINATIONS_APPRISE_API_KEY_REENTRY_ERROR);
+    // Turning on Allow self-signed certificates requires re-entering the API key.
+    expect(
+      getAlertDestinationsAppriseApiKeyIssue({
+        ...base,
+        skipTlsVerify: true,
+      }),
+    ).toBe(ALERT_DESTINATIONS_APPRISE_API_KEY_REENTRY_ERROR);
+    // Entering a replacement key clears the error.
+    expect(
+      getAlertDestinationsAppriseApiKeyIssue({
+        ...base,
+        serverUrl: 'https://apprise-other.internal:8000',
+        apiKey: 'new-secret-key',
+      }),
+    ).toBeNull();
+  });
+
+  it('mentions cross-origin redirects in configuration failure guidance', () => {
+    const [configuration] = getAlertDestinationsDeliveryFailureBreakdown(
+      { configuration: 2 },
+      true,
+    );
+    expect(configuration.guidance).toContain('redirects http:// to https://');
   });
 });

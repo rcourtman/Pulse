@@ -43,12 +43,21 @@ import {
   APPRISE_TIMEOUT_MAX_SECONDS,
   APPRISE_TIMEOUT_MIN_SECONDS,
   clampAppriseTimeoutSeconds,
-  getAlertDestinationsAppriseConfigNotice,
+  getAlertDestinationsAppriseApiKeyIssue,
+  getAlertDestinationsAppriseServerUrlIssue,
+  getAlertDestinationsAppriseServerUrlNotice,
   getAlertDestinationsAppriseTargetsHelp,
+  getAlertDestinationsAppriseTargetsNotice,
   getAlertDestinationsAppriseTestLabel,
   getAlertDestinationsStatusLabel,
-  isValidAppriseServerUrl,
 } from '@/utils/alertDestinationsPresentation';
+
+const APPRISE_INLINE_ERROR_CLASS =
+  'mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900 dark:border-red-800 dark:bg-red-950/30 dark:text-red-100';
+const APPRISE_INLINE_NOTICE_CLASS =
+  'mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100';
+const APPRISE_INLINE_ACTION_CLASS =
+  'min-h-11 shrink-0 rounded-sm border border-current/30 bg-surface px-2.5 py-1 text-xs font-medium hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0';
 
 interface AlertAppriseDestinationsSectionProps {
   config: UIAppriseConfig;
@@ -65,9 +74,15 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
   const fieldIds = {
     title: `${fieldIdPrefix}-title`,
     targets: `${fieldIdPrefix}-targets`,
+    targetsNotice: `${fieldIdPrefix}-targets-notice`,
     serverUrl: `${fieldIdPrefix}-server-url`,
+    serverUrlHelp: `${fieldIdPrefix}-server-url-help`,
+    serverUrlIssue: `${fieldIdPrefix}-server-url-issue`,
+    serverUrlNotice: `${fieldIdPrefix}-server-url-notice`,
     configKey: `${fieldIdPrefix}-config-key`,
     apiKey: `${fieldIdPrefix}-api-key`,
+    apiKeyHelp: `${fieldIdPrefix}-api-key-help`,
+    apiKeyIssue: `${fieldIdPrefix}-api-key-issue`,
     apiKeyHeader: `${fieldIdPrefix}-api-key-header`,
     skipTlsVerify: `${fieldIdPrefix}-skip-tls-verify`,
     timeout: `${fieldIdPrefix}-timeout`,
@@ -92,21 +107,45 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
     settingsRegion?.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
   };
   const parsedTargets = () => parseAppriseTargets(props.config.targetsText);
-  const missingRequirementNotice = () =>
-    getAlertDestinationsAppriseConfigNotice({
+  const targetsNotice = () =>
+    getAlertDestinationsAppriseTargetsNotice({
       enabled: props.config.enabled,
       mode: props.config.mode,
       targets: parsedTargets(),
-      serverUrl: props.config.serverUrl,
     });
-  const serverUrlInvalid = () =>
-    props.config.enabled &&
-    props.config.mode === 'http' &&
-    !isValidAppriseServerUrl(props.config.serverUrl);
+  const serverUrlIssue = () =>
+    props.config.mode === 'http'
+      ? getAlertDestinationsAppriseServerUrlIssue(props.config.serverUrl, {
+          required: props.config.enabled,
+        })
+      : null;
+  const serverUrlNotice = () =>
+    props.config.mode === 'http'
+      ? getAlertDestinationsAppriseServerUrlNotice(
+          props.config.serverUrl,
+          props.config.skipTlsVerify,
+        )
+      : null;
+  const apiKeyIssue = () => getAlertDestinationsAppriseApiKeyIssue(props.config);
+  const serverUrlInvalid = () => Boolean(serverUrlIssue());
   const targetsInvalid = () =>
     props.config.enabled &&
     props.config.mode === 'cli' &&
     parsedTargets().filter((target) => !target.startsWith('-')).length === 0;
+  const hasBlockingIssue = () =>
+    props.config.enabled &&
+    (targetsInvalid() ||
+      (props.config.mode === 'http' && Boolean(serverUrlIssue() || apiKeyIssue())));
+  const serverUrlDescribedBy = () =>
+    [
+      fieldIds.serverUrlHelp,
+      serverUrlIssue() ? fieldIds.serverUrlIssue : null,
+      serverUrlNotice() ? fieldIds.serverUrlNotice : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
+  const apiKeyDescribedBy = () =>
+    [fieldIds.apiKeyHelp, apiKeyIssue() ? fieldIds.apiKeyIssue : null].filter(Boolean).join(' ');
 
   return (
     <SettingsPanel
@@ -135,7 +174,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
             <button
               type="button"
               class="min-h-11 rounded-sm border border-blue-500 px-3 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-900/25 dark:focus-visible:ring-offset-surface"
-              disabled={!props.config.enabled || props.testing}
+              disabled={!props.config.enabled || props.testing || hasBlockingIssue()}
               aria-busy={props.testing}
               onClick={props.onTest}
             >
@@ -160,16 +199,6 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
           <Show when={canWrite() && !props.config.enabled}>
             <p class="text-xs text-muted">Enable Apprise notifications to send a test.</p>
           </Show>
-          <Show when={missingRequirementNotice()}>
-            {(notice) => (
-              <p
-                role="status"
-                class="rounded-sm border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100"
-              >
-                {notice()}
-              </p>
-            )}
-          </Show>
           <FormSelect
             id="alert-apprise-delivery-mode"
             label={ALERT_DESTINATIONS_APPRISE_MODE_LABEL}
@@ -188,23 +217,33 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
             <option value="http">{ALERT_DESTINATIONS_APPRISE_MODE_HTTP_LABEL}</option>
           </FormSelect>
 
-          <FormTextarea
-            id={fieldIds.targets}
-            label={ALERT_DESTINATIONS_APPRISE_TARGETS_LABEL}
-            labelClass="text-xs uppercase tracking-[0.08em]"
-            rows={4}
-            textareaBaseClass={`${formControl} min-h-[120px] font-mono`}
-            value={props.config.targetsText}
-            disabled={!canWrite()}
-            placeholder={ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER}
-            aria-invalid={targetsInvalid() ? 'true' : undefined}
-            onInput={(event) => {
-              if (!canWrite()) return;
-              props.updateApprise({ targetsText: event.currentTarget.value });
-              props.setHasUnsavedChanges(true);
-            }}
-            help={getAlertDestinationsAppriseTargetsHelp(props.config.mode)}
-          />
+          <div>
+            <FormTextarea
+              id={fieldIds.targets}
+              label={ALERT_DESTINATIONS_APPRISE_TARGETS_LABEL}
+              labelClass="text-xs uppercase tracking-[0.08em]"
+              rows={4}
+              textareaBaseClass={`${formControl} min-h-[120px] font-mono`}
+              value={props.config.targetsText}
+              disabled={!canWrite()}
+              placeholder={ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER}
+              aria-invalid={targetsInvalid() ? 'true' : undefined}
+              aria-describedby={targetsNotice() ? fieldIds.targetsNotice : undefined}
+              onInput={(event) => {
+                if (!canWrite()) return;
+                props.updateApprise({ targetsText: event.currentTarget.value });
+                props.setHasUnsavedChanges(true);
+              }}
+              help={getAlertDestinationsAppriseTargetsHelp(props.config.mode)}
+            />
+            <Show when={targetsNotice()}>
+              {(notice) => (
+                <p id={fieldIds.targetsNotice} role="status" class={APPRISE_INLINE_NOTICE_CLASS}>
+                  {notice()}
+                </p>
+              )}
+            </Show>
+          </div>
 
           <DestinationSeveritySelect
             id={fieldIds.minimumSeverity}
@@ -232,11 +271,12 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                 </label>
                 <input
                   id={fieldIds.serverUrl}
-                  type="text"
+                  type="url"
                   value={props.config.serverUrl}
                   disabled={!canWrite()}
                   aria-invalid={serverUrlInvalid() ? 'true' : undefined}
-                  class={formControl}
+                  aria-describedby={serverUrlDescribedBy()}
+                  class={`${formControl} font-mono`}
                   placeholder={ALERT_DESTINATIONS_APPRISE_SERVER_URL_PLACEHOLDER}
                   onInput={(event) => {
                     if (!canWrite()) return;
@@ -244,7 +284,57 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                     props.setHasUnsavedChanges(true);
                   }}
                 />
-                <p class={formHelpText}>{ALERT_DESTINATIONS_APPRISE_SERVER_URL_HELP}</p>
+                <Show when={serverUrlIssue()}>
+                  {(issue) => (
+                    <div
+                      id={fieldIds.serverUrlIssue}
+                      role="alert"
+                      class={APPRISE_INLINE_ERROR_CLASS}
+                    >
+                      <span class="min-w-0 flex-1 break-words">{issue().message}</span>
+                      <Show when={canWrite() && issue().actionLabel && issue().suggestedUrl}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!canWrite() || !issue().suggestedUrl) return;
+                            props.updateApprise({ serverUrl: issue().suggestedUrl });
+                            props.setHasUnsavedChanges(true);
+                          }}
+                          class={APPRISE_INLINE_ACTION_CLASS}
+                        >
+                          {issue().actionLabel}
+                        </button>
+                      </Show>
+                    </div>
+                  )}
+                </Show>
+                <Show when={serverUrlNotice()}>
+                  {(notice) => (
+                    <div
+                      id={fieldIds.serverUrlNotice}
+                      role="status"
+                      class={APPRISE_INLINE_NOTICE_CLASS}
+                    >
+                      <span class="min-w-0 flex-1 break-words">{notice().message}</span>
+                      <Show when={canWrite() && notice().actionLabel && notice().suggestedUrl}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!canWrite() || !notice().suggestedUrl) return;
+                            props.updateApprise({ serverUrl: notice().suggestedUrl });
+                            props.setHasUnsavedChanges(true);
+                          }}
+                          class={APPRISE_INLINE_ACTION_CLASS}
+                        >
+                          {notice().actionLabel}
+                        </button>
+                      </Show>
+                    </div>
+                  )}
+                </Show>
+                <p id={fieldIds.serverUrlHelp} class={formHelpText}>
+                  {ALERT_DESTINATIONS_APPRISE_SERVER_URL_HELP}
+                </p>
               </div>
               <div class={formField}>
                 <label
@@ -280,6 +370,8 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                   type="password"
                   value={props.config.apiKey}
                   disabled={!canWrite()}
+                  aria-invalid={apiKeyIssue() ? 'true' : undefined}
+                  aria-describedby={apiKeyDescribedBy()}
                   class={formControl}
                   placeholder={
                     props.config.hasApiKey
@@ -293,7 +385,14 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                     props.setHasUnsavedChanges(true);
                   }}
                 />
-                <p class={formHelpText}>
+                <Show when={apiKeyIssue()}>
+                  {(issue) => (
+                    <div id={fieldIds.apiKeyIssue} role="alert" class={APPRISE_INLINE_ERROR_CLASS}>
+                      <span class="min-w-0 flex-1 break-words">{issue()}</span>
+                    </div>
+                  )}
+                </Show>
+                <p id={fieldIds.apiKeyHelp} class={formHelpText}>
                   {props.config.hasApiKey
                     ? ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_HELP
                     : ALERT_DESTINATIONS_APPRISE_API_KEY_HELP}
