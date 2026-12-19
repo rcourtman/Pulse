@@ -318,6 +318,17 @@ test("development builds open software updates from the header and on reload", a
     },
     {
       ...base,
+      id: "legacy",
+      type: "app-container",
+      name: "Old agent",
+      displayName: "Old agent",
+      docker: {
+        image: "worker:stable",
+        updateStatus: { lastChecked: checkedAt, updateAvailable: false },
+      },
+    },
+    {
+      ...base,
       id: "web",
       type: "app-container",
       name: "Web service",
@@ -384,10 +395,17 @@ test("development builds open software updates from the header and on reload", a
   const machines = page.getByRole("group", { name: "Machines" });
   const images = page.getByRole("group", { name: "Container images" });
   await expect(machines).toContainText("2 of 12");
-  await expect(images).toContainText("1 of 1");
+  await expect(images).toContainText("1 of 2");
+  await expect(page.getByRole("row", { name: /Old agent/ })).toContainText(
+    "Installed image digest unavailable",
+  );
   const changed = images.getByRole("button", { name: /Changed 1/ });
   await changed.press("Enter");
   await expect(changed).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/APT counts need/)).toHaveCount(0);
+  await expect(
+    page.getByText(/Security fixes are not classified/),
+  ).toBeVisible();
   await expect(page.getByRole("row", { name: /Web service/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Gateway/ })).toHaveCount(0);
   const pending = machines.getByRole("button", { name: /With updates 1/ });

@@ -3,7 +3,7 @@ import { UpdateSetup } from './UpdateSetup';
 import { RecordOwnerLink } from '@/features/platformPage/RecordOwnerLink';
 import { matchingPackages, type UpdateCheck, type UpdateRow } from './model';
 
-export function PackageVersion(props: { pkg: ReturnType<typeof matchingPackages>[number] }) {
+function PackageVersion(props: { pkg: ReturnType<typeof matchingPackages>[number] }) {
   return (
     <span class="grid gap-1 sm:grid-cols-3 sm:gap-4">
       <span class="font-medium">{props.pkg.name}</span>
@@ -203,34 +203,51 @@ function SourceDetails(props: { row: UpdateRow; check: UpdateCheck }) {
   );
 }
 
-export function UpdateDetails(props: { row: UpdateRow; query: string }) {
+export default function UpdateDetails(props: {
+  row: UpdateRow;
+  expanded: boolean;
+  matches: ReturnType<typeof matchingPackages>;
+}) {
   const resource = () => props.row.resource;
   const apt = () => props.row.checks.find((check) => check.source === 'APT');
   return (
-    <div class="space-y-3 text-xs">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="grid min-w-0 flex-1 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]">
-          {/* The clock rebuilds check objects. Keep setup open across ticks and new reports. */}
-          <Index each={props.row.checks}>
-            {(check) => <SourceDetails check={check()} row={props.row} />}
-          </Index>
+    <Show
+      when={props.expanded}
+      fallback={
+        <div class="space-y-1 text-xs [overflow-wrap:anywhere]">
+          <Show when={apt()?.problem}>
+            <span class="text-muted">Previously reported packages</span>
+          </Show>
+          <For each={props.matches.slice(0, 3)}>{(pkg) => <PackageVersion pkg={pkg} />}</For>
+          <Show when={props.matches.length > 3}>
+            <span class="text-muted">+{props.matches.length - 3} more matches</span>
+          </Show>
         </div>
-        <RecordOwnerLink
-          subject={{ id: resource().id, resource: resource() }}
-          name={props.row.name}
-        />
+      }
+    >
+      <div class="space-y-3 text-xs">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="grid min-w-0 flex-1 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]">
+            {/* The clock rebuilds check objects. Keep setup open across ticks and new reports. */}
+            <Index each={props.row.checks}>
+              {(check) => <SourceDetails check={check()} row={props.row} />}
+            </Index>
+          </div>
+          <RecordOwnerLink
+            subject={{ id: resource().id, resource: resource() }}
+            name={props.row.name}
+          />
+        </div>
+        <Show when={props.row.conflict}>
+          <p>
+            Compare the check times and confirm the package count on the machine before planning
+            updates.
+          </p>
+        </Show>
+        <Show when={apt()}>
+          {(check) => <PackageVersions check={check()} matches={props.matches} />}
+        </Show>
       </div>
-      <Show when={props.row.conflict}>
-        <p>
-          Compare the check times and confirm the package count on the machine before planning
-          updates.
-        </p>
-      </Show>
-      <Show when={apt()}>
-        {(check) => (
-          <PackageVersions check={check()} matches={matchingPackages(props.row, props.query)} />
-        )}
-      </Show>
-    </div>
+    </Show>
   );
 }

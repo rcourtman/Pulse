@@ -38,13 +38,19 @@ export default function SoftwareUpdates() {
   const setupKind = () => {
     const selected = filter();
     if (typeof selected === 'object') return selected.kind;
-    return rows().some((row) => row.kind === 'machines') ? 'machines' : 'images';
+    const scope = searched().length ? searched() : rows();
+    return scope.some((row) => row.kind === 'machines') ? 'machines' : 'images';
   };
-  const groups = createMemo(() =>
-    groupUpdates(searched().filter((row) => matchesCoverage(row, filter()))),
-  );
-  const partial = () =>
-    rows().some((row) =>
+  const visible = createMemo(() => searched().filter((row) => matchesCoverage(row, filter())));
+  const groups = createMemo(() => groupUpdates(visible()));
+  const hasAptCounts = () =>
+    visible().some((row) =>
+      row.checks.some((check) => check.source === 'APT' && check.count !== undefined),
+    );
+  const partial = () => {
+    const selected = filter();
+    if (typeof selected === 'object' && selected.kind === 'images') return false;
+    return rows().some((row) =>
       row.checks.some(
         (check) =>
           check.source !== 'Image registry' &&
@@ -52,6 +58,7 @@ export default function SoftwareUpdates() {
             (row.checks.find((source) => source.source === 'APT')?.packages?.length ?? 0),
       ),
     );
+  };
   function select(key: CoverageFilter, value = search()) {
     setFilter(key);
     setSearch(value);
@@ -133,8 +140,11 @@ export default function SoftwareUpdates() {
             <UpdateCoverage coverage={coverage()} filter={filter()} onSelect={select} />
           </Card>
           <p class="text-xs text-muted">
-            APT counts need a check and list refresh within 24 hours. Some repositories may still be
-            out of date. Security fixes are not classified.
+            <Show when={hasAptCounts()}>
+              APT counts need a check and list refresh within 24 hours. Some repositories may still
+              be out of date.{' '}
+            </Show>
+            Security fixes are not classified.
           </p>
           <Show when={query() && partial()}>
             <p class="text-xs text-muted">

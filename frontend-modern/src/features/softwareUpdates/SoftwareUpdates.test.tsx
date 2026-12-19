@@ -52,8 +52,8 @@ function server(count: number): Resource {
 }
 
 describe('Software updates', () => {
-  it('dates local zeros from the recorded refresh and expires them while the page is open', () => {
-    vi.useFakeTimers();
+  it('dates local zeros from the recorded refresh and expires them while the page is open', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     const resource = server(0);
     const report = resource.agent!.packageUpdates!;
     report.aptRefreshMarkerAt = new Date(Date.now() - 12 * 3600000).toISOString();
@@ -69,7 +69,7 @@ describe('Software updates', () => {
       report.checkedAt,
     ]);
     fireEvent.click(row());
-    expect(screen.getByText(/Some repositories may have failed to refresh/)).toBeTruthy();
+    expect(await screen.findByText(/Some repositories may have failed to refresh/)).toBeTruthy();
     vi.advanceTimersByTime(3600000);
     expect(row().textContent).toContain('APT list refresh recorded 13h ago');
     vi.advanceTimersByTime(11 * 3600000 + 60000);
@@ -77,7 +77,7 @@ describe('Software updates', () => {
     expect(screen.getByRole('button', { name: /Restart required 1/ })).toBeTruthy();
     expect(row().textContent).toContain('APT list refresh over 24 hours ago');
     expect(row().textContent).not.toContain('No updates found');
-    expect(screen.getByText('The agent last reported 0 pending packages.')).toBeTruthy();
+    expect(await screen.findByText('The agent last reported 0 pending packages.')).toBeTruthy();
   });
 
   it('keeps the refresh age with the count it describes', () => {
@@ -102,12 +102,12 @@ describe('Software updates', () => {
     expect(row().textContent).not.toContain('refresh recorded');
   });
 
-  it('retains the expanded machine across updates and removes vanished rows', () => {
+  it('retains the expanded machine across updates and removes vanished rows', async () => {
     setResources([server(2)]);
     render(() => <SoftwareUpdates />);
     const button = screen.getByRole('button', { name: /Web server/ });
     fireEvent.click(button);
-    expect(screen.getByText('curl')).toBeTruthy();
+    expect(await screen.findByText('curl')).toBeTruthy();
     expect(screen.getByText(/Version details unavailable for 1 package/)).toBeTruthy();
     setResources([server(1)]);
     expect(button.getAttribute('aria-expanded')).toBe('true');
@@ -131,7 +131,7 @@ describe('Software updates', () => {
     expect(screen.queryByText('Backup')).toBeNull();
   });
 
-  it('brings matching versions forward without presenting unverified counts as current', () => {
+  it('brings matching versions forward without presenting unverified counts as current', async () => {
     const machine = server(8);
     const report = machine.agent!.packageUpdates!;
     report.aptRefreshMarkerAt = undefined;
@@ -145,7 +145,7 @@ describe('Software updates', () => {
     expect(screen.getByRole('button', { name: 'Machines, With updates unknown' })).toBeTruthy();
     expect(screen.getByText('Last reported · 8 packages')).toBeTruthy();
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'TOOL-6' } });
-    expect(screen.getByText('Previously reported packages')).toBeTruthy();
+    expect(await screen.findByText('Previously reported packages')).toBeTruthy();
     expect(screen.getByText('tool-6')).toBeTruthy();
     expect(screen.queryByText('tool-0')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Web server/ }));
@@ -196,13 +196,14 @@ describe('Software updates', () => {
     expect(screen.getByText('Web server')).toBeTruthy();
   });
 
-  it('does not send viewers to an inaccessible installer, or enable checks by opening help', () => {
+  it('does not send viewers to an inaccessible installer, or enable checks by opening help', async () => {
     syncSessionPresentationPolicy({
       requiresAuth: true,
       settingsCapabilities: { infrastructureRead: false } as never,
     });
     render(() => <SoftwareUpdates />);
     fireEvent.click(screen.getByRole('button', { name: 'Setup guide' }));
+    await screen.findByRole('dialog', { name: 'Update checks' });
     expect(screen.getByText(/Ask your Pulse administrator/)).toBeTruthy();
     expect(screen.queryByRole('link')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /How to allow/ }));
@@ -229,16 +230,17 @@ describe('Software updates', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
-  it('distinguishes a missing guest report from consent, identity and connection problems', () => {
+  it('distinguishes a missing guest report from consent, identity and connection problems', async () => {
     const guest = { ...server(1), type: 'vm' as const, agent: undefined };
     setResources([guest]);
     render(() => <SoftwareUpdates />);
     const expand = () => fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
     expand();
-    expect(screen.getByText(/inside this guest/)).toBeTruthy();
+    expect(await screen.findByText(/inside this guest/)).toBeTruthy();
     const setup = () => screen.queryByRole('button', { name: 'Package setup' });
     expect(setup()).toBeTruthy();
     fireEvent.click(setup()!);
+    await screen.findByRole('dialog', { name: 'Update checks' });
     fireEvent.click(screen.getByRole('button', { name: /How to allow/ }));
     setResources([{ ...guest, lastSeen: Date.now() }]);
     expect(screen.getByText('PULSE_ENABLE_APT_UPDATE_CHECKS=false')).toBeTruthy();
@@ -258,23 +260,50 @@ describe('Software updates', () => {
     expect(screen.getByText(/online again/)).toBeTruthy();
     expect(setup()).toBeNull();
     setResources([{ ...guest, agent: { aptCheckState: 'disabled-after-upgrade' } }]);
-    expect(screen.getByText(/Reporting now needs your permission/)).toBeTruthy();
+    expect(await screen.findByText(/Reporting now needs your permission/)).toBeTruthy();
     expect(setup()).toBeTruthy();
     setResources([{ ...guest, agent: { aptCheckState: 'unsupported' } }]);
-    expect(screen.getByText(/can’t report APT/)).toBeTruthy();
+    expect(await screen.findByText(/can’t report APT/)).toBeTruthy();
     expect(setup()).toBeNull();
   });
 
-  it('starts missing image help on the container host and keeps APT instructions closed', () => {
+  it('keeps list freshness and setup guidance relevant to the results', async () => {
+    setResources([
+      server(2),
+      {
+        ...server(1),
+        id: 'image',
+        type: 'app-container',
+        agent: undefined,
+        docker: { image: 'api:edge' },
+      },
+    ]);
+    render(() => <SoftwareUpdates />);
+    const input = screen.getByRole('searchbox');
+    expect(screen.getByText(/APT counts need/)).toBeTruthy();
+    fireEvent.input(input, { target: { value: 'api:edge' } });
+    expect(screen.queryByText(/APT counts need/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Setup guide' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Update checks' });
+    expect(dialog.textContent).toContain('Docker');
+    expect(dialog.textContent).not.toContain('How to allow or stop APT checks');
+    fireEvent.click(screen.getByRole('button', { name: 'Close setup guide' }));
+    fireEvent.input(input, { target: { value: '' } });
+    expect(screen.getByText(/APT counts need/)).toBeTruthy();
+  });
+
+  it('starts missing image help on the container host and keeps APT instructions closed', async () => {
     setResources([
       { ...server(1), type: 'app-container', agent: undefined, docker: { image: 'app:latest' } },
     ]);
     render(() => <SoftwareUpdates />);
     fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Setup guide' }));
+    await screen.findByRole('dialog', { name: 'Update checks' });
     expect(screen.getByRole('link', { name: 'Docker setup' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close setup guide' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Image setup' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Image setup' }));
+    await screen.findByRole('dialog', { name: 'Update checks' });
     expect(screen.getByRole('link', { name: 'Docker setup' }).getAttribute('href')).toBe(
       '/settings/infrastructure?add=docker',
     );

@@ -206,6 +206,9 @@ function imageCheck(resource: Resource): UpdateCheck {
       : !update?.error && typeof update?.updateAvailable !== 'boolean'
         ? 'missingImages'
         : undefined;
+  // Older agents sent a false result after a failed local image inspection.
+  // Match Docker alert evaluation: that result cannot establish "unchanged".
+  const missingDigest = update?.updateAvailable === false && !update.currentDigest?.trim();
   const problem =
     coverage === 'pinned'
       ? 'Pinned image'
@@ -215,7 +218,9 @@ function imageCheck(resource: Resource): UpdateCheck {
           ? 'No image check reported'
           : update?.error
             ? 'Image check failed'
-            : undefined;
+            : missingDigest
+              ? 'Installed image digest unavailable'
+              : undefined;
   return {
     source: 'Image registry',
     coverage,
