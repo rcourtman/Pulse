@@ -1735,17 +1735,36 @@ require an app password). Keep passwords in the settings form, not a diagnostic
 command or report. If the delivery error is insufficient, inspect
 [bounded notification logs](#inspect-notification-logs) locally.
 
+Starting in `v6.12.0`, Pulse introduces itself in `EHLO` with a valid ASCII
+FQDN (preferring the host's FQDN, then the configured **From** address domain,
+then `pulse.local`), emits a unique RFC 5322 `Message-ID` on that domain, and
+recognises legacy `AUTH=LOGIN` and `AUTH=PLAIN` server advertisements. On
+`v6.11.0` and earlier, strict mail relays can reject `EHLO localhost`, a
+non-FQDN `Message-ID`, or legacy `AUTH=` lines (for example with SMTP `504` or
+`550`). Even on `v6.12.0+`, setting a **From** address with a real domain
+supplies a valid FQDN when Pulse runs inside a Docker or LXC container whose
+hostname is not an FQDN.
+
 #### Webhooks failing
 
 Follow [retained-failure recovery](#recover-retained-delivery-failures) first.
 Use the failure class and HTTP status to check the provider's endpoint and
 payload requirements. Verify reachability from the Pulse server. For an intended
-private destination, review **Settings → System → Network → Webhook Security**;
-do not broadly weaken network or TLS controls just to make a test pass.
+private destination, review **Settings → System → Network → Webhook Security**
+and do not broadly weaken network or TLS controls just to make a test pass.
+
+Starting in `v6.12.0`, Pulse automatically fits **Discord**, **Pushover**,
+**Slack**, and **PagerDuty** payloads to provider limits before sending,
+including Slack Block Kit block, field, context, and text caps and PagerDuty
+Events API v2 `summary`, `source`, `dedup_key`, and `links` rules (with
+deterministic `dedup_key` shortening across trigger and resolve, and omitting
+empty `AlertURL` links). Oversized grouped Slack and PagerDuty batches keep
+whole entries and end with `… and K more not shown`. See [Webhooks](WEBHOOKS.md)
+for provider-specific setup and limits.
 
 Prefer the redacted delivery error over raw provider response bodies. A provider
-can echo credentials or private content in its response; do not post it wholesale
-or enable debug logging just to collect it. If needed, inspect
+can echo credentials or private content in its response, so do not post it
+wholesale or enable debug logging just to collect it. If needed, inspect
 [bounded notification logs](#inspect-notification-logs) and share only the
 consequential, manually redacted error.
 
