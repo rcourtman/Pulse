@@ -9570,10 +9570,16 @@ that waits for the persistent data volume before launching the stored wrapper,
 and `internal/agentupdate/update.go` keeps the persisted QNAP binary copy in
 sync on self-update so reboot does not roll the runtime back to an older
 binary.
+TrueNAS follows the same rule. When its state directory is noexec the service
+runs a runtime copy (for example `/root/bin/pulse-agent`), and the
+`bootstrap-pulse-agent.sh` boot task copies `<state-dir>/pulse-agent` over it.
+Self-update therefore syncs that stored binary only when the state directory
+holds both a regular boot task and a regular stored binary. Ordinary Linux state
+directories without that boot task are never written.
 The persistent replacement must also remain executable. If the verified runtime
 and persistent path identify the same file (including directory or executable
 symlink aliases), the updater must not copy over its already-installed binary.
-Separate QNAP/Unraid copies use an exclusively created temporary in the
+Separate QNAP/Unraid/TrueNAS copies use an exclusively created temporary in the
 destination directory, closed and explicitly made `0755` before atomic rename.
 They must not reuse or follow a pre-existing fixed `.tmp` path. Read, creation,
 write, close, chmod or rename failure leaves the previous persistent binary
@@ -9585,8 +9591,11 @@ main replacement/backup recovery remain unchanged.
 
 `TestNASAuthenticatedUpdateKeepsExecutableCopies` exercises the real trusted
 HTTPS/checksum/test-signature/self-test path with inert changed executables in
-unified, aliased and split QNAP layouts, split Unraid and an ordinary Linux
-control. Actual child execution checks both runtime and boot copies, preserved
+unified, aliased and split QNAP layouts, split Unraid, split and unified
+TrueNAS, and an ordinary Linux control whose stored copy must stay unchanged.
+`TestTrueNASPersistentPathRequiresBootTaskAndStoredBinary` refuses an empty
+state directory, a missing or non-regular boot task, and a missing or
+non-regular stored binary. Actual child execution checks both runtime and boot copies, preserved
 saved state and temporary cleanup. `TestPersistentBinaryCopyFailuresRetainExecutable`
 requires every persistence fault phase to retain an executable old copy and
 clean its own temporary; unowned legacy temporaries and other hardlinks survive.

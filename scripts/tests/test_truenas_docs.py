@@ -986,9 +986,15 @@ class TrueNASDocsTest(unittest.TestCase):
         self.assertIn('TRUENAS_DEFAULT_STATE_DIR="/data/pulse-agent"', installer)
         self.assertIn("`/data/pulse-agent`", section)
         self.assertIn("read-only /usr/local/bin", installer)
+        # #4748: the check falls back to the same runtime directory the SCALE
+        # service already uses when the state directory is noexec.
+        self.assertIn('TRUENAS_RUNTIME_FALLBACK_DIR="/root/bin"', installer)
+        self.assertIn("prepare_truenas_scale_runtime_url_validator", installer)
+        self.assertIn("`/root/bin`", section)
         for phrase in (
             "You don't need the Pulse agent to monitor TrueNAS.",
             "findmnt -n -o TARGET,VFS-OPTIONS --target /data",
+            "findmnt -n -o TARGET,VFS-OPTIONS --target /root",
             "keep using the API connection",
         ):
             with self.subTest(phrase=phrase):
