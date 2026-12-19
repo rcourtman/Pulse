@@ -380,7 +380,11 @@ before deciding whether to retry.
   [Webhooks guide](WEBHOOKS.md) covers `::1` and Docker. Cloud metadata
   addresses stay blocked. Even if you allowlist a covering private or
   link-local range, Pulse refuses cloud metadata and credential endpoints at
-  both URL validation and dial time.
+  both URL validation and dial time. A cross-origin redirect on a webhook or
+  Apprise HTTP endpoint (such as an `http://` URL behind a reverse proxy
+  redirecting to `https://`, or redirecting to another host or port) also fails
+  here immediately as a configuration problem. Update the saved destination to
+  its final `https://` URL instead of relying on a redirect.
 - **Rejected by destination:** the server answered but refused the message,
   such as an HTTP 400 or 404, or a mail server refusing a recipient. Check the
   URL path, recipient and any custom payload template. For Discord HTTP 400
