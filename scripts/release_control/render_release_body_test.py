@@ -1018,6 +1018,20 @@ Rollback details.
         self.assertNotIn("Settings -> Agents -> Installation commands", release_notes)
         self.assertNotIn("Settings → Agents → Installation commands", release_notes)
 
+    def test_apt_upgrade_notes_identify_permission_scope_and_settings(self) -> None:
+        notes = (_REPO_ROOT / "docs/releases/RELEASE_NOTES_UNRELEASED.md").read_text(encoding="utf-8")
+        if "PULSE_ENABLE_APT_UPDATE_CHECKS" not in notes:
+            self.skipTest("The current upgrade notes do not cover the APT permission change")
+        for detail in (
+            "off by default",
+            "Settings > Infrastructure > Package update checks (APT)",
+            "package names and versions",
+            "configured observers",
+            "does not install updates",
+            "restart the agent",
+        ):
+            self.assertIn(detail, notes)
+
     def test_agent_paradigm_release_notes_blurb_documents_distribution_path(self) -> None:
         """The agent-paradigm source draft must keep its honest scope:
         an integrator reading the blurb sees a published distribution

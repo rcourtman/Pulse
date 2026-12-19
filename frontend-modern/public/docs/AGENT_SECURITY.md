@@ -612,7 +612,7 @@ by installing the collector with command execution.
   status read and a start. Package commands stay with the runner.
   The APT check requires a local opt-in on each machine, including after
   upgrading from an agent that checked automatically. The server cannot turn it on.
-  Open **Settings > Infrastructure > How to allow or stop APT checks** for
+  Open **Settings > Infrastructure > Package update checks (APT)** for
   the last reported state and local instructions. Dismissing the upgrade
   notice leaves the agent's permission unchanged.
   Read-only Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1

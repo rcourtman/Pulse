@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "61ea965b4156c85b3d7b41f937bbd55a5c16c5be",
+  "verified_at": "2026-12-18T12:41:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AptChecks.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AptChecks.tsx": "d3a990c349d29afa2610c6fdd544c21d18e375b3f12d43a3b4e5992ac6c4aef2"
+  },
+  "routes": [
+    "/infrastructure",
+    "/settings/infrastructure",
+    "/settings/infrastructure#apt-checks",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 900,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium production build with light and dark themes, one and multiple upgraded agents, duplicates, long names and mixed report states",
+    "Restricted settings access, dismissed notice and normal collapsed settings after reload",
+    "Setup and shared data sections closed, open separately and open together",
+    "Release route excluded, development-only help and list metadata visible with test override"
+  ],
+  "interactions": [
+    "Hovered and followed notice from Machines with Enter, checked focused controls and deep link",
+    "Scrolled agent list using End and Home, toggled native disclosures by click, Enter and Space and checked focus",
+    "Inspected local opt-in, stop and restart commands and reporting fields at desktop and narrow widths",
+    "Dismissed and reloaded, revisited Infrastructure directly and checked restricted users have no link"
+  ]
+}
