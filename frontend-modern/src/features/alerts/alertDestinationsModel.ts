@@ -26,6 +26,8 @@ export function normalizeAppriseConfig(
     apiKeyHeader: config?.apiKeyHeader || 'X-API-KEY',
     skipTlsVerify: Boolean(config?.skipTlsVerify),
     hasApiKey: Boolean(config?.hasApiKey || config?.apiKey),
+    savedServerUrl: config?.serverUrl || '',
+    savedSkipTlsVerify: Boolean(config?.skipTlsVerify),
     minimumSeverity: normalizeNotificationMinimumSeverity(config?.minimumSeverity),
   };
 }

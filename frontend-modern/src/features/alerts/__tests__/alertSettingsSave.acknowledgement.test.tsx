@@ -112,6 +112,7 @@ describe('alert settings save acknowledgement', () => {
     result.setAppriseConfig({
       ...result.appriseConfig(),
       serverUrl: 'https://apprise.first.example.test',
+      apiKey: 'synthetic-first-key',
     });
     result.setDeadManPingUrl('https://watchdog.example.test/first');
     const save = result.saveAlertConfiguration();
@@ -495,6 +496,21 @@ describe('alert settings save acknowledgement', () => {
     expect(notificationStore.error).toHaveBeenCalledWith(
       expect.stringContaining('Open Notifications → Apprise to fix it.'),
     );
+
+    result.setAppriseConfig({
+      ...result.appriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise.other.example.test',
+      apiKey: '',
+    });
+    await result.saveAlertConfiguration();
+    expect(AlertsAPI.updateConfig).not.toHaveBeenCalled();
+    expect(result.blockedThresholdValidationIssue()).toEqual({
+      message:
+        'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
 
     result.setAppriseConfig({
       ...result.appriseConfig(),

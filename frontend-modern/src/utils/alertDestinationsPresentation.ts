@@ -80,6 +80,8 @@ export const ALERT_DESTINATIONS_APPRISE_MISSING_SERVER_URL_ERROR =
   'Enter an Apprise API server URL to test API delivery.';
 export const ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR =
   'Apprise server URL must start with http:// or https://.';
+export const ALERT_DESTINATIONS_APPRISE_API_KEY_REENTRY_ERROR =
+  'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.';
 const ALERT_DESTINATIONS_APPRISE_ONLY_DASH_TARGETS_ERROR =
   'Targets starting with "-" are discarded by Pulse for CLI security. Add a valid Apprise URL, or saving will disable Apprise.';
 const ALERT_DESTINATIONS_APPRISE_SOME_DASH_TARGETS_WARNING =
@@ -150,8 +152,307 @@ export function getAlertDestinationsAppriseTestError(type: 'disabled' | 'missing
     : ALERT_DESTINATIONS_APPRISE_MISSING_TARGETS_ERROR;
 }
 
+export interface AlertAppriseServerUrlIssue {
+  message: string;
+  actionLabel?: string;
+  suggestedUrl?: string;
+}
+
+export interface AlertAppriseServerUrlNotice {
+  message: string;
+  actionLabel?: string;
+  suggestedUrl?: string;
+}
+
+const APPRISE_SCHEME_RE = /^[a-zA-Z][a-zA-Z\d+.-]*:/;
+const APPRISE_HOST_PORT_PREFIX_RE = /^(?:[a-zA-Z\d.-]+|\[[0-9a-fA-F:]+\]):\d+(?:[/?#]|$)/;
+const APPRISE_HTTP_SCHEME_RE = /^https?:\/\//i;
+const APPRISE_NUMERIC_IPV4_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+const APPRISE_IPV4_LINK_LOCAL_UNICAST_RE = /^169\.254\.\d{1,3}\.\d{1,3}$/;
+const APPRISE_IPV4_LINK_LOCAL_MULTICAST_RE = /^224\.0\.0\.\d{1,3}$/;
+const APPRISE_IPV6_LINK_LOCAL_UNICAST_RE = /^fe[89ab][0-9a-f]:/i;
+const APPRISE_IPV6_LINK_LOCAL_MULTICAST_RE = /^ff[0-9a-f]2:/i;
+const APPRISE_IPV6_MAPPED_UNSPECIFIED_RE = /^::ffff:(?:0\.0\.0\.0|0:0)$/i;
+const APPRISE_IPV6_MAPPED_LINK_LOCAL_RE =
+  /^::ffff:(?:169\.254\.\d{1,3}\.\d{1,3}|a9fe:[0-9a-f]{1,4}|224\.0\.0\.\d{1,3}|e000:[0-9a-f]{1,2})$/i;
+
+function hasAppriseControlOrWhitespace(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f || /\s/.test(value[i])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasAppriseAuthorityUserinfo(urlString: string): boolean {
+  const schemeIdx = urlString.indexOf('://');
+  if (schemeIdx === -1) return false;
+  const rest = urlString.slice(schemeIdx + 3);
+  const endIdx = rest.search(/[/?#]/);
+  const authority = endIdx === -1 ? rest : rest.slice(0, endIdx);
+  return authority.includes('@');
+}
+
+function isNumericAppriseIPHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  return APPRISE_NUMERIC_IPV4_RE.test(host) || host.includes(':');
+}
+
+function parseAppriseOrigin(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.username || parsed.password || hasAppriseAuthorityUserinfo(trimmed)) {
+    return null;
+  }
+  const scheme = parsed.protocol.toLowerCase();
+  if (scheme !== 'http:' && scheme !== 'https:') {
+    return null;
+  }
+  if (!parsed.hostname) {
+    return null;
+  }
+  const defaultPort = scheme === 'https:' ? '443' : '80';
+  const port = parsed.port || defaultPort;
+  return `${scheme}//${parsed.hostname.toLowerCase()}:${port}`;
+}
+
+function appriseServerUrlKeepsOrigin(savedUrl: string, requestedUrl: string): boolean {
+  const saved = savedUrl.trim().replace(/\/+$/, '');
+  const requested = requestedUrl.trim().replace(/\/+$/, '');
+  if (!saved) return false;
+  if (saved === requested) return true;
+  const savedOrigin = parseAppriseOrigin(saved);
+  const requestedOrigin = parseAppriseOrigin(requested);
+  return savedOrigin !== null && requestedOrigin !== null && savedOrigin === requestedOrigin;
+}
+
+export function getAlertDestinationsAppriseServerUrlIssue(
+  rawUrl: string,
+  options: { required?: boolean } = {},
+): AlertAppriseServerUrlIssue | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return options.required
+      ? { message: 'Enter an Apprise server URL to send HTTP notifications.' }
+      : null;
+  }
+
+  if (hasAppriseControlOrWhitespace(trimmed)) {
+    return {
+      message: 'Apprise server URL cannot contain spaces or control characters.',
+    };
+  }
+
+  if (!APPRISE_HTTP_SCHEME_RE.test(trimmed)) {
+    const looksLikeHostWithoutScheme =
+      (!APPRISE_SCHEME_RE.test(trimmed) || APPRISE_HOST_PORT_PREFIX_RE.test(trimmed)) &&
+      !trimmed.startsWith('//');
+    if (looksLikeHostWithoutScheme) {
+      const candidateUrl = `https://${trimmed}`;
+      try {
+        const candidate = new URL(candidateUrl);
+        const host = candidate.hostname;
+        if (
+          host &&
+          !candidate.username &&
+          !candidate.password &&
+          !hasAppriseAuthorityUserinfo(candidateUrl) &&
+          (host.includes('.') ||
+            host === 'localhost' ||
+            host.startsWith('[') ||
+            Boolean(candidate.port))
+        ) {
+          return {
+            message: ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR,
+            actionLabel: 'Add https://',
+            suggestedUrl: candidateUrl,
+          };
+        }
+      } catch {
+        // Fall through to generic scheme error.
+      }
+    }
+    return {
+      message: ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR,
+    };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return {
+      message: 'Enter a valid http:// or https:// Apprise server URL.',
+    };
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return {
+      message: ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR,
+    };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!host) {
+    return {
+      message: 'Apprise server URL must include a hostname.',
+    };
+  }
+
+  if (parsed.username || parsed.password || hasAppriseAuthorityUserinfo(trimmed)) {
+    return {
+      message:
+        'Remove credentials (user:pass@) from the Apprise server URL. Use the API key field instead.',
+    };
+  }
+
+  const hasQuery = parsed.search.length > 1;
+  const hasFragment = parsed.hash.length > 1;
+  if (hasQuery || hasFragment) {
+    const queryIdx = trimmed.indexOf('?');
+    const hashIdx = trimmed.indexOf('#');
+    const cutIndices = [queryIdx, hashIdx].filter((idx) => idx >= 0);
+    const cutIndex = cutIndices.length > 0 ? Math.min(...cutIndices) : -1;
+    const suggestedUrl = cutIndex > 0 ? trimmed.slice(0, cutIndex) : undefined;
+    if (hasQuery && hasFragment) {
+      return {
+        message: 'Apprise server URL cannot include a query string or #fragment.',
+        ...(suggestedUrl ? { actionLabel: 'Remove query & fragment', suggestedUrl } : {}),
+      };
+    }
+    if (hasQuery) {
+      return {
+        message: 'Apprise server URL cannot include a query string.',
+        ...(suggestedUrl ? { actionLabel: 'Remove query', suggestedUrl } : {}),
+      };
+    }
+    return {
+      message: 'Apprise server URL cannot include a #fragment.',
+      ...(suggestedUrl ? { actionLabel: 'Remove fragment', suggestedUrl } : {}),
+    };
+  }
+
+  const bareHost = host.replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (
+    bareHost === '0.0.0.0' ||
+    bareHost === '::' ||
+    APPRISE_IPV6_MAPPED_UNSPECIFIED_RE.test(bareHost)
+  ) {
+    return {
+      message:
+        'Apprise server URLs pointing to unspecified addresses (0.0.0.0 or ::) are not allowed.',
+    };
+  }
+
+  if (
+    APPRISE_IPV4_LINK_LOCAL_UNICAST_RE.test(bareHost) ||
+    APPRISE_IPV4_LINK_LOCAL_MULTICAST_RE.test(bareHost) ||
+    APPRISE_IPV6_LINK_LOCAL_UNICAST_RE.test(bareHost) ||
+    APPRISE_IPV6_LINK_LOCAL_MULTICAST_RE.test(bareHost) ||
+    APPRISE_IPV6_MAPPED_LINK_LOCAL_RE.test(bareHost)
+  ) {
+    return {
+      message:
+        'Apprise server URLs pointing to link-local addresses (169.254.x.x or fe80::) are not allowed.',
+    };
+  }
+
+  if (bareHost === 'metadata.google.internal' || bareHost === 'metadata.goog') {
+    return {
+      message: 'Apprise server URLs pointing to cloud metadata endpoints are not allowed.',
+    };
+  }
+
+  return null;
+}
+
+export function getAlertDestinationsAppriseServerUrlNotice(
+  rawUrl: string,
+  skipTlsVerify = false,
+): AlertAppriseServerUrlNotice | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || getAlertDestinationsAppriseServerUrlIssue(trimmed)) {
+    return null;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  let decodedPath = parsed.pathname;
+  try {
+    decodedPath = decodeURIComponent(parsed.pathname);
+  } catch {
+    // Keep raw pathname when percent-encoding is malformed.
+  }
+  const normalizedPath = decodedPath.replace(/\/+$/, '');
+  if (/\/notify$/i.test(normalizedPath)) {
+    const stripped = trimmed.replace(/(?:\/|%2f)notify(?:\/|%2f)*$/i, '');
+    return {
+      message:
+        'Use the base Apprise server URL without /notify. Pulse appends /notify (or /notify/<config key>) automatically.',
+      ...(stripped && stripped !== trimmed
+        ? { actionLabel: 'Use base URL', suggestedUrl: stripped }
+        : {}),
+    };
+  }
+  if (/\/notify\/[^/]+$/i.test(normalizedPath)) {
+    return {
+      message:
+        'Pulse appends /notify/<config key> automatically. Use only the base Apprise server URL here and set Config key below.',
+    };
+  }
+
+  if (parsed.protocol === 'https:' && isNumericAppriseIPHost(parsed.hostname) && !skipTlsVerify) {
+    return {
+      message:
+        'Using https:// with an IP address will fail TLS verification unless the server certificate includes that IP or self-signed certificates are allowed below.',
+    };
+  }
+
+  return null;
+}
+
+export function getAlertDestinationsAppriseApiKeyIssue(config: {
+  enabled?: boolean;
+  mode: 'cli' | 'http';
+  serverUrl: string;
+  apiKey: string;
+  hasApiKey: boolean;
+  skipTlsVerify: boolean;
+  savedServerUrl?: string;
+  savedSkipTlsVerify?: boolean;
+}): string | null {
+  if (config.enabled === false || config.mode !== 'http') return null;
+  if (!config.hasApiKey || config.apiKey.trim() !== '') return null;
+  if (config.savedServerUrl === undefined) return null;
+
+  const trimmedServerUrl = config.serverUrl.trim();
+  if (!trimmedServerUrl || getAlertDestinationsAppriseServerUrlIssue(trimmedServerUrl)) {
+    return null;
+  }
+
+  const tlsRelaxed = config.skipTlsVerify && config.savedSkipTlsVerify === false;
+  const originChanged = !appriseServerUrlKeepsOrigin(config.savedServerUrl, trimmedServerUrl);
+  if (tlsRelaxed || originChanged) {
+    return ALERT_DESTINATIONS_APPRISE_API_KEY_REENTRY_ERROR;
+  }
+  return null;
+}
+
 export function isValidAppriseServerUrl(serverUrl: string) {
-  return /^https?:\/\//i.test(serverUrl.trim());
+  return Boolean(serverUrl.trim()) && getAlertDestinationsAppriseServerUrlIssue(serverUrl) === null;
 }
 
 export function clampAppriseTimeoutSeconds(value: number) {
@@ -164,11 +465,10 @@ export function clampAppriseTimeoutSeconds(value: number) {
   );
 }
 
-export function getAlertDestinationsAppriseConfigNotice(config: {
+export function getAlertDestinationsAppriseTargetsNotice(config: {
   enabled: boolean;
   mode: 'cli' | 'http';
   targets: readonly string[];
-  serverUrl: string;
 }) {
   if (!config.enabled) return null;
   const dashTargets = config.targets.filter((target) => target.startsWith('-'));
@@ -187,17 +487,31 @@ export function getAlertDestinationsAppriseConfigNotice(config: {
     return null;
   }
 
-  const trimmedServerUrl = config.serverUrl.trim();
-  if (!trimmedServerUrl) {
-    return 'Enter an Apprise server URL to send HTTP notifications.';
-  }
-  if (!isValidAppriseServerUrl(trimmedServerUrl)) {
-    return ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR;
-  }
   if (dashTargets.length > 0) {
     return ALERT_DESTINATIONS_APPRISE_SOME_DASH_TARGETS_WARNING;
   }
   return null;
+}
+
+export function getAlertDestinationsAppriseConfigNotice(config: {
+  enabled: boolean;
+  mode: 'cli' | 'http';
+  targets: readonly string[];
+  serverUrl: string;
+}) {
+  if (!config.enabled) return null;
+
+  if (config.mode === 'cli') {
+    return getAlertDestinationsAppriseTargetsNotice(config);
+  }
+
+  const serverUrlIssue = getAlertDestinationsAppriseServerUrlIssue(config.serverUrl, {
+    required: true,
+  });
+  if (serverUrlIssue) {
+    return serverUrlIssue.message;
+  }
+  return getAlertDestinationsAppriseTargetsNotice(config);
 }
 
 export function getAlertDestinationsAppriseValidationError(
@@ -331,7 +645,7 @@ const DELIVERY_FAILURE_CLASS_GUIDANCE: Record<string, string> = {
     'DNS, a firewall, a refused connection, or a timeout between Pulse and the destination. Test reachability from the Pulse server or container, not from your browser.',
   tls: 'Check certificate trust, expiry, and hostname, and that an https:// URL is not pointing at a plain HTTP server.',
   configuration:
-    'Review the enabled destination configuration and required fields. For a trusted private receiver, add its range under Allowed Private IP Ranges for Webhooks in Settings → System → Network.',
+    'Review the enabled destination configuration and required fields. Save the final https:// URL directly if a reverse proxy redirects http:// to https://. For a trusted private receiver, add its range under Allowed Private IP Ranges for Webhooks in Settings → System → Network.',
   rejected:
     'The destination answered but refused the message, such as an HTTP 400 or 404, or a mail server refusing a recipient. Check the URL path, recipient, and any custom payload template.',
   server_error:

@@ -23,6 +23,8 @@ describe('alertDestinationsModel', () => {
         mode: 'http',
         targetsText: 'https://notify.example.test',
         serverUrl: 'https://apprise.example.test',
+        savedServerUrl: 'https://apprise.example.test',
+        savedSkipTlsVerify: false,
         timeoutSeconds: 30,
         minimumSeverity: 'critical',
       }),
