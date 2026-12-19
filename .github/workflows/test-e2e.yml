@@ -71,10 +71,31 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          # Classification compares two trees, not repository history.
+          fetch-depth: 1
 
       - name: Check shipped docs before dependency work
         run: python3 scripts/check_docs_mirror.py
+
+      - name: Fetch exact comparison base
+        env:
+          COMPARISON_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$COMPARISON_BASE" =~ ^[0-9a-f]{40}$ ]] ||
+             [[ "$COMPARISON_BASE" == 0000000000000000000000000000000000000000 ]]; then
+            echo "No comparison base; retaining complete E2E checks."
+            exit 0
+          fi
+          if git cat-file -e "${COMPARISON_BASE}^{commit}" 2>/dev/null; then
+            exit 0
+          fi
+          # No branch/tag inventory, persisted credential, or unbounded fetch.
+          # An unavailable base keeps the existing all-checks path.
+          if ! timeout --kill-after=5s 60s git -c protocol.version=2 fetch \
+               --no-tags --no-recurse-submodules --depth=1 origin "$COMPARISON_BASE"; then
+            echo "::warning::Comparison base fetch failed; retaining complete E2E checks if unavailable."
+          fi
 
       - name: Validate browser receipt-only CI admission
         run: python3 scripts/tests/test_ci_browser_proof_only.py
@@ -215,6 +236,13 @@ jobs:
       - name: Admit verified browser OS packages
         run: python3 scripts/browser_os_packages.py seed "$HOME/.cache/pulse-browser-os-packages"
 
+      - name: Restore Playwright browsers
+        id: playwright-browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-chromium-${{ hashFiles('tests/integration/package-lock.json') }}
+
       - name: Install locked dependencies
         run: |
           npm ci --prefix tests/integration
@@ -236,6 +264,13 @@ jobs:
         with:
           path: ~/.cache/pulse-browser-os-packages
           key: ${{ steps.browser-os-packages.outputs.cache-primary-key }}
+
+      - name: Save Playwright browsers
+        if: steps.playwright-browsers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-browsers.outputs.cache-primary-key }}
       - name: Validate offline issuer boundaries
         working-directory: tests/integration
         run: >-
@@ -366,6 +401,13 @@ jobs:
       - name: Admit verified browser OS packages
         run: python3 scripts/browser_os_packages.py seed "$HOME/.cache/pulse-browser-os-packages"
 
+      - name: Restore Playwright browsers
+        id: playwright-browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-chromium-webkit-${{ hashFiles('tests/integration/package-lock.json') }}
+
       - name: Install Playwright dependencies
         # Chromium + WebKit requested 116 MB of authenticated OS packages in
         # the retained setup failure. Active downloads near 90 kB/s need over
@@ -388,6 +430,13 @@ jobs:
         with:
           path: ~/.cache/pulse-browser-os-packages
           key: ${{ steps.browser-os-packages.outputs.cache-primary-key }}
+
+      - name: Save Playwright browsers
+        if: steps.playwright-browsers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-browsers.outputs.cache-primary-key }}
 
       - name: Install Pulse Account frontend dependencies
         working-directory: internal/cloudcp/portal/frontend
@@ -585,7 +634,8 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          package-manager-cache: false
+          cache: 'npm'
+          cache-dependency-path: tests/integration/package-lock.json
 
       # Apply only to this disposable hosted runner, never the maintainer host.
       # Keep the provider's repositories and apt authentication unchanged.
@@ -611,6 +661,13 @@ jobs:
       - name: Admit verified browser OS packages
         run: python3 scripts/browser_os_packages.py seed "$HOME/.cache/pulse-browser-os-packages"
 
+      - name: Restore Playwright browsers
+        id: playwright-browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-chromium-${{ hashFiles('tests/integration/package-lock.json') }}
+
       - name: Install Playwright dependencies
         timeout-minutes: 10
         working-directory: tests/integration
@@ -629,9 +686,12 @@ jobs:
           path: ~/.cache/pulse-browser-os-packages
           key: ${{ steps.browser-os-packages.outputs.cache-primary-key }}
 
-      - name: Install Pulse Account frontend dependencies
-        working-directory: internal/cloudcp/portal/frontend
-        run: npm ci
+      - name: Save Playwright browsers
+        if: steps.playwright-browsers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-browsers.outputs.cache-primary-key }}
 
       - name: Download this run's exact test images
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

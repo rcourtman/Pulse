@@ -439,15 +439,18 @@ class E2EImageWorkflowTest(unittest.TestCase):
             for ignored in ("continue-on-error", "if:", "||"):
                 self.assertNotIn(ignored, admission)
             self.assertLess(start, consumer.index("- name: Start "))
-            # Images arrive only as this run's artifact. The browser OS
-            # package cache is the job's only Actions cache and must never
-            # become a second, cross-run image channel.
+            # Images arrive only as this run's artifact. Browser OS packages
+            # and Playwright browser binaries are the job's only Actions caches
+            # and must never become a second, cross-run image channel.
             cache_steps = re.findall(
                 r"(?ms)^        uses: actions/cache/(?:restore|save)@.*?(?=^      - name:|\Z)", consumer
             )
-            self.assertEqual(len(cache_steps), 2)
+            self.assertEqual(len(cache_steps), 4)
+            os_pkg_steps = [s for s in cache_steps if "path: ~/.cache/pulse-browser-os-packages\n" in s]
+            browser_steps = [s for s in cache_steps if "path: ~/.cache/ms-playwright\n" in s]
+            self.assertEqual(len(os_pkg_steps), 2)
+            self.assertEqual(len(browser_steps), 2)
             for step in cache_steps:
-                self.assertIn("path: ~/.cache/pulse-browser-os-packages\n", step)
                 self.assertNotIn("pulse-e2e-images", step)
                 self.assertNotIn("docker", step.lower())
         self.assertIn("timeout-minutes: 60", job_block(workflow, "e2e"))
