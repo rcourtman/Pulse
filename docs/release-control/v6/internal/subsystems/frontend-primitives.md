@@ -12067,3 +12067,7 @@ using existing semantic palette tokens and `MetadataBadge` primitives.
 ### Telemetry failure-report timing disclosure in setup and settings catalogs (30 November 2026)
 
 `frontend-modern/src/i18n/messages.ts`, `messages.de.ts`, `messages.es.ts`, and `messages.fr.ts` disclose alongside the daily usage summary that a startup or runtime failure can send one immediate failure summary while telemetry is enabled, matching `docs/PRIVACY.md` and verified by `frontend-modern/src/i18n/__tests__/i18n.test.ts`.
+
+### Per-guest backup freshness editor in Alerts Recovery section (19 December 2026)
+
+`BackupGuestFreshnessOverridesCard.tsx`, `ThresholdsTableProxmoxBackupsSection.tsx`, `guestBackupFreshnessModel.ts`, `useThresholdsOverrideMutations.ts`, `useThresholdsTableState.ts`, `alertsConfigurationModel.ts`, and `useAlertsConfigurationState.ts` expose per-guest `Fresh Hours` and `Stale Hours` overrides inside **Alerts → Thresholds → Proxmox → Recovery** using existing `Card`, `Button`, `FormSelect`, and `ThresholdPairValidationBanner` primitives with responsive desktop/mobile touch-target sizing and read-only session gating. Shared primitive contracts are unchanged; verified by `SharedPrimitives.guardrails.test.ts`, `guestBackupFreshnessModel.test.ts`, `BackupGuestFreshnessOverridesCard.test.tsx`, `alertsConfigurationModel.test.ts`, and before/after Playwright browser captures.

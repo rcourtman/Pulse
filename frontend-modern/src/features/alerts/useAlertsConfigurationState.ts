@@ -230,7 +230,10 @@ export function useAlertsConfigurationState(props: AlertsConfigurationSurfacePro
           path: '/alerts/thresholds/docker#dockerServiceGap',
         };
       }
-      const thresholdIssue = getThresholdsConfigurationValidationIssue(snapshot);
+      const thresholdIssue = getThresholdsConfigurationValidationIssue(
+        snapshot,
+        overridesState.rawOverridesConfig(),
+      );
       if (thresholdIssue) return thresholdIssue;
 
       const quietHoursError = getQuietHoursValidationError(snapshot.scheduleQuietHours);
