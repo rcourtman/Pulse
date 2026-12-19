@@ -170,6 +170,9 @@ mail server, enter `127.0.0.1` or `localhost` as the SMTP server explicitly.
 Single-tenant installs and instance administrators can save a loopback SMTP
 server. Organization administrators on a multi-tenant install are refused it
 under the tenant outbound policy.
+While email notifications are on, **Alerts → Notifications** marks a
+blank **SMTP server** and will not save until you enter one, choose an email
+provider, or turn email off. Choosing a provider fills in its server.
 
 When using Apprise CLI mode, Pulse passes the alert body over standard input
 with NUL bytes removed and truncates the CLI title argument to one line (at

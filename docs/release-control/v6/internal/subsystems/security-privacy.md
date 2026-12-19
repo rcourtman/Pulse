@@ -5924,3 +5924,18 @@ resource snapshots, and rotatable via admin-only
 
 - Dormant persisted `{"updateChannel":"rc","autoUpdateEnabled":true}` records without `autoUpdatePreviewConsent: true` remain disabled on load, API reads, and saves.
 - Switching channels to `stable` clears `autoUpdatePreviewConsent` so returning to `rc` later always requires explicit re-consent.
+
+### Public install metadata paths (18 December 2026)
+
+`internal/api/router.go` `isStaticAsset` names five exact, credential-free
+paths: `/manifest.webmanifest`, `/apple-touch-icon.png`, `/pwa-192.png`,
+`/pwa-512.png` and `/pwa-maskable-512.png`. Browsers fetch them before
+sign-in to offer installation. They were already reachable through
+the generic frontend-route rule; the explicit entries keep them public
+if that rule narrows. They are build-time static files with no instance,
+user, or configuration data. `staticAssetExactAllowlist` in
+`router_frontend_inventory_test.go` pins the list. Also,
+`TestInstallMetadataServedWithoutAuthentication` proves that on a
+password-protected router they return 200 with their real content types
+while `/api/state` still returns 401. The existing CSP covers the manifest
+fetch (`default-src 'self'`) and icons (`img-src 'self'`) unchanged.

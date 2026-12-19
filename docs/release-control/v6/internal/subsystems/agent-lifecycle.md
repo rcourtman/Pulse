@@ -8188,6 +8188,10 @@ scope editor beside the datastore and backup monitoring toggles. It must
 round-trip the stored `excludeDatastores` list, accept comma-separated exact or
 wildcard patterns, and submit the canonical collection without changing agent
 identity, credentials, registration, or connection lifecycle.
+The PBS Backup snapshots toggle edits the saved `monitorBackups` flag and is
+submitted with the other PBS collection flags. Its help states that snapshots
+are only collected while Datastores is on, matching the poller. It does not
+change Datastores, the global backup polling setting, or the connection.
 That presentation layer remains presentation-only for those API-managed
 Proxmox, PBS, and PMG connections. Lifecycle guidance in that settings surface
 may explain monitored-system grouping, but monitored-system volume caps are

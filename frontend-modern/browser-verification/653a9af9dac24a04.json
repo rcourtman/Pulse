@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "7727cb706bc7326302191e59db280a93828be11b",
+  "verified_at": "2026-12-18T00:29:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerState.ts": "e8539c3cfaa2c036a1dcc7a805f7f168cb12f0054fd4a11c534ff37df74431e4"
+  },
+  "routes": [
+    "/vmware/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Expanded vSphere host row (esxi-01, table-row drawer) with Overview tab and latest readings, before and after three live rawData updates changing CPU 20% -> 41%",
+    "Change-history facet bundle requests: exactly one GET /api/resources/esxi-1/facets on expansion and none added by the live updates, identically on base and change (the live store path already kept one request; the fix targets replacement-snapshot callers covered by the new Vitest reproducer)",
+    "No page errors; the 'Failed to load history data' chart box is the synthetic harness returning an empty metrics-history payload and is identical on base"
+  ],
+  "interactions": [
+    "Loaded production builds of base and change in Chromium against a synthetic offline API and WebSocket (no live Pulse, off-origin traffic blocked)",
+    "Expanded the esxi-01 host row via its disclosure chevron, sent three WebSocket rawData frames with new CPU readings, and counted facet bundle requests"
+  ]
+}

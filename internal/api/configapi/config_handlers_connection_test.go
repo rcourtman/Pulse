@@ -725,7 +725,7 @@ func TestPBSEditorPreservesDisabledCollectors(t *testing.T) {
 		}
 	}
 	// Send the collection scope the PBS editor round-trips, plus a rename.
-	body, _ := json.Marshal(map[string]any{"name": "off-site renamed", "monitorDatastores": wire[0]["monitorDatastores"], "monitorSyncJobs": wire[0]["monitorSyncJobs"], "monitorVerifyJobs": wire[0]["monitorVerifyJobs"], "monitorPruneJobs": wire[0]["monitorPruneJobs"], "monitorGarbageJobs": wire[0]["monitorGarbageJobs"], "excludeDatastores": []string{}})
+	body, _ := json.Marshal(map[string]any{"name": "off-site renamed", "monitorBackups": wire[0]["monitorBackups"], "monitorDatastores": wire[0]["monitorDatastores"], "monitorSyncJobs": wire[0]["monitorSyncJobs"], "monitorVerifyJobs": wire[0]["monitorVerifyJobs"], "monitorPruneJobs": wire[0]["monitorPruneJobs"], "monitorGarbageJobs": wire[0]["monitorGarbageJobs"], "excludeDatastores": []string{}})
 	rec := httptest.NewRecorder()
 	h.HandleUpdateNode(rec, httptest.NewRequest(http.MethodPut, "/api/config/nodes/pbs-0", strings.NewReader(string(body))))
 	saved := cfg.PBSInstances[0]

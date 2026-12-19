@@ -931,6 +931,13 @@ Existing PVE `monitorVMs`, `monitorContainers`, `monitorStorage` and
 scope would make the editor substitute its new-connection defaults and enable
 collectors during an unrelated trust save.
 `TestPVEEndpointTrustEditorPreservesDisabledCollectors` verifies the round-trip.
+PBS responses likewise include `monitorBackups`, `monitorDatastores` and the
+four job collector flags when false. The PBS editor reads `monitorBackups`
+from the saved connection and sends it back in the same update as the other
+PBS collection flags, so a rename or token change keeps backup snapshot
+collection off. `TestPBSEditorPreservesDisabledCollectors` sends that editor
+body, and the `NodesAPI` test keeps a false PBS `monitorBackups` through GET
+normalisation and the PUT payload.
 
 ### Scoped Proxmox trust edits and connection tests
 
@@ -15442,3 +15449,21 @@ Two additive, optional fields. Existing clients that ignore them are unaffected.
 
 `frontend-modern/src/api/license.ts` mirrors both on
 `LicenseCommercialPosture`. Neither payload gains billing identity.
+
+### Installable web app metadata (18 December 2026)
+
+The embedded frontend ships a web app manifest at `/manifest.webmanifest`
+(`frontend-modern/public/manifest.webmanifest`), linked from `index.html`
+together with `/apple-touch-icon.png` and the iOS/Android standalone meta
+tags. The manifest uses relative `id`, `start_url` and `scope` (`./`) so
+it resolves against the serving origin, declares `display: standalone`,
+and lists `/pwa-192.png`, `/pwa-512.png` (purpose `any`) and
+`/pwa-maskable-512.png` (purpose `maskable`). There is no service worker
+and no offline cache: an installed Pulse is the same online app in its own
+window.
+
+`internal/api/frontend_embed.go` serves `.webmanifest` as
+`application/manifest+json` and `.png` as `image/png` instead of the
+`application/octet-stream` fallback, so the `nosniff` frontend responses
+carry their real types. `TestServeFrontendHandler_StaticAndSPA` pins both
+types.

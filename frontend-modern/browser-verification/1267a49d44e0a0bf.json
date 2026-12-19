@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "3ec625377f8ad146dd8513eacd4dbd7c33336217",
+  "verified_at": "2026-12-19T08:33:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx",
+    "frontend-modern/src/components/Settings/infrastructureImportPlanModel.ts",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts",
+    "frontend-modern/src/types/nodes.ts",
+    "frontend-modern/src/utils/nodeModalPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx": "a83a0be45646657cc04095e6ea85183e359bc3cc4808693f1749dd26dbcc16be",
+    "frontend-modern/src/components/Settings/infrastructureImportPlanModel.ts": "db8e80e71130b8454da25ebfd2404c770b7a160fd110db67ece0bf2fa8541b30",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts": "7bdb39be871b3f027b3c5a0853bcb245c37318b4377737a6bdaeb0f53b11a405",
+    "frontend-modern/src/types/nodes.ts": "a0e693b79b4ee5e9644459d14e46b576f15ceb0846a6ae82e5b4dc8221bc1f52",
+    "frontend-modern/src/utils/nodeModalPresentation.ts": "acd6528391d177417792b3bc257b6f6ff59384eddd4ca29ff2a66b3e05307322"
+  },
+  "routes": [
+    "/settings/infrastructure (Manage dialog for a saved Proxmox Backup Server connection)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "production NodeCredentialSlot for nodeType pbs inside the production Dialog (max-w-5xl) and index.css, Vite dev server, headless Chromium (Playwright 1.56.1), synthetic saved PBS connection with monitorBackups false and monitorDatastores true, API requests answered locally and off-origin traffic blocked, no live Pulse or PBS",
+    "before (parent's versions of the five changed files served in place): no Backup snapshots control, Datastores help reads 'Capacity, usage, deduplication, and backup snapshots.', and Save changes sends no monitorBackups field at 1440 and 390",
+    "after: Backup snapshots checkbox shown unchecked beside Datastores with help 'Backup groups and snapshots in each monitored datastore. Collected only while Datastores is on.', Datastores help 'Capacity, usage, and deduplication.'",
+    "after at 390x844: checkbox 16px and aligned with Datastores (x 33), no horizontal overflow in the Collection scope region or document; an earlier pass found the checkbox shrunk to 13px and fixed it with shrink-0 before this receipt",
+    "no page errors at either viewport"
+  ],
+  "interactions": [
+    "scrolled the Collection scope into view and captured the Datastores and Backup snapshots rows at both viewports",
+    "clicked Save changes without edits: before sent no monitorBackups field, after sent monitorBackups false with monitorDatastores true",
+    "ticked Backup snapshots and clicked Save changes again: after sent monitorBackups true",
+    "measured checkbox boxes and horizontal overflow at 390x844 after the shrink-0 fix"
+  ]
+}
