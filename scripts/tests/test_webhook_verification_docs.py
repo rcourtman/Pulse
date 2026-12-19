@@ -470,6 +470,46 @@ class WebhookVerificationDocsTest(unittest.TestCase):
         self.assertIn("securityutil.EmbeddedIPv4Candidates(ip)", audit_webhook)
         self.assertNotIn("TreatSpecialUseAsPrivate", audit_webhook)
 
+    def test_ntfy_headers_and_static_custom_header_rules_match_source(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_bytes(),
+        )
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        delivery = (
+            ROOT / "internal/notifications/webhook_delivery.go"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            'priority = "urgent"',
+            'priority = "high"',
+            'priority := "default"',
+            'severityTag = "rotating_light"',
+            'severityTag = "warning"',
+            'severityTag := "information_source"',
+            'tags := "white_check_mark,pulse,resolved"',
+            'tags = "arrow_right,pulse,resolved"',
+            'title = fmt.Sprintf("MOVED: %s", a.ResourceName)',
+            'if strings.Contains(value, "{{") {',
+            "setWebhookIntegrityHeaders(req, webhook.SigningSecret, opts.eventID, payload)",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, delivery)
+
+        for phrase in (
+            "### ntfy headers, priorities, and tags",
+            "`Priority` is `urgent` for critical, `high` for warning, and `default` for info.",
+            "using `rotating_light` for critical, `warning` for warning, and `information_source` for info",
+            "`Tags: white_check_mark,pulse,resolved`",
+            "`Tags: arrow_right,pulse,resolved`",
+            "`MOVED: <resource>`",
+            "Pulse signs the exact plain-text wire bytes ntfy receives with `X-Pulse-Timestamp` and `X-Pulse-Signature`.",
+            "Pulse does not expand Go template placeholders (`{{...}}`) in custom headers and skips any header whose value contains `{{`.",
+            "Pulse sets `X-Pulse-Event-ID` (and `X-Pulse-Timestamp` and `X-Pulse-Signature` when `signingSecret` is configured) after custom headers, so custom headers cannot override them.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()
