@@ -93,6 +93,22 @@ class ProviderMSPStartupWorkflowTest(unittest.TestCase):
         self.assertIn("${{ hashFiles('go.mod', 'go.sum') }}", restore["with"]["key"])
         self.assertIn("${{ github.sha }}", restore["with"]["key"])
 
+        backdate = by_name["Backdate Provider MSP Go build cache"]
+        self.assertEqual(backdate["id"], "msp-cache-backdate")
+        self.assertEqual(backdate["continue-on-error"], "true")
+        self.assertIn("github.event_name == 'push'", backdate["if"])
+        self.assertIn("github.ref == 'refs/heads/main'", backdate["if"])
+        self.assertIn("steps.msp-build-cache.outputs.cache-hit != 'true'", backdate["if"])
+        self.assertIn("scripts/prune-go-build-cache.py backdate", backdate["run"])
+
+        prune = by_name["Prune stale Provider MSP Go build objects"]
+        self.assertEqual(prune["continue-on-error"], "true")
+        self.assertIn("github.event_name == 'push'", prune["if"])
+        self.assertIn("github.ref == 'refs/heads/main'", prune["if"])
+        self.assertIn("steps.msp-build-cache.outputs.cache-hit != 'true'", prune["if"])
+        self.assertIn("steps.msp-cache-backdate.outputs.backdate_ts != ''", prune["if"])
+        self.assertIn("scripts/prune-go-build-cache.py prune", prune["run"])
+
         save = by_name["Save Provider MSP Go build objects"]
         self.assertEqual(save["continue-on-error"], "true")
         self.assertTrue(save["uses"].startswith("actions/cache/save@"))
@@ -103,8 +119,10 @@ class ProviderMSPStartupWorkflowTest(unittest.TestCase):
         self.assertIn("steps.msp-build-cache.outputs.cache-hit != 'true'", save["if"])
 
         proof_idx = names.index("Prove mounted-secret startup, persistence and refusal")
-        self.assertLess(names.index("Restore Provider MSP Go build objects"), proof_idx)
-        self.assertGreater(names.index("Save Provider MSP Go build objects"), proof_idx)
+        self.assertLess(names.index("Restore Provider MSP Go build objects"), names.index("Backdate Provider MSP Go build cache"))
+        self.assertLess(names.index("Backdate Provider MSP Go build cache"), proof_idx)
+        self.assertLess(proof_idx, names.index("Prune stale Provider MSP Go build objects"))
+        self.assertLess(names.index("Prune stale Provider MSP Go build objects"), names.index("Save Provider MSP Go build objects"))
 
     def test_mixed_diffs_still_prove_exact_source_startup(self):
         provider = triggers("provider-msp-startup.yml")
