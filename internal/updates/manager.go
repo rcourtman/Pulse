@@ -2794,12 +2794,32 @@ func resolveDiskUsagePath(path string) string {
 }
 
 func updatePathFreeBytes(ctx context.Context, path string) (int64, error) {
+	freeBytes, _, err := updatePathStorage(ctx, path)
+	return freeBytes, err
+}
+
+// updatePathStorage reports the free bytes at path and whether the filesystem
+// holding it keeps its contents in memory (tmpfs or ramfs).
+func updatePathStorage(ctx context.Context, path string) (int64, bool, error) {
 	usagePath := resolveDiskUsagePath(path)
 	usage, err := updateDiskUsage(ctx, usagePath)
 	if err != nil {
-		return 0, fmt.Errorf("inspect disk usage for %q: %w", usagePath, err)
+		return 0, false, fmt.Errorf("inspect disk usage for %q: %w", usagePath, err)
 	}
-	return int64(usage.Free), nil
+	return int64(usage.Free), isMemoryBackedFilesystem(usage.Fstype), nil
+}
+
+// isMemoryBackedFilesystem reports whether a filesystem type stores file data
+// in RAM. A Proxmox LXC's tmpfs /tmp reports the host's memory as free space,
+// so staging a release there competes with the running server for the
+// container's own memory (#5422).
+func isMemoryBackedFilesystem(fstype string) bool {
+	switch strings.ToLower(strings.TrimSpace(fstype)) {
+	case "tmpfs", "ramfs":
+		return true
+	default:
+		return false
+	}
 }
 
 func ensureUpdatePathHasFreeSpace(ctx context.Context, path string, requiredBytes int64, activity string) error {
@@ -2837,10 +2857,17 @@ func selectUpdateRootWithSpaceStrategy(ctx context.Context, candidates []string,
 		Err  error
 	}
 
+	type fittingCandidate struct {
+		Path string
+		Free int64
+	}
+
 	seen := make(map[string]struct{}, len(candidates))
 	failures := make([]insufficientSpaceCandidate, 0, len(candidates))
-	bestPath := ""
-	var bestFree int64 = -1
+	// Disk-backed roots always win over memory-backed ones, whatever free
+	// space a tmpfs or ramfs reports. A memory-backed root is used only when
+	// no disk-backed candidate has room.
+	var diskFit, memoryFit *fittingCandidate
 
 	for _, candidate := range candidates {
 		cleaned := strings.TrimSpace(filepath.Clean(candidate))
@@ -2859,26 +2886,36 @@ func selectUpdateRootWithSpaceStrategy(ctx context.Context, candidates []string,
 			}
 		}
 
-		freeBytes, err := updatePathFreeBytes(ctx, cleaned)
+		freeBytes, memoryBacked, err := updatePathStorage(ctx, cleaned)
 		if err != nil {
 			failures = append(failures, insufficientSpaceCandidate{Path: cleaned, Err: err})
 			continue
 		}
 		if freeBytes >= requiredBytes {
-			if !preferMostFree {
+			if !memoryBacked && !preferMostFree {
 				return cleaned, nil
 			}
-			if bestPath == "" || freeBytes > bestFree {
-				bestPath = cleaned
-				bestFree = freeBytes
+			best := &diskFit
+			if memoryBacked {
+				best = &memoryFit
+			}
+			if *best == nil || (preferMostFree && freeBytes > (*best).Free) {
+				*best = &fittingCandidate{Path: cleaned, Free: freeBytes}
 			}
 			continue
 		}
 		failures = append(failures, insufficientSpaceCandidate{Path: cleaned, Free: freeBytes})
 	}
 
-	if bestPath != "" {
-		return bestPath, nil
+	if diskFit != nil {
+		return diskFit.Path, nil
+	}
+	if memoryFit != nil {
+		log.Warn().
+			Str("path", memoryFit.Path).
+			Int64("requiredBytes", requiredBytes).
+			Msg("No disk-backed update directory has enough free space; using memory-backed storage, which uses system RAM")
+		return memoryFit.Path, nil
 	}
 
 	parts := make([]string, 0, len(failures))

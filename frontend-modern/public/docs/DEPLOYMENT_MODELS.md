@@ -154,10 +154,11 @@ when extraction stalls. Closing the progress modal while an update is still
 running hides the window without stopping the server-side update, and when an
 update fails, **Reload Page** and **Close** stay available, with **View History** for
 administrators who can open update settings
-([details](AUTO_UPDATE.md#progress-tracking)). When `/tmp` is
-a `tmpfs` backed by host RAM, the in-app updater can pick `/tmp` over a smaller
-on-disk filesystem and unpack the archive into container RAM alongside the
-running Pulse process. If an update stalls after checksum verification or leaves
+([details](AUTO_UPDATE.md#progress-tracking)). The in-app updater stages and
+unpacks the archive on disk rather than in a `/tmp` that is a `tmpfs` backed by
+host RAM, unless no disk location has room. An update started from an earlier
+Pulse version can still pick that `/tmp` and unpack the archive into container
+RAM alongside the running Pulse process. If an update stalls after checksum verification or leaves
 an `In progress` row in Update History, do not retry from the UI: check
 `systemctl is-active pulse` and follow
 [low-memory LXC extraction-stall recovery](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host)
