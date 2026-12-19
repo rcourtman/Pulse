@@ -240,6 +240,11 @@ type ResourceRegistry struct {
 	// slot key or a VMID-reuse UID key.
 	proxmoxGuestUIDIndex map[string]string
 
+	// History outlives a generation. Source lookups, by contrast, must use
+	// only this generation's observed occupants.
+	guestHistory   *proxmoxGuestHistory
+	guestOccupants map[proxmoxGuestSlot]string
+
 	// resourceSlab holds an exact-sized slab reserved by bulk ingest
 	// entrypoints when the registry is empty.
 	resourceSlab []Resource
@@ -351,6 +356,7 @@ func NewRegistryWithStaleThresholds(store ResourceStore, thresholds map[DataSour
 
 	rr.loadOverrides()
 	rr.loadIdentityPins()
+	rr.guestHistory = guestHistoryFor(store)
 	return rr
 }
 
@@ -417,6 +423,7 @@ func (rr *ResourceRegistry) carryOverridesFrom(previous *ResourceRegistry) {
 func newRegistryFrom(previous *ResourceRegistry) *ResourceRegistry {
 	rr := NewRegistry(previous.store)
 	rr.carryOverridesFrom(previous)
+	rr.guestHistory = previous.guestHistory
 	return rr
 }
 
@@ -513,11 +520,15 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 	// agents by node once for the guest loops instead of walking the registry
 	// per guest: that walk made every agent report's rebuild quadratic in the
 	// estate (#2199).
+	guestCount := len(snapshot.VMs) + len(snapshot.Containers)
 	rr.mu.Lock()
 	rr.agentNodeScanIndex = rr.buildAgentNodeScanIndexLocked()
+	if rr.guestHistory != nil && guestCount > 0 && rr.guestOccupants == nil {
+		rr.guestOccupants = make(map[proxmoxGuestSlot]string, guestCount)
+	}
 	rr.mu.Unlock()
-	guestCount := len(snapshot.VMs) + len(snapshot.Containers)
 	if guestCount > 0 {
+		rr.prepareGuestIdentities(snapshot)
 		guestBundles := make([]proxmoxGuestIngestBundle, guestCount)
 		nodeParents := make(map[proxmoxNodeParentKey]proxmoxGuestNodeParentEntry, len(snapshot.Nodes))
 		bundleIdx := 0
@@ -1008,7 +1019,7 @@ func (rr *ResourceRegistry) proxmoxGuestResourceIDForSourceRefLocked(ref string)
 	}
 	uniqueID := ""
 	for _, resourceType := range []ResourceType{ResourceTypeVM, ResourceTypeSystemContainer} {
-		candidateID := ProxmoxGuestCanonicalID(resourceType, instance, vmid)
+		candidateID := rr.guestAtSlotLocked(resourceType, instance, vmid)
 		if candidateID == "" {
 			continue
 		}
@@ -1185,6 +1196,7 @@ func (rr *ResourceRegistry) ingestResources(resources []Resource, thresholds map
 	for _, resourceID := range seededIDs {
 		rr.seedSourceMappingsFromResourceLocked(rr.resources[resourceID])
 		if resource := rr.resources[resourceID]; resource != nil {
+			rr.seedGuestIdentityLocked(resource)
 			rr.indexSupersededCanonicalIDsLocked(resourceID, resource.SupersededCanonicalIDs)
 			rr.indexLinkFoldsLocked(resource)
 			rr.indexPhysicalDiskHardwareLocked(resource)
@@ -2497,6 +2509,14 @@ func (rr *ResourceRegistry) ingestPMGInstance(instance models.PMGInstance) {
 	rr.ingest(SourcePMG, sourceID, resource, identity)
 }
 
+// Use the provider coordinates directly for the current generation. Unlike
+// durable bindings, this index needs no encoded string key per guest.
+type proxmoxGuestSlot struct {
+	kind     ResourceType
+	instance string
+	vmid     int
+}
+
 type proxmoxNodeParentKey struct {
 	instance    string
 	clusterName string
@@ -3618,6 +3638,10 @@ func (rr *ResourceRegistry) ingestRecordWithPrecomputed(source DataSource, sourc
 	// later step may merge the observation into the refused disk either.
 	refusedDiskID := ""
 	refusedGuestID := ""
+	pinnedGuestID := ""
+	if source == SourceProxmox && (resource.Type == ResourceTypeVM || resource.Type == ResourceTypeSystemContainer) {
+		pinnedGuestID = rr.pinnedGuestIDLocked(&resource, precomputedGuestID)
+	}
 	if mappedID := rr.bySource[source][sourceID]; mappedID != "" {
 		if existing := rr.resources[mappedID]; existing != nil &&
 			existing.Type == resource.Type &&
@@ -3627,7 +3651,8 @@ func (rr *ResourceRegistry) ingestRecordWithPrecomputed(source DataSource, sourc
 			if source == SourceProxmox && resource.Type == ResourceTypePhysicalDisk &&
 				proxmoxDiskSlotHoldsAnotherDisk(existing, &resource) {
 				refusedDiskID = existing.ID
-			} else if source == SourceProxmox && proxmoxGuestSlotHoldsAnotherGuest(existing, &resource) {
+			} else if (pinnedGuestID != "" && mappedID != pinnedGuestID) ||
+				(source == SourceProxmox && proxmoxGuestSlotHoldsAnotherGuest(existing, &resource)) {
 				refusedGuestID = existing.ID
 			} else {
 				if onlyMissing {
@@ -3712,7 +3737,9 @@ func (rr *ResourceRegistry) ingestRecordWithPrecomputed(source DataSource, sourc
 	if resource.Type == ResourceTypePhysicalDisk {
 		resource.ID = rr.physicalDiskIDForMachineLocked(resource.ID, getCandidateID(), &resource, source, onlyMissing)
 	}
-	if source == SourceProxmox && (resource.Type == ResourceTypeVM || resource.Type == ResourceTypeSystemContainer) && resource.Proxmox != nil {
+	if pinnedGuestID != "" {
+		resource.ID = pinnedGuestID
+	} else if source == SourceProxmox && (resource.Type == ResourceTypeVM || resource.Type == ResourceTypeSystemContainer) && resource.Proxmox != nil {
 		if guestUID := proxmoxGuestUID(&resource); guestUID != "" {
 			if resource.ID == refusedGuestID ||
 				proxmoxGuestSlotHoldsAnotherGuest(rr.resources[resource.ID], &resource) ||
@@ -4137,6 +4164,7 @@ func (rr *ResourceRegistry) recordProxmoxGuestUIDLocked(resource *Resource) {
 	if resource.Type != ResourceTypeVM && resource.Type != ResourceTypeSystemContainer {
 		return
 	}
+	rr.recordGuestOccupantLocked(resource)
 	uid := proxmoxGuestUID(resource)
 	if uid == "" {
 		return

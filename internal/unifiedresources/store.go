@@ -468,6 +468,7 @@ func openDeserializedReadOnlySQLite(buf []byte) (*sql.DB, error) {
 }
 
 type SQLiteResourceStore struct {
+	guestHistory                           proxmoxGuestHistory
 	db                                     *sql.DB
 	dbPath                                 string
 	pathGate                               *sqlitePathGate
@@ -1134,7 +1135,7 @@ func (s *SQLiteResourceStore) initSchema() error {
 		WHERE window_ended_at IS NOT NULL;
 	`
 
-	_, err := s.db.Exec(schema)
+	_, err := s.db.Exec(schema + proxmoxGuestHistorySchema)
 	if err != nil {
 		return fmt.Errorf("failed to initialize resource store schema: %w", err)
 	}
@@ -4435,6 +4436,7 @@ func (s *SQLiteResourceStore) ClearResourceOperatorStateWithMaintenanceLifecycle
 
 // MemoryStore is an in-memory implementation for tests.
 type MemoryStore struct {
+	guestHistory           proxmoxGuestHistory
 	mu                     sync.RWMutex
 	links                  []ResourceLink
 	exclusions             []ResourceExclusion

@@ -4682,6 +4682,23 @@ return. Changed evidence or policy requires a fresh decision. A later
 complete observation can reuse an unexpired decision for identical facts.
 No claim here can enable a finding, even if marked reviewed.
 
+### Development guest identity across registry rebuilds
+
+The development registry remembers which Proxmox guest UID first occupied
+each VMID and which canonical ID each UID received. Scope both bindings to
+the tenant, provider instance and guest type. A live migration or a change
+of VMID must preserve the same UID's resource. Reusing a number with a new
+UID must isolate the new guest from the earlier guest's links and history,
+including after an empty poll or a database reopen. If a known slot stops
+reporting its UID, withhold the confirmed identity until evidence returns.
+Without any UID observations Pulse cannot distinguish replacement from
+continuity at the same VMID. The first observation preserves the existing ID.
+
+The registry does not link agents by name or change their local consent.
+Before Preview, validate guest replacement and restore on real Proxmox,
+review ambiguous reporters and confirm pairings independently. Release
+builds must leave the development bindings untouched.
+
 Development builds evaluate the APT refresh marker and simulation time separately on the same resource. Both must be within 24 hours for a current count. Old or undated counts remain historical, including zero. An independent current Proxmox report can still supply a count with its source identified. A local restart flag depends on a current agent check, independently of list age.
 
 Show the age of the recorded refresh alongside the current APT result, using the same server clock for display and expiry. A zero describes what the local lists showed. A recorded refresh can miss repositories. Keep the exact check and refresh times separate, and never attach APT list age to an independent Proxmox count or conflicting reports.
