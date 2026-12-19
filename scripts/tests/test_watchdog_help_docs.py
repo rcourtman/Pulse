@@ -750,6 +750,15 @@ class WatchdogHelpDocsTest(unittest.TestCase):
             with self.subTest(metrics_phrase=phrase):
                 self.assertIn(phrase, metrics_text)
 
+    def test_monitoring_stalled_links_to_health_and_troubleshooting_guides(self) -> None:
+        self.assertIn("[System Health](API.md#system-health)", self.doc)
+        self.assertIn(
+            "[stalled-dashboard troubleshooting](TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled)",
+            self.doc,
+        )
+        self.assertIn("preserve the diagnostic evidence", self.guide)
+        self.assertIn("before restarting Pulse", self.guide)
+
 
 if __name__ == "__main__":
     unittest.main()

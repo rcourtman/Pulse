@@ -216,7 +216,11 @@ sender or a stale browser status read:
 If you see **Monitoring stalled**, check **Consecutive failures** and any error
 shown in Pulse. Then check the remote watchdog for the failure signal and its
 notification history. **Last success** is the last accepted healthy heartbeat,
-not a receipt for the failure signal or a notification.
+not a receipt for the failure signal or a notification. When `/api/health` still
+answers while the dashboard or monitoring loop is stuck, preserve the diagnostic
+evidence described in [System Health](API.md#system-health) and
+[stalled-dashboard troubleshooting](TROUBLESHOOTING.md#health-is-green-but-the-dashboard-is-stalled)
+before restarting Pulse.
 
 In **Alerts → Overview**, **History**, **Delivery Log**, **Snooze**, and
 **Resource Incidents**, Pulse displays these system and probe alerts with
