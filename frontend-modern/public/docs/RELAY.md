@@ -142,6 +142,32 @@ under **Alerts → Notifications**. These destinations do not require Relay or
 a Pulse Mobile pairing. A successful Test is not proof of ordinary alert delivery;
 see [notification delivery checks](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing).
 
+## Using Pulse on Your Phone (Add to Home Screen)
+
+Instead of Pulse Mobile, you can open the Pulse web UI in your phone's browser
+and add it to your home screen so it launches as a standalone app window.
+
+- **Web app manifest and icons (coming in v6.12.0):** Pulse serves
+  `/manifest.webmanifest` (`application/manifest+json`, `display: "standalone"`,
+  relative `start_url` and `scope` of `./`) along with `/apple-touch-icon.png`,
+  `/pwa-192.png`, `/pwa-512.png`, and `/pwa-maskable-512.png` (`image/png`).
+  Published releases through v6.10.0 and the v6.11.0 release line do not include
+  this manifest or these icons yet.
+- **Works with authentication enabled:** Pulse serves the manifest and
+  home-screen icons without requiring a signed-in session, so browsers can fetch
+  the app name and icon before you sign in. Your dashboard data and API routes
+  keep their normal authentication rules.
+- **No offline cache or push relay:** Adding Pulse to your home screen does not
+  install a service worker or cache monitoring data offline. Your phone still
+  needs a live connection to your Pulse server over your LAN, VPN, or HTTPS
+  reverse proxy, and mobile push alerts come from an [ntfy, Gotify or Pushover](WEBHOOKS.md#-quick-setup)
+  notification destination.
+- **Reverse proxies:** For install prompts in Chromium browsers, serve Pulse
+  over HTTPS with a certificate the phone trusts. If your reverse proxy puts
+  its own sign-in screen in front of Pulse, allow `/manifest.webmanifest`,
+  `/apple-touch-icon.png`, and `/pwa-*.png` or sign in to the proxy first so
+  the browser can read the manifest.
+
 ## See Also
 
 - [Configuration Guide](CONFIGURATION.md#relay) — environment variables
