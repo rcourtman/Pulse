@@ -235,7 +235,8 @@ type NotificationManager struct {
 	webhookRateMu         sync.Mutex                   // Separate mutex for webhook rate limiting
 	webhookRateCleanup    time.Time                    // Last cleanup time for webhook rate limit entries
 	appriseExec           appriseExecFunc
-	queue                 *NotificationQueue                              // Persistent notification queue
+	queue                 *NotificationQueue // Persistent notification queue
+	occurrenceLifecycle   func(string, time.Time) alerts.NotificationOccurrenceLifecycle
 	tenantID              string                                          // Tenant identity stamped into webhook payloads (env default)
 	tenantName            string                                          // Tenant display name stamped into webhook payloads (env default)
 	tenantResolver        func() (id string, name string)                 // Org-backed tenant identity override (multi-tenant)

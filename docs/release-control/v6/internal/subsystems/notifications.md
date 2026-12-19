@@ -642,6 +642,12 @@ or displayed a notification.
 
 ## Completion Obligations
 
+Before delivering a package warning, verify the exact occurrence against
+the alert owner. A retired warning has no recovery receipt. Exclude it
+from queued retries and direct delivery without cancelling unrelated
+members of a grouped notification. Release builds must also suppress
+delivery of pending development package notifications.
+
 1. Update this contract when canonical notification entry points move
 2. Keep notification API transport and backend delivery proofs aligned in `registry.json`
 3. Preserve explicit queue, webhook-security, and provider-delivery coverage when notification behavior changes

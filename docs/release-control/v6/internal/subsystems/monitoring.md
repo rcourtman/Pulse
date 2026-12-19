@@ -6594,6 +6594,12 @@ service-history reads plus denial/recovery without fabricated samples.
 
 ## Completion Obligations
 
+Evaluate package notifications against the complete published registry
+generation under the monitor's mock-mode fence. Use existing package
+reports only. No command capability, installation approval, new probe or
+package list refresh is part of this evaluation. Guest machines never
+inherit the node's package count.
+
 When an active task queue is busy, a scrape does not wait for its heap lock.
 It omits heap-derived depth, due-soon and queued-overdue gauges for that
 scrape rather than exporting partial totals or zero. The dispatch-idle clock

@@ -10,9 +10,12 @@ import { FilterButtonGroup } from '@/components/shared/FilterButtonGroup';
 import { Dialog } from '@/components/shared/Dialog';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
+  sessionCanAccessAlertPolicyConfiguration,
   sessionCanReadInfrastructureSettings,
   sessionCanWriteOrgSettings,
+  sessionCanWriteAlertPolicy,
 } from '@/stores/sessionSettingsCapabilities';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import type { UpdateKind } from './model';
 
 function Step(props: { title: string; children: JSX.Element }) {
@@ -99,6 +102,25 @@ function MachineSteps() {
           After the next report, expand the machine’s row. Look for an APT count and a list refresh,
           both within 24 hours. If you stopped checks, look for “APT checks are off” instead.
         </p>
+        <Show
+          when={
+            isFeatureAvailable('softwareUpdates') &&
+            !presentationPolicyIsReadOnly() &&
+            sessionCanAccessAlertPolicyConfiguration() &&
+            sessionCanWriteAlertPolicy()
+          }
+        >
+          {/* A document navigation keeps repeated reloads after leaving the
+              setup dialog reliable in WebKit. The client router skips targets. */}
+          <a
+            target="_self"
+            class="inline-flex min-h-9 items-center gap-1 font-medium text-blue-700 hover:underline dark:text-blue-300"
+            href="/alerts/thresholds#package-updates"
+          >
+            Configure package alerts
+            <ChevronRight class="size-4" aria-hidden="true" />
+          </a>
+        </Show>
       </Step>
     </>
   );

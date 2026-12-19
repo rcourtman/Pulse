@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "base_sha": "2ee80ceceddff930f9f7c085eeb4983b770d9142",
+  "verified_at": "2026-12-19T12:59:21Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Toast/Toast.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/PackageUpdateAlerts.tsx",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsTabModel.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationSnapshotState.ts",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx",
+    "frontend-modern/src/types/alerts.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Toast/Toast.tsx": "8c6c739bf4a6950c161d1b77805b067ca86c87f351aae454ef64ccbc55f5f654",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "14bb1ed657dcba02db092bbfaac8daa2142c70d8a367f3d6aef87b860dffa73d",
+    "frontend-modern/src/features/alerts/PackageUpdateAlerts.tsx": "2e07d608911f58d9e77033af2bbd53b5e1c56fcc3639e77ba6d57059fc0cf89f",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "f0af1905aa4bc04e9fe7a0d281f1a7ca01b1958706c29ed7e2f28279b7453f87",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx": "4e516039f13ec68147cfe5b3a7ccc4184c212a17b80f39178ed7cd0f741da79a",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsTabModel.ts": "a92ed580734f945f2775b206620024d734817951c727e1a70d05f1a184ece19c",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationSnapshotState.ts": "987e3ffda347f2a42e327832b9b909c634516dd23a5ea86ca5ab642177e8b2ac",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx": "fbdeb064bd576ca0ddde7a0d803a596bb8dbcc75bccb10f93bfd00a4e2f5d439",
+    "frontend-modern/src/types/alerts.ts": "7d33ef8f39015713775162f15d046a76e7863d118a04dd209a32a97f9db2343e"
+  },
+  "routes": [
+    "/software-updates",
+    "/alerts/thresholds",
+    "/alerts/thresholds#package-updates",
+    "/alerts/overview",
+    "/infrastructure",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 1280,
+      "height": 720
+    }
+  ],
+  "states": [
+    "Production build hides the rule and Software updates while retaining upgrade guidance.",
+    "Development build with alert policy access and no infrastructure settings. Viewer without policy access.",
+    "Dark desktop and narrow layouts and light tablet layout. Empty and populated inventories.",
+    "Off, any update, numeric threshold, unsaved changes, discard confirmation, failed save, retry, persisted value and disabled rule.",
+    "Chromium and WebKit. The cold release settings page finished loading in Chromium with an extended startup wait."
+  ],
+  "interactions": [
+    "Open the setup guide, switch between machines and images, expand APT guidance, close with Escape and check focus return.",
+    "Focus and hover the package alert link. Press Enter and check that the select is visible. Change the minimum by keyboard.",
+    "Discard an edit and change the threshold while the confirmation is visible. Check that the action bar remains reachable.",
+    "Simulate a rejected save, retry using the real configuration endpoint, reload, disable and reload again. Verify only alert configuration was written.",
+    "Check that the viewer cannot edit policy or follow the setup link. Open upgrade guidance with the development switch off."
+  ]
+}

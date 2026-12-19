@@ -2,6 +2,8 @@ import { createSignal, For, Show } from 'solid-js';
 import ChevronRight from 'lucide-solid/icons/chevron-right';
 import { ThresholdsTable } from '@/components/Alerts/ThresholdsTable';
 import { FormSelect } from '@/components/shared/FormSelect';
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import { PackageUpdateAlerts } from '../PackageUpdateAlerts';
 import {
   AlertIntentPolicyPanel,
   type AlertIntentPolicySelectionTarget,
@@ -133,6 +135,23 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
   return (
     <div class="space-y-3">
       <div class="space-y-2">
+        <Show
+          when={
+            isFeatureAvailable('softwareUpdates') &&
+            props.packageUpdateMinimum &&
+            props.setPackageUpdateMinimum
+          }
+        >
+          <PackageUpdateAlerts
+            minimum={props.packageUpdateMinimum?.() ?? 0}
+            disabled={!canWritePolicy()}
+            onChange={(value) => {
+              if (!canWritePolicy()) return;
+              props.setPackageUpdateMinimum?.(value);
+              props.setHasUnsavedChanges(true);
+            }}
+          />
+        </Show>
         <AlertIntentPolicyPanel
           resources={props.allResources}
           selectionTarget={intentSelectionTarget()}

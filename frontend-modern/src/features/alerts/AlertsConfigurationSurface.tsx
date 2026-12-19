@@ -127,6 +127,7 @@ export function AlertsConfigurationSurface(
       <Show when={showUnsavedChangesBar()}>
         <div
           data-testid="alerts-unsaved-changes-bar"
+          data-fixed-bottom-actions=""
           class="fixed inset-x-3 bottom-20 z-30 mx-auto max-w-4xl sm:inset-x-6 xl:bottom-4"
         >
           <Card
@@ -320,6 +321,8 @@ export function AlertsConfigurationSurface(
           timeThresholds={state.timeThresholds}
           metricTimeThresholds={state.metricTimeThresholds}
           setMetricTimeThresholds={state.setMetricTimeThresholds}
+          packageUpdateMinimum={state.packageUpdateMinimum}
+          setPackageUpdateMinimum={state.setPackageUpdateMinimum}
           metricEvaluationWindows={state.metricEvaluationWindows}
           setMetricEvaluationWindows={state.setMetricEvaluationWindows}
           backupDefaults={state.backupDefaults}

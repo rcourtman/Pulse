@@ -2222,7 +2222,9 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 				continue
 			}
 			var policyErr error
-			if event == eventAlert {
+			if !snapshot.AllowsPackageNotification(event == eventResolved, lifecycleProvider) {
+				policyErr = ErrNotificationDeliverySkipped
+			} else if event == eventAlert {
 				policyErr = nq.reopenReceiptOccurrence(snapshot.ID, snapshot.StartTime, notif.ID)
 			} else if lifecycleProvider != nil {
 				state := lifecycleProvider(snapshot.ID, snapshot.StartTime)
@@ -2245,7 +2247,7 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 				if errors.Is(policyErr, ErrNotificationDeliverySkipped) {
 					_, cancelErr := nq.cancelOccurrenceNotifications([]string{snapshot.ID}, func(candidate *alerts.Alert) bool {
 						return candidate.ID == snapshot.ID && candidate.StartTime.Equal(snapshot.StartTime)
-					}, eventAlert)
+					}, event)
 					if cancelErr == nil {
 						return
 					}

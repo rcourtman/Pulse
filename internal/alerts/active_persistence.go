@@ -594,7 +594,7 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 	restoredCritical := make([]*Alert, 0)
 
 	for _, alert := range alerts {
-		if alert == nil {
+		if alert == nil || (alert.Type == packageUpdateAlert && !packageAlertsAvailable) {
 			continue
 		}
 		alert.Level = NormalizeAlertLevel(alert.Level)
