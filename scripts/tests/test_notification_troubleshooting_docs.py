@@ -524,9 +524,35 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             "[Discord embed limits and long messages](WEBHOOKS.md#discord-embed-limits-and-long-messages)",
             "[Pushover payload limits and emergency priority](WEBHOOKS.md#pushover-payload-limits-and-emergency-priority)",
             "[Telegram formatting and long messages](WEBHOOKS.md#telegram-formatting-and-long-messages)",
+            "A cross-origin redirect on a webhook or Apprise HTTP endpoint (such as an `http://` URL behind a reverse proxy redirecting to `https://`, or redirecting to another host or port) also fails here immediately as a configuration problem. Update the saved destination to its final `https://` URL instead of relying on a redirect.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, causes_section)
+
+    def test_webhook_docs_document_gotify_and_same_origin_redirect_rules(self):
+        redirect_src = (ROOT / "internal/notifications/webhook_redirect.go").read_text(encoding="utf-8")
+        delivery_src = (ROOT / "internal/notifications/webhook_delivery.go").read_text(encoding="utf-8")
+        apprise_src = (ROOT / "internal/notifications/apprise_delivery.go").read_text(encoding="utf-8")
+        templates_src = (ROOT / "internal/notifications/webhook_templates.go").read_text(encoding="utf-8")
+        for marker, src in (
+            ('notificationRedirectOriginMessage = "notification redirects must stay on the configured origin; use the final destination URL"', redirect_src),
+            ("FailWithClass(NotificationFailureConfiguration, errNotificationRedirectOrigin)", delivery_src),
+            ("createSecureWebhookClientWithURLDiagnostics", apprise_src),
+            ('Service:     "gotify"', templates_src),
+            ("https://{your-gotify-server}/message?token={your-app-token}", templates_src),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, src)
+
+        raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
+        self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
+        for phrase in (
+            "**Gotify**: create an application in Gotify and include its application token in the URL query string (`https://{your-gotify-server}/message?token={your-app-token}`).",
+            "Built-in Gotify sends Markdown JSON with priority `10` for critical, `5` for warning, and `2` for info or resolved alerts.",
+            "Apprise HTTP endpoints follow the same rule. When a reverse proxy redirects `http://` to `https://` or to another host or port, update the saved destination to the final URL directly.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, raw_guide)
 
 
 if __name__ == "__main__":
