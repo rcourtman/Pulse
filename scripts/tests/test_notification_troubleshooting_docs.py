@@ -423,6 +423,46 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertIn(expected, prose)
 
+    def test_webhook_docs_document_discord_embed_limits_and_grouped_truncation(self):
+        budget_src = (ROOT / "internal/notifications/discord_payload_budget.go").read_text(encoding="utf-8")
+        delivery_src = (ROOT / "internal/notifications/webhook_delivery.go").read_text(encoding="utf-8")
+        for marker, src in (
+            ("discordContentLimit          = 2000", budget_src),
+            ("discordEmbedsLimit           = 10", budget_src),
+            ("discordEmbedTitleLimit       = 256", budget_src),
+            ("discordEmbedDescriptionLimit = 4096", budget_src),
+            ("discordEmbedFieldsLimit      = 25", budget_src),
+            ("discordFieldNameLimit        = 256", budget_src),
+            ("discordFieldValueLimit       = 1024", budget_src),
+            ("discordFooterTextLimit       = 2048", budget_src),
+            ("discordAuthorNameLimit       = 256", budget_src),
+            ("discordMessageEmbedTextLimit = 6000", budget_src),
+            ('if err != nil || webhook.Service != "discord"', delivery_src),
+            ("return fitDiscordPayload(jsonData), nil", delivery_src),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, src)
+
+        raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
+        self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
+        discord_section = " ".join(
+            raw_guide.split("### Discord embed limits and long messages", 1)[1]
+            .split("## 📦 Delivery Contract", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "On releases through `v6.11.0`, Pulse's own system alerts",
+            "Starting in `v6.12.0`, every **Discord** webhook send",
+            "Embed fields whose name or value is empty or whitespace are dropped",
+            "`content` 2,000, `title` 256, `description` 4,096, field `name` 256, field `value` 1,024, `footer` 2,048, and `author` 256 characters",
+            "at most 10 embeds and 25 fields per embed, and combined embed text stays within 6,000 characters",
+            "… and K more not shown",
+            "oversized Discord groups are not split into multiple queued messages",
+            "These protections apply only when the webhook service is set to **Discord**.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, discord_section)
+
 
 if __name__ == "__main__":
     unittest.main()

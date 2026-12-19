@@ -63,6 +63,7 @@ For generic webhooks, use Go templates to format the JSON payload.
 `jsonString` is the safe way to embed string values inside a JSON payload — it escapes quotes, backslashes, and control characters without wrapping the value in surrounding quotes, so you can write `"text": "{{.Message | jsonString}}"` and stay valid JSON even when the message contains `"` or newlines. Pulse's shipped templates use it extensively; prefer it over manual escaping in custom templates.
 
 **Service-specific notes:**
+- **Discord**: choose **Discord** in the service picker rather than **Generic** so Pulse applies its Discord embed-limit protections. See [Discord embed limits and long messages](#discord-embed-limits-and-long-messages).
 - **Telegram**: include `chat_id` in the URL query string. Use the numeric chat ID (negative for groups and channels),
   or a public channel's or supergroup's username with its `@`, for example `?chat_id=@my_alerts_channel`. Add the bot to
   that channel as an administrator so it can post. Private channels have no username, so use their numeric ID.
@@ -134,6 +135,41 @@ Pulse has no escaping helper for Telegram Markdown. For plain text, leave
 `parse_mode` out. A custom template must also stay under 4,096 characters,
 including for a grouped notification, so keep what it renders for `{{.Alerts}}`
 short.
+
+### Discord embed limits and long messages
+
+Discord rejects a whole webhook message with HTTP 400 when any embed field
+name or value is empty, or when an embed exceeds Discord's character or count
+limits. Pulse records HTTP 400 as a terminal `rejected` failure that retries
+cannot fix. On releases through `v6.11.0`, Pulse's own system alerts (such as
+stalled monitoring, watchdog, notification delivery, or metrics persistence
+alerts, which have no node) could send an empty Node field, and large grouped
+alerts could overrun Discord's 4,096-character description limit.
+
+Starting in `v6.12.0`, every **Discord** webhook send (live, grouped, resolved,
+and **Test**, with either the built-in format or a custom template) is fitted
+to Discord's limits before delivery:
+
+- Embed fields whose name or value is empty or whitespace are dropped, so
+  system alerts without a node reach Discord instead of failing with HTTP 400.
+- Over-limit text is shortened with `…` (`content` 2,000, `title` 256,
+  `description` 4,096, field `name` 256, field `value` 1,024, `footer` 2,048,
+  and `author` 256 characters).
+- Payloads keep at most 10 embeds and 25 fields per embed, and combined embed
+  text stays within 6,000 characters (descriptions shrink first, then trailing
+  fields, then trailing embeds).
+- Payloads already within Discord's limits are sent byte-for-byte unchanged, so
+  valid custom templates keep their exact layout.
+- When a grouped notification's description would exceed 4,096 characters,
+  Pulse lists whole alert lines while they fit and ends with
+  `… and K more not shown`. Every alert stays in Pulse's alert list. Unlike
+  built-in Telegram, oversized Discord groups are not split into multiple
+  queued messages.
+
+These protections apply only when the webhook service is set to **Discord**. If
+you leave the service as **Generic** with a `discord.com/api/webhooks/...` URL,
+Pulse sends whatever your template renders without dropping empty fields or
+shortening oversized embeds.
 
 ## 📦 Delivery Contract
 
