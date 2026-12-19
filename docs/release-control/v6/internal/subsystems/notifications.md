@@ -142,6 +142,49 @@ breach. The file also checks byte-identical pass-through and every limit
 directly. This is source validation against documented limits, not a
 Discord-server acceptance result.
 
+### Fit Pushover payloads and built-in templates to the Messages API
+
+Pushover rejects a whole Messages API request with HTTP 400 when `device` is
+invalid or unknown for the user, `timestamp` is not a Unix integer, `message`
+is blank or longer than 1,024 characters, `title`/`url`/`url_title` exceed
+their limits, or emergency `priority: 2` omits `retry` (>= 30s) and `expire`
+(1..10,800s). The queue settles HTTP 400 as a terminal `rejected` failure that
+retries cannot fix.
+
+- The built-in Pushover firing and resolved templates emit `"device"` only when
+  `CustomFields.device` is set (instead of falling back to `ResourceName` on
+  firing alerts and omitting configured devices on resolved alerts), omit the
+  empty `• Node:` bullet for node-less system alerts, and pass optional
+  `CustomFields.retry` and `CustomFields.expire` on firing alerts.
+- Before sending, every Pushover body (live, grouped, resolved, enhanced and
+  Test, built-in or custom template) passes through `renderWebhookPayloadJSON`,
+  which applies `fitPushoverPayload`. That function omits blank `device`
+  values, converts RFC3339 or numeric-string `timestamp` values to Unix
+  integers (dropping unparseable strings so Pushover uses receive time), bounds
+  `message` (1,024), `title` (250) and `url_title` (100) code points without
+  splitting UTF-8, drops `url` over 512 characters together with `url_title`
+  rather than truncating a link, replaces a blank `message` with the title or
+  `"Pulse Alert"`, and supplies or clamps integer `retry` (default 60s, min
+  30s) and `expire` (default 3,600s, max 10,800s) whenever `priority` is `2`.
+  A JSON body already within Pushover's rules (or a non-object body) is
+  returned byte for byte unchanged.
+- Grouped Pushover firing and resolved notifications that fit keep their
+  existing multi-line / semicolon-separated format unchanged. When a built-in
+  grouped body plus its details footer would exceed 1,024 characters,
+  `pushoverGroupedMessage` and `pushoverGroupedResolvedMessage` list whole
+  entries while they fit and end with `… and K more not shown`, keeping the
+  details footer intact. Queue-level partitioning (as Telegram does) is not
+  implemented for Pushover.
+
+`pushover_payload_budget_test.go` exercises default firing alerts whose
+resource names contain spaces and dots, node-less system alerts (firing and
+resolved), configured `device` on both firing and resolved paths, emergency
+`priority: 2` defaults and bounds, 50-alert grouped firing and resolved
+batches, Test sends, byte-identical pass-through, and UTF-8 limit handling
+against a local receiver that enforces Pushover's documented rules and returns
+HTTP 400 on any violation. This is source validation against documented limits,
+not a Pushover-server acceptance result.
+
 ### Request-owned HTTP transports release completed connections
 
 HTTP Apprise creates a client for each delivery. A webhook request also owns
