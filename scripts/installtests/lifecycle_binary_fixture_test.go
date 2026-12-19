@@ -98,9 +98,15 @@ func newLifecycleBinaryFixture(name string, build func(string) error) func(strin
 // did on main in Build and Test job 144754496953. Holding ForkLock keeps every
 // fork in this test process out of the open-write-close sequence.
 func writeExecutableOutsideFork(path string, payload []byte) error {
+	return writeFileOutsideFork(path, payload, 0755)
+}
+
+// writeFileOutsideFork is writeExecutableOutsideFork for fixtures that need a
+// specific mode, such as an owner-only or deliberately non-executable helper.
+func writeFileOutsideFork(path string, payload []byte, mode os.FileMode) error {
 	syscall.ForkLock.Lock()
 	defer syscall.ForkLock.Unlock()
-	return os.WriteFile(path, payload, 0755)
+	return os.WriteFile(path, payload, mode)
 }
 
 func TestLifecycleBinaryFixtureBuildsOnceWithIndependentCopies(t *testing.T) {
