@@ -212,7 +212,10 @@ mv() {
 			if tc.fault == "custom" {
 				defaultStorage = filepath.Join(dataParent, "other-path")
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			// A hang guard, not a speed limit: each case runs in about a second
+			// alone, but 18 parallel signature and checksum runs beside the rest
+			// of the package exceeded 15 seconds on a 4-vCPU runner.
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, "bash", "-c", script)
 			cmd.Env = []string{
