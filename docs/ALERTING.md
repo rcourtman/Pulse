@@ -135,9 +135,9 @@ incomplete read or an older host agent that does not report complete RAID
 inventory (`raidInventoryComplete`) keeps every active RAID alert open and
 restarts the count, so a failed collection never looks like recovery. Automatic
 retirement cleanup requires both the Pulse server and the host agent to be
-updated (published releases through `v6.10.0` and `v6.11.0-rc.3` do not include
-it). On earlier releases or older agents, once you have confirmed the array is
-gone, clear the stuck alert with `POST /api/alerts/clear` and
+updated (releases before `v6.12.0`, including `v6.11.0`, do not include it).
+On earlier releases or older agents, once you have confirmed the array is gone,
+clear the stuck alert with `POST /api/alerts/clear` and
 `{"alertIdentifier":"<alert-id>"}` using an API token with `monitoring:write`.
 
 ## Choose where notifications go
