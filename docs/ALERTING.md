@@ -387,6 +387,9 @@ before deciding whether to retry.
   failures from empty embed fields (such as system alerts without a node) or
   oversized grouped messages, see
   [Discord embed limits and long messages](WEBHOOKS.md#discord-embed-limits-and-long-messages).
+  For Pushover HTTP 400 failures from `device`, `timestamp`, 1,024-character
+  limits, or emergency `priority: 2` `retry`/`expire` rules, see
+  [Pushover payload limits and emergency priority](WEBHOOKS.md#pushover-payload-limits-and-emergency-priority).
   For Telegram HTTP 400 formatting or 4,096-character limit errors, see
   [Telegram formatting and long messages](WEBHOOKS.md#telegram-formatting-and-long-messages).
 - **TLS failure:** certificate trust, expiry or hostname did not match, or an

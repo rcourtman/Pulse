@@ -69,7 +69,7 @@ For generic webhooks, use Go templates to format the JSON payload.
   that channel as an administrator so it can post. Private channels have no username, so use their numeric ID.
 - **Telegram templates**: `{{.ChatID}}` is populated from the URL query string for the built-in Telegram service only. See [Telegram formatting and long messages](#telegram-formatting-and-long-messages).
 - **PagerDuty**: set `routing_key` as a custom field (or header) in the webhook config.
-- **Pushover**: add `token` and `user` custom fields (required). Legacy `app_token` and `user_token` inputs are migrated automatically. Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults.
+- **Pushover**: choose **Pushover** in the service picker rather than **Generic** so Pulse applies its Pushover payload-fitting protections. Add `token` and `user` custom fields (required). Legacy `app_token` and `user_token` inputs are migrated automatically. Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults. Emergency `priority` (`2`) alerts also accept optional `retry` (minimum 30 seconds) and `expire` (up to 10,800 seconds) custom fields. See [Pushover payload limits and emergency priority](#pushover-payload-limits-and-emergency-priority).
 - **ntfy**: choose **ntfy** in the service picker before entering the topic URL. Leave the service as Generic only when you want to send a custom JSON payload. Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers. For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`).
 - **Mattermost**: uses an incoming webhook URL (`https://{your-mattermost-server}/hooks/{webhook_id}`) with Markdown formatting and optional mentions such as `@channel`, `@all`, or `@username`.
 - **HaloPSA** (`halopsa`): sends alert and resolved JSON ticket payloads with `summary`, `details`, `priority_id` (`1` for critical, `2` for warning, `3` otherwise), `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `client_id` and `client_name`. Add an `Authorization` custom header (`Bearer ...`) or your runbook secret header.
@@ -170,6 +170,51 @@ These protections apply only when the webhook service is set to **Discord**. If
 you leave the service as **Generic** with a `discord.com/api/webhooks/...` URL,
 Pulse sends whatever your template renders without dropping empty fields or
 shortening oversized embeds.
+
+### Pushover payload limits and emergency priority
+
+Pushover rejects a whole Messages API request with HTTP 400 when `device` is
+invalid or unknown for the user, `timestamp` is not a Unix integer, `message`
+is blank or longer than 1,024 characters, `title`, `url`, or `url_title` exceed
+their limits, or emergency `priority: 2` omits `retry` and `expire`. Pulse
+records HTTP 400 as a terminal `rejected` failure that retries cannot fix. On
+releases through `v6.11.0`, the built-in Pushover template sent the resource
+name as `device` when no `device` custom field was set, sent an RFC3339
+timestamp string instead of a Unix integer, omitted configured `device` values
+on resolved alerts, and had no length fitting or emergency `retry`/`expire`
+defaults.
+
+Starting in `v6.12.0`, every **Pushover** webhook send (live, grouped,
+resolved, and **Test**, with either the built-in format or a custom template)
+is fitted to Pushover's Messages API rules before delivery:
+
+- Built-in firing and resolved templates emit `device` only when the `device`
+  custom field is configured, omit empty `Node` bullets on system alerts, and
+  forward optional `retry` and `expire` custom fields on firing alerts. Blank
+  `device` values are omitted automatically.
+- `timestamp` strings (RFC3339 or numeric) are converted to Unix integers, and
+  unparseable timestamp strings are dropped so Pushover uses receive time.
+- Over-limit text is shortened with `…` (`message` 1,024, `title` 250, and
+  `url_title` 100 characters) without splitting UTF-8 characters. A `url`
+  longer than 512 characters is dropped together with `url_title` rather than
+  sending a broken link, and a blank `message` falls back to the title or
+  `"Pulse Alert"`.
+- Emergency `priority: 2` alerts supply or clamp integer `retry` (default 60
+  seconds, minimum 30 seconds) and `expire` (default 3,600 seconds, maximum
+  10,800 seconds).
+- Payloads already within Pushover's rules are sent byte-for-byte unchanged, so
+  valid custom templates keep their exact layout.
+- When a built-in grouped notification and its details footer would exceed
+  1,024 characters, Pulse lists whole alert entries while they fit and ends
+  with `… and K more not shown`, keeping the details footer intact. Every alert
+  stays in Pulse's alert list. Unlike built-in Telegram, oversized Pushover
+  groups are not split into multiple queued messages.
+
+These protections apply only when the webhook service is set to **Pushover**.
+If you leave the service as **Generic** with an
+`api.pushover.net/1/messages.json` URL, Pulse sends whatever your template
+renders without fitting timestamps, limits, or emergency `retry`/`expire`
+fields.
 
 ## 📦 Delivery Contract
 
