@@ -534,6 +534,8 @@ rollback shortcut. An image change alone is not a data rollback.
 
 History entries are stored in `update-history.jsonl` under the Pulse data directory (`/etc/pulse` or `/data`), and exposed via `GET /api/updates/history` and `GET /api/updates/history/entry?id=<event_id>` (admin `settings:read`). In-app rollback from a retained managed backup calls `POST /api/updates/rollback` (admin `settings:write`, JSON `{"eventId": "<event_id>"}`), rejecting unknown event IDs with HTTP `404` and rejecting Docker installs, missing or unmanaged backups, or concurrent updates with HTTP `409`.
 
+In **Settings → System → Updates → Update History**, failed or interrupted entries show their recorded failure cause inline directly beneath the entry row (without requiring hover), including a stage/cause badge when classifiable (`Interrupted`, `Disk space`, `Download`, `Signature check`, `Checksum check`, `Extraction`, `Pre-install check`, `Backup`, `Install`, `Staging`, or `Restart`), the full recorded message, and any extra diagnostic details.
+
 Systemd/LXC update runs write detailed logs to `/var/log/pulse/update-<timestamp>.log`.
 
 ### Update API access and server-side checks
@@ -622,9 +624,9 @@ version can still use `/tmp`.
    version in **Settings → System → Updates**. An `In progress` row in
    **Update History** while the attempt is stalled does not prove an updater
    is still running. Once Pulse starts again, it lists that interrupted attempt
-   as `Failed`. Hover the status to see *Pulse stopped before this update
-   finished, so no result was recorded.* Do not delete configuration, data, or
-   encryption keys to clear that entry.
+   as `Failed` and shows an `Interrupted` badge inline beneath the row with
+   *Pulse stopped before this update finished, so no result was recorded.* Do
+   not delete configuration, data, or encryption keys to clear that entry.
 2. **Check filesystem headroom and `tmpfs`.** Run a read-only check inside the
    Pulse LXC or host before trying again:
 
