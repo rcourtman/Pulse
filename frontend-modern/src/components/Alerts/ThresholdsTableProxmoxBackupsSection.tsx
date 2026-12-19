@@ -4,6 +4,7 @@ import Archive from 'lucide-solid/icons/archive';
 import { Card } from '@/components/shared/Card';
 import Toggle from '@/components/shared/Toggle';
 import { TagInput } from '@/components/shared/TagInput';
+import { BackupGuestFreshnessOverridesCard } from './BackupGuestFreshnessOverridesCard';
 import { ResourceTable } from './ResourceTable';
 import { CollapsibleSection } from './Thresholds/sections/CollapsibleSection';
 import { ThresholdPairValidationBanner } from './Thresholds/ThresholdPairValidationBanner';
@@ -169,6 +170,26 @@ export function ThresholdsTableProxmoxBackupsSection(props: ThresholdsTableSecti
             issues={backupPairIssues()}
             hideQuickFixes={isReadOnly()}
           />
+
+          <Show when={state.guestBackupFreshnessState}>
+            {(freshnessStateAccessor) => {
+              const freshness = () => freshnessStateAccessor()();
+              return (
+                <BackupGuestFreshnessOverridesCard
+                  globalFreshHours={freshness().globalFreshHours}
+                  globalStaleHours={freshness().globalStaleHours}
+                  rows={freshness().rows}
+                  availableCandidates={freshness().availableCandidates}
+                  readOnly={isReadOnly()}
+                  onAddDraft={(storageId) => state.addDraftGuestBackupFreshness?.(storageId)}
+                  onUpdateFreshness={(target, freshHours, staleHours) =>
+                    state.updateGuestBackupFreshness?.(target, freshHours, staleHours)
+                  }
+                  onResetFreshness={(target) => state.resetGuestBackupFreshness?.(target)}
+                />
+              );
+            }}
+          </Show>
 
           <Card padding="md" tone="card" class="mt-6">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

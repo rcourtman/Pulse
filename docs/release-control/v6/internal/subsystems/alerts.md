@@ -5991,3 +5991,31 @@ light/dark) and mobile (`390x844`) browser verification on `/alerts/notification
 availability alerts directly to `/availability` instead of the legacy
 `/standalone/availability` subtab path. Alert evaluation, routing, and
 notification contracts are unchanged.
+
+### Per-guest backup freshness hours editor in Alerts → Thresholds → Proxmox → Recovery (19 December 2026)
+
+`ThresholdsTableProxmoxBackupsSection.tsx` renders
+`BackupGuestFreshnessOverridesCard.tsx`, backed by
+`frontend-modern/src/features/alerts/thresholds/guestBackupFreshnessModel.ts`,
+`useThresholdsOverrideMutations.ts`, and `useThresholdsTableState.ts`, so
+operators can add, edit, validate, and reset per-guest `freshHours` and
+`staleHours` overrides directly in the app instead of editing `alerts.json`
+(#5915).
+
+- Creating or updating a guest's freshness hours preserves its existing
+  `backup.enabled`, `warningDays`, and `criticalDays` (or initializes
+  `enabled` from `backupDefaults.enabled` with zero alert days so global
+  backup-age alert changes continue to apply under `#1126`).
+- Blank fields inherit **Global Defaults** (`resolveBackupDisplayThresholds`),
+  and resetting a freshness-only override removes the empty `backup` block and
+  empty override entry while preserving any unrelated thresholds, notes, or
+  custom alert-day/enabled settings.
+- `getThresholdsConfigurationValidationIssue` and
+  `buildAlertsConfigurationPayload` reject explicit per-guest pairs where
+  `freshHours > staleHours`, and the card shows an inline
+  `ThresholdPairValidationBanner` with one-click quick fixes. Read-only
+  sessions hide mutation controls and disable inputs.
+- Verified by `guestBackupFreshnessModel.test.ts`,
+  `BackupGuestFreshnessOverridesCard.test.tsx`, `backupFreshnessDocs.test.ts`,
+  `alertsConfigurationModel.test.ts`, and before/after browser captures on
+  `/alerts/thresholds/proxmox#backups`.
