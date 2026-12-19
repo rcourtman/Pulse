@@ -11148,6 +11148,22 @@ matching the existing setter during live monitor dependency rebinding. The
 `TestBackupHealthRecoveryRebindingCanOverlapActiveReaders` race proof exercises
 rebinding while both consumers remain active.
 
+### Proxmox guest retention in development builds (18 December 2026)
+
+A complete cluster guest list can leave an online node empty after a move
+or deletion. Use the provider's node status to distinguish that case from
+an unavailable node still shown as online during grace. With per-node
+fallback, a successful VM or LXC list covers only that kind on that node.
+If both node and guest evidence are absent, keep the previous observations.
+
+Reconcile both kinds before publishing. A current occupant of a VMID,
+including a template, rules out retaining an earlier occupant anywhere
+in that connection. A matching guest UID within a kind also supersedes
+its earlier location after renumbering. Carry the prior source observation
+without refreshing its time, running enrichment again or adding history.
+`TestGuestRetention` covers both polling paths. Release builds keep the
+existing retention rules. Agent permissions and reporting are unchanged.
+
 ### Complete guest enumeration before publication (14 October 2026)
 
 PVE `cluster/resources`, node `qemu` and node `lxc` enumeration consume and

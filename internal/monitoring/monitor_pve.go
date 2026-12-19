@@ -856,7 +856,7 @@ func (m *Monitor) pollGuestsWithFallback(
 	// Always try the efficient cluster/resources endpoint first
 	// This endpoint works on both clustered and standalone nodes
 	// Testing confirmed it works on standalone nodes like pimox
-	useClusterEndpoint := m.pollVMsAndContainersEfficient(ctx, instanceName, instanceCfg.ClusterName, instanceCfg.IsCluster, client, nodeEffectiveStatus)
+	useClusterEndpoint := m.pollVMsAndContainersEfficient(ctx, instanceName, instanceCfg.ClusterName, instanceCfg.IsCluster, client, nodes, nodeEffectiveStatus)
 
 	if !useClusterEndpoint {
 		if ctx.Err() != nil {
@@ -881,14 +881,26 @@ func (m *Monitor) pollGuestsWithFallback(
 
 		// Use optimized parallel polling for better performance
 		previous := m.previousGuestContextForInstance(instanceName)
+		retention := newGuestRetention(nodeEffectiveStatus)
+		if retention != nil && len(nodes) == 0 && len(nodeEffectiveStatus) == 0 {
+			retention.retainAll(previous)
+		}
 		vms := previous.vms
 		containers := previous.containers
 		if instanceCfg.MonitorVMs {
-			vms = m.collectVMsWithNodes(ctx, instanceName, instanceCfg.ClusterName, instanceCfg.IsCluster, client, nodes, nodeEffectiveStatus)
+			vms = m.collectVMsWithNodes(ctx, instanceName, previous, retention, client, nodes, nodeEffectiveStatus)
+		} else if retention != nil {
+			// An unpolled kind is prior evidence, never a current placement.
+			retention.retainAll(previousGuestContext{vms: previous.vms})
+			vms = nil
 		}
 		if instanceCfg.MonitorContainers {
-			containers = m.collectContainersWithNodes(ctx, instanceName, instanceCfg.ClusterName, instanceCfg.IsCluster, client, nodes, nodeEffectiveStatus)
+			containers = m.collectContainersWithNodes(ctx, instanceName, previous, retention, client, nodes, nodeEffectiveStatus)
+		} else if retention != nil {
+			retention.retainAll(previousGuestContext{containers: previous.containers})
+			containers = nil
 		}
+		vms, containers = m.retainUnobservedGuests(instanceName, retention, previous, vms, containers)
 		m.publishPVEGuests(ctx, instanceName, vms, containers)
 	}
 
