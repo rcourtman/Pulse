@@ -114,6 +114,40 @@ class RelayAndMapDocsTest(unittest.TestCase):
         self.assertIn("### Health is green but the dashboard is stalled", troubleshooting)
         self.assertIn("### Platform stale-reading banners", unified)
 
+    def test_relay_doc_matches_home_screen_manifest_and_public_assets(self) -> None:
+        relay_doc = (ROOT / "docs/RELAY.md").read_text(encoding="utf-8")
+        index_html = (ROOT / "frontend-modern/index.html").read_text(encoding="utf-8")
+        manifest = json.loads(
+            (ROOT / "frontend-modern/public/manifest.webmanifest").read_text(encoding="utf-8")
+        )
+        router = (ROOT / "internal/api/router.go").read_text(encoding="utf-8")
+        embed = (ROOT / "internal/api/frontend_embed.go").read_text(encoding="utf-8")
+
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual(manifest["start_url"], "./")
+        self.assertEqual(manifest["scope"], "./")
+        self.assertIn('href="/manifest.webmanifest"', index_html)
+        self.assertIn('href="/apple-touch-icon.png"', index_html)
+        self.assertIn('"application/manifest+json"', embed)
+        self.assertIn('"image/png"', embed)
+
+        for asset in (
+            "/manifest.webmanifest",
+            "/apple-touch-icon.png",
+            "/pwa-192.png",
+            "/pwa-512.png",
+            "/pwa-maskable-512.png",
+        ):
+            with self.subTest(asset=asset):
+                self.assertIn(f'req.URL.Path == "{asset}"', router)
+                self.assertIn(f"`{asset}`", relay_doc)
+
+        self.assertIn("## Using Pulse on Your Phone (Add to Home Screen)", relay_doc)
+        self.assertIn("application/manifest+json", relay_doc)
+        self.assertIn('display: "standalone"', relay_doc)
+        self.assertIn("without requiring a signed-in session", relay_doc)
+        self.assertIn("does not\n  install a service worker", relay_doc)
+
 
 if __name__ == "__main__":
     unittest.main()
