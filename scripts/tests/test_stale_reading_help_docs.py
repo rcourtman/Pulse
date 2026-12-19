@@ -2220,6 +2220,21 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="API.md", phrase=phrase):
                 self.assertIn(phrase, api_health)
 
+        troubleshooting_stalled = norm(
+            doc_text("docs/TROUBLESHOOTING.md")
+            .split("### Health is green but the dashboard is stalled\n", 1)[1]
+            .split("\n### ", 1)[0]
+        )
+        for phrase in (
+            "**Checking server logs?**",
+            "Starting in `v6.12.0` builds (not in `v6.10.0` or `v6.11.0`)",
+            '`action: "state_build_stalled"`',
+            '`action: "state_build_stall_cleared"`',
+            "[System Health](API.md#system-health)",
+        ):
+            with self.subTest(doc="TROUBLESHOOTING.md", phrase=phrase):
+                self.assertIn(phrase, troubleshooting_stalled)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
@@ -2232,6 +2247,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "RECOVERY.md",
             "REVERSE_PROXY.md",
             "TEMPERATURE_MONITORING.md",
+            "TROUBLESHOOTING.md",
             "TRUENAS.md",
             "UNIFIED_AGENT.md",
             "UNIFIED_RESOURCES.md",
