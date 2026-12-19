@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "8daacb546785f4d66158631f6bbb15023a3ccc2b",
+  "verified_at": "2026-12-19T21:33:49Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/alertDestinationsModel.ts",
+    "frontend-modern/src/features/alerts/types.ts",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "f8ff9afc772c046caa6a87ff3e47016ac860ebba2f37e82cbb24288659b324f6",
+    "frontend-modern/src/features/alerts/alertDestinationsModel.ts": "96a1556905a4e4f9aa638515f79f987c17438a7bb22d876f059a411dc4f523af",
+    "frontend-modern/src/features/alerts/types.ts": "4acb5e22267cc661fcd43dab69b1a6d8f54a92d1fd84c1a3feca74f587474dd9",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts": "d587bbd6cf6bc427b82d4adc7d1b2955939e5dfea5b18ca4ebf7fa5800a68ded",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "92cc43b6baf0aa335013fc7fdc8231a71db8472b1f0beef9e9f5250adb87b823",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "b91a3ed88fd463afc565379f683535fbad3b1d858c3b28f77d521678c6358048"
+  },
+  "routes": [
+    "/alerts/destinations"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1440x900 light and dark on /alerts/destinations with Apprise HTTP Server URL missing scheme showing inline role=alert, aria-describedby binding, Add https:// quick-fix button (26px desktop), disabled Send test, and 0px horizontal overflow",
+    "Mobile 390x844 light and dark on /alerts/destinations with Apprise HTTP Server URL missing scheme showing inline role=alert, 44px touch-height Add https:// button, disabled Send test, and 0px horizontal overflow",
+    "Desktop 1440x900 light saved API key re-entry guard showing inline role=alert beneath API Key after changing Server URL to a new host",
+    "Desktop 1440x900 light trailing /notify notice showing inline amber role=status and Use base URL quick-fix button",
+    "Desktop 1440x900 light Delivery Health card showing expanded Configuration problem failure class with reverse-proxy http:// to https:// redirect guidance compared against base"
+  ],
+  "interactions": [
+    "Clicked Add https:// quick-fix to rewrite apprise-new.internal:8000 to https://apprise-new.internal:8000 and verified saved API key role=alert triggered immediately",
+    "Typed https://apprise.internal:8000/notify and clicked Use base URL to normalize to https://apprise.internal:8000",
+    "Typed https://apprise.internal:8000?tag=ops and clicked Remove query to normalize to https://apprise.internal:8000 and re-enable Send test",
+    "Clicked Save Changes on clean Apprise configuration and verified PUT /api/notifications/apprise persisted serverUrl https://apprise.internal:8000 with zero page errors"
+  ]
+}
