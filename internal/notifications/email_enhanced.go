@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
@@ -16,9 +17,11 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -265,6 +268,107 @@ func writeEmailThreadingHeaders(message *bytes.Buffer, threadID string) error {
 	return nil
 }
 
+const fallbackSMTPDomain = "pulse.local"
+
+var emailMessageIDFallbackSeq atomic.Uint64
+
+// validSMTPDomain checks whether candidate is a syntactically valid ASCII FQDN
+// suitable for RFC 5321 EHLO and RFC 5322 Message-ID headers. Bare hostnames
+// (such as "localhost" or a Docker container ID), localhost subdomains, and
+// bare IPv4 quads are rejected so strict MTAs do not refuse the session or
+// message with 504/501/550 errors.
+func validSMTPDomain(candidate string) (string, bool) {
+	domain := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(candidate), "."))
+	if len(domain) == 0 || len(domain) > 253 || !strings.Contains(domain, ".") {
+		return "", false
+	}
+	if domain == "localhost" || domain == "localhost.localdomain" || strings.HasSuffix(domain, ".localhost") {
+		return "", false
+	}
+	labels := strings.Split(domain, ".")
+	for _, label := range labels {
+		if len(label) == 0 || len(label) > 63 {
+			return "", false
+		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return "", false
+		}
+		for i := 0; i < len(label); i++ {
+			c := label[i]
+			if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+				return "", false
+			}
+		}
+	}
+	// Require at least one letter in the top-level label so bare IPv4 quads
+	// (like 127.0.0.1) are not emitted as domain names.
+	tld := labels[len(labels)-1]
+	hasLetter := false
+	for i := 0; i < len(tld); i++ {
+		if tld[i] >= 'a' && tld[i] <= 'z' {
+			hasLetter = true
+			break
+		}
+	}
+	if !hasLetter {
+		return "", false
+	}
+	return domain, true
+}
+
+func emailAddressDomain(addr *mail.Address) string {
+	if addr == nil {
+		return ""
+	}
+	at := strings.LastIndex(addr.Address, "@")
+	if at < 0 || at+1 >= len(addr.Address) {
+		return ""
+	}
+	domain, ok := validSMTPDomain(addr.Address[at+1:])
+	if !ok {
+		return ""
+	}
+	return domain
+}
+
+func configuredSenderDomain(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	addr, err := mail.ParseAddress(trimmed)
+	if err != nil {
+		return ""
+	}
+	return emailAddressDomain(addr)
+}
+
+func resolveSMTPEHLOHostname(localHost, fromRaw string) string {
+	if domain, ok := validSMTPDomain(localHost); ok {
+		return domain
+	}
+	if domain := configuredSenderDomain(fromRaw); domain != "" {
+		return domain
+	}
+	return fallbackSMTPDomain
+}
+
+func buildEmailMessageID(from *mail.Address, now time.Time) string {
+	domain := emailAddressDomain(from)
+	if domain == "" {
+		host, _ := os.Hostname()
+		domain = resolveSMTPEHLOHostname(host, "")
+	}
+	var randomBytes [8]byte
+	var token string
+	if _, err := rand.Read(randomBytes[:]); err == nil {
+		token = hex.EncodeToString(randomBytes[:])
+	} else {
+		token = strconv.FormatUint(emailMessageIDFallbackSeq.Add(1), 16)
+	}
+	return fmt.Sprintf("<%d.%s@%s>", now.UnixNano(), token, domain)
+}
+
 func buildMultipartEmailMessage(addresses resolvedEmailAddresses, subject, htmlBody, textBody, threadID string, now time.Time) ([]byte, error) {
 	var message bytes.Buffer
 	var body bytes.Buffer
@@ -288,7 +392,7 @@ func buildMultipartEmailMessage(addresses resolvedEmailAddresses, subject, htmlB
 	if _, err := fmt.Fprintf(&message, "Date: %s\r\n", now.Format(time.RFC1123Z)); err != nil {
 		return nil, fmt.Errorf("write date header: %w", err)
 	}
-	if _, err := fmt.Fprintf(&message, "Message-ID: <%d@pulse-monitoring>\r\n", now.UnixNano()); err != nil {
+	if _, err := fmt.Fprintf(&message, "Message-ID: %s\r\n", buildEmailMessageID(addresses.from, now)); err != nil {
 		return nil, fmt.Errorf("write message-id header: %w", err)
 	}
 	if err := writeEmailThreadingHeaders(&message, threadID); err != nil {
@@ -347,7 +451,7 @@ func buildMultipartEmailMessageWithAttachments(addresses resolvedEmailAddresses,
 	if _, err := fmt.Fprintf(&message, "Date: %s\r\n", now.Format(time.RFC1123Z)); err != nil {
 		return nil, fmt.Errorf("write date header: %w", err)
 	}
-	if _, err := fmt.Fprintf(&message, "Message-ID: <%d@pulse-monitoring>\r\n", now.UnixNano()); err != nil {
+	if _, err := fmt.Fprintf(&message, "Message-ID: %s\r\n", buildEmailMessageID(addresses.from, now)); err != nil {
 		return nil, fmt.Errorf("write message-id header: %w", err)
 	}
 	if err := writeEmailThreadingHeaders(&message, threadID); err != nil {
@@ -467,6 +571,9 @@ func (w *base64LineWriter) Write(p []byte) (int, error) {
 
 // negotiateAuth queries the server for supported AUTH mechanisms after EHLO
 // and returns the best smtp.Auth to use. Prefers PLAIN, falls back to LOGIN.
+// Also recognises legacy "250-AUTH=LOGIN" / "250-AUTH=PLAIN LOGIN" lines that
+// net/smtp stores under "AUTH=LOGIN" or "AUTH=PLAIN" because it splits EHLO
+// keywords on ASCII space only.
 // Returns nil if auth is not configured.
 func (e *EnhancedEmailManager) negotiateAuth(client *smtp.Client) (smtp.Auth, error) {
 	username := resolveProviderUsername(e.config)
@@ -476,12 +583,28 @@ func (e *EnhancedEmailManager) negotiateAuth(client *smtp.Client) (smtp.Auth, er
 
 	hasAuth, mechanismsRaw := client.Extension("AUTH")
 	var supportsPlain, supportsLogin bool
-	for _, mechanism := range strings.Fields(strings.ToUpper(mechanismsRaw)) {
-		switch mechanism {
-		case "PLAIN":
+	scanMechanisms := func(raw string) {
+		for _, mechanism := range strings.Fields(strings.ToUpper(raw)) {
+			switch mechanism {
+			case "PLAIN":
+				supportsPlain = true
+			case "LOGIN":
+				supportsLogin = true
+			}
+		}
+	}
+	scanMechanisms(mechanismsRaw)
+
+	if !hasAuth {
+		if ok, extra := client.Extension("AUTH=PLAIN"); ok {
+			hasAuth = true
 			supportsPlain = true
-		case "LOGIN":
+			scanMechanisms(extra)
+		}
+		if ok, extra := client.Extension("AUTH=LOGIN"); ok {
+			hasAuth = true
 			supportsLogin = true
+			scanMechanisms(extra)
 		}
 	}
 
@@ -518,8 +641,18 @@ func resolveProviderUsername(config EmailProviderConfig) string {
 
 // EnhancedEmailManager extends email functionality with provider support
 type EnhancedEmailManager struct {
-	config    EmailProviderConfig
-	rateLimit *RateLimiter
+	config        EmailProviderConfig
+	rateLimit     *RateLimiter
+	localHostname func() (string, error)
+}
+
+func (e *EnhancedEmailManager) ehloHostname() string {
+	hostFn := e.localHostname
+	if hostFn == nil {
+		hostFn = os.Hostname
+	}
+	host, _ := hostFn()
+	return resolveSMTPEHLOHostname(host, e.config.From)
 }
 
 var (
@@ -783,6 +916,10 @@ func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolv
 	}
 	defer client.Close()
 
+	if err = client.Hello(e.ehloHostname()); err != nil {
+		return fmt.Errorf("SMTP EHLO failed: %w", err)
+	}
+
 	auth, err := e.negotiateAuth(client)
 	if err != nil {
 		return fmt.Errorf("SMTP auth negotiation failed: %w", err)
@@ -841,6 +978,10 @@ func (e *EnhancedEmailManager) sendStartTLS(addr string, msg []byte, addresses r
 		return fmt.Errorf("SMTP client creation failed: %w", err)
 	}
 	defer client.Close()
+
+	if err = client.Hello(e.ehloHostname()); err != nil {
+		return fmt.Errorf("SMTP EHLO failed: %w", err)
+	}
 
 	// STARTTLS
 	tlsConfig := &tls.Config{
@@ -913,7 +1054,7 @@ func (e *EnhancedEmailManager) TestConnection() error {
 		}
 		conn, err = smtpTLSDialWithDialer(dialer, "tcp", addr, tlsConfig)
 	} else {
-		conn, err = net.DialTimeout("tcp", addr, 10*time.Second)
+		conn, err = smtpDialTimeout("tcp", addr, 10*time.Second)
 	}
 
 	if err != nil {
@@ -931,6 +1072,10 @@ func (e *EnhancedEmailManager) TestConnection() error {
 		return fmt.Errorf("SMTP handshake failed: %w", err)
 	}
 	defer client.Close()
+
+	if err = client.Hello(e.ehloHostname()); err != nil {
+		return fmt.Errorf("SMTP EHLO failed: %w", err)
+	}
 
 	// Test STARTTLS if configured
 	if e.config.StartTLS && !e.usesImplicitTLS() {
@@ -976,6 +1121,10 @@ func (e *EnhancedEmailManager) sendPlain(addr string, msg []byte, addresses reso
 		return fmt.Errorf("SMTP client creation failed: %w", err)
 	}
 	defer client.Close()
+
+	if err = client.Hello(e.ehloHostname()); err != nil {
+		return fmt.Errorf("SMTP EHLO failed: %w", err)
+	}
 
 	auth, err := e.negotiateAuth(client)
 	if err != nil {
