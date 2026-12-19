@@ -106,6 +106,34 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
             restore["with"]["restore-keys"].splitlines(),
             [prefix + "${{ matrix.shard }}-", prefix],
         )
+        backdate = steps["Backdate benchmark Go build cache"]
+        self.assertEqual(
+            backdate["if"],
+            "github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bench-build-cache.outputs.cache-hit != 'true'",
+        )
+        self.assertIs(backdate["continue-on-error"], True)
+        self.assertEqual(
+            backdate["env"],
+            {"GOCACHE_PATH": "${{ steps.go-build-cache.outputs.path }}"},
+        )
+        self.assertEqual(
+            backdate["run"],
+            'python3 scripts/prune-go-build-cache.py backdate "$GOCACHE_PATH" --stamp-file "$RUNNER_TEMP/bench-gocache-backdate.ts"',
+        )
+        prune = steps["Prune stale benchmark Go build objects"]
+        self.assertEqual(
+            prune["if"],
+            "github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bench-build-cache.outputs.cache-hit != 'true'",
+        )
+        self.assertIs(prune["continue-on-error"], True)
+        self.assertEqual(
+            prune["env"],
+            {"GOCACHE_PATH": "${{ steps.go-build-cache.outputs.path }}"},
+        )
+        self.assertEqual(
+            prune["run"],
+            'python3 scripts/prune-go-build-cache.py prune "$GOCACHE_PATH" --stamp-file "$RUNNER_TEMP/bench-gocache-backdate.ts" --skip-if-missing',
+        )
         save = steps["Save benchmark Go build objects"]
         self.assertEqual(
             save["if"],
@@ -119,10 +147,17 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         })
         self.assertLess(names.index("Set up Go"), names.index("Locate benchmark Go build cache"))
         self.assertLess(names.index("Locate benchmark Go build cache"), names.index("Restore benchmark Go build objects"))
-        self.assertLess(names.index("Restore benchmark Go build objects"), names.index("Provide frontend embed stub"))
-        self.assertLess(names.index("Go benchmarks (non-PR)"), names.index("Save benchmark Go build objects"))
+        self.assertLess(names.index("Restore benchmark Go build objects"), names.index("Backdate benchmark Go build cache"))
+        self.assertLess(names.index("Backdate benchmark Go build cache"), names.index("Provide frontend embed stub"))
+        self.assertLess(names.index("Go benchmarks (non-PR)"), names.index("Prune stale benchmark Go build objects"))
+        self.assertLess(names.index("Prune stale benchmark Go build objects"), names.index("Save benchmark Go build objects"))
         for step in collector["steps"]:
-            optional = step["name"] in ("Restore benchmark Go build objects", "Save benchmark Go build objects")
+            optional = step["name"] in (
+                "Restore benchmark Go build objects",
+                "Backdate benchmark Go build cache",
+                "Prune stale benchmark Go build objects",
+                "Save benchmark Go build objects",
+            )
             self.assertEqual(step.get("continue-on-error", False), optional, step["name"])
             if not optional:
                 self.assertNotIn("bench-build-cache", str(step))

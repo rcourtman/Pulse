@@ -103,6 +103,13 @@ jobs:
           restore-keys: |
             provider-msp-go-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
 
+      - name: Backdate Provider MSP Go build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.msp-build-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          GOCACHE_PATH: ${{ steps.go-build-cache.outputs.path }}
+        run: python3 scripts/prune-go-build-cache.py backdate "$GOCACHE_PATH" --stamp-file "$RUNNER_TEMP/msp-gocache-backdate.ts"
+
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -126,6 +133,13 @@ jobs:
             -run '^TestProviderMSPProductionStartup$' -v \
             | tee "$RUNNER_TEMP/provider-msp-startup.log"
           grep -q '^--- PASS: TestProviderMSPProductionStartup ' "$RUNNER_TEMP/provider-msp-startup.log"
+
+      - name: Prune stale Provider MSP Go build objects
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.msp-build-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          GOCACHE_PATH: ${{ steps.go-build-cache.outputs.path }}
+        run: python3 scripts/prune-go-build-cache.py prune "$GOCACHE_PATH" --stamp-file "$RUNNER_TEMP/msp-gocache-backdate.ts" --skip-if-missing
 
       # Refresh non-race build objects on main after the startup proof passes.
       # Pull requests restore from main's cache without saving branch caches.

@@ -5968,12 +5968,30 @@ func TestProviderMSPStartupWorkflowRequiresMountedDaemonAcceptance(t *testing.T)
 	for _, step := range job.Steps {
 		isCacheRestore := strings.HasPrefix(step.Uses, "actions/cache/restore@")
 		isCacheSave := strings.HasPrefix(step.Uses, "actions/cache/save@")
+		isCacheBackdate := step.Uses == "" && strings.Contains(step.Run, "scripts/prune-go-build-cache.py backdate")
+		isCachePrune := step.Uses == "" && strings.Contains(step.Run, "scripts/prune-go-build-cache.py prune")
 		if isCacheRestore {
 			if step.Conditional != nil {
 				t.Fatalf("cache restore step must not be conditional: %s", step.Name)
 			}
 			if step.With["path"] != "${{ steps.go-build-cache.outputs.path }}" {
 				t.Fatalf("cache restore must target GOCACHE only: %s", step.Name)
+			}
+		} else if isCacheBackdate {
+			cond, _ := step.Conditional.(string)
+			if accepted || !strings.Contains(cond, "github.event_name == 'push'") || !strings.Contains(cond, "github.ref == 'refs/heads/main'") {
+				t.Fatalf("cache backdate must run only on main pushes before the startup proof: %s", step.Name)
+			}
+			if step.Env["GOCACHE_PATH"] != "${{ steps.go-build-cache.outputs.path }}" {
+				t.Fatalf("cache backdate must target GOCACHE only: %s", step.Name)
+			}
+		} else if isCachePrune {
+			cond, _ := step.Conditional.(string)
+			if !accepted || !strings.Contains(cond, "github.event_name == 'push'") || !strings.Contains(cond, "github.ref == 'refs/heads/main'") {
+				t.Fatalf("cache prune must run only on main pushes after the startup proof passes: %s", step.Name)
+			}
+			if step.Env["GOCACHE_PATH"] != "${{ steps.go-build-cache.outputs.path }}" {
+				t.Fatalf("cache prune must target GOCACHE only: %s", step.Name)
 			}
 		} else if isCacheSave {
 			cond, _ := step.Conditional.(string)
