@@ -164,11 +164,11 @@ email**. Changing the Apprise server origin or turning off its certificate
 check requires entering the Apprise API key again for both saving and testing.
 A blank SMTP server host is refused as a configuration error instead of dialing
 loopback. Before v6.10.0 a blank server reached a mail relay listening on the
-Pulse host itself on the configured port (for example Postfix); those deliveries now
+Pulse host itself on the configured port (for example Postfix). Those deliveries now
 dead-letter with the **configuration** class. To keep relaying through a local
 mail server, enter `127.0.0.1` or `localhost` as the SMTP server explicitly.
 Single-tenant installs and instance administrators can save a loopback SMTP
-server; organization administrators on a multi-tenant install are refused it
+server. Organization administrators on a multi-tenant install are refused it
 under the tenant outbound policy.
 
 When using Apprise CLI mode, Pulse passes the alert body over standard input
