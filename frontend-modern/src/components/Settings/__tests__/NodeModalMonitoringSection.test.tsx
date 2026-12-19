@@ -9,6 +9,7 @@ function renderMonitoring(
   nodeType: NodeModalProps['nodeType'] = 'pve',
   trust: { verifySSL?: boolean; fingerprint?: string; host?: string } = {},
   disks: { enabled?: boolean; minutes?: number } = {},
+  pbs: { monitorBackups?: boolean; monitorDatastores?: boolean } = {},
 ) {
   const onSave = vi.fn();
   const fetch = vi.fn();
@@ -39,7 +40,8 @@ function renderMonitoring(
         ? {
             ...baseNode,
             type: 'pbs',
-            monitorDatastores: true,
+            monitorBackups: pbs.monitorBackups ?? true,
+            monitorDatastores: pbs.monitorDatastores ?? true,
             monitorSyncJobs: true,
             monitorVerifyJobs: true,
             monitorPruneJobs: true,
@@ -389,6 +391,47 @@ describe('NodeModalMonitoringSection collection safety', () => {
     fireEvent.click(verification);
     expect(policy).toHaveTextContent('Trusted certificate chain required');
     expect(fingerprint).toHaveValue('');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('shows a saved PBS with backup snapshots off as off and saves it unchanged', () => {
+    const { fetch, onSave } = renderMonitoring('pbs', {}, {}, { monitorBackups: false });
+    const scope = within(screen.getByRole('region', { name: 'Collection scope' }));
+    const snapshots = scope.getByRole('checkbox', { name: 'Backup snapshots' });
+    expect(snapshots).not.toBeChecked();
+    expect(snapshots).toHaveAccessibleDescription(/Collected only while Datastores is on/);
+    const datastores = scope.getByRole('checkbox', { name: /^Datastores/ });
+    expect(datastores).toBeChecked();
+    expect(scope.getByText('Capacity, usage, and deduplication.')).toBeVisible();
+    expect(scope.queryByText(/deduplication, and backup snapshots/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      type: 'pbs',
+      monitorBackups: false,
+      monitorDatastores: true,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('saves the PBS backup snapshot choice independently of Datastores', () => {
+    const { fetch, onSave } = renderMonitoring(
+      'pbs',
+      {},
+      {},
+      { monitorBackups: false, monitorDatastores: false },
+    );
+    const scope = within(screen.getByRole('region', { name: 'Collection scope' }));
+    const snapshots = scope.getByRole('checkbox', { name: 'Backup snapshots' });
+    fireEvent.click(snapshots);
+    expect(snapshots).toBeChecked();
+    expect(scope.getByRole('checkbox', { name: /^Datastores/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      type: 'pbs',
+      monitorBackups: true,
+      monitorDatastores: false,
+    });
     expect(fetch).not.toHaveBeenCalled();
   });
 

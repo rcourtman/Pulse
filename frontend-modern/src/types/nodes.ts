@@ -96,6 +96,7 @@ interface PBSNodeConfig {
   fingerprint?: string;
   verifySSL: boolean;
   temperatureMonitoringEnabled?: boolean | null;
+  monitorBackups?: boolean;
   monitorDatastores: boolean;
   monitorSyncJobs: boolean;
   monitorVerifyJobs: boolean;
