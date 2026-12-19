@@ -3,6 +3,7 @@ import RotateCcw from 'lucide-solid/icons/rotate-ccw';
 
 import { Button } from '@/components/shared/Button';
 import { Card } from '@/components/shared/Card';
+import { FormSelect } from '@/components/shared/FormSelect';
 import { ThresholdPairValidationBanner } from './Thresholds/ThresholdPairValidationBanner';
 import {
   MAX_BACKUP_FRESHNESS_HOURS,
@@ -231,12 +232,14 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
 
         <Show when={!props.readOnly && props.availableCandidates.length > 0}>
           <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:shrink-0">
-            <select
+            <FormSelect
               id={pickerId}
-              aria-label="Choose a guest to override backup freshness"
+              label="Choose a guest to override backup freshness"
+              labelClass="sr-only"
+              density="compact"
+              fieldClass="w-full sm:w-56"
               value={resolvedSelectedId()}
               onChange={(event) => setSelectedStorageId(event.currentTarget.value)}
-              class="min-h-11 w-full rounded-sm border border-border bg-surface px-2.5 py-1.5 text-xs text-base-content focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500 sm:min-h-0 sm:w-56"
             >
               <For each={groupedCandidates()}>
                 {(group) => (
@@ -251,7 +254,7 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
                   </optgroup>
                 )}
               </For>
-            </select>
+            </FormSelect>
             <Button
               variant="secondary"
               size="sm"

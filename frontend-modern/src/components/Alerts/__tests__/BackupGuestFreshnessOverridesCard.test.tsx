@@ -104,6 +104,8 @@ describe('BackupGuestFreshnessOverridesCard', () => {
     const picker = screen.getByLabelText(
       'Choose a guest to override backup freshness',
     ) as HTMLSelectElement;
+    expect(picker.labels).toHaveLength(1);
+    expect(picker.className).toContain('form-select-arrow');
     fireEvent.change(picker, { target: { value: 'guest:cluster1:105' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add guest' }));
 

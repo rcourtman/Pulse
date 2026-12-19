@@ -6015,7 +6015,8 @@ operators can add, edit, validate, and reset per-guest `freshHours` and
   `freshHours > staleHours`, and the card shows an inline
   `ThresholdPairValidationBanner` with one-click quick fixes. Read-only
   sessions hide mutation controls and disable inputs.
-- Verified by `guestBackupFreshnessModel.test.ts`,
+- Verified by `SharedPrimitives.guardrails.test.ts`,
+  `guestBackupFreshnessModel.test.ts`,
   `BackupGuestFreshnessOverridesCard.test.tsx`, `backupFreshnessDocs.test.ts`,
   `alertsConfigurationModel.test.ts`, and before/after browser captures on
   `/alerts/thresholds/proxmox#backups`.
