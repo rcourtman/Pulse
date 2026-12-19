@@ -303,6 +303,18 @@ the shared WebSocket slot for at least 30 seconds. It clears when the slot is
 released. Hosted and multi-workspace modes omit it. An absent flag does not
 prove readiness. Preserve evidence; do not repeat state requests or auto-restart.
 
+Starting in `v6.12.0` builds (not in `v6.10.0` or `v6.11.0`), Pulse also watches
+the shared slot every 5 seconds and writes one `Error` log entry per stalled
+owner (`action: "state_build_stalled"`, message `WebSocket state build stalled`,
+with `held_for` and `goroutine_count`). The first stall entry in any hour
+includes a grouped `debug=1` goroutine profile in `goroutines` (without argument
+values), capped at 256 KiB with a `[truncated]` marker when longer. Later stalls
+in the same hour set `stacks_omitted: true` instead of repeating the profile.
+When the stalled owner releases the slot, Pulse writes one `Warn` entry
+(`action: "state_build_stall_cleared"`, message `WebSocket state build stall
+cleared`, with `held_for_at_least`). Check your Pulse server logs for those
+entries before restarting when reporting a stalled dashboard.
+
 Signed-in browser sessions poll `GET /api/health` (`cache: 'no-store'`) every
 30 seconds while connected with initial data (15 seconds while waiting for the
 first snapshot or disconnected, 5 seconds while reconnecting). While

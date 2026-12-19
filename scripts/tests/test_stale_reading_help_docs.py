@@ -2184,6 +2184,42 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         self.assertIn("export const MAP_LIVE_SAMPLE_MAX_AGE_MS = 2 * 60 * 1000;", map_model)
 
+    def test_api_docs_document_stalled_websocket_state_build_logging(self):
+        hub = doc_text("internal/websocket/hub.go")
+        for marker in (
+            "stateBuildStallThreshold  = 30 * time.Second",
+            "stateBuildStallCheckInterval = 5 * time.Second",
+            "stateBuildStallStackInterval = time.Hour",
+            "stateBuildStallStackLimit = 256 << 10",
+            'Str("action", "state_build_stalled")',
+            'Msg("WebSocket state build stalled")',
+            'Bool("stacks_omitted", true)',
+            'Str("action", "state_build_stall_cleared")',
+            'Msg("WebSocket state build stall cleared")',
+            '"\\n[truncated]"',
+        ):
+            with self.subTest(source="hub.go", marker=marker):
+                self.assertIn(marker, hub)
+
+        api_health = " ".join(
+            doc_text("docs/API.md")
+            .split("### System Health\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "Starting in `v6.12.0` builds (not in `v6.10.0` or `v6.11.0`)",
+            "watches the shared slot every 5 seconds",
+            '`action: "state_build_stalled"`',
+            "`WebSocket state build stalled`",
+            "grouped `debug=1` goroutine profile in `goroutines` (without argument values), capped at 256 KiB with a `[truncated]` marker",
+            "`stacks_omitted: true`",
+            '`action: "state_build_stall_cleared"`',
+            "`WebSocket state build stall cleared`",
+        ):
+            with self.subTest(doc="API.md", phrase=phrase):
+                self.assertIn(phrase, api_health)
+
     def test_shipped_public_docs_mirrors_match_byte_for_byte(self):
         for name in (
             "AGENT_SECURITY.md",
