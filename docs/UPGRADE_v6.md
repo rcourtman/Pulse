@@ -391,13 +391,13 @@ when an update fails, **Reload Page** and **Close** stay available, with **View 
 administrators who can open update settings
 ([details](AUTO_UPDATE.md#progress-tracking)). If an in-app update on a low-memory LXC or
 small systemd host stalled immediately after `Checksum verification passed`
-(pinning CPU and leaving an `In progress` row in **Update History** after the
-process was stopped), follow
+(pinning CPU and showing an `In progress` row in **Update History**), follow
 [low-memory LXC extraction-stall recovery](AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host):
-that left-over `In progress` row does not prove an updater is still running, so
-check `systemctl is-active pulse` and `df -hT / /tmp /var/lib/pulse`, then stop
-Pulse before completing a manual CLI update rather than retrying the in-app
-button while Pulse is live.
+that `In progress` row does not prove an updater is still running, and once
+Pulse starts again the interrupted attempt is listed as `Failed` because Pulse
+stopped before it finished. Check `systemctl is-active pulse` and
+`df -hT / /tmp /var/lib/pulse`, then stop Pulse before completing a manual CLI
+update rather than retrying the in-app button while Pulse is live.
 
 An older binary may not understand newer data. Use the
 [stopped-service recovery procedure](AUTO_UPDATE.md#manual-rollback) for matching
