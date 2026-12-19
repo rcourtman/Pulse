@@ -752,6 +752,25 @@ describe('ResourceDetailDrawer change history section', () => {
     expect(aiIntelligenceMock.getResourceIntelligence).not.toHaveBeenCalled();
   });
 
+  it('keeps one vSphere host change history request across replacement snapshots', async () => {
+    resetCreateNonSuspendingQueryCacheForTest();
+    facetBundleMock.getFacetBundle.mockClear();
+    const [resource, setResource] = createSignal(
+      baseResource({ id: 'esxi-1', platformType: 'vmware-vsphere' }),
+    );
+
+    render(() => <ResourceDetailDrawer resource={resource()} presentation="table-row" />);
+
+    await waitFor(() => expect(facetBundleMock.getFacetBundle).toHaveBeenCalledTimes(1));
+    // A live refresh replaces the row's snapshot without changing its identity.
+    setResource({ ...resource(), cpu: { current: 50 } });
+    setResource({ ...resource(), cpu: { current: 51 } });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(facetBundleMock.getFacetBundle).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps table-row presentation focused on local resource details', async () => {
     facetBundleMock.getFacetBundle.mockClear();
     aiIntelligenceMock.getResourceIntelligence.mockClear();

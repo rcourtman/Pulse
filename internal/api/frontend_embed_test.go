@@ -79,6 +79,12 @@ func TestServeFrontendHandler_StaticAndSPA(t *testing.T) {
 	if err := os.WriteFile(tmp+"/logo.svg", []byte("<svg></svg>"), 0o644); err != nil {
 		t.Fatalf("write svg: %v", err)
 	}
+	if err := os.WriteFile(tmp+"/manifest.webmanifest", []byte(`{"name":"Pulse"}`), 0o644); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+	if err := os.WriteFile(tmp+"/pwa-192.png", []byte("\x89PNG\r\n\x1a\n"), 0o644); err != nil {
+		t.Fatalf("write png: %v", err)
+	}
 	if err := os.WriteFile(tmp+"/assets/index-abc123.css", []byte("body{}"), 0o644); err != nil {
 		t.Fatalf("write css: %v", err)
 	}
@@ -120,6 +126,23 @@ func TestServeFrontendHandler_StaticAndSPA(t *testing.T) {
 	}
 	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "no-cache") {
 		t.Fatalf("expected no-cache headers, got %q", cc)
+	}
+
+	// Install metadata is served with nosniff, so browsers only accept the
+	// manifest and icons when they carry their real content types.
+	for path, want := range map[string]string{
+		"/manifest.webmanifest": "application/manifest+json",
+		"/pwa-192.png":          "image/png",
+	} {
+		req = httptest.NewRequest(http.MethodGet, path, nil)
+		rec = httptest.NewRecorder()
+		handler(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d", path, rec.Code)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != want {
+			t.Fatalf("%s content type = %q, want %q", path, ct, want)
+		}
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/app/settings", nil)

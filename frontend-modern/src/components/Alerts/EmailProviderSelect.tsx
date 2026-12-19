@@ -76,7 +76,8 @@ const EMAIL_WARNING_ACTION_CLASS =
 export function EmailProviderSelect(props: EmailProviderSelectProps) {
   const canWrite = () => props.canWrite !== false;
   const state = useEmailProviderSelectState(props);
-  const serverIssue = () => getAlertEmailServerIssue(props.config.server);
+  const serverIssue = () =>
+    getAlertEmailServerIssue(props.config.server, { required: props.config.enabled });
   const portIssue = () => getAlertEmailPortIssue(props.config.port);
   const recipientsIssue = () => getAlertEmailRecipientsIssue(props.config.to);
   const transportNotice = () => getAlertEmailTransportNotice(props.config);
