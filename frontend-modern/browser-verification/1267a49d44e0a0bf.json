@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "base_sha": "d488ceffc913522d55429ff9a8044133f4418a23",
+  "base_sha": "3ec625377f8ad146dd8513eacd4dbd7c33336217",
   "verified_at": "2026-12-19T08:33:00Z",
   "result": "passed",
   "changed_paths": [
@@ -34,8 +34,13 @@
     "production NodeCredentialSlot for nodeType pbs inside the production Dialog (max-w-5xl) and index.css, Vite dev server, headless Chromium (Playwright 1.56.1), synthetic saved PBS connection with monitorBackups false and monitorDatastores true, API requests answered locally and off-origin traffic blocked, no live Pulse or PBS",
     "before (parent's versions of the five changed files served in place): no Backup snapshots control, Datastores help reads 'Capacity, usage, deduplication, and backup snapshots.', and Save changes sends no monitorBackups field at 1440 and 390",
     "after: Backup snapshots checkbox shown unchecked beside Datastores with help 'Backup groups and snapshots in each monitored datastore. Collected only while Datastores is on.', Datastores help 'Capacity, usage, and deduplication.'",
-    "after: Save changes without edits sends monitorBackups false and monitorDatastores true; ticking Backup snapshots and saving sends monitorBackups true",
     "after at 390x844: checkbox 16px and aligned with Datastores (x 33), no horizontal overflow in the Collection scope region or document; an earlier pass found the checkbox shrunk to 13px and fixed it with shrink-0 before this receipt",
     "no page errors at either viewport"
+  ],
+  "interactions": [
+    "scrolled the Collection scope into view and captured the Datastores and Backup snapshots rows at both viewports",
+    "clicked Save changes without edits: before sent no monitorBackups field, after sent monitorBackups false with monitorDatastores true",
+    "ticked Backup snapshots and clicked Save changes again: after sent monitorBackups true",
+    "measured checkbox boxes and horizontal overflow at 390x844 after the shrink-0 fix"
   ]
 }
