@@ -245,6 +245,17 @@ func webhookServiceTemplate(webhook WebhookConfig, mode webhookRenderMode) (stri
 }
 
 func (n *NotificationManager) renderWebhookPayloadJSON(webhook WebhookConfig, data WebhookPayloadData, mode webhookRenderMode, fallback func() ([]byte, error)) ([]byte, error) {
+	jsonData, err := n.renderWebhookPayloadJSONForService(webhook, data, mode, fallback)
+	if err != nil || webhook.Service != "discord" {
+		return jsonData, err
+	}
+	// Every Discord send (live, grouped, resolved, enhanced and test) passes
+	// here, so this is the one place that keeps the body within Discord's
+	// embed limits instead of letting Discord reject the whole alert.
+	return fitDiscordPayload(jsonData), nil
+}
+
+func (n *NotificationManager) renderWebhookPayloadJSONForService(webhook WebhookConfig, data WebhookPayloadData, mode webhookRenderMode, fallback func() ([]byte, error)) ([]byte, error) {
 	if webhook.Template != "" && strings.TrimSpace(webhook.Template) != "" {
 		jsonData, err := n.generatePayloadFromTemplateWithService(webhook.Template, data, webhook.Service)
 		if err != nil {
@@ -360,7 +371,7 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 		}
 		if len(otherAlerts) > 0 {
 			if webhook.Service == "discord" {
-				primaryAlert.Message = fmt.Sprintf("%s | %d alerts: %s", primaryAlert.Message, len(alertList), strings.Join(otherAlerts, ", "))
+				primaryAlert.Message = discordGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if strings.TrimSpace(webhook.Template) != "" {
 				primaryAlert.Message = fmt.Sprintf("%s\\n\\nAll %d alerts:\\n%s", primaryAlert.Message, len(alertList), strings.Join(otherAlerts, "\\n"))
 			} else {

@@ -105,6 +105,43 @@ a local rate hold delivers only the surviving recoveries, with their own
 pointers, attempts, operational links and receipts, leaving a settled sibling
 untouched.
 
+### Fit Discord payloads to the provider's embed limits
+
+Discord rejects a whole message with HTTP 400 when one embed breaks a limit,
+and the queue settles that as a terminal `rejected` failure that retries cannot
+fix. Before sending, every Discord body (live, grouped, resolved, enhanced and
+Test, built-in or custom template) passes through `renderWebhookPayloadJSON`,
+which applies `fitDiscordPayload`. That function:
+
+- Drops embed fields whose name or value is empty or whitespace. Pulse's own
+  system alerts (stalled monitoring, the watchdog, notification delivery and
+  metrics persistence) have no node, so the built-in Node field renders empty.
+- Truncates oversized text with an ellipsis, never splitting a UTF-8 sequence.
+  The limits are content 2,000, title 256, description 4,096, field name 256,
+  field value 1,024, footer 2,048 and author 256 characters.
+- Keeps at most 10 embeds and 25 fields.
+- Holds the combined embed text to 6,000 characters: descriptions shrink
+  first, then trailing fields, then trailing embeds.
+
+A body already within limits, or one that is not a JSON object, is sent byte
+for byte as rendered, so an accepted custom template keeps its exact layout.
+
+A grouped Discord description that fits keeps its `<message> | N alerts:` list
+unchanged. When the list would exceed the description limit,
+`discordGroupedMessage` lists whole alert lines while they fit and ends with
+`… and K more not shown`. Every alert is then either named or counted. The
+named and counted alerts all remain in the alert list. Unlike built-in
+Telegram, Discord groups are not yet split into several queued messages, so
+an oversized Discord group names only part of the batch. Queue-level
+partitioning (as Telegram does) is still to do.
+
+`discord_payload_budget_test.go` sends system alerts with no node (firing and
+resolved), a 200-alert group and a custom template to a local receiver. That
+receiver applies the documented limits and returns Discord's 400 on any
+breach. The file also checks byte-identical pass-through and every limit
+directly. This is source validation against documented limits, not a
+Discord-server acceptance result.
+
 ### Request-owned HTTP transports release completed connections
 
 HTTP Apprise creates a client for each delivery. A webhook request also owns
