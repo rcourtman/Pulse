@@ -499,6 +499,24 @@ comparison and follow [Backup safety](VM_DISK_MONITORING.md#backup-safety).
 Neither an OK task nor a corrected badge confirms independent thaw, fresh
 successful writes to every covered filesystem and workload liveness.
 
+### Backup freshness hours and per-guest cycles
+
+Backup shield and age-badge colours use **Fresh Hours** and **Stale Hours**,
+separately from the **Warning Days** and **Critical Days** alert thresholds.
+An amber age badge on a weekly or multi-day schedule does not by itself mean a
+backup failed or that an alert fired.
+
+In **Alerts → Thresholds → Proxmox → Recovery**, **Global Defaults** sets the
+shared **Fresh Hours** and **Stale Hours** windows. For guests on a different
+cycle, use **Per-guest backup freshness**, choose the guest, click **Add
+guest**, and enter **Fresh Hours** and/or **Stale Hours** before clicking
+**Save Changes**. Leave a field blank to inherit **Global Defaults**, or click
+**Reset** to return the guest to Global Defaults. Adjusting freshness hours
+changes display colours only and never turns missing or unknown backup evidence
+into a healthy reading. For full examples and `alerts.json` syntax, see
+[Backup age colours for a longer backup cycle](PBS.md#backup-age-colours-for-a-longer-backup-cycle)
+and [Different backup cycles for different guests](PBS.md#different-backup-cycles-for-different-guests).
+
 ### Backup-age alerts for unlisted guests
 
 A notification can refer to a backup that still exists after a guest was

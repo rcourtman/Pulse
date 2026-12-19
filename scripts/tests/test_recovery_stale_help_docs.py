@@ -355,6 +355,53 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="RECOVERY.md", phrase=phrase):
                 self.assertIn(phrase, normalized)
 
+    def test_recovery_doc_links_backup_freshness_hours_and_per_guest_overrides(self) -> None:
+        doc = (ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
+        pbs = (ROOT / "docs/PBS.md").read_text(encoding="utf-8")
+        card = (
+            ROOT / "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx"
+        ).read_text(encoding="utf-8")
+        section = " ".join(
+            doc.split("### Backup freshness hours and per-guest cycles\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+
+        for marker in (
+            "Per-guest backup freshness",
+            "Add guest",
+            "Fresh Hours",
+            "Stale Hours",
+            "Global Defaults",
+            "'Reset'",
+        ):
+            with self.subTest(source="BackupGuestFreshnessOverridesCard.tsx", marker=marker):
+                self.assertIn(marker, card)
+
+        for heading in (
+            "### Backup age colours for a longer backup cycle",
+            "#### Different backup cycles for different guests",
+        ):
+            with self.subTest(source="PBS.md", heading=heading):
+                self.assertIn(heading, pbs)
+
+        for phrase in (
+            "separately from the **Warning Days** and **Critical Days** alert thresholds",
+            "**Alerts → Thresholds → Proxmox → Recovery**",
+            "**Global Defaults**",
+            "**Per-guest backup freshness**",
+            "**Add guest**",
+            "**Fresh Hours** and/or **Stale Hours**",
+            "**Save Changes**",
+            "inherit **Global Defaults**",
+            "**Reset**",
+            "never turns missing or unknown backup evidence into a healthy reading",
+            "PBS.md#backup-age-colours-for-a-longer-backup-cycle",
+            "PBS.md#different-backup-cycles-for-different-guests",
+        ):
+            with self.subTest(doc="RECOVERY.md", phrase=phrase):
+                self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()
