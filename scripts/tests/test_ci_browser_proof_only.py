@@ -761,7 +761,9 @@ class WorkflowScopeTest(unittest.TestCase):
     def test_scope_is_checked_before_runtime_and_preserves_required_governance(self):
         e2e = E2E.read_text()
         scope = job_block(e2e, "scope")
-        self.assertIn("fetch-depth: 0", scope)
+        self.assertIn("fetch-depth: 1", scope)
+        self.assertNotIn("fetch-depth: 0", scope)
+        self.assertIn("Fetch exact comparison base", scope)
         self.assertIn("persist-credentials: false", scope)
         self.assertIn("timeout-minutes: 5", scope)
         self.assertIn('proof_only=$(python3 scripts/ci_browser_proof_only.py --base "$DIFF_BASE" --head "$DIFF_HEAD")', scope)
