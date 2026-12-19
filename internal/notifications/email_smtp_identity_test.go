@@ -24,13 +24,13 @@ func TestValidSMTPDomainAndEHLOHostnameResolution(t *testing.T) {
 	t.Run("validSMTPDomain accepts FQDNs and rejects non-FQDN or invalid values", func(t *testing.T) {
 		t.Parallel()
 		validCases := map[string]string{
-			"pulse.example.com":         "pulse.example.com",
-			" MAIL.EXAMPLE.COM. ":       "mail.example.com",
-			"node-1.sub.example.co.uk":  "node-1.sub.example.co.uk",
-			"pulse.local":               "pulse.local",
-			"xn--bcher-kva.example":     "xn--bcher-kva.example",
-			"123.example.com":           "123.example.com",
-			"host1.home.arpa":           "host1.home.arpa",
+			"pulse.example.com":        "pulse.example.com",
+			" MAIL.EXAMPLE.COM. ":      "mail.example.com",
+			"node-1.sub.example.co.uk": "node-1.sub.example.co.uk",
+			"pulse.local":              "pulse.local",
+			"xn--bcher-kva.example":    "xn--bcher-kva.example",
+			"123.example.com":          "123.example.com",
+			"host1.home.arpa":          "host1.home.arpa",
 		}
 		for input, want := range validCases {
 			got, ok := validSMTPDomain(input)

@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -32,46 +31,7 @@ const (
 // fits it returns the ordinary multi-line format unchanged; otherwise it keeps
 // whole alert lines and states how many were omitted.
 func pagerDutyGroupedSummary(primary string, total int, others []string) string {
-	head := fmt.Sprintf("%s\n\nAll %d alerts:\n", primary, total)
-	full := head + strings.Join(others, "\n")
-	if utf8.RuneCountInString(full) <= pagerDutySummaryLimit {
-		return full
-	}
-
-	omissionHead := fmt.Sprintf("\n\nAll %d alerts:\n", total)
-	maxPrimary := pagerDutySummaryLimit - utf8.RuneCountInString(omissionHead) - pagerDutyGroupedOmissionBuffer
-	if maxPrimary < 0 {
-		maxPrimary = 0
-	}
-	if utf8.RuneCountInString(primary) > maxPrimary {
-		primary, _ = truncatePagerDutyText(primary, maxPrimary)
-		head = fmt.Sprintf("%s\n\nAll %d alerts:\n", primary, total)
-	}
-
-	used := utf8.RuneCountInString(head) + pagerDutyGroupedOmissionBuffer
-	var b strings.Builder
-	b.WriteString(head)
-	shown := 0
-	for _, line := range others {
-		cost := utf8.RuneCountInString(line)
-		if shown > 0 {
-			cost++ // leading newline
-		}
-		if used+cost > pagerDutySummaryLimit {
-			break
-		}
-		if shown > 0 {
-			b.WriteByte('\n')
-		}
-		b.WriteString(line)
-		used += cost
-		shown++
-	}
-	if shown > 0 {
-		b.WriteByte('\n')
-	}
-	fmt.Fprintf(&b, "… and %d more not shown", len(others)-shown)
-	return b.String()
+	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, pagerDutyTruncationMarker)
 }
 
 // fitPagerDutyPayload returns a rendered PagerDuty Events API v2 JSON body
@@ -85,14 +45,13 @@ func pagerDutyGroupedSummary(primary string, total int, others []string) string 
 //     omitted if none remain.
 //   - images entries without a valid http(s) src (or with an invalid non-empty
 //     href) are normalized/dropped.
-//   - For trigger events carrying a payload object:
-//     * payload.summary is required non-empty and bounded to 1,024 code points.
-//     * payload.source is required non-empty (falling back to component,
-//       custom_details.instance, or "pulse-monitoring").
-//     * payload.severity is normalized to PagerDuty's closed enum
-//       (critical, error, warning, info).
-//     * payload.timestamp is omitted when blank or not valid RFC3339 so
-//       PagerDuty uses receive time instead of rejecting with HTTP 400.
+//   - For trigger events carrying a payload object, payload.summary is required
+//     non-empty and bounded to 1,024 code points, payload.source is required
+//     non-empty (falling back to component, custom_details.instance, or
+//     "pulse-monitoring"), payload.severity is normalized to PagerDuty's closed
+//     enum (critical, error, warning, info), and payload.timestamp is omitted
+//     when blank or not valid RFC3339 so PagerDuty uses receive time instead of
+//     rejecting with HTTP 400.
 //
 // A JSON body that already satisfies PagerDuty's rules, or a non-object body,
 // is returned unchanged byte for byte.
@@ -334,27 +293,5 @@ func fitPagerDutyDedupKey(key string) (string, bool) {
 // truncatePagerDutyText cuts text to at most limit Unicode code points, ending
 // with an ellipsis when anything was removed. It never splits a UTF-8 sequence.
 func truncatePagerDutyText(text string, limit int) (string, bool) {
-	if len(text) <= limit || utf8.RuneCountInString(text) <= limit {
-		return text, false
-	}
-	markerLen := utf8.RuneCountInString(pagerDutyTruncationMarker)
-	if limit <= markerLen {
-		end := 0
-		for i := 0; i < limit && end < len(text); i++ {
-			_, size := utf8.DecodeRuneInString(text[end:])
-			end += size
-		}
-		return text[:end], true
-	}
-	keep := limit - markerLen
-	end := 0
-	for i := 0; i < keep && end < len(text); i++ {
-		_, size := utf8.DecodeRuneInString(text[end:])
-		end += size
-	}
-	trimmed := strings.TrimRight(text[:end], " \t\r\n,")
-	if trimmed == "" {
-		trimmed = text[:end]
-	}
-	return trimmed + pagerDutyTruncationMarker, true
+	return truncateWebhookText(text, limit, pagerDutyTruncationMarker)
 }
