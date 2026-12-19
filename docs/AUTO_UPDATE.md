@@ -95,7 +95,7 @@ checks before proceeding, even though they do not disable installation.
 
 ### Update Process
 
-1. **Prepare space**: Before staging, Pulse removes stale `pulse-update-*` temporary directories older than one hour and prunes retained `backup-*` snapshots down to the three most recent, clearing pruned paths from `update-history.jsonl`. It picks the staging root (`PULSE_DATA_DIR`, `/tmp`, or the working directory) with the most free space (at least 128 MiB free) and rejects target versions at or below the running version. Use **Update History** rollback rather than an in-app update to return to an earlier version.
+1. **Prepare space**: Before staging, Pulse removes stale `pulse-update-*` temporary directories older than one hour and prunes retained `backup-*` snapshots down to the three most recent, clearing pruned paths from `update-history.jsonl`. It picks the staging root (`PULSE_DATA_DIR`, `/tmp`, or the working directory) with the most free space (at least 128 MiB free), preferring disk over a RAM-backed `tmpfs` or `ramfs` such as a Proxmox LXC's `/tmp` whatever free space it reports, and uses RAM-backed storage only when no disk location has room. It rejects target versions at or below the running version. Use **Update History** rollback rather than an in-app update to return to an earlier version.
 2. **Download**: The new version is downloaded (up to 512 MiB), retrying transient network errors, retryable HTTP responses, per-attempt timeouts, and mid-stream disconnects or truncated transfers up to three attempts with partial-file cleanup between attempts. Its SSHSIG signature and SHA-256 checksum are verified before extraction.
 3. **Extract and validate**: If the download directory lacks enough free space (`extracted size + 32 MiB`), Pulse falls back to an alternate temporary root with enough headroom. Immediately after extraction, Pulse deletes the downloaded archive to preserve free space for backup creation on small disks and LXCs, then executes the new binary with `--version` to prove it runs on this host and reports the expected version before anything is touched.
 4. **Backup**: Current installation is backed up (requiring estimated backup size plus 32 MiB free, preferring `PULSE_DATA_DIR` before `/tmp`).
@@ -610,8 +610,12 @@ or LXC hang, treat it as this stall and use the steps below.
 
 The in-app updater sizes and extracts the release archive while the Pulse server
 is still running, so live server memory plus extraction can exhaust container
-memory and swap, especially if staging or extraction lands on a RAM-backed
-`/tmp` (`tmpfs`).
+memory and swap. Earlier Pulse versions could also stage and extract the
+update in a RAM-backed `/tmp` (`tmpfs`), because in an LXC that `/tmp` reports
+the host's memory as free space. The version this guide ships with stages on
+disk whenever a disk location has room. The updater that runs is the one in
+the version you are updating from, so an update started from an earlier
+version can still use `/tmp`.
 
 1. **Check running state first.** After stopping the stalled attempt and
    regaining shell access, check `systemctl is-active pulse` and the running

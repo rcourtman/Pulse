@@ -6884,7 +6884,13 @@ allocating staging space, select the managed temp root with the largest free
 headroom for ephemeral download/extraction work (while keeping persistent
 rollback backup selection anchored on the runtime data directory when it meets
 the required space), fall back to an alternate temp root for archive extraction
-when the download root fills up, reclaim the downloaded archive immediately
+when the download root fills up, rank every disk-backed candidate with room
+ahead of any memory-backed one (`tmpfs` or `ramfs`, read from the probed
+filesystem type) whatever free space the memory-backed root reports, and use a
+memory-backed root only with a logged warning when no disk-backed root fits,
+because a Proxmox LXC's `tmpfs` `/tmp` reports host memory as free space and
+staging there exhausted a 1 GiB container during extraction (#5422;
+`internal/updates/update_temp_root_tmpfs_test.go`), reclaim the downloaded archive immediately
 after extraction, retry transient mid-stream download disconnects and truncated
 transfers with partial-file cleanup, clear history references when an old
 snapshot ages out of retention, and reject extraction/backup work early with a
