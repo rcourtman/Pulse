@@ -136,6 +136,7 @@ func (m *Monitor) syncUnifiedResourceAlertsToState(resources []unifiedresources.
 		}
 		scope.run(func() { m.alertManager.CheckUnifiedResourceWithCapacityTrend(input, capacityTrends[input.ID]) })
 	}
+	scope.run(func() { m.alertManager.SyncPackageUpdateAlerts(resources) })
 	scope.run(func() { m.alertManager.SyncUnifiedResourceIncidents(resources) })
 	m.syncAlertsToState()
 }

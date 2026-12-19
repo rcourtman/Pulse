@@ -346,10 +346,11 @@ func (n *NotificationManager) retireMemoryDestinationsLocked(keys []string) {
 // Lifecycle knowledge is supplied by the alerts owner. Unknown, unhealthy,
 // missing or shutting-down authority never establishes occurrence completion.
 func (n *NotificationManager) SetOccurrenceLifecycleProvider(provider func(string, time.Time) alerts.NotificationOccurrenceLifecycle) {
-	n.mu.RLock()
+	n.mu.Lock()
+	n.occurrenceLifecycle = provider
 	queue := n.queue
 	admitted := queue != nil && n.lifecycle.join()
-	n.mu.RUnlock()
+	n.mu.Unlock()
 	if admitted {
 		defer n.lifecycle.release()
 		queue.mu.Lock()

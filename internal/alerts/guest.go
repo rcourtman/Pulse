@@ -653,10 +653,14 @@ type guestAlertPolicy struct {
 
 func (m *Manager) resolveGuestAlertPolicy(snapshot guestSnapshot) guestAlertPolicy {
 	m.mu.RLock()
-	ignoredPrefixes := append([]string(nil), m.config.IgnoredGuestPrefixes...)
-	tagWhitelist := append([]string(nil), m.config.GuestTagWhitelist...)
-	tagBlacklist := append([]string(nil), m.config.GuestTagBlacklist...)
-	m.mu.RUnlock()
+	defer m.mu.RUnlock()
+	return m.resolveGuestAlertPolicyNoLock(snapshot)
+}
+
+func (m *Manager) resolveGuestAlertPolicyNoLock(snapshot guestSnapshot) guestAlertPolicy {
+	ignoredPrefixes := m.config.IgnoredGuestPrefixes
+	tagWhitelist := m.config.GuestTagWhitelist
+	tagBlacklist := m.config.GuestTagBlacklist
 
 	policy := guestAlertPolicy{TagSettings: parsePulseTags(snapshot.Tags)}
 	for _, prefix := range ignoredPrefixes {

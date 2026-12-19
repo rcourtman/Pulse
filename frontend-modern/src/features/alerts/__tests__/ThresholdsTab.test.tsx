@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThresholdsTab } from '../tabs/ThresholdsTab';
 import type { ThresholdsTabProps } from '../thresholds/thresholdsTabModel';
 
+vi.mock('@/utils/featureReleases', () => ({
+  isFeatureAvailable: (name: string) => name === 'softwareUpdates',
+}));
+
 const captureThresholdsTableProps = vi.fn();
 const captureIntentPolicyProps = vi.fn();
 
@@ -290,6 +294,31 @@ describe('ThresholdsTab', () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it.each([true, false])('gates package threshold edits on policy access (%s)', (canWrite) => {
+    const props = buildProps();
+    const update = vi.fn();
+    render(() => (
+      <ThresholdsTab
+        {...props}
+        canWritePolicy={() => canWrite}
+        packageUpdateMinimum={() => 0}
+        setPackageUpdateMinimum={update}
+      />
+    ));
+    const select = screen.getByRole('combobox', {
+      name: 'Package updates per machine',
+    }) as HTMLSelectElement;
+    expect(select.disabled).toBe(!canWrite);
+    fireEvent.input(select, { target: { value: '10' } });
+    if (canWrite) {
+      expect(update).toHaveBeenCalledWith(10);
+      expect(props.setHasUnsavedChanges).toHaveBeenCalledWith(true);
+    } else {
+      expect(update).not.toHaveBeenCalled();
+      expect(props.setHasUnsavedChanges).not.toHaveBeenCalled();
+    }
   });
 
   it('passes resolved threshold props through the tab adapter without dropping function fields', () => {

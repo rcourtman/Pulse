@@ -15,6 +15,8 @@ export interface ThresholdsTabProps extends Omit<
   | 'diskTempByType'
   | 'dockerDefaults'
 > {
+  packageUpdateMinimum?: Accessor<number>;
+  setPackageUpdateMinimum?: (minimum: number) => void;
   guestDefaults: Accessor<ThresholdsTableProps['guestDefaults']>;
   nodeDefaults: Accessor<ThresholdsTableProps['nodeDefaults']>;
   pbsDefaults: Accessor<NonNullable<ThresholdsTableProps['pbsDefaults']>>;

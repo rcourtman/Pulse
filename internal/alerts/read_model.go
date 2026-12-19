@@ -501,6 +501,9 @@ func (m *Manager) GetAlertHistorySince(since time.Time, limit int) []Alert {
 }
 
 func (m *Manager) applyCurrentNodeDisplayNames(alerts []Alert) []Alert {
+	if !packageAlertsAvailable {
+		alerts = slices.DeleteFunc(alerts, func(a Alert) bool { return a.Type == packageUpdateAlert })
+	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for idx := range alerts {

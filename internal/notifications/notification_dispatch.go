@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1118,9 +1119,18 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 	}
 	n.mu.RLock()
 	queue := n.queue
+	lookup := n.occurrenceLifecycle
 	n.mu.RUnlock()
 	spawnAsync(func() {
 		defer n.lifecycle.release()
+		// Check eligibility before taking delivery gates. Drop only retired
+		// members of a mixed group, including on direct delivery fallback.
+		job.Alerts = slices.DeleteFunc(slices.Clone(job.Alerts), func(a *alerts.Alert) bool {
+			return !a.AllowsPackageNotification(job.Event == eventResolved, lookup)
+		})
+		if len(job.Alerts) == 0 {
+			return
+		}
 		if queue != nil {
 			if job.Event == eventAlert {
 				prepared, release, ok := n.prepareDirectFiringJob(queue, job)

@@ -5105,6 +5105,11 @@ default` instead of fusing provider and badge text such as
 
 ## Completion Obligations
 
+Fixed bottom action bars can mark their container with
+`data-fixed-bottom-actions`. While the bar is present, the shared notification
+stack moves to the top safe area. A confirmation paused by hover or focus
+must leave the save and discard controls available at every supported width.
+
 Coverage-table polling must preserve the DOM identity of an unchanged logical
 row, including its focused expansion control, rather than keying rendering by
 replacement snapshot object identity. The isolated Chromium polling check in

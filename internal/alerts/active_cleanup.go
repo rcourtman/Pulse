@@ -274,6 +274,11 @@ func shouldPreserveAlertOutsideNodeCleanup(alertID string, alert *Alert) bool {
 	if alert == nil {
 		return true
 	}
+	// Package alerts reconcile against the complete registry, including
+	// guests that do not belong to a Proxmox node.
+	if alert.Type == packageUpdateAlert {
+		return true
+	}
 	// System alerts have no node, so the empty-node removal below would
 	// silently delete them every sweep. The delivery-health alert then
 	// re-raised as new on its next evaluation, notifying again each cycle
