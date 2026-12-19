@@ -73,5 +73,44 @@ class RAIDTroubleshootingDocsTest(unittest.TestCase):
         self.assertIn(b"[required members, active members and spares](TROUBLESHOOTING.md#raid-array-is-degraded-with-a-spare)", source)
 
 
+class HostRAIDAlertLifecycleDocsTest(unittest.TestCase):
+    def section(self):
+        guide = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+        heading = "### Built-in provider health alerts\n"
+        self.assertEqual(guide.count(heading), 1)
+        return " ".join(guide.split(heading, 1)[1].split("\n## ", 1)[0].split())
+
+    def test_alerting_doc_covers_host_raid_alerts_and_retirement_cleanup(self):
+        text = self.section()
+        for phrase in (
+            "Linux `md` RAID arrays reported by a host agent",
+            "rebuilding or reshaping",
+            "Routine checks and resyncs do not raise an alert",
+            "Synology `md0`/`md1` and QNAP `md9`/`md13`",
+            "three consecutive complete `/proc/mdstat` inventories",
+            "`raidInventoryComplete`",
+            "failed collection never looks like recovery",
+            "both the Pulse server and the host agent to be updated",
+            "`POST /api/alerts/clear`",
+            "`{\"alertIdentifier\":\"<alert-id>\"}`",
+            "`monitoring:write`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+    def test_alerting_doc_matches_runtime_and_shipped_mirror(self):
+        lifecycle = (ROOT / "internal/alerts/host_raid_lifecycle.go").read_text(encoding="utf-8")
+        host_alerts = (ROOT / "internal/alerts/host.go").read_text(encoding="utf-8")
+        api_alerts = (ROOT / "internal/api/alerting/alerts.go").read_text(encoding="utf-8")
+        self.assertIn("const hostDiskTemperatureAbsenceConfirmations = 3", host_alerts)
+        self.assertIn("const hostRAIDAbsenceConfirmations = hostDiskTemperatureAbsenceConfirmations", lifecycle)
+        self.assertIn("if !host.RAIDInventoryComplete", lifecycle)
+        self.assertIn('POST /api/alerts/clear with {"alertIdentifier": "alert-id"}', api_alerts)
+        self.assertEqual(
+            (ROOT / "docs/ALERTING.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/ALERTING.md").read_bytes(),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
