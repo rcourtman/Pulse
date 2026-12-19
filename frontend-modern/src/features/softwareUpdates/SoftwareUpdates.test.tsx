@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import SoftwareUpdates from '@/pages/SoftwareUpdates';
 import type { Resource } from '@/types/resource';
 
@@ -15,6 +16,10 @@ vi.mock('@/hooks/useResources', () => ({
 
 afterEach(() => {
   cleanup();
+  syncSessionPresentationPolicy({
+    requiresAuth: false,
+    settingsCapabilities: { infrastructureRead: true } as never,
+  });
   vi.useRealTimers();
   setResources([]);
   setLoading(false);
@@ -191,12 +196,99 @@ describe('Software updates', () => {
     expect(screen.getByText('Web server')).toBeTruthy();
   });
 
+  it('does not send viewers to an inaccessible installer, or enable checks by opening help', () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: false } as never,
+    });
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(screen.getByRole('button', { name: 'Setup guide' }));
+    expect(screen.getByText(/Ask your Pulse administrator/)).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /How to allow/ }));
+    expect(screen.getByText('PULSE_ENABLE_APT_UPDATE_CHECKS=false')).toBeTruthy();
+    expect(screen.getByText(/Kernel inventory requires a separate opt-in/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Container images' }));
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByText(/PULSE_ENABLE_APT/)).toBeNull();
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: { infrastructureRead: true } as never,
+      tokenScopes: ['settings:read'],
+    });
+    expect(screen.queryByRole('link')).toBeNull();
+    syncSessionPresentationPolicy({
+      settingsCapabilities: { infrastructureRead: true } as never,
+      presentationPolicy: {
+        demoMode: true,
+        readOnly: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('distinguishes a missing guest report from consent, identity and connection problems', () => {
+    const guest = { ...server(1), type: 'vm' as const, agent: undefined };
+    setResources([guest]);
+    render(() => <SoftwareUpdates />);
+    const expand = () => fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    expand();
+    expect(screen.getByText(/inside this guest/)).toBeTruthy();
+    const setup = () => screen.queryByRole('button', { name: 'Package setup' });
+    expect(setup()).toBeTruthy();
+    fireEvent.click(setup()!);
+    fireEvent.click(screen.getByRole('button', { name: /How to allow/ }));
+    setResources([{ ...guest, lastSeen: Date.now() }]);
+    expect(screen.getByText('PULSE_ENABLE_APT_UPDATE_CHECKS=false')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close setup guide' }));
+    setResources([{ ...guest, agent: { aptCheckState: 'enabled' } }]);
+    expect(screen.getByText(/APT checks are allowed/)).toBeTruthy();
+    expect(setup()).toBeNull();
+    setResources([
+      {
+        ...guest,
+        agent: { identityConflict: {} as NonNullable<Resource['agent']>['identityConflict'] },
+      },
+    ]);
+    expect(screen.getByText(/Resolve the shared agent identity/)).toBeTruthy();
+    expect(setup()).toBeNull();
+    setResources([{ ...guest, status: 'offline' }]);
+    expect(screen.getByText(/online again/)).toBeTruthy();
+    expect(setup()).toBeNull();
+    setResources([{ ...guest, agent: { aptCheckState: 'disabled-after-upgrade' } }]);
+    expect(screen.getByText(/Reporting now needs your permission/)).toBeTruthy();
+    expect(setup()).toBeTruthy();
+    setResources([{ ...guest, agent: { aptCheckState: 'unsupported' } }]);
+    expect(screen.getByText(/can’t report APT/)).toBeTruthy();
+    expect(setup()).toBeNull();
+  });
+
+  it('starts missing image help on the container host and keeps APT instructions closed', () => {
+    setResources([
+      { ...server(1), type: 'app-container', agent: undefined, docker: { image: 'app:latest' } },
+    ]);
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Setup guide' }));
+    expect(screen.getByRole('link', { name: 'Docker setup' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close setup guide' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Image setup' }));
+    expect(screen.getByRole('link', { name: 'Docker setup' }).getAttribute('href')).toBe(
+      '/settings/infrastructure?add=docker',
+    );
+    expect(screen.queryByText(/allow or stop APT/)).toBeNull();
+  });
+
   it('offers retry on a failed load and only shows empty after a successful load', () => {
     setLoading(true);
     render(() => <SoftwareUpdates />);
     expect(screen.getByText(/Loading update checks/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Setup guide' })).toBeNull();
     setLoading(false);
     setError(true);
+    expect(screen.queryByRole('button', { name: 'Setup guide' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(refetch).toHaveBeenCalledOnce();
     setError(false);

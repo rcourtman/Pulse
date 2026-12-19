@@ -63,7 +63,7 @@ function Report(props: { row: UpdateRow; now: number; commonProblem?: string }) 
           <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span
               classList={{
-                'font-semibold text-blue-700 dark:text-blue-300': row().state === 'pending',
+                'text-blue-700 dark:text-blue-300': row().state === 'pending',
                 'text-muted': row().state === 'reported',
                 'font-medium': row().state === 'unknown',
               }}
@@ -172,7 +172,7 @@ export function UpdateGroup(props: {
               aria-hidden="true"
             />
             <span class="font-medium">{title()}</span>
-            <span class="rounded bg-surface-alt px-1.5 text-xs font-semibold tabular-nums">
+            <span class="rounded bg-surface-alt px-1.5 text-xs tabular-nums">
               {props.rows.length}
             </span>
             <span class="ml-auto text-right text-xs text-muted [overflow-wrap:anywhere]">

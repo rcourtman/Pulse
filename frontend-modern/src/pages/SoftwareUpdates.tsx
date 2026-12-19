@@ -1,11 +1,13 @@
 import { For, Match, Show, Switch, createMemo, createSignal } from 'solid-js';
 import { useResources } from '@/hooks/useResources';
 import { UpdateCoverage } from '@/features/softwareUpdates/UpdateCoverage';
+import { FilterActionButton } from '@/components/shared/FilterToolbar';
 import { Card } from '@/components/shared/Card';
 import { PageHeader } from '@/components/shared/PageHeader';
 import RotateCcw from 'lucide-solid/icons/rotate-ccw';
 import { SearchField } from '@/components/shared/SearchField';
-import { AptPermission } from '@/components/AptChecks';
+import { EmptyState } from '@/components/shared/EmptyState';
+import { UpdateSetup } from '@/features/softwareUpdates/UpdateSetup';
 import { TableCard } from '@/components/shared/TableCard';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
@@ -33,6 +35,11 @@ export default function SoftwareUpdates() {
   const query = createMemo(() => search().trim().toLowerCase());
   const searched = createMemo(() => rows().filter((row) => matchesUpdate(row, query())));
   const coverage = createMemo(() => updateCoverage(searched()));
+  const setupKind = () => {
+    const selected = filter();
+    if (typeof selected === 'object') return selected.kind;
+    return rows().some((row) => row.kind === 'machines') ? 'machines' : 'images';
+  };
   const groups = createMemo(() =>
     groupUpdates(searched().filter((row) => matchesCoverage(row, filter()))),
   );
@@ -85,7 +92,12 @@ export default function SoftwareUpdates() {
           <p role="status">Loading update checks…</p>
         </Match>
         <Match when={!rows().length}>
-          <p role="status">No machines or containers to check yet.</p>
+          <EmptyState
+            headingLevel={2}
+            title="No machines or containers to check yet."
+            description="See pending packages on your machines and image changes for your containers. Pulse won’t install updates."
+            actions={<UpdateSetup />}
+          />
         </Match>
         <Match when={rows().length}>
           <Card padding="sm" class="space-y-2">
@@ -102,25 +114,21 @@ export default function SoftwareUpdates() {
                 />
               </div>
               <Show when={coverage().reboot || filter() === 'reboot'}>
-                <button
-                  type="button"
-                  class="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border px-2 text-xs font-medium hover:bg-surface-hover aria-pressed:bg-blue-50 aria-pressed:text-blue-700 dark:aria-pressed:bg-blue-900/30 dark:aria-pressed:text-blue-300"
+                <FilterActionButton
+                  active={filter() === 'reboot'}
                   aria-pressed={filter() === 'reboot'}
                   onClick={() => select(filter() === 'reboot' ? undefined : 'reboot')}
                 >
                   <RotateCcw class="size-3.5" aria-hidden="true" />
                   Restart required {coverage().reboot}
-                </button>
+                </FilterActionButton>
               </Show>
               <Show when={filter() || query()}>
-                <button
-                  type="button"
-                  class="min-h-9 rounded-md px-2 text-xs font-medium text-muted hover:bg-surface-hover hover:text-base-content"
-                  onClick={() => select(undefined, '')}
-                >
+                <FilterActionButton onClick={() => select(undefined, '')}>
                   Clear filters
-                </button>
+                </FilterActionButton>
               </Show>
+              <UpdateSetup defaultKind={setupKind()} />
             </div>
             <UpdateCoverage coverage={coverage()} filter={filter()} onSelect={select} />
           </Card>
@@ -145,13 +153,6 @@ export default function SoftwareUpdates() {
           </Show>
         </Match>
       </Switch>
-      <AptPermission>
-        <p>
-          With APT checks enabled, development agents check local package list names, sizes and
-          refresh times. Pulse and configured observers receive the recorded refresh time or a
-          reason it could not be verified. This check never refreshes the lists.
-        </p>
-      </AptPermission>
     </section>
   );
 }

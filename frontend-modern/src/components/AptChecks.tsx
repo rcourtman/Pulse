@@ -116,42 +116,50 @@ export function AptPermission(props: { agents?: ResourceAgentMeta[]; children?: 
             </section>
           )}
         </Show>
-        <p>
-          <strong>What runs</strong> <code>apt-get -s -o Debug::NoLocking=1 upgrade</code> on the
-          first report after startup and at most every 30 minutes thereafter. This uses local
-          package lists without refreshing them, installing packages or restarting services.
-        </p>
-        <p>
-          <strong>What leaves the machine</strong> Pulse and any configured observers receive the
-          update count, names and versions for up to 200 packages, an inventory fingerprint, check
-          time, error status and whether a restart is needed.
-        </p>
-        {props.children}
-        <div class="space-y-1">
-          <p>Set one value in the agent’s service environment and restart the agent.</p>
-          <p>
-            <strong>Allow</strong> <code>PULSE_ENABLE_APT_UPDATE_CHECKS=true</code>
-          </p>
-          <p>
-            <strong>Stop</strong> <code>PULSE_ENABLE_APT_UPDATE_CHECKS=false</code>
-          </p>
-          <p>
-            For systemd, run <code>sudo systemctl edit pulse-agent.service</code> and add
-          </p>
-          <pre class="whitespace-pre-wrap rounded bg-surface-alt p-2">
-            <code>{'[Service]\nEnvironment=PULSE_ENABLE_APT_UPDATE_CHECKS=true'}</code>
-          </pre>
-          <p>
-            Save, then run <code>sudo systemctl restart pulse-agent.service</code>. To stop checks,
-            set the value to <code>false</code> and restart again. An explicit denial takes
-            precedence.
-          </p>
-          <p class="text-muted">
-            Remote commands can stay off. Remove the systemd override before changing the agent’s
-            service profile.
-          </p>
-        </div>
+        <AptCheckInstructions>{props.children}</AptCheckInstructions>
       </div>
     </TechnicalDetailsDisclosure>
+  );
+}
+
+export function AptCheckInstructions(props: { children?: JSX.Element }) {
+  return (
+    <>
+      <p>
+        <strong>What runs</strong> <code>apt-get -s -o Debug::NoLocking=1 upgrade</code> on the
+        first report after startup and at most every 30 minutes thereafter. This uses local package
+        lists without refreshing them, installing packages or restarting services.
+      </p>
+      <p>
+        <strong>What leaves the machine</strong> Pulse and any configured observers receive the
+        update count, names and versions for up to 200 packages, an inventory fingerprint, check
+        time, error status and whether a restart is needed.
+      </p>
+      {props.children}
+      <div class="space-y-1">
+        <p>Set one value in the agent’s service environment and restart the agent.</p>
+        <p>
+          <strong>Allow</strong> <code>PULSE_ENABLE_APT_UPDATE_CHECKS=true</code>
+        </p>
+        <p>
+          <strong>Stop</strong> <code>PULSE_ENABLE_APT_UPDATE_CHECKS=false</code>
+        </p>
+        <p>
+          For systemd, run <code>sudo systemctl edit pulse-agent.service</code> and add
+        </p>
+        <pre class="whitespace-pre-wrap rounded bg-surface-alt p-2">
+          <code>{'[Service]\nEnvironment=PULSE_ENABLE_APT_UPDATE_CHECKS=true'}</code>
+        </pre>
+        <p>
+          Save, then run <code>sudo systemctl restart pulse-agent.service</code>. To stop checks,
+          set the value to <code>false</code> and restart again. An explicit denial takes
+          precedence.
+        </p>
+        <p class="text-muted">
+          Remote commands can stay off. Remove the systemd override before changing the agent’s
+          service profile.
+        </p>
+      </div>
+    </>
   );
 }
