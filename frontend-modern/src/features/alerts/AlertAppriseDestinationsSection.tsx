@@ -238,11 +238,7 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
             />
             <Show when={targetsNotice()}>
               {(notice) => (
-                <p
-                  id={fieldIds.targetsNotice}
-                  role="status"
-                  class={APPRISE_INLINE_NOTICE_CLASS}
-                >
+                <p id={fieldIds.targetsNotice} role="status" class={APPRISE_INLINE_NOTICE_CLASS}>
                   {notice()}
                 </p>
               )}

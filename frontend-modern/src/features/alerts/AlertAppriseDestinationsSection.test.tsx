@@ -92,7 +92,13 @@ describe('AlertAppriseDestinationsSection', () => {
   });
 
   it('warns, with the fix, while self-signed certificates are allowed', () => {
-    renderSection(makeConfig({ mode: 'http', skipTlsVerify: true }));
+    renderSection(
+      makeConfig({
+        mode: 'http',
+        serverUrl: 'https://apprise.internal:8000',
+        skipTlsVerify: true,
+      }),
+    );
 
     const warning = screen.getByRole('alert');
     expect(warning).toHaveTextContent('TLS verification disabled.');
@@ -103,7 +109,13 @@ describe('AlertAppriseDestinationsSection', () => {
   });
 
   it('shows no TLS warning while certificates are verified', () => {
-    renderSection(makeConfig({ mode: 'http', skipTlsVerify: false }));
+    renderSection(
+      makeConfig({
+        mode: 'http',
+        serverUrl: 'https://apprise.internal:8000',
+        skipTlsVerify: false,
+      }),
+    );
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

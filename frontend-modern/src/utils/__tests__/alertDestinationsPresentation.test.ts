@@ -629,9 +629,9 @@ describe('alert destinations delivery paused copy', () => {
     expect(getAlertDestinationsAppriseServerUrlIssue('ftp://apprise.internal:8000')).toEqual({
       message: 'Apprise server URL must start with http:// or https://.',
     });
-    expect(getAlertDestinationsAppriseServerUrlIssue('https://apprise.internal:8000 /notify')?.message).toContain(
-      'cannot contain spaces or control characters',
-    );
+    expect(
+      getAlertDestinationsAppriseServerUrlIssue('https://apprise.internal:8000 /notify')?.message,
+    ).toContain('cannot contain spaces or control characters');
     expect(
       getAlertDestinationsAppriseServerUrlIssue('https://user:pass@apprise.internal:8000')?.message,
     ).toContain('Remove credentials (user:pass@)');
@@ -686,9 +686,7 @@ describe('alert destinations delivery paused copy', () => {
     expect(
       getAlertDestinationsAppriseServerUrlNotice('https://10.0.0.50:8000', false)?.message,
     ).toContain('Using https:// with an IP address will fail TLS verification');
-    expect(
-      getAlertDestinationsAppriseServerUrlNotice('https://10.0.0.50:8000', true),
-    ).toBeNull();
+    expect(getAlertDestinationsAppriseServerUrlNotice('https://10.0.0.50:8000', true)).toBeNull();
   });
 
   it('requires re-entering a saved Apprise API key when server origin or TLS verification weakens', () => {
