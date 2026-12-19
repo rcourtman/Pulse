@@ -11,7 +11,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/build-and-test.yml"
-TRIAGE_VERDICT_STEP = "Require applicable triage proof when runtime is not applicable"
+TRIAGE_VERDICT_STEP = "Require applicable triage proof"
 HELP_VERDICT_STEP = "Require selected Help proof"
 RUNTIME_VERDICT_STEP = "Require complete frontend proof"
 
@@ -204,12 +204,11 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
             return subprocess.run(["bash", "-e", "-u", "-o", "pipefail", "-c", step["run"]],
                                   env=env, text=True, capture_output=True, timeout=5)
 
-        # GitHub skips the triage step for runtime changes. The other steps
+        # The triage step runs for every classification. The other steps
         # use default success(); a failed required proof blocks the verdict.
-        if env["CODE_CHANGED"] == "false":
-            triage = run(TRIAGE_VERDICT_STEP)
-            if triage.returncode:
-                return triage
+        triage = run(TRIAGE_VERDICT_STEP)
+        if triage.returncode:
+            return triage
         help_proof = run(HELP_VERDICT_STEP)
         if help_proof.returncode:
             return help_proof
@@ -228,7 +227,7 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         self.assertEqual([item.get("name") for item in verdict["steps"]],
                          [TRIAGE_VERDICT_STEP, HELP_VERDICT_STEP, RUNTIME_VERDICT_STEP])
         triage = self.step(TRIAGE_VERDICT_STEP, job="frontend")
-        self.assertEqual(triage["if"], "always() && needs.changes.outputs.code == 'false'")
+        self.assertEqual(triage["if"], "always()")
         self.assertNotIn("continue-on-error", triage)
         self.assertEqual(triage["env"], {
             "TRIAGE_REQUIRED": "${{ needs.changes.outputs.triage_helper }}",
@@ -256,6 +255,20 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         for state in ("false", "", "unknown", "TRUE"):
             with self.subTest(classification=state):
                 self.assertNotEqual(self.verdict(CODE_CHANGED=state).returncode, 0)
+
+    def test_mixed_change_cannot_pass_with_failed_triage_proof(self):
+        # An issue-form edit plus a runtime-classified test once merged with a
+        # failing triage check because only the runtime proof was enforced.
+        # Published main then skipped label sync for new issues.
+        result = self.verdict(TRIAGE_REQUIRED="true", TRIAGE_RESULT="success")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("the unit suite passed", result.stdout)
+        for state in ("failure", "cancelled", "skipped", ""):
+            with self.subTest(triage=state):
+                result = self.verdict(TRIAGE_REQUIRED="true", TRIAGE_RESULT=state)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("::error::Issue-triage proof", result.stdout)
+                self.assertNotIn("the unit suite passed", result.stdout)
 
     def test_only_consistent_inapplicable_proof_can_skip_the_unit_inventory(self):
         values = dict(CODE_CHANGED="false", BUILD_RESULT="skipped", CHECKS_RESULT="skipped", UNIT_RESULT="skipped")
