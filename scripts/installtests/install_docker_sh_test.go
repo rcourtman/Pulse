@@ -460,7 +460,7 @@ func TestDockerComposeHealthcheckPreservesImageProbe(t *testing.T) {
 						if tc.helper == "custom" {
 							helper = []byte("#!/bin/sh\necho 'image probe refused' >&2\nexit 17\n")
 						}
-						if err := os.WriteFile(helperPath, helper, mode); err != nil {
+						if err := writeFileOutsideFork(helperPath, helper, mode); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -662,9 +662,12 @@ fi
 	return string(out), err
 }
 
+// Stubs are executed straight after they are written while other parallel
+// tests fork. Without the fork exclusion, an exec here can fail with ETXTBSY
+// ("wget: Text file busy" in Build and Test job 155143262316).
 func writeTestStub(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+	if err := writeExecutableOutsideFork(path, []byte(content)); err != nil {
 		t.Fatalf("write stub %s: %v", path, err)
 	}
 }
