@@ -1737,8 +1737,9 @@ command or report. If the delivery error is insufficient, inspect
 
 Starting in `v6.12.0`, Pulse introduces itself in `EHLO` with a valid ASCII
 FQDN (preferring the host's FQDN, then the configured **From** address domain,
-then `pulse.local`), emits a unique RFC 5322 `Message-ID` on that domain, and
-recognises legacy `AUTH=LOGIN` and `AUTH=PLAIN` server advertisements. On
+then `pulse.local`), emits a unique RFC 5322 `Message-ID` on the **From**
+address domain (or on that FQDN when the **From** domain is not a valid FQDN),
+and recognises legacy `AUTH=LOGIN` and `AUTH=PLAIN` server advertisements. On
 `v6.11.0` and earlier, strict mail relays can reject `EHLO localhost`, a
 non-FQDN `Message-ID`, or legacy `AUTH=` lines (for example with SMTP `504` or
 `550`). Even on `v6.12.0+`, setting a **From** address with a real domain
