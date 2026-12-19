@@ -119,6 +119,27 @@ alerts carry no resource tags, destinations with a tag filter will not match
 them. Only Ceph pool capacity thresholds are configured under
 **Alerts → Thresholds**.
 
+For Linux `md` RAID arrays reported by a host agent, Pulse raises a critical
+alert when an array is degraded, has failed devices, is missing required active
+members, or enters a faulted, offline, removed, or unavailable state, and a
+warning alert while an array is rebuilding or reshaping. Routine checks and
+resyncs do not raise an alert, and vendor-managed internal system arrays
+(Synology `md0`/`md1` and QNAP `md9`/`md13`) are excluded. See
+[RAID array is degraded with a spare](TROUBLESHOOTING.md#raid-array-is-degraded-with-a-spare)
+when verifying required versus total device counts.
+
+When you retire a Linux `md` array from a still-reporting host, Pulse clears
+its active RAID alert (whether acknowledged or not) once the host agent sends
+three consecutive complete `/proc/mdstat` inventories that omit that array. An
+incomplete read or an older host agent that does not report complete RAID
+inventory (`raidInventoryComplete`) keeps every active RAID alert open and
+restarts the count, so a failed collection never looks like recovery. Automatic
+retirement cleanup requires both the Pulse server and the host agent to be
+updated (releases before `v6.12.0`, including `v6.11.0`, do not include it).
+On earlier releases or older agents, once you have confirmed the array is gone,
+clear the stuck alert with `POST /api/alerts/clear` and
+`{"alertIdentifier":"<alert-id>"}` using an API token with `monitoring:write`.
+
 ## Choose where notifications go
 
 Open **Alerts → Notifications** to configure email or a webhook destination,
