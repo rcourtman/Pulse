@@ -447,7 +447,7 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
         discord_section = " ".join(
             raw_guide.split("### Discord embed limits and long messages", 1)[1]
-            .split("## 📦 Delivery Contract", 1)[0]
+            .split("### Pushover payload limits and emergency priority", 1)[0]
             .split()
         )
         for phrase in (
@@ -462,6 +462,50 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, discord_section)
+
+    def test_webhook_docs_document_pushover_payload_limits_and_emergency_priority(self):
+        budget_src = (ROOT / "internal/notifications/pushover_payload_budget.go").read_text(encoding="utf-8")
+        delivery_src = (ROOT / "internal/notifications/webhook_delivery.go").read_text(encoding="utf-8")
+        for marker, src in (
+            ("pushoverMessageLimit          = 1024", budget_src),
+            ("pushoverTitleLimit            = 250", budget_src),
+            ("pushoverURLLimit              = 512", budget_src),
+            ("pushoverURLTitleLimit         = 100", budget_src),
+            ("pushoverEmergencyPriority     = 2", budget_src),
+            ("pushoverMinRetrySeconds       = 30", budget_src),
+            ("pushoverDefaultRetrySeconds   = 60", budget_src),
+            ("pushoverMaxExpireSeconds      = 10800", budget_src),
+            ("pushoverDefaultExpireSeconds  = 3600", budget_src),
+            ('case "pushover":', delivery_src),
+            ("return fitPushoverPayload(jsonData), nil", delivery_src),
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, src)
+
+        raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
+        self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
+        self.assertIn(
+            "[Pushover payload limits and emergency priority](#pushover-payload-limits-and-emergency-priority)",
+            raw_guide,
+        )
+        pushover_section = " ".join(
+            raw_guide.split("### Pushover payload limits and emergency priority", 1)[1]
+            .split("## 📦 Delivery Contract", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "On releases through `v6.11.0`, the built-in Pushover template sent the resource name as `device`",
+            "Starting in `v6.12.0`, every **Pushover** webhook send",
+            "`timestamp` strings (RFC3339 or numeric) are converted to Unix integers",
+            "`message` 1,024, `title` 250, and `url_title` 100 characters",
+            "A `url` longer than 512 characters is dropped together with `url_title`",
+            "Emergency `priority: 2` alerts supply or clamp integer `retry` (default 60 seconds, minimum 30 seconds) and `expire` (default 3,600 seconds, maximum 10,800 seconds)",
+            "… and K more not shown",
+            "oversized Pushover groups are not split into multiple queued messages",
+            "These protections apply only when the webhook service is set to **Pushover**.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, pushover_section)
 
     def test_alerting_failure_causes_link_blank_smtp_discord_and_telegram_guidance(self):
         alerting_doc = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
@@ -478,6 +522,7 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             "a blank **SMTP server**",
             "Since `v6.10.0`, Pulse refuses a blank SMTP server instead of dialing loopback, so enter `127.0.0.1` or `localhost` explicitly for a local mail relay.",
             "[Discord embed limits and long messages](WEBHOOKS.md#discord-embed-limits-and-long-messages)",
+            "[Pushover payload limits and emergency priority](WEBHOOKS.md#pushover-payload-limits-and-emergency-priority)",
             "[Telegram formatting and long messages](WEBHOOKS.md#telegram-formatting-and-long-messages)",
         ):
             with self.subTest(phrase=phrase):
