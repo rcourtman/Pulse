@@ -50,6 +50,10 @@ import {
   indexActiveMetricAlerts,
   thresholdRowHasActiveAlert,
 } from '@/features/alerts/thresholds/thresholdsResourceModel';
+import {
+  resolveGuestBackupFreshnessState,
+  type GuestBackupFreshnessTarget,
+} from '@/features/alerts/thresholds/guestBackupFreshnessModel';
 import type { ThresholdsTableProps } from '@/features/alerts/thresholds/types';
 import type {
   Resource as TableResource,
@@ -553,6 +557,22 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     snapshotOverridesCount,
   } = useThresholdsRecoveryDefaultsState(props);
 
+  const [draftBackupFreshnessIds, setDraftBackupFreshnessIds] = createSignal<string[]>([]);
+
+  const guestBackupFreshnessState = createMemo(() =>
+    resolveGuestBackupFreshnessState({
+      guests: props.allGuests?.() ?? [],
+      overrides: props.overrides?.() ?? [],
+      rawOverridesConfig: props.rawOverridesConfig?.() ?? {},
+      backupDefaults: props.backupDefaults(),
+      draftStorageIds: draftBackupFreshnessIds(),
+    }),
+  );
+
+  const addDraftGuestBackupFreshness = (storageId: string) => {
+    setDraftBackupFreshnessIds((prev) => (prev.includes(storageId) ? prev : [...prev, storageId]));
+  };
+
   const countOverrides = (resources: TableResource[] | undefined) =>
     resources?.filter(
       (resource) => resource.hasOverride || resource.disabled || resource.disableConnectivity,
@@ -678,7 +698,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
           key: 'backups',
           label: 'Recovery',
           matched: 1,
-          overrides: backupOverridesCount(),
+          overrides: backupOverridesCount() + guestBackupFreshnessState().savedOverrideCount,
           tab: 'proxmox',
           total: 1,
         },
@@ -909,6 +929,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     saveEdit,
     toggleBackup,
     toggleSnapshot,
+    updateGuestBackupFreshness: persistGuestBackupFreshness,
   } = useThresholdsOverrideMutations({
     props,
     resources: {
@@ -973,6 +994,25 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
       },
       removeOverride,
     });
+
+  const updateGuestBackupFreshness = (
+    target: GuestBackupFreshnessTarget,
+    freshHours: number | undefined,
+    staleHours: number | undefined,
+  ) => {
+    addDraftGuestBackupFreshness(target.storageId);
+    persistGuestBackupFreshness(target, freshHours, staleHours);
+  };
+
+  const resetGuestBackupFreshness = (target: GuestBackupFreshnessTarget) => {
+    const hadSavedOverride = guestBackupFreshnessState().rows.some(
+      (row) => row.storageId === target.storageId && row.hasSavedOverride,
+    );
+    setDraftBackupFreshnessIds((prev) => prev.filter((id) => id !== target.storageId));
+    if (hadSavedOverride) {
+      persistGuestBackupFreshness(target, undefined, undefined);
+    }
+  };
 
   const handleBulkEdit = (ids: string[], columns: string[]) => {
     setBulkEditIds(ids);
@@ -1054,6 +1094,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
 
   return {
     activeTab,
+    addDraftGuestBackupFreshness,
     agentDisksGroupedByAgent,
     agentGroupHeaderMeta,
     agentDisksWithOverrides,
@@ -1094,6 +1135,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     GUEST_FILTERING_EMPTY_STATE,
     GUEST_THRESHOLDS_EMPTY_STATE,
     GUEST_THRESHOLDS_FILTER_EMPTY_STATE,
+    guestBackupFreshnessState,
     guestFilterPresentation,
     guestDisksGroupedByGuest,
     guestDisksWithOverrides,
@@ -1129,6 +1171,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     pmgServersWithOverrides,
     registerSection,
     removeOverride,
+    resetGuestBackupFreshness,
     overrideFilter,
     saveEdit,
     searchTerm,
@@ -1174,6 +1217,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     toggleSnapshot,
     totalDockerContainers,
     updateBackupDefaults,
+    updateGuestBackupFreshness,
     updateMetricDelay,
     updateSnapshotDefaults,
     setSearchTerm,

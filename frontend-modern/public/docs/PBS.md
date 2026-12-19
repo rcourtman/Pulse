@@ -415,20 +415,22 @@ and Stale Hours is never treated as lower than Fresh Hours. When the guest's own
 value applied, the hover text and the dialog say "this guest's Fresh Hours
 override" (or Stale Hours). Backup-age alerts still use the day values.
 
-There is no control in the app for these hours per guest yet, so set them in
-`alerts.json` (in `/etc/pulse/` for systemd and LXC installs, `/data/` for
-Docker and Kubernetes):
+To set per-guest freshness hours in Pulse:
 
-1. Open **Alerts → Thresholds → Proxmox** and find the guest. If its row has
-   never had its own backup setting, click its **Backup** badge twice so it
-   ends where it started, then **Save Changes**. This stores a backup entry for
-   that guest with its current alert setting and the global day values.
-2. Stop Pulse and keep a copy of `alerts.json`. Under `"overrides"`, find that
-   guest's entry and add the hours inside its existing `"backup"` object. Leave
-   `"enabled"` and the day values as they are. A `"backup"` object without
-   `"enabled": true` switches that guest's backup-age alerts off.
-3. Start Pulse, reload Workloads and hover the guest's backup shield to check
-   which hours applied.
+1. Open **Alerts → Thresholds → Proxmox**, then expand **Recovery**.
+2. Under **Per-guest backup freshness**, choose the guest and click **Add guest**.
+3. Enter **Fresh Hours** and/or **Stale Hours** for that guest's schedule (for
+   example, `192` and `216` for a weekly VM). Leave a field blank to inherit
+   **Global Defaults**, or click **Reset** to return the guest to Global
+   Defaults.
+4. Click **Save Changes**. Reload Workloads and hover the guest's backup shield
+   to check which hours applied.
+
+If you edit `alerts.json` directly instead (in `/etc/pulse/` for systemd and LXC
+installs, `/data/` for Docker and Kubernetes), add the hours inside that guest's
+`"backup"` object under `"overrides"`, and keep `"enabled"` and the day values
+as they are. A `"backup"` object without `"enabled": true` switches that guest's
+backup-age alerts off.
 
 For a guest backed up weekly, for example:
 

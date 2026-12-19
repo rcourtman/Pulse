@@ -137,6 +137,7 @@ describe('backup-cycle help matches the existing controls', () => {
       freshHoursFromOverride: false,
     });
     const words = section.replace(/\s+/g, ' ');
+    expect(words).toContain('Per-guest backup freshness');
     expect(words).toContain('falls back to **Global Defaults**');
     expect(words).toContain('Stale Hours is never treated as lower than Fresh Hours');
     expect(words).toContain('"this guest\'s Fresh Hours override"');

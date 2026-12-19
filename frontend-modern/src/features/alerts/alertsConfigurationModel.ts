@@ -44,6 +44,7 @@ import {
   getSMARTBelowPairValidationError,
   getWarningCriticalPairValidationError,
 } from './thresholds/helpers';
+import { getGuestBackupFreshnessOverrideValidationError } from './thresholds/guestBackupFreshnessModel';
 import type {
   CooldownConfig,
   EscalationConfig,
@@ -665,6 +666,7 @@ export interface ThresholdsConfigurationValidationIssue {
 
 export function getThresholdsConfigurationValidationIssue(
   snapshot: AlertsConfigurationSnapshot,
+  rawOverridesConfig?: AlertConfig['overrides'],
 ): ThresholdsConfigurationValidationIssue | undefined {
   const dockerMemoryError = getDockerMemoryLimitValidationError(
     snapshot.dockerDefaults.memoryWarnPct,
@@ -685,6 +687,16 @@ export function getThresholdsConfigurationValidationIssue(
   if (backupFreshStaleError) {
     return {
       message: backupFreshStaleError,
+      locationLabel: 'Thresholds → Proxmox (Recovery)',
+      path: '/alerts/thresholds/proxmox#backups',
+    };
+  }
+
+  const guestBackupFreshStaleError =
+    getGuestBackupFreshnessOverrideValidationError(rawOverridesConfig);
+  if (guestBackupFreshStaleError) {
+    return {
+      message: guestBackupFreshStaleError,
       locationLabel: 'Thresholds → Proxmox (Recovery)',
       path: '/alerts/thresholds/proxmox#backups',
     };
@@ -796,7 +808,10 @@ export function buildAlertsConfigurationPayload({
     };
   }
 
-  const thresholdValidationIssue = getThresholdsConfigurationValidationIssue(snapshot);
+  const thresholdValidationIssue = getThresholdsConfigurationValidationIssue(
+    snapshot,
+    rawOverridesConfig,
+  );
   if (thresholdValidationIssue) {
     return {
       thresholdValidationError: thresholdValidationIssue.message,

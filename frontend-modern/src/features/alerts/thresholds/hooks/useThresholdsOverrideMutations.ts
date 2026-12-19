@@ -19,6 +19,10 @@ import {
   stripRawOverrideCandidates,
 } from '@/features/alerts/thresholds/guestThresholdOverrideMutationModel';
 import {
+  applyGuestBackupFreshnessUpdate,
+  type GuestBackupFreshnessTarget,
+} from '@/features/alerts/thresholds/guestBackupFreshnessModel';
+import {
   upsertOverride,
   withThresholdEntries,
 } from '@/features/alerts/thresholds/thresholdsOverrideMutationModel';
@@ -405,11 +409,32 @@ export function useThresholdsOverrideMutations({
   const toggleSnapshot = (resourceId: string, forceState?: boolean) =>
     toggleGuestProtection('snapshot', resourceId, forceState);
 
+  const updateGuestBackupFreshness = (
+    target: GuestBackupFreshnessTarget,
+    freshHours: number | undefined,
+    staleHours: number | undefined,
+  ) => {
+    const next = applyGuestBackupFreshnessUpdate({
+      overrides: props.overrides(),
+      rawOverridesConfig: props.rawOverridesConfig(),
+      backupDefaults: props.backupDefaults(),
+      target,
+      freshHours,
+      staleHours,
+    });
+    batch(() => {
+      props.setOverrides(next.overrides);
+      props.setRawOverridesConfig(next.rawOverridesConfig);
+      props.setHasUnsavedChanges(true);
+    });
+  };
+
   return {
     handleSaveBulkEdit,
     removeOverride,
     saveEdit,
     toggleBackup,
     toggleSnapshot,
+    updateGuestBackupFreshness,
   } as const;
 }

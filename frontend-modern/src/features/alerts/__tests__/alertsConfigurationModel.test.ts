@@ -555,4 +555,30 @@ describe('alertsConfigurationModel', () => {
       'Select at least one quiet day, or disable quiet hours.',
     );
   });
+
+  it('rejects a per-guest backup freshness override whose Fresh Hours exceeds Stale Hours', () => {
+    const snapshot = createDefaultAlertsConfigurationSnapshot();
+    const result = buildAlertsConfigurationPayload({
+      snapshot,
+      rawOverridesConfig: {
+        'guest:pve1:105': {
+          backup: {
+            enabled: true,
+            warningDays: 0,
+            criticalDays: 0,
+            freshHours: 192,
+            staleHours: 120,
+          },
+        },
+      },
+      alertsActivationState: null,
+      alertsActivationConfig: null,
+    });
+    expect(result.alertConfig).toBeUndefined();
+    expect(result.thresholdValidationError).toContain('Stale Hours (120h)');
+    expect(result.thresholdValidationIssue).toMatchObject({
+      locationLabel: 'Thresholds → Proxmox (Recovery)',
+      path: '/alerts/thresholds/proxmox#backups',
+    });
+  });
 });
