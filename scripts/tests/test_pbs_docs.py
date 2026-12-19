@@ -544,6 +544,8 @@ class PBSDocsTest(unittest.TestCase):
             "Settings → Infrastructure → Manage",
             "Excluded datastores",
             "monitorBackups",
+            "Backup snapshots",
+            "collected only while Datastores is on",
             "/api/connections",
             "scope.backups",
             "scope.datastores",
@@ -567,6 +569,12 @@ class PBSDocsTest(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
+        self.assertNotIn("currently has no Backups toggle", section)
+        monitoring_section = (
+            ROOT / "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Backup snapshots", monitoring_section)
+        self.assertIn("Collected only while", monitoring_section)
 
         monitor = (ROOT / "internal/monitoring/monitor_pbs_pmg.go").read_text(encoding="utf-8")
         for gate in ("!instanceCfg.MonitorBackups", "!instanceCfg.MonitorDatastores",
