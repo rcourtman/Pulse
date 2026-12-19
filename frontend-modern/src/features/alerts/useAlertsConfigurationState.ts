@@ -25,9 +25,9 @@ import {
 } from '@/utils/alertConfigPresentation';
 import { getDeadManPingUrlValidationError } from '@/utils/alertDeadManPresentation';
 import {
-  ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR,
+  getAlertDestinationsAppriseApiKeyIssue,
   getAlertDestinationsAppriseConfigNotice,
-  isValidAppriseServerUrl,
+  getAlertDestinationsAppriseServerUrlIssue,
 } from '@/utils/alertDestinationsPresentation';
 import {
   getAlertEmailPortIssue,
@@ -95,10 +95,9 @@ export function getDestinationSaveValidationIssue(args: {
 
   if (appriseConfig?.enabled) {
     const targets = parseAppriseTargets(appriseConfig.targetsText);
-    const dashTargets = targets.filter((target) => target.startsWith('-'));
     const validTargets = targets.filter((target) => !target.startsWith('-'));
 
-    if (appriseConfig.mode === 'cli' && validTargets.length === 0 && dashTargets.length > 0) {
+    if (appriseConfig.mode === 'cli' && validTargets.length === 0) {
       const notice = getAlertDestinationsAppriseConfigNotice({
         enabled: true,
         mode: 'cli',
@@ -114,17 +113,25 @@ export function getDestinationSaveValidationIssue(args: {
       }
     }
 
-    const trimmedServerUrl = appriseConfig.serverUrl.trim();
-    if (
-      appriseConfig.mode === 'http' &&
-      trimmedServerUrl &&
-      !isValidAppriseServerUrl(trimmedServerUrl)
-    ) {
-      return {
-        message: ALERT_DESTINATIONS_APPRISE_INVALID_SERVER_URL_ERROR,
-        locationLabel: 'Notifications → Apprise',
-        path: '/alerts/notifications#apprise-notifications',
-      };
+    if (appriseConfig.mode === 'http') {
+      const serverUrlIssue = getAlertDestinationsAppriseServerUrlIssue(appriseConfig.serverUrl, {
+        required: true,
+      });
+      if (serverUrlIssue) {
+        return {
+          message: serverUrlIssue.message,
+          locationLabel: 'Notifications → Apprise',
+          path: '/alerts/notifications#apprise-notifications',
+        };
+      }
+      const apiKeyIssue = getAlertDestinationsAppriseApiKeyIssue(appriseConfig);
+      if (apiKeyIssue) {
+        return {
+          message: apiKeyIssue,
+          locationLabel: 'Notifications → Apprise',
+          path: '/alerts/notifications#apprise-notifications',
+        };
+      }
     }
   }
 

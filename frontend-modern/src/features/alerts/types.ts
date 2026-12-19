@@ -153,6 +153,8 @@ export interface UIAppriseConfig {
   apiKeyHeader: string;
   skipTlsVerify: boolean;
   hasApiKey: boolean;
+  savedServerUrl?: string;
+  savedSkipTlsVerify?: boolean;
   minimumSeverity?: 'all' | 'warning' | 'critical';
 }
 

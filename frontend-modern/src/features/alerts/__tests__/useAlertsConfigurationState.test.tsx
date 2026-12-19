@@ -59,7 +59,7 @@ import {
   getDestinationSaveValidationIssue,
   useAlertsConfigurationState,
 } from '../useAlertsConfigurationState';
-import type { UIEmailConfig } from '../types';
+import type { UIAppriseConfig, UIEmailConfig } from '../types';
 
 const emailConfig = (overrides: Partial<UIEmailConfig> = {}): UIEmailConfig => ({
   enabled: true,
@@ -73,6 +73,23 @@ const emailConfig = (overrides: Partial<UIEmailConfig> = {}): UIEmailConfig => (
   tls: false,
   startTLS: true,
   rateLimit: 60,
+  ...overrides,
+});
+
+const appriseConfig = (overrides: Partial<UIAppriseConfig> = {}): UIAppriseConfig => ({
+  enabled: true,
+  mode: 'http',
+  targetsText: '',
+  cliPath: 'apprise',
+  timeoutSeconds: 15,
+  serverUrl: 'https://apprise.internal:8000',
+  configKey: '',
+  apiKey: '',
+  apiKeyHeader: 'X-API-KEY',
+  skipTlsVerify: false,
+  hasApiKey: false,
+  savedServerUrl: 'https://apprise.internal:8000',
+  savedSkipTlsVerify: false,
   ...overrides,
 });
 
@@ -95,6 +112,66 @@ describe('getDestinationSaveValidationIssue', () => {
       }),
     ).toBeNull();
     expect(getDestinationSaveValidationIssue({ emailConfig: emailConfig() })).toBeNull();
+  });
+
+  it('blocks saving enabled Apprise destinations with blank required fields, malformed URLs, or stale saved API keys', () => {
+    expect(
+      getDestinationSaveValidationIssue({
+        appriseConfig: appriseConfig({ mode: 'cli', targetsText: '   ' }),
+      }),
+    ).toEqual({
+      message: 'Add at least one delivery target URL to send Apprise notifications.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        appriseConfig: appriseConfig({ mode: 'http', serverUrl: '   ' }),
+      }),
+    ).toEqual({
+      message: 'Enter an Apprise server URL to send HTTP notifications.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        appriseConfig: appriseConfig({
+          mode: 'http',
+          serverUrl: 'https://apprise.internal:8000?foo=bar',
+        }),
+      }),
+    ).toEqual({
+      message: 'Apprise server URL cannot include a query string.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        appriseConfig: appriseConfig({
+          mode: 'http',
+          serverUrl: 'https://apprise-other.internal:8000',
+          hasApiKey: true,
+          apiKey: '',
+          savedServerUrl: 'https://apprise.internal:8000',
+          savedSkipTlsVerify: false,
+        }),
+      }),
+    ).toEqual({
+      message:
+        'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+      locationLabel: 'Notifications → Apprise',
+      path: '/alerts/notifications#apprise-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        appriseConfig: appriseConfig({ enabled: false, mode: 'http', serverUrl: '' }),
+      }),
+    ).toBeNull();
+    expect(getDestinationSaveValidationIssue({ appriseConfig: appriseConfig() })).toBeNull();
   });
 });
 

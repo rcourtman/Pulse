@@ -8,13 +8,14 @@ import { showErrorWithDetail } from '@/utils/toast';
 import { getOrgID } from '@/utils/apiClient';
 import {
   clampAppriseTimeoutSeconds,
+  getAlertDestinationsAppriseApiKeyIssue,
+  getAlertDestinationsAppriseServerUrlIssue,
   getAlertDestinationsAppriseTestFailure,
   getAlertDestinationsAppriseTestSuccess,
   getAlertDestinationsAppriseValidationError,
   getAlertDestinationsEmailTestFailure,
   getAlertDestinationsEmailTestSuccess,
   getAlertDestinationsTestPausedWarning,
-  isValidAppriseServerUrl,
 } from '@/utils/alertDestinationsPresentation';
 
 import { parseAppriseTargets } from './helpers';
@@ -151,8 +152,17 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
       if (config.mode === 'http' && !config.serverUrl) {
         throw new Error(getAlertDestinationsAppriseValidationError('missingServerUrl'));
       }
-      if (config.mode === 'http' && !isValidAppriseServerUrl(config.serverUrl || '')) {
-        throw new Error(getAlertDestinationsAppriseValidationError('invalidServerUrl'));
+      if (config.mode === 'http') {
+        const serverUrlIssue = getAlertDestinationsAppriseServerUrlIssue(config.serverUrl || '', {
+          required: true,
+        });
+        if (serverUrlIssue) {
+          throw new Error(serverUrlIssue.message);
+        }
+        const apiKeyIssue = getAlertDestinationsAppriseApiKeyIssue(appriseState());
+        if (apiKeyIssue) {
+          throw new Error(apiKeyIssue);
+        }
       }
 
       const result = await NotificationsAPI.testNotification(

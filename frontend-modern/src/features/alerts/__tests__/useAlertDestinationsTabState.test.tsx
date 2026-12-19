@@ -655,6 +655,36 @@ describe('useAlertDestinationsTabState', () => {
       undefined,
     );
 
+    vi.mocked(showErrorWithDetail).mockClear();
+    setAppriseConfig({
+      ...buildAppriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise.internal:8000?tag=ops',
+    });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).toHaveBeenCalledWith(
+      'Apprise server URL cannot include a query string.',
+      undefined,
+    );
+
+    vi.mocked(showErrorWithDetail).mockClear();
+    setAppriseConfig({
+      ...buildAppriseConfig(),
+      mode: 'http',
+      serverUrl: 'https://apprise-other.internal:8000',
+      savedServerUrl: 'https://apprise.internal:8000',
+      savedSkipTlsVerify: false,
+      hasApiKey: true,
+      apiKey: '',
+    });
+    await result.testApprise();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).toHaveBeenCalledWith(
+      'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+      undefined,
+    );
+
     cleanup();
   });
 });

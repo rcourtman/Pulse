@@ -92,7 +92,13 @@ describe('AlertAppriseDestinationsSection', () => {
   });
 
   it('warns, with the fix, while self-signed certificates are allowed', () => {
-    renderSection(makeConfig({ mode: 'http', skipTlsVerify: true }));
+    renderSection(
+      makeConfig({
+        mode: 'http',
+        serverUrl: 'https://apprise.internal:8000',
+        skipTlsVerify: true,
+      }),
+    );
 
     const warning = screen.getByRole('alert');
     expect(warning).toHaveTextContent('TLS verification disabled.');
@@ -103,7 +109,13 @@ describe('AlertAppriseDestinationsSection', () => {
   });
 
   it('shows no TLS warning while certificates are verified', () => {
-    renderSection(makeConfig({ mode: 'http', skipTlsVerify: false }));
+    renderSection(
+      makeConfig({
+        mode: 'http',
+        serverUrl: 'https://apprise.internal:8000',
+        skipTlsVerify: false,
+      }),
+    );
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -180,29 +192,119 @@ describe('AlertAppriseDestinationsSection', () => {
     cleanup();
 
     renderSection(makeConfig({ enabled: true, mode: 'http', serverUrl: '   ' }));
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'Enter an Apprise server URL to send HTTP notifications.',
     );
-    expect(screen.getByRole('textbox', { name: 'Server URL' })).toHaveAttribute(
-      'aria-invalid',
-      'true',
+    const emptyServerInput = screen.getByRole('textbox', { name: 'Server URL' });
+    expect(emptyServerInput).toHaveAttribute('aria-invalid', 'true');
+    expect(emptyServerInput).toHaveAccessibleDescription(
+      /Enter an Apprise server URL to send HTTP notifications\./,
     );
+    expect(screen.getByRole('button', { name: /send test/i })).toBeDisabled();
     cleanup();
 
-    renderSection(makeConfig({ enabled: true, mode: 'http', serverUrl: 'apprise.internal:8000' }));
-    expect(screen.getByRole('status')).toHaveTextContent(
+    const updateApprise = vi.fn();
+    const setHasUnsavedChanges = vi.fn();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({ enabled: true, mode: 'http', serverUrl: 'apprise.internal:8000' })}
+        updateApprise={updateApprise}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        onTest={vi.fn()}
+        testing={false}
+      />
+    ));
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'Apprise server URL must start with http:// or https://.',
     );
     expect(screen.getByRole('textbox', { name: 'Server URL' })).toHaveAttribute(
       'aria-invalid',
       'true',
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Add https://' }));
+    expect(updateApprise).toHaveBeenCalledWith({ serverUrl: 'https://apprise.internal:8000' });
+    expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
     cleanup();
 
     renderSection(
       makeConfig({ enabled: true, mode: 'cli', targetsText: 'mailto://user:pass@gmail.com' }),
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('offers one-click base URL cleanup for /notify paths and warns on HTTPS IP addresses', () => {
+    const updateApprise = vi.fn();
+    const setHasUnsavedChanges = vi.fn();
+    render(() => (
+      <AlertAppriseDestinationsSection
+        config={makeConfig({
+          enabled: true,
+          mode: 'http',
+          serverUrl: 'https://apprise.internal:8000/notify',
+        })}
+        updateApprise={updateApprise}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        onTest={vi.fn()}
+        testing={false}
+      />
+    ));
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Use the base Apprise server URL without /notify.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Use base URL' }));
+    expect(updateApprise).toHaveBeenCalledWith({ serverUrl: 'https://apprise.internal:8000' });
+    expect(setHasUnsavedChanges).toHaveBeenCalledWith(true);
+    cleanup();
+
+    renderSection(
+      makeConfig({
+        enabled: true,
+        mode: 'http',
+        serverUrl: 'https://192.168.1.50:8000',
+        skipTlsVerify: false,
+      }),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /Using https:\/\/ with an IP address will fail TLS verification/,
+    );
+    cleanup();
+
+    renderSection(
+      makeConfig({
+        enabled: true,
+        mode: 'http',
+        serverUrl: 'https://192.168.1.50:8000',
+        skipTlsVerify: true,
+      }),
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('warns inline and disables Send test when a saved API key must be re-entered', () => {
+    renderSection(
+      makeConfig({
+        enabled: true,
+        mode: 'http',
+        serverUrl: 'https://apprise-new.internal:8000',
+        savedServerUrl: 'https://apprise.internal:8000',
+        savedSkipTlsVerify: false,
+        skipTlsVerify: false,
+        hasApiKey: true,
+        apiKey: '',
+      }),
+    );
+
+    const apiKeyInput = screen.getByLabelText('API key');
+    expect(apiKeyInput).toHaveAttribute('aria-invalid', 'true');
+    expect(apiKeyInput).toHaveAccessibleDescription(
+      /Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again\./,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.',
+    );
+    expect(screen.getByRole('button', { name: /send test/i })).toBeDisabled();
   });
 
   it('allows typing multi-digit timeout values without clamping on keystroke and clamps on blur', () => {

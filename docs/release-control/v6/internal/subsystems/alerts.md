@@ -5999,6 +5999,40 @@ defaults to all devices; optional `retry`/`expire` for emergency `priority: 2`).
 invalid, and redacted values alongside before/after desktop and mobile browser
 captures on `/alerts/notifications`.
 
+### Apprise destination validation, quick-fixes, and saved API key guard (19 December 2026)
+
+`frontend-modern/src/utils/alertDestinationsPresentation.ts` adds
+`getAlertDestinationsAppriseServerUrlIssue`,
+`getAlertDestinationsAppriseServerUrlNotice`,
+`getAlertDestinationsAppriseApiKeyIssue`, and
+`getAlertDestinationsAppriseTargetsNotice`, aligning Apprise destination
+validation with backend `NormalizeHTTPBaseURL`, `validateWebhookURL`,
+`NormalizeAppriseConfig`, and `allowPreservingSavedAppriseDestination`:
+
+- Validates Apprise HTTP server URLs for missing or non-HTTP(S) schemes (with
+  one-click `Add https://` quick-fix), whitespace/control characters, missing
+  hostname, embedded `user:pass@` credentials, query strings and `#fragment`
+  suffixes (with one-click removal), and unspecified/link-local/cloud-metadata
+  hosts.
+- Warns inline on trailing `/notify` paths (with one-click `Use base URL` so
+  Pulse does not double-append `/notify/notify`), `/notify/<key>` paths, and
+  `https://` numeric IP endpoints while `skipTlsVerify` is off.
+- Tracks `savedServerUrl` and `savedSkipTlsVerify` on `UIAppriseConfig` in
+  `alertDestinationsModel.ts` so `AlertAppriseDestinationsSection`,
+  `getDestinationSaveValidationIssue`, and `testApprise` surface an inline
+  `role="alert"` error and block Save/Test when changing Server URL origin or
+  allowing self-signed certificates leaves a saved API key blank.
+- Blocks saving an enabled Apprise destination when CLI targets or HTTP Server
+  URL are blank so backend normalization does not silently disable Apprise, and
+  updates configuration failure-class guidance to note cross-origin
+  `http://` → `https://` reverse-proxy redirects.
+
+Verified by `alertDestinationsPresentation.test.ts`,
+`AlertAppriseDestinationsSection.test.tsx`, `alertDestinationsModel.test.ts`,
+`useAlertsConfigurationState.test.tsx`, `useAlertDestinationsTabState.test.tsx`,
+`alertSettingsSave.acknowledgement.test.tsx`, and comparable desktop/mobile
+light/dark browser captures on `/alerts/notifications`.
+
 ### Top-level Availability page and inline management (24 November 2026)
 
 `frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx` now links
