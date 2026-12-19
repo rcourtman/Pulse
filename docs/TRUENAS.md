@@ -867,8 +867,10 @@ then have nowhere to run the check, so they stop before changing anything.
 
 From v6.12.0 the installer runs the check from `/root/bin` in that case. That
 is the directory the agent service already runs from when `/data` blocks
-programs, and the agent's stored copy stays in `/data/pulse-agent`. Use a fresh
-install command from the updated Pulse server.
+programs, and the agent's stored copy stays in `/data/pulse-agent`. Self-updates
+on v6.12.0 and later also update that stored copy so a reboot does not roll the
+agent back to an older build. Use a fresh install command from the updated Pulse
+server.
 
 These read-only commands show whether `/tmp` and `/data` block programs:
 
