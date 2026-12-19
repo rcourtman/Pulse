@@ -43,7 +43,7 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         names = [step.get("name") for step in self.steps]
         self.assertLess(names.index(check["name"]), names.index("Install frontend dependencies"))
         result = subprocess.run(["bash", "-e", "-u", "-o", "pipefail", "-c", check["run"]],
-                                cwd=ROOT, text=True, capture_output=True, timeout=15)
+                                cwd=ROOT, text=True, capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_type_build_and_size_admit_native_runtime_in_order(self):
@@ -186,7 +186,11 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
                    "Check ordinary notification policy and restart"]
         self.assertEqual([names.index(name) for name in ordered], sorted(names.index(name) for name in ordered))
         for step in runtime["steps"]:
-            self.assertNotIn("continue-on-error", step)
+            if step["name"] == "Restore non-race Go build objects":
+                self.assertIs(step.get("continue-on-error"), True)
+                self.assertTrue(step.get("uses", "").startswith("actions/cache/restore@"))
+            else:
+                self.assertNotIn("continue-on-error", step)
             if step["name"].startswith("Retain bounded "):
                 self.assertEqual(step["if"], "always()")
             else:

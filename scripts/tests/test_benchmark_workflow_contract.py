@@ -177,6 +177,51 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(output.read_text(encoding="utf-8"), f"path={cache_dir}\n")
 
+    def test_non_race_compile_jobs_reuse_shard_1_bench_cache_read_only(self) -> None:
+        cache_action = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+        prefix = (
+            "backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-"
+            "${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-"
+        )
+        cases = (
+            ("frontend-checks", "Set up Go for real-embed verification", "Verify backend with real frontend embed"),
+            ("chart-latency-slo", "Set up Go", "Compile fixed candidate executable"),
+        )
+        for job_name, setup_name, compile_name in cases:
+            with self.subTest(job=job_name):
+                job = self.workflow["jobs"][job_name]
+                steps = {step["name"]: step for step in job["steps"]}
+                names = [step["name"] for step in job["steps"]]
+                self.assertEqual(steps[setup_name]["id"], "go-setup")
+                locate = steps["Locate non-race Go build cache"]
+                self.assertEqual(locate["id"], "go-build-cache")
+                self.assertEqual(locate["run"], 'echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"')
+                restore = steps["Restore non-race Go build objects"]
+                self.assertIs(restore["continue-on-error"], True)
+                self.assertEqual(restore["uses"], f"actions/cache/restore@{cache_action}")
+                self.assertEqual(restore["with"]["path"], "${{ steps.go-build-cache.outputs.path }}")
+                self.assertEqual(restore["with"]["key"], prefix + "1-${{ github.sha }}")
+                self.assertEqual(
+                    restore["with"]["restore-keys"].splitlines(),
+                    [prefix + "1-", prefix],
+                )
+                self.assertFalse(
+                    any("actions/cache/save@" in step.get("uses", "") for step in job["steps"]),
+                    f"{job_name} must restore non-race objects read-only without saving",
+                )
+                self.assertLess(names.index(setup_name), names.index("Locate non-race Go build cache"))
+                self.assertLess(names.index("Locate non-race Go build cache"), names.index("Restore non-race Go build objects"))
+                self.assertLess(names.index("Restore non-race Go build objects"), names.index(compile_name))
+                for step in job["steps"]:
+                    if step["name"] != "Restore non-race Go build objects":
+                        self.assertNotIn("cache-hit", str(step))
+
+        chart_job = self.workflow["jobs"]["chart-latency-slo"]
+        self.assertEqual(chart_job["env"]["GOMAXPROCS"], "2")
+        compile_step = next(step for step in chart_job["steps"] if step["name"] == "Compile fixed candidate executable")
+        self.assertIn('go test ./internal/api -run \'^$\' -c -o "$proof_dir/candidate-api.test"', compile_step["run"])
+        self.assertNotIn("go test -p 1", compile_step["run"])
+
     def test_incomplete_matrix_or_weakened_result_is_rejected(self) -> None:
         mutations = [
             lambda w: w["jobs"]["benchmarks"]["strategy"]["matrix"].update(shard=[0, 1]),

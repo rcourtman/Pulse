@@ -580,10 +580,30 @@ jobs:
       # Use the hash-bound production assets from this run, never an embed stub.
       # Keep the existing job deadline, audit and full frontend tests gating.
       - name: Set up Go for real-embed verification
+        id: go-setup
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+
+      # Reuse main's pruned non-race Go build objects (shard 1 compiles
+      # internal/api and most of cmd/pulse's dependency graph) read-only so
+      # real-embed verification does not rebuild CGo and unchanged packages
+      # from scratch. Go validates every object by content hash, including
+      # embedded frontend assets.
+      - name: Locate non-race Go build cache
+        id: go-build-cache
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore non-race Go build objects
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-${{ github.sha }}
+          restore-keys: |
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
 
       - name: Verify backend with real frontend embed
         run: |
@@ -1352,10 +1372,29 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go-setup
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+
+      # Reuse main's pruned non-race Go build objects from benchmark shard 1
+      # (which compiles ./internal/api) read-only so candidate compilation does
+      # not rebuild CGo and unchanged packages from scratch. Go validates every
+      # object by content hash; no latency sample or verdict is ever cached.
+      - name: Locate non-race Go build cache
+        id: go-build-cache
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore non-race Go build objects
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-${{ github.sha }}
+          restore-keys: |
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
 
       - name: Check idle proof guards
         run: python3 -m unittest discover -s internal/api/testdata -p test_chart_latency_proof.py -v
@@ -1381,7 +1420,7 @@ jobs:
             printf 'candidate source changes:\n'
             git diff --exit-code
           } > "$proof_dir/metadata.txt"
-          go test -p 1 ./internal/api -run '^$' -c -o "$proof_dir/candidate-api.test"
+          go test ./internal/api -run '^$' -c -o "$proof_dir/candidate-api.test"
           sha256sum "$proof_dir/"*.test >> "$proof_dir/metadata.txt"
 
       # This additional evidence job keeps the ordinary hosted envelope and
