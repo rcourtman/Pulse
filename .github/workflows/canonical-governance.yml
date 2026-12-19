@@ -217,6 +217,12 @@ jobs:
       - name: Run release promotion policy unit tests
         run: python3 scripts/release_control/release_promotion_policy_test.py
 
+      - name: Run workflow PowerShell parse check unit tests
+        run: python3 scripts/release_control/workflow_powershell_parse_test.py
+
+      - name: Parse workflow PowerShell run blocks with pwsh
+        run: python3 scripts/release_control/workflow_powershell_parse.py
+
       - name: Run release promotion policy support unit tests
         run: python3 scripts/release_control/release_promotion_policy_support_test.py
 
