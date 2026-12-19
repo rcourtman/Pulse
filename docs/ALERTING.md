@@ -210,6 +210,26 @@ shared cloud metadata and credential endpoint floor (`169.254.169.0/24`,
 and IPv6 transition forms) ahead of **Allowed Private IP Ranges for Webhooks**
 at both URL validation and dial time.
 
+In Apprise HTTP mode, enter the Apprise server's base URL (for example
+`https://apprise.example.com`) rather than `/notify`. Pulse appends `/notify`
+automatically, or `/notify/{configKey}` when **Config key** is set, and sends
+the **API key** in the configured header (`X-API-KEY` by default). Embedded
+URL credentials (`URL userinfo is not allowed`), query strings or fragments
+(`base URL must not include query or fragment`), and non-local paths
+(`base URL path must be host-local`) are rejected as configuration problems.
+Alert severity maps automatically to Apprise notification types (`failure` for
+critical, `warning` for warning, and `info` for info or resolved alerts).
+
+Because Apprise URLs and server responses can echo tokens, API keys, config
+keys, or alert bodies, Pulse replaces the server URL with `[Apprise endpoint]`
+in delivery diagnostics and withholds raw CLI stdout/stderr and HTTP response
+bodies. **Recent delivery activity** reports structured causes instead, such
+as `executable file not found in PATH`, `exit status N (output withheld)`,
+`authentication failed`, `request rejected`, or `private networks are not
+allowed by default`. To inspect the underlying provider error without exposing
+credentials, check your Apprise HTTP server's own logs or test the target URL
+privately with `apprise` on the Pulse host.
+
 Managing notification destinations and rehearsals (`/api/notifications/*`)
 requires an instance administrator or an organization owner or admin in a
 signed-in session, or an instance-wide (unbound or `default`-bound) API token
@@ -374,7 +394,8 @@ before deciding whether to retry.
   SMTP login. Check them in the destination form.
 - **Configuration problem:** Pulse could not build or send the request as
   configured, for example a missing field, a blank **SMTP server**, a malformed
-  URL or a missing Apprise CLI. Since `v6.10.0`, Pulse refuses a blank SMTP
+  URL, an Apprise HTTP base URL with embedded credentials or query parameters,
+  or a missing Apprise CLI (`executable file not found in PATH`). Since `v6.10.0`, Pulse refuses a blank SMTP
   server instead of dialing loopback, so enter `127.0.0.1` or `localhost`
   explicitly for a local mail relay. A webhook or Apprise HTTP server on your
   own network also lands here,

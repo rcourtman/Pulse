@@ -452,6 +452,49 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         schedule_tab = (ROOT / "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx").read_text(encoding="utf-8")
         self.assertIn("disabled={!canWritePolicy()}", schedule_tab)
 
+    def test_apprise_http_base_url_and_withheld_diagnostics_docs_match_runtime(self):
+        alerting_mirror = ROOT / "frontend-modern/public/docs/ALERTING.md"
+        self.assertEqual(ALERTING_DOC.read_bytes(), alerting_mirror.read_bytes())
+
+        apprise_delivery = (ROOT / "internal/notifications/apprise_delivery.go").read_text(encoding="utf-8")
+        apprise_diag = (ROOT / "internal/notifications/apprise_diagnostics.go").read_text(encoding="utf-8")
+
+        for code_token in (
+            'notifyEndpoint := "/notify"',
+            'notifyEndpoint = "/notify/" + url.PathEscape(cfg.ConfigKey)',
+            'req.Header.Set("X-API-KEY", cfg.APIKey)',
+            'return "failure"',
+            'notifyType = "warning"',
+            'notifyType := "info"',
+        ):
+            self.assertIn(code_token, apprise_delivery)
+
+        for diag_token in (
+            'return "[Apprise endpoint]"',
+            'reason = "executable file not found in PATH"',
+            'reason = fmt.Sprintf("exit status %d (output withheld)", exitErr.ExitCode())',
+            '"URL userinfo is not allowed"',
+            '"base URL must not include query or fragment"',
+            '"base URL path must be host-local"',
+        ):
+            self.assertIn(diag_token, apprise_diag)
+
+        doc = normalized(ALERTING_DOC)
+        for token in (
+            "In Apprise HTTP mode, enter the Apprise server's base URL (for example `https://apprise.example.com`) rather than `/notify`.",
+            "Pulse appends `/notify` automatically, or `/notify/{configKey}` when **Config key** is set, and sends the **API key** in the configured header (`X-API-KEY` by default).",
+            "`URL userinfo is not allowed`",
+            "`base URL must not include query or fragment`",
+            "`base URL path must be host-local`",
+            "`failure` for critical, `warning` for warning, and `info` for info or resolved alerts",
+            "Pulse replaces the server URL with `[Apprise endpoint]` in delivery diagnostics and withholds raw CLI stdout/stderr and HTTP response bodies.",
+            "`executable file not found in PATH`",
+            "`exit status N (output withheld)`",
+            "check your Apprise HTTP server's own logs or test the target URL privately with `apprise` on the Pulse host.",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
