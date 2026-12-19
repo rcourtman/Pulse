@@ -3699,7 +3699,7 @@ funnel counters derived from local update history inside the same rotating
 rolled-back updates, and the latest coarse failure category. The category may
 identify only the governed class (`download`, `signature`, `checksum`,
 `disk_space`, `extract`, `backup`, `apply`, `restart`, `rolled_back`,
-`cancelled`, or `unknown`). It must not export raw updater error text,
+`cancelled`, `interrupted`, or `unknown`). It must not export raw updater error text,
 download URLs, command output, log lines, paths, hostnames, release asset URLs,
 checksums, signatures, or operator-entered values.
 The class comes from the stage the updater names at the head of its recorded
@@ -3707,10 +3707,11 @@ error (`internal/telemetry/update_failure_category.go`), never from words found
 in the wrapped cause. Paths, release URLs and the candidate binary's own output
 must not be able to choose the bucket. Kernel out-of-space or out-of-quota
 errors and the updater's own free-space refusals report `disk_space` at any
-stage. A stage with no governed class of its own (pre-install validation, a
-staging directory failure that is not about disk, or an entry settled as
-`interrupted` after a restart) reports `unknown` rather than borrowing a wrong
-class. The word heuristic remains only for failures that record no known stage.
+stage. An entry settled as `interrupted` because Pulse stopped before the
+attempt finished reports `interrupted`, whatever words its message holds. A
+stage with no governed class of its own (pre-install validation, or a staging
+directory failure that is not about disk) reports `unknown` rather than
+borrowing a wrong class. The word heuristic remains only for failures that record no known stage.
 Schema v13 adds a direct local service-health observation so a process-level
 telemetry heartbeat is not mistaken for proof that the installed UI and API
 are being served. The runtime probes the address bound by its TCP listener

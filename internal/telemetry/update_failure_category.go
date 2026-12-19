@@ -27,10 +27,19 @@ import (
 // any value it does not recognise into "unknown". A stage with no bucket of
 // its own, such as pre-install validation, reports "unknown" rather than
 // borrowing a bucket that is wrong.
+//
+// An attempt that Pulse settled after it stopped mid-update (a forced
+// restart, an out-of-memory kill or a host reboot) reports "interrupted".
+// That is the one fact the record holds: no stage was recorded, but the
+// attempt was cut off rather than failing at an unknown point. The licence
+// server has accepted "interrupted" since pulse-pro #1453.
 
 const (
 	updateFailureCategoryUnknown   = "unknown"
 	updateFailureCategoryDiskSpace = "disk_space"
+	// updateFailureCategoryInterrupted is an attempt settled after Pulse
+	// stopped before it finished; see updates.settleInterruptedEntries.
+	updateFailureCategoryInterrupted = "interrupted"
 	// updateFailureStageStaging is internal only: staging failures report
 	// disk_space when the disk is the cause, and unknown otherwise.
 	updateFailureStageStaging = "staging"
@@ -72,10 +81,11 @@ func classifyUpdateFailureCategory(entry updates.UpdateHistoryEntry) string {
 		return updateFailureCategoryUnknown
 	}
 	// An entry settled after Pulse stopped mid-update has no recorded stage.
-	// Its message is Pulse's own explanation and names no stage, so it
-	// reports unknown rather than a bucket picked from words in that text.
+	// Its message is Pulse's own explanation and names no stage, so it is
+	// reported by the interruption itself, never by a bucket picked from
+	// words in that text.
 	if strings.TrimSpace(entry.Error.Code) == "interrupted" {
-		return updateFailureCategoryUnknown
+		return updateFailureCategoryInterrupted
 	}
 
 	message := strings.ToLower(strings.TrimSpace(entry.Error.Message))

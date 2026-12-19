@@ -1,11 +1,21 @@
 package telemetry
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/updates"
 )
+
+// licenceServerUpdateFailureCategories mirrors the closed set the licence
+// server accepts for update_last_failure_category (pulse-pro license-server
+// main.go); anything else is stored as unknown there. The privacy disclosure
+// must list every one of them.
+var licenceServerUpdateFailureCategories = []string{
+	"download", "signature", "checksum", "disk_space", "extract", "backup",
+	"apply", "restart", "rolled_back", "cancelled", "interrupted", "unknown",
+}
 
 func failedUpdateEntry(code, message string) updates.UpdateHistoryEntry {
 	return updates.UpdateHistoryEntry{
@@ -91,10 +101,39 @@ func TestClassifyUpdateFailureCategoryReportsDiskExhaustionAtAnyStage(t *testing
 	}
 }
 
-func TestClassifyUpdateFailureCategorySettledInterruptionIsUnknown(t *testing.T) {
-	entry := failedUpdateEntry("interrupted", "Pulse stopped before this update finished, so no result was recorded. Check the version Pulse is running now and start the update again if it is still needed.")
-	if got := classifyUpdateFailureCategory(entry); got != "unknown" {
-		t.Fatalf("category = %q, want unknown", got)
+func TestClassifyUpdateFailureCategorySettledInterruptionIsInterrupted(t *testing.T) {
+	// Load an entry that a killed update left in progress through the real
+	// history store, so the classifier sees exactly what the updater settles.
+	dir := t.TempDir()
+	history, err := updates.NewUpdateHistory(dir)
+	if err != nil {
+		t.Fatalf("NewUpdateHistory: %v", err)
+	}
+	if _, err := history.CreateEntry(context.Background(), updates.UpdateHistoryEntry{
+		Action:      "update",
+		Status:      updates.StatusInProgress,
+		VersionFrom: "6.11.0",
+		VersionTo:   "6.12.0",
+	}); err != nil {
+		t.Fatalf("CreateEntry: %v", err)
+	}
+	reloaded, err := updates.NewUpdateHistory(dir)
+	if err != nil {
+		t.Fatalf("reload history: %v", err)
+	}
+	entries := reloaded.ListEntries(updates.HistoryFilter{Action: "update"})
+	if len(entries) != 1 || entries[0].Status != updates.StatusFailed || entries[0].Error == nil {
+		t.Fatalf("reloaded entries = %+v, want one settled failure", entries)
+	}
+	if got := classifyUpdateFailureCategory(entries[0]); got != "interrupted" {
+		t.Fatalf("category = %q, want interrupted", got)
+	}
+
+	// The settled message names no stage, so words in it must not pick a
+	// bucket even if an older writer left them there.
+	worded := failedUpdateEntry("interrupted", "failed to download update: no space left on device")
+	if got := classifyUpdateFailureCategory(worded); got != "interrupted" {
+		t.Fatalf("worded interruption category = %q, want interrupted", got)
 	}
 }
 
@@ -116,12 +155,9 @@ func TestClassifyUpdateFailureCategoryStatusAndUnstagedFallback(t *testing.T) {
 }
 
 func TestClassifyUpdateFailureCategoryStaysInsideLicenceServerVocabulary(t *testing.T) {
-	// Mirrors the closed set the licence server accepts for
-	// update_last_failure_category; anything else is stored as unknown there.
-	accepted := map[string]bool{
-		"download": true, "signature": true, "checksum": true, "disk_space": true,
-		"extract": true, "backup": true, "apply": true, "restart": true,
-		"rolled_back": true, "cancelled": true, "unknown": true,
+	accepted := map[string]bool{}
+	for _, category := range licenceServerUpdateFailureCategories {
+		accepted[category] = true
 	}
 	for _, stage := range updateFailureStages {
 		got := classifyUpdateFailureCategory(failedUpdateEntry("update_failed", stage.prefix+" cause"))
