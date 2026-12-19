@@ -409,19 +409,22 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"token": "{{.CustomFields.token | jsonString}}",
 				"user": "{{.CustomFields.user | jsonString}}",
 				"title": "Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | jsonString}}",
-				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}\n• Node: {{.Node | jsonString}}\n• Type: {{.Type | title | jsonString}}\n• Value: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}\n• Threshold: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}\n• Duration: {{.Duration | jsonString}}",
+				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}{{if .Node}}\n• Node: {{.Node | jsonString}}{{end}}\n• Type: {{.Type | title | jsonString}}\n• Value: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}\n• Threshold: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}\n• Duration: {{.Duration | jsonString}}",
 				"priority": {{if .CustomFields.priority}}{{.CustomFields.priority}}{{else}}{{if eq .Level "critical"}}1{{else if eq .Level "warning"}}0{{else}}-1{{end}}{{end}},
 				"sound": "{{if .CustomFields.sound}}{{.CustomFields.sound | jsonString}}{{else}}{{if eq .Level "critical"}}siren{{else if eq .Level "warning"}}tugboat{{else}}pushover{{end}}{{end}}",
-				"device": "{{if .CustomFields.device}}{{.CustomFields.device | jsonString}}{{else}}{{.ResourceName | jsonString}}{{end}}",
+				{{if .CustomFields.device}}"device": "{{.CustomFields.device | jsonString}}",{{end}}
+				{{if .CustomFields.retry}}"retry": "{{.CustomFields.retry | jsonString}}",{{end}}
+				{{if .CustomFields.expire}}"expire": "{{.CustomFields.expire | jsonString}}",{{end}}
 				"timestamp": "{{.Timestamp | jsonString}}"
 			}`,
 			ResolvedPayloadTemplate: `{
 				"token": "{{.CustomFields.token | jsonString}}",
 				"user": "{{.CustomFields.user | jsonString}}",
 				"title": "Resolved: {{.ResourceName | jsonString}}",
-				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}\n• Node: {{.Node | jsonString}}\n• Type: {{.Type | title | jsonString}}\n• Duration: {{.Duration | jsonString}}\n• Resolved At: {{.ResolvedAt | jsonString}}",
+				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}{{if .Node}}\n• Node: {{.Node | jsonString}}{{end}}\n• Type: {{.Type | title | jsonString}}\n• Duration: {{.Duration | jsonString}}\n• Resolved At: {{.ResolvedAt | jsonString}}",
 				"priority": -1,
 				"sound": "pushover",
+				{{if .CustomFields.device}}"device": "{{.CustomFields.device | jsonString}}",{{end}}
 				"timestamp": "{{.Timestamp | jsonString}}"
 			}`,
 			Instructions: "1. Create an application at https://pushover.net/apps\n2. Copy your Application Token\n3. Get your User Key from your Pushover dashboard\n4. URL: https://api.pushover.net/1/messages.json\n5. Add custom fields:\n   • token: YOUR_APP_TOKEN (required)\n   • user: YOUR_USER_KEY (required)\n   • sound: notification sound (optional, e.g., spacealarm, siren, tugboat)\n   • priority: -2 to 2 (optional, overrides level-based default)\n   • device: specific device name (optional, overrides ResourceName)",

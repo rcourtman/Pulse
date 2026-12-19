@@ -246,13 +246,23 @@ func webhookServiceTemplate(webhook WebhookConfig, mode webhookRenderMode) (stri
 
 func (n *NotificationManager) renderWebhookPayloadJSON(webhook WebhookConfig, data WebhookPayloadData, mode webhookRenderMode, fallback func() ([]byte, error)) ([]byte, error) {
 	jsonData, err := n.renderWebhookPayloadJSONForService(webhook, data, mode, fallback)
-	if err != nil || webhook.Service != "discord" {
+	if err != nil {
 		return jsonData, err
 	}
-	// Every Discord send (live, grouped, resolved, enhanced and test) passes
-	// here, so this is the one place that keeps the body within Discord's
-	// embed limits instead of letting Discord reject the whole alert.
-	return fitDiscordPayload(jsonData), nil
+	switch webhook.Service {
+	case "discord":
+		// Every Discord send (live, grouped, resolved, enhanced and test) passes
+		// here, so this is the one place that keeps the body within Discord's
+		// embed limits instead of letting Discord reject the whole alert.
+		return fitDiscordPayload(jsonData), nil
+	case "pushover":
+		// Every Pushover send (live, grouped, resolved, enhanced and test)
+		// passes here so Pushover receives a valid Unix timestamp, bounded
+		// fields, no blank device, and emergency retry/expire when priority=2.
+		return fitPushoverPayload(jsonData), nil
+	default:
+		return jsonData, nil
+	}
 }
 
 func (n *NotificationManager) renderWebhookPayloadJSONForService(webhook WebhookConfig, data WebhookPayloadData, mode webhookRenderMode, fallback func() ([]byte, error)) ([]byte, error) {
@@ -361,8 +371,9 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	alertCopy := *originalPrimary
 	primaryAlert := &alertCopy
 	usesRenderedAlert := strings.TrimSpace(webhook.Template) != "" || (webhook.Service != "" && webhook.Service != "generic")
+	var otherAlerts []string
 	if usesRenderedAlert && len(alertList) > 1 {
-		otherAlerts := make([]string, 0, len(alertList)-1)
+		otherAlerts = make([]string, 0, len(alertList)-1)
 		for i := 1; i < len(alertList); i++ {
 			if alertList[i] == nil {
 				continue
@@ -385,6 +396,10 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	// from built-in service payloads.
 	customFields := convertWebhookCustomFields(webhook.CustomFields)
 	data := n.prepareWebhookData(primaryAlert, customFields)
+	if webhook.Service == "pushover" && strings.TrimSpace(webhook.Template) == "" && len(otherAlerts) > 0 {
+		detailsLen := pushoverBuiltInFiringDetailsLen(data)
+		data.Message = pushoverGroupedMessage(originalPrimary.Message, len(alertList), otherAlerts, pushoverMessageLimit-detailsLen)
+	}
 	data.AlertCount = len(alertList)
 	data.Alerts = alertList
 	data.AlertURL = firstNonEmpty(alertsPageURL(n.publicURL, alertList, false), data.Instance)
@@ -478,7 +493,12 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 				names = append(names, resolvedAlertListEntry(a))
 			}
 		}
-		data.Message = fmt.Sprintf("%d alerts resolved: %s", len(alertList), strings.Join(names, "; "))
+		if webhook.Service == "pushover" && strings.TrimSpace(webhook.Template) == "" {
+			detailsLen := pushoverBuiltInResolvedDetailsLen(data)
+			data.Message = pushoverGroupedResolvedMessage(len(alertList), names, pushoverMessageLimit-detailsLen)
+		} else {
+			data.Message = fmt.Sprintf("%d alerts resolved: %s", len(alertList), strings.Join(names, "; "))
+		}
 	}
 
 	var err error
