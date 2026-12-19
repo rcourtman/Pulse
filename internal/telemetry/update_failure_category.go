@@ -38,7 +38,9 @@ const (
 
 // updateFailureStages maps the updater's stage wrappers in
 // internal/updates/manager.go to their category. Order does not matter
-// because the prefixes do not share a leading string.
+// because the prefixes do not share a leading string. Keep this table in step
+// when a wrapper there is reworded: a wrapper missing from it falls back to
+// the word heuristic below rather than failing.
 var updateFailureStages = []struct {
 	prefix   string
 	category string

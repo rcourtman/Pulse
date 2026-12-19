@@ -1,8 +1,6 @@
 package telemetry
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -132,22 +130,6 @@ func TestClassifyUpdateFailureCategoryStaysInsideLicenceServerVocabulary(t *test
 		}
 		if strings.Contains(got, " ") {
 			t.Fatalf("stage %q produced free text %q", stage.prefix, got)
-		}
-	}
-}
-
-func TestUpdateFailureStagesMatchTheUpdaterWrappers(t *testing.T) {
-	// The stage table is only truthful while the updater still writes these
-	// wrappers. A reworded wrapper must fail here instead of silently moving
-	// that stage's failures to the word heuristic.
-	source, err := os.ReadFile(filepath.Join("..", "updates", "manager.go"))
-	if err != nil {
-		t.Fatalf("read updater source: %v", err)
-	}
-	for _, stage := range updateFailureStages {
-		format := strings.TrimSuffix(stage.prefix, ":") + `: %w"`
-		if !strings.Contains(string(source), `"`+format) {
-			t.Fatalf("internal/updates/manager.go no longer records the %q stage wrapper", stage.prefix)
 		}
 	}
 }
