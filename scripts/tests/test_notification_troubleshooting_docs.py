@@ -437,7 +437,7 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             ("discordFooterTextLimit       = 2048", budget_src),
             ("discordAuthorNameLimit       = 256", budget_src),
             ("discordMessageEmbedTextLimit = 6000", budget_src),
-            ('if err != nil || webhook.Service != "discord"', delivery_src),
+            ('case "discord":', delivery_src),
             ("return fitDiscordPayload(jsonData), nil", delivery_src),
         ):
             with self.subTest(marker=marker):
