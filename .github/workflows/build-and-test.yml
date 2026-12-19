@@ -1518,6 +1518,18 @@ jobs:
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ matrix.shard }}-
             backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
 
+      # Restored GOCACHE entries carry current mtimes, defeating Go's 5-day
+      # trim sweep and letting the three shard caches grow past 1.6 GiB each
+      # (~5.0 GiB total), which evicts backend-race-objects from the 10 GiB
+      # repo cache limit. Backdate restored entries before main compilation and
+      # prune untouched stale objects before saving.
+      - name: Backdate benchmark Go build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bench-build-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          GOCACHE_PATH: ${{ steps.go-build-cache.outputs.path }}
+        run: python3 scripts/prune-go-build-cache.py backdate "$GOCACHE_PATH" --stamp-file "$RUNNER_TEMP/bench-gocache-backdate.ts"
+
       - name: Provide frontend embed stub
         run: |
           mkdir -p internal/api/frontend-modern/dist
@@ -1536,6 +1548,13 @@ jobs:
         env:
           PULSE_BENCH_SAMPLE_COUNT: "10"
         run: bash scripts/run-ci-benchmarks.sh
+
+      - name: Prune stale benchmark Go build objects
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bench-build-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          GOCACHE_PATH: ${{ steps.go-build-cache.outputs.path }}
+        run: python3 scripts/prune-go-build-cache.py prune "$GOCACHE_PATH" --stamp-file "$RUNNER_TEMP/bench-gocache-backdate.ts" --skip-if-missing
 
       # Refresh non-race build objects on main after Go benchmarks compile and
       # pass. Pull requests restore from main's cache without saving branch
