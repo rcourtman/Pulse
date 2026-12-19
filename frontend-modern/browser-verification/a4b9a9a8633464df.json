@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "186fa6b305ad1413eb9a3da42ee892e0f9a8078c",
+  "verified_at": "2026-12-19T17:42:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx",
+    "frontend-modern/src/components/Settings/updateHistoryPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx": "f1bbe270abeff566eb5b3425bc48259925fa0aa59940d2242cfbba56cd5d53a5",
+    "frontend-modern/src/components/Settings/updateHistoryPresentation.ts": "c8fc1720f30dd098ca0de4e202fe8bde54ce441378be3d237f04b0c634fd059"
+  },
+  "routes": [
+    "/settings/system-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1440x900 light and dark comparing base (186fa6b305) vs change on Update History with succeeded update, interrupted attempt (code: interrupted), disk-space extraction failure with optional details, long-URL download timeout, and recorded rollback; all failure badges and messages render inline with exact 137px Result header parity and 0px overflow",
+    "Mobile 390x844 light and dark comparing base vs change on Update History; companion failure row uses colSpan=4 plus hidden sm:table-cell to preserve exact 61px Result header parity, clean long-URL wrapping inside right padding, and 0px document and shell overflow"
+  ],
+  "interactions": [
+    "Loaded /settings/system-updates against production dist bundles for base and change in headless Chromium 141.0.7390.37 across light and dark themes with zero page errors",
+    "Clicked Roll back on the retained-backup succeeded entry in both base and change, verified the rollback confirmation dialog names both v6.10.0 target and v6.11.0 running version, and dismissed via Cancel"
+  ]
+}

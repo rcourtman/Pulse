@@ -93,6 +93,68 @@ describe('UpdateHistorySection', () => {
     expect(rollbackButtons).toHaveLength(1);
     expect(rollbackButtons[0]).toHaveClass('min-h-11', 'sm:min-h-0');
     expect(screen.getByText('Rollback')).toBeInTheDocument();
+    expect(screen.getByText('Checksum check')).toBeInTheDocument();
+    expect(screen.getByText('checksum verification failed')).toBeInTheDocument();
+  });
+
+  it('shows stage-classified failure causes, interrupted messages, and optional details inline', async () => {
+    const entries: UpdateHistoryEntry[] = [
+      baseEntry,
+      {
+        ...baseEntry,
+        event_id: '01JZINTERRUPTED',
+        status: 'failed',
+        backup_path: undefined,
+        error: {
+          code: 'interrupted',
+          message:
+            'Pulse stopped before this update finished, so no result was recorded. Check the version Pulse is running now and start the update again if it is still needed.',
+        },
+      },
+      {
+        ...baseEntry,
+        event_id: '01JZDISKFULL',
+        status: 'failed',
+        backup_path: undefined,
+        error: {
+          code: 'update_failed',
+          message:
+            'failed to extract update: write /var/lib/pulse/tmp/pulse: no space left on device',
+          details: 'Free space fell below 256 MiB during archive unpack.',
+        },
+      },
+      {
+        ...baseEntry,
+        event_id: '01JZUNCLASSIFIED',
+        status: 'failed',
+        backup_path: undefined,
+        error: {
+          code: 'update_failed',
+          message: 'helper process exited unexpectedly',
+        },
+      },
+    ];
+    mockListUpdateHistory.mockResolvedValue(entries);
+
+    render(() => <UpdateHistorySection />);
+
+    expect(await screen.findByText('Interrupted')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Pulse stopped before this update finished, so no result was recorded. Check the version Pulse is running now and start the update again if it is still needed.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Disk space')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'failed to extract update: write /var/lib/pulse/tmp/pulse: no space left on device',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Free space fell below 256 MiB during archive unpack.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('helper process exited unexpectedly')).toBeInTheDocument();
+    expect(screen.queryByText('Unknown')).not.toBeInTheDocument();
   });
 
   it('confirms which version a rollback restores before starting it', async () => {
