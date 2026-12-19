@@ -230,10 +230,15 @@ bursts wait for the window to reopen instead of burning retry attempts inside
 the same minute (published releases through v6.10.0 do not yet include this
 window-reset deferral). Pulse negotiates `AUTH PLAIN` and falls back to
 `AUTH LOGIN` for mail servers (such as Microsoft 365) that advertise only
-`LOGIN`. Incident emails for the same alert occurrence share a deterministic
-RFC 5322 thread ID in `In-Reply-To` and `References` so mail clients group
-firing, reminder, and recovery messages together, while keeping a distinct
-`Message-ID` on each message so providers do not drop reminders as duplicates.
+`LOGIN`. Starting in `v6.12.0`, Pulse also sends a valid ASCII FQDN in `EHLO`
+(the host's FQDN, the configured **From** address domain, or `pulse.local`
+instead of `localhost`), emits collision-free FQDN `Message-ID` headers aligned
+with the sender domain, and recognises legacy `AUTH=PLAIN` and `AUTH=LOGIN`
+`EHLO` advertisements. Incident emails for the same alert occurrence share a
+deterministic RFC 5322 thread ID in `In-Reply-To` and `References` so mail
+clients group firing, reminder, and recovery messages together, while keeping a
+distinct `Message-ID` on each message so providers do not drop reminders as
+duplicates.
 
 Across queued email, webhook, and Apprise destinations, when a later live alert
 or recovery succeeds for the exact same saved destination configuration, Pulse
@@ -394,6 +399,12 @@ before deciding whether to retry.
   For Pushover HTTP 400 failures from `device`, `timestamp`, 1,024-character
   limits, or emergency `priority: 2` `retry`/`expire` rules, see
   [Pushover payload limits and emergency priority](WEBHOOKS.md#pushover-payload-limits-and-emergency-priority).
+  For Slack HTTP 400 (`invalid_blocks` or `no_text`) failures from empty text
+  objects or Block Kit limits, see
+  [Slack Block Kit limits and long messages](WEBHOOKS.md#slack-block-kit-limits-and-long-messages).
+  For PagerDuty HTTP 400 failures from `payload.summary`, `payload.source`,
+  `dedup_key`, or invalid `client_url`/`links` URLs, see
+  [PagerDuty Events API v2 limits and deduplication](WEBHOOKS.md#pagerduty-events-api-v2-limits-and-deduplication).
   For Telegram HTTP 400 formatting or 4,096-character limit errors, see
   [Telegram formatting and long messages](WEBHOOKS.md#telegram-formatting-and-long-messages).
 - **TLS failure:** certificate trust, expiry or hostname did not match, or an

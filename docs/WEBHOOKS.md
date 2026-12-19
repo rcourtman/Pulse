@@ -64,11 +64,12 @@ For generic webhooks, use Go templates to format the JSON payload.
 
 **Service-specific notes:**
 - **Discord**: choose **Discord** in the service picker rather than **Generic** so Pulse applies its Discord embed-limit protections. See [Discord embed limits and long messages](#discord-embed-limits-and-long-messages).
+- **Slack**: choose **Slack** in the service picker rather than **Generic** so Pulse applies its Slack Block Kit limit protections. See [Slack Block Kit limits and long messages](#slack-block-kit-limits-and-long-messages).
 - **Telegram**: include `chat_id` in the URL query string. Use the numeric chat ID (negative for groups and channels),
   or a public channel's or supergroup's username with its `@`, for example `?chat_id=@my_alerts_channel`. Add the bot to
   that channel as an administrator so it can post. Private channels have no username, so use their numeric ID.
 - **Telegram templates**: `{{.ChatID}}` is populated from the URL query string for the built-in Telegram service only. See [Telegram formatting and long messages](#telegram-formatting-and-long-messages).
-- **PagerDuty**: set `routing_key` as a custom field (or header) in the webhook config.
+- **PagerDuty**: choose **PagerDuty** in the service picker rather than **Generic** so Pulse applies its Events API v2 payload protections, and set `routing_key` as a custom field (or header) in the webhook config. See [PagerDuty Events API v2 limits and deduplication](#pagerduty-events-api-v2-limits-and-deduplication).
 - **Pushover**: choose **Pushover** in the service picker rather than **Generic** so Pulse applies its Pushover payload-fitting protections. Add `token` and `user` custom fields (required). Legacy `app_token` and `user_token` inputs are migrated automatically. Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults. Emergency `priority` (`2`) alerts also accept optional `retry` (minimum 30 seconds) and `expire` (up to 10,800 seconds) custom fields. See [Pushover payload limits and emergency priority](#pushover-payload-limits-and-emergency-priority).
 - **Gotify**: create an application in Gotify and include its application token in the URL query string (`https://{your-gotify-server}/message?token={your-app-token}`). Built-in Gotify sends Markdown JSON with priority `10` for critical, `5` for warning, and `2` for info or resolved alerts. If your Gotify server runs on a private network, allowlist its address or range under **Settings → System → Network → Webhook Security** and enter the final `https://` URL directly rather than relying on an `http://` redirect.
 - **ntfy**: choose **ntfy** in the service picker before entering the topic URL. Leave the service as Generic only when you want to send a custom JSON payload. Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers. For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`).
@@ -216,6 +217,74 @@ If you leave the service as **Generic** with an
 `api.pushover.net/1/messages.json` URL, Pulse sends whatever your template
 renders without fitting timestamps, limits, or emergency `retry`/`expire`
 fields.
+
+### Slack Block Kit limits and long messages
+
+Slack Incoming Webhooks reject a whole Block Kit payload with HTTP 400
+(`invalid_blocks` or `no_text`) when any block exceeds Slack's character or
+element caps or contains an empty text object. Pulse records HTTP 400 as a
+terminal `rejected` failure that retries cannot fix.
+
+Starting in `v6.12.0`, every **Slack** webhook send (live, grouped, resolved,
+and **Test**, with either the built-in format or a custom template) is fitted
+to Slack's Block Kit limits before delivery:
+
+- The built-in firing template omits the `View in Pulse | ` link prefix when
+  `AlertURL` is empty.
+- Over-limit text is shortened with `…` (`header` 150, `section` text 3,000,
+  section `fields` 2,000, `context` elements 3,000, and top-level fallback
+  `text` 40,000 characters), empty text objects are dropped, and block and
+  element counts stay within Slack's limits (50 blocks, 10 section fields, and
+  10 context elements).
+- Payloads already within Slack's limits are sent byte-for-byte unchanged, so
+  valid custom templates keep their exact layout.
+- When a built-in grouped firing or recovery message would exceed 3,000
+  characters, Pulse keeps whole alert entries while they fit and ends with
+  `… and K more not shown`. Every alert stays in Pulse's alert list. Unlike
+  built-in Telegram, oversized Slack groups are not split into multiple queued
+  messages.
+
+These protections apply only when the webhook service is set to **Slack**. If
+you leave the service as **Generic** with a `hooks.slack.com/services/...` URL,
+Pulse sends whatever your template renders without dropping blank text objects
+or shortening oversized blocks.
+
+### PagerDuty Events API v2 limits and deduplication
+
+PagerDuty Events API v2 rejects a request with HTTP 400 when `payload.summary`
+is blank or longer than 1,024 characters, `payload.source` is blank,
+`dedup_key` exceeds 255 characters, or `client_url` or `links[].href` is blank
+or not a valid HTTP(S) URL. Pulse records HTTP 400 as a terminal `rejected`
+failure that retries cannot fix.
+
+Starting in `v6.12.0`, every **PagerDuty** webhook send (live, grouped,
+resolved, and **Test**, with either the built-in format or a custom template)
+is fitted to PagerDuty's Events API v2 rules before delivery:
+
+- The built-in firing template falls back from `Node` to `ResourceName` to
+  `pulse-monitoring` for `payload.source` (so system alerts without a node
+  still trigger) and emits `client_url` and `links` only when `AlertURL` is
+  non-empty.
+- `dedup_key` values longer than 255 characters are deterministically shortened
+  with a SHA-256 suffix so trigger and resolve events keep the exact same
+  `dedup_key` and still auto-resolve the incident.
+- Invalid or blank `client_url`, `links[].href`, `images[].src`, and
+  `payload.timestamp` values are omitted instead of triggering HTTP 400.
+  `payload.summary` is kept non-empty and within 1,024 characters, and
+  `payload.severity` is normalized to `critical`, `error`, `warning`, or
+  `info`.
+- Payloads already within PagerDuty's rules are sent byte-for-byte unchanged,
+  so valid custom templates keep their exact layout.
+- When a built-in grouped firing summary would exceed 1,024 characters, Pulse
+  lists whole alert lines while they fit and ends with
+  `… and K more not shown`. Every alert stays in Pulse's alert list. Unlike
+  built-in Telegram, oversized PagerDuty groups are not split into multiple
+  queued messages.
+
+These protections apply only when the webhook service is set to **PagerDuty**.
+If you leave the service as **Generic** with an
+`events.pagerduty.com/v2/enqueue` URL, Pulse sends whatever your template
+renders without fitting summaries, `dedup_key`, or optional link fields.
 
 ## 📦 Delivery Contract
 
