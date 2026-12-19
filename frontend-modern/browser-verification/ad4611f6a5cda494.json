@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "1cfbb27ff0138beaf577a2b737e4e38185b3220a",
+  "verified_at": "2026-12-19T16:46:37Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/useCloudCompanionPanelState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/useCloudCompanionPanelState.ts": "d7e25663d2d842ad8996edf35a7baa2f617a832abe32d2403ec4b0b887767804"
+  },
+  "routes": [
+    "/settings/system-cloud-companion",
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Stable release channel hides preview-stage Cloud Companion navigation entry on /settings/system-general",
+    "Preview build initial load on org-a renders Org A Trial Lab and Cloud Companion 14-day trial active (11 days remaining) banner",
+    "Preview build after switching organization to org-b when /api/license/status returns 503 clears Org A trial banner on change build (reproduced leak on base 1cfbb27ff0138beaf577a2b737e4e38185b3220a) with 0px horizontal overflow and 0 page errors at 1440x900 and 390x844"
+  ],
+  "interactions": [
+    "Loaded /settings/system-general on stable channel production build to verify preview feature gating",
+    "Loaded /settings/system-cloud-companion on rc channel production build with pulse_org_id=org-a",
+    "Selected org-b in #org-switcher-select and confirmed Instance label updated to Org B Paid Lab while stale Org A trial banner cleared"
+  ]
+}
