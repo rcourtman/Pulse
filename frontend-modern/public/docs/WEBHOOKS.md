@@ -72,7 +72,7 @@ For generic webhooks, use Go templates to format the JSON payload.
 - **PagerDuty**: choose **PagerDuty** in the service picker rather than **Generic** so Pulse applies its Events API v2 payload protections, and set `routing_key` as a custom field (or header) in the webhook config. See [PagerDuty Events API v2 limits and deduplication](#pagerduty-events-api-v2-limits-and-deduplication).
 - **Pushover**: choose **Pushover** in the service picker rather than **Generic** so Pulse applies its Pushover payload-fitting protections. Add `token` and `user` custom fields (required). Legacy `app_token` and `user_token` inputs are migrated automatically. Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults. Emergency `priority` (`2`) alerts also accept optional `retry` (minimum 30 seconds) and `expire` (up to 10,800 seconds) custom fields. See [Pushover payload limits and emergency priority](#pushover-payload-limits-and-emergency-priority).
 - **Gotify**: create an application in Gotify and include its application token in the URL query string (`https://{your-gotify-server}/message?token={your-app-token}`). Built-in Gotify sends Markdown JSON with priority `10` for critical, `5` for warning, and `2` for info or resolved alerts. If your Gotify server runs on a private network, allowlist its address or range under **Settings → System → Network → Webhook Security** and enter the final `https://` URL directly rather than relying on an `http://` redirect.
-- **ntfy**: choose **ntfy** in the service picker before entering the topic URL. Leave the service as Generic only when you want to send a custom JSON payload. Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers. For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`).
+- **ntfy**: choose **ntfy** in the service picker before entering the topic URL. Leave the service as Generic only when you want to send a custom JSON payload. Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers. For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`). See [ntfy headers, priorities, and tags](#ntfy-headers-priorities-and-tags).
 - **Mattermost**: uses an incoming webhook URL (`https://{your-mattermost-server}/hooks/{webhook_id}`) with Markdown formatting and optional mentions such as `@channel`, `@all`, or `@username`.
 - **HaloPSA** (`halopsa`): sends alert and resolved JSON ticket payloads with `summary`, `details`, `priority_id` (`1` for critical, `2` for warning, `3` otherwise), `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `client_id` and `client_name`. Add an `Authorization` custom header (`Bearer ...`) or your runbook secret header.
 - **ConnectWise PSA** (`connectwise`): sends alert and resolved JSON ticket payloads with `summary`, `initialDescription`, `severity`, `impact`, `priority.name`, `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `company.name` and `tenant_id`. Add `Authorization` (`Basic base64(company+publicKey:privateKey)`) and `clientId` custom headers.
@@ -285,6 +285,29 @@ These protections apply only when the webhook service is set to **PagerDuty**.
 If you leave the service as **Generic** with an
 `events.pagerduty.com/v2/enqueue` URL, Pulse sends whatever your template
 renders without fitting summaries, `dedup_key`, or optional link fields.
+
+### ntfy headers, priorities, and tags
+
+Built-in **ntfy** webhooks send a `text/plain` body with automatic `Title`,
+`Priority`, and `Tags` headers rather than JSON:
+
+- **Firing alerts (single, grouped, and Test)**: `Priority` is `urgent` for
+  critical, `high` for warning, and `default` for info. `Tags` is
+  `<severity>,pulse,<type>`, using `rotating_light` for critical, `warning` for
+  warning, and `information_source` for info, paired with the alert type on a
+  single alert or `grouped` on a grouped batch. `Title` is
+  `<LEVEL>: <resource> on <node>` (or `<LEVEL>: <resource>` when there is no
+  node) for a single alert, or `<LEVEL>: <N> alerts` for a grouped batch. Pulse
+  writes `Content-Type`, `Title`, `Priority`, and `Tags` for firing sends, so
+  custom headers with those names do not override the built-in firing values.
+- **Resolved alerts**: `Priority` is `default`. Normal recoveries send
+  `Tags: white_check_mark,pulse,resolved` with `Title: RESOLVED: <resource>`
+  (or `RESOLVED: <N> alerts`). When a resolved delivery includes a non-recovery
+  close such as `moved_to_agent`, Pulse sends `Tags: arrow_right,pulse,resolved`
+  instead of a green check mark, and titles a single moved alert
+  `MOVED: <resource>`.
+- **Signing**: when `signingSecret` is set, Pulse signs the exact plain-text
+  wire bytes ntfy receives with `X-Pulse-Timestamp` and `X-Pulse-Signature`.
 
 ## 📦 Delivery Contract
 
@@ -598,7 +621,7 @@ actions. Do not cause a production outage or notification storm for this test.
 
 - **Private IPs**: By default, webhooks to private IPs are blocked, and the delivery fails as a configuration problem. To allow a receiver on your own network, add its address or range, such as `192.168.1.0/24`, to **Allowed Private IP Ranges for Webhooks** under **Settings → System → Network → Webhook Security**, then save. Cloud instance metadata and credential endpoints (`169.254.169.254`, `169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `metadata.google.internal`, and `metadata.goog`, including trailing-dot hostnames, DNS answers, and IPv6 transition addresses that embed them) are refused ahead of the allowlist whatever it contains. A URL that names a link-local address (`169.254.0.0/16` or IPv6 link-local) directly is also refused whatever the list contains, but a hostname whose DNS answer is link-local is treated like other private addresses. Do not add link-local ranges to the list.
 - **A receiver on the Pulse machine itself**: Add `127.0.0.1` under **Webhook Security**, then use `http://localhost:<port>` or `http://127.0.0.1:<port>`. When `localhost` also resolves to the IPv6 address `::1`, Pulse still sends to `127.0.0.1`. A receiver that listens only on `::1` needs `::1` added as well. In Docker, `localhost` is the Pulse container itself, so a receiver running elsewhere on the host needs an address the container can reach.
-- **Headers**: Add custom headers (e.g., `Authorization: Bearer ...`) in the webhook config.
+- **Headers**: Add custom headers (e.g., `Authorization: Bearer ...`) in the webhook config. Custom headers are sent as static values: Pulse does not expand Go template placeholders (`{{...}}`) in custom headers and skips any header whose value contains `{{`. Use URL templates (which evaluate `{{...}}` with helpers such as `urlquery` and `urlpath`) or the payload template when you need per-alert values. Pulse sets `X-Pulse-Event-ID` (and `X-Pulse-Timestamp` and `X-Pulse-Signature` when `signingSecret` is configured) after custom headers, so custom headers cannot override them.
 - **Signing**: Prefer `signingSecret` (above) over bare bearer headers when the receiver supports verification — it authenticates the payload itself, not just the connection.
 - **Saved headers and custom fields**: Masked values in custom headers and custom fields stay preserved only while editing the same webhook URL origin. Changing the webhook address to a different scheme, host, or port requires entering those saved values again. A masked `signingSecret` can still be kept across URL edits because it only signs the payload and is never sent to the receiver.
 - **Same-origin redirects**: Alert webhooks follow redirects only within the same scheme, host, and port, stopping on a third redirect (at most 2 redirects across 3 requests). Cross-origin redirects fail immediately as configuration errors without forwarding alert bodies, custom headers, or signatures. Apprise HTTP endpoints follow the same rule. When a reverse proxy redirects `http://` to `https://` or to another host or port, update the saved destination to the final URL directly.
