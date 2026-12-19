@@ -1012,9 +1012,7 @@ describe('EmailProviderSelect', () => {
   });
 
   it('flags out-of-range SMTP ports and resets them to 587 on blur', () => {
-    const [config, setConfig] = createSignal(
-      makeConfig({ server: 'smtp.example.com', port: 587 }),
-    );
+    const [config, setConfig] = createSignal(makeConfig({ server: 'smtp.example.com', port: 587 }));
     render(() => (
       <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
     ));

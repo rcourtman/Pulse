@@ -291,10 +291,7 @@ describe('RunHistoryEntry', () => {
     });
 
     it.each([
-      [
-        'read-only demo session',
-        { requiresAuth: false, presentationPolicy: { readOnly: true } },
-      ],
+      ['read-only demo session', { requiresAuth: false, presentationPolicy: { readOnly: true } }],
       [
         'session without Pulse Intelligence settings access',
         { requiresAuth: true, settingsCapabilities: allSettingsCapabilities(false) },
