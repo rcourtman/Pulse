@@ -510,6 +510,43 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_teams_webhook_templates_match_source(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_bytes(),
+        )
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        templates = (
+            ROOT / "internal/notifications/webhook_templates.go"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            'Service:            "teams"',
+            'Label:              "Microsoft Teams"',
+            '"@type": "MessageCard"',
+            '{{if .Mention}}"text": "{{.Mention | jsonString}}",{{end}}',
+            '{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s',
+            'Service:            "teams-adaptive"',
+            'Label:              "Teams (Adaptive)"',
+            '"contentType": "application/vnd.microsoft.card.adaptive"',
+            '"version": "1.4"',
+            '"color": "{{if .NotRecovered}}Accent{{else}}Good{{end}}"',
+            '"type": "Action.OpenUrl"',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, templates)
+
+        for phrase in (
+            "### Microsoft Teams: Adaptive Card vs legacy MessageCard",
+            "choose **Teams (Adaptive)** (`teams-adaptive`) for new setups and Teams Workflows / Power Automate webhook URLs.",
+            "Legacy **Teams** (`teams`) sends the deprecated Office 365 Connector `MessageCard` format.",
+            "Adaptive Card v1.4 envelope (`\"type\": \"message\"` with `\"contentType\": \"application/vnd.microsoft.card.adaptive\"`)",
+            "The built-in Adaptive Card template does not render `{{.Mention}}` and formats numeric `Current Value` and `Threshold` facts with `%`, so customize the payload template if you need mentions or `MB/s` units for disk I/O alerts.",
+            "renders optional `{{.Mention}}` in `text`, formats `diskRead` and `diskWrite` values in `MB/s`, and includes an `OpenUri` **View in Pulse** button on firing alerts.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,8 +23,8 @@ error despite a successful Test, see the [Telegram delivery checks](TROUBLESHOOT
 |---------|------------|
 | **Discord** | `https://discord.com/api/webhooks/{id}/{token}` |
 | **Slack** | `https://hooks.slack.com/services/...` |
-| **Teams** | `https://{tenant}.webhook.office.com/webhookb2/{webhook_path}` |
-| **Teams (Adaptive Card)** | `https://{tenant}.webhook.office.com/webhookb2/{webhook_path}` |
+| **Teams** | `https://{tenant}.webhook.office.com/webhookb2/{webhook_path}` (legacy MessageCard) |
+| **Teams (Adaptive Card)** | `https://{tenant}.webhook.office.com/webhookb2/{webhook_path}` or Teams Workflows webhook URL |
 | **Telegram** | `https://api.telegram.org/bot{bot_token}/sendMessage?chat_id={chat_id}` |
 | **PagerDuty** | `https://events.pagerduty.com/v2/enqueue` |
 | **Pushover** | `https://api.pushover.net/1/messages.json` |
@@ -65,6 +65,7 @@ For generic webhooks, use Go templates to format the JSON payload.
 **Service-specific notes:**
 - **Discord**: choose **Discord** in the service picker rather than **Generic** so Pulse applies its Discord embed-limit protections. See [Discord embed limits and long messages](#discord-embed-limits-and-long-messages).
 - **Slack**: choose **Slack** in the service picker rather than **Generic** so Pulse applies its Slack Block Kit limit protections. See [Slack Block Kit limits and long messages](#slack-block-kit-limits-and-long-messages).
+- **Microsoft Teams**: choose **Teams (Adaptive)** (`teams-adaptive`) for new setups and Teams Workflows / Power Automate webhook URLs. Legacy **Teams** (`teams`) sends the deprecated Office 365 Connector `MessageCard` format. See [Microsoft Teams: Adaptive Card vs legacy MessageCard](#microsoft-teams-adaptive-card-vs-legacy-messagecard).
 - **Telegram**: include `chat_id` in the URL query string. Use the numeric chat ID (negative for groups and channels),
   or a public channel's or supergroup's username with its `@`, for example `?chat_id=@my_alerts_channel`. Add the bot to
   that channel as an administrator so it can post. Private channels have no username, so use their numeric ID.
@@ -308,6 +309,28 @@ Built-in **ntfy** webhooks send a `text/plain` body with automatic `Title`,
   `MOVED: <resource>`.
 - **Signing**: when `signingSecret` is set, Pulse signs the exact plain-text
   wire bytes ntfy receives with `X-Pulse-Timestamp` and `X-Pulse-Signature`.
+
+### Microsoft Teams: Adaptive Card vs legacy MessageCard
+
+Pulse offers two built-in Microsoft Teams presets in the service picker:
+
+- **Teams (Adaptive)** (`teams-adaptive`): recommended for new setups and
+  required when posting to Microsoft Teams Workflows / Power Automate webhook
+  URLs. It sends an Adaptive Card v1.4 envelope (`"type": "message"` with
+  `"contentType": "application/vnd.microsoft.card.adaptive"`), colouring the
+  title `Attention` for critical, `Warning` for warning, and `Good` for info,
+  with `Accent` for non-recovery closes and `Good` for recoveries, plus an
+  `Action.OpenUrl` **View in Pulse** button on firing alerts. The built-in
+  Adaptive Card template does not render `{{.Mention}}` and formats numeric
+  `Current Value` and `Threshold` facts with `%`, so customize the payload
+  template if you need mentions or `MB/s` units for disk I/O alerts.
+- **Microsoft Teams** (`teams`): sends the legacy Office 365 Connector
+  `MessageCard` format (`"@type": "MessageCard"`), which Microsoft deprecated
+  in favour of Adaptive Cards. It sets `themeColor` to `FF0000` (critical),
+  `FFA500` (warning), `00FF00` (info), `0076D7` (non-recovery close), or
+  `2DC72D` (recovery), renders optional `{{.Mention}}` in `text`, formats
+  `diskRead` and `diskWrite` values in `MB/s`, and includes an `OpenUri`
+  **View in Pulse** button on firing alerts.
 
 ## 📦 Delivery Contract
 
