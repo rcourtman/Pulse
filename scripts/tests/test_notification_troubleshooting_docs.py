@@ -463,6 +463,26 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, discord_section)
 
+    def test_alerting_failure_causes_link_blank_smtp_discord_and_telegram_guidance(self):
+        alerting_doc = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+        self.assertEqual(
+            alerting_doc,
+            (ROOT / "frontend-modern/public/docs/ALERTING.md").read_text(encoding="utf-8"),
+        )
+        causes_section = " ".join(
+            alerting_doc.split("#### What each failure cause means", 1)[1]
+            .split("### Rehearse the saved delivery path", 1)[0]
+            .split()
+        )
+        for phrase in (
+            "a blank **SMTP server**",
+            "Since `v6.10.0`, Pulse refuses a blank SMTP server instead of dialing loopback, so enter `127.0.0.1` or `localhost` explicitly for a local mail relay.",
+            "[Discord embed limits and long messages](WEBHOOKS.md#discord-embed-limits-and-long-messages)",
+            "[Telegram formatting and long messages](WEBHOOKS.md#telegram-formatting-and-long-messages)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, causes_section)
+
 
 if __name__ == "__main__":
     unittest.main()

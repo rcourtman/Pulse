@@ -368,8 +368,11 @@ before deciding whether to retry.
 - **Authentication failure:** the destination refused the credentials, token or
   SMTP login. Check them in the destination form.
 - **Configuration problem:** Pulse could not build or send the request as
-  configured, for example a missing field, a malformed URL or a missing Apprise
-  CLI. A webhook or Apprise HTTP server on your own network also lands here,
+  configured, for example a missing field, a blank **SMTP server**, a malformed
+  URL or a missing Apprise CLI. Since `v6.10.0`, Pulse refuses a blank SMTP
+  server instead of dialing loopback, so enter `127.0.0.1` or `localhost`
+  explicitly for a local mail relay. A webhook or Apprise HTTP server on your
+  own network also lands here,
   because Pulse blocks private addresses by default. To allow one, add its
   address or range, such as `192.168.1.0/24`, to **Allowed Private IP Ranges
   for Webhooks** under **Settings → System → Network → Webhook Security**, then
@@ -380,7 +383,12 @@ before deciding whether to retry.
   both URL validation and dial time.
 - **Rejected by destination:** the server answered but refused the message,
   such as an HTTP 400 or 404, or a mail server refusing a recipient. Check the
-  URL path, recipient and any custom payload template.
+  URL path, recipient and any custom payload template. For Discord HTTP 400
+  failures from empty embed fields (such as system alerts without a node) or
+  oversized grouped messages, see
+  [Discord embed limits and long messages](WEBHOOKS.md#discord-embed-limits-and-long-messages).
+  For Telegram HTTP 400 formatting or 4,096-character limit errors, see
+  [Telegram formatting and long messages](WEBHOOKS.md#telegram-formatting-and-long-messages).
 - **TLS failure:** certificate trust, expiry or hostname did not match, or an
   `https://` URL reached a plain HTTP server.
 - **Connectivity failure:** DNS, a firewall, a refused connection or a timeout
