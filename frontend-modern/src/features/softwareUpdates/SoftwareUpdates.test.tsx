@@ -55,6 +55,7 @@ describe('Software updates', () => {
     setResources([resource]);
     render(() => <SoftwareUpdates />);
     const row = () => screen.getByRole('row', { name: /Web server/ });
+    expect(screen.getByText('1 of 1')).toBeTruthy();
     expect(row().textContent).toContain('No updates found in local lists');
     expect(row().textContent).toContain('APT list refresh recorded 12h ago');
     expect(screen.getByText(/Some repositories may still be out of date/)).toBeTruthy();
@@ -67,6 +68,8 @@ describe('Software updates', () => {
     vi.advanceTimersByTime(3600000);
     expect(row().textContent).toContain('APT list refresh recorded 13h ago');
     vi.advanceTimersByTime(11 * 3600000 + 60000);
+    expect(screen.getByText('0 of 1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Restart required 1/ })).toBeTruthy();
     expect(row().textContent).toContain('APT list refresh over 24 hours ago');
     expect(row().textContent).not.toContain('No updates found');
     expect(screen.getByText('The agent last reported 0 pending packages.')).toBeTruthy();
@@ -134,7 +137,7 @@ describe('Software updates', () => {
     }));
     setResources([machine]);
     render(() => <SoftwareUpdates />);
-    expect(screen.getByRole('button', { name: /Updates available 0/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Machines, With updates unknown' })).toBeTruthy();
     expect(screen.getByText('Last reported · 8 packages')).toBeTruthy();
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'TOOL-6' } });
     expect(screen.getByText('Previously reported packages')).toBeTruthy();
@@ -146,6 +149,46 @@ describe('Software updates', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show matches' }));
     expect(screen.queryByText('tool-0')).toBeNull();
     expect(screen.getByText(/Version details unavailable for 1 package/)).toBeTruthy();
+  });
+
+  it('keeps coverage and filters scoped to the same kind, including unknown and excluded rows', () => {
+    const failed = server(0);
+    failed.agent!.packageUpdates!.error = 'failed';
+    const image = {
+      ...server(0),
+      id: 'image',
+      displayName: 'Worker',
+      type: 'app-container' as const,
+      agent: undefined,
+      docker: { image: 'worker:stable' },
+    };
+    const disabled = {
+      ...server(1),
+      id: 'off',
+      displayName: 'Disabled',
+      agent: { aptCheckState: 'disabled' as const },
+    };
+    setResources([failed, image, disabled]);
+    render(() => <SoftwareUpdates />);
+    const button = (name: string) => screen.getByRole('button', { name });
+    expect(screen.getAllByText('0 of 1')).toHaveLength(2);
+    expect(button('Machines, None reported unknown').hasAttribute('disabled')).toBe(true);
+    fireEvent.click(button('Machines, Needs checking 1'));
+    expect(screen.getByText('Web server')).toBeTruthy();
+    expect(screen.queryByText('Worker')).toBeNull();
+    fireEvent.click(button('Container images, Needs checking 1'));
+    expect(screen.getByText('Worker')).toBeTruthy();
+    expect(screen.queryByText('Web server')).toBeNull();
+    fireEvent.click(button('Machines, Off or excluded 1'));
+    expect(screen.getByText('Disabled')).toBeTruthy();
+    setResources([disabled]);
+    expect(screen.getByText('All excluded')).toBeTruthy();
+    expect(screen.queryByText('Container images')).toBeNull();
+    setResources([server(1)]);
+    const active = button('Machines, Off or excluded 0');
+    expect(active.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(active);
+    expect(screen.getByText('Web server')).toBeTruthy();
   });
 
   it('offers retry on a failed load and only shows empty after a successful load', () => {

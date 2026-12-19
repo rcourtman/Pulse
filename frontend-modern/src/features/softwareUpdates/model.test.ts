@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { Resource } from '@/types/resource';
 import type { HostPackageUpdateStatus } from '@/types/api';
 import { getFeatureStage } from '@/utils/featureReleases';
-import { bucketFor, groupUpdates, matchesUpdate, sectionFor, softwareUpdateRows } from './model';
+import {
+  bucketFor,
+  groupUpdates,
+  matchesCoverage,
+  matchesUpdate,
+  sectionFor,
+  softwareUpdateRows,
+  updateCoverage,
+} from './model';
 
 const checkedAt = '2026-12-15T08:00:00Z';
 const now = Date.parse(checkedAt) + 60000;
@@ -55,6 +63,18 @@ describe('Software update evidence', () => {
       },
     });
     const items = [off, partial, missing, image, local];
+    expect(updateCoverage(items)).toEqual({
+      machines: { pending: 1, reported: 0, unknown: 1, excluded: 1 },
+      images: { pending: 0, reported: 0, unknown: 1, excluded: 1 },
+      reboot: 0,
+    });
+    expect(items.filter((item) => matchesCoverage(item, { kind: 'images' }))).toEqual([
+      image,
+      local,
+    ]);
+    expect(
+      items.filter((item) => matchesCoverage(item, { kind: 'machines', bucket: 'unknown' })),
+    ).toEqual([missing]);
     expect(items.map(bucketFor)).toEqual(['excluded', 'pending', 'unknown', 'unknown', 'excluded']);
     expect(items.map(sectionFor)).toEqual([
       'disabled',

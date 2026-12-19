@@ -362,6 +362,20 @@ test("development builds open software updates from the header and on reload", a
   await permission.press("Space");
   await expect(grant).toBeHidden();
   await expect(permission).toBeFocused();
+  const machines = page.getByRole("group", { name: "Machines" });
+  const images = page.getByRole("group", { name: "Container images" });
+  await expect(machines).toContainText("2 of 12");
+  await expect(images).toContainText("1 of 1");
+  const changed = images.getByRole("button", { name: /Changed 1/ });
+  await changed.press("Enter");
+  await expect(changed).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("row", { name: /Web service/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Gateway/ })).toHaveCount(0);
+  const pending = machines.getByRole("button", { name: /With updates 1/ });
+  await pending.press("Space");
+  await expect(page.getByRole("row", { name: /Web service/ })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /Gateway/ })).toBeVisible();
+  await pending.press("Space");
   const gateway = page.getByRole("button", { name: /Gateway/ });
   await expect(gateway.locator("xpath=ancestor::tr")).toContainText(
     "3 packages",
@@ -387,7 +401,7 @@ test("development builds open software updates from the header and on reload", a
   ).toBeVisible();
   await gateway.press("Space");
   await expect(gateway).toHaveAttribute("aria-expanded", "false");
-  await page.getByRole("button", { name: /Needs checking/ }).click();
+  await machines.getByRole("button", { name: /Needs checking 10/ }).click();
   await expect(
     page.getByRole("button", { name: /Quiet/ }).locator("xpath=ancestor::tr"),
   ).toContainText("No package report from an agent");

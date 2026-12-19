@@ -154,7 +154,7 @@ export function UpdateGroup(props: {
     return parent && props.rows.every((row) => row.parent === parent) ? parent : undefined;
   });
   const ids = createMemo(() => props.rows.map((row) => row.id));
-  const hasImages = () => props.rows.some((row) => row.checks[0].source === 'Image registry');
+  const hasImages = () => props.rows.some((row) => row.kind === 'images');
   return (
     <section aria-label={title()}>
       <Show

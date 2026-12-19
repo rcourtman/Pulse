@@ -24,7 +24,10 @@ export type UpdateCheck = {
   available?: string;
 };
 
+export type UpdateKind = 'machines' | 'images';
+
 export type UpdateRow = {
+  kind: UpdateKind;
   id: string;
   name: string;
   parent?: string;
@@ -230,10 +233,8 @@ function imageCheck(resource: Resource): UpdateCheck {
 export function softwareUpdateRows(resources: readonly Resource[], now: number): UpdateRow[] {
   const rows: UpdateRow[] = [];
   for (const resource of resources) {
-    const reports =
-      resource.type === 'app-container' && resource.docker
-        ? [imageCheck(resource)]
-        : packageChecks(resource);
+    const kind = resource.type === 'app-container' && resource.docker ? 'images' : 'machines';
+    const reports = kind === 'images' ? [imageCheck(resource)] : packageChecks(resource);
     if (!reports.length) continue;
     const checks = reports.map((check) => observation(check, resource, now));
     const valid = checks.filter((check) => !check.problem);
@@ -245,6 +246,7 @@ export function softwareUpdateRows(resources: readonly Resource[], now: number):
           ? 'pending'
           : 'reported';
     rows.push({
+      kind,
       id: resource.id,
       resource,
       guest:
@@ -294,8 +296,7 @@ export type Bucket = UpdateRow['state'] | 'excluded';
 // A missing second source does not disqualify a current result. Only a
 // standalone check can be grouped as missing, off or inapplicable.
 export function sectionFor(row: UpdateRow): Section {
-  if (row.state === 'pending')
-    return row.checks[0].source === 'Image registry' ? 'images' : 'packages';
+  if (row.state === 'pending') return row.kind === 'images' ? 'images' : 'packages';
   if (row.state === 'reported') return 'reported';
   return (row.checks.length === 1 && row.checks[0].coverage) || 'verify';
 }
@@ -310,6 +311,25 @@ export function bucketFor(row: UpdateRow): Bucket {
     default:
       return row.state;
   }
+}
+
+export type CoverageFilter = { kind: UpdateKind; bucket?: Bucket } | 'reboot' | undefined;
+
+export function matchesCoverage(row: UpdateRow, filter: CoverageFilter) {
+  if (!filter) return true;
+  if (filter === 'reboot') return row.reboot;
+  return row.kind === filter.kind && (!filter.bucket || bucketFor(row) === filter.bucket);
+}
+
+export function updateCoverage(rows: readonly UpdateRow[]) {
+  const counts = () => ({ pending: 0, reported: 0, unknown: 0, excluded: 0 });
+  const coverage = { machines: counts(), images: counts(), reboot: 0 };
+  for (const row of rows) {
+    coverage[row.kind][bucketFor(row)]++;
+    // Restart can overlap an unverified report. It never changes coverage.
+    if (row.reboot) coverage.reboot++;
+  }
+  return coverage;
 }
 
 export function matchingPackages(row: UpdateRow, query: string) {
