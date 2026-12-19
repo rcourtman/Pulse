@@ -24,7 +24,11 @@ func TestMain(m *testing.M) {
 	allowLoopbackSSOFetch = true
 	log.Logger = zerolog.New(testLogSink).Level(zerolog.DebugLevel)
 	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+	initPackageAuthStores(dataDir)
 	code := m.Run()
+	packageAuthStores.session.Shutdown()
+	packageAuthStores.csrf.Shutdown()
+	packageAuthStores.recovery.Shutdown()
 	_ = os.RemoveAll(dataDir)
 	os.Exit(code)
 }
