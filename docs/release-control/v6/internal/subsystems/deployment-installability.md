@@ -8772,6 +8772,28 @@ on community and Pro binaries. The rollback tests in
 `internal/api/updates_test.go`, and the route inventory pin for
 `/api/updates/rollback` are the proof surface for this path.
 
+### Update history reports attempts left by a stopped process as interrupted
+
+`ApplyUpdate` and `RollbackToBackup` are the only writers of `in_progress`
+update-history entries, and each settles its entry before it returns and before
+the post-update restart. `internal/updates/history.go` loads the history once per
+Pulse process, before that process can start an attempt of its own. Any entry
+still `in_progress` at load time was therefore left by an earlier process that
+stopped mid-attempt: an out-of-memory kill during extraction, a forced container
+restart, or a host reboot (#5422). The loaded cache must report such an entry as
+`failed` with error code `interrupted` and a message saying that Pulse stopped
+before the update (or rollback) finished, so no result was recorded. An error
+the entry already carries is kept. Update History must not show a stale
+`In progress` row beside the later attempt that finished. Loading only reads: the
+journal is not rewritten at startup, and the next history rewrite persists the
+settled status. The interrupted message names no update stage, so update
+telemetry counts the attempt as a failure of category `unknown` rather than
+attributing it to a step it cannot prove. Running two Pulse servers against
+one data directory is unsupported and outside this rule. The proof surface is
+`internal/updates/history_interrupted_test.go` and
+`TestHandleListUpdateHistoryReportsAttemptStoppedByRestartAsInterrupted` in
+`internal/api/updates_test.go`.
+
 ### Observer destination installation continuity
 
 Unix and Windows installers accept `--observers-file` and preserve the absolute

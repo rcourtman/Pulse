@@ -615,10 +615,12 @@ memory and swap, especially if staging or extraction lands on a RAM-backed
 
 1. **Check running state first.** After stopping the stalled attempt and
    regaining shell access, check `systemctl is-active pulse` and the running
-   version in **Settings → System → Updates**. An `In progress` row left in
-   **Update History** records the interrupted attempt, and does not prove an
-   updater is still running. Do not delete configuration, data, or encryption
-   keys to clear that entry.
+   version in **Settings → System → Updates**. An `In progress` row in
+   **Update History** while the attempt is stalled does not prove an updater
+   is still running. Once Pulse starts again, it lists that interrupted attempt
+   as `Failed`. Hover the status to see *Pulse stopped before this update
+   finished, so no result was recorded.* Do not delete configuration, data, or
+   encryption keys to clear that entry.
 2. **Check filesystem headroom and `tmpfs`.** Run a read-only check inside the
    Pulse LXC or host before trying again:
 
