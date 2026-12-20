@@ -220,6 +220,18 @@ URL credentials (`URL userinfo is not allowed`), query strings or fragments
 Alert severity maps automatically to Apprise notification types (`failure` for
 critical, `warning` for warning, and `info` for info or resolved alerts).
 
+In **Alerts → Notifications**, Pulse checks Apprise settings inline before
+saving or sending a test. When Apprise is enabled, saving is blocked if CLI
+**Delivery targets** or the HTTP **Server URL** are blank, or if changing the
+**Server URL** origin or turning on **Allow self-signed certificates** leaves a
+saved **API key** blank. For HTTP **Server URL** mistakes, Pulse offers
+one-click fixes (**Add https://** for a missing scheme, **Remove query**,
+**Remove fragment**, or **Remove query & fragment** for query or `#fragment`
+suffixes, and **Use base URL** for a trailing `/notify`), warns when a
+`/notify/<config key>` path should be split into **Config key**, and warns when
+an `https://` numeric IP address is used with **Allow self-signed certificates**
+off.
+
 Because Apprise URLs and server responses can echo tokens, API keys, config
 keys, or alert bodies, Pulse replaces the server URL with `[Apprise endpoint]`
 in delivery diagnostics and withholds raw CLI stdout/stderr and HTTP response

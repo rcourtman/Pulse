@@ -495,6 +495,40 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, doc)
 
+    def test_apprise_inline_validation_and_quick_fix_docs_match_ui(self):
+        alerting_mirror = ROOT / "frontend-modern/public/docs/ALERTING.md"
+        self.assertEqual(ALERTING_DOC.read_bytes(), alerting_mirror.read_bytes())
+
+        presentation = (
+            ROOT / "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+        ).read_text(encoding="utf-8")
+
+        for ui_token in (
+            "actionLabel: 'Add https://'",
+            "actionLabel: 'Remove query & fragment'",
+            "actionLabel: 'Remove query'",
+            "actionLabel: 'Remove fragment'",
+            "actionLabel: 'Use base URL'",
+            "Pulse appends /notify/<config key> automatically. Use only the base Apprise server URL here and set Config key below.",
+            "Using https:// with an IP address will fail TLS verification unless the server certificate includes that IP or self-signed certificates are allowed below.",
+            "Changing the Apprise server URL or allowing self-signed certificates requires entering the API key again.",
+        ):
+            with self.subTest(ui_token=ui_token):
+                self.assertIn(ui_token, presentation)
+
+        doc = normalized(ALERTING_DOC)
+        for token in (
+            "In **Alerts → Notifications**, Pulse checks Apprise settings inline before saving or sending a test.",
+            "When Apprise is enabled, saving is blocked if CLI **Delivery targets** or the HTTP **Server URL** are blank, or if changing the **Server URL** origin or turning on **Allow self-signed certificates** leaves a saved **API key** blank.",
+            "**Add https://**",
+            "**Remove query**, **Remove fragment**, or **Remove query & fragment**",
+            "**Use base URL**",
+            "`/notify/<config key>` path should be split into **Config key**",
+            "`https://` numeric IP address is used with **Allow self-signed certificates** off.",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
