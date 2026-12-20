@@ -2288,6 +2288,15 @@ connection has failed.
 | --- | --- | --- |
 | `GET /nodes/{node}/apt/update` | Pending package updates | `Sys.Modify` is broader than read-only monitoring; an unavailable badge is a valid choice. See [pending-update access](#proxmox-pending-update-access). |
 | `/nodes/{node}/qemu/{vmid}/agent/file-read` for `/proc/meminfo` | Linux guest-memory detail | On PVE 9+, `VM.GuestAgent.FileRead` is separate from inventory and guest-audit access and is intentionally not granted by Pulse setup because Proxmox cannot restrict it to a single path. Keep it denied if file reads are not intended. |
+| `GET /nodes/{node}/status` | Per-node status and memory usage on an out-of-scope cluster member | A token scoped to some members of a cluster still sees every member in `GET /nodes`. Keep the token restricted to its intended nodes: Pulse logs the first Proxmox `403` warning per instance and node (`Proxmox denied node status - check API token permissions for this node; memory usage unavailable, repeats logged at debug for an hour`), logs repeats at `debug` for one hour, and re-arms the warning after a successful read. |
+| `GET /nodes/{node}/disks/list` | Physical disk inventory on an out-of-scope cluster member | Keep the token restricted to its intended nodes: Pulse logs the first Proxmox `403` warning per instance and node (`Insufficient permissions to access disk information - check API token permissions; repeats logged at debug for an hour`), logs repeats at `debug` for one hour, and re-arms the warning after a successful read. |
+
+That hourly warning limit applies only to Proxmox's own HTTP `403` response for
+the `status` and `disks` reads (keyed by instance, node and read). HTTP `401`
+authentication failures, a `403` quoted in a response body, and other API or
+transport errors keep warning on every failure. Polling, fallbacks and published
+node data are unchanged. The rate limit only keeps expected cluster-boundary
+denials from burying other warnings in the server log.
 
 Repeated refusals can be a polling-backoff defect, as reported in
 [#3546](https://github.com/rcourtman/Pulse/issues/3546), rather than a reason to
