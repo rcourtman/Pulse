@@ -165,6 +165,7 @@ describe('NotificationsAPI', () => {
       port: 0,
       username: 'ops',
       password: '',
+      hasPassword: false,
       from: 'pulse@internal',
       to: ['alerts@internal'],
       tls: false,
@@ -198,6 +199,7 @@ describe('NotificationsAPI', () => {
       port: 587,
       username: '',
       password: '',
+      hasPassword: false,
       from: '',
       to: [],
       tls: false,
@@ -622,4 +624,28 @@ describe('email minimum severity save/reload (#2069)', () => {
       expect((await NotificationsAPI.getEmailConfig()).minimumSeverity).toBe(minimumSeverity);
     },
   );
+
+  it('reads hasPassword from GET /api/notifications/email without echoing it on PUT', async () => {
+    const mock = vi.mocked(apiFetchJSON);
+    mock.mockReset();
+    mock.mockResolvedValueOnce({
+      enabled: true,
+      server: 'smtp.example.test',
+      port: 587,
+      password: '',
+      hasPassword: true,
+      from: 'alerts@example.test',
+      to: ['ops@example.test'],
+      tls: false,
+      startTLS: true,
+    });
+    const loaded = await NotificationsAPI.getEmailConfig();
+    expect(loaded.hasPassword).toBe(true);
+    expect(loaded.password).toBe('');
+
+    mock.mockResolvedValueOnce({ success: true });
+    await NotificationsAPI.updateEmailConfig(loaded);
+    const saved = JSON.parse(String(mock.mock.calls[1][1]?.body));
+    expect(saved).not.toHaveProperty('hasPassword');
+  });
 });

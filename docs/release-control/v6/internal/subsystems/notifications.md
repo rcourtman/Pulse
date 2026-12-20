@@ -2469,3 +2469,17 @@ min 30s) and `expire` (default 3600s, max 10800s) custom fields for emergency
 `internal/notifications/templates_test.go` pins the instruction text and
 conditional template fields; `scripts/tests/test_webhook_verification_docs.py`
 pins the same instruction text in the template source.
+
+### Email configuration API reports saved-password presence without returning secrets (20 December 2026)
+
+`GetEmailConfig` in `internal/api/alerting/notifications.go` returns
+`emailConfigResponse` via `redactEmailConfig`, adding boolean `hasPassword`
+while continuing to blank `password`, matching `appriseConfigResponse`
+(`hasApiKey`). `frontend-modern/src/api/notifications.ts` reads `hasPassword`
+from `GET /api/notifications/email` and never sends it on
+`PUT /api/notifications/email`. Stored SMTP passwords never leave the server;
+saved-credential retention rules in `allowPreservingSavedSMTPDestination` and
+`EmailConfigKeepsSMTPServer` are unchanged. Verified by
+`TestNotificationHandlers/GetEmailConfig`,
+`TestNotificationHandlers/GetEmailConfig_WithoutSavedPassword`,
+`TestSavedSMTPPasswordStaysWithItsServer`, and `notifications.test.ts`.

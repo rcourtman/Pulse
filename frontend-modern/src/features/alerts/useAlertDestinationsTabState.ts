@@ -18,6 +18,16 @@ import {
   getAlertDestinationsTestPausedWarning,
 } from '@/utils/alertDestinationsPresentation';
 
+import {
+  ALERT_EMAIL_TEST_DISABLED_HINT,
+  getAlertEmailFromIssue,
+  getAlertEmailPasswordIssue,
+  getAlertEmailPortIssue,
+  getAlertEmailRecipientsIssue,
+  getAlertEmailServerIssue,
+} from '@/utils/alertEmailPresentation';
+
+import { buildEmailConfigPayload } from './alertDestinationsModel';
 import { parseAppriseTargets } from './helpers';
 import type { UIAppriseConfig, UIEmailConfig } from './types';
 import { useNotificationDeliveryHealth } from './useNotificationDeliveryHealth';
@@ -110,10 +120,35 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
     if (!isCurrentReader() || hasLoadError() || isLoading() || testingEmail()) return;
     setTestingEmail(true);
     try {
+      const draft = props.emailConfig();
+      if (!draft.enabled) {
+        throw new Error(ALERT_EMAIL_TEST_DISABLED_HINT);
+      }
+      const serverIssue = getAlertEmailServerIssue(draft.server, { required: true });
+      if (serverIssue) {
+        throw new Error(serverIssue.message);
+      }
+      const portIssue = getAlertEmailPortIssue(draft.port);
+      if (portIssue) {
+        throw new Error(portIssue);
+      }
+      const fromIssue = getAlertEmailFromIssue(draft.from, { required: true });
+      if (fromIssue) {
+        throw new Error(fromIssue);
+      }
+      const passwordIssue = getAlertEmailPasswordIssue(draft);
+      if (passwordIssue) {
+        throw new Error(passwordIssue);
+      }
+      const recipientsIssue = getAlertEmailRecipientsIssue(draft.to);
+      if (recipientsIssue) {
+        throw new Error(recipientsIssue.message);
+      }
+
       const result = await NotificationsAPI.testNotification(
         {
           type: 'email',
-          config: { ...props.emailConfig() } as Record<string, unknown>,
+          config: buildEmailConfigPayload(draft) as unknown as Record<string, unknown>,
         },
         requestOptions,
       );

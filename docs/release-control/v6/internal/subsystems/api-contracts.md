@@ -15471,3 +15471,14 @@ window.
 `application/octet-stream` fallback, so the `nosniff` frontend responses
 carry their real types. `TestServeFrontendHandler_StaticAndSPA` pins both
 types.
+
+### Email configuration `hasPassword` indicator on `GET /api/notifications/email` (20 December 2026)
+
+Additive boolean field `hasPassword` on `GET /api/notifications/email`
+(`emailConfigResponse` in `internal/api/alerting/notifications.go`), matching
+`hasApiKey` on `GET /api/notifications/apprise`. `password` remains empty in
+every response; existing clients that ignore `hasPassword` are unaffected.
+`frontend-modern/src/api/notifications.ts` maps `hasPassword` on read and omits
+it on `PUT /api/notifications/email`. Verified by
+`internal/api/alerting/notifications_test.go` and
+`frontend-modern/src/api/__tests__/notifications.test.ts`.

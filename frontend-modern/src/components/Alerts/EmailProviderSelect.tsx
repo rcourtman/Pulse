@@ -14,7 +14,6 @@ import {
   ALERT_EMAIL_MANUAL_CONFIGURATION_LABEL,
   ALERT_EMAIL_PASSWORD_HELP,
   ALERT_EMAIL_PASSWORD_LABEL,
-  ALERT_EMAIL_PASSWORD_PLACEHOLDER,
   ALERT_EMAIL_PROVIDER_LABEL,
   ALERT_EMAIL_PROVIDER_LOAD_ERROR,
   ALERT_EMAIL_PROVIDER_RETRY_LABEL,
@@ -35,8 +34,12 @@ import {
   ALERT_EMAIL_SUBJECT_PREFIX_MAX_LENGTH,
   ALERT_EMAIL_SUBJECT_PREFIX_PLACEHOLDER,
   ALERT_EMAIL_TEST_DISABLED_HINT,
+  ALERT_EMAIL_TEST_VALIDATION_BLOCKED_HINT,
   ALERT_EMAIL_USERNAME_LABEL,
   getAlertEmailAdvancedToggleLabel,
+  getAlertEmailFromIssue,
+  getAlertEmailPasswordIssue,
+  getAlertEmailPasswordPlaceholder,
   getAlertEmailPortIssue,
   getAlertEmailProviderOptionLabel,
   getAlertEmailRecipientsIssue,
@@ -68,8 +71,10 @@ const EMAIL_LABEL_CLASS = labelClass();
 const EMAIL_CONTROL_CLASS = controlClass('px-2 py-1.5');
 const EMAIL_INSTRUCTION_BOX_CLASS =
   'mt-2 rounded-sm border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-relaxed text-blue-900 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200';
-const EMAIL_WARNING_BOX_CLASS =
-  'flex flex-col gap-2 rounded-sm border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100';
+const EMAIL_ERROR_BOX_CLASS =
+  'flex flex-col gap-2 rounded-sm border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900 sm:flex-row sm:items-center sm:justify-between dark:border-red-800 dark:bg-red-950/30 dark:text-red-100';
+const EMAIL_ERROR_ACTION_CLASS =
+  'min-h-11 shrink-0 rounded-sm border border-current/30 bg-surface px-2.5 py-1 text-xs font-medium hover:bg-surface-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0';
 const EMAIL_WARNING_ACTION_CLASS =
   'min-h-11 shrink-0 rounded-sm border border-amber-400 bg-white/70 px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:border-amber-600 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/60';
 
@@ -79,8 +84,13 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
   const serverIssue = () =>
     getAlertEmailServerIssue(props.config.server, { required: props.config.enabled });
   const portIssue = () => getAlertEmailPortIssue(props.config.port);
+  const fromIssue = () =>
+    getAlertEmailFromIssue(props.config.from, { required: props.config.enabled });
+  const passwordIssue = () => getAlertEmailPasswordIssue(props.config);
   const recipientsIssue = () => getAlertEmailRecipientsIssue(props.config.to);
   const transportNotice = () => getAlertEmailTransportNotice(props.config);
+  const hasBlockingIssue = () =>
+    Boolean(serverIssue() || portIssue() || fromIssue() || passwordIssue() || recipientsIssue());
   const fieldIdPrefix = `alert-email-${createUniqueId()}`;
   const fieldIds = {
     smtpServer: `${fieldIdPrefix}-smtp-server`,
@@ -88,9 +98,11 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
     smtpPort: `${fieldIdPrefix}-smtp-port`,
     smtpPortIssue: `${fieldIdPrefix}-smtp-port-issue`,
     fromAddress: `${fieldIdPrefix}-from-address`,
+    fromAddressIssue: `${fieldIdPrefix}-from-address-issue`,
     username: `${fieldIdPrefix}-username`,
     password: `${fieldIdPrefix}-password`,
     passwordHelp: `${fieldIdPrefix}-password-help`,
+    passwordIssue: `${fieldIdPrefix}-password-issue`,
     recipients: `${fieldIdPrefix}-recipients`,
     recipientsIssue: `${fieldIdPrefix}-recipients-issue`,
     rateLimit: `${fieldIdPrefix}-rate-limit`,
@@ -100,6 +112,10 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
     brandName: `${fieldIdPrefix}-brand-name`,
     footerNote: `${fieldIdPrefix}-footer-note`,
   };
+  const passwordDescribedBy = () =>
+    [fieldIds.passwordHelp, passwordIssue() ? fieldIds.passwordIssue : null]
+      .filter(Boolean)
+      .join(' ');
 
   return (
     <div class="space-y-4 text-sm min-w-0">
@@ -226,14 +242,14 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             <div
               id={fieldIds.smtpServerIssue}
               role="alert"
-              class={`sm:col-span-2 ${EMAIL_WARNING_BOX_CLASS}`}
+              class={`sm:col-span-2 ${EMAIL_ERROR_BOX_CLASS}`}
             >
-              <span>{issue().message}</span>
+              <span class="min-w-0 flex-1 break-words">{issue().message}</span>
               <Show when={canWrite() && issue().patch && issue().actionLabel}>
                 <button
                   type="button"
                   onClick={() => props.onChange({ ...props.config, ...issue().patch })}
-                  class={EMAIL_WARNING_ACTION_CLASS}
+                  class={EMAIL_ERROR_ACTION_CLASS}
                 >
                   {issue().actionLabel}
                 </button>
@@ -247,9 +263,9 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             <div
               id={fieldIds.smtpPortIssue}
               role="alert"
-              class={`sm:col-span-2 ${EMAIL_WARNING_BOX_CLASS}`}
+              class={`sm:col-span-2 ${EMAIL_ERROR_BOX_CLASS}`}
             >
-              <span>{message()}</span>
+              <span class="min-w-0 flex-1 break-words">{message()}</span>
             </div>
           )}
         </Show>
@@ -288,13 +304,27 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           </label>
           <input
             id={fieldIds.fromAddress}
-            type="email"
+            type="text"
+            inputMode="email"
             value={props.config.from}
             disabled={!canWrite()}
+            aria-invalid={Boolean(fromIssue())}
+            aria-describedby={fromIssue() ? fieldIds.fromAddressIssue : undefined}
             onInput={(e) => props.onChange({ ...props.config, from: e.currentTarget.value })}
             placeholder={ALERT_EMAIL_FROM_ADDRESS_PLACEHOLDER}
             class={EMAIL_CONTROL_CLASS}
           />
+          <Show when={fromIssue()}>
+            {(message) => (
+              <div
+                id={fieldIds.fromAddressIssue}
+                role="alert"
+                class={`mt-1.5 ${EMAIL_ERROR_BOX_CLASS}`}
+              >
+                <span class="min-w-0 flex-1 break-words">{message()}</span>
+              </div>
+            )}
+          </Show>
         </div>
 
         <div class={formField}>
@@ -322,12 +352,24 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
             type="password"
             value={props.config.password}
             disabled={!canWrite()}
-            aria-describedby={fieldIds.passwordHelp}
+            aria-invalid={Boolean(passwordIssue())}
+            aria-describedby={passwordDescribedBy()}
             onInput={(e) => props.onChange({ ...props.config, password: e.currentTarget.value })}
-            placeholder={ALERT_EMAIL_PASSWORD_PLACEHOLDER}
+            placeholder={getAlertEmailPasswordPlaceholder(props.config.hasPassword)}
             class={EMAIL_CONTROL_CLASS}
             autocomplete="new-password"
           />
+          <Show when={passwordIssue()}>
+            {(message) => (
+              <div
+                id={fieldIds.passwordIssue}
+                role="alert"
+                class={`mt-1.5 ${EMAIL_ERROR_BOX_CLASS}`}
+              >
+                <span class="min-w-0 flex-1 break-words">{message()}</span>
+              </div>
+            )}
+          </Show>
           <p id={fieldIds.passwordHelp} class={formHelpText + ' mt-1'}>
             {ALERT_EMAIL_PASSWORD_HELP}
           </p>
@@ -358,13 +400,13 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
         />
         <Show when={recipientsIssue()}>
           {(issue) => (
-            <div id={fieldIds.recipientsIssue} role="alert" class={EMAIL_WARNING_BOX_CLASS}>
-              <span>{issue().message}</span>
-              <Show when={canWrite()}>
+            <div id={fieldIds.recipientsIssue} role="alert" class={EMAIL_ERROR_BOX_CLASS}>
+              <span class="min-w-0 flex-1 break-words">{issue().message}</span>
+              <Show when={canWrite() && issue().actionLabel && issue().splitRecipients}>
                 <button
                   type="button"
-                  onClick={() => props.onChange({ ...props.config, to: issue().splitRecipients })}
-                  class={EMAIL_WARNING_ACTION_CLASS}
+                  onClick={() => props.onChange({ ...props.config, to: issue().splitRecipients! })}
+                  class={EMAIL_ERROR_ACTION_CLASS}
                 >
                   {issue().actionLabel}
                 </button>
@@ -569,13 +611,20 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
 
       <Show when={canWrite()}>
         <div class="flex flex-wrap items-center justify-end gap-3 pt-2">
-          <Show when={!props.config.enabled}>
+          <Show
+            when={!props.config.enabled}
+            fallback={
+              <Show when={hasBlockingIssue()}>
+                <span class="text-xs text-muted">{ALERT_EMAIL_TEST_VALIDATION_BLOCKED_HINT}</span>
+              </Show>
+            }
+          >
             <span class="text-xs text-muted">{ALERT_EMAIL_TEST_DISABLED_HINT}</span>
           </Show>
           <button
             type="button"
             onClick={props.onTest}
-            disabled={props.testing || !props.config.enabled}
+            disabled={props.testing || !props.config.enabled || hasBlockingIssue()}
             aria-busy={Boolean(props.testing)}
             class="min-h-11 rounded-sm border border-blue-500 px-3 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed sm:min-h-0 dark:border-blue-400 dark:text-blue-300 dark:hover:bg-blue-900/25 dark:focus-visible:ring-offset-surface"
           >

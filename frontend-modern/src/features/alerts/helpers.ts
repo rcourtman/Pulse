@@ -157,19 +157,29 @@ export const normalizeEmailConfigFromAPI = (
   value: Partial<EmailConfig> | null | undefined,
 ): UIEmailConfig => {
   const defaults = createDefaultEmailConfig();
+  const server = readStringValue(value?.server, defaults.server);
+  const port = readNumberValue(value?.port, defaults.port);
+  const password = readStringValue(value?.password, defaults.password);
+  const tls = readBooleanValue(value?.tls, defaults.tls);
+  const startTLS = readBooleanValue(value?.startTLS, defaults.startTLS);
 
   return {
     ...defaults,
     enabled: readBooleanValue(value?.enabled, defaults.enabled),
     provider: readStringValue(value?.provider, defaults.provider),
-    server: readStringValue(value?.server, defaults.server),
-    port: readNumberValue(value?.port, defaults.port),
+    server,
+    port,
     username: readStringValue(value?.username, defaults.username),
-    password: readStringValue(value?.password, defaults.password),
+    password,
+    hasPassword: readBooleanValue(value?.hasPassword, Boolean(password)),
+    savedServer: server,
+    savedPort: port,
+    savedTls: tls,
+    savedStartTLS: startTLS,
     from: readStringValue(value?.from, defaults.from),
     to: readStringArrayValue(value?.to),
-    tls: readBooleanValue(value?.tls, defaults.tls),
-    startTLS: readBooleanValue(value?.startTLS, defaults.startTLS),
+    tls,
+    startTLS,
     rateLimit: readNumberValue(value?.rateLimit, defaults.rateLimit),
     tagFilter: readStringArrayValue(value?.tagFilter),
     tagFilterMode: value?.tagFilterMode === 'any' ? 'any' : 'all',

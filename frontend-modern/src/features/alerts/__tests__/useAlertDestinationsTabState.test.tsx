@@ -687,4 +687,78 @@ describe('useAlertDestinationsTabState', () => {
 
     cleanup();
   });
+
+  it('blocks invalid email drafts client-side and sends normalized email payload on testEmailConfig', async () => {
+    vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
+      queue: { status: 'healthy' },
+    } as never);
+    vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({ entries: [] } as never);
+    vi.mocked(AlertsAPI.getEvents).mockResolvedValue([]);
+    vi.mocked(NotificationsAPI.testNotification).mockResolvedValue({
+      status: 'success',
+      message: 'Test email sent',
+      deliveryPaused: false,
+    });
+
+    const [emailConfig, setEmailConfig] = createSignal<UIEmailConfig>({
+      ...buildEmailConfig(),
+      hasPassword: true,
+      savedServer: 'smtp.example.com',
+      savedPort: 587,
+      savedTls: true,
+      savedStartTLS: true,
+    });
+    const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+    const { result, cleanup } = renderHook(() =>
+      useAlertDestinationsTabState({
+        appriseConfig,
+        setAppriseConfig,
+        emailConfig,
+        configLoadError: () => null,
+        isRetrying: () => false,
+        isLoadingDestinations: () => false,
+        onRetryLoad: vi.fn(),
+        webhooks: () => [],
+      }),
+    );
+
+    vi.mocked(NotificationsAPI.testNotification).mockClear();
+    vi.mocked(showErrorWithDetail).mockClear();
+
+    setEmailConfig({ ...emailConfig(), from: '' });
+    await result.testEmailConfig();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).toHaveBeenCalledWith(
+      'Enter a From address. Without one, no alert email can be sent.',
+      undefined,
+    );
+
+    vi.mocked(showErrorWithDetail).mockClear();
+    setEmailConfig({ ...emailConfig(), from: 'pulse@example.com', server: 'smtp.other.example' });
+    await result.testEmailConfig();
+    expect(NotificationsAPI.testNotification).not.toHaveBeenCalled();
+    expect(showErrorWithDetail).toHaveBeenCalledWith(
+      'Changing the SMTP server, port, or turning off encryption requires entering the password again.',
+      undefined,
+    );
+
+    vi.mocked(showErrorWithDetail).mockClear();
+    setEmailConfig({
+      ...emailConfig(),
+      server: 'smtp.example.com',
+      from: 'pulse@example.com',
+      to: ['  alerts@example.com  ', '', '  '],
+    });
+    await result.testEmailConfig();
+    expect(NotificationsAPI.testNotification).toHaveBeenCalledOnce();
+    const sent = vi.mocked(NotificationsAPI.testNotification).mock.calls[0]?.[0]?.config as Record<
+      string,
+      unknown
+    >;
+    expect(sent.to).toEqual(['alerts@example.com']);
+    expect(sent).not.toHaveProperty('hasPassword');
+    expect(sent).not.toHaveProperty('savedServer');
+
+    cleanup();
+  });
 });

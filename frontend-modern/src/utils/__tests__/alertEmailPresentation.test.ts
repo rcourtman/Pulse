@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALERT_EMAIL_FROM_INVALID_ERROR,
+  ALERT_EMAIL_FROM_MULTIPLE_ERROR,
+  ALERT_EMAIL_FROM_REQUIRED_ERROR,
   ALERT_EMAIL_MANUAL_CONFIGURATION_LABEL,
   ALERT_EMAIL_PASSWORD_HELP,
   ALERT_EMAIL_PASSWORD_PLACEHOLDER,
+  ALERT_EMAIL_PASSWORD_REENTRY_ERROR,
+  ALERT_EMAIL_PASSWORD_SAVED_PLACEHOLDER,
   ALERT_EMAIL_PROVIDER_LABEL,
   ALERT_EMAIL_PROVIDER_LOAD_ERROR,
   ALERT_EMAIL_PROVIDER_RETRY_LABEL,
   ALERT_EMAIL_REAPPLY_DEFAULTS_LABEL,
   ALERT_EMAIL_RECIPIENTS_DELIMITER_ERROR,
+  ALERT_EMAIL_RECIPIENTS_SPACE_ERROR,
   ALERT_EMAIL_RECIPIENTS_SPLIT_ACTION_LABEL,
   ALERT_EMAIL_REPLY_TO_PLACEHOLDER,
   ALERT_EMAIL_RETRY_POLICY_HELP,
@@ -15,8 +21,13 @@ import {
   ALERT_EMAIL_SMTP_PORT_RANGE_ERROR,
   ALERT_EMAIL_SMTP_SERVER_PLACEHOLDER,
   ALERT_EMAIL_TEST_DISABLED_HINT,
+  ALERT_EMAIL_TEST_VALIDATION_BLOCKED_HINT,
   ALERT_EMAIL_TESTING_LABEL,
+  emailConfigKeepsSavedSmtpServer,
   getAlertEmailAdvancedToggleLabel,
+  getAlertEmailFromIssue,
+  getAlertEmailPasswordIssue,
+  getAlertEmailPasswordPlaceholder,
   getAlertEmailPortIssue,
   getAlertEmailProviderOptionLabel,
   getAlertEmailRecipientsIssue,
@@ -46,7 +57,13 @@ describe('alertEmailPresentation', () => {
     expect(ALERT_EMAIL_SMTP_SERVER_PLACEHOLDER).toBe('smtp.example.com');
     expect(ALERT_EMAIL_SMTP_PORT_PLACEHOLDER).toBe('587');
     expect(ALERT_EMAIL_REPLY_TO_PLACEHOLDER).toBe('admin@example.com');
-    expect(ALERT_EMAIL_PASSWORD_PLACEHOLDER).toBe('••••••••');
+    expect(ALERT_EMAIL_PASSWORD_PLACEHOLDER).toBe('Enter password or API key');
+    expect(ALERT_EMAIL_PASSWORD_SAVED_PLACEHOLDER).toBe('Leave blank to keep saved password');
+    expect(getAlertEmailPasswordPlaceholder(false)).toBe(ALERT_EMAIL_PASSWORD_PLACEHOLDER);
+    expect(getAlertEmailPasswordPlaceholder(true)).toBe(ALERT_EMAIL_PASSWORD_SAVED_PLACEHOLDER);
+    expect(ALERT_EMAIL_TEST_VALIDATION_BLOCKED_HINT).toBe(
+      'Fix the highlighted email fields above to send a test.',
+    );
     expect(getAlertEmailUsernamePlaceholder('SendGrid')).toBe('apikey');
     expect(getAlertEmailUsernamePlaceholder('SMTP2GO')).toBe('username@example.com');
     expect(getAlertEmailRecipientsPlaceholder('ops@example.com')).toBe(
@@ -193,5 +210,107 @@ describe('alertEmailPresentation', () => {
     );
     expect(ALERT_EMAIL_PROVIDER_LOAD_ERROR).toContain('configure SMTP manually');
     expect(ALERT_EMAIL_PROVIDER_RETRY_LABEL).toBe('Retry');
+  });
+
+  it('validates From addresses including RFC 5322 display names and internal single-label domains', () => {
+    expect(getAlertEmailFromIssue('')).toBeNull();
+    expect(getAlertEmailFromIssue('   ', { required: false })).toBeNull();
+    expect(getAlertEmailFromIssue('', { required: true })).toBe(ALERT_EMAIL_FROM_REQUIRED_ERROR);
+    expect(getAlertEmailFromIssue('   ', { required: true })).toBe(ALERT_EMAIL_FROM_REQUIRED_ERROR);
+
+    expect(getAlertEmailFromIssue('alerts@example.com', { required: true })).toBeNull();
+    expect(getAlertEmailFromIssue('alerts@localhost', { required: true })).toBeNull();
+    expect(
+      getAlertEmailFromIssue('Pulse Alerts <alerts@example.com>', { required: true }),
+    ).toBeNull();
+    expect(
+      getAlertEmailFromIssue('"Pulse, Ops" <alerts@example.com>', { required: true }),
+    ).toBeNull();
+
+    expect(getAlertEmailFromIssue('alerts')).toBe(ALERT_EMAIL_FROM_INVALID_ERROR);
+    expect(getAlertEmailFromIssue('alerts@')).toBe(ALERT_EMAIL_FROM_INVALID_ERROR);
+    expect(getAlertEmailFromIssue('@example.com')).toBe(ALERT_EMAIL_FROM_INVALID_ERROR);
+    expect(getAlertEmailFromIssue('alerts@example..com')).toBe(ALERT_EMAIL_FROM_INVALID_ERROR);
+    expect(getAlertEmailFromIssue('a@example.com, b@example.com')).toBe(
+      ALERT_EMAIL_FROM_MULTIPLE_ERROR,
+    );
+    expect(getAlertEmailFromIssue('a@example.com b@example.com')).toBe(
+      ALERT_EMAIL_FROM_MULTIPLE_ERROR,
+    );
+  });
+
+  it('detects space-separated and malformed recipient lines', () => {
+    expect(getAlertEmailRecipientsIssue(['ops@example.com oncall@example.com', ''])).toEqual({
+      message: ALERT_EMAIL_RECIPIENTS_SPACE_ERROR,
+      actionLabel: ALERT_EMAIL_RECIPIENTS_SPLIT_ACTION_LABEL,
+      splitRecipients: ['ops@example.com', 'oncall@example.com', ''],
+    });
+
+    expect(getAlertEmailRecipientsIssue(['ops@example.com', 'not-an-email'])).toEqual({
+      message:
+        'Recipient line 2 ("not-an-email") is not a valid email address. Use address@example.com or Name <address@example.com>.',
+    });
+
+    expect(
+      getAlertEmailRecipientsIssue(['ops@localhost', 'Pulse Ops <oncall@example.com>', '']),
+    ).toBeNull();
+  });
+
+  it('mirrors backend saved SMTP password re-entry rules across host, port, and encryption changes', () => {
+    const savedBase = {
+      server: 'smtp.example.com',
+      port: 587,
+      tls: false,
+      startTLS: true,
+      password: '',
+      hasPassword: true,
+      savedServer: 'smtp.example.com',
+      savedPort: 587,
+      savedTls: false,
+      savedStartTLS: true,
+    };
+
+    expect(emailConfigKeepsSavedSmtpServer(savedBase)).toBe(true);
+    expect(getAlertEmailPasswordIssue(savedBase)).toBeNull();
+
+    // Case-insensitive host match and upgrading STARTTLS -> TLS keeps the saved password.
+    expect(
+      getAlertEmailPasswordIssue({
+        ...savedBase,
+        server: 'SMTP.EXAMPLE.COM ',
+        tls: true,
+        startTLS: false,
+      }),
+    ).toBeNull();
+
+    // Changing host, changing port, or turning off encryption requires re-entry.
+    expect(getAlertEmailPasswordIssue({ ...savedBase, server: 'smtp.other.example' })).toBe(
+      ALERT_EMAIL_PASSWORD_REENTRY_ERROR,
+    );
+    expect(getAlertEmailPasswordIssue({ ...savedBase, port: 2525 })).toBe(
+      ALERT_EMAIL_PASSWORD_REENTRY_ERROR,
+    );
+    expect(getAlertEmailPasswordIssue({ ...savedBase, tls: false, startTLS: false })).toBe(
+      ALERT_EMAIL_PASSWORD_REENTRY_ERROR,
+    );
+
+    // Re-entering a password or having no saved password clears the issue.
+    expect(
+      getAlertEmailPasswordIssue({
+        ...savedBase,
+        server: 'smtp.other.example',
+        password: 'fresh-password',
+      }),
+    ).toBeNull();
+    expect(
+      getAlertEmailPasswordIssue({
+        ...savedBase,
+        server: 'smtp.other.example',
+        hasPassword: false,
+      }),
+    ).toBeNull();
+
+    // Blank server defers to serverIssue rather than duplicating a password error.
+    expect(getAlertEmailPasswordIssue({ ...savedBase, server: '  ' })).toBeNull();
   });
 });

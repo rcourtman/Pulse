@@ -15,9 +15,18 @@ export const ALERT_EMAIL_USERNAME_LABEL = 'Username';
 export const ALERT_EMAIL_USERNAME_PLACEHOLDER = 'username@example.com';
 export const ALERT_EMAIL_SENDGRID_USERNAME_PLACEHOLDER = 'apikey';
 export const ALERT_EMAIL_PASSWORD_LABEL = 'Password / API key';
-export const ALERT_EMAIL_PASSWORD_PLACEHOLDER = '••••••••';
+export const ALERT_EMAIL_PASSWORD_PLACEHOLDER = 'Enter password or API key';
+export const ALERT_EMAIL_PASSWORD_SAVED_PLACEHOLDER = 'Leave blank to keep saved password';
 export const ALERT_EMAIL_PASSWORD_HELP =
   'Leave blank to keep a saved password for the same SMTP server and port. Changing the server, port, or turning off encryption requires entering it again.';
+export const ALERT_EMAIL_PASSWORD_REENTRY_ERROR =
+  'Changing the SMTP server, port, or turning off encryption requires entering the password again.';
+export const ALERT_EMAIL_FROM_REQUIRED_ERROR =
+  'Enter a From address. Without one, no alert email can be sent.';
+export const ALERT_EMAIL_FROM_INVALID_ERROR =
+  'Enter a valid email address (for example, alerts@example.com or Pulse <alerts@example.com>).';
+export const ALERT_EMAIL_FROM_MULTIPLE_ERROR =
+  'Enter a single From address, not multiple addresses.';
 export const ALERT_EMAIL_PROVIDER_LOAD_ERROR =
   'Could not load email provider presets. You can still configure SMTP manually.';
 export const ALERT_EMAIL_PROVIDER_RETRY_LABEL = 'Retry';
@@ -27,6 +36,8 @@ export const ALERT_EMAIL_SMTP_PORT_RANGE_ERROR =
   'SMTP port must be between 1 and 65535. Out-of-range ports reset to 587.';
 export const ALERT_EMAIL_RECIPIENTS_DELIMITER_ERROR =
   'Put one recipient address per line. Comma- or semicolon-separated addresses on one line fail email delivery.';
+export const ALERT_EMAIL_RECIPIENTS_SPACE_ERROR =
+  'Put one recipient address per line. Space-separated addresses on one line fail email delivery.';
 export const ALERT_EMAIL_RECIPIENTS_SPLIT_ACTION_LABEL = 'Split onto separate lines';
 export const ALERT_EMAIL_RECIPIENTS_LABEL = 'Recipients (one per line)';
 export const ALERT_EMAIL_RECIPIENTS_FALLBACK_FROM = 'the from address';
@@ -57,6 +68,8 @@ export const ALERT_EMAIL_FOOTER_NOTE_MAX_LENGTH = 240;
 export const ALERT_EMAIL_TEST_LABEL = 'Send test email';
 export const ALERT_EMAIL_TESTING_LABEL = 'Sending test email…';
 export const ALERT_EMAIL_TEST_DISABLED_HINT = 'Enable email notifications to send a test.';
+export const ALERT_EMAIL_TEST_VALIDATION_BLOCKED_HINT =
+  'Fix the highlighted email fields above to send a test.';
 
 interface AlertEmailTransportNotice {
   kind: 'port587-tls' | 'port587-plain' | 'port465-non-tls' | 'port25-tls';
@@ -82,8 +95,21 @@ interface AlertEmailServerIssue {
 
 interface AlertEmailRecipientsIssue {
   message: string;
-  actionLabel: string;
-  splitRecipients: string[];
+  actionLabel?: string;
+  splitRecipients?: string[];
+}
+
+interface AlertEmailSavedDestinationState {
+  server: string;
+  port: number;
+  tls: boolean;
+  startTLS: boolean;
+  password?: string;
+  hasPassword?: boolean;
+  savedServer?: string;
+  savedPort?: number;
+  savedTls?: boolean;
+  savedStartTLS?: boolean;
 }
 
 function parseValidSMTPPort(raw: string | undefined): number | undefined {
@@ -231,6 +257,147 @@ export function getAlertEmailPortIssue(port: number): string | null {
 }
 
 const SEMICOLON_CHAR_CODE = 59;
+const DEFAULT_SMTP_PORT = 587;
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isValidEmailAddrSpec(addrSpec: string): boolean {
+  if (!addrSpec || hasControlChar(addrSpec) || /\s/.test(addrSpec)) {
+    return false;
+  }
+
+  let atIndex = -1;
+  let inQuotes = false;
+  let escaped = false;
+  for (let i = 0; i < addrSpec.length; i += 1) {
+    const ch = addrSpec[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && inQuotes) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      continue;
+    }
+    if (!inQuotes && ch === '@') {
+      if (atIndex !== -1) return false;
+      atIndex = i;
+    }
+  }
+  if (inQuotes || escaped || atIndex <= 0 || atIndex >= addrSpec.length - 1) {
+    return false;
+  }
+
+  const local = addrSpec.slice(0, atIndex);
+  const domain = addrSpec.slice(atIndex + 1);
+
+  if (local.startsWith('"') && local.endsWith('"')) {
+    if (local.length < 3) return false;
+  } else {
+    if (
+      local.startsWith('.') ||
+      local.endsWith('.') ||
+      local.includes('..') ||
+      /[<>(),;:@\\[\]"]/.test(local)
+    ) {
+      return false;
+    }
+  }
+
+  if (domain.startsWith('[') && domain.endsWith(']')) {
+    const literal = domain.slice(1, -1);
+    return literal.length > 0 && !/[\s[\]\\]/.test(literal);
+  }
+
+  if (
+    domain.startsWith('.') ||
+    domain.endsWith('.') ||
+    domain.includes('..') ||
+    /[<>(),;:@\\[\]"]/.test(domain)
+  ) {
+    return false;
+  }
+
+  const labels = domain.split('.');
+  return labels.every(
+    (label) => label.length > 0 && !label.startsWith('-') && !label.endsWith('-'),
+  );
+}
+
+/**
+ * Mirrors Go net/mail.ParseAddress acceptance for bare `local@domain` and
+ * RFC 5322 `Display Name <local@domain>` forms (including single-label internal
+ * domains such as `alerts@localhost`).
+ */
+export function isValidEmailAddress(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || hasControlChar(trimmed)) {
+    return false;
+  }
+
+  if (trimmed.endsWith('>')) {
+    let openIndex = -1;
+    let inQuotes = false;
+    let escaped = false;
+    for (let i = 0; i < trimmed.length - 1; i += 1) {
+      const ch = trimmed[i];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\' && inQuotes) {
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inQuotes = !inQuotes;
+        continue;
+      }
+      if (!inQuotes) {
+        if (ch === '>') return false;
+        if (ch === '<') {
+          if (openIndex !== -1) return false;
+          openIndex = i;
+        }
+      }
+    }
+    if (inQuotes || escaped || openIndex === -1) {
+      return false;
+    }
+    const displayName = trimmed.slice(0, openIndex).trim();
+    if (displayName && !(displayName.startsWith('"') && displayName.endsWith('"'))) {
+      if (/[<>(),;:@]/.test(displayName)) {
+        return false;
+      }
+    }
+    const addrSpec = trimmed.slice(openIndex + 1, -1).trim();
+    return isValidEmailAddrSpec(addrSpec);
+  }
+
+  return isValidEmailAddrSpec(trimmed);
+}
+
+function splitSpaceSeparatedAddresses(line: string): string[] | null {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.includes('<') || trimmed.includes('>') || trimmed.includes('"')) {
+    return null;
+  }
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+  if (tokens.length > 1 && tokens.every((token) => token.includes('@'))) {
+    return tokens;
+  }
+  return null;
+}
 
 function splitRecipientLineOutsideQuotes(line: string): string[] {
   const parts: string[] = [];
@@ -265,16 +432,39 @@ function splitRecipientLineOutsideQuotes(line: string): string[] {
   return parts;
 }
 
+export function getAlertEmailFromIssue(
+  from: string,
+  options: { required?: boolean } = {},
+): string | null {
+  const trimmed = from.trim();
+  if (!trimmed) {
+    return options.required ? ALERT_EMAIL_FROM_REQUIRED_ERROR : null;
+  }
+
+  const delimitedParts = splitRecipientLineOutsideQuotes(trimmed)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  if (delimitedParts.length > 1 || splitSpaceSeparatedAddresses(trimmed) !== null) {
+    return ALERT_EMAIL_FROM_MULTIPLE_ERROR;
+  }
+
+  if (!isValidEmailAddress(trimmed)) {
+    return ALERT_EMAIL_FROM_INVALID_ERROR;
+  }
+
+  return null;
+}
+
 export function getAlertEmailRecipientsIssue(
   recipients: readonly string[],
 ): AlertEmailRecipientsIssue | null {
   let hasDelimitedLine = false;
-  const splitRecipients: string[] = [];
+  const delimitedSplit: string[] = [];
 
   for (const line of recipients) {
     const trimmed = line.trim();
     if (!trimmed) {
-      splitRecipients.push(line);
+      delimitedSplit.push(line);
       continue;
     }
     const parts = splitRecipientLineOutsideQuotes(line)
@@ -282,18 +472,112 @@ export function getAlertEmailRecipientsIssue(
       .filter((part) => part.length > 0);
     if (parts.length > 1) {
       hasDelimitedLine = true;
-      splitRecipients.push(...parts);
+      delimitedSplit.push(...parts);
     } else {
-      splitRecipients.push(line);
+      delimitedSplit.push(line);
     }
   }
 
-  if (!hasDelimitedLine) return null;
-  return {
-    message: ALERT_EMAIL_RECIPIENTS_DELIMITER_ERROR,
-    actionLabel: ALERT_EMAIL_RECIPIENTS_SPLIT_ACTION_LABEL,
-    splitRecipients,
-  };
+  if (hasDelimitedLine) {
+    return {
+      message: ALERT_EMAIL_RECIPIENTS_DELIMITER_ERROR,
+      actionLabel: ALERT_EMAIL_RECIPIENTS_SPLIT_ACTION_LABEL,
+      splitRecipients: delimitedSplit,
+    };
+  }
+
+  let hasSpaceDelimitedLine = false;
+  const spaceSplit: string[] = [];
+  for (const line of recipients) {
+    const tokens = splitSpaceSeparatedAddresses(line);
+    if (tokens) {
+      hasSpaceDelimitedLine = true;
+      spaceSplit.push(...tokens);
+    } else {
+      spaceSplit.push(line);
+    }
+  }
+
+  if (hasSpaceDelimitedLine) {
+    return {
+      message: ALERT_EMAIL_RECIPIENTS_SPACE_ERROR,
+      actionLabel: ALERT_EMAIL_RECIPIENTS_SPLIT_ACTION_LABEL,
+      splitRecipients: spaceSplit,
+    };
+  }
+
+  for (let index = 0; index < recipients.length; index += 1) {
+    const trimmed = recipients[index].trim();
+    if (!trimmed) continue;
+    if (!isValidEmailAddress(trimmed)) {
+      return {
+        message: `Recipient line ${index + 1} ("${trimmed}") is not a valid email address. Use address@example.com or Name <address@example.com>.`,
+      };
+    }
+  }
+
+  return null;
+}
+
+function effectiveSMTPPort(port: number | undefined): number {
+  if (typeof port !== 'number' || !Number.isInteger(port) || port <= 0 || port > 65535) {
+    return DEFAULT_SMTP_PORT;
+  }
+  return port;
+}
+
+function smtpTransportEncrypted(tls: boolean, startTLS: boolean, port: number): boolean {
+  return tls || startTLS || port === 465;
+}
+
+/**
+ * Mirrors backend EmailConfigKeepsSMTPServer in
+ * internal/notifications/saved_credential_destination.go.
+ */
+export function emailConfigKeepsSavedSmtpServer(config: AlertEmailSavedDestinationState): boolean {
+  const savedHost = (config.savedServer ?? '').trim();
+  const requestedHost = config.server.trim();
+  if (!savedHost || savedHost.toLowerCase() !== requestedHost.toLowerCase()) {
+    return false;
+  }
+  const savedPort = effectiveSMTPPort(config.savedPort);
+  const requestedPort = effectiveSMTPPort(config.port);
+  if (savedPort !== requestedPort) {
+    return false;
+  }
+  const savedEncrypted = smtpTransportEncrypted(
+    Boolean(config.savedTls),
+    Boolean(config.savedStartTLS),
+    savedPort,
+  );
+  const requestedEncrypted = smtpTransportEncrypted(
+    Boolean(config.tls),
+    Boolean(config.startTLS),
+    requestedPort,
+  );
+  return !savedEncrypted || requestedEncrypted;
+}
+
+/**
+ * Mirrors backend allowPreservingSavedSMTPDestination: a blank password cannot
+ * carry a saved credential to a different SMTP host/port or downgrade transport
+ * encryption.
+ */
+export function getAlertEmailPasswordIssue(config: AlertEmailSavedDestinationState): string | null {
+  if (!config.hasPassword || Boolean(config.password)) {
+    return null;
+  }
+  if (!config.server.trim() || !(config.savedServer ?? '').trim()) {
+    return null;
+  }
+  if (!emailConfigKeepsSavedSmtpServer(config)) {
+    return ALERT_EMAIL_PASSWORD_REENTRY_ERROR;
+  }
+  return null;
+}
+
+export function getAlertEmailPasswordPlaceholder(hasPassword?: boolean): string {
+  return hasPassword ? ALERT_EMAIL_PASSWORD_SAVED_PLACEHOLDER : ALERT_EMAIL_PASSWORD_PLACEHOLDER;
 }
 
 export function getAlertEmailTransportNotice(config: {

@@ -1346,7 +1346,8 @@ Sends one test notification through a single channel per request, not all config
 
 ### Email, Apprise, and Webhooks
 - `GET /api/notifications/email` (admin, `settings:read`; `settings:write` also accepted)
-  - Returns the saved SMTP configuration with `password` blanked (`""`).
+  - Returns the saved SMTP configuration with `password` blanked (`""`) and
+    `hasPassword` showing whether a password is stored.
 - `PUT /api/notifications/email` (admin, `settings:write`)
   - Accepts up to 32 KiB. Sending an empty `password` keeps the saved password
     only when the SMTP host, effective port, and encrypted transport stay the

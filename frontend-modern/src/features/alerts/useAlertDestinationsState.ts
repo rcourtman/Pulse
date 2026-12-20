@@ -8,6 +8,7 @@ import { RelayAPI } from '@/api/relay';
 import { hasFeature } from '@/stores/license';
 import { sessionCanReadRelaySettings } from '@/stores/sessionSettingsCapabilities';
 import { getAlertDestinationsConfigLoadError } from '@/utils/alertDestinationsPresentation';
+import { emailConfigKeepsSavedSmtpServer } from '@/utils/alertEmailPresentation';
 import { REDACTED_DEAD_MAN_PING_URL } from '@/utils/alertDeadManPresentation';
 import { logger } from '@/utils/logger';
 import { getOrgID } from '@/utils/apiClient';
@@ -155,6 +156,7 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
   // owner uses the same snapshot even while its preceding PUT is pending.
   const captureDestinations = () => ({
     email: structuredClone(buildEmailConfigPayload(emailConfig())),
+    emailDraft: emailConfig(),
     apprise: structuredClone(buildAppriseConfigPayload(appriseConfig())),
     appriseDraft: appriseConfig(),
     pingUrl: deadManPingUrl().trim(),
@@ -219,6 +221,26 @@ export function useAlertDestinationsState(options: AlertDestinationsStateOptions
 
     // An acknowledgement is not a reload: it may replace the submitted draft
     // with masked fields, but must not overwrite edits or another context.
+    if (
+      saveDestinationSettings &&
+      ownsWrite() &&
+      reloadVersion === snapshot.reloadVersion &&
+      emailConfig() === snapshot.emailDraft
+    ) {
+      const nextHasPassword =
+        Boolean(snapshot.email.password) ||
+        (Boolean(snapshot.emailDraft.hasPassword) &&
+          emailConfigKeepsSavedSmtpServer(snapshot.emailDraft));
+      setEmailConfig({
+        ...snapshot.emailDraft,
+        password: '',
+        hasPassword: nextHasPassword,
+        savedServer: snapshot.email.server.trim(),
+        savedPort: snapshot.email.port,
+        savedTls: snapshot.email.tls,
+        savedStartTLS: snapshot.email.startTLS,
+      });
+    }
     if (
       updatedApprise &&
       ownsWrite() &&

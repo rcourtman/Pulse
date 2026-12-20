@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "76a8f09b712e62681149c2c5cee41b5a5234ba8a",
+  "verified_at": "2026-12-20T00:38:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/notifications.ts",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/features/alerts/helpers.ts",
+    "frontend-modern/src/features/alerts/types.ts",
+    "frontend-modern/src/features/alerts/useAlertDestinationsState.ts",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/utils/alertEmailPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/notifications.ts": "cc815289b67166004ddbcbc36398953b103492d75626a5617e0338b4cff90e0f",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "8d0d1183bb3261fd245cafdb192a7930b5a1925a3125a5b19e5810e20f61e919",
+    "frontend-modern/src/features/alerts/helpers.ts": "910c153d36b2022b23d9e23494f764c3a5094c3dd316f9b7151ba8fc6952d67c",
+    "frontend-modern/src/features/alerts/types.ts": "5c6a977d20701b056c7490cd11b4022c6b0ac6e66a81e802191d8dc6f11e672c",
+    "frontend-modern/src/features/alerts/useAlertDestinationsState.ts": "ce622c256b9addbc9597b2c7bc13459be8a8e3ba69c3fb6f3537a2c91c0b6a5e",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts": "c1226a0af084d9313d4e4032ed4deabb039d2ebf5d7ce4485fe3222850abeb0b",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "87f7b1b3dbf7d7d61f00aa98d85aede80bb24a795aa96785952f087283a9d4a1",
+    "frontend-modern/src/utils/alertEmailPresentation.ts": "78198774ea9ac59a420221bb5645e0da558f8be5227de2f76d78112cd071d2c5"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Desktop 1440x900 light and dark on /alerts/notifications#email-notifications with invalid From address (alerts@) showing inline role=alert, aria-invalid/aria-describedby binding, saved-password placeholder, disabled Send test email, and 0px horizontal overflow",
+    "Mobile 390x844 light and dark on /alerts/notifications#email-notifications with invalid From address showing inline role=alert, saved-password placeholder, disabled Send test email, and 0px horizontal overflow",
+    "Desktop 1440x900 and mobile 390x844 light saved SMTP password re-entry guard showing inline role=alert beneath Password / API key after changing SMTP server from smtp.operator.example to smtp.new-relay.example with hasPassword=true",
+    "Desktop 1440x900 and mobile 390x844 light space-separated Recipients validation showing inline role=alert with one-click Split onto separate lines button (26px desktop, 44px mobile touch target) and disabled Send test email footer with blocked hint compared against base"
+  ],
+  "interactions": [
+    "Clicked Split onto separate lines on space-separated recipients (ops@operator.example oncall@operator.example) and verified newline split",
+    "Entered malformed recipient line 2 (not-valid) and verified inline role=alert names Recipient line 2 without offering a split button while keeping Send test email disabled",
+    "Entered valid RFC 5322 display name (Pulse Alerts <alerts@operator.example>), trimmed trailing blank recipient line, and entered new SMTP password after changing server to smtp.new-relay.example; verified Send test email re-enabled and POST /api/notifications/test received normalized to=[ops@operator.example] without UI-only hasPassword/savedServer fields",
+    "Clicked Save Changes and verified PUT /api/notifications/email persisted server/from/to, cleared the plaintext password field, and kept Leave blank to keep saved password placeholder with zero page errors"
+  ]
+}
