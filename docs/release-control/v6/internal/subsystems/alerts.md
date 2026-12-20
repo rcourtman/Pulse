@@ -5436,6 +5436,36 @@ starting database workers, including restart loading and Unix hardening. The
 active mirror's unchanged fast path alone does not cover this companion file.
 This is a narrow write contributor, not aggregate installed-write acceptance.
 
+### Unchanged SQLite active-state, directory-sync, and fallback history checkpoints
+
+`eventlog.Store.ReplaceActiveState` and `ReplaceActiveStateIfRevision` check the
+current `alert_store_meta` initialization/checkpoint-complete markers and sorted
+`alert_active_state` rows inside their transaction before mutating SQLite. When
+the store is already initialized, marked `active_state_checkpoint_complete='1'`,
+and holds the exact same `(alert_id, occurrence_started_at, snapshot)` set, the
+read-only transaction rolls back with no `DELETE`/`INSERT`, WAL commit, or
+`active_state_revision` increment. Lifecycle-only initialization still performs
+its first full checkpoint to record `active_state_checkpoint_complete='1'`,
+stale revisions still return `(false, nil)` without overwriting newer lifecycle
+transactions, and any changed snapshot still commits normally.
+
+`Manager` tracks successful alerts-directory syncs per directory generation so
+unchanged `active-alerts.json` and `active-alerts.capture.json` checkpoints do
+not issue repeated directory `fsync` calls while still retrying any directory
+sync that failed after a rename or marker removal. In JSON fallback mode (when
+alert history storage is not retired to SQLite), `HistoryManager.saveHistoryWithRetry`
+skips full-file backup/temp/rename/sync cycles when `alert-history.json` is an
+intact regular `0600` file with identical bytes and no leftover backup file,
+while still repairing stale content, unsafe permissions, symlinks, or leftover
+backups.
+
+`TestReplaceActiveStateIfRevisionSkipsUnchangedCheckpoints`,
+`TestReplaceActiveStateIfRevisionCompletesCheckpointAfterLifecycleOnlyInit`,
+`TestActiveMirrorSkipsDirectorySyncWhenAlreadySyncedAndRetriesAfterFailure`,
+`TestSaveActiveAlertsEndToEndSkipsUnchangedSQLiteAndMirrorWrites`, and
+`TestSaveHistorySkipsUnchangedFileAndRepairsUnsafeOrBackupState` verify these
+invariants locally; they do not establish aggregate installed disk write rates.
+
 ### Coalesced asynchronous active-alert checkpoints
 
 `active_persistence.go` admits one asynchronous checkpoint worker per Manager,

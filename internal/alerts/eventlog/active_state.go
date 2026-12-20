@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"time"
 )
 
@@ -147,28 +148,24 @@ func (s *Store) LoadActiveState() ([]ActiveStateSnapshot, error) {
 // ReplaceActiveState atomically checkpoints the complete current active set.
 // Lifecycle events also update this table inside their own event transaction;
 // this checkpoint captures mutable fields such as LastSeen and LastNotified.
+// When the store is already initialized, marked checkpoint-complete, and holds
+// the exact same active snapshot rows, the read-only check rolls back without
+// dirtying the WAL.
 func (s *Store) ReplaceActiveState(snapshots []ActiveStateSnapshot) error {
-	if s == nil {
-		return fmt.Errorf("event log is not enabled")
-	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("begin active alert checkpoint: %w", err)
-	}
-	if err := replaceActiveStateTx(tx, snapshots); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit active alert checkpoint: %w", err)
-	}
-	return nil
+	_, err := s.replaceActiveStateChecked(snapshots, false, 0)
+	return err
 }
 
 // ReplaceActiveStateIfRevision checkpoints only if no lifecycle transaction
 // has changed the projection since expectedRevision was read. A false result
-// is a normal retry signal, not a storage failure.
+// is a normal retry signal, not a storage failure. When the active projection
+// is already initialized, checkpoint-complete, and row-for-row identical, the
+// transaction rolls back cleanly with no SQLite writes or revision churn.
 func (s *Store) ReplaceActiveStateIfRevision(snapshots []ActiveStateSnapshot, expectedRevision int64) (bool, error) {
+	return s.replaceActiveStateChecked(snapshots, true, expectedRevision)
+}
+
+func (s *Store) replaceActiveStateChecked(snapshots []ActiveStateSnapshot, checkRevision bool, expectedRevision int64) (bool, error) {
 	if s == nil {
 		return false, fmt.Errorf("event log is not enabled")
 	}
@@ -176,14 +173,30 @@ func (s *Store) ReplaceActiveStateIfRevision(snapshots []ActiveStateSnapshot, ex
 	if err != nil {
 		return false, fmt.Errorf("begin active alert checkpoint: %w", err)
 	}
-	current, err := activeStateRevisionTx(tx)
+	if checkRevision {
+		current, err := activeStateRevisionTx(tx)
+		if err != nil {
+			_ = tx.Rollback()
+			return false, err
+		}
+		if current != expectedRevision {
+			_ = tx.Rollback()
+			return false, nil
+		}
+	}
+	desired, err := normalizeActiveStateSnapshots(snapshots)
 	if err != nil {
 		_ = tx.Rollback()
 		return false, err
 	}
-	if current != expectedRevision {
+	unchanged, err := activeStateMatchesTx(tx, desired)
+	if err != nil {
 		_ = tx.Rollback()
-		return false, nil
+		return false, err
+	}
+	if unchanged {
+		_ = tx.Rollback()
+		return true, nil
 	}
 	if err := replaceActiveStateTx(tx, snapshots); err != nil {
 		_ = tx.Rollback()
@@ -193,6 +206,87 @@ func (s *Store) ReplaceActiveStateIfRevision(snapshots []ActiveStateSnapshot, ex
 		return false, fmt.Errorf("commit active alert checkpoint: %w", err)
 	}
 	return true, nil
+}
+
+type normalizedActiveStateRow struct {
+	alertID             string
+	occurrenceStartedAt string
+	snapshot            string
+}
+
+func normalizeActiveStateSnapshots(snapshots []ActiveStateSnapshot) ([]normalizedActiveStateRow, error) {
+	if len(snapshots) == 0 {
+		return nil, nil
+	}
+	byID := make(map[string]normalizedActiveStateRow, len(snapshots))
+	for _, snapshot := range snapshots {
+		if snapshot.AlertID == "" {
+			return nil, fmt.Errorf("active alert snapshot has no alert identity")
+		}
+		if len(snapshot.Snapshot) == 0 || !json.Valid(snapshot.Snapshot) {
+			return nil, fmt.Errorf("active alert %q has an invalid snapshot", snapshot.AlertID)
+		}
+		startedAt := ""
+		if !snapshot.OccurrenceStartedAt.IsZero() {
+			startedAt = snapshot.OccurrenceStartedAt.UTC().Format(time.RFC3339Nano)
+		}
+		byID[snapshot.AlertID] = normalizedActiveStateRow{
+			alertID:             snapshot.AlertID,
+			occurrenceStartedAt: startedAt,
+			snapshot:            string(snapshot.Snapshot),
+		}
+	}
+	rows := make([]normalizedActiveStateRow, 0, len(byID))
+	for _, row := range byID {
+		rows = append(rows, row)
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		return rows[i].alertID < rows[j].alertID
+	})
+	return rows, nil
+}
+
+func activeStateMatchesTx(tx *sql.Tx, desired []normalizedActiveStateRow) (bool, error) {
+	var metaCount int
+	if err := tx.QueryRow(`
+		SELECT COUNT(*) FROM alert_store_meta
+		WHERE (key = ? AND value = '1') OR (key = ? AND value = '1')
+	`, activeStateInitializedKey, activeCheckpointCompleteKey).Scan(&metaCount); err != nil {
+		return false, fmt.Errorf("read active alert checkpoint state: %w", err)
+	}
+	if metaCount != 2 {
+		return false, nil
+	}
+
+	rows, err := tx.Query(`
+		SELECT alert_id, occurrence_started_at, snapshot
+		FROM alert_active_state
+		ORDER BY alert_id ASC
+	`)
+	if err != nil {
+		return false, fmt.Errorf("read active alert checkpoint rows: %w", err)
+	}
+	defer rows.Close()
+
+	index := 0
+	for rows.Next() {
+		if index >= len(desired) {
+			return false, nil
+		}
+		var alertID, startedAt, snapshot string
+		if err := rows.Scan(&alertID, &startedAt, &snapshot); err != nil {
+			return false, fmt.Errorf("scan active alert checkpoint row: %w", err)
+		}
+		want := desired[index]
+		if alertID != want.alertID || startedAt != want.occurrenceStartedAt || snapshot != want.snapshot {
+			return false, nil
+		}
+		index++
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("iterate active alert checkpoint rows: %w", err)
+	}
+	return index == len(desired), nil
 }
 
 func replaceActiveStateTx(tx *sql.Tx, snapshots []ActiveStateSnapshot) error {

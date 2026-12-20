@@ -333,8 +333,9 @@ func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, diagnos
 			existing, readErr := io.ReadAll(io.LimitReader(file, int64(len(data))+1))
 			closeErr := file.Close()
 			if readErr == nil && closeErr == nil && bytes.Equal(existing, data) {
-				// Also retry a directory sync that failed after an earlier rename.
-				if err := syncActiveAlertsDirectory(alertsDir); err != nil {
+				// Retry a directory sync that failed after an earlier rename,
+				// without calling fsync on every unchanged periodic checkpoint.
+				if err := m.syncActiveRecoveryDir(alertsDir, false); err != nil {
 					return err
 				}
 				return m.writeActiveRecoveryCapture(data, boundaries...)
@@ -384,16 +385,56 @@ func (m *Manager) writeActiveAlertsRecoveryMirrorLocked(alerts []*Alert, diagnos
 		return fmt.Errorf("failed to close active alerts temp file %s: %w", tmpName, err)
 	}
 
+	m.markActiveRecoveryDirDirty()
 	if err := replaceActiveAlertsFile(tmpName, finalFile); err != nil {
 		return fmt.Errorf("failed to rename active alerts file from %s to %s: %w", tmpName, finalFile, err)
 	}
 	if err := os.Chmod(finalFile, alertsFilePerm); err != nil {
 		return fmt.Errorf("failed to set active alerts file permissions: %w", err)
 	}
-	if err := syncActiveAlertsDirectory(alertsDir); err != nil {
+	if err := m.syncActiveRecoveryDir(alertsDir, true); err != nil {
 		return err
 	}
 	return m.writeActiveRecoveryCapture(data, boundaries...)
+}
+
+func (m *Manager) markActiveRecoveryDirDirty() {
+	if m == nil {
+		return
+	}
+	m.activeRecoveryDirSyncMu.Lock()
+	m.activeRecoveryDirDirtyGen++
+	m.activeRecoverySyncedDir = ""
+	m.activeRecoveryDirSyncMu.Unlock()
+}
+
+func (m *Manager) syncActiveRecoveryDir(alertsDir string, force bool) error {
+	var observedGen uint64
+	syncFn := syncActiveAlertsDirectory
+	if m != nil {
+		m.activeRecoveryDirSyncMu.Lock()
+		if !force && m.activeRecoverySyncedDir == alertsDir && alertsDir != "" {
+			m.activeRecoveryDirSyncMu.Unlock()
+			return nil
+		}
+		observedGen = m.activeRecoveryDirDirtyGen
+		if m.activeRecoveryDirSync != nil {
+			syncFn = m.activeRecoveryDirSync
+		}
+		m.activeRecoveryDirSyncMu.Unlock()
+	}
+	if err := syncFn(alertsDir); err != nil {
+		m.markActiveRecoveryDirDirty()
+		return err
+	}
+	if m != nil {
+		m.activeRecoveryDirSyncMu.Lock()
+		if m.activeRecoveryDirDirtyGen == observedGen {
+			m.activeRecoverySyncedDir = alertsDir
+		}
+		m.activeRecoveryDirSyncMu.Unlock()
+	}
+	return nil
 }
 
 func (m *Manager) setActiveRecoveryAlert(alert *Alert, fallback string, control ...string) {

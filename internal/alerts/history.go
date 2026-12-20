@@ -1,9 +1,11 @@
 package alerts
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -670,6 +672,21 @@ func (hm *HistoryManager) saveHistoryWithRetry(maxRetries int) error {
 
 	historyFile := hm.historyFile
 	backupFile := hm.backupFile
+
+	// Skip periodic full-file rewrites when the existing history file is a
+	// safe regular file with identical bytes and no leftover backup file.
+	if info, err := os.Lstat(historyFile); err == nil && info.Mode().IsRegular() &&
+		info.Mode().Perm() == alertsFilePerm && info.Size() == int64(len(data)) {
+		if _, backupErr := os.Lstat(backupFile); os.IsNotExist(backupErr) {
+			if file, err := os.Open(historyFile); err == nil {
+				existing, readErr := io.ReadAll(io.LimitReader(file, int64(len(data))+1))
+				closeErr := file.Close()
+				if readErr == nil && closeErr == nil && bytes.Equal(existing, data) {
+					return nil
+				}
+			}
+		}
+	}
 
 	// Create backup of existing file once before any write attempts.
 	// This ensures we don't lose data if all retries fail.
