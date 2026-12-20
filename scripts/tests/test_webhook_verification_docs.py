@@ -547,6 +547,48 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_inline_webhook_url_service_mismatch_and_ntfy_header_checks_match_source(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_bytes(),
+        )
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        presentation = (
+            ROOT / "frontend-modern/src/utils/alertWebhookPresentation.ts"
+        ).read_text(encoding="utf-8")
+        state = (
+            ROOT / "frontend-modern/src/components/Alerts/useWebhookConfigState.ts"
+        ).read_text(encoding="utf-8")
+
+        for marker in (
+            "actionLabel: 'Use /sendMessage'",
+            "actionLabel: 'Add /sendMessage'",
+            "This is a Discord channel link, not a webhook URL.",
+            "Include a topic name in the ntfy URL path",
+            "actionLabel: 'Switch to Teams (Adaptive)'",
+            "actionLabel: 'Add /message'",
+            "ALERT_WEBHOOK_NTFY_MANAGED_HEADERS",
+            "will not override firing notifications.",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, presentation)
+
+        self.assertIn("previousTemplateDefaults", state)
+
+        for phrase in (
+            "### Inline URL validation and service-mismatch quick-fixes",
+            "if **Service Type** is left as **Generic** with no custom payload template and you paste a known Discord, Slack, Telegram, Pushover, PagerDuty, `ntfy.sh`, or Microsoft Teams URL",
+            "If **Service Type** is set to legacy **Microsoft Teams** (`teams`) with a Teams Workflows / Power Automate URL, Pulse warns that Workflows URLs require Adaptive Cards and reject legacy MessageCard payloads, offering **Switch to Teams (Adaptive)**.",
+            "Switching services preserves custom headers you added and replaces only the previous template's default headers (such as `Content-Type`).",
+            "Pasting a `/getUpdates` URL offers a **Use `/sendMessage`** quick-fix, and omitting `/sendMessage` after `/bot<token>` offers an **Add `/sendMessage`** quick-fix.",
+            "blocks Discord channel links (`/channels/...`) before save or test and points to **Server Settings → Integrations → Webhooks**.",
+            "blocks bare URLs that omit a topic path (for example, `https://ntfy.sh`) before save or test, and warns inline if you add custom `Title`, `Priority`, or `Tags` headers that built-in **ntfy** overwrites on firing alerts.",
+            "warns inline when the URL omits `/message` and offers an **Add `/message`** quick-fix alongside the `?token=` / `X-Gotify-Key` reminder.",
+            "When you add a custom `Title`, `Priority`, or `Tags` header on a built-in **ntfy** webhook, Pulse also warns inline in the form that firing notifications overwrite those headers.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()

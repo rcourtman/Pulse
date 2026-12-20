@@ -35,6 +35,16 @@ error despite a successful Test, see the [Telegram delivery checks](TROUBLESHOOT
 | **ConnectWise PSA** | `https://{region}.myconnectwise.net/v4_6_release/apis/3.0/service/tickets` |
 | **Generic** | `https://example.com/webhook` |
 
+### Inline URL validation and service-mismatch quick-fixes
+
+Before you save or test a webhook in **Alerts → Notifications**, Pulse checks for common provider URL and service mistakes (when the URL does not contain `{{` template placeholders):
+
+- **Service-mismatch quick-fixes**: if **Service Type** is left as **Generic** with no custom payload template and you paste a known Discord, Slack, Telegram, Pushover, PagerDuty, `ntfy.sh`, or Microsoft Teams URL, Pulse shows a one-click **Switch to \<Service\>** button (for Teams URLs, **Switch to Teams (Adaptive)**). If **Service Type** is set to legacy **Microsoft Teams** (`teams`) with a Teams Workflows / Power Automate URL, Pulse warns that Workflows URLs require Adaptive Cards and reject legacy MessageCard payloads, offering **Switch to Teams (Adaptive)**. Switching services preserves custom headers you added and replaces only the previous template's default headers (such as `Content-Type`).
+- **Telegram** (`api.telegram.org`): requires `/bot<BOT_TOKEN>/sendMessage?chat_id=<CHAT_ID>` before save or test. Pasting a `/getUpdates` URL offers a **Use `/sendMessage`** quick-fix, and omitting `/sendMessage` after `/bot<token>` offers an **Add `/sendMessage`** quick-fix.
+- **Discord**: blocks Discord channel links (`/channels/...`) before save or test and points to **Server Settings → Integrations → Webhooks**.
+- **ntfy**: blocks bare URLs that omit a topic path (for example, `https://ntfy.sh`) before save or test, and warns inline if you add custom `Title`, `Priority`, or `Tags` headers that built-in **ntfy** overwrites on firing alerts.
+- **Gotify**: warns inline when the URL omits `/message` and offers an **Add `/message`** quick-fix alongside the `?token=` / `X-Gotify-Key` reminder.
+
 ## 🎨 Custom Templates
 
 For generic webhooks, use Go templates to format the JSON payload.
@@ -301,6 +311,9 @@ Built-in **ntfy** webhooks send a `text/plain` body with automatic `Title`,
   node) for a single alert, or `<LEVEL>: <N> alerts` for a grouped batch. Pulse
   writes `Content-Type`, `Title`, `Priority`, and `Tags` for firing sends, so
   custom headers with those names do not override the built-in firing values.
+  When you add a custom `Title`, `Priority`, or `Tags` header on a built-in
+  **ntfy** webhook, Pulse also warns inline in the form that firing
+  notifications overwrite those headers.
 - **Resolved alerts**: `Priority` is `default`. Normal recoveries send
   `Tags: white_check_mark,pulse,resolved` with `Title: RESOLVED: <resource>`
   (or `RESOLVED: <N> alerts`). When a resolved delivery includes a non-recovery
