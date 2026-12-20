@@ -89,7 +89,7 @@ export const ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL = 'Remove unavaila
 export const ALERT_CONFIG_ESCALATION_DESTINATIONS_LOADING_HELP =
   'Loading notification destinations… Existing escalation targets are preserved.';
 export const ALERT_CONFIG_ESCALATION_DESTINATIONS_LOAD_ERROR_HELP =
-  'Notification destinations could not be loaded. Reload settings to edit exact targets; existing escalation targets are preserved.';
+  'Notification destinations could not be loaded. Reload settings to edit exact targets. Existing escalation targets are preserved.';
 export const ALERT_CONFIG_ESCALATION_REPEAT_LABEL = 'Repeat critical escalation until acknowledged';
 export const ALERT_CONFIG_ESCALATION_REPEAT_HELP =
   'After the final level, repeat critical alerts at this interval. Repeats stop when the alert is acknowledged, resolved, snoozed, or notifications are paused.';
