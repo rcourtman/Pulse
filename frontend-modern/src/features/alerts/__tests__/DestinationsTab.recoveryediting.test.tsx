@@ -12,6 +12,7 @@ vi.mock('@/api/notifications', () => ({
     getHealth: vi.fn(),
     getDeliveryLog: vi.fn(),
     getEmailProviders: vi.fn(),
+    listRehearsals: vi.fn().mockResolvedValue([]),
     retryTerminalFailures: vi.fn(),
     dismissTerminalFailures: vi.fn(),
   },
@@ -188,6 +189,7 @@ describe('DestinationsTab recovery while editing SMTP', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     vi.mocked(NotificationsAPI.getHealth).mockResolvedValue(degradedHealth());
     vi.mocked(NotificationsAPI.getEmailProviders).mockResolvedValue([]);
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([]);
     vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({
       entries: [
         {
@@ -497,6 +499,125 @@ describe('DestinationsTab recovery while editing SMTP', () => {
       ));
 
       const jumpButton = await screen.findByRole('button', { name: 'Open settings for Email' });
+      fireEvent.click(jumpButton);
+
+      const emailSection = document.getElementById('email-notifications');
+      expect(emailSection).not.toBeNull();
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(emailSection);
+    } finally {
+      if (previousScrollIntoView) {
+        Object.defineProperty(Element.prototype, 'scrollIntoView', {
+          configurable: true,
+          writable: true,
+          value: previousScrollIntoView,
+        });
+      } else {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      }
+    }
+  });
+
+  it('jumps from a failing delivery rehearsal destination to the matching destination settings panel', async () => {
+    const scrollIntoView = vi.fn();
+    const previousScrollIntoView = Element.prototype.scrollIntoView;
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
+    });
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValueOnce([
+      {
+        id: 'rehearsal-jump-1',
+        createdAt: '2026-12-20T10:12:00Z',
+        recoveredAt: '2026-12-20T10:15:00Z',
+        level: 'warning',
+        tags: ['prod'],
+        policy: {
+          status: 'passed',
+          reason: 'admitted',
+          message: 'Delivery is enabled.',
+          attempts: 0,
+        },
+        destinations: [
+          {
+            id: 'destination:email-hash',
+            name: 'Email',
+            firing: {
+              status: 'failed',
+              reason: 'tls',
+              message: 'SMTP TLS handshake failed.',
+              attempts: 1,
+              failureClass: 'tls',
+            },
+            recovery: {
+              status: 'suppressed',
+              reason: 'no_receipt',
+              message: 'No firing receipt for recovery.',
+              attempts: 0,
+            },
+          },
+          {
+            id: 'webhook:wh-disabled',
+            name: 'Discord Ops',
+            firing: {
+              status: 'suppressed',
+              reason: 'disabled',
+              message: 'Destination is currently disabled.',
+              attempts: 0,
+            },
+            recovery: {
+              status: 'suppressed',
+              reason: 'no_receipt',
+              message: 'No firing receipt for recovery.',
+              attempts: 0,
+            },
+          },
+        ],
+      },
+    ]);
+    try {
+      const [emailConfig, setEmailConfig] = createSignal(buildEmailConfig());
+      const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+      render(() => (
+        <DestinationsTab
+          emailConfig={emailConfig}
+          setEmailConfig={setEmailConfig}
+          appriseConfig={appriseConfig}
+          setAppriseConfig={setAppriseConfig}
+          setHasUnsavedChanges={vi.fn()}
+          configLoadError={() => null}
+          isRetrying={() => false}
+          isLoadingDestinations={() => false}
+          onRetryLoad={vi.fn()}
+          webhooks={() => [
+            {
+              id: 'wh-disabled',
+              name: 'Discord Ops',
+              url: 'https://discord.com/api/webhooks/1/a',
+              method: 'POST',
+              service: 'discord',
+              enabled: false,
+              headers: {},
+            },
+          ]}
+          deadManPingUrl={() => ''}
+          setDeadManPingUrl={vi.fn()}
+          pushMinimumSeverity={() => 'all'}
+          setPushMinimumSeverity={vi.fn()}
+        />
+      ));
+
+      expect(await screen.findByTestId('rehearsal-summary-failure')).toHaveTextContent(
+        'Last rehearsal: 1 failed',
+      );
+      fireEvent.click(screen.getByText('Rehearse alert delivery'));
+      expect(await screen.findByTestId('rehearsal-destination-state')).toHaveTextContent(
+        'Disabled',
+      );
+      const jumpButton = screen.getByRole('button', {
+        name: 'Open settings for Email',
+      });
       fireEvent.click(jumpButton);
 
       const emailSection = document.getElementById('email-notifications');

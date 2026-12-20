@@ -16,6 +16,7 @@ import {
   type DeliveryRehearsal,
   type RehearsalOutcome,
   type RehearsalStatus,
+  type Webhook,
 } from '@/api/notifications';
 import { Button } from '@/components/shared/Button';
 import { CalloutCard } from '@/components/shared/CalloutCard';
@@ -25,7 +26,11 @@ import type { StatusIndicatorVariant } from '@/utils/status';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { formControl, formField, formLabel } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
-import { getAlertDeliveryLogFailureClassLabel } from '@/utils/alertDestinationsPresentation';
+import {
+  getAlertDeliveryLogFailureClassGuidance,
+  getAlertDeliveryLogFailureClassLabel,
+  isDeliveryFailureClassNotRetried,
+} from '@/utils/alertDestinationsPresentation';
 import {
   formatAlertSeverityLabel,
   getAlertSeverityBadgeClass,
@@ -34,6 +39,7 @@ import { sessionCanWriteSettings } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { sessionCanAccessAlertDestinations } from '@/stores/sessionSettingsCapabilities';
 import { getOrgID } from '@/utils/apiClient';
+import type { DeliveryLogDestinationTarget } from './AlertDeliveryLogCard';
 
 function formatRehearsalTimestamp(value?: string): string | null {
   if (!value || value.trim().startsWith('0001-')) return null;
@@ -72,10 +78,82 @@ function OutcomeBadge(props: { outcome: RehearsalOutcome }) {
   );
 }
 
+const WEBHOOK_DESTINATION_PREFIX = 'webhook:';
+
+interface ResolvedRehearsalDestination {
+  status: 'active' | 'disabled' | 'removed' | 'unknown';
+  target: DeliveryLogDestinationTarget | null;
+}
+
+function resolveRehearsalDestination(
+  destination: DeliveryRehearsal['destinations'][number],
+  options: {
+    destinationsAvailable?: boolean;
+    webhooks?: readonly Webhook[];
+    emailEnabled?: boolean;
+    appriseEnabled?: boolean;
+  },
+): ResolvedRehearsalDestination {
+  if (options.destinationsAvailable !== true) {
+    return { status: 'unknown', target: null };
+  }
+  if (destination.id.startsWith(WEBHOOK_DESTINATION_PREFIX)) {
+    const webhookId = destination.id.slice(WEBHOOK_DESTINATION_PREFIX.length);
+    const webhook = options.webhooks?.find((candidate) => candidate.id === webhookId);
+    if (webhook) {
+      return {
+        status: webhook.enabled ? 'active' : 'disabled',
+        target: {
+          type: 'webhook',
+          sectionId: 'webhook-notifications',
+          webhookId: webhook.id,
+        },
+      };
+    }
+    return { status: 'removed', target: null };
+  }
+  if (destination.name === 'Email') {
+    return {
+      status: options.emailEnabled === false ? 'disabled' : 'active',
+      target: { type: 'email', sectionId: 'email-notifications' },
+    };
+  }
+  if (destination.name === 'Apprise') {
+    return {
+      status: options.appriseEnabled === false ? 'disabled' : 'active',
+      target: { type: 'apprise', sectionId: 'apprise-notifications' },
+    };
+  }
+  return { status: 'unknown', target: null };
+}
+
+function isAttentionOutcome(status: RehearsalStatus): boolean {
+  return status === 'failed' || status === 'unavailable' || status === 'suppressed';
+}
+
+function countRehearsalFailures(run: DeliveryRehearsal): number {
+  return run.destinations.filter(
+    (destination) =>
+      destination.firing.status === 'failed' ||
+      destination.firing.status === 'unavailable' ||
+      destination.recovery.status === 'failed' ||
+      destination.recovery.status === 'unavailable',
+  ).length;
+}
+
+function hasRehearsalFailure(run: DeliveryRehearsal): boolean {
+  return (
+    run.policy.status === 'failed' ||
+    run.policy.status === 'unavailable' ||
+    countRehearsalFailures(run) > 0
+  );
+}
+
 function OutcomeDetails(props: {
   title: string;
   outcome: RehearsalOutcome;
   hideMessage?: boolean;
+  hideFailureClass?: boolean;
 }) {
   return (
     <div class="min-w-0 space-y-2">
@@ -100,15 +178,35 @@ function OutcomeDetails(props: {
             </div>
           )}
         </Show>
-        <Show when={props.outcome.failureClass}>
+        <Show when={!props.hideFailureClass ? props.outcome.failureClass : undefined}>
           {(failureClass) => (
-            <div>
-              <dt class="inline">Failure category: </dt>
-              <dd class="inline">{getAlertDeliveryLogFailureClassLabel(failureClass())}</dd>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <dt class="inline">Failure category:</dt>
+              <dd class="inline font-medium text-base-content">
+                {getAlertDeliveryLogFailureClassLabel(failureClass())}
+              </dd>
+              <Show when={isDeliveryFailureClassNotRetried(failureClass())}>
+                <span
+                  class="inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium leading-none text-base-content"
+                  data-testid="rehearsal-not-retried"
+                >
+                  Not retried
+                </span>
+              </Show>
             </div>
           )}
         </Show>
       </dl>
+      <Show when={props.outcome.failureClass}>
+        {(failureClass) => (
+          <p
+            class="break-words text-xs leading-relaxed text-muted"
+            data-testid="rehearsal-failure-guidance"
+          >
+            {getAlertDeliveryLogFailureClassGuidance(failureClass())}
+          </p>
+        )}
+      </Show>
       <Show when={props.outcome.diagnostic}>
         <p class="break-words rounded-sm bg-surface-alt p-2 text-xs leading-relaxed text-muted">
           {props.outcome.diagnostic}
@@ -122,6 +220,8 @@ function DestinationResult(props: {
   destination: DeliveryRehearsal['destinations'][number];
   policy: RehearsalOutcome;
   id: string;
+  resolved: ResolvedRehearsalDestination;
+  onJumpToDestination?: (target: DeliveryLogDestinationTarget) => void;
 }) {
   const note = () => {
     const { firing, recovery } = props.destination;
@@ -130,29 +230,88 @@ function DestinationResult(props: {
       firing.status !== 'not_started' &&
       firing.message !== props.policy.message
     )
-      return { phase: 'firing', label: 'Alert', outcome: firing };
+      return { phase: 'firing' as const, label: 'Alert', outcome: firing };
     if (
       recovery.status !== 'passed' &&
       recovery.status !== 'not_started' &&
       recovery.message !== props.policy.message
     )
-      return { phase: 'recovery', label: 'Recovery', outcome: recovery };
+      return { phase: 'recovery' as const, label: 'Recovery', outcome: recovery };
     return undefined;
   };
+  const needsAttention = () =>
+    isAttentionOutcome(props.destination.firing.status) ||
+    isAttentionOutcome(props.destination.recovery.status) ||
+    props.resolved.status === 'disabled';
+  const jumpTarget = () =>
+    needsAttention() && props.onJumpToDestination ? props.resolved.target : null;
+  const noteFailureClass = () => note()?.outcome.failureClass;
+
   return (
     <li class="min-w-0 py-4" aria-labelledby={props.id}>
       <div class="grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-2 md:grid-cols-[minmax(0,1fr)_7rem_7rem]">
         <div class="col-span-2 min-w-0 md:col-span-1">
-          <h4 id={props.id} class="break-words text-sm font-medium text-base-content">
-            {props.destination.name}
-          </h4>
-          <Show when={note()}>
-            {(reason) => (
-              <p class="mt-1 break-words text-xs leading-relaxed text-muted">
-                <span class="font-medium">{reason().label}: </span>
-                {reason().outcome.message}
-              </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <h4 id={props.id} class="break-words text-sm font-medium text-base-content">
+              {props.destination.name}
+            </h4>
+            <Show
+              when={props.resolved.status === 'disabled' || props.resolved.status === 'removed'}
+            >
+              <span
+                data-testid="rehearsal-destination-state"
+                title={
+                  props.resolved.status === 'removed'
+                    ? 'This webhook is no longer configured.'
+                    : 'This destination is currently turned off.'
+                }
+                class="inline-flex shrink-0 items-center rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[11px] font-medium leading-none text-muted"
+              >
+                {props.resolved.status === 'removed' ? 'Removed' : 'Disabled'}
+              </span>
+            </Show>
+          </div>
+          <Show when={noteFailureClass()}>
+            {(failureClass) => (
+              <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                <Show when={isDeliveryFailureClassNotRetried(failureClass())}>
+                  <span
+                    class="inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium leading-none text-base-content"
+                    data-testid="rehearsal-not-retried"
+                  >
+                    Not retried
+                  </span>
+                </Show>
+                <span class="font-medium text-red-700 dark:text-red-300">
+                  {getAlertDeliveryLogFailureClassLabel(failureClass())}
+                </span>
+              </div>
             )}
+          </Show>
+          <Show when={note() || jumpTarget()}>
+            <div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <Show when={note()}>
+                {(reason) => (
+                  <p class="min-w-0 flex-1 break-words text-xs leading-relaxed text-muted">
+                    <span class="font-medium">{reason().label}: </span>
+                    {reason().outcome.message}
+                  </p>
+                )}
+              </Show>
+              <Show when={jumpTarget()}>
+                {(target) => (
+                  <button
+                    type="button"
+                    data-testid="rehearsal-jump-destination"
+                    aria-label={`Open settings for ${props.destination.name}`}
+                    onClick={() => props.onJumpToDestination?.(target())}
+                    class="inline-flex min-h-11 shrink-0 items-center rounded-xs text-xs font-medium text-blue-700 underline decoration-blue-700/40 underline-offset-2 transition hover:text-blue-800 hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:text-blue-300 dark:decoration-blue-300/40 dark:hover:text-blue-200 dark:focus-visible:ring-offset-surface"
+                  >
+                    Open settings
+                  </button>
+                )}
+              </Show>
+            </div>
           </Show>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -176,24 +335,26 @@ function DestinationResult(props: {
           title="Firing notification"
           outcome={props.destination.firing}
           hideMessage={note()?.phase === 'firing'}
+          hideFailureClass={Boolean(noteFailureClass()) && note()?.phase === 'firing'}
         />
         <OutcomeDetails
           title="Recovery notification"
           outcome={props.destination.recovery}
           hideMessage={note()?.phase === 'recovery'}
+          hideFailureClass={Boolean(noteFailureClass()) && note()?.phase === 'recovery'}
         />
       </TechnicalDetailsDisclosure>
     </li>
   );
 }
 
-function firingSummary(run: DeliveryRehearsal) {
+function outcomeSummary(run: DeliveryRehearsal, phase: 'firing' | 'recovery') {
   return (
     ['passed', 'failed', 'pending', 'deferred', 'suppressed', 'unavailable', 'not_started'] as const
   )
     .map((status) => ({
       status,
-      count: run.destinations.filter((destination) => destination.firing.status === status).length,
+      count: run.destinations.filter((destination) => destination[phase].status === status).length,
     }))
     .filter(({ count }) => count > 0)
     .map(({ status, count }) => `${count} ${outcomeLabels[status].toLowerCase()}`)
@@ -204,6 +365,11 @@ export function AlertDeliveryRehearsal(props: {
   hasUnsavedChanges?: () => boolean;
   requestedRehearsalID?: () => string | undefined;
   canWrite?: boolean;
+  webhooks?: Webhook[];
+  destinationsAvailable?: boolean;
+  emailEnabled?: boolean;
+  appriseEnabled?: boolean;
+  onJumpToDestination?: (target: DeliveryLogDestinationTarget) => void;
 }) {
   const inputID = `delivery-rehearsal-${createUniqueId()}`;
   // Mirrors POST /api/notifications/rehearsals and .../recover (`RequireOrgManager` + `settings:write`).
@@ -411,6 +577,19 @@ export function AlertDeliveryRehearsal(props: {
     ++readSequence;
   });
 
+  const summaryFailureLabel = createMemo(() => {
+    const activeRun = active();
+    if (activeRun) {
+      if (!hasRehearsalFailure(activeRun)) return null;
+      const failedCount = countRehearsalFailures(activeRun);
+      return failedCount > 0 ? `${failedCount} failed` : 'Failed';
+    }
+    const latest = history()[0];
+    if (!latest || !hasRehearsalFailure(latest)) return null;
+    const failedCount = countRehearsalFailures(latest);
+    return failedCount > 0 ? `Last rehearsal: ${failedCount} failed` : 'Last rehearsal failed';
+  });
+
   return (
     <SettingsPanel
       title="Delivery rehearsal"
@@ -440,7 +619,7 @@ export function AlertDeliveryRehearsal(props: {
       >
         <summary
           ref={summaryElement}
-          class="cursor-pointer rounded-md text-sm font-medium text-link focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
+          class="cursor-pointer rounded-md py-3 text-sm font-medium text-link focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 sm:py-0"
         >
           <span>Rehearse alert delivery</span>
           <Show when={!expanded() && !loading() && active()}>
@@ -450,6 +629,16 @@ export function AlertDeliveryRehearsal(props: {
             >
               In progress
             </span>
+          </Show>
+          <Show when={!expanded() && !loading() && summaryFailureLabel()}>
+            {(label) => (
+              <span
+                data-testid="rehearsal-summary-failure"
+                class="ml-2 inline-flex items-center rounded-sm bg-red-100 px-1.5 py-0.5 align-middle text-[11px] font-medium text-red-800 dark:bg-red-900/40 dark:text-red-200"
+              >
+                {label()}
+              </span>
+            )}
           </Show>
         </summary>
         <div class="mt-4 space-y-5">
@@ -649,10 +838,25 @@ export function AlertDeliveryRehearsal(props: {
                     />
                   }
                 >
-                  <p class="text-sm text-base-content">
-                    <span class="text-muted">Alert delivery: </span>
-                    {firingSummary(run())}
-                  </p>
+                  <div class="space-y-1 text-sm text-base-content">
+                    <p>
+                      <span class="text-muted">Alert delivery: </span>
+                      {outcomeSummary(run(), 'firing')}
+                    </p>
+                    <Show
+                      when={
+                        Boolean(run().recoveredAt) ||
+                        run().destinations.some(
+                          (destination) => destination.recovery.status !== 'not_started',
+                        )
+                      }
+                    >
+                      <p data-testid="rehearsal-recovery-summary">
+                        <span class="text-muted">Recovery delivery: </span>
+                        {outcomeSummary(run(), 'recovery')}
+                      </p>
+                    </Show>
+                  </div>
                   <div>
                     <div
                       aria-hidden="true"
@@ -669,6 +873,13 @@ export function AlertDeliveryRehearsal(props: {
                             destination={destination}
                             policy={run().policy}
                             id={`${inputID}-${encodeURIComponent(destination.id)}`}
+                            resolved={resolveRehearsalDestination(destination, {
+                              destinationsAvailable: props.destinationsAvailable,
+                              webhooks: props.webhooks,
+                              emailEnabled: props.emailEnabled,
+                              appriseEnabled: props.appriseEnabled,
+                            })}
+                            onJumpToDestination={props.onJumpToDestination}
                           />
                         )}
                       </For>

@@ -426,4 +426,262 @@ describe('AlertDeliveryRehearsal', () => {
     expect(NotificationsAPI.startRehearsal).not.toHaveBeenCalled();
     expect(NotificationsAPI.recoverRehearsal).not.toHaveBeenCalled();
   });
+
+  it('surfaces inline failure categories, Not retried badges, actionable guidance, and recovery summary', async () => {
+    const run = fixture();
+    run.recoveredAt = '2026-11-16T12:05:00Z';
+    run.destinations = [
+      {
+        id: 'webhook:wh-discord',
+        name: 'Discord Ops',
+        firing: {
+          status: 'failed',
+          reason: 'rejected',
+          message: 'Webhook rejected the payload (HTTP 400).',
+          attempts: 1,
+          failureClass: 'rejected',
+          diagnostic: 'Provider HTTP 400, response body withheld.',
+        },
+        recovery: {
+          status: 'suppressed',
+          reason: 'no_receipt',
+          message: 'No firing receipt for recovery.',
+          attempts: 0,
+        },
+      },
+      {
+        id: 'destination:apprise-1',
+        name: 'Apprise',
+        firing: {
+          status: 'passed',
+          reason: 'accepted',
+          message: 'Alert accepted.',
+          attempts: 1,
+        },
+        recovery: {
+          status: 'failed',
+          reason: 'server_error',
+          message: 'Apprise returned HTTP 503.',
+          attempts: 2,
+          failureClass: 'server_error',
+        },
+      },
+    ];
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+    render(() => <AlertDeliveryRehearsal />);
+
+    expect(await screen.findByTestId('rehearsal-summary-failure')).toHaveTextContent(
+      'Last rehearsal: 2 failed',
+    );
+    open();
+
+    expect(await screen.findByTestId('rehearsal-recovery-summary')).toHaveTextContent(
+      'Recovery delivery: 1 failed · 1 suppressed',
+    );
+    const discordRow = within(screen.getByRole('listitem', { name: 'Discord Ops' }));
+    expect(discordRow.getByText('Rejected by destination')).toBeVisible();
+    expect(discordRow.getByTestId('rehearsal-not-retried')).toHaveTextContent('Not retried');
+    fireEvent.click(discordRow.getByText('Delivery details', { exact: true }));
+    expect(discordRow.getByTestId('rehearsal-failure-guidance')).toHaveTextContent(
+      /Check the URL path, recipient, and any custom payload template/,
+    );
+
+    const appriseRow = within(screen.getByRole('listitem', { name: 'Apprise' }));
+    expect(appriseRow.getByText('Destination server error')).toBeVisible();
+    expect(appriseRow.queryByTestId('rehearsal-not-retried')).toBeNull();
+    fireEvent.click(appriseRow.getByText('Delivery details', { exact: true }));
+    expect(appriseRow.getByTestId('rehearsal-failure-guidance')).toBeVisible();
+  });
+
+  it('shows collapsed failure count alongside In progress for active failing rehearsals', async () => {
+    const activeRun = fixture();
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([activeRun]);
+    render(() => <AlertDeliveryRehearsal />);
+
+    expect(await screen.findByTestId('rehearsal-summary-status')).toHaveTextContent('In progress');
+    expect(screen.getByTestId('rehearsal-summary-failure')).toHaveTextContent('1 failed');
+    open();
+    expect(screen.queryByTestId('rehearsal-recovery-summary')).toBeNull();
+  });
+
+  it('resolves destination settings jump links and Disabled/Removed badges truthfully and stays fail-closed when unavailable', async () => {
+    const onJump = vi.fn();
+    const run = fixture();
+    run.recoveredAt = '2026-11-16T12:05:00Z';
+    run.destinations = [
+      {
+        id: 'webhook:wh-discord',
+        name: 'Discord Ops',
+        firing: {
+          status: 'failed',
+          reason: 'rejected',
+          message: 'HTTP 400.',
+          attempts: 1,
+          failureClass: 'rejected',
+        },
+        recovery: {
+          status: 'suppressed',
+          reason: 'no_receipt',
+          message: 'No firing receipt.',
+          attempts: 0,
+        },
+      },
+      {
+        id: 'webhook:wh-ntfy',
+        name: 'ntfy Backup',
+        firing: {
+          status: 'suppressed',
+          reason: 'disabled',
+          message: 'Destination is disabled.',
+          attempts: 0,
+        },
+        recovery: {
+          status: 'suppressed',
+          reason: 'no_receipt',
+          message: 'No firing receipt.',
+          attempts: 0,
+        },
+      },
+      {
+        id: 'webhook:wh-deleted-email',
+        name: 'Email',
+        firing: {
+          status: 'failed',
+          reason: 'authentication',
+          message: 'HTTP 401.',
+          attempts: 1,
+          failureClass: 'authentication',
+        },
+        recovery: {
+          status: 'suppressed',
+          reason: 'no_receipt',
+          message: 'No firing receipt.',
+          attempts: 0,
+        },
+      },
+      {
+        id: 'destination:email-hash',
+        name: 'Email',
+        firing: {
+          status: 'failed',
+          reason: 'tls',
+          message: 'TLS handshake failed.',
+          attempts: 1,
+          failureClass: 'tls',
+        },
+        recovery: {
+          status: 'suppressed',
+          reason: 'no_receipt',
+          message: 'No firing receipt.',
+          attempts: 0,
+        },
+      },
+      {
+        id: 'destination:apprise-hash',
+        name: 'Apprise',
+        firing: {
+          status: 'passed',
+          reason: 'accepted',
+          message: 'Alert accepted.',
+          attempts: 1,
+        },
+        recovery: {
+          status: 'passed',
+          reason: 'accepted',
+          message: 'Recovery accepted.',
+          attempts: 1,
+        },
+      },
+    ];
+    vi.mocked(NotificationsAPI.listRehearsals).mockResolvedValue([run]);
+
+    const webhooks = [
+      {
+        id: 'wh-discord',
+        name: 'Discord Ops',
+        url: 'https://discord.com/api/webhooks/1/a',
+        method: 'POST',
+        service: 'discord',
+        enabled: true,
+        headers: {},
+      },
+      {
+        id: 'wh-ntfy',
+        name: 'ntfy Backup',
+        url: 'https://ntfy.sh/backup',
+        method: 'POST',
+        service: 'ntfy',
+        enabled: false,
+        headers: {},
+      },
+    ];
+
+    render(() => (
+      <AlertDeliveryRehearsal
+        webhooks={webhooks}
+        destinationsAvailable
+        emailEnabled={false}
+        appriseEnabled
+        onJumpToDestination={onJump}
+      />
+    ));
+    open();
+
+    const discordRow = within(await screen.findByRole('listitem', { name: 'Discord Ops' }));
+    expect(discordRow.queryByTestId('rehearsal-destination-state')).toBeNull();
+    fireEvent.click(discordRow.getByRole('button', { name: 'Open settings for Discord Ops' }));
+    expect(onJump).toHaveBeenCalledWith({
+      type: 'webhook',
+      sectionId: 'webhook-notifications',
+      webhookId: 'wh-discord',
+    });
+
+    const ntfyRow = within(screen.getByRole('listitem', { name: 'ntfy Backup' }));
+    expect(ntfyRow.getByTestId('rehearsal-destination-state')).toHaveTextContent('Disabled');
+    fireEvent.click(ntfyRow.getByRole('button', { name: 'Open settings for ntfy Backup' }));
+    expect(onJump).toHaveBeenCalledWith({
+      type: 'webhook',
+      sectionId: 'webhook-notifications',
+      webhookId: 'wh-ntfy',
+    });
+
+    const emailNamedItems = screen.getAllByRole('listitem', { name: 'Email' });
+    expect(emailNamedItems).toHaveLength(2);
+    // Deleted webhook literally named "Email" must resolve as Removed, not the Email panel.
+    const deletedWebhookRow = within(emailNamedItems[0]);
+    expect(deletedWebhookRow.getByTestId('rehearsal-destination-state')).toHaveTextContent(
+      'Removed',
+    );
+    expect(deletedWebhookRow.queryByTestId('rehearsal-jump-destination')).toBeNull();
+
+    // Actual Email destination (hashed ID) resolves as Disabled and links to #email-notifications.
+    const emailRow = within(emailNamedItems[1]);
+    expect(emailRow.getByTestId('rehearsal-destination-state')).toHaveTextContent('Disabled');
+    fireEvent.click(emailRow.getByRole('button', { name: 'Open settings for Email' }));
+    expect(onJump).toHaveBeenCalledWith({
+      type: 'email',
+      sectionId: 'email-notifications',
+    });
+
+    // Healthy enabled Apprise omits Open settings and state badges.
+    const appriseRow = within(screen.getByRole('listitem', { name: 'Apprise' }));
+    expect(appriseRow.queryByTestId('rehearsal-destination-state')).toBeNull();
+    expect(appriseRow.queryByTestId('rehearsal-jump-destination')).toBeNull();
+
+    // Fail-closed when destinationsAvailable is false.
+    cleanup();
+    render(() => (
+      <AlertDeliveryRehearsal
+        webhooks={[]}
+        destinationsAvailable={false}
+        emailEnabled={false}
+        appriseEnabled={false}
+        onJumpToDestination={onJump}
+      />
+    ));
+    open();
+    await screen.findByRole('listitem', { name: 'Discord Ops' });
+    expect(screen.queryByTestId('rehearsal-destination-state')).toBeNull();
+    expect(screen.queryByTestId('rehearsal-jump-destination')).toBeNull();
+  });
 });
