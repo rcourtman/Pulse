@@ -55,6 +55,25 @@ class TransparencyDocsTest(unittest.TestCase):
                 self.assertIn("same required checks and full 24-hour soak", text)
                 self.assertNotIn("can bring", text)
 
+    def test_release_guide_matches_mirror_and_explains_preview_feature_eligibility(self):
+        canonical = (ROOT / "docs/RELEASE_PROCESS.md").read_text(encoding="utf-8")
+        mirror = (ROOT / "frontend-modern/public/docs/RELEASE_PROCESS.md").read_text(encoding="utf-8")
+        self.assertEqual(canonical, mirror)
+
+        text = " ".join(canonical.split()).replace("**", "")
+        self.assertIn(
+            "Preview-stage features (features tagged Preview) are shown only in packaged alpha and beta builds",
+            text,
+        )
+        self.assertIn(
+            "an RC carries the stable feature set with Preview-stage features turned off",
+            text,
+        )
+        self.assertIn(
+            "Switching your update channel to Preview on a stable or RC build does not enable Preview-stage features",
+            text,
+        )
+
     def test_patch_policy_is_not_claimed_as_available_delivery(self):
         for directory in ("docs", "frontend-modern/public/docs"):
             path = ROOT / directory / "RELEASE_PROCESS.md"
