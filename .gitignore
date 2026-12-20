@@ -207,6 +207,9 @@ docs/release-control/*
 docs/release-control/v6/*
 !docs/release-control/v6/README.md
 !docs/release-control/v6/status.schema.json
+!docs/release-control/v6/candidate-repairs/
+docs/release-control/v6/candidate-repairs/*
+!docs/release-control/v6/candidate-repairs/v*-rc.*.json
 !docs/release-control/v6/internal/
 docs/release-control/v6/internal/*
 !docs/release-control/v6/internal/*.md

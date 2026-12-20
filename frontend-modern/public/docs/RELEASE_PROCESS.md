@@ -42,7 +42,7 @@ deployment-specific update behaviour.
 
 ### Scheduled betas
 
-Between stable releases, a beta is cut from `main` every **two days** when
+Until the first RC, a beta is cut from `main` every **two days** when
 there are changes since the previous beta. Each carries everything on `main`
 at its cut, not just the fixes named in an issue reply. Once a beta for the
 next minor exists, no new beta is cut within 24 hours of the release candidate
@@ -80,11 +80,11 @@ Releases follow a fixed schedule rather than individual judgment.
    since that release. The next release candidate becomes eligible **one day
    earlier**, reserving the full 24-hour soak. Preparation and qualification can
    move publication later. Nothing brings that cut forward: an important fix ships
-   in the next beta. Every candidate is cut unchanged (apart from release metadata)
+   in the next beta. The first candidate is cut unchanged (apart from release metadata)
    from the latest published beta of that minor that has been public for at least
    24 hours, never directly from `main`. If no qualifying beta exists yet, a beta
    is cut from `main` first and observed for 24 hours before the candidate cuts
-   from it. Nothing is selected for a candidate or added to it afterwards.
+   from it.
 2. **Qualify and publish it.** Required checks include targeted tests, installation
    smoke checks, release-pipeline validation, and recorded rollback instructions.
    RCs also run the integration checks required for stable releases. Release notes
@@ -99,11 +99,12 @@ Releases follow a fixed schedule rather than individual judgment.
 
 - The weekly release is the next minor version: after `6.6.0` comes `6.7.0`.
   A stable patch does not restart this weekly clock.
-- Only an open issue labelled `release-blocker` stops a promotion. That label marks
-  something that worked in the current stable release but is broken in the
-  candidate. Each such issue is closed once its fix is on `main`. When every one is
-  closed, a new beta is cut from `main`, observed for 24 hours, and used to cut a
-  fresh candidate that starts its own 24-hour soak.
+- Once an RC is published, that version never goes back to beta. If you
+  installed an RC, your next update for that version is a higher RC or stable.
+- A confirmed regression in the candidate or a problem that prevents release
+  can block promotion. A delivery failure is retried with the same source.
+  If a source change is necessary, the replacement starts from the published
+  RC and includes only reviewed fixes for those blockers.
 - Successive candidates for the same version are published at least **24 hours**
   apart. Time spent on a beta does not count towards an RC's soak.
 - A defect that the current stable release already has is fixed on `main` and ships
@@ -113,8 +114,7 @@ Releases follow a fixed schedule rather than individual judgment.
 Work merged during a candidate's soak waits for the next cycle's betas and
 candidate. Only a `release-blocker` requires a fresh candidate, and an important fix
 alone does not replace a soaking candidate or bring stable publication forward.
-Every replacement goes through a new beta from `main` (carrying everything on
-`main` at that beta's cut) and then through the same required checks and full
+Every replacement goes through the same required checks and a new full
 24-hour soak.
 
 ### Limited stable patches

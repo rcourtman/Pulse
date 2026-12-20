@@ -52,7 +52,10 @@ class TransparencyDocsTest(unittest.TestCase):
                 self.assertIn("latest published beta of that minor that has been public for at least 24 hours", text)
                 self.assertIn("Only a `release-blocker` requires a fresh candidate", text)
                 self.assertIn("does not replace a soaking candidate or bring stable publication forward", text)
-                self.assertIn("same required checks and full 24-hour soak", text)
+                self.assertIn("Once an RC is published, that version never goes back to beta", text)
+                self.assertIn("starts from the published RC and includes only reviewed fixes", text)
+                self.assertIn("same required checks and a new full 24-hour soak", text)
+                self.assertNotIn("Every replacement goes through a new beta", text)
                 self.assertNotIn("can bring", text)
 
     def test_release_guide_matches_mirror_and_explains_preview_feature_eligibility(self):
