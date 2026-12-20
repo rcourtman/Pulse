@@ -1560,6 +1560,21 @@ displayed units are rounded. Container, process and whole-device counters have
 different scopes and must not be added together or compared as interchangeable
 measurements. A failed, denied or empty read is unavailable, not zero activity.
 
+For supported write-rate controls and storage health, see
+[Disk Write Tuning](METRICS_HISTORY.md#advanced-disk-write-tuning)
+(`PULSE_METRICS_ROLLUP_INTERVAL` to lengthen aggregation rollups, and the
+storage-lifetime boundaries for `PULSE_METRICS_DB_PATH`),
+[Persistence Health and Stall Detection](METRICS_HISTORY.md#persistence-health-and-stall-detection),
+and [Store Health Stats](METRICS_HISTORY.md#store-health-stats-apimetrics-storestats)
+(`GET /api/metrics-store/stats` for `writeStalled`, `consecutiveWriteErrors`,
+and `droppedBatches` if a `metrics-persistence` alert appears). Starting in
+`v6.11.0` builds, primary-key ordered `metrics.db` flush batches and incremental
+auto-vacuum reduce SQLite WAL write amplification and reclaim freed pages
+without manual `VACUUM`. Starting in `v6.12.0` builds (not in `v6.10.0` or
+`v6.11.0`), Pulse also skips unchanged 1-minute SQLite active-alert checkpoints,
+idle alerts-directory `fsync` calls, and unchanged 5-minute JSON-fallback
+`alert-history.json` rewrites.
+
 Keep persistent data on durable storage. Do not delete or truncate history,
 incident, queue or audit files, remove database indexes, or move the data
 directory to tmpfs as a diagnostic workaround. These actions can lose evidence
