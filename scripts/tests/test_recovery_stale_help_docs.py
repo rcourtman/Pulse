@@ -402,6 +402,42 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
             with self.subTest(doc="RECOVERY.md", phrase=phrase):
                 self.assertIn(phrase, section)
 
+    def test_recovery_doc_covers_disabled_proxmox_backup_collection_cues(self) -> None:
+        doc = (ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
+        pbs = (ROOT / "docs/PBS.md").read_text(encoding="utf-8")
+        section = " ".join(
+            doc.split("### Partial reads, unread sources and undated entries\n", 1)[1]
+            .split("\n## ", 1)[0]
+            .split()
+        )
+
+        self.assertIn("### PBS status and jobs work, but no backups are listed", pbs)
+        for phrase in (
+            "**Backup polling or per-connection collection turned off:**",
+            "**Backup polling is turned off.**",
+            "**Open General settings**",
+            "(Backup monitoring off)",
+            "(Backup snapshots off)",
+            "(Datastore monitoring off)",
+            "**Open Infrastructure settings**",
+            "hidden in read-only or restricted sessions",
+            "`· Polling off`",
+            "**Protected at last read**",
+            "`· Collection off`",
+            "**Protected (active sources)**",
+            "**Backup collection is turned off for some connections**",
+            "**Backup polling off**",
+            "**Backup snapshots off**",
+            "**Datastore monitoring off**",
+            "**Polling off**",
+            "**Snapshots off**",
+            "**Collection off**",
+            "**Backup collection** row in expanded datastore details",
+            "PBS.md#pbs-status-and-jobs-work-but-no-backups-are-listed",
+        ):
+            with self.subTest(doc="RECOVERY.md", phrase=phrase):
+                self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()

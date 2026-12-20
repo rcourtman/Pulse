@@ -218,6 +218,29 @@ fails, instead of hiding the whole view or guessing guest coverage:
   and name the connection when multiple readers exist (including when a healthy
   namesake shares the same storage or datastore name), pointing to connection
   reachability rather than token permissions.
+- **Backup polling or per-connection collection turned off:** When global backup
+  polling is disabled or a Proxmox VE or PBS connection has backup or datastore
+  monitoring turned off, **Proxmox → Backups** surfaces an amber notice above
+  the page instead of presenting an empty list or cached green coverage as
+  current. When global polling is off, the banner reads **Backup polling is
+  turned off.** and includes **Open General settings** when your session can
+  read system settings. When per-connection collection is off, the banner names
+  the affected connections with `(Backup monitoring off)`, `(Backup snapshots
+  off)`, or `(Datastore monitoring off)` and includes **Open Infrastructure
+  settings** when your session can read infrastructure settings. Both links are
+  hidden in read-only or restricted sessions. **Backup health** switches a green
+  protected verdict indicator to amber with `· Polling off` (and **Protected at
+  last read**) or `· Collection off` (and **Protected (active sources)**) while
+  keeping exact counts visible. An empty **By date** list shows **Backup polling
+  is turned off** or **Backup collection is turned off for some connections**,
+  explaining that missing restore points do not mean no backups exist. Affected
+  **Backup servers** rows switch a green reachability dot to amber, add
+  **Backup polling off**, **Backup snapshots off**, or **Datastore monitoring
+  off** in the server header, replace a bare `0 listed` **Backups** cell with
+  **Polling off**, **Snapshots off**, or **Collection off** (and qualify
+  non-zero counts), and add a **Backup collection** row in expanded datastore
+  details without hiding capacity or jobs. See
+  [PBS status and jobs work, but no backups are listed](PBS.md#pbs-status-and-jobs-work-but-no-backups-are-listed).
 - **Undated entries under a day filter:** Selecting a bar in **Backup jobs**
   matches only entries with a known date. When matching entries have
   unavailable or future dates, **By date** notes that entries with unknown

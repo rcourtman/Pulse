@@ -676,6 +676,20 @@ backup-collection gates before changing PBS permissions or recreating tokens:
      Pulse version, whether the datastore appears under **Backup servers**, and
      whether PBS access logs show any group or snapshot requests.
 
+**Proxmox → Backups** surfaces these disabled gates directly on the page so a
+reachable PBS server does not look active while backup collection is off. An
+amber banner names disabled global polling (**Backup polling is turned off.**,
+with **Open General settings** when permitted) or affected connections
+(`(Backup snapshots off)` or `(Datastore monitoring off)`, with **Open
+Infrastructure settings** when permitted). **Backup health** switches a green
+protected indicator to amber with `· Polling off` or `· Collection off`, and
+affected **Backup servers** rows add **Backup polling off**, **Backup snapshots
+off**, or **Datastore monitoring off** to the server header, show **Polling
+off**, **Snapshots off**, or **Collection off** in the **Backups** cell instead
+of a bare `0 listed`, and include a **Backup collection** row in expanded
+datastore details while keeping capacity, jobs, and non-zero counts visible. See
+[Partial reads, unread sources and undated entries](RECOVERY.md#partial-reads-unread-sources-and-undated-entries).
+
 To see why Pulse did not start a scan, temporarily select **Debug** in
 **Settings → Support → System Logs** and filter for `Skipping PBS backup polling
 this cycle`. Match the `instance` and read the `reason`:
