@@ -2483,3 +2483,25 @@ saved-credential retention rules in `allowPreservingSavedSMTPDestination` and
 `TestNotificationHandlers/GetEmailConfig`,
 `TestNotificationHandlers/GetEmailConfig_WithoutSavedPassword`,
 `TestSavedSMTPPasswordStaysWithItsServer`, and `notifications.test.ts`.
+
+### Built-in webhook templates render alert-type units (20 December 2026)
+
+Every built-in webhook template in `internal/notifications/webhook_templates.go`
+renders value and threshold through `{{.ValueFormatted}}` and
+`{{.ThresholdFormatted}}`. No template derives a unit from `.Type`.
+`prepareWebhookDataAtPublicURL` fills both fields from the rounded payload
+`Value` and `Threshold` via `formatMetricValue` and `formatMetricThreshold`.
+Those share `metricUnit` with email:
+
+- `%` for `cpu`, `memory`, `disk`, `usage`, `disk-wearout`,
+  `docker-container-memory-limit` and `docker-service-health`
+- ` MB/s` for `diskRead`, `diskWrite`, `networkIn` and `networkOut`
+- `°C` for `temperature`, `diskTemperature` and `disk_temperature`
+- no unit for state, age and count alerts
+
+`pushoverBuiltInFiringDetailsLen` counts the same formatted strings.
+`TestBuiltInWebhookTemplatesRenderAlertTypeUnits` and
+`TestBuiltInWebhookTemplatesDoNotHardCodeMetricUnits` in
+`internal/notifications/webhook_metric_units_test.go` pin the rendered units
+and the absence of hard-coded units. `scripts/tests/test_webhook_verification_docs.py`
+pins the matching `docs/WEBHOOKS.md` text.

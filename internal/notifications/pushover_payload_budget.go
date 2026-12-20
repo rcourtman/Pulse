@@ -118,11 +118,10 @@ func pushoverBuiltInFiringDetailsLen(data WebhookPayloadData) int {
 	if data.Type != "" {
 		b.WriteString(strings.ToUpper(data.Type[:1]) + strings.ToLower(data.Type[1:]))
 	}
-	if data.Type == "diskRead" || data.Type == "diskWrite" {
-		fmt.Fprintf(&b, "\n• Value: %.1f MB/s\n• Threshold: %.0f MB/s", data.Value, data.Threshold)
-	} else {
-		fmt.Fprintf(&b, "\n• Value: %.1f%%\n• Threshold: %.0f%%", data.Value, data.Threshold)
-	}
+	b.WriteString("\n• Value: ")
+	b.WriteString(data.ValueFormatted)
+	b.WriteString("\n• Threshold: ")
+	b.WriteString(data.ThresholdFormatted)
 	b.WriteString("\n• Duration: ")
 	b.WriteString(data.Duration)
 	return utf8.RuneCountInString(b.String())
