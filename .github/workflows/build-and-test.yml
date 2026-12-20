@@ -77,7 +77,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       # Selection routes execution, not the required Frontend verdict.
-      help_only: ${{ steps.help-scope.outputs.selected == 'true' && 'true' || 'false' }}
+      help_only: ${{ (steps.help-scope.outputs.selected == 'true' || steps.docs-help.outputs.selected == 'true') && 'true' || 'false' }}
       code: ${{ steps.help-scope.outputs.selected == 'true' && 'false' || steps.filter.outputs.code }}
       component_only: ${{ steps.component.outputs.only }}
       # Both matrices use one allocation. An unavailable output keeps the
@@ -298,6 +298,38 @@ jobs:
             echo "Main push modifies only mirrored Help guides and their tests; Frontend requires the focused proof."
             echo "selected=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # A documentation-only change to main skips the application suites, but
+      # the rendered Help unit tests pin guide content (#7139 turned main's
+      # required Frontend red that way). Run the same focused Help proof and
+      # make the required Frontend verdict depend on it. A failed or
+      # unexpected reclassification fails this job, and so Frontend, closed.
+      - name: Identify a documentation-only change needing Help proof
+        id: docs-help
+        if: >-
+          steps.filter.outputs.code == 'false' &&
+          ((github.event_name == 'pull_request' && github.base_ref == 'main') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          TESTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          route=$(python3 scripts/ci_docs_only.py --route --base "$BASE_SHA" --head "$TESTED_SHA")
+          case "$route" in
+            docs)
+              if [[ "$(git rev-parse --verify HEAD)" != "$TESTED_SHA" ]]; then
+                echo "::error::Documentation checkout does not match the admitted source."
+                exit 1
+              fi
+              echo "Documentation-only change; Frontend requires the focused Help proof."
+              echo "selected=true" >> "$GITHUB_OUTPUT" ;;
+            runtime|diagnostic-recipes)
+              echo "Not a documentation-only route ($route); Help proof is not selected." ;;
+            *)
+              echo "::error::Unexpected documentation route: $route"
+              exit 1 ;;
+          esac
 
   triage-helper:
     name: Issue metadata and silent triage policy
@@ -748,7 +780,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Set up Node.js for main-push Help checks
+      - name: Set up Node.js for selected Help checks
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'

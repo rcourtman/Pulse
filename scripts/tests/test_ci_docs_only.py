@@ -421,6 +421,46 @@ class GitClassifierTest(unittest.TestCase):
         self.commit()
         self.assertEqual(self.help_scope(base, head), "")  # tested checkout does not match
 
+    def docs_help(self, base, head):
+        return self.run_help_step("Identify a documentation-only change needing Help proof",
+                                  BASE_SHA=base, TESTED_SHA=head)
+
+    def test_documentation_only_change_selects_help_proof_and_code_change_does_not(self):
+        base = self.add_help_fixture()
+        for guide in GUIDES:
+            self.write(guide, "# Guide-only update\n")
+        docs = self.commit()
+        # The ordinary classifier skips the application suites for this change.
+        self.assertEqual(self.classify(base, docs)["code"], "false")
+        result, output = self.docs_help(base, docs)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output, "selected=true\n")
+        self.assertIn("requires the focused Help proof", result.stdout)
+
+        self.write("frontend-modern/src/Docs.tsx", "// changed source\n")
+        code = self.commit()
+        self.assertEqual(self.classify(docs, code)["code"], "true")
+        result, output = self.docs_help(docs, code)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output, "")
+
+    def test_documentation_help_selection_fails_closed(self):
+        base = self.add_help_fixture()
+        self.write(GUIDES[0], "# Guide-only update\n")
+        docs = self.commit()
+        self.write("docs/another.md", "# Later edit\n")
+        self.commit()
+        result, output = self.docs_help(base, docs)  # checkout differs from admitted source
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("checkout does not match", result.stdout)
+        self.assertEqual(output, "")
+        for program in ("raise SystemExit(42)\n", "print('maybe')\n"):
+            with self.subTest(program=program):
+                self.write("scripts/ci_docs_only.py", program)
+                result, output = self.docs_help(base, docs)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(output, "")
+
     def test_protected_merge_compares_the_first_parent_not_the_topic(self):
         base = self.add_help_fixture()
         self.update_help_fixture()
