@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "46f7d2f6e6cf00f556184a7279dc76635c66aebe",
+  "verified_at": "2026-12-20T17:42:51Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/notifications.ts",
+    "frontend-modern/src/components/Alerts/DestinationSeveritySelect.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts",
+    "frontend-modern/src/features/alerts/AlertPushDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/helpers.ts",
+    "frontend-modern/src/features/alerts/types.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/notificationMinimumSeverity.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/notifications.ts": "e7b8b3cd579b1129a02906e5bfb59a9c930101ba19d29e389d316bf9cae5592d",
+    "frontend-modern/src/components/Alerts/DestinationSeveritySelect.tsx": "754b4ab8de257040f18d1bdfc4ee7441bfb7c3d9fd4a350c6c8987cc8311ec08",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "25d731212d695ea1df5d7368152a589736f3f5a7c2089232cc3ffec508368fd6",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts": "fd0c481a036baee460ecf0ba5f8063d923ff7b9a819f662cdeb161c3c8d9cbd1",
+    "frontend-modern/src/features/alerts/AlertPushDestinationsSection.tsx": "f50c217170bc6a06ac9a888c71f62f1fb40fe48623e43ba7ed09dedf8a527cb1",
+    "frontend-modern/src/features/alerts/helpers.ts": "416896aa0cfe2c183e48032fb15c7cf57011cbc6bb9e154a6a087a631add62b5",
+    "frontend-modern/src/features/alerts/types.ts": "1a62ad9cb52e4dc6b969beb5f9b2432b5fbc1ea0a9d229884f870e0508907e6a",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "32eeab855184fdcd50ae8cab1ffe8338b88e29be38a702dedf1a34c2994d9cb7",
+    "frontend-modern/src/utils/notificationMinimumSeverity.ts": "ae937d4eb92f0c5f1bdbd6362b606bf3dc5236ad26170858f504d45fb2a78aac"
+  },
+  "routes": [
+    "/alerts/notifications Destinations tab: production DestinationsTab, WebhookConfig list/editor, email and Apprise sections mounted with synthetic configs in an uncommitted Vite fixture built from 46f7d2f6e6 (after) and 65e9efe10c (before); synthetic local evidence, not a new application route"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Before (main 65e9efe10c, same fixture): webhook, email and Apprise severity selects offer All alerts / Warnings and critical alerts / Critical alerts only; a saved warning-only value shows as All alerts on the webhook card chip and editor and as a blank email/Apprise select.",
+    "After, default: all three destination selects offer All alerts, Warnings and critical alerts, Warning alerts only, Critical alerts only in that order; the existing warning floor stays selected.",
+    "After, persisted/reloaded: a saved warning-only value renders as Warning alerts only on the webhook card chip, webhook editor, email and Apprise selects; the Urgent pager webhook keeps Critical alerts only.",
+    "Merged with main's persistent destination test diagnostics (#7150): a failed card Test shows the Test failed / Connectivity failure banner on the card and in the editor at both widths, before and after; changing severity to Warning alerts only in the editor keeps the banner and appends 'Settings changed since this test. Send another test to verify.'",
+    "Help text wraps fully under the select at 1440 and 390; selects span 49-1391px desktop and 23-367px phone; page-level horizontal overflow 0 at both widths. Desktop and phone before/after captures of the webhook card, persisted email severity block, card test-failed banner, editor banner after change and focused editor severity select were viewed as rendered images; remaining captures were checked through the recorded DOM readings.",
+    "No page errors and no off-origin requests. The only console entries are the fixture's synthetic external-watchdog status stub, present identically before and after, and the expected 400 from the stubbed test POST."
+  ],
+  "interactions": [
+    "Clicked Test on the Ops channel webhook card against a stubbed 400 connectivity failure on POST /api/notifications/test (one request, no delivery) and captured the card banner.",
+    "Opened the webhook editor with Edit, focused the Minimum alert severity select and changed it from Warnings and critical alerts to Warning alerts only (before side: Critical alerts only); the select kept focus and the new value at both widths, and the test-result banner was re-read after the change.",
+    "Focused the email and Apprise Minimum alert severity selects and captured their help blocks; reloaded the fixture with a saved warning-only configuration to inspect persisted state across card, editor, email and Apprise.",
+    "All other non-GET API requests were aborted and counted (none occurred); no save or notification was sent."
+  ],
+  "browser": "Playwright 1.56.1 via pulse-worker-browser, headless Chromium 141.0.7390.37 (desktop 1440x900; 390x844 mobile touch emulation)"
+}
