@@ -466,4 +466,54 @@ describe('useAlertDestinationsState', () => {
     expect(NotificationsAPI.getEmailConfig).toHaveBeenCalledTimes(1);
     expect(RelayAPI.getConfig).not.toHaveBeenCalled();
   });
+
+  it('clears entered SMTP password and advances saved destination metadata after a clean save', async () => {
+    vi.mocked(NotificationsAPI.getEmailConfig).mockResolvedValueOnce({
+      enabled: true,
+      provider: '',
+      server: 'smtp.old.example.test',
+      port: 587,
+      username: 'ops',
+      password: '',
+      hasPassword: true,
+      from: 'alerts@example.test',
+      to: ['ops@example.test'],
+      tls: false,
+      startTLS: true,
+      rateLimit: 60,
+    });
+    vi.mocked(NotificationsAPI.getAppriseConfig).mockResolvedValueOnce({ enabled: false });
+    vi.mocked(NotificationsAPI.getWebhooks).mockResolvedValueOnce([]);
+    vi.mocked(AlertsAPI.getDeadManConfig).mockResolvedValueOnce({ pingUrl: '', configured: false });
+    vi.mocked(NotificationsAPI.updateEmailConfig).mockResolvedValueOnce({ success: true });
+    vi.mocked(NotificationsAPI.updateAppriseConfig).mockResolvedValueOnce({ enabled: false });
+    vi.mocked(AlertsAPI.updateDeadManConfig).mockResolvedValueOnce({
+      success: true,
+      configured: false,
+    });
+
+    const { result } = renderHook(() =>
+      useAlertDestinationsState({ activeTab: () => 'destinations' }),
+    );
+    await result.loadDestinations();
+    expect(result.emailConfig().hasPassword).toBe(true);
+    expect(result.emailConfig().savedServer).toBe('smtp.old.example.test');
+
+    result.setEmailConfig({
+      ...result.emailConfig(),
+      server: 'smtp.new.example.test',
+      port: 465,
+      tls: true,
+      startTLS: false,
+      password: 'fresh-secret-password',
+    });
+    await result.saveDestinations();
+
+    expect(result.emailConfig().password).toBe('');
+    expect(result.emailConfig().hasPassword).toBe(true);
+    expect(result.emailConfig().savedServer).toBe('smtp.new.example.test');
+    expect(result.emailConfig().savedPort).toBe(465);
+    expect(result.emailConfig().savedTls).toBe(true);
+    expect(result.emailConfig().savedStartTLS).toBe(false);
+  });
 });

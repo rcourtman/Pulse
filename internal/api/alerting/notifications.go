@@ -244,6 +244,20 @@ func (h *NotificationHandlers) getReadState(ctx context.Context) unifiedresource
 	return fallback
 }
 
+// emailConfigResponse is the API projection of an EmailConfig. The stored
+// password never leaves the server; callers only learn whether one is saved,
+// matching how the Apprise handler reports hasApiKey.
+type emailConfigResponse struct {
+	notifications.EmailConfig
+	HasPassword bool `json:"hasPassword"`
+}
+
+func redactEmailConfig(config notifications.EmailConfig) emailConfigResponse {
+	response := emailConfigResponse{EmailConfig: config, HasPassword: config.Password != ""}
+	response.Password = ""
+	return response
+}
+
 // GetEmailConfig returns the current email configuration
 func (h *NotificationHandlers) GetEmailConfig(w http.ResponseWriter, r *http.Request) {
 	monitor := h.requireConfiguredMonitor(w, r)
@@ -252,11 +266,8 @@ func (h *NotificationHandlers) GetEmailConfig(w http.ResponseWriter, r *http.Req
 	}
 	config := monitor.GetNotificationManager().GetEmailConfig()
 
-	// For security, don't return the password
-	config.Password = ""
-
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(config)
+	json.NewEncoder(w).Encode(redactEmailConfig(config))
 }
 
 // UpdateEmailConfig updates the email configuration

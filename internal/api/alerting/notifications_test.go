@@ -459,10 +459,30 @@ func TestNotificationHandlers(t *testing.T) {
 		h.GetEmailConfig(w, req)
 
 		assert.Equal(t, 200, w.Code)
-		var resp notifications.EmailConfig
+		var resp map[string]any
 		_ = json.Unmarshal(w.Body.Bytes(), &resp)
-		assert.Equal(t, "smtp.example.com", resp.SMTPHost)
-		assert.Empty(t, resp.Password) // Should be redacted
+		assert.Equal(t, "smtp.example.com", resp["server"])
+		assert.Equal(t, "", resp["password"]) // Should be redacted
+		assert.Equal(t, true, resp["hasPassword"])
+	})
+
+	t.Run("GetEmailConfig_WithoutSavedPassword", func(t *testing.T) {
+		cfg := notifications.EmailConfig{
+			Enabled:  true,
+			SMTPHost: "smtp.example.com",
+		}
+		mockManager.On("GetEmailConfig").Return(cfg).Once()
+
+		req := httptest.NewRequest("GET", "/api/notifications/email", nil)
+		w := httptest.NewRecorder()
+		h.GetEmailConfig(w, req)
+
+		assert.Equal(t, 200, w.Code)
+		var resp map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &resp)
+		assert.Equal(t, "smtp.example.com", resp["server"])
+		assert.Equal(t, "", resp["password"])
+		assert.Equal(t, false, resp["hasPassword"])
 	})
 
 	t.Run("UpdateEmailConfig", func(t *testing.T) {

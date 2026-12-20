@@ -86,6 +86,7 @@ describe('alert settings save acknowledgement', () => {
     vi.mocked(NotificationsAPI.getEmailConfig).mockResolvedValue({
       enabled: true,
       server: 'smtp.saved.example.test',
+      from: 'alerts@example.test',
       to: ['ops@example.test'],
     } as never);
     vi.mocked(NotificationsAPI.updateEmailConfig).mockResolvedValue({ success: true });

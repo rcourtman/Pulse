@@ -6068,3 +6068,36 @@ operators can add, edit, validate, and reset per-guest `freshHours` and
   `BackupGuestFreshnessOverridesCard.test.tsx`, `backupFreshnessDocs.test.ts`,
   `alertsConfigurationModel.test.ts`, and before/after browser captures on
   `/alerts/thresholds/proxmox#backups`.
+
+### Email destination inline validation, saved-password re-entry guard, and test gating (20 December 2026)
+
+`EmailProviderSelect.tsx`, `alertEmailPresentation.ts`,
+`useAlertsConfigurationState.ts`, `useAlertDestinationsState.ts`, and
+`useAlertDestinationsTabState.ts` align **Alerts → Notifications → Email** with
+the webhook and Apprise destination validation contracts:
+
+- `getAlertEmailFromIssue` validates the `From address` (required when Email is
+  enabled, rejecting multiple or malformed addresses while accepting bare
+  `local@domain`, single-label internal hostnames, and RFC 5322 display names
+  such as `Pulse Alerts <alerts@example.com>`).
+- `getAlertEmailRecipientsIssue` detects comma-, semicolon-, and
+  space-separated multi-address lines (offering one-click `Split onto separate
+  lines`) and flags any individual malformed recipient line with its 1-based
+  line number.
+- `getAlertEmailPasswordIssue` mirrors backend `EmailConfigKeepsSMTPServer`
+  using `hasPassword` from `GET /api/notifications/email` and the saved SMTP
+  destination baseline (`savedServer`, `savedPort`, `savedTls`,
+  `savedStartTLS`): changing the SMTP server, port, or turning off encryption
+  while a password is saved renders an inline `role="alert"` beneath
+  `Password / API key` until the operator re-enters the password or reverts.
+  After a clean `PUT /api/notifications/email`, `useAlertDestinationsState`
+  clears the plaintext draft password and advances the saved destination
+  baseline.
+- `EmailProviderSelect` disables `Send test email` (with an inline hint) when
+  any blocking Email field error is present, and `testEmailConfig` validates
+  the draft client-side and sends `buildEmailConfigPayload` (trimming blank
+  recipient lines and omitting UI-only saved-credential metadata).
+- Verified by `alertEmailPresentation.test.ts`, `EmailProviderSelect.test.tsx`,
+  `useAlertsConfigurationState.test.tsx`, `useAlertDestinationsState.test.tsx`,
+  `useAlertDestinationsTabState.test.tsx`, `notifications.test.ts`, and
+  comparable before/after browser captures on `/alerts/notifications`.

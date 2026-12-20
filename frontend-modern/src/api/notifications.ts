@@ -51,6 +51,8 @@ export interface EmailConfig {
   port: number;
   username: string;
   password?: string;
+  // Responses never include the stored SMTP password; this reports whether one is saved.
+  hasPassword?: boolean;
   from: string;
   to: string[];
   tls: boolean;
@@ -617,6 +619,7 @@ export class NotificationsAPI {
       port: port ?? 587,
       username: strictString(backendConfig.username),
       password: strictString(backendConfig.password),
+      hasPassword: strictBoolean(backendConfig.hasPassword),
       from: strictString(backendConfig.from),
       to: stringArray(backendConfig.to),
       tls: strictBoolean(backendConfig.tls),

@@ -135,10 +135,16 @@ export interface Override {
 }
 
 // The editor offers only settings backed by the public email configuration.
-// Normalization supplies concrete password/rate-limit values for form controls.
+// Normalization supplies concrete password/rate-limit values for form controls
+// and retains the last saved SMTP destination metadata for re-entry checks.
 export interface UIEmailConfig extends EmailConfig {
   password: string;
   rateLimit: number;
+  hasPassword?: boolean;
+  savedServer?: string;
+  savedPort?: number;
+  savedTls?: boolean;
+  savedStartTLS?: boolean;
 }
 
 export interface UIAppriseConfig {
