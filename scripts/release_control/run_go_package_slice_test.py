@@ -1150,6 +1150,23 @@ sys.exit(0 if release.exists() else 13)
             shard.partition_compile_batches(['m/a/x', 'm/b/y', 'm/c/x'], batch_size=4),
             [['m/a/x', 'm/b/y']],
         )
+        # Striping across 4 lanes places adjacent tail packages into distinct batches.
+        striped = shard.partition_compile_batches([f'm/p{i}' for i in range(12)], batch_size=8, lanes=4)
+        self.assertEqual(striped, [
+            ['m/p0', 'm/p4', 'm/p8'],
+            ['m/p1', 'm/p5', 'm/p9'],
+            ['m/p2', 'm/p6', 'm/p10'],
+            ['m/p3', 'm/p7', 'm/p11'],
+        ])
+        # Small tails degrade effective_lanes so 2-3 packages still form one batch.
+        self.assertEqual(
+            shard.partition_compile_batches(['m/a', 'm/b', 'm/c'], batch_size=8, lanes=4),
+            [['m/a', 'm/b', 'm/c']],
+        )
+        self.assertEqual(
+            shard.partition_compile_batches(['m/a', 'm/b', 'm/c', 'm/d'], batch_size=8, lanes=4),
+            [['m/a', 'm/c'], ['m/b', 'm/d']],
+        )
 
     def test_test2json_command_resolves_gotooldir_and_falls_back(self):
         spec = importlib.util.spec_from_file_location('t2j_rest_shard', SHARD)
@@ -1220,6 +1237,28 @@ sys.exit(0 if release.exists() else 13)
                 self.assertEqual(fail_compiler.acquire('m/y', {'GOFLAGS': '-p=1'}), (None, None))
             self.assertEqual(run_mock.call_count, 1)
             self.assertFalse((root / 'fail' / 'batch-0').exists())
+
+            # Adjacent tail packages compile concurrently across 4 striped lanes (no lock convoy).
+            import threading
+            striped_pkgs = [f'm/s{i}' for i in range(8)]
+            striped_compiler = shard.BatchCompiler(striped_pkgs, root / 'striped', leading_single=0, batch_size=8, lanes=4)
+            barrier = threading.Barrier(4, timeout=5)
+
+            def concurrent_run(cmd, **kwargs):
+                barrier.wait()
+                out_dir = Path(cmd[cmd.index('-o') + 1])
+                for pkg in cmd[cmd.index('-o') + 2:]:
+                    (out_dir / (pkg.rsplit('/', 1)[-1] + '.test')).write_text(pkg)
+                return subprocess.CompletedProcess(cmd, 0, '', '')
+
+            with patch.object(shard.subprocess, 'run', side_effect=concurrent_run):
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    results = list(pool.map(
+                        lambda pkg: striped_compiler.acquire(pkg, {'GOFLAGS': '-p=1', 'pkgs': pkg}),
+                        striped_pkgs[:4],
+                    ))
+            self.assertEqual([st for st, _ in results], ['binary'] * 4)
+            self.assertEqual(len({b.parent for _, b in results}), 4)
 
     def test_helpers_are_part_of_the_exact_main_controls_copied_to_patches(self):
         stable_patch = (ROOT / 'scripts/release_control/stable_patch.py').read_text()
