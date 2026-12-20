@@ -1,4 +1,7 @@
 import type {
+  BackupCollectionDisabledConnection,
+  BackupCollectionDisabledReason,
+  BackupCollectionStatus,
   BackupTask,
   GuestSnapshot,
   PBSBackup,
@@ -90,7 +93,7 @@ function inventoryData(payload: unknown): Record<string, unknown> {
   return payload.data;
 }
 
-function collection<T extends { id: string }>(
+function collectionRows<T extends { id: string }>(
   data: Record<string, unknown>,
   key: string,
   shape: RowShape,
@@ -117,17 +120,70 @@ function collection<T extends { id: string }>(
   return rows;
 }
 
+const DISABLED_COLLECTION_REASONS = new Set<BackupCollectionDisabledReason>([
+  'backups_disabled',
+  'datastores_disabled',
+]);
+
+function isDisabledCollectionReason(value: unknown): value is BackupCollectionDisabledReason {
+  return (
+    typeof value === 'string' &&
+    DISABLED_COLLECTION_REASONS.has(value as BackupCollectionDisabledReason)
+  );
+}
+
+function parseBackupCollectionMeta(payload: unknown): BackupCollectionStatus | undefined {
+  if (!isRecord(payload) || payload.meta === undefined) return undefined;
+  if (!isRecord(payload.meta)) throw new BackupInventoryFormatError();
+  const raw = payload.meta.collection;
+  if (raw === undefined) return undefined;
+  if (!isRecord(raw) || typeof raw.pollingEnabled !== 'boolean') {
+    throw new BackupInventoryFormatError();
+  }
+  const rawDisabled = raw.disabledConnections;
+  if (rawDisabled === undefined) {
+    return { pollingEnabled: raw.pollingEnabled };
+  }
+  if (!Array.isArray(rawDisabled)) {
+    throw new BackupInventoryFormatError();
+  }
+  const disabledConnections: BackupCollectionDisabledConnection[] = [];
+  for (const entry of rawDisabled) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.instance !== 'string' ||
+      entry.instance.trim().length === 0 ||
+      !isDisabledCollectionReason(entry.reason)
+    ) {
+      throw new BackupInventoryFormatError();
+    }
+    disabledConnections.push({
+      instance: entry.instance.trim(),
+      reason: entry.reason,
+    });
+  }
+  return disabledConnections.length > 0
+    ? { pollingEnabled: raw.pollingEnabled, disabledConnections }
+    : { pollingEnabled: raw.pollingEnabled };
+}
+
 export function parsePVEBackupInventory(payload: unknown): PVEBackupsPayload {
   const data = inventoryData(payload);
-  return {
-    backupTasks: collection<BackupTask>(data, 'backupTasks', taskShape, true),
-    storageBackups: collection<StorageBackup>(data, 'storageBackups', archiveShape, true),
-    guestSnapshots: collection<GuestSnapshot>(data, 'guestSnapshots', snapshotShape, true),
+  const collection = parseBackupCollectionMeta(payload);
+  const parsed: PVEBackupsPayload = {
+    backupTasks: collectionRows<BackupTask>(data, 'backupTasks', taskShape, true),
+    storageBackups: collectionRows<StorageBackup>(data, 'storageBackups', archiveShape, true),
+    guestSnapshots: collectionRows<GuestSnapshot>(data, 'guestSnapshots', snapshotShape, true),
   };
+  return collection ? { ...parsed, collection } : parsed;
 }
 
 export function parsePBSBackupInventory(payload: unknown): PBSBackupsPayload {
-  return { backups: collection<PBSBackup>(inventoryData(payload), 'backups', pbsShape) };
+  const collection = parseBackupCollectionMeta(payload);
+  const parsed: PBSBackupsPayload = {
+    backups: collectionRows<PBSBackup>(inventoryData(payload), 'backups', pbsShape),
+  };
+  return collection ? { ...parsed, collection } : parsed;
 }
 
 export async function readBackupInventoryJSON(response: Response): Promise<unknown> {

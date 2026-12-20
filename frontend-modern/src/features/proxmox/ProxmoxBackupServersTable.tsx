@@ -82,6 +82,11 @@ import {
   type DatastoreFillForecast,
 } from './proxmoxBackupServerForecast';
 import {
+  getPBSBackupCollectionOffPresentation,
+  type DisabledBackupCollectionState,
+  type PBSBackupCollectionOffPresentation,
+} from './proxmoxBackupCollection';
+import {
   getPBSServerPollStaleness,
   resolvePBSServerPollStalenessAt,
   type BackupSourceFreshnessKind,
@@ -411,6 +416,7 @@ function BackupServerDatastoreContext(props: {
   row: BackupServerRow;
   inventoryState?: BackupInventoryState;
   historyIncomplete: boolean;
+  collectionOff?: PBSBackupCollectionOffPresentation | null;
   forecast?: DatastoreFillForecast | null;
   onClose?: () => void;
 }) {
@@ -478,7 +484,10 @@ function BackupServerDatastoreContext(props: {
     const pending = inventoryPendingLabel(props.inventoryState);
     if (pending) return pending;
     const listed = formatListedBackupEntries(props.row.backupCount);
-    return props.historyIncomplete ? `${listed} · ${PBS_HISTORY_GAP}` : listed;
+    const parts = [listed];
+    if (props.collectionOff) parts.push(props.collectionOff.headerBadge);
+    if (props.historyIncomplete) parts.push(PBS_HISTORY_GAP);
+    return parts.join(' · ');
   };
   const capacityTone = (): DetailValueTone | undefined => {
     const reading = capacity();
@@ -521,6 +530,15 @@ function BackupServerDatastoreContext(props: {
                         livePollStaleness()?.detail ??
                         props.row.pollStaleDetail ??
                         PBS_DATA_STALE_DETAIL,
+                      tone: 'warning' as const,
+                    },
+                  ]
+                : []),
+              ...(props.collectionOff
+                ? [
+                    {
+                      label: 'Backup collection',
+                      value: props.collectionOff.detail,
                       tone: 'warning' as const,
                     },
                   ]
@@ -811,6 +829,7 @@ function BackupServerGroupRowView(props: {
   group: BackupServerGroup;
   colSpan: number;
   historyIncomplete: boolean;
+  collectionOff?: PBSBackupCollectionOffPresentation | null;
   statusVariant: StatusIndicatorVariant;
   statusLabel: string;
   pollStaleBadge?: string;
@@ -821,14 +840,23 @@ function BackupServerGroupRowView(props: {
   onResumeMonitoring?: () => void;
 }) {
   const count = () => props.group.datastoreCount;
+  const effectiveStatusVariant = (): StatusIndicatorVariant =>
+    props.collectionOff && props.statusVariant === 'success' ? 'warning' : props.statusVariant;
+  const effectiveStatusLabel = () =>
+    props.collectionOff && props.statusVariant === 'success'
+      ? `${props.statusLabel} · ${props.collectionOff.statusSuffix}`
+      : props.statusLabel;
   return (
     <tr class={getGroupedTableRowClass()} data-backup-server-group={props.group.serverName}>
       <td colspan={props.colSpan} class={getGroupedTableRowCellClass()}>
-        <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" title={props.statusLabel}>
+        <div
+          class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
+          title={effectiveStatusLabel()}
+        >
           <StatusDot
-            variant={props.statusVariant}
-            title={props.statusLabel}
-            ariaLabel={props.statusLabel}
+            variant={effectiveStatusVariant()}
+            title={effectiveStatusLabel()}
+            ariaLabel={effectiveStatusLabel()}
             size="xs"
           />
           <ResourceNameWithWebInterfaceLink
@@ -911,6 +939,17 @@ function BackupServerGroupRowView(props: {
         </Show>
         {/* History is a separate reading from connection, capacity and jobs.
             Keep it visible even when the layout has no Backups column. */}
+        <Show when={props.collectionOff}>
+          {(off) => (
+            <span
+              class={`pl-3.5 ${STALE_NOTE_CLASS}`}
+              title={off().detail}
+              data-backup-server-collection-off={off().reason}
+            >
+              {off().headerBadge}
+            </span>
+          )}
+        </Show>
         <Show when={props.historyIncomplete}>
           <span class={`pl-3.5 ${STALE_NOTE_CLASS}`}>Backup history incomplete</span>
         </Show>
@@ -923,6 +962,7 @@ type BackupServerGroupRowProps = {
   group: BackupServerGroup;
   colSpan: number;
   historyIncomplete: boolean;
+  collectionOff?: PBSBackupCollectionOffPresentation | null;
   operatorSummary?: ResourceOperatorMonitoringSummary | null;
   canResumeMonitoring?: boolean;
   resumingMonitoring?: boolean;
@@ -958,6 +998,7 @@ function LiveStaleBackupServerGroupRow(props: BackupServerGroupRowProps) {
       group={props.group}
       colSpan={props.colSpan}
       historyIncomplete={props.historyIncomplete}
+      collectionOff={props.collectionOff}
       statusVariant={liveStatus().variant}
       statusLabel={liveStatus().label}
       pollStaleBadge={liveStaleness().badge}
@@ -979,6 +1020,7 @@ function BackupServerGroupRow(props: BackupServerGroupRowProps) {
           group={props.group}
           colSpan={props.colSpan}
           historyIncomplete={props.historyIncomplete}
+          collectionOff={props.collectionOff}
           statusVariant={props.group.statusVariant}
           statusLabel={props.group.statusLabel}
           pollStaleBadge={props.group.pollStaleBadge}
@@ -994,6 +1036,7 @@ function BackupServerGroupRow(props: BackupServerGroupRowProps) {
         group={props.group}
         colSpan={props.colSpan}
         historyIncomplete={props.historyIncomplete}
+        collectionOff={props.collectionOff}
         operatorSummary={props.operatorSummary}
         canResumeMonitoring={props.canResumeMonitoring}
         resumingMonitoring={props.resumingMonitoring}
@@ -1008,6 +1051,7 @@ export function ProxmoxBackupServersTable(props: {
   backups?: readonly PBSBackup[];
   backupInventoryState?: BackupInventoryState;
   incompleteHistoryReaders?: ReadonlySet<string>;
+  disabledCollection?: DisabledBackupCollectionState | null;
   emptyIcon?: JSX.Element;
   layoutWidth?: Accessor<number | null | undefined>;
   // Open alerts for a datastore's alert keys. The page owns the live alert
@@ -1126,6 +1170,8 @@ export function ProxmoxBackupServersTable(props: {
   const pendingInventory = () => inventoryPendingLabel(props.backupInventoryState);
   const historyIncomplete = (serverName: string) =>
     props.incompleteHistoryReaders?.has(serverName) === true;
+  const collectionOffFor = (serverName: string) =>
+    getPBSBackupCollectionOffPresentation(serverName, props.disabledCollection);
   // Only the phone layout has State, because it has no Jobs column and no
   // room beside the percentage. State answers for the datastore: a fill
   // forecast or a job problem, else its job result. Connection health is the
@@ -1201,6 +1247,7 @@ export function ProxmoxBackupServersTable(props: {
                         group={item.group}
                         colSpan={visibleColumns().length}
                         historyIncomplete={historyIncomplete(item.group.serverName)}
+                        collectionOff={collectionOffFor(item.group.serverName)}
                         operatorSummary={operatorSummaryFor(item.group.key)}
                         canResumeMonitoring={canEditMonitoring()}
                         resumingMonitoring={resumingServerId() === item.group.key}
@@ -1277,6 +1324,7 @@ export function ProxmoxBackupServersTable(props: {
                   });
                   const rowIdentity = { id: row.key };
                   const rowHistoryIncomplete = () => historyIncomplete(row.serverName);
+                  const rowCollectionOff = () => collectionOffFor(row.serverName);
                   const deduplication = () => {
                     const factor = availableDatastore()?.deduplicationFactor ?? 0;
                     return Number.isFinite(factor) && factor > 0 ? `${factor.toFixed(1)}×` : '—';
@@ -1426,12 +1474,49 @@ export function ProxmoxBackupServersTable(props: {
                               title={
                                 row.datastore && pendingInventory()
                                   ? `PBS backup inventory is ${props.backupInventoryState}`
-                                  : undefined
+                                  : row.datastore && rowCollectionOff()
+                                    ? rowCollectionOff()!.detail
+                                    : undefined
                               }
                             >
-                              {row.datastore
-                                ? (pendingInventory() ?? formatListedBackupEntries(row.backupCount))
-                                : '—'}
+                              <Show
+                                when={
+                                  row.datastore &&
+                                  !pendingInventory() &&
+                                  rowCollectionOff() &&
+                                  row.backupCount === 0
+                                }
+                                fallback={
+                                  <>
+                                    {row.datastore
+                                      ? (pendingInventory() ??
+                                        formatListedBackupEntries(row.backupCount))
+                                      : '—'}
+                                    <Show
+                                      when={
+                                        row.datastore && !pendingInventory() && rowCollectionOff()
+                                      }
+                                    >
+                                      {(off) => (
+                                        <span
+                                          class="block text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                                          title={off().detail}
+                                          data-backup-server-backups-off={off().reason}
+                                        >
+                                          {off().cellLabel}
+                                        </span>
+                                      )}
+                                    </Show>
+                                  </>
+                                }
+                              >
+                                <span
+                                  class="font-medium text-amber-700 dark:text-amber-300"
+                                  data-backup-server-backups-off={rowCollectionOff()!.reason}
+                                >
+                                  {rowCollectionOff()!.cellLabel}
+                                </span>
+                              </Show>
                               <Show
                                 when={
                                   row.datastore && !pendingInventory() && rowHistoryIncomplete()
@@ -1471,6 +1556,7 @@ export function ProxmoxBackupServersTable(props: {
                             row={row}
                             inventoryState={props.backupInventoryState}
                             historyIncomplete={rowHistoryIncomplete()}
+                            collectionOff={rowCollectionOff()}
                             forecast={forecast()}
                             onClose={() => detail.close(rowIdentity)}
                           />

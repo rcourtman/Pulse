@@ -9,6 +9,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 )
 
@@ -31,9 +32,32 @@ type PVEBackupsPayload struct {
 }
 
 type PVEBackupsMeta struct {
-	TotalBackupTasks    int `json:"totalBackupTasks"`
-	TotalStorageBackups int `json:"totalStorageBackups"`
-	TotalGuestSnapshots int `json:"totalGuestSnapshots"`
+	TotalBackupTasks    int                                `json:"totalBackupTasks"`
+	TotalStorageBackups int                                `json:"totalStorageBackups"`
+	TotalGuestSnapshots int                                `json:"totalGuestSnapshots"`
+	Collection          *monitoring.BackupCollectionStatus `json:"collection,omitempty"`
+}
+
+func filterBackupCollectionStatus(
+	status monitoring.BackupCollectionStatus,
+	ok bool,
+	instance string,
+) *monitoring.BackupCollectionStatus {
+	if !ok {
+		return nil
+	}
+	trimmed := strings.TrimSpace(instance)
+	if trimmed == "" || len(status.DisabledConnections) == 0 {
+		return &status
+	}
+	filtered := make([]monitoring.DisabledBackupCollectionConnection, 0, len(status.DisabledConnections))
+	for _, conn := range status.DisabledConnections {
+		if strings.EqualFold(conn.Instance, trimmed) {
+			filtered = append(filtered, conn)
+		}
+	}
+	status.DisabledConnections = filtered
+	return &status
 }
 
 func (r *Router) handleListPVEBackups(w http.ResponseWriter, req *http.Request) {
@@ -52,6 +76,7 @@ func (r *Router) handleListPVEBackups(w http.ResponseWriter, req *http.Request) 
 
 	backups := monitor.PVEBackupsSnapshot()
 	payload := filterPVEBackups(backups, req)
+	collectionStatus, hasCollectionStatus := monitor.PVEBackupCollectionStatus()
 
 	response := PVEBackupsResponse{
 		Data: payload,
@@ -59,6 +84,7 @@ func (r *Router) handleListPVEBackups(w http.ResponseWriter, req *http.Request) 
 			TotalBackupTasks:    len(payload.BackupTasks),
 			TotalStorageBackups: len(payload.StorageBackups),
 			TotalGuestSnapshots: len(payload.GuestSnapshots),
+			Collection:          filterBackupCollectionStatus(collectionStatus, hasCollectionStatus, req.URL.Query().Get("instance")),
 		},
 	}
 
