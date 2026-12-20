@@ -103,6 +103,52 @@ class PVEBackupTroubleshootingDocsTest(unittest.TestCase):
         self.assertEqual((ROOT / "docs/TROUBLESHOOTING.md").read_bytes(),
                          (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes())
 
+    def test_per_node_proxmox_403_hourly_warning_limit_matches_runtime(self):
+        trouble = (ROOT / "docs/TROUBLESHOOTING.md").read_text(encoding="utf-8")
+        section = trouble.split("### Optional Proxmox checks return 403 repeatedly\n", 1)[1].split("\n### ", 1)[0]
+        text = " ".join(section.split())
+
+        denied_log = (ROOT / "internal/monitoring/node_permission_denied_log.go").read_text(encoding="utf-8")
+        poll_node = (ROOT / "internal/monitoring/monitor_polling_node.go").read_text(encoding="utf-8")
+        poll_pve = (ROOT / "internal/monitoring/monitor_pve.go").read_text(encoding="utf-8")
+
+        for marker in (
+            "const nodePermissionDeniedWarnInterval = time.Hour",
+            "status, known := proxmox.APIErrorStatus(err)",
+            "return known && status == http.StatusForbidden",
+            "func (l *nodePermissionDeniedLog) readSucceeded(instance, node, read string)",
+        ):
+            with self.subTest(source="node_permission_denied_log.go", marker=marker):
+                self.assertIn(marker, denied_log)
+
+        status_warn = "Proxmox denied node status - check API token permissions for this node; memory usage unavailable, repeats logged at debug for an hour"
+        disks_warn = "Insufficient permissions to access disk information - check API token permissions; repeats logged at debug for an hour"
+        self.assertIn(status_warn, poll_node)
+        self.assertIn('m.nodeDeniedLog.warnDue(instanceName, node.Node, "status"', poll_node)
+        self.assertIn('m.nodeDeniedLog.readSucceeded(instanceName, node.Node, "status")', poll_node)
+        self.assertIn(disks_warn, poll_pve)
+        self.assertIn('m.nodeDeniedLog.warnDue(inst, node.Node, "disks"', poll_pve)
+        self.assertIn('m.nodeDeniedLog.readSucceeded(inst, node.Node, "disks")', poll_pve)
+
+        for phrase in (
+            "GET /nodes/{node}/status",
+            "GET /nodes/{node}/disks/list",
+            "still sees every member in `GET /nodes`",
+            status_warn,
+            disks_warn,
+            "logs repeats at `debug` for one hour, and re-arms the warning after a successful read",
+            "only to Proxmox's own HTTP `403` response for the `status` and `disks` reads (keyed by instance, node and read)",
+            "HTTP `401` authentication failures, a `403` quoted in a response body, and other API or transport errors keep warning on every failure",
+            "Polling, fallbacks and published node data are unchanged",
+        ):
+            with self.subTest(doc="TROUBLESHOOTING.md", phrase=phrase):
+                self.assertIn(phrase, text)
+
+        self.assertEqual(
+            (ROOT / "docs/TROUBLESHOOTING.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes(),
+        )
+
     def test_pending_update_help_keeps_intentional_denials_out_of_probe_recipes(self):
         trouble = (ROOT / "docs/TROUBLESHOOTING.md").read_text()
         section = trouble.split("### Proxmox pending-update access\n", 1)[1].split("\n### ", 1)[0]
