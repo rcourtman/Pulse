@@ -213,6 +213,28 @@ class LoginTroubleshootingDocsTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, sso_err)
 
+    def test_same_host_sso_outbound_boundary_routing_matches_oidc_guide(self):
+        text = section("#### Cannot login / 401 Unauthorized")
+        for expected in (
+            "OIDC.md#outbound-network-boundaries-for-idp-fetches",
+            "169.254.1.1",
+            "same-origin redirects",
+            "`PULSE_SSO_TRUSTED_ORIGINS`",
+            "ignored on hosted Pulse Cloud",
+            "`NO_PROXY`",
+            "15-second OIDC IdP request timeout",
+        ):
+            with self.subTest(statement=expected):
+                self.assertIn(expected, text)
+
+        oidc_doc = (ROOT / "docs/OIDC.md").read_text(encoding="utf-8")
+        self.assertIn("### Outbound network boundaries for IdP fetches", oidc_doc)
+        self.assertIn("PULSE_SSO_TRUSTED_ORIGINS", oidc_doc)
+        self.assertEqual(
+            (ROOT / "docs/TROUBLESHOOTING.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes(),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
