@@ -604,6 +604,8 @@ class WebhookVerificationDocsTest(unittest.TestCase):
         self.assertIn("## Control reminders and handle an incident", alerting)
 
         for phrase in (
+            "Clicking **Test** on a webhook card or inside the webhook editor keeps the result in a persistent, dismissible inline banner (**Test passed**, **Test sent, delivery paused**, or **Test failed** with the server's failure category, **Not retried** badge, guidance, and expandable **Technical details**).",
+            "[read inline destination test results](ALERTING.md#read-inline-destination-test-results)",
             "expand **Rehearse alert delivery** in **Alerts → Notifications**.",
             "Failing rows show inline failure categories, **Not retried**, **Disabled**, and **Removed** badges, **Open settings** links, and a **Recovery delivery** summary once recovery starts.",
             "[rehearse the saved delivery path](ALERTING.md#rehearse-the-saved-delivery-path)",
@@ -612,6 +614,8 @@ class WebhookVerificationDocsTest(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
+
+        self.assertIn("### Read inline destination test results", alerting)
 
 
 if __name__ == "__main__":

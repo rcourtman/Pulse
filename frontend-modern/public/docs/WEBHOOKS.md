@@ -9,6 +9,7 @@ Pulse includes built-in templates for popular services and a generic JSON templa
 3. Click the current service label (Generic by default) to open the service picker, choose the destination type, and paste the URL. If built-in service presets fail to load from the server, Pulse shows an inline notice and still lets you configure a **Generic** webhook manually.
 4. Enter a non-empty name, a non-empty URL, and any service-required custom fields (marked `(required)`, such as Pushover's `token` and `user`). Inline guidance names any missing required field before saving or testing.
 5. On a saved webhook, **Test** is disabled while the destination is switched off (**Enable this webhook to send a test**), and **Delete** asks for inline confirmation (**Confirm delete** / **Cancel**) before removing it.
+6. Clicking **Test** on a webhook card or inside the webhook editor keeps the result in a persistent, dismissible inline banner (**Test passed**, **Test sent, delivery paused**, or **Test failed** with the server's failure category, **Not retried** badge, guidance, and expandable **Technical details**). See [read inline destination test results](ALERTING.md#read-inline-destination-test-results).
 
 A successful **Test** is not proof of queued alert delivery. For missing alerts
 or rejected requests, follow the [notification troubleshooting guide](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing)
