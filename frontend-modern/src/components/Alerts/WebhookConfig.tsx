@@ -1,6 +1,7 @@
 import { Show } from 'solid-js';
 
 import type { Webhook } from '@/api/notifications';
+import type { AlertDestinationTestResult } from '@/utils/alertDestinationsPresentation';
 import { ALERT_WEBHOOK_ADD_LABEL } from '@/utils/alertWebhookPresentation';
 
 import { WebhookConfigForm } from './WebhookConfigForm';
@@ -14,12 +15,17 @@ export interface WebhookConfigProps {
   onDelete: (id: string) => boolean | Promise<boolean>;
   onTest: (id: string, webhookData?: Omit<Webhook, 'id'>) => void;
   testing?: string | null;
+  testResults?: Record<string, AlertDestinationTestResult>;
+  onDismissTestResult?: (webhookId: string) => void;
+  onDraftEdited?: (webhookId: string) => void;
   canWrite?: boolean;
 }
 
 export function WebhookConfig(props: WebhookConfigProps) {
   const state = useWebhookConfigState(props);
   const canWrite = () => props.canWrite !== false;
+  const activeFormTestKey = () => state.editingId() || 'temp-new-webhook';
+  const activeFormTestResult = () => props.testResults?.[activeFormTestKey()] ?? null;
 
   return (
     <div class="space-y-6 min-w-0 w-full">
@@ -28,6 +34,9 @@ export function WebhookConfig(props: WebhookConfigProps) {
           webhooks={props.webhooks}
           templates={state.templates}
           testing={props.testing}
+          testResults={props.testResults}
+          editingId={state.adding() ? state.editingId() : null}
+          onDismissTestResult={props.onDismissTestResult}
           saving={state.saving() || state.adding()}
           canWrite={canWrite()}
           allEnabled={state.allEnabled}
@@ -75,6 +84,12 @@ export function WebhookConfig(props: WebhookConfigProps) {
           testWebhookForm={state.testWebhookForm}
           saveWebhook={state.saveWebhook}
           testing={props.testing}
+          testResult={activeFormTestResult}
+          onDismissTestResult={
+            props.onDismissTestResult
+              ? () => props.onDismissTestResult?.(activeFormTestKey())
+              : undefined
+          }
           saving={state.saving}
           saveError={state.saveError}
           templateLoadError={state.templateLoadError}

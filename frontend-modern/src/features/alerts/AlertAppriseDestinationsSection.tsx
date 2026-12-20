@@ -6,6 +6,7 @@ import { Toggle } from '@/components/shared/Toggle';
 import { formControl, formField, formHelpText, labelClass } from '@/components/shared/Form';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { FormTextarea } from '@/components/shared/FormTextarea';
+import { AlertDestinationTestResultBanner } from '@/components/Alerts/AlertDestinationTestResultBanner';
 import { DestinationSeveritySelect } from '@/components/Alerts/DestinationSeveritySelect';
 import { parseAppriseTargets } from './helpers';
 import type { UIAppriseConfig } from './types';
@@ -50,6 +51,7 @@ import {
   getAlertDestinationsAppriseTargetsNotice,
   getAlertDestinationsAppriseTestLabel,
   getAlertDestinationsStatusLabel,
+  type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
 
 const APPRISE_INLINE_ERROR_CLASS =
@@ -65,6 +67,8 @@ interface AlertAppriseDestinationsSectionProps {
   setHasUnsavedChanges: (value: boolean) => void;
   onTest: () => void;
   testing: boolean;
+  testResult?: AlertDestinationTestResult | null;
+  onDismissTestResult?: () => void;
   canWrite?: boolean;
 }
 
@@ -196,6 +200,15 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
         }
       >
         <div ref={settingsRegion} class="space-y-4">
+          <Show when={props.testResult}>
+            {(result) => (
+              <AlertDestinationTestResultBanner
+                result={result()}
+                destinationLabel="Apprise"
+                onDismiss={props.onDismissTestResult}
+              />
+            )}
+          </Show>
           <Show when={canWrite() && !props.config.enabled}>
             <p class="text-xs text-muted">Enable Apprise notifications to send a test.</p>
           </Show>

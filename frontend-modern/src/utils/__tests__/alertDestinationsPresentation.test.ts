@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import {
   ALERT_DESTINATION_ALL_SEVERITIES_LABEL,
+  createAlertDestinationTestErrorResult,
+  markAlertDestinationTestResultEdited,
+  normalizeAlertDestinationTestFailureClass,
   ALERT_DESTINATION_CRITICAL_ONLY_LABEL,
   ALERT_DESTINATION_MINIMUM_SEVERITY_HELP,
   ALERT_DESTINATION_MINIMUM_SEVERITY_LABEL,
@@ -749,5 +752,88 @@ describe('alert destinations delivery paused copy', () => {
     expect(getAlertDeliveryLogFailureClassGuidance('future_unknown_class')).toContain(
       'could not match these errors to a known cause',
     );
+  });
+
+  it('accepts only authoritative server failure classes and never infers classes from error text', () => {
+    for (const valid of [
+      'authentication',
+      'rate_limited',
+      'connectivity',
+      'tls',
+      'configuration',
+      'rejected',
+      'server_error',
+    ] as const) {
+      expect(normalizeAlertDestinationTestFailureClass(valid)).toBe(valid);
+    }
+
+    expect(normalizeAlertDestinationTestFailureClass('unknown')).toBeNull();
+    expect(normalizeAlertDestinationTestFailureClass('')).toBeNull();
+    expect(normalizeAlertDestinationTestFailureClass('made_up_class')).toBeNull();
+    expect(normalizeAlertDestinationTestFailureClass(undefined)).toBeNull();
+
+    // Error prose mentioning TLS/StartTLS, HTTP 401, or SMTP 450 must NOT be guessed in the browser.
+    expect(
+      createAlertDestinationTestErrorResult(
+        'The server closed the connection unexpectedly: check if TLS/StartTLS settings are correct',
+        'read smtp response: EOF',
+      ).failureClass,
+    ).toBeNull();
+    expect(
+      createAlertDestinationTestErrorResult(
+        'The server closed the connection unexpectedly: check if TLS/StartTLS settings are correct',
+        'read smtp response: EOF',
+        'connectivity',
+      ).failureClass,
+    ).toBe('connectivity');
+    expect(
+      createAlertDestinationTestErrorResult('450 mailbox unavailable', undefined, 'server_error')
+        .failureClass,
+    ).toBe('server_error');
+    expect(
+      createAlertDestinationTestErrorResult(
+        'Webhook returned HTTP 423: Locked',
+        undefined,
+        'server_error',
+      ).failureClass,
+    ).toBe('server_error');
+    expect(
+      createAlertDestinationTestErrorResult(
+        '502 command not implemented',
+        undefined,
+        'configuration',
+      ).failureClass,
+    ).toBe('configuration');
+    expect(
+      createAlertDestinationTestErrorResult(
+        'Authentication failed: check username and password',
+        '535 5.7.8 bad credentials',
+        'unknown',
+      ).failureClass,
+    ).toBeNull();
+  });
+
+  it('creates error test results with deduplicated details and invalidates edited results honestly', () => {
+    const duplicate = createAlertDestinationTestErrorResult('HTTP 400', 'HTTP 400', 'rejected');
+    expect(duplicate.detail).toBeUndefined();
+    expect(duplicate.failureClass).toBe('rejected');
+
+    const withDetail = createAlertDestinationTestErrorResult(
+      'Authentication failed: check username and password',
+      '535 5.7.8 bad credentials',
+      'authentication',
+    );
+    expect(withDetail.detail).toBe('535 5.7.8 bad credentials');
+    expect(withDetail.failureClass).toBe('authentication');
+
+    expect(
+      markAlertDestinationTestResultEdited({ status: 'success', message: 'Test sent.' }),
+    ).toBeNull();
+    expect(
+      markAlertDestinationTestResultEdited({ status: 'paused', message: 'Delivery paused.' }),
+    ).toBeNull();
+    const staleError = markAlertDestinationTestResultEdited(withDetail);
+    expect(staleError).toEqual({ ...withDetail, staleAfterEdit: true });
+    expect(markAlertDestinationTestResultEdited(staleError)).toBe(staleError);
   });
 });

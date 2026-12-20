@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/textproto"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1404,7 +1406,7 @@ func TestClassifyNotificationError(t *testing.T) {
 
 func TestWriteTestNotificationError(t *testing.T) {
 	t.Parallel()
-	t.Run("classified error returns JSON with detail", func(t *testing.T) {
+	t.Run("classified error returns JSON with detail and failureClass", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		err := fmt.Errorf("dial tcp smtp.gmail.com:587: connect: connection refused")
 		writeTestNotificationError(w, err, http.StatusBadRequest)
@@ -1416,9 +1418,10 @@ func TestWriteTestNotificationError(t *testing.T) {
 		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		assert.Equal(t, "Could not connect to the server: check host, port, and firewall settings", resp["error"])
 		assert.Equal(t, "dial tcp smtp.gmail.com:587: connect: connection refused", resp["detail"])
+		assert.Equal(t, string(notifications.NotificationFailureConnectivity), resp["failureClass"])
 	})
 
-	t.Run("unclassified error returns JSON without detail", func(t *testing.T) {
+	t.Run("unclassified error returns JSON without detail and unknown failureClass", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		err := fmt.Errorf("some unknown error")
 		writeTestNotificationError(w, err, http.StatusBadRequest)
@@ -1429,6 +1432,154 @@ func TestWriteTestNotificationError(t *testing.T) {
 		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		assert.Equal(t, "some unknown error", resp["error"])
 		assert.Empty(t, resp["detail"])
+		assert.Equal(t, string(notifications.NotificationFailureUnknown), resp["failureClass"])
+	})
+
+	t.Run("authoritative failureClass matches queue classifier for EOF and SMTP codes", func(t *testing.T) {
+		cases := []struct {
+			name      string
+			err       error
+			wantClass notifications.NotificationFailureClass
+		}{
+			{
+				name:      "unexpected EOF stays connectivity despite TLS hint in summary",
+				err:       fmt.Errorf("read smtp response: %w", io.EOF),
+				wantClass: notifications.NotificationFailureConnectivity,
+			},
+			{
+				name:      "SMTP 450 mailbox unavailable is retryable server_error",
+				err:       &textproto.Error{Code: 450, Msg: "mailbox unavailable"},
+				wantClass: notifications.NotificationFailureServerError,
+			},
+			{
+				name:      "SMTP 502 command not implemented is configuration",
+				err:       &textproto.Error{Code: 502, Msg: "command not implemented"},
+				wantClass: notifications.NotificationFailureConfiguration,
+			},
+			{
+				name:      "SMTP 535 authentication failed is authentication",
+				err:       &textproto.Error{Code: 535, Msg: "5.7.8 authentication failed"},
+				wantClass: notifications.NotificationFailureAuthentication,
+			},
+			{
+				name:      "declared failure class wins over message text",
+				err:       notifications.FailfWithClass(notifications.NotificationFailureRateLimited, "provider returned 429"),
+				wantClass: notifications.NotificationFailureRateLimited,
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				w := httptest.NewRecorder()
+				writeTestNotificationError(w, tc.err, http.StatusBadRequest)
+
+				assert.Equal(t, http.StatusBadRequest, w.Code)
+				var resp map[string]string
+				assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+				assert.Equal(t, string(tc.wantClass), resp["failureClass"])
+			})
+		}
+	})
+}
+
+func TestTestWebhookReturnsAuthoritativeFailureClass(t *testing.T) {
+	t.Parallel()
+
+	t.Run("error path uses ClassifyNotificationFailureError", func(t *testing.T) {
+		cases := []struct {
+			name      string
+			status    int
+			response  string
+			err       error
+			wantClass notifications.NotificationFailureClass
+		}{
+			{
+				name:      "declared HTTP 423 stays server_error",
+				status:    http.StatusLocked,
+				response:  "Locked",
+				err:       notifications.FailfWithClass(notifications.ClassFromHTTPStatus(http.StatusLocked), "webhook returned HTTP 423: Locked"),
+				wantClass: notifications.NotificationFailureServerError,
+			},
+			{
+				name:      "declared HTTP 408 stays connectivity",
+				status:    http.StatusRequestTimeout,
+				response:  "Request Timeout",
+				err:       notifications.FailfWithClass(notifications.ClassFromHTTPStatus(http.StatusRequestTimeout), "webhook returned HTTP 408: Request Timeout"),
+				wantClass: notifications.NotificationFailureConnectivity,
+			},
+			{
+				name:      "EOF stays connectivity despite TLS wording in friendly summary",
+				status:    0,
+				response:  "",
+				err:       fmt.Errorf("post webhook: %w", io.EOF),
+				wantClass: notifications.NotificationFailureConnectivity,
+			},
+			{
+				name:      "unclassified error with non-2xx status falls back to ClassFromHTTPStatus",
+				status:    http.StatusUnauthorized,
+				response:  "Unauthorized",
+				err:       errors.New("opaque failure"),
+				wantClass: notifications.NotificationFailureAuthentication,
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				monitor := new(MockNotificationMonitor)
+				manager := new(MockNotificationManager)
+				monitor.On("GetNotificationManager").Return(manager)
+				manager.On("TestEnhancedWebhook", mock.Anything).Return(tc.status, tc.response, tc.err).Once()
+
+				h := NewNotificationHandlers(nil, monitor)
+				body, _ := json.Marshal(map[string]string{"url": "https://example.com/hook", "service": "generic"})
+				req := httptest.NewRequest(http.MethodPost, "/api/notifications/webhooks/test", bytes.NewReader(body))
+				w := httptest.NewRecorder()
+				h.TestWebhook(w, req)
+
+				assert.Equal(t, http.StatusBadRequest, w.Code)
+				var resp map[string]interface{}
+				assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+				assert.Equal(t, string(tc.wantClass), resp["failureClass"])
+				assert.NotEmpty(t, resp["error"])
+			})
+		}
+	})
+
+	t.Run("non-2xx status without error uses ClassFromHTTPStatus", func(t *testing.T) {
+		cases := []struct {
+			status    int
+			response  string
+			wantClass notifications.NotificationFailureClass
+		}{
+			{http.StatusLocked, "Locked", notifications.NotificationFailureServerError},
+			{http.StatusRequestTimeout, "Request Timeout", notifications.NotificationFailureConnectivity},
+			{http.StatusUnauthorized, "Unauthorized", notifications.NotificationFailureAuthentication},
+			{http.StatusTooManyRequests, "Too Many Requests", notifications.NotificationFailureRateLimited},
+			{http.StatusBadRequest, "Bad Request", notifications.NotificationFailureRejected},
+			{http.StatusBadGateway, "Bad Gateway", notifications.NotificationFailureServerError},
+		}
+
+		for _, tc := range cases {
+			t.Run(fmt.Sprintf("HTTP_%d", tc.status), func(t *testing.T) {
+				monitor := new(MockNotificationMonitor)
+				manager := new(MockNotificationManager)
+				monitor.On("GetNotificationManager").Return(manager)
+				manager.On("TestEnhancedWebhook", mock.Anything).Return(tc.status, tc.response, nil).Once()
+
+				h := NewNotificationHandlers(nil, monitor)
+				body, _ := json.Marshal(map[string]string{"url": "https://example.com/hook", "service": "generic"})
+				req := httptest.NewRequest(http.MethodPost, "/api/notifications/webhooks/test", bytes.NewReader(body))
+				w := httptest.NewRecorder()
+				h.TestWebhook(w, req)
+
+				assert.Equal(t, http.StatusBadRequest, w.Code)
+				var resp map[string]interface{}
+				assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+				assert.Equal(t, string(tc.wantClass), resp["failureClass"])
+				assert.Equal(t, false, resp["success"])
+				assert.Contains(t, resp["error"], fmt.Sprintf("HTTP %d", tc.status))
+			})
+		}
 	})
 }
 

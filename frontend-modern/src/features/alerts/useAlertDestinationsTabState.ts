@@ -8,6 +8,7 @@ import { showErrorWithDetail } from '@/utils/toast';
 import { getOrgID } from '@/utils/apiClient';
 import {
   clampAppriseTimeoutSeconds,
+  createAlertDestinationTestErrorResult,
   getAlertDestinationsAppriseApiKeyIssue,
   getAlertDestinationsAppriseServerUrlIssue,
   getAlertDestinationsAppriseTestFailure,
@@ -16,6 +17,8 @@ import {
   getAlertDestinationsEmailTestFailure,
   getAlertDestinationsEmailTestSuccess,
   getAlertDestinationsTestPausedWarning,
+  markAlertDestinationTestResultEdited,
+  type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
 
 import {
@@ -56,6 +59,18 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
   const isCurrentReader = () => !disposed && (getOrgID() || 'default') === org;
   const [testingEmail, setTestingEmail] = createSignal(false);
   const [testingApprise, setTestingApprise] = createSignal(false);
+  const [emailTestResult, setEmailTestResult] = createSignal<AlertDestinationTestResult | null>(
+    null,
+  );
+  const [appriseTestResult, setAppriseTestResult] = createSignal<AlertDestinationTestResult | null>(
+    null,
+  );
+  const clearEmailTestResult = () => setEmailTestResult(null);
+  const markEmailTestResultEdited = () =>
+    setEmailTestResult((current) => markAlertDestinationTestResultEdited(current));
+  const clearAppriseTestResult = () => setAppriseTestResult(null);
+  const markAppriseTestResultEdited = () =>
+    setAppriseTestResult((current) => markAlertDestinationTestResultEdited(current));
   const {
     queueActionFeedback,
     clearQueueActionFeedback,
@@ -95,6 +110,7 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
   const appriseState = createMemo(() => props.appriseConfig());
 
   const updateApprise = (partial: Partial<UIAppriseConfig>) => {
+    markAppriseTestResultEdited();
     props.setAppriseConfig({ ...props.appriseConfig(), ...partial });
   };
 
@@ -118,6 +134,7 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
 
   const testEmailConfig = async () => {
     if (!isCurrentReader() || hasLoadError() || isLoading() || testingEmail()) return;
+    setEmailTestResult(null);
     setTestingEmail(true);
     try {
       const draft = props.emailConfig();
@@ -154,9 +171,13 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
       );
       if (!isCurrentReader()) return;
       if (result.deliveryPaused) {
-        notificationStore.warning(getAlertDestinationsTestPausedWarning());
+        const pausedMessage = getAlertDestinationsTestPausedWarning();
+        setEmailTestResult({ status: 'paused', message: pausedMessage });
+        notificationStore.warning(pausedMessage);
       } else {
-        notificationStore.success(getAlertDestinationsEmailTestSuccess());
+        const successMessage = getAlertDestinationsEmailTestSuccess();
+        setEmailTestResult({ status: 'success', message: successMessage });
+        notificationStore.success(successMessage);
       }
     } catch (error) {
       if (!isCurrentReader()) return;
@@ -164,6 +185,8 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
       const message =
         error instanceof Error ? error.message : getAlertDestinationsEmailTestFailure();
       const detail = (error as Error & { detail?: string })?.detail;
+      const failureClass = (error as Error & { failureClass?: string })?.failureClass;
+      setEmailTestResult(createAlertDestinationTestErrorResult(message, detail, failureClass));
       showErrorWithDetail(message, detail);
     } finally {
       if (isCurrentReader()) setTestingEmail(false);
@@ -172,6 +195,7 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
 
   const testApprise = async () => {
     if (!isCurrentReader() || hasLoadError() || isLoading() || testingApprise()) return;
+    setAppriseTestResult(null);
     setTestingApprise(true);
     try {
       const config = buildAppriseRequestConfig();
@@ -209,9 +233,13 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
       );
       if (!isCurrentReader()) return;
       if (result.deliveryPaused) {
-        notificationStore.warning(getAlertDestinationsTestPausedWarning());
+        const pausedMessage = getAlertDestinationsTestPausedWarning();
+        setAppriseTestResult({ status: 'paused', message: pausedMessage });
+        notificationStore.warning(pausedMessage);
       } else {
-        notificationStore.success(getAlertDestinationsAppriseTestSuccess());
+        const successMessage = getAlertDestinationsAppriseTestSuccess();
+        setAppriseTestResult({ status: 'success', message: successMessage });
+        notificationStore.success(successMessage);
       }
     } catch (error) {
       if (!isCurrentReader()) return;
@@ -219,6 +247,8 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
       const message =
         error instanceof Error ? error.message : getAlertDestinationsAppriseTestFailure();
       const detail = (error as Error & { detail?: string })?.detail;
+      const failureClass = (error as Error & { failureClass?: string })?.failureClass;
+      setAppriseTestResult(createAlertDestinationTestErrorResult(message, detail, failureClass));
       showErrorWithDetail(message, detail);
     } finally {
       if (isCurrentReader()) setTestingApprise(false);
@@ -227,6 +257,8 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
 
   const handleRetry = () => {
     if (!isCurrentReader()) return;
+    setEmailTestResult(null);
+    setAppriseTestResult(null);
     props.onRetryLoad();
     if (props.webhooks === undefined) {
       void webhookState.loadWebhooks();
@@ -242,6 +274,9 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
 
   return {
     appriseState,
+    appriseTestResult,
+    clearAppriseTestResult,
+    clearEmailTestResult,
     queueActionFeedback,
     clearQueueActionFeedback,
     deliveryHealth,
@@ -249,6 +284,7 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
     deliveryLog,
     deliveryLogUnavailable,
     deliveryNeedsAttention,
+    emailTestResult,
     heldEvents,
     heldEventsUnavailable,
     refreshingHeldEvents,
@@ -259,6 +295,8 @@ export function useAlertDestinationsTabState(props: AlertDestinationsTabStatePro
     isLoading,
     loadDeliveryHealth,
     loadDeliveryLog,
+    markAppriseTestResultEdited,
+    markEmailTestResultEdited,
     refreshingDeliveryHealth,
     refreshingDeliveryLog,
     retryTerminalFailures,

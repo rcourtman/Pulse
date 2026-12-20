@@ -66,6 +66,8 @@ import { FormTextarea } from '@/components/shared/FormTextarea';
 import { TagInput } from '@/components/shared/TagInput';
 
 import type { CustomFieldInput, HeaderInput, WebhookConfigFormData } from './useWebhookConfigState';
+import type { AlertDestinationTestResult } from '@/utils/alertDestinationsPresentation';
+import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBanner';
 import { DestinationSeveritySelect } from './DestinationSeveritySelect';
 
 type SetterLike<T> = (value: T | ((prev: T) => T)) => T;
@@ -93,6 +95,8 @@ interface WebhookConfigFormProps {
   testWebhookForm: () => void;
   saveWebhook: () => void;
   testing?: string | null;
+  testResult?: Accessor<AlertDestinationTestResult | null>;
+  onDismissTestResult?: () => void;
   saving: Accessor<boolean>;
   saveError: Accessor<string | null>;
   templateLoadError?: Accessor<boolean>;
@@ -688,6 +692,16 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
         }
       >
         {(message) => <p class="text-xs text-muted">{message()}</p>}
+      </Show>
+
+      <Show when={props.testResult?.()}>
+        {(result) => (
+          <AlertDestinationTestResultBanner
+            result={result()}
+            destinationLabel={props.formData().name.trim() || 'webhook'}
+            onDismiss={props.onDismissTestResult}
+          />
+        )}
       </Show>
 
       <div class="flex flex-wrap justify-end gap-2 text-xs">

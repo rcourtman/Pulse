@@ -15,12 +15,20 @@ import {
   getAlertWebhookToggleAllLabel,
   getAlertWebhookToggleLabel,
 } from '@/utils/alertWebhookPresentation';
-import { getAlertDestinationSeverityLabel } from '@/utils/alertDestinationsPresentation';
+import {
+  getAlertDestinationSeverityLabel,
+  type AlertDestinationTestResult,
+} from '@/utils/alertDestinationsPresentation';
+
+import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBanner';
 
 interface WebhookConfigListProps {
   webhooks: Webhook[];
   templates: Accessor<WebhookTemplate[]>;
   testing?: string | null;
+  testResults?: Record<string, AlertDestinationTestResult>;
+  editingId?: string | null;
+  onDismissTestResult?: (webhookId: string) => void;
   saving: boolean;
   canWrite?: boolean;
   allEnabled: Accessor<boolean>;
@@ -145,6 +153,26 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
               </Show>
             </div>
             <p class="mt-2 break-all text-[11px] font-mono text-muted sm:text-xs">{webhook.url}</p>
+            <Show
+              when={
+                webhook.id && props.editingId !== webhook.id
+                  ? props.testResults?.[webhook.id]
+                  : undefined
+              }
+            >
+              {(result) => (
+                <AlertDestinationTestResultBanner
+                  class="mt-3"
+                  result={result()}
+                  destinationLabel={webhook.name}
+                  onDismiss={
+                    props.onDismissTestResult
+                      ? () => props.onDismissTestResult?.(webhook.id)
+                      : undefined
+                  }
+                />
+              )}
+            </Show>
             <Show when={canWrite()}>
               <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-border-subtle pt-2 sm:justify-end w-full">
                 <Show when={!webhook.enabled}>

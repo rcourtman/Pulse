@@ -196,15 +196,23 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
             deleteWebhook={state.deleteWebhook}
             testWebhook={state.testWebhook}
             testingWebhook={state.testingWebhook()}
+            testResults={state.webhookTestResults()}
+            onDismissTestResult={state.clearWebhookTestResult}
+            onWebhookDraftEdited={state.markWebhookTestResultEdited}
             canWrite={canWriteDestinations()}
           />
 
           <AlertEmailDestinationsSection
             config={props.emailConfig()}
-            setConfig={props.setEmailConfig}
+            setConfig={(nextConfig) => {
+              state.markEmailTestResultEdited();
+              props.setEmailConfig(nextConfig);
+            }}
             setHasUnsavedChanges={props.setHasUnsavedChanges}
             onTest={state.testEmailConfig}
             testing={state.testingEmail()}
+            testResult={state.emailTestResult()}
+            onDismissTestResult={state.clearEmailTestResult}
             canWrite={canWriteDestinations()}
           />
 
@@ -214,6 +222,8 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
             setHasUnsavedChanges={props.setHasUnsavedChanges}
             onTest={state.testApprise}
             testing={state.testingApprise()}
+            testResult={state.appriseTestResult()}
+            onDismissTestResult={state.clearAppriseTestResult}
             canWrite={canWriteDestinations()}
           />
         </Show>

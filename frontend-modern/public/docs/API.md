@@ -1342,7 +1342,7 @@ Returns scheduled ZFS replication jobs between Proxmox VE nodes from the current
 
 ### Send Test Notification
 `POST /api/notifications/test` (admin, `settings:write`)
-Sends one test notification through a single channel per request, not all configured channels. The JSON body `method` (or `type`) selects `email`, `webhook`, or `apprise` and uses the saved configuration. `webhookId` targets one specific saved webhook. `config` tests unsaved email or Apprise settings. If alert delivery is paused, the response includes `deliveryPaused: true`.
+Sends one test notification through a single channel per request, not all configured channels. The JSON body `method` (or `type`) selects `email`, `webhook`, or `apprise` and uses the saved configuration. `webhookId` targets one specific saved webhook. `config` tests unsaved email or Apprise settings. If alert delivery is paused, the response includes `deliveryPaused: true`. Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.
 
 ### Email, Apprise, and Webhooks
 - `GET /api/notifications/email` (admin, `settings:read`; `settings:write` also accepted)
@@ -1384,6 +1384,8 @@ Sends one test notification through a single channel per request, not all config
     create: `name`, `url`, `service` and so on), saved or not. It does not
     look a webhook up by ID. To test a saved webhook, send
     `{"method":"webhook","webhookId":"<id>"}` to `POST /api/notifications/test`.
+    Delivery errors and non-2xx webhook responses return `400` with JSON
+    `error`, optional `detail`, and the queue classifier's `failureClass`.
 - `GET /api/notifications/webhook-templates` (admin, `settings:read`; `settings:write` also accepted)
 - `GET /api/notifications/webhook-history` (admin, `settings:read`; `settings:write` also accepted)
 - `GET /api/notifications/email-providers` (admin, `settings:read`; `settings:write` also accepted)

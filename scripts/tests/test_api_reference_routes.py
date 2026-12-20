@@ -510,6 +510,8 @@ class APIReferenceRoutesTest(unittest.TestCase):
             "h.refuseAppriseCLI(w, r, config, manager)",
             'const maskedWebhookSecret = "***REDACTED***"',
             "!notifications.WebhookURLKeepsOrigin(saved.URL, incoming.URL)",
+            '"failureClass": string(notifications.ClassifyNotificationFailureError(err))',
+            'result["failureClass"] = string(notifications.ClassFromHTTPStatus(status))',
         ):
             self.assertIn(token, notif_src)
 
@@ -533,6 +535,8 @@ class APIReferenceRoutesTest(unittest.TestCase):
             "Adding or changing Apprise command-line targets (`mode: \"cli\"`) requires an instance administrator (`403` otherwise).",
             "Masks stored `headers`, `customFields`, and `signingSecret` values as `***REDACTED***` in list, create, and update responses.",
             "Sending `***REDACTED***` keeps a saved header, custom field, or signing secret value. Keeping saved `headers` or `customFields` requires the webhook URL to keep the same HTTP origin (`400` otherwise). `signingSecret` only signs the payload and never leaves the server.",
+            "Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
+            "Delivery errors and non-2xx webhook responses return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
         ):
             self.assertIn(phrase, prose)
         self.assertEqual(read("frontend-modern/public/docs/API.md"), self.doc)

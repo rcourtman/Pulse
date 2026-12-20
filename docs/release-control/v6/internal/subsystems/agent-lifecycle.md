@@ -12491,3 +12491,7 @@ The additive `autoUpdatePreviewConsent` and `autoUpdateCapability` fields on ser
 ### Notification email config read projection unchanged for agents (20 December 2026)
 
 Adding the read-only boolean `hasPassword` field to `GET /api/notifications/email` (`internal/api/alerting/notifications.go`) affects only alert notification settings and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
+
+### Notification test failureClass error projection unchanged for agents (20 December 2026)
+
+Adding `failureClass` to `400` error responses on `POST /api/notifications/test` and `POST /api/notifications/webhooks/test` (`internal/api/alerting/notifications.go`) affects only alert destination test diagnostics and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

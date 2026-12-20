@@ -10,6 +10,7 @@ import {
   ALERT_DESTINATIONS_EMAIL_PANEL_DESCRIPTION,
   ALERT_DESTINATIONS_EMAIL_PANEL_TITLE,
   getAlertDestinationsStatusLabel,
+  type AlertDestinationTestResult,
 } from '@/utils/alertDestinationsPresentation';
 
 interface AlertEmailDestinationsSectionProps {
@@ -18,6 +19,8 @@ interface AlertEmailDestinationsSectionProps {
   setHasUnsavedChanges: (value: boolean) => void;
   onTest: () => void;
   testing: boolean;
+  testResult?: AlertDestinationTestResult | null;
+  onDismissTestResult?: () => void;
   canWrite?: boolean;
 }
 
@@ -83,6 +86,8 @@ export function AlertEmailDestinationsSection(props: AlertEmailDestinationsSecti
             }}
             onTest={props.onTest}
             testing={props.testing}
+            testResult={props.testResult}
+            onDismissTestResult={props.onDismissTestResult}
           />
         </div>
       </Show>

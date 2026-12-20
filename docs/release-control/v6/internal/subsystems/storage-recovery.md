@@ -10400,3 +10400,10 @@ Storage, backup, and recovery paths are unchanged.
 `GET /api/notifications/email` (`internal/api/alerting/notifications.go`)
 projects `hasPassword` in memory from the loaded `EmailConfig` without changing
 persisted configuration files, backup archives, or recovery restore paths.
+
+### Notification test `failureClass` response projection (20 December 2026)
+
+`POST /api/notifications/test` and `POST /api/notifications/webhooks/test`
+(`internal/api/alerting/notifications.go`) project `failureClass` in memory on
+ephemeral test-send error responses without changing persisted configuration
+files, notification queue storage, backup archives, or recovery restore paths.
