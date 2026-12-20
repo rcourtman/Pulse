@@ -118,7 +118,11 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 	snapshot.Manager = "apt"
 	result := m.run(ctx, nil, "apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade")
 	if result.err != nil || result.exitCode != 0 {
-		snapshot.Error = "package update inspection failed"
+		snapshot.Error = agentshost.APTInspectionFailed
+		// Only the opted-in development collector has a metadata reader.
+		if m.aptMetadata != nil {
+			snapshot.APTInspectionIssue = aptInspectionIssue(result)
+		}
 		snapshot.RebootRequired = m.hostRebootRequired()
 		m.storeSnapshot(snapshot)
 		return snapshot

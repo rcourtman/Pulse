@@ -5264,6 +5264,8 @@ vdev layout is reported` in
 
 ## Current State
 
+The optional development `agent.packageUpdates.aptInspectionIssue` describes the APT process inside the agent service. A full or read-only temporary directory can be private to that service. Never infer host disk capacity, filesystem health or permission to perform storage cleanup from this field.
+
 APT refresh evidence belongs to the cached simulation. A heartbeat or replay preserves the original timestamps. Both collector queues drop package data on local opt-out and strip refresh markers when returning to a release agent or replaying a report without explicit permission. The optional reason for a missing APT marker belongs to the same snapshot. Both the main and observer queues remove the reason whenever they remove refresh evidence, including after a build change. A new simulation replaces the previous reason or timestamp.
 
 Replaying an installed kernel inventory to Pulse or an observer requires both original permissions and both current permissions on a development agent. Revoking inventory alone removes the image records and their consent marker while retaining the ordinary APT observation. Revoking APT removes the entire package observation. A build change to release also strips the development evidence.

@@ -4698,15 +4698,16 @@ func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.T
 		}
 	}
 	result := &models.HostPackageUpdateStatus{
-		Supported:      status.Supported,
-		Manager:        strings.TrimSpace(status.Manager),
-		InventoryHash:  strings.TrimSpace(status.InventoryHash),
-		PendingCount:   max(0, status.PendingCount),
-		Packages:       packages,
-		CheckedAt:      status.CheckedAt.UTC(),
-		ObservedAt:     observedAt.UTC(),
-		RebootRequired: status.RebootRequired,
-		Error:          strings.TrimSpace(status.Error),
+		APTInspectionIssue: report.ValidatedAPTInspectionIssue(),
+		Supported:          status.Supported,
+		Manager:            strings.TrimSpace(status.Manager),
+		InventoryHash:      strings.TrimSpace(status.InventoryHash),
+		PendingCount:       max(0, status.PendingCount),
+		Packages:           packages,
+		CheckedAt:          status.CheckedAt.UTC(),
+		ObservedAt:         observedAt.UTC(),
+		RebootRequired:     status.RebootRequired,
+		Error:              strings.TrimSpace(status.Error),
 	}
 	// Legacy reports keep their package count, never a fabricated refresh.
 	// A stamp observed after the simulation cannot vouch for that snapshot.

@@ -1,10 +1,13 @@
 package unifiedresources
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
 func TestAPTRefreshMarkerProjection(t *testing.T) {
@@ -42,4 +45,19 @@ func TestAPTResourceNeedsPlatformEvidence(t *testing.T) {
 	assert("disabled-after-upgrade")
 	host.APTCheckState = "disabled"
 	assert("disabled")
+}
+
+func TestAPTInspectionIssueProjection(t *testing.T) {
+	host := models.Host{ID: "apt", APTCheckState: "enabled", PackageUpdates: &models.HostPackageUpdateStatus{
+		Supported: true, Manager: "apt", CheckedAt: time.Now(), Error: agentshost.APTInspectionFailed,
+	}}
+	for _, code := range []agentshost.APTInspectionIssue{agentshost.APTTempReadOnly, agentshost.APTTempFull, agentshost.APTTempDenied, agentshost.APTOutputLimit, agentshost.APTInspectionTimeout, "unknown"} {
+		host.PackageUpdates.APTInspectionIssue = code
+		r, _ := resourceFromHost(host)
+		data, err := json.Marshal(r.Agent.PackageUpdates)
+		want := agentshost.DevelopmentAPTMetadata && code != "unknown"
+		if err != nil || strings.Contains(string(data), `"aptInspectionIssue"`) != want || r.Agent.PackageUpdates.Error == "" {
+			t.Fatalf("bad projected issue %q: %s, %v", code, data, err)
+		}
+	}
 }

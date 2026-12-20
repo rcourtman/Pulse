@@ -633,9 +633,14 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             'exec.CommandContext(ctx, path, "-s", "-o", "Debug::NoLocking=1", "upgrade")',
             '"LC_ALL=C"',
             "configureCommandProcessGroup(cmd)",
-            "package inspection output exceeded its limit",
+            "if stdout.truncated || stderr.truncated {",
+            "result.err = errors.Join(result.err, errPackageInspectionOutputLimit)",
         ):
             self.assertIn(marker, pkg_linux)
+        self.assertIn(
+            'errPackageInspectionOutputLimit = errors.New("package inspection output exceeded its limit")',
+            pkg_common,
+        )
         self.assertIn(
             'only the fixed APT report simulation is allowed',
             pkg_common,

@@ -4,6 +4,7 @@ package hostagent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rs/zerolog"
 	gohost "github.com/shirou/gopsutil/v4/host"
 )
@@ -109,7 +111,13 @@ func TestPackageInspectionFailuresNeverPublishPartialInventory(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			withPackageInspectionExecutable(t, tc.script)
 			inspector := newPackageUpdateInspector("linux", newPackageManagerLease())
+			if allowAPTMetadata("dev", true) {
+				inspector.manager.aptMetadata = localAPTMetadata
+			}
 			snapshot := inspector.Snapshot(context.Background(), true)
+			if (snapshot.APTInspectionIssue == agentshost.APTOutputLimit) != (strings.HasSuffix(tc.name, "-limit") && allowAPTMetadata("dev", true)) {
+				t.Fatalf("unexpected output limit reason: %+v", snapshot)
+			}
 			if !snapshot.Supported || snapshot.Error == "" || snapshot.InventoryHash != "" || snapshot.PendingCount != 0 || len(snapshot.Packages) != 0 {
 				t.Fatalf("failed read produced a known inventory: %+v", snapshot)
 			}
@@ -138,6 +146,9 @@ func TestPackageInspectionDeadlineStopsProcessGroup(t *testing.T) {
 	result := runPackageInspectionCommand(ctx)
 	if !errors.Is(result.err, context.DeadlineExceeded) || result.exitCode == 0 || time.Since(start) > 3*time.Second {
 		t.Fatalf("deadline not retained/bounded: %+v (%s)", result, time.Since(start))
+	}
+	if aptInspectionIssue(result) != agentshost.APTInspectionTimeout {
+		t.Fatal("lost deadline reason")
 	}
 	waitForProcessGone(t, readPidFile(t, pidFile), 3*time.Second)
 }
@@ -261,6 +272,53 @@ chmod 600 "$result"
 			snapshot := m.Snapshot(context.Background(), true)
 			if snapshot.Error == "" || snapshot.InventoryHash != "" || snapshot.PendingCount != 0 || len(snapshot.Packages) != 0 {
 				t.Fatalf("contained simulation published truncated %s as inventory: %+v", stream, snapshot)
+			}
+		})
+	}
+}
+
+func TestPackageInspectionFailureReasons(t *testing.T) {
+	const prefix = "E: Unable to mkstemp /tmp/clearsigned.message.private-path - GetTempFile "
+	const readOnly = prefix + "(30: Read-only file system)"
+	for _, tc := range []struct {
+		name, stderr string
+		code         int
+		want         agentshost.APTInspectionIssue
+	}{
+		{"read only", readOnly + "\nE: The package lists or status file could not be parsed or opened.", 100, agentshost.APTTempReadOnly},
+		{"denied", prefix + "(13: Permission denied)", 100, agentshost.APTTempDenied},
+		{"full", prefix + "(28: No space left on device)", 100, agentshost.APTTempFull},
+		{"unrelated", "E: Read-only file system", 100, ""},
+		{"elsewhere", strings.Replace(readOnly, "/tmp/", "/tmp/nested/", 1), 100, ""},
+		{"unexpected exit", readOnly, 1, ""},
+		{"success", readOnly, 0, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withPackageInspectionExecutable(t, fmt.Sprintf("printf '%%s\\n' '%s' >&2\nexit %d\n", tc.stderr, tc.code))
+			inspector := newPackageUpdateInspector("linux", newPackageManagerLease())
+			if allowAPTMetadata("dev", true) {
+				inspector.manager.aptMetadata = func(time.Time) (time.Time, string) { return time.Time{}, "" }
+			}
+			want := tc.want
+			if !allowAPTMetadata("dev", true) {
+				want = ""
+			}
+			snapshot := inspector.Snapshot(context.Background(), false)
+			status := packageUpdateStatusFromSnapshot(snapshot)
+			if status.APTInspectionIssue != want || (status.Error != "") != (tc.code != 0) || inspector.Snapshot(context.Background(), false).APTInspectionIssue != want {
+				t.Fatalf("invalid failure report: %+v", status)
+			}
+			body, err := json.Marshal(status)
+			if err != nil || strings.Contains(string(body), "private-path") || strings.Contains(string(body), "mkstemp") || strings.Contains(string(body), "aptInspectionIssue") != (want != "") {
+				t.Fatalf("unexpected report %s: %v", body, err)
+			}
+			action, err := json.Marshal(snapshot)
+			if err != nil || strings.Contains(string(action), "tmp-read-only") {
+				t.Fatal("collector issue reached action payload")
+			}
+			inspector.manager.aptMetadata = nil
+			if inspector.Snapshot(context.Background(), true).APTInspectionIssue != "" {
+				t.Fatal("ordinary inspection exposed diagnostics")
 			}
 		})
 	}

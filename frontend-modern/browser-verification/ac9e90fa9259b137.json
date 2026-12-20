@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "2a8b7c6087d8a4a63fdcafe3a17b75f8840769f8",
+  "verified_at": "2026-12-20T10:39:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/types/api.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx": "10eaf9d3b938271ccdea7e214584cfae9f39396178503fe9e7e81de67ca6da13",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "0ad789f40902af3390dbae89808450300bf35d2c05cedd9b9b1a7e72c473b137",
+    "frontend-modern/src/types/api.ts": "4c9d763bef93c9daa115a2706f039f63ed4cb31291b108cbfb2b9d3f238a52d8"
+  },
+  "routes": [
+    "/software-updates",
+    "/",
+    "/infrastructure",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production frontend hides Software updates and retains APT opt-in instructions",
+    "Development machine rows show specific guidance for read-only, inaccessible and full temporary storage, timeout and output truncation",
+    "Unknown and older failures stay generic with no partial count or raw output",
+    "Disabled checks show setup instead of diagnostics, healthy local reports show their count",
+    "Machine and container filters, empty search, expanded and collapsed details"
+  ],
+  "interactions": [
+    "Open the header entry, reload, drill into setup and return focus",
+    "Select Needs checking, search with no matches, clear with Escape and reset filters",
+    "Hover the row and use Enter and Space with keyboard focus, tap machine rows at phone width, inspect guidance and check viewport fit",
+    "Check narrow and desktop layout, follow the upgrade notice to APT permissions and dismiss the notice"
+  ]
+}

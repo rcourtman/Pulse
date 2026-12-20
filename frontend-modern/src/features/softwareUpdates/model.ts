@@ -13,6 +13,7 @@ export type UpdateCheck = {
   checkedAt?: number;
   aptRefreshMarkerAt?: number;
   metadataDetail?: string;
+  inspectionDetail?: string;
   // A missing count always means unknown, even if the wire value defaults to zero.
   count?: number;
   problem?: string;
@@ -126,6 +127,42 @@ function observation(check: UpdateCheck, resource: Resource, now: number): Updat
   return check;
 }
 
+function inspectionProblem(issue: HostPackageUpdateStatus['aptInspectionIssue']) {
+  switch (issue) {
+    case 'tmp-read-only':
+      return {
+        problem: 'APT temporary folder is read-only',
+        inspectionDetail:
+          'APT couldn’t write to /tmp. On systemd, check that the agent service uses PrivateTmp=true.',
+      };
+    case 'tmp-denied':
+      return {
+        problem: 'APT can’t write to /tmp',
+        inspectionDetail:
+          'Check whether the agent’s service account can create temporary files in /tmp.',
+      };
+    case 'tmp-full':
+      return {
+        problem: 'No space for APT temporary files',
+        inspectionDetail: 'Check how much free space the agent service has in /tmp.',
+      };
+    case 'timeout':
+      return {
+        problem: 'Package check timed out',
+        inspectionDetail:
+          'The agent will try again at the next scheduled check. If this keeps happening, check system load.',
+      };
+    case 'output-limit':
+      return {
+        problem: 'APT output exceeded the check limit',
+        inspectionDetail:
+          'The agent discarded the incomplete result. Review the pending updates locally on this machine.',
+      };
+    default:
+      return { problem: 'Package check failed' };
+  }
+}
+
 function packageChecks(resource: Resource): UpdateCheck[] {
   const checks: UpdateCheck[] = [];
   const apt = resource.agent?.packageUpdates;
@@ -139,27 +176,25 @@ function packageChecks(resource: Resource): UpdateCheck[] {
   } else if (state === 'unsupported') {
     checks.push({ source: 'APT', coverage: 'unsupported', problem: 'Package checks unsupported' });
   } else if (apt) {
-    const problem = resource.agent?.identityConflict
-      ? 'Multiple machines share this agent identity'
-      : !apt.supported
-        ? 'Package checks unsupported'
-        : apt.error
-          ? 'Package check failed'
-          : (apt.packages?.length ?? 0) > apt.pendingCount
-            ? 'Inconsistent package count'
-            : undefined;
-    checks.push({
-      source: 'APT',
-      checkedAt: time(apt.checkedAt),
-      coverage: !resource.agent?.identityConflict && !apt.supported ? 'unsupported' : undefined,
-      problem,
-      ...(!problem && {
-        count: apt.pendingCount,
-        aptRefreshMarkerAt: time(apt.aptRefreshMarkerAt),
-        packages: apt.packages,
-        rebootRequired: apt.rebootRequired,
-      }),
-    });
+    const check: UpdateCheck = { source: 'APT', checkedAt: time(apt.checkedAt) };
+    if (resource.agent?.identityConflict) {
+      check.problem = 'Multiple machines share this agent identity';
+    } else if (!apt.supported) {
+      check.coverage = 'unsupported';
+      check.problem = 'Package checks unsupported';
+    } else if (apt.error) {
+      const issue =
+        state === 'enabled' && apt.manager === 'apt' ? apt.aptInspectionIssue : undefined;
+      Object.assign(check, inspectionProblem(issue));
+    } else if ((apt.packages?.length ?? 0) > apt.pendingCount) {
+      check.problem = 'Inconsistent package count';
+    } else {
+      check.count = apt.pendingCount;
+      check.aptRefreshMarkerAt = time(apt.aptRefreshMarkerAt);
+      check.packages = apt.packages;
+      check.rebootRequired = apt.rebootRequired;
+    }
+    checks.push(check);
   }
   const pve = resource.proxmox;
   if (

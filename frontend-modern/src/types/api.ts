@@ -495,6 +495,7 @@ export interface HostPackageUpdateStatus {
   /** A local APT refresh marker, independent of the simulated upgrade time. */
   aptRefreshMarkerAt?: string;
   aptMetadataIssue?: 'lists-missing' | 'refresh-unknown' | 'unverifiable' | 'incomplete';
+  aptInspectionIssue?: 'tmp-read-only' | 'tmp-denied' | 'tmp-full' | 'timeout' | 'output-limit';
   rebootRequired?: boolean;
   error?: string;
 }

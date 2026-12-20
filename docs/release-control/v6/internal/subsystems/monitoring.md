@@ -6794,6 +6794,8 @@ and confirmed-empty rosters, recovery, and isolation from another tenant.
 
 ## Current State
 
+On development builds, admit a known APT inspection reason only with an explicitly enabled, supported, dated APT failure from a development agent. A failed inspection supplies no usable count and cannot resolve a package notification. A later successful report replaces the failure.
+
 On development builds a supported, successful APT report with explicit permission can supply a refresh marker no later than the check. A missing marker, failed check or inconsistent count provides no freshness evidence. A recent marker does not establish that every repository refreshed. Apply the same development, consent, check time and count validation to the optional metadata issue. Discard unknown codes and conflicting issue and timestamp pairs. Keep the simulation available as historical evidence without claiming a failed repository refresh.
 
 Accept installed kernel evidence only from a development agent reporting both local permissions on a valid APT snapshot. Keep package versions separate from the running release. Reject a partial result if the candidate set changes, a file list is missing, a query warns or a limit is reached. An inconclusive inventory leaves update counts, freshness, restart status and the action inventory hash unchanged.

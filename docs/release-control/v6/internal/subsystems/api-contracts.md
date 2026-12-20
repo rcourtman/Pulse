@@ -6536,6 +6536,8 @@ auto-register mutation boundary.
 
 ## Current State
 
+Development builds may include `host.packageUpdates.aptInspectionIssue` on a failed, opted-in APT check. The resource projects it as `agent.packageUpdates.aptInspectionIssue`. Allowed values are `tmp-read-only`, `tmp-denied`, `tmp-full`, `timeout` and `output-limit`. Keep `error` set for older readers. Absent or unknown reasons mean the cause is unspecified. No command output or temporary filenames cross this boundary.
+
 The optional `agent.packageUpdates.aptRefreshMarkerAt` is the UTC time of a recorded local APT list refresh. `checkedAt` dates the simulation and `observedAt` dates server receipt. Neither timestamp substitutes for a missing marker. The development field is omitted when unknown and excluded from package action payloads. When the marker is absent, development reports can carry `agent.packageUpdates.aptMetadataIssue` with one of `lists-missing`, `refresh-unknown`, `unverifiable` or `incomplete`. Absence of both fields remains compatible with older agents and gives no specific reason. The reason is independent of simulation errors and excluded from action payloads.
 
 Development reports can pair `host.kernelInventoryEnabled` with `host.aptChecksEnabled`. Only when both are true can Pulse and configured observers receive `packageUpdates.kernelInventory`. The resource field `agent.packageUpdates.kernelInventory` shares the parent check time and contains either `images` with `package`, `version`, `architecture` and `release`, or `unverified` set to true without images. Omission supplies no evidence. Exclude raw paths, command output and diagnostics.

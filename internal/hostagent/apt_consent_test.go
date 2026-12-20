@@ -91,7 +91,7 @@ func TestAPTConsentAppliesToPersistedReports(t *testing.T) {
 			Hostname: "keep",
 			PackageUpdates: &host.PackageUpdateStatus{
 				PendingCount: 1, InventoryHash: "old", Packages: []host.PackageUpdate{{Name: "private"}},
-				APTRefreshMarkerAt: time.Now(), APTMetadataIssue: host.APTListsMissing,
+				APTRefreshMarkerAt: time.Now(), APTMetadataIssue: host.APTListsMissing, APTInspectionIssue: host.APTTempReadOnly,
 			},
 		}}
 		a.reportBuffer.Push(report)
@@ -104,11 +104,55 @@ func TestAPTConsentAppliesToPersistedReports(t *testing.T) {
 		a.loadPersistedObserverBuffers()
 		for _, queue := range []*utils.Queue[host.Report]{a.reportBuffer, a.observerReporters[0].reportBuffer} {
 			got, ok := queue.Pop()
-			if got.Host.PackageUpdates != nil && (!got.Host.PackageUpdates.APTRefreshMarkerAt.IsZero() || got.Host.PackageUpdates.APTMetadataIssue != "") {
+			if got.Host.PackageUpdates != nil && (!got.Host.PackageUpdates.APTRefreshMarkerAt.IsZero() || got.Host.PackageUpdates.APTMetadataIssue != "" || got.Host.PackageUpdates.APTInspectionIssue != "") {
 				t.Fatal("replayed development evidence after switching builds")
 			}
 			if !ok || got.Host.Hostname != "keep" || (got.Host.PackageUpdates != nil) != allow || got.Host.APTChecksEnabled != nil {
 				t.Fatalf("allow=%v: wrong restored report %+v", allow, got.Host)
+			}
+		}
+	}
+}
+
+func TestAPTInspectionIssueReplayRequiresCurrentAndOriginalConsent(t *testing.T) {
+	for _, tc := range []struct {
+		version           string
+		original, current bool
+	}{
+		{"dev", true, true},
+		{"dev", false, true},
+		{"dev", true, false},
+		{"6.11.0", true, true},
+	} {
+		a := &Agent{
+			agentVersion: tc.version, stateDir: t.TempDir(), cfg: Config{EnableAPTUpdateChecks: tc.current},
+			logger: zerolog.Nop(), reportBuffer: utils.New[host.Report](1),
+		}
+		a.reportBuffer.Push(host.Report{
+			Agent: host.AgentInfo{Version: "dev"},
+			Host: host.HostInfo{
+				APTChecksEnabled: &tc.original,
+				PackageUpdates: &host.PackageUpdateStatus{
+					Manager: "apt", Supported: true, CheckedAt: time.Now(),
+					Error: host.APTInspectionFailed, APTInspectionIssue: host.APTTempReadOnly,
+				},
+			},
+		})
+		a.persistBuffer()
+		a.reportBuffer.Pop()
+		a.loadPersistedBuffer()
+		item, ok := a.reportBuffer.Pop()
+		status := item.Host.PackageUpdates
+		if !ok || (status != nil) != tc.current {
+			t.Fatalf("unexpected replay for %+v", tc)
+		}
+		if status != nil {
+			var want host.APTInspectionIssue
+			if tc.original && allowAPTMetadata(tc.version, tc.current) {
+				want = host.APTTempReadOnly
+			}
+			if status.APTInspectionIssue != want || status.Error != host.APTInspectionFailed {
+				t.Fatalf("replayed %+v for %+v", status, tc)
 			}
 		}
 	}

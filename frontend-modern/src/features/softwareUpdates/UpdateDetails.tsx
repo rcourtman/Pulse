@@ -106,7 +106,10 @@ function CheckGuidance(props: { row: UpdateRow; check: UpdateCheck }) {
         : 'Check for a Pulse agent with host monitoring and local APT permission on this machine.';
     }
     if (agent?.packageUpdates?.error)
-      return 'Check the agent logs and local APT configuration. Remote commands can stay off.';
+      return (
+        check.inspectionDetail ??
+        'Check the agent logs and local APT configuration. Remote commands can stay off.'
+      );
     if (check.count !== undefined && !check.aptRefreshMarkerAt && !check.metadataDetail)
       return 'Check local lists and the agent version. Older agents may omit refresh times.';
   };

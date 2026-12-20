@@ -288,3 +288,46 @@ describe('Software update evidence', () => {
     },
   );
 });
+
+describe('APT inspection failures', () => {
+  it.each([
+    ['tmp-read-only', 'APT temporary folder is read-only', 'PrivateTmp=true'],
+    ['tmp-denied', 'APT can’t write to /tmp', 'service account'],
+    ['tmp-full', 'No space for APT temporary files', 'free space'],
+    ['timeout', 'Package check timed out', 'next scheduled check'],
+    ['output-limit', 'APT output exceeded the check limit', 'incomplete result'],
+  ] as const)('explains %s without using an incomplete inventory', (issue, problem, hint) => {
+    const agent = {
+      ...apt({
+        error: 'package update inspection failed',
+        aptInspectionIssue: issue,
+        rebootRequired: true,
+        packages: [{ name: 'partial', installedVersion: '1', availableVersion: '2' }],
+      }),
+      aptCheckState: 'enabled' as const,
+    };
+    const failed = row({ agent });
+    expect(failed.state).toBe('unknown');
+    expect(failed.checks[0].problem).toBe(problem);
+    expect(failed.checks[0].inspectionDetail).toContain(hint);
+    expect(failed.checks[0].count).toBeUndefined();
+    expect(failed.checks[0].packages).toBeUndefined();
+    expect(failed.reboot).toBe(false);
+    const hybrid = row({
+      agent,
+      proxmox: {
+        pendingUpdates: 2,
+        pendingUpdatesStatus: 'checked',
+        pendingUpdatesCheckedAt: checkedAt,
+      },
+    });
+    expect(hybrid.state).toBe('pending');
+    expect(hybrid.conflict).toBe(false);
+    expect(row({ agent: { ...agent, aptCheckState: 'disabled' } }).checks[0].coverage).toBe(
+      'disabled',
+    );
+    expect(row({ agent: { ...agent, aptCheckState: undefined } }).checks[0].problem).toBe(
+      'Package check failed',
+    );
+  });
+});
