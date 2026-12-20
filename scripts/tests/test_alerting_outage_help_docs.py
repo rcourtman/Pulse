@@ -1780,6 +1780,62 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 with self.subTest(path=rel_path, marker=marker):
                     self.assertIn(marker, source)
 
+    def test_rehearsal_escalation_and_ntfy_limit_help_match_runtime(self):
+        text = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+        public = (ROOT / "frontend-modern/public/docs/ALERTING.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(text, public)
+        norm = " ".join(text.split())
+
+        webhooks_doc = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
+        self.assertIn("### ntfy message size limit", webhooks_doc)
+
+        for phrase in (
+            "[ntfy message size limit](WEBHOOKS.md#ntfy-message-size-limit)",
+            "Failing rows show the plain-language failure category and a **Not retried** badge inline",
+            "Live destination status adds **Disabled** or **Removed** badges",
+            "include an **Open settings** link straight to that destination's settings card or section",
+            "adds a **Recovery delivery** summary line",
+            "collapsed **Rehearse alert delivery** header shows the failure count",
+            "Expand **Delivery details** for `Attempts`, `Next eligible check`, redacted transport diagnostics, failure categories, and recovery guidance.",
+            "In **Alerts → Schedule → Alert escalation**, each level checks its selected destinations",
+            "(**Use enabled destinations**, **Remove unavailable**, and **Open Notifications**)",
+            "**Add Escalation Level** defaults to currently enabled destinations when any exist.",
+            "While destination settings are loading, cannot be loaded, or are restricted by role, Pulse preserves existing escalation targets instead of showing false unavailable warnings.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, norm)
+
+        runtime_checks = {
+            "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx": (
+                "Not retried",
+                "Open settings",
+                "Recovery delivery:",
+                "Last rehearsal:",
+                "getAlertDeliveryLogFailureClassGuidance",
+                "isDeliveryFailureClassNotRetried",
+            ),
+            "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": (
+                "ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL",
+                "ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL",
+                "ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL",
+                "ALERT_CONFIG_ESCALATION_DESTINATIONS_LOADING_HELP",
+                "ALERT_CONFIG_ESCALATION_DESTINATIONS_LOAD_ERROR_HELP",
+                "getAlertEscalationLevelDestinationIssue",
+            ),
+            "frontend-modern/src/utils/alertConfigPresentation.ts": (
+                "export const ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL = 'Use enabled destinations';",
+                "export const ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL = 'Remove unavailable';",
+                "export const ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL = 'Open Notifications';",
+            ),
+        }
+        for rel_path, markers in runtime_checks.items():
+            source = (ROOT / rel_path).read_text(encoding="utf-8")
+            for marker in markers:
+                with self.subTest(path=rel_path, marker=marker):
+                    self.assertIn(marker, source)
+
 
 if __name__ == "__main__":
     unittest.main()
