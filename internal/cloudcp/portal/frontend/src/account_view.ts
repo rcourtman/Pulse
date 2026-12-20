@@ -8,6 +8,9 @@ import type {
 } from './types';
 import { normalizePortalRole, portalRoleCapabilityCopy, portalRoleLabel } from './account_roles';
 import {
+  workspaceActiveAlertLabel,
+  workspaceActiveAlertState,
+  workspaceActiveAlertsUpdatedLabel,
   workspaceGuidanceCopy,
   workspaceHealthCheckAge,
   workspaceHealthLabel,
@@ -118,6 +121,8 @@ function findWorkspace(account: PortalAccountSummary, workspaceID: string): Port
 }
 
 const WORKSPACE_INSTALL_TARGET_PATH = '/settings/infrastructure?add=linux-host';
+const WORKSPACE_ALERTS_OVERVIEW_TARGET_PATH = '/alerts';
+const WORKSPACE_ALERTS_NOTIFICATIONS_TARGET_PATH = '/alerts/notifications';
 const WORKSPACE_REPORTING_TARGET_PATH = '/settings/support/reporting';
 
 function workspaceHandoffActionPath(accountAPIBasePath: string, accountID: string, workspaceID: string, targetPath = ''): string {
@@ -156,6 +161,8 @@ export function renderWorkspaceManagement(account: PortalAccountSummary, entry: 
   var meta = getElement<HTMLElement>('workspace-management-meta-' + account.id);
   var summary = getElement<HTMLElement>('workspace-management-summary-' + account.id);
   var health = getElement<HTMLElement>('workspace-management-health-' + account.id);
+  var activeAlertsFact = getElement<HTMLElement>('workspace-management-active-alerts-fact-' + account.id);
+  var activeAlerts = getElement<HTMLElement>('workspace-management-active-alerts-' + account.id);
   var setup = getElement<HTMLElement>('workspace-management-setup-' + account.id);
   var agents = getElement<HTMLElement>('workspace-management-agents-' + account.id);
   var alerts = getElement<HTMLElement>('workspace-management-alerts-' + account.id);
@@ -179,6 +186,8 @@ export function renderWorkspaceManagement(account: PortalAccountSummary, entry: 
   var openButton = getElement<HTMLButtonElement>('workspace-management-open-' + account.id);
   var installForm = getElement<HTMLFormElement>('workspace-management-install-form-' + account.id);
   var installButton = getElement<HTMLButtonElement>('workspace-management-install-' + account.id);
+  var alertsForm = getElement<HTMLFormElement>('workspace-management-alerts-form-' + account.id);
+  var alertsButton = getElement<HTMLButtonElement>('workspace-management-alerts-btn-' + account.id);
   var reportingForm = getElement<HTMLFormElement>('workspace-management-reporting-form-' + account.id);
   var reportingButton = getElement<HTMLButtonElement>('workspace-management-reporting-' + account.id);
   if (!empty || !content || !title || !meta || !summary || !health || !setup || !created || !guidance || !actionButton || !closeButton) return;
@@ -214,10 +223,12 @@ export function renderWorkspaceManagement(account: PortalAccountSummary, entry: 
     actionButton.removeAttribute('data-workspace-action');
     openForm?.removeAttribute('action');
     installForm?.removeAttribute('action');
+    alertsForm?.removeAttribute('action');
     reportingForm?.removeAttribute('action');
     guidePrimaryForm?.removeAttribute('action');
     if (openButton) openButton.disabled = true;
     if (installButton) installButton.disabled = true;
+    if (alertsButton) alertsButton.disabled = true;
     if (reportingButton) reportingButton.disabled = true;
     if (guidePrimaryButton) guidePrimaryButton.disabled = true;
     return;
@@ -226,6 +237,8 @@ export function renderWorkspaceManagement(account: PortalAccountSummary, entry: 
   var healthStatus = workspaceHealthState(workspace);
   var checkAge = workspaceHealthCheckAge(workspace);
   var lastAgentAge = workspaceLastAgentAge(workspace);
+  var activeAlertState = workspaceActiveAlertState(workspace);
+  var activeAlertLabel = workspaceActiveAlertLabel(workspace);
   title.textContent = workspace.display_name;
   meta.textContent = (entry.manageWorkspace.recoveryRequired ? 'Last loaded: ' : '') + workspaceMeta(workspace);
   summary.textContent = workspaceStatusCopy(workspace);
@@ -234,6 +247,19 @@ export function renderWorkspaceManagement(account: PortalAccountSummary, entry: 
     : checkAge
       ? workspaceHealthLabel(workspace) + ' · ' + checkAge + ' ago'
       : workspaceHealthLabel(workspace);
+  if (activeAlerts) {
+    if (activeAlertState === 'unknown') {
+      activeAlerts.textContent = activeAlertLabel;
+    } else {
+      var alertsUpdated = workspaceActiveAlertsUpdatedLabel(workspace);
+      activeAlerts.textContent = alertsUpdated && alertsUpdated !== 'no alert data yet'
+        ? activeAlertLabel + ' · ' + alertsUpdated
+        : activeAlertLabel;
+    }
+  }
+  if (activeAlertsFact) {
+    activeAlertsFact.className = 'workspace-management-fact workspace-management-fact-alert-' + activeAlertState;
+  }
   setup.textContent = workspaceSetupLabel(workspace);
   if (agents) {
     var agentBase = setupCountLabel(workspace.agent_count, 'agent', 'agents');
@@ -285,6 +311,15 @@ export function renderWorkspaceManagement(account: PortalAccountSummary, entry: 
   closeButton.disabled = false;
   setWorkspaceHandoffForm(openForm, openButton, accountAPIBasePath, account.id, workspace, '', blocked);
   setWorkspaceHandoffForm(installForm, installButton, accountAPIBasePath, account.id, workspace, WORKSPACE_INSTALL_TARGET_PATH, blocked);
+  var hasActiveAlerts = activeAlertState === 'critical' || activeAlertState === 'warning';
+  var needsAlertRoutes = hasKnownCount(workspace.alert_route_count) && Number(workspace.alert_route_count) <= 0;
+  var alertsTargetPath = !hasActiveAlerts && needsAlertRoutes
+    ? WORKSPACE_ALERTS_NOTIFICATIONS_TARGET_PATH
+    : WORKSPACE_ALERTS_OVERVIEW_TARGET_PATH;
+  if (alertsButton) {
+    alertsButton.textContent = !hasActiveAlerts && needsAlertRoutes ? 'Set up alerts' : 'Open alerts';
+  }
+  setWorkspaceHandoffForm(alertsForm, alertsButton, accountAPIBasePath, account.id, workspace, alertsTargetPath, blocked);
   setWorkspaceHandoffForm(reportingForm, reportingButton, accountAPIBasePath, account.id, workspace, WORKSPACE_REPORTING_TARGET_PATH, blocked);
 }
 
@@ -390,6 +425,7 @@ function renderAccessRoleControl(accountID: string, member: PortalAccessMember, 
   var currentRole = normalizePortalRole(member.role);
   var subjectID = member.subject_id || member.user_id || '';
   var group = createAccessControlCell('access-control-cell-role');
+  group.setAttribute('data-label', 'Role');
   if (!canManage || activeJob !== 'change_role') {
     var badge = document.createElement('span');
     badge.className = 'access-role-badge';
@@ -429,6 +465,7 @@ function renderAccessMemberAction(accountID: string, member: PortalAccessMember,
     return null;
   }
   var group = createAccessControlCell('access-control-cell-access');
+  group.setAttribute('data-label', 'Remove');
   if (normalizePortalRole(member.role) === 'owner' && !isOwner) {
     var lockedText = document.createElement('span');
     lockedText.className = 'access-control-locked';
@@ -473,7 +510,7 @@ function renderAccessMemberRow(accountID: string, member: PortalAccessMember, is
 
   if ((member.state || 'active') === 'pending') {
     var pendingBadge = document.createElement('span');
-    pendingBadge.className = 'access-inline-role-badge';
+    pendingBadge.className = 'badge badge-checking access-pending-badge';
     pendingBadge.textContent = 'Pending';
     topline.appendChild(pendingBadge);
   }

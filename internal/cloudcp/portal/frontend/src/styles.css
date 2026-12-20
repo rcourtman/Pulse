@@ -543,18 +543,13 @@ header .logout-btn:hover,
 .workspace-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 2px 12px;
 }
 
 .workspace-meta-item {
   font-size: 12px;
   color: var(--ink-muted);
-}
-
-.workspace-meta-item + .workspace-meta-item::before {
-  content: '·';
-  margin-right: 6px;
-  color: var(--border);
+  white-space: nowrap;
 }
 
 .workspace-row-status-cell {
@@ -665,7 +660,7 @@ header .logout-btn:hover,
 
 .workspace-management-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 8px;
 }
 
@@ -681,6 +676,24 @@ header .logout-btn:hover,
 
 .workspace-management-fact span { font-size: 11px; font-weight: 600; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .workspace-management-fact strong { font-size: 14px; color: var(--ink); }
+
+.workspace-management-fact-alert-critical {
+  border-color: var(--danger-border);
+  background: var(--danger-subtle);
+}
+.workspace-management-fact-alert-critical strong { color: var(--danger); }
+
+.workspace-management-fact-alert-warning {
+  border-color: var(--warn-border);
+  background: var(--warn-subtle);
+}
+.workspace-management-fact-alert-warning strong { color: var(--warn); }
+
+.workspace-management-fact-alert-quiet {
+  border-color: var(--success-border);
+  background: var(--success-subtle);
+}
+.workspace-management-fact-alert-quiet strong { color: var(--success); }
 
 .workspace-management-guidance {
   padding: 12px;
@@ -864,6 +877,15 @@ header .logout-btn:hover,
 
 .workspace-next-step form {
   margin: 0;
+}
+
+.workspace-next-step .workspace-next-step-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .workspace-management-actions {
@@ -1120,10 +1142,11 @@ header .logout-btn:hover,
 .access-member-row:hover { background: var(--bg-subtle); }
 
 .access-member-identity { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.access-member-topline { display: flex; align-items: center; gap: 8px; }
-.access-member-email { font-size: 14px; font-weight: 500; color: var(--ink); }
+.access-member-topline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.access-member-email { font-size: 14px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
 .access-member-caption { font-size: 12px; color: var(--ink-muted); }
 .access-inline-role-badge { display: none; }
+.access-pending-badge { font-size: 11px; line-height: 1.4; }
 
 .access-control-cell { display: flex; align-items: center; }
 .access-role-badge { font-size: 13px; font-weight: 500; color: var(--ink); padding: 0; border: none; background: transparent; }
@@ -2028,9 +2051,21 @@ header .logout-btn:hover,
   }
   .workspace-actions { justify-content: flex-start; width: 100%; }
 
-  .access-roster-head,
+  .access-roster-head { display: none; }
   .access-member-row,
   .access-member-row-readonly { grid-template-columns: 1fr; }
+  .access-control-cell[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .access-control-cell[data-label]::before {
+    content: attr(data-label);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
 
   .billing-action-row,
   .billing-action-row-surface { grid-template-columns: 1fr; }
@@ -2042,8 +2077,10 @@ header .logout-btn:hover,
 
   .workspace-management-facts { grid-template-columns: 1fr; }
   .workspace-setup-step { grid-template-columns: 1fr; }
+  .workspace-setup-status { justify-self: start; }
   .workspace-next-step { grid-template-columns: 1fr; }
   .workspace-next-step form { justify-self: flex-start; }
+  .workspace-next-step .workspace-next-step-actions { justify-content: flex-start; }
 }
 
 @media (max-width: 480px) {

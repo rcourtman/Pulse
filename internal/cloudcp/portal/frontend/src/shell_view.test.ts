@@ -1208,4 +1208,39 @@ describe('shell view', function() {
     expect(html).toContain('data-label="Health"');
     expect(html).not.toContain('1080 min ago');
   });
+
+  it('includes active alerts fact and alerts handoff action in client onboarding markup', function() {
+    var html = renderAuthenticatedPortalHTML(
+      createContext({
+        bootstrap: createBootstrap({
+          accounts: [
+            {
+              id: 'acct_1',
+              name: 'Ridgeline MSP',
+              kind: 'msp',
+              kind_label: 'MSP',
+              role: 'owner',
+              can_manage: true,
+              has_billing: true,
+              members: [],
+              workspaces: [
+                {
+                  id: 'ws_1',
+                  display_name: 'Hilltop Care',
+                  state: 'active',
+                  healthy: true,
+                  health_status: 'healthy',
+                },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+    expect(html).toContain('id="workspace-management-active-alerts-fact-acct_1"');
+    expect(html).toContain('id="workspace-management-active-alerts-acct_1"');
+    expect(html).toContain('id="workspace-management-alerts-form-acct_1"');
+    expect(html).toContain('id="workspace-management-alerts-btn-acct_1"');
+    expect(html).toContain('id="workspace-management-reporting-form-acct_1"');
+  });
 });

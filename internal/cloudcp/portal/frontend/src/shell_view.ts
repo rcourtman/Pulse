@@ -1301,6 +1301,10 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
               '<span>Health</span>' +
               '<strong id="workspace-management-health-' + escapeAttr(account.id) + '"></strong>' +
             '</div>' +
+            '<div class="workspace-management-fact" id="workspace-management-active-alerts-fact-' + escapeAttr(account.id) + '">' +
+              '<span>Active alerts</span>' +
+              '<strong id="workspace-management-active-alerts-' + escapeAttr(account.id) + '"></strong>' +
+            '</div>' +
             '<div class="workspace-management-fact">' +
               '<span>Setup</span>' +
               '<strong id="workspace-management-setup-' + escapeAttr(account.id) + '"></strong>' +
@@ -1396,13 +1400,22 @@ function renderAccountWorkspaceSection(account: PortalAccountSummary, accountAPI
             '</div>' +
             '<div class="workspace-next-step workspace-next-step-readonly">' +
               '<div><strong>Alerts and reports</strong><span>Alerts and performance reports stay inside the client workspace.</span></div>' +
-              '<form method="POST" id="workspace-management-reporting-form-' +
-              escapeAttr(account.id) +
-              '">' +
-                '<button type="submit" class="btn-secondary btn-compact" id="workspace-management-reporting-' +
+              '<div class="workspace-next-step-actions">' +
+                '<form method="POST" id="workspace-management-alerts-form-' +
                 escapeAttr(account.id) +
-                '">Open reports</button>' +
-              '</form>' +
+                '">' +
+                  '<button type="submit" class="btn-secondary btn-compact" id="workspace-management-alerts-btn-' +
+                  escapeAttr(account.id) +
+                  '">Open alerts</button>' +
+                '</form>' +
+                '<form method="POST" id="workspace-management-reporting-form-' +
+                escapeAttr(account.id) +
+                '">' +
+                  '<button type="submit" class="btn-secondary btn-compact" id="workspace-management-reporting-' +
+                  escapeAttr(account.id) +
+                  '">Open reports</button>' +
+                '</form>' +
+              '</div>' +
             '</div>' +
             '<div class="workspace-next-step workspace-next-step-readonly">' +
               '<div><strong>Access</strong><span>Invite people or adjust roles from the account access boundary.</span></div>' +
