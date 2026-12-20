@@ -12485,3 +12485,7 @@ compatible. Verified by `TestReadActivePeersFrom_FiltersPrivacyAndDetectsDirecti
 ### System settings auto-update boundary unchanged for agents (30 November 2026)
 
 The additive `autoUpdatePreviewConsent` and `autoUpdateCapability` fields on server system settings (`internal/api/system_settings.go`, `internal/api/router.go`, `internal/api/configapi/config_system_handlers.go`) govern only server unattended updates and do not alter agent update endpoints, registration, or command scopes.
+
+### Notification email config read projection unchanged for agents (20 December 2026)
+
+Adding the read-only boolean `hasPassword` field to `GET /api/notifications/email` (`internal/api/alerting/notifications.go`) affects only alert notification settings and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

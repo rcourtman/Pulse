@@ -114,6 +114,65 @@ describe('getDestinationSaveValidationIssue', () => {
     expect(getDestinationSaveValidationIssue({ emailConfig: emailConfig() })).toBeNull();
   });
 
+  it('blocks saving enabled email destinations with blank/malformed From, malformed recipients, or stale saved SMTP password', () => {
+    expect(
+      getDestinationSaveValidationIssue({
+        emailConfig: emailConfig({ from: '   ' }),
+      }),
+    ).toEqual({
+      message: 'Enter a From address. Without one, no alert email can be sent.',
+      locationLabel: 'Notifications → Email',
+      path: '/alerts/notifications#email-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        emailConfig: emailConfig({ from: 'alerts@' }),
+      }),
+    ).toEqual({
+      message:
+        'Enter a valid email address (for example, alerts@example.com or Pulse <alerts@example.com>).',
+      locationLabel: 'Notifications → Email',
+      path: '/alerts/notifications#email-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        emailConfig: emailConfig({
+          server: 'smtp.other.example',
+          hasPassword: true,
+          password: '',
+          savedServer: 'smtp.example.com',
+          savedPort: 587,
+          savedTls: false,
+          savedStartTLS: true,
+        }),
+      }),
+    ).toEqual({
+      message:
+        'Changing the SMTP server, port, or turning off encryption requires entering the password again.',
+      locationLabel: 'Notifications → Email',
+      path: '/alerts/notifications#email-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        emailConfig: emailConfig({ to: ['ops@example.com', 'not-valid'] }),
+      }),
+    ).toEqual({
+      message:
+        'Recipient line 2 ("not-valid") is not a valid email address. Use address@example.com or Name <address@example.com>.',
+      locationLabel: 'Notifications → Email',
+      path: '/alerts/notifications#email-notifications',
+    });
+
+    expect(
+      getDestinationSaveValidationIssue({
+        emailConfig: emailConfig({ enabled: false, from: '' }),
+      }),
+    ).toBeNull();
+  });
+
   it('blocks saving enabled Apprise destinations with blank required fields, malformed URLs, or stale saved API keys', () => {
     expect(
       getDestinationSaveValidationIssue({

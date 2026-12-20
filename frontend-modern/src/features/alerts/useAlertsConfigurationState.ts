@@ -30,6 +30,8 @@ import {
   getAlertDestinationsAppriseServerUrlIssue,
 } from '@/utils/alertDestinationsPresentation';
 import {
+  getAlertEmailFromIssue,
+  getAlertEmailPasswordIssue,
   getAlertEmailPortIssue,
   getAlertEmailRecipientsIssue,
   getAlertEmailServerIssue,
@@ -79,6 +81,22 @@ export function getDestinationSaveValidationIssue(args: {
     if (portIssue) {
       return {
         message: portIssue,
+        locationLabel: 'Notifications → Email',
+        path: '/alerts/notifications#email-notifications',
+      };
+    }
+    const fromIssue = getAlertEmailFromIssue(emailConfig.from, { required: true });
+    if (fromIssue) {
+      return {
+        message: fromIssue,
+        locationLabel: 'Notifications → Email',
+        path: '/alerts/notifications#email-notifications',
+      };
+    }
+    const passwordIssue = getAlertEmailPasswordIssue(emailConfig);
+    if (passwordIssue) {
+      return {
+        message: passwordIssue,
         locationLabel: 'Notifications → Email',
         path: '/alerts/notifications#email-notifications',
       };

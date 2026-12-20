@@ -625,7 +625,11 @@ describe('EmailProviderSelect', () => {
 
   it('renders "Send test email" button', async () => {
     render(() => (
-      <EmailProviderSelect config={makeConfig()} onChange={onChangeMock} onTest={onTestMock} />
+      <EmailProviderSelect
+        config={makeConfig({ server: 'smtp.example.com' })}
+        onChange={onChangeMock}
+        onTest={onTestMock}
+      />
     ));
 
     const button = screen.getByRole('button', { name: 'Send test email' });
@@ -640,7 +644,11 @@ describe('EmailProviderSelect', () => {
 
   it('calls onTest when test button is clicked', async () => {
     render(() => (
-      <EmailProviderSelect config={makeConfig()} onChange={onChangeMock} onTest={onTestMock} />
+      <EmailProviderSelect
+        config={makeConfig({ server: 'smtp.example.com' })}
+        onChange={onChangeMock}
+        onTest={onTestMock}
+      />
     ));
 
     fireEvent.click(screen.getByRole('button', { name: 'Send test email' }));
@@ -1082,5 +1090,102 @@ describe('EmailProviderSelect', () => {
         'Could not load email provider presets. You can still configure SMTP manually.',
       ),
     ).not.toBeInTheDocument();
+  });
+
+  it('validates From address inline, disables Send test email, and clears when fixed', () => {
+    const [config, setConfig] = createSignal(makeConfig({ server: 'smtp.example.com', from: '' }));
+    render(() => (
+      <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
+    ));
+
+    const fromInput = screen.getByLabelText('From address');
+    const testButton = screen.getByRole('button', { name: 'Send test email' });
+    expect(fromInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Enter a From address. Without one, no alert email can be sent.',
+    );
+    expect(testButton).toBeDisabled();
+    expect(
+      screen.getByText('Fix the highlighted email fields above to send a test.'),
+    ).toBeInTheDocument();
+
+    fireEvent.input(fromInput, { target: { value: 'alerts@' } });
+    expect(fromInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid email address');
+    expect(testButton).toBeDisabled();
+
+    fireEvent.input(fromInput, { target: { value: 'Pulse Alerts <alerts@example.com>' } });
+    expect(fromInput).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(testButton).not.toBeDisabled();
+  });
+
+  it('warns inline when a saved SMTP password needs re-entry after destination changes', () => {
+    const [config, setConfig] = createSignal(
+      makeConfig({
+        server: 'smtp.example.com',
+        port: 587,
+        startTLS: true,
+        tls: false,
+        hasPassword: true,
+        savedServer: 'smtp.example.com',
+        savedPort: 587,
+        savedStartTLS: true,
+        savedTls: false,
+      }),
+    );
+    render(() => (
+      <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
+    ));
+
+    const passwordInput = screen.getByLabelText('Password / API key');
+    const serverInput = screen.getByLabelText('SMTP server');
+    const testButton = screen.getByRole('button', { name: 'Send test email' });
+
+    expect(passwordInput).toHaveAttribute('placeholder', 'Leave blank to keep saved password');
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'false');
+    expect(testButton).not.toBeDisabled();
+
+    fireEvent.input(serverInput, { target: { value: 'smtp.new-relay.example' } });
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Changing the SMTP server, port, or turning off encryption requires entering the password again.',
+    );
+    expect(testButton).toBeDisabled();
+
+    fireEvent.input(passwordInput, { target: { value: 'fresh-secret' } });
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(testButton).not.toBeDisabled();
+  });
+
+  it('flags invalid recipient lines without a split button and splits space-separated recipients', () => {
+    const [config, setConfig] = createSignal(
+      makeConfig({
+        server: 'smtp.example.com',
+        to: ['ops@example.com oncall@example.com'],
+      }),
+    );
+    render(() => (
+      <EmailProviderSelect config={config()} onChange={setConfig} onTest={onTestMock} />
+    ));
+
+    const recipientsInput = screen.getByLabelText('Recipients (one per line)');
+    const testButton = screen.getByRole('button', { name: 'Send test email' });
+    expect(recipientsInput).toHaveAttribute('aria-invalid', 'true');
+    expect(testButton).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Split onto separate lines' }));
+    expect(config().to).toEqual(['ops@example.com', 'oncall@example.com']);
+    expect(testButton).not.toBeDisabled();
+
+    fireEvent.input(recipientsInput, { target: { value: 'ops@example.com\nbad-address' } });
+    expect(recipientsInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Recipient line 2 ("bad-address") is not a valid email address.',
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Split onto separate lines' }),
+    ).not.toBeInTheDocument();
+    expect(testButton).toBeDisabled();
   });
 });

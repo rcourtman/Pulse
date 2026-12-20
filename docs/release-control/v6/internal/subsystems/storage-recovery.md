@@ -10392,3 +10392,9 @@ backup, and recovery persistence paths are unchanged.
 `frontend-modern/src/App.tsx` mounts `PaymentFailedBanner` with the other
 admin-only global banners. It adds no route and reads commercial posture only.
 Storage, backup, and recovery paths are unchanged.
+
+### Notification email config `hasPassword` read projection (20 December 2026)
+
+`GET /api/notifications/email` (`internal/api/alerting/notifications.go`)
+projects `hasPassword` in memory from the loaded `EmailConfig` without changing
+persisted configuration files, backup archives, or recovery restore paths.

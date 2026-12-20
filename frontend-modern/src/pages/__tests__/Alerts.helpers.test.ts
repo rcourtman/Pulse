@@ -517,6 +517,11 @@ describe('normalizeEmailConfigFromAPI', () => {
       port: 0,
       username: 'user',
       password: 'pass',
+      hasPassword: true,
+      savedServer: 'smtp.example.com',
+      savedPort: 0,
+      savedTls: false,
+      savedStartTLS: false,
       from: 'alerts@example.com',
       to: ['ops@example.com'],
       tls: false,
@@ -531,6 +536,25 @@ describe('normalizeEmailConfigFromAPI', () => {
     });
   });
 
+  it('preserves explicit hasPassword when the API omits plaintext password', () => {
+    const result = normalizeEmailConfigFromAPI({
+      enabled: true,
+      server: 'smtp.example.com',
+      port: 587,
+      password: '',
+      hasPassword: true,
+      tls: false,
+      startTLS: true,
+    });
+
+    expect(result.password).toBe('');
+    expect(result.hasPassword).toBe(true);
+    expect(result.savedServer).toBe('smtp.example.com');
+    expect(result.savedPort).toBe(587);
+    expect(result.savedTls).toBe(false);
+    expect(result.savedStartTLS).toBe(true);
+  });
+
   it('falls back to defaults for malformed payload types', () => {
     const malformed = {
       enabled: 'yes',
@@ -539,6 +563,7 @@ describe('normalizeEmailConfigFromAPI', () => {
       port: '587',
       username: null,
       password: {},
+      hasPassword: 'yes',
       from: true,
       to: ['ops@example.com', 42, null],
       tls: 'true',
@@ -555,6 +580,11 @@ describe('normalizeEmailConfigFromAPI', () => {
       port: 587,
       username: '',
       password: '',
+      hasPassword: false,
+      savedServer: '',
+      savedPort: 587,
+      savedTls: false,
+      savedStartTLS: true,
       from: '',
       to: ['ops@example.com'],
       tls: false,
