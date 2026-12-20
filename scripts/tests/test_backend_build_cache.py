@@ -610,6 +610,74 @@ func TestTrailing(t *testing.T) { record(t) }
                 "go test cache.Trim() wiped warm non-race objects before later precompile steps",
             )
 
+    @unittest.skipUnless(shutil.which("go"), "native batch compile fixture requires Go")
+    def test_ordinary_batch_precompile_executes_tests_empty_and_compile_failure_fallback(self):
+        driver = """
+import contextlib, importlib.util, io, json, pathlib, sys
+shard_path, root_path = map(pathlib.Path, sys.argv[1:3])
+spec = importlib.util.spec_from_file_location("rest_shard", shard_path)
+shard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(shard)
+shard.ROOT = root_path
+command = ["bash", "-euo", "pipefail", "-c", shard.ORDINARY_COMMAND]
+
+good_pkgs = [
+    "example.com/batchtest/good1",
+    "example.com/batchtest/good2",
+    "example.com/batchtest/empty",
+]
+bc = shard.BatchCompiler(good_pkgs, root_path / "batches-ok", leading_single=0, batch_size=4)
+with contextlib.redirect_stdout(io.StringIO()):
+    r1 = shard.run_task((good_pkgs[0], command), root_path / "out-ok", bc)
+    r2 = shard.run_task((good_pkgs[1], command), root_path / "out-ok", bc)
+    r3 = shard.run_task((good_pkgs[2], command), root_path / "out-ok", bc)
+leftover = [p.name for p in (root_path / "batches-ok" / "batch-0").glob("*.test")]
+
+mixed_pkgs = ["example.com/batchtest/good1", "example.com/batchtest/broken"]
+bc_mixed = shard.BatchCompiler(mixed_pkgs, root_path / "batches-mixed", leading_single=0, batch_size=4)
+with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+    rg = shard.run_task((mixed_pkgs[0], command), root_path / "out-mixed", bc_mixed)
+    rb = shard.run_task((mixed_pkgs[1], command), root_path / "out-mixed", bc_mixed)
+
+print(json.dumps({"r1": r1, "r2": r2, "r3": r3, "leftover": leftover, "rg": rg, "rb": rb}))
+"""
+        with tempfile.TemporaryDirectory(prefix="ordinary-batch-go-") as temporary:
+            root = Path(temporary)
+            (root / "go.mod").write_text("module example.com/batchtest\n\ngo 1.23\n")
+            for rel, content in (
+                ("good1/good1_test.go", 'package good1\nimport "testing"\nfunc TestGood1(t *testing.T) {}\n'),
+                ("good2/good2_test.go", 'package good2\nimport "testing"\nfunc TestGood2(t *testing.T) {}\n'),
+                ("empty/empty.go", "package empty\nconst V = 1\n"),
+                ("broken/broken_test.go", "package broken\nfunc TestBroken( { }\n"),
+            ):
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content)
+            environment = {
+                **fixture_go_environment(),
+                "GOWORK": "off",
+                "GOPROXY": "off",
+                "GOSUMDB": "off",
+                "GOTOOLCHAIN": "local",
+                "GOMAXPROCS": "2",
+                "GOFLAGS": "",
+            }
+            result = subprocess.run(
+                [sys.executable, "-I", "-c", driver,
+                 str(ROOT / "scripts/release_control/run_go_rest_shard.py"), str(root)],
+                cwd=root, env=environment, capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            obs = json.loads(result.stdout.splitlines()[-1])
+            self.assertEqual((obs["r1"]["exit"], obs["r1"]["coverage_exit"], obs["r1"]["listed_roots"]), (0, 0, 1))
+            self.assertEqual((obs["r2"]["exit"], obs["r2"]["coverage_exit"], obs["r2"]["listed_roots"]), (0, 0, 1))
+            self.assertEqual((obs["r3"]["exit"], obs["r3"]["coverage_exit"], obs["r3"]["listed_roots"]), (0, 0, 0))
+            self.assertEqual(obs["leftover"], [])
+            self.assertEqual((obs["rg"]["exit"], obs["rg"]["coverage_exit"]), (0, 0))
+            self.assertFalse(obs["rb"]["started"])
+            self.assertIsNone(obs["rb"]["exit"])
+            self.assertNotEqual(obs["rb"]["listing_exit"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

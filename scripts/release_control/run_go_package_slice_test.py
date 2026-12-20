@@ -149,72 +149,76 @@ if args[0] == 'test' and '-c' in args:
         sys.exit(int(os.environ['COMPILE_EXIT']))
     if os.environ.get('EMPTY_PACKAGE') == '1':
         sys.exit(0)
-    out = args[args.index('-o') + 1]
-    pkg = args[-1]
-    full_pkg = pkg if pkg.startswith('github.com/') else 'github.com/rcourtman/pulse-go-rewrite/' + pkg[2:]
-    script_lines = [
-        SHEBANG,
-        'import json, os, signal, sys',
-        f'pkg = {pkg!r}',
-        f'full_pkg = {full_pkg!r}',
-        'args = sys.argv[1:]',
-        'with open(os.environ["CALLS"], "a") as f:',
-        '    f.write(json.dumps(["testbin", pkg, *args]) + chr(10))',
-        'if os.environ.get("RACE_ENV_CALLS"):',
-        '    with open(os.environ["RACE_ENV_CALLS"], "a") as f:',
-        '        f.write(json.dumps(os.environ.get("GORACE")) + chr(10))',
-        'if "-test.list=." in args:',
-        '    if os.environ.get("LISTING_EXIT"):',
-        '        print("original listing failure", file=sys.stderr)',
-        '        sys.exit(int(os.environ["LISTING_EXIT"]))',
-        '    default_names = json.dumps(["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"])',
-        '    names = json.loads(os.environ.get("SOURCE_NAMES", default_names))',
-        '    print(chr(10).join(names))',
-        '    sys.exit(0)',
-        'if os.environ.get("ENV_CALLS"):',
-        '    with open(os.environ["ENV_CALLS"], "a") as f:',
-        '        f.write(json.dumps(os.environ.get("GOFLAGS", "")) + chr(10))',
-        'if os.environ.get("ASSERT_SIGINT_NOT_IGNORED") == "1" and signal.getsignal(signal.SIGINT) == signal.SIG_IGN:',
-        '    print("SIGINT was unexpectedly ignored", file=sys.stderr)',
-        '    sys.exit(99)',
-        'ordinary = "-test.run" not in args and "-test.skip" not in args',
-        'events = os.environ.get("EVENTS")',
-        'if events:',
-        '    import atexit, fcntl, time',
-        '    def event(kind):',
-        '        with open(events, "a") as f:',
-        '            fcntl.flock(f, fcntl.LOCK_EX)',
-        '            f.write(json.dumps({"kind": kind, "pid": os.getpid(), "ordinary": ordinary,',
-        '                                "goflags": os.environ.get("GOFLAGS", ""),',
-        '                                "at": time.monotonic()}) + chr(10))',
-        '    event("start"); atexit.register(event, "end")',
-        '    time.sleep(0.4 if ordinary else 0.06)',
-        'default_names = json.dumps(["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"])',
-        'names = json.loads(os.environ.get("SOURCE_NAMES", default_names))',
-        'if not ordinary:',
-        '    import re',
-        '    flag = "-test.run" if "-test.run" in args else "-test.skip"',
-        '    pattern = args[args.index(flag) + 1]',
-        '    names = [n for n in names if bool(re.fullmatch(pattern, n)) == (flag == "-test.run")]',
-        'target_pkg = full_pkg',
-        'mode = os.environ.get("MODE", "")',
-        'if mode == "wrong-package": target_pkg = "example.invalid/other"',
-        'if mode == "extra": names.append("TestUnexpected")',
-        'if mode == "missing": names.pop()',
-        'if mode == "duplicate": names.append(names[0])',
-        'def emit(action, **kw): print(json.dumps({"Action": action, "Package": target_pkg, **kw}))',
-        'emit("start")',
-        'for name in names:',
-        '    emit("run", Test=name)',
-        '    if mode != "unfinished":',
-        '        emit("skip" if mode == "skip" else ("fail" if mode == "failed-root" else "pass"),',
-        '             Test=name, Elapsed=0.01)',
-        'if mode != "truncated": emit("pass", Elapsed=0.02)',
-        'sys.exit(int(os.environ.get("ORDINARY_EXIT" if ordinary else "TEST_EXIT", "0")))',
-    ]
-    with open(out, 'w') as f:
-        f.write(chr(10).join(script_lines) + chr(10))
-    os.chmod(out, 0o700)
+    out_idx = args.index('-o')
+    out = args[out_idx + 1]
+    targets = args[out_idx + 2:]
+    is_dir_target = out.endswith(os.sep) or os.path.isdir(out)
+    for pkg in targets:
+        full_pkg = pkg if pkg.startswith('github.com/') else 'github.com/rcourtman/pulse-go-rewrite/' + pkg[2:]
+        script_lines = [
+            SHEBANG,
+            'import json, os, signal, sys',
+            f'pkg = {pkg!r}',
+            f'full_pkg = {full_pkg!r}',
+            'args = sys.argv[1:]',
+            'with open(os.environ["CALLS"], "a") as f:',
+            '    f.write(json.dumps(["testbin", pkg, *args]) + chr(10))',
+            'if os.environ.get("RACE_ENV_CALLS"):',
+            '    with open(os.environ["RACE_ENV_CALLS"], "a") as f:',
+            '        f.write(json.dumps(os.environ.get("GORACE")) + chr(10))',
+            'if "-test.list=." in args:',
+            '    if os.environ.get("LISTING_EXIT"):',
+            '        print("original listing failure", file=sys.stderr)',
+            '        sys.exit(int(os.environ["LISTING_EXIT"]))',
+            '    default_names = json.dumps(["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"])',
+            '    names = json.loads(os.environ.get("SOURCE_NAMES", default_names))',
+            '    print(chr(10).join(names))',
+            '    sys.exit(0)',
+            'if os.environ.get("ENV_CALLS"):',
+            '    with open(os.environ["ENV_CALLS"], "a") as f:',
+            '        f.write(json.dumps(os.environ.get("GOFLAGS", "")) + chr(10))',
+            'if os.environ.get("ASSERT_SIGINT_NOT_IGNORED") == "1" and signal.getsignal(signal.SIGINT) == signal.SIG_IGN:',
+            '    print("SIGINT was unexpectedly ignored", file=sys.stderr)',
+            '    sys.exit(99)',
+            'ordinary = "-test.run" not in args and "-test.skip" not in args',
+            'events = os.environ.get("EVENTS")',
+            'if events:',
+            '    import atexit, fcntl, time',
+            '    def event(kind):',
+            '        with open(events, "a") as f:',
+            '            fcntl.flock(f, fcntl.LOCK_EX)',
+            '            f.write(json.dumps({"kind": kind, "pid": os.getpid(), "ordinary": ordinary,',
+            '                                "goflags": os.environ.get("GOFLAGS", ""),',
+            '                                "at": time.monotonic()}) + chr(10))',
+            '    event("start"); atexit.register(event, "end")',
+            '    time.sleep(0.4 if ordinary else 0.06)',
+            'default_names = json.dumps(["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"])',
+            'names = json.loads(os.environ.get("SOURCE_NAMES", default_names))',
+            'if not ordinary:',
+            '    import re',
+            '    flag = "-test.run" if "-test.run" in args else "-test.skip"',
+            '    pattern = args[args.index(flag) + 1]',
+            '    names = [n for n in names if bool(re.fullmatch(pattern, n)) == (flag == "-test.run")]',
+            'target_pkg = full_pkg',
+            'mode = os.environ.get("MODE", "")',
+            'if mode == "wrong-package": target_pkg = "example.invalid/other"',
+            'if mode == "extra": names.append("TestUnexpected")',
+            'if mode == "missing": names.pop()',
+            'if mode == "duplicate": names.append(names[0])',
+            'def emit(action, **kw): print(json.dumps({"Action": action, "Package": target_pkg, **kw}))',
+            'emit("start")',
+            'for name in names:',
+            '    emit("run", Test=name)',
+            '    if mode != "unfinished":',
+            '        emit("skip" if mode == "skip" else ("fail" if mode == "failed-root" else "pass"),',
+            '             Test=name, Elapsed=0.01)',
+            'if mode != "truncated": emit("pass", Elapsed=0.02)',
+            'sys.exit(int(os.environ.get("ORDINARY_EXIT" if ordinary else "TEST_EXIT", "0")))',
+        ]
+        dest = os.path.join(out, pkg.rsplit('/', 1)[-1] + '.test') if is_dir_target else out
+        with open(dest, 'w') as f:
+            f.write(chr(10).join(script_lines) + chr(10))
+        os.chmod(dest, 0o700)
     sys.exit(0)
 if args[:2] == ['tool', 'test2json']:
     with open(os.environ['CALLS'], 'a') as f: f.write(json.dumps(args)+'\\n')
@@ -795,8 +799,10 @@ class WorkflowTest(unittest.TestCase):
                     sliced = ['internal/monitoring', 'scripts/installtests']
                     # Scheduling changes partition sizes, not the need to
                     # compile once, list roots, and execute every selected package.
-                    self.assertCountEqual([call[-1] for call in observed if call[0] == 'test' and '-c' in call],
-                                          ['./' + name for name in sliced] + ordinary)
+                    self.assertCountEqual(
+                        [pkg for call in observed if call[0] == 'test' and '-c' in call
+                         for pkg in call[call.index('-o') + 2:]],
+                        ['./' + name for name in sliced] + ordinary)
                     self.assertCountEqual([call[1] for call in observed if call[0] == 'testbin' and '-test.list=.' in call],
                                           ['./' + name for name in sliced] + ordinary)
                     self.assertCountEqual([call[1] for call in observed if call[0] == 'testbin'
@@ -1123,6 +1129,97 @@ sys.exit(0 if release.exists() else 13)
             calls.write_text('')
             bad = shard.run_task((name, command), fixture.root / 'output-bad')
             self.assertEqual(bad['exit'], 9)
+
+    def test_partition_compile_batches_splits_collisions_and_skips_singletons(self):
+        spec = importlib.util.spec_from_file_location('batch_partition_rest_shard', SHARD)
+        shard = importlib.util.module_from_spec(spec); spec.loader.exec_module(shard)
+        self.assertEqual(shard.partition_compile_batches([]), [])
+        self.assertEqual(shard.partition_compile_batches(['m/a']), [])
+        pkgs = [
+            'm/a/client', 'm/a/server', 'm/b/client', 'm/b/store',
+            'm/c/util', 'm/c/extra',
+        ]
+        # Basename collision on "client" starts a new batch before m/b/client.
+        batches = shard.partition_compile_batches(pkgs, batch_size=4)
+        self.assertEqual(batches, [
+            ['m/a/client', 'm/a/server'],
+            ['m/b/client', 'm/b/store', 'm/c/util', 'm/c/extra'],
+        ])
+        # A trailing singleton after a collision is omitted so it uses the single-package path.
+        self.assertEqual(
+            shard.partition_compile_batches(['m/a/x', 'm/b/y', 'm/c/x'], batch_size=4),
+            [['m/a/x', 'm/b/y']],
+        )
+
+    def test_test2json_command_resolves_gotooldir_and_falls_back(self):
+        spec = importlib.util.spec_from_file_location('t2j_rest_shard', SHARD)
+        shard = importlib.util.module_from_spec(spec); spec.loader.exec_module(shard)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            goroot = root / 'go-install'
+            go_bin = goroot / 'bin' / 'go'
+            go_bin.parent.mkdir(parents=True)
+            go_bin.write_text('#!/bin/sh\nexit 0\n')
+            go_bin.chmod(0o755)
+            t2j = goroot / 'pkg' / 'tool' / 'linux_amd64' / 'test2json'
+            t2j.parent.mkdir(parents=True)
+            t2j.write_text('#!/bin/sh\nexit 0\n')
+            t2j.chmod(0o755)
+            env = {'PATH': str(go_bin.parent), 'GOROOT': ''}
+            cmd1 = shard.test2json_command('example.com/p1', env)
+            cmd2 = shard.test2json_command('example.com/p2', env)
+            self.assertEqual(cmd1, [str(t2j.resolve()), '-t', '-p', 'example.com/p1'])
+            self.assertEqual(cmd2, [str(t2j.resolve()), '-t', '-p', 'example.com/p2'])
+
+            fake_dir = root / 'fake-go'
+            fake_dir.mkdir()
+            fake_go = fake_dir / 'go'
+            fake_go.write_text('#!/bin/sh\nexit 0\n')
+            fake_go.chmod(0o755)
+            fallback_env = {'PATH': str(fake_dir), 'GOROOT': ''}
+            cmd_fallback = shard.test2json_command('example.com/p3', fallback_env)
+            self.assertEqual(cmd_fallback, ['go', 'tool', 'test2json', '-t', '-p', 'example.com/p3'])
+
+    def test_batch_compiler_compiles_once_handles_empty_and_falls_back_on_error(self):
+        spec = importlib.util.spec_from_file_location('batch_compiler_rest_shard', SHARD)
+        shard = importlib.util.module_from_spec(spec); spec.loader.exec_module(shard)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pkgs = ['m/lead0', 'm/lead1', 'm/a', 'm/b', 'm/empty']
+            compiler = shard.BatchCompiler(pkgs, root, leading_single=2, batch_size=4)
+            # Leading packages are unbatched so heavy slots start immediately.
+            self.assertEqual(compiler.acquire('m/lead0', {'GOFLAGS': '-p=1'}), (None, None))
+            self.assertEqual(compiler.acquire('m/lead1', {'GOFLAGS': '-p=1'}), (None, None))
+
+            calls = []
+            def fake_run(cmd, **kwargs):
+                calls.append((cmd, kwargs.get('env', {})))
+                out_dir = Path(cmd[cmd.index('-o') + 1])
+                (out_dir / 'a.test').write_text('bin-a')
+                (out_dir / 'b.test').write_text('bin-b')
+                # m/empty intentionally produces no binary
+                return subprocess.CompletedProcess(cmd, 0, '', '')
+
+            with patch.object(shard.subprocess, 'run', side_effect=fake_run):
+                st_a, bin_a = compiler.acquire('m/a', {'GOFLAGS': '-p=1', 'pkgs': 'm/a'})
+                st_b, bin_b = compiler.acquire('m/b', {'GOFLAGS': '-p=1', 'pkgs': 'm/b'})
+                st_e, bin_e = compiler.acquire('m/empty', {'GOFLAGS': '-p=1', 'pkgs': 'm/empty'})
+            self.assertEqual(len(calls), 1)
+            self.assertNotIn('pkgs', calls[0][1])
+            self.assertEqual(st_a, 'binary')
+            self.assertTrue(bin_a.is_file())
+            self.assertEqual(st_b, 'binary')
+            self.assertTrue(bin_b.is_file())
+            self.assertEqual((st_e, bin_e), ('empty', None))
+
+            # Failed batch compile cleans up and falls back to per-package compile (None, None).
+            fail_compiler = shard.BatchCompiler(['m/x', 'm/y'], root / 'fail', leading_single=0, batch_size=4)
+            with patch.object(shard.subprocess, 'run',
+                              return_value=subprocess.CompletedProcess([], 1, '', 'compile error')) as run_mock:
+                self.assertEqual(fail_compiler.acquire('m/x', {'GOFLAGS': '-p=1'}), (None, None))
+                self.assertEqual(fail_compiler.acquire('m/y', {'GOFLAGS': '-p=1'}), (None, None))
+            self.assertEqual(run_mock.call_count, 1)
+            self.assertFalse((root / 'fail' / 'batch-0').exists())
 
     def test_helpers_are_part_of_the_exact_main_controls_copied_to_patches(self):
         stable_patch = (ROOT / 'scripts/release_control/stable_patch.py').read_text()

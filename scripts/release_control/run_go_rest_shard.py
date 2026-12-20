@@ -14,9 +14,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 
@@ -24,8 +26,121 @@ ROOT = Path(__file__).resolve().parents[2]
 MODULE = "github.com/rcourtman/pulse-go-rewrite/"
 SLICED = ("internal/monitoring", "scripts/installtests")
 SLOTS = 4
+LEADING_SINGLE_PACKAGES = 2
+COMPILE_BATCH_SIZE = 16
 ORDINARY_COMMAND = "go test -race -timeout 50m $pkgs"
 RECORDER = ROOT / ".github/scripts/record-internal-api-test-seconds.py"
+
+_TEST2JSON_LOCK = threading.Lock()
+_TEST2JSON_CACHE: dict[tuple[str, str], str | None] = {}
+
+
+def test2json_command(name: str, env: dict) -> list[str]:
+    """Resolve <GOROOT>/pkg/tool/*/test2json once per toolchain env to skip `go tool` startup."""
+    key = (env.get("PATH", ""), env.get("GOROOT", ""))
+    with _TEST2JSON_LOCK:
+        cached = _TEST2JSON_CACHE.get(key, False)
+    if cached is False:
+        resolved: str | None = None
+        go_bin = shutil.which("go", path=env.get("PATH"))
+        if go_bin:
+            try:
+                real_go = Path(go_bin).resolve()
+                if real_go.parent.name == "bin":
+                    tool_root = real_go.parent.parent / "pkg" / "tool"
+                    if tool_root.is_dir():
+                        candidates = sorted(
+                            p for p in tool_root.glob("*/test2json")
+                            if p.is_file() and os.access(p, os.X_OK)
+                        )
+                        if len(candidates) == 1:
+                            resolved = str(candidates[0])
+            except OSError:
+                resolved = None
+        with _TEST2JSON_LOCK:
+            _TEST2JSON_CACHE[key] = resolved
+        cached = resolved
+    if cached:
+        return [cached, "-t", "-p", name]
+    return ["go", "tool", "test2json", "-t", "-p", name]
+
+
+def partition_compile_batches(packages: list[str],
+                              batch_size: int = COMPILE_BATCH_SIZE) -> list[list[str]]:
+    """Group ordinary packages into collision-free batches for `go test -c -o dir/`."""
+    if batch_size < 2 or len(packages) < 2:
+        return []
+    batches: list[list[str]] = []
+    current: list[str] = []
+    seen_basenames: set[str] = set()
+    for pkg in packages:
+        basename = pkg.rsplit("/", 1)[-1]
+        if current and (len(current) >= batch_size or basename in seen_basenames):
+            batches.append(current)
+            current = []
+            seen_basenames = set()
+        current.append(pkg)
+        seen_basenames.add(basename)
+    if current:
+        batches.append(current)
+    return [batch for batch in batches if len(batch) >= 2]
+
+
+class _CompileBatch:
+    def __init__(self, batch_id: int, packages: list[str], root: Path) -> None:
+        self.batch_id = batch_id
+        self.packages = packages
+        self.directory = root / f"batch-{batch_id}"
+        self.lock = threading.Lock()
+        self.done = False
+        self.ok = False
+        self.binaries: dict[str, Path | None] = {}
+
+
+class BatchCompiler:
+    """Lazily precompile collision-free ordinary package batches in one `go test -c` call.
+
+    If a batch compile fails, every package in that batch falls back to the
+    single-package compile path so passing siblings still run and failing
+    packages retain exact per-package diagnostics.
+    """
+
+    def __init__(self, packages: list[str], root: Path, *,
+                 leading_single: int = LEADING_SINGLE_PACKAGES,
+                 batch_size: int = COMPILE_BATCH_SIZE) -> None:
+        self._batches: dict[str, _CompileBatch] = {}
+        tail = packages[leading_single:] if leading_single > 0 else list(packages)
+        for batch_id, group in enumerate(partition_compile_batches(tail, batch_size)):
+            batch = _CompileBatch(batch_id, group, root)
+            for pkg in group:
+                self._batches[pkg] = batch
+
+    def acquire(self, name: str, env: dict) -> tuple[str | None, Path | None]:
+        batch = self._batches.get(name)
+        if batch is None:
+            return None, None
+        with batch.lock:
+            if not batch.done:
+                batch.directory.mkdir(parents=True, exist_ok=True)
+                batch_env = {k: v for k, v in env.items() if k != "pkgs"}
+                compiled = subprocess.run(
+                    ["go", "test", "-race", "-json=false", "-c",
+                     "-o", str(batch.directory) + os.sep, *batch.packages],
+                    cwd=ROOT, env=batch_env, capture_output=True, text=True,
+                )
+                if compiled.returncode == 0:
+                    for pkg in batch.packages:
+                        candidate = batch.directory / (pkg.rsplit("/", 1)[-1] + ".test")
+                        batch.binaries[pkg] = candidate if candidate.is_file() else None
+                    batch.ok = True
+                else:
+                    shutil.rmtree(batch.directory, ignore_errors=True)
+                    batch.ok = False
+                batch.done = True
+            if not batch.ok:
+                return None, None
+            binary = batch.binaries.get(name)
+            return ("binary", binary) if binary is not None else ("empty", None)
 
 
 def empty_package_coverage(stream, name: str, output: Path) -> int:
@@ -94,7 +209,9 @@ def package_dir(name: str, env: dict) -> Path:
 
 
 def ordinary_execution(name: str, command: list[str], env: dict,
-                       output: Path) -> dict:
+                       output: Path, *,
+                       prebuilt_status: str | None = None,
+                       prebuilt_binary: Path | None = None) -> dict:
     """Require the listed roots, not just a successful Go driver exit.
 
     A TestMain/helper can return zero without calling m.Run. Go then reports a
@@ -102,45 +219,36 @@ def ordinary_execution(name: str, command: list[str], env: dict,
     as the sliced packages, preserving explicit skips and original Go exits.
     Compile and link the race test binary once with `go test -race -c`, then
     reuse that exact binary for both root discovery (`-test.list=.`) and
-    JSON-recorded execution (`go tool test2json`). Empty packages (no test
-    files) produce no binary and fall through to the zero-test Go JSON stream.
+    JSON-recorded execution (`test2json`). Empty packages (no test files)
+    produce no binary and fall through to the zero-test Go JSON stream.
     """
     output.mkdir(parents=True, exist_ok=True)
     # Discovery runs the compiled race binary only to enumerate roots. Don't
     # spend the race runtime's default one-second exit delay on discovery, and
     # leave the test execution environment's GORACE untouched.
     listing_env = {**env, "GORACE": (env.get("GORACE", "") + " atexit_sleep_ms=0").strip()}
-    with tempfile.TemporaryDirectory(prefix="go-ordinary-bin-") as bin_dir:
-        binary = Path(bin_dir) / (name.rsplit("/", 1)[-1] + ".test")
-        compiled = subprocess.run(
-            ["go", "test", "-race", "-json=false", "-c", "-o", str(binary), name],
-            cwd=ROOT, env=env, capture_output=True, text=True,
-        )
-        if compiled.returncode:
-            sys.stdout.write(compiled.stdout)
-            sys.stderr.write(compiled.stderr)
-            return {"started": False, "exit": None, "listing_exit": compiled.returncode,
-                    "coverage_exit": None}
-        if not binary.is_file():
-            # Package has no test files; Go links nothing for it. Keep the
-            # real Go JSON stream so empty_package_coverage verifies the exact
-            # start/skip sequence.
-            names: list[str] = []
-            selection = output / "listed.tests"
-            selection.write_text("")
-            runtime_env = {**env, "GOFLAGS": env["GOFLAGS"] + " -json=true"}
-            with subprocess.Popen(command, cwd=ROOT, env=runtime_env, stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT, text=True) as process:
-                try:
-                    coverage_exit = empty_package_coverage(process.stdout, name, output)
-                except OSError as error:
-                    print(f"Ordinary coverage collection failed: {error}", file=sys.stderr)
-                    coverage_exit = None
-                finally:
-                    process.stdout.close()
-                    test_exit = process.wait()
-            return {"started": True, "exit": test_exit, "listing_exit": 0,
-                    "coverage_exit": coverage_exit, "listed_roots": 0}
+
+    def run_empty_package() -> dict:
+        # Package has no test files; Go links nothing for it. Keep the
+        # real Go JSON stream so empty_package_coverage verifies the exact
+        # start/skip sequence.
+        selection = output / "listed.tests"
+        selection.write_text("")
+        runtime_env = {**env, "GOFLAGS": env["GOFLAGS"] + " -json=true"}
+        with subprocess.Popen(command, cwd=ROOT, env=runtime_env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True) as process:
+            try:
+                coverage_exit = empty_package_coverage(process.stdout, name, output)
+            except OSError as error:
+                print(f"Ordinary coverage collection failed: {error}", file=sys.stderr)
+                coverage_exit = None
+            finally:
+                process.stdout.close()
+                test_exit = process.wait()
+        return {"started": True, "exit": test_exit, "listing_exit": 0,
+                "coverage_exit": coverage_exit, "listed_roots": 0}
+
+    def run_compiled_binary(binary: Path) -> dict:
         pkg_dir = package_dir(name, env)
         listing = subprocess.run([str(binary), "-test.list=."],
                                  cwd=pkg_dir, env=listing_env, capture_output=True, text=True)
@@ -158,13 +266,13 @@ def ordinary_execution(name: str, command: list[str], env: dict,
         selection.write_text("".join(test + "\n" for test in names))
         recorder = [sys.executable, str(RECORDER), str(output / "timings.txt"), str(selection), name]
         # Run the compiled test binary directly and pipe its output into
-        # `go tool test2json -t -p <pkg>` (stdin mode) rather than spawning the
+        # `test2json -t -p <pkg>` (stdin mode) rather than spawning the
         # binary as a child of `test2json`. Go's `cmd/test2json` ignores SIGINT
         # before execing a child command, which leaks SIG_IGN to tests and their
         # non-interactive shell subprocesses.
         binary_command = [str(binary), "-test.paniconexit0", "-test.v=test2json",
                           "-test.timeout=50m"]
-        converter_command = ["go", "tool", "test2json", "-t", "-p", name]
+        converter_command = test2json_command(name, env)
         with subprocess.Popen(binary_command, cwd=pkg_dir, env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
             converter_exit = None
@@ -193,8 +301,30 @@ def ordinary_execution(name: str, command: list[str], env: dict,
                 test_exit = process.wait()
         if test_exit == 0 and converter_exit != 0:
             test_exit = converter_exit if converter_exit is not None else 1
-    return {"started": True, "exit": test_exit, "listing_exit": 0,
-            "coverage_exit": coverage_exit, "listed_roots": len(names)}
+        return {"started": True, "exit": test_exit, "listing_exit": 0,
+                "coverage_exit": coverage_exit, "listed_roots": len(names)}
+
+    if prebuilt_status == "empty":
+        return run_empty_package()
+    if prebuilt_status == "binary" and prebuilt_binary is not None:
+        try:
+            return run_compiled_binary(prebuilt_binary)
+        finally:
+            prebuilt_binary.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory(prefix="go-ordinary-bin-") as bin_dir:
+        binary = Path(bin_dir) / (name.rsplit("/", 1)[-1] + ".test")
+        compiled = subprocess.run(
+            ["go", "test", "-race", "-json=false", "-c", "-o", str(binary), name],
+            cwd=ROOT, env=env, capture_output=True, text=True,
+        )
+        if compiled.returncode:
+            sys.stdout.write(compiled.stdout)
+            sys.stderr.write(compiled.stderr)
+            return {"started": False, "exit": None, "listing_exit": compiled.returncode,
+                    "coverage_exit": None}
+        if not binary.is_file():
+            return run_empty_package()
+        return run_compiled_binary(binary)
 
 
 def ordinary_packages(index: int, count: int = 2) -> list[str]:
@@ -231,7 +361,8 @@ def tasks(packages: list[str], index: int, output: Path,
                      for name in packages]
 
 
-def run_task(task: tuple[str, list[str]], output: Path | None = None) -> dict:
+def run_task(task: tuple[str, list[str]], output: Path | None = None,
+             batch_compiler: BatchCompiler | None = None) -> dict:
     name, command = task
     start = time.monotonic()
     try:
@@ -254,13 +385,18 @@ def run_task(task: tuple[str, list[str]], output: Path | None = None) -> dict:
             # test execution. Keep these distinct from the compile-only gate.
             env["GOFLAGS"] += " -c=false -n=false"
         if name not in SLICED and command == ["bash", "-euo", "pipefail", "-c", ORDINARY_COMMAND]:
+            prebuilt_kwargs: dict[str, object] = {}
+            if batch_compiler is not None:
+                status, binary = batch_compiler.acquire(name, env)
+                if status is not None:
+                    prebuilt_kwargs = {"prebuilt_status": status, "prebuilt_binary": binary}
             if output is None:
                 # Direct callers get the same verification without retaining
                 # fixture artifacts in the source checkout.
                 with tempfile.TemporaryDirectory(prefix="ordinary-coverage-") as temporary:
-                    observation = ordinary_execution(name, command, env, Path(temporary))
+                    observation = ordinary_execution(name, command, env, Path(temporary), **prebuilt_kwargs)
             else:
-                observation = ordinary_execution(name, command, env, output / "ordinary" / name)
+                observation = ordinary_execution(name, command, env, output / "ordinary" / name, **prebuilt_kwargs)
         else:
             result = subprocess.run(command, cwd=ROOT, env=env)
             observation = {"started": True, "exit": result.returncode}
@@ -331,11 +467,14 @@ def main() -> int:
     # Drain every admitted task even when a sibling fails. Collect in completion
     # order so a slow first task cannot hide already returned results. Retained
     # snapshots still use source order, including the final legacy tasks list.
-    with ThreadPoolExecutor(max_workers=SLOTS) as pool:
-        futures = {pool.submit(run_task, task, args.output): task[0] for task in admitted}
-        for future in as_completed(futures):
-            observed[futures[future]] = future.result()
-            retain_results(args.output, args.index, planned, observed, start)
+    with tempfile.TemporaryDirectory(prefix="go-ordinary-batches-") as batch_root:
+        batch_compiler = BatchCompiler(packages, Path(batch_root))
+        with ThreadPoolExecutor(max_workers=SLOTS) as pool:
+            futures = {pool.submit(run_task, task, args.output, batch_compiler): task[0]
+                       for task in admitted}
+            for future in as_completed(futures):
+                observed[futures[future]] = future.result()
+                retain_results(args.output, args.index, planned, observed, start)
     retain_results(args.output, args.index, planned, observed, start, complete=True)
     # Keep the final ordered list and verdict recipe compatible with source
     # contracts on the current stable when these main controls are copied.
