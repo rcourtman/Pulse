@@ -482,18 +482,30 @@ class GitClassifierTest(unittest.TestCase):
         name = "Check Help test source and rendered guides"
         result, output = self.run_help_step(name, **env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        commands = [
-            "ci --no-audit", "run format:check", "run lint", "run lint:headers",
-            "run lint:cpd", "run type-check",
-            "run test:help",
+        checks = [
+            "format:check", "lint", "lint:headers",
+            "lint:cpd", "type-check", "test:help",
         ]
-        self.assertEqual(result.stdout.splitlines(), commands)
+        expected_ok = ["ci --no-audit"]
+        for check in checks:
+            expected_ok.extend([
+                f"::group::npm run {check} (exit 0)",
+                f"run {check}",
+                "::endgroup::",
+            ])
+        self.assertEqual(result.stdout.splitlines(), expected_ok)
         self.assertEqual(output, "completed=true\n")
-        for index, command in enumerate(commands):
-            with self.subTest(command=command):
-                result, output = self.run_help_step(name, **{**env, "NPM_FAIL_COMMAND": command})
+        result, output = self.run_help_step(name, **{**env, "NPM_FAIL_COMMAND": "ci --no-audit"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.splitlines(), ["ci --no-audit"])
+        self.assertEqual(output, "")
+        for failing in checks:
+            with self.subTest(command=f"run {failing}"):
+                result, output = self.run_help_step(name, **{**env, "NPM_FAIL_COMMAND": f"run {failing}"})
                 self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(result.stdout.splitlines(), commands[:index + 1])
+                self.assertIn(f"::error::Mirrored Help check failed: npm run {failing} (exit 1)", result.stdout)
+                for check in checks:
+                    self.assertIn(f"run {check}", result.stdout)
                 self.assertEqual(output, "")
         result, output = self.run_help_step(name, **{**env, "EXPECTED_SOURCE_SHA": self.base})
         self.assertNotEqual(result.returncode, 0)
