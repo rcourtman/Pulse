@@ -336,8 +336,8 @@ Pulse, it means one dashboard state build held the WebSocket slot for at least
 multi-workspace servers omit it. A missing flag does not prove the dashboard
 was ready.
 
-**Checking server logs?** Starting in `v6.11.0-beta.9` (and `v6.11.0`, not in
-`v6.10.0`), Pulse automatically logs `action: "state_build_stalled"` (with a
+**Checking server logs?** Starting in `v6.12.0` builds (not in `v6.10.0` or
+`v6.11.0`), Pulse automatically logs `action: "state_build_stalled"` (with a
 rate-limited grouped goroutine profile once per hour) when a WebSocket state
 build holds the slot for at least 30 seconds, and
 `action: "state_build_stall_cleared"` when the slot is released. Preserve those
@@ -1579,8 +1579,8 @@ and [Store Health Stats](METRICS_HISTORY.md#store-health-stats-apimetrics-stores
 and `droppedBatches` if a `metrics-persistence` alert appears). Starting in
 `v6.11.0` builds, primary-key ordered `metrics.db` flush batches and incremental
 auto-vacuum reduce SQLite WAL write amplification and reclaim freed pages
-without manual `VACUUM`. Starting in `v6.11.0-beta.9` (and `v6.11.0`, not in
-`v6.10.0`), Pulse also skips unchanged 1-minute SQLite active-alert checkpoints,
+without manual `VACUUM`. Starting in `v6.12.0` builds (not in `v6.10.0` or
+`v6.11.0`), Pulse also skips unchanged 1-minute SQLite active-alert checkpoints,
 idle alerts-directory `fsync` calls, and unchanged 5-minute JSON-fallback
 `alert-history.json` rewrites.
 
@@ -1807,16 +1807,16 @@ require an app password). Keep passwords in the settings form, not a diagnostic
 command or report. If the delivery error is insufficient, inspect
 [bounded notification logs](#inspect-notification-logs) locally.
 
-Starting in `v6.11.0-beta.9` (and `v6.11.0`), Pulse introduces itself in `EHLO` with a valid ASCII
+Starting in `v6.12.0`, Pulse introduces itself in `EHLO` with a valid ASCII
 FQDN (preferring the host's FQDN, then the configured **From** address domain,
 then `pulse.local`), emits a unique RFC 5322 `Message-ID` on the **From**
 address domain (or on that FQDN when the **From** domain is not a valid FQDN),
 and recognises legacy `AUTH=LOGIN` and `AUTH=PLAIN` server advertisements. On
-`v6.10.0` and earlier (and `v6.11.0` prereleases before `v6.11.0-beta.9`), strict
-mail relays can reject `EHLO localhost`, a non-FQDN `Message-ID`, or legacy
-`AUTH=` lines (for example with SMTP `504` or `550`). Even on `v6.11.0-beta.9+`,
-setting a **From** address with a real domain supplies a valid FQDN when Pulse
-runs inside a Docker or LXC container whose hostname is not an FQDN.
+`v6.11.0` and earlier, strict mail relays can reject `EHLO localhost`, a
+non-FQDN `Message-ID`, or legacy `AUTH=` lines (for example with SMTP `504` or
+`550`). Even on `v6.12.0+`, setting a **From** address with a real domain
+supplies a valid FQDN when Pulse runs inside a Docker or LXC container whose
+hostname is not an FQDN.
 
 #### Webhooks failing
 
@@ -1826,7 +1826,7 @@ payload requirements. Verify reachability from the Pulse server. For an intended
 private destination, review **Settings → System → Network → Webhook Security**
 and do not broadly weaken network or TLS controls just to make a test pass.
 
-Starting in `v6.11.0-beta.9` (and `v6.11.0`), Pulse automatically fits **Discord**, **Pushover**,
+Starting in `v6.12.0`, Pulse automatically fits **Discord**, **Pushover**,
 **Slack**, **PagerDuty**, and **ntfy** payloads to provider limits before
 sending, including Slack Block Kit block, field, context, and text caps and
 PagerDuty Events API v2 `summary`, `source`, `dedup_key`, and `links` rules

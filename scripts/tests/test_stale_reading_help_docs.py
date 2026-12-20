@@ -2213,7 +2213,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             .split()
         )
         for phrase in (
-            "Starting in `v6.11.0-beta.9` (and `v6.11.0`, not in `v6.10.0`)",
+            "Starting in `v6.12.0` builds (not in `v6.10.0` or `v6.11.0`)",
             "watches the shared slot every 5 seconds",
             '`action: "state_build_stalled"`',
             "`WebSocket state build stalled`",
@@ -2232,7 +2232,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         )
         for phrase in (
             "**Checking server logs?**",
-            "Starting in `v6.11.0-beta.9` (and `v6.11.0`, not in `v6.10.0`)",
+            "Starting in `v6.12.0` builds (not in `v6.10.0` or `v6.11.0`)",
             '`action: "state_build_stalled"`',
             '`action: "state_build_stall_cleared"`',
             "[System Health](API.md#system-health)",

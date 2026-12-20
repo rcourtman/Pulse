@@ -147,12 +147,12 @@ see [notification delivery checks](TROUBLESHOOTING.md#test-succeeds-but-real-ale
 Instead of Pulse Mobile, you can open the Pulse web UI in your phone's browser
 and add it to your home screen so it launches as a standalone app window.
 
-- **Web app manifest and icons (starting in v6.11.0-beta.9):** Pulse serves
+- **Web app manifest and icons (coming in v6.12.0):** Pulse serves
   `/manifest.webmanifest` (`application/manifest+json`, `display: "standalone"`,
   relative `start_url` and `scope` of `./`) along with `/apple-touch-icon.png`,
   `/pwa-192.png`, `/pwa-512.png`, and `/pwa-maskable-512.png` (`image/png`).
-  Published releases through v6.10.0 do not include this manifest or these
-  icons.
+  Published releases through v6.10.0 and the v6.11.0 release line do not include
+  this manifest or these icons yet.
 - **Works with authentication enabled:** Pulse serves the manifest and
   home-screen icons without requiring a signed-in session, so browsers can fetch
   the app name and icon before you sign in. Your dashboard data and API routes

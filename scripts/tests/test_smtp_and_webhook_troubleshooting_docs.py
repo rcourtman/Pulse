@@ -1,4 +1,4 @@
-"""Contract tests for v6.11.0-beta.9+ SMTP identity and webhook payload-fitting Help guidance."""
+"""Contract tests for v6.12.0 SMTP identity and webhook payload-fitting Help guidance."""
 
 from pathlib import Path
 import unittest
@@ -22,7 +22,7 @@ class SmtpAndWebhookTroubleshootingDocsTest(unittest.TestCase):
         for path in TROUBLESHOOTING_DOCS:
             text = path.read_text(encoding="utf-8")
             section = _section(text, "#### Emails not sending", "#### Webhooks failing")
-            self.assertIn("Starting in `v6.11.0-beta.9` (and `v6.11.0`)", section, str(path))
+            self.assertIn("Starting in `v6.12.0`", section, str(path))
             self.assertIn("`EHLO`", section, str(path))
             self.assertIn("`Message-ID`", section, str(path))
             self.assertIn("`pulse.local`", section, str(path))
@@ -37,7 +37,7 @@ class SmtpAndWebhookTroubleshootingDocsTest(unittest.TestCase):
             section = _section(
                 text, "#### Webhooks failing", "#### Webhook response body is withheld"
             )
-            self.assertIn("Starting in `v6.11.0-beta.9` (and `v6.11.0`)", section, str(path))
+            self.assertIn("Starting in `v6.12.0`", section, str(path))
             self.assertIn("**Discord**", section, str(path))
             self.assertIn("**Pushover**", section, str(path))
             self.assertIn("**Slack**", section, str(path))
