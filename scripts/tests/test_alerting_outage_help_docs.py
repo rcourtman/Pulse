@@ -1836,6 +1836,59 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 with self.subTest(path=rel_path, marker=marker):
                     self.assertIn(marker, source)
 
+    def test_inline_destination_test_result_help_matches_runtime(self):
+        text = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+        public = (ROOT / "frontend-modern/public/docs/ALERTING.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(text, public)
+        self.assertIn("### Read inline destination test results", text)
+        norm = " ".join(text.split())
+
+        for phrase in (
+            "### Read inline destination test results",
+            "persistent, dismissible inline banner beside that destination",
+            "**Test passed:** the destination accepted the direct test send and live alert delivery is active.",
+            "**Test sent, delivery paused:** the direct test send succeeded, but live alert delivery is currently paused",
+            "**Test failed:** shows the error summary together with the server's plain-language failure category",
+            "a **Not retried** badge for non-retryable causes, and matching troubleshooting guidance.",
+            "expand **Technical details** to inspect it.",
+            "**Settings changed since this test. Send another test to verify.**",
+            "**Dismiss** closes any result manually.",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, norm)
+
+        runtime_checks = {
+            "frontend-modern/src/utils/alertDestinationsPresentation.ts": (
+                "export const ALERT_DESTINATION_TEST_PASSED_LABEL = 'Test passed';",
+                "export const ALERT_DESTINATION_TEST_PAUSED_LABEL = 'Test sent, delivery paused';",
+                "export const ALERT_DESTINATION_TEST_FAILED_LABEL = 'Test failed';",
+                "'Settings changed since this test. Send another test to verify.';",
+                "export const ALERT_DESTINATION_TEST_DETAILS_LABEL = 'Technical details';",
+                "export const ALERT_DESTINATION_TEST_DISMISS_LABEL = 'Dismiss';",
+            ),
+            "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx": (
+                "Not retried",
+                "getAlertDeliveryLogFailureClassLabel",
+                "getAlertDeliveryLogFailureClassGuidance",
+                "isDeliveryFailureClassNotRetried",
+                "ALERT_DESTINATION_TEST_STALE_NOTE",
+                "ALERT_DESTINATION_TEST_DETAILS_LABEL",
+                "ALERT_DESTINATION_TEST_DISMISS_LABEL",
+            ),
+            "internal/api/alerting/notifications.go": (
+                "ClassifyNotificationFailureError",
+                "ClassFromHTTPStatus",
+                '"failureClass"',
+            ),
+        }
+        for rel_path, markers in runtime_checks.items():
+            source = (ROOT / rel_path).read_text(encoding="utf-8")
+            for marker in markers:
+                with self.subTest(path=rel_path, marker=marker):
+                    self.assertIn(marker, source)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -489,6 +489,33 @@ before deciding whether to retry.
   includes an email whose final acceptance reply was lost, which may still have
   arrived. Check the inbox before retrying so you do not send it twice.
 
+### Read inline destination test results
+
+When you select **Test** (or **Send test**) on Email, Apprise, a saved webhook
+card, or inside the webhook editor in **Alerts → Notifications**, Pulse keeps
+the result in a persistent, dismissible inline banner beside that destination
+so you can read and copy errors without racing a disappearing toast:
+
+- **Test passed:** the destination accepted the direct test send and live alert
+  delivery is active.
+- **Test sent, delivery paused:** the direct test send succeeded, but live alert
+  delivery is currently paused (for example, detection is off, alerting is not
+  activated, or notifications are snoozed).
+- **Test failed:** shows the error summary together with the server's
+  plain-language failure category (**Authentication failure**, **TLS failure**,
+  **Configuration problem**, **Rejected by destination**, **Connectivity
+  failure**, **Rate limited**, or **Destination server error**), a **Not
+  retried** badge for non-retryable causes, and matching troubleshooting
+  guidance. When the server returns extra diagnostic output, expand **Technical
+  details** to inspect it.
+
+If you edit a destination's fields after a failed test, Pulse keeps the error
+banner visible with **Settings changed since this test. Send another test to
+verify.** Editing after a passed or paused test clears that banner, and
+**Dismiss** closes any result manually. A direct **Test** checks only that
+destination's transport; use **Delivery rehearsal** below to verify the saved
+persistent queue, routing, and recovery path.
+
 ### Rehearse the saved delivery path
 
 In **Alerts → Notifications**, expand **Delivery rehearsal**. Save or discard
