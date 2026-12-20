@@ -299,21 +299,47 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   };
 
   const selectService = (service: string) => {
+    const previousTemplate = currentTemplate();
     const template = templates().find((candidate) => candidate.service === service);
 
     if (template) {
+      const previousTemplateDefaults = new Map<string, string>(
+        Object.entries(previousTemplate?.headers || { 'Content-Type': 'application/json' }).map(
+          ([key, value]) => [key.trim().toLowerCase(), value.trim()],
+        ),
+      );
+      const nextHeaders: Record<string, string> = { ...(template.headers || {}) };
+      const nextHeaderKeysLower = new Set(
+        Object.keys(nextHeaders).map((key) => key.trim().toLowerCase()),
+      );
+
+      for (const existing of headerInputs()) {
+        const key = existing.key.trim();
+        const lower = key.toLowerCase();
+        if (!key || lower === 'content-type' || nextHeaderKeysLower.has(lower)) {
+          continue;
+        }
+        const prevDefault = previousTemplateDefaults.get(lower);
+        if (prevDefault !== undefined && prevDefault === existing.value.trim()) {
+          continue;
+        }
+        nextHeaders[key] = existing.value;
+        nextHeaderKeysLower.add(lower);
+      }
+
       setFormData((prev) => ({
         ...prev,
         service: template.service,
         method: template.method,
-        headers: { ...template.headers },
+        headers: nextHeaders,
         name: prev.name || template.name,
         payloadTemplate: service === 'generic' ? prev.payloadTemplate : '',
       }));
 
-      const headers = template.headers || {};
       setHeaderInputs(
-        Object.entries(headers).map(([key, value], index) => createHeaderInput(index, key, value)),
+        Object.entries(nextHeaders).map(([key, value], index) =>
+          createHeaderInput(index, key, value),
+        ),
       );
     } else {
       setFormData((prev) => ({

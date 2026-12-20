@@ -204,6 +204,43 @@ interface AlertWebhookUrlNotice {
   message: string;
   actionLabel?: string;
   suggestedUrl?: string;
+  suggestedService?: string;
+}
+
+const ALERT_WEBHOOK_DISCORD_HOSTS = new Set([
+  'discord.com',
+  'discordapp.com',
+  'canary.discord.com',
+  'ptb.discord.com',
+]);
+
+const ALERT_WEBHOOK_NTFY_MANAGED_HEADERS = new Set(['title', 'priority', 'tags']);
+
+function isTeamsWorkflowHost(hostname: string): boolean {
+  return hostname.endsWith('.logic.azure.com') || hostname.endsWith('.powerplatform.com');
+}
+
+function isTeamsConnectorHost(hostname: string): boolean {
+  return hostname.endsWith('.webhook.office.com');
+}
+
+function replaceUrlPath(
+  rawUrl: string,
+  transformPath: (rawPath: string) => string,
+): string | undefined {
+  const schemeIdx = rawUrl.indexOf('://');
+  if (schemeIdx === -1) return undefined;
+  const prefix = rawUrl.slice(0, schemeIdx + 3);
+  const afterScheme = rawUrl.slice(schemeIdx + 3);
+  const restIdx = afterScheme.search(/[/?#]/);
+  const authority = restIdx === -1 ? afterScheme : afterScheme.slice(0, restIdx);
+  const rest = restIdx === -1 ? '' : afterScheme.slice(restIdx);
+  const suffixIdx = rest.search(/[?#]/);
+  const rawPath = suffixIdx === -1 ? rest : rest.slice(0, suffixIdx);
+  const rawSuffix = suffixIdx === -1 ? '' : rest.slice(suffixIdx);
+  const nextPath = transformPath(rawPath);
+  if (!nextPath || nextPath === rawPath) return undefined;
+  return `${prefix}${authority}${nextPath}${rawSuffix}`;
 }
 
 interface AlertWebhookMaskedSecretOriginIssue {
@@ -476,7 +513,39 @@ export function getAlertWebhookUrlIssue(
     };
   }
 
-  if (service.trim().toLowerCase() === 'telegram' && !trimmed.includes('{{')) {
+  const normalizedService = service.trim().toLowerCase();
+
+  if (normalizedService === 'telegram' && !trimmed.includes('{{')) {
+    if (bareHost === 'api.telegram.org') {
+      const normalizedPath = parsed.pathname.replace(/\/+$/, '');
+      const lowerPath = normalizedPath.toLowerCase();
+      if (!lowerPath.startsWith('/bot') || normalizedPath.length <= 4) {
+        return {
+          message: 'Telegram Bot API URLs must use /bot<BOT_TOKEN>/sendMessage?chat_id=<CHAT_ID>.',
+        };
+      }
+      const segments = normalizedPath.split('/').filter(Boolean);
+      if (segments.length >= 2 && segments[segments.length - 1].toLowerCase() === 'getupdates') {
+        const suggestedUrl = replaceUrlPath(trimmed, (rawPath) =>
+          rawPath.replace(/\/getupdates\/*$/i, '/sendMessage'),
+        );
+        return {
+          message: 'Telegram webhook URLs must call /sendMessage, not /getUpdates.',
+          ...(suggestedUrl ? { actionLabel: 'Use /sendMessage', suggestedUrl } : {}),
+        };
+      }
+      if (segments.length === 1) {
+        const suggestedUrl = replaceUrlPath(
+          trimmed,
+          (rawPath) => `${rawPath.replace(/\/+$/, '')}/sendMessage`,
+        );
+        return {
+          message:
+            'Telegram webhook URLs must end with /sendMessage (for example, https://api.telegram.org/bot<BOT_TOKEN>/sendMessage?chat_id=<CHAT_ID>).',
+          ...(suggestedUrl ? { actionLabel: 'Add /sendMessage', suggestedUrl } : {}),
+        };
+      }
+    }
     if (!parsed.searchParams.has('chat_id')) {
       return {
         message: 'Telegram webhook URLs must include ?chat_id=<numeric ID or @channel_username>.',
@@ -499,6 +568,29 @@ export function getAlertWebhookUrlIssue(
     }
   }
 
+  if (
+    normalizedService === 'discord' &&
+    !trimmed.includes('{{') &&
+    ALERT_WEBHOOK_DISCORD_HOSTS.has(bareHost) &&
+    parsed.pathname.toLowerCase().startsWith('/channels/')
+  ) {
+    return {
+      message:
+        'This is a Discord channel link, not a webhook URL. Copy the webhook URL from Server Settings → Integrations → Webhooks (https://discord.com/api/webhooks/{id}/{token}).',
+    };
+  }
+
+  if (
+    normalizedService === 'ntfy' &&
+    !trimmed.includes('{{') &&
+    !parsed.pathname.replace(/\/+$/, '')
+  ) {
+    return {
+      message:
+        'Include a topic name in the ntfy URL path (for example, https://ntfy.sh/my-pulse-alerts).',
+    };
+  }
+
   return null;
 }
 
@@ -506,6 +598,7 @@ export function getAlertWebhookUrlNotice(
   rawUrl: string,
   service: string,
   headers: readonly { key: string; value: string }[] = [],
+  payloadTemplate = '',
 ): AlertWebhookUrlNotice | null {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
@@ -537,12 +630,107 @@ export function getAlertWebhookUrlNotice(
     };
   }
 
-  if (service.trim().toLowerCase() === 'gotify' && !trimmed.includes('{{')) {
+  if (trimmed.includes('{{')) {
+    return null;
+  }
+
+  const normalizedService = service.trim().toLowerCase();
+  const bareHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const lowerPath = parsed.pathname.toLowerCase();
+
+  if (normalizedService === 'generic' && !payloadTemplate.trim()) {
+    if (ALERT_WEBHOOK_DISCORD_HOSTS.has(bareHost) && lowerPath.startsWith('/api/webhooks/')) {
+      return {
+        message:
+          'This looks like a Discord webhook URL. Switch Service Type to Discord so Pulse formats embeds and enforces Discord size limits.',
+        actionLabel: 'Switch to Discord',
+        suggestedService: 'discord',
+      };
+    }
+    if (bareHost === 'hooks.slack.com' && lowerPath.startsWith('/services/')) {
+      return {
+        message:
+          'This looks like a Slack webhook URL. Switch Service Type to Slack so Pulse formats Block Kit payloads and enforces Slack limits.',
+        actionLabel: 'Switch to Slack',
+        suggestedService: 'slack',
+      };
+    }
+    if (bareHost === 'api.telegram.org' && lowerPath.startsWith('/bot')) {
+      return {
+        message:
+          'This looks like a Telegram Bot API URL. Switch Service Type to Telegram so Pulse formats HTML messages, extracts chat_id, and splits long batches.',
+        actionLabel: 'Switch to Telegram',
+        suggestedService: 'telegram',
+      };
+    }
+    if (bareHost === 'api.pushover.net') {
+      return {
+        message:
+          'This looks like a Pushover Messages API URL. Switch Service Type to Pushover so Pulse includes token/user fields and enforces Pushover limits.',
+        actionLabel: 'Switch to Pushover',
+        suggestedService: 'pushover',
+      };
+    }
+    if (bareHost === 'events.pagerduty.com') {
+      return {
+        message:
+          'This looks like a PagerDuty Events API v2 URL. Switch Service Type to PagerDuty so Pulse formats trigger/resolve events and deduplication keys.',
+        actionLabel: 'Switch to PagerDuty',
+        suggestedService: 'pagerduty',
+      };
+    }
+    if (bareHost === 'ntfy.sh') {
+      return {
+        message:
+          'This looks like an ntfy.sh URL. Switch Service Type to ntfy so Pulse sends plain-text alerts with Title, Priority, and Tags headers.',
+        actionLabel: 'Switch to ntfy',
+        suggestedService: 'ntfy',
+      };
+    }
+    if (isTeamsWorkflowHost(bareHost)) {
+      return {
+        message:
+          'This looks like a Microsoft Teams Workflows URL. Switch Service Type to Teams (Adaptive) so Pulse sends an Adaptive Card payload.',
+        actionLabel: 'Switch to Teams (Adaptive)',
+        suggestedService: 'teams-adaptive',
+      };
+    }
+    if (isTeamsConnectorHost(bareHost)) {
+      return {
+        message:
+          'This looks like a Microsoft Teams webhook URL. Switch Service Type to Teams (Adaptive) for Adaptive Cards, or Microsoft Teams for legacy MessageCard.',
+        actionLabel: 'Switch to Teams (Adaptive)',
+        suggestedService: 'teams-adaptive',
+      };
+    }
+  }
+
+  if (normalizedService === 'teams' && isTeamsWorkflowHost(bareHost)) {
+    return {
+      message:
+        'Teams Workflows / Power Automate URLs require Adaptive Cards and reject legacy MessageCard payloads. Switch to Teams (Adaptive).',
+      actionLabel: 'Switch to Teams (Adaptive)',
+      suggestedService: 'teams-adaptive',
+    };
+  }
+
+  if (normalizedService === 'gotify') {
     const hasQueryToken = Boolean(parsed.searchParams.get('token')?.trim());
     const hasAuthHeader = headers.some((header) => {
       const name = header.key.trim().toLowerCase();
       return (name === 'x-gotify-key' || name === 'authorization') && Boolean(header.value.trim());
     });
+    const missingMessagePath = !parsed.pathname.replace(/\/+$/, '');
+    if (missingMessagePath) {
+      const suggestedUrl = replaceUrlPath(trimmed, () => '/message');
+      return {
+        message:
+          !hasQueryToken && !hasAuthHeader
+            ? 'Gotify webhook URLs normally end with /message and include ?token=YOUR_APP_TOKEN or an X-Gotify-Key custom header.'
+            : 'Gotify webhook URLs normally end with /message (for example, https://your-gotify-server/message?token=YOUR_APP_TOKEN).',
+        ...(suggestedUrl ? { actionLabel: 'Add /message', suggestedUrl } : {}),
+      };
+    }
     if (!hasQueryToken && !hasAuthHeader) {
       return {
         message:
@@ -710,12 +898,35 @@ export function getAlertWebhookHeadersIssue(
 
 export function getAlertWebhookHeadersNotice(
   headers: readonly { key: string; value: string }[],
+  service = '',
 ): string | null {
   const templated = headers.find(
     (header) => Boolean(header.key.trim()) && header.value.includes('{{'),
   );
-  if (!templated) return null;
-  return 'Custom header values containing {{ are skipped when alerts are sent. Use a literal value instead.';
+  if (templated) {
+    return 'Custom header values containing {{ are skipped when alerts are sent. Use a literal value instead.';
+  }
+
+  if (service.trim().toLowerCase() === 'ntfy') {
+    const overwrittenKeys: string[] = [];
+    const seen = new Set<string>();
+    for (const header of headers) {
+      const key = header.key.trim();
+      const lower = key.toLowerCase();
+      if (!key || !ALERT_WEBHOOK_NTFY_MANAGED_HEADERS.has(lower) || seen.has(lower)) {
+        continue;
+      }
+      seen.add(lower);
+      overwrittenKeys.push(key);
+    }
+    if (overwrittenKeys.length > 0) {
+      const list = formatHumanList(overwrittenKeys);
+      const noun = overwrittenKeys.length === 1 ? 'header' : 'headers';
+      return `Built-in ntfy sets ${list} automatically on firing alerts, so custom ${list} ${noun} will not override firing notifications.`;
+    }
+  }
+
+  return null;
 }
 
 export function getAlertWebhookDeleteConfirmPrompt(name: string) {

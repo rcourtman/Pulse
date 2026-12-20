@@ -2149,6 +2149,159 @@ describe('WebhookConfig', () => {
       }),
     );
   });
+
+  it('offers one-click service switching for mismatched provider URLs while preserving custom headers, and quick-fixes Telegram/Gotify/ntfy/Discord issues', async () => {
+    getWebhookTemplatesMock.mockResolvedValue([
+      ...mockTemplates,
+      {
+        service: 'telegram',
+        label: 'Telegram',
+        name: 'Telegram Bot',
+        description: 'Telegram bot notifications',
+        urlPattern: 'https://api.telegram.org/bot{bot_token}/sendMessage',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        payloadTemplate: '',
+        instructions: 'Include ?chat_id=<CHAT_ID> in the URL.',
+      },
+      {
+        service: 'teams',
+        label: 'Microsoft Teams',
+        name: 'Microsoft Teams',
+        description: 'Microsoft Teams webhook',
+        urlPattern: 'https://{tenant}.webhook.office.com/webhookb2/{webhook_path}',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        payloadTemplate: '',
+        instructions: 'Legacy MessageCard format.',
+      },
+      {
+        service: 'teams-adaptive',
+        label: 'Teams (Adaptive)',
+        name: 'Microsoft Teams (Adaptive Card)',
+        description: 'Teams with Adaptive Cards',
+        urlPattern: 'https://{tenant}.webhook.office.com/webhookb2/{webhook_path}',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        payloadTemplate: '',
+        instructions: 'Adaptive Card format.',
+      },
+      {
+        service: 'gotify',
+        label: 'Gotify',
+        name: 'Gotify',
+        description: 'Self-hosted push notifications',
+        urlPattern: 'https://{your-gotify-server}/message?token={your-app-token}',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        payloadTemplate: '',
+        instructions: 'Include /message?token=YOUR_APP_TOKEN.',
+      },
+      {
+        service: 'ntfy',
+        label: 'ntfy',
+        name: 'ntfy.sh',
+        description: 'Push notifications via ntfy.sh',
+        urlPattern: 'https://ntfy.sh/{topic}',
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        payloadTemplate: '',
+        instructions: 'Enter topic URL.',
+      },
+    ]);
+
+    render(() => (
+      <WebhookConfig
+        webhooks={[]}
+        onAdd={onAddMock}
+        onUpdate={onUpdateMock}
+        onDelete={onDeleteMock}
+        onTest={onTestMock}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+    await waitFor(() => expect(screen.getByText('ntfy')).toBeInTheDocument());
+
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Ops Alerts' } });
+    const urlInput = screen.getByLabelText('Webhook URL');
+
+    // Add a custom Authorization header while on Generic, paste ntfy.sh URL, then one-click Switch to ntfy
+    fireEvent.click(screen.getByRole('button', { name: '+ Add header' }));
+    fireEvent.input(screen.getByLabelText('Custom header 2 name'), {
+      target: { value: 'Authorization' },
+    });
+    fireEvent.input(screen.getByLabelText('Custom header 2 value'), {
+      target: { value: 'Bearer my-secret' },
+    });
+    fireEvent.input(urlInput, { target: { value: 'https://ntfy.sh/ops-prod' } });
+    expect(screen.getByText(/This looks like an ntfy\.sh URL/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to ntfy' }));
+
+    expect(screen.getByRole('button', { name: /ntfy →/ })).toBeInTheDocument();
+    expect(screen.getByLabelText('Custom header 1 value')).toHaveValue('text/plain');
+    expect(screen.getByLabelText('Custom header 2 name')).toHaveValue('Authorization');
+    expect(screen.getByLabelText('Custom header 2 value')).toHaveValue('Bearer my-secret');
+
+    // Bare ntfy URL blocks save/test; custom Title header shows firing overwrite notice
+    fireEvent.input(urlInput, { target: { value: 'https://ntfy.sh/' } });
+    expect(screen.getByText(/Include a topic name in the ntfy URL path/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '+ Add header' }));
+    fireEvent.input(screen.getByLabelText('Custom header 3 name'), { target: { value: 'Title' } });
+    fireEvent.input(screen.getByLabelText('Custom header 3 value'), {
+      target: { value: 'Custom' },
+    });
+    expect(
+      screen.getByText(/Built-in ntfy sets Title automatically on firing alerts/),
+    ).toBeInTheDocument();
+
+    // Legacy Teams + Teams Workflows URL offers one-click Switch to Teams (Adaptive)
+    fireEvent.click(screen.getByRole('button', { name: /ntfy →/ }));
+    fireEvent.click(screen.getByText('Microsoft Teams').closest('button')!);
+    fireEvent.input(urlInput, {
+      target: {
+        value:
+          'https://prod-12.westus.logic.azure.com:443/workflows/abc/triggers/manual/paths/invoke',
+      },
+    });
+    expect(
+      screen.getByText(/Teams Workflows \/ Power Automate URLs require Adaptive Cards/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Teams (Adaptive)' }));
+    expect(screen.getByRole('button', { name: /Teams \(Adaptive\) →/ })).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Teams Workflows \/ Power Automate URLs require Adaptive Cards/),
+    ).not.toBeInTheDocument();
+
+    // Telegram /getUpdates blocks save and offers one-click Use /sendMessage
+    fireEvent.click(screen.getByRole('button', { name: /Teams \(Adaptive\) →/ }));
+    fireEvent.click(screen.getByText('Telegram').closest('button')!);
+    fireEvent.input(urlInput, {
+      target: { value: 'https://api.telegram.org/bot123:ABC/getUpdates?chat_id=-100123' },
+    });
+    expect(
+      screen.getByText(/Telegram webhook URLs must call \/sendMessage, not \/getUpdates/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Use /sendMessage' }));
+    expect(urlInput).toHaveValue('https://api.telegram.org/bot123:ABC/sendMessage?chat_id=-100123');
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeEnabled();
+
+    // Gotify missing /message offers one-click Add /message
+    fireEvent.click(screen.getByRole('button', { name: /Telegram →/ }));
+    fireEvent.click(screen.getByText('Gotify').closest('button')!);
+    fireEvent.input(urlInput, { target: { value: 'https://gotify.example.com?token=app-tok' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add /message' }));
+    expect(urlInput).toHaveValue('https://gotify.example.com/message?token=app-tok');
+
+    // Discord channel link is blocked
+    fireEvent.click(screen.getByRole('button', { name: /Gotify →/ }));
+    fireEvent.click(screen.getByText('Discord').closest('button')!);
+    fireEvent.input(urlInput, { target: { value: 'https://discord.com/channels/12345/67890' } });
+    expect(screen.getByText(/This is a Discord channel link/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Webhook' })).toBeDisabled();
+  });
 });
 
 describe('webhook test/save parity', () => {

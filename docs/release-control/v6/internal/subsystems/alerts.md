@@ -6138,3 +6138,37 @@ the webhook and Apprise destination validation contracts:
   `useAlertsConfigurationState.test.tsx`, `useAlertDestinationsState.test.tsx`,
   `useAlertDestinationsTabState.test.tsx`, `notifications.test.ts`, and
   comparable before/after browser captures on `/alerts/notifications`.
+
+### Webhook provider URL validation, service-mismatch quick-switches, and ntfy header notices (20 December 2026)
+
+`alertWebhookPresentation.ts`, `WebhookConfigForm.tsx`, and
+`useWebhookConfigState.ts` catch common webhook misconfigurations that
+otherwise trigger immediate non-retryable HTTP 400/404 `rejected` failures:
+
+- `getAlertWebhookUrlIssue` blocks Telegram Bot API URLs on `api.telegram.org`
+  that omit `/bot<BOT_TOKEN>`, call `/getUpdates` (offering one-click
+  `Use /sendMessage` while preserving `?chat_id=...`), or omit `/sendMessage`
+  (offering one-click `Add /sendMessage`); blocks Discord channel links
+  (`/channels/...`) pasted instead of `/api/webhooks/...` URLs; and requires a
+  topic path on `ntfy` webhook URLs. Dynamic URLs containing `{{` templates and
+  custom non-official bot/proxy hostnames remain permitted.
+- `getAlertWebhookUrlNotice` detects known provider URLs pasted while Service
+  Type is still `Generic` with an empty custom payload template (Discord, Slack,
+  Telegram, Pushover, PagerDuty, `ntfy.sh`, Microsoft Teams Workflows / Power
+  Automate, and Teams Connectors) as well as Teams Workflows / Power Automate
+  URLs (`*.logic.azure.com`, `*.powerplatform.com`) configured under legacy
+  `Microsoft Teams` (`MessageCard`), offering a non-blocking one-click
+  `Switch to <Service>` action so operators keep built-in payload formatting
+  and size-limit protections while still allowing intentional custom Generic
+  templates. Gotify URLs omitting `/message` receive an advisory notice with
+  one-click `Add /message`.
+- `useWebhookConfigState.selectService` preserves operator-entered custom
+  headers (such as `Authorization` or `X-API-Key`) when switching services
+  while replacing previous template defaults (`Content-Type`, PagerDuty
+  `Accept`) with the new service's defaults.
+- `getAlertWebhookHeadersNotice` warns inline when a built-in `ntfy` webhook
+  defines custom `Title`, `Priority`, or `Tags` headers that Pulse overwrites on
+  firing alerts.
+- Verified by `alertWebhookPresentation.test.ts`, `WebhookConfig.test.tsx`, and
+  comparable before/after desktop and mobile browser captures on
+  `/alerts/notifications`.

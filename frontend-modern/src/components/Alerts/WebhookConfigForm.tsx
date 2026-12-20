@@ -116,7 +116,12 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
   const isTestingForm = () => props.testing === (props.editingId() || 'temp-new-webhook');
   const urlIssue = () => getAlertWebhookUrlIssue(props.formData().url, props.formData().service);
   const urlNotice = () =>
-    getAlertWebhookUrlNotice(props.formData().url, props.formData().service, props.headerInputs());
+    getAlertWebhookUrlNotice(
+      props.formData().url,
+      props.formData().service,
+      props.headerInputs(),
+      props.formData().payloadTemplate || '',
+    );
   const maskedSecretOriginIssue = () =>
     getAlertWebhookMaskedSecretOriginIssue(
       Boolean(props.editingId()),
@@ -136,7 +141,8 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
   const customFieldsIssue = () =>
     getAlertWebhookCustomFieldsIssue(props.formData().service, props.customFieldInputs());
   const headersIssue = () => getAlertWebhookHeadersIssue(props.headerInputs());
-  const headersNotice = () => getAlertWebhookHeadersNotice(props.headerInputs());
+  const headersNotice = () =>
+    getAlertWebhookHeadersNotice(props.headerInputs(), props.formData().service);
   const hasValidationIssues = () =>
     Boolean(
       urlIssue() ||
@@ -324,15 +330,22 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           {(notice) => (
             <div id="alert-webhook-url-notice" class={WEBHOOK_INLINE_NOTICE_CLASS}>
               <span class="min-w-0 flex-1 break-words">{notice().message}</span>
-              <Show when={notice().actionLabel && notice().suggestedUrl}>
+              <Show
+                when={notice().actionLabel && (notice().suggestedUrl || notice().suggestedService)}
+              >
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    const suggestedService = notice().suggestedService;
+                    if (suggestedService) {
+                      props.selectService(suggestedService);
+                      return;
+                    }
                     props.setFormData((prev) => ({
                       ...prev,
                       url: notice().suggestedUrl ?? prev.url,
-                    }))
-                  }
+                    }));
+                  }}
                   class={WEBHOOK_INLINE_ACTION_CLASS}
                 >
                   {notice().actionLabel}
