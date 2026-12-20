@@ -125,19 +125,28 @@ func TestNormalDashboardConnectionLogsOnlyStateChanges(t *testing.T) {
 		}
 	}
 
+	// Both pumps log their "exiting" line as their final read of the global
+	// logger. Waiting for both lines orders those reads before the t.Cleanup
+	// that restores log.Logger; nothing else waits for the pump goroutines.
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		writerDone := false
+		writerDone, readerDone := false, false
 		for _, line := range logs.lines(t) {
-			if line.Client == clientID && line.Message == "writePump exiting" {
+			if line.Client != clientID {
+				continue
+			}
+			switch line.Message {
+			case "writePump exiting":
 				writerDone = true
+			case "readPump exiting":
+				readerDone = true
 			}
 		}
-		if writerDone {
+		if writerDone && readerDone {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("writePump did not exit; captured %+v", logs.lines(t))
+			t.Fatalf("client pumps did not exit; captured %+v", logs.lines(t))
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

@@ -2052,11 +2052,13 @@ func (c *Client) readInboundMessage() ([]byte, error) {
 // readPump handles incoming messages from the client
 func (c *Client) readPump() {
 	defer func() {
-		log.Debug().Str("client", c.id).Msg("readPump exiting")
 		c.hub.unregister <- c
 		if err := c.conn.Close(); err != nil {
 			log.Debug().Err(err).Str("client", c.id).Msg("Failed to close WebSocket connection in readPump")
 		}
+		// Last log call in this goroutine, so it marks that readPump has
+		// finished logging.
+		log.Debug().Str("client", c.id).Msg("readPump exiting")
 	}()
 
 	if err := c.conn.SetReadDeadline(time.Now().Add(clientReadDeadline)); err != nil {
@@ -2165,11 +2167,13 @@ func (c *Client) writePump() {
 
 	ticker := time.NewTicker(clientPingPeriod)
 	defer func() {
-		log.Debug().Str("client", c.id).Msg("writePump exiting")
 		ticker.Stop()
 		if err := c.conn.Close(); err != nil {
 			log.Debug().Err(err).Str("client", c.id).Msg("Failed to close WebSocket connection in writePump")
 		}
+		// Last log call in this goroutine, so it marks that writePump has
+		// finished logging.
+		log.Debug().Str("client", c.id).Msg("writePump exiting")
 	}()
 
 	log.Debug().Str("client", c.id).Msg("writePump started")
