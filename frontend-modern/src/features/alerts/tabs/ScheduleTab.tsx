@@ -25,6 +25,7 @@ export interface ScheduleTabProps {
   setEscalation: (value: EscalationConfig) => void;
   escalationDestinations: () => EscalationDestination[];
   destinationsAvailable?: () => boolean;
+  destinationsStatus?: () => 'ready' | 'loading' | 'error' | 'restricted';
   canWritePolicy?: () => boolean;
 }
 

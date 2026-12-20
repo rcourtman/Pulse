@@ -389,14 +389,25 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
       typeof lastLevel?.after === 'number' ? lastLevel.after + 30 : 15,
       15,
     );
-    const destinationIds = props.escalationDestinations().map((destination) => destination.id);
+    const allDestinations = props.escalationDestinations();
+    const enabledDestinations = allDestinations.filter((destination) => destination.enabled);
+    const defaultDestinations =
+      enabledDestinations.length > 0 ? enabledDestinations : allDestinations;
+    const destinationIds = defaultDestinations.map((destination) => destination.id);
+    const uniqueKinds = new Set(defaultDestinations.map((destination) => destination.kind));
+    const notify: EscalationNotifyTarget =
+      defaultDestinations.length > 0 &&
+      defaultDestinations.length < allDestinations.length &&
+      uniqueKinds.size === 1
+        ? defaultDestinations[0].kind
+        : 'all';
     props.setEscalation({
       ...props.escalation(),
       levels: [
         ...props.escalation().levels,
         {
           after: nextAfter,
-          notify: 'all' as EscalationNotifyTarget,
+          notify,
           ...(destinationIds.length > 0 ? { destinationIds } : {}),
         },
       ],

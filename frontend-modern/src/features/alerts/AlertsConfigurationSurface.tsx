@@ -65,8 +65,15 @@ export function AlertsConfigurationSurface(
     props.activeTab() !== 'overview' &&
     props.activeTab() !== 'history';
   const canManageDestinations = () => props.canManageDestinations?.() !== false;
+  const scheduleDestinationsStatus = (): 'ready' | 'loading' | 'error' | 'restricted' => {
+    if (!canManageDestinations()) return 'restricted';
+    if (state.destConfigLoadError()) return 'error';
+    if (state.isLoadingDestinations()) return 'loading';
+    return 'ready';
+  };
+  const scheduleDestinationsAvailable = () => scheduleDestinationsStatus() === 'ready';
   const escalationDestinations = createMemo(() =>
-    canManageDestinations()
+    scheduleDestinationsAvailable()
       ? [
           {
             id: 'email',
@@ -439,7 +446,8 @@ export function AlertsConfigurationSurface(
           escalation={state.scheduleEscalation}
           setEscalation={state.setScheduleEscalation}
           escalationDestinations={escalationDestinations}
-          destinationsAvailable={canManageDestinations}
+          destinationsAvailable={scheduleDestinationsAvailable}
+          destinationsStatus={scheduleDestinationsStatus}
           canWritePolicy={canWritePolicy}
         />
       </Show>
