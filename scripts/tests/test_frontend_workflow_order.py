@@ -449,6 +449,56 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
                     for check in checks:
                         self.assertIn(f"invoked run {check}", res.stdout)
 
+    def test_help_proof_checks_run_concurrently_and_fail_closed(self):
+        step = self.step("Check Help test source and rendered guides", job="help-proof")
+        checks = ("format:check", "lint", "lint:headers", "lint:cpd", "type-check", "test:help")
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = Path(tmp) / "bin"
+            bin_dir.mkdir()
+            fake_git = bin_dir / "git"
+            fake_git.write_text("#!/bin/sh\necho deadbeef\n", encoding="utf-8")
+            fake_git.chmod(0o755)
+            fake_npm = bin_dir / "npm"
+            fake_npm.write_text(
+                "#!/bin/sh\n"
+                'printf "invoked %s\\n" "$*"\n'
+                'test "$*" != "$NPM_FAIL_COMMAND"\n',
+                encoding="utf-8",
+            )
+            fake_npm.chmod(0o755)
+            out_file = Path(tmp) / "github_output"
+            base_env = dict(
+                os.environ,
+                PATH=f"{bin_dir}:{os.environ['PATH']}",
+                RUNNER_TEMP=tmp,
+                EXPECTED_SOURCE_SHA="deadbeef",
+                GITHUB_OUTPUT=str(out_file),
+                NPM_FAIL_COMMAND="",
+            )
+            ok = subprocess.run(
+                ["bash", "-e", "-u", "-o", "pipefail", "-c", step["run"]],
+                cwd=tmp, env=base_env, text=True, capture_output=True, timeout=15,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            self.assertEqual(out_file.read_text(encoding="utf-8"), "completed=true\n")
+            for check in checks:
+                self.assertIn(f"::group::npm run {check} (exit 0)", ok.stdout)
+                self.assertIn(f"invoked run {check}", ok.stdout)
+            for failing in checks:
+                with self.subTest(failing=failing):
+                    out_file.write_text("", encoding="utf-8")
+                    res = subprocess.run(
+                        ["bash", "-e", "-u", "-o", "pipefail", "-c", step["run"]],
+                        cwd=tmp,
+                        env={**base_env, "NPM_FAIL_COMMAND": f"run {failing}"},
+                        text=True, capture_output=True, timeout=15,
+                    )
+                    self.assertNotEqual(res.returncode, 0)
+                    self.assertIn(f"::error::Mirrored Help check failed: npm run {failing} (exit 1)", res.stdout)
+                    self.assertEqual(out_file.read_text(encoding="utf-8"), "")
+                    for check in checks:
+                        self.assertIn(f"invoked run {check}", res.stdout)
+
     def test_complete_audit_failure_still_fails_after_build_admits_runtime(self):
         required = self.step("Require frontend dependency audit")
         for state in ("success", "failure", "cancelled", "skipped", "", "unknown"):

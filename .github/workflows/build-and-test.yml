@@ -799,12 +799,37 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse --verify HEAD)" = "$EXPECTED_SOURCE_SHA"
           npm ci --no-audit
-          npm run format:check
-          npm run lint
-          npm run lint:headers
-          npm run lint:cpd
-          npm run type-check
-          npm run test:help
+          log_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/help-proof-checks.XXXXXX")"
+          trap 'rm -rf "$log_dir"' EXIT
+          checks=(
+            "format:check"
+            "lint"
+            "lint:headers"
+            "lint:cpd"
+            "type-check"
+            "test:help"
+          )
+          pids=()
+          for check in "${checks[@]}"; do
+            npm run "$check" > "$log_dir/${check//:/_}.log" 2>&1 &
+            pids+=("$!")
+          done
+          failed=0
+          for i in "${!checks[@]}"; do
+            check="${checks[$i]}"
+            rc=0
+            wait "${pids[$i]}" || rc=$?
+            echo "::group::npm run $check (exit $rc)"
+            cat "$log_dir/${check//:/_}.log"
+            echo "::endgroup::"
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::Mirrored Help check failed: npm run $check (exit $rc)"
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            exit "$failed"
+          fi
           echo "completed=true" >> "$GITHUB_OUTPUT"
 
   # Preserve the required check name; a failed/cancelled/skipped unit suite or a
