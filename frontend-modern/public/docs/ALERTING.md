@@ -135,7 +135,8 @@ incomplete read or an older host agent that does not report complete RAID
 inventory (`raidInventoryComplete`) keeps every active RAID alert open and
 restarts the count, so a failed collection never looks like recovery. Automatic
 retirement cleanup requires both the Pulse server and the host agent to be
-updated (releases before `v6.12.0`, including `v6.11.0`, do not include it).
+updated (published releases through `v6.10.0` do not include it, and it starts
+in `v6.11.0-beta.9`).
 On earlier releases or older agents, once you have confirmed the array is gone,
 clear the stuck alert with `POST /api/alerts/clear` and
 `{"alertIdentifier":"<alert-id>"}` using an API token with `monitoring:write`.
@@ -146,6 +147,15 @@ Open **Alerts → Notifications** to configure email or a webhook destination,
 including supported chat and notification services. Check that notifications
 and the destination are enabled. For ordinary firing alerts, the destination's
 minimum severity and resource-tag filter must both match.
+
+Use **Critical alerts only** for an urgent channel and **Warning alerts only**
+(`"warning-only"` in the API, starting in `v6.12.0`, not in `v6.10.0` or
+`v6.11.0`) for a review-later channel when you want to keep warning and critical
+notifications separate. A warning that later escalates to critical is not
+re-sent to a warning-only destination, while recovery still follows the
+destination that received the original warning. See
+[severity and tag routing](CONFIGURATION.md#destination-severity-and-tag-routing)
+for all four severity options.
 
 Use the destination's Test to check its connection. A successful Test sends
 directly and bypasses normal alert routing, schedules and the persistent
@@ -279,7 +289,7 @@ bursts wait for the window to reopen instead of burning retry attempts inside
 the same minute (published releases through v6.10.0 do not yet include this
 window-reset deferral). Pulse negotiates `AUTH PLAIN` and falls back to
 `AUTH LOGIN` for mail servers (such as Microsoft 365) that advertise only
-`LOGIN`. Starting in `v6.12.0`, Pulse also sends a valid ASCII FQDN in `EHLO`
+`LOGIN`. Starting in `v6.11.0-beta.9` (and `v6.11.0`), Pulse also sends a valid ASCII FQDN in `EHLO`
 (the host's FQDN, the configured **From** address domain, or `pulse.local`
 instead of `localhost`), emits collision-free FQDN `Message-ID` headers aligned
 with the sender domain, and recognises legacy `AUTH=PLAIN` and `AUTH=LOGIN`

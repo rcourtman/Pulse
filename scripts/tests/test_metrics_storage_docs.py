@@ -330,7 +330,7 @@ class MetricsStorageDocsTest(unittest.TestCase):
             "GET /api/metrics-store/stats",
             "metrics-persistence",
             "primary-key ordered `metrics.db` flush batches",
-            "Starting in `v6.12.0` builds (not in `v6.10.0` or `v6.11.0`)",
+            "Starting in `v6.11.0-beta.9` (and `v6.11.0`, not in `v6.10.0`)",
             "unchanged 1-minute SQLite active-alert checkpoints",
             "idle alerts-directory `fsync` calls",
             "unchanged 5-minute JSON-fallback `alert-history.json` rewrites",

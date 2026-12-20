@@ -172,12 +172,13 @@ short.
 Discord rejects a whole webhook message with HTTP 400 when any embed field
 name or value is empty, or when an embed exceeds Discord's character or count
 limits. Pulse records HTTP 400 as a terminal `rejected` failure that retries
-cannot fix. On releases through `v6.11.0`, Pulse's own system alerts (such as
+cannot fix. On releases through `v6.10.0` (and `v6.11.0` prereleases before
+`v6.11.0-beta.9`), Pulse's own system alerts (such as
 stalled monitoring, watchdog, notification delivery, or metrics persistence
 alerts, which have no node) could send an empty Node field, and large grouped
 alerts could overrun Discord's 4,096-character description limit.
 
-Starting in `v6.12.0`, every **Discord** webhook send (live, grouped, resolved,
+Starting in `v6.11.0-beta.9` (and `v6.11.0`), every **Discord** webhook send (live, grouped, resolved,
 and **Test**, with either the built-in format or a custom template) is fitted
 to Discord's limits before delivery:
 
@@ -209,13 +210,14 @@ invalid or unknown for the user, `timestamp` is not a Unix integer, `message`
 is blank or longer than 1,024 characters, `title`, `url`, or `url_title` exceed
 their limits, or emergency `priority: 2` omits `retry` and `expire`. Pulse
 records HTTP 400 as a terminal `rejected` failure that retries cannot fix. On
-releases through `v6.11.0`, the built-in Pushover template sent the resource
+releases through `v6.10.0` (and `v6.11.0` prereleases before `v6.11.0-beta.9`),
+the built-in Pushover template sent the resource
 name as `device` when no `device` custom field was set, sent an RFC3339
 timestamp string instead of a Unix integer, omitted configured `device` values
 on resolved alerts, and had no length fitting or emergency `retry`/`expire`
 defaults.
 
-Starting in `v6.12.0`, every **Pushover** webhook send (live, grouped,
+Starting in `v6.11.0-beta.9` (and `v6.11.0`), every **Pushover** webhook send (live, grouped,
 resolved, and **Test**, with either the built-in format or a custom template)
 is fitted to Pushover's Messages API rules before delivery:
 
@@ -254,7 +256,7 @@ Slack Incoming Webhooks reject a whole Block Kit payload with HTTP 400
 element caps or contains an empty text object. Pulse records HTTP 400 as a
 terminal `rejected` failure that retries cannot fix.
 
-Starting in `v6.12.0`, every **Slack** webhook send (live, grouped, resolved,
+Starting in `v6.11.0-beta.9` (and `v6.11.0`), every **Slack** webhook send (live, grouped, resolved,
 and **Test**, with either the built-in format or a custom template) is fitted
 to Slack's Block Kit limits before delivery:
 
@@ -286,7 +288,7 @@ is blank or longer than 1,024 characters, `payload.source` is blank,
 or not a valid HTTP(S) URL. Pulse records HTTP 400 as a terminal `rejected`
 failure that retries cannot fix.
 
-Starting in `v6.12.0`, every **PagerDuty** webhook send (live, grouped,
+Starting in `v6.11.0-beta.9` (and `v6.11.0`), every **PagerDuty** webhook send (live, grouped,
 resolved, and **Test**, with either the built-in format or a custom template)
 is fitted to PagerDuty's Events API v2 rules before delivery:
 

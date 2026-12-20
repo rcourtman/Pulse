@@ -996,7 +996,7 @@ class TrueNASDocsTest(unittest.TestCase):
             "findmnt -n -o TARGET,VFS-OPTIONS --target /data",
             "findmnt -n -o TARGET,VFS-OPTIONS --target /root",
             "keep using the API connection",
-            "Self-updates on v6.12.0 and later also update that stored copy so a reboot does not roll the agent back to an older build.",
+            "Self-updates on v6.11.0-beta.9 and later also update that stored copy so a reboot does not roll the agent back to an older build.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
@@ -1013,7 +1013,7 @@ class TrueNASDocsTest(unittest.TestCase):
             .split()
         )
         for phrase in (
-            "On TrueNAS SCALE where both `/tmp` and `/data` are `noexec`, Pulse v6.12.0 and later run the URL check from `/root/bin`",
+            "On TrueNAS SCALE where both `/tmp` and `/data` are `noexec`, Pulse v6.11.0-beta.9 and later run the URL check from `/root/bin`",
             "stored copy in `/data/pulse-agent` in sync across self-updates",
             "[Agent install stops at the URL check on SCALE](TRUENAS.md#agent-install-stops-at-the-url-check-on-scale)",
         ):

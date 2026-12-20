@@ -862,15 +862,16 @@ If you do run the Linux install command on TrueNAS SCALE, it can stop with
 `/usr/local/bin` read-only, so the installer uses `/data/pulse-agent` instead.
 Since v6.9.0 it also runs its check there when `/tmp` blocks programs from
 starting. On some SCALE releases, reported on 25.10.8, `/data`, `/tmp`, `/run`,
-`/home` and `/mnt` all block programs from starting. Versions before v6.12.0
-then have nowhere to run the check, so they stop before changing anything.
+`/home` and `/mnt` all block programs from starting. Versions through v6.10.0
+(and earlier v6.11.0 prereleases before v6.11.0-beta.9) then have nowhere to run
+the check, so they stop before changing anything.
 
-From v6.12.0 the installer runs the check from `/root/bin` in that case. That
-is the directory the agent service already runs from when `/data` blocks
-programs, and the agent's stored copy stays in `/data/pulse-agent`. Self-updates
-on v6.12.0 and later also update that stored copy so a reboot does not roll the
-agent back to an older build. Use a fresh install command from the updated Pulse
-server.
+From v6.11.0-beta.9 (and v6.11.0) the installer runs the check from `/root/bin`
+in that case. That is the directory the agent service already runs from when
+`/data` blocks programs, and the agent's stored copy stays in
+`/data/pulse-agent`. Self-updates on v6.11.0-beta.9 and later also update that
+stored copy so a reboot does not roll the agent back to an older build. Use a
+fresh install command from the updated Pulse server.
 
 These read-only commands show whether `/tmp` and `/data` block programs:
 
@@ -881,7 +882,7 @@ findmnt -n -o TARGET,VFS-OPTIONS --target /root
 ```
 
 If the first two lines include `noexec` and your Pulse server is older than
-v6.12.0, keep using the API connection until you update. If the `/root` line
+v6.11.0-beta.9, keep using the API connection until you update. If the `/root` line
 also includes `noexec`, the agent can't run on that system. Keep using the API
 connection. Don't remount system paths or point `--state-dir` at a pool to get
 around it.
