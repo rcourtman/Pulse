@@ -49,6 +49,35 @@ class PBSStaleHelpDocsTest(unittest.TestCase):
         self.assertIn("import { getServerNow } from '@/utils/relativeTimeClock'", resource_staleness_src)
         self.assertIn("now = getServerNow()", stale_summary_src)
 
+    def test_pbs_doc_covers_disabled_backup_collection_cues(self) -> None:
+        doc = DOC_PATH.read_text(encoding="utf-8")
+        recovery = (REPO_ROOT / "docs/RECOVERY.md").read_text(encoding="utf-8")
+        section = " ".join(
+            doc.split("### PBS status and jobs work, but no backups are listed\n", 1)[1]
+            .split("\n### ", 1)[0]
+            .split()
+        )
+
+        self.assertIn("### Partial reads, unread sources and undated entries", recovery)
+        for phrase in (
+            "**Backup polling is turned off.**",
+            "**Open General settings**",
+            "(Backup snapshots off)",
+            "(Datastore monitoring off)",
+            "**Open Infrastructure settings**",
+            "`· Polling off` or `· Collection off`",
+            "**Backup polling off**",
+            "**Backup snapshots off**",
+            "**Datastore monitoring off**",
+            "**Polling off**",
+            "**Snapshots off**",
+            "**Collection off**",
+            "**Backup collection** row in expanded datastore details",
+            "RECOVERY.md#partial-reads-unread-sources-and-undated-entries",
+        ):
+            with self.subTest(doc="PBS.md", phrase=phrase):
+                self.assertIn(phrase, section)
+
 
 if __name__ == "__main__":
     unittest.main()
