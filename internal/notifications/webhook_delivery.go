@@ -271,6 +271,11 @@ func (n *NotificationManager) renderWebhookPayloadJSON(webhook WebhookConfig, da
 		// 1,024 chars, deterministic dedup_key <= 255 chars, valid severity,
 		// and only valid HTTP(S) client_url/links.
 		return fitPagerDutyPayload(jsonData), nil
+	case "ntfy":
+		// Every templated ntfy send (live, grouped, enhanced and test) passes
+		// here so ntfy receives valid UTF-8 within its 4,096-byte message limit
+		// and publishes it as a message, not as an attachment or a 400.
+		return fitNtfyBody(jsonData), nil
 	default:
 		return jsonData, nil
 	}
@@ -427,6 +432,11 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	webhook, data, err = n.prepareWebhookDeliveryContext(webhook, data)
 	if err != nil {
 		return fmt.Errorf("prepare grouped webhook context: %w", err)
+	}
+	if webhook.Service == "ntfy" && strings.TrimSpace(webhook.Template) == "" {
+		// Size the message so the whole built-in body stays within ntfy's
+		// 4,096-byte message limit, keeping the details block and Pulse link.
+		data.Message = n.ntfyBuiltInFiringMessage(webhook, data, originalPrimary.Message, len(alertList), otherAlerts)
 	}
 
 	jsonData, err := n.renderWebhookPayloadJSON(webhook, data, webhookRenderModeGrouped, func() ([]byte, error) {
@@ -594,12 +604,14 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 		}
 	} else {
 		title = fmt.Sprintf("RESOLVED: %d alerts", len(alertList))
-		fmt.Fprintf(&body, "%d alerts resolved at %s:\n", len(alertList), resolvedAt.Format(time.RFC822))
+		entries := make([]string, 0, len(alertList))
 		for _, a := range alertList {
 			if a != nil {
-				fmt.Fprintf(&body, "- %s\n", resolvedAlertListEntry(a))
+				entries = append(entries, resolvedAlertListEntry(a))
 			}
 		}
+		header := fmt.Sprintf("%d alerts resolved at %s:\n", len(alertList), resolvedAt.Format(time.RFC822))
+		body.WriteString(ntfyResolvedList(header, entries, ntfyMessageByteLimit))
 	}
 
 	method := webhook.Method
@@ -607,7 +619,8 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 		method = "POST"
 	}
 
-	payload := []byte(body.String())
+	// Fit before signing so the signature covers the exact bytes ntfy receives.
+	payload := fitNtfyBody([]byte(body.String()))
 	req, err := http.NewRequest(method, webhook.URL, bytes.NewReader(payload))
 	if err != nil {
 		return FailfWithClass(NotificationFailureConfiguration, "failed to create ntfy request: %w", err)

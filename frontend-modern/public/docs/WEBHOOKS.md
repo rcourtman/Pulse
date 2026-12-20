@@ -329,6 +329,38 @@ Built-in **ntfy** webhooks send a `text/plain` body with automatic `Title`,
 - **Signing**: when `signingSecret` is set, Pulse signs the exact plain-text
   wire bytes ntfy receives with `X-Pulse-Timestamp` and `X-Pulse-Signature`.
 
+### ntfy message size limit
+
+ntfy publishes a request body as a notification message only when it is valid
+UTF-8 and no larger than the server's `message-size-limit`, which defaults to
+4,096 bytes. A larger body becomes a file attachment instead. On ntfy.sh the
+phone then shows "You received a file: attachment.txt" rather than the alert.
+A self-hosted server without an attachment cache rejects the publish with
+HTTP 400, which Pulse records as a terminal `rejected` failure that retries
+cannot fix.
+
+Every **ntfy** webhook send (single, grouped, resolved, and **Test**, with
+either the built-in format or a custom template) is fitted to that default
+limit before delivery:
+
+- Bodies that are already valid UTF-8 and at most 4,096 bytes are sent byte for
+  byte unchanged.
+- When a built-in grouped firing body would exceed the limit, Pulse lists whole
+  alert lines while they fit and ends with `… and K more not shown`. The
+  heading, `Alert Details` block, and `View in Pulse` link are kept. A single
+  alert with a very long message has its message shortened with `…`, again
+  keeping the details and link.
+- When a grouped recovery would exceed the limit, Pulse keeps whole
+  `- <alert>` lines and ends with `… and K more not shown`.
+- Any other body, including one rendered from a custom template, has invalid
+  UTF-8 replaced with `�`. If it is still too large, it is cut at a character
+  boundary and ends with `…`.
+- The signature covers the fitted bytes ntfy receives.
+
+Every alert stays in Pulse's alert list. Oversized ntfy groups are not split
+into multiple messages. If your server raises `message-size-limit`, Pulse still
+fits to 4,096 bytes, which matches ntfy's guidance for phone push delivery.
+
 ### Microsoft Teams: Adaptive Card vs legacy MessageCard
 
 Pulse offers two built-in Microsoft Teams presets in the service picker:

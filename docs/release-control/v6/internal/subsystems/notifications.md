@@ -237,6 +237,41 @@ against strict local receivers enforcing Slack Block Kit and PagerDuty Events
 API v2 validation rules. This is source validation against documented limits,
 not a live Slack or PagerDuty acceptance result.
 
+### Fit ntfy bodies to the message size limit
+
+ntfy publishes a body as a message only when it is valid UTF-8 and at most the
+server's `message-size-limit`, 4,096 bytes by default. Anything else becomes an
+attachment: ntfy.sh shows "You received a file: attachment.txt" instead of the
+alert. A server without an attachment cache answers HTTP 400, which the queue
+settles as a terminal `rejected` failure. ntfy is the recommended phone route,
+so a large grouped batch must still arrive as a readable alert.
+
+- Every templated ntfy body (live, grouped, enhanced and Test, built-in or
+  custom template) passes through `renderWebhookPayloadJSON`, which applies
+  `fitNtfyBody`. A body that is already valid UTF-8 within 4,096 bytes is
+  returned byte for byte unchanged. Otherwise invalid sequences are replaced
+  with U+FFFD and an oversized body is cut at a rune boundary ending in `…`.
+  Budgets are counted in bytes, the unit ntfy measures, not code points.
+- For built-in grouped firing bodies, `ntfyBuiltInFiringMessage` measures the
+  exact bytes the built-in template adds by rendering it with an empty message.
+  `ntfyGroupedMessage` then lists whole alert lines in the remaining budget and
+  ends with `… and K more not shown`, keeping the heading, `Alert Details` and
+  `View in Pulse` link. A single over-long message is shortened with `…`
+  rather than losing the details block.
+- `sendResolvedWebhookNtfy` builds grouped recoveries with `ntfyResolvedList`,
+  which keeps whole `- entry` lines, and applies `fitNtfyBody` before
+  `setWebhookIntegrityHeaders`, so the signature covers the exact fitted bytes.
+- Queue-level partitioning (as Telegram does) is not implemented for ntfy.
+
+`ntfy_payload_budget_test.go` sends 200-alert grouped firing and resolved
+batches, a single alert with an 8 KB multi-byte message, and a custom template
+that renders invalid UTF-8 past the limit. It also checks byte-identical
+pass-through for small bodies, rune-boundary cuts, and that signatures cover the
+fitted body. The receiver is local and returns HTTP 400 for any body over 4,096
+bytes or not valid UTF-8, as an ntfy server without an attachment cache does.
+This is source validation against ntfy's documented behaviour, not a live ntfy
+acceptance result.
+
 ### Request-owned HTTP transports release completed connections
 
 HTTP Apprise creates a client for each delivery. A webhook request also owns
