@@ -40,8 +40,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 						{"name": "Resource", "value": "{{.ResourceName | jsonString}}", "inline": true},
 						{"name": "Node", "value": "{{.Node | jsonString}}", "inline": true},
 						{"name": "Type", "value": "{{.Type | title | jsonString}}", "inline": true},
-						{"name": "Value", "value": "{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}", "inline": true},
-						{"name": "Threshold", "value": "{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}", "inline": true},
+						{"name": "Value", "value": "{{.ValueFormatted | jsonString}}", "inline": true},
+						{"name": "Threshold", "value": "{{.ThresholdFormatted | jsonString}}", "inline": true},
 						{"name": "Duration", "value": "{{.Duration | jsonString}}", "inline": true}
 					],
 					"timestamp": "{{.Timestamp | jsonString}}",
@@ -82,7 +82,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 			Headers:     map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
 				"chat_id": "{{.ChatID | jsonString}}",
-				"text": "<b>Pulse Alert: {{.Level | title | html | jsonString}}</b>\n\n{{.Message | html | jsonString}}\n\n<b>Details:</b>\n• Resource: {{.ResourceName | html | jsonString}}\n• Node: {{.Node | html | jsonString}}\n• Type: {{.Type | title | html | jsonString}}\n• Value: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}\n• Threshold: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}\n• Duration: {{.Duration | html | jsonString}}\n\n{{if .AlertURL}}<a href=\"{{.AlertURL | html | jsonString}}\">View in Pulse</a>{{else}}View in Pulse{{end}}",
+				"text": "<b>Pulse Alert: {{.Level | title | html | jsonString}}</b>\n\n{{.Message | html | jsonString}}\n\n<b>Details:</b>\n• Resource: {{.ResourceName | html | jsonString}}\n• Node: {{.Node | html | jsonString}}\n• Type: {{.Type | title | html | jsonString}}\n• Value: {{.ValueFormatted | html | jsonString}}\n• Threshold: {{.ThresholdFormatted | html | jsonString}}\n• Duration: {{.Duration | html | jsonString}}\n\n{{if .AlertURL}}<a href=\"{{.AlertURL | html | jsonString}}\">View in Pulse</a>{{else}}View in Pulse{{end}}",
 				"parse_mode": "HTML",
 				"disable_web_page_preview": true
 			}`,
@@ -135,8 +135,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 							{"type": "mrkdwn", "text": "*Resource:*\n{{.ResourceName | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Node:*\n{{.Node | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Type:*\n{{.Type | title | jsonString}}"},
-							{"type": "mrkdwn", "text": "*Value:*\n{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}"},
-							{"type": "mrkdwn", "text": "*Threshold:*\n{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}"},
+							{"type": "mrkdwn", "text": "*Value:*\n{{.ValueFormatted | jsonString}}"},
+							{"type": "mrkdwn", "text": "*Threshold:*\n{{.ThresholdFormatted | jsonString}}"},
 							{"type": "mrkdwn", "text": "*Duration:*\n{{.Duration | jsonString}}"}
 						]
 					},
@@ -222,8 +222,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 						{"name": "Resource", "value": "{{.ResourceName | jsonString}}"},
 						{"name": "Node", "value": "{{.Node | jsonString}}"},
 						{"name": "Type", "value": "{{.Type | title | jsonString}}"},
-						{"name": "Value", "value": "{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}"},
-						{"name": "Threshold", "value": "{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}"},
+						{"name": "Value", "value": "{{.ValueFormatted | jsonString}}"},
+						{"name": "Threshold", "value": "{{.ThresholdFormatted | jsonString}}"},
 						{"name": "Duration", "value": "{{.Duration | jsonString}}"},
 						{"name": "Instance", "value": "{{.Instance | jsonString}}"}
 					],
@@ -285,8 +285,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 					"custom_details": {
 						"alert_identifier": "{{.ID | jsonString}}",
 						"resource_type": "{{.Type | jsonString}}",
-						"current_value": "{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}",
-						"threshold": "{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}",
+						"current_value": "{{.ValueFormatted | jsonString}}",
+						"threshold": "{{.ThresholdFormatted | jsonString}}",
 						"duration": "{{.Duration | jsonString}}",
 						"instance": "{{.Instance | jsonString}}"
 					}
@@ -343,8 +343,8 @@ func GetWebhookTemplates() []WebhookTemplate {
 									{"title": "Resource", "value": "{{.ResourceName | jsonString}}"},
 									{"title": "Node", "value": "{{.Node | jsonString}}"},
 									{"title": "Type", "value": "{{.Type | title | jsonString}}"},
-									{"title": "Current Value", "value": "{{printf "%.1f" .Value}}%"},
-									{"title": "Threshold", "value": "{{printf "%.0f" .Threshold}}%"},
+									{"title": "Current Value", "value": "{{.ValueFormatted | jsonString}}"},
+									{"title": "Threshold", "value": "{{.ThresholdFormatted | jsonString}}"},
 									{"title": "Duration", "value": "{{.Duration | jsonString}}"},
 									{"title": "Alert Identifier", "value": "{{.ID | jsonString}}"}
 								]
@@ -409,7 +409,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 				"token": "{{.CustomFields.token | jsonString}}",
 				"user": "{{.CustomFields.user | jsonString}}",
 				"title": "Pulse Alert: {{.Level | title | jsonString}} - {{.ResourceName | jsonString}}",
-				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}{{if .Node}}\n• Node: {{.Node | jsonString}}{{end}}\n• Type: {{.Type | title | jsonString}}\n• Value: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}\n• Threshold: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}\n• Duration: {{.Duration | jsonString}}",
+				"message": "{{.Message | jsonString}}\n\n• Resource: {{.ResourceName | jsonString}}{{if .Node}}\n• Node: {{.Node | jsonString}}{{end}}\n• Type: {{.Type | title | jsonString}}\n• Value: {{.ValueFormatted | jsonString}}\n• Threshold: {{.ThresholdFormatted | jsonString}}\n• Duration: {{.Duration | jsonString}}",
 				"priority": {{if .CustomFields.priority}}{{.CustomFields.priority}}{{else}}{{if eq .Level "critical"}}1{{else if eq .Level "warning"}}0{{else}}-1{{end}}{{end}},
 				"sound": "{{if .CustomFields.sound}}{{.CustomFields.sound | jsonString}}{{else}}{{if eq .Level "critical"}}siren{{else if eq .Level "warning"}}tugboat{{else}}pushover{{end}}{{end}}",
 				{{if .CustomFields.device}}"device": "{{.CustomFields.device | jsonString}}",{{end}}
@@ -438,7 +438,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 			Method:      "POST",
 			Headers:     map[string]string{"Content-Type": "application/json"},
 			PayloadTemplate: `{
-				"message": "**{{if eq .Level "critical"}}CRITICAL{{else if eq .Level "warning"}}WARNING{{else}}INFO{{end}}**: **{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n**Alert Details:**\n- **Resource:** {{.ResourceName | jsonString}}\n- **Node:** {{.Node | jsonString}}\n- **Type:** {{.Type | title | jsonString}}\n- **Current:** {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}\n- **Threshold:** {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}\n- **Duration:** {{.Duration | jsonString}}\n- **Alert Identifier:** {{.ID | jsonString}}\n\n[View in Pulse]({{.AlertURL | jsonString}})",
+				"message": "**{{if eq .Level "critical"}}CRITICAL{{else if eq .Level "warning"}}WARNING{{else}}INFO{{end}}**: **{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n**Alert Details:**\n- **Resource:** {{.ResourceName | jsonString}}\n- **Node:** {{.Node | jsonString}}\n- **Type:** {{.Type | title | jsonString}}\n- **Current:** {{.ValueFormatted | jsonString}}\n- **Threshold:** {{.ThresholdFormatted | jsonString}}\n- **Duration:** {{.Duration | jsonString}}\n- **Alert Identifier:** {{.ID | jsonString}}\n\n[View in Pulse]({{.AlertURL | jsonString}})",
 				"title": "{{.ResourceName | jsonString}} - {{.Type | title | jsonString}} {{.Level | upper | jsonString}} Alert",
 				"priority": {{if eq .Level "critical"}}10{{else if eq .Level "warning"}}5{{else}}2{{end}},
 				"extras": {
@@ -498,8 +498,8 @@ Alert Details:
 - Resource: {{.ResourceName}}
 - Node: {{.Node}}
 - Type: {{.Type | title}}
-- Current: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}}
-- Threshold: {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}}
+- Current: {{.ValueFormatted}}
+- Threshold: {{.ThresholdFormatted}}
 - Duration: {{.Duration}}
 - Alert Identifier: {{.ID}}
 
@@ -519,7 +519,7 @@ View in Pulse: {{.AlertURL}}`,
 			PayloadTemplate: `{
 				"username": "Pulse Monitoring",
 				"icon_url": "https://raw.githubusercontent.com/rcourtman/Pulse/main/frontend-modern/public/android-chrome-192x192.png",
-				"text": "{{if eq .Level "critical"}}:rotating_light: **CRITICAL ALERT**{{else if eq .Level "warning"}}:warning: **WARNING ALERT**{{else}}:information_source: **INFO**{{end}}\n\n**{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | jsonString}} |\n| Node | {{.Node | jsonString}} |\n| Type | {{.Type | title | jsonString}} |\n| Current | {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s{{else}}{{printf "%.1f" .Value}}%{{end}} |\n| Threshold | {{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.0f" .Threshold}} MB/s{{else}}{{printf "%.0f" .Threshold}}%{{end}} |\n| Duration | {{.Duration | jsonString}} |\n| Alert Identifier | {{.ID | jsonString}} |\n\n[View in Pulse]({{.AlertURL | jsonString}})"
+				"text": "{{if eq .Level "critical"}}:rotating_light: **CRITICAL ALERT**{{else if eq .Level "warning"}}:warning: **WARNING ALERT**{{else}}:information_source: **INFO**{{end}}\n\n**{{.ResourceName | jsonString}}** on **{{.Node | jsonString}}**\n\n{{.Message | jsonString}}\n\n| Detail | Value |\n|:-------|:------|\n| Resource | {{.ResourceName | jsonString}} |\n| Node | {{.Node | jsonString}} |\n| Type | {{.Type | title | jsonString}} |\n| Current | {{.ValueFormatted | jsonString}} |\n| Threshold | {{.ThresholdFormatted | jsonString}} |\n| Duration | {{.Duration | jsonString}} |\n| Alert Identifier | {{.ID | jsonString}} |\n\n[View in Pulse]({{.AlertURL | jsonString}})"
 			}`,
 			ResolvedPayloadTemplate: `{
 				"username": "Pulse Monitoring",

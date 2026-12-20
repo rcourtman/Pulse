@@ -666,30 +666,29 @@ func pluralize(count int) string {
 	return "s"
 }
 
-// formatMetricValue formats a metric value with the appropriate unit
-func formatMetricValue(metricType string, value float64) string {
+// metricUnit returns the display unit for an alert type, matching the units
+// the alerts package writes into metric alert messages. Types that do not
+// carry a percentage, rate or temperature return "" so email and webhook
+// notifications never label a count or state alert with a unit it lacks.
+func metricUnit(metricType string) string {
 	switch strings.ToLower(metricType) {
 	case "diskread", "diskwrite", "networkin", "networkout":
-		return fmt.Sprintf("%.1f MB/s", value)
-	case "temperature":
-		return fmt.Sprintf("%.1f°C", value)
-	case "cpu", "memory", "disk", "usage":
-		return fmt.Sprintf("%.1f%%", value)
+		return " MB/s"
+	case "temperature", "disktemperature", "disk_temperature":
+		return "°C"
+	case "cpu", "memory", "disk", "usage", "docker-container-memory-limit":
+		return "%"
 	default:
-		return fmt.Sprintf("%.1f", value)
+		return ""
 	}
+}
+
+// formatMetricValue formats a metric value with the appropriate unit
+func formatMetricValue(metricType string, value float64) string {
+	return fmt.Sprintf("%.1f", value) + metricUnit(metricType)
 }
 
 // formatMetricThreshold formats a metric threshold with the appropriate unit
 func formatMetricThreshold(metricType string, threshold float64) string {
-	switch strings.ToLower(metricType) {
-	case "diskread", "diskwrite", "networkin", "networkout":
-		return fmt.Sprintf("%.0f MB/s", threshold)
-	case "temperature":
-		return fmt.Sprintf("%.0f°C", threshold)
-	case "cpu", "memory", "disk", "usage":
-		return fmt.Sprintf("%.0f%%", threshold)
-	default:
-		return fmt.Sprintf("%.0f", threshold)
-	}
+	return fmt.Sprintf("%.0f", threshold) + metricUnit(metricType)
 }
