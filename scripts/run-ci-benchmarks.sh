@@ -249,27 +249,48 @@ compiled_binary_path() {
   local pkg_rel="${package#./}"
   pkg_rel="${pkg_rel%/}"
   local pkg_base="${pkg_rel##*/}"
-  printf '%s/bins/%s/%s/%s.test' "${work_dir}" "${label}" "${pkg_rel}" "${pkg_base}"
+  printf '%s/bins/%s/%s.test' "${work_dir}" "${label}" "${pkg_base}"
 }
 
-compile_package_binary() {
-  local tree="$1" label="$2" package="$3"
-  local bin_path
-  bin_path="$(compiled_binary_path "${label}" "${package}")"
-  mkdir -p "$(dirname "${bin_path}")"
-  (cd "${tree}" && go test -c -o "${bin_path}" "${package}")
-}
-
-# Precompile each selected package's test binary once per tree for paired runs.
-# Reusing the compiled binary for split-package discovery, warm-ups and all ten
-# alternating rounds removes repeated `go test` driver overhead while preserving
-# per-round SHA-256 verification of the exact executed bytes.
-if [[ -n "${BASELINE_DIR}" && ${#SELECTED_INDICES[@]} -gt 0 ]]; then
-  for index in "${SELECTED_INDICES[@]}"; do
-    package="${PACKAGES[index]}"
-    compile_package_binary "${BASELINE_DIR}" baseline "${package}"
-    compile_package_binary "${CURRENT_DIR}" candidate "${package}"
+compile_tree_binaries() {
+  local tree="$1" label="$2"
+  shift 2
+  local bin_dir="${work_dir}/bins/${label}"
+  local package pkg_rel pkg_base bin_path
+  local -A seen_bases=()
+  for package in "$@"; do
+    pkg_rel="${package#./}"
+    pkg_rel="${pkg_rel%/}"
+    pkg_base="${pkg_rel##*/}"
+    if [[ -n "${seen_bases[${pkg_base}]:-}" ]]; then
+      echo "Duplicate benchmark test binary basename '${pkg_base}.test' for ${seen_bases[${pkg_base}]} and ${package}." >&2
+      return 2
+    fi
+    seen_bases["${pkg_base}"]="${package}"
   done
+  mkdir -p "${bin_dir}"
+  (cd "${tree}" && go test -c -o "${bin_dir}/" "$@")
+  for package in "$@"; do
+    bin_path="$(compiled_binary_path "${label}" "${package}")"
+    if [[ ! -x "${bin_path}" ]]; then
+      echo "Compiled benchmark test binary missing for ${package} (${label}): ${bin_path}" >&2
+      return 1
+    fi
+  done
+}
+
+# Precompile all selected packages' test binaries in one `go test -c -o <dir>/`
+# invocation per tree for paired runs. Batching per tree avoids repeated module
+# graph loads and lets Go compile shared dependencies and link test binaries in
+# parallel across runner cores, while preserving per-round SHA-256 verification
+# of every executed binary.
+if [[ -n "${BASELINE_DIR}" && ${#SELECTED_INDICES[@]} -gt 0 ]]; then
+  selected_packages=()
+  for index in "${SELECTED_INDICES[@]}"; do
+    selected_packages+=("${PACKAGES[index]}")
+  done
+  compile_tree_binaries "${BASELINE_DIR}" baseline "${selected_packages[@]}"
+  compile_tree_binaries "${CURRENT_DIR}" candidate "${selected_packages[@]}"
 fi
 
 list_package_benchmarks() {

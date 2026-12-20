@@ -95,9 +95,20 @@ fi
 if [[ "$1" == test && "$2" == -c ]]; then
   [[ "${FAKE_GO_COMPILE_FAIL:-0}" == 0 ]] || exit 1
   printf '%s\t%s\n' "$PWD" "$*" >> "${FAKE_GO_LOG}"
-  out_path="$4"
-  cp "${FAKE_BINARY}" "${out_path}"
-  chmod +x "${out_path}"
+  out_arg="$4"
+  if [[ "${out_arg}" == */ && -d "${out_arg%/}" ]]; then
+    out_dir="${out_arg%/}"
+    for pkg in "${@:5}"; do
+      pkg_rel="${pkg#./}"
+      pkg_rel="${pkg_rel%/}"
+      pkg_base="${pkg_rel##*/}"
+      cp "${FAKE_BINARY}" "${out_dir}/${pkg_base}.test"
+      chmod +x "${out_dir}/${pkg_base}.test"
+    done
+  else
+    cp "${FAKE_BINARY}" "${out_arg}"
+    chmod +x "${out_arg}"
+  fi
   exit 0
 fi
 if [[ "$1" == test && "$2" == -list ]]; then
@@ -173,13 +184,13 @@ chmod +x "${WORK_DIR}/bin/go"
 [[ "$(grep -c '^BenchmarkExample' "${WORK_DIR}/candidate/bench-baseline.txt")" == 18 ]]
 [[ "$(grep -c '^BenchmarkExample' "${WORK_DIR}/candidate/bench-results.txt")" == 18 ]]
 
-# Paired runs compile each selected package once per tree via `go test -c`
-# rather than invoking `go test` on every warmup and sample round.
+# Paired runs batch all selected packages into one `go test -c -o <dir>/`
+# invocation per tree so Go compiles shared dependencies and links binaries in
+# parallel instead of invoking `go test` per package or per round.
 mapfile -t compile_calls < "${WORK_DIR}/go.log"
-[[ "${#compile_calls[@]}" == 18 ]]
-for call in "${compile_calls[@]}"; do
-  [[ "${call}" == *$'\ttest -c -o '* ]]
-done
+[[ "${#compile_calls[@]}" == 2 ]]
+[[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -o '*"/ ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
+[[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -o '*"/ ./pkg/metrics/ ./pkg/auth/ ./internal/api/ ./internal/monitoring/ ./internal/unifiedresources/ ./internal/dockeragent/ ./cmd/pulse-agent/ ./internal/hostagent/ ./internal/hostmetrics/" ]]
 
 # Warm-up is baseline then candidate (9 packages each). Measured rounds must
 # alternate which tree goes first, avoiding a permanent order advantage.
@@ -401,9 +412,12 @@ for shard in 0 1 2; do
     inner="${ur_filter#^(}"; inner="${inner%)\$}"
     printf '%s\n' "${inner}" | tr '|' '\n' >> "${WORK_DIR}/ur-partition"
   fi
-  # Paired runs invoke `go test -c` once per (tree, package), not per round.
+  # Paired runs batch all selected packages into one `go test -c -o <dir>/`
+  # invocation per tree, not per package or per round.
   mapfile -t compile_calls < "${WORK_DIR}/go.log"
-  [[ "${#compile_calls[@]}" == $((2 * pkg_count)) ]]
+  [[ "${#compile_calls[@]}" == 2 ]]
+  [[ "${compile_calls[0]}" == "${WORK_DIR}/baseline"$'\ttest -c -o '*"/ ${expected}" ]]
+  [[ "${compile_calls[1]}" == "${WORK_DIR}/candidate"$'\ttest -c -o '*"/ ${expected}" ]]
   mapfile -t exec_calls < "${WORK_DIR}/exec.log"
   [[ "${#exec_calls[@]}" == $((22 * pkg_count)) ]]
   for ((round=1; round<=10; round++)); do
