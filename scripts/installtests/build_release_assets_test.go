@@ -4399,20 +4399,22 @@ func TestBackendAPIShardsKeepRequiredCheckExhaustive(t *testing.T) {
 		// missed, and contiguous slices of go test's own order put it in
 		// exactly one shard while keeping order-coupled neighbours together.
 		// The checked-in weights only choose where those slices are cut.
-		"go test -race -list . ./internal/api",
+		`go test -race -json=false -c -o "$api_bin" ./internal/api`,
+		`"$api_bin" -test.list=.`,
 		"bash .github/scripts/select-internal-api-shard.sh \\\n              .github/scripts/internal-api-test-seconds.txt \"$API_SHARD_COUNT\" \"$API_SHARD_INDEX\")",
 		"resolved to an empty test list",
 		"go test -list found no tests in ./internal/api",
 		// A shard holding most tests is named by skipping every other
 		// shard's tests, which keeps its argument under the exec limit.
 		`others=$(printf '%s\n' "$tests" | grep -vxF -f <(printf '%s\n' "$selected") || true)`,
-		`filter=(-skip "$pattern")`,
+		`filter=(-test.skip "$pattern")`,
 		`if [ "${#pattern}" -gt 120000 ]; then`,
-		// Every shard records per-test seconds on the runner through -json
+		// Every shard records per-test seconds on the runner through test2json
 		// so the weights can be refreshed from CI, while pipefail keeps a
-		// go test failure fatal behind the recorder.
+		// test or converter failure fatal behind the recorder.
 		"set -euo pipefail",
-		`go test -race -timeout 50m -json "${filter[@]}" ./internal/api \
+		`(cd internal/api && "$api_bin" -test.paniconexit0 -test.v=test2json -test.timeout=50m "${filter[@]}") 2>&1 \
+            | go tool test2json -t -p "$package" \
             | python3 .github/scripts/record-internal-api-test-seconds.py "$timings/api-${API_SHARD_INDEX}.txt"`,
 		`printf '%s\n' "$selected" > "$timings/api-${API_SHARD_INDEX}.selected"`,
 		`package=$(go list ./internal/api)`,
@@ -4426,10 +4428,10 @@ func TestBackendAPIShardsKeepRequiredCheckExhaustive(t *testing.T) {
 			t.Fatalf("internal/api shard job missing %q", required)
 		}
 	}
-	// The test binary caches one compiled pattern, so -run next to -skip
-	// recompiles the long skip pattern for every test and subtest.
-	if strings.Contains(shards, "-run . -skip") {
-		t.Fatal("internal/api shards must pass -skip alone; pairing it with -run recompiles the skip pattern per test")
+	// The test binary caches one compiled pattern, so -run/-test.run next to
+	// -skip/-test.skip recompiles the long skip pattern for every test and subtest.
+	if strings.Contains(shards, "-run . -skip") || strings.Contains(shards, "-test.run . -test.skip") {
+		t.Fatal("internal/api shards must pass -test.skip alone; pairing it with -test.run recompiles the skip pattern per test")
 	}
 	if strings.Contains(shards, "sort") {
 		t.Fatal("internal/api shards must keep go test's run order; sorting splits order-coupled tests")

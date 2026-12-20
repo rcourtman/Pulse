@@ -1220,23 +1220,34 @@ jobs:
         # slices keep those neighbours together. The slices are cut by
         # estimated run time from .github/scripts/internal-api-test-seconds.txt
         # rather than by count, because a handful of tests take most of the
-        # time (one contract test runs about six minutes and the integration
-        # server tail about twenty seconds per test). Unlisted tests get a
+        # time (one contract test runs over a minute and the integration
+        # server tail about fifteen seconds per test). Unlisted tests get a
         # small default weight, and the weights only move the cut points, so
-        # coverage never depends on them. Listing with -race builds the same
-        # test binary the run then reuses from cache. Benchmarks are left out
-        # because plain go test never runs them. The run goes through
-        # -json so every shard records each test's seconds on the runner
-        # (uploaded below and fed back into the weights by
+        # coverage never depends on them. Compile and link the -race test
+        # binary once with -c and reuse that exact binary for both root
+        # discovery (-test.list=.) and JSON-recorded execution (test2json -t),
+        # avoiding a second full -race link while preserving source-derived
+        # selection and non-cached execution. Benchmarks are left out because
+        # plain go test never runs them. The run goes through test2json so
+        # every shard records each test's seconds on the runner (uploaded
+        # below and fed back into the weights by
         # refresh-internal-api-test-seconds.py). The recorder prints only
         # package lines and the output of failing or unfinished tests, like
-        # plain go test, and pipefail keeps a go test failure fatal.
+        # plain go test, and pipefail keeps a test or converter failure fatal.
         run: |
           set -euo pipefail
           if [[ "${REST_SHARDS:-2}" == 3 ]]; then
             API_SHARD_COUNT=4
           fi
-          listing=$(go test -race -list . ./internal/api)
+          mkdir -p "$RUNNER_TEMP"
+          api_bin="$RUNNER_TEMP/internal-api-${API_SHARD_INDEX}.test"
+          trap 'rm -f "$api_bin"' EXIT
+          # Shell/Python children read fixtures outside Go's result-cache
+          # tracking. Reuse compiled objects, never a previous passing verdict;
+          # append after ambient flags so even -count=0 cannot omit execution.
+          export GOFLAGS="${GOFLAGS:+$GOFLAGS }-count=1"
+          go test -race -json=false -c -o "$api_bin" ./internal/api
+          listing=$(cd internal/api && GORACE="${GORACE:+$GORACE }atexit_sleep_ms=0" "$api_bin" -test.list=.)
           tests=$(printf '%s\n' "$listing" | grep -E '^(Test|Fuzz|Example)[^[:space:]]*$' || true)
           if [ -z "$tests" ]; then
             echo "::error::go test -list found no tests in ./internal/api"
@@ -1257,18 +1268,18 @@ jobs:
           fi
           others=$(printf '%s\n' "$tests" | grep -vxF -f <(printf '%s\n' "$selected") || true)
           # Name whichever side is shorter. A shard holding most of the tests
-          # is passed as -skip of every other shard's tests, which runs the
-          # same set in the same order. Never pair -skip with -run. The test
-          # binary caches only the last compiled pattern, so alternating the
-          # two recompiles the long skip pattern for every test and subtest,
-          # which added about seven minutes to such a shard.
+          # is passed as -test.skip of every other shard's tests, which runs
+          # the same set in the same order. Never pair -test.skip with
+          # -test.run. The test binary caches only the last compiled pattern,
+          # so alternating the two recompiles the long skip pattern for every
+          # test and subtest, which added about seven minutes to such a shard.
           pattern="^($(printf '%s\n' "$selected" | paste -sd '|' -))\$"
-          filter=(-run "$pattern")
+          filter=(-test.run "$pattern")
           if [ -n "$others" ]; then
             skip="^($(printf '%s\n' "$others" | paste -sd '|' -))\$"
             if [ "${#skip}" -lt "${#pattern}" ]; then
               pattern=$skip
-              filter=(-skip "$pattern")
+              filter=(-test.skip "$pattern")
             fi
           fi
           # Linux rejects a single argument over 128 KiB. Fail with a clear
@@ -1285,11 +1296,11 @@ jobs:
           # The non-.txt suffix keeps selection names out of timing refreshes.
           printf '%s\n' "$selected" > "$timings/api-${API_SHARD_INDEX}.selected"
           package=$(go list ./internal/api)
-          # Shell/Python children read fixtures outside Go's result-cache
-          # tracking. Reuse compiled objects, never a previous passing verdict;
-          # append after ambient flags so even -count=0 cannot omit execution.
-          export GOFLAGS="${GOFLAGS:+$GOFLAGS }-count=1"
-          go test -race -timeout 50m -json "${filter[@]}" ./internal/api \
+          # Pipe the compiled binary into go tool test2json stdin mode rather
+          # than running the binary as a child of test2json (cmd/test2json
+          # ignores SIGINT before execing a child).
+          (cd internal/api && "$api_bin" -test.paniconexit0 -test.v=test2json -test.timeout=50m "${filter[@]}") 2>&1 \
+            | go tool test2json -t -p "$package" \
             | python3 .github/scripts/record-internal-api-test-seconds.py "$timings/api-${API_SHARD_INDEX}.txt" \
                 "$timings/api-${API_SHARD_INDEX}.selected" "$package"
 
