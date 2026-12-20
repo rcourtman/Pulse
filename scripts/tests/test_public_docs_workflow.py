@@ -516,7 +516,7 @@ class PublicDocsWorkflowTest(unittest.TestCase):
         for name, command in (
             (install, "npm ci --no-audit --no-fund"),
             (link_audit, "npm run lint:shipped-docs-links"),
-            (test, "npm run test -- src/features/docs/__tests__ src/utils/__tests__/docsLinks.test.ts"),
+            (test, "npm run test:help"),
         ):
             step = step_body(validation, name)
             self.assertIn("        working-directory: frontend-modern\n", step)

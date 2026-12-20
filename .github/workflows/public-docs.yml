@@ -149,7 +149,7 @@ jobs:
       - name: Check in-app Help content and links
         if: steps.help.outputs.required != 'false'
         working-directory: frontend-modern
-        run: npm run test -- src/features/docs/__tests__ src/utils/__tests__/docsLinks.test.ts
+        run: npm run test:help
 
       # Build and Test skips smoke for docs-only changes. Discover and run
       # all four isolated docs shards concurrently inside this runner without

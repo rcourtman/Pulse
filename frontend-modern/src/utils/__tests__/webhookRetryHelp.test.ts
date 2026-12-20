@@ -119,10 +119,10 @@ describe('webhook retry help', () => {
 
   it('explains an unused retry budget at the recovery entry point', () => {
     expect(recoveryText()).toContain(
-      'Authentication, configuration and rejected failures stop automatic retries as soon as they are classified, even with attempts left',
+      'Authentication, configuration, rejected, and TLS failures stop automatic retries as soon as they are classified, even with attempts left',
     );
     expect(recoveryText()).toContain(
-      'A terminal failure can therefore appear without exhausting the retry budget; waiting alone will not resend it',
+      'A terminal failure can therefore appear without exhausting the retry budget, and waiting alone will not resend it',
     );
     // Preserve the existing operator safety constraints rather than suggesting
     // that changing a credential silently rewrites an old delivery.
