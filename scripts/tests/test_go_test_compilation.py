@@ -460,9 +460,10 @@ func ExampleMustNotExecute() { record(); panic("must not execute") }
         path.write_text(path.read_text() + suffix)
         return self.commit()
 
-    def plan(self, head, base=None):
+    def plan(self, head, base=None, **environment):
+        env = {**os.environ, "GITHUB_EVENT_NAME": "pull_request", **environment}
         result = subprocess.run(["python3", str(SELECTOR), "--base", base or self.base, "--head", head],
-                                cwd=self.root, capture_output=True, text=True, check=True, timeout=10)
+                                cwd=self.root, env=env, capture_output=True, text=True, check=True, timeout=10)
         return result.stdout.strip()
 
     def compile(self, head, base=None, **environment):
@@ -470,7 +471,8 @@ func ExampleMustNotExecute() { record(); panic("must not execute") }
             sentinel = Path(evidence) / "executed"
             result = subprocess.run(
                 ["bash", str(self.root / "scripts/compile-go-tests.sh")], cwd=self.root,
-                env={**os.environ, "GOWORK": "off", "GOPROXY": "off", "CI_COMPILE_SENTINEL": str(sentinel),
+                env={**os.environ, "GITHUB_EVENT_NAME": "pull_request", "GOWORK": "off", "GOPROXY": "off",
+                     "CI_COMPILE_SENTINEL": str(sentinel),
                      "PULSE_GO_COMPILE_BASE": base or self.base, "PULSE_GO_COMPILE_HEAD": head,
                      **environment},
                 capture_output=True, text=True, timeout=120,
