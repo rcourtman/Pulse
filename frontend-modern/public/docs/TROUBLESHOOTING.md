@@ -40,6 +40,10 @@ establish safe recovery.
   [agent authentication and reporting evidence](UNIFIED_AGENT.md#agent-lookup-returns-http-401-or-403)
   before replacing a token or reinstalling. Installer success is not an accepted
   report.
+- **Agent stays on an older version, fails to update, or splits identity:** use
+  [agent fleet update and identity checks](#agent-fleet-update-or-identity-issue)
+  and **Agent Doctor** before reinstalling or revoking credentials. A current
+  Pulse server does not prove every agent updated.
 - **Proxmox or PBS rejects an HTTP → HTTPS redirect:** use the
   [direct HTTPS recovery](#proxmox-or-pbs-rejects-an-http-to-https-redirect)
   on the existing connection, without replacing credentials or weakening trust.
@@ -809,6 +813,26 @@ interface; a raw network or configuration dump is not needed.
 - A current Pulse server does not prove fleet convergence. Eligible agents
   update asynchronously. PVE, legacy, disabled, and failed updates require
   manual handling.
+- If an agent fails to update or stays on an older build, follow
+  [Agent Not Updating](UNIFIED_AGENT.md#agent-not-updating). On Windows,
+  `Access is denied` or file-in-use staging errors require keeping endpoint
+  protection and TLS verification enabled and updating in place with the
+  **Agent Doctor** command rather than disabling security controls.
+- If reinstalling an agent leaves remote commands or re-registration blocked by
+  an older token, check the server warning for `bound_by_token_ids` and
+  `bound_by_token_names` and revoke the conflicting token in **Settings →
+  Security → API Access** instead of reinstalling again (see
+  [Commands enabled but remote control blocked](UNIFIED_AGENT.md#commands-enabled-but-remote-control-blocked)).
+- On TrueNAS SCALE systems where `/tmp` and `/data` are mounted `noexec`, use
+  [Agent install stops at the URL check on SCALE](TRUENAS.md#agent-install-stops-at-the-url-check-on-scale)
+  rather than remounting system paths or moving `--state-dir` onto a pool.
+- If Proxmox VE or PBS `/api/auto-register` requests pile up because agent
+  hostnames do not resolve on the Pulse server, check the
+  [Auto-Register endpoint rules](API.md#auto-register-public).
+- For Pulse server updates rather than agent updates, open **Settings → System
+  → Updates → Update History** to read the inline failure cause badge
+  (including `Interrupted` when a restart or out-of-memory stop ended the run)
+  and follow [Update History](AUTO_UPDATE.md#update-history).
 
 #### Removed Pulse server but `pulse-agent` still logs connection failures
 

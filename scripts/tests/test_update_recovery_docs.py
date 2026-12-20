@@ -1025,6 +1025,51 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
             (ROOT / "frontend-modern/public/docs/AUTO_UPDATE.md").read_bytes(),
         )
 
+    def test_troubleshooting_agent_fleet_update_and_identity_routing(self):
+        workflow = " ".join(section("TROUBLESHOOTING", "Choose the affected workflow", "##").split())
+        self.assertIn("](#agent-fleet-update-or-identity-issue)", workflow)
+        self.assertIn("**Agent Doctor**", workflow)
+
+        fleet = " ".join(section("TROUBLESHOOTING", "Agent fleet update or identity issue", "####").split())
+        for phrase in (
+            "GET /api/agents/diagnostics",
+            "bound_by_token_ids",
+            "bound_by_token_names",
+            "**Settings → Security → API Access**",
+            "noexec",
+            "**Settings → System → Updates → Update History**",
+            "`Interrupted`",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, fleet)
+
+        for name, anchor, heading in (
+            ("UNIFIED_AGENT", "agent-not-updating", "### Agent Not Updating"),
+            (
+                "UNIFIED_AGENT",
+                "commands-enabled-but-remote-control-blocked",
+                "### Commands enabled but remote control blocked",
+            ),
+            (
+                "TRUENAS",
+                "agent-install-stops-at-the-url-check-on-scale",
+                "### Agent install stops at the URL check on SCALE",
+            ),
+            ("API", "auto-register-public", "### Auto-Register (Public)"),
+            ("AUTO_UPDATE", "update-history", "## Update History"),
+        ):
+            with self.subTest(guide=name, anchor=anchor):
+                self.assertIn(f"]({name}.md#{anchor})", fleet)
+                shipped = (ROOT / "frontend-modern/public/docs" / f"{name}.md").read_text(
+                    encoding="utf-8"
+                )
+                self.assertIn(f"\n{heading}\n", shipped)
+
+        self.assertEqual(
+            (ROOT / "docs/TROUBLESHOOTING.md").read_bytes(),
+            (ROOT / "frontend-modern/public/docs/TROUBLESHOOTING.md").read_bytes(),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
