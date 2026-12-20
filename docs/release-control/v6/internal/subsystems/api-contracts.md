@@ -1719,7 +1719,9 @@ the JSON fallback (#1803). `operationalRecord.evidenceIds` and
 envelopes the entry omits. The alert event log keeps every snapshot whole, and
 `GET /api/alerts/active` returns an open alert's full evidence.
 Notification configuration
-round-trips destination minimum severity as `all`, `warning`, or `critical`.
+round-trips destination minimum severity as `all`, `warning`, `warning-only`,
+or `critical`; `warning-only` excludes critical alerts (#2430), and a server
+that predates it normalizes the value to `all`.
 The Relay adapter has a deliberately narrower persisted floor of `all` or
 `critical`, but an all-alert mobile payload still preserves canonical `info`
 severity rather than rewriting it as warning.

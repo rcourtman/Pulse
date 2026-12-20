@@ -427,9 +427,11 @@ Minimum severity and other delivery policies still apply.
 **Destination routing.** Email and each alert webhook apply minimum severity
 and resource tags together in **Alerts → Notifications**. An empty tag filter
 removes only the tag restriction, not minimum severity or other delivery
-policies. **Warnings and critical alerts** includes critical alerts; it is not
-a warning-only channel. Multiple destinations can match the same firing alert,
-and groups are filtered member by member. See the
+policies. **Warnings and critical alerts** includes critical alerts. Choose
+**Warning alerts only** (`"minimumSeverity": "warning-only"`) for a channel
+that should not duplicate a **Critical alerts only** destination. Multiple
+destinations can match the same firing alert, and groups are filtered member
+by member. See the
 [severity and tag routing guide](CONFIGURATION.md#destination-severity-and-tag-routing)
 for exact all/any matching and Docker label syntax. Recovery remains qualified
 by a successful firing-delivery receipt for the same occurrence and destination,

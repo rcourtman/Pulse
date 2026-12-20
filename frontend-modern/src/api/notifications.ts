@@ -1,3 +1,7 @@
+import {
+  toNotificationMinimumSeverity,
+  type NotificationMinimumSeverity,
+} from '@/utils/notificationMinimumSeverity';
 import { apiFetchJSON, type APIContextOptions } from '@/utils/apiClient';
 import {
   arrayOrEmpty,
@@ -42,7 +46,7 @@ export interface WebhookTemplate {
   };
 }
 
-export type NotificationMinimumSeverity = 'all' | 'warning' | 'critical';
+export type { NotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
 
 export interface EmailConfig {
   enabled: boolean;
@@ -632,10 +636,7 @@ export class NotificationsAPI {
     if (typeof backendConfig.tagFilterMode === 'string') {
       config.tagFilterMode = backendConfig.tagFilterMode === 'any' ? 'any' : 'all';
     }
-    config.minimumSeverity =
-      backendConfig.minimumSeverity === 'critical' || backendConfig.minimumSeverity === 'warning'
-        ? backendConfig.minimumSeverity
-        : 'all';
+    config.minimumSeverity = toNotificationMinimumSeverity(backendConfig.minimumSeverity);
     if (typeof backendConfig.subjectPrefix === 'string') {
       config.subjectPrefix = backendConfig.subjectPrefix;
     }
@@ -677,10 +678,7 @@ export class NotificationsAPI {
       backendConfig.tagFilterMode = config.tagFilterMode === 'any' ? 'any' : 'all';
     }
     if (config.minimumSeverity !== undefined) {
-      backendConfig.minimumSeverity =
-        config.minimumSeverity === 'critical' || config.minimumSeverity === 'warning'
-          ? config.minimumSeverity
-          : 'all';
+      backendConfig.minimumSeverity = toNotificationMinimumSeverity(config.minimumSeverity);
     }
     if (config.subjectPrefix !== undefined) {
       backendConfig.subjectPrefix = config.subjectPrefix;
