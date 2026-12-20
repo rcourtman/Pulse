@@ -27,7 +27,7 @@ MODULE = "github.com/rcourtman/pulse-go-rewrite/"
 SLICED = ("internal/monitoring", "scripts/installtests")
 SLOTS = 4
 LEADING_SINGLE_PACKAGES = 2
-COMPILE_BATCH_SIZE = 16
+COMPILE_BATCH_SIZE = 8
 ORDINARY_COMMAND = "go test -race -timeout 50m $pkgs"
 RECORDER = ROOT / ".github/scripts/record-internal-api-test-seconds.py"
 
@@ -65,11 +65,7 @@ def test2json_command(name: str, env: dict) -> list[str]:
     return ["go", "tool", "test2json", "-t", "-p", name]
 
 
-def partition_compile_batches(packages: list[str],
-                              batch_size: int = COMPILE_BATCH_SIZE) -> list[list[str]]:
-    """Group ordinary packages into collision-free batches for `go test -c -o dir/`."""
-    if batch_size < 2 or len(packages) < 2:
-        return []
+def _partition_linear_batches(packages: list[str], batch_size: int) -> list[list[str]]:
     batches: list[list[str]] = []
     current: list[str] = []
     seen_basenames: set[str] = set()
@@ -84,6 +80,27 @@ def partition_compile_batches(packages: list[str],
     if current:
         batches.append(current)
     return [batch for batch in batches if len(batch) >= 2]
+
+
+def partition_compile_batches(packages: list[str],
+                              batch_size: int = COMPILE_BATCH_SIZE,
+                              *, lanes: int = 1) -> list[list[str]]:
+    """Group ordinary packages into collision-free batches for `go test -c -o dir/`.
+
+    When `lanes > 1`, packages are striped round-robin across up to
+    `min(lanes, len(packages) // 2)` independent lanes before batching so
+    adjacent queue items land in distinct batches and all worker slots can
+    compile concurrently under `-p=1` without convoying on one batch lock.
+    """
+    if batch_size < 2 or len(packages) < 2:
+        return []
+    effective_lanes = min(max(1, lanes), len(packages) // 2)
+    if effective_lanes <= 1:
+        return _partition_linear_batches(packages, batch_size)
+    batches: list[list[str]] = []
+    for lane in range(effective_lanes):
+        batches.extend(_partition_linear_batches(packages[lane::effective_lanes], batch_size))
+    return batches
 
 
 class _CompileBatch:
@@ -107,10 +124,11 @@ class BatchCompiler:
 
     def __init__(self, packages: list[str], root: Path, *,
                  leading_single: int = LEADING_SINGLE_PACKAGES,
-                 batch_size: int = COMPILE_BATCH_SIZE) -> None:
+                 batch_size: int = COMPILE_BATCH_SIZE,
+                 lanes: int = SLOTS) -> None:
         self._batches: dict[str, _CompileBatch] = {}
         tail = packages[leading_single:] if leading_single > 0 else list(packages)
-        for batch_id, group in enumerate(partition_compile_batches(tail, batch_size)):
+        for batch_id, group in enumerate(partition_compile_batches(tail, batch_size, lanes=lanes)):
             batch = _CompileBatch(batch_id, group, root)
             for pkg in group:
                 self._batches[pkg] = batch
