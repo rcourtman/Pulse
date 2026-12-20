@@ -592,6 +592,27 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
 
+    def test_webhook_quick_setup_routes_delivery_rehearsal_and_escalation_recovery(self):
+        self.assertEqual(
+            DOC.read_bytes(),
+            (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_bytes(),
+        )
+        text = " ".join(DOC.read_text(encoding="utf-8").split())
+        alerting = (ROOT / "docs/ALERTING.md").read_text(encoding="utf-8")
+
+        self.assertIn("### Rehearse the saved delivery path", alerting)
+        self.assertIn("## Control reminders and handle an incident", alerting)
+
+        for phrase in (
+            "expand **Rehearse alert delivery** in **Alerts → Notifications**.",
+            "Failing rows show inline failure categories, **Not retried**, **Disabled**, and **Removed** badges, **Open settings** links, and a **Recovery delivery** summary once recovery starts.",
+            "[rehearse the saved delivery path](ALERTING.md#rehearse-the-saved-delivery-path)",
+            "When you disable or delete a webhook that an escalation level still targets, open **Alerts → Schedule → Alert escalation** to repair the level with **Use enabled destinations**, **Remove unavailable**, or **Open Notifications**.",
+            "[control reminders and handle an incident](ALERTING.md#control-reminders-and-handle-an-incident)",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
 
 if __name__ == "__main__":
     unittest.main()

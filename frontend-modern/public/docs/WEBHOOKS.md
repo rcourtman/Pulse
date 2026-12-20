@@ -17,6 +17,17 @@ replace the settings saved in an old queued delivery; a retry can still use its
 original URL and credentials. For built-in Telegram's "message text is empty"
 error despite a successful Test, see the [Telegram delivery checks](TROUBLESHOOTING.md#telegram-test-works-but-real-alerts-say-message-text-is-empty).
 
+To verify saved webhooks through the real persistent queue and recovery path
+without waiting for an outage, expand **Rehearse alert delivery** in
+**Alerts → Notifications**. Failing rows show inline failure categories,
+**Not retried**, **Disabled**, and **Removed** badges, **Open settings** links,
+and a **Recovery delivery** summary once recovery starts. See
+[rehearse the saved delivery path](ALERTING.md#rehearse-the-saved-delivery-path).
+When you disable or delete a webhook that an escalation level still targets,
+open **Alerts → Schedule → Alert escalation** to repair the level with
+**Use enabled destinations**, **Remove unavailable**, or **Open Notifications**.
+See [control reminders and handle an incident](ALERTING.md#control-reminders-and-handle-an-incident).
+
 ## 📝 Service URLs
 
 | Service | URL Format |
