@@ -525,13 +525,14 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             'Label:              "Microsoft Teams"',
             '"@type": "MessageCard"',
             '{{if .Mention}}"text": "{{.Mention | jsonString}}",{{end}}',
-            '{{if or (eq .Type "diskRead") (eq .Type "diskWrite")}}{{printf "%.1f" .Value}} MB/s',
+            '{"name": "Value", "value": "{{.ValueFormatted | jsonString}}"}',
             'Service:            "teams-adaptive"',
             'Label:              "Teams (Adaptive)"',
             '"contentType": "application/vnd.microsoft.card.adaptive"',
             '"version": "1.4"',
             '"color": "{{if .NotRecovered}}Accent{{else}}Good{{end}}"',
             '"type": "Action.OpenUrl"',
+            '{"title": "Current Value", "value": "{{.ValueFormatted | jsonString}}"}',
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, templates)
@@ -541,8 +542,9 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             "choose **Teams (Adaptive)** (`teams-adaptive`) for new setups and Teams Workflows / Power Automate webhook URLs.",
             "Legacy **Teams** (`teams`) sends the deprecated Office 365 Connector `MessageCard` format.",
             "Adaptive Card v1.4 envelope (`\"type\": \"message\"` with `\"contentType\": \"application/vnd.microsoft.card.adaptive\"`)",
-            "The built-in Adaptive Card template does not render `{{.Mention}}` and formats numeric `Current Value` and `Threshold` facts with `%`, so customize the payload template if you need mentions or `MB/s` units for disk I/O alerts.",
-            "renders optional `{{.Mention}}` in `text`, formats `diskRead` and `diskWrite` values in `MB/s`, and includes an `OpenUri` **View in Pulse** button on firing alerts.",
+            "The built-in Adaptive Card template does not render `{{.Mention}}`, so customize the payload template if you need mentions. Its `Current Value` and `Threshold` facts use `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}`.",
+            "renders optional `{{.Mention}}` in `text`, shows `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}` values, and includes an `OpenUri` **View in Pulse** button on firing alerts.",
+            "`°C` for `temperature` and `diskTemperature`; no unit for other alert types such as offline, backup-age or restart-loop. Every built-in service template renders these fields.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, text)
