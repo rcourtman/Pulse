@@ -4,6 +4,7 @@
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -373,6 +374,53 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         for result, completed in (("success", "true"), ("failure", ""), ("skipped", "true")):
             with self.subTest(unselected_result=result, completed=completed):
                 self.assertNotEqual(self.verdict(HELP_RESULT=result, HELP_COMPLETED=completed).returncode, 0)
+
+    def test_frontend_static_checks_run_concurrently_and_fail_closed(self):
+        step = self.step("Run frontend format, lint, and audits")
+        names = [s.get("name") for s in self.steps]
+        self.assertLess(names.index("Install frontend dependencies"), names.index(step["name"]))
+        self.assertLess(names.index(step["name"]), names.index("Type-check frontend"))
+        self.assertEqual(step["working-directory"], "frontend-modern")
+        self.assertNotIn("if", step)
+        self.assertNotIn("continue-on-error", step)
+        checks = ("format:check", "lint", "lint:headers", "lint:cpd")
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = Path(tmp) / "bin"
+            bin_dir.mkdir()
+            fake_npm = bin_dir / "npm"
+            fake_npm.write_text(
+                "#!/bin/sh\n"
+                'printf "invoked %s\\n" "$*"\n'
+                'test "$*" != "$NPM_FAIL_COMMAND"\n',
+                encoding="utf-8",
+            )
+            fake_npm.chmod(0o755)
+            base_env = dict(
+                os.environ,
+                PATH=f"{bin_dir}:{os.environ['PATH']}",
+                RUNNER_TEMP=tmp,
+                NPM_FAIL_COMMAND="",
+            )
+            ok = subprocess.run(
+                ["bash", "-e", "-u", "-o", "pipefail", "-c", step["run"]],
+                cwd=tmp, env=base_env, text=True, capture_output=True, timeout=15,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            for check in checks:
+                self.assertIn(f"::group::npm run {check} (exit 0)", ok.stdout)
+                self.assertIn(f"invoked run {check}", ok.stdout)
+            for failing in checks:
+                with self.subTest(failing=failing):
+                    res = subprocess.run(
+                        ["bash", "-e", "-u", "-o", "pipefail", "-c", step["run"]],
+                        cwd=tmp,
+                        env={**base_env, "NPM_FAIL_COMMAND": f"run {failing}"},
+                        text=True, capture_output=True, timeout=15,
+                    )
+                    self.assertNotEqual(res.returncode, 0)
+                    self.assertIn(f"::error::Frontend static check failed: npm run {failing} (exit 1)", res.stdout)
+                    for check in checks:
+                        self.assertIn(f"invoked run {check}", res.stdout)
 
     def test_complete_audit_failure_still_fails_after_build_admits_runtime(self):
         required = self.step("Require frontend dependency audit")

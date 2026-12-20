@@ -435,21 +435,40 @@ jobs:
       # Whole-tree, not staged-only: the pre-commit formatter only ever sees
       # staged files, so drift in untouched files is invisible to it. This is
       # the backstop that keeps `make format` a no-op on a clean tree.
-      - name: Check frontend formatting
+      # All four static checks are read-only; run them concurrently on the
+      # 4-vCPU runner while preserving deterministic output and fail-closed
+      # exit handling.
+      - name: Run frontend format, lint, and audits
         working-directory: frontend-modern
-        run: npm run format:check
-
-      - name: Lint frontend
-        working-directory: frontend-modern
-        run: npm run lint
-
-      - name: Audit header composition
-        working-directory: frontend-modern
-        run: npm run lint:headers
-
-      - name: Check frontend copy-paste duplication
-        working-directory: frontend-modern
-        run: npm run lint:cpd
+        run: |
+          set -euo pipefail
+          log_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/frontend-static-checks.XXXXXX")"
+          trap 'rm -rf "$log_dir"' EXIT
+          checks=(
+            "format:check"
+            "lint"
+            "lint:headers"
+            "lint:cpd"
+          )
+          pids=()
+          for check in "${checks[@]}"; do
+            npm run "$check" > "$log_dir/${check//:/_}.log" 2>&1 &
+            pids+=("$!")
+          done
+          failed=0
+          for i in "${!checks[@]}"; do
+            check="${checks[$i]}"
+            rc=0
+            wait "${pids[$i]}" || rc=$?
+            echo "::group::npm run $check (exit $rc)"
+            cat "$log_dir/${check//:/_}.log"
+            echo "::endgroup::"
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::Frontend static check failed: npm run $check (exit $rc)"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       - name: Type-check frontend
         working-directory: frontend-modern
