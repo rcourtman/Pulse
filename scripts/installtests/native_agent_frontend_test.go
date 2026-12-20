@@ -100,9 +100,11 @@ func TestNativeAgentRejectsBrokenImagesBeforeFrontendPreparation(t *testing.T) {
 	if err := validateNativeImagePreflight(steps); err != nil {
 		t.Fatal(err)
 	}
-	checkAt, nodeAt := -1, -1
+	goAt, checkAt, nodeAt := -1, -1, -1
 	for i, step := range steps {
 		switch step.Name {
+		case "Set up Go":
+			goAt = i
 		case "Check immutable integration images before frontend preparation":
 			checkAt = i
 		case "Set up Node.js for native runtime test assets":
@@ -118,7 +120,7 @@ func TestNativeAgentRejectsBrokenImagesBeforeFrontendPreparation(t *testing.T) {
 			case "late":
 				changed[checkAt], changed[nodeAt] = changed[nodeAt], changed[checkAt]
 			case "before Go":
-				changed[checkAt], changed[checkAt-1] = changed[checkAt-1], changed[checkAt]
+				changed[checkAt], changed[goAt] = changed[goAt], changed[checkAt]
 			case "Linux only":
 				changed[checkAt].If = "runner.os == 'Linux'"
 			case "hidden failure":
