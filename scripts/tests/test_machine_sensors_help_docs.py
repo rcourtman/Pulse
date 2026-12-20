@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Verify Temperature Monitoring Help matches Machine Sensors alerts and PBS host drawer."""
+
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def norm(text: str) -> str:
+    return " ".join(text.split())
+
+
+class MachineSensorsHelpDocsTest(unittest.TestCase):
+    def test_temperature_help_documents_machine_sensors_and_pbs_show_server_and_matches_mirror(
+        self,
+    ) -> None:
+        source_path = ROOT / "docs/TEMPERATURE_MONITORING.md"
+        mirror_path = ROOT / "frontend-modern/public/docs/TEMPERATURE_MONITORING.md"
+        self.assertEqual(source_path.read_bytes(), mirror_path.read_bytes())
+
+        doc = norm(source_path.read_text(encoding="utf-8"))
+        self.assertNotIn("or an alert threshold for each extra sensor", doc)
+
+        for phrase in (
+            "Proxmox → Backups → Backup Servers",
+            "Show server",
+            "Alerts → Thresholds → Machines",
+            "Machine Sensors",
+            "no **Global Defaults** row and no **Alerts** toggle",
+            "unconfigured sensors start **Off** with no default limit",
+            "Saving **Off** clears the threshold",
+            "saved overrides show as **Custom**",
+            "alert intent editor",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+        thresholds_src = (
+            ROOT / "frontend-modern/src/utils/alertThresholdsPresentation.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn("ALERT_THRESHOLDS_SECTION_TITLE_AGENT_SENSORS = 'Machine Sensors'", thresholds_src)
+
+        pbs_table_src = (
+            ROOT / "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx"
+        ).read_text(encoding="utf-8")
+        self.assertIn("showLabel: 'Show server'", pbs_table_src)
+
+
+if __name__ == "__main__":
+    unittest.main()
