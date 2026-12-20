@@ -124,28 +124,41 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   const [retryingTemplates, setRetryingTemplates] = createSignal(false);
   const [editingId, setEditingId] = createSignal<string | null>(null);
   const [originalUrl, setOriginalUrl] = createSignal('');
-  const [formData, setFormData] = createSignal<WebhookConfigFormData>(createDefaultFormData());
+  const [formData, _setFormData] = createSignal<WebhookConfigFormData>(createDefaultFormData());
   const [templates, setTemplates] = createSignal<WebhookTemplate[]>([]);
   const [showServiceDropdown, setShowServiceDropdown] = createSignal(false);
   const [headerInputs, setHeaderInputs] = createSignal<HeaderInput[]>([]);
   const [customFieldInputs, _setCustomFieldInputs] = createSignal<CustomFieldInput[]>([]);
   let disposed = false;
+  let draftEditedSinceOpen = false;
   onCleanup(() => {
     disposed = true;
   });
 
+  const notifyDraftEdited = () => {
+    if (!adding()) return;
+    draftEditedSinceOpen = true;
+    props.onDraftEdited?.(editingId() || 'temp-new-webhook');
+  };
+
+  const setFormData: SetterLike<WebhookConfigFormData> = (value) => {
+    notifyDraftEdited();
+    return _setFormData(value as Parameters<typeof _setFormData>[0]);
+  };
+
   const setCustomFieldInputs = (inputs: CustomFieldInput[]) => {
     _setCustomFieldInputs(inputs);
-    setFormData((prev) => ({
+    _setFormData((prev) => ({
       ...prev,
       customFields: buildMapFromInputs(inputs),
     }));
   };
 
   const updateCustomFieldInputs = (updater: (inputs: CustomFieldInput[]) => CustomFieldInput[]) => {
+    notifyDraftEdited();
     _setCustomFieldInputs((prev) => {
       const next = updater(prev);
-      setFormData((prevForm) => ({
+      _setFormData((prevForm) => ({
         ...prevForm,
         customFields: buildMapFromInputs(next),
       }));
@@ -154,11 +167,17 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   };
 
   const resetForm = () => {
+    const activeEditingId = editingId();
+    props.onDismissTestResult?.('temp-new-webhook');
+    if (activeEditingId && draftEditedSinceOpen) {
+      props.onDismissTestResult?.(activeEditingId);
+    }
+    draftEditedSinceOpen = false;
     setSaveError(null);
     setAdding(false);
     setEditingId(null);
     setOriginalUrl('');
-    setFormData(createDefaultFormData());
+    _setFormData(createDefaultFormData());
     setHeaderInputs([]);
     setCustomFieldInputs([]);
     setShowServiceDropdown(false);
@@ -239,11 +258,13 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
 
   const openAddForm = () => {
     if (disposed || saving()) return;
+    draftEditedSinceOpen = false;
+    props.onDismissTestResult?.('temp-new-webhook');
     setSaveError(null);
     setAdding(true);
     setEditingId(null);
     setOriginalUrl('');
-    setFormData(createDefaultFormData());
+    _setFormData(createDefaultFormData());
     // A new webhook starts by choosing the service: most installs want
     // Discord, Telegram, ntfy and the like, not the generic JSON form.
     setShowServiceDropdown(true);
@@ -258,13 +279,15 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
 
   const editWebhook = (webhook: Webhook) => {
     if (disposed || saving()) return;
+    draftEditedSinceOpen = false;
+    props.onDismissTestResult?.('temp-new-webhook');
     setSaveError(null);
     if (webhook.id) {
       setEditingId(webhook.id);
     }
     setOriginalUrl(webhook.url || '');
 
-    setFormData({
+    _setFormData({
       ...webhook,
       service: webhook.service || 'generic',
       payloadTemplate: webhook.template || '',
@@ -476,6 +499,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   };
 
   const updateHeaderInput = (index: number, patch: Partial<HeaderInput>) => {
+    notifyDraftEdited();
     setHeaderInputs((inputs) => {
       const next = [...inputs];
       next[index] = { ...next[index], ...patch };
@@ -484,10 +508,12 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   };
 
   const removeHeaderInput = (index: number) => {
+    notifyDraftEdited();
     setHeaderInputs((inputs) => inputs.filter((_, currentIndex) => currentIndex !== index));
   };
 
   const addHeaderInput = () => {
+    notifyDraftEdited();
     setHeaderInputs((inputs) => [...inputs, createHeaderInput(inputs.length)]);
   };
 

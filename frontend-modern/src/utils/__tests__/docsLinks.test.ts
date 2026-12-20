@@ -130,6 +130,9 @@ describe('docsLinks', () => {
       }
       if (guide === 'API.md') {
         expect(shipped).toContain('"queryName"');
+        expect(shipped).toContain(
+          "Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
+        );
       }
       if (guide === 'MSP.md') {
         expect(shipped).toContain('`VM.GuestAgent.Audit`');

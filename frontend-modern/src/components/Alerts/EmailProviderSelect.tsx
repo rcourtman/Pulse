@@ -59,11 +59,15 @@ import { FormSelect } from '@/components/shared/FormSelect';
 import { FormTextarea } from '@/components/shared/FormTextarea';
 import { TagInput } from '@/components/shared/TagInput';
 import { DestinationSeveritySelect } from './DestinationSeveritySelect';
+import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBanner';
+import type { AlertDestinationTestResult } from '@/utils/alertDestinationsPresentation';
 
 interface EmailProviderSelectProps extends EmailProviderSelectStateProps {
   config: UIEmailConfig;
   onTest: () => void;
   testing?: boolean;
+  testResult?: AlertDestinationTestResult | null;
+  onDismissTestResult?: () => void;
   canWrite?: boolean;
 }
 
@@ -608,6 +612,16 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           </div>
         </Show>
       </div>
+
+      <Show when={props.testResult}>
+        {(result) => (
+          <AlertDestinationTestResultBanner
+            result={result()}
+            destinationLabel="Email"
+            onDismiss={props.onDismissTestResult}
+          />
+        )}
+      </Show>
 
       <Show when={canWrite()}>
         <div class="flex flex-wrap items-center justify-end gap-3 pt-2">

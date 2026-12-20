@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "base_sha": "ab83e8d34886f9a73d5da1d4cc66a69bf462b3d1",
+  "verified_at": "2026-12-20T14:58:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertWebhookDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts",
+    "frontend-modern/src/features/alerts/useAlertWebhookDestinationsState.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/apiClient.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertDestinationTestResultBanner.tsx": "fb5c983eaf8014598ce621ead90fd22b98ace012a732705ec426c12c6aa40d52",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "23f852707c6365f207f4da84db98b9581ca8fad60f1413e5a4ceb91116008b3a",
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx": "b70f194b2a93f047c19a7e6caeeb37542b58aadbd72faa2c3a389233d33f32f2",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "1d124ce5c1cfd79555f9e83f3eaf94c53d404948b5482c7a80697864163b616b",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "61c8096fbac9780511f83f8795e7832bc9248d370c79d341d3f4a902df41410b",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts": "e212ff1f0d274d67c5cd117ab4e45422639fe97c8d57eb860f4e3d3f15b5b47d",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "853677f30560ef52b52d62c5ec4908773d0443f8771280d94d94c837f1bad930",
+    "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx": "93bc35513aad49997ec6c54e1188f87f2fa47e5acdb64467f8546a3107058d33",
+    "frontend-modern/src/features/alerts/AlertWebhookDestinationsSection.tsx": "0e4da7ee2102b43862945a8552c3893b1f8292a7a7a035f4b477cdf300ea1a43",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "f505bf44aa41d02a587826240c72818fa157935d4eaad671baaf388e2c0482b1",
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts": "68c737715e25bc9dd8faf39f01ab4df7e5c5d930bf9b143a64afbe91a1db2c7c",
+    "frontend-modern/src/features/alerts/useAlertWebhookDestinationsState.ts": "c5123ddb79852657be0942b5231ff178bb029ea6c7232063393aab77417025dc",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "0cbfcf6baa142f1b8656e32b8a9cc3e648a9d8a01c83cca7b2f2efc01f392214",
+    "frontend-modern/src/utils/apiClient.ts": "381df2c715c86dfb3035106503b426a84b451cf3efe30c2c7c2073ecdb3d36cf"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Comparable before (ab83e8d34886) and after production bundles verified in headless Chromium via pulse-worker-browser with 0 page errors and 0px horizontal overflow across 1440x900 desktop and 390x844 phone in light and dark themes (only expected mock HTTP 400 console logs from intentional failure fixtures)",
+    "Saved webhook card test failures on desktop light (1440x900) and phone dark (390x844): Discord Ops retains persistent Authentication failure and Not retried badges with credential guidance, Technical details, and Dismiss; ntfy Backup EOF summary mentioning TLS/StartTLS renders server-authoritative Connectivity failure with NO TLS failure or Not retried badge",
+    "Webhook edit form test failure (HTTP 400 empty message, server failureClass rejected) + draft edit on desktop dark (1440x900): renders Rejected by destination, Not retried, payload guidance, and honest Settings changed since this test. Send another test to verify. note while keeping the error visible above Cancel / Test / Update Webhook",
+    "Email test failure (SMTP 535, server failureClass authentication) with expanded Technical details on desktop light (1440x900) and phone dark (390x844): renders Authentication failure, Not retried, credential guidance, and wrapped monospace SMTP 535 detail with 0px overflow",
+    "Apprise test sent while alert delivery is paused (deliveryPaused: true) on desktop light (1440x900) and phone dark (390x844): renders persistent amber Test sent, delivery paused banner immediately beneath Enabled / Send test with 0px overflow"
+  ],
+  "interactions": [
+    "Clicked Test on saved Discord Ops and ntfy Backup webhook cards, dismissed transient toasts, and confirmed both persistent banners remained attached to their cards with exact server-authoritative failureClass badges",
+    "Opened Edit Discord Ops, ran form Test, edited the Name input to Discord Ops Primary, verified the stale-after-edit warning appeared while preserving error text, and clicked Dismiss to confirm the banner cleared (dismissedOk: true)",
+    "Clicked Send test email, dismissed toasts, expanded Technical details, and confirmed monospace SMTP detail rendered cleanly at desktop and 390px phone widths",
+    "Clicked Apprise Send test under deliveryPaused: true, dismissed toasts, and confirmed the persistent amber paused-delivery banner remained visible on desktop and 390px phone with 44px phone touch targets on Dismiss (44px) and Technical details (44px)"
+  ]
+}

@@ -761,4 +761,79 @@ describe('useAlertDestinationsTabState', () => {
 
     cleanup();
   });
+
+  it('records persistent inline Email and Apprise test results and invalidates them honestly on edits', async () => {
+    vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
+      queue: { status: 'healthy' },
+    } as never);
+    vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({ entries: [] } as never);
+    vi.mocked(AlertsAPI.getEvents).mockResolvedValue([]);
+    vi.mocked(NotificationsAPI.getWebhooks).mockResolvedValue([]);
+
+    const [emailConfig, setEmailConfig] = createSignal(buildEmailConfig());
+    const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+    const { result, cleanup } = renderHook(() =>
+      useAlertDestinationsTabState({
+        emailConfig,
+        appriseConfig,
+        setAppriseConfig,
+        configLoadError: () => null,
+        isRetrying: () => false,
+        isLoadingDestinations: () => false,
+        onRetryLoad: vi.fn(),
+      }),
+    );
+
+    await waitFor(() => expect(result.isLoading()).toBe(false));
+
+    const smtpError = Object.assign(
+      new Error('Authentication failed: check username and password'),
+      { detail: '535 5.7.8 bad credentials', failureClass: 'authentication' },
+    );
+    vi.mocked(NotificationsAPI.testNotification).mockRejectedValueOnce(smtpError);
+    await result.testEmailConfig();
+    expect(result.emailTestResult()).toEqual({
+      status: 'error',
+      message: 'Authentication failed: check username and password',
+      detail: '535 5.7.8 bad credentials',
+      failureClass: 'authentication',
+    });
+
+    result.markEmailTestResultEdited();
+    expect(result.emailTestResult()?.staleAfterEdit).toBe(true);
+    result.clearEmailTestResult();
+    expect(result.emailTestResult()).toBeNull();
+
+    // Missing or unknown failureClass never synthesizes a guessed class from text.
+    const unclassifiedError = Object.assign(
+      new Error(
+        'The server closed the connection unexpectedly: check if TLS/StartTLS settings are correct',
+      ),
+      { detail: 'read smtp response: EOF' },
+    );
+    vi.mocked(NotificationsAPI.testNotification).mockRejectedValueOnce(unclassifiedError);
+    await result.testEmailConfig();
+    expect(result.emailTestResult()).toEqual({
+      status: 'error',
+      message:
+        'The server closed the connection unexpectedly: check if TLS/StartTLS settings are correct',
+      detail: 'read smtp response: EOF',
+      failureClass: null,
+    });
+    result.clearEmailTestResult();
+
+    vi.mocked(NotificationsAPI.testNotification).mockResolvedValueOnce({
+      status: 'success',
+      deliveryPaused: true,
+    });
+    await result.testApprise();
+    expect(result.appriseTestResult()?.status).toBe('paused');
+
+    // Editing Apprise clears the paused/passing banner so unverified edits never show as tested.
+    result.updateApprise({ targetsText: 'discord://token' });
+    expect(result.appriseTestResult()).toBeNull();
+
+    setEmailConfig({ ...emailConfig(), server: 'smtp2.example.com' });
+    cleanup();
+  });
 });

@@ -4649,3 +4649,12 @@ the bare "Grace until" line, and `getPaymentFailedNotice` in
 says "payment method" because most subscriptions are paid through Link or
 PayPal, not a card entered directly. Proof: `pkg/licensing/payment_failure_test.go`,
 `PaymentFailedBanner.test.tsx` and `ProLicensePanel.test.tsx`.
+
+### `apiClient` structured `failureClass` error preservation (20 December 2026)
+
+`frontend-modern/src/utils/apiClient.ts` (`createAPIErrorFromResponse`)
+preserves bounded `failureClass` strings alongside existing `code`, `detail`,
+`details`, `feature`, `requiredScope`, and `upgrade_url` metadata on thrown API
+errors so alert destination test banners read the server's authoritative
+notification failure class. Commercial entitlement checks, upgrade links, and
+billing flows are unchanged. Verified by `apiClient.error.test.ts`.

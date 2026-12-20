@@ -964,6 +964,86 @@ export function getAlertDeliveryLogFailureClassGuidance(failureClass: string) {
   return DELIVERY_FAILURE_CLASS_GUIDANCE[failureClass] ?? DELIVERY_FAILURE_CLASS_GUIDANCE.unknown;
 }
 
+export type AlertDestinationTestStatus = 'success' | 'paused' | 'error';
+
+export type AlertDestinationTestFailureClass =
+  | 'authentication'
+  | 'rate_limited'
+  | 'connectivity'
+  | 'tls'
+  | 'configuration'
+  | 'rejected'
+  | 'server_error';
+
+export interface AlertDestinationTestResult {
+  status: AlertDestinationTestStatus;
+  message: string;
+  detail?: string;
+  failureClass?: AlertDestinationTestFailureClass | null;
+  staleAfterEdit?: boolean;
+}
+
+export const ALERT_DESTINATION_TEST_PASSED_LABEL = 'Test passed';
+export const ALERT_DESTINATION_TEST_PAUSED_LABEL = 'Test sent, delivery paused';
+export const ALERT_DESTINATION_TEST_FAILED_LABEL = 'Test failed';
+export const ALERT_DESTINATION_TEST_STALE_NOTE =
+  'Settings changed since this test. Send another test to verify.';
+export const ALERT_DESTINATION_TEST_DETAILS_LABEL = 'Technical details';
+export const ALERT_DESTINATION_TEST_DISMISS_LABEL = 'Dismiss';
+
+const ACTIONABLE_TEST_FAILURE_CLASSES: ReadonlySet<AlertDestinationTestFailureClass> = new Set([
+  'authentication',
+  'rate_limited',
+  'connectivity',
+  'tls',
+  'configuration',
+  'rejected',
+  'server_error',
+]);
+
+// Destination test failure classes come solely from the server's authoritative
+// notification classifier (ClassifyNotificationFailureError / ClassFromHTTPStatus).
+// Never infer classes in the browser from error prose; omit badges and guidance
+// when the server returned "unknown" or omitted failureClass.
+export function normalizeAlertDestinationTestFailureClass(
+  failureClass?: unknown,
+): AlertDestinationTestFailureClass | null {
+  if (typeof failureClass !== 'string') return null;
+  const normalized = failureClass.trim();
+  return ACTIONABLE_TEST_FAILURE_CLASSES.has(normalized as AlertDestinationTestFailureClass)
+    ? (normalized as AlertDestinationTestFailureClass)
+    : null;
+}
+
+export function createAlertDestinationTestErrorResult(
+  message: string,
+  detail?: string,
+  failureClass?: unknown,
+): AlertDestinationTestResult {
+  const trimmedMessage = message.trim() || 'Test notification failed.';
+  const trimmedDetail = detail?.trim() || '';
+  const distinctDetail =
+    trimmedDetail && trimmedDetail !== trimmedMessage ? trimmedDetail : undefined;
+  return {
+    status: 'error',
+    message: trimmedMessage,
+    detail: distinctDetail,
+    failureClass: normalizeAlertDestinationTestFailureClass(failureClass),
+  };
+}
+
+export function markAlertDestinationTestResultEdited(
+  current: AlertDestinationTestResult | null,
+): AlertDestinationTestResult | null {
+  if (!current) return null;
+  if (current.status !== 'error') return null;
+  if (current.staleAfterEdit) return current;
+  return {
+    ...current,
+    staleAfterEdit: true,
+  };
+}
+
 export type AlertDestinationsDeliveryPausedReason = 'detection_off' | 'not_activated' | 'snoozed';
 
 export function getAlertDestinationsDeliveryPausedTitle() {

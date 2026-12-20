@@ -15484,3 +15484,19 @@ every response; existing clients that ignore `hasPassword` are unaffected.
 it on `PUT /api/notifications/email`. Verified by
 `internal/api/alerting/notifications_test.go` and
 `frontend-modern/src/api/__tests__/notifications.test.ts`.
+
+### Authoritative `failureClass` on notification test error responses (20 December 2026)
+
+Additive string field `failureClass` on `400` JSON error responses from
+`POST /api/notifications/test` (`writeTestNotificationError`) and
+`POST /api/notifications/webhooks/test` (`TestWebhook`) in
+`internal/api/alerting/notifications.go`, populated from
+`notifications.ClassifyNotificationFailureError(err)` (with
+`notifications.ClassFromHTTPStatus(status)` for non-2xx webhook responses).
+`frontend-modern/src/utils/apiClient.ts` (`createAPIErrorFromResponse`)
+preserves bounded `failureClass` on thrown API errors, and `docs/API.md` plus
+`frontend-modern/public/docs/API.md` document the contract. Existing clients
+that ignore `failureClass` are unaffected. Verified by
+`TestWriteTestNotificationError`,
+`TestTestWebhookReturnsAuthoritativeFailureClass`, `apiClient.error.test.ts`,
+`docsLinks.test.ts`, and `scripts/tests/test_api_reference_routes.py`.

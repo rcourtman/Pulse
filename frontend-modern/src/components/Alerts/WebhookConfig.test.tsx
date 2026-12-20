@@ -2340,4 +2340,51 @@ describe('webhook test/save parity', () => {
       }
     });
   });
+
+  describe('inline test result diagnostics', () => {
+    it('moves a webhook test failure from the card into the edit form, marks edits stale, and clears on cancel after edit', async () => {
+      const hook = makeWebhook({ id: 'wh-diag', name: 'Discord Ops' });
+      const onDismissTestResult = vi.fn();
+      const onDraftEdited = vi.fn();
+
+      render(() => (
+        <WebhookConfig
+          webhooks={[hook]}
+          onAdd={vi.fn()}
+          onUpdate={vi.fn()}
+          onDelete={vi.fn()}
+          onTest={vi.fn()}
+          testResults={{
+            'wh-diag': {
+              status: 'error',
+              message: 'Webhook returned HTTP 401: Unauthorized',
+              detail: 'HTTP 401 Invalid Webhook Token',
+              failureClass: 'authentication',
+            },
+          }}
+          onDismissTestResult={onDismissTestResult}
+          onDraftEdited={onDraftEdited}
+        />
+      ));
+
+      // Shown once on the webhook card before editing.
+      expect(screen.getAllByTestId('destination-test-result')).toHaveLength(1);
+      expect(screen.getByText('Authentication failure')).toBeTruthy();
+
+      // Opening edit keeps a single banner inside the form (no duplicate on the card).
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Discord Ops' }));
+      await waitFor(() => expect(screen.getByLabelText('Name')).toBeTruthy());
+      expect(screen.getAllByTestId('destination-test-result')).toHaveLength(1);
+      expect(onDraftEdited).not.toHaveBeenCalled();
+
+      // Editing a field notifies the owner so the failure can be marked stale.
+      fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Discord Primary' } });
+      expect(onDraftEdited).toHaveBeenCalledWith('wh-diag');
+
+      // Cancelling an edited draft clears both temp and edited-webhook test state.
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(onDismissTestResult).toHaveBeenCalledWith('temp-new-webhook');
+      expect(onDismissTestResult).toHaveBeenCalledWith('wh-diag');
+    });
+  });
 });

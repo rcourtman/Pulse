@@ -975,7 +975,10 @@ func classifyNotificationError(err error) (summary, detail string) {
 // writeTestNotificationError writes a JSON error response for test notification failures.
 func writeTestNotificationError(w http.ResponseWriter, err error, statusCode int) {
 	summary, detail := classifyNotificationError(err)
-	resp := map[string]string{"error": summary}
+	resp := map[string]string{
+		"error":        summary,
+		"failureClass": string(notifications.ClassifyNotificationFailureError(err)),
+	}
 	if detail != "" {
 		resp["detail"] = detail
 	}
@@ -1262,7 +1265,12 @@ func (h *NotificationHandlers) TestWebhook(w http.ResponseWriter, r *http.Reques
 
 	if err != nil {
 		summary, detail := classifyNotificationError(err)
+		failureClass := notifications.ClassifyNotificationFailureError(err)
+		if failureClass == notifications.NotificationFailureUnknown && status != 0 && (status < 200 || status >= 300) {
+			failureClass = notifications.ClassFromHTTPStatus(status)
+		}
 		result["error"] = summary
+		result["failureClass"] = string(failureClass)
 		if detail != "" {
 			result["detail"] = detail
 		}
@@ -1270,6 +1278,7 @@ func (h *NotificationHandlers) TestWebhook(w http.ResponseWriter, r *http.Reques
 	} else if status < 200 || status >= 300 {
 		// HTTP error from webhook endpoint
 		result["error"] = fmt.Sprintf("Webhook returned HTTP %d: %s", status, response)
+		result["failureClass"] = string(notifications.ClassFromHTTPStatus(status))
 		result["success"] = false
 		w.WriteHeader(http.StatusBadRequest)
 	} else {

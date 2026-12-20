@@ -2540,3 +2540,16 @@ Those share `metricUnit` with email:
 `internal/notifications/webhook_metric_units_test.go` pin the rendered units
 and the absence of hard-coded units. `scripts/tests/test_webhook_verification_docs.py`
 pins the matching `docs/WEBHOOKS.md` text.
+
+### Notification test endpoints expose authoritative `failureClass` (20 December 2026)
+
+`writeTestNotificationError` and `TestWebhook` in
+`internal/api/alerting/notifications.go` now include `failureClass` on `400`
+test-failure JSON responses using the queue's canonical classifiers
+(`notifications.ClassifyNotificationFailureError(err)` and
+`notifications.ClassFromHTTPStatus(status)` for non-2xx webhook replies). This
+keeps live destination test diagnosis aligned with the delivery queue for EOF,
+SMTP 4xx/5xx, and HTTP 408/423/4xx/5xx responses without client-side text
+guessing. Verified by `TestWriteTestNotificationError` and
+`TestTestWebhookReturnsAuthoritativeFailureClass` in
+`internal/api/alerting/notifications_test.go`.
