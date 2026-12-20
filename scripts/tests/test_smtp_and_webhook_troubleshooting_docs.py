@@ -42,10 +42,56 @@ class SmtpAndWebhookTroubleshootingDocsTest(unittest.TestCase):
             self.assertIn("**Pushover**", section, str(path))
             self.assertIn("**Slack**", section, str(path))
             self.assertIn("**PagerDuty**", section, str(path))
+            self.assertIn("**ntfy**", section, str(path))
             self.assertIn("`dedup_key`", section, str(path))
             self.assertIn("`AlertURL`", section, str(path))
             self.assertIn("… and K more not shown", section, str(path))
+            self.assertIn("4,096-byte", section, str(path))
+            self.assertIn("`message-size-limit`", section, str(path))
+            self.assertIn("`attachment.txt`", section, str(path))
+            self.assertIn("HTTP 400", section, str(path))
+            self.assertIn(
+                "[ntfy message size limit](WEBHOOKS.md#ntfy-message-size-limit)",
+                section,
+                str(path),
+            )
             self.assertIn("[Webhooks](WEBHOOKS.md)", section, str(path))
+
+        webhooks_doc = (REPO_ROOT / "docs" / "WEBHOOKS.md").read_text(encoding="utf-8")
+        self.assertIn("### ntfy message size limit", webhooks_doc)
+
+    def test_missing_alerts_routes_to_escalation_recovery_and_delivery_rehearsal(self) -> None:
+        for path in TROUBLESHOOTING_DOCS:
+            text = path.read_text(encoding="utf-8")
+            section = _section(
+                text,
+                "#### Test succeeds but real alerts are missing",
+                "#### Recover retained delivery failures",
+            )
+            self.assertIn("Alerts → Schedule → Alert", section, str(path))
+            self.assertIn("**Use enabled destinations**", section, str(path))
+            self.assertIn("**Remove unavailable**", section, str(path))
+            self.assertIn("Notifications** actions", section, str(path))
+            self.assertIn(
+                "(ALERTING.md#control-reminders-and-handle-an-incident)",
+                section,
+                str(path),
+            )
+            self.assertIn("**Delivery rehearsal**", section, str(path))
+            self.assertIn("**Not retried**", section, str(path))
+            self.assertIn("**Disabled**", section, str(path))
+            self.assertIn("**Removed**", section, str(path))
+            self.assertIn("**Open settings**", section, str(path))
+            self.assertIn("**Recovery delivery**", section, str(path))
+            self.assertIn(
+                "(ALERTING.md#rehearse-the-saved-delivery-path)",
+                section,
+                str(path),
+            )
+
+        alerting_doc = (REPO_ROOT / "docs" / "ALERTING.md").read_text(encoding="utf-8")
+        self.assertIn("## Control reminders and handle an incident", alerting_doc)
+        self.assertIn("### Rehearse the saved delivery path", alerting_doc)
 
 
 if __name__ == "__main__":

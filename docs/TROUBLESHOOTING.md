@@ -1676,6 +1676,17 @@ alert was generated, routed or delivered to the intended recipient.
   dismissible error banner that distinguishes a partial save (**Thresholds and
   schedule were saved, but notification destinations failed to save**) from a
   full save failure.
+- For escalation levels that never fire, open **Alerts → Schedule → Alert
+  escalation**. Each level flags disabled or removed destinations inline with
+  one-click **Use enabled destinations**, **Remove unavailable**, and **Open
+  Notifications** actions so broken targets can be repaired directly. See
+  [control reminders and handle an incident](ALERTING.md#control-reminders-and-handle-an-incident).
+- To test real firing and recovery routing through the persistent queue without
+  waiting for an outage, expand **Delivery rehearsal** in **Alerts →
+  Notifications**. Failing rows show inline failure categories, **Not retried**,
+  **Disabled**, and **Removed** badges, **Open settings** links, and a
+  **Recovery delivery** summary. See
+  [rehearse the saved delivery path](ALERTING.md#rehearse-the-saved-delivery-path).
 
 #### Recover retained delivery failures
 
@@ -1816,13 +1827,17 @@ private destination, review **Settings → System → Network → Webhook Securi
 and do not broadly weaken network or TLS controls just to make a test pass.
 
 Starting in `v6.12.0`, Pulse automatically fits **Discord**, **Pushover**,
-**Slack**, and **PagerDuty** payloads to provider limits before sending,
-including Slack Block Kit block, field, context, and text caps and PagerDuty
-Events API v2 `summary`, `source`, `dedup_key`, and `links` rules (with
-deterministic `dedup_key` shortening across trigger and resolve, and omitting
-empty `AlertURL` links). Oversized grouped Slack and PagerDuty batches keep
-whole entries and end with `… and K more not shown`. See [Webhooks](WEBHOOKS.md)
-for provider-specific setup and limits.
+**Slack**, **PagerDuty**, and **ntfy** payloads to provider limits before
+sending, including Slack Block Kit block, field, context, and text caps and
+PagerDuty Events API v2 `summary`, `source`, `dedup_key`, and `links` rules
+(with deterministic `dedup_key` shortening across trigger and resolve, and
+omitting empty `AlertURL` links). Oversized grouped Slack and PagerDuty batches
+keep whole entries and end with `… and K more not shown`. Built-in and custom
+**ntfy** bodies are fitted to valid UTF-8 within ntfy's 4,096-byte
+`message-size-limit` before signing so large grouped firing or recovery batches
+do not arrive as `attachment.txt` or fail with HTTP 400 on servers without an
+attachment cache. See [ntfy message size limit](WEBHOOKS.md#ntfy-message-size-limit)
+and [Webhooks](WEBHOOKS.md) for provider-specific setup and limits.
 
 Prefer the redacted delivery error over raw provider response bodies. A provider
 can echo credentials or private content in its response, so do not post it
