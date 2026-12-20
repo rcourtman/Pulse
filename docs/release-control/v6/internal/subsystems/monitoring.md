@@ -6802,7 +6802,7 @@ On development builds a supported, successful APT report with explicit permissio
 
 Accept installed kernel evidence only from a development agent reporting both local permissions on a valid APT snapshot. Keep package versions separate from the running release. Reject a partial result if the candidate set changes, a file list is missing, a query warns or a limit is reached. An inconclusive inventory leaves update counts, freshness, restart status and the action inventory hash unchanged.
 
-Agent reports distinguish an explicit APT opt-out from an older agent omitting the permission field. An observed upgrade or previous automatic report can establish the transition. Fresh installs and subsequent revocation do not trigger upgrade notices. An opt-out discards any package payload.
+Agent reports distinguish an explicit APT opt-out from an older agent omitting the permission field. An observed upgrade or previous automatic report can establish the transition. Fresh installs and subsequent revocation do not count as upgrade transitions. An opt-out discards any package payload.
 
 `pulse_scheduler_claimed_poll_count` reports outstanding scheduler claims
 in the `waiting_for_slot` and `running` stages, split by `budget="within"`

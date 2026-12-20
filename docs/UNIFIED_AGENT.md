@@ -334,11 +334,10 @@ packages automatically. After upgrading the agent, checks are off until you
 opt in on that machine. A missing report means Pulse has no agent count.
 Independent Proxmox checks can still report updates.
 
-In **Settings > Infrastructure**, open **How to allow or stop APT checks**
-to see the last reported status by agent. When Pulse detects an upgrade
-that leaves APT checks off, a notice links here. Dismissing the notice
-only hides it in your browser. If Pulse has no upgrade history, check the
-agent status here even if you saw no notice.
+In **Settings > Infrastructure**, open **Package update checks (APT)**
+to see the last reported status by agent. Choose **How to turn checks on**
+or **How to turn checks off** for local instructions. Opening the guide
+does not change the agent’s permissions.
 
 Set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the collector service environment
 or pass `--enable-apt-update-checks` directly to the agent. For systemd, use

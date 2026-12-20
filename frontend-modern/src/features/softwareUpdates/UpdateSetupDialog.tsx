@@ -49,37 +49,6 @@ function InstallerLink(props: { kind: UpdateKind }) {
   );
 }
 
-function AptInstructions() {
-  const [open, setOpen] = createSignal(false);
-  return (
-    <div class="mt-3 rounded-md border border-border text-xs text-base-content">
-      <button
-        type="button"
-        class="flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left font-medium hover:bg-surface-hover"
-        aria-expanded={open()}
-        onClick={() => setOpen(!open())}
-      >
-        <ChevronRight
-          class="size-4 shrink-0 text-muted"
-          classList={{ 'rotate-90': open() }}
-          aria-hidden="true"
-        />
-        How to allow or stop APT checks
-      </button>
-      <Show when={open()}>
-        <div class="space-y-3 border-t border-border p-3 leading-5 [overflow-wrap:anywhere] [&_pre]:border [&_pre]:border-border [&_strong]:block [&_strong]:font-medium">
-          <AptCheckInstructions>
-            <p>
-              Development agents also inspect local list names, sizes and dates and report the
-              refresh time or why it’s unknown. Kernel inventory requires a separate opt-in.
-            </p>
-          </AptCheckInstructions>
-        </div>
-      </Show>
-    </div>
-  );
-}
-
 function MachineSteps() {
   return (
     <>
@@ -90,12 +59,19 @@ function MachineSteps() {
         </p>
         <InstallerLink kind="machines" />
       </Step>
-      <Step title="Choose whether to report packages">
+      <Step title="Choose which machines report updates">
         <p>
-          The agent reads local package lists using APT. Older agents checked automatically. Checks
-          are now off until you opt in on each machine. Remote commands can stay off.
+          Package checks are optional. Turn them on or off on each machine. Remote commands can stay
+          off.
         </p>
-        <AptInstructions />
+        <div class="pt-2">
+          <AptCheckInstructions>
+            <p>
+              Development agents also inspect local list names, sizes and dates and report the
+              refresh time or why it’s unknown. Kernel inventory requires a separate opt-in.
+            </p>
+          </AptCheckInstructions>
+        </div>
       </Step>
       <Step title="Verify the report">
         <p>

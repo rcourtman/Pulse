@@ -87,13 +87,11 @@ Other monitoring continues as normal, and a missing package count means the
 pending count is unknown rather than zero (independent Proxmox checks can still
 report updates).
 
-Open **Settings → Infrastructure → How to allow or stop APT checks** to see the
+Open **Settings → Infrastructure → Package update checks (APT)** to see the
 last reported state by agent (`Off after upgrade`, `Off`, `On`, `Automatic on
 older agent`, `Unsupported`, `Check failed`, `Waiting for a report`, `No
-report`, or `Agent stopped reporting`) and the local instructions. When Pulse
-detects an upgrade that leaves APT checks off, a banner links there. Dismissing
-the banner only hides it in your browser without changing the agent's
-permission. To resume checks on a machine, set
+report`, or `Agent stopped reporting`) and the local instructions. Other monitoring
+continues with checks off. To resume checks on a machine, set
 `PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the agent service environment (or pass
 `--enable-apt-update-checks`) and restart the agent. Set it to `false` and
 restart to revoke permission (an explicit denial takes precedence). Remove any

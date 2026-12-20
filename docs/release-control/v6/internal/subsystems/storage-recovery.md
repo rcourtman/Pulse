@@ -2827,7 +2827,9 @@ runtime, not the configuration response.
 
 The authenticated `/software-updates` route in `frontend-modern/src/App.tsx`
 reads existing unified resource reports, including package information
-reported for backup servers. Opening the page cannot trigger a refresh on
+reported for backup servers. An agent that stops sharing package counts
+after an upgrade has no backup or recovery fault on that basis. Opening
+the page or the local permission instructions cannot trigger a refresh on
 a monitored machine, run package commands or change backup and recovery
 settings. The development switch does not grant agent permissions.
 

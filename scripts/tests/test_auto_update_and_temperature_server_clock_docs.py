@@ -116,7 +116,7 @@ class AutoUpdateAndTemperatureServerClockDocsTest(unittest.TestCase):
         for phrase in (
             "pulse-agent-*.exe",
             "PULSE_ENABLE_APT_UPDATE_CHECKS=true",
-            "How to allow or stop APT checks",
+            "Package update checks (APT)",
             "Monitoring stalled",
             "Watchdog Delivery",
             "Monitoring Interruption",

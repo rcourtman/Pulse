@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "e577f710a29bd35b441ed72ad944c454f40e577a",
+  "verified_at": "2026-12-20T22:15:51Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/components/AptChecks.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx",
+    "frontend-modern/src/components/whatsNewModel.ts",
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "9fc61996684215e59f18152e3956926e3e9fe0f3236ef49d39b828d40f5d4112",
+    "frontend-modern/src/components/AptChecks.tsx": "efd81f56aedb0e22ad18366f87dc9d3d000951e9d4c4669ab5393209b78252fc",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx": "0ed6c2e740c496b2846b43bb2f52f3f73d5a7b1f3374aef19c9659a23d38ce4e",
+    "frontend-modern/src/components/whatsNewModel.ts": "7a51fd4a0601fd2122831a5234761ab675042456637a114910dd43677b24e09b",
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx": "ff80177493bc60bb4904b6ae6ea5445c524cfad98d37fd14d5b21280f8bdc16a",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx": "708e944c60d7417eea019124f559fb4b80beb7a3fe2ba07671cf564a288a50ed",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "e7392320fa6e7a7c93242eba0d9441bd964a175378cc7d45a9ccc66db88cace2"
+  },
+  "routes": [
+    "/",
+    "/infrastructure",
+    "/settings/infrastructure",
+    "/settings/system-updates",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "width": 768,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production Chromium on a private server with simulated agents. Unmarked build and development page with test version marker, signed-in editor and read-only viewer.",
+    "Upgraded, off, unsupported, stale, missing, failed and reporting machines. First visit with no package checks, existing reports, empty, loading and failed requests. Machine and container image help.",
+    "Light and dark layouts, collapsed and expanded settings, nested instructions and release highlights with and without the eligible route."
+  ],
+  "interactions": [
+    "Checked held navigation, title and direct URL, absence of a global APT warning, and closed instructions on reload. Opened agent management and the shared settings disclosure with hover, focus, keyboard and pointer.",
+    "Opened both local choices and the data disclosure. Inspected wrapping, scroll and exact systemd text. Switched to container images, closed by backdrop, Escape and close button, and checked focus return.",
+    "Filtered and expanded machine reports, opened setup from an upgraded and a reporting machine, retried a failed read and checked a viewer received no installer links or writes.",
+    "Opened the release dialog with fixture release notes, checked the held visual was absent and followed the eligible action."
+  ]
+}

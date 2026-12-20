@@ -30,7 +30,7 @@ test("release builds have no software updates entry, page or title", async ({
   await expect(page.getByRole("button", { name: "Setup guide" })).toHaveCount(
     0,
   );
-  await expect(page.getByText("How to allow or stop APT checks")).toHaveCount(
+  await expect(page.getByText("How to turn checks on")).toHaveCount(
     0,
   );
   await page.goto("/");
@@ -40,7 +40,7 @@ test("release builds have no software updates entry, page or title", async ({
   await expect(page.getByRole("link", { name })).toHaveCount(0);
 });
 
-test("upgraded agents explain APT opt-in in normal builds", async ({
+test("upgrades stay quiet and explain optional checks in Infrastructure settings", async ({
   page,
 }) => {
   const checkedAt = new Date().toISOString();
@@ -107,26 +107,19 @@ test("upgraded agents explain APT opt-in in normal builds", async ({
   );
   await page.goto("/infrastructure");
   const message = page.getByText("APT checks are off on 1 upgraded agent.");
-  await expect(message).toBeVisible();
   await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
-  const link = page.getByRole("link", {
-    name: "See machines and how to turn checks back on",
-  });
-  await link.hover();
-  await link.focus();
-  await link.press("Enter");
-  await expect(page).toHaveURL(/\/settings\/infrastructure$/);
+  await expect(message).toHaveCount(0);
+  await page.goto("/settings/infrastructure");
   const help = page.getByTestId("apt-permission");
-  const summary = help.locator("summary");
+  const summary = help.getByRole("button", { name: /Package update checks/ });
   await expect(summary).toBeVisible();
+  await expect(message).toHaveCount(0);
+  await expect(summary).toHaveAttribute("aria-expanded", "false");
+  await summary.hover();
   await summary.focus();
   await summary.press("Enter");
-  await expect(
-    help.getByText("PULSE_ENABLE_APT_UPDATE_CHECKS=true", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    help.getByText("sudo systemctl restart pulse-agent.service"),
-  ).toBeVisible();
+  await expect(help.getByText(/Older agents checked automatically/)).toBeVisible();
+  await expect(help.getByText(/PULSE_ENABLE_APT/)).toHaveCount(0);
   const list = help.getByRole("region", { name: "APT checks by agent" });
   await expect(list.getByText("mercury")).toHaveCount(1);
   await expect(list.getByText("No report")).toBeVisible();
@@ -139,14 +132,19 @@ test("upgraded agents explain APT opt-in in normal builds", async ({
   ]) {
     await expect(list.getByText(status, { exact: true })).toBeVisible();
   }
+  for (const [action, value] of [["off", "false"], ["on", "true"]]) {
+    const steps = help.getByRole("button", { name: "How to turn checks " + action });
+    await steps.press("Enter");
+    await expect(help.locator("pre")).toContainText("Environment=PULSE_ENABLE_APT_UPDATE_CHECKS=" + value);
+    await expect(help.getByText("sudo systemctl restart pulse-agent.service")).toBeVisible();
+    await steps.press("Space");
+    await expect(steps).toBeFocused();
+  }
   await summary.press("Space");
   await expect(list).toBeHidden();
   await expect(summary).toBeFocused();
-  await page
-    .getByRole("button", { name: "Dismiss APT upgrade notice" })
-    .click();
-  await expect(message).toHaveCount(0);
   await page.reload();
+  await expect(list).toBeHidden();
   await expect(summary).toBeVisible();
   await expect(message).toHaveCount(0);
   await summary.click();
@@ -370,7 +368,7 @@ test("development builds open software updates from the header and on reload", a
     guide.getByRole("link", { name: "Linux agent setup" }),
   ).toHaveAttribute("href", "/settings/infrastructure?add=linux-host");
   const permission = guide.getByRole("button", {
-    name: "How to allow or stop APT checks",
+    name: "How to turn checks on",
   });
   const grant = page.getByText("PULSE_ENABLE_APT_UPDATE_CHECKS=true", {
     exact: true,
@@ -379,15 +377,16 @@ test("development builds open software updates from the header and on reload", a
   await permission.focus();
   await permission.press("Enter");
   await expect(grant).toBeVisible();
-  await expect(
-    page.getByText("PULSE_ENABLE_APT_UPDATE_CHECKS=false", { exact: true }),
-  ).toBeVisible();
+  await expect(guide.getByText(/CHECKS=false/)).toHaveCount(0);
+  await guide.getByRole("button", { name: "What the agent checks and shares" }).click();
   await expect(
     page.getByText("apt-get -s -o Debug::NoLocking=1 upgrade", { exact: true }),
   ).toBeVisible();
   await permission.press("Space");
   await expect(grant).toBeHidden();
   await expect(permission).toBeFocused();
+  await guide.getByRole("button", { name: "How to turn checks off" }).click();
+  await expect(guide.locator("pre")).toContainText("CHECKS=false");
   await guide.getByRole("button", { name: "Container images" }).press("Space");
   await expect(grant).toHaveCount(0);
   await expect(

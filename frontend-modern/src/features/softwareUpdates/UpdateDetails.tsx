@@ -93,7 +93,7 @@ function CheckGuidance(props: { row: UpdateRow; check: UpdateCheck }) {
       return 'This agent can’t report APT updates on this system.';
     if (check.coverage === 'disabled')
       return agent?.aptCheckState === 'disabled-after-upgrade'
-        ? 'Older agents checked automatically. Reporting now needs your permission on this machine.'
+        ? 'Older agents checked automatically. You can leave checks off or resume them on this machine.'
         : 'This agent won’t send an APT count or package versions while checks are off.';
     if (resource.status === 'offline' || agent?.stale)
       return 'Check the connection when this machine is online again.';
@@ -119,8 +119,11 @@ function CheckGuidance(props: { row: UpdateRow; check: UpdateCheck }) {
     if (coverage === 'missingImages') return true;
     if (agent?.identityConflict || agent?.stale || status === 'offline') return false;
     return (
-      coverage === 'disabled' ||
-      (coverage === 'missingPackages' && agent?.aptCheckState !== 'enabled')
+      props.check.source === 'APT' &&
+      coverage !== 'unsupported' &&
+      (coverage === 'disabled' ||
+        coverage === 'missingPackages' ||
+        agent?.aptCheckState === 'enabled')
     );
   };
   return (

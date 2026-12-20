@@ -52,7 +52,7 @@ import type { TrueNASConnection } from '@/api/truenas';
 import type { VMwareConnection } from '@/api/vmware';
 import type { NodeConfig, NodeConfigWithStatus } from '@/types/nodes';
 import { InfrastructureDiscoverySettingsDialog } from './InfrastructureDiscoverySettingsDialog';
-import { AptPermission, aptAgents, aptStatus } from '../AptChecks';
+import { AptPermission, aptAgents, aptStatus, canExplainApt } from '../AptChecks';
 import { InfrastructureAgentDoctorPage } from './InfrastructureAgentDoctorPage';
 import {
   InfrastructureInstallerSection,
@@ -727,11 +727,27 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
             <Show when={connection.agentIdentity?.architecture?.trim()}>
               {(architecture) => infoCard('Architecture', architecture())}
             </Show>
-            <Show when={agent()}>{(entry) => infoCard('APT checks', aptStatus(entry()))}</Show>
             <Show when={connection.agentIdentity?.commandsEnabled}>
               {infoCard('Remote commands', 'Enabled')}
             </Show>
           </div>
+
+          <Show when={agent()}>
+            {(entry) => (
+              <Show
+                when={canExplainApt(entry())}
+                fallback={
+                  <div class="mt-4">
+                    {infoCard('Package update checks (APT)', aptStatus(entry()))}
+                  </div>
+                }
+              >
+                <div class="mt-4">
+                  <AptPermission agents={[entry()]} individual />
+                </div>
+              </Show>
+            )}
+          </Show>
 
           <Show when={connection.lastError?.message}>
             <div class="mt-4 rounded-md border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900/25 dark:bg-rose-950/25 dark:text-rose-200">
@@ -1265,15 +1281,6 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
       }
     >
       <div class="space-y-6">
-        <Show
-          when={aptEntries().some(
-            (agent) =>
-              agent.packageUpdates?.supported ||
-              (agent.aptCheckState && agent.aptCheckState !== 'unsupported'),
-          )}
-        >
-          <AptPermission agents={aptEntries()} />
-        </Show>
         <InfrastructureSourceManager
           rows={rows}
           inventoryLoading={!ledger.resolvedOnce() || ledger.loading()}
@@ -1311,6 +1318,10 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
             readOnly() ? undefined : (server) => reviewDiscoveredSource(server)
           }
         />
+
+        <Show when={aptEntries().some(canExplainApt)}>
+          <AptPermission agents={aptEntries()} />
+        </Show>
 
         <Show when={showMspReferral()}>
           <div
