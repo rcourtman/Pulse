@@ -94,3 +94,43 @@ func TestConvertHostStorageCleanupStatusPreservesAgentCheckedAndServerObservedTi
 		t.Fatalf("status = %#v", got)
 	}
 }
+
+func TestAPTInspectionIssueAdmission(t *testing.T) {
+	now := time.Now()
+	for _, tc := range []struct {
+		name   string
+		change func(*agentshost.Report)
+	}{
+		{"valid", nil},
+		{"legacy", func(r *agentshost.Report) { r.Host.APTChecksEnabled = nil }},
+		{"release agent", func(r *agentshost.Report) { r.Agent.Version = "6.11.0" }},
+		{"revoked", func(r *agentshost.Report) { r.Host.APTChecksEnabled = new(false) }},
+		{"unsupported", func(r *agentshost.Report) { r.Host.PackageUpdates.Supported = false }},
+		{"other manager", func(r *agentshost.Report) { r.Host.PackageUpdates.Manager = "other" }},
+		{"success", func(r *agentshost.Report) { r.Host.PackageUpdates.Error = "" }},
+		{"unknown", func(r *agentshost.Report) { r.Host.PackageUpdates.APTInspectionIssue = "arbitrary text" }},
+		{"undated", func(r *agentshost.Report) { r.Host.PackageUpdates.CheckedAt = time.Time{} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &agentshost.PackageUpdateStatus{Supported: true, Manager: "apt", Error: agentshost.APTInspectionFailed, CheckedAt: now, APTInspectionIssue: agentshost.APTTempReadOnly}
+			r := &agentshost.Report{Agent: agentshost.AgentInfo{Version: "dev"}, Host: agentshost.HostInfo{APTChecksEnabled: new(true), PackageUpdates: p}}
+			if tc.change != nil {
+				tc.change(r)
+			}
+			got := convertHostPackageUpdateStatus(r, now)
+			if tc.name == "revoked" {
+				if got != nil {
+					t.Fatal("retained evidence after opt-out")
+				}
+				return
+			}
+			var want agentshost.APTInspectionIssue
+			if tc.change == nil && agentshost.DevelopmentAPTMetadata {
+				want = agentshost.APTTempReadOnly
+			}
+			if got == nil || got.APTInspectionIssue != want || got.Error != p.Error || !got.APTRefreshMarkerAt.IsZero() {
+				t.Fatalf("unexpected failure projection: %+v", got)
+			}
+		})
+	}
+}

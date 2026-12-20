@@ -308,11 +308,14 @@ test("development builds open software updates from the header and on reload", a
       name: "Archive",
       displayName: "Archive",
       agent: {
+        aptCheckState: "enabled",
         packageUpdates: {
           supported: true,
+          manager: "apt",
           pendingCount: 0,
           checkedAt,
-          error: "failed",
+          error: "package update inspection failed",
+          aptInspectionIssue: "tmp-read-only",
         },
       },
     },
@@ -442,9 +445,15 @@ test("development builds open software updates from the header and on reload", a
   await expect(
     page.getByRole("button", { name: /Quiet/ }).locator("xpath=ancestor::tr"),
   ).toContainText("No package report from an agent");
-  await expect(
-    page.getByRole("button", { name: /Archive/ }).locator("xpath=ancestor::tr"),
-  ).toContainText("Package check failed");
+  const archive = page.getByRole("button", { name: /Archive/ });
+  await expect(archive.locator("xpath=ancestor::tr")).toContainText(
+    "APT temporary folder is read-only",
+  );
+  await archive.press("Enter");
+  await expect(page.getByText(/PrivateTmp=true/)).toBeVisible();
+  await expect(page.getByText(/0 pending packages/)).toHaveCount(0);
+  await archive.press("Space");
+  await expect(page.getByText(/PrivateTmp=true/)).toBeHidden();
   await expect(gateway).toHaveCount(0);
   await expect(orchard).toHaveCount(0);
   for (const [name, , label, detail] of metadataCases) {

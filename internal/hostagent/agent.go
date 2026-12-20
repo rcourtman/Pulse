@@ -1342,6 +1342,9 @@ func (a *Agent) loadPersistedReportQueue(queue *utils.Queue[agentshost.Report], 
 			(!allowAPTMetadata(a.agentVersion, a.cfg.EnableAPTUpdateChecks) || item.Host.APTChecksEnabled == nil || !*item.Host.APTChecksEnabled) {
 			status.APTRefreshMarkerAt = time.Time{}
 			status.APTMetadataIssue = ""
+			status.APTInspectionIssue = ""
+		} else if status != nil {
+			status.APTInspectionIssue = item.ValidatedAPTInspectionIssue()
 		}
 		// Replaying to either destination requires both the original and
 		// current permissions, including the development build gate.
@@ -1568,6 +1571,7 @@ func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapsho
 		Packages:           packages,
 		APTRefreshMarkerAt: snapshot.APTRefreshMarkerAt,
 		APTMetadataIssue:   snapshot.APTMetadataIssue,
+		APTInspectionIssue: snapshot.APTInspectionIssue,
 		KernelInventory:    snapshot.KernelInventory.Clone(),
 		CheckedAt:          snapshot.CheckedAt,
 		RebootRequired:     snapshot.RebootRequired,

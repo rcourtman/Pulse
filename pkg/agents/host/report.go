@@ -294,6 +294,42 @@ const (
 	APTScanIncomplete       = "incomplete"
 )
 
+// APTInspectionIssue explains a failed simulation without reporting command
+// output. Error remains set so older receivers never interpret failure as zero.
+type APTInspectionIssue string
+
+const (
+	APTInspectionFailed                     = "package update inspection failed"
+	APTTempReadOnly      APTInspectionIssue = "tmp-read-only"
+	APTTempDenied        APTInspectionIssue = "tmp-denied"
+	APTTempFull          APTInspectionIssue = "tmp-full"
+	APTInspectionTimeout APTInspectionIssue = "timeout"
+	APTOutputLimit       APTInspectionIssue = "output-limit"
+)
+
+// ValidatedAPTInspectionIssue is shared by buffered replay and ingestion.
+func (r *Report) ValidatedAPTInspectionIssue() APTInspectionIssue {
+	p := r.Host.PackageUpdates
+	if !DevelopmentAPTMetadata || r.Agent.Version != "dev" || r.Host.APTChecksEnabled == nil || !*r.Host.APTChecksEnabled ||
+		p == nil || !p.Supported || p.Manager != "apt" || p.Error != APTInspectionFailed || p.CheckedAt.Unix() <= 0 {
+		return ""
+	}
+	if p.APTInspectionIssue.IsZero() {
+		return ""
+	}
+	return p.APTInspectionIssue
+}
+
+// IsZero also suppresses unrecognized or restored development values on
+// release builds when serializing a stored host or resource.
+func (issue APTInspectionIssue) IsZero() bool {
+	switch issue {
+	case APTTempReadOnly, APTTempDenied, APTTempFull, APTInspectionTimeout, APTOutputLimit:
+		return !DevelopmentAPTMetadata
+	}
+	return true
+}
+
 // PackageUpdateStatus is the agent-authored, read-only package posture for
 // the host OS. It reports only package identifiers and versions; execution is
 // a separate typed agent operation and never accepts model-authored commands.
@@ -305,12 +341,13 @@ type PackageUpdateStatus struct {
 	Packages      []PackageUpdate `json:"packages,omitempty"`
 	// The latest local refresh marker visible at check time. It does not
 	// guarantee that every repository was reachable.
-	APTRefreshMarkerAt time.Time        `json:"aptRefreshMarkerAt,omitzero"`
-	APTMetadataIssue   string           `json:"aptMetadataIssue,omitempty"`
-	KernelInventory    *KernelInventory `json:"kernelInventory,omitzero"`
-	CheckedAt          time.Time        `json:"checkedAt,omitempty"`
-	RebootRequired     bool             `json:"rebootRequired,omitempty"`
-	Error              string           `json:"error,omitempty"`
+	APTRefreshMarkerAt time.Time          `json:"aptRefreshMarkerAt,omitzero"`
+	APTMetadataIssue   string             `json:"aptMetadataIssue,omitempty"`
+	APTInspectionIssue APTInspectionIssue `json:"aptInspectionIssue,omitzero"`
+	KernelInventory    *KernelInventory   `json:"kernelInventory,omitzero"`
+	CheckedAt          time.Time          `json:"checkedAt,omitempty"`
+	RebootRequired     bool               `json:"rebootRequired,omitempty"`
+	Error              string             `json:"error,omitempty"`
 }
 
 // PackageUpdate identifies one package visible in the package manager's

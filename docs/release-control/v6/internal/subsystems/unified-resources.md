@@ -4454,6 +4454,8 @@ application resource-provider or WebSocket lifecycle.
 
 ## Current State
 
+Software updates uses `agent.packageUpdates.aptInspectionIssue` to explain a failed development APT check in the machine row and offer local guidance on expansion. Never use a partial inventory as a count. A separate valid Proxmox report can still supply its own count. Consent, identity and connectivity take precedence over inspection guidance.
+
 The offline package proposal experiment uses only opted-in development APT reports
 on standalone Debian 13 and Ubuntu 24.04 amd64 agents. It checks the existing
 45-minute telemetry window and a list marker within 24 hours. The experiment

@@ -323,4 +323,31 @@ describe('Software updates', () => {
     setError(false);
     expect(screen.getByText(/No machines or containers/)).toBeTruthy();
   });
+
+  it('shows only trusted guidance for a failed check and drops it on a fresh report', async () => {
+    const machine = server(0);
+    machine.agent!.aptCheckState = 'enabled';
+    const apt = machine.agent!.packageUpdates!;
+    apt.error = 'private diagnostic text';
+    apt.aptInspectionIssue = 'tmp-read-only';
+    setResources([machine]);
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(screen.getByRole('button', { name: /Web server/ }));
+    expect(await screen.findByText(/PrivateTmp=true/)).toBeTruthy();
+    expect(
+      screen.queryByText(/private diagnostic text|0 pending packages|No updates found/),
+    ).toBeNull();
+    const other = server(0);
+    other.agent!.aptCheckState = 'enabled';
+    Object.assign(other.agent!.packageUpdates!, {
+      error: 'private diagnostic text',
+      aptInspectionIssue: 'untrusted diagnostic',
+    });
+    setResources([other]);
+    expect(await screen.findByText(/Remote commands can stay off/)).toBeTruthy();
+    expect(screen.queryByText(/PrivateTmp|private diagnostic|untrusted diagnostic/)).toBeNull();
+    setResources([server(0)]);
+    expect(await screen.findByText(/No updates found in local lists/)).toBeTruthy();
+    expect(screen.queryByText(/Remote commands can stay off/)).toBeNull();
+  });
 });
