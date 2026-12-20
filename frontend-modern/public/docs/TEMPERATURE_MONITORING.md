@@ -80,9 +80,12 @@ only rather than the peer's full native sensor inventory.
 The overview's CPU temperature is not the full agent sensor list. On
 **Machines**, open the affected machine, expand **Details**, then **Machine →
 Show details**, and look for **Thermals**. For a merged Proxmox entry, the
-inner section is labelled **Host → Show host** instead. This card can show
-other temperatures and current fan RPM already present in the agent report;
-no SSH setup, driver change or additional permission is needed to open it.
+inner section is labelled **Host → Show host** instead. For a linked Proxmox
+Backup Server host, open **Proxmox → Backups → Backup Servers**, expand a
+datastore row (or the server row itself when it has no datastores), and choose
+**Show server** to view its **Thermals** and **Custom Metrics**. This card can
+show other temperatures and current fan RPM already present in the agent report.
+No SSH setup, driver change or additional permission is needed to open it.
 
 With usable `sensors -j` output, the Linux agent also retains positive
 non-CPU temperatures below 150 °C and positive fan RPM. Labels combine the
@@ -100,12 +103,24 @@ to whichever drive was hotter. The same rule applies to DIMMs and fan
 controllers. It affects new readings only. It cannot tell you which chip
 produced an old reading stored under the shared key in an external chart.
 
-The card is a reading list, not a sensor picker. It does not offer friendly-name
-editing, fan min/max, a separate History series or an alert threshold for each
+To alert on individual Linux hardware sensors (such as DDR5 DIMM, VRM, battery,
+or motherboard temperatures), open **Alerts → Thresholds → Machines** and use
+the **Machine Sensors** section. It lists every usable temperature sensor a
+machine reports, plus any sensor with saved settings so a sensor that stops
+reporting or belongs to an offline machine stays editable and removable.
+**Machine Sensors** has no **Global Defaults** row and no **Alerts** toggle:
+unconfigured sensors start **Off** with no default limit, so seeing a reading
+in **Thermals** does not mean Pulse will alert on it until you set a limit on
+that sensor's row. Saving **Off** clears the threshold, saved overrides show as
+**Custom** with a revert action, and a row's delay action opens the alert
+intent editor for that sensor.
+
+The **Thermals** card itself is a reading list, not a sensor picker. It does
+not offer friendly-name editing, fan min/max, a separate History series per
 extra sensor, or selection of a different sensor for the CPU row. CPU
-temperature History and CPU alerts remain CPU readings; a battery temperature
-must not be treated as CPU temperature. Seeing a battery reading here does not
-mean Pulse will alert on it. If a needed reading is absent, use the
+temperature History and the main CPU temperature alert remain CPU readings. A
+battery or DIMM temperature is not treated as CPU temperature. If a needed
+reading is absent, use the
 [existing-reading guidance](#check-existing-linux-readings-safely), not another
 agent install or wider host access.
 
