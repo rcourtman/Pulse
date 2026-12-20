@@ -19,12 +19,13 @@ interface AlertWebhookDestinationsSectionProps {
 export function AlertWebhookDestinationsSection(props: AlertWebhookDestinationsSectionProps) {
   return (
     <SettingsPanel
+      id="webhook-notifications"
       title={getAlertWebhooksSectionTitle()}
       description={getAlertWebhooksSectionDescription()}
       action={
         <span class="whitespace-nowrap text-xs text-muted">{props.webhooks.length} configured</span>
       }
-      class="min-w-0"
+      class="min-w-0 scroll-mt-24"
       bodyClass="space-y-4"
     >
       <WebhookConfig

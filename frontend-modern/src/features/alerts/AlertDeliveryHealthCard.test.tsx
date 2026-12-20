@@ -384,6 +384,8 @@ describe('AlertDeliveryHealthCard', () => {
 
     const authButton = screen.getByTestId('delivery-health-cause-filter-authentication');
     const connButton = screen.getByTestId('delivery-health-cause-filter-connectivity');
+    expect(authButton.className).toContain('min-h-11');
+    expect(connButton.className).toContain('min-h-11');
     expect(authButton).toHaveAttribute('aria-pressed', 'false');
     expect(connButton).toHaveAttribute('aria-pressed', 'false');
 

@@ -960,6 +960,10 @@ export function getAlertDeliveryLogFailureClassLabel(failureClass: string) {
   return labels[failureClass] ?? labels.unknown;
 }
 
+export function getAlertDeliveryLogFailureClassGuidance(failureClass: string) {
+  return DELIVERY_FAILURE_CLASS_GUIDANCE[failureClass] ?? DELIVERY_FAILURE_CLASS_GUIDANCE.unknown;
+}
+
 export type AlertDestinationsDeliveryPausedReason = 'detection_off' | 'not_activated' | 'snoozed';
 
 export function getAlertDestinationsDeliveryPausedTitle() {

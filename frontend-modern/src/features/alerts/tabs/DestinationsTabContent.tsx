@@ -12,7 +12,7 @@ import {
 import { AlertAppriseDestinationsSection } from '../AlertAppriseDestinationsSection';
 import { AlertDeadManDestinationSection } from '../AlertDeadManDestinationSection';
 import { AlertDeliveryHealthCard } from '../AlertDeliveryHealthCard';
-import { AlertDeliveryLogCard } from '../AlertDeliveryLogCard';
+import { AlertDeliveryLogCard, type DeliveryLogDestinationTarget } from '../AlertDeliveryLogCard';
 import { AlertDeliveryPausedCard } from '../AlertDeliveryPausedCard';
 import { AlertDeliveryRehearsal } from '../AlertDeliveryRehearsal';
 import { AlertDestinationsLoadErrorCard } from '../AlertDestinationsLoadErrorCard';
@@ -82,6 +82,33 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
     }
     return 'This session can manage webhooks, email, Apprise, and delivery rehearsals, but changing the external watchdog requires monitoring:write.';
   };
+  const jumpToDestination = (target: DeliveryLogDestinationTarget) => {
+    let destinationEl: HTMLElement | null = null;
+    if (target.type === 'webhook' && target.webhookId) {
+      const candidates = document.querySelectorAll<HTMLElement>('[data-webhook-id]');
+      for (const candidate of candidates) {
+        if (candidate.dataset.webhookId === target.webhookId) {
+          destinationEl = candidate;
+          break;
+        }
+      }
+    }
+    if (!destinationEl) {
+      destinationEl = document.getElementById(target.sectionId);
+    }
+    if (!destinationEl?.isConnected) return;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    destinationEl.scrollIntoView?.({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    if (!destinationEl.hasAttribute('tabindex')) {
+      destinationEl.setAttribute('tabindex', '-1');
+    }
+    destinationEl.focus?.({ preventScroll: true });
+  };
   const deliveryLog = () => (
     <AlertDeliveryLogCard
       log={state.deliveryLog()}
@@ -94,6 +121,11 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
       refreshingHeldEvents={state.refreshingHeldEvents()}
       selectedFailureClass={selectedFailureClass()}
       onSelectFailureClass={setSelectedFailureClass}
+      destinationsAvailable={!state.hasLoadError()}
+      emailEnabled={props.emailConfig().enabled}
+      appriseEnabled={state.appriseState().enabled}
+      showFailureCauseGuidance={!state.deliveryNeedsAttention()}
+      onJumpToDestination={jumpToDestination}
     />
   );
 

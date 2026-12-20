@@ -5587,6 +5587,41 @@ tab browser fixture verifies the connected read/retry states at desktop and
 phone widths. These are synthetic frontend controls, not recipient delivery
 or containing-release acceptance.
 
+### Delivery activity destination triage, state badges, and settings jumps (20 December 2026)
+
+`AlertDeliveryLogCard.tsx`, `AlertDeliveryHealthCard.tsx`,
+`AlertWebhookDestinationsSection.tsx`, `WebhookConfigList.tsx`,
+`DestinationsTabContent.tsx`, and `alertDestinationsPresentation.ts` extend
+**Alerts → Notifications** delivery triage without changing backend queue or
+notification APIs:
+
+- **Destination filter:** When recent delivery attempts span two or more
+  destinations (or a destination filter is active), `AlertDeliveryLogCard`
+  renders a destination filter group (`Destination:`) alongside the outcome and
+  cause filters, combining cleanly with status/cause selections, clearing when
+  switching to `Held & deferred`, and resetting via `Show all activity`.
+- **Fail-closed `Disabled` / `Removed` badges:** When destination settings load
+  cleanly (`destinationsAvailable`), attempt rows mark turned-off Email,
+  Apprise, or webhook destinations as `Disabled` and deleted webhook IDs as
+  `Removed` (grouped as `Removed webhook` in the destination filter). When
+  destination settings fail to load, badges and settings jump actions stay
+  withdrawn.
+- **Direct settings jumps & filtered-cause guidance:** Failed/retrying rows for
+  still-configured destinations offer an inline `Open settings` action that
+  scrolls to `#email-notifications`, `#apprise-notifications`,
+  `#webhook-notifications`, or the matching `[data-webhook-id]` card and moves
+  keyboard focus there. When a failure cause is filtered without the degraded
+  health card mounted, `AlertDeliveryLogCard` displays the matching guidance
+  from `getAlertDeliveryLogFailureClassGuidance`.
+- **Phone touch targets:** Failure-cause filter buttons in both
+  `AlertDeliveryHealthCard` and `AlertDeliveryLogCard` and destination filter
+  buttons use `min-h-11 sm:min-h-0` for 44px mobile touch targets.
+- Verified by `AlertDeliveryLogCard.test.tsx`,
+  `AlertDeliveryHealthCard.test.tsx`,
+  `DestinationsTab.recoveryediting.test.tsx`,
+  `alertDestinationsPresentation.test.ts`, and comparable before/after browser
+  captures on `/alerts/notifications`.
+
 ### Resource drawers read open alerts from the active-alert map
 
 `getAlertsForUnifiedResource` in `frontend-modern/src/utils/alerts.ts` is the

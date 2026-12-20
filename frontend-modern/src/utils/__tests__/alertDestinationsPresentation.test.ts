@@ -38,6 +38,7 @@ import {
   ALERT_DESTINATIONS_RETRYING_LABEL,
   ALERT_DESTINATIONS_RETRY_LABEL,
   ALERT_DESTINATIONS_WEBHOOK_LOAD_ERROR,
+  getAlertDeliveryLogFailureClassGuidance,
   getAlertDeliveryLogFailureClassLabel,
   getAlertDeliveryLogOutcomeLabel,
   getAlertDestinationsDeliveryLogDescription,
@@ -738,5 +739,15 @@ describe('alert destinations delivery paused copy', () => {
       true,
     );
     expect(configuration.guidance).toContain('redirects http:// to https://');
+  });
+
+  it('returns plain-language guidance for each delivery failure class and falls back for unknown classes', () => {
+    expect(getAlertDeliveryLogFailureClassGuidance('rejected')).toContain('HTTP 400 or 404');
+    expect(getAlertDeliveryLogFailureClassGuidance('connectivity')).toContain(
+      'from the Pulse server or container',
+    );
+    expect(getAlertDeliveryLogFailureClassGuidance('future_unknown_class')).toContain(
+      'could not match these errors to a known cause',
+    );
   });
 });
