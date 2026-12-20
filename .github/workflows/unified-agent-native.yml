@@ -113,10 +113,28 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
+        id: go-setup
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+      # Reuse main's pruned non-race Go build objects (shard 1 compiles
+      # internal/api and its dependency graph) read-only so producing the
+      # exact-source Windows update packet does not rebuild unchanged packages
+      # from scratch. Go validates every object by content hash; no test result
+      # or packet artifact is ever cached, and no new cache entry is saved here.
+      - name: Locate non-race Go build cache
+        id: go-build-cache
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+      - name: Restore non-race Go build objects
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-${{ github.sha }}
+          restore-keys: |
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
       - name: Set up Node for real API embed
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -371,10 +389,33 @@ jobs:
           retention-days: 7
 
       - name: Set up Go
+        id: go-setup
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
+
+      # Reuse main's pruned non-race Go build objects on Linux x64 read-only so
+      # the immutable-image preflight, native agent runtime, and Unix installer
+      # contract builds do not recompile unchanged packages from scratch. Go
+      # validates every object by content hash; no test result is ever cached,
+      # and no new cache entry is written here.
+      - name: Locate non-race Go build cache
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        id: go-build-cache
+        shell: bash
+        run: echo "path=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore non-race Go build objects
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-${{ github.sha }}
+          restore-keys: |
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-1-
+            backend-bench-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
 
       # These source-only checks need neither Node nor generated assets. Reject
       # a broken pin before frontend acquisition/build and native runtime work;
@@ -526,6 +567,20 @@ jobs:
           ./internal/hostagent
           ./internal/kubernetesagent
           ./internal/remoteconfig
+
+      # Reuse main's pruned race-instrumented Go build objects on Linux x64
+      # read-only so the helper boundary race suite does not recompile the race
+      # stdlib and unchanged packages from scratch. Go keys race and non-race
+      # objects separately in GOCACHE by content hash; tests still run with
+      # -count=1 and no new cache entry is saved here.
+      - name: Restore backend race build objects
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-build-cache.outputs.path }}
+          key: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+          restore-keys: backend-race-objects-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.go-setup.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum') }}-
 
       # The privileged helper is Linux-only. Keep its protocol, executable
       # identity and shared filesystem fences in both native Linux jobs, even
