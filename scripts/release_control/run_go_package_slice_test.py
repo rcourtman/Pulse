@@ -150,71 +150,82 @@ if args[0] == 'test' and '-c' in args:
     if os.environ.get('EMPTY_PACKAGE') == '1':
         sys.exit(0)
     out = args[args.index('-o') + 1]
-    pkg = args[-1]
-    full_pkg = pkg if pkg.startswith('github.com/') else 'github.com/rcourtman/pulse-go-rewrite/' + pkg[2:]
-    script_lines = [
-        SHEBANG,
-        'import json, os, signal, sys',
-        f'pkg = {pkg!r}',
-        f'full_pkg = {full_pkg!r}',
-        'args = sys.argv[1:]',
-        'with open(os.environ["CALLS"], "a") as f:',
-        '    f.write(json.dumps(["testbin", pkg, *args]) + chr(10))',
-        'if os.environ.get("RACE_ENV_CALLS"):',
-        '    with open(os.environ["RACE_ENV_CALLS"], "a") as f:',
-        '        f.write(json.dumps(os.environ.get("GORACE")) + chr(10))',
-        'if "-test.list=." in args:',
-        '    if os.environ.get("LISTING_EXIT"):',
-        '        print("original listing failure", file=sys.stderr)',
-        '        sys.exit(int(os.environ["LISTING_EXIT"]))',
-        '    default_names = json.dumps(["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"])',
-        '    names = json.loads(os.environ.get("SOURCE_NAMES", default_names))',
-        '    print(chr(10).join(names))',
-        '    sys.exit(0)',
-        'if os.environ.get("ENV_CALLS"):',
-        '    with open(os.environ["ENV_CALLS"], "a") as f:',
-        '        f.write(json.dumps(os.environ.get("GOFLAGS", "")) + chr(10))',
-        'if os.environ.get("ASSERT_SIGINT_NOT_IGNORED") == "1" and signal.getsignal(signal.SIGINT) == signal.SIG_IGN:',
-        '    print("SIGINT was unexpectedly ignored", file=sys.stderr)',
-        '    sys.exit(99)',
-        'ordinary = "-test.run" not in args and "-test.skip" not in args',
-        'events = os.environ.get("EVENTS")',
-        'if events:',
-        '    import atexit, fcntl, time',
-        '    def event(kind):',
-        '        with open(events, "a") as f:',
-        '            fcntl.flock(f, fcntl.LOCK_EX)',
-        '            f.write(json.dumps({"kind": kind, "pid": os.getpid(), "ordinary": ordinary,',
-        '                                "goflags": os.environ.get("GOFLAGS", ""),',
-        '                                "at": time.monotonic()}) + chr(10))',
-        '    event("start"); atexit.register(event, "end")',
-        '    time.sleep(0.4 if ordinary else 0.06)',
-        'default_names = json.dumps(["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"])',
-        'names = json.loads(os.environ.get("SOURCE_NAMES", default_names))',
-        'if not ordinary:',
-        '    import re',
-        '    flag = "-test.run" if "-test.run" in args else "-test.skip"',
-        '    pattern = args[args.index(flag) + 1]',
-        '    names = [n for n in names if bool(re.fullmatch(pattern, n)) == (flag == "-test.run")]',
-        'target_pkg = full_pkg',
-        'mode = os.environ.get("MODE", "")',
-        'if mode == "wrong-package": target_pkg = "example.invalid/other"',
-        'if mode == "extra": names.append("TestUnexpected")',
-        'if mode == "missing": names.pop()',
-        'if mode == "duplicate": names.append(names[0])',
-        'def emit(action, **kw): print(json.dumps({"Action": action, "Package": target_pkg, **kw}))',
-        'emit("start")',
-        'for name in names:',
-        '    emit("run", Test=name)',
-        '    if mode != "unfinished":',
-        '        emit("skip" if mode == "skip" else ("fail" if mode == "failed-root" else "pass"),',
-        '             Test=name, Elapsed=0.01)',
-        'if mode != "truncated": emit("pass", Elapsed=0.02)',
-        'sys.exit(int(os.environ.get("ORDINARY_EXIT" if ordinary else "TEST_EXIT", "0")))',
-    ]
-    with open(out, 'w') as f:
-        f.write(chr(10).join(script_lines) + chr(10))
-    os.chmod(out, 0o700)
+    pkgs = args[args.index('-o') + 2:]
+    fail_pkg = os.environ.get('FAIL_COMPILE_PKG', '')
+    if fail_pkg and fail_pkg in pkgs:
+        print(f'compile failure in {fail_pkg}', file=sys.stderr)
+        sys.exit(2)
+    is_dir = out.endswith(os.sep) or os.path.isdir(out)
+    empty_pkgs = set(filter(None, os.environ.get('EMPTY_PACKAGES', '').split(',')))
+    for pkg in pkgs:
+        if pkg in empty_pkgs:
+            print(f'?   \t{pkg}\t[no test files]')
+            continue
+        full_pkg = pkg if pkg.startswith('github.com/') else 'github.com/rcourtman/pulse-go-rewrite/' + pkg[2:]
+        target = os.path.join(out, pkg.rsplit('/', 1)[-1] + '.test') if is_dir else out
+        script_lines = [
+            SHEBANG,
+            'import json, os, signal, sys',
+            f'pkg = {pkg!r}',
+            f'full_pkg = {full_pkg!r}',
+            'args = sys.argv[1:]',
+            'with open(os.environ["CALLS"], "a") as f:',
+            '    f.write(json.dumps(["testbin", pkg, *args]) + chr(10))',
+            'if os.environ.get("RACE_ENV_CALLS"):',
+            '    with open(os.environ["RACE_ENV_CALLS"], "a") as f:',
+            '        f.write(json.dumps(os.environ.get("GORACE")) + chr(10))',
+            'if "-test.list=." in args:',
+            '    if os.environ.get("LISTING_EXIT"):',
+            '        print("original listing failure", file=sys.stderr)',
+            '        sys.exit(int(os.environ["LISTING_EXIT"]))',
+            '    default_names = json.dumps(["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"])',
+            '    names = json.loads(os.environ.get("SOURCE_NAMES", default_names))',
+            '    print(chr(10).join(names))',
+            '    sys.exit(0)',
+            'if os.environ.get("ENV_CALLS"):',
+            '    with open(os.environ["ENV_CALLS"], "a") as f:',
+            '        f.write(json.dumps(os.environ.get("GOFLAGS", "")) + chr(10))',
+            'if os.environ.get("ASSERT_SIGINT_NOT_IGNORED") == "1" and signal.getsignal(signal.SIGINT) == signal.SIG_IGN:',
+            '    print("SIGINT was unexpectedly ignored", file=sys.stderr)',
+            '    sys.exit(99)',
+            'ordinary = "-test.run" not in args and "-test.skip" not in args',
+            'events = os.environ.get("EVENTS")',
+            'if events:',
+            '    import atexit, fcntl, time',
+            '    def event(kind):',
+            '        with open(events, "a") as f:',
+            '            fcntl.flock(f, fcntl.LOCK_EX)',
+            '            f.write(json.dumps({"kind": kind, "pid": os.getpid(), "ordinary": ordinary,',
+            '                                "goflags": os.environ.get("GOFLAGS", ""),',
+            '                                "at": time.monotonic()}) + chr(10))',
+            '    event("start"); atexit.register(event, "end")',
+            '    time.sleep(0.4 if ordinary else 0.06)',
+            'default_names = json.dumps(["TestZ", "TestA", "FuzzB", "ExampleC", "TestLast"])',
+            'names = json.loads(os.environ.get("SOURCE_NAMES", default_names))',
+            'if not ordinary:',
+            '    import re',
+            '    flag = "-test.run" if "-test.run" in args else "-test.skip"',
+            '    pattern = args[args.index(flag) + 1]',
+            '    names = [n for n in names if bool(re.fullmatch(pattern, n)) == (flag == "-test.run")]',
+            'target_pkg = full_pkg',
+            'mode = os.environ.get("MODE", "")',
+            'if mode == "wrong-package": target_pkg = "example.invalid/other"',
+            'if mode == "extra": names.append("TestUnexpected")',
+            'if mode == "missing": names.pop()',
+            'if mode == "duplicate": names.append(names[0])',
+            'def emit(action, **kw): print(json.dumps({"Action": action, "Package": target_pkg, **kw}))',
+            'emit("start")',
+            'for name in names:',
+            '    emit("run", Test=name)',
+            '    if mode != "unfinished":',
+            '        emit("skip" if mode == "skip" else ("fail" if mode == "failed-root" else "pass"),',
+            '             Test=name, Elapsed=0.01)',
+            'if mode != "truncated": emit("pass", Elapsed=0.02)',
+            'sys.exit(int(os.environ.get("ORDINARY_EXIT" if ordinary else "TEST_EXIT", "0")))',
+        ]
+        with open(target, 'w') as f:
+            f.write(chr(10).join(script_lines) + chr(10))
+        os.chmod(target, 0o700)
     sys.exit(0)
 if args[:2] == ['tool', 'test2json']:
     with open(os.environ['CALLS'], 'a') as f: f.write(json.dumps(args)+'\\n')
@@ -795,7 +806,13 @@ class WorkflowTest(unittest.TestCase):
                     sliced = ['internal/monitoring', 'scripts/installtests']
                     # Scheduling changes partition sizes, not the need to
                     # compile once, list roots, and execute every selected package.
-                    self.assertCountEqual([call[-1] for call in observed if call[0] == 'test' and '-c' in call],
+                    compiled_pkgs = [
+                        pkg
+                        for call in observed
+                        if call[0] == 'test' and '-c' in call
+                        for pkg in call[call.index('-o') + 2:]
+                    ]
+                    self.assertCountEqual(compiled_pkgs,
                                           ['./' + name for name in sliced] + ordinary)
                     self.assertCountEqual([call[1] for call in observed if call[0] == 'testbin' and '-test.list=.' in call],
                                           ['./' + name for name in sliced] + ordinary)
@@ -1123,6 +1140,97 @@ sys.exit(0 if release.exists() else 13)
             calls.write_text('')
             bad = shard.run_task((name, command), fixture.root / 'output-bad')
             self.assertEqual(bad['exit'], 9)
+
+    def test_partition_compile_batches_splits_basename_collisions_preserving_order(self):
+        spec = importlib.util.spec_from_file_location('batch_rest_shard', SHARD)
+        shard = importlib.util.module_from_spec(spec); spec.loader.exec_module(shard)
+        packages = [
+            runner.MODULE + 'pkg/proxmox',
+            runner.MODULE + 'internal/a',
+            runner.MODULE + 'internal/proxmox',
+            runner.MODULE + 'internal/b',
+            runner.MODULE + 'cmd/proxmox',
+            runner.MODULE + 'internal/config',
+            runner.MODULE + 'pkg/config',
+        ]
+        batches = shard.partition_compile_batches(packages)
+        self.assertEqual(batches, [
+            [
+                runner.MODULE + 'pkg/proxmox',
+                runner.MODULE + 'internal/a',
+                runner.MODULE + 'internal/b',
+                runner.MODULE + 'internal/config',
+            ],
+            [
+                runner.MODULE + 'internal/proxmox',
+                runner.MODULE + 'pkg/config',
+            ],
+            [
+                runner.MODULE + 'cmd/proxmox',
+            ],
+        ])
+        for batch in batches:
+            stems = [pkg.rsplit('/', 1)[-1] for pkg in batch]
+            self.assertEqual(len(stems), len(set(stems)))
+
+    def test_batched_ordinary_compile_uses_single_go_call_and_falls_back_on_batch_error(self):
+        fixture = ExecutedRunnerTest()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        names, orders = ordinary_fixture_orders(ROOT)
+        shard_index = next(i for i, order in enumerate(orders) if len(order) >= 3)
+        ordinary = orders[shard_index]
+
+        # Happy path: all ordinary packages with distinct basenames compile in
+        # a single `go test -race -json=false -c -o <dir>/ <pkgs...>` call.
+        calls_ok = fixture.root / 'batch-calls-ok'
+        out_ok = fixture.root / 'batch-out-ok'
+        env_ok = {**os.environ, 'PATH': str(fixture.root) + ':' + os.environ['PATH'],
+                  'CALLS': str(calls_ok), 'GOMAXPROCS': '2'}
+        res_ok = subprocess.run(
+            ['python3', str(SHARD), '--index', str(shard_index),
+             '--ordinary-command', 'go test -race -timeout 50m $pkgs',
+             '--output', str(out_ok)],
+            input='\n'.join(ordinary) + '\n',
+            cwd=ROOT, env=env_ok, capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(res_ok.returncode, 0, res_ok.stdout + res_ok.stderr)
+        observed_ok = [json.loads(line) for line in calls_ok.read_text().splitlines()]
+        ordinary_compile_calls = [
+            call for call in observed_ok
+            if call[0] == 'test' and '-c' in call
+            and not any(pkg.startswith('./') for pkg in call[call.index('-o') + 2:])
+        ]
+        self.assertEqual(len(ordinary_compile_calls), 1, ordinary_compile_calls)
+        self.assertEqual(ordinary_compile_calls[0][ordinary_compile_calls[0].index('-o') + 2:],
+                         ordinary)
+
+        # Failure path: when one package in a batch fails to compile, the batch
+        # fails closed and falls back to per-package compilation so healthy
+        # siblings still execute while the broken package reports its error.
+        broken = ordinary[1]
+        calls_fail = fixture.root / 'batch-calls-fail'
+        out_fail = fixture.root / 'batch-out-fail'
+        env_fail = {**env_ok, 'CALLS': str(calls_fail), 'FAIL_COMPILE_PKG': broken}
+        res_fail = subprocess.run(
+            ['python3', str(SHARD), '--index', str(shard_index),
+             '--ordinary-command', 'go test -race -timeout 50m $pkgs',
+             '--output', str(out_fail)],
+            input='\n'.join(ordinary) + '\n',
+            cwd=ROOT, env=env_fail, capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(res_fail.returncode, 1, res_fail.stdout + res_fail.stderr)
+        receipt = json.loads((out_fail / 'ordinary-packages.json').read_text())
+        self.assertTrue(receipt['collection_complete'])
+        by_pkg = {task['package']: task for task in receipt['tasks']}
+        self.assertFalse(by_pkg[broken]['started'])
+        self.assertEqual(by_pkg[broken]['listing_exit'], 2)
+        for healthy in ordinary:
+            if healthy == broken:
+                continue
+            self.assertTrue(by_pkg[healthy]['started'], healthy)
+            self.assertEqual(by_pkg[healthy]['exit'], 0, healthy)
+            self.assertEqual(by_pkg[healthy]['coverage_exit'], 0, healthy)
 
     def test_helpers_are_part_of_the_exact_main_controls_copied_to_patches(self):
         stable_patch = (ROOT / 'scripts/release_control/stable_patch.py').read_text()

@@ -610,6 +610,123 @@ func TestTrailing(t *testing.T) { record(t) }
                 "go test cache.Trim() wiped warm non-race objects before later precompile steps",
             )
 
+    @unittest.skipUnless(shutil.which("go"), "native batch fixture requires Go (provided by script-smoke CI)")
+    def test_real_batched_ordinary_compile_handles_collisions_empty_packages_and_fallback(self):
+        # Exercise real Go's `go test -race -c -o <dir>/ <pkgs...>` batching
+        # across colliding basenames (a/shared vs b/shared), a test-free empty
+        # package, and a batch compile failure that falls back per package.
+        driver = """
+import importlib.util, json, os, sys, tempfile
+from pathlib import Path
+spec = importlib.util.spec_from_file_location('ordinary_worker', sys.argv[1])
+worker = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(worker)
+worker.ROOT = Path(sys.argv[2])
+out = Path(sys.argv[3])
+pkgs = json.loads(sys.argv[4])
+batches = worker.partition_compile_batches(pkgs)
+results = {}
+with tempfile.TemporaryDirectory(prefix='real-batch-') as td:
+    for idx, batch in enumerate(batches):
+        compiled = worker.compile_ordinary_batch(batch, Path(td) / f'b-{idx}', os.environ)
+        for pkg in batch:
+            pre = compiled[pkg] if compiled is not None else worker._UNSET
+            results[pkg] = worker.run_task(
+                (pkg, ['bash', '-euo', 'pipefail', '-c', worker.ORDINARY_COMMAND]),
+                out,
+                precompiled=pre,
+            )
+print('BATCH_SUMMARY=' + json.dumps({'batches': batches, 'results': results}))
+"""
+        with tempfile.TemporaryDirectory(prefix="batched ordinary Go ") as temporary:
+            root = Path(temporary)
+            (root / "go.mod").write_text("module example.invalid/batchordinary\n\ngo 1.23\n")
+            (root / "a/shared").mkdir(parents=True)
+            (root / "a/shared/shared_test.go").write_text(
+                'package shared\nimport "testing"\nfunc TestSharedA(t *testing.T) {}\n'
+            )
+            (root / "b/shared").mkdir(parents=True)
+            (root / "b/shared/shared_test.go").write_text(
+                'package shared\nimport "testing"\nfunc TestSharedB(t *testing.T) {}\n'
+            )
+            (root / "empty").mkdir()
+            (root / "empty/empty.go").write_text("package empty\nconst V = 1\n")
+            (root / "broken").mkdir()
+            (root / "broken/broken_test.go").write_text(
+                "package broken\nfunc Broken( { // intentional syntax error\n"
+            )
+            env = {
+                **fixture_go_environment(),
+                "GOTOOLCHAIN": "local",
+                "GOWORK": "off",
+                "GOENV": "off",
+                "GOPROXY": "off",
+                "GOSUMDB": "off",
+                "GOMAXPROCS": "2",
+                "GOFLAGS": "-mod=readonly",
+            }
+            healthy_pkgs = [
+                "example.invalid/batchordinary/a/shared",
+                "example.invalid/batchordinary/empty",
+                "example.invalid/batchordinary/b/shared",
+            ]
+            out_ok = root / "out-ok"
+            res_ok = subprocess.run(
+                [sys.executable, "-I", "-c", driver,
+                 str(ROOT / "scripts/release_control/run_go_rest_shard.py"),
+                 str(root), str(out_ok), json.dumps(healthy_pkgs)],
+                cwd=root, env=env, capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(res_ok.returncode, 0, res_ok.stdout + res_ok.stderr)
+            summary_ok = json.loads(next(
+                line.split("=", 1)[1] for line in res_ok.stdout.splitlines()
+                if line.startswith("BATCH_SUMMARY=")
+            ))
+            # a/shared and empty share batch 0; b/shared collides with a/shared so goes to batch 1.
+            self.assertEqual(len(summary_ok["batches"]), 2)
+            for pkg in healthy_pkgs:
+                obs = summary_ok["results"][pkg]
+                self.assertTrue(obs["started"], pkg)
+                self.assertEqual(obs["exit"], 0, pkg)
+                self.assertEqual(obs["coverage_exit"], 0, pkg)
+            self.assertEqual(
+                (out_ok / "ordinary/example.invalid/batchordinary/a/shared/listed.tests").read_text().splitlines(),
+                ["TestSharedA"],
+            )
+            self.assertEqual(
+                (out_ok / "ordinary/example.invalid/batchordinary/b/shared/listed.tests").read_text().splitlines(),
+                ["TestSharedB"],
+            )
+            self.assertEqual(
+                json.loads((out_ok / "ordinary/example.invalid/batchordinary/empty/empty-coverage.json").read_text())
+                ["package_terminal_action"],
+                "skip",
+            )
+
+            # Mixing a broken package into batch 0 forces fail-closed fallback:
+            # broken fails with non-zero listing_exit while a/shared still passes.
+            mixed_pkgs = [
+                "example.invalid/batchordinary/a/shared",
+                "example.invalid/batchordinary/broken",
+            ]
+            out_fail = root / "out-fail"
+            res_fail = subprocess.run(
+                [sys.executable, "-I", "-c", driver,
+                 str(ROOT / "scripts/release_control/run_go_rest_shard.py"),
+                 str(root), str(out_fail), json.dumps(mixed_pkgs)],
+                cwd=root, env=env, capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(res_fail.returncode, 0, res_fail.stdout + res_fail.stderr)
+            summary_fail = json.loads(next(
+                line.split("=", 1)[1] for line in res_fail.stdout.splitlines()
+                if line.startswith("BATCH_SUMMARY=")
+            ))
+            self.assertEqual(len(summary_fail["batches"]), 1)
+            self.assertTrue(summary_fail["results"][mixed_pkgs[0]]["started"])
+            self.assertEqual(summary_fail["results"][mixed_pkgs[0]]["exit"], 0)
+            self.assertFalse(summary_fail["results"][mixed_pkgs[1]]["started"])
+            self.assertNotEqual(summary_fail["results"][mixed_pkgs[1]]["listing_exit"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,7 @@ the source-derived ordinary package inventory.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import json
 import os
 from pathlib import Path
@@ -24,8 +24,10 @@ ROOT = Path(__file__).resolve().parents[2]
 MODULE = "github.com/rcourtman/pulse-go-rewrite/"
 SLICED = ("internal/monitoring", "scripts/installtests")
 SLOTS = 4
+BATCH_COMPILE_PARALLELISM = 2
 ORDINARY_COMMAND = "go test -race -timeout 50m $pkgs"
 RECORDER = ROOT / ".github/scripts/record-internal-api-test-seconds.py"
+_UNSET = object()
 
 
 def empty_package_coverage(stream, name: str, output: Path) -> int:
@@ -93,23 +95,180 @@ def package_dir(name: str, env: dict) -> Path:
     return ROOT
 
 
+def partition_compile_batches(packages: list[str]) -> list[list[str]]:
+    """Group ordinary packages into basename-collision-free compile batches.
+
+    `go test -c -o <dir>/ <pkgs...>` names each compiled binary `<basename>.test`
+    inside `<dir>`, where `<basename>` is the final path element of the package
+    import path. Splitting colliding basenames across separate batches preserves
+    longest-first scheduling order while compiling almost all packages in one
+    Go invocation.
+    """
+    batches: list[list[str]] = []
+    batch_basenames: list[set[str]] = []
+    for name in packages:
+        stem = name.rsplit("/", 1)[-1]
+        for batch, seen in zip(batches, batch_basenames):
+            if stem not in seen:
+                batch.append(name)
+                seen.add(stem)
+                break
+        else:
+            batches.append([name])
+            batch_basenames.append({stem})
+    return batches
+
+
+def sanitize_ordinary_goflags(base_flags: str, *, parallelism: int = 1) -> str:
+    """Append fail-closed ordinary Go test flags after any ambient GOFLAGS."""
+    # Reuse compiled objects, never an earlier test verdict. Go's result cache
+    # cannot see fixture bytes read by shell children. Append after ambient
+    # flags so even -count=0 cannot omit tests.
+    # This worker owns complete ordinary test execution, not ambient
+    # selections, listing, wrappers or fuzz sessions. Empty selectors restore
+    # Go's unfiltered defaults; compiler/module flags survive.
+    # Keep fail-fast off so a failed root cannot hide later assertions.
+    # Build-only and dry-run modes can also return success without any test
+    # execution. Keep these distinct from the compile-only gate.
+    return (
+        f"{base_flags} -p={parallelism} -count=1"
+        " -run= -skip= -list= -exec= -fuzz= -short=false -failfast=false"
+        " -c=false -n=false"
+    )
+
+
+def compile_ordinary_batch(batch: list[str], batch_dir: Path,
+                           base_env: dict) -> dict[str, Path | None] | None:
+    """Compile a basename-unique batch of ordinary packages in one Go call.
+
+    Returns a mapping of package -> precompiled binary Path (or None when Go
+    produced no test binary because the package has no test files). Returns
+    None on any compile or launch error so the caller fails closed and falls
+    back to per-package compilation, preserving sibling execution and exact
+    per-package diagnostics.
+    """
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    env = dict(base_env)
+    env["GOFLAGS"] = sanitize_ordinary_goflags(
+        env.get("GOFLAGS", ""), parallelism=BATCH_COMPILE_PARALLELISM
+    )
+    output_dir = str(batch_dir) + os.sep
+    try:
+        compiled = subprocess.run(
+            ["go", "test", "-race", "-json=false", "-c", "-o", output_dir, *batch],
+            cwd=ROOT, env=env, capture_output=True, text=True,
+        )
+    except OSError:
+        return None
+    if compiled.returncode != 0:
+        return None
+    binaries: dict[str, Path | None] = {}
+    for name in batch:
+        candidate = batch_dir / (name.rsplit("/", 1)[-1] + ".test")
+        binaries[name] = candidate if candidate.is_file() else None
+    return binaries
+
+
+def _run_empty_ordinary(name: str, command: list[str], env: dict,
+                        output: Path) -> dict:
+    """Verify a test-free ordinary package through Go's real JSON stream."""
+    selection = output / "listed.tests"
+    selection.write_text("")
+    runtime_env = {**env, "GOFLAGS": env["GOFLAGS"] + " -json=true"}
+    with subprocess.Popen(command, cwd=ROOT, env=runtime_env, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True) as process:
+        try:
+            coverage_exit = empty_package_coverage(process.stdout, name, output)
+        except OSError as error:
+            print(f"Ordinary coverage collection failed: {error}", file=sys.stderr)
+            coverage_exit = None
+        finally:
+            process.stdout.close()
+            test_exit = process.wait()
+    return {"started": True, "exit": test_exit, "listing_exit": 0,
+            "coverage_exit": coverage_exit, "listed_roots": 0}
+
+
+def _execute_ordinary_binary(name: str, binary: Path, env: dict,
+                             listing_env: dict, output: Path) -> dict:
+    pkg_dir = package_dir(name, env)
+    listing = subprocess.run([str(binary), "-test.list=."],
+                             cwd=pkg_dir, env=listing_env, capture_output=True, text=True)
+    if listing.returncode:
+        sys.stdout.write(listing.stdout)
+        sys.stderr.write(listing.stderr)
+        return {"started": False, "exit": None, "listing_exit": listing.returncode,
+                "coverage_exit": None}
+    names = [line for line in listing.stdout.splitlines()
+             if line.startswith(("Test", "Fuzz", "Example")) and line.isidentifier()]
+    if len(names) != len(set(names)):
+        print("Ordinary package listing repeats roots; no runtime tests started.", file=sys.stderr)
+        return {"started": False, "exit": None, "listing_exit": 0, "coverage_exit": 2}
+    selection = output / "listed.tests"
+    selection.write_text("".join(test + "\n" for test in names))
+    recorder = [sys.executable, str(RECORDER), str(output / "timings.txt"), str(selection), name]
+    # Run the compiled test binary directly and pipe its output into
+    # `go tool test2json -t -p <pkg>` (stdin mode) rather than spawning the
+    # binary as a child of `test2json`. Go's `cmd/test2json` ignores SIGINT
+    # before execing a child command, which leaks SIG_IGN to tests and their
+    # non-interactive shell subprocesses.
+    binary_command = [str(binary), "-test.paniconexit0", "-test.v=test2json",
+                      "-test.timeout=50m"]
+    converter_command = ["go", "tool", "test2json", "-t", "-p", name]
+    with subprocess.Popen(binary_command, cwd=pkg_dir, env=env,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
+        converter_exit = None
+        try:
+            with subprocess.Popen(converter_command, cwd=ROOT, env=env,
+                                  stdin=process.stdout, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True) as converter:
+                process.stdout.close()
+                try:
+                    coverage_exit = (subprocess.run(recorder, cwd=ROOT, stdin=converter.stdout).returncode
+                                     if names else empty_package_coverage(converter.stdout, name, output))
+                except OSError as error:
+                    # Runtime already started. A failed recorder/read/write must not
+                    # be misreported as a Go process that never launched.
+                    print(f"Ordinary coverage collection failed: {error}", file=sys.stderr)
+                    coverage_exit = None
+                finally:
+                    converter.stdout.close()
+                    converter_exit = converter.wait()
+        except OSError as error:
+            print(f"Ordinary coverage collection failed: {error}", file=sys.stderr)
+            coverage_exit = None
+        finally:
+            if not process.stdout.closed:
+                process.stdout.close()
+            test_exit = process.wait()
+    if test_exit == 0 and converter_exit != 0:
+        test_exit = converter_exit if converter_exit is not None else 1
+    return {"started": True, "exit": test_exit, "listing_exit": 0,
+            "coverage_exit": coverage_exit, "listed_roots": len(names)}
+
+
 def ordinary_execution(name: str, command: list[str], env: dict,
-                       output: Path) -> dict:
+                       output: Path, *, precompiled=_UNSET) -> dict:
     """Require the listed roots, not just a successful Go driver exit.
 
     A TestMain/helper can return zero without calling m.Run. Go then reports a
     successful package even though listed tests never ran. Use the same recorder
     as the sliced packages, preserving explicit skips and original Go exits.
-    Compile and link the race test binary once with `go test -race -c`, then
-    reuse that exact binary for both root discovery (`-test.list=.`) and
-    JSON-recorded execution (`go tool test2json`). Empty packages (no test
-    files) produce no binary and fall through to the zero-test Go JSON stream.
+    Compile and link the race test binary once with `go test -race -c` (either
+    in a collision-free shard batch or per package), then reuse that exact
+    binary for both root discovery (`-test.list=.`) and JSON-recorded execution
+    (`go tool test2json`). Empty packages (no test files) produce no binary and
+    fall through to the zero-test Go JSON stream.
     """
     output.mkdir(parents=True, exist_ok=True)
     # Discovery runs the compiled race binary only to enumerate roots. Don't
     # spend the race runtime's default one-second exit delay on discovery, and
     # leave the test execution environment's GORACE untouched.
     listing_env = {**env, "GORACE": (env.get("GORACE", "") + " atexit_sleep_ms=0").strip()}
+    if precompiled is not _UNSET:
+        if precompiled is None:
+            return _run_empty_ordinary(name, command, env, output)
+        return _execute_ordinary_binary(name, precompiled, env, listing_env, output)
     with tempfile.TemporaryDirectory(prefix="go-ordinary-bin-") as bin_dir:
         binary = Path(bin_dir) / (name.rsplit("/", 1)[-1] + ".test")
         compiled = subprocess.run(
@@ -125,76 +284,8 @@ def ordinary_execution(name: str, command: list[str], env: dict,
             # Package has no test files; Go links nothing for it. Keep the
             # real Go JSON stream so empty_package_coverage verifies the exact
             # start/skip sequence.
-            names: list[str] = []
-            selection = output / "listed.tests"
-            selection.write_text("")
-            runtime_env = {**env, "GOFLAGS": env["GOFLAGS"] + " -json=true"}
-            with subprocess.Popen(command, cwd=ROOT, env=runtime_env, stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT, text=True) as process:
-                try:
-                    coverage_exit = empty_package_coverage(process.stdout, name, output)
-                except OSError as error:
-                    print(f"Ordinary coverage collection failed: {error}", file=sys.stderr)
-                    coverage_exit = None
-                finally:
-                    process.stdout.close()
-                    test_exit = process.wait()
-            return {"started": True, "exit": test_exit, "listing_exit": 0,
-                    "coverage_exit": coverage_exit, "listed_roots": 0}
-        pkg_dir = package_dir(name, env)
-        listing = subprocess.run([str(binary), "-test.list=."],
-                                 cwd=pkg_dir, env=listing_env, capture_output=True, text=True)
-        if listing.returncode:
-            sys.stdout.write(listing.stdout)
-            sys.stderr.write(listing.stderr)
-            return {"started": False, "exit": None, "listing_exit": listing.returncode,
-                    "coverage_exit": None}
-        names = [line for line in listing.stdout.splitlines()
-                 if line.startswith(("Test", "Fuzz", "Example")) and line.isidentifier()]
-        if len(names) != len(set(names)):
-            print("Ordinary package listing repeats roots; no runtime tests started.", file=sys.stderr)
-            return {"started": False, "exit": None, "listing_exit": 0, "coverage_exit": 2}
-        selection = output / "listed.tests"
-        selection.write_text("".join(test + "\n" for test in names))
-        recorder = [sys.executable, str(RECORDER), str(output / "timings.txt"), str(selection), name]
-        # Run the compiled test binary directly and pipe its output into
-        # `go tool test2json -t -p <pkg>` (stdin mode) rather than spawning the
-        # binary as a child of `test2json`. Go's `cmd/test2json` ignores SIGINT
-        # before execing a child command, which leaks SIG_IGN to tests and their
-        # non-interactive shell subprocesses.
-        binary_command = [str(binary), "-test.paniconexit0", "-test.v=test2json",
-                          "-test.timeout=50m"]
-        converter_command = ["go", "tool", "test2json", "-t", "-p", name]
-        with subprocess.Popen(binary_command, cwd=pkg_dir, env=env,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
-            converter_exit = None
-            try:
-                with subprocess.Popen(converter_command, cwd=ROOT, env=env,
-                                      stdin=process.stdout, stdout=subprocess.PIPE,
-                                      stderr=subprocess.STDOUT, text=True) as converter:
-                    process.stdout.close()
-                    try:
-                        coverage_exit = (subprocess.run(recorder, cwd=ROOT, stdin=converter.stdout).returncode
-                                         if names else empty_package_coverage(converter.stdout, name, output))
-                    except OSError as error:
-                        # Runtime already started. A failed recorder/read/write must not
-                        # be misreported as a Go process that never launched.
-                        print(f"Ordinary coverage collection failed: {error}", file=sys.stderr)
-                        coverage_exit = None
-                    finally:
-                        converter.stdout.close()
-                        converter_exit = converter.wait()
-            except OSError as error:
-                print(f"Ordinary coverage collection failed: {error}", file=sys.stderr)
-                coverage_exit = None
-            finally:
-                if not process.stdout.closed:
-                    process.stdout.close()
-                test_exit = process.wait()
-        if test_exit == 0 and converter_exit != 0:
-            test_exit = converter_exit if converter_exit is not None else 1
-    return {"started": True, "exit": test_exit, "listing_exit": 0,
-            "coverage_exit": coverage_exit, "listed_roots": len(names)}
+            return _run_empty_ordinary(name, command, env, output)
+        return _execute_ordinary_binary(name, binary, env, listing_env, output)
 
 
 def ordinary_packages(index: int, count: int = 2) -> list[str]:
@@ -231,7 +322,8 @@ def tasks(packages: list[str], index: int, output: Path,
                      for name in packages]
 
 
-def run_task(task: tuple[str, list[str]], output: Path | None = None) -> dict:
+def run_task(task: tuple[str, list[str]], output: Path | None = None,
+             *, precompiled=_UNSET) -> dict:
     name, command = task
     start = time.monotonic()
     try:
@@ -258,9 +350,13 @@ def run_task(task: tuple[str, list[str]], output: Path | None = None) -> dict:
                 # Direct callers get the same verification without retaining
                 # fixture artifacts in the source checkout.
                 with tempfile.TemporaryDirectory(prefix="ordinary-coverage-") as temporary:
-                    observation = ordinary_execution(name, command, env, Path(temporary))
+                    observation = ordinary_execution(
+                        name, command, env, Path(temporary), precompiled=precompiled
+                    )
             else:
-                observation = ordinary_execution(name, command, env, output / "ordinary" / name)
+                observation = ordinary_execution(
+                    name, command, env, output / "ordinary" / name, precompiled=precompiled
+                )
         else:
             result = subprocess.run(command, cwd=ROOT, env=env)
             observation = {"started": True, "exit": result.returncode}
@@ -331,11 +427,42 @@ def main() -> int:
     # Drain every admitted task even when a sibling fails. Collect in completion
     # order so a slow first task cannot hide already returned results. Retained
     # snapshots still use source order, including the final legacy tasks list.
-    with ThreadPoolExecutor(max_workers=SLOTS) as pool:
-        futures = {pool.submit(run_task, task, args.output): task[0] for task in admitted}
-        for future in as_completed(futures):
-            observed[futures[future]] = future.result()
-            retain_results(args.output, args.index, planned, observed, start)
+    # Compile ordinary packages in basename-unique batches concurrently with the
+    # sliced tasks so slices start immediately while ordinary packages avoid
+    # dozens of redundant Go module graph loads.
+    sliced_tasks = [task for task in admitted if task[0] in SLICED]
+    ordinary_tasks = {task[0]: task for task in admitted if task[0] not in SLICED}
+    batches = partition_compile_batches(packages)
+    with (tempfile.TemporaryDirectory(prefix="go-ordinary-batches-") as batch_root,
+          ThreadPoolExecutor(max_workers=SLOTS) as pool):
+        batch_root_path = Path(batch_root)
+        task_futures = {pool.submit(run_task, task, args.output): task[0]
+                        for task in sliced_tasks}
+        batch_futures: dict = {}
+        for batch_index, batch in enumerate(batches):
+            if len(batch) > 1 and args.ordinary_command == ORDINARY_COMMAND:
+                batch_dir = batch_root_path / f"batch-{batch_index}"
+                future = pool.submit(compile_ordinary_batch, batch, batch_dir, os.environ)
+                batch_futures[future] = batch
+            else:
+                for name in batch:
+                    task_futures[pool.submit(run_task, ordinary_tasks[name], args.output)] = name
+        while task_futures or batch_futures:
+            done, _ = wait(set(task_futures) | set(batch_futures), return_when=FIRST_COMPLETED)
+            for future in done:
+                if future in batch_futures:
+                    batch = batch_futures.pop(future)
+                    compiled = future.result()
+                    for name in batch:
+                        precompiled = compiled[name] if compiled is not None else _UNSET
+                        submitted = pool.submit(
+                            run_task, ordinary_tasks[name], args.output, precompiled=precompiled
+                        )
+                        task_futures[submitted] = name
+                else:
+                    name = task_futures.pop(future)
+                    observed[name] = future.result()
+                    retain_results(args.output, args.index, planned, observed, start)
     retain_results(args.output, args.index, planned, observed, start, complete=True)
     # Keep the final ordered list and verdict recipe compatible with source
     # contracts on the current stable when these main controls are copied.
