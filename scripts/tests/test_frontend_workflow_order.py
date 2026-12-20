@@ -315,7 +315,8 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         mirror = self.step("Check shipped docs before dependency work", job="changes")
         self.assertLess(steps.index(mirror), steps.index(scope))
         self.assertEqual(changes["outputs"]["help_only"],
-                         "${{ steps.help-scope.outputs.selected == 'true' && 'true' || 'false' }}")
+                         "${{ (steps.help-scope.outputs.selected == 'true' || "
+                         "steps.docs-help.outputs.selected == 'true') && 'true' || 'false' }}")
         self.assertEqual(changes["outputs"]["code"],
                          "${{ steps.help-scope.outputs.selected == 'true' && 'false' || steps.filter.outputs.code }}")
 
@@ -328,7 +329,7 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         checkout = self.step("Checkout the selected Help source", job="help-proof")
         self.assertEqual(checkout["uses"], self.step("Checkout repository", job="frontend-unit")["uses"])
         self.assertEqual(checkout["with"], {"ref": "${{ github.sha }}", "persist-credentials": False})
-        setup = self.step("Set up Node.js for main-push Help checks", job="help-proof")
+        setup = self.step("Set up Node.js for selected Help checks", job="help-proof")
         proof = self.step("Check Help test source and rendered guides", job="help-proof")
         self.assertEqual(proof["id"], "help-proof")
         unit_setup = self.step("Set up Node.js", job="frontend-unit")
@@ -342,6 +343,32 @@ class FrontendWorkflowOrderTest(unittest.TestCase):
         for step in (checkout, setup, proof):
             self.assertNotIn("if", step)
             self.assertNotIn("continue-on-error", step)
+
+    def test_documentation_only_main_changes_select_the_required_help_proof(self):
+        # #7139 changed only guides, so the application suites were skipped and
+        # the Help unit tests that pin guide content ran nowhere required.
+        changes = self.jobs["changes"]
+        docs = self.step("Identify a documentation-only change needing Help proof", job="changes")
+        self.assertEqual(docs["id"], "docs-help")
+        self.assertEqual(docs["if"],
+                         "steps.filter.outputs.code == 'false' && "
+                         "((github.event_name == 'pull_request' && github.base_ref == 'main') || "
+                         "(github.event_name == 'push' && github.ref == 'refs/heads/main'))")
+        self.assertEqual(docs["env"], {
+            "BASE_SHA": "${{ github.event_name == 'pull_request' && "
+                        "github.event.pull_request.base.sha || github.event.before }}",
+            "TESTED_SHA": "${{ github.sha }}",
+        })
+        self.assertNotIn("continue-on-error", docs)
+        self.assertIn('python3 scripts/ci_docs_only.py --route --base "$BASE_SHA" --head "$TESTED_SHA"',
+                      docs["run"])
+        steps = changes["steps"]
+        self.assertLess(steps.index(self.step("Classify changed files", job="changes")),
+                        steps.index(docs))
+        # Selection keeps code=false, which the Help verdict requires.
+        self.assertEqual(changes["outputs"]["code"],
+                         "${{ steps.help-scope.outputs.selected == 'true' && 'false' || steps.filter.outputs.code }}")
+        self.assertIn("help-proof", self.jobs["frontend"]["needs"])
 
     def test_selected_help_must_complete_before_frontend_can_pass(self):
         gate = self.step(HELP_VERDICT_STEP, job="frontend")
