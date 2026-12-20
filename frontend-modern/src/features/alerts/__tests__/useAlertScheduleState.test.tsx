@@ -203,4 +203,63 @@ describe('useAlertScheduleState', () => {
     result.sortEscalationLevelsByDelay();
     expect(hasUnsavedChanges()).toBe(false);
   });
+
+  it('defaults new escalation levels to enabled destinations and falls back to all when none are enabled', () => {
+    const [hasUnsavedChanges, setHasUnsavedChanges] = createSignal(false);
+    const [quietHours, setQuietHours] = createSignal(createDefaultQuietHours());
+    const [cooldown, setCooldown] = createSignal(createDefaultCooldown());
+    const [grouping, setGrouping] = createSignal(createDefaultGrouping());
+    const [initialNotify, setInitialNotify] = createSignal<'email' | 'webhook' | 'apprise' | 'all'>(
+      'all',
+    );
+    const [notifyOnResolve, setNotifyOnResolve] = createSignal(true);
+    const [escalation, setEscalation] = createSignal({
+      ...createDefaultEscalation(),
+      enabled: true,
+      levels: [],
+    });
+    const [destinations, setDestinations] = createSignal([
+      { id: 'email', label: 'Email', kind: 'email' as const, enabled: false },
+      { id: 'apprise', label: 'Apprise', kind: 'apprise' as const, enabled: false },
+      { id: 'webhook:pager', label: 'Pager', kind: 'webhook' as const, enabled: true },
+    ]);
+
+    const { result } = renderHook(() =>
+      useAlertScheduleState({
+        setHasUnsavedChanges,
+        quietHours,
+        setQuietHours,
+        cooldown,
+        setCooldown,
+        grouping,
+        setGrouping,
+        initialNotify,
+        setInitialNotify,
+        notifyOnResolve,
+        setNotifyOnResolve,
+        escalation,
+        setEscalation,
+        escalationDestinations: destinations,
+      }),
+    );
+
+    result.addEscalationLevel();
+    expect(hasUnsavedChanges()).toBe(true);
+    expect(escalation().levels[0]).toMatchObject({
+      after: 15,
+      notify: 'webhook',
+      destinationIds: ['webhook:pager'],
+    });
+
+    setDestinations([
+      { id: 'email', label: 'Email', kind: 'email', enabled: false },
+      { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: false },
+    ]);
+    result.addEscalationLevel();
+    expect(escalation().levels[1]).toMatchObject({
+      after: 45,
+      notify: 'all',
+      destinationIds: ['email', 'apprise'],
+    });
+  });
 });

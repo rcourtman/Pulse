@@ -30,6 +30,8 @@ function ScheduleTabContent(props: ScheduleTabProps) {
   }));
   const scheduleState = useAlertScheduleState(props);
   const destinationsAvailable = () => props.destinationsAvailable?.() !== false;
+  const destinationsStatus = () =>
+    props.destinationsStatus?.() ?? (destinationsAvailable() ? 'ready' : 'restricted');
   const canWritePolicy = () => props.canWritePolicy?.() !== false;
 
   createEffect(() => {
@@ -128,6 +130,7 @@ function ScheduleTabContent(props: ScheduleTabProps) {
           setEscalationNotify={scheduleState.setEscalationNotify}
           destinations={props.escalationDestinations()}
           destinationsAvailable={destinationsAvailable()}
+          destinationsStatus={destinationsStatus()}
           setEscalationDestinationIds={scheduleState.setEscalationDestinationIds}
           setEscalationRepeatCritical={scheduleState.setEscalationRepeatCritical}
           setEscalationRepeatEvery={scheduleState.setEscalationRepeatEvery}

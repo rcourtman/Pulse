@@ -1,4 +1,4 @@
-import { Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import {
@@ -14,6 +14,7 @@ import {
   getAlertConfigSummaryQuietHours,
   getAlertConfigSummaryRecoveryEnabled,
   getAlertConfigSummarySuppressing,
+  getAlertEscalationDestinationsSummaryIssues,
   getAlertEscalationOrderingIssue,
   getAlertInitialDeliveryWarning,
   getQuietHoursSameTimeWarning,
@@ -55,6 +56,10 @@ export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionPr
     getAlertInitialDeliveryWarning(props.initialNotify, props.destinations);
   const escalationOrderingIssue = () =>
     props.escalation.enabled ? getAlertEscalationOrderingIssue(props.escalation.levels) : null;
+  const escalationDestinationIssues = () =>
+    props.escalation.enabled
+      ? getAlertEscalationDestinationsSummaryIssues(props.escalation.levels, props.destinations)
+      : [];
 
   return (
     <SettingsPanel
@@ -150,6 +155,9 @@ export function AlertScheduleSummarySection(props: AlertScheduleSummarySectionPr
               <p class="font-medium text-amber-700 dark:text-amber-300">{issue().summaryMessage}</p>
             )}
           </Show>
+          <For each={escalationDestinationIssues()}>
+            {(message) => <p class="font-medium text-amber-700 dark:text-amber-300">{message}</p>}
+          </For>
         </Show>
       </Show>
       <Show
