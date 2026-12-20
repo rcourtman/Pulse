@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "parent": "93e2d3b67173bf5bb641ccf06819693163c588c2",
+  "content_fingerprint": "b86fcce9f9bec85c",
+  "verified_blobs": {
+    "internal/cloudcp/portal/dist/build_manifest.json": "08d107d89321a43c85b9051f658635e237bcda10",
+    "internal/cloudcp/portal/dist/portal_app.css": "e04a76038991b1c1aae66f7c2b81df639cb6529b",
+    "internal/cloudcp/portal/dist/portal_app.js": "f1d25c460ee6cc9eee358a994c5d24defbf65d24",
+    "internal/cloudcp/portal/frontend/src/account_view.test.ts": "ba8ea2161c20ea0de202446bd851247e29acf6fe",
+    "internal/cloudcp/portal/frontend/src/account_view.ts": "22e4f59cb2e4ae4caf7df23321c596da4095a650",
+    "internal/cloudcp/portal/frontend/src/shell_view.test.ts": "1051c3edfed1fc2340c1b8b5b6cfb906c53c7005",
+    "internal/cloudcp/portal/frontend/src/shell_view.ts": "1f449f388642f78bdff286a39f0664faea129b27",
+    "internal/cloudcp/portal/frontend/src/styles.css": "c4d7f976f235b852d67be9785091093118cab5ea"
+  },
+  "verified_at": "2026-12-20T08:57:58Z",
+  "surface": "Embedded Pulse Account /portal Clients overview, Client onboarding detail panel, and Access roster across desktop (1440x900) and phone (390x844), light and dark themes",
+  "command": "pulse-worker-browser /var/lib/pulse-maintainer/worker-outputs/web-product-uy3r16aq/verify_portal_ux.cjs internal/cloudcp/portal/dist internal/cloudcp/portal/templates/portal.html .tmp-browser-proof/captures portal-after",
+  "runtime": {
+    "playwright": "pulse-worker-browser",
+    "chromium": "headless"
+  },
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "checks": 14,
+  "result": "passed",
+  "fixture": "Real internal/cloudcp/portal/templates/portal.html template with rebuilt portal_app.js and portal_app.css served from loopback HTTP with live Date: Sun, 20 Dec 2026 09:00:00 GMT and Cache-Control: no-store; reserved example.com MSP account (Ridgeline Managed IT) covering active critical/warning client (Hilltop Care), stale client (Meridian Dental), output-setup client (Northbridge Legal), agent-setup client (Harbor Logistics), quiet ready client (Caldwell Engineering), and 4-member Access roster including a pending invitation (new.hire@example.com).",
+  "comparisons": "Before (93e2d3b671): Client onboarding omitted Active alerts completely (activeAlertsText: null) and offered only Open reports without an Alerts handoff; wrapped client row Created dates indented right under an orphan dot; phone checklist pills stretched to 306px; Access Pending badge was hidden (display: none, 0x0) by .access-inline-role-badge; phone Access roster kept .access-roster-head visible (display: grid, stacking Operator/Role/Remove vertically) with unlabeled role/remove controls. After: Client onboarding shows Active alerts with recency and semantic tint (1 critical, 2 warning · as of 3m ago on Hilltop Care with Open alerts -> /alerts; 0 active alerts · as of 10m ago on Northbridge Legal with Set up alerts -> /alerts/notifications alongside Open reports); wrapped client metadata aligns flush left; phone checklist pills render compact (44px Done, 64px Available); Pending invitation badge renders visibly (54x19, display: flex) on desktop and phone; phone Access roster hides .access-roster-head (display: none) and shows Role/Remove field labels with 0px horizontal overflow and 0 console/page errors across all 14 captures.",
+  "captures": {
+    "count": 14,
+    "pairs": 7,
+    "states": [
+      "overview-desktop-light",
+      "drawer-critical-desktop-light",
+      "drawer-outputs-desktop-dark",
+      "drawer-critical-phone-dark",
+      "access-desktop-light",
+      "access-phone-dark",
+      "access-remove-phone-light"
+    ],
+    "location": "Worker output directory /var/lib/pulse-maintainer/worker-outputs/web-product-uy3r16aq/captures/ (portal-before-*.png and portal-after-*.png); all 14 images visually inspected via read_file."
+  },
+  "limits": "Portal frontend presentation, embedded bundle manifest SHA-256 sync, TypeScript typecheck, and Vitest (22 files, 275 tests) verified offline; full Go suite runs in publisher PR CI. Main frontend-modern guard skips internal/cloudcp/portal; this receipt independently binds its own parent and final blob hashes."
+}

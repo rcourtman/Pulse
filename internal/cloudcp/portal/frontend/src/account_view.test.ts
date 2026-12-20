@@ -74,6 +74,7 @@ describe('account view', function() {
               '<h4 id="workspace-management-title-' + accountID + '"></h4>' +
               '<p id="workspace-management-summary-' + accountID + '"></p>' +
               '<div id="workspace-management-health-' + accountID + '"></div>' +
+              '<div id="workspace-management-active-alerts-fact-' + accountID + '" class="workspace-management-fact"><strong id="workspace-management-active-alerts-' + accountID + '"></strong></div>' +
               '<div id="workspace-management-setup-' + accountID + '"></div>' +
               '<div id="workspace-management-agents-' + accountID + '"></div>' +
               '<div id="workspace-management-alerts-' + accountID + '"></div>' +
@@ -92,6 +93,7 @@ describe('account view', function() {
               '<span id="workspace-management-check-access-' + accountID + '"></span>' +
               '<form id="workspace-management-open-form-' + accountID + '"><button id="workspace-management-open-' + accountID + '"></button></form>' +
               '<form id="workspace-management-install-form-' + accountID + '"><button id="workspace-management-install-' + accountID + '"></button></form>' +
+              '<form id="workspace-management-alerts-form-' + accountID + '"><button id="workspace-management-alerts-btn-' + accountID + '"></button></form>' +
               '<form id="workspace-management-reporting-form-' + accountID + '"><button id="workspace-management-reporting-' + accountID + '"></button></form>' +
               '<button id="workspace-management-action-' + accountID + '"></button>' +
             '</div>' +
@@ -611,5 +613,150 @@ describe('account view', function() {
     expect(document.getElementById('workspace-management-agents-acct_1')?.textContent).toBe('3 agents · 22m ago');
     expect(document.getElementById('workspace-management-setup-acct_1')?.textContent).toBe('Review');
     expect(document.getElementById('workspace-management-summary-acct_1')?.textContent).toContain('Last health check was healthy 18m ago. Health checks have stopped updating.');
+  });
+
+  it('shows active alerts with recency and routes the alerts shortcut in the onboarding panel', function() {
+    document.body.innerHTML = createWorkspaceManagementDOM('acct_1');
+    var now = Date.now();
+
+    renderWorkspaceManagement(
+      createAccount({
+        workspaces: [
+          {
+            id: 'ws_crit',
+            display_name: 'Hilltop Care',
+            state: 'active',
+            healthy: true,
+            health_status: 'healthy',
+            setup_status: 'ready',
+            agent_count: 4,
+            alert_route_count: 2,
+            active_critical_alert_count: 1,
+            active_warning_alert_count: 2,
+            active_alerts_updated_at: new Date(now - 3 * 60_000).toISOString(),
+            report_schedule_count: 1,
+            last_health_check: new Date(now - 30_000).toISOString(),
+          },
+          {
+            id: 'ws_setup',
+            display_name: 'Northbridge Legal',
+            state: 'active',
+            healthy: true,
+            health_status: 'healthy',
+            setup_status: 'configure_outputs',
+            agent_count: 2,
+            alert_route_count: 0,
+            active_critical_alert_count: 0,
+            active_warning_alert_count: 0,
+            active_alerts_updated_at: new Date(now - 10 * 60_000).toISOString(),
+            report_schedule_count: 0,
+            last_health_check: new Date(now - 30_000).toISOString(),
+          },
+          {
+            id: 'ws_unknown',
+            display_name: 'Harbor Logistics',
+            state: 'suspended',
+            healthy: true,
+            health_status: 'healthy',
+          },
+        ],
+      }),
+      createEntry({ selectedWorkspaceID: 'ws_crit' }),
+      '/api/accounts',
+    );
+
+    expect(document.getElementById('workspace-management-active-alerts-acct_1')?.textContent).toBe('1 critical, 2 warning · as of 3m ago');
+    expect(document.getElementById('workspace-management-active-alerts-fact-acct_1')?.classList.contains('workspace-management-fact-alert-critical')).toBe(true);
+    expect(document.getElementById('workspace-management-alerts-btn-acct_1')?.textContent).toBe('Open alerts');
+    expect((document.getElementById('workspace-management-alerts-form-acct_1') as HTMLFormElement).action).toContain('/api/accounts/acct_1/tenants/ws_crit/handoff?target_path=%2Falerts');
+    expect((document.getElementById('workspace-management-alerts-btn-acct_1') as HTMLButtonElement).disabled).toBe(false);
+
+    renderWorkspaceManagement(
+      createAccount({
+        workspaces: [
+          {
+            id: 'ws_setup',
+            display_name: 'Northbridge Legal',
+            state: 'active',
+            healthy: true,
+            health_status: 'healthy',
+            setup_status: 'configure_outputs',
+            agent_count: 2,
+            alert_route_count: 0,
+            active_critical_alert_count: 0,
+            active_warning_alert_count: 0,
+            active_alerts_updated_at: new Date(now - 10 * 60_000).toISOString(),
+            report_schedule_count: 0,
+            last_health_check: new Date(now - 30_000).toISOString(),
+          },
+        ],
+      }),
+      createEntry({ selectedWorkspaceID: 'ws_setup' }),
+      '/api/accounts',
+    );
+
+    expect(document.getElementById('workspace-management-active-alerts-acct_1')?.textContent).toBe('0 active alerts · as of 10m ago');
+    expect(document.getElementById('workspace-management-active-alerts-fact-acct_1')?.classList.contains('workspace-management-fact-alert-quiet')).toBe(true);
+    expect(document.getElementById('workspace-management-alerts-btn-acct_1')?.textContent).toBe('Set up alerts');
+    expect((document.getElementById('workspace-management-alerts-form-acct_1') as HTMLFormElement).action).toContain('/api/accounts/acct_1/tenants/ws_setup/handoff?target_path=%2Falerts%2Fnotifications');
+
+    renderWorkspaceManagement(
+      createAccount({
+        workspaces: [
+          {
+            id: 'ws_unknown',
+            display_name: 'Harbor Logistics',
+            state: 'suspended',
+            healthy: true,
+            health_status: 'healthy',
+          },
+        ],
+      }),
+      createEntry({ selectedWorkspaceID: 'ws_unknown' }),
+      '/api/accounts',
+    );
+
+    expect(document.getElementById('workspace-management-active-alerts-acct_1')?.textContent).toBe('No alert data yet');
+    expect(document.getElementById('workspace-management-active-alerts-fact-acct_1')?.classList.contains('workspace-management-fact-alert-unknown')).toBe(true);
+    expect((document.getElementById('workspace-management-alerts-btn-acct_1') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('renders a visible pending badge class and responsive mobile labels on access roster cells', function() {
+    document.body.innerHTML =
+      '<div id="access-section-acct_1" class="access-section" data-actor-role="owner" data-can-manage="true">' +
+      '<div id="access-stats-acct_1"></div>' +
+      '<div id="access-list-acct_1"></div>' +
+      '</div>';
+
+    renderAccessSection(
+      'acct_1',
+      createEntry({
+        accessVisible: true,
+        activeAccessJob: 'remove',
+        accessQuery: {
+          status: 'ready',
+          error: '',
+          data: [
+            { email: 'owner@example.com', role: 'owner', user_id: 'u1', state: 'active' },
+            { email: 'invitee@example.com', role: 'read_only', user_id: 'u2', state: 'pending' },
+          ],
+        },
+      }),
+    );
+
+    var pendingBadge = document.querySelector('.access-pending-badge');
+    expect(pendingBadge?.textContent).toBe('Pending');
+    expect(pendingBadge?.classList.contains('badge')).toBe(true);
+    expect(pendingBadge?.classList.contains('access-inline-role-badge')).toBe(false);
+
+    var roleCells = document.querySelectorAll('.access-control-cell-role');
+    expect(roleCells).toHaveLength(2);
+    expect(roleCells[0].getAttribute('data-label')).toBe('Role');
+    expect(roleCells[1].getAttribute('data-label')).toBe('Role');
+
+    var removeCells = document.querySelectorAll('.access-control-cell-access');
+    expect(removeCells).toHaveLength(2);
+    expect(removeCells[0].getAttribute('data-label')).toBe('Remove');
+    expect(removeCells[1].getAttribute('data-label')).toBe('Remove');
   });
 });
