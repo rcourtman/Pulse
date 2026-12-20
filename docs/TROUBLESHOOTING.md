@@ -538,7 +538,15 @@ Identify which request failed before clearing cookies or changing credentials:
   `saml_error`, such as `oidc_init_failed`, `nonce_mismatch`, `missing_subject`,
   `provider_not_initialized`, and standard OAuth2/OIDC provider errors like
   `access_denied`) to specific messages and falls back to a safe generic notice
-  for unrecognised codes without reflecting arbitrary query text. For other SSO
+  for unrecognised codes without reflecting arbitrary query text. When a
+  self-hosted identity provider runs on the same machine as Pulse (for example
+  over loopback or rootless Podman's `169.254.1.1` host gateway), server-side
+  OIDC and SAML fetches block loopback and link-local addresses by default and
+  require same-origin redirects. See
+  [Outbound network boundaries for IdP fetches](OIDC.md#outbound-network-boundaries-for-idp-fetches)
+  for the `PULSE_SSO_TRUSTED_ORIGINS` exact `https://` opt-in (ignored on
+  hosted Pulse Cloud, with `NO_PROXY` needed if an outbound proxy is set) and
+  the 15-second OIDC IdP request timeout. For other SSO
   errors, ask your provider or Pulse admin. Proxy signed you in
   but Pulse refused? See [proxy authentication](PROXY_AUTH.md). A local lockout
   reset does not repair provider accounts or missing trusted proxy headers.
