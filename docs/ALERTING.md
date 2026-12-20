@@ -135,8 +135,7 @@ incomplete read or an older host agent that does not report complete RAID
 inventory (`raidInventoryComplete`) keeps every active RAID alert open and
 restarts the count, so a failed collection never looks like recovery. Automatic
 retirement cleanup requires both the Pulse server and the host agent to be
-updated (published releases through `v6.10.0` do not include it, and it starts
-in `v6.11.0-beta.9`).
+updated (releases before `v6.12.0`, including `v6.11.0`, do not include it).
 On earlier releases or older agents, once you have confirmed the array is gone,
 clear the stuck alert with `POST /api/alerts/clear` and
 `{"alertIdentifier":"<alert-id>"}` using an API token with `monitoring:write`.
@@ -289,7 +288,7 @@ bursts wait for the window to reopen instead of burning retry attempts inside
 the same minute (published releases through v6.10.0 do not yet include this
 window-reset deferral). Pulse negotiates `AUTH PLAIN` and falls back to
 `AUTH LOGIN` for mail servers (such as Microsoft 365) that advertise only
-`LOGIN`. Starting in `v6.11.0-beta.9` (and `v6.11.0`), Pulse also sends a valid ASCII FQDN in `EHLO`
+`LOGIN`. Starting in `v6.12.0`, Pulse also sends a valid ASCII FQDN in `EHLO`
 (the host's FQDN, the configured **From** address domain, or `pulse.local`
 instead of `localhost`), emits collision-free FQDN `Message-ID` headers aligned
 with the sender domain, and recognises legacy `AUTH=PLAIN` and `AUTH=LOGIN`

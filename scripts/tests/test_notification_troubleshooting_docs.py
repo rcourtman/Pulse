@@ -451,8 +451,8 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             .split()
         )
         for phrase in (
-            "On releases through `v6.10.0` (and `v6.11.0` prereleases before `v6.11.0-beta.9`), Pulse's own system alerts",
-            "Starting in `v6.11.0-beta.9` (and `v6.11.0`), every **Discord** webhook send",
+            "On releases through `v6.11.0`, Pulse's own system alerts",
+            "Starting in `v6.12.0`, every **Discord** webhook send",
             "Embed fields whose name or value is empty or whitespace are dropped",
             "`content` 2,000, `title` 256, `description` 4,096, field `name` 256, field `value` 1,024, `footer` 2,048, and `author` 256 characters",
             "at most 10 embeds and 25 fields per embed, and combined embed text stays within 6,000 characters",
@@ -494,8 +494,8 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             .split()
         )
         for phrase in (
-            "On releases through `v6.10.0` (and `v6.11.0` prereleases before `v6.11.0-beta.9`), the built-in Pushover template sent the resource name as `device`",
-            "Starting in `v6.11.0-beta.9` (and `v6.11.0`), every **Pushover** webhook send",
+            "On releases through `v6.11.0`, the built-in Pushover template sent the resource name as `device`",
+            "Starting in `v6.12.0`, every **Pushover** webhook send",
             "`timestamp` strings (RFC3339 or numeric) are converted to Unix integers",
             "`message` 1,024, `title` 250, and `url_title` 100 characters",
             "A `url` longer than 512 characters is dropped together with `url_title`",
@@ -589,7 +589,7 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             .split()
         )
         for phrase in (
-            "Starting in `v6.11.0-beta.9` (and `v6.11.0`), every **Slack** webhook send",
+            "Starting in `v6.12.0`, every **Slack** webhook send",
             "`header` 150, `section` text 3,000, section `fields` 2,000, `context` elements 3,000, and top-level fallback `text` 40,000 characters",
             "50 blocks, 10 section fields, and 10 context elements",
             "… and K more not shown",
@@ -604,7 +604,7 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             .split()
         )
         for phrase in (
-            "Starting in `v6.11.0-beta.9` (and `v6.11.0`), every **PagerDuty** webhook send",
+            "Starting in `v6.12.0`, every **PagerDuty** webhook send",
             "`pulse-monitoring` for `payload.source`",
             "`dedup_key` values longer than 255 characters are deterministically shortened with a SHA-256 suffix",
             "within 1,024 characters",
@@ -617,7 +617,7 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         self.assertEqual(alerting_doc, (ROOT / "frontend-modern/public/docs/ALERTING.md").read_text(encoding="utf-8"))
         alerting_flat = " ".join(alerting_doc.split())
         for phrase in (
-            "Starting in `v6.11.0-beta.9` (and `v6.11.0`), Pulse also sends a valid ASCII FQDN in `EHLO`",
+            "Starting in `v6.12.0`, Pulse also sends a valid ASCII FQDN in `EHLO`",
             "Use **Critical alerts only** for an urgent channel and **Warning alerts only** (`\"warning-only\"` in the API, starting in `v6.12.0`, not in `v6.10.0` or `v6.11.0`)",
             "collision-free FQDN `Message-ID` headers aligned with the sender domain",
             "legacy `AUTH=PLAIN` and `AUTH=LOGIN` `EHLO` advertisements",
