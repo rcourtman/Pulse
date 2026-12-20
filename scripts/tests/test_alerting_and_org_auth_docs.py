@@ -529,6 +529,46 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, doc)
 
+    def test_email_inline_validation_and_quick_fix_docs_match_ui(self):
+        alerting_mirror = ROOT / "frontend-modern/public/docs/ALERTING.md"
+        self.assertEqual(ALERTING_DOC.read_bytes(), alerting_mirror.read_bytes())
+
+        presentation = (
+            ROOT / "frontend-modern/src/utils/alertEmailPresentation.ts"
+        ).read_text(encoding="utf-8")
+
+        for ui_token in (
+            "ALERT_EMAIL_FROM_REQUIRED_ERROR =",
+            "ALERT_EMAIL_FROM_INVALID_ERROR =",
+            "ALERT_EMAIL_FROM_MULTIPLE_ERROR =",
+            "ALERT_EMAIL_SMTP_PORT_RANGE_ERROR =",
+            "ALERT_EMAIL_RECIPIENTS_SPLIT_ACTION_LABEL = 'Split onto separate lines'",
+            "ALERT_EMAIL_PASSWORD_REENTRY_ERROR =",
+            "actionLabel: 'Switch to STARTTLS'",
+            "actionLabel: 'Enable STARTTLS'",
+            "actionLabel: 'Set security to TLS/SSL'",
+            "actionLabel: 'Switch to None'",
+            "ALERT_EMAIL_TEST_VALIDATION_BLOCKED_HINT =",
+        ):
+            with self.subTest(ui_token=ui_token):
+                self.assertIn(ui_token, presentation)
+
+        doc = normalized(ALERTING_DOC)
+        for token in (
+            "In **Alerts → Notifications**, Pulse checks email settings inline before saving or enabling **Send test email**.",
+            "**SMTP server** expects only a hostname or IP address without a protocol, port, or IPv6 square brackets",
+            "**SMTP port** must be between `1` and `65535`",
+            "**Switch to STARTTLS** or **Enable STARTTLS** on port `587`",
+            "**Set security to TLS/SSL** on port `465`",
+            "**Switch to None** on port `25` with implicit TLS",
+            "**From address** requires a single valid email address",
+            "**Recipients (one per line)** flags comma-, semicolon-, or space-separated entries on one line with a one-click **Split onto separate lines** fix",
+            "identifies malformed addresses by line number",
+            "flags **Password / API key** inline until you enter it again.",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
