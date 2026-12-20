@@ -26,6 +26,15 @@ for each stage:
 - **Release candidate (RC)** means the build is believed capable of becoming stable
   without further product changes. It is still a prerelease.
 
+**Preview-stage features** (features tagged **Preview**) are shown only in
+packaged **alpha** and **beta** builds. Although a release candidate is
+delivered on the Preview update channel so testers can soak it before
+promotion, an RC carries the stable feature set with Preview-stage features
+turned off, matching the stable release it will become. Switching your update
+channel to **Preview** on a stable or RC build does not enable Preview-stage
+features: eligibility comes from the installed build itself, not the channel
+setting.
+
 A beta does not become stable directly. It must be followed by a qualified RC.
 Choosing Preview does not make a beta production-qualified. Pulse's unattended
 systemd updater remains Stable-only. See [Automatic updates](AUTO_UPDATE.md) for
