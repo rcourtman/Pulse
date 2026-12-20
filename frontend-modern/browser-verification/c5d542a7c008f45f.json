@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "905642ee4c639c33b5ad37cbe056aad42d6a52cb",
+  "verified_at": "2026-12-20T19:05:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupCollection.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupInventory.ts",
+    "frontend-modern/src/types/api.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "15a5773bc82ee4822b7414759381d9ba5e1131a6582f13ceea4c192032ee6921",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx": "70787716cf06e08df43f049bfd0e77d43bb1143eec1e8bc2240f8f7d9a7e9707",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "ab32dbbd367560b07d2c99423c721a2328841db669ffc2b73ce183fc76864ee1",
+    "frontend-modern/src/features/proxmox/proxmoxBackupCollection.ts": "43f65aeb968048e0b62b8d9a75e9625ff3d5ed043c54acf83027cd258197655f",
+    "frontend-modern/src/features/proxmox/proxmoxBackupInventory.ts": "a3c20907ac73a744a6f81f18260cdba610a840c3b08bb3f4bb7c0e9fdc139f1d",
+    "frontend-modern/src/types/api.ts": "085989131b3cef9b6a05d7db244b8fb1b8dec8cab4ff6060010517f7881d593b"
+  },
+  "routes": [
+    "/proxmox/backups",
+    "/proxmox/backups/date"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Verified before/after on /proxmox/backups (1440x900 light, 390x844 dark): per-connection disabled collection (pbs-dr backups_disabled and pve-lab backups_disabled alongside healthy pbs-main) renders the amber disabled-collection notice with Open Infrastructure settings link, downgrades the green 2/2 protected verdict to attention with Collection off and Protected (active sources), and marks pbs-dr with amber dot, Backup snapshots off header cue, and Snapshots off cell while keeping pbs-main green with 2 listed.",
+    "Verified before/after on /proxmox/backups (1440x900 dark): expanding the pbs-dr offsite datastore drawer displays the Backup collection warning row and qualifies Backup entries as 0 listed · Backup snapshots off while keeping capacity and job details intact.",
+    "Verified before/after on /proxmox/backups/date (1440x900 light, 390x844 dark): global EnableBackupPolling=false renders the amber global notice with Open General settings link (omitted in read-only session), downgrades the verdict to Polling off / Protected at last read, marks both PBS servers Backup polling off / Polling off, and replaces No backups yet with Backup polling is turned off. All 12 paired before/after captures inspected via native image tool."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "interactions": [
+    "Served matching production Vite builds for base 905642ee4c and after-change source in the offline browser with synthetic /api/resources, /api/backups/pve, /api/backups/pbs, /api/backups/jobs, and /api/recovery/postures responses.",
+    "Clicked the pbs-dr offsite datastore row in desktop dark mode to verify the expanded Backup collection warning and qualified Backup entries copy.",
+    "Scrolled the empty By-date card into view under global polling disabled and verified read-only session hides Settings links while measuring 0px horizontal overflow and 0 console/page errors across desktop and 390x844 phone viewports."
+  ],
+  "browser": "Playwright / Chromium via pulse-worker-browser"
+}

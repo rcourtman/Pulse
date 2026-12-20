@@ -133,6 +133,9 @@ describe('docsLinks', () => {
         expect(shipped).toContain(
           "Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
         );
+        expect(shipped).toContain('`meta.collection`');
+        expect(shipped).toContain('"backups_disabled"');
+        expect(shipped).toContain('"datastores_disabled"');
       }
       if (guide === 'MSP.md') {
         expect(shipped).toContain('`VM.GuestAgent.Audit`');

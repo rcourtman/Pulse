@@ -801,14 +801,28 @@ export interface PBSBackup {
   guestInstance?: string;
 }
 
+export type BackupCollectionDisabledReason = 'backups_disabled' | 'datastores_disabled';
+
+export interface BackupCollectionDisabledConnection {
+  instance: string;
+  reason: BackupCollectionDisabledReason;
+}
+
+export interface BackupCollectionStatus {
+  pollingEnabled: boolean;
+  disabledConnections?: BackupCollectionDisabledConnection[];
+}
+
 export interface PBSBackupsPayload {
   backups: PBSBackup[];
+  collection?: BackupCollectionStatus;
 }
 
 export interface PVEBackupsPayload {
   backupTasks: BackupTask[];
   storageBackups: StorageBackup[];
   guestSnapshots: GuestSnapshot[];
+  collection?: BackupCollectionStatus;
 }
 
 export interface Storage {

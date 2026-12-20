@@ -11660,3 +11660,14 @@ private-network watchdogs remain supported, and the dialer still connects only
 to the checked addresses. Verified by
 `TestDeadManDialRejectsCloudMetadataDestinations` in
 `internal/monitoring/deadman_test.go`.
+
+### Synchronized backup collection status accessors (20 December 2026)
+
+`Monitor.PVEBackupCollectionStatus` and `Monitor.PBSBackupCollectionStatus` in
+`internal/monitoring/monitor_accessors.go` expose a read-only snapshot of the
+effective global backup polling state (honouring `runtimePollingOverride`) and
+configured PVE/PBS connections whose backup collection is skipped
+(`MonitorBackups == false` or PBS `MonitorDatastores == false`). They read
+`runtimePollingMu` first as a leaf lock, then acquire `config.Mu` before `m.mu`,
+matching the repository's lock ordering with no nested re-acquisition. Verified
+by `TestHandleListBackupCollectionStatusReflectsConfigAndRuntimeOverrides`.
