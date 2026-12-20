@@ -82,7 +82,14 @@ export const ALERT_CONFIG_ESCALATION_NOTIFY_LABEL = 'Notify';
 export const ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP =
   'Choose the exact destinations for this level. Disabled destinations remain selected but will not receive alerts until they are enabled.';
 export const ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED = 'disabled';
+export const ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED = 'removed';
 export const ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE = 'Unavailable destination';
+export const ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL = 'Use enabled destinations';
+export const ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL = 'Remove unavailable';
+export const ALERT_CONFIG_ESCALATION_DESTINATIONS_LOADING_HELP =
+  'Loading notification destinations… Existing escalation targets are preserved.';
+export const ALERT_CONFIG_ESCALATION_DESTINATIONS_LOAD_ERROR_HELP =
+  'Notification destinations could not be loaded. Reload settings to edit exact targets. Existing escalation targets are preserved.';
 export const ALERT_CONFIG_ESCALATION_REPEAT_LABEL = 'Repeat critical escalation until acknowledged';
 export const ALERT_CONFIG_ESCALATION_REPEAT_HELP =
   'After the final level, repeat critical alerts at this interval. Repeats stop when the alert is acknowledged, resolved, snoozed, or notifications are paused.';
@@ -102,6 +109,10 @@ export const ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP =
   'No notification destinations are configured yet. Add a destination in Notifications to target specific channels.';
 export const ALERT_CONFIG_ESCALATION_ALL_DISABLED_WARNING =
   'All selected destinations for this level are currently disabled, so this level will not send notifications until one is enabled.';
+export const ALERT_CONFIG_ESCALATION_ALL_REMOVED_WARNING =
+  'All selected destinations for this level have been removed, so this level will not send notifications.';
+export const ALERT_CONFIG_ESCALATION_ALL_DISABLED_OR_REMOVED_WARNING =
+  'All selected destinations for this level are disabled or removed, so this level will not send notifications until an enabled destination is selected.';
 export const ALERT_CONFIG_SUMMARY_TITLE = 'Configuration summary';
 export const ALERT_CONFIG_SUMMARY_DESCRIPTION = 'Preview of the active schedule settings.';
 export const ALERT_CONFIG_SUMMARY_ESCALATION_EMPTY =
@@ -443,6 +454,190 @@ export function getAlertEscalationOrderingIssue(
     }
   }
   return null;
+}
+
+export interface AlertEscalationLevelDestinationIssue {
+  kind:
+    | 'no-matching-channel'
+    | 'all-removed'
+    | 'all-disabled'
+    | 'all-disabled-or-removed'
+    | 'has-removed';
+  message: string;
+  removedIds: string[];
+  canUseEnabledDestinations: boolean;
+  canRemoveUnavailable: boolean;
+}
+
+export function resolveEscalationLevelSelectedDestinationIds(
+  level: {
+    notify: 'email' | 'webhook' | 'apprise' | 'all';
+    destinationIds?: readonly string[];
+  },
+  destinations: ReadonlyArray<{
+    id: string;
+    kind: 'email' | 'webhook' | 'apprise';
+  }>,
+): string[] {
+  if (level.destinationIds && level.destinationIds.length > 0) {
+    return [...new Set(level.destinationIds)];
+  }
+  return destinations
+    .filter((destination) => level.notify === 'all' || destination.kind === level.notify)
+    .map((destination) => destination.id);
+}
+
+export function getAlertEscalationLevelDestinationIssue(
+  level: {
+    notify: 'email' | 'webhook' | 'apprise' | 'all';
+    destinationIds?: readonly string[];
+  },
+  destinations?: ReadonlyArray<{
+    id: string;
+    kind: 'email' | 'webhook' | 'apprise';
+    enabled: boolean;
+  }>,
+): AlertEscalationLevelDestinationIssue | null {
+  if (!destinations) return null;
+  const hasAnyEnabled = destinations.some((destination) => destination.enabled);
+  const destinationById = new Map(destinations.map((destination) => [destination.id, destination]));
+  const selectedIds = resolveEscalationLevelSelectedDestinationIds(level, destinations);
+
+  if (selectedIds.length === 0) {
+    let message: string;
+    if (level.notify === 'webhook') {
+      message = 'No webhooks are currently configured, so this level will not send notifications.';
+    } else if (level.notify === 'all') {
+      message =
+        'No notification destinations are configured yet, so this level will not send notifications.';
+    } else {
+      message = `${getAlertConfigEscalationNotifyLabel(level.notify)} is not configured yet, so this level will not send notifications.`;
+    }
+    return {
+      kind: 'no-matching-channel',
+      message,
+      removedIds: [],
+      canUseEnabledDestinations: hasAnyEnabled,
+      canRemoveUnavailable: false,
+    };
+  }
+
+  const removedIds: string[] = [];
+  let enabledCount = 0;
+  let disabledCount = 0;
+  for (const id of selectedIds) {
+    const match = destinationById.get(id);
+    if (!match) {
+      removedIds.push(id);
+    } else if (match.enabled) {
+      enabledCount += 1;
+    } else {
+      disabledCount += 1;
+    }
+  }
+
+  if (enabledCount === 0) {
+    if (removedIds.length > 0 && disabledCount === 0) {
+      return {
+        kind: 'all-removed',
+        message: ALERT_CONFIG_ESCALATION_ALL_REMOVED_WARNING,
+        removedIds,
+        canUseEnabledDestinations: hasAnyEnabled,
+        canRemoveUnavailable: false,
+      };
+    }
+    if (removedIds.length > 0 && disabledCount > 0) {
+      return {
+        kind: 'all-disabled-or-removed',
+        message: ALERT_CONFIG_ESCALATION_ALL_DISABLED_OR_REMOVED_WARNING,
+        removedIds,
+        canUseEnabledDestinations: hasAnyEnabled,
+        canRemoveUnavailable: false,
+      };
+    }
+    return {
+      kind: 'all-disabled',
+      message: ALERT_CONFIG_ESCALATION_ALL_DISABLED_WARNING,
+      removedIds: [],
+      canUseEnabledDestinations: hasAnyEnabled,
+      canRemoveUnavailable: false,
+    };
+  }
+
+  if (removedIds.length > 0) {
+    return {
+      kind: 'has-removed',
+      message:
+        removedIds.length === 1
+          ? 'This level still references 1 removed destination.'
+          : `This level still references ${removedIds.length} removed destinations.`,
+      removedIds,
+      canUseEnabledDestinations: false,
+      canRemoveUnavailable: true,
+    };
+  }
+
+  return null;
+}
+
+const formatEscalationLevelNumbers = (levelNumbers: readonly number[]): string => {
+  if (levelNumbers.length === 1) return String(levelNumbers[0]);
+  if (levelNumbers.length === 2) return `${levelNumbers[0]} and ${levelNumbers[1]}`;
+  return `${levelNumbers.slice(0, -1).join(', ')}, and ${levelNumbers[levelNumbers.length - 1]}`;
+};
+
+export function getAlertEscalationDestinationsSummaryIssues(
+  levels: ReadonlyArray<{
+    notify: 'email' | 'webhook' | 'apprise' | 'all';
+    destinationIds?: readonly string[];
+  }>,
+  destinations?: ReadonlyArray<{
+    id: string;
+    kind: 'email' | 'webhook' | 'apprise';
+    enabled: boolean;
+  }>,
+): string[] {
+  if (!destinations || levels.length === 0) return [];
+  const undeliverableLevels: number[] = [];
+  const removedOnlyLevels: Array<{ levelNumber: number; removedCount: number }> = [];
+
+  for (let index = 0; index < levels.length; index += 1) {
+    const issue = getAlertEscalationLevelDestinationIssue(levels[index], destinations);
+    if (!issue) continue;
+    if (issue.kind === 'has-removed') {
+      removedOnlyLevels.push({ levelNumber: index + 1, removedCount: issue.removedIds.length });
+    } else {
+      undeliverableLevels.push(index + 1);
+    }
+  }
+
+  const messages: string[] = [];
+  if (undeliverableLevels.length === 1) {
+    messages.push(
+      `• Escalation level ${undeliverableLevels[0]} has no enabled destinations and will not send notifications.`,
+    );
+  } else if (undeliverableLevels.length > 1) {
+    messages.push(
+      `• Escalation levels ${formatEscalationLevelNumbers(undeliverableLevels)} have no enabled destinations and will not send notifications.`,
+    );
+  }
+
+  if (removedOnlyLevels.length === 1) {
+    const entry = removedOnlyLevels[0];
+    messages.push(
+      entry.removedCount === 1
+        ? `• Escalation level ${entry.levelNumber} still references a removed destination.`
+        : `• Escalation level ${entry.levelNumber} still references ${entry.removedCount} removed destinations.`,
+    );
+  } else if (removedOnlyLevels.length > 1) {
+    messages.push(
+      `• Escalation levels ${formatEscalationLevelNumbers(
+        removedOnlyLevels.map((entry) => entry.levelNumber),
+      )} still reference removed destinations.`,
+    );
+  }
+
+  return messages;
 }
 
 const QUIET_HOURS_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;

@@ -4,29 +4,36 @@ import { controlClass, formHelpText } from '@/components/shared/Form';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import { Toggle } from '@/components/shared/Toggle';
 import {
+  ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL,
   ALERT_CONFIG_ESCALATION_ADD_LABEL,
   ALERT_CONFIG_ESCALATION_AFTER_LABEL,
-  ALERT_CONFIG_ESCALATION_ALL_DISABLED_WARNING,
   ALERT_CONFIG_ESCALATION_DELAY_RANGE_HINT,
   ALERT_CONFIG_ESCALATION_DESCRIPTION,
   ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP,
+  ALERT_CONFIG_ESCALATION_DESTINATIONS_LOAD_ERROR_HELP,
+  ALERT_CONFIG_ESCALATION_DESTINATIONS_LOADING_HELP,
   ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED,
+  ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED,
   ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE,
   ALERT_CONFIG_ESCALATION_EMPTY_WARNING,
   ALERT_CONFIG_ESCALATION_MINUTES_SUFFIX,
   ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP,
   ALERT_CONFIG_ESCALATION_NOTIFY_LABEL,
+  ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL,
   ALERT_CONFIG_ESCALATION_REPEAT_EVERY_LABEL,
   ALERT_CONFIG_ESCALATION_REPEAT_HELP,
   ALERT_CONFIG_ESCALATION_REPEAT_LABEL,
   ALERT_CONFIG_ESCALATION_SORT_LABEL,
   ALERT_CONFIG_ESCALATION_TITLE,
+  ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL,
   getAlertConfigEscalationHelp,
   getAlertConfigEscalationNotifyLabel,
   getAlertConfigEscalationRemoveLabel,
   getAlertConfigToggleStatusLabel,
+  getAlertEscalationLevelDestinationIssue,
   getAlertEscalationOrderingIssue,
   getAlertNumericClampNotice,
+  resolveEscalationLevelSelectedDestinationIds,
 } from '@/utils/alertConfigPresentation';
 
 import type { EscalationConfig, EscalationDestination, EscalationNotifyTarget } from './types';
@@ -43,6 +50,7 @@ interface AlertEscalationSectionProps {
   setEscalationNotify: (index: number, value: EscalationNotifyTarget) => void;
   destinations: EscalationDestination[];
   destinationsAvailable?: boolean;
+  destinationsStatus?: 'ready' | 'loading' | 'error' | 'restricted';
   setEscalationDestinationIds: (index: number, destinationIds: string[]) => void;
   setEscalationRepeatCritical: (value: boolean) => void;
   setEscalationRepeatEvery: (value: string) => void;
@@ -164,37 +172,49 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
               const removeLabel = () => getAlertConfigEscalationRemoveLabel(levelNumber());
               const afterId = () => `${fieldIdPrefix}-after-${index()}`;
               const destinationsId = () => `${fieldIdPrefix}-destinations-${index()}`;
+              const destinationsStatus = () =>
+                props.destinationsStatus ??
+                (props.destinationsAvailable === false ? 'restricted' : 'ready');
               const selectedDestinationIds = () =>
-                level.destinationIds && level.destinationIds.length > 0
-                  ? level.destinationIds
-                  : props.destinations
-                      .filter(
-                        (destination) =>
-                          level.notify === 'all' || destination.kind === level.notify,
-                      )
-                      .map((destination) => destination.id);
+                resolveEscalationLevelSelectedDestinationIds(level, props.destinations);
+              const configuredDestinationIds = () =>
+                new Set(props.destinations.map((destination) => destination.id));
+              const enabledDestinationIds = () =>
+                props.destinations
+                  .filter((destination) => destination.enabled)
+                  .map((destination) => destination.id);
               const destinationOptions = () => [
-                ...props.destinations,
+                ...props.destinations.map((destination) => ({
+                  ...destination,
+                  removed: false,
+                })),
                 ...selectedDestinationIds()
-                  .filter((id) => !props.destinations.some((destination) => destination.id === id))
-                  .map(
-                    (id) =>
-                      ({
-                        id,
-                        label: `${ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE} (${id})`,
-                        kind: id === 'email' ? 'email' : id === 'apprise' ? 'apprise' : 'webhook',
-                        enabled: false,
-                      }) as EscalationDestination,
-                  ),
+                  .filter((id) => !configuredDestinationIds().has(id))
+                  .map((id) => ({
+                    id,
+                    label: `${ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE} (${id})`,
+                    kind: (id === 'email'
+                      ? 'email'
+                      : id === 'apprise'
+                        ? 'apprise'
+                        : 'webhook') as EscalationDestination['kind'],
+                    enabled: false,
+                    removed: true,
+                  })),
               ];
-              const allSelectedDestinationsDisabled = () => {
-                const selected = selectedDestinationIds();
-                if (selected.length === 0) return false;
-                const options = destinationOptions();
-                return selected.every((id) => {
-                  const match = options.find((destination) => destination.id === id);
-                  return !match || !match.enabled;
-                });
+              const destinationIssue = () =>
+                destinationsStatus() === 'ready'
+                  ? getAlertEscalationLevelDestinationIssue(level, props.destinations)
+                  : null;
+              const unavailableDestinationHelp = () => {
+                switch (destinationsStatus()) {
+                  case 'loading':
+                    return ALERT_CONFIG_ESCALATION_DESTINATIONS_LOADING_HELP;
+                  case 'error':
+                    return ALERT_CONFIG_ESCALATION_DESTINATIONS_LOAD_ERROR_HELP;
+                  default:
+                    return 'Notification destination details require organization-manager or administrator access. Existing escalation targets are preserved when you save.';
+                }
               };
 
               return (
@@ -226,7 +246,7 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                         {ALERT_CONFIG_ESCALATION_NOTIFY_LABEL}
                       </legend>
                       <Show
-                        when={props.destinationsAvailable !== false}
+                        when={destinationsStatus() === 'ready'}
                         fallback={
                           <div class="space-y-1">
                             <p class="text-xs font-medium text-base-content">
@@ -234,20 +254,24 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                                 ? `${level.destinationIds.length} configured destination${level.destinationIds.length === 1 ? '' : 's'}`
                                 : getAlertConfigEscalationNotifyLabel(level.notify)}
                             </p>
-                            <p class={formHelpText}>
-                              Notification destination details require organization-manager or
-                              administrator access. Existing escalation targets are preserved when
-                              you save.
-                            </p>
+                            <p class={formHelpText}>{unavailableDestinationHelp()}</p>
                           </div>
                         }
                       >
                         <Show
                           when={destinationOptions().length > 0}
                           fallback={
-                            <p class={formHelpText}>
-                              {ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP}
-                            </p>
+                            <div class="space-y-2">
+                              <p class={formHelpText}>
+                                {ALERT_CONFIG_ESCALATION_NO_DESTINATIONS_HELP}
+                              </p>
+                              <a
+                                href="/alerts/notifications"
+                                class="inline-flex min-h-11 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
+                              >
+                                {ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL} →
+                              </a>
+                            </div>
                           }
                         >
                           <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
@@ -272,8 +296,13 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                                       class="h-4 w-4 rounded-sm border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
                                     />
                                     <span class="min-w-0 truncate">{destination.label}</span>
-                                    <Show when={!destination.enabled}>
-                                      <span class="ml-auto text-xs text-muted">
+                                    <Show when={destination.removed}>
+                                      <span class="ml-auto shrink-0 rounded-sm border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                                        {ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED}
+                                      </span>
+                                    </Show>
+                                    <Show when={!destination.removed && !destination.enabled}>
+                                      <span class="ml-auto shrink-0 text-xs text-muted">
                                         {ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED}
                                       </span>
                                     </Show>
@@ -282,10 +311,61 @@ export function AlertEscalationSection(props: AlertEscalationSectionProps) {
                               }}
                             </For>
                           </div>
-                          <Show when={allSelectedDestinationsDisabled()}>
-                            <p class="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                              {ALERT_CONFIG_ESCALATION_ALL_DISABLED_WARNING}
-                            </p>
+                          <Show when={destinationIssue()}>
+                            {(issue) => (
+                              <div
+                                role="status"
+                                class="space-y-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                              >
+                                <p class="font-medium">{issue().message}</p>
+                                <div class="flex flex-wrap items-center gap-2">
+                                  <Show
+                                    when={
+                                      issue().canUseEnabledDestinations &&
+                                      enabledDestinationIds().length > 0
+                                    }
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        props.setEscalationDestinationIds(
+                                          index(),
+                                          enabledDestinationIds(),
+                                        )
+                                      }
+                                      class="inline-flex min-h-11 items-center rounded-md border border-amber-400 bg-surface px-2.5 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-900/40 dark:focus-visible:ring-offset-surface"
+                                    >
+                                      {ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL}
+                                    </button>
+                                  </Show>
+                                  <Show when={issue().canRemoveUnavailable}>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const removed = new Set(issue().removedIds);
+                                        const remaining = selectedDestinationIds().filter(
+                                          (id) => !removed.has(id),
+                                        );
+                                        if (remaining.length > 0) {
+                                          props.setEscalationDestinationIds(index(), remaining);
+                                        }
+                                      }}
+                                      class="inline-flex min-h-11 items-center rounded-md border border-amber-400 bg-surface px-2.5 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-900/40 dark:focus-visible:ring-offset-surface"
+                                    >
+                                      {ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL}
+                                    </button>
+                                  </Show>
+                                  <Show when={issue().kind !== 'has-removed'}>
+                                    <a
+                                      href="/alerts/notifications"
+                                      class="inline-flex min-h-11 items-center rounded-xs text-xs font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300"
+                                    >
+                                      {ALERT_CONFIG_DELIVERY_OPEN_NOTIFICATIONS_LABEL} →
+                                    </a>
+                                  </Show>
+                                </div>
+                              </div>
+                            )}
                           </Show>
                           <p class={formHelpText}>{ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP}</p>
                         </Show>

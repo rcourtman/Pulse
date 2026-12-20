@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "b82bf3d3deaf50a8a4fbe31f6e41e3bdbca657f2",
+  "verified_at": "2026-12-20T10:42:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertConfigPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "e2e55bf215e9e88de83e1f2254427f01cdfa3297a380c39b102093d3b4b46d79"
+  },
+  "routes": [
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Comparable before (2a8b7c6087) and after production bundles verified in Chromium 141.0.7390.37 via pulse-worker-browser with 0 page errors and 0px horizontal overflow across 1440x900 desktop and 390x844 mobile in light and dark themes",
+    "Destinations load-error state (HTTP 500 on /api/notifications/webhooks) inspected at 1440x900 light and 390x844 dark: renders the repaired copy-audit-clean two-sentence guidance (Notification destinations could not be loaded. Reload settings to edit exact targets. Existing escalation targets are preserved.) across all escalation levels while failing closed with zero false disabled/unavailable warnings",
+    "Broken escalation levels 1-3 (legacy notify=webhook with 0 webhooks, removed-only webhook:wh-old-pager, and enabled Apprise + removed webhook:wh-stale) inspected at 1440x900 light/dark and 390x844 dark with distinct removed badges, accessible role=status warnings, 44px mobile recovery buttons, and matching Configuration summary amber bullets"
+  ],
+  "interactions": [
+    "Clicked Use enabled destinations on Level 1 and Level 2 and Remove unavailable on Level 3, verifying all escalation warnings, removed badges, and Configuration summary amber bullets cleared",
+    "Clicked Add Escalation Level and verified Level 4 defaulted to only enabled Apprise while leaving disabled Email unchecked"
+  ]
+}

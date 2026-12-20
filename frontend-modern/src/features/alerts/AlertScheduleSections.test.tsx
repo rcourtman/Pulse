@@ -669,4 +669,198 @@ describe('Alert schedule sections', () => {
     expect(screen.queryByText(/All selected destinations/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Unavailable \(webhook:pager\)/)).not.toBeInTheDocument();
   });
+
+  it('surfaces legacy empty-channel, removed-destination, and summary warnings with one-click recovery actions', () => {
+    const setEscalationDestinationIds = vi.fn();
+
+    render(() => (
+      <>
+        <AlertEscalationSection
+          escalation={{
+            enabled: true,
+            levels: [
+              { after: 15, notify: 'webhook' },
+              { after: 30, notify: 'webhook', destinationIds: ['webhook:deleted'] },
+              {
+                after: 45,
+                notify: 'all',
+                destinationIds: ['apprise', 'webhook:stale-one'],
+              },
+            ],
+            repeatCritical: false,
+            repeatEvery: 30,
+          }}
+          setEscalationEnabled={vi.fn()}
+          setEscalationAfter={vi.fn()}
+          setEscalationNotify={vi.fn()}
+          destinations={[
+            { id: 'email', label: 'Email', kind: 'email', enabled: false },
+            { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: true },
+          ]}
+          setEscalationDestinationIds={setEscalationDestinationIds}
+          setEscalationRepeatCritical={vi.fn()}
+          setEscalationRepeatEvery={vi.fn()}
+          removeEscalationLevel={vi.fn()}
+          addEscalationLevel={vi.fn()}
+        />
+        <AlertScheduleSummarySection
+          quietHours={makeQuietHours({ enabled: false })}
+          cooldown={{ enabled: false, minutes: 30, maxAlerts: 3 }}
+          grouping={{ enabled: false, window: 5, byNode: true, byGuest: false }}
+          initialNotify="all"
+          notifyOnResolve={false}
+          escalation={{
+            enabled: true,
+            levels: [
+              { after: 15, notify: 'webhook' },
+              { after: 30, notify: 'webhook', destinationIds: ['webhook:deleted'] },
+              {
+                after: 45,
+                notify: 'all',
+                destinationIds: ['apprise', 'webhook:stale-one'],
+              },
+            ],
+            repeatCritical: false,
+            repeatEvery: 30,
+          }}
+          quietHourSuppressOptions={[]}
+          destinations={[
+            { id: 'email', label: 'Email', kind: 'email', enabled: false },
+            { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: true },
+          ]}
+        />
+      </>
+    ));
+
+    expect(
+      screen.getByText(
+        'No webhooks are currently configured, so this level will not send notifications.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'All selected destinations for this level have been removed, so this level will not send notifications.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('removed').length).toBeGreaterThanOrEqual(2);
+
+    const useEnabledButtons = screen.getAllByRole('button', { name: 'Use enabled destinations' });
+    expect(useEnabledButtons).toHaveLength(2);
+    expect(useEnabledButtons[0]).toHaveClass('min-h-11', 'sm:min-h-0');
+    fireEvent.click(useEnabledButtons[0]);
+    expect(setEscalationDestinationIds).toHaveBeenCalledWith(0, ['apprise']);
+    fireEvent.click(useEnabledButtons[1]);
+    expect(setEscalationDestinationIds).toHaveBeenCalledWith(1, ['apprise']);
+
+    const removeUnavailableFromMixed = screen.getByRole('button', { name: 'Remove unavailable' });
+    expect(removeUnavailableFromMixed).toHaveClass('min-h-11', 'sm:min-h-0');
+    fireEvent.click(removeUnavailableFromMixed);
+    expect(setEscalationDestinationIds).toHaveBeenCalledWith(2, ['apprise']);
+
+    const notificationsLinks = screen.getAllByRole('link', { name: /Open Notifications/ });
+    expect(notificationsLinks.length).toBeGreaterThanOrEqual(2);
+    expect(notificationsLinks[0]).toHaveAttribute('href', '/alerts/notifications');
+    expect(notificationsLinks[0]).toHaveClass('min-h-11', 'sm:min-h-0');
+
+    expect(
+      screen.getByText(
+        '• Escalation levels 1 and 2 have no enabled destinations and will not send notifications.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('• Escalation level 3 still references a removed destination.'),
+    ).toBeInTheDocument();
+
+    cleanup();
+    setEscalationDestinationIds.mockReset();
+
+    render(() => (
+      <AlertEscalationSection
+        escalation={{
+          enabled: true,
+          levels: [
+            {
+              after: 15,
+              notify: 'all',
+              destinationIds: ['apprise', 'email', 'webhook:stale-one'],
+            },
+          ],
+          repeatCritical: false,
+          repeatEvery: 30,
+        }}
+        setEscalationEnabled={vi.fn()}
+        setEscalationAfter={vi.fn()}
+        setEscalationNotify={vi.fn()}
+        destinations={[
+          { id: 'email', label: 'Email', kind: 'email', enabled: false },
+          { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: true },
+        ]}
+        setEscalationDestinationIds={setEscalationDestinationIds}
+        setEscalationRepeatCritical={vi.fn()}
+        setEscalationRepeatEvery={vi.fn()}
+        removeEscalationLevel={vi.fn()}
+        addEscalationLevel={vi.fn()}
+      />
+    ));
+
+    expect(
+      screen.getByText('This level still references 1 removed destination.'),
+    ).toBeInTheDocument();
+    const removeUnavailableButton = screen.getByRole('button', { name: 'Remove unavailable' });
+    expect(removeUnavailableButton).toHaveClass('min-h-11', 'sm:min-h-0');
+    fireEvent.click(removeUnavailableButton);
+    expect(setEscalationDestinationIds).toHaveBeenCalledWith(0, ['apprise', 'email']);
+  });
+
+  it('distinguishes destination load errors and loading states from permission restrictions without false warnings', () => {
+    render(() => (
+      <>
+        <AlertEscalationSection
+          escalation={{
+            enabled: true,
+            levels: [{ after: 15, notify: 'webhook', destinationIds: ['webhook:pager'] }],
+            repeatCritical: false,
+            repeatEvery: 30,
+          }}
+          setEscalationEnabled={vi.fn()}
+          setEscalationAfter={vi.fn()}
+          setEscalationNotify={vi.fn()}
+          destinations={[]}
+          destinationsAvailable={false}
+          destinationsStatus="error"
+          setEscalationDestinationIds={vi.fn()}
+          setEscalationRepeatCritical={vi.fn()}
+          setEscalationRepeatEvery={vi.fn()}
+          removeEscalationLevel={vi.fn()}
+          addEscalationLevel={vi.fn()}
+        />
+        <AlertEscalationSection
+          escalation={{
+            enabled: true,
+            levels: [{ after: 30, notify: 'email', destinationIds: ['email'] }],
+            repeatCritical: false,
+            repeatEvery: 30,
+          }}
+          setEscalationEnabled={vi.fn()}
+          setEscalationAfter={vi.fn()}
+          setEscalationNotify={vi.fn()}
+          destinations={[]}
+          destinationsAvailable={false}
+          destinationsStatus="loading"
+          setEscalationDestinationIds={vi.fn()}
+          setEscalationRepeatCritical={vi.fn()}
+          setEscalationRepeatEvery={vi.fn()}
+          removeEscalationLevel={vi.fn()}
+          addEscalationLevel={vi.fn()}
+        />
+      </>
+    ));
+
+    expect(screen.getByText(/Notification destinations could not be loaded/)).toBeInTheDocument();
+    expect(screen.getByText(/Loading notification destinations/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/require organization-manager or administrator access/),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/have been removed/)).not.toBeInTheDocument();
+  });
 });

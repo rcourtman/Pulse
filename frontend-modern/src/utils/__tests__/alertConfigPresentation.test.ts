@@ -16,7 +16,10 @@ import {
   ALERT_CONFIG_ESCALATION_DESCRIPTION,
   ALERT_CONFIG_ESCALATION_DESTINATIONS_HELP,
   ALERT_CONFIG_ESCALATION_DESTINATION_DISABLED,
+  ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED,
   ALERT_CONFIG_ESCALATION_DESTINATION_UNAVAILABLE,
+  ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL,
+  ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL,
   ALERT_CONFIG_ESCALATION_NOTIFY_ALL,
   ALERT_CONFIG_ESCALATION_NOTIFY_APPRISE,
   ALERT_CONFIG_ESCALATION_NOTIFY_EMAIL,
@@ -84,10 +87,13 @@ import {
   getAlertConfigSummarySuppressing,
   getAlertConfigToggleStatusLabel,
   getAlertConfigUnsavedChangesLabel,
+  getAlertEscalationDestinationsSummaryIssues,
+  getAlertEscalationLevelDestinationIssue,
   getAlertEscalationOrderingIssue,
   getAlertInitialDeliveryWarning,
   getAlertNumericClampNotice,
   getQuietHoursSameTimeWarning,
+  resolveEscalationLevelSelectedDestinationIds,
 } from '@/utils/alertConfigPresentation';
 
 describe('alertConfigPresentation', () => {
@@ -330,5 +336,112 @@ describe('alertConfigPresentation', () => {
     expect(getAlertNumericClampNotice('Cooldown period', '', 5, 5, 120, 'minutes')).toContain(
       'restored to 5 minutes',
     );
+  });
+
+  it('classifies escalation level destination gaps and summarizes undeliverable or removed targets', () => {
+    expect(ALERT_CONFIG_ESCALATION_DESTINATION_REMOVED).toBe('removed');
+    expect(ALERT_CONFIG_ESCALATION_USE_ENABLED_LABEL).toBe('Use enabled destinations');
+    expect(ALERT_CONFIG_ESCALATION_REMOVE_UNAVAILABLE_LABEL).toBe('Remove unavailable');
+
+    const destinations = [
+      { id: 'email', kind: 'email' as const, enabled: false },
+      { id: 'apprise', kind: 'apprise' as const, enabled: true },
+      { id: 'webhook:pager', kind: 'webhook' as const, enabled: true },
+    ];
+
+    expect(
+      resolveEscalationLevelSelectedDestinationIds(
+        { notify: 'all', destinationIds: ['webhook:pager', 'webhook:pager', 'email'] },
+        destinations,
+      ),
+    ).toEqual(['webhook:pager', 'email']);
+
+    expect(
+      getAlertEscalationLevelDestinationIssue({ notify: 'webhook' }, [
+        { id: 'email', kind: 'email', enabled: true },
+      ]),
+    ).toMatchObject({
+      kind: 'no-matching-channel',
+      canUseEnabledDestinations: true,
+      canRemoveUnavailable: false,
+      message: expect.stringContaining('No webhooks are currently configured'),
+    });
+
+    expect(
+      getAlertEscalationLevelDestinationIssue(
+        { notify: 'webhook', destinationIds: ['webhook:deleted'] },
+        destinations,
+      ),
+    ).toMatchObject({
+      kind: 'all-removed',
+      removedIds: ['webhook:deleted'],
+      canUseEnabledDestinations: true,
+      canRemoveUnavailable: false,
+    });
+
+    expect(
+      getAlertEscalationLevelDestinationIssue(
+        { notify: 'all', destinationIds: ['email', 'webhook:deleted'] },
+        destinations,
+      ),
+    ).toMatchObject({
+      kind: 'all-disabled-or-removed',
+      removedIds: ['webhook:deleted'],
+      canUseEnabledDestinations: true,
+      canRemoveUnavailable: false,
+    });
+
+    expect(
+      getAlertEscalationLevelDestinationIssue(
+        { notify: 'email', destinationIds: ['email'] },
+        destinations,
+      ),
+    ).toMatchObject({
+      kind: 'all-disabled',
+      canUseEnabledDestinations: true,
+      canRemoveUnavailable: false,
+    });
+
+    expect(
+      getAlertEscalationLevelDestinationIssue(
+        { notify: 'webhook', destinationIds: ['webhook:pager', 'webhook:deleted'] },
+        destinations,
+      ),
+    ).toMatchObject({
+      kind: 'has-removed',
+      removedIds: ['webhook:deleted'],
+      canUseEnabledDestinations: false,
+      canRemoveUnavailable: true,
+      message: 'This level still references 1 removed destination.',
+    });
+
+    expect(
+      getAlertEscalationLevelDestinationIssue(
+        { notify: 'webhook', destinationIds: ['webhook:pager'] },
+        destinations,
+      ),
+    ).toBeNull();
+    expect(getAlertEscalationLevelDestinationIssue({ notify: 'webhook' }, undefined)).toBeNull();
+
+    expect(
+      getAlertEscalationDestinationsSummaryIssues(
+        [
+          { notify: 'email', destinationIds: ['email'] },
+          { notify: 'webhook', destinationIds: ['webhook:pager', 'webhook:deleted'] },
+          { notify: 'webhook', destinationIds: ['webhook:gone'] },
+        ],
+        destinations,
+      ),
+    ).toEqual([
+      '• Escalation levels 1 and 3 have no enabled destinations and will not send notifications.',
+      '• Escalation level 2 still references a removed destination.',
+    ]);
+
+    expect(
+      getAlertEscalationDestinationsSummaryIssues(
+        [{ notify: 'email', destinationIds: ['email'] }],
+        undefined,
+      ),
+    ).toEqual([]);
   });
 });
