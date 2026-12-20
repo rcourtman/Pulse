@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-//go:embed src/utils/featureReleases.json
+//go:embed featureReleases.json
 var registry string
 
 // Stage keeps unapproved or missing features in development.

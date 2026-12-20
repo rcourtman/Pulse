@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	featureregistry "github.com/rcourtman/pulse-go-rewrite/frontend-modern"
+	featureregistry "github.com/rcourtman/pulse-go-rewrite/frontend-modern/src/utils"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
 )
 

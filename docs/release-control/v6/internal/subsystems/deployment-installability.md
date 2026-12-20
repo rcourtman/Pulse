@@ -4933,6 +4933,8 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 Packaged feature availability comes from the embedded `frontend-modern/src/utils/featureReleases.json` and the stamped binary identity. Docker and native servers use `scripts/release_ldflags.sh`. Only a numbered alpha or beta qualifies for Preview. RC and stable share feature visibility. The update channel is unchanged. No stage changes here.
 
+The native and container builds use the same Go registry beside the JSON list. Secure runtime qualification binds both files and the release policy package without scanning frontend build output or dependencies.
+
 The offline APT replay pins `github.com/knqyf263/go-deb-version` for
 Debian version ordering without invoking dpkg. Build the replay only
 outside the release tag. Verify with `go list -tags release -deps ./cmd/pulse ./cmd/pulse-agent`

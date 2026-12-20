@@ -201,7 +201,7 @@ class DockerfileTests(unittest.TestCase):
                 cls.stages[current].append(line)
 
     def test_backend_embeds_the_frontend_release_list(self):
-        for source in ("frontend-modern/registry.go", "frontend-modern/src/utils/featureReleases.json"):
+        for source in ("frontend-modern/src/utils/registry.go", "frontend-modern/src/utils/featureReleases.json"):
             self.assertIn(f"COPY {source} ./{source.rsplit('/', 1)[0]}/", self.dockerfile)
 
     def test_final_server_copies_assign_metadata_before_any_runtime_layer(self):
