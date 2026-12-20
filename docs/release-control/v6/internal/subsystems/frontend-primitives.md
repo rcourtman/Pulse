@@ -10195,7 +10195,11 @@ Email, webhook, Apprise, and entitled mobile-push panels compose the
 feature-owned `DestinationSeveritySelect` rather than implementing separate
 labels, option vocabularies, or responsive layouts. The control builds on the
 shared `FormSelect` primitive, exposes one associated label, and uses the same
-`All alerts` / `Critical alerts only` presentation at desktop and phone widths.
+`All alerts` / `Warnings and critical alerts` / `Warning alerts only` /
+`Critical alerts only` presentation at desktop and phone widths, coerced by
+the shared `toNotificationMinimumSeverity` helper in
+`utils/notificationMinimumSeverity.ts`. Mobile push hides both warning options
+because the Relay policy is all/critical only.
 Destination-specific help may explain transport semantics—mobile copy states
 its privacy and current-state boundary—but it must not redefine the policy.
 Alert feature state owns persistence and entitlement gating; the primitive

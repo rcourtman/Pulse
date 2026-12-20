@@ -1451,15 +1451,20 @@ global by resource tag. Tags may arrive through the canonical `tags`, `resourceT
 `hostTags`, or `serviceTags` alert metadata keys.
 
 Email, every enabled alert webhook, and Apprise may also define a normalized
-minimum severity of `all`, `warning`, or `critical`. Omitted or unknown values
+minimum severity of `all`, `warning`, `warning-only`, or `critical`. Omitted or unknown values
 preserve backwards-compatible all-alert delivery. Grouped firing alerts are
 filtered independently per destination, after both tag and severity policy are
 applied, so one incident batch may produce different destination payloads.
 The meanings are exact: `all` accepts info, warning, and critical; `warning`
 accepts warning and critical but excludes info; `critical` accepts only
-critical. API normalization, frontend editing, and persisted configuration
-must round-trip the warning floor rather than reducing it to all-alert
-delivery.
+critical; `warning-only` is the one exclusive band, accepting warning but
+excluding critical, the legacy `error` alias, and info (#2430). A warning that
+escalates to critical is therefore not re-sent to a `warning-only`
+destination, while its resolution still follows the firing-delivery receipt.
+Delivery rehearsal reports that suppression as reason `severity` with
+warning-only wording. API normalization, frontend editing, and persisted
+configuration must round-trip the warning floor and `warning-only` rather than
+reducing either to all-alert delivery.
 
 The delivered payload must preserve the selected alerts' canonical severity.
 Single and grouped email subjects, summary counts, alert rows, and plain-text

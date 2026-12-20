@@ -5497,10 +5497,30 @@ checkpoint work, not the installed CPU/write rate or any reporter's recovery.
 ### Warning-level destination preference persistence
 
 Email API decoding and encoding, plus webhook edit/create and list presentation,
-preserve all three supported minimum-severity values: all, warning, critical.
-Unknown values still fall back to all. The email adapter round-trip matrix and
-webhook edit/save regression cover issue #2069 without altering delivery filters
-or sending provider notifications. Component proof is not installed delivery.
+preserve all four supported minimum-severity values: all, warning,
+warning-only, critical. Unknown values still fall back to all. The email adapter
+round-trip matrix and webhook edit/save regression cover issue #2069 without
+altering delivery filters or sending provider notifications. Component proof is
+not installed delivery.
+
+### Warning-only destination severity
+
+Email, each alert webhook and Apprise accept `minimumSeverity: "warning-only"`
+(issue #2430). Unlike the other values it is an exclusive band, not a floor:
+`notificationAlertMeetsPreparedMinimumSeverity` admits warning alerts only, so
+critical, legacy `error` and informational alerts are not delivered there;
+unknown levels keep the canonical `NormalizeAlertLevel` warning fallback. A
+warning that escalates to critical is therefore not re-sent to a warning-only
+destination, and resolutions keep following the firing-delivery receipt rather
+than re-checking severity. The delivery rehearsal reports a suppressed
+`severity` outcome with warning-only wording. Relay push keeps its separate
+all/critical policy and does not offer the value. A server without this value
+normalizes it to all, which delivers more rather than fewer alerts. Proof:
+`TestNotificationWarningOnlySeverityExcludesCriticalAlerts`,
+`TestBuildNotificationDeliveryJobsSplitsWarningOnlyAndCriticalDestinations`, the
+rehearsal `warning-only` scenario, and the frontend adapter, model, webhook
+editor and presentation tests. These establish routing in source, not installed
+provider delivery.
 
 ### SMTP rate-limit preference persistence
 

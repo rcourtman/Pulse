@@ -147,4 +147,30 @@ describe('alertDestinationsModel', () => {
 
     expect(normalizeAppriseConfig({ minimumSeverity: 'warning' }).minimumSeverity).toBe('warning');
   });
+
+  it('preserves warning-only through email and Apprise round trips (#2430)', () => {
+    expect(
+      buildEmailConfigPayload({
+        enabled: true,
+        provider: 'smtp',
+        server: 'smtp.internal',
+        port: 587,
+        username: '',
+        password: '',
+        from: 'pulse@example.com',
+        to: ['alerts@example.com'],
+        tls: true,
+        startTLS: true,
+        rateLimit: 0,
+        minimumSeverity: 'warning-only',
+      }).minimumSeverity,
+    ).toBe('warning-only');
+
+    expect(normalizeAppriseConfig({ minimumSeverity: 'warning-only' }).minimumSeverity).toBe(
+      'warning-only',
+    );
+    expect(
+      normalizeAppriseConfig({ minimumSeverity: 'warning_only' as never }).minimumSeverity,
+    ).toBe('all');
+  });
 });
