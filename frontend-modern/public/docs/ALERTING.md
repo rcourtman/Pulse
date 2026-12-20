@@ -195,6 +195,23 @@ While email notifications are on, **Alerts → Notifications** marks a
 blank **SMTP server** and will not save until you enter one, choose an email
 provider, or turn email off. Choosing a provider fills in its server.
 
+In **Alerts → Notifications**, Pulse checks email settings inline before saving
+or enabling **Send test email**. **SMTP server** expects only a hostname or IP
+address without a protocol, port, or IPv6 square brackets (offering a one-click
+**Use `<host>`** or **Use `<host>` (port `<port>`)** fix), **SMTP port** must
+be between `1` and `65535`, and common port/security mismatches show one-click
+fixes (**Switch to STARTTLS** or **Enable STARTTLS** on port `587`, **Set
+security to TLS/SSL** on port `465`, and **Switch to None** on port `25` with
+implicit TLS). **From address** requires a single valid email address (such as
+`alerts@example.com` or `Pulse <alerts@example.com>`, including single-label
+internal domains) and rejects blank or multiple addresses. **Recipients (one
+per line)** flags comma-, semicolon-, or space-separated entries on one line
+with a one-click **Split onto separate lines** fix, identifies malformed
+addresses by line number, and falls back to **From address** when left empty.
+If a password is already saved, changing **SMTP server** or **SMTP port** or
+turning off TLS/STARTTLS encryption flags **Password / API key** inline until
+you enter it again.
+
 When using Apprise CLI mode, Pulse passes the alert body over standard input
 with NUL bytes removed and truncates the CLI title argument to one line (at
 most 1024 bytes) so unusual resource names cannot break grouped deliveries.
