@@ -10409,3 +10409,20 @@ persisted configuration files, backup archives, or recovery restore paths.
 (`internal/api/alerting/notifications.go`) project `failureClass` in memory on
 ephemeral test-send error responses without changing persisted configuration
 files, notification queue storage, backup archives, or recovery restore paths.
+
+### Proxmox Backups disabled collection truthfulness (20 December 2026)
+
+`ProxmoxBackupsTable.tsx`, `ProxmoxBackupsCoverageStrip.tsx`,
+`ProxmoxBackupServersTable.tsx`, `proxmoxBackupInventory.ts`, and
+`proxmoxBackupCollection.ts` consume `meta.collection` from `/api/backups/pve`
+and `/api/backups/pbs` so Proxmox Backups never looks active while global backup
+polling or per-connection backup collection (`monitorBackups: false` or PBS
+`monitorDatastores: false`) is turned off. The surface renders a warning banner
+with capability-gated Settings links (hidden in read-only/restricted sessions),
+downgrades `protected` verdicts and `PBS reachable` dots to warning tones while
+preserving numeric counts, marks affected PBS servers and datastore rows with
+`Backup snapshots off` / `Backup polling off` / `Datastore monitoring off` cues
+and drawer context, and qualifies empty restore-point states rather than showing
+`"No backups yet"`. Verified by `proxmoxBackupInventory.test.ts`,
+`proxmoxBackupCollection.test.ts`, `ProxmoxBackupsDisabledCollection.test.tsx`,
+`ProxmoxBackupsTable.test.tsx`, and comparable Chromium captures.

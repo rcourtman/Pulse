@@ -12497,3 +12497,7 @@ Adding the read-only boolean `hasPassword` field to `GET /api/notifications/emai
 ### Notification test failureClass error projection unchanged for agents (20 December 2026)
 
 Adding `failureClass` to `400` error responses on `POST /api/notifications/test` and `POST /api/notifications/webhooks/test` (`internal/api/alerting/notifications.go`) affects only alert destination test diagnostics and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.
+
+### Backup inventory collection metadata unchanged for agents (20 December 2026)
+
+Adding optional read-only `meta.collection` (`pollingEnabled`, `disabledConnections`) to `GET /api/backups/pve` (`internal/api/pve_backups.go`) and `GET /api/backups/pbs` (`internal/api/pbs_backups.go`) projects only Proxmox VE and PBS backup polling settings and does not alter agent enrollment, identity, credentials, reporting payloads, or command lifecycles.

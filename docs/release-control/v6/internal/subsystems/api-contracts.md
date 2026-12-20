@@ -15504,3 +15504,22 @@ that ignore `failureClass` are unaffected. Verified by
 `TestWriteTestNotificationError`,
 `TestTestWebhookReturnsAuthoritativeFailureClass`, `apiClient.error.test.ts`,
 `docsLinks.test.ts`, and `scripts/tests/test_api_reference_routes.py`.
+
+### Backup inventory `meta.collection` disabled-collection status (20 December 2026)
+
+`GET /api/backups/pve` (`internal/api/pve_backups.go`) and `GET /api/backups/pbs`
+(`internal/api/pbs_backups.go`) now include optional `meta.collection`
+(`{pollingEnabled, disabledConnections?: [{instance, reason}]}`) whenever a
+monitor configuration is attached, reading the effective runtime backup polling
+override and per-connection `MonitorBackups` / PBS `MonitorDatastores` flags via
+`Monitor.PVEBackupCollectionStatus` and `Monitor.PBSBackupCollectionStatus`
+(`internal/monitoring/monitor_accessors.go`). When an `instance` query parameter
+is supplied, `disabledConnections` is filtered to that connection. Reasons are
+bounded to `backups_disabled` and `datastores_disabled`. Frontend types
+(`frontend-modern/src/types/api.ts`), strict parsers
+(`frontend-modern/src/features/proxmox/proxmoxBackupInventory.ts`), and
+`docs/API.md` + `frontend-modern/public/docs/API.md` stay synchronized; older
+payloads omitting `meta.collection` remain accepted. Verified by
+`TestHandleListBackupCollectionStatusReflectsConfigAndRuntimeOverrides`,
+`proxmoxBackupInventory.test.ts`, `docsLinks.test.ts`, and
+`scripts/tests/test_api_reference_routes.py`.

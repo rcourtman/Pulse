@@ -4182,4 +4182,58 @@ describe('ProxmoxBackupsTable empty-state filter recovery', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
     expect((await screen.findAllByText('pbs-docker')).length).toBeGreaterThan(0);
   });
+
+  it('surfaces disabled backup collection across the banner, coverage strip, and backup servers table', async () => {
+    window.history.replaceState({}, '', '/proxmox/backups');
+    const pveWithDisabled = {
+      ...pvePayload,
+      meta: {
+        ...pvePayload.meta,
+        collection: {
+          pollingEnabled: true,
+          disabledConnections: [{ instance: 'pve-a', reason: 'backups_disabled' as const }],
+        },
+      },
+    };
+    const pbsWithDisabled = {
+      ...pbsPayload,
+      meta: {
+        ...pbsPayload.meta,
+        collection: {
+          pollingEnabled: true,
+          disabledConnections: [{ instance: 'pbs-main', reason: 'backups_disabled' as const }],
+        },
+      },
+    };
+    mockBackupAPIs('protected', pbsWithDisabled);
+    apiFetchMock.mockImplementation((url: string) => {
+      if (url === '/api/backups/pbs') return Promise.resolve(jsonResponse(pbsWithDisabled));
+      if (url === '/api/backups/pve') return Promise.resolve(jsonResponse(pveWithDisabled));
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    renderInRouter(() => (
+      <ProxmoxBackupsTable
+        emptyIcon={<span />}
+        workloads={[workloadResource]}
+        servers={[pbsServerResource]}
+      />
+    ));
+
+    const banner = await screen.findByTestId('proxmox-backups-collection-disabled-banner');
+    expect(banner).toHaveTextContent('Backup collection is turned off for 2 Proxmox connections.');
+    expect(document.querySelector('[data-backup-verdict]')).toHaveAttribute(
+      'data-backup-verdict',
+      'attention',
+    );
+    expect(document.querySelector('[data-backup-verdict-collection-off]')).toHaveTextContent(
+      'Collection off',
+    );
+    expect(document.querySelector('[data-backup-server-group="pbs-main"]')).toHaveTextContent(
+      'Backup snapshots off',
+    );
+    expect(
+      document.querySelector('[data-backup-server-backups-off="backups_disabled"]'),
+    ).toHaveTextContent('Snapshots off');
+  });
 });

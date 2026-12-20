@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 )
@@ -161,5 +162,93 @@ func TestHandleListPBSBackupsInitializesEmptyCollections(t *testing.T) {
 	}
 	if response.Meta.TotalBackups != 0 {
 		t.Fatalf("expected zero backups, got %d", response.Meta.TotalBackups)
+	}
+	if response.Meta.Collection != nil {
+		t.Fatalf("expected nil collection status without attached monitor config, got %+v", response.Meta.Collection)
+	}
+}
+
+func TestHandleListBackupCollectionStatusReflectsConfigAndRuntimeOverrides(t *testing.T) {
+	cfg := &config.Config{
+		EnableBackupPolling: true,
+		PVEInstances: []config.PVEInstance{
+			{Name: "pve-prod", MonitorBackups: true},
+			{Name: "pve-lab", MonitorBackups: false},
+			{Name: "pve-archive", MonitorBackups: false},
+		},
+		PBSInstances: []config.PBSInstance{
+			{Name: "pbs-main", MonitorBackups: true, MonitorDatastores: true},
+			{Name: "pbs-dr", MonitorBackups: false, MonitorDatastores: true},
+			{Name: "pbs-cold", MonitorBackups: true, MonitorDatastores: false},
+		},
+	}
+
+	monitor := &monitoring.Monitor{}
+	setUnexportedField(t, monitor, "state", models.NewState())
+	setUnexportedField(t, monitor, "config", cfg)
+	router := &Router{monitor: monitor}
+
+	// Unfiltered PVE response lists disabled PVE connections deterministically.
+	pveRec := httptest.NewRecorder()
+	router.handleListPVEBackups(pveRec, httptest.NewRequest(http.MethodGet, "/api/backups/pve", nil))
+	if pveRec.Code != http.StatusOK {
+		t.Fatalf("PVE status %d: %s", pveRec.Code, pveRec.Body.String())
+	}
+	var pveResp PVEBackupsResponse
+	if err := json.NewDecoder(pveRec.Body).Decode(&pveResp); err != nil {
+		t.Fatalf("decode PVE response: %v", err)
+	}
+	if pveResp.Meta.Collection == nil || !pveResp.Meta.Collection.PollingEnabled {
+		t.Fatalf("expected PVE pollingEnabled=true, got %+v", pveResp.Meta.Collection)
+	}
+	if got := pveResp.Meta.Collection.DisabledConnections; len(got) != 2 ||
+		got[0].Instance != "pve-archive" || got[0].Reason != monitoring.BackupCollectionDisabledReasonBackups ||
+		got[1].Instance != "pve-lab" || got[1].Reason != monitoring.BackupCollectionDisabledReasonBackups {
+		t.Fatalf("unexpected PVE disabled connections: %+v", got)
+	}
+
+	// Instance-filtered PVE request scopes disabled connections to that instance.
+	pveFilteredRec := httptest.NewRecorder()
+	router.handleListPVEBackups(pveFilteredRec, httptest.NewRequest(http.MethodGet, "/api/backups/pve?instance=PVE-PROD", nil))
+	var pveFilteredResp PVEBackupsResponse
+	if err := json.NewDecoder(pveFilteredRec.Body).Decode(&pveFilteredResp); err != nil {
+		t.Fatalf("decode filtered PVE response: %v", err)
+	}
+	if pveFilteredResp.Meta.Collection == nil || len(pveFilteredResp.Meta.Collection.DisabledConnections) != 0 {
+		t.Fatalf("expected no disabled connections for pve-prod, got %+v", pveFilteredResp.Meta.Collection)
+	}
+
+	// Unfiltered PBS response distinguishes backups_disabled and datastores_disabled.
+	pbsRec := httptest.NewRecorder()
+	router.handleListPBSBackups(pbsRec, httptest.NewRequest(http.MethodGet, "/api/backups/pbs", nil))
+	if pbsRec.Code != http.StatusOK {
+		t.Fatalf("PBS status %d: %s", pbsRec.Code, pbsRec.Body.String())
+	}
+	var pbsResp PBSBackupsResponse
+	if err := json.NewDecoder(pbsRec.Body).Decode(&pbsResp); err != nil {
+		t.Fatalf("decode PBS response: %v", err)
+	}
+	if pbsResp.Meta.Collection == nil || !pbsResp.Meta.Collection.PollingEnabled {
+		t.Fatalf("expected PBS pollingEnabled=true, got %+v", pbsResp.Meta.Collection)
+	}
+	if got := pbsResp.Meta.Collection.DisabledConnections; len(got) != 2 ||
+		got[0].Instance != "pbs-cold" || got[0].Reason != monitoring.BackupCollectionDisabledReasonDatastores ||
+		got[1].Instance != "pbs-dr" || got[1].Reason != monitoring.BackupCollectionDisabledReasonBackups {
+		t.Fatalf("unexpected PBS disabled connections: %+v", got)
+	}
+
+	// Runtime global backup polling override shadows static config immediately.
+	monitor.SetBackupPollingEnabled(false)
+	pbsOffRec := httptest.NewRecorder()
+	router.handleListPBSBackups(pbsOffRec, httptest.NewRequest(http.MethodGet, "/api/backups/pbs?instance=pbs-dr", nil))
+	var pbsOffResp PBSBackupsResponse
+	if err := json.NewDecoder(pbsOffRec.Body).Decode(&pbsOffResp); err != nil {
+		t.Fatalf("decode overridden PBS response: %v", err)
+	}
+	if pbsOffResp.Meta.Collection == nil || pbsOffResp.Meta.Collection.PollingEnabled {
+		t.Fatalf("expected pollingEnabled=false after runtime override, got %+v", pbsOffResp.Meta.Collection)
+	}
+	if got := pbsOffResp.Meta.Collection.DisabledConnections; len(got) != 1 || got[0].Instance != "pbs-dr" {
+		t.Fatalf("expected only pbs-dr in filtered response, got %+v", got)
 	}
 }

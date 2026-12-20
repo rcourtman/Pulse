@@ -8,6 +8,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 )
 
@@ -27,7 +28,8 @@ type PBSBackupsPayload struct {
 }
 
 type PBSBackupsMeta struct {
-	TotalBackups int `json:"totalBackups"`
+	TotalBackups int                                `json:"totalBackups"`
+	Collection   *monitoring.BackupCollectionStatus `json:"collection,omitempty"`
 }
 
 func (r *Router) handleListPBSBackups(w http.ResponseWriter, req *http.Request) {
@@ -46,10 +48,14 @@ func (r *Router) handleListPBSBackups(w http.ResponseWriter, req *http.Request) 
 
 	backups := monitor.AttributedPBSBackupsSnapshot()
 	payload := PBSBackupsPayload{Backups: filterPBSBackups(backups, req)}
+	collectionStatus, hasCollectionStatus := monitor.PBSBackupCollectionStatus()
 
 	response := PBSBackupsResponse{
 		Data: payload,
-		Meta: PBSBackupsMeta{TotalBackups: len(payload.Backups)},
+		Meta: PBSBackupsMeta{
+			TotalBackups: len(payload.Backups),
+			Collection:   filterBackupCollectionStatus(collectionStatus, hasCollectionStatus, req.URL.Query().Get("instance")),
+		},
 	}
 
 	if err := utils.WriteJSONResponse(w, response); err != nil {

@@ -63,11 +63,21 @@ func TestMetadataSnapshotHTTPParity(t *testing.T) {
 		case "/api/backups/pve":
 			router.handleListPVEBackups(rec, req)
 			data := filterPVEBackups(full.PVEBackups, req)
-			want = PVEBackupsResponse{Data: data, Meta: PVEBackupsMeta{len(data.BackupTasks), len(data.StorageBackups), len(data.GuestSnapshots)}}
+			want = PVEBackupsResponse{
+				Data: data,
+				Meta: PVEBackupsMeta{
+					TotalBackupTasks:    len(data.BackupTasks),
+					TotalStorageBackups: len(data.StorageBackups),
+					TotalGuestSnapshots: len(data.GuestSnapshots),
+				},
+			}
 		case "/api/backups/pbs":
 			router.handleListPBSBackups(rec, req)
 			data := filterPBSBackups(full.AttributedPBSBackups(), req)
-			want = PBSBackupsResponse{Data: PBSBackupsPayload{data}, Meta: PBSBackupsMeta{len(data)}}
+			want = PBSBackupsResponse{
+				Data: PBSBackupsPayload{Backups: data},
+				Meta: PBSBackupsMeta{TotalBackups: len(data)},
+			}
 		case "/api/replication/jobs":
 			router.handleListReplicationJobs(rec, req)
 			data := filterReplicationJobs(full.ReplicationJobs, req)

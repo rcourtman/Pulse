@@ -11464,3 +11464,12 @@ preserving cache reuse within any settled generation while requiring
 affirmative live monitor provenance (excluding legacy fallback snapshots)
 before counting telemetry. Verified by
 `TestBuildRegistryWithProvenanceTracksTransitionsAndCache`.
+
+### Backup server disabled-collection cues keep unified resource projection unchanged (20 December 2026)
+
+`frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx` overlays
+disabled backup collection cues from `GET /api/backups/pbs` `meta.collection`
+onto PBS server group headers, Backups cells, and datastore drawers without
+mutating unified resource schemas, IDs, or PBS server/agent correlation.
+Verified by `ProxmoxBackupsDisabledCollection.test.tsx` and
+`ProxmoxBackupsTable.test.tsx`.

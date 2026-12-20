@@ -9,7 +9,7 @@ import {
   type JSX,
 } from 'solid-js';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
-import { useLocation, useNavigate, useSearchParams } from '@solidjs/router';
+import { A, useLocation, useNavigate, useSearchParams } from '@solidjs/router';
 import {
   getRecoveryFilterDateLabel,
   recoveryDateKeyFromTimestamp,
@@ -30,6 +30,11 @@ import {
 } from '@/routing/resourceLinks';
 import { apiFetch } from '@/utils/apiClient';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import {
+  sessionCanReadInfrastructureSettings,
+  sessionCanReadSystemSettings,
+} from '@/stores/sessionSettingsCapabilities';
 import {
   PlatformErrorState,
   PlatformResourceCounter,
@@ -106,6 +111,10 @@ import { collectDatastoreJobFailures } from './proxmoxBackupServerJobs';
 import { ProxmoxCoverageTable } from './ProxmoxCoverageTable';
 import { resolveBackupLocationFilter } from './proxmoxBackupLocation';
 import { ProxmoxRecoverableTable } from './ProxmoxRecoverableTable';
+import {
+  describeDisabledBackupCollection,
+  summarizeDisabledBackupCollection,
+} from './proxmoxBackupCollection';
 import {
   BackupInventoryFormatError,
   parsePBSBackupInventory,
@@ -309,6 +318,19 @@ export const ProxmoxBackupsTable: Component<{
     }
     return { incomplete, pbsReaders };
   });
+  const disabledCollection = createMemo(() =>
+    summarizeDisabledBackupCollection(
+      backups.resolvedOnce() && !backups.error() ? backups.value().collection : undefined,
+      pbsBackups.resolvedOnce() && !pbsBackups.error() ? pbsBackups.value().collection : undefined,
+    ),
+  );
+  const disabledCollectionNotice = createMemo(() =>
+    describeDisabledBackupCollection(disabledCollection()),
+  );
+  const canOpenGeneralSettings = () =>
+    !presentationPolicyIsReadOnly() && sessionCanReadSystemSettings();
+  const canOpenInfrastructureSettings = () =>
+    !presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings();
   // The protection read also carries provider completeness evidence. A
   // failed or first pending read can leave both inventories readable without
   // telling us whether the collector missed anything. Do not invent a
@@ -355,6 +377,23 @@ export const ProxmoxBackupsTable: Component<{
         title: 'Backup list not confirmed',
         description:
           'Pulse is still checking protection status. Missing restore points do not mean no backups exist.',
+      } as const;
+    }
+    const disabled = disabledCollection();
+    if (disabled.pollingDisabled) {
+      return {
+        kind: 'collection-disabled',
+        title: 'Backup polling is turned off',
+        description:
+          'Pulse is not polling Proxmox VE or PBS backups. Missing restore points do not mean no backups exist.',
+      } as const;
+    }
+    if (disabled.hasDisabledCollection) {
+      return {
+        kind: 'collection-disabled',
+        title: 'Backup collection is turned off for some connections',
+        description:
+          'Pulse is not collecting backups from every configured Proxmox connection. Missing restore points do not mean no backups exist.',
       } as const;
     }
     return null;
@@ -1037,7 +1076,9 @@ export const ProxmoxBackupsTable: Component<{
       );
     }
     if (!issue) return undefined;
-    return issue.kind === 'inventory' || issue.kind === 'provider'
+    return issue.kind === 'inventory' ||
+      issue.kind === 'provider' ||
+      issue.kind === 'collection-disabled'
       ? 'Change search or filters. The list is incomplete.'
       : 'Change search or filters. Pulse has not confirmed that the backup list is complete.';
   };
@@ -1145,6 +1186,55 @@ export const ProxmoxBackupsTable: Component<{
           </Show>
         )}
       </For>
+      <Show
+        when={
+          inventoryShown() || (props.servers?.length ?? 0) > 0 ? disabledCollectionNotice() : null
+        }
+      >
+        {(notice) => (
+          <InlineNotice
+            tone="warning"
+            role="status"
+            data-disabled-backup-collection=""
+            data-testid="proxmox-backups-collection-disabled-banner"
+          >
+            <div class="flex flex-col gap-1.5">
+              <p class="leading-5">
+                <strong>{notice().headline}</strong> {notice().body}
+              </p>
+              <Show
+                when={
+                  (notice().showGeneralSettingsLink && canOpenGeneralSettings()) ||
+                  (notice().showInfrastructureSettingsLink && canOpenInfrastructureSettings())
+                }
+              >
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Show when={notice().showGeneralSettingsLink && canOpenGeneralSettings()}>
+                    <A
+                      href="/settings/system-general"
+                      class="inline-flex min-h-11 items-center rounded-xs font-medium underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
+                    >
+                      Open General settings
+                    </A>
+                  </Show>
+                  <Show
+                    when={
+                      notice().showInfrastructureSettingsLink && canOpenInfrastructureSettings()
+                    }
+                  >
+                    <A
+                      href="/settings/infrastructure"
+                      class="inline-flex min-h-11 items-center rounded-xs font-medium underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
+                    >
+                      Open Infrastructure settings
+                    </A>
+                  </Show>
+                </div>
+              </Show>
+            </div>
+          </InlineNotice>
+        )}
+      </Show>
       <Show
         when={
           collectionErrorBackupSources().length > 0 &&
@@ -1283,6 +1373,7 @@ export const ProxmoxBackupsTable: Component<{
                 verdict={backupVerdict()}
                 staleNotice={staleBackupSourcesNotice()}
                 staleKind={staleBackupHeaderKind()}
+                collectionDisabledNotice={disabledCollectionNotice()}
                 isGroupPressed={exceptionGroupPressed}
                 onSelectGroup={selectExceptionGroup}
               />
@@ -1314,6 +1405,7 @@ export const ProxmoxBackupsTable: Component<{
             servers={props.servers ?? []}
             backups={pbsArtifacts()}
             incompleteHistoryReaders={providerHistoryGaps().pbsReaders}
+            disabledCollection={disabledCollection()}
             datastoreAlerts={props.datastoreAlerts}
             backupInventoryState={
               pbsBackups.error()
