@@ -62,7 +62,13 @@ For generic webhooks, use Go templates to format the JSON payload.
 - `{{.Mention}}` (platform-specific mention, if configured)
 
 **Convenience fields:**
-- `{{.ValueFormatted}}`, `{{.ThresholdFormatted}}`
+- `{{.ValueFormatted}}`, `{{.ThresholdFormatted}}` (value and threshold with the
+  alert type's unit. Pulse appends `%` for `cpu`, `memory`, `disk`, `usage`,
+  `disk-wearout`, `docker-container-memory-limit`, and `docker-service-health`.
+  It appends `MB/s` for `diskRead`, `diskWrite`, `networkIn`, and `networkOut`,
+  and `°C` for `temperature` and `diskTemperature`. Other alert types such as
+  offline, backup-age, and restart-loop carry no unit. Every built-in service
+  template renders these fields.)
 - `{{.StartTime}}`, `{{.ResolvedAt}}`, `{{.ResolvedAtISO}}` (RFC3339 resolution timestamp and its alias on resolved events)
 - `{{.Acknowledged}}`, `{{.AckTime}}`, `{{.AckUser}}`
 - `{{.NotRecovered}}` (a resolved batch includes a known non-recovery close;
@@ -334,16 +340,16 @@ Pulse offers two built-in Microsoft Teams presets in the service picker:
   title `Attention` for critical, `Warning` for warning, and `Good` for info,
   with `Accent` for non-recovery closes and `Good` for recoveries, plus an
   `Action.OpenUrl` **View in Pulse** button on firing alerts. The built-in
-  Adaptive Card template does not render `{{.Mention}}` and formats numeric
-  `Current Value` and `Threshold` facts with `%`, so customize the payload
-  template if you need mentions or `MB/s` units for disk I/O alerts.
+  Adaptive Card template does not render `{{.Mention}}`, so customize the
+  payload template if you need mentions. Its `Current Value` and `Threshold`
+  facts use `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}`.
 - **Microsoft Teams** (`teams`): sends the legacy Office 365 Connector
   `MessageCard` format (`"@type": "MessageCard"`), which Microsoft deprecated
   in favour of Adaptive Cards. It sets `themeColor` to `FF0000` (critical),
   `FFA500` (warning), `00FF00` (info), `0076D7` (non-recovery close), or
-  `2DC72D` (recovery), renders optional `{{.Mention}}` in `text`, formats
-  `diskRead` and `diskWrite` values in `MB/s`, and includes an `OpenUri`
-  **View in Pulse** button on firing alerts.
+  `2DC72D` (recovery), renders optional `{{.Mention}}` in `text`, shows
+  `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}` values, and includes an
+  `OpenUri` **View in Pulse** button on firing alerts.
 
 ## 📦 Delivery Contract
 
