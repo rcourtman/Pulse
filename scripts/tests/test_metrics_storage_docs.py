@@ -261,6 +261,55 @@ class MetricsStorageDocsTest(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, history)
 
+    def test_alert_checkpoint_and_fsync_skipping_matches_source(self):
+        history = " ".join(
+            (ROOT / "docs/METRICS_HISTORY.md")
+            .read_text(encoding="utf-8")
+            .replace("**", "")
+            .replace("`", "")
+            .split()
+        )
+        active_persistence_go = (
+            ROOT / "internal/alerts/active_persistence.go"
+        ).read_text(encoding="utf-8")
+        active_state_go = (
+            ROOT / "internal/alerts/eventlog/active_state.go"
+        ).read_text(encoding="utf-8")
+        history_go = (ROOT / "internal/alerts/history.go").read_text(encoding="utf-8")
+
+        for marker in (
+            "ticker := time.NewTicker(1 * time.Minute)",
+            "m.syncActiveRecoveryDir(alertsDir, false)",
+            "func (m *Manager) syncActiveRecoveryDir(alertsDir string, force bool) error",
+        ):
+            with self.subTest(active_persistence_marker=marker):
+                self.assertIn(marker, active_persistence_go)
+
+        for marker in (
+            "func (s *Store) replaceActiveStateChecked(snapshots []ActiveStateSnapshot, checkRevision bool, expectedRevision int64) (bool, error)",
+            "return s.replaceActiveStateChecked(snapshots, true, expectedRevision)",
+        ):
+            with self.subTest(active_state_marker=marker):
+                self.assertIn(marker, active_state_go)
+
+        for marker in (
+            "saveInterval: 5 * time.Minute",
+            "info.Mode().Perm() == alertsFilePerm",
+            "os.IsNotExist(backupErr)",
+            "bytes.Equal(existing, data)",
+        ):
+            with self.subTest(history_marker=marker):
+                self.assertIn(marker, history_go)
+
+        for phrase in (
+            "No-op alert checkpoint and fsync skipping",
+            "periodic 1-minute active-alert checkpoints roll back read-only with zero SQLite WAL writes or revision churn when active alerts have not changed",
+            "skip repeated alerts-directory fsync calls on unchanged recovery-mirror checkpoints while still retrying any failed post-rename sync",
+            "periodic 5-minute alert-history.json saves also skip full-file rewrites when the existing 0600 regular file already matches and no backup file remains",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, history)
+
 
 if __name__ == "__main__":
     unittest.main()
