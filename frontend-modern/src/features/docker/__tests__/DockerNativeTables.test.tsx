@@ -1258,6 +1258,49 @@ describe('Docker native tables', () => {
     expect(screen.queryByText('Uptime')).not.toBeInTheDocument();
   });
 
+  it('keeps the shared network refusal visible in the drawer and clears it on refresh', async () => {
+    const reason = 'Replacing vpn alone would disconnect client. Update both on the host.';
+    const [resource, setResource] = createStore(
+      makeResource({
+        id: 'container-vpn',
+        type: 'app-container',
+        name: 'vpn',
+        status: 'running',
+        docker: {
+          hostSourceId: 'agent-edge',
+          containerId: 'native-vpn',
+          hostname: 'edge-01',
+          image: 'vpn:latest',
+          containerState: 'running',
+          updateStatus: { updateAvailable: true, lastChecked: '2026-05-24T13:00:00Z' },
+        },
+        capabilities: [
+          { name: 'update', type: 'common', platform: 'docker', minimumApprovalLevel: 'admin' },
+        ],
+        actionReadiness: [
+          { name: 'update', available: false, reasonCode: 'docker_network_shared', reason },
+        ],
+      }),
+    );
+    renderInRouter(() => (
+      <DockerContainersTable
+        resources={[resource]}
+        emptyIcon={<span />}
+        emptyTitle="No containers"
+        emptyDescription="No containers"
+        showToolbar={false}
+      />
+    ));
+    expect(screen.getByText('Manual')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand details for vpn' }));
+    expect(await screen.findByText(reason)).toBeVisible();
+    expect(screen.getAllByText('Manual')).toHaveLength(2);
+    setResource('actionReadiness', []);
+    await waitFor(() => expect(screen.queryByText(reason)).not.toBeInTheDocument());
+    expect(screen.getAllByRole('button', { name: /click to review and update/i })).toHaveLength(2);
+    expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+  });
+
   it('renders actionable Docker container updates with native agent and container IDs', async () => {
     renderInRouter(() => (
       <DockerContainersTable

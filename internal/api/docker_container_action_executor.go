@@ -431,6 +431,12 @@ func (e dockerContainerActionExecutor) CheckActionAvailable(ctx context.Context,
 	if liveAgentOperationReceiptVersion(ctx, e.agents, agentID) != operationreceipt.ProtocolVersion {
 		return unavailableDockerActionReadiness(operation, "operation_receipt_unsupported", "The Pulse agent on this host cannot run reviewed actions: it is on an older version, or its durable state directory is unavailable. Update the agent, or check the agent logs if it is already current, then retry.")
 	}
+	if isDockerContainerUpdateOperation(operation) {
+		if users := e.dockerNetworkDependents(ctx, resource); len(users) > 0 {
+			return unavailableDockerActionReadiness(operation, agentexec.ActionRefusalDockerNetworkShared,
+				fmt.Sprintf("Replacing %s alone would disconnect containers that use its network (%s). Update %s on the host and recreate those containers against its new network.", resource.Name, strings.Join(users, ", "), resource.Name))
+		}
+	}
 	return readiness
 }
 

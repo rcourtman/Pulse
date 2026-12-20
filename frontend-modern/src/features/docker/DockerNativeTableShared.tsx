@@ -484,7 +484,6 @@ export const DockerResourceNameCell: Component<{
   // longer freshness cues (such as "Collection error · 18m") stay readable
   // without collapsing the resource name, while desktop rows remain one line.
   stackDetailOnMobile?: boolean;
-  belowName?: JSX.Element;
 }> = (props) => {
   const resolvedIndicator = (): StatusIndicator =>
     props.indicator ??
@@ -529,7 +528,6 @@ export const DockerResourceNameCell: Component<{
           )}
         </Show>
       </div>
-      {props.belowName}
     </TableCell>
   );
 };

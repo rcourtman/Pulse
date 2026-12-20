@@ -124,6 +124,11 @@ const ContainerUpdateNextSteps: Component<{ resource: Resource; parentHost?: Res
 ) => {
   const action = () => getDockerContainerUpdateAction(props.resource, props.parentHost);
   const registryLink = () => getDockerImageRegistryLink(props.resource.docker?.image);
+  const networkReason = () =>
+    action()?.actionReadiness?.find(
+      (item) =>
+        item.name === 'update' && !item.available && item.reasonCode === 'docker_network_shared',
+    )?.reason;
   // One wrapping flex box (overriding the drawer row's inline children), so on
   // a phone the controls wrap inside the card and keep their own tap sizes.
   return (
@@ -158,6 +163,9 @@ const ContainerUpdateNextSteps: Component<{ resource: Resource; parentHost?: Res
             {link().label}
           </a>
         )}
+      </Show>
+      <Show when={networkReason()}>
+        {(reason) => <span class="basis-full text-left font-normal">{reason()}</span>}
       </Show>
     </span>
   );

@@ -2859,6 +2859,13 @@ must report compensation truth and attempt rollback rather than declaring a
 partially connected replacement successful. The typed host-agent command path
 owns durable terminal receipts for that mutation: reconnect or server recovery
 may replay a persisted result, but may not execute the Docker mutation twice.
+The agent checks the live daemon for containers that use the target's network
+before a direct update. It returns `docker_network_shared` before pulling or
+stopping anything. The server and agent share the reference matching rules in
+`pkg/agents/docker/network.go`. A single-container approval never grants
+permission to recreate other containers. A coordinated replacement would need
+its own reviewed set of targets, startup order and rollback plan.
+
 The typed update preflight must accept the planned image only when the daemon's
 resolved image proves either the expected local content ID or the expected
 registry `RepoDigest`. A tag that resolves to neither digest fails before the

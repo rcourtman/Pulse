@@ -377,7 +377,7 @@ export const UpdateButton: Component<UpdateButtonProps> = (props) => {
                       touchTarget={props.touchTarget}
                     >
                       <LockIcon class="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <span>Update</span>
+                      <span>{state.isSharedNetwork() ? 'Manual' : 'Update'}</span>
                     </PassiveUpdateBadge>
                   }
                 >

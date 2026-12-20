@@ -824,8 +824,8 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 
 	// Once a registry tag moves, the daemon's list row can display only a
 	// local image ID. The container's inspect configuration still identifies
-	// the exact reference that its registered source deployed.
-	if sourceRegistered && inspect.Config != nil && inspect.Config.Image != "" {
+	// the reference to display and check, including on unmanaged hosts.
+	if (sourceRegistered || strings.HasPrefix(summary.Image, "sha256:")) && inspect.Config != nil && inspect.Config.Image != "" {
 		container.Image = inspect.Config.Image
 	}
 
@@ -845,7 +845,7 @@ func (a *Agent) collectContainerWithSource(ctx context.Context, summary containe
 		// Get the actual manifest digest (RepoDigest) from the image for accurate comparison.
 		// The ImageID is a local content-addressable ID that differs from the registry manifest digest.
 		// We also get the architecture details to correctly resolve manifest lists from the registry.
-		local, localKnown := a.localImageDigestsForUpdateCheck(containerCtx, summary.ImageID, summary.Image)
+		local, localKnown := a.localImageDigestsForUpdateCheck(containerCtx, summary.ImageID, imageToCheck)
 		currentDigests, arch, os, variant := local.digests, local.arch, local.os, local.variant
 		digestForComparison := ""
 		if len(currentDigests) > 0 {

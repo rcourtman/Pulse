@@ -245,3 +245,55 @@ func TestHostCommandsDisabledRefusalIsFormattedOncePerPass(t *testing.T) {
 		t.Fatalf("live refusal = %q, want %q", live, first)
 	}
 }
+
+func TestDockerReadinessSharedNetworkUpdate(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	vpn := dockerContainerUpdateActionResource("app-container:vpn", "docker", now)
+	vpn.Name, vpn.Docker.HostSourceID = "vpn", "tower"
+	client := dockerContainerUpdateActionResource("app-container:client", "docker", now)
+	client.Name, client.Docker.HostSourceID = "client", "tower"
+	client.Docker.ContainerID = strings.Repeat("b", 64)
+	client.Docker.NetworkMode = "container:" + vpn.Docker.ContainerID
+	other := dockerContainerActionResource("app-container:other", "docker", "exited", now)
+	other.Name, other.Docker.HostSourceID = "other", "another-host"
+	other.Docker.ContainerID = strings.Repeat("c", 64)
+	other.Docker.NetworkMode = "container:vpn"
+
+	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
+	t.Cleanup(func() { _ = h.CloseStores() })
+	agents := &fakeDockerActionAgentCommander{connected: map[string]bool{"agent-1": true}}
+	executor := newDockerContainerActionExecutor(h, agents).(dockerContainerActionExecutor)
+	h.SetActionExecutor(newRoutedActionExecutor(h, executor))
+	setInventory := func(rows ...unified.Resource) {
+		h.SetStateProvider(resourceUnifiedSeedProvider{
+			snapshot: models.StateSnapshot{LastUpdate: now}, resources: rows,
+		})
+	}
+	setInventory(vpn, client, other)
+	// The client need not be visible in the projection.
+	work := []unified.Resource{vpn}
+	h.AttachBroadcastActionRefusals("default", work)
+	refusal, ok := dockerActionReadinessByName(work[0].ActionReadiness, "update")
+	if !ok || refusal.Available || refusal.ReasonCode != "docker_network_shared" ||
+		!strings.Contains(refusal.Reason, "client") || strings.Contains(refusal.Reason, "other") {
+		t.Fatalf("network refusal = %#v", work[0].ActionReadiness)
+	}
+	if _, blocked := dockerActionReadinessByName(work[0].ActionReadiness, "restart"); blocked {
+		t.Fatal("network refusal leaked into restart")
+	}
+	check := func(row unified.Resource, available bool) {
+		t.Helper()
+		got := executor.CheckActionAvailable(context.Background(), unified.ActionRequest{CapabilityName: "update"}, row)
+		if got.Name != "update" || got.Available != available {
+			t.Fatalf("update readiness for %s = %#v, want available %t", row.Name, got, available)
+		}
+	}
+	check(vpn, false)
+	check(client, true)
+	vpn.Docker.ComposeSourceRegistered = true
+	check(vpn, true)
+	vpn.Docker.ComposeSourceRegistered = false
+	setInventory(vpn, other)
+	check(vpn, true)
+}

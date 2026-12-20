@@ -136,6 +136,8 @@ describe('drawer exception rows', () => {
     ];
     expect(collectDrawerExceptionRows(update).map((row) => row.label)).toEqual(['Image update']);
     expect(withoutDrawerExceptionRows(update)[0].rows.map((row) => row.label)).toEqual(['Image']);
+    const stated = getAlertStatedRowLabels([{ type: 'docker-container-update' }]);
+    expect(partitionDrawerExceptionRows(update, stated).lifted).toEqual([update[0].rows[1]]);
   });
 
   it("keeps a row in Details when the resource's own alert already states it", () => {

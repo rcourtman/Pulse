@@ -617,6 +617,7 @@ const (
 	ActionRefusalTargetInspectionUnavailable = "target_inspection_unavailable"
 	ActionRefusalTargetStateChanged          = "target_state_changed"
 	ActionRefusalTargetPreconditionFailed    = "target_precondition_failed"
+	ActionRefusalDockerNetworkShared         = "docker_network_shared"
 	ActionRefusalPackageManagerBusy          = "package_manager_busy"
 	ActionRefusalPackageIndexRefreshFailed   = "package_index_refresh_failed"
 	ActionRefusalPackagePreflightFailed      = "package_preflight_failed"

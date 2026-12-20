@@ -4202,6 +4202,13 @@ func (v DockerContainerView) HostSourceID() string {
 	return strings.TrimSpace(v.r.Docker.HostSourceID)
 }
 
+func (v DockerContainerView) NetworkMode() string {
+	if v.r == nil || v.r.Docker == nil {
+		return ""
+	}
+	return v.r.Docker.NetworkMode
+}
+
 func (v DockerContainerView) Image() string {
 	if v.r == nil || v.r.Docker == nil {
 		return ""

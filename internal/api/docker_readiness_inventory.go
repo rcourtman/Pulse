@@ -6,6 +6,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
 type dockerReadinessInventoryKey struct {
@@ -14,8 +15,9 @@ type dockerReadinessInventoryKey struct {
 }
 
 type dockerReadinessInventory struct {
-	registry    *unified.ResourceRegistry
-	reportHosts dockerReportHostIndex
+	registry     *unified.ResourceRegistry
+	reportHosts  dockerReportHostIndex
+	networkUsers map[string]agentsdocker.NetworkDependents
 }
 
 // Only the read-only availability projection supplies a memo. Planning,
@@ -44,6 +46,42 @@ func (e dockerContainerActionExecutor) dockerReadinessRegistry(ctx context.Conte
 	inventory := &dockerReadinessInventory{registry: registry}
 	memo.dockerInventories[key] = inventory
 	return registry, inventory
+}
+
+// Read the full tenant inventory once per availability pass. A filtered
+// table can omit every dependent. The agent still checks the daemon before
+// mutation, including when older inventory has no network modes.
+func (e dockerContainerActionExecutor) dockerNetworkDependents(ctx context.Context, resource unified.Resource) []string {
+	docker := resource.Docker
+	if docker == nil || docker.ComposeSourceRegistered || docker.ComposeUpdate != nil {
+		return nil
+	}
+	host := strings.TrimSpace(docker.HostSourceID)
+	if host == "" || docker.ContainerID == "" {
+		return nil
+	}
+	registry, batch := e.dockerReadinessRegistry(ctx)
+	if registry == nil {
+		return nil
+	}
+	if batch == nil {
+		batch = &dockerReadinessInventory{}
+	}
+	if batch.networkUsers == nil {
+		batch.networkUsers = make(map[string]agentsdocker.NetworkDependents)
+		for _, sibling := range registry.DockerContainers() {
+			mode := sibling.NetworkMode()
+			if !strings.Contains(mode, ":") {
+				continue
+			}
+			key := sibling.HostSourceID()
+			if batch.networkUsers[key] == nil {
+				batch.networkUsers[key] = make(agentsdocker.NetworkDependents)
+			}
+			batch.networkUsers[key].Add(sibling.ContainerID(), sibling.Name(), mode)
+		}
+	}
+	return batch.networkUsers[host].For(docker.ContainerID, resource.Name)
 }
 
 // dockerCommandSessionKey is every resource field connectedDockerCommandAgentID

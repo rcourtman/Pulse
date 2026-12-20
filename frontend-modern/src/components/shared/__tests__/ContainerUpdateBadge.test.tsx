@@ -221,6 +221,26 @@ describe('ContainerUpdateBadge', () => {
     expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
   });
 
+  it('explains manual updates for network providers without sending a plan', () => {
+    const reason = 'Replacing vpn alone would disconnect client.';
+    render(() => (
+      <UpdateButton
+        agentId="host"
+        containerId="vpn"
+        containerName="vpn"
+        resourceId="app-container:vpn"
+        actionReadiness={[
+          { name: 'update', available: false, reasonCode: 'docker_network_shared', reason },
+        ]}
+        updateStatus={{ updateAvailable: true, lastChecked: 0 }}
+      />
+    ));
+    const status = screen.getByLabelText(`Update available. ${reason}`);
+    expect(status).toHaveTextContent('Manual');
+    fireEvent.click(status);
+    expect(ResourceActionsAPI.planAction).not.toHaveBeenCalled();
+  });
+
   describe('on a touch screen', () => {
     const renderOnTouchScreen = (button: () => JSX.Element) => {
       vi.stubGlobal(

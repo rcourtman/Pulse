@@ -179,10 +179,15 @@ it('keeps Docker health visible while filtering containers by live, host-scoped 
   await waitFor(() => expect(visibleRowOrder(container)).toContain('east'));
   expect(visibleRowOrder(container)).not.toContain('west');
   const row = container.querySelector('[data-docker-container-row="east"]');
-  expect(row).toHaveTextContent('Critical · CPU (+1 more)');
+  const marker = screen.getByRole('button', { name: 'Critical · CPU, Warning · Memory Limit' });
+  expect(marker).toHaveTextContent('2');
+  expect(row).not.toHaveTextContent('Critical · CPU');
+  fireEvent.click(marker);
+  expect(container.querySelector('[data-inline-detail-row]')).toBeNull();
   expect(row).toHaveTextContent('Healthy');
   setActiveAlerts(reconcile({ memory: alert }));
-  expect(row).toHaveTextContent('Warning · Memory Limit');
+  expect(screen.getByRole('button', { name: 'Warning · Memory Limit' }).textContent).toBe('');
+  expect(row).not.toHaveTextContent('Warning · Memory Limit');
   setActiveAlerts(reconcile({}));
   expect(screen.getByText('No containers match current filters')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
