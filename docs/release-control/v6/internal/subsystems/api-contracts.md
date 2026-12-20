@@ -2170,6 +2170,17 @@ The API regression for expired hydration covers missed callbacks and unchanged
 historical evidence. The linked action remains discoverable after its outcome
 stops being queued.
 
+### Docker network owners require a coordinated update
+
+For direct image updates, the executor checks the tenant's full Docker
+inventory, scoped by runtime host, even when the requested rows omit network
+users. The availability pass indexes the references once. Planning reads fresh
+inventory and agent preflight still checks live dependencies. A known network
+owner gets a `docker_network_shared` refusal that identifies the affected
+containers and explains the manual update. Consumers of the network remain
+eligible for their own updates. Registered Compose changes retain their own
+review path. See `TestDockerReadinessSharedNetworkUpdate`.
+
 ### Independent Docker update readback
 
 `dockerContainerUpdateExecutionResult` must not promote replacement-ID equality

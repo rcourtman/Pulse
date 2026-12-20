@@ -9295,6 +9295,14 @@ grouped-by-host mode the containers table drops the Host and Engine
 columns, which repeat one value per group, and the group header names the
 engine once; flat mode keeps both columns.
 
+### Docker container rows preserve health and alert context
+
+`DockerContainerView.NetworkMode` exposes the reported runtime mode for update
+readiness. The table and drawer consume the server's action refusal even when
+the affected containers are outside the filter. An alert leaves the health dot
+and state intact. Its inline indicator shows severity and count, with the
+alert types available on focus, hover or press and full details in the drawer.
+
 ### Existing Docker update and expanded identity text remain readable
 
 DockerContainersTable marks its update cell as the phone reflow boundary for both

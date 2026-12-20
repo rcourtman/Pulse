@@ -7378,6 +7378,13 @@ The mock estate plugs its guests into `vmbr0` untagged and VLANs 20, 30 and
 40, with a second device on `vmbr1`; `internal/mock/generator_test.go` checks
 the spread.
 
+### Docker image identity after a tag moves
+
+When the daemon lists the previous local image ID, collection retains the
+configured image reference from inspect for display and repository matching.
+The local image ID still identifies the image to inspect for its digests.
+`TestCollectContainerKeepsUpdateStatusWhenImageInspectFails` covers this case.
+
 ### Docker container network mode is runtime-authored evidence (18 November 2026)
 
 Report ingest carries the agent's `networkMode` onto

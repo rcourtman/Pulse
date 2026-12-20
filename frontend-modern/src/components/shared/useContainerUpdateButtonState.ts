@@ -316,6 +316,7 @@ export function useContainerUpdateButtonState(props: UpdateButtonProps) {
     hostCommandTarget,
     isButtonDisabled,
     isCommandChannelOffline,
+    isSharedNetwork: () => updateUnavailableReasonCode() === 'docker_network_shared',
     isReadOnly,
     isUpdateUnavailable,
     reviewDetail,

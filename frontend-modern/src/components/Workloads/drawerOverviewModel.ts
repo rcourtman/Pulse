@@ -116,7 +116,8 @@ const ALERT_STATED_ROW_LABELS: Record<string, string> = {
   'docker-container-state': 'Observed state',
   'docker-container-exit': 'Observed state',
   'docker-container-restart-loop': 'Restarts',
-  'docker-container-update': 'Image update',
+  // An update alert reports availability. The Image update row also carries
+  // the review control or the steps for a manual update, so keep it in front.
   'docker-host-offline': 'Observed state',
   'host-offline': 'Observed state',
   offline: 'Observed state',

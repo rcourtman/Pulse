@@ -1050,7 +1050,7 @@ func (a *Agent) checkDirectUpdateSafety(ctx context.Context, inspect containerty
 	}
 	if len(dependents) > 0 {
 		return agentexec.NewActionPreflightError(
-			agentexec.ActionRefusalTargetPreconditionFailed,
+			agentexec.ActionRefusalDockerNetworkShared,
 			fmt.Errorf("cannot update %s in place because other containers share its network (%s). Recreating it would disconnect them", name, strings.Join(dependents, ", ")),
 		)
 	}
@@ -1108,43 +1108,18 @@ func (a *Agent) sharedNetworkDependents(ctx context.Context, targetID, targetNam
 	if err != nil {
 		return nil, err
 	}
-	targetIDLower := strings.ToLower(strings.TrimSpace(targetID))
-	targetNameTrimmed := strings.TrimPrefix(strings.TrimSpace(targetName), "/")
-	seen := make(map[string]struct{})
-	dependents := make([]string, 0)
+	dependents := make(agentsdocker.NetworkDependents)
 	for _, sibling := range list {
-		if strings.EqualFold(strings.TrimSpace(sibling.ID), targetIDLower) {
-			continue
-		}
 		if isBackupContainer(sibling.Names) {
 			continue
 		}
-		mode := strings.TrimSpace(sibling.HostConfig.NetworkMode)
-		if !strings.HasPrefix(strings.ToLower(mode), "container:") {
-			continue
+		var name string
+		if len(sibling.Names) > 0 {
+			name = sibling.Names[0]
 		}
-		ref := strings.TrimPrefix(strings.TrimSpace(mode[len("container:"):]), "/")
-		if ref == "" {
-			continue
-		}
-		refLower := strings.ToLower(ref)
-		matchesID := targetIDLower != "" && (refLower == targetIDLower || (len(refLower) >= 12 && strings.HasPrefix(targetIDLower, refLower)))
-		matchesName := targetNameTrimmed != "" && ref == targetNameTrimmed
-		if !matchesID && !matchesName {
-			continue
-		}
-		depName := shortDigest(sibling.ID)
-		if len(sibling.Names) > 0 && strings.TrimPrefix(strings.TrimSpace(sibling.Names[0]), "/") != "" {
-			depName = strings.TrimPrefix(strings.TrimSpace(sibling.Names[0]), "/")
-		}
-		if _, dup := seen[depName]; dup {
-			continue
-		}
-		seen[depName] = struct{}{}
-		dependents = append(dependents, depName)
+		dependents.Add(sibling.ID, name, sibling.HostConfig.NetworkMode)
 	}
-	sort.Strings(dependents)
-	return dependents, nil
+	return dependents.For(targetID, targetName), nil
 }
 
 func shortDigest(digest string) string {

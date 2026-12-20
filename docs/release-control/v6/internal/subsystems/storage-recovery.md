@@ -80,6 +80,14 @@ same saved organization across suspension, unsuspension and soft deletion.
 This does not claim live hosted recovery or restore
 previously lost state.
 
+### Docker network checks run before update backup creation
+
+A direct image update that would disconnect another container is refused
+before Pulse pulls the image or renames the original. The readiness index
+lives only for the current inventory pass. It creates no recovery record,
+backup container or rollback authority. The live check still applies after
+a refresh and is covered by `TestTypedContainerUpdatePreflightRefusesSharedNetworkDependents`.
+
 ### Docker-port creation preserves saved checks on stale review
 
 The Docker-port availability creation route uses a request-only complete

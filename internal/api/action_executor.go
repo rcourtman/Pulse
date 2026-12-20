@@ -433,6 +433,8 @@ func actionPreflightReadiness(capability string, result *agentexec.ActionPreflig
 		readiness.Reason = "The target state changed after this action was planned. Refresh the plan before approving it."
 	case agentexec.ActionRefusalTargetPreconditionFailed:
 		readiness.Reason = "The target no longer satisfies the operation's local preconditions. Refresh the plan before approving it."
+	case agentexec.ActionRefusalDockerNetworkShared:
+		readiness.Reason = "Other containers use this container’s network. Update it on the host and recreate those containers against its new network."
 	case agentexec.ActionRefusalPackageManagerBusy:
 		readiness.Reason = "The host package manager is busy. Retry readiness after the current package operation finishes."
 	case agentexec.ActionRefusalPackagePreflightFailed:

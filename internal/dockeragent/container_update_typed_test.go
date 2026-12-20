@@ -11,6 +11,7 @@ import (
 	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/network"
 	v1 "github.com/opencontainers/image-spec/specs-go/v1"
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rs/zerolog"
 )
 
@@ -197,6 +198,9 @@ func TestTypedContainerUpdatePreflightRefusesSharedNetworkDependents(t *testing.
 	err := agent.TypedContainerUpdatePreflight(context.Background(), string(RuntimeDocker), gluetunID, baseInspect().Image)
 	if err == nil {
 		t.Fatal("expected preflight refusal for container with shared-network dependents")
+	}
+	if code := agentexec.ActionPreflightReasonCode(err, ""); code != agentexec.ActionRefusalDockerNetworkShared {
+		t.Fatalf("shared network refusal code = %q", code)
 	}
 	for _, want := range []string{"byparr", "prowlarr", "qbittorrent"} {
 		if !strings.Contains(err.Error(), want) {

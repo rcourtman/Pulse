@@ -962,7 +962,7 @@ func TestCollectContainerKeepsUpdateStatusWhenImageInspectFails(t *testing.T) {
 	summary := containertypes.Summary{
 		ID:      "container-mongo",
 		Names:   []string{"/unifi-db"},
-		Image:   "mongo:7",
+		Image:   imageID, // The daemon lists only the old ID after the tag moves.
 		ImageID: imageID,
 		State:   "exited",
 		Status:  "Exited (0) 1 minute ago",
@@ -1015,6 +1015,9 @@ func TestCollectContainerKeepsUpdateStatusWhenImageInspectFails(t *testing.T) {
 		t.Fatalf("baseline update status = %+v, want an available update from sha256:old", status)
 	}
 
+	if container.Image != "mongo:7" {
+		t.Fatalf("image = %q, want configured tag after the registry tag moved", container.Image)
+	}
 	inspectFails = true
 	container, err = agent.collectContainer(context.Background(), summary)
 	if err != nil {

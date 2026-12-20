@@ -11828,6 +11828,13 @@ can change the scroll offset without moving that tile.
 `ContainerUpdateBadge.tsx` uses it for a locked or settled
 update. A disabled control's reason must not rest on `title` or hover alone.
 
+### Docker shared network updates
+
+A direct update refused with `docker_network_shared` shows a passive Manual
+indicator. The table explains it on hover, focus or press, and the drawer
+keeps the server's instructions visible. Active container alerts share the
+name line without adding a second row or displacing the health verdict.
+
 ### Relay settings capability helper (6 November 2026)
 
 `sessionCanReadRelaySettings` in `frontend-modern/src/stores/sessionSettingsCapabilities.ts`
