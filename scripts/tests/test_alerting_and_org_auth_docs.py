@@ -569,6 +569,44 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, doc)
 
+    def test_delivery_log_destination_filter_and_settings_links_docs_match_ui(self):
+        alerting_mirror = ROOT / "frontend-modern/public/docs/ALERTING.md"
+        self.assertEqual(ALERTING_DOC.read_bytes(), alerting_mirror.read_bytes())
+
+        delivery_log = (
+            ROOT / "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx"
+        ).read_text(encoding="utf-8")
+        destinations_tab = (
+            ROOT / "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx"
+        ).read_text(encoding="utf-8")
+
+        for ui_token, src in (
+            ('data-testid="delivery-log-cause-guidance"', delivery_log),
+            ('data-testid="delivery-log-destination-filters"', delivery_log),
+            ("Destination:", delivery_log),
+            ("All destinations (${destinationFilterSummary().total})", delivery_log),
+            ("filterLabel: 'Removed webhook'", delivery_log),
+            ('data-testid="delivery-log-destination-state"', delivery_log),
+            ("destination().status === 'removed' ? 'Removed' : 'Disabled'", delivery_log),
+            ('data-testid="delivery-log-jump-destination"', delivery_log),
+            ("Open settings", delivery_log),
+            ("destinationsAvailable={!state.hasLoadError()}", destinations_tab),
+            ("showFailureCauseGuidance={!state.deliveryNeedsAttention()}", destinations_tab),
+            ("onJumpToDestination={jumpToDestination}", destinations_tab),
+        ):
+            with self.subTest(ui_token=ui_token):
+                self.assertIn(ui_token, src)
+
+        doc = normalized(ALERTING_DOC)
+        for token in (
+            "When a cause is selected while the degraded-delivery banner is absent, **Recent delivery activity** shows that cause's troubleshooting guidance directly beneath the cause chips.",
+            "a **Destination:** filter bar (**All destinations** plus per-destination chips, grouping deleted webhooks under **Removed webhook**) narrows the list to one destination alongside the status and cause filters.",
+            "rows for turned-off destinations show a **Disabled** badge, rows for deleted webhooks show a **Removed** badge, and failing or retrying rows for existing destinations include **Open settings** to jump straight to that Email, Apprise, or webhook card.",
+            "If destination settings failed to load, Pulse omits those **Disabled**/**Removed** badges and **Open settings** links rather than mislabelling destinations or jumping to hidden editors.",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, doc)
+
 
 if __name__ == "__main__":
     unittest.main()
