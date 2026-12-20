@@ -283,22 +283,27 @@ class CompletionScopeTest(unittest.TestCase):
         self.assertNotIn("if", job)
         self.assertNotIn("continue-on-error", job)
         steps = {step["name"]: step for step in job["steps"]}
-        required = {
-            "Run canonical completion guard against changed commits": "scripts/release_control/canonical_completion_guard.py",
-            "Run canonical completion guard unit tests": "python3 scripts/release_control/canonical_completion_guard_test.py",
-            "Run canonical completion history unit tests": "python3 scripts/release_control/canonical_completion_history_test.py",
-            "Run registry audit": "python3 scripts/release_control/registry_audit.py --check --repo-scope pulse",
-            "Run contract audit": "python3 scripts/release_control/contract_audit.py --check --repo-scope pulse",
-            "Run status audit unit tests": "python3 scripts/release_control/status_audit_test.py",
-            "Run subsystem lookup unit tests": "python3 scripts/release_control/subsystem_lookup_test.py",
-        }
-        for name, command in required.items():
-            with self.subTest(step=name):
-                self.assertIn(command, steps[name]["run"])
-                self.assertNotIn("if", steps[name])
-                self.assertNotIn("continue-on-error", steps[name])
-        self.assertIn("scripts/release_control/canonical_completion_history.py",
-                      steps["Run canonical completion guard against changed commits"]["run"])
+        guard_step = steps["Run canonical completion guard against changed commits"]
+        self.assertIn("scripts/release_control/canonical_completion_guard.py", guard_step["run"])
+        self.assertIn("scripts/release_control/canonical_completion_history.py", guard_step["run"])
+        self.assertNotIn("if", guard_step)
+        self.assertNotIn("continue-on-error", guard_step)
+
+        parallel_step = steps["Run governance audits and unit tests"]
+        self.assertIn("scripts/release_control/run_parallel_checks.py", parallel_step["run"])
+        self.assertNotIn("if", parallel_step)
+        self.assertNotIn("continue-on-error", parallel_step)
+        required_parallel = (
+            "python3 scripts/release_control/canonical_completion_guard_test.py",
+            "python3 scripts/release_control/canonical_completion_history_test.py",
+            "python3 scripts/release_control/registry_audit.py --check --repo-scope pulse",
+            "python3 scripts/release_control/contract_audit.py --check --repo-scope pulse",
+            "python3 scripts/release_control/status_audit_test.py",
+            "python3 scripts/release_control/subsystem_lookup_test.py",
+        )
+        for command in required_parallel:
+            with self.subTest(command=command):
+                self.assertIn(command, parallel_step["run"])
 
 
 class GitTreeScopeTest(unittest.TestCase):

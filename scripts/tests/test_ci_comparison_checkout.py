@@ -209,8 +209,15 @@ class ComparisonCheckoutTest(unittest.TestCase):
             self.assertIn("main", governance["on"][event]["branches"])
             self.assertNotIn("paths-ignore", governance["on"][event])
             self.assertNotIn("paths", governance["on"][event])
-        form_policy = next(step for step in governance["jobs"]["governance"]["steps"]
-                           if step.get("run") == "python3 scripts/release_control/release_promotion_policy_test.py")
+        # The form policy tests run inside the governance job's parallel check
+        # manifest; that step must stay unconditional and fail-closed.
+        form_command = "python3 scripts/release_control/release_promotion_policy_test.py"
+        form_policy = next(
+            step for step in governance["jobs"]["governance"]["steps"]
+            if step.get("run") == form_command
+            or (step.get("run", "").startswith("python3 scripts/release_control/run_parallel_checks.py")
+                and any(line.strip().partition(" :: ")[2] == form_command
+                        for line in step["run"].splitlines())))
         self.assertNotIn("if", form_policy)
         self.assertNotIn("continue-on-error", form_policy)
 
