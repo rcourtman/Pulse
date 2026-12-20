@@ -1633,14 +1633,27 @@ alert was generated, routed or delivered to the intended recipient.
 
 Pulse shows a delivery warning for failed or dead-lettered notifications in its
 persistent queue, not for every recoverable retry. Authentication,
-configuration and rejected failures stop automatic retries as soon as they are
-classified, even with attempts left. On **Alerts → Notifications**, non-retryable
-causes (**Authentication failure**, **Configuration problem**, **Rejected by
-destination**, and **TLS failure**) carry a **Not retried** tag next to their
-count in **Failure causes (last 7 days)** and on failed rows in **Recent delivery
-activity**, where you can select a cause or use the **Cause (recent list)**
-filter chips to isolate matching attempts. A terminal failure can therefore appear
-without exhausting the retry budget; waiting alone will not resend it. See
+configuration, rejected, and TLS failures stop automatic retries as soon as they
+are classified, even with attempts left. On **Alerts → Notifications**,
+non-retryable causes (**Authentication failure**, **Configuration problem**,
+**Rejected by destination**, and **TLS failure**) carry a **Not retried** tag
+next to their count in **Failure causes (last 7 days)** and on failed rows in
+**Recent delivery activity**, where you can select a cause or use the **Cause
+(recent list)** filter chips to isolate matching attempts. When a cause is
+selected while the degraded-delivery banner is absent, **Recent delivery
+activity** shows that cause's troubleshooting guidance directly beneath the
+cause chips. When attempts span multiple destinations (outside **Held &
+deferred**), a **Destination:** filter bar (**All destinations** plus
+per-destination chips, grouping deleted webhooks under **Removed webhook**)
+narrows the list to one destination alongside the status and cause filters. When
+saved destination settings have loaded, rows for turned-off destinations show a
+**Disabled** badge, rows for deleted webhooks show a **Removed** badge, and
+failing or retrying rows for existing destinations include **Open settings** to
+jump straight to that Email, Apprise, or webhook card. If destination settings
+failed to load, Pulse omits those **Disabled**/**Removed** badges and **Open
+settings** links rather than mislabelling destinations or jumping to hidden
+editors. A terminal failure can therefore appear without exhausting the retry
+budget, and waiting alone will not resend it. See
 [Alerting delivery health](ALERTING.md#read-delivery-health-and-status-banners)
 and [webhook retry behaviour](WEBHOOKS.md#-delivery-contract) for HTTP exceptions,
 transient failures and the normal queued attempt limit.
